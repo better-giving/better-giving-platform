@@ -20,19 +20,7 @@ import {
   emit_payout_settled,
 } from "./payment-events";
 
-/**
- * writes the events a failed write lost, from the money state that committed
- * without them. nothing redelivers a settle, a refund, a dispute or a payout
- * once its transaction has committed, so the cron's pass rebuilds each missing
- * event under the same dedupe key the original write used: a run that finds
- * the event already there writes nothing, and one that finds it missing
- * writes it late, so it takes a later `seq` than events that followed it
- * (sites don't assume order). a row is read for `WINDOW_MS` after its own
- * time (the payment's, the refund's, the dispute's open or close, the
- * settlement's), and at most `BATCH` rows of each kind per run, oldest
- * first. only what the live path writes is rebuilt: a change it reports to
- * no site stays unreported.
- */
+/** rows of each kind read per run */
 const BATCH = 100;
 /** under RETAIN_MS: an event written with its row is still kept when the
  * sweep reads the row, so a deleted one is never written, and sent, again */
@@ -326,8 +314,22 @@ async function payout_events(db: DbOrTx): Promise<IMsg[]> {
   return msgs;
 }
 
-/** reads each lost event's source, one kind at a time: a kind that fails is
- * reported and the rest still run. returns how many events it wrote */
+/**
+ * writes the events a failed write lost, from the money state that committed
+ * without them. nothing redelivers a settle, a refund, a dispute or a payout
+ * once its transaction has committed, so the cron's pass rebuilds each missing
+ * event under the same dedupe key the original write used: a run that finds
+ * the event already there writes nothing, and one that finds it missing
+ * writes it late, so it takes a later `seq` than events that followed it
+ * (sites don't assume order). a row is read for `WINDOW_MS` after its own
+ * time (the payment's, the refund's, the dispute's open or close, the
+ * settlement's), and at most `BATCH` rows of each kind per run, oldest
+ * first. only what the live path writes is rebuilt: a change it reports to
+ * no site stays unreported.
+ *
+ * reads each lost event's source, one kind at a time: a kind that fails is
+ * reported and the rest still run. returns how many events it wrote
+ */
 export async function reconcile_events(db: DbOrTx): Promise<number> {
   const msgs: IMsg[] = [];
   for (const step of [payments, refunds, disputes, payout_events]) {
