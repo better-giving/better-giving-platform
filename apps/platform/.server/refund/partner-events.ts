@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { IMsg } from "@/queue/types";
 import { guarded } from "../partner/events";
 import {
@@ -7,7 +7,7 @@ import {
 } from "../partner/payment-events";
 import type { DbOrTx } from "../pg/queries/helpers";
 import type { ITake } from "../pg/queries/take";
-import { partner_payments } from "../pg/schema/partner";
+import { partner_events, partner_payments } from "../pg/schema/partner";
 
 /**
  * a reversal event for a partner gift, sized by `share`, its part of the
@@ -72,16 +72,14 @@ export async function emit_take_events(
     ? e.after.find((t) => t.kind === "dispute" && t.chargeback_ref === e.ref)
     : undefined;
   if (chargeback) {
-    // the dispute's own id, so the close reads back under its opening's
-    const ref = chargeback.dispute_id ?? chargeback.ref;
     msgs.push(
-      ...(await emit_share_event(tx, {
+      ...(await emit_dispute_close(tx, {
+        // the dispute's own id, so the close reads back under its opening's
+        id: chargeback.dispute_id ?? chargeback.ref,
         donation_id: e.donation_id,
-        type: "payment.dispute_closed",
-        kind: "dispute_lost",
-        ref,
-        dedupe: `payment.dispute_closed:${ref}:lost`,
+        status: "lost",
         share: chargeback.share,
+        closed_at: null,
       }))
     );
   }
@@ -90,8 +88,9 @@ export async function emit_take_events(
 
 /** the close of a dispute as its record holds it: a win or a loss is that
  * kind, and a claim accepted (its refund carries the money) or an inquiry
- * closed moved nothing. the dedupe key is the dispute's and its outcome's */
-export function emit_dispute_close(
+ * closed moved nothing, which is told only to a site told the dispute
+ * opened. the dedupe key is the dispute's and its outcome's */
+export async function emit_dispute_close(
   db: DbOrTx,
   d: {
     id: string;
@@ -107,14 +106,41 @@ export function emit_dispute_close(
       : d.status === "lost"
         ? "dispute_lost"
         : "nothing_moved";
-  return emit_share_event(db, {
-    donation_id: d.donation_id,
-    type: "payment.dispute_closed",
-    kind,
-    ref: d.id,
-    dedupe: `payment.dispute_closed:${d.id}:${d.status}`,
-    share: d.share ?? 1,
-    ...(kind === "nothing_moved" ? { reason: d.status } : {}),
-    ...(d.closed_at ? { occurred_at: d.closed_at } : {}),
-  });
+  const close = (tx: DbOrTx) =>
+    emit_share_event(tx, {
+      donation_id: d.donation_id,
+      type: "payment.dispute_closed",
+      kind,
+      ref: d.id,
+      dedupe: `payment.dispute_closed:${d.id}:${d.status}`,
+      share: d.share ?? 1,
+      ...(kind === "nothing_moved" ? { reason: d.status } : {}),
+      ...(d.closed_at ? { occurred_at: d.closed_at } : {}),
+    });
+  if (kind !== "nothing_moved") return close(db);
+  return guarded(db, async (tx) =>
+    (await opening_told(tx, d)) ? await close(tx) : []
+  );
+}
+
+/** the dispute's `payment.disputed` is on record for the gift's site */
+async function opening_told(
+  tx: DbOrTx,
+  d: { id: string; donation_id: string }
+): Promise<boolean> {
+  const [told] = await tx
+    .select({ id: partner_events.id })
+    .from(partner_events)
+    .innerJoin(
+      partner_payments,
+      eq(partner_payments.npo_id, partner_events.npo_id)
+    )
+    .where(
+      and(
+        eq(partner_payments.donation_id, d.donation_id),
+        eq(partner_events.dedupe_key, `payment.disputed:${d.id}`)
+      )
+    )
+    .limit(1);
+  return told !== undefined;
 }

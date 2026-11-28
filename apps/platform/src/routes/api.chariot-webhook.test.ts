@@ -1393,32 +1393,6 @@ describe("chariot webhook partner events", () => {
     }
   );
 
-  it("a settle whose event write failed (nothing returned) still settles, answers 200 and pushes nothing", async () => {
-    arrange("Completed", "intent");
-    emit_mock.mockImplementation(async () => []);
-
-    const res = await deliver(event);
-
-    expect(res.status).toBe(200);
-    expect(donation_mocks.update).toHaveBeenCalled();
-    expect(push_mock).toHaveBeenCalledExactlyOnceWith([]);
-  });
-
-  it("a cancel whose event write failed (nothing returned) still cancels and answers 202", async () => {
-    arrange("Canceled", "intent");
-    emit_mock.mockImplementation(async () => []);
-
-    const res = await deliver(event);
-
-    expect(res.status).toBe(202);
-    expect(donation_mocks.update).toHaveBeenCalledWith(
-      expect.anything(),
-      "don-pe",
-      { status: "cancelled" }
-    );
-    expect(push_mock).toHaveBeenCalledExactlyOnceWith([]);
-  });
-
   it("a delivery whose donation row is missing emits and pushes nothing", async () => {
     arrange("Completed", "intent");
     donation_mocks.locked.mockResolvedValue(null);

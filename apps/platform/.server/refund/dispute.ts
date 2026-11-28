@@ -233,7 +233,19 @@ export async function dispute_won(d: DisputeWon): Promise<DisputeWonResult> {
   if (loaded.status === "already_reversed") {
     // read before the close, which turns an open record won
     const prior = await dispute_get(d.dispute_id);
-    await dispute_close(db, record);
+    let events: IMsg[] = [];
+    await db.transaction(async (tx) => {
+      const stands = await dispute_close(tx, record);
+      // the full refund that paid an accepted claim reversed the gift first
+      if (stands === record.status && record.status !== "won") {
+        events = await emit_dispute_close(tx, {
+          ...record,
+          donation_id: don.id,
+          share: null,
+        });
+      }
+    });
+    await push_events(events);
     const { status, donation_status } = loaded;
     const prior_status = prior?.status ?? null;
     // the stamp is this dispute's own reversal, written with the gift's
@@ -282,19 +294,34 @@ async function credit_won_take(
   ds: LockedDist[],
   now: string
 ): Promise<{ owed: IOwed[]; settled: boolean; events: IMsg[] }> {
+  const status = d.status ?? "won";
   const before = await takes_of(tx, donation_id);
   const take = await dispute_take(tx, {
     donation_id,
     dispute_id: d.dispute_id,
     share: d.disputed ? fraction_of(d.disputed) : null,
-    claims: (d.status ?? "won") === "won",
+    claims: status === "won",
   });
-  // none on record. undone already: a redelivery, or the refund that paid
-  // an accepted claim. `settled` is the take undone, so a replay reports
-  // the same credit the first call booked
+  // none on record
   if (!take) return { owed: [], settled: false, events: [] };
+  const close = () =>
+    emit_dispute_close(tx, {
+      id: d.dispute_id,
+      donation_id,
+      status,
+      share: take.share,
+      closed_at: d.closed_at,
+    });
   if (!(await take_undo(tx, donation_id, take.ref))) {
-    return { owed: [], settled: true, events: [] };
+    // undone already: a redelivery, or the refund that paid an accepted
+    // claim, which still closes it (its dedupe key keeps a redelivery's to
+    // one). `settled` is the take undone, so a replay reports the same
+    // credit the first call booked
+    return {
+      owed: [],
+      settled: true,
+      events: status === "won" ? [] : await close(),
+    };
   }
   const after = await takes_of(tx, donation_id);
   const moves = await move_owed(tx, {
@@ -308,17 +335,10 @@ async function credit_won_take(
   // every close tells the site: a win, and a claim accepted or an inquiry
   // closed, which moved nothing (the refund that pays a claim reports itself).
   // a loss's close is reported under its own key, so a win on appeal follows it
-  const events = await emit_dispute_close(tx, {
-    id: d.dispute_id,
-    donation_id,
-    status: d.status ?? "won",
-    share: take.share,
-    closed_at: d.closed_at ?? null,
-  });
   return {
     owed: moves.flatMap((m) => (m.row ? [m.row] : [])),
     settled: true,
-    events,
+    events: await close(),
   };
 }
 

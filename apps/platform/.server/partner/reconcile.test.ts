@@ -31,6 +31,7 @@ const { create_test_db } = await import("../pg/test-utils/pglite");
 const { emit_payment_event, emit_payout_settled } = await import(
   "./payment-events"
 );
+const { emit_share_event } = await import("../refund/partner-events");
 const { availability_recover, reconcile_events } = await import("./reconcile");
 const { refresh_availability } = await import("./deliver");
 
@@ -142,18 +143,29 @@ describe("payment events a failed write lost", () => {
 
     await reconcile_events(db());
 
-    expect(await types(failed.npo_id)).toEqual(["payment.failed"]);
-    expect(await types(expired.npo_id)).toEqual(["payment.expired"]);
-    expect(await types(cancelled.npo_id)).toEqual(["payment.expired"]);
+    expect(await events_of(t.db, failed.npo_id)).toMatchObject([
+      { type: "payment.failed", data: { reason: "recovered" } },
+    ]);
+    expect(await events_of(t.db, expired.npo_id)).toMatchObject([
+      { type: "payment.expired", data: { reason: "recovered" } },
+    ]);
+    // chariot's grant cancel, under the reason its live write gives
+    expect(await events_of(t.db, cancelled.npo_id)).toMatchObject([
+      { type: "payment.expired", data: { reason: "grant_canceled" } },
+    ]);
   });
 
-  test("a payment still open, a donation no partner made and one older than 30 days write nothing", async () => {
+  test("a payment still open, a donation no partner made and one older than 60 days write nothing", async () => {
     const open = await seed("intent");
     const old = await seed("settled");
     await t.db
       .update(partner_payments)
-      .set({ created_at: sql`now() - interval '31 days'` })
+      .set({ created_at: sql`now() - interval '61 days'` })
       .where(eq(partner_payments.donation_id, old.id));
+    const theirs = await seed("settled");
+    await t.db
+      .delete(partner_payments)
+      .where(eq(partner_payments.donation_id, theirs.id));
 
     expect(await reconcile_events(db())).toBe(0);
     expect(await types(open.npo_id)).toEqual([]);
@@ -171,24 +183,24 @@ describe("refunds and disputes a failed write lost", () => {
       ...p,
     } as never);
 
-  test("a refund on record is told with its share, and one that failed is told failed", async () => {
+  const reversals = async (npo_id: number) =>
+    (await events_of(t.db, npo_id)).filter((e) => e.type !== "payment.settled");
+
+  test("a refund on record is told with its share, at the provider's time", async () => {
     const { npo_id, id } = await seed("settled");
-    await take(id, { ref: "re_ok" });
-    await take(id, { ref: "re_bad", status: "undone" });
+    await take(id, { ref: "re_ok", refunded_at: "2026-11-03T00:00:00.000Z" });
 
     await reconcile_events(db());
     await reconcile_events(db());
 
-    const evs = (await events_of(t.db, npo_id)).filter(
-      (e) => e.type !== "payment.settled"
-    );
-    expect(evs.map((e) => [e.type, e.ref]).sort()).toEqual([
-      ["payment.refund_failed", "re_bad"],
+    const evs = await reversals(npo_id);
+    expect(evs.map((e) => [e.type, e.ref])).toEqual([
       ["payment.refunded", "re_ok"],
     ]);
     // half of the $100.00 payment
-    expect(evs.find((e) => e.ref === "re_ok")!.data).toMatchObject({
+    expect(evs[0].data).toMatchObject({
       kind: "refund",
+      occurred_at: "2026-11-03T00:00:00.000Z",
       amount: {
         gift: 4500,
         gift_fee_cover: 250,
@@ -198,31 +210,125 @@ describe("refunds and disputes a failed write lost", () => {
     });
   });
 
+  test("a failure that came before its refund is not told: the site never heard of the refund", async () => {
+    const { npo_id, id } = await seed("settled");
+    // the placeholder refund/failed.ts puts on record, with no event
+    await take(id, { ref: "re_early", share: 1, status: "undone" });
+
+    await reconcile_events(db());
+
+    expect(await reversals(npo_id)).toEqual([]);
+  });
+
+  test("a refund the site was told of, then failed, is told failed with its share", async () => {
+    const { npo_id, id } = await seed("settled");
+    await take(id, { ref: "re_bad" });
+    await reconcile_events(db());
+    // the refund fails, and its event write is lost
+    await t.db
+      .update(donation_takes)
+      .set({ status: "undone" })
+      .where(eq(donation_takes.ref, "re_bad"));
+
+    await reconcile_events(db());
+    await reconcile_events(db());
+
+    const evs = await reversals(npo_id);
+    expect(evs.map((e) => [e.type, e.ref])).toEqual([
+      ["payment.refunded", "re_bad"],
+      ["payment.refund_failed", "re_bad"],
+    ]);
+    expect(evs[1].data).toMatchObject({
+      kind: "refund_failed",
+      amount: { gift: 4500, contribution: 200 },
+    });
+  });
+
+  test.each([
+    ["59 days ago, just inside the window, is told", 59, ["payment.refunded"]],
+    ["61 days ago, just outside it, is not", 61, []],
+  ] as const)("a refund recorded %s", async (_, days, want) => {
+    const { npo_id, id } = await seed("settled");
+    await take(id, {
+      ref: "re_aged",
+      created_at: sql`now() - make_interval(days => ${days})`,
+    });
+
+    await reconcile_events(db());
+
+    expect((await reversals(npo_id)).map((e) => e.type)).toEqual(want);
+  });
+
+  test("a refund recorded long after its payment is still told", async () => {
+    const { npo_id, id } = await seed("settled");
+    await t.db
+      .update(partner_payments)
+      .set({ created_at: sql`now() - interval '200 days'` })
+      .where(eq(partner_payments.donation_id, id));
+    await emit_payment_event(db(), {
+      donation_id: id,
+      type: "payment.settled",
+    });
+    await take(id, { ref: "re_late" });
+
+    await reconcile_events(db());
+
+    expect((await reversals(npo_id)).map((e) => e.type)).toEqual([
+      "payment.refunded",
+    ]);
+  });
+
+  const DAY = 24 * 60 * 60 * 1000;
+  const days_ago = (d: number) => new Date(Date.now() - d * DAY).toISOString();
+  const dispute = (
+    id: string,
+    p: Partial<typeof donation_disputes.$inferInsert>
+  ) =>
+    t.db.insert(donation_disputes).values({
+      id: "du_1",
+      donation_id: id,
+      status: "open",
+      opened_at: days_ago(20),
+      share: 1,
+      fee_usd: 15,
+      ...p,
+    });
+  /** the loss's reversal on record: the dispute's take with its chargeback */
+  const chargeback = (id: string, share: number) =>
+    take(id, {
+      ref: "du_1",
+      kind: "dispute",
+      share,
+      dispute_id: "du_1",
+      chargeback_ref: "cb_1",
+    });
+  const told_opened = (id: string) =>
+    emit_share_event(db(), {
+      donation_id: id,
+      type: "payment.disputed",
+      kind: "dispute_opened",
+      ref: "du_1",
+      share: 1,
+    });
+  const dispute_events = async (npo_id: number) =>
+    (await events_of(t.db, npo_id)).filter((e) =>
+      e.type.startsWith("payment.dispute")
+    );
+
   test.each([
     ["won", "dispute_won"],
-    ["lost", "dispute_lost"],
     ["accepted", "nothing_moved"],
     ["inquiry_closed", "nothing_moved"],
   ] as const)(
     "a dispute closed %s is told as %s, after its opening",
     async (status, kind) => {
       const { npo_id, id } = await seed("settled");
-      await t.db.insert(donation_disputes).values({
-        id: "du_1",
-        donation_id: id,
-        status,
-        opened_at: "2026-11-01T00:00:00.000Z",
-        closed_at: "2026-11-05T00:00:00.000Z",
-        share: 1,
-        fee_usd: 15,
-      });
+      await dispute(id, { status, closed_at: days_ago(15) });
 
       await reconcile_events(db());
       await reconcile_events(db());
 
-      const evs = (await events_of(t.db, npo_id)).filter((e) =>
-        e.type.startsWith("payment.dispute")
-      );
+      const evs = await dispute_events(npo_id);
       expect(evs.map((e) => [e.type, e.ref])).toEqual([
         ["payment.disputed", "du_1"],
         ["payment.dispute_closed", "du_1"],
@@ -237,22 +343,80 @@ describe("refunds and disputes a failed write lost", () => {
     }
   );
 
-  test("a dispute still open is told opened and not closed", async () => {
+  test("a loss is told only once its chargeback is on record, sized by the chargeback", async () => {
     const { npo_id, id } = await seed("settled");
-    await t.db.insert(donation_disputes).values({
-      id: "du_open",
-      donation_id: id,
-      status: "open",
-      opened_at: "2026-11-01T00:00:00.000Z",
-      share: 1,
-      fee_usd: 15,
+    // the live path closes the row lost before its reversal runs
+    await dispute(id, { status: "lost", closed_at: days_ago(15) });
+
+    await reconcile_events(db());
+    expect((await dispute_events(npo_id)).map((e) => e.type)).toEqual([
+      "payment.disputed",
+    ]);
+
+    await chargeback(id, 0.5);
+    await reconcile_events(db());
+    await reconcile_events(db());
+
+    const evs = await dispute_events(npo_id);
+    expect(evs.map((e) => e.type)).toEqual([
+      "payment.disputed",
+      "payment.dispute_closed",
+    ]);
+    expect(evs[1].data).toMatchObject({
+      id: "du_1",
+      kind: "dispute_lost",
+      amount: { gift: 4500, contribution: 200 },
     });
+  });
+
+  test.each(["won", "lost", "accepted"] as const)(
+    "a dispute on a gift already reversed, closed %s, is never told",
+    async (status) => {
+      const { npo_id, id } = await seed("settled");
+      // opened with nothing left to take: no share, and no opening told
+      await dispute(id, {
+        status,
+        closed_at: days_ago(15),
+        share: null,
+        fee_usd: null,
+      });
+
+      await reconcile_events(db());
+
+      expect(await dispute_events(npo_id)).toEqual([]);
+    }
+  );
+
+  test.each([
+    ["59 days ago is told", 59, ["payment.disputed", "payment.dispute_closed"]],
+    ["61 days ago is not", 61, ["payment.disputed"]],
+  ] as const)(
+    "a close the site lost after its opening was told, closed %s",
+    async (_, days, want) => {
+      const { npo_id, id } = await seed("settled");
+      await told_opened(id);
+      await dispute(id, {
+        status: "won",
+        opened_at: days_ago(100),
+        closed_at: days_ago(days),
+      });
+
+      await reconcile_events(db());
+
+      expect((await dispute_events(npo_id)).map((e) => e.type)).toEqual(want);
+    }
+  );
+
+  test.each([
+    ["59 days ago is told opened, and not closed", 59, ["payment.disputed"]],
+    ["61 days ago is not told", 61, []],
+  ] as const)("a dispute still open, opened %s", async (_, days, want) => {
+    const { npo_id, id } = await seed("settled");
+    await dispute(id, { opened_at: days_ago(days) });
 
     await reconcile_events(db());
 
-    expect(
-      (await types(npo_id)).filter((x) => x.startsWith("payment.dispute"))
-    ).toEqual(["payment.disputed"]);
+    expect((await dispute_events(npo_id)).map((e) => e.type)).toEqual(want);
   });
 });
 
@@ -294,9 +458,19 @@ describe("payout events a failed write lost", () => {
           payout_id: "tr_1",
           amount: 10_000,
           currency: "USD",
+          settled_at: "2026-11-10T00:00:00.000Z",
         },
       },
     ]);
+  });
+
+  test("a run whose debt netted the grant to nothing is never told settled", async () => {
+    const { npo_id } = await seed();
+    // settle_recovered's settlement: no transfer, no event
+    await run(npo_id, { amount: 0, status: "" });
+
+    expect(await reconcile_events(db())).toBe(0);
+    expect(await types(npo_id)).toEqual([]);
   });
 
   test("a grant returned is told returned only after settled, and a never-settled one is not told at all", async () => {
@@ -321,10 +495,50 @@ describe("payout events a failed write lost", () => {
     await reconcile_events(db());
     await reconcile_events(db());
 
-    expect(await types(lost.npo_id)).toEqual([
-      "payout.settled",
-      "payout.returned",
+    expect(await events_of(t.db, lost.npo_id)).toMatchObject([
+      { type: "payout.settled" },
+      {
+        type: "payout.returned",
+        data: {
+          return_id: "ret_tr_1",
+          payout_id: "tr_1",
+          amount: 10_000,
+          currency: "USD",
+        },
+      },
     ]);
+  });
+
+  test("a part of a grant returned is told returned at its part of what was sent", async () => {
+    const { npo_id } = await seed();
+    // $90 sent for $150 of payouts; the $50 one comes back
+    await run(npo_id, { status: "returned", amount: 90 });
+    await t.db.insert(payouts).values({
+      id: "p-2",
+      source_id: "dist-2",
+      npo_id,
+      source: "donation",
+      date: "2026-11-01T00:00:00.000Z",
+      amount: 50,
+      type: "returned",
+      settled_id: "tr_1",
+      settled_date: "2026-11-10T00:00:00.000Z",
+    });
+    await emit_payout_settled(db(), {
+      npo_id,
+      payout_id: "tr_1",
+      amount_usd: 90,
+      settled_at: "2026-11-10T00:00:00.000Z",
+      sources: [],
+    });
+
+    await reconcile_events(db());
+
+    expect((await events_of(t.db, npo_id))[1]).toMatchObject({
+      type: "payout.returned",
+      // 90 * 50 / 150
+      data: { return_id: "ret_tr_1", payout_id: "tr_1", amount: 3000 },
+    });
   });
 
   test("a nonprofit that is no partner's gets no payout event", async () => {
@@ -332,6 +546,58 @@ describe("payout events a failed write lost", () => {
     await run(npo.id);
 
     expect(await reconcile_events(db())).toBe(0);
+  });
+});
+
+describe("a kind that can't be read", () => {
+  test("is reported, and every other kind is still written", async () => {
+    const { npo_id, id } = await seed("settled");
+    await t.db.insert(donation_takes).values({
+      donation_id: id,
+      ref: "re_1",
+      kind: "refund",
+      share: 0.5,
+    });
+    await t.db.insert(settlements).values({
+      id: "tr_1",
+      npo_id,
+      date: new Date().toISOString(),
+      amount: 100,
+      sources: [],
+      status: "outgoing_payment_sent",
+    });
+    await t.db.insert(payouts).values({
+      id: "p-1",
+      source_id: "dist-1",
+      npo_id,
+      source: "donation",
+      date: "2026-11-01T00:00:00.000Z",
+      amount: 100,
+      type: "settled",
+      settled_id: "tr_1",
+      settled_date: "2026-11-10T00:00:00.000Z",
+    });
+
+    await t.db.execute(
+      sql`alter table donation_disputes rename to donation_disputes_off`
+    );
+    try {
+      expect(await reconcile_events(db())).toBe(3);
+    } finally {
+      await t.db.execute(
+        sql`alter table donation_disputes_off rename to donation_disputes`
+      );
+    }
+
+    expect(report_error).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
+      where: "partner-reconcile",
+      step: "disputes",
+    });
+    expect((await types(npo_id)).sort()).toEqual([
+      "payment.refunded",
+      "payment.settled",
+      "payout.settled",
+    ]);
   });
 });
 

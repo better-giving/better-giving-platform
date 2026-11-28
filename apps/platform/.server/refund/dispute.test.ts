@@ -1687,6 +1687,64 @@ describe("partner events of a dispute", () => {
     }
   );
 
+  test.each([40, 100])(
+    "an accepted claim whose $%i refund is handled first still closes, once",
+    async (own) => {
+      const { id, npo_id } = await partner_gift();
+      await dispute_opened(opened_on(id, 0, own));
+      // the refund that pays the claim undoes its take before the close lands
+      await reverse_charge({
+        donation_id: id,
+        rail: "stripe",
+        source: "refund",
+        share: { taken: own, of: 100 },
+        source_ref: "re_claim",
+        alert_from: "charge-refunded",
+        notice: { id: "evt_re_claim", lines: [] },
+      });
+
+      await dispute_won({ ...won_on(id), status: "accepted" });
+      await dispute_won({ ...won_on(id), status: "accepted" });
+
+      const evs = await events(npo_id);
+      expect(evs.map((e) => e.type)).toEqual([
+        "payment.disputed",
+        "payment.refunded",
+        "payment.dispute_closed",
+      ]);
+      expect(evs[2]).toMatchObject({
+        ref: `du_${id}`,
+        data: { kind: "nothing_moved", reason: "accepted" },
+      });
+      expect(await dispute_get(`du_${id}`)).toMatchObject({
+        status: "accepted",
+      });
+    }
+  );
+
+  test("an accepted claim on a gift reversed before its open tells the site nothing", async () => {
+    const { id, npo_id } = await partner_gift();
+    await reverse_charge({
+      donation_id: id,
+      rail: "stripe",
+      source: "refund",
+      share: { taken: 100, of: 100 },
+      source_ref: "re_1",
+      alert_from: "charge-refunded",
+      notice: { id: "evt_re_1", lines: [] },
+    });
+    await dispute_opened(opened_after(id));
+
+    await dispute_won({ ...won_on(id), status: "accepted" });
+
+    expect((await events(npo_id)).map((e) => e.type)).toEqual([
+      "payment.refunded",
+    ]);
+    expect(await dispute_get(`du_${id}`)).toMatchObject({
+      status: "accepted",
+    });
+  });
+
   test("an open that finds nothing of the gift left to take writes no event, while the open that took it did", async () => {
     const { id, npo_id } = await partner_gift();
     await dispute_opened(opened_on(id));

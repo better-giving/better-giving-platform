@@ -521,13 +521,16 @@ describe("PAYMENT.CAPTURE.COMPLETED", () => {
       const [don] = await db().select().from(donations);
       expect(don!.status).toBe("settled");
       expect(await events_of(db(), npo_id)).toEqual([]);
+      expect(partner_pushes()).toEqual([]);
 
-      await reconcile_events(db() as never);
-      await reconcile_events(db() as never);
+      expect(await reconcile_events(db() as unknown as DbOrTx)).toBe(1);
+      expect(await reconcile_events(db() as unknown as DbOrTx)).toBe(0);
 
       expect(await events_of(db(), npo_id)).toEqual([
         expect.objectContaining({ type: "payment.settled" }),
       ]);
+      // the rebuilt event goes out: queued once, and the second run queues none
+      expect(partner_pushes()).toHaveLength(1);
     });
 
     it("hears nothing more from a redelivered capture", async () => {

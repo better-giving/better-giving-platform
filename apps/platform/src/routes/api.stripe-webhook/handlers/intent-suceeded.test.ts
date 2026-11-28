@@ -589,6 +589,26 @@ describe("handle_intent_succeeded - partner events", () => {
     expect(await events_of(test_db.current!.db, npo_id)).toEqual([]);
   });
 
+  // the live read for the recurring test above: the same fixture, store and
+  // sweep with a one-time gift, which the sweep does write
+  test("a one-time partner gift's first charge settles with the event store down, and the sweep writes its event", async () => {
+    await seed_confirmed_order({ frequency: "one-time" });
+    await seed_partner(test_db.current!.db, { npo_id, donation_id: ORDER_ID });
+
+    await with_events_broken(test_db.current!.db, () =>
+      handle_intent_succeeded(onetime_intent("pi_first") as any)
+    );
+    const [row] = await all_donations();
+    expect(row!.status).toBe("settled");
+    expect(await events_of(test_db.current!.db, npo_id)).toEqual([]);
+
+    await reconcile_events(test_db.current!.db as never);
+
+    expect(await events_of(test_db.current!.db, npo_id)).toEqual([
+      expect.objectContaining({ type: "payment.settled" }),
+    ]);
+  });
+
   test("a queue outage on the settle still pushes the committed event", async () => {
     await seed_confirmed_order();
     await seed_partner(test_db.current!.db, { npo_id, donation_id: ORDER_ID });

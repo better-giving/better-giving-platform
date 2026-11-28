@@ -1,3 +1,4 @@
+import { and, eq } from "drizzle-orm";
 import { donation_error as email } from "emails";
 import type Stripe from "stripe";
 import type { IMetadata } from "@/stripe";
@@ -10,30 +11,73 @@ import {
   donation_get,
   donation_settle_state_locked,
 } from "$/pg/queries/donation";
+import type { DbOrTx } from "$/pg/queries/helpers";
+import { partner_events, partner_payments } from "$/pg/schema/partner";
 
+// the bank debits lib/donations/helpers labels: a failed one is final, not a
+// decline the form showed
+const BANK_DEBITS = new Set<string>([
+  "us_bank_account",
+  "acss_debit",
+  "au_becs_debit",
+  "bacs_debit",
+  "sepa_debit",
+]);
+
+// the method that failed, not `payment_method_types`: an automatic intent
+// lists every method the Dashboard enables, bank debit among them
 const is_bank = (pi: Stripe.PaymentIntent) =>
-  pi.payment_method_types?.includes("us_bank_account") === true ||
-  pi.last_payment_error?.payment_method?.type === "us_bank_account";
+  BANK_DEBITS.has(pi.last_payment_error?.payment_method?.type ?? "");
+
+/** the nonprofit a partner site made this gift for; null for every other gift */
+async function partner_npo(donation_id: string): Promise<number | null> {
+  const [row] = await db
+    .select({ npo_id: partner_payments.npo_id })
+    .from(partner_payments)
+    .where(eq(partner_payments.donation_id, donation_id));
+  return row?.npo_id ?? null;
+}
+
+/** the dedupe key is the one `emit_payment_event` writes ($/partner/payment-events) */
+async function failed_on_record(tx: DbOrTx, npo_id: number, id: string) {
+  const [row] = await tx
+    .select({ id: partner_events.id })
+    .from(partner_events)
+    .where(
+      and(
+        eq(partner_events.npo_id, npo_id),
+        eq(partner_events.dedupe_key, `payment.failed:${id}`)
+      )
+    );
+  return row !== undefined;
+}
 
 /**
  * tells the partner site that made a one-time payment that it failed, once
- * (a repeat of this delivery writes nothing; any other donation writes
- * nothing). no change of ours is reported here, only the processor's word, so
- * a failed write is not recoverable from our state: it throws, and stripe
- * redelivers the event until it is written. a payment settled meanwhile is
- * not told failed: stripe does not order events, and a failed attempt the
- * donor retried past can land after the success. the row lock waits out a
- * settle in flight
+ * (a repeat of this delivery writes nothing); any other gift takes no lock and
+ * writes nothing. no change of ours is reported here, only the processor's
+ * word, so a lost write is not recoverable from our state: it throws, and
+ * stripe redelivers the event until it is written. a payment settled
+ * meanwhile is not told failed: stripe does not order events, and a failed
+ * attempt the donor retried past can land after the success. the row lock
+ * waits out a settle in flight
  */
 async function tell_partner(order_id: string, reason: string) {
+  const npo_id = await partner_npo(order_id);
+  if (npo_id === null) return;
   const msgs = await db.transaction(async (tx) => {
     const state = await donation_settle_state_locked(tx, order_id);
-    if (state?.sttl_id) return [];
-    return emit_payment_event(tx, {
+    if (!state || state.sttl_id) return [];
+    const msgs = await emit_payment_event(tx, {
       donation_id: order_id,
       type: "payment.failed",
       reason,
     });
+    // a write that failed is reported and answers [], as a repeat does
+    if (msgs.length === 0 && !(await failed_on_record(tx, npo_id, order_id))) {
+      throw new Error(`payment.failed for ${order_id} was not written`);
+    }
+    return msgs;
   });
   await push_events(msgs);
 }

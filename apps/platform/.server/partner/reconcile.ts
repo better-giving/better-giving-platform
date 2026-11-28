@@ -1,4 +1,5 @@
 import { and, asc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { report_error } from "#/errors/report";
 import type { IMsg } from "@/queue/types";
 import type { DbOrTx } from "../pg/queries/helpers";
@@ -12,7 +13,7 @@ import {
 import { payouts, settlements } from "../pg/schema/payout";
 import { donation_takes } from "../pg/schema/take";
 import { emit_dispute_close, emit_share_event } from "../refund/partner-events";
-import { emit_event, push_events } from "./events";
+import { emit_event, push_events, RETAIN_MS } from "./events";
 import {
   emit_payment_event,
   emit_payout_returned,
@@ -26,15 +27,23 @@ import {
  * event under the same dedupe key the original write used: a run that finds
  * the event already there writes nothing, and one that finds it missing
  * writes it late, so it takes a later `seq` than events that followed it
- * (sites don't assume order). only the last 30 days are read, and at most
- * `BATCH` rows of each kind per run, oldest first.
+ * (sites don't assume order). a row is read for `WINDOW_MS` after its own
+ * time (the payment's, the refund's, the dispute's open or close, the
+ * settlement's), and at most `BATCH` rows of each kind per run, oldest
+ * first. only what the live path writes is rebuilt: a change it reports to
+ * no site stays unreported.
  */
 const BATCH = 100;
-const WINDOW = sql`now() - interval '30 days'`;
+/** under RETAIN_MS: an event written with its row is still kept when the
+ * sweep reads the row, so a deleted one is never written, and sent, again */
+const WINDOW_MS = RETAIN_MS - 30 * 24 * 60 * 60 * 1000;
+const WINDOW = sql`now() - make_interval(secs => ${WINDOW_MS / 1000})`;
 
+const event_with = (npo_id: unknown, key: unknown) =>
+  sql`exists (select 1 from ${partner_events} where ${partner_events.npo_id} = ${npo_id} and ${partner_events.dedupe_key} = ${key})`;
 /** no event of this tenant has the dedupe key `key` (an sql expression) */
 const no_event = (npo_id: unknown, key: unknown) =>
-  sql`not exists (select 1 from ${partner_events} where ${partner_events.npo_id} = ${npo_id} and ${partner_events.dedupe_key} = ${key})`;
+  sql`not ${event_with(npo_id, key)}`;
 
 async function payments(db: DbOrTx): Promise<IMsg[]> {
   const rows = await db
@@ -74,7 +83,12 @@ async function payments(db: DbOrTx): Promise<IMsg[]> {
           : r.status === "failed"
             ? "payment.failed"
             : "payment.expired",
-        ...(settled ? {} : { reason: "recovered" }),
+        // only chariot's grant cancel leaves a gift cancelled
+        ...(settled
+          ? {}
+          : {
+              reason: r.status === "cancelled" ? "grant_canceled" : "recovered",
+            }),
       }))
     );
   }
@@ -98,7 +112,12 @@ async function refunds(db: DbOrTx): Promise<IMsg[]> {
     .where(
       and(
         eq(donation_takes.kind, "refund"),
-        gt(partner_payments.created_at, WINDOW),
+        gt(donation_takes.created_at, WINDOW),
+        // a failure that came before its refund was told nothing live
+        sql`(${donation_takes.status} = 'active' or ${event_with(
+          partner_payments.npo_id,
+          sql`'payment.refunded:' || ${donation_takes.ref}`
+        )})`,
         no_event(
           partner_payments.npo_id,
           sql`(case when ${donation_takes.status} = 'active' then 'payment.refunded:' else 'payment.refund_failed:' end) || ${donation_takes.ref}`
@@ -145,7 +164,7 @@ async function disputes(db: DbOrTx): Promise<IMsg[]> {
     .where(
       and(
         isNotNull(donation_disputes.share),
-        gt(partner_payments.created_at, WINDOW),
+        gt(donation_disputes.opened_at, WINDOW),
         no_event(
           partner_payments.npo_id,
           sql`'payment.disputed:' || ${donation_disputes.id}`
@@ -167,24 +186,48 @@ async function disputes(db: DbOrTx): Promise<IMsg[]> {
     );
   }
 
+  // a close is told only for a dispute the site was told opened, and a loss
+  // only once its chargeback is on record: the close is written before the
+  // reversal, which writes the loss's event sized by the chargeback's take
+  const chargeback = alias(donation_takes, "chargeback");
   const closed = await db
-    .select(base)
+    .select({
+      ...base,
+      share:
+        sql<number>`case when ${donation_disputes.status} = 'lost' then ${chargeback.share} else ${donation_disputes.share} end`.mapWith(
+          Number
+        ),
+    })
     .from(donation_disputes)
     .innerJoin(
       partner_payments,
       eq(partner_payments.donation_id, donation_disputes.donation_id)
     )
+    .leftJoin(
+      chargeback,
+      and(
+        eq(chargeback.donation_id, donation_disputes.donation_id),
+        eq(chargeback.ref, donation_disputes.id),
+        eq(chargeback.kind, "dispute"),
+        isNotNull(chargeback.chargeback_ref)
+      )
+    )
     .where(
       and(
         sql`${donation_disputes.status} <> 'open'`,
-        gt(partner_payments.created_at, WINDOW),
+        gt(donation_disputes.closed_at, WINDOW),
+        event_with(
+          partner_payments.npo_id,
+          sql`'payment.disputed:' || ${donation_disputes.id}`
+        ),
+        sql`(${donation_disputes.status} <> 'lost' or ${chargeback.id} is not null)`,
         no_event(
           partner_payments.npo_id,
           sql`'payment.dispute_closed:' || ${donation_disputes.id} || ':' || ${donation_disputes.status}`
         )
       )
     )
-    .orderBy(asc(donation_disputes.opened_at))
+    .orderBy(asc(donation_disputes.closed_at))
     .limit(BATCH);
   for (const d of closed) {
     msgs.push(...(await emit_dispute_close(db, d)));
@@ -200,7 +243,10 @@ async function payout_events(db: DbOrTx): Promise<IMsg[]> {
       npo_id: settlements.npo_id,
       amount: settlements.amount,
       sources: settlements.sources,
-      settled_at: sql<string>`min(${payouts.settled_date})`,
+      // the column's decoder: an aggregate comes back in pg's text form
+      settled_at: sql<string>`min(${payouts.settled_date})`.mapWith(
+        payouts.settled_date
+      ),
     })
     .from(settlements)
     .innerJoin(partner_tenants, eq(partner_tenants.npo_id, settlements.npo_id))
@@ -208,6 +254,8 @@ async function payout_events(db: DbOrTx): Promise<IMsg[]> {
     .where(
       and(
         gt(settlements.date, WINDOW),
+        // a run the gift's debt netted to nothing moved no money, and is told nothing
+        gt(settlements.amount, 0),
         eq(payouts.type, "settled"),
         no_event(
           settlements.npo_id,
@@ -243,7 +291,10 @@ async function payout_events(db: DbOrTx): Promise<IMsg[]> {
       and(
         gt(settlements.date, WINDOW),
         eq(settlements.status, "returned"),
-        sql`exists (select 1 from ${partner_events} where ${partner_events.npo_id} = ${settlements.npo_id} and ${partner_events.dedupe_key} = 'payout.settled:' || ${settlements.id})`,
+        event_with(
+          settlements.npo_id,
+          sql`'payout.settled:' || ${settlements.id}`
+        ),
         no_event(
           settlements.npo_id,
           sql`'payout.returned:ret_' || ${settlements.id}`

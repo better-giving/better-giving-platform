@@ -49,6 +49,7 @@ describe("api.cron.partner-events", () => {
 
     await expect(tick()).rejects.toBeInstanceOf(Response);
     expect(refresh_availability).not.toHaveBeenCalled();
+    expect(reconcile_events).not.toHaveBeenCalled();
     expect(sweep_events).not.toHaveBeenCalled();
   });
 });
