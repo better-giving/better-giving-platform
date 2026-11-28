@@ -24,6 +24,7 @@ const create_grant = vi.hoisted(() => vi.fn());
 
 // readiness pushes the `availability.changed` it writes on a tenant's first
 // read: an unmocked queue would make the first request wait on the network
+// (or fail on the missing qstash env) before it claims the gift
 vi.mock("$/kit/queue", () => ({ schedule: vi.fn(async () => {}) }));
 vi.mock("$/pg/db", () => ({
   db: new Proxy(
