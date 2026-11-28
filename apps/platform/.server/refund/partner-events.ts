@@ -1,7 +1,10 @@
 import { eq } from "drizzle-orm";
 import type { IMsg } from "@/queue/types";
 import { guarded } from "../partner/events";
-import type { IReversalArgs } from "../partner/payment-events";
+import {
+  emit_reversal_event,
+  type IReversalArgs,
+} from "../partner/payment-events";
 import type { DbOrTx } from "../pg/queries/helpers";
 import type { ITake } from "../pg/queries/take";
 import { partner_payments } from "../pg/schema/partner";
@@ -17,9 +20,6 @@ export async function emit_share_event(
 ): Promise<IMsg[]> {
   const { share, ...args } = a;
   return guarded(tx, async (tx) => {
-    // loaded on use: the partner payment module reaches every rail's client,
-    // each built off env at import, which a reversal on one rail must not need
-    const { emit_reversal_event } = await import("../partner/payment-events");
     if (share >= 1) return await emit_reversal_event(tx, args);
     const [p] = await tx
       .select({ amount: partner_payments.amount })

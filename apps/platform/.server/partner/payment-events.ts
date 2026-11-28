@@ -1,7 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import type { IMsg } from "@/queue/types";
 import type { DbOrTx } from "../pg/queries/helpers";
-import { partner_payments } from "../pg/schema/partner";
+import { partner_events, partner_payments } from "../pg/schema/partner";
 import { emit_event, guarded, split_amount } from "./events";
 import { payment_of } from "./payment-read";
 
@@ -180,8 +180,11 @@ export async function emit_payout_settled(
   });
 }
 
-/** `payout.returned`: the transfer came back. `return_id` is this return's own
- * id, since a payout can come back in parts */
+/** `payout.returned`: the transfer came back, one event per transfer
+ * (`return_id` is this return's own id). the site books income on
+ * `payout.settled` only and reverses it here, so a return is sent only for a
+ * payout whose settle is on record: one returned before Wise reported it sent
+ * never booked anything to reverse */
 export async function emit_payout_returned(
   tx: DbOrTx,
   a: {
@@ -193,6 +196,16 @@ export async function emit_payout_returned(
   }
 ): Promise<IMsg[]> {
   return guarded(tx, async (tx) => {
+    const [settled] = await tx
+      .select({ id: partner_events.id })
+      .from(partner_events)
+      .where(
+        and(
+          eq(partner_events.npo_id, a.npo_id),
+          eq(partner_events.dedupe_key, `payout.settled:${a.payout_id}`)
+        )
+      );
+    if (!settled) return [];
     return await emit_event(tx, {
       npo_id: a.npo_id,
       type: "payout.returned",
