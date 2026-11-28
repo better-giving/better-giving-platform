@@ -1029,7 +1029,7 @@ describe("the partner event push", () => {
         "data",
       ]);
       expect(body.properties.type, type).toMatchObject({ const: type });
-      expect(Object.keys(post.responses), type).toEqual(["2XX", "default"]);
+      expect(Object.keys(post.responses), type).toEqual(["204", "default"]);
     }
   });
 

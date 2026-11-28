@@ -65,7 +65,11 @@ export const partner_events = pgTable(
       .where(sql`${t.ref} is not null`),
     index("partner_events_due_idx")
       .on(t.next_attempt_at)
-      .where(sql`${t.delivered_at} is null and ${t.abandoned_at} is null`),
+      .where(
+        sql`${t.delivered_at} is null and ${t.abandoned_at} is null and ${t.next_attempt_at} is not null`
+      ),
+    // the 90-day cleanup
+    index("partner_events_created_at_idx").on(t.created_at),
   ]
 );
 

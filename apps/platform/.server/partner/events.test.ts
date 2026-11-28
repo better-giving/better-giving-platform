@@ -764,3 +764,65 @@ describe("availability", () => {
     expect(body.rails.card.state).toBe("unrequested");
   });
 });
+
+describe("sweep_events across sites", () => {
+  const answer = (status: number) =>
+    vi.fn(async () => new Response(null, { status }));
+
+  test("a site's events never fill the batch: another site's is still pushed", async () => {
+    const a = await seed_tenant();
+    const b = await seed_tenant();
+    await event_host_set(db(), a, "a.example.org");
+    await event_host_set(db(), b, "b.example.org");
+    for (let i = 0; i < 12; i++) await emit(a, `a-${i}`);
+    await emit(b, "b-0");
+    const fetcher = answer(204);
+
+    const r = await sweep_events(db(), { fetcher: fetcher as never });
+
+    // ten of a's, then b's: a's oldest do not crowd b out
+    expect(r.tried).toBe(11);
+    const [b_row] = await rows(b);
+    expect(b_row.delivered_at).not.toBeNull();
+    expect((await rows(a)).filter((e) => e.delivered_at).length).toBe(10);
+  });
+
+  test("a host that fails costs one attempt, and the others still go out", async () => {
+    const a = await seed_tenant();
+    const b = await seed_tenant();
+    await event_host_set(db(), a, "a.example.org");
+    await event_host_set(db(), b, "b.example.org");
+    for (let i = 0; i < 4; i++) await emit(a, `a-${i}`);
+    await emit(b, "b-0");
+    const fetcher = vi.fn(async (url: string | URL | Request) =>
+      String(url).includes("a.example.org")
+        ? new Response(null, { status: 503 })
+        : new Response(null, { status: 204 })
+    );
+
+    const r = await sweep_events(db(), { fetcher: fetcher as never });
+
+    expect(r.tried).toBe(2);
+    expect((await rows(b))[0].delivered_at).not.toBeNull();
+    expect((await rows(a)).every((e) => e.delivered_at === null)).toBe(true);
+  });
+
+  test("an event past 72 hours is given up on and reported, even behind a host that is down", async () => {
+    const a = await seed_tenant();
+    await event_host_set(db(), a, "a.example.org");
+    await emit(a, "old-1");
+    await emit(a, "old-2");
+    await t.db
+      .update(partner_events)
+      .set({ created_at: sql`now() - interval '73 hours'` });
+    const fetcher = answer(503);
+
+    await sweep_events(db(), { fetcher: fetcher as never });
+
+    expect(fetcher).not.toHaveBeenCalled();
+    expect((await rows(a)).every((e) => e.abandoned_at !== null)).toBe(true);
+    expect(report_error).toHaveBeenCalledTimes(2);
+    // the pull still serves them
+    expect((await events_pull(db(), a, 0, 100)).expired).toBe(false);
+  });
+});

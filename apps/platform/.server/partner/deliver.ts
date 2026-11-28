@@ -158,6 +158,8 @@ export async function deliver_event(
       body,
     });
     status = res.status;
+    // the answer's body is never read: release the connection
+    await res.body?.cancel().catch(() => {});
   } catch {
     status = null;
   }
@@ -186,11 +188,17 @@ export async function deliver_event(
   return "failed";
 }
 
-/** the retry sweep: drops what the pull no longer keeps, then pushes every
- * event whose next attempt is due, oldest first. dropping first keeps a long
- * send phase from running the tick out before retention does. a host that
- * fails is not tried again in the same sweep, so one site that is down costs
- * the tick one timeout, not one per event; its other events stay due */
+/** most events one site gets in a sweep, so a site that is down (its events
+ * stay oldest and due) can't fill the whole batch and starve the others */
+const PER_SITE = 10;
+const SCAN = 500;
+
+/** the retry sweep: drops what the pull no longer keeps, gives up on what is
+ * past 72 hours (alerting each, even one a down host kept it from reaching),
+ * then pushes the events whose next attempt is due, oldest first, at most
+ * `PER_SITE` per site. a host that fails is not tried again in the same sweep,
+ * so one site that is down costs the tick one timeout, not one per event; its
+ * other events stay due */
 export async function sweep_events(
   db: DbOrTx,
   opts: IDeliverOpts & { limit?: number } = {}
@@ -198,8 +206,37 @@ export async function sweep_events(
   await db
     .delete(partner_events)
     .where(lt(partner_events.created_at, db_now_plus(-RETAIN_MS)));
-  const due = await db
-    .select({ id: partner_events.id, host: partner_tenants.event_host })
+  const gave_up = await db
+    .update(partner_events)
+    .set({ abandoned_at: sql`now()`, next_attempt_at: null })
+    .where(
+      and(
+        isNull(partner_events.delivered_at),
+        isNull(partner_events.abandoned_at),
+        lt(partner_events.created_at, db_now_plus(-RETRY_FOR_MS))
+      )
+    )
+    .returning({
+      id: partner_events.id,
+      npo_id: partner_events.npo_id,
+      type: partner_events.type,
+      last_status: partner_events.last_status,
+    });
+  for (const g of gave_up) {
+    report_error(new Error("partner event push gave up after 72 hours"), {
+      where: "partner-event",
+      event_id: g.id,
+      npo_id: g.npo_id,
+      type: g.type,
+      last_status: g.last_status,
+    });
+  }
+  const scanned = await db
+    .select({
+      id: partner_events.id,
+      npo_id: partner_events.npo_id,
+      host: partner_tenants.event_host,
+    })
     .from(partner_events)
     .leftJoin(
       partner_tenants,
@@ -213,7 +250,15 @@ export async function sweep_events(
       )
     )
     .orderBy(asc(partner_events.next_attempt_at))
-    .limit(opts.limit ?? 50);
+    .limit(SCAN);
+  const per_site = new Map<number, number>();
+  const due = scanned
+    .filter((e) => {
+      const n = per_site.get(e.npo_id) ?? 0;
+      per_site.set(e.npo_id, n + 1);
+      return n < PER_SITE;
+    })
+    .slice(0, opts.limit ?? 50);
   const failed_hosts = new Set<string>();
   let tried = 0;
   for (const { id, host } of due) {

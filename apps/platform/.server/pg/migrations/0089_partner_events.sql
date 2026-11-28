@@ -1,3 +1,4 @@
+SET LOCAL lock_timeout = '2s';--> statement-breakpoint
 CREATE TABLE "partner_events" (
 	"id" text PRIMARY KEY NOT NULL,
 	"npo_id" integer NOT NULL,
@@ -20,4 +21,5 @@ ALTER TABLE "partner_events" ADD CONSTRAINT "partner_events_npo_id_npos_id_fk" F
 CREATE UNIQUE INDEX "partner_events_npo_seq_idx" ON "partner_events" USING btree ("npo_id","seq");--> statement-breakpoint
 CREATE UNIQUE INDEX "partner_events_npo_dedupe_idx" ON "partner_events" USING btree ("npo_id","dedupe_key");--> statement-breakpoint
 CREATE INDEX "partner_events_ref_idx" ON "partner_events" USING btree ("npo_id","ref","seq") WHERE "partner_events"."ref" is not null;--> statement-breakpoint
-CREATE INDEX "partner_events_due_idx" ON "partner_events" USING btree ("next_attempt_at") WHERE "partner_events"."delivered_at" is null and "partner_events"."abandoned_at" is null;
+CREATE INDEX "partner_events_due_idx" ON "partner_events" USING btree ("next_attempt_at") WHERE "partner_events"."delivered_at" is null and "partner_events"."abandoned_at" is null and "partner_events"."next_attempt_at" is not null;--> statement-breakpoint
+CREATE INDEX "partner_events_created_at_idx" ON "partner_events" USING btree ("created_at");

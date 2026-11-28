@@ -1109,7 +1109,7 @@ const ENVELOPE = {
 
 /** the push, as `.server/partner/deliver.ts` sends it */
 const PUSH_DESCRIPTION =
-  "Better Giving POSTs each event as JSON to `https://{event host}/api/sponsor/events`, the hostname Better Giving staff set for the site; with none set, events are only in `GET /api/partner/v1/events`. The body is the envelope that pull returns, signed per Standard Webhooks: `webhook-signature` is `v1,` and the base64 HMAC-SHA256 of `{webhook-id}.{webhook-timestamp}.{body}`, keyed with the base64-decoded bytes after the `whsec_` prefix of the site's event secret. While a secret rotates it carries one signature per secret, space-separated, and any one matching is enough. Verify against the raw body before parsing it, and refuse a `webhook-timestamp` more than 5 minutes from your clock; each attempt is signed afresh, so a retry is never stale. Any 2xx is delivery. Anything else fails the attempt: another status, no answer within 10 seconds, a connection error, or a redirect, which is not followed. A failed event is tried again no sooner than 30 seconds later, the wait doubling to an hour, until 72 hours after the event; after that it is only in the pull. A host that fails is not tried again in the same retry sweep: its other events wait for the next one. Delivery is at least once and not in order: dedupe on `webhook-id`, order by `seq`, and pull from the last `seq` applied to fill a gap. Ignore an event type or field you don't recognize.";
+  "Better Giving POSTs each event as JSON to `https://{event host}/api/sponsor/events`, the hostname Better Giving staff set for the site; with none set, events are only in `GET /api/partner/v1/events`. The body is the envelope that pull returns, signed per Standard Webhooks: `webhook-signature` is `v1,` and the base64 HMAC-SHA256 of `{webhook-id}.{webhook-timestamp}.{body}`, keyed with the base64-decoded bytes after the `whsec_` prefix of the site's event secret. Verify against the raw body before parsing it, and refuse a `webhook-timestamp` more than 5 minutes from your clock; each attempt is signed afresh, so a retry is never stale. Only a 204 is delivery. Anything else fails the attempt: any other status (a 200 included), no answer within 10 seconds, a connection error, or a redirect, which is not followed. A failed event is tried again no sooner than 30 seconds later, the wait doubling to an hour, until 72 hours after the event; after that it is only in the pull. A host that fails is not tried again in the same retry sweep: its other events wait for the next one. Delivery is at least once and not in order: dedupe on `webhook-id`, order by `seq`, and pull from the last `seq` applied to fill a gap. Ignore an event type or field you don't recognize.";
 
 const SIGNED_HEADERS = [
   ["webhook-id", "The event's `id`, the same on every attempt."],
@@ -1199,7 +1199,7 @@ const partner_webhooks = () =>
             },
           },
           responses: {
-            "2XX": { description: "Delivered. The body is ignored." },
+            204: { description: "Delivered. The body is ignored." },
             default: {
               description:
                 "Not delivered: the event is retried for 72 hours from when it happened.",

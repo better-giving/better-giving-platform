@@ -1,5 +1,5 @@
 {
-  "id": "f85796c6-cb05-4108-ad0b-4650e5a052d5",
+  "id": "7cc6bc08-992a-4850-b9ad-8a9a4704569c",
   "prevId": "e7b725b9-d985-44ec-8432-8141f1d55bc8",
   "version": "7",
   "dialect": "postgresql",
@@ -5995,7 +5995,22 @@
             }
           ],
           "isUnique": false,
-          "where": "\"partner_events\".\"delivered_at\" is null and \"partner_events\".\"abandoned_at\" is null",
+          "where": "\"partner_events\".\"delivered_at\" is null and \"partner_events\".\"abandoned_at\" is null and \"partner_events\".\"next_attempt_at\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "partner_events_created_at_idx": {
+          "name": "partner_events_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
