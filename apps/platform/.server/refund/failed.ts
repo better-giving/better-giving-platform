@@ -1,6 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { type IDonation, is_reversed } from "@/donations";
 import { humanize } from "@/helpers/decimal";
+import type { IMsg } from "@/queue/types";
+import { push_events } from "../partner/events";
 import { db } from "../pg/db";
 import { donation_lock } from "../pg/queries/donation";
 import type { DbOrTx } from "../pg/queries/helpers";
@@ -9,6 +11,7 @@ import { refund_failed_ref } from "../pg/queries/owed-refund";
 import { type ITake, take_add, take_undo, takes_of } from "../pg/queries/take";
 import { donations } from "../pg/schema/donation";
 import { loss_logs } from "../pg/schema/revenue";
+import { emit_share_event } from "./partner-events";
 import {
   fee_processing_usd,
   past_cut,
@@ -87,7 +90,8 @@ export async function refund_failed(
   const loaded = await load_reversible(r.donation_id, r.rail);
   if (loaded.status === "failed") return loaded;
   const { don } = loaded;
-  const res = await credit_failed(r, don);
+  const { events, ...res } = await credit_failed(r, don);
+  await push_events(events);
   // after the commit: a provider round-trip under the gift's lock would hold
   // it, and a redelivery finds the refund undone and lands here again
   const routed = await routed_refund_failed(r.rail, don.id, r.refund_id);
@@ -106,12 +110,15 @@ export async function refund_failed(
     : { ...res, status: "credited", credited };
 }
 
+/** `events`: the partner event's pushes, to send after the commit */
 async function credit_failed(
   r: RefundFailed,
   don: IDonation
 ): Promise<
-  | Exclude<RefundFailedResult, { status: "not_recorded" | "failed" }>
-  | Omit<Extract<RefundFailedResult, { status: "not_recorded" }>, "routed">
+  (
+    | Exclude<RefundFailedResult, { status: "not_recorded" | "failed" }>
+    | Omit<Extract<RefundFailedResult, { status: "not_recorded" }>, "routed">
+  ) & { events: IMsg[] }
 > {
   const now = new Date().toISOString();
 
@@ -140,7 +147,7 @@ async function credit_failed(
         share: 1,
         status: "undone",
       });
-      return { status: "not_recorded", donation_status };
+      return { status: "not_recorded", donation_status, events: [] };
     }
     await take_undo(tx, don.id, take.ref);
     const after = await takes_of(tx, don.id);
@@ -203,9 +210,16 @@ async function credit_failed(
         `$${humanize(back)} credited back to ${party_name(party, ds)}; outstanding now $${humanize(row.outstanding_usd ?? 0)}`
       );
     }
+    const events = await emit_share_event(tx, {
+      donation_id: don.id,
+      type: "payment.refund_failed",
+      kind: "refund_failed",
+      ref: take.ref,
+      share: take.share,
+    });
     return by_hand.length > 0
-      ? { status: "by_hand", donation_status, credited, by_hand }
-      : { status: "credited", donation_status, credited };
+      ? { status: "by_hand", donation_status, credited, by_hand, events }
+      : { status: "credited", donation_status, credited, events };
   });
 }
 

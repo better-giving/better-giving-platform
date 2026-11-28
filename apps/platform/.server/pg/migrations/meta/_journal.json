@@ -624,6 +624,13 @@
       "when": 1795857496232,
       "tag": "0088_partner_payments_state",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1795876146602,
+      "tag": "0089_partner_events",
+      "breakpoints": true
     }
   ]
 }

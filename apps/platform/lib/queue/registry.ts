@@ -91,6 +91,11 @@ export interface IOwedNoticePayload {
   id: string;
 }
 
+export interface IPartnerEventPayload {
+  /** the `partner_events` row to push; the handler re-reads it */
+  id: string;
+}
+
 export interface IBankingPayload {
   npo_id: number;
   bank_summary?: string;
@@ -215,6 +220,7 @@ export type Payloads = {
   "invite-email": IInviteEmailPayload;
   "lock-tx-created": ILockTxCreatedPayload;
   "owed-notice": IOwedNoticePayload;
+  "partner-event": IPartnerEventPayload;
   "paypal-order-capture": IPaypalOrderCapturePayload;
   "reg-created": IRegCreatedPayload;
   "reg-updated": IReg;
@@ -274,6 +280,7 @@ const dedupe: { [K in Kind]: (p: Payloads[K]) => string } = {
   "lock-tx-created": (p) =>
     `lock_tx_${p.npo_id}_${String(p.date_created).replace(/:/g, "")}`,
   "owed-notice": (p) => `owed.notice_${p.id}`,
+  "partner-event": (p) => `partner.event_${p.id}`,
   "paypal-order-capture": (p) => `paypal.order-capture_${p.order_id}`,
   "reg-created": (p) => `reg.created_${p.id}`,
   // one key per row state: every write stamps updated_at, so a new save is a
@@ -364,6 +371,11 @@ const delivery: Partial<{ [K in Kind]: IDelivery }> = {
   // five on qstash's default backoff span ~31h, and a retry past the order's
   // expiry reads a 404 and returns.
   "paypal-order-capture": { delay_s: PAYPAL_CAPTURE_DELAY_S, retries: 5 },
+  // the first push of an event, sent through `schedule` right after its commit
+  // so a tenant host that is slow or down never holds a queue lane. a failed
+  // attempt is recorded on the row and retried by the partner-events sweep for
+  // 72 hours, so this carries no qstash retries of its own
+  "partner-event": { delay_s: 0 },
 };
 
 /**
@@ -405,6 +417,8 @@ const lanes: { [K in Kind]: Lane } = {
   "invite-email": "notice",
   "lock-tx-created": "notice",
   "owed-notice": "notice",
+  // no funds move; sent through `schedule`, so a slow site never holds a lane
+  "partner-event": "notice",
   "paypal-order-capture": "money",
   "reg-created": "notice",
   "reg-updated": "notice",

@@ -45,6 +45,12 @@
  * told both figures, again on each poll until it is reconciled.
  */
 import { report_error } from "#/errors/report";
+import type { IMsg } from "@/queue/types";
+import { push_events } from "../partner/events";
+import {
+  emit_payout_returned,
+  emit_payout_settled,
+} from "../partner/payment-events";
 import { db } from "../pg/db";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { npo_payout_method } from "../pg/queries/manual-wire";
@@ -127,7 +133,12 @@ export async function return_settlement(
   id: string,
   recipient?: string
 ): Promise<ReturnResult> {
-  let out: { res: ReturnResult; s?: SettlementRow; npo_name?: string };
+  let out: {
+    res: ReturnResult;
+    s?: SettlementRow;
+    npo_name?: string;
+    msgs?: IMsg[];
+  };
   try {
     out = await db.transaction(async (tx) => {
       const npo_id = await settlement_npo_id(tx, id);
@@ -150,6 +161,7 @@ export async function return_settlement(
     });
     return { status: "failed" };
   }
+  await push_events(out.msgs ?? []);
   await announce(out.res, out.s, out.npo_name);
   if (out.res.status === "returned" && out.s?.npo_id != null) {
     await resend_after_return(out.s.npo_id);
@@ -181,7 +193,12 @@ async function resend_after_return(npo_id: number) {
 async function take_back(
   tx: DbOrTx,
   s: SettlementRow
-): Promise<{ res: ReturnResult; s: SettlementRow; npo_name?: string }> {
+): Promise<{
+  res: ReturnResult;
+  s: SettlementRow;
+  npo_name?: string;
+  msgs?: IMsg[];
+}> {
   // `settled_id` names one settlement: a second one sharing these sources
   // (a run sent again by hand) owns no payout, and taking any back would
   // credit the npo twice. the settle stamps it on every payout of the run,
@@ -264,6 +281,16 @@ async function take_back(
       kept.push({ id, reason: String(err), pre_ledger: false });
     }
   }
+  // last, so the tenant's event lock is held only to commit. a partial return
+  // takes the share of the grant its payouts were of the run's gross
+  const run_gross = payout_total(run.map((p) => p.amount));
+  const msgs = await emit_payout_returned(tx, {
+    npo_id,
+    payout_id: s.id,
+    return_id: `ret_${s.id}`,
+    amount_usd: run_gross > 0 ? (s.amount * credited) / run_gross : s.amount,
+    returned_at: new Date().toISOString(),
+  });
   return {
     res: {
       status: "returned",
@@ -275,6 +302,7 @@ async function take_back(
     },
     s,
     npo_name: npo?.name,
+    msgs,
   };
 }
 
@@ -417,16 +445,31 @@ export async function poll_wise_returns(state_of: TransferState) {
  * one is `processing` again. false when another writer stored it first
  */
 async function record_state(s: SettlementRow, state: string) {
-  return db.transaction(async (tx) => {
+  let msgs: IMsg[] = [];
+  const changed = await db.transaction(async (tx) => {
     if (s.npo_id !== null) await lock_run(tx, `grant_run:npo:${s.npo_id}`);
     const changed = await settlement_status_set(tx, s.id, s.status, state);
     if (!changed) return false;
     if (state === DELIVERED) {
-      await settlement_payouts_move(tx, s.id, ["processing", "bounced"], {
-        type: "settled",
-        settled_date: new Date().toISOString(),
-        settled_id: s.id,
-      });
+      const settled_at = new Date().toISOString();
+      const moved = await settlement_payouts_move(
+        tx,
+        s.id,
+        ["processing", "bounced"],
+        { type: "settled", settled_date: settled_at, settled_id: s.id }
+      );
+      // the site books income on this event only, so it goes with the move
+      // that settles the grant, once (a late delivery after a bounce repeats
+      // its key and writes nothing)
+      if (moved.length > 0 && s.npo_id !== null) {
+        msgs = await emit_payout_settled(tx, {
+          npo_id: s.npo_id,
+          payout_id: s.id,
+          amount_usd: s.amount,
+          settled_at,
+          sources: s.sources ?? [],
+        });
+      }
     } else if (ORDINARY.has(state)) {
       // wise has it moving again: a bounce that is no longer one
       await settlement_payouts_move(tx, s.id, ["bounced"], {
@@ -440,6 +483,8 @@ async function record_state(s: SettlementRow, state: string) {
     }
     return true;
   });
+  await push_events(msgs);
+  return changed;
 }
 
 /** a returned run recorded before its recipient was stored: the transfer

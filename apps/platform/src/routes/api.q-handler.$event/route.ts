@@ -1,6 +1,7 @@
 import type { ActionFunction } from "react-router";
 import { type Handlers, type Kind, retries_of } from "@/queue";
 import { verify_qstash } from "$/kit/queue";
+import { deliver_event } from "$/partner/deliver";
 import { db } from "$/pg/db";
 import { transfer_routed_dist } from "$/stripe-connect/transfer";
 import { handle_lock_tx_created } from "./handle-bal-tx";
@@ -47,6 +48,7 @@ const handlers: Handlers = {
   "invite-email": handle_invite,
   "lock-tx-created": handle_lock_tx_created,
   "owed-notice": (p) => handle_owed_notice(db, p),
+  "partner-event": (p) => deliver_event(db, p.id),
   "paypal-order-capture": handle_paypal_order_capture,
   "reg-created": handle_reg_created,
   "reg-updated": handle_reg_updated,

@@ -5,6 +5,7 @@ export const PROBLEM_CODES = [
   "idempotency_conflict",
   "fee_not_ready",
   "authorization_expired",
+  "cursor_expired",
   "unsupported",
   "coin_not_accepted",
   "below_minimum",
@@ -31,6 +32,7 @@ const STATUS: Record<PlainCode, number> = {
   idempotency_conflict: 409,
   fee_not_ready: 409,
   authorization_expired: 410,
+  cursor_expired: 410,
   unsupported: 422,
   coin_not_accepted: 422,
   above_maximum: 422,
@@ -46,6 +48,8 @@ const DEFAULT_MESSAGE: Record<ProblemCode, string> = {
   fee_not_ready: "The fee for this payment is not ready yet. Retry shortly.",
   authorization_expired:
     "This authorization has expired. Start a new one and retry.",
+  cursor_expired:
+    "Events before this cursor are no longer kept. Read readiness and the payments you track, then pull from the start.",
   unsupported: "This request is not supported for this nonprofit.",
   coin_not_accepted: "This coin is not accepted.",
   below_minimum: "The amount is below the minimum.",

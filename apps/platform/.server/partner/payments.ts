@@ -13,6 +13,7 @@ import type { Ctx, IntentResult } from "#/routes/api.donation-intents/types";
 import { MIN_DONATION_USD } from "@/constants/common";
 import { to_from } from "@/donations/helpers";
 import { resp } from "@/helpers/https";
+import type { IMsg } from "@/queue/types";
 import {
   currency_refusal,
   is_refusal,
@@ -22,6 +23,7 @@ import { paypal } from "../kit/paypal";
 import type { Db } from "../pg/db";
 import { is_unique_violation } from "../pg/errors";
 import { donation_tribute_upsert } from "../pg/queries/donation";
+import type { DbOrTx } from "../pg/queries/helpers";
 import { donations } from "../pg/schema/donation";
 import {
   type IPartnerAmount,
@@ -30,6 +32,8 @@ import {
   type IPartnerProviderState,
   partner_payments,
 } from "../pg/schema/partner";
+import { push_events } from "./events";
+import { emit_payment_event } from "./payment-events";
 import type { Method, PaymentRequest } from "./payment-schema";
 import {
   below_minimum,
@@ -549,6 +553,7 @@ export async function create_payment(
     // the close and the rename happen only if the donation is still unpaid: one
     // paid meanwhile keeps its answer, and one a racing repeat just closed
     // leaves the new answer to the claim
+    let expired_msgs: IMsg[] = [];
     const closed = await db.transaction(async (tx) => {
       const [expired] = await tx
         .update(donations)
@@ -582,8 +587,15 @@ export async function create_payment(
             eq(partner_payments.donation_id, voided.id)
           )
         );
+      // the site holds this payment id: it is told the order is gone
+      expired_msgs = await emit_payment_event(tx, {
+        donation_id: voided.id,
+        type: "payment.expired",
+        reason: "order_voided",
+      });
       return true;
     });
+    await push_events(expired_msgs);
     if (closed === false) return send(voided);
   }
 
@@ -884,13 +896,14 @@ const STATUS = {
   cancelled: "cancelled",
 } as const;
 
-/** `GET /payments/{id}`: what the nonprofit's own payment holds now. a read of
- * our rows only: a capture is the processor event's, never this call's */
-export async function read_payment(
-  db: Db,
+/** the nonprofit's payment as the wire shape holds it, null when it is not
+ * theirs. `by_donation` reads a payment by the donation it was made for, which
+ * is the id every processor event names; the `id` is the same one */
+export async function payment_of(
+  db: DbOrTx,
   npo_id: number,
   id: string
-): Promise<Response> {
+): Promise<Record<string, unknown> | null> {
   const [row] = await db
     .select({
       gift_id: partner_payments.gift_id,
@@ -909,27 +922,35 @@ export async function read_payment(
         eq(partner_payments.donation_id, id)
       )
     );
-  if (!row) return problem("not_found");
-  return resp.json(
-    {
-      id,
-      // a replaced payment's row carries its gift id and its own id joined
-      gift_id: row.superseded_at
-        ? row.gift_id.slice(0, row.gift_id.lastIndexOf(SUPERSEDED))
-        : row.gift_id,
-      // a replaced order is cancelled, unless the donor paid it anyway: money
-      // moved wins over the tombstone
-      status:
-        row.superseded_at && !PAID.has(row.status)
-          ? "cancelled"
-          : (STATUS[row.status as keyof typeof STATUS] ?? "pending"),
-      method: row.method,
-      amount: row.amount,
-      currency: row.currency,
-      fee: null,
-      occurred_at: new Date(row.occurred_at).toISOString(),
-    },
-    200,
-    { "cache-control": "no-store" }
-  );
+  if (!row) return null;
+  return {
+    id,
+    // a replaced payment's row carries its gift id and its own id joined
+    gift_id: row.superseded_at
+      ? row.gift_id.slice(0, row.gift_id.lastIndexOf(SUPERSEDED))
+      : row.gift_id,
+    // a replaced order is cancelled, unless the donor paid it anyway: money
+    // moved wins over the tombstone
+    status:
+      row.superseded_at && !PAID.has(row.status)
+        ? "cancelled"
+        : (STATUS[row.status as keyof typeof STATUS] ?? "pending"),
+    method: row.method,
+    amount: row.amount,
+    currency: row.currency,
+    fee: null,
+    occurred_at: new Date(row.occurred_at).toISOString(),
+  };
+}
+
+/** `GET /payments/{id}`: what the nonprofit's own payment holds now. a read of
+ * our rows only: a capture is the processor event's, never this call's */
+export async function read_payment(
+  db: Db,
+  npo_id: number,
+  id: string
+): Promise<Response> {
+  const body = await payment_of(db, npo_id, id);
+  if (!body) return problem("not_found");
+  return resp.json(body, 200, { "cache-control": "no-store" });
 }

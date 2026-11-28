@@ -12,6 +12,7 @@ import {
   type QueryParam,
 } from "../connector/inputs";
 import { PROBLEM_CODES } from "../connector/problem";
+import { EVENT_TYPES } from "../partner/event-types";
 import { payment_request } from "../partner/payment-schema";
 import { PROBLEM_CODES as PARTNER_PROBLEM_CODES } from "../partner/problem";
 import { RAIL_STATES, RAILS } from "../partner/readiness";
@@ -45,6 +46,7 @@ export const EXCLUDED: Record<string, string> = {
   "api.cron.grants-execute": "cron",
   "api.cron.nav-update": "cron",
   "api.cron.owed-notices": "cron",
+  "api.cron.partner-events": "cron",
   "api.cron.savings-snapshot": "cron",
   "api.cron.wise-returns": "cron",
   "api.crypto-intents.$id": "checkout",
@@ -942,7 +944,7 @@ const PARTNER_STATUS_TEXT: Record<number, string> = {
   401: "The API key is missing, malformed or revoked.",
   404: "Nothing matches this request.",
   409: "The `gift_id` was already used with a different amount, currency, method, donor or authorization.",
-  410: "The DAF authorization has expired.",
+  410: "The DAF authorization has expired (`authorization_expired`), or the events cursor is older than the 90 days events are kept (`cursor_expired`).",
   422: "The nonprofit or amount can't take this: `unsupported`, `below_minimum` (with `minimum_minor`) or `above_maximum`.",
   429: "Too many requests. Wait for `Retry-After`, then retry.",
   500: "Better Giving hit an error.",
@@ -1079,6 +1081,133 @@ const partner_ops = (): IOperation[] => [
               currency: { type: "string" },
               fee: { type: ["integer", "null"] },
               occurred_at: { type: "string", format: "date-time" },
+            },
+          }),
+          headers: NO_STORE,
+        },
+        ...partner_problems(401, 404, 429, 500),
+      },
+    },
+  },
+  {
+    route: "api.partner.v1.events",
+    path: "/api/partner/v1/events",
+    method: "get",
+    op: {
+      operationId: "list_events",
+      summary: "Pull the nonprofit's events after a cursor",
+      description:
+        "The same events Better Giving posts to the site's `/api/sponsor/events`, for the ones a push missed. `seq` rises per nonprofit in commit order, so a reader that has seen `n` never finds a new event at or below it. Send `next_cursor` as the next `after`. Events are kept 90 days; an older `after` answers 410 `cursor_expired`. Unknown event types and fields are ignored.",
+      security: [{ partnerKey: [] }],
+      parameters: [
+        {
+          name: "after",
+          in: "query",
+          required: false,
+          description: "The last `seq` already applied. Default 0.",
+          schema: { type: "integer", minimum: 0 },
+        },
+        {
+          name: "limit",
+          in: "query",
+          required: false,
+          description: "Events to return, 1 to 100. Default 100.",
+          schema: { type: "integer", minimum: 1, maximum: 100 },
+        },
+      ],
+      responses: {
+        200: {
+          ...ok("Events in order, and the cursor to continue from.", {
+            type: "object",
+            required: ["events", "next_cursor"],
+            properties: {
+              events: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["id", "seq", "type", "created_at", "data"],
+                  properties: {
+                    id: { type: "string" },
+                    seq: { type: "integer", minimum: 1 },
+                    type: { type: "string", enum: [...EVENT_TYPES] },
+                    created_at: { type: "string", format: "date-time" },
+                    data: { type: "object", additionalProperties: true },
+                  },
+                },
+              },
+              next_cursor: { type: "integer", minimum: 0 },
+            },
+          }),
+          headers: NO_STORE,
+        },
+        ...partner_problems(400, 401, 410, 429, 500),
+      },
+    },
+  },
+  {
+    route: "api.partner.v1.reversals_.$id",
+    path: "/api/partner/v1/reversals/{id}",
+    method: "get",
+    op: {
+      operationId: "get_reversal",
+      summary: "Get a refund or dispute as Better Giving holds it",
+      description:
+        "The reversal's newest state. A dispute keeps one id from its opening to its close. Another nonprofit's reversal is `not_found`.",
+      security: [{ partnerKey: [] }],
+      parameters: [
+        path_param(
+          "id",
+          { type: "string" },
+          "The reversal `id` an event carried."
+        ),
+      ],
+      responses: {
+        200: {
+          ...ok("The reversal.", {
+            type: "object",
+            required: [
+              "id",
+              "payment_id",
+              "gift_id",
+              "kind",
+              "amount",
+              "currency",
+              "occurred_at",
+            ],
+            properties: {
+              id: { type: "string" },
+              payment_id: { type: "string" },
+              gift_id: { type: "string" },
+              kind: {
+                type: "string",
+                enum: [
+                  "refund",
+                  "refund_failed",
+                  "dispute_opened",
+                  "dispute_won",
+                  "dispute_lost",
+                  "nothing_moved",
+                ],
+              },
+              amount: {
+                type: "object",
+                required: [
+                  "gift",
+                  "gift_fee_cover",
+                  "contribution",
+                  "contribution_fee_cover",
+                ],
+                properties: {
+                  gift: { type: "integer", minimum: 0 },
+                  gift_fee_cover: { type: "integer", minimum: 0 },
+                  contribution: { type: "integer", minimum: 0 },
+                  contribution_fee_cover: { type: "integer", minimum: 0 },
+                },
+              },
+              currency: { type: "string" },
+              occurred_at: { type: "string", format: "date-time" },
+              reason: { type: "string" },
+              respond_by: { type: "string", format: "date-time" },
             },
           }),
           headers: NO_STORE,

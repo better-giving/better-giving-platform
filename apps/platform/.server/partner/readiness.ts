@@ -21,6 +21,7 @@ import {
 import { PRIVACY_POLICY, TERMS_OF_USE_DONOR } from "#/constants/urls";
 import { DEDUCTIBILITY_STATEMENT, logo_url } from "@/constants/common";
 import { to_units } from "@/helpers/decimal";
+import type { IMsg } from "@/queue/types";
 import type { DonateMethodId, TFrequency } from "@/schemas";
 import { connect_status, mirror_of } from "@/stripe-connect/readiness";
 import { is_deposit_chain } from "../deposit-addr";
@@ -28,6 +29,7 @@ import { base_url, nowpayments } from "../env";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { npos } from "../pg/schema/npo";
 import { partner_tenants } from "../pg/schema/partner";
+import { emit_event, push_events } from "./events";
 
 export const RAILS = [
   "card",
@@ -339,7 +341,7 @@ export async function readiness(
     return { revision: tenant.revision, ...body };
   }
 
-  return db.transaction(async (tx) => {
+  const { body: settled, msgs } = await db.transaction(async (tx) => {
     const [locked] = await tx
       .select(TENANT_PAIR)
       .from(partner_tenants)
@@ -350,13 +352,27 @@ export async function readiness(
     const settled = body_of(await checkout_of(tx, npo_id));
     const fingerprint = fingerprint_of(settled);
     if (locked.fingerprint === fingerprint) {
-      return { revision: locked.revision, ...settled };
+      return {
+        body: { revision: locked.revision, ...settled },
+        msgs: [] as IMsg[],
+      };
     }
     const [bumped] = await tx
       .update(partner_tenants)
       .set({ revision: sql`${partner_tenants.revision} + 1`, fingerprint })
       .where(eq(partner_tenants.npo_id, npo_id))
       .returning({ revision: partner_tenants.revision });
-    return { revision: bumped.revision, ...settled };
+    const body = { revision: bumped.revision, ...settled };
+    // the site learns of a new revision whether or not anyone read it: the
+    // sweep reads every tenant's
+    const msgs = await emit_event(tx, {
+      npo_id,
+      type: "availability.changed",
+      dedupe_key: `availability:${body.revision}`,
+      data: body,
+    });
+    return { body, msgs };
   });
+  await push_events(msgs);
+  return settled;
 }

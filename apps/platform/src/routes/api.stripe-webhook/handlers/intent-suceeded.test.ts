@@ -51,10 +51,17 @@ vi.mock("$/kit/stripe", () => ({ stripe }));
 // none of. the dist, npo credit and payout a duplicate would mint are all
 // downstream of these msgs, so handing them over twice is the observable fault.
 const enqueue = vi.hoisted(() => vi.fn(async (..._msgs: unknown[]) => {}));
-vi.mock("$/kit/queue", () => ({ enqueue }));
+// partner events are pushed through `schedule` once the settle commits
+const schedule = vi.hoisted(() => vi.fn(async (..._msgs: unknown[]) => {}));
+vi.mock("$/kit/queue", () => ({ enqueue, schedule }));
 
 // --- imports (after mocks) ---
 
+import {
+  events_of,
+  seed_partner,
+  with_events_broken,
+} from "#/__tests__/fixtures/partner";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { handle_intent_succeeded } from "./intent-suceeded";
 
@@ -487,5 +494,66 @@ describe("handle_intent_succeeded - campaign attribution", () => {
       .from(subscriptions)
       .where(eq(subscriptions.id, SUBS_ID));
     expect(sub?.campaign_id).toBe(ON_SUB);
+  });
+});
+
+describe("handle_intent_succeeded - partner events", () => {
+  test("a partner's one-time settle writes one payment.settled and pushes it", async () => {
+    await seed_confirmed_order();
+    await seed_partner(test_db.current!.db, { npo_id, donation_id: ORDER_ID });
+
+    await handle_intent_succeeded(onetime_intent("pi_partner") as any);
+
+    const events = await events_of(test_db.current!.db, npo_id);
+    expect(events).toEqual([
+      expect.objectContaining({
+        type: "payment.settled",
+        data: expect.objectContaining({
+          id: ORDER_ID,
+          gift_id: `gift-${ORDER_ID}`,
+          status: "succeeded",
+        }),
+      }),
+    ]);
+    expect(schedule).toHaveBeenCalledOnce();
+    expect(kinds_of(schedule.mock.calls[0]!)).toEqual(["partner-event"]);
+  });
+
+  test("a redelivered settle adds no second event", async () => {
+    await seed_confirmed_order();
+    await seed_partner(test_db.current!.db, { npo_id, donation_id: ORDER_ID });
+
+    await handle_intent_succeeded(onetime_intent("pi_partner") as any);
+    await handle_intent_succeeded(onetime_intent("pi_partner") as any);
+
+    expect(await events_of(test_db.current!.db, npo_id)).toHaveLength(1);
+    expect(schedule).toHaveBeenCalledOnce();
+  });
+
+  test("a donation that is not a partner's writes and pushes nothing", async () => {
+    await seed_confirmed_order();
+
+    await handle_intent_succeeded(onetime_intent("pi_plain") as any);
+
+    expect(await events_of(test_db.current!.db, npo_id)).toEqual([]);
+    expect(schedule).not.toHaveBeenCalled();
+    const [row] = await all_donations();
+    expect(row!.status).toBe("settled");
+  });
+
+  test("an event that can't be written leaves the settle committed", async () => {
+    await seed_confirmed_order();
+    await seed_partner(test_db.current!.db, { npo_id, donation_id: ORDER_ID });
+    // the event store unreachable: its write fails inside the transaction
+    await with_events_broken(test_db.current!.db, () =>
+      handle_intent_succeeded(onetime_intent("pi_partner") as any)
+    );
+
+    const [row] = await all_donations();
+    expect(row!.status).toBe("settled");
+    expect(await settlements_for("pi_partner")).toHaveLength(1);
+    expect(kinds_of(enqueue.mock.calls[0]!)).toEqual(
+      expect.arrayContaining(DIST_RECEIPT)
+    );
   });
 });

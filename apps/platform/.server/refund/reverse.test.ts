@@ -10,6 +10,11 @@ import {
 } from "vitest";
 import { alert_text } from "#/__tests__/fixtures/alert-text";
 import { lock_order, logged_db } from "#/__tests__/fixtures/locks";
+import {
+  events_of,
+  seed_partner,
+  with_events_broken,
+} from "#/__tests__/fixtures/partner";
 import { user } from "../pg/schema/auth";
 import { bal_txs } from "../pg/schema/bal-tx";
 import { donation_disputes } from "../pg/schema/dispute";
@@ -69,7 +74,9 @@ const fiat_alert = vi.hoisted(() => vi.fn());
 vi.mock("../kit/slack", () => ({ fiat_monitor: { send_alert: fiat_alert } }));
 
 const enqueue = vi.hoisted(() => vi.fn());
-vi.mock("../kit/queue", () => ({ enqueue }));
+// partner events are pushed through `schedule` after the commit
+const schedule = vi.hoisted(() => vi.fn());
+vi.mock("../kit/queue", () => ({ enqueue, schedule }));
 
 const report_error = vi.hoisted(() => vi.fn());
 vi.mock("#/errors/report", () => ({ report_error }));
@@ -2458,5 +2465,178 @@ describe("reverse_unfunded_payout_loss — a refund owed while its payout was in
         }),
       ])
     );
+  });
+});
+
+describe("reverse_charge — partner events", () => {
+  const WHOLE_PARTS = {
+    gift: 9000,
+    gift_fee_cover: 500,
+    contribution: 400,
+    contribution_fee_cover: 100,
+  };
+  const refund = (id: string, own: number, ref: string) =>
+    reverse_charge({
+      donation_id: id,
+      rail: "stripe",
+      source: "refund",
+      share: { taken: own, of: 100 },
+      source_ref: ref,
+      alert_from: "charge-refunded",
+      notice: { id: `evt_${ref}`, lines: [] },
+    });
+  const partner_gift = async () => {
+    const g = await seed("stripe:card");
+    await seed_partner(test_db.current!.db, {
+      npo_id: g.npo_id,
+      donation_id: g.id,
+    });
+    return g;
+  };
+
+  test("a full refund of a partner's gift writes one payment.refunded for the whole payment and pushes it", async () => {
+    const { id, npo_id } = await partner_gift();
+
+    expect((await refund(id, 100, "re_full")).status).toBe("reversed");
+
+    expect(await events_of(test_db.current!.db, npo_id)).toEqual([
+      {
+        type: "payment.refunded",
+        ref: "re_full",
+        data: expect.objectContaining({
+          id: "re_full",
+          payment_id: id,
+          kind: "refund",
+          amount: WHOLE_PARTS,
+          currency: "USD",
+        }),
+      },
+    ]);
+    expect(schedule).toHaveBeenCalledOnce();
+    expect(schedule.mock.calls[0]!.map((m: any) => m.id)).toEqual([
+      "partner-event",
+    ]);
+  });
+
+  test("each partial refund writes its own share, and a redelivery adds none", async () => {
+    const { id, npo_id } = await partner_gift();
+    await grant_paid(id, npo_id);
+
+    expect((await refund(id, 40, "re_1")).status).toBe("partial_owed");
+    await refund(id, 40, "re_1");
+    expect((await refund(id, 60, "re_2")).status).toBe("reversed");
+
+    expect(await events_of(test_db.current!.db, npo_id)).toEqual([
+      expect.objectContaining({
+        type: "payment.refunded",
+        ref: "re_1",
+        data: expect.objectContaining({
+          kind: "refund",
+          amount: {
+            gift: 3600,
+            gift_fee_cover: 200,
+            contribution: 160,
+            contribution_fee_cover: 40,
+          },
+        }),
+      }),
+      expect.objectContaining({
+        type: "payment.refunded",
+        ref: "re_2",
+        data: expect.objectContaining({
+          amount: {
+            gift: 5400,
+            gift_fee_cover: 300,
+            contribution: 240,
+            contribution_fee_cover: 60,
+          },
+        }),
+      }),
+    ]);
+    expect(schedule).toHaveBeenCalledTimes(2);
+  });
+
+  test("a gift that is not a partner's writes and pushes nothing", async () => {
+    const { id, npo_id } = await seed("stripe:card");
+
+    expect((await refund(id, 100, "re_full")).status).toBe("reversed");
+
+    expect(await events_of(test_db.current!.db, npo_id)).toEqual([]);
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
+  test("an event that can't be written leaves the refund reversed", async () => {
+    const { id, npo_id } = await partner_gift();
+
+    const res = await with_events_broken(test_db.current!.db, () =>
+      refund(id, 100, "re_full")
+    );
+
+    expect(res.status).toBe("reversed");
+    expect((await state(id, npo_id)).don).toBe("refunded");
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
+  test("a lost dispute closes it as dispute_lost under the dispute's id, once", async () => {
+    const { id, npo_id } = await partner_gift();
+    await grant_paid(id, npo_id);
+    const lost = () =>
+      reverse_charge({
+        donation_id: id,
+        rail: "stripe",
+        source: "dispute",
+        share: { taken: 30, of: 100 },
+        dispute_id: "du_1",
+        dispute_fee_usd: 15,
+        source_ref: "du_1",
+        alert_from: "charge-dispute",
+        notice: { id: "evt_lost", lines: [] },
+      });
+
+    expect((await lost()).status).toBe("partial_owed");
+    await lost();
+
+    expect(await events_of(test_db.current!.db, npo_id)).toEqual([
+      {
+        type: "payment.dispute_closed",
+        ref: "du_1",
+        data: expect.objectContaining({
+          id: "du_1",
+          kind: "dispute_lost",
+          amount: {
+            gift: 2700,
+            gift_fee_cover: 150,
+            contribution: 120,
+            contribution_fee_cover: 30,
+          },
+        }),
+      },
+    ]);
+  });
+
+  test("a whole lost dispute closes it for the whole payment", async () => {
+    const { id, npo_id } = await partner_gift();
+
+    const res = await reverse_charge({
+      donation_id: id,
+      rail: "stripe",
+      source: "dispute",
+      share: whole,
+      dispute_id: "du_1",
+      source_ref: "du_1",
+      alert_from: "charge-dispute",
+      notice: { id: "evt_lost", lines: [] },
+    });
+
+    expect(res.status).toBe("reversed");
+    expect(await events_of(test_db.current!.db, npo_id)).toEqual([
+      expect.objectContaining({
+        type: "payment.dispute_closed",
+        data: expect.objectContaining({
+          kind: "dispute_lost",
+          amount: WHOLE_PARTS,
+        }),
+      }),
+    ]);
   });
 });

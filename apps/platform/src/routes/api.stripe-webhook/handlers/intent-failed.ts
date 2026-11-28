@@ -3,6 +3,9 @@ import type Stripe from "stripe";
 import type { IMetadata } from "@/stripe";
 import { send_email } from "$/email";
 import { stripe } from "$/kit/stripe";
+import { push_events } from "$/partner/events";
+import { emit_payment_event } from "$/partner/payment-events";
+import { db } from "$/pg/db";
 import { donation_get } from "$/pg/queries/donation";
 
 /** sends an email to donor as to why the payment failed */
@@ -38,6 +41,21 @@ export async function handle_intent_failed(
   // `meta` only carries the order id — donor identity is on the order row
   const order = await donation_get(meta.order_id);
   if (!order) throw new Error(`Order ${meta.order_id} not found`);
+
+  // a one-time payment that failed past the form (a bank debit that bounced)
+  // is told to the partner site that made it. the donation row is untouched:
+  // no change of ours is reported, only the processor's word. a partner
+  // payment alone writes it, and a repeat of this delivery writes nothing
+  if (!is_subs) {
+    const msgs = await db.transaction((tx) =>
+      emit_payment_event(tx, {
+        donation_id: meta.order_id,
+        type: "payment.failed",
+        reason: err?.message ?? "payment_failed",
+      })
+    );
+    await push_events(msgs);
+  }
 
   const x: email.IData = {
     recipient_name: order.to_name,

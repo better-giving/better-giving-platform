@@ -13,6 +13,8 @@ import {
 import type { IMetadata } from "@/stripe";
 import { enqueue } from "$/kit/queue";
 import { stripe } from "$/kit/stripe";
+import { push_events } from "$/partner/events";
+import { emit_payment_event } from "$/partner/payment-events";
 import { db } from "$/pg/db";
 import {
   donation_by_sttl_id,
@@ -92,6 +94,8 @@ export async function handle_intent_succeeded({
         row,
         msgs: settle_msgs(row, { match: row.id === inv_ctx.order_id }),
         recovered: true,
+        // the delivery that settled it wrote the event
+        events: [],
       };
     }
 
@@ -124,7 +128,16 @@ export async function handle_intent_succeeded({
       result.op === "update"
         ? await donation_update(tx, result.order_id, result.patch)
         : await donation_put(tx, result.row);
-    return { row, msgs: result.msgs, recovered: false };
+    // last in the transaction: it takes the partner tenant's event lock. a
+    // recurring collection reports no event
+    const events =
+      inputs.kind === "one-time"
+        ? await emit_payment_event(tx, {
+            donation_id: row.id,
+            type: "payment.settled",
+          })
+        : [];
+    return { row, msgs: result.msgs, recovered: false, events };
   });
 
   // an event landing on a donation a refund already reversed. nothing is
@@ -140,6 +153,7 @@ export async function handle_intent_succeeded({
   }
 
   await enqueue(...written.msgs);
+  await push_events(written.events);
 
   if (written.recovered) {
     // the settle itself is fine — this reports that a delivery landed on an

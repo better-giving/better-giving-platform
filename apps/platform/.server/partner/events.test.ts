@@ -1,0 +1,532 @@
+import { createHmac } from "node:crypto";
+import { eq } from "drizzle-orm";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
+import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+
+const schedule = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("../kit/queue", () => ({ schedule }));
+const report_error = vi.hoisted(() => vi.fn());
+vi.mock("#/errors/report", () => ({ report_error }));
+
+const { npos } = await import("../pg/schema/npo");
+const { user } = await import("../pg/schema/auth");
+const { partner_events, partner_keys, partner_tenants } = await import(
+  "../pg/schema/partner"
+);
+const { create_test_db } = await import("../pg/test-utils/pglite");
+const { event_host_set, mint_key } = await import("./keys");
+const { emit_event, events_pull, push_events, reversal_get, split_amount } =
+  await import("./events");
+const {
+  RETRY_FOR_MS,
+  backoff_s,
+  deliver_event,
+  refresh_availability,
+  sign,
+  sweep_events,
+  valid_host,
+} = await import("./deliver");
+
+type Db = Parameters<typeof mint_key>[0];
+const as_db = (x: unknown) => x as Db;
+
+let t: Awaited<ReturnType<typeof create_test_db>>;
+const db = () => as_db(t.db);
+
+beforeAll(async () => {
+  t = await create_test_db();
+}, 30_000);
+
+afterAll(async () => {
+  await t?.client.close();
+});
+
+beforeEach(async () => {
+  schedule.mockClear();
+  report_error.mockClear();
+  await t.db.delete(partner_events);
+  await t.db.delete(partner_keys);
+  await t.db.delete(partner_tenants);
+  await t.db.delete(npos);
+  await t.db.delete(user);
+});
+
+let seeded = 0;
+const seed_tenant = async (): Promise<number> => {
+  seeded += 1;
+  const staff = (await seed_user(t.db, `ev-staff-${seeded}@test.com`))!;
+  const npo = (await seed_npo(t.db, {
+    registration_number: `EIN-EV${seeded}`,
+  }))!;
+  await mint_key(db(), { npo_id: npo.id, minted_by: staff.id });
+  return npo.id;
+};
+
+const emit = (npo_id: number, key: string, extra: object = {}) =>
+  emit_event(db(), {
+    npo_id,
+    type: "payment.settled",
+    dedupe_key: key,
+    data: { key, ...extra },
+  });
+
+const rows = (npo_id: number) =>
+  t.db
+    .select()
+    .from(partner_events)
+    .where(eq(partner_events.npo_id, npo_id))
+    .orderBy(partner_events.seq);
+
+describe("emit_event", () => {
+  test("writes events with a rising seq and one push message each", async () => {
+    const npo = await seed_tenant();
+    const a = await emit(npo, "a");
+    const b = await emit(npo, "b");
+
+    expect(a).toHaveLength(1);
+    expect(b).toHaveLength(1);
+    expect((await rows(npo)).map((r) => r.seq)).toEqual([1, 2]);
+  });
+
+  test("a repeated delivery of the same change writes nothing", async () => {
+    const npo = await seed_tenant();
+    await emit(npo, "same");
+    const again = await emit(npo, "same");
+
+    expect(again).toEqual([]);
+    expect(await rows(npo)).toHaveLength(1);
+  });
+
+  test("a nonprofit with no tenant has no events", async () => {
+    const npo = (await seed_npo(t.db, { registration_number: "EIN-NONE" }))!;
+
+    expect(await emit(npo.id, "x")).toEqual([]);
+    expect(await rows(npo.id)).toEqual([]);
+  });
+
+  test("an event that can't be written is reported and leaves the caller's transaction standing", async () => {
+    const npo = await seed_tenant();
+    await t.db.transaction(async (tx) => {
+      const msgs = await emit_event(as_db(tx), {
+        npo_id: npo,
+        type: "payment.settled",
+        dedupe_key: "bad",
+        // json can't carry a bigint: the insert throws inside the savepoint
+        data: { n: 1n },
+      });
+      expect(msgs).toEqual([]);
+      await tx
+        .update(npos)
+        .set({ name: "money moved" })
+        .where(eq(npos.id, npo));
+    });
+
+    expect(report_error).toHaveBeenCalled();
+    const [row] = await t.db.select().from(npos).where(eq(npos.id, npo));
+    expect(row.name).toBe("money moved");
+    expect(await rows(npo)).toEqual([]);
+    // the failed write took no seq
+    await emit(npo, "next");
+    expect((await rows(npo)).map((r) => r.seq)).toEqual([1]);
+  });
+
+  test("a rolled-back change leaves no event and no gap", async () => {
+    const npo = await seed_tenant();
+    await t.db
+      .transaction(async (tx) => {
+        await emit_event(as_db(tx), {
+          npo_id: npo,
+          type: "payment.settled",
+          dedupe_key: "gone",
+          data: {},
+        });
+        throw new Error("money movement failed");
+      })
+      .catch(() => {});
+    await emit(npo, "kept");
+
+    expect((await rows(npo)).map((r) => [r.seq, r.dedupe_key])).toEqual([
+      [1, "kept"],
+    ]);
+  });
+
+  test("two writers at once take seqs in the order they commit", async () => {
+    const npo = await seed_tenant();
+    const order: string[] = [];
+    const writer = (key: string) =>
+      t.db.transaction(async (tx) => {
+        await emit_event(as_db(tx), {
+          npo_id: npo,
+          type: "payment.settled",
+          dedupe_key: key,
+          data: {},
+        });
+        order.push(key);
+      });
+    await Promise.all([writer("w1"), writer("w2"), writer("w3")]);
+
+    const stored = await rows(npo);
+    expect(stored.map((r) => r.seq)).toEqual([1, 2, 3]);
+    // seq order is commit order: the key committed first holds seq 1
+    expect(stored.map((r) => r.dedupe_key)).toEqual(order);
+  });
+
+  test("push_events sends what emit returned, and swallows a queue failure", async () => {
+    const npo = await seed_tenant();
+    const msgs = await emit(npo, "p");
+    await push_events(msgs);
+    expect(schedule).toHaveBeenCalledTimes(1);
+
+    schedule.mockRejectedValueOnce(new Error("qstash down"));
+    await expect(push_events(msgs)).resolves.toBeUndefined();
+    expect(report_error).toHaveBeenCalled();
+  });
+});
+
+describe("events_pull", () => {
+  test("returns an event the push missed, and a cursor to continue from", async () => {
+    const npo = await seed_tenant();
+    for (const k of ["a", "b", "c"]) await emit(npo, k);
+
+    const first = await events_pull(db(), npo, 0, 2);
+    if (first.expired) throw new Error("not expired");
+    expect(first.events.map((e) => e.seq)).toEqual([1, 2]);
+    expect(first.next_cursor).toBe(2);
+    expect(first.events[0]).toMatchObject({
+      type: "payment.settled",
+      data: { key: "a" },
+    });
+
+    const rest = await events_pull(db(), npo, first.next_cursor, 100);
+    if (rest.expired) throw new Error("not expired");
+    expect(rest.events.map((e) => e.seq)).toEqual([3]);
+
+    const none = await events_pull(db(), npo, 3, 100);
+    expect(none).toEqual({ expired: false, events: [], next_cursor: 3 });
+  });
+
+  test("reads only its own nonprofit's events", async () => {
+    const mine = await seed_tenant();
+    const theirs = await seed_tenant();
+    await emit(mine, "mine");
+    await emit(theirs, "theirs");
+
+    const r = await events_pull(db(), mine, 0, 100);
+    if (r.expired) throw new Error("not expired");
+    expect(r.events.map((e) => e.data.key)).toEqual(["mine"]);
+  });
+
+  test("a cursor behind the 90 days kept is expired", async () => {
+    const npo = await seed_tenant();
+    for (const k of ["a", "b", "c"]) await emit(npo, k);
+    const old = new Date(Date.now() - 91 * 24 * 3600 * 1000).toISOString();
+    await t.db
+      .update(partner_events)
+      .set({ created_at: old })
+      .where(eq(partner_events.dedupe_key, "a"));
+    await t.db
+      .update(partner_events)
+      .set({ created_at: old })
+      .where(eq(partner_events.dedupe_key, "b"));
+
+    // 1 is older than the window and 2 was its successor: a reader at 1 lost 2
+    expect(await events_pull(db(), npo, 1, 100)).toEqual({ expired: true });
+    // a reader at 2 has everything still kept
+    const ok = await events_pull(db(), npo, 2, 100);
+    expect(ok.expired).toBe(false);
+    // the very start is never expired
+    expect((await events_pull(db(), npo, 0, 100)).expired).toBe(false);
+  });
+});
+
+describe("reversal_get", () => {
+  test("a reversal reads back as its newest event holds it, to its own tenant only", async () => {
+    const mine = await seed_tenant();
+    const theirs = await seed_tenant();
+    for (const [kind, key] of [
+      ["dispute_opened", "1"],
+      ["dispute_lost", "2"],
+    ]) {
+      await emit_event(db(), {
+        npo_id: mine,
+        type: "payment.disputed",
+        dedupe_key: key,
+        ref: "dp_1",
+        data: { id: "dp_1", kind },
+      });
+    }
+
+    expect(await reversal_get(db(), mine, "dp_1")).toMatchObject({
+      kind: "dispute_lost",
+    });
+    expect(await reversal_get(db(), theirs, "dp_1")).toBeNull();
+    expect(await reversal_get(db(), mine, "dp_missing")).toBeNull();
+  });
+});
+
+describe("split_amount", () => {
+  const parts = {
+    gift: 1000,
+    gift_fee_cover: 30,
+    contribution: 150,
+    contribution_fee_cover: 5,
+  };
+  const sum = (a: typeof parts) => Object.values(a).reduce((n, x) => n + x, 0);
+
+  test("the whole, or more, is every part", () => {
+    expect(split_amount(parts, 1185)).toEqual(parts);
+    expect(split_amount(parts, 5000)).toEqual(parts);
+  });
+
+  test("a share is proportional and sums to the total", () => {
+    for (const total of [1, 7, 100, 592, 1184]) {
+      expect(sum(split_amount(parts, total))).toBe(total);
+    }
+    expect(split_amount(parts, 592)).toEqual({
+      gift: 499,
+      gift_fee_cover: 15,
+      contribution: 76,
+      contribution_fee_cover: 2,
+    });
+  });
+});
+
+describe("sign and valid_host", () => {
+  test("signs id.timestamp.body with the key bytes after whsec_, one signature per secret", () => {
+    const key = Buffer.from("k".repeat(32)).toString("base64");
+    const mac = createHmac("sha256", Buffer.from(key, "base64"))
+      .update("evt_1.1700000000.{}")
+      .digest("base64");
+
+    expect(sign([`whsec_${key}`], "evt_1", 1700000000, "{}")).toBe(`v1,${mac}`);
+
+    const two = sign(
+      [`whsec_${key}`, "whsec_b3RoZXI="],
+      "evt_1",
+      1700000000,
+      "{}"
+    );
+    expect(two.split(" ")).toHaveLength(2);
+    expect(two.startsWith(`v1,${mac} v1,`)).toBe(true);
+  });
+
+  test("a host is a public lowercase name", () => {
+    for (const ok of [
+      "example.org",
+      "giving.example.co.uk",
+      "a-b.example.org",
+    ]) {
+      expect(valid_host(ok)).toBe(true);
+    }
+    for (const bad of [
+      "localhost",
+      "127.0.0.1",
+      "10.0.0.1",
+      "[::1]",
+      "example.org:8443",
+      "Example.org",
+      "evil.example.org/path",
+      "user@example.org",
+      "db.internal",
+      "printer.local",
+      "nodots",
+      "",
+    ]) {
+      expect(valid_host(bad)).toBe(false);
+    }
+  });
+
+  test("backoff doubles from 30 seconds to an hour", () => {
+    expect([1, 2, 3].map(backoff_s)).toEqual([30, 60, 120]);
+    expect(backoff_s(50)).toBe(3600);
+  });
+});
+
+describe("deliver_event", () => {
+  const with_host = async (npo: number, host = "giving.example.org") => {
+    await event_host_set(db(), npo, host);
+  };
+  const one_event = async (npo: number) => {
+    const [row] = await emit(npo, `e-${crypto.randomUUID()}`).then(() =>
+      rows(npo)
+    );
+    return row;
+  };
+
+  test("posts the envelope signed with the tenant's own secret, and a 204 ends it", async () => {
+    const npo = await seed_tenant();
+    await with_host(npo);
+    const ev = await one_event(npo);
+    const fetcher = vi.fn(async () => new Response(null, { status: 204 }));
+
+    const r = await deliver_event(db(), ev.id, {
+      fetcher: fetcher as never,
+    });
+
+    expect(r).toBe("delivered");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const [url, init] = fetcher.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe("https://giving.example.org/api/sponsor/events");
+    expect(init.redirect).toBe("manual");
+    const h = init.headers as Record<string, string>;
+    expect(h["webhook-id"]).toBe(ev.id);
+    const body = JSON.parse(init.body as string);
+    expect(body).toMatchObject({ id: ev.id, seq: 1, type: "payment.settled" });
+    // the signature verifies under the stored secret
+    const { event_secret_get } = await import("./keys");
+    const secret = (await event_secret_get(db(), npo))!;
+    expect(h["webhook-signature"]).toBe(
+      sign([secret], ev.id, Number(h["webhook-timestamp"]), init.body as string)
+    );
+
+    // delivered once: neither a second push nor the sweep sends it again
+    expect(
+      await deliver_event(db(), ev.id, { fetcher: fetcher as never })
+    ).toBe("skipped");
+    await sweep_events(db(), { fetcher: fetcher as never });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  test("any answer but 204 is retried with a fresh signature until it is 204", async () => {
+    const npo = await seed_tenant();
+    await with_host(npo);
+    const answers = [500, 409, 401, 200, 204];
+    const fetcher = vi.fn(
+      async () => new Response(null, { status: answers.shift()! })
+    );
+    let now = Date.now();
+    const clock = () => now;
+    const stamps: string[] = [];
+
+    for (let i = 0; i < 5; i++) {
+      const r = await sweep_events(db(), {
+        fetcher: fetcher as never,
+        now: clock,
+      });
+      expect(r.tried).toBe(1);
+      const init = (fetcher.mock.calls as unknown as [string, RequestInit][])[
+        i
+      ][1];
+      stamps.push(
+        (init.headers as Record<string, string>)["webhook-timestamp"]
+      );
+      // a sweep before the backoff has passed tries nothing
+      expect(
+        (await sweep_events(db(), { fetcher: fetcher as never, now: clock }))
+          .tried
+      ).toBe(i === 4 ? 0 : 0);
+      now += 3_700_000;
+    }
+
+    const [row] = await rows(npo);
+    expect(row.delivered_at).not.toBeNull();
+    expect(row.attempts).toBe(5);
+    expect(new Set(stamps).size).toBe(5);
+  });
+
+  test("a network failure is retried too", async () => {
+    const npo = await seed_tenant();
+    await with_host(npo);
+    const ev = await one_event(npo);
+    const fetcher = vi.fn(async () => {
+      throw new Error("ECONNRESET");
+    });
+
+    expect(
+      await deliver_event(db(), ev.id, { fetcher: fetcher as never })
+    ).toBe("failed");
+    const [row] = await rows(npo);
+    expect(row.attempts).toBe(1);
+    expect(row.last_status).toBeNull();
+    expect(row.next_attempt_at).not.toBeNull();
+  });
+
+  test("a tenant with no host gets no push and can still pull", async () => {
+    const npo = await seed_tenant();
+    const ev = await one_event(npo);
+    const fetcher = vi.fn();
+
+    expect(
+      await deliver_event(db(), ev.id, { fetcher: fetcher as never })
+    ).toBe("no_host");
+    expect(fetcher).not.toHaveBeenCalled();
+    const pulled = await events_pull(db(), npo, 0, 100);
+    if (pulled.expired) throw new Error("not expired");
+    expect(pulled.events).toHaveLength(1);
+  });
+
+  test("gives up 72 hours after the commit, with an alert, and the pull still has it", async () => {
+    const npo = await seed_tenant();
+    await with_host(npo);
+    const ev = await one_event(npo);
+    const fetcher = vi.fn();
+
+    const r = await deliver_event(db(), ev.id, {
+      fetcher: fetcher as never,
+      now: () => Date.now() + RETRY_FOR_MS + 60_000,
+    });
+
+    expect(r).toBe("abandoned");
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(report_error).toHaveBeenCalled();
+    const [row] = await rows(npo);
+    expect(row.abandoned_at).not.toBeNull();
+    expect((await events_pull(db(), npo, 0, 100)).expired).toBe(false);
+  });
+
+  test("the host is only ever the staff-set one", async () => {
+    const npo = await seed_tenant();
+    expect(await event_host_set(db(), npo, "giving.example.org")).toBe(true);
+    expect(await event_host_set(db(), 999_999, "giving.example.org")).toBe(
+      false
+    );
+    const [tenant] = await t.db
+      .select()
+      .from(partner_tenants)
+      .where(eq(partner_tenants.npo_id, npo));
+    expect(tenant.event_host).toBe("giving.example.org");
+  });
+});
+
+describe("availability", () => {
+  test("a changed rail writes an availability.changed event with no page view", async () => {
+    const npo = await seed_tenant();
+    await refresh_availability(db());
+    const first = await events_pull(db(), npo, 0, 100);
+    if (first.expired) throw new Error("not expired");
+    expect(first.events.map((e) => e.type)).toEqual(["availability.changed"]);
+    const rev1 = first.events[0].data.revision as number;
+
+    // nothing changed: the sweep adds nothing
+    await refresh_availability(db());
+    expect((await rows(npo)).length).toBe(1);
+
+    // staff turn the card rail off; no one reads readiness
+    await t.db
+      .update(npos)
+      .set({ donate_methods: ["daf"] })
+      .where(eq(npos.id, npo));
+    await refresh_availability(db());
+
+    const after = await events_pull(db(), npo, first.next_cursor, 100);
+    if (after.expired) throw new Error("not expired");
+    expect(after.events).toHaveLength(1);
+    const body = after.events[0].data as {
+      revision: number;
+      rails: Record<string, { state: string }>;
+    };
+    expect(body.revision).toBe(rev1 + 1);
+    expect(body.rails.card.state).toBe("unrequested");
+  });
+});
