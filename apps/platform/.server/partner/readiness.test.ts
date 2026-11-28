@@ -21,6 +21,9 @@ import type { DonateMethodId, TFrequency } from "@/schemas";
 import { is_deposit_chain } from "../deposit-addr";
 import type { Rail } from "./readiness";
 
+// a revision bump writes `availability.changed` and pushes it
+vi.mock("../kit/queue", () => ({ schedule: vi.fn(async () => {}) }));
+
 // the publishable ids checkout reads, switchable per test
 const pub = vi.hoisted(() => ({
   paypal_client_id: "" as string | undefined,

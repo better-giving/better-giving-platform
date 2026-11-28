@@ -22,6 +22,9 @@ const get_order = vi.hoisted(() => vi.fn());
 const customer_with_currency = vi.hoisted(() => vi.fn(async () => "cus_1"));
 const create_grant = vi.hoisted(() => vi.fn());
 
+// readiness pushes the `availability.changed` it writes on a tenant's first
+// read: an unmocked queue would make the first request wait on the network
+vi.mock("$/kit/queue", () => ({ schedule: vi.fn(async () => {}) }));
 vi.mock("$/pg/db", () => ({
   db: new Proxy(
     {},
