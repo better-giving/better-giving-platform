@@ -1655,6 +1655,39 @@ describe("partner events of a dispute", () => {
     ]);
   });
 
+  test.each(["accepted", "inquiry_closed"] as const)(
+    "a %s close is no win: it writes no dispute_closed, the open stays the only event",
+    async (status) => {
+      const { id, npo_id } = await partner_gift();
+      await dispute_opened(opened_on(id));
+
+      const res = await dispute_won({ ...won_on(id), status });
+
+      expect(res.status).toBe("credited");
+      expect((await events(npo_id)).map((e) => e.type)).toEqual([
+        "payment.disputed",
+      ]);
+      expect(schedule).toHaveBeenCalledOnce();
+    }
+  );
+
+  test("an open that finds nothing of the gift left to take writes no event, while the open that took it did", async () => {
+    const { id, npo_id } = await partner_gift();
+    await dispute_opened(opened_on(id));
+    expect((await events(npo_id)).map((e) => e.ref)).toEqual([`du_${id}`]);
+    vi.mocked(schedule).mockClear();
+
+    // a second claim of no known size, over a gift the first already took whole
+    const second = await dispute_opened({
+      ...opened_on(id, 15, 0),
+      dispute_id: "du_second",
+    });
+
+    expect(second.status).toBe("recorded");
+    expect((await events(npo_id)).map((e) => e.ref)).toEqual([`du_${id}`]);
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
   test("a win after its loss reversed the gift reports the win after the loss", async () => {
     const { id, npo_id } = await partner_gift();
     await dispute_opened(opened_on(id));

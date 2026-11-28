@@ -43,7 +43,11 @@ export const loader = partner_route(async ({ request }: Route.LoaderArgs) => {
     parsed.output.after,
     parsed.output.limit
   );
-  if (r.expired) return problem("cursor_expired");
+  if (r.expired) {
+    return problem("cursor_expired", {
+      detail: `Events before this cursor are no longer kept, or this cursor is past the newest event (seq ${r.newest_seq}). Read readiness and the payments you track, then pull from the start.`,
+    });
+  }
   return resp.json({ events: r.events, next_cursor: r.next_cursor }, 200, {
     "cache-control": "no-store",
   });

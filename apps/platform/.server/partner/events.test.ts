@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, isNotNull, sql } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -10,6 +10,7 @@ import {
   vi,
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { logged_db } from "#/__tests__/fixtures/locks";
 
 const schedule = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("../kit/queue", () => ({ schedule }));
@@ -158,25 +159,44 @@ describe("emit_event", () => {
     ]);
   });
 
-  test("two writers at once take seqs in the order they commit", async () => {
+  test("a second event takes the next seq, one past the tenant's counter", async () => {
     const npo = await seed_tenant();
-    const order: string[] = [];
-    const writer = (key: string) =>
-      t.db.transaction(async (tx) => {
-        await emit_event(as_db(tx), {
-          npo_id: npo,
-          type: "payment.settled",
-          dedupe_key: key,
-          data: {},
-        });
-        order.push(key);
-      });
-    await Promise.all([writer("w1"), writer("w2"), writer("w3")]);
+    for (const k of ["w1", "w2", "w3"]) await emit(npo, k);
 
-    const stored = await rows(npo);
-    expect(stored.map((r) => r.seq)).toEqual([1, 2, 3]);
-    // seq order is commit order: the key committed first holds seq 1
-    expect(stored.map((r) => r.dedupe_key)).toEqual(order);
+    expect((await rows(npo)).map((r) => [r.seq, r.dedupe_key])).toEqual([
+      [1, "w1"],
+      [2, "w2"],
+      [3, "w3"],
+    ]);
+    const [tenant] = await t.db
+      .select()
+      .from(partner_tenants)
+      .where(eq(partner_tenants.npo_id, npo));
+    expect(tenant.event_seq).toBe(3);
+  });
+
+  // pglite is one connection, so two writers can't overlap here. what a test
+  // can pin is that the seq is read under the tenant row lock, before the
+  // counter moves: without it two real writers would read the same seq
+  test("the tenant row is locked for update before its seq is read and moved", async () => {
+    const npo = await seed_tenant();
+    const { db: logged, queries } = logged_db(t);
+
+    await emit_event(as_db(logged), {
+      npo_id: npo,
+      type: "payment.settled",
+      dedupe_key: "locked",
+      data: {},
+    });
+
+    const read = queries.findIndex(
+      (q) => q.includes('from "partner_tenants"') && /\sfor update/.test(q)
+    );
+    const bump = queries.findIndex((q) =>
+      q.startsWith('update "partner_tenants"')
+    );
+    expect(read).toBeGreaterThanOrEqual(0);
+    expect(bump).toBeGreaterThan(read);
   });
 
   test("push_events sends what emit returned, and swallows a queue failure", async () => {
@@ -238,12 +258,59 @@ describe("events_pull", () => {
       .where(eq(partner_events.dedupe_key, "b"));
 
     // 1 is older than the window and 2 was its successor: a reader at 1 lost 2
-    expect(await events_pull(db(), npo, 1, 100)).toEqual({ expired: true });
+    expect(await events_pull(db(), npo, 1, 100)).toEqual({
+      expired: true,
+      newest_seq: 3,
+    });
     // a reader at 2 has everything still kept
     const ok = await events_pull(db(), npo, 2, 100);
     expect(ok.expired).toBe(false);
     // the very start is never expired
     expect((await events_pull(db(), npo, 0, 100)).expired).toBe(false);
+  });
+
+  test("a quiet tenant whose events have all aged out expires a cursor behind its newest seq only", async () => {
+    const npo = await seed_tenant();
+    for (const k of ["a", "b"]) await emit(npo, k);
+    await t.db
+      .update(partner_events)
+      .set({
+        created_at: new Date(Date.now() - 91 * 24 * 3600 * 1000).toISOString(),
+      })
+      .where(eq(partner_events.npo_id, npo));
+
+    // seq 2 was handed out and is gone: a reader at 1 lost it
+    expect(await events_pull(db(), npo, 1, 100)).toEqual({
+      expired: true,
+      newest_seq: 2,
+    });
+    // a reader at the newest seq has missed nothing
+    expect(await events_pull(db(), npo, 2, 100)).toEqual({
+      expired: false,
+      events: [],
+      next_cursor: 2,
+    });
+  });
+
+  test("a cursor past the newest seq is expired, naming the newest", async () => {
+    const npo = await seed_tenant();
+    const empty = await seed_tenant();
+    for (const k of ["a", "b"]) await emit(npo, k);
+
+    expect(await events_pull(db(), npo, 5, 100)).toEqual({
+      expired: true,
+      newest_seq: 2,
+    });
+    expect(await events_pull(db(), empty, 1, 100)).toEqual({
+      expired: true,
+      newest_seq: 0,
+    });
+    // at the newest is caught up, not ahead
+    expect(await events_pull(db(), npo, 2, 100)).toEqual({
+      expired: false,
+      events: [],
+      next_cursor: 2,
+    });
   });
 });
 
@@ -398,11 +465,25 @@ describe("deliver_event", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  test("any answer but 204 is retried with a fresh signature until it is 204", async () => {
+  test("any 2xx is delivered", async () => {
+    const npo = await seed_tenant();
+    await with_host(npo);
+    for (const status of [200, 202, 299]) {
+      const ev = await one_event(npo);
+      const fetcher = vi.fn(async () => new Response(null, { status }));
+
+      expect(
+        await deliver_event(db(), ev.id, { fetcher: fetcher as never })
+      ).toBe("delivered");
+      await t.db.delete(partner_events).where(eq(partner_events.id, ev.id));
+    }
+  });
+
+  test("any answer but a 2xx is retried with a fresh signature until it is one", async () => {
     const npo = await seed_tenant();
     await with_host(npo);
     await one_event(npo);
-    const answers = [500, 409, 401, 200, 204];
+    const answers = [500, 409, 401, 302, 200];
     const fetcher = vi.fn(
       async () => new Response(null, { status: answers.shift()! })
     );
@@ -426,14 +507,163 @@ describe("deliver_event", () => {
       expect(
         (await sweep_events(db(), { fetcher: fetcher as never, now: clock }))
           .tried
-      ).toBe(i === 4 ? 0 : 0);
+      ).toBe(0);
       now += 3_700_000;
+      await t.db
+        .update(partner_events)
+        .set({ next_attempt_at: sql`now() - interval '1 second'` })
+        .where(isNotNull(partner_events.next_attempt_at));
     }
 
     const [row] = await rows(npo);
     expect(row.delivered_at).not.toBeNull();
     expect(row.attempts).toBe(5);
     expect(new Set(stamps).size).toBe(5);
+  });
+
+  test("what is due is the database's clock, not the host's", async () => {
+    const npo = await seed_tenant();
+    await with_host(npo);
+    const ev = await one_event(npo);
+    const fetcher = vi.fn(async () => new Response(null, { status: 204 }));
+    const behind = () => Date.now() - 60 * 60 * 1000;
+
+    expect(
+      await deliver_event(db(), ev.id, {
+        fetcher: fetcher as never,
+        now: behind,
+      })
+    ).toBe("delivered");
+  });
+
+  test("the sweep drops what the pull no longer keeps before it sends", async () => {
+    const npo = await seed_tenant();
+    await with_host(npo);
+    const old = await one_event(npo);
+    await t.db
+      .update(partner_events)
+      .set({
+        created_at: new Date(Date.now() - 91 * 24 * 3600 * 1000).toISOString(),
+        delivered_at: sql`now()`,
+        next_attempt_at: null,
+      })
+      .where(eq(partner_events.id, old.id));
+    await emit(npo, "due");
+    const kept_at_send: string[][] = [];
+    const fetcher = vi.fn(async () => {
+      kept_at_send.push((await rows(npo)).map((r) => r.dedupe_key));
+      return new Response(null, { status: 204 });
+    });
+
+    await sweep_events(db(), { fetcher: fetcher as never });
+
+    expect(kept_at_send).toEqual([["due"]]);
+  });
+
+  test("the sweep deletes only the rows past 90 days, delivered or not", async () => {
+    const npo = await seed_tenant();
+    await with_host(npo);
+    for (const k of ["aged-undelivered", "aged-delivered", "recent"]) {
+      await emit(npo, k);
+    }
+    const aged = new Date(Date.now() - 91 * 24 * 3600 * 1000).toISOString();
+    for (const k of ["aged-undelivered", "aged-delivered"]) {
+      await t.db
+        .update(partner_events)
+        .set({ created_at: aged })
+        .where(eq(partner_events.dedupe_key, k));
+    }
+    await t.db
+      .update(partner_events)
+      .set({ delivered_at: sql`now()`, next_attempt_at: null })
+      .where(eq(partner_events.dedupe_key, "aged-delivered"));
+    const fetcher = vi.fn(async () => new Response(null, { status: 204 }));
+
+    await sweep_events(db(), { fetcher: fetcher as never });
+
+    expect((await rows(npo)).map((r) => r.dedupe_key)).toEqual(["recent"]);
+    // the aged undelivered one went before it was ever sent
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  test("an attempt in flight is claimed: a push or the sweep arriving meanwhile sends nothing", async () => {
+    const npo = await seed_tenant();
+    await with_host(npo);
+    const ev = await one_event(npo);
+    const inner = vi.fn(async () => new Response(null, { status: 204 }));
+    const seen: { push?: string; swept?: number; lease_s?: number } = {};
+    const fetcher = vi.fn(async () => {
+      seen.push = await deliver_event(db(), ev.id, { fetcher: inner as never });
+      seen.swept = (
+        await sweep_events(db(), { fetcher: inner as never })
+      ).tried;
+      const [{ lease_s }] = (
+        await t.db.execute(
+          sql`select extract(epoch from (next_attempt_at - now())) as lease_s from partner_events where id = ${ev.id}`
+        )
+      ).rows as { lease_s: number }[];
+      seen.lease_s = Number(lease_s);
+      return new Response(null, { status: 204 });
+    });
+
+    expect(
+      await deliver_event(db(), ev.id, { fetcher: fetcher as never })
+    ).toBe("delivered");
+
+    expect(seen.push).toBe("skipped");
+    expect(seen.swept).toBe(0);
+    expect(inner).not.toHaveBeenCalled();
+    // the claim holds the event for about two minutes
+    expect(seen.lease_s).toBeGreaterThan(90);
+    expect(seen.lease_s).toBeLessThanOrEqual(120);
+  });
+
+  test("a claim whose attempt never recorded is retaken once its lease lapses", async () => {
+    const npo = await seed_tenant();
+    await with_host(npo);
+    const ev = await one_event(npo);
+    // a worker claimed the event and died: next_attempt_at is still its lease
+    await t.db
+      .update(partner_events)
+      .set({ next_attempt_at: sql`now() + interval '100 seconds'` })
+      .where(eq(partner_events.id, ev.id));
+    const fetcher = vi.fn(async () => new Response(null, { status: 204 }));
+
+    expect(
+      await deliver_event(db(), ev.id, { fetcher: fetcher as never })
+    ).toBe("skipped");
+    await t.db
+      .update(partner_events)
+      .set({ next_attempt_at: sql`now() - interval '1 second'` })
+      .where(eq(partner_events.id, ev.id));
+    expect(
+      await deliver_event(db(), ev.id, { fetcher: fetcher as never })
+    ).toBe("delivered");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  test("a host that fails is tried once per sweep, and the other hosts still get theirs", async () => {
+    const down = await seed_tenant();
+    const up = await seed_tenant();
+    await with_host(down, "down.example.org");
+    await with_host(up, "up.example.org");
+    for (const k of ["d1", "d2", "d3"]) await emit(down, k);
+    await emit(up, "u1");
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.includes("down.")) throw new Error("timeout");
+      return new Response(null, { status: 204 });
+    });
+
+    const r = await sweep_events(db(), { fetcher: fetcher as never });
+
+    const hosts = (fetcher.mock.calls as unknown as [string][]).map(
+      ([u]) => new URL(u).host
+    );
+    expect(hosts).toEqual(["down.example.org", "up.example.org"]);
+    expect(r.tried).toBe(2);
+    expect((await rows(up))[0].delivered_at).not.toBeNull();
+    // the skipped two are untouched and due on the next sweep
+    expect((await rows(down)).map((e) => e.attempts)).toEqual([1, 0, 0]);
   });
 
   test("a network failure is retried too", async () => {
@@ -472,11 +702,14 @@ describe("deliver_event", () => {
     await with_host(npo);
     const ev = await one_event(npo);
     const fetcher = vi.fn();
+    await t.db
+      .update(partner_events)
+      .set({
+        created_at: new Date(Date.now() - RETRY_FOR_MS - 60_000).toISOString(),
+      })
+      .where(eq(partner_events.id, ev.id));
 
-    const r = await deliver_event(db(), ev.id, {
-      fetcher: fetcher as never,
-      now: () => Date.now() + RETRY_FOR_MS + 60_000,
-    });
+    const r = await deliver_event(db(), ev.id, { fetcher: fetcher as never });
 
     expect(r).toBe("abandoned");
     expect(fetcher).not.toHaveBeenCalled();

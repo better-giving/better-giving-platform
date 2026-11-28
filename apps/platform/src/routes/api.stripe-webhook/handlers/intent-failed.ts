@@ -7,7 +7,10 @@ import { stripe } from "$/kit/stripe";
 import { push_events } from "$/partner/events";
 import { emit_payment_event } from "$/partner/payment-events";
 import { db } from "$/pg/db";
-import { donation_get } from "$/pg/queries/donation";
+import {
+  donation_get,
+  donation_settle_state_locked,
+} from "$/pg/queries/donation";
 
 /** sends an email to donor as to why the payment failed */
 export async function handle_intent_failed(
@@ -49,13 +52,18 @@ export async function handle_intent_failed(
   // payment alone writes it, and a repeat of this delivery writes nothing
   if (!is_subs) {
     try {
-      const msgs = await db.transaction((tx) =>
-        emit_payment_event(tx, {
+      const msgs = await db.transaction(async (tx) => {
+        // stripe does not order events: a failed attempt the donor retried
+        // past can land after the success, and would take the later seq. the
+        // row lock waits out a settle in flight, so its settlement is read
+        const state = await donation_settle_state_locked(tx, order.id);
+        if (state?.sttl_id) return [];
+        return emit_payment_event(tx, {
           donation_id: meta.order_id,
           type: "payment.failed",
           reason: err?.message ?? "payment_failed",
-        })
-      );
+        });
+      });
       await push_events(msgs);
     } catch (e) {
       // the donor's mail below must still go

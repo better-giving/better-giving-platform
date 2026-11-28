@@ -556,4 +556,34 @@ describe("handle_intent_succeeded - partner events", () => {
       expect.arrayContaining(DIST_RECEIPT)
     );
   });
+
+  test("a queue outage on the settle still pushes the committed event", async () => {
+    await seed_confirmed_order();
+    await seed_partner(test_db.current!.db, { npo_id, donation_id: ORDER_ID });
+    enqueue.mockRejectedValueOnce(new Error("qstash 503"));
+
+    await expect(
+      handle_intent_succeeded(onetime_intent("pi_partner") as any)
+    ).rejects.toThrow("qstash 503");
+
+    expect(schedule).toHaveBeenCalledOnce();
+    expect(kinds_of(schedule.mock.calls[0]!)).toEqual(["partner-event"]);
+  });
+
+  test("a redelivery writes the payment.settled the settling delivery lost", async () => {
+    await seed_confirmed_order();
+    await seed_partner(test_db.current!.db, { npo_id, donation_id: ORDER_ID });
+    await with_events_broken(test_db.current!.db, () =>
+      handle_intent_succeeded(onetime_intent("pi_partner") as any)
+    );
+    expect(await events_of(test_db.current!.db, npo_id)).toEqual([]);
+
+    await handle_intent_succeeded(onetime_intent("pi_partner") as any);
+
+    expect(await events_of(test_db.current!.db, npo_id)).toEqual([
+      expect.objectContaining({ type: "payment.settled" }),
+    ]);
+    expect(schedule).toHaveBeenCalledOnce();
+    expect(kinds_of(schedule.mock.calls[0]!)).toEqual(["partner-event"]);
+  });
 });

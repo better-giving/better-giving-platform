@@ -143,10 +143,11 @@ export async function event_get(
 
 export type PullResult =
   | { expired: false; events: IEnvelope[]; next_cursor: number }
-  | { expired: true };
+  | { expired: true; newest_seq: number };
 
 /** the tenant's events after `after`, oldest first. seqs are gap-free, so a
- * cursor is expired exactly when the first event still kept is past `after + 1` */
+ * cursor is expired exactly when the first event still kept is past
+ * `after + 1`, and a cursor past the tenant's newest seq was never handed out */
 export async function events_pull(
   db: DbOrTx,
   npo_id: number,
@@ -156,6 +157,13 @@ export async function events_pull(
 ): Promise<PullResult> {
   const cutoff = new Date(now - RETAIN_MS).toISOString();
   if (after > 0) {
+    const [tenant] = await db
+      .select({ seq: partner_tenants.event_seq })
+      .from(partner_tenants)
+      .where(eq(partner_tenants.npo_id, npo_id));
+    const newest_seq = tenant?.seq ?? 0;
+    const expired = { expired: true, newest_seq } as const;
+    if (after > newest_seq) return expired;
     const [first] = await db
       .select({ seq: partner_events.seq })
       .from(partner_events)
@@ -167,15 +175,8 @@ export async function events_pull(
       )
       .orderBy(asc(partner_events.seq))
       .limit(1);
-    if (first) {
-      if (after + 1 < first.seq) return { expired: true };
-    } else {
-      const [tenant] = await db
-        .select({ seq: partner_tenants.event_seq })
-        .from(partner_tenants)
-        .where(eq(partner_tenants.npo_id, npo_id));
-      if (tenant && after < tenant.seq) return { expired: true };
-    }
+    // nothing kept: every seq up to the newest aged out
+    if (first ? after + 1 < first.seq : after < newest_seq) return expired;
   }
   const rows = await db
     .select()

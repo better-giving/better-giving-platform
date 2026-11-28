@@ -22,13 +22,18 @@ import { npo_ref } from "@/npo/schema";
 import { CONNECTOR_ACTIONS } from "../connector/actions";
 import { BODY_KEYS, EXPECTED_VERSION, QUERY_PARAMS } from "../connector/inputs";
 import { PROBLEM_CODES } from "../connector/problem";
+import { EVENT_TYPES } from "../partner/event-types";
 import { mint_key } from "../partner/keys";
+import {
+  emit_payout_returned,
+  emit_payout_settled,
+} from "../partner/payment-events";
 import {
   PROBLEM_CODES as PARTNER_PROBLEM_CODES,
   rate_limited,
 } from "../partner/problem";
 import { RAIL_STATES, RAILS, readiness } from "../partner/readiness";
-import { partner_tenants } from "../pg/schema/partner";
+import { partner_events, partner_tenants } from "../pg/schema/partner";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
 import { read_only } from "../public-api";
 import { EXCLUDED, type IOperation, openapi_doc, operations } from "./spec";
@@ -963,5 +968,180 @@ describe("wire_schema", () => {
       pattern: "^(?!^\\d+$)",
       allOf: [{ pattern: "^[a-zA-Z0-9-._~]+$" }],
     });
+  });
+});
+
+describe("the partner event push", () => {
+  type Schema = Json & { $ref?: string };
+  const resolve = (s: Schema): Json =>
+    s.$ref
+      ? (doc.components.schemas as Record<string, Json>)[
+          s.$ref.replace("#/components/schemas/", "")
+        ]
+      : s;
+  const webhook = (type: string) =>
+    (
+      doc.webhooks as Record<
+        string,
+        {
+          post: {
+            parameters: { name: string; in: string; required: boolean }[];
+            requestBody: {
+              content: Record<
+                string,
+                {
+                  schema: {
+                    required: string[];
+                    properties: Record<string, Schema>;
+                  };
+                }
+              >;
+            };
+            responses: Record<string, unknown>;
+          };
+        }
+      >
+    )[type]?.post;
+  const data_schema = (type: string) =>
+    resolve(
+      webhook(type)!.requestBody.content["application/json"].schema.properties
+        .data
+    );
+
+  test("every event type is a webhook posting the signed envelope", () => {
+    expect(Object.keys(doc.webhooks).sort()).toEqual([...EVENT_TYPES].sort());
+    for (const type of EVENT_TYPES) {
+      const post = webhook(type)!;
+      expect(
+        post.parameters.map((p) => [p.name, p.in, p.required]),
+        type
+      ).toEqual([
+        ["webhook-id", "header", true],
+        ["webhook-timestamp", "header", true],
+        ["webhook-signature", "header", true],
+      ]);
+      const body = post.requestBody.content["application/json"].schema;
+      expect(body.required, type).toEqual([
+        "id",
+        "seq",
+        "type",
+        "created_at",
+        "data",
+      ]);
+      expect(body.properties.type, type).toMatchObject({ const: type });
+      expect(Object.keys(post.responses), type).toEqual(["2XX", "default"]);
+    }
+  });
+
+  test("availability.changed carries the readiness body", () => {
+    expect(
+      webhook("availability.changed")!.requestBody.content["application/json"]
+        .schema.properties.data
+    ).toEqual({
+      $ref: "#/components/schemas/PartnerReadiness",
+    });
+  });
+
+  test("a reversal event carries the reversal GET answers, and a payment event the payment", () => {
+    const reversal = op_of("get_reversal").responses?.["200"] as {
+      content: Record<string, { schema: Json }>;
+    };
+    for (const type of [
+      "payment.refunded",
+      "payment.refund_failed",
+      "payment.disputed",
+      "payment.dispute_closed",
+    ]) {
+      expect(
+        webhook(type)!.requestBody.content["application/json"].schema.properties
+          .data,
+        type
+      ).toEqual(reversal.content["application/json"].schema);
+    }
+    for (const type of [
+      "payment.settled",
+      "payment.failed",
+      "payment.expired",
+    ]) {
+      const data = data_schema(type) as {
+        properties: Record<string, unknown>;
+      };
+      expect(Object.keys(data.properties), type).toContain("reason");
+      expect(Object.keys(data.properties), type).toContain("gift_id");
+    }
+  });
+
+  test("a real payout event's data validates against its webhook's schema", async () => {
+    const { db } = test_db.current!;
+    const { npo } = await keyed_npo("payout-push");
+    await emit_payout_settled(as_db(db), {
+      npo_id: npo.id,
+      payout_id: "po_1",
+      amount_usd: 12.5,
+      settled_at: "2026-11-01T00:00:00.000Z",
+      sources: [],
+    });
+    await emit_payout_returned(as_db(db), {
+      npo_id: npo.id,
+      payout_id: "po_1",
+      return_id: "ret_1",
+      amount_usd: 2,
+      returned_at: "2026-11-02T00:00:00.000Z",
+    });
+    const rows = await db.select().from(partner_events);
+    for (const type of ["payout.settled", "payout.returned"]) {
+      const row = rows.find((r) => r.npo_id === npo.id && r.type === type);
+      expect(row, type).toBeDefined();
+      expect(schema_errors(data_schema(type), row!.data), type).toEqual([]);
+    }
+  });
+
+  test("event types and reversal kinds are open: listed in the description, never an enum", () => {
+    const events = op_of("list_events").responses?.["200"] as {
+      content: Record<
+        string,
+        {
+          schema: {
+            properties: {
+              events: { items: { properties: { type: Json } } };
+            };
+          };
+        }
+      >;
+    };
+    const type =
+      events.content["application/json"].schema.properties.events.items
+        .properties.type;
+    expect(type).not.toHaveProperty("enum");
+    for (const t of EVENT_TYPES) expect(type.description).toContain(`\`${t}\``);
+
+    const reversal = op_of("get_reversal").responses?.["200"] as {
+      content: Record<string, { schema: Schema }>;
+    };
+    const kind = (
+      resolve(reversal.content["application/json"].schema) as {
+        properties: { kind: Json };
+      }
+    ).properties.kind;
+    expect(kind).not.toHaveProperty("enum");
+    for (const k of [
+      "refund",
+      "refund_failed",
+      "dispute_opened",
+      "dispute_won",
+      "dispute_lost",
+      "nothing_moved",
+    ]) {
+      expect(kind.description).toContain(`\`${k}\``);
+    }
+  });
+
+  test("the 410 names both ways a cursor expires", () => {
+    const op = op_of("list_events") as { description: string };
+    expect(op.description).toContain("past the newest event");
+    const gone = op_of("list_events").responses?.["410"] as {
+      description: string;
+    };
+    expect(gone.description).toContain("past the newest event");
   });
 });

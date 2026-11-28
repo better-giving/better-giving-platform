@@ -3,6 +3,10 @@ import { verify_qstash } from "$/kit/queue";
 import { refresh_availability, sweep_events } from "$/partner/deliver";
 import { db } from "$/pg/db";
 
+// read statically by vercelPreset, so literals only. 800s is the pro + fluid
+// ceiling: the sweep's sends are serial, each failing host costing a timeout
+export const config = { maxDuration: 800 };
+
 /**
  * the partner sweep: availability is read for every tenant, so a rail or coin
  * that changed with no page view still writes its event, then every event whose

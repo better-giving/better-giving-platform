@@ -55,6 +55,9 @@ export const backoff_s = (attempts: number): number =>
 
 export interface IDeliverOpts {
   fetcher?: typeof fetch;
+  /** the signing clock, for `webhook-timestamp`. what is due, leased or past
+   * retrying is the database's clock: `next_attempt_at` and `created_at` are
+   * written with its `now()` */
   now?: () => number;
 }
 
@@ -65,9 +68,12 @@ export type Delivery =
   | "no_host"
   | "skipped";
 
+const db_now_plus = (ms: number) =>
+  sql`now() + make_interval(secs => ${ms / 1000})`;
+
 /** one push attempt of one event, claimed first so a push and the sweep never
  * send it at once. the event is signed afresh (its id is the stable
- * `webhook-id`; the timestamp is this attempt's). any answer but 204 is a
+ * `webhook-id`; the timestamp is this attempt's). any answer but a 2xx is a
  * failure retried with backoff until 72 hours after the commit. never throws
  * on a delivery problem */
 export async function deliver_event(
@@ -75,20 +81,29 @@ export async function deliver_event(
   id: string,
   opts: IDeliverOpts = {}
 ): Promise<Delivery> {
-  const now = opts.now?.() ?? Date.now();
   const fetcher = opts.fetcher ?? fetch;
   const [row] = await db
     .update(partner_events)
-    .set({ next_attempt_at: new Date(now + LEASE_MS).toISOString() })
+    .set({ next_attempt_at: db_now_plus(LEASE_MS) })
     .where(
       and(
         eq(partner_events.id, id),
         isNull(partner_events.delivered_at),
         isNull(partner_events.abandoned_at),
-        lte(partner_events.next_attempt_at, new Date(now).toISOString())
+        lte(partner_events.next_attempt_at, sql`now()`)
       )
     )
-    .returning();
+    .returning({
+      id: partner_events.id,
+      npo_id: partner_events.npo_id,
+      seq: partner_events.seq,
+      type: partner_events.type,
+      created_at: partner_events.created_at,
+      data: partner_events.data,
+      attempts: partner_events.attempts,
+      last_status: partner_events.last_status,
+      past_retry: sql<boolean>`${partner_events.created_at} < ${db_now_plus(-RETRY_FOR_MS)}`,
+    });
   if (!row) return "skipped";
 
   const [tenant] = await db
@@ -104,10 +119,10 @@ export async function deliver_event(
     return "no_host";
   }
 
-  if (now - Date.parse(row.created_at) > RETRY_FOR_MS) {
+  if (row.past_retry) {
     await db
       .update(partner_events)
-      .set({ abandoned_at: new Date(now).toISOString(), next_attempt_at: null })
+      .set({ abandoned_at: sql`now()`, next_attempt_at: null })
       .where(eq(partner_events.id, id));
     report_error(new Error("partner event push gave up after 72 hours"), {
       where: "partner-event",
@@ -127,7 +142,7 @@ export async function deliver_event(
     created_at: new Date(row.created_at).toISOString(),
     data: row.data,
   });
-  const ts = Math.floor(now / 1000);
+  const ts = Math.floor((opts.now?.() ?? Date.now()) / 1000);
   let status: number | null = null;
   try {
     const res = await fetcher(`https://${tenant.host}${PATH}`, {
@@ -147,13 +162,13 @@ export async function deliver_event(
     status = null;
   }
 
-  if (status === 204) {
+  if (status !== null && status >= 200 && status < 300) {
     await db
       .update(partner_events)
       .set({
-        delivered_at: new Date(now).toISOString(),
+        delivered_at: sql`now()`,
         next_attempt_at: null,
-        last_status: 204,
+        last_status: status,
         attempts: sql`${partner_events.attempts} + 1`,
       })
       .where(eq(partner_events.id, id));
@@ -165,38 +180,49 @@ export async function deliver_event(
     .set({
       attempts,
       last_status: status,
-      next_attempt_at: new Date(now + backoff_s(attempts) * 1000).toISOString(),
+      next_attempt_at: db_now_plus(backoff_s(attempts) * 1000),
     })
     .where(eq(partner_events.id, id));
   return "failed";
 }
 
-/** the retry sweep: pushes every event whose next attempt is due, oldest
- * first, then drops what the pull no longer keeps */
+/** the retry sweep: drops what the pull no longer keeps, then pushes every
+ * event whose next attempt is due, oldest first. dropping first keeps a long
+ * send phase from running the tick out before retention does. a host that
+ * fails is not tried again in the same sweep, so one site that is down costs
+ * the tick one timeout, not one per event; its other events stay due */
 export async function sweep_events(
   db: DbOrTx,
   opts: IDeliverOpts & { limit?: number } = {}
 ): Promise<{ tried: number }> {
-  const now = opts.now?.() ?? Date.now();
+  await db
+    .delete(partner_events)
+    .where(lt(partner_events.created_at, db_now_plus(-RETAIN_MS)));
   const due = await db
-    .select({ id: partner_events.id })
+    .select({ id: partner_events.id, host: partner_tenants.event_host })
     .from(partner_events)
+    .leftJoin(
+      partner_tenants,
+      eq(partner_tenants.npo_id, partner_events.npo_id)
+    )
     .where(
       and(
         isNull(partner_events.delivered_at),
         isNull(partner_events.abandoned_at),
-        lte(partner_events.next_attempt_at, new Date(now).toISOString())
+        lte(partner_events.next_attempt_at, sql`now()`)
       )
     )
     .orderBy(asc(partner_events.next_attempt_at))
     .limit(opts.limit ?? 50);
-  for (const { id } of due) await deliver_event(db, id, opts);
-  await db
-    .delete(partner_events)
-    .where(
-      lt(partner_events.created_at, new Date(now - RETAIN_MS).toISOString())
-    );
-  return { tried: due.length };
+  const failed_hosts = new Set<string>();
+  let tried = 0;
+  for (const { id, host } of due) {
+    if (host && failed_hosts.has(host)) continue;
+    tried += 1;
+    const r = await deliver_event(db, id, opts);
+    if (r === "failed" && host) failed_hosts.add(host);
+  }
+  return { tried };
 }
 
 /** reads each tenant's readiness, which writes an `availability.changed`

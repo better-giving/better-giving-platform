@@ -90,12 +90,21 @@ export async function handle_intent_succeeded({
       // opened the donation; on any other row it is a rebill clone, which is
       // excluded from employer matching.
       const row = settled as IDonationSettled;
+      const opened_it = row.id === inv_ctx.order_id;
+      // the settling delivery's event write is guarded, so it may have been
+      // lost. the dedupe key makes the repeat free when it was not
+      const events =
+        opened_it && !inv_ctx.subs_id
+          ? await emit_payment_event(tx, {
+              donation_id: row.id,
+              type: "payment.settled",
+            })
+          : [];
       return {
         row,
-        msgs: settle_msgs(row, { match: row.id === inv_ctx.order_id }),
+        msgs: settle_msgs(row, { match: opened_it }),
         recovered: true,
-        // the delivery that settled it wrote the event
-        events: [],
+        events,
       };
     }
 
@@ -152,8 +161,10 @@ export async function handle_intent_succeeded({
     return { id: inv_ctx.order_id };
   }
 
-  await enqueue(...written.msgs);
+  // first: push_events never throws, and an enqueue that does must not hold
+  // a committed event back for the retry sweep
   await push_events(written.events);
+  await enqueue(...written.msgs);
 
   if (written.recovered) {
     // the settle itself is fine — this reports that a delivery landed on an

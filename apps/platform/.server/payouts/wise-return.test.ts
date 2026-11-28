@@ -298,24 +298,67 @@ const entries = async () =>
     .sort((a, b) => a.ref.localeCompare(b.ref) || a.kind.localeCompare(b.kind));
 
 describe("return_settlement", () => {
-  test("a partner nonprofit is told its grant came back, with the return's own id", async () => {
-    const npo = await seed_npo(500);
-    await seed_payout(npo.id, "p-1", 60);
-    await seed_payout(npo.id, "p-2", 40);
-    await db()
-      .insert(partner_tenants)
-      .values({ npo_id: npo.id, event_secret: "not-used-here" });
-    const transfer = await sent(npo, ["p-1", "p-2"]);
+  describe("a partner nonprofit is told its grant came back", () => {
+    const RETURNED_AT = "2026-11-12T12:00:00.000Z";
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(RETURNED_AT) });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
 
-    await return_settlement(transfer);
-    await return_settlement(transfer);
+    test("the whole grant, in minor units, under the return's own id, when the day was seen", async () => {
+      const npo = await seed_npo(500);
+      await seed_payout(npo.id, "p-1", 60);
+      await seed_payout(npo.id, "p-2", 40);
+      await db()
+        .insert(partner_tenants)
+        .values({ npo_id: npo.id, event_secret: "not-used-here" });
+      const transfer = await sent(npo, ["p-1", "p-2"]);
 
-    const events = await events_of(db(), npo.id);
-    expect(events.map((e) => e.type)).toEqual(["payout.returned"]);
-    expect(events[0]!.data).toMatchObject({
-      return_id: `ret_${transfer}`,
-      payout_id: transfer,
-      currency: "USD",
+      await return_settlement(transfer);
+      const again = await return_settlement(transfer);
+
+      expect(await events_of(db(), npo.id)).toEqual([
+        {
+          type: "payout.returned",
+          ref: null,
+          data: {
+            return_id: `ret_${transfer}`,
+            payout_id: transfer,
+            amount: 10_000,
+            currency: "USD",
+            returned_at: RETURNED_AT,
+          },
+        },
+      ]);
+      // the repeat stops before the emit, so the single event is that early return's doing, not the dedupe key's
+      expect(again).toEqual({ status: "already_returned" });
+    });
+
+    test("a return that credits fewer payouts than the run held is told in proportion", async () => {
+      const npo = await seed_npo(500);
+      await seed_payout(npo.id, "p-1", 60);
+      await seed_payout(npo.id, "p-2", 40);
+      await db()
+        .insert(partner_tenants)
+        .values({ npo_id: npo.id, event_secret: "not-used-here" });
+      const transfer = await sent(npo, ["p-1", "p-2"]);
+      await db()
+        .update(payouts)
+        .set({ type: "void" })
+        .where(eq(payouts.id, "p-2"));
+
+      await return_settlement(transfer);
+
+      const events = await events_of(db(), npo.id);
+      expect(events).toHaveLength(1);
+      // 60 of the run's 100 came back, of a $100.00 grant
+      expect(events[0]!.data).toMatchObject({
+        payout_id: transfer,
+        amount: 6000,
+        returned_at: RETURNED_AT,
+      });
     });
   });
 

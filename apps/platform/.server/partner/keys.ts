@@ -8,7 +8,11 @@ import {
 import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { app } from "../env";
 import type { DbOrTx } from "../pg/queries/helpers";
-import { partner_keys, partner_tenants } from "../pg/schema/partner";
+import {
+  partner_events,
+  partner_keys,
+  partner_tenants,
+} from "../pg/schema/partner";
 
 const KEY_RE = /^spk_[A-Za-z0-9_-]{43}$/;
 
@@ -210,7 +214,8 @@ export async function event_secrets_get(
 
 /** where the tenant's events are posted: staff's to set, never the tenant's.
  * null clears it, and a tenant with none gets no push and can still pull.
- * false when the nonprofit has no tenant */
+ * setting one makes the events parked while there was none due again, those
+ * still inside the retry window. false when the nonprofit has no tenant */
 export async function event_host_set(
   db: DbOrTx,
   npo_id: number,
@@ -221,7 +226,23 @@ export async function event_host_set(
     .set({ event_host: host })
     .where(eq(partner_tenants.npo_id, npo_id))
     .returning({ npo_id: partner_tenants.npo_id });
-  return rows.length === 1;
+  if (rows.length !== 1) return false;
+  if (host) {
+    await db
+      .update(partner_events)
+      .set({ next_attempt_at: sql`now()` })
+      .where(
+        and(
+          eq(partner_events.npo_id, npo_id),
+          isNull(partner_events.delivered_at),
+          isNull(partner_events.abandoned_at),
+          isNull(partner_events.next_attempt_at),
+          // RETRY_FOR_MS in deliver.ts, which imports this module
+          sql`${partner_events.created_at} > now() - interval '72 hours'`
+        )
+      );
+  }
+  return true;
 }
 
 /** the tenant's `whsec_` secret, for signing events; null with no tenant */

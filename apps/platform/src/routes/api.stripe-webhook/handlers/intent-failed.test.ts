@@ -8,14 +8,18 @@ const template_mock = vi.hoisted(() =>
 );
 const donation_get_mock = vi.hoisted(() => vi.fn());
 const invoice_payments_list_mock = vi.hoisted(() => vi.fn());
+const settle_state_mock = vi.hoisted(() => vi.fn());
 
 vi.mock("emails", () => ({ donation_error: { template: template_mock } }));
 vi.mock("$/email", () => ({ send_email: send_email_mock }));
-vi.mock("$/pg/queries/donation", () => ({ donation_get: donation_get_mock }));
+vi.mock("$/pg/queries/donation", () => ({
+  donation_get: donation_get_mock,
+  donation_settle_state_locked: settle_state_mock,
+}));
 const emit_mock = vi.hoisted(() => vi.fn(async (..._a: any[]) => ["msg"]));
 const push_mock = vi.hoisted(() => vi.fn(async (..._a: any[]) => {}));
 vi.mock("$/pg/db", () => ({
-  db: { transaction: (fn: (tx: unknown) => unknown) => fn({}) },
+  db: { transaction: (fn: (tx: unknown) => unknown) => fn({ tx: true }) },
 }));
 vi.mock("$/partner/payment-events", () => ({
   emit_payment_event: emit_mock,
@@ -72,6 +76,7 @@ beforeEach(() => {
   template_mock.mockReturnValue({ node: null, subject: "donation failed" });
   send_email_mock.mockResolvedValue(undefined);
   donation_get_mock.mockResolvedValue(order());
+  settle_state_mock.mockResolvedValue({ status: "confirmed" });
 });
 
 describe("stripe payment_intent.payment_failed → donor email", () => {
@@ -105,6 +110,25 @@ describe("stripe payment_intent.payment_failed → donor email", () => {
     );
     await handle_intent_failed(failed({}));
     expect(emit_mock).not.toHaveBeenCalled();
+  });
+
+  // stripe does not order events: a failed attempt the donor retried past can
+  // be handled after the success, and its event would take the later seq
+  it("tells a partner site nothing of a failure handled after the payment settled", async () => {
+    settle_state_mock.mockResolvedValue({ status: "settled", sttl_id: "pi_1" });
+
+    await handle_intent_failed(failed({ order_id: ORDER_ID }));
+
+    expect(settle_state_mock).toHaveBeenCalledWith(expect.anything(), ORDER_ID);
+    expect(emit_mock).not.toHaveBeenCalled();
+    expect(send_email_mock).toHaveBeenCalledOnce();
+  });
+
+  it("reads the settlement under the lock the event is written in", async () => {
+    await handle_intent_failed(failed({ order_id: ORDER_ID }));
+
+    const locked_in = settle_state_mock.mock.calls[0]![0];
+    expect(emit_mock.mock.calls[0]![0]).toBe(locked_in);
   });
 
   it("still mails the donor when the event can't be written", async () => {

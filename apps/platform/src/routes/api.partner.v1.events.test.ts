@@ -174,9 +174,28 @@ describe("GET /api/partner/v1/events", () => {
     const res = await pull(key.key, "?after=1");
 
     expect(res.status).toBe(410);
-    expect((await res.json()).code).toBe("cursor_expired");
+    const body = await res.json();
+    expect(body.code).toBe("cursor_expired");
+    expect(body.detail).toBe(expired_detail(3));
+  });
+
+  test("a cursor past the newest event is 410 cursor_expired naming the newest seq", async () => {
+    const { mine, key } = await seed_two();
+    await put(mine.id, "a");
+    await put(mine.id, "b");
+
+    const res = await pull(key.key, "?after=7");
+
+    expect(res.status).toBe(410);
+    const body = await res.json();
+    expect(body.code).toBe("cursor_expired");
+    expect(body.detail).toBe(expired_detail(2));
+    expect(body.error.message).toBe(expired_detail(2));
   });
 });
+
+const expired_detail = (seq: number) =>
+  `Events before this cursor are no longer kept, or this cursor is past the newest event (seq ${seq}). Read readiness and the payments you track, then pull from the start.`;
 
 describe("GET /api/partner/v1/reversals/{id}", () => {
   test("reads a reversal the key's nonprofit holds, and no one else's", async () => {

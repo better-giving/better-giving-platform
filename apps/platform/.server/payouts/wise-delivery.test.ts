@@ -9,8 +9,11 @@ import {
   test,
   vi,
 } from "vitest";
-import { events_of } from "#/__tests__/fixtures/partner";
-import { partner_tenants } from "../pg/schema/partner";
+import {
+  events_of,
+  seed_partner,
+  with_events_broken,
+} from "#/__tests__/fixtures/partner";
 import type { TestDb } from "../pg/test-utils/pglite";
 import type { Pay } from "./settle";
 
@@ -20,10 +23,12 @@ const send_alert = vi.hoisted(() => vi.fn());
 const deductions = vi.hoisted(() => ({ on: false }));
 const verify_qstash = vi.hoisted(() => vi.fn());
 const transfer_get = vi.hoisted(() => vi.fn());
+const schedule = vi.hoisted(() => vi.fn(async () => {}));
 
 vi.mock("#/errors/report", () => ({ report_error }));
 vi.mock("../env", () => ({
   stage: "test",
+  app: { api_encryption_key: Buffer.alloc(32, 1).toString("base64") },
   get owed_deductions() {
     return deductions.on;
   },
@@ -36,7 +41,7 @@ vi.mock("@/terms", async (io) => ({
 }));
 vi.mock("../kit/queue", () => ({
   verify_qstash,
-  schedule: vi.fn(async () => {}),
+  schedule,
 }));
 vi.mock("../kit/wise", () => ({ wise: { transfer_get } }));
 vi.mock("../kit/slack", () => ({
@@ -92,6 +97,7 @@ afterAll(async () => {
 beforeEach(async () => {
   report_error.mockReset();
   send_alert.mockReset();
+  schedule.mockClear();
   deductions.on = false;
   vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(NOW) });
   await db().delete(bal_txs);
@@ -110,11 +116,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function seed_npo(cash: number) {
+async function seed_npo(cash: number, registration_number = "EIN-DELIVERY") {
   const [npo] = await db()
     .insert(npos)
     .values({
-      registration_number: "EIN-DELIVERY",
+      registration_number,
       name: "Delivery Test NPO",
       endow_designation: "Charity",
       overview_pt: "[]",
@@ -125,18 +131,21 @@ async function seed_npo(cash: number) {
   return { id: npo!.id, name: npo!.name, payout_minimum: 50 };
 }
 
-async function seed_payout(npo_id: number, id: string, amount: number) {
-  await db()
-    .insert(payouts)
-    .values({
-      id,
-      source_id: `dist-${id}`,
-      npo_id,
-      source: "donation",
-      date: "2026-09-01T00:00:00.000Z",
-      amount,
-      type: "pending",
-    });
+async function seed_payout(
+  npo_id: number,
+  id: string,
+  amount: number,
+  source_id = `dist-${id}`
+) {
+  await db().insert(payouts).values({
+    id,
+    source_id,
+    npo_id,
+    source: "donation",
+    date: "2026-09-01T00:00:00.000Z",
+    amount,
+    type: "pending",
+  });
 }
 
 let next_transfer = 4000;
@@ -230,15 +239,13 @@ describe("a funded grants run is Sending until wise reports it sent", () => {
     }
   );
 
-  test("a partner nonprofit is told its grant settled once, and another is not", async () => {
+  test("a partner nonprofit is told its grant settled, with the grant, the day it was seen and the partner payments in it", async () => {
     const npo = await seed_npo(500);
-    await seed_payout(npo.id, "p-1", 100);
-    await db()
-      .insert(partner_tenants)
-      .values({ npo_id: npo.id, event_secret: "not-used-here" });
-    const transfer = await funded(npo, ["p-1"]);
+    await seed_payout(npo.id, "p-1", 60, "don-partner");
+    await seed_payout(npo.id, "p-2", 40);
+    await seed_partner(db(), { npo_id: npo.id, donation_id: "don-partner" });
+    const transfer = await funded(npo, ["p-1", "p-2"]);
 
-    await poll_wise_returns(state("outgoing_payment_sent"));
     await poll_wise_returns(state("outgoing_payment_sent"));
 
     expect(await events_of(db(), npo.id)).toEqual([
@@ -247,13 +254,80 @@ describe("a funded grants run is Sending until wise reports it sent", () => {
         ref: null,
         data: {
           payout_id: transfer,
-          amount: expect.any(Number),
+          amount: 10_000,
           currency: "USD",
-          settled_at: expect.any(String),
-          payment_ids: [],
+          settled_at: NOW,
+          payment_ids: ["don-partner"],
         },
       },
     ]);
+    expect(schedule).toHaveBeenCalledTimes(1);
+  });
+
+  test("another partner's run still in flight, and a nonprofit with no site, are told nothing", async () => {
+    const told = await seed_npo(500, "EIN-TOLD");
+    const in_flight = await seed_npo(500, "EIN-FLIGHT");
+    const no_site = await seed_npo(500, "EIN-NOSITE");
+    for (const [n, id] of [
+      [told, "p-t"],
+      [in_flight, "p-f"],
+      [no_site, "p-n"],
+    ] as const) {
+      await seed_payout(n.id, id, 100);
+    }
+    await seed_partner(db(), { npo_id: told.id, donation_id: "d-t" });
+    await seed_partner(db(), { npo_id: in_flight.id, donation_id: "d-f" });
+    const t_told = await funded(told, ["p-t"]);
+    await funded(in_flight, ["p-f"]);
+    const t_none = await funded(no_site, ["p-n"]);
+
+    await poll_wise_returns(async (id) => ({
+      status:
+        String(id) === t_told || String(id) === t_none
+          ? "outgoing_payment_sent"
+          : "processing",
+      recipient: RECIPIENT,
+    }));
+
+    expect(
+      (await events_of(db(), told.id)).map((e) => e.data.payout_id)
+    ).toEqual([t_told]);
+    expect(await events_of(db(), in_flight.id)).toEqual([]);
+    expect(await events_of(db(), no_site.id)).toEqual([]);
+  });
+
+  test("a late delivery after a bounce moves the payouts again and tells the site nothing new", async () => {
+    const npo = await seed_npo(500);
+    await seed_payout(npo.id, "p-1", 100);
+    await seed_partner(db(), { npo_id: npo.id, donation_id: "d-1" });
+    const transfer = await funded(npo, ["p-1"]);
+
+    await poll_wise_returns(state("outgoing_payment_sent"));
+    await poll_wise_returns(state("bounced_back"));
+    expect(await types()).toEqual({ "p-1": "bounced" });
+    await poll_wise_returns(state("outgoing_payment_sent"));
+
+    // the second delivery moved a payout, so it did reach the emit
+    expect(await types()).toEqual({ "p-1": "settled" });
+    expect(
+      (await events_of(db(), npo.id)).map((e) => [e.type, e.data.payout_id])
+    ).toEqual([["payout.settled", transfer]]);
+  });
+
+  test("a second poll of a delivered run moves nothing and writes no second event", async () => {
+    const npo = await seed_npo(500);
+    await seed_payout(npo.id, "p-1", 100);
+    await seed_partner(db(), { npo_id: npo.id, donation_id: "d-1" });
+    await funded(npo, ["p-1"]);
+
+    await poll_wise_returns(state("outgoing_payment_sent"));
+    vi.setSystemTime(Date.parse("2026-11-13T12:00:00.000Z"));
+    await poll_wise_returns(state("outgoing_payment_sent"));
+
+    const events = await events_of(db(), npo.id);
+    expect(events).toHaveLength(1);
+    expect(events[0].data.settled_at).toBe(NOW);
+    expect(schedule).toHaveBeenCalledTimes(1);
   });
 
   test("outgoing_payment_sent settles them, dated when the poll saw it, once", async () => {
@@ -891,5 +965,56 @@ describe("a payout paid by another route is settled, and never read as a wise tr
     expect((await status_of("9105"))?.status).toBe("paid");
     // and it does not even store a recipient on it
     expect((await status_of("9105"))?.recipient).toBeNull();
+  });
+});
+
+describe("a grant sent by wire tells a partner site it settled", () => {
+  const wire = (settlement_id: string, net: number) => ({
+    settlement_id,
+    reference: `wire-${settlement_id}`,
+    date: "2026-11-10T09:00:00.000Z",
+    matches: (n: number) => n === net,
+    record: async () => {},
+  });
+
+  test("one payout.settled for the settlement, the day it was sent, once pushed after the commit", async () => {
+    const npo = await seed_npo(500);
+    await seed_payout(npo.id, "p-1", 60, "don-partner");
+    await seed_payout(npo.id, "p-2", 40);
+    await seed_partner(db(), { npo_id: npo.id, donation_id: "don-partner" });
+
+    const res = await settle_npo_payouts(npo, ["p-1", "p-2"], wire("W-1", 100));
+
+    expect(res).toMatchObject({ status: "wired", settlement_id: "W-1" });
+    expect(await events_of(db(), npo.id)).toEqual([
+      {
+        type: "payout.settled",
+        ref: null,
+        data: {
+          payout_id: "W-1",
+          amount: 10_000,
+          currency: "USD",
+          settled_at: "2026-11-10T09:00:00.000Z",
+          payment_ids: ["don-partner"],
+        },
+      },
+    ]);
+    expect(schedule).toHaveBeenCalledTimes(1);
+    expect(await types()).toEqual({ "p-1": "settled", "p-2": "settled" });
+  });
+
+  test("an event store that is down leaves the wire committed", async () => {
+    const npo = await seed_npo(500);
+    await seed_payout(npo.id, "p-1", 100);
+    await seed_partner(db(), { npo_id: npo.id, donation_id: "d-1" });
+
+    const res = await with_events_broken(db(), () =>
+      settle_npo_payouts(npo, ["p-1"], wire("W-3", 100))
+    );
+
+    expect(res).toMatchObject({ status: "wired" });
+    expect(await types()).toEqual({ "p-1": "settled" });
+    expect(await npo_cash(npo.id)).toBe(400);
+    expect(report_error).toHaveBeenCalled();
   });
 });

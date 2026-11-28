@@ -1640,11 +1640,19 @@ export async function action({ request }: Route.ActionArgs) {
         await enqueue(
           msg("fiat-notice", { id: `paypal-denied_${cid}`, alert })
         );
-        await db.transaction(async (tx) => {
+        const events = await db.transaction(async (tx) => {
           const state = await donation_settle_state_locked(tx, don_id);
-          if (state && AWAITING_CAPTURE.has(state.status))
-            await donation_update(tx, don_id, { status: "failed" });
+          if (!state || !AWAITING_CAPTURE.has(state.status)) return [];
+          await donation_update(tx, don_id, { status: "failed" });
+          // a partner site's own payment is told it failed; only the delivery
+          // that failed the row reaches here
+          return emit_payment_event(tx, {
+            donation_id: don_id,
+            type: "payment.failed",
+            reason: "capture_denied",
+          });
         });
+        await push_events(events);
         return new Response("donation failed", { status: 200 });
       }
       case "PAYMENT.CAPTURE.PENDING": {
