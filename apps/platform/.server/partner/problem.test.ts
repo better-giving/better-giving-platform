@@ -98,6 +98,7 @@ describe("problem", () => {
         "idempotency_conflict",
         "fee_not_ready",
         "authorization_expired",
+        "cursor_expired",
         "unsupported",
         "coin_not_accepted",
         "below_minimum",

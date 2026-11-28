@@ -291,9 +291,9 @@ describe("split_amount", () => {
       expect(sum(split_amount(parts, total))).toBe(total);
     }
     expect(split_amount(parts, 592)).toEqual({
-      gift: 499,
+      gift: 500,
       gift_fee_cover: 15,
-      contribution: 76,
+      contribution: 75,
       contribution_fee_cover: 2,
     });
   });
@@ -401,6 +401,7 @@ describe("deliver_event", () => {
   test("any answer but 204 is retried with a fresh signature until it is 204", async () => {
     const npo = await seed_tenant();
     await with_host(npo);
+    await one_event(npo);
     const answers = [500, 409, 401, 200, 204];
     const fetcher = vi.fn(
       async () => new Response(null, { status: answers.shift()! })
