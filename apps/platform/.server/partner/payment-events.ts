@@ -2,8 +2,8 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { IMsg } from "@/queue/types";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { partner_payments } from "../pg/schema/partner";
-import { emit_event, split_amount } from "./events";
-import { payment_of } from "./payments";
+import { emit_event, guarded, split_amount } from "./events";
+import { payment_of } from "./payment-read";
 
 /** the nonprofit and gift a donation was made for, when a partner site made it */
 async function partner_of(tx: DbOrTx, donation_id: string) {
@@ -36,7 +36,7 @@ export async function emit_payment_event(
   tx: DbOrTx,
   a: { donation_id: string; type: PaymentEvent; reason?: string }
 ): Promise<IMsg[]> {
-  try {
+  return guarded(tx, async (tx) => {
     const p = await partner_of(tx, a.donation_id);
     if (!p) return [];
     const body = await payment_of(tx, p.npo_id, a.donation_id);
@@ -53,11 +53,7 @@ export async function emit_payment_event(
         ...(a.reason ? { reason: a.reason } : {}),
       },
     });
-  } catch {
-    // the reader above only fails on a broken connection; the money change
-    // it follows must stand
-    return [];
-  }
+  });
 }
 
 export type ReversalKind =
@@ -98,7 +94,7 @@ export async function emit_reversal_event(
   tx: DbOrTx,
   a: IReversalArgs
 ): Promise<IMsg[]> {
-  try {
+  return guarded(tx, async (tx) => {
     const p = await partner_of(tx, a.donation_id);
     if (!p) return [];
     const pay = await payment_of(tx, p.npo_id, a.donation_id);
@@ -130,9 +126,7 @@ export async function emit_reversal_event(
         ...(a.respond_by ? { respond_by: a.respond_by } : {}),
       },
     });
-  } catch {
-    return [];
-  }
+  });
 }
 
 const usd_minor = (usd: number) => Math.round(usd * 100);
@@ -170,7 +164,7 @@ export async function emit_payout_settled(
     sources: string[];
   }
 ): Promise<IMsg[]> {
-  try {
+  return guarded(tx, async (tx) => {
     return await emit_event(tx, {
       npo_id: a.npo_id,
       type: "payout.settled",
@@ -183,9 +177,7 @@ export async function emit_payout_settled(
         payment_ids: await partner_payment_ids(tx, a.npo_id, a.sources),
       },
     });
-  } catch {
-    return [];
-  }
+  });
 }
 
 /** `payout.returned`: the transfer came back. `return_id` is this return's own
@@ -200,7 +192,7 @@ export async function emit_payout_returned(
     returned_at: string;
   }
 ): Promise<IMsg[]> {
-  try {
+  return guarded(tx, async (tx) => {
     return await emit_event(tx, {
       npo_id: a.npo_id,
       type: "payout.returned",
@@ -213,7 +205,5 @@ export async function emit_payout_returned(
         returned_at: a.returned_at,
       },
     });
-  } catch {
-    return [];
-  }
+  });
 }

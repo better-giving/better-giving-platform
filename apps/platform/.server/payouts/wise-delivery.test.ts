@@ -9,6 +9,8 @@ import {
   test,
   vi,
 } from "vitest";
+import { events_of } from "#/__tests__/fixtures/partner";
+import { partner_tenants } from "../pg/schema/partner";
 import type { TestDb } from "../pg/test-utils/pglite";
 import type { Pay } from "./settle";
 
@@ -32,7 +34,10 @@ vi.mock("@/terms", async (io) => ({
   TERMS_RECOVERY_FROM: "2026-01-01",
   TERMS_POSTED: "",
 }));
-vi.mock("../kit/queue", () => ({ verify_qstash }));
+vi.mock("../kit/queue", () => ({
+  verify_qstash,
+  schedule: vi.fn(async () => {}),
+}));
 vi.mock("../kit/wise", () => ({ wise: { transfer_get } }));
 vi.mock("../kit/slack", () => ({
   aws_monitor: { send_alert },
@@ -224,6 +229,32 @@ describe("a funded grants run is Sending until wise reports it sent", () => {
       expect(send_alert).not.toHaveBeenCalled();
     }
   );
+
+  test("a partner nonprofit is told its grant settled once, and another is not", async () => {
+    const npo = await seed_npo(500);
+    await seed_payout(npo.id, "p-1", 100);
+    await db()
+      .insert(partner_tenants)
+      .values({ npo_id: npo.id, event_secret: "not-used-here" });
+    const transfer = await funded(npo, ["p-1"]);
+
+    await poll_wise_returns(state("outgoing_payment_sent"));
+    await poll_wise_returns(state("outgoing_payment_sent"));
+
+    expect(await events_of(db(), npo.id)).toEqual([
+      {
+        type: "payout.settled",
+        ref: null,
+        data: {
+          payout_id: transfer,
+          amount: expect.any(Number),
+          currency: "USD",
+          settled_at: expect.any(String),
+          payment_ids: [],
+        },
+      },
+    ]);
+  });
 
   test("outgoing_payment_sent settles them, dated when the poll saw it, once", async () => {
     const npo = await seed_npo(500);

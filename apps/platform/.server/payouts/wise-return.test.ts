@@ -39,7 +39,10 @@ vi.mock("@/terms", async (io) => ({
   TERMS_RECOVERY_FROM: "2026-01-01",
   TERMS_POSTED: "",
 }));
-vi.mock("../kit/queue", () => ({ verify_qstash }));
+vi.mock("../kit/queue", () => ({
+  verify_qstash,
+  schedule: vi.fn(async () => {}),
+}));
 vi.mock("../kit/wise", () => ({ wise: { transfer_get } }));
 vi.mock("../kit/slack", () => ({
   aws_monitor: { send_alert },
@@ -63,6 +66,8 @@ const { action: cron_action } = await import(
   "#/routes/api.cron.wise-returns/route"
 );
 const { settle_npo_payouts } = await import("./settle");
+const { partner_tenants } = await import("../pg/schema/partner");
+const { events_of } = await import("#/__tests__/fixtures/partner");
 const { dists_for_refund } = await import("../pg/queries/dist");
 const { process_refund } = await import("../refund/process");
 const { owed_for_donation } = await import("../pg/queries/owed");
@@ -293,6 +298,27 @@ const entries = async () =>
     .sort((a, b) => a.ref.localeCompare(b.ref) || a.kind.localeCompare(b.kind));
 
 describe("return_settlement", () => {
+  test("a partner nonprofit is told its grant came back, with the return's own id", async () => {
+    const npo = await seed_npo(500);
+    await seed_payout(npo.id, "p-1", 60);
+    await seed_payout(npo.id, "p-2", 40);
+    await db()
+      .insert(partner_tenants)
+      .values({ npo_id: npo.id, event_secret: "not-used-here" });
+    const transfer = await sent(npo, ["p-1", "p-2"]);
+
+    await return_settlement(transfer);
+    await return_settlement(transfer);
+
+    const events = await events_of(db(), npo.id);
+    expect(events.map((e) => e.type)).toEqual(["payout.returned"]);
+    expect(events[0]!.data).toMatchObject({
+      return_id: `ret_${transfer}`,
+      payout_id: transfer,
+      currency: "USD",
+    });
+  });
+
   test("a plain run's payouts go returned, the npo's cash is credited the run's gross, and ops is told once", async () => {
     const npo = await seed_npo(500);
     await seed_payout(npo.id, "p-1", 60);

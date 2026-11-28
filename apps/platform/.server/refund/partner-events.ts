@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
-import { report_error } from "#/errors/report";
 import type { IMsg } from "@/queue/types";
+import { guarded } from "../partner/events";
 import type { IReversalArgs } from "../partner/payment-events";
 import type { DbOrTx } from "../pg/queries/helpers";
 import type { ITake } from "../pg/queries/take";
@@ -16,7 +16,7 @@ export async function emit_share_event(
   a: Omit<IReversalArgs, "amount_usd"> & { share: number }
 ): Promise<IMsg[]> {
   const { share, ...args } = a;
-  try {
+  return guarded(tx, async (tx) => {
     // loaded on use: the partner payment module reaches every rail's client,
     // each built off env at import, which a reversal on one rail must not need
     const { emit_reversal_event } = await import("../partner/payment-events");
@@ -34,10 +34,7 @@ export async function emit_share_event(
       ...args,
       amount_usd: (whole * share) / 100,
     });
-  } catch (err) {
-    report_error(err, { where: "partner-event", type: a.type });
-    return [];
-  }
+  });
 }
 
 /** the events of what `record_takes` just put on record, from the gift's

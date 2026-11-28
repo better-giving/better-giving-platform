@@ -2,7 +2,6 @@ import { and, asc, desc, eq, gt, gte, sql } from "drizzle-orm";
 import { report_error } from "#/errors/report";
 import { msg } from "@/queue";
 import type { IMsg } from "@/queue/types";
-import { schedule } from "../kit/queue";
 import type { DbOrTx } from "../pg/queries/helpers";
 import {
   type IPartnerAmount,
@@ -90,11 +89,33 @@ export async function emit_event(tx: DbOrTx, e: IEventInput): Promise<IMsg[]> {
   }
 }
 
+/**
+ * runs event work in a savepoint of the caller's transaction. a statement that
+ * fails on the server aborts the whole Postgres transaction, so a try/catch
+ * alone would leave the money change around it unable to commit: the savepoint
+ * is what rolls back to before the event work and lets the transaction go on.
+ * a failure is reported and answers no messages
+ */
+export async function guarded(
+  tx: DbOrTx,
+  work: (sp: DbOrTx) => Promise<IMsg[]>
+): Promise<IMsg[]> {
+  try {
+    return await tx.transaction((sp) => work(sp));
+  } catch (err) {
+    report_error(err, { where: "partner-event" });
+    return [];
+  }
+}
+
 /** sends the push messages `emit_event` returned, after the commit. a push
  * that can't be sent is left to the retry sweep and the pull */
 export async function push_events(msgs: IMsg[]): Promise<void> {
   if (msgs.length === 0) return;
   try {
+    // loaded on use: the queue client is built off env at import, which the
+    // payout and refund code that only writes events must not need
+    const { schedule } = await import("../kit/queue");
     await schedule(...msgs);
   } catch (err) {
     report_error(err, { where: "partner-event-push" });

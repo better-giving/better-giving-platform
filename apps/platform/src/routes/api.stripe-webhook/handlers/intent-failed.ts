@@ -1,5 +1,6 @@
 import { donation_error as email } from "emails";
 import type Stripe from "stripe";
+import { report_error } from "#/errors/report";
 import type { IMetadata } from "@/stripe";
 import { send_email } from "$/email";
 import { stripe } from "$/kit/stripe";
@@ -47,14 +48,19 @@ export async function handle_intent_failed(
   // no change of ours is reported, only the processor's word. a partner
   // payment alone writes it, and a repeat of this delivery writes nothing
   if (!is_subs) {
-    const msgs = await db.transaction((tx) =>
-      emit_payment_event(tx, {
-        donation_id: meta.order_id,
-        type: "payment.failed",
-        reason: err?.message ?? "payment_failed",
-      })
-    );
-    await push_events(msgs);
+    try {
+      const msgs = await db.transaction((tx) =>
+        emit_payment_event(tx, {
+          donation_id: meta.order_id,
+          type: "payment.failed",
+          reason: err?.message ?? "payment_failed",
+        })
+      );
+      await push_events(msgs);
+    } catch (e) {
+      // the donor's mail below must still go
+      report_error(e, { where: "partner-event", order_id: meta.order_id });
+    }
   }
 
   const x: email.IData = {

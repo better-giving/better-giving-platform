@@ -34,6 +34,7 @@ import {
 } from "../pg/schema/partner";
 import { push_events } from "./events";
 import { emit_payment_event } from "./payment-events";
+import { payment_of, SUPERSEDED } from "./payment-read";
 import type { Method, PaymentRequest } from "./payment-schema";
 import {
   below_minimum,
@@ -162,9 +163,6 @@ async function order_voided(
   // paypal's own word that it is void releases the gift id
   return order !== null && order.status === "VOIDED";
 }
-
-/** joins a replaced payment's gift id to its payment id in the renamed row */
-const SUPERSEDED = "#superseded#";
 
 const send = (answer: IPartnerPaymentAnswer) =>
   resp.json(answer, 200, { "cache-control": "no-store" });
@@ -880,67 +878,6 @@ async function charge_donor_ip(
     db
   );
   return r.ok ? null : rate_limited(r.retry_after_s);
-}
-
-const PAID = new Set(["settled", "refunded", "refunded_loss"]);
-
-const STATUS = {
-  created: "pending",
-  intent: "pending",
-  confirmed: "pending",
-  settled: "succeeded",
-  refunded: "succeeded",
-  refunded_loss: "succeeded",
-  failed: "failed",
-  expired: "cancelled",
-  cancelled: "cancelled",
-} as const;
-
-/** the nonprofit's payment as the wire shape holds it, null when it is not
- * theirs. `by_donation` reads a payment by the donation it was made for, which
- * is the id every processor event names; the `id` is the same one */
-export async function payment_of(
-  db: DbOrTx,
-  npo_id: number,
-  id: string
-): Promise<Record<string, unknown> | null> {
-  const [row] = await db
-    .select({
-      gift_id: partner_payments.gift_id,
-      superseded_at: partner_payments.superseded_at,
-      method: partner_payments.method,
-      currency: partner_payments.currency,
-      amount: partner_payments.amount,
-      status: donations.status,
-      occurred_at: donations.updated_at,
-    })
-    .from(partner_payments)
-    .innerJoin(donations, eq(donations.id, partner_payments.donation_id))
-    .where(
-      and(
-        eq(partner_payments.npo_id, npo_id),
-        eq(partner_payments.donation_id, id)
-      )
-    );
-  if (!row) return null;
-  return {
-    id,
-    // a replaced payment's row carries its gift id and its own id joined
-    gift_id: row.superseded_at
-      ? row.gift_id.slice(0, row.gift_id.lastIndexOf(SUPERSEDED))
-      : row.gift_id,
-    // a replaced order is cancelled, unless the donor paid it anyway: money
-    // moved wins over the tombstone
-    status:
-      row.superseded_at && !PAID.has(row.status)
-        ? "cancelled"
-        : (STATUS[row.status as keyof typeof STATUS] ?? "pending"),
-    method: row.method,
-    amount: row.amount,
-    currency: row.currency,
-    fee: null,
-    occurred_at: new Date(row.occurred_at).toISOString(),
-  };
 }
 
 /** `GET /payments/{id}`: what the nonprofit's own payment holds now. a read of

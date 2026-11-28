@@ -12,6 +12,16 @@ const invoice_payments_list_mock = vi.hoisted(() => vi.fn());
 vi.mock("emails", () => ({ donation_error: { template: template_mock } }));
 vi.mock("$/email", () => ({ send_email: send_email_mock }));
 vi.mock("$/pg/queries/donation", () => ({ donation_get: donation_get_mock }));
+const emit_mock = vi.hoisted(() => vi.fn(async (..._a: any[]) => ["msg"]));
+const push_mock = vi.hoisted(() => vi.fn(async (..._a: any[]) => {}));
+vi.mock("$/pg/db", () => ({
+  db: { transaction: (fn: (tx: unknown) => unknown) => fn({}) },
+}));
+vi.mock("$/partner/payment-events", () => ({
+  emit_payment_event: emit_mock,
+}));
+vi.mock("$/partner/events", () => ({ push_events: push_mock }));
+vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
 vi.mock("$/kit/stripe", () => ({
   stripe: { invoicePayments: { list: invoice_payments_list_mock } },
 }));
@@ -75,6 +85,34 @@ describe("stripe payment_intent.payment_failed → donor email", () => {
     expect(d.error_message).toContain("Your bank declined the transfer");
     expect(send_email_mock).toHaveBeenCalledOnce();
     expect(send_email_mock.mock.calls[0]![0].to).toEqual(["ada@example.org"]);
+  });
+
+  it("tells a partner site its one-time payment failed, and a subscription rebill never", async () => {
+    await handle_intent_failed(failed({ order_id: ORDER_ID }));
+    expect(emit_mock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        donation_id: ORDER_ID,
+        type: "payment.failed",
+        reason: "Your bank declined the transfer",
+      })
+    );
+    expect(push_mock).toHaveBeenCalledWith(["msg"]);
+
+    emit_mock.mockClear();
+    invoice_payments_list_mock.mockResolvedValue(
+      subs_invoice({ order_id: ORDER_ID })
+    );
+    await handle_intent_failed(failed({}));
+    expect(emit_mock).not.toHaveBeenCalled();
+  });
+
+  it("still mails the donor when the event can't be written", async () => {
+    emit_mock.mockRejectedValueOnce(new Error("db down"));
+
+    await handle_intent_failed(failed({ order_id: ORDER_ID }));
+
+    expect(send_email_mock).toHaveBeenCalledOnce();
   });
 
   it("greets a donor who left no name instead of throwing", async () => {
