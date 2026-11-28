@@ -62,6 +62,7 @@ import {
   seed_partner,
   with_events_broken,
 } from "#/__tests__/fixtures/partner";
+import { reconcile_events } from "$/partner/reconcile";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { handle_intent_succeeded } from "./intent-suceeded";
 
@@ -555,6 +556,37 @@ describe("handle_intent_succeeded - partner events", () => {
     expect(kinds_of(enqueue.mock.calls[0]!)).toEqual(
       expect.arrayContaining(DIST_RECEIPT)
     );
+  });
+
+  test("a settle whose event write failed is written later by the partner sweep, once", async () => {
+    await seed_confirmed_order();
+    await seed_partner(test_db.current!.db, { npo_id, donation_id: ORDER_ID });
+    await with_events_broken(test_db.current!.db, () =>
+      handle_intent_succeeded(onetime_intent("pi_partner") as any)
+    );
+    expect(await events_of(test_db.current!.db, npo_id)).toEqual([]);
+
+    await reconcile_events(test_db.current!.db as never);
+    await reconcile_events(test_db.current!.db as never);
+
+    expect(await events_of(test_db.current!.db, npo_id)).toEqual([
+      expect.objectContaining({ type: "payment.settled" }),
+    ]);
+  });
+
+  test("a recurring partner gift's first charge settles with the event store down, writes no event, and the sweep writes none", async () => {
+    await seed_confirmed_order({ frequency: "monthly" });
+    await seed_subscription();
+    await seed_partner(test_db.current!.db, { npo_id, donation_id: ORDER_ID });
+
+    await with_events_broken(test_db.current!.db, () =>
+      handle_intent_succeeded(intent("pi_first") as any)
+    );
+    await reconcile_events(test_db.current!.db as never);
+
+    const [row] = await all_donations();
+    expect(row!.status).toBe("settled");
+    expect(await events_of(test_db.current!.db, npo_id)).toEqual([]);
   });
 
   test("a queue outage on the settle still pushes the committed event", async () => {

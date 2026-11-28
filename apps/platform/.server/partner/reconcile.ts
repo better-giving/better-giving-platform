@@ -44,6 +44,8 @@ async function payments(db: DbOrTx): Promise<IMsg[]> {
     .where(
       and(
         gt(partner_payments.created_at, WINDOW),
+        // a recurring collection has no payment.settled
+        eq(donations.frequency, "one-time"),
         inArray(donations.status, [
           "settled",
           "refunded",

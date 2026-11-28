@@ -67,7 +67,10 @@ const { action: cron_action } = await import(
 );
 const { settle_npo_payouts } = await import("./settle");
 const { partner_tenants } = await import("../pg/schema/partner");
-const { events_of } = await import("#/__tests__/fixtures/partner");
+const { events_of, with_events_broken } = await import(
+  "#/__tests__/fixtures/partner"
+);
+const { reconcile_events } = await import("../partner/reconcile");
 const { emit_payout_settled } = await import("../partner/payment-events");
 
 /** the site was told the grant settled: what a return is only sent after */
@@ -349,6 +352,35 @@ describe("return_settlement", () => {
       ]);
       // the repeat stops before the emit, so the single event is that early return's doing, not the dedupe key's
       expect(again).toEqual({ status: "already_returned" });
+    });
+
+    test("a return commits when its event can't be written, and the partner sweep writes the event later, once", async () => {
+      const npo = await seed_npo(500);
+      await seed_payout(npo.id, "p-1", 100);
+      await db()
+        .insert(partner_tenants)
+        .values({ npo_id: npo.id, event_secret: "not-used-here" });
+      const transfer = await sent(npo, ["p-1"]);
+      await told_settled(npo.id, transfer);
+
+      const res = await with_events_broken(db(), () =>
+        return_settlement(transfer)
+      );
+
+      expect(res).toMatchObject({ status: "returned", credited: 100 });
+      expect(await npo_cash(npo.id)).toBe(500);
+      expect(await payout_types()).toEqual({ "p-1": "returned" });
+      expect((await events_of(db(), npo.id)).map((e) => e.type)).toEqual([
+        "payout.settled",
+      ]);
+
+      await reconcile_events(db() as never);
+      await reconcile_events(db() as never);
+
+      expect((await events_of(db(), npo.id)).map((e) => e.type)).toEqual([
+        "payout.settled",
+        "payout.returned",
+      ]);
     });
 
     test("a grant the site was never told settled is not told returned", async () => {

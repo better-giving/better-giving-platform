@@ -146,9 +146,10 @@ const { loss_logs } = await import("$/pg/schema/revenue");
 const { balance_of, disputes_of, PAID_GRANT, seed_card_gift } = await import(
   "#/__tests__/fixtures/card-gift"
 );
-const { events_of, seed_partner } = await import(
+const { events_of, seed_partner, with_events_broken } = await import(
   "#/__tests__/fixtures/partner"
 );
+const { reconcile_events } = await import("$/partner/reconcile");
 
 const db = () => test_db.current!.db;
 
@@ -508,6 +509,25 @@ describe("PAYMENT.CAPTURE.COMPLETED", () => {
         expect.objectContaining({ type: "payment.settled" }),
       ]);
       expect(partner_pushes()).toHaveLength(1);
+    });
+
+    it("settles when its event can't be written, answers 200, and the partner sweep writes the event later, once", async () => {
+      await seed_donation();
+      await seed_partner(db(), { npo_id, donation_id: ORDER_ID });
+
+      const res = await with_events_broken(db(), () => deliver(capture_ev()));
+
+      expect(res.status).toBe(200);
+      const [don] = await db().select().from(donations);
+      expect(don!.status).toBe("settled");
+      expect(await events_of(db(), npo_id)).toEqual([]);
+
+      await reconcile_events(db() as never);
+      await reconcile_events(db() as never);
+
+      expect(await events_of(db(), npo_id)).toEqual([
+        expect.objectContaining({ type: "payment.settled" }),
+      ]);
     });
 
     it("hears nothing more from a redelivered capture", async () => {
