@@ -73,7 +73,7 @@ const db_now_plus = (ms: number) =>
 
 /** one push attempt of one event, claimed first so a push and the sweep never
  * send it at once. the event is signed afresh (its id is the stable
- * `webhook-id`; the timestamp is this attempt's). any answer but a 2xx is a
+ * `webhook-id`; the timestamp is this attempt's). any answer but 204 is a
  * failure retried with backoff until 72 hours after the commit. never throws
  * on a delivery problem */
 export async function deliver_event(
@@ -162,13 +162,13 @@ export async function deliver_event(
     status = null;
   }
 
-  if (status !== null && status >= 200 && status < 300) {
+  if (status === 204) {
     await db
       .update(partner_events)
       .set({
         delivered_at: sql`now()`,
         next_attempt_at: null,
-        last_status: status,
+        last_status: 204,
         attempts: sql`${partner_events.attempts} + 1`,
       })
       .where(eq(partner_events.id, id));

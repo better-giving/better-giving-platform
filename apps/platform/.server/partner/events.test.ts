@@ -465,25 +465,25 @@ describe("deliver_event", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  test("any 2xx is delivered", async () => {
+  test("only a 204 is delivered: a 200 or 202 is retried", async () => {
     const npo = await seed_tenant();
     await with_host(npo);
-    for (const status of [200, 202, 299]) {
+    for (const status of [200, 202]) {
       const ev = await one_event(npo);
       const fetcher = vi.fn(async () => new Response(null, { status }));
 
       expect(
         await deliver_event(db(), ev.id, { fetcher: fetcher as never })
-      ).toBe("delivered");
+      ).toBe("failed");
       await t.db.delete(partner_events).where(eq(partner_events.id, ev.id));
     }
   });
 
-  test("any answer but a 2xx is retried with a fresh signature until it is one", async () => {
+  test("any answer but 204 is retried with a fresh signature until it is 204", async () => {
     const npo = await seed_tenant();
     await with_host(npo);
     await one_event(npo);
-    const answers = [500, 409, 401, 302, 200];
+    const answers = [500, 409, 401, 200, 204];
     const fetcher = vi.fn(
       async () => new Response(null, { status: answers.shift()! })
     );
