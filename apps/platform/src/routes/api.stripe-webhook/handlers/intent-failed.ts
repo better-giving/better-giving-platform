@@ -1,6 +1,5 @@
 import { donation_error as email } from "emails";
 import type Stripe from "stripe";
-import { report_error } from "#/errors/report";
 import type { IMetadata } from "@/stripe";
 import { send_email } from "$/email";
 import { stripe } from "$/kit/stripe";
@@ -12,6 +11,33 @@ import {
   donation_settle_state_locked,
 } from "$/pg/queries/donation";
 
+const is_bank = (pi: Stripe.PaymentIntent) =>
+  pi.payment_method_types?.includes("us_bank_account") === true ||
+  pi.last_payment_error?.payment_method?.type === "us_bank_account";
+
+/**
+ * tells the partner site that made a one-time payment that it failed, once
+ * (a repeat of this delivery writes nothing; any other donation writes
+ * nothing). no change of ours is reported here, only the processor's word, so
+ * a failed write is not recoverable from our state: it throws, and stripe
+ * redelivers the event until it is written. a payment settled meanwhile is
+ * not told failed: stripe does not order events, and a failed attempt the
+ * donor retried past can land after the success. the row lock waits out a
+ * settle in flight
+ */
+async function tell_partner(order_id: string, reason: string) {
+  const msgs = await db.transaction(async (tx) => {
+    const state = await donation_settle_state_locked(tx, order_id);
+    if (state?.sttl_id) return [];
+    return emit_payment_event(tx, {
+      donation_id: order_id,
+      type: "payment.failed",
+      reason,
+    });
+  });
+  await push_events(msgs);
+}
+
 /** sends an email to donor as to why the payment failed */
 export async function handle_intent_failed(
   data: Stripe.PaymentIntentPaymentFailedEvent.Data
@@ -19,8 +45,16 @@ export async function handle_intent_failed(
   const err = data.object.last_payment_error;
   // subs pi metadata is empty object: an off-session charge no form showed
   const is_subs = Object.keys(data.object.metadata).length === 0;
-  // a one-time card error was already shown on the form
-  if (err?.type === "card_error" && !is_subs) return;
+  // a one-time card error was already shown on the form, and the donor can
+  // retry it on the same intent. a bank debit that bounced is not retried
+  // there: it is final, so a partner site is told even though the donor is
+  // not mailed
+  if (err?.type === "card_error" && !is_subs) {
+    if (is_bank(data.object)) {
+      await tell_partner(data.object.metadata.order_id, err.message ?? "bank");
+    }
+    return;
+  }
   const meta = await (async (pi) => {
     // retrieve from invoice
     if (is_subs) {
@@ -46,30 +80,7 @@ export async function handle_intent_failed(
   const order = await donation_get(meta.order_id);
   if (!order) throw new Error(`Order ${meta.order_id} not found`);
 
-  // a one-time payment that failed past the form (a bank debit that bounced)
-  // is told to the partner site that made it. the donation row is untouched:
-  // no change of ours is reported, only the processor's word. a partner
-  // payment alone writes it, and a repeat of this delivery writes nothing
-  if (!is_subs) {
-    try {
-      const msgs = await db.transaction(async (tx) => {
-        // stripe does not order events: a failed attempt the donor retried
-        // past can land after the success, and would take the later seq. the
-        // row lock waits out a settle in flight, so its settlement is read
-        const state = await donation_settle_state_locked(tx, order.id);
-        if (state?.sttl_id) return [];
-        return emit_payment_event(tx, {
-          donation_id: meta.order_id,
-          type: "payment.failed",
-          reason: err?.message ?? "payment_failed",
-        });
-      });
-      await push_events(msgs);
-    } catch (e) {
-      // the donor's mail below must still go
-      report_error(e, { where: "partner-event", order_id: meta.order_id });
-    }
-  }
+  if (!is_subs) await tell_partner(order.id, err?.message ?? "payment_failed");
 
   const x: email.IData = {
     recipient_name: order.to_name,

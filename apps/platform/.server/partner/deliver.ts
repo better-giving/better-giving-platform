@@ -4,9 +4,10 @@ import { and, asc, eq, isNull, lt, lte, sql } from "drizzle-orm";
 import { report_error } from "#/errors/report";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { partner_events, partner_tenants } from "../pg/schema/partner";
-import { RETAIN_MS } from "./events";
+import { push_events, RETAIN_MS } from "./events";
 import { event_secrets_get } from "./keys";
 import { readiness } from "./readiness";
+import { availability_recover } from "./reconcile";
 
 /** a failed push is retried this long, from the event's commit */
 export const RETRY_FOR_MS = 72 * 60 * 60 * 1000;
@@ -279,7 +280,9 @@ export async function refresh_availability(db: DbOrTx): Promise<void> {
     .from(partner_tenants);
   for (const t of tenants) {
     try {
-      await readiness(db, t.npo_id);
+      const body = await readiness(db, t.npo_id);
+      // a revision whose event a failed write lost is written now
+      await push_events(await availability_recover(db, t.npo_id, body));
     } catch (err) {
       report_error(err, { where: "partner-availability", npo_id: t.npo_id });
     }

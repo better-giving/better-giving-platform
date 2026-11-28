@@ -1656,18 +1656,34 @@ describe("partner events of a dispute", () => {
   });
 
   test.each(["accepted", "inquiry_closed"] as const)(
-    "a %s close is no win: it writes no dispute_closed, the open stays the only event",
+    "a %s close tells the site the dispute closed with nothing moved, once, under the dispute's id",
     async (status) => {
       const { id, npo_id } = await partner_gift();
       await dispute_opened(opened_on(id));
 
       const res = await dispute_won({ ...won_on(id), status });
+      await dispute_won({ ...won_on(id), status });
 
       expect(res.status).toBe("credited");
-      expect((await events(npo_id)).map((e) => e.type)).toEqual([
+      const evs = await events(npo_id);
+      expect(evs.map((e) => e.type)).toEqual([
         "payment.disputed",
+        "payment.dispute_closed",
       ]);
-      expect(schedule).toHaveBeenCalledOnce();
+      expect(evs[1]).toMatchObject({
+        ref: `du_${id}`,
+        data: {
+          id: `du_${id}`,
+          kind: "nothing_moved",
+          reason: status,
+          amount: {
+            gift: 0,
+            gift_fee_cover: 0,
+            contribution: 0,
+            contribution_fee_cover: 0,
+          },
+        },
+      });
     }
   );
 

@@ -131,11 +131,15 @@ describe("stripe payment_intent.payment_failed → donor email", () => {
     expect(emit_mock.mock.calls[0]![0]).toBe(locked_in);
   });
 
-  it("still mails the donor when the event can't be written", async () => {
+  it("throws when the event can't be written, so stripe redelivers it, and mails the donor on the redelivery only", async () => {
     emit_mock.mockRejectedValueOnce(new Error("db down"));
 
-    await handle_intent_failed(failed({ order_id: ORDER_ID }));
+    await expect(
+      handle_intent_failed(failed({ order_id: ORDER_ID }))
+    ).rejects.toThrow("db down");
+    expect(send_email_mock).not.toHaveBeenCalled();
 
+    await handle_intent_failed(failed({ order_id: ORDER_ID }));
     expect(send_email_mock).toHaveBeenCalledOnce();
   });
 
@@ -186,6 +190,69 @@ describe("stripe payment_intent.payment_failed → donor email", () => {
 
     expect(donation_get_mock).not.toHaveBeenCalled();
     expect(send_email_mock).not.toHaveBeenCalled();
+  });
+
+  // a bank debit that bounces days later is not a decline the form showed: it
+  // is final, so the partner site is told, and the donor is not mailed
+  it.each([
+    [
+      "the intent's payment method types",
+      { payment_method_types: ["us_bank_account"] },
+    ],
+    [
+      "the error's payment method",
+      {
+        last_payment_error: {
+          type: "card_error",
+          message: "Account closed",
+          payment_method: { type: "us_bank_account" },
+        },
+      },
+    ],
+  ])(
+    "tells a partner site a bounced bank debit failed, by %s",
+    async (_, over) => {
+      const pi = failed(
+        { order_id: ORDER_ID },
+        { type: "card_error", message: "Account closed" }
+      );
+      Object.assign(pi.object, over);
+
+      await handle_intent_failed(pi);
+
+      expect(emit_mock).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          donation_id: ORDER_ID,
+          type: "payment.failed",
+          reason: "Account closed",
+        })
+      );
+      expect(push_mock).toHaveBeenCalledWith(["msg"]);
+      expect(send_email_mock).not.toHaveBeenCalled();
+    }
+  );
+
+  it("throws when a bounced bank debit's event can't be written, so stripe redelivers it", async () => {
+    emit_mock.mockRejectedValueOnce(new Error("db down"));
+    const pi = failed(
+      { order_id: ORDER_ID },
+      { type: "card_error", message: "Account closed" }
+    );
+    Object.assign(pi.object, { payment_method_types: ["us_bank_account"] });
+
+    await expect(handle_intent_failed(pi)).rejects.toThrow("db down");
+  });
+
+  it("writes no event for a card decline the donor can retry", async () => {
+    await handle_intent_failed(
+      failed(
+        { order_id: ORDER_ID },
+        { type: "card_error", message: "declined" }
+      )
+    );
+
+    expect(emit_mock).not.toHaveBeenCalled();
   });
 
   // an off-session subscription charge has no form open to show it

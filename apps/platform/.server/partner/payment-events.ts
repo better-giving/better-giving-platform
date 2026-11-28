@@ -104,10 +104,19 @@ export async function emit_reversal_event(
       p.amount.gift_fee_cover +
       p.amount.contribution +
       p.amount.contribution_fee_cover;
-    const amount = split_amount(
-      p.amount,
-      a.amount_usd === undefined ? whole : Math.round(a.amount_usd * 100)
-    );
+    // a close that moved nothing states no part of the payment
+    const amount =
+      a.kind === "nothing_moved"
+        ? {
+            gift: 0,
+            gift_fee_cover: 0,
+            contribution: 0,
+            contribution_fee_cover: 0,
+          }
+        : split_amount(
+            p.amount,
+            a.amount_usd === undefined ? whole : Math.round(a.amount_usd * 100)
+          );
     const moved = amount.gift + amount.gift_fee_cover > 0;
     return emit_event(tx, {
       npo_id: p.npo_id,

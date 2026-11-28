@@ -87,3 +87,34 @@ export async function emit_take_events(
   }
   return msgs;
 }
+
+/** the close of a dispute as its record holds it: a win or a loss is that
+ * kind, and a claim accepted (its refund carries the money) or an inquiry
+ * closed moved nothing. the dedupe key is the dispute's and its outcome's */
+export function emit_dispute_close(
+  db: DbOrTx,
+  d: {
+    id: string;
+    donation_id: string;
+    status: string;
+    share: number | null;
+    closed_at: string | null;
+  }
+): Promise<IMsg[]> {
+  const kind =
+    d.status === "won"
+      ? "dispute_won"
+      : d.status === "lost"
+        ? "dispute_lost"
+        : "nothing_moved";
+  return emit_share_event(db, {
+    donation_id: d.donation_id,
+    type: "payment.dispute_closed",
+    kind,
+    ref: d.id,
+    dedupe: `payment.dispute_closed:${d.id}:${d.status}`,
+    share: d.share ?? 1,
+    ...(kind === "nothing_moved" ? { reason: d.status } : {}),
+    ...(d.closed_at ? { occurred_at: d.closed_at } : {}),
+  });
+}

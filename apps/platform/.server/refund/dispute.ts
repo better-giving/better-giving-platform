@@ -14,7 +14,7 @@ import { type IOwed, owed_for_donation, owed_total } from "../pg/queries/owed";
 import { take_undo, takes_of } from "../pg/queries/take";
 import { donation_disputes } from "../pg/schema/dispute";
 import { dists } from "../pg/schema/dist";
-import { emit_share_event } from "./partner-events";
+import { emit_dispute_close, emit_share_event } from "./partner-events";
 import { load_reversible, type Rail, type Unreversible } from "./reverse";
 import {
   fraction_of,
@@ -305,22 +305,16 @@ async function credit_won_take(
     src: { source: "dispute", source_ref: d.dispute_id },
     now,
   });
-  // an accepted claim or a closed inquiry is no win: the refund that pays a
-  // claim reports itself
-  const events =
-    (d.status ?? "won") === "won"
-      ? await emit_share_event(tx, {
-          donation_id,
-          type: "payment.dispute_closed",
-          kind: "dispute_won",
-          ref: d.dispute_id,
-          // a loss's close is reported under its own key, so a win on
-          // appeal follows it
-          dedupe: `payment.dispute_closed:${d.dispute_id}:won`,
-          share: take.share,
-          occurred_at: d.closed_at,
-        })
-      : [];
+  // every close tells the site: a win, and a claim accepted or an inquiry
+  // closed, which moved nothing (the refund that pays a claim reports itself).
+  // a loss's close is reported under its own key, so a win on appeal follows it
+  const events = await emit_dispute_close(tx, {
+    id: d.dispute_id,
+    donation_id,
+    status: d.status ?? "won",
+    share: take.share,
+    closed_at: d.closed_at ?? null,
+  });
   return {
     owed: moves.flatMap((m) => (m.row ? [m.row] : [])),
     settled: true,
