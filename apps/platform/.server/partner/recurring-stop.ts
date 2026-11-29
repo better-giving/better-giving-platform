@@ -165,9 +165,6 @@ const stop_at_processor = (kind: PartnerStopKind, id: string, rec: Row) => {
   }
 };
 
-const wait_after = (attempts: number) =>
-  Math.min(FIRST_WAIT_S * 2 ** Math.max(attempts - 1, 0), MAX_WAIT_S);
-
 const error_text = (err: unknown) =>
   (err instanceof Error ? err.message : String(err)).slice(0, 500);
 
@@ -238,14 +235,15 @@ async function failed(
   held: ReturnType<typeof and>,
   err: unknown
 ) {
-  const wait = wait_after(rec.stop_attempts + 1);
-  // the count is the row's, not `rec`'s: another worker may have failed since
+  // the count, and the wait from it, are the row's, not `rec`'s: another
+  // worker may have failed since. a set expression reads the row before this
+  // update, so the new count n waits `FIRST_WAIT_S * 2^(n-1)`
   const [counted] = await db
     .update(partner_recurring)
     .set({
       stop_attempts: sql`${partner_recurring.stop_attempts} + 1`,
       stop_last_error: error_text(err),
-      stop_next_at: sql`now() + make_interval(secs => ${wait})`,
+      stop_next_at: sql`now() + make_interval(secs => least(${FIRST_WAIT_S} * power(2, ${partner_recurring.stop_attempts}), ${MAX_WAIT_S}))`,
     })
     .where(held)
     .returning({ attempts: partner_recurring.stop_attempts });
