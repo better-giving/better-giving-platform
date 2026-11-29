@@ -4,11 +4,15 @@ import {
   is_reversed,
   settle_msgs,
 } from "@/donations";
+import { amnt_sum } from "@/donations/helpers";
 import type { NP } from "@/nowpayments/types";
 import { usdpu_of } from "@/nowpayments/usdpu";
 import { nowpayments } from "$/env";
 import { np } from "$/kit/nowpayments";
 import { enqueue } from "$/kit/queue";
+import { push_events } from "$/partner/events";
+import { settle_repeat } from "$/partner/payment-events";
+import { coin_str } from "$/partner/payment-read";
 import { donation_has_dists } from "$/pg/queries/dist";
 import {
   donation_by_sttl_id,
@@ -103,15 +107,11 @@ export async function handle_repeat(
       const sttl = to_settlement(payment, rates, new Date().toISOString());
       await alert_all(sttl.warnings);
 
+      const amount = paid_amount(payment, order, nowpayments.is_sandbox);
       const result = calc_donation_settle({
         kind: "redeposit",
         order_id: order.id,
-        prior: {
-          ...order,
-          amount: paid_amount(payment, order, nowpayments.is_sandbox),
-          upusd: 1 / usdpu,
-          via_extra: sttl_id,
-        },
+        prior: { ...order, amount, upusd: 1 / usdpu, via_extra: sttl_id },
         settlement: sttl.value,
         new_id: crypto.randomUUID(),
       });
@@ -119,10 +119,23 @@ export async function handle_repeat(
         throw new Error(`unexpected ${result.op} for nowpayments redeposit`);
       }
 
+      // a partner's gift gets the clone as a payment of its own, with it
+      const coin = amnt_sum(amount);
+      const put = await donation_put_once(result.row, (tx) =>
+        settle_repeat(tx, {
+          donation_id: result.row.id,
+          repeat_of: order.id,
+          coin: order.currency,
+          coin_amount: coin_str(coin),
+          usd: coin * usdpu,
+          valued_by: "arrival_rate",
+        })
+      );
       // null: a concurrent delivery cloned it first
-      const row = await donation_put_once(result.row);
-      if (!row) return requeue(await donation_by_sttl_id(sttl_id));
+      if (!put) return requeue(await donation_by_sttl_id(sttl_id));
+      const row = put.row;
 
+      await push_events(put.also ?? []);
       await enqueue(...result.msgs);
       await alert({
         title: "Repeated deposit settled",

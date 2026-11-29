@@ -14,6 +14,13 @@ import {
   donations,
 } from "$/pg/schema/donation";
 import { npos } from "$/pg/schema/npo";
+import {
+  partner_events,
+  partner_keys,
+  partner_payments,
+  partner_recurring,
+  partner_tenants,
+} from "$/pg/schema/partner";
 import { subscriptions } from "$/pg/schema/subscription";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -90,8 +97,12 @@ vi.mock("$/kit/stripe", () => ({
   },
 }));
 
+const enqueue = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("$/kit/queue", () => ({ schedule: vi.fn(async () => {}), enqueue }));
+
 // --- imports (after mocks) ---
 
+import { seed_partner_recurring } from "#/__tests__/fixtures/partner";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { handle_setup_intent_succeeded } from "./setup-intent-succeeded";
 
@@ -140,6 +151,11 @@ beforeEach(async () => {
   await db.delete(donation_recipients);
   await db.delete(donations);
   await db.delete(subscriptions);
+  await db.delete(partner_events);
+  await db.delete(partner_recurring);
+  await db.delete(partner_payments);
+  await db.delete(partner_keys);
+  await db.delete(partner_tenants);
   await db.delete(npos);
 
   const [npo] = await db
@@ -296,5 +312,64 @@ describe("handle_setup_intent_succeeded - a half-written pair", () => {
     expect(subs.current.minted).toHaveLength(1);
     expect(await sub_rows()).toHaveLength(1);
     expect((await order_row()).subscription_id).toBe("sub_1");
+  });
+});
+
+describe("handle_setup_intent_succeeded - a gift the partner site ended", () => {
+  const end_gift = () =>
+    test_db
+      .current!.db.update(partner_recurring)
+      .set({ state: "ended", ended_at: new Date().toISOString() })
+      .where(eq(partner_recurring.order_id, ORDER_ID));
+
+  test("a setup intent that succeeds after the partner cancel makes no subscription", async () => {
+    await seed_partner_recurring(test_db.current!.db, {
+      npo_id,
+      donation_id: ORDER_ID,
+    });
+    await end_gift();
+
+    await handle_setup_intent_succeeded(intent("seti_1") as any);
+
+    expect(subs.current.minted).toHaveLength(0);
+    expect(await sub_rows()).toHaveLength(0);
+  });
+
+  test("a cancel landing while the subscription is made leaves none live", async () => {
+    await seed_partner_recurring(test_db.current!.db, {
+      npo_id,
+      donation_id: ORDER_ID,
+    });
+    // the partner cancel commits after the handler's first check and before
+    // the subscription is recorded: it found no subscription to stop
+    const make = subs.current.fn.getMockImplementation()!;
+    subs.current.fn.mockImplementationOnce(async (...a: any[]) => {
+      await end_gift();
+      return make(...a);
+    });
+
+    await handle_setup_intent_succeeded(intent("seti_1") as any);
+
+    expect(subs.current.minted).toHaveLength(1);
+    const [row] = await sub_rows();
+    expect(row!.status).toBe("inactive");
+    expect(enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "sub-deactivated",
+        payload: expect.objectContaining({ id: "sub_1" }),
+      })
+    );
+  });
+
+  test("a gift still running keeps its subscription live", async () => {
+    await seed_partner_recurring(test_db.current!.db, {
+      npo_id,
+      donation_id: ORDER_ID,
+    });
+
+    await handle_setup_intent_succeeded(intent("seti_1") as any);
+
+    expect((await sub_rows())[0]!.status).toBe("active");
+    expect(enqueue).not.toHaveBeenCalled();
   });
 });

@@ -15,6 +15,7 @@ import { enqueue } from "$/kit/queue";
 import { stripe } from "$/kit/stripe";
 import { push_events } from "$/partner/events";
 import { emit_payment_event } from "$/partner/payment-events";
+import { recurring_charged } from "$/partner/recurring";
 import { db } from "$/pg/db";
 import {
   donation_by_sttl_id,
@@ -51,6 +52,7 @@ export async function handle_intent_succeeded({
         order_id: intent.metadata.order_id,
         subs_id: null,
         date: settlement.date,
+        next_charge_at: null,
       }
     : await invoice_ctx(intent.id);
 
@@ -93,8 +95,13 @@ export async function handle_intent_succeeded({
       const opened_it = row.id === inv_ctx.order_id;
       // the settling delivery's event write is guarded, so it may have been
       // lost. the dedupe key makes the repeat free when it was not
-      const events =
-        opened_it && !inv_ctx.subs_id
+      const events = inv_ctx.subs_id
+        ? await recurring_charged(tx, {
+            order_id: inv_ctx.order_id,
+            donation_id: row.id,
+            next_charge_at: inv_ctx.next_charge_at,
+          })
+        : opened_it
           ? await emit_payment_event(tx, {
               donation_id: row.id,
               type: "payment.settled",
@@ -138,14 +145,18 @@ export async function handle_intent_succeeded({
         ? await donation_update(tx, result.order_id, result.patch)
         : await donation_put(tx, result.row);
     // last in the transaction: it takes the partner tenant's event lock. a
-    // recurring collection reports no event
+    // recurring collection is a `recurring.charged`, never a payment.settled
     const events =
       inputs.kind === "one-time"
         ? await emit_payment_event(tx, {
             donation_id: row.id,
             type: "payment.settled",
           })
-        : [];
+        : await recurring_charged(tx, {
+            order_id: inputs.order_id,
+            donation_id: row.id,
+            next_charge_at: inv_ctx.next_charge_at,
+          });
     return { row, msgs: result.msgs, recovered: false, events };
   });
 
@@ -207,7 +218,14 @@ async function invoice_ctx(intent_id: string) {
       : subs_details.subscription?.id;
   if (!subs_id) throw new Error("missing subscription id on recurring invoice");
 
-  return { order_id, subs_id, date: fromUnixTime(inv.created).toISOString() };
+  // the end of the period this invoice pays for is when the next one bills
+  const period_end = inv.lines?.data[0]?.period.end;
+  return {
+    order_id,
+    subs_id,
+    date: fromUnixTime(inv.created).toISOString(),
+    next_charge_at: period_end ? fromUnixTime(period_end).toISOString() : null,
+  };
 }
 
 function is_onetime(metadata: any): metadata is IMetadata {

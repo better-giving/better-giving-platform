@@ -9,6 +9,12 @@ vi.mock("$/kit/queue", () => ({ verify_qstash }));
 vi.mock("$/pg/db", () => ({ db: {} }));
 vi.mock("$/partner/deliver", () => ({ refresh_availability, sweep_events }));
 vi.mock("$/partner/reconcile", () => ({ reconcile_events }));
+const wallet_hosts_tick = vi.hoisted(() =>
+  vi.fn(async (_db: unknown, _pmd: unknown) => {})
+);
+const stripe = vi.hoisted(() => ({ paymentMethodDomains: { pmd: true } }));
+vi.mock("$/partner/wallet-hosts", () => ({ wallet_hosts_tick }));
+vi.mock("$/kit/stripe", () => ({ stripe }));
 
 const { action } = await import("./route");
 
@@ -24,8 +30,12 @@ beforeEach(() => {
 });
 
 describe("api.cron.partner-events", () => {
-  test("reads every tenant's availability, rebuilds lost events, then sends what is due", async () => {
+  test("settles wallet hosts on Stripe, reads every tenant's availability, rebuilds lost events, then sends what is due", async () => {
     const order: string[] = [];
+    wallet_hosts_tick.mockImplementationOnce(async (_db, pmd) => {
+      expect(pmd).toBe(stripe.paymentMethodDomains);
+      order.push("wallets");
+    });
     refresh_availability.mockImplementationOnce(async () => {
       order.push("availability");
     });
@@ -41,13 +51,14 @@ describe("api.cron.partner-events", () => {
     const res = await tick();
 
     expect(res.status).toBe(200);
-    expect(order).toEqual(["availability", "reconcile", "sweep"]);
+    expect(order).toEqual(["wallets", "availability", "reconcile", "sweep"]);
   });
 
   test("a call QStash did not sign does nothing", async () => {
     verify_qstash.mockRejectedValueOnce(new Response("no", { status: 401 }));
 
     await expect(tick()).rejects.toBeInstanceOf(Response);
+    expect(wallet_hosts_tick).not.toHaveBeenCalled();
     expect(refresh_availability).not.toHaveBeenCalled();
     expect(reconcile_events).not.toHaveBeenCalled();
     expect(sweep_events).not.toHaveBeenCalled();

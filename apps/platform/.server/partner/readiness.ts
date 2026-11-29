@@ -30,6 +30,7 @@ import type { DbOrTx } from "../pg/queries/helpers";
 import { npos } from "../pg/schema/npo";
 import { partner_tenants } from "../pg/schema/partner";
 import { emit_event, push_events } from "./events";
+import { type IWalletHostRow, list_wallet_hosts } from "./wallet-hosts";
 
 export const RAILS = [
   "card",
@@ -221,7 +222,7 @@ function account_state(npo: INpoCheckout): RailState {
   }
 }
 
-function body_of(npo: INpoCheckout) {
+function body_of(npo: INpoCheckout, wallet_hosts: IWalletHostRow[]) {
   const methods = npo.donate_methods ?? all_method_ids;
   const recurring = (freqs_shown(npo.donate_frequencies ?? undefined) ?? [])
     .map((f) => INTERVAL[f])
@@ -266,7 +267,7 @@ function body_of(npo: INpoCheckout) {
         .map((n) => n / 100),
       starts_at: null,
     },
-    wallet_hosts: [],
+    wallet_hosts,
   };
 }
 
@@ -290,6 +291,14 @@ const TENANT_PAIR = {
   revision: partner_tenants.revision,
   fingerprint: partner_tenants.fingerprint,
 };
+
+/** the nonprofit's checkout settings and its wallet rows: what a body is made of */
+async function inputs_of(
+  db: DbOrTx,
+  npo_id: number
+): Promise<[INpoCheckout, IWalletHostRow[]]> {
+  return Promise.all([checkout_of(db, npo_id), list_wallet_hosts(db, npo_id)]);
+}
 
 async function checkout_of(db: DbOrTx, npo_id: number): Promise<INpoCheckout> {
   const [npo] = await db
@@ -328,15 +337,15 @@ export async function readiness(
   npo_id: number
 ): Promise<ReadinessBody> {
   // mint creates the tenant with the first key, so a live key always has one
-  const [[tenant], npo] = await Promise.all([
+  const [[tenant], inputs] = await Promise.all([
     db
       .select(TENANT_PAIR)
       .from(partner_tenants)
       .where(eq(partner_tenants.npo_id, npo_id)),
-    checkout_of(db, npo_id),
+    inputs_of(db, npo_id),
   ]);
   if (!tenant) throw no_tenant(npo_id);
-  const body = body_of(npo);
+  const body = body_of(...inputs);
   if (tenant.fingerprint === fingerprint_of(body)) {
     return { revision: tenant.revision, ...body };
   }
@@ -349,7 +358,7 @@ export async function readiness(
       .for("update");
     if (!locked) throw no_tenant(npo_id);
 
-    const settled = body_of(await checkout_of(tx, npo_id));
+    const settled = body_of(...(await inputs_of(tx, npo_id)));
     const fingerprint = fingerprint_of(settled);
     if (locked.fingerprint === fingerprint) {
       return {

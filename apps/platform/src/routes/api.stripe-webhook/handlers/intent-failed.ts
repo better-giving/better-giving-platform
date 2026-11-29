@@ -1,3 +1,4 @@
+import { fromUnixTime } from "date-fns";
 import { and, eq } from "drizzle-orm";
 import { donation_error as email } from "emails";
 import type Stripe from "stripe";
@@ -6,6 +7,7 @@ import { send_email } from "$/email";
 import { stripe } from "$/kit/stripe";
 import { push_events } from "$/partner/events";
 import { emit_payment_event } from "$/partner/payment-events";
+import { recurring_failed } from "$/partner/recurring";
 import { db } from "$/pg/db";
 import {
   donation_get,
@@ -109,10 +111,25 @@ export async function handle_intent_failed(
       const inv = ips[0]?.invoice;
       if (!inv || typeof inv === "string" || inv.deleted)
         throw "missing invoice";
+      const m = inv.parent?.subscription_details?.metadata as IMetadata | null;
+      // a partner site hears of every attempt. an event write that fails is
+      // reported, and nothing writes it later
+      if (m && inv.id) {
+        const msgs = await recurring_failed(db, {
+          order_id: m.order_id,
+          attempt_key: inv.id,
+          attempt_count: inv.attempt_count,
+          next_retry_at: inv.next_payment_attempt
+            ? fromUnixTime(inv.next_payment_attempt).toISOString()
+            : null,
+          failed_at: new Date().toISOString(),
+          reason: err?.message ?? "payment_failed",
+        });
+        await push_events(msgs);
+      }
       // stripe retries a failed invoice, each attempt failing its own intent:
       // the donor hears about the first
       if (inv.attempt_count > 1) return null;
-      const m = inv.parent?.subscription_details?.metadata as IMetadata | null;
       if (!m) throw "missing invoice metadata";
       return m;
     }

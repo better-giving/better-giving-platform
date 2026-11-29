@@ -1430,7 +1430,7 @@ describe("POST /api/partner/v1/payments", () => {
     expect((await res.json()).code).toBe("unsupported");
   });
 
-  test("crypto is not available in this release", async () => {
+  test("crypto for a nonprofit that doesn't take it is unsupported", async () => {
     const { key } = await seed();
 
     const res = await post(key.key, body({ method: "crypto", coin: "BTC" }));
@@ -1580,5 +1580,97 @@ describe("GET /api/partner/v1/payments/{id}", () => {
 
     expect(res.status).toBe(404);
     expect((await res.json()).code).toBe("not_found");
+  });
+});
+
+describe("POST /api/partner/v1/payments - Idempotency-Key", () => {
+  const post_keyed = (token: string, payload: unknown, idem: string) =>
+    action({
+      request: new Request("https://app.test/api/partner/v1/payments", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${token}`,
+          "idempotency-key": idem,
+        },
+        body: JSON.stringify(payload),
+      }),
+      params: {},
+      context: {},
+    } as never);
+
+  test("the same key on another gift_id is a conflict and makes no second payment", async () => {
+    const { key } = await seed();
+    await post_keyed(key.key, body(), "idem-1");
+
+    const res = await post_keyed(
+      key.key,
+      body({ gift_id: "gift-2" }),
+      "idem-1"
+    );
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("idempotency_conflict");
+    expect(pi_create).toHaveBeenCalledTimes(1);
+  });
+
+  test("the same key and body replays the first answer and makes no second payment", async () => {
+    const { key } = await seed();
+    const first = await (await post_keyed(key.key, body(), "idem-1")).json();
+
+    const res = await post_keyed(key.key, body(), "idem-1");
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(first);
+    expect(pi_create).toHaveBeenCalledTimes(1);
+    expect(await donation_rows()).toHaveLength(1);
+  });
+
+  test("the same key with another body is a conflict", async () => {
+    const { key } = await seed();
+    await post_keyed(key.key, body(), "idem-1");
+
+    const res = await post_keyed(
+      key.key,
+      body({ donor: { email: "other@example.org", first_name: "O" } }),
+      "idem-1"
+    );
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("idempotency_conflict");
+    expect(pi_create).toHaveBeenCalledTimes(1);
+  });
+
+  test("another nonprofit's same key is its own", async () => {
+    const { key, other } = await seed();
+    await post_keyed(key.key, body(), "idem-1");
+
+    const res = await post_keyed(other.key, body(), "idem-1");
+
+    expect(res.status).toBe(200);
+    expect(pi_create).toHaveBeenCalledTimes(2);
+  });
+
+  test.each([
+    ["empty", ""],
+    ["over 255 characters", "k".repeat(256)],
+  ])("a key that is %s is refused before any payment", async (_, idem) => {
+    const { key } = await seed();
+
+    const res = await post_keyed(key.key, body(), idem);
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("invalid_request");
+    expect(pi_create).not.toHaveBeenCalled();
+  });
+
+  test("a gift made with no key is still answered by its gift_id", async () => {
+    const { key } = await seed();
+    const first = await (await post(key.key, body())).json();
+
+    const res = await post(key.key, body());
+
+    expect(await res.json()).toEqual(first);
+    expect(pi_create).toHaveBeenCalledTimes(1);
   });
 });

@@ -5,6 +5,8 @@ import { FIRST_PAYMENT_INCOMPLETE, type ISubUpdate } from "@/subscriptions";
 import { stripe as stripe_env } from "$/env";
 import { enqueue } from "$/kit/queue";
 import { stripe } from "$/kit/stripe";
+import { push_events } from "$/partner/events";
+import { recurring_ended } from "$/partner/recurring";
 import { db } from "$/pg/db";
 import { agent_donation_expire } from "$/pg/queries/donation";
 import {
@@ -185,6 +187,16 @@ export async function action({ request }: Route.ActionArgs) {
             status: 404,
           });
         }
+        // the row's first reason says why: a cancel queued after retries ran
+        // out still reaches stripe as a requested cancel
+        const reason = row.status_cancel_reason ?? "canceled";
+        await push_events(
+          await recurring_ended(db, {
+            subscription_id: sub.id,
+            lapsed: reason.startsWith("payment_failed"),
+            reason,
+          })
+        );
         break;
       }
       case "checkout.session.expired": {

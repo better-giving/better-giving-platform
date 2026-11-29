@@ -1,0 +1,447 @@
+import { eq } from "drizzle-orm";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
+import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { events_of } from "#/__tests__/fixtures/partner";
+import type { TestDb } from "$/pg/test-utils/pglite";
+
+const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
+const si_create = vi.hoisted(() => vi.fn());
+const si_cancel = vi.hoisted(() => vi.fn());
+const create_subscription = vi.hoisted(() => vi.fn());
+const customer_with_currency = vi.hoisted(() => vi.fn(async () => "cus_1"));
+const enqueue = vi.hoisted(() => vi.fn(async () => {}));
+
+vi.mock("$/kit/queue", () => ({ schedule: vi.fn(async () => {}), enqueue }));
+vi.mock("$/pg/db", () => ({
+  db: new Proxy(
+    {},
+    {
+      get(_, prop) {
+        const real = test_db.current?.db;
+        if (!real) throw new Error("test_db not initialized");
+        return (real as any)[prop];
+      },
+    }
+  ),
+}));
+vi.mock("#/errors/report", () => ({
+  report_error: vi.fn(),
+  report_degraded: vi.fn(),
+}));
+vi.mock("$/kit/stripe", () => ({
+  stripe: { setupIntents: { create: si_create, cancel: si_cancel } },
+}));
+vi.mock("$/kit/paypal", () => ({ paypal: { create_subscription } }));
+vi.mock("$/kit/chariot", () => ({ chariot: {} }));
+vi.mock("$/env", async (real) => {
+  const env = await real<typeof import("$/env")>();
+  return {
+    ...env,
+    paypal: {
+      ...env.paypal,
+      plans: { ...env.paypal.plans, monthly: '{"USD":"P-MONTHLY"}' },
+    },
+  };
+});
+vi.mock("#/.server/unit-per-usd", () => ({ unit_per_usd: async () => 1 }));
+vi.mock("#/routes/api.donation-intents/stripe/customer-with-currency", () => ({
+  customer_with_currency,
+}));
+
+const { create_test_db } = await import("$/pg/test-utils/pglite");
+const { donations } = await import("$/pg/schema/donation");
+const { user } = await import("$/pg/schema/auth");
+const { npos } = await import("$/pg/schema/npo");
+const { subscriptions } = await import("$/pg/schema/subscription");
+const {
+  partner_events,
+  partner_keys,
+  partner_payments,
+  partner_recurring,
+  partner_tenants,
+} = await import("$/pg/schema/partner");
+const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
+const { mint_key } = await import("$/partner/keys");
+const { action } = await import("./api.partner.v1.recurring");
+const { loader: read } = await import("./api.partner.v1.recurring_.$id");
+const { action: cancel } = await import(
+  "./api.partner.v1.recurring_.$id.cancel"
+);
+
+type Db = Parameters<typeof mint_key>[0];
+const db = () => test_db.current!.db;
+
+beforeAll(async () => {
+  test_db.current = await create_test_db();
+}, 30_000);
+
+afterAll(async () => {
+  await test_db.current?.client.close();
+});
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  si_create.mockResolvedValue({ client_secret: "seti_1_secret_x" });
+  si_cancel.mockResolvedValue({ id: "seti_1", status: "canceled" });
+  create_subscription.mockResolvedValue({ id: "I-SUB1" });
+  await db().delete(partner_events);
+  await db().delete(partner_recurring);
+  await db().delete(partner_payments);
+  await db().delete(donations);
+  await db().delete(subscriptions);
+  await db().delete(rate_limit_windows);
+  await db().delete(partner_keys);
+  await db().delete(partner_tenants);
+  await db().delete(npos);
+  await db().delete(user);
+});
+
+const seed = async () => {
+  const staff = (await seed_user(db(), "ada@test.com"))!;
+  const mine = (await seed_npo(db(), {
+    registration_number: "EIN-MINE",
+    donate_methods: ["stripe", "stripe_bank"],
+    donate_frequencies: ["one-time", "monthly"],
+  }))!;
+  const theirs = (await seed_npo(db(), {
+    registration_number: "EIN-THEM",
+    donate_methods: ["stripe"],
+    donate_frequencies: ["one-time", "monthly"],
+  }))!;
+  const mint = (npo_id: number) =>
+    mint_key(db() as unknown as Db, { npo_id, minted_by: staff.id });
+  return {
+    mine,
+    theirs,
+    key: await mint(mine.id),
+    other: await mint(theirs.id),
+  };
+};
+
+const body = (patch: Record<string, unknown> = {}) => ({
+  gift_id: "gift-1",
+  amount: {
+    gift: 2000,
+    gift_fee_cover: 90,
+    contribution: 0,
+    contribution_fee_cover: 0,
+  },
+  currency: "USD",
+  method: "card",
+  contribution_offered: false,
+  deployment_origin: "https://giving.example.org",
+  donor: { email: "Donor@Example.org", first_name: "Dee" },
+  form: { id: "form-1", name: "Give monthly" },
+  interval: "monthly",
+  donor_page_url: "https://giving.example.org/donor",
+  ...patch,
+});
+
+const post = (token: string, payload: unknown, idem?: string) =>
+  action({
+    request: new Request("https://app.test/api/partner/v1/recurring", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${token}`,
+        ...(idem !== undefined && { "idempotency-key": idem }),
+      },
+      body: JSON.stringify(payload),
+    }),
+    params: {},
+    context: {},
+  } as never);
+
+const get = (token: string, id: string) =>
+  read({
+    request: new Request(`https://app.test/api/partner/v1/recurring/${id}`, {
+      headers: { authorization: `Bearer ${token}` },
+    }),
+    params: { id },
+    context: {},
+  } as never);
+
+const end = (token: string, id: string) =>
+  cancel({
+    request: new Request(
+      `https://app.test/api/partner/v1/recurring/${id}/cancel`,
+      {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+      }
+    ),
+    params: { id },
+    context: {},
+  } as never);
+
+describe("POST /api/partner/v1/recurring", () => {
+  test("a card gift answers a pending recurring gift with a setup intent's secret, and reads back", async () => {
+    const { key } = await seed();
+
+    const res = await post(key.key, body());
+
+    expect(res.status).toBe(200);
+    const answer = await res.json();
+    expect(answer).toEqual({
+      id: expect.stringMatching(/^rec_/),
+      customer_id: "cus_1",
+      state: "pending",
+      started_at: expect.any(String),
+      client: { provider: "stripe", token: "seti_1_secret_x" },
+    });
+    expect(si_create).toHaveBeenCalledOnce();
+    const [order] = await db().select().from(donations);
+    expect(order!.frequency).toBe("monthly");
+
+    const read_res = await get(key.key, answer.id);
+    expect(read_res.status).toBe(200);
+    expect(await read_res.json()).toEqual({
+      id: answer.id,
+      gift_id: "gift-1",
+      customer_id: "cus_1",
+      state: "pending",
+      interval: "monthly",
+      amount: body().amount,
+      next_charge_at: null,
+      latest_payment_id: null,
+      ended_at: null,
+    });
+  });
+
+  test("the same gift_id again answers the same gift and sets up no second subscription", async () => {
+    const { key } = await seed();
+
+    const first = await (await post(key.key, body())).json();
+    const again = await post(key.key, body());
+
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual(first);
+    expect(si_create).toHaveBeenCalledOnce();
+    expect(await db().select().from(donations)).toHaveLength(1);
+    expect(await db().select().from(partner_recurring)).toHaveLength(1);
+  });
+
+  test.each([
+    ["another interval", { interval: "yearly" }],
+    ["another amount", { amount: { ...body().amount, gift: 2500 } }],
+    ["another donor page", { donor_page_url: "https://giving.example.org/x" }],
+  ])(
+    "the same gift_id with %s is a 409 and makes nothing",
+    async (_, patch) => {
+      const { key } = await seed();
+      await post(key.key, body());
+
+      const res = await post(key.key, body(patch));
+
+      expect(res.status).toBe(409);
+      expect((await res.json()).code).toBe("idempotency_conflict");
+      expect(si_create).toHaveBeenCalledOnce();
+      expect(await db().select().from(partner_recurring)).toHaveLength(1);
+    }
+  );
+
+  test("a one-time payment's gift_id can't become a recurring gift", async () => {
+    const { key } = await seed();
+    await post(key.key, body());
+    const { interval: _, donor_page_url: __, ...one_time } = body();
+    const { action: pay } = await import("./api.partner.v1.payments");
+
+    const res = await pay({
+      request: new Request("https://app.test/api/partner/v1/payments", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${key.key}`,
+        },
+        body: JSON.stringify(one_time),
+      }),
+      params: {},
+      context: {},
+    } as never);
+
+    expect(res.status).toBe(409);
+  });
+
+  test("an interval the method isn't offered at is 422 unsupported, and the gift_id stays free", async () => {
+    const { key } = await seed();
+
+    const res = await post(key.key, body({ interval: "yearly" }));
+
+    expect(res.status).toBe(422);
+    expect((await res.json()).code).toBe("unsupported");
+    expect(si_create).not.toHaveBeenCalled();
+    expect((await post(key.key, body())).status).toBe(200);
+  });
+
+  test("paypal answers the subscription the donor approves, which names the customer", async () => {
+    const { key } = await seed();
+
+    const res = await post(key.key, body({ method: "paypal" }));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      customer_id: "I-SUB1",
+      state: "pending",
+      client: { provider: "paypal", token: "I-SUB1" },
+    });
+    expect(create_subscription.mock.calls[0]![0]).toMatchObject({
+      plan_id: "P-MONTHLY",
+      quantity: "20.90",
+    });
+  });
+
+  test("the same Idempotency-Key and body replays the first gift with no second setup", async () => {
+    const { key } = await seed();
+    const first = await (await post(key.key, body(), "idem-1")).json();
+
+    const res = await post(key.key, body(), "idem-1");
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(first);
+    expect(si_create).toHaveBeenCalledOnce();
+  });
+
+  test("the same Idempotency-Key on another gift_id or interval body is a conflict", async () => {
+    const { key } = await seed();
+    await post(key.key, body(), "idem-1");
+
+    const other_gift = await post(
+      key.key,
+      body({ gift_id: "gift-2" }),
+      "idem-1"
+    );
+    const other_body = await post(
+      key.key,
+      body({ donor_page_url: "https://giving.example.org/other" }),
+      "idem-1"
+    );
+
+    expect(other_gift.status).toBe(409);
+    expect((await other_gift.json()).code).toBe("idempotency_conflict");
+    expect(other_body.status).toBe(409);
+    expect(si_create).toHaveBeenCalledOnce();
+  });
+});
+
+describe("GET and cancel /api/partner/v1/recurring/{id}", () => {
+  test("another key's recurring gift is 404 to read and to cancel, and stays live", async () => {
+    const { key, other } = await seed();
+    const { id } = await (await post(key.key, body())).json();
+
+    const read_res = await get(other.key, id);
+    const cancel_res = await end(other.key, id);
+
+    expect(read_res.status).toBe(404);
+    expect(cancel_res.status).toBe(404);
+    expect(si_cancel).not.toHaveBeenCalled();
+    expect((await (await get(key.key, id)).json()).state).toBe("pending");
+  });
+
+  test("a cancel ends the gift once: a repeat answers the same ended_at, and recurring.ended is written once", async () => {
+    const { key, mine } = await seed();
+    const { id } = await (await post(key.key, body())).json();
+
+    const first = await end(key.key, id);
+    const again = await end(key.key, id);
+
+    expect(first.status).toBe(200);
+    const ended = await first.json();
+    expect(ended).toEqual({ id, ended_at: expect.any(String) });
+    expect(await again.json()).toEqual(ended);
+    // no subscription exists yet: the setup intent is what could make one
+    expect(si_cancel).toHaveBeenCalledOnce();
+    expect(si_cancel).toHaveBeenCalledWith("seti_1");
+    expect((await (await get(key.key, id)).json()).state).toBe("ended");
+    const events = (await events_of(db(), mine.id)).filter(
+      (e) => e.type === "recurring.ended"
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0]!.data).toMatchObject({
+      id,
+      state: "ended",
+      ended_at: ended.ended_at,
+      reason: "cancelled",
+    });
+  });
+
+  test("a cancel of a billing subscription queues its processor cancel, as a donor's does", async () => {
+    const { key, mine } = await seed();
+    const { id } = await (await post(key.key, body())).json();
+    const [order] = await db().select().from(donations);
+    await db().insert(subscriptions).values({
+      id: "sub_1",
+      interval: "month",
+      interval_count: 1,
+      next_billing: "2026-12-29T00:00:00.000Z",
+      amount: 20.9,
+      amount_usd: 20.9,
+      currency: "USD",
+      product_id: "prod_1",
+      to_npo_id: mine.id,
+      to_name: "npo",
+      platform: "stripe",
+      status: "active",
+      from_id: "donor@example.org",
+      created_at: "2026-11-29T00:00:00.000Z",
+      updated_at: "2026-11-29T00:00:00.000Z",
+    });
+    await db()
+      .update(donations)
+      .set({ subscription_id: "sub_1" })
+      .where(eq(donations.id, order!.id));
+
+    expect((await end(key.key, id)).status).toBe(200);
+
+    expect(si_cancel).not.toHaveBeenCalled();
+    expect(enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "sub-deactivated" })
+    );
+    const [sub] = await db().select().from(subscriptions);
+    expect(sub!.status).toBe("inactive");
+  });
+
+  test("a cancel of an approved paypal gift before its first charge settles queues paypal's cancel", async () => {
+    const { key, mine } = await seed();
+    const { id } = await (
+      await post(key.key, body({ method: "paypal" }))
+    ).json();
+    // the activation recorded the subscription; no charge has settled, so the
+    // order names no subscription yet
+    await db().insert(subscriptions).values({
+      id: "I-SUB1",
+      interval: "month",
+      interval_count: 1,
+      next_billing: "2026-11-29T00:05:00.000Z",
+      amount: 20.9,
+      amount_usd: 20.9,
+      currency: "USD",
+      product_id: "P-MONTHLY",
+      to_npo_id: mine.id,
+      to_name: "npo",
+      platform: "paypal",
+      status: "active",
+      from_id: "donor@example.org",
+      created_at: "2026-11-29T00:00:00.000Z",
+      updated_at: "2026-11-29T00:00:00.000Z",
+    });
+
+    expect((await end(key.key, id)).status).toBe(200);
+
+    expect(enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "sub-deactivated",
+        payload: expect.objectContaining({ id: "I-SUB1" }),
+      })
+    );
+    const [sub] = await db().select().from(subscriptions);
+    expect(sub!.status).toBe("inactive");
+  });
+});

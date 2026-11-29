@@ -69,10 +69,15 @@ async function alert_ops(p: IPaypalOrderCapturePayload, e: unknown) {
   }
 }
 
-async function capture_if_approved({
+/** captures an order paypal still shows APPROVED, under the browser's request
+ * id. an order gone or already captured returns, a refused funding source is
+ * reported and returns paypal's issue, and any other failure throws */
+export async function capture_if_approved({
   order_id,
   don_id,
-}: IPaypalOrderCapturePayload) {
+}: Pick<IPaypalOrderCapturePayload, "order_id" | "don_id">): Promise<
+  string | undefined
+> {
   const order = await paypal.get_order(order_id).catch((e: unknown) => {
     // expired or voided since: there is nothing left to capture
     if (e instanceof PayPalApiError && e.http_status === 404) return null;
@@ -90,5 +95,6 @@ async function capture_if_approved({
     if (!refused) throw e;
     // the donor left before capture, so this report is the only trace of it
     report_degraded(e, { order_id, don_id, issue: refused });
+    return refused;
   }
 }

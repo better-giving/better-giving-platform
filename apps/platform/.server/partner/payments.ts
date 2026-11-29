@@ -23,7 +23,6 @@ import { paypal } from "../kit/paypal";
 import type { Db } from "../pg/db";
 import { is_unique_violation } from "../pg/errors";
 import { donation_tribute_upsert } from "../pg/queries/donation";
-import type { DbOrTx } from "../pg/queries/helpers";
 import { donations } from "../pg/schema/donation";
 import {
   type IPartnerAmount,
@@ -31,11 +30,18 @@ import {
   type IPartnerPaymentAnswer,
   type IPartnerProviderState,
   partner_payments,
+  partner_recurring,
 } from "../pg/schema/partner";
+import { crypto_create } from "./crypto";
 import { push_events } from "./events";
 import { emit_payment_event } from "./payment-events";
 import { payment_of, SUPERSEDED } from "./payment-read";
-import type { Method, PaymentRequest } from "./payment-schema";
+import type {
+  Interval,
+  Method,
+  PaymentRequest,
+  RecurringRequest,
+} from "./payment-schema";
 import {
   below_minimum,
   problem,
@@ -51,7 +57,7 @@ export const DONOR_IP_QUOTA: Quota = { max: 20, window_s: 60 };
 const CLAIM_STALE_MS = 2 * 60 * 1000;
 
 /** the checkout rail each method rides: wallets are card payments, venmo is
- * paypal's, a DAF gift rides chariot. `crypto` has no rail here */
+ * paypal's, a DAF gift rides chariot. crypto makes its deposit in `./crypto` */
 const VIA: Record<Exclude<Method, "crypto">, Ctx["via"]> = {
   card: "card",
   apple_pay: "card",
@@ -64,8 +70,11 @@ const VIA: Record<Exclude<Method, "crypto">, Ctx["via"]> = {
 
 const sha256 = (x: string) => createHash("sha256").update(x).digest("hex");
 
+/** what makes a gift recurring: the rest of its body is a payment's */
+type Plan = Pick<RecurringRequest, "interval" | "donor_page_url">;
+
 /** what a repeat of a gift must match */
-export const fingerprint_of = (r: PaymentRequest): string =>
+export const fingerprint_of = (r: PaymentRequest, plan?: Plan): string =>
   sha256(
     JSON.stringify([
       r.method,
@@ -77,8 +86,24 @@ export const fingerprint_of = (r: PaymentRequest): string =>
       // a repeat names the same donor, and the same authorization on a DAF
       r.donor.email.toLowerCase(),
       r.method === "daf" ? r.authorized_session_id : null,
+      // last, and only on crypto, so every other method's hash is unchanged
+      ...(r.method === "crypto" ? [r.coin ?? null] : []),
+      // a recurring gift's own, so a payment and a recurring gift under one
+      // gift id never match
+      ...(plan ? ["recurring", plan.interval, plan.donor_page_url] : []),
     ])
   );
+
+/** checkout's frequency for each interval readiness names */
+const FREQUENCY: Record<Interval, Ctx["intent"]["frequency"]> = {
+  weekly: "weekly",
+  monthly: "monthly",
+  yearly: "annual",
+};
+
+/** the recurring gift's id: its order's, so a retry that finds the order
+ * names the same gift */
+export const recurring_id_of = (order_id: string) => `rec_${order_id}`;
 
 /** checkout's lines in major units: the gift is `base`, the contribution is
  * the tip, and both fee covers are the fee allowance. usd only, so a cent is
@@ -202,6 +227,7 @@ async function claim(
   npo_id: number,
   req: PaymentRequest,
   fingerprint: string,
+  idem: string | null,
   again = false
 ): Promise<Claim> {
   const attribution: IPartnerAttribution = {
@@ -237,6 +263,7 @@ async function claim(
         donation_id: crypto.randomUUID(),
         authorized_session_id:
           req.method === "daf" ? req.authorized_session_id : undefined,
+        idempotency_key: idem,
       })
       // the primary key only: any other conflict is not a repeat
       .onConflictDoNothing({
@@ -248,10 +275,17 @@ async function claim(
         provider_state: partner_payments.provider_state,
       });
   } catch (err) {
+    // the key was taken between the caller's check and this insert. the same
+    // request racing itself lands here too: once more, so its winner's row
+    // answers it through the gift id; another gift's key stays a conflict
+    if (is_unique_violation(err, "partner_payments_idempotency_key_idx")) {
+      if (!again) return claim(db, npo_id, req, fingerprint, idem, true);
+      return { kind: "refused", response: key_conflict() };
+    }
     if (!is_unique_violation(err, "partner_payments_session_id_idx")) throw err;
     // the same request racing itself also lands here: once more, so its
     // winner's row answers it, before the authorization is called used
-    if (!again) return claim(db, npo_id, req, fingerprint, true);
+    if (!again) return claim(db, npo_id, req, fingerprint, idem, true);
     // a payment that isn't recorded yet may have made no grant at all (its
     // request failed or is still running). once its claim is stale the
     // authorization passes to this gift, which finds the grant if there is one
@@ -286,7 +320,7 @@ async function claim(
     );
   // released between the insert and this read: the caller goes again, once
   if (!held) {
-    if (!again) return claim(db, npo_id, req, fingerprint, true);
+    if (!again) return claim(db, npo_id, req, fingerprint, idem, true);
     return {
       kind: "refused",
       response: still_being_made(),
@@ -448,22 +482,86 @@ const release = (
 /** `POST /payments`: the same checks checkout runs, against the key's own
  * nonprofit, then one session on Better Giving's account for the method. a
  * request the checks refuse leaves no claim, so the gift id stays free */
-export async function create_payment(
+export const create_payment = (
   db: Db,
   npo_id: number,
-  input: PaymentRequest
-): Promise<Response> {
-  const req = { ...input, currency: input.currency.toUpperCase() };
-  if (req.method === "crypto") {
-    return problem("unsupported", {
-      detail: "Crypto payments are not available yet.",
+  input: PaymentRequest,
+  idem: string | null = null
+): Promise<Response> => create_gift(db, npo_id, input, idem);
+
+/** `POST /recurring`: a payment's checks, plus the interval readiness offers
+ * the method at, then the processor's subscription setup for the interval.
+ * the plan's donation is the subscription's order */
+export const create_recurring = (
+  db: Db,
+  npo_id: number,
+  { interval, donor_page_url, ...input }: RecurringRequest,
+  idem: string | null = null
+): Promise<Response> =>
+  create_gift(db, npo_id, input, idem, { interval, donor_page_url });
+
+const MAX_IDEMPOTENCY_KEY_LEN = 255;
+
+/** the request's `Idempotency-Key`: null when it sent none, a 400 when the
+ * one it sent is empty or too long */
+export function idempotency_key_of(request: Request): string | null | Response {
+  const key = request.headers.get("idempotency-key");
+  if (key === null) return null;
+  if (key.length === 0 || key.length > MAX_IDEMPOTENCY_KEY_LEN) {
+    return problem("invalid_request", {
+      errors: [
+        {
+          path: "Idempotency-Key",
+          message: `Must be 1 to ${MAX_IDEMPOTENCY_KEY_LEN} characters.`,
+        },
+      ],
     });
   }
+  return key;
+}
+
+const key_conflict = () =>
+  problem("idempotency_conflict", {
+    detail:
+      "This Idempotency-Key was already used for a different request. Send a new key for a new request.",
+  });
+
+async function create_gift(
+  db: Db,
+  npo_id: number,
+  input: PaymentRequest,
+  idem: string | null,
+  plan?: Plan
+): Promise<Response> {
+  const req = { ...input, currency: input.currency.toUpperCase() };
   const method = req.method;
 
   // a repeat of a payment already made is answered from the record, ahead of
   // checks the nonprofit's settings may have changed since
-  const fingerprint = fingerprint_of(req);
+  const fingerprint = fingerprint_of(req, plan);
+
+  // a key is one request for good: under it, another gift_id is a conflict as
+  // another body is, and the same gift_id goes on to be answered by its row
+  if (idem !== null) {
+    const [keyed] = await db
+      .select({
+        gift_id: partner_payments.gift_id,
+        fingerprint: partner_payments.fingerprint,
+      })
+      .from(partner_payments)
+      .where(
+        and(
+          eq(partner_payments.npo_id, npo_id),
+          eq(partner_payments.idempotency_key, idem)
+        )
+      );
+    if (
+      keyed &&
+      (keyed.gift_id !== req.gift_id || keyed.fingerprint !== fingerprint)
+    ) {
+      return key_conflict();
+    }
+  }
   const [held] = await db
     .select({
       fingerprint: partner_payments.fingerprint,
@@ -487,7 +585,8 @@ export async function create_payment(
   }
   let voided: IPartnerPaymentAnswer | null = null;
   if (held?.response) {
-    if (!(await order_voided(db, held.response, held.created_at))) {
+    // a recurring gift's answer names no order
+    if (plan || !(await order_voided(db, held.response, held.created_at))) {
       return send(held.response);
     }
     voided = held.response;
@@ -509,6 +608,11 @@ export async function create_payment(
   if (!ready.rails[method].offered) {
     return problem("unsupported", {
       detail: `${method} is not offered for this nonprofit.`,
+    });
+  }
+  if (plan && !ready.intervals[method].includes(plan.interval)) {
+    return problem("unsupported", {
+      detail: `${method} is not offered ${plan.interval} for this nonprofit.`,
     });
   }
   // the form's record decides whether a contribution can exist at all
@@ -533,7 +637,20 @@ export async function create_payment(
     });
   }
 
-  const via = VIA[method];
+  if (method === "crypto") {
+    if (!req.coin) {
+      return problem("invalid_request", {
+        errors: [{ path: "coin", message: "Required for a crypto payment." }],
+      });
+    }
+    if (!ready.coins.some((c) => c.coin === req.coin)) {
+      return problem("coin_not_accepted", {
+        detail: `${req.coin} is not accepted.`,
+      });
+    }
+  }
+
+  const via: Ctx["via"] = method === "crypto" ? "crypto" : VIA[method];
   const wrong_currency = currency_refusal(via, req.currency);
   if (wrong_currency) return refusal_response(wrong_currency);
 
@@ -577,6 +694,8 @@ export async function create_payment(
         .set({
           gift_id: `${req.gift_id}${SUPERSEDED}${voided.id}`,
           superseded_at: sql`now()`,
+          // the key names the gift, which the new claim carries on
+          idempotency_key: null,
         })
         .where(
           and(
@@ -597,7 +716,7 @@ export async function create_payment(
     if (closed === false) return send(voided);
   }
 
-  const claimed = await claim(db, npo_id, req, fingerprint);
+  const claimed = await claim(db, npo_id, req, fingerprint, idem);
   if (claimed.kind === "replay") return send(claimed.answer);
   if (claimed.kind === "refused") return claimed.response;
   const hold = claimed;
@@ -606,6 +725,20 @@ export async function create_payment(
     email: req.donor.email.toLowerCase(),
     first_name: req.donor.first_name,
     last_name: req.donor.last_name,
+  };
+  let customer_id = hold.provider_state?.customer_id;
+  const keep_state = async (state: IPartnerProviderState) => {
+    customer_id = state.customer_id ?? customer_id;
+    await db
+      .update(partner_payments)
+      .set({ provider_state: state })
+      .where(
+        and(
+          eq(partner_payments.npo_id, npo_id),
+          eq(partner_payments.gift_id, req.gift_id),
+          eq(partner_payments.claim_id, hold.claim_id)
+        )
+      );
   };
   const ctx: Ctx = {
     to,
@@ -622,63 +755,72 @@ export async function create_payment(
     ...(via === "card" || via === "bank"
       ? {
           provider_state: hold.provider_state ?? undefined,
-          on_provider_state: async (state: IPartnerProviderState) => {
-            await db
-              .update(partner_payments)
-              .set({ provider_state: state })
-              .where(
-                and(
-                  eq(partner_payments.npo_id, npo_id),
-                  eq(partner_payments.gift_id, req.gift_id),
-                  eq(partner_payments.claim_id, hold.claim_id)
-                )
-              );
-          },
+          on_provider_state: keep_state,
         }
       : {}),
     intent: {
       amount: to_checkout_amount(req.amount),
       currency: req.currency,
       source: "partner-api",
-      frequency: "one-time",
+      frequency: plan ? FREQUENCY[plan.interval] : "one-time",
     },
   };
 
-  let made: Refusal | IntentResult;
-  try {
-    made =
-      via === "chariot"
-        ? await chariot_create(ctx)
-        : via === "paypal"
-          ? await paypal_create(ctx)
-          : await stripe_create(ctx);
-  } catch (err) {
-    // an error that may have left a made object (a grant, an order, an intent)
-    // keeps the claim, so a retry after the stale window takes it over under
-    // the same minted id and keys and finds that object. a definite refusal
-    // gives the gift id back and closes its unpaid row. an error that isn't a
-    // processor's is unknown on the DAF rail (a grant may exist) and released
-    // elsewhere
-    const failure = provider_failure(err);
-    const keep = failure ? failure.keep_claim : via === "chariot";
-    if (!keep) {
-      await release(
-        db,
-        npo_id,
-        req.gift_id,
-        hold.claim_id,
-        hold.donation_id
-      ).catch((e) => report_error(e, { where: "partner release" }));
+  let answer: IPartnerPaymentAnswer;
+  if (via === "crypto") {
+    // a retry after a lost answer finds the deposit its first attempt kept
+    const made = await crypto_create(
+      db,
+      { ...ctx, don_id: hold.donation_id ?? crypto.randomUUID() },
+      {
+        coin: req.coin ?? "",
+        amount: req.amount,
+        kept: hold.provider_state?.deposit,
+        keep: (deposit) => keep_state({ ...hold.provider_state, deposit }),
+      }
+    );
+    if (made.kind === "refused") {
+      await release(db, npo_id, req.gift_id, hold.claim_id, hold.donation_id);
+      return made.response;
     }
-    if (failure) return failure.response;
-    throw err;
-  }
-  if (is_refusal(made)) {
-    await release(db, npo_id, req.gift_id, hold.claim_id, hold.donation_id);
-    return refusal_response(made);
+    answer = made.answer;
+  } else {
+    let made: Refusal | IntentResult;
+    try {
+      made =
+        via === "chariot"
+          ? await chariot_create(ctx)
+          : via === "paypal"
+            ? await paypal_create(ctx)
+            : await stripe_create(ctx);
+    } catch (err) {
+      // an error that may have left a made object (a grant, an order, an intent)
+      // keeps the claim, so a retry after the stale window takes it over under
+      // the same minted id and keys and finds that object. a definite refusal
+      // gives the gift id back and closes its unpaid row. an error that isn't a
+      // processor's is unknown on the DAF rail (a grant may exist) and released
+      // elsewhere
+      const failure = provider_failure(err);
+      const keep = failure ? failure.keep_claim : via === "chariot";
+      if (!keep) {
+        await release(
+          db,
+          npo_id,
+          req.gift_id,
+          hold.claim_id,
+          hold.donation_id
+        ).catch((e) => report_error(e, { where: "partner release" }));
+      }
+      if (failure) return failure.response;
+      throw err;
+    }
+    if (is_refusal(made)) {
+      await release(db, npo_id, req.gift_id, hold.claim_id, hold.donation_id);
+      return refusal_response(made);
+    }
+    answer = answer_of(method, made);
   }
 
-  const answer = answer_of(method, made);
   // the tribute notice goes out with the receipt, from the donation's tribute
   // row, as it does for a checkout gift. a DAF gift's is written with its row,
   // ahead of the grant, which can settle before this point
@@ -693,24 +835,56 @@ export async function create_payment(
           .from(donations)
           .where(eq(donations.id, answer.id))
       : [];
+  const order_id = answer.id;
+  if (plan) {
+    answer = {
+      id: recurring_id_of(order_id),
+      // paypal makes no customer before the donor approves: its subscription
+      // is what names the donor's billing there
+      customer_id:
+        answer.client.provider === "paypal"
+          ? answer.client.token
+          : (customer_id ?? ""),
+      state: "pending",
+      started_at: new Date().toISOString(),
+      client: answer.client,
+    };
+  }
+  const recorded_answer = answer;
   let recorded: unknown[];
   try {
-    recorded = await db
-      .update(partner_payments)
-      .set({
-        donation_id: answer.id,
-        response: answer,
-        ...(granted?.via_extra && { grant_id: granted.via_extra }),
-      })
-      .where(
-        and(
-          eq(partner_payments.npo_id, npo_id),
-          eq(partner_payments.gift_id, req.gift_id),
-          eq(partner_payments.claim_id, hold.claim_id),
-          isNull(partner_payments.response)
+    recorded = await db.transaction(async (tx) => {
+      const rows = await tx
+        .update(partner_payments)
+        .set({
+          donation_id: order_id,
+          response: recorded_answer,
+          ...(plan && { recurring_id: recorded_answer.id }),
+          ...(granted?.via_extra && { grant_id: granted.via_extra }),
+        })
+        .where(
+          and(
+            eq(partner_payments.npo_id, npo_id),
+            eq(partner_payments.gift_id, req.gift_id),
+            eq(partner_payments.claim_id, hold.claim_id),
+            isNull(partner_payments.response)
+          )
         )
-      )
-      .returning({ gift_id: partner_payments.gift_id });
+        .returning({ gift_id: partner_payments.gift_id });
+      if (plan && rows.length > 0) {
+        await tx.insert(partner_recurring).values({
+          id: recorded_answer.id,
+          npo_id,
+          gift_id: req.gift_id,
+          order_id,
+          interval: plan.interval,
+          donor_page_url: plan.donor_page_url,
+          customer_id: recorded_answer.customer_id ?? "",
+          started_at: recorded_answer.started_at,
+        });
+      }
+      return rows;
+    });
   } catch (err) {
     if (!is_unique_violation(err, "partner_payments_grant_id_idx")) throw err;
     // a second gift on an authorization that already made a payment: its

@@ -1,0 +1,1 @@
+ALTER TABLE "partner_payments" ADD COLUMN "arrival" jsonb;

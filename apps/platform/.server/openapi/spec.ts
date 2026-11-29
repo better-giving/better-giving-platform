@@ -13,12 +13,20 @@ import {
 } from "../connector/inputs";
 import { PROBLEM_CODES } from "../connector/problem";
 import { EVENT_TYPES, type EventType } from "../partner/event-types";
-import { payment_request } from "../partner/payment-schema";
+import {
+  INTERVALS,
+  payment_request,
+  recurring_request,
+} from "../partner/payment-schema";
 import { PROBLEM_CODES as PARTNER_PROBLEM_CODES } from "../partner/problem";
 import { RAIL_STATES, RAILS } from "../partner/readiness";
+import {
+  MAX_WALLET_HOSTS_LISTED,
+  MAX_WALLET_HOSTS_PER_NPO,
+} from "../partner/wallet-hosts";
 import { wire_schema } from "./wire-schema";
 
-type Method = "get" | "post" | "patch";
+type Method = "get" | "post" | "patch" | "put";
 type Json = Record<string, unknown>;
 
 /** one documented operation, and the route module (file under src/routes,
@@ -452,6 +460,15 @@ const idempotency_key = (required: boolean) => ({
   schema: { type: "string", minLength: 1, maxLength: 255 },
 });
 
+const partner_idempotency_key = {
+  name: "Idempotency-Key",
+  in: "header",
+  required: false,
+  description:
+    "Optional, and kept for good, one gift per key per nonprofit. The same key and body replays the first answer; the same key with another body or another `gift_id` is a 409 `idempotency_conflict`. Without it, `gift_id` alone answers repeats.",
+  schema: { type: "string", minLength: 1, maxLength: 255 },
+};
+
 const keyed_read = (
   route: string,
   path: string,
@@ -772,6 +789,46 @@ const minor = (description: string) => ({
   description,
 });
 
+const WALLET_STATE = {
+  type: "object",
+  required: ["state", "detail"],
+  properties: {
+    state: { type: "string", enum: ["active", "inactive"] },
+    detail: {
+      type: ["string", "null"],
+      description:
+        "Why the wallet is inactive: Stripe's own message, or `waiting for review`, `refused`, `registering` or `domain disabled`. Null when Stripe gives none.",
+    },
+  },
+};
+
+/** one embedding host of the key's nonprofit, as readiness and
+ * `/wallet-hosts` serve it */
+const PARTNER_WALLET_HOST = {
+  type: "object",
+  description:
+    "A hostname the site embeds its forms on, and whether Apple Pay, Google Pay and Link can show there. A wallet shows only on a `registered` host whose wallet is `active`. Cards and every other method work on any host, whatever its status.",
+  required: ["host", "status", "wallets"],
+  properties: {
+    host: { type: "string", description: "Lower case, no scheme or port." },
+    status: {
+      type: "string",
+      enum: ["waiting_review", "registered", "refused"],
+      description:
+        "`registered` once allowed: at once for the nonprofit's own website and the site's host, after Better Giving staff approve it for any other. Registration with the wallets follows on a later pass of Better Giving's scheduled job, not in the request; until then each wallet is `inactive` with `detail` `registering`.",
+    },
+    wallets: {
+      type: "object",
+      required: ["apple_pay", "google_pay", "link"],
+      properties: {
+        apple_pay: WALLET_STATE,
+        google_pay: WALLET_STATE,
+        link: WALLET_STATE,
+      },
+    },
+  },
+};
+
 const PARTNER_READINESS = {
   type: "object",
   description:
@@ -903,8 +960,18 @@ const PARTNER_READINESS = {
         starts_at: { type: "null", description: "Reserved; always null." },
       },
     },
-    wallet_hosts: { type: "array", items: { type: "string" } },
+    wallet_hosts: {
+      type: "array",
+      description: "The rows `GET /wallet-hosts` answers.",
+      items: PARTNER_WALLET_HOST,
+    },
   },
+};
+
+const PARTNER_WALLET_HOSTS = {
+  type: "object",
+  required: ["hosts"],
+  properties: { hosts: { type: "array", items: PARTNER_WALLET_HOST } },
 };
 
 /** every partner answer is `no-store` (`.server/partner/problem.ts`, and the
@@ -949,20 +1016,33 @@ const PARTNER_STATUS_TEXT: Record<number, string> = {
   429: "Too many requests. Wait for `Retry-After`, then retry.",
   500: "Better Giving hit an error.",
   502: "A payment provider (Stripe, PayPal or the DAF provider) refused this request, and Better Giving has been told. The `gift_id` is free. The refusal is usually Better Giving's to fix (its provider credentials or settings), so repeating the same request can succeed once it has, but not before.",
-  503: "Retry the same request after `Retry-After` seconds. The request is still being made (by another attempt of the same `gift_id` or of the same DAF authorization), or a payment provider timed out, dropped the connection or sent a reply that could not be read (the request may have run: send the same one again to find it), was rate limited, answered 5xx or reported the request still running. A Stripe 5xx gives the `gift_id` back and answers `Retry-After: 5`; every other cause holds it, with `Retry-After` of up to 120 seconds.",
+  503: "Retry the same request after `Retry-After` seconds. The request is still being made (by another attempt of the same `gift_id` or of the same DAF authorization), or a payment provider timed out, dropped the connection or sent a reply that could not be read (the request may have run: send the same one again to find it), was rate limited, answered 5xx or reported the request still running. A Stripe 5xx, or a crypto processor or price that is not answering, gives the `gift_id` back and answers `Retry-After: 5`; every other cause holds it, with `Retry-After` of up to 120 seconds.",
 };
 
-const partner_problems = (...statuses: number[]) =>
+/** `POST /payments` alone takes a `coin` */
+const PAYMENT_STATUS_TEXT: Record<number, string> = {
+  ...PARTNER_STATUS_TEXT,
+  409: "The `gift_id` was already used with a different amount, currency, method, coin, donor or authorization.",
+  422: "The nonprofit or amount can't take this: `unsupported`, `coin_not_accepted`, `below_minimum` (with `minimum_minor`) or `above_maximum`.",
+};
+
+const partner_problems_as = (
+  text: Record<number, string>,
+  ...statuses: number[]
+) =>
   Object.fromEntries(
     statuses.map((s) => [
       s,
       {
         ...error_response(s, "application/problem+json", "PartnerProblem"),
-        description: PARTNER_STATUS_TEXT[s],
+        description: text[s],
         headers: { ...NO_STORE, ...PARTNER_HEADERS[s] },
       },
     ])
   );
+
+const partner_problems = (...statuses: number[]) =>
+  partner_problems_as(PARTNER_STATUS_TEXT, ...statuses);
 
 /** a partner payment's four parts, integer minor units of `currency` */
 const PARTNER_AMOUNT = {
@@ -996,6 +1076,10 @@ const PARTNER_PAYMENT = {
   properties: {
     id: { type: "string" },
     gift_id: { type: "string" },
+    recurring_id: {
+      type: "string",
+      description: "The recurring gift this payment is a collection of.",
+    },
     status: {
       type: "string",
       enum: ["pending", "succeeded", "failed", "cancelled"],
@@ -1005,6 +1089,21 @@ const PARTNER_PAYMENT = {
     currency: { type: "string" },
     fee: { type: ["integer", "null"] },
     occurred_at: { type: "string", format: "date-time" },
+    arrival: {
+      type: "object",
+      description:
+        "A paid crypto payment's deposit. `amount` is then the four parts restated in proportion to what arrived, at the rate `valued_by` names: `arrival_rate` when the coin was valued as it arrived, `processor_estimate` when it was valued at the quote the payment was made with (the rate was unavailable, or staff settled it). A second deposit to one address is a payment of its own, with the same `gift_id`, naming the first payment's id in `repeat_of`.",
+      required: ["coin", "coin_amount", "valued_by", "repeat_of"],
+      properties: {
+        coin: { type: "string" },
+        coin_amount: { type: "string", description: "A decimal string." },
+        valued_by: {
+          type: "string",
+          enum: ["arrival_rate", "processor_estimate"],
+        },
+        repeat_of: { type: ["string", "null"] },
+      },
+    },
   },
 };
 
@@ -1097,6 +1196,88 @@ const PARTNER_PAYOUT_RETURNED = {
   },
 };
 
+/** a recurring gift as `GET /recurring/{id}` reads it
+ * (`.server/partner/recurring.ts`) */
+const PARTNER_RECURRING = {
+  type: "object",
+  required: [
+    "id",
+    "gift_id",
+    "customer_id",
+    "state",
+    "interval",
+    "amount",
+    "next_charge_at",
+    "latest_payment_id",
+    "ended_at",
+  ],
+  properties: {
+    id: { type: "string" },
+    gift_id: { type: "string" },
+    customer_id: {
+      type: "string",
+      description:
+        "The donor's billing at the processor: a Stripe customer, or for PayPal the subscription the donor approves.",
+    },
+    state: {
+      type: "string",
+      enum: ["pending", "active", "lapsed", "ended"],
+      description:
+        "`pending` until the first collection, then `active`. `lapsed` (its collections failed past the processor's retries) and `ended` (cancelled or deleted) are final. A failing collection leaves the state as it is and sets `failed_attempt`.",
+    },
+    interval: { type: "string", enum: [...INTERVALS] },
+    amount: PARTNER_AMOUNT,
+    next_charge_at: { type: ["string", "null"], format: "date-time" },
+    latest_payment_id: { type: ["string", "null"] },
+    ended_at: { type: ["string", "null"], format: "date-time" },
+    failed_attempt: {
+      type: "object",
+      description:
+        "The newest failed collection, while the processor retries it; cleared by the next collection.",
+      required: [
+        "attempt_key",
+        "attempt_count",
+        "next_retry_at",
+        "failed_at",
+        "amount",
+        "currency",
+      ],
+      properties: {
+        attempt_key: {
+          type: "string",
+          description: "The collection retried: the same across its attempts.",
+        },
+        attempt_count: { type: "integer", minimum: 1 },
+        next_retry_at: { type: ["string", "null"], format: "date-time" },
+        failed_at: { type: "string", format: "date-time" },
+        amount: PARTNER_AMOUNT,
+        currency: { type: "string" },
+      },
+    },
+  },
+};
+
+const PARTNER_RECURRING_EVENT = {
+  ...PARTNER_RECURRING,
+  description:
+    "The recurring gift as `GET /recurring/{id}` reads it, with why it failed or ended.",
+  properties: {
+    ...PARTNER_RECURRING.properties,
+    reason: { type: "string" },
+  },
+};
+
+const PARTNER_RECURRING_CHARGED = {
+  type: "object",
+  description:
+    "A collection succeeded: the recurring gift after it, and the collection as a payment (`recurring_id` set). A recurring collection is never also a `payment.settled`.",
+  required: ["recurring", "payment"],
+  properties: {
+    recurring: ref("PartnerRecurring"),
+    payment: ref("PartnerPayment"),
+  },
+};
+
 /** the fields every event carries beside `type` and `data` */
 const ENVELOPE = {
   id: {
@@ -1154,6 +1335,18 @@ const EVENT_PUSHES: Record<EventType, { summary: string; data: Json }> = {
   "payment.dispute_closed": {
     summary: "A dispute closed, won or lost",
     data: ref("PartnerReversal"),
+  },
+  "recurring.charged": {
+    summary: "A recurring gift's collection succeeded",
+    data: ref("PartnerRecurringCharged"),
+  },
+  "recurring.failed": {
+    summary: "A recurring gift's collection failed",
+    data: ref("PartnerRecurringEvent"),
+  },
+  "recurring.ended": {
+    summary: "A recurring gift ended or lapsed",
+    data: ref("PartnerRecurringEvent"),
   },
   "payout.settled": {
     summary: "A payout to the nonprofit went out",
@@ -1236,8 +1429,9 @@ const partner_ops = (): IOperation[] => [
       operationId: "create_payment",
       summary: "Create a payment for the nonprofit's hosted site",
       description:
-        "Makes one payment on Better Giving's own processor accounts, payable only by `method`. The four `amount` parts are integer minor units and are charged as sent, never repriced. `gift_id` is the site's own id for the gift and is unique per nonprofit: the same request again answers the same payment and makes no second one, and the same `gift_id` with a different amount, currency, method, donor or authorization is a 409 `idempotency_conflict`. A refused request leaves the `gift_id` free to retry with a corrected body. A request still being made, or one the DAF provider is still processing, answers 503 with `Retry-After`: send the same request again. A DAF payment takes `authorized_session_id`, used once: it is part of what the `gift_id` must repeat. A second gift on an authorization whose payment is recorded is refused; on one whose payment is not recorded yet it answers 503 until that claim is two minutes old, then takes it over. A `tribute` with `notify` sends the honoree notice with the receipt, as at checkout. `crypto` answers `unsupported` for now. `token` is what the method's browser half confirms with: a Stripe client secret, a PayPal order id, or for a DAF the payment id.",
+        "Makes one payment on Better Giving's own processor accounts, payable only by `method`. The four `amount` parts are integer minor units and are charged as sent, never repriced. `gift_id` is the site's own id for the gift and is unique per nonprofit: the same request again answers the same payment and makes no second one, and the same `gift_id` with a different amount, currency, method, donor or authorization is a 409 `idempotency_conflict`. A refused request leaves the `gift_id` free to retry with a corrected body. A request still being made, or one the DAF provider is still processing, answers 503 with `Retry-After`: send the same request again. A DAF payment takes `authorized_session_id`, used once: it is part of what the `gift_id` must repeat. A second gift on an authorization whose payment is recorded is refused; on one whose payment is not recorded yet it answers 503 until that claim is two minutes old, then takes it over. A `tribute` with `notify` sends the honoree notice with the receipt, as at checkout. `crypto` takes `coin`, one of readiness `coins` (else 422 `coin_not_accepted`), and is part of what the `gift_id` must repeat; under the coin's minimum it is 422 `below_minimum`, and it answers a `deposit`. `token` is what the method's browser half confirms with: a Stripe client secret, a PayPal order id, or for a DAF and crypto the payment id.",
       security: [{ partnerKey: [] }],
+      parameters: [partner_idempotency_key],
       requestBody: {
         required: true,
         content: {
@@ -1257,16 +1451,49 @@ const partner_ops = (): IOperation[] => [
                 properties: {
                   provider: {
                     type: "string",
-                    enum: ["stripe", "paypal", "chariot"],
+                    enum: ["stripe", "paypal", "chariot", "crypto"],
                   },
                   token: { type: "string" },
+                },
+              },
+              deposit: {
+                type: "object",
+                description:
+                  "A crypto payment's deposit: where the donor sends `coin_amount` of `coin` on `network`, with `memo` when it is not null. `gift_coin_amount` is the gift and its fee cover's share. The deposit is watched until `valid_until`; a payment nothing arrived on by then is cancelled and told as `payment.expired`. A deposit that still arrives after that settles the payment, and the site then receives `payment.settled` for it.",
+                required: [
+                  "address",
+                  "memo",
+                  "coin",
+                  "network",
+                  "coin_amount",
+                  "valid_until",
+                ],
+                properties: {
+                  address: { type: "string" },
+                  memo: { type: ["string", "null"] },
+                  coin: { type: "string" },
+                  network: { type: "string" },
+                  coin_amount: { type: "string" },
+                  gift_coin_amount: { type: "string" },
+                  valid_until: { type: "string", format: "date-time" },
                 },
               },
             },
           }),
           headers: NO_STORE,
         },
-        ...partner_problems(400, 401, 409, 410, 422, 429, 500, 502, 503),
+        ...partner_problems_as(
+          PAYMENT_STATUS_TEXT,
+          400,
+          401,
+          409,
+          410,
+          422,
+          429,
+          500,
+          502,
+          503
+        ),
       },
     },
   },
@@ -1293,6 +1520,161 @@ const partner_ops = (): IOperation[] => [
           headers: NO_STORE,
         },
         ...partner_problems(401, 404, 429, 500),
+      },
+    },
+  },
+  {
+    route: "api.partner.v1.recurring",
+    path: "/api/partner/v1/recurring",
+    method: "post",
+    op: {
+      operationId: "create_recurring",
+      summary: "Create a recurring gift for the nonprofit's hosted site",
+      description:
+        "`POST /payments`' body plus `interval` and `donor_page_url`, with its rules: the four parts are charged as sent on every collection, `gift_id` is unique per nonprofit and kept for good (the same request again answers the same gift and makes no second subscription; the same `gift_id` with a different body, a one-time payment's included, is a 409 `idempotency_conflict`), and the request is limited per `donor_ip`. The method must offer the interval in readiness `intervals`, else 422 `unsupported`. `token` is what the method's browser half confirms with: a Stripe SetupIntent's client secret, or the PayPal subscription id the donor approves. The gift is `pending` until its first collection, which is told as `recurring.charged`, never `payment.settled`.",
+      security: [{ partnerKey: [] }],
+      parameters: [partner_idempotency_key],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: wire_schema(recurring_request) },
+        },
+      },
+      responses: {
+        200: {
+          ...ok("The recurring gift, new or replayed.", {
+            type: "object",
+            required: ["id", "customer_id", "state", "started_at", "client"],
+            properties: {
+              id: { type: "string" },
+              customer_id: { type: "string" },
+              state: { type: "string", enum: ["pending"] },
+              started_at: { type: "string", format: "date-time" },
+              client: {
+                type: "object",
+                required: ["provider", "token"],
+                properties: {
+                  provider: { type: "string", enum: ["stripe", "paypal"] },
+                  token: { type: "string" },
+                },
+              },
+            },
+          }),
+          headers: NO_STORE,
+        },
+        ...partner_problems(400, 401, 409, 422, 429, 500, 502, 503),
+      },
+    },
+  },
+  {
+    route: "api.partner.v1.recurring_.$id",
+    path: "/api/partner/v1/recurring/{id}",
+    method: "get",
+    op: {
+      operationId: "get_recurring",
+      summary: "Get a recurring gift as Better Giving holds it",
+      description:
+        "A read of Better Giving's own record. Another nonprofit's recurring gift is `not_found`.",
+      security: [{ partnerKey: [] }],
+      parameters: [
+        path_param(
+          "id",
+          { type: "string" },
+          "The id `POST /recurring` answered."
+        ),
+      ],
+      responses: {
+        200: {
+          ...ok("The recurring gift.", ref("PartnerRecurring")),
+          headers: NO_STORE,
+        },
+        ...partner_problems(401, 404, 429, 500),
+      },
+    },
+  },
+  {
+    route: "api.partner.v1.recurring_.$id.cancel",
+    path: "/api/partner/v1/recurring/{id}/cancel",
+    method: "post",
+    op: {
+      operationId: "cancel_recurring",
+      summary: "End a recurring gift at once",
+      description:
+        "Stops every later collection and answers when the gift ended; `recurring.ended` follows. Safe to repeat: a repeat answers the same `ended_at`. Another nonprofit's recurring gift is `not_found`.",
+      security: [{ partnerKey: [] }],
+      parameters: [
+        path_param(
+          "id",
+          { type: "string" },
+          "The id `POST /recurring` answered."
+        ),
+      ],
+      responses: {
+        200: {
+          ...ok("When the gift ended.", {
+            type: "object",
+            required: ["id", "ended_at"],
+            properties: {
+              id: { type: "string" },
+              ended_at: { type: "string", format: "date-time" },
+            },
+          }),
+          headers: NO_STORE,
+        },
+        ...partner_problems(401, 404, 429, 500),
+      },
+    },
+  },
+  {
+    route: "api.partner.v1.wallet-hosts",
+    path: "/api/partner/v1/wallet-hosts",
+    method: "get",
+    op: {
+      operationId: "list_wallet_hosts",
+      summary: "List the hosts the nonprofit's forms are embedded on",
+      security: [{ partnerKey: [] }],
+      responses: {
+        200: {
+          ...ok("The nonprofit's own hosts.", ref("PartnerWalletHosts")),
+          headers: NO_STORE,
+        },
+        ...partner_problems(401, 429, 500),
+      },
+    },
+  },
+  {
+    route: "api.partner.v1.wallet-hosts",
+    path: "/api/partner/v1/wallet-hosts",
+    method: "put",
+    op: {
+      operationId: "put_wallet_hosts",
+      summary: "Replace the hosts the nonprofit's forms are embedded on",
+      description: `Replaces the whole list and answers the rows. Each host is lower-cased and its scheme, port and path dropped; an IP address, \`localhost\` or a name that isn't a public domain is 400 \`invalid_request\` naming its index. The site's own host is always kept. A host left out is no longer the nonprofit's; one a Better Giving reviewer refused stays \`refused\` while listed. At most ${MAX_WALLET_HOSTS_PER_NPO} hosts may be waiting for review or registered at once, and ${MAX_WALLET_HOSTS_LISTED} listed. Sending the same list again changes nothing. Payments never depend on a host's status.`,
+      security: [{ partnerKey: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: {
+              type: "object",
+              required: ["hosts"],
+              properties: {
+                hosts: {
+                  type: "array",
+                  maxItems: MAX_WALLET_HOSTS_LISTED,
+                  items: { type: "string" },
+                },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        200: {
+          ...ok("The nonprofit's hosts.", ref("PartnerWalletHosts")),
+          headers: NO_STORE,
+        },
+        ...partner_problems(400, 401, 429, 500),
       },
     },
   },
@@ -1513,11 +1895,15 @@ export function openapi_doc(origin: string) {
         ConnectorProblem: CONNECTOR_PROBLEM,
         PartnerProblem: PARTNER_PROBLEM,
         PartnerReadiness: PARTNER_READINESS,
+        PartnerWalletHosts: PARTNER_WALLET_HOSTS,
         PartnerPayment: PARTNER_PAYMENT,
         PartnerPaymentEvent: PARTNER_PAYMENT_EVENT,
         PartnerReversal: PARTNER_REVERSAL,
         PartnerPayoutSettled: PARTNER_PAYOUT_SETTLED,
         PartnerPayoutReturned: PARTNER_PAYOUT_RETURNED,
+        PartnerRecurring: PARTNER_RECURRING,
+        PartnerRecurringEvent: PARTNER_RECURRING_EVENT,
+        PartnerRecurringCharged: PARTNER_RECURRING_CHARGED,
       },
     },
   };

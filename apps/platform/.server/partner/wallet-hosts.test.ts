@@ -1,0 +1,464 @@
+import { eq, sql } from "drizzle-orm";
+import Stripe from "stripe";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
+import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import type { Db } from "../pg/db";
+import type { TestDb } from "../pg/test-utils/pglite";
+import type { IPmdClient } from "./wallet-hosts";
+
+const report_error = vi.hoisted(() => vi.fn());
+vi.mock("#/errors/report", () => ({ report_error }));
+
+const { create_test_db } = await import("../pg/test-utils/pglite");
+const { registrations } = await import("../pg/schema/registration");
+const { partner_wallet_hosts, partner_wallet_host_npos } = await import(
+  "../pg/schema/partner"
+);
+const { rate_limit_windows } = await import("../pg/schema/rate-limit");
+const { mint_key, event_host_set } = await import("./keys");
+const wh = await import("./wallet-hosts");
+
+const as_db = (x: unknown) => x as Db;
+
+let test_db: TestDb;
+const db = () => as_db(test_db.db);
+
+beforeAll(async () => {
+  test_db = await create_test_db();
+}, 30_000);
+
+afterAll(async () => {
+  await test_db.client.close();
+});
+
+interface IDomain {
+  id: string;
+  domain_name: string;
+  enabled: boolean;
+  apple_pay: { status: string; status_details?: { error_message: string } };
+  google_pay: { status: string };
+  link: { status: string };
+}
+
+/** a Stripe account's payment method domains, behind the three calls the
+ * registry makes */
+function fake_stripe(
+  initial: Array<Partial<IDomain> & { domain_name: string }> = []
+) {
+  let n = 0;
+  const domains: IDomain[] = [];
+  const add = (d: Partial<IDomain> & { domain_name: string }) => {
+    const row: IDomain = {
+      id: `pmd_${++n}`,
+      enabled: true,
+      apple_pay: { status: "active" },
+      google_pay: { status: "active" },
+      link: { status: "active" },
+      ...d,
+    };
+    domains.push(row);
+    return row;
+  };
+  for (const d of initial) add(d);
+  const client = {
+    list: vi.fn(
+      async (p: {
+        domain_name?: string;
+        limit?: number;
+        starting_after?: string;
+      }) => {
+        let rows = p.domain_name
+          ? domains.filter((d) => d.domain_name === p.domain_name)
+          : domains;
+        if (p.starting_after) {
+          const i = rows.findIndex((d) => d.id === p.starting_after);
+          rows = rows.slice(i + 1);
+        }
+        const limit = p.limit ?? 10;
+        return { data: rows.slice(0, limit), has_more: rows.length > limit };
+      }
+    ),
+    create: vi.fn(async (p: { domain_name: string }) => add(p)),
+    update: vi.fn(async (id: string, p: { enabled?: boolean }) => {
+      const d = domains.find((x) => x.id === id)!;
+      Object.assign(d, p);
+      return d;
+    }),
+  };
+  return { client: client as unknown as IPmdClient, calls: client, domains };
+}
+
+let regs = 0;
+/** a nonprofit with a live key, its approved registration naming `website` */
+async function seed_tenant(website: string | null = null) {
+  regs += 1;
+  const staff = (await seed_user(test_db.db, `staff-${regs}@test.com`))!;
+  const npo = (await seed_npo(test_db.db, {
+    registration_number: `EIN-W${regs}`,
+  }))!;
+  await mint_key(db(), { npo_id: npo.id, minted_by: staff.id });
+  await test_db.db.insert(registrations).values({
+    id: `reg-${regs}`,
+    r_id: staff.id,
+    o_website: website,
+    status: "03",
+    status_approved_npo_id: npo.id,
+  } as typeof registrations.$inferInsert);
+  return { npo_id: npo.id, staff_id: staff.id };
+}
+
+beforeEach(async () => {
+  report_error.mockReset();
+  await test_db.db.delete(partner_wallet_host_npos);
+  await test_db.db.delete(partner_wallet_hosts);
+  await test_db.db.delete(rate_limit_windows);
+});
+
+describe("wallet host registry", () => {
+  test("the registration's own website registers by itself, and a second put makes no second create", async () => {
+    const t = await seed_tenant("https://www.Good-Cause.org/about");
+    const stripe = fake_stripe();
+
+    const first = await wh.put_wallet_hosts(db(), t.npo_id, [
+      "www.good-cause.org",
+    ]);
+    expect(first).toEqual({
+      ok: true,
+      rows: [
+        {
+          host: "www.good-cause.org",
+          status: "registered",
+          wallets: {
+            apple_pay: { state: "inactive", detail: "registering" },
+            google_pay: { state: "inactive", detail: "registering" },
+            link: { state: "inactive", detail: "registering" },
+          },
+        },
+      ],
+    });
+    expect(stripe.calls.create).not.toHaveBeenCalled();
+
+    await wh.drain_wallet_writes(db(), stripe.client);
+    await wh.put_wallet_hosts(db(), t.npo_id, ["www.good-cause.org"]);
+    await wh.drain_wallet_writes(db(), stripe.client);
+
+    expect(stripe.calls.create).toHaveBeenCalledTimes(1);
+    expect(stripe.calls.create).toHaveBeenCalledWith({
+      domain_name: "www.good-cause.org",
+    });
+    expect(await wh.list_wallet_hosts(db(), t.npo_id)).toEqual([
+      {
+        host: "www.good-cause.org",
+        status: "registered",
+        wallets: {
+          apple_pay: { state: "active", detail: null },
+          google_pay: { state: "active", detail: null },
+          link: { state: "active", detail: null },
+        },
+      },
+    ]);
+  });
+  test("a host already on Stripe is found by its exact name and adopted, with no create", async () => {
+    const t = await seed_tenant("good-cause.org");
+    const stripe = fake_stripe([
+      { domain_name: "other.good-cause.org" },
+      { domain_name: "good-cause.org", google_pay: { status: "inactive" } },
+    ]);
+
+    await wh.put_wallet_hosts(db(), t.npo_id, ["good-cause.org"]);
+    await wh.drain_wallet_writes(db(), stripe.client);
+
+    expect(stripe.calls.list).toHaveBeenCalledWith({
+      domain_name: "good-cause.org",
+      limit: 1,
+    });
+    expect(stripe.calls.create).not.toHaveBeenCalled();
+    const [row] = await test_db.db
+      .select()
+      .from(partner_wallet_hosts)
+      .where(eq(partner_wallet_hosts.host, "good-cause.org"));
+    expect(row).toMatchObject({
+      stripe_domain_id: "pmd_2",
+      created_by_registry: false,
+    });
+    const [listed] = await wh.list_wallet_hosts(db(), t.npo_id);
+    expect(listed.wallets.google_pay).toEqual({
+      state: "inactive",
+      detail: null,
+    });
+  });
+
+  test("a typed host the nonprofit isn't known to own waits for review, and registers once staff approve it", async () => {
+    const t = await seed_tenant("good-cause.org");
+    const stripe = fake_stripe();
+
+    const put = await wh.put_wallet_hosts(db(), t.npo_id, [
+      "https://Shop.Example.com:8443/donate?x=1",
+    ]);
+    expect(put.ok && put.rows).toEqual([
+      {
+        host: "shop.example.com",
+        status: "waiting_review",
+        wallets: {
+          apple_pay: { state: "inactive", detail: "waiting for review" },
+          google_pay: { state: "inactive", detail: "waiting for review" },
+          link: { state: "inactive", detail: "waiting for review" },
+        },
+      },
+    ]);
+    await wh.drain_wallet_writes(db(), stripe.client);
+    await wh.sweep_wallet_domains(db(), stripe.client);
+    await wh.drain_wallet_writes(db(), stripe.client);
+    expect(stripe.calls.create).not.toHaveBeenCalled();
+
+    const reviewed = await wh.review_wallet_host(db(), {
+      npo_id: t.npo_id,
+      host: "shop.example.com",
+      decision: "approve",
+      reviewed_by: t.staff_id,
+    });
+    expect(reviewed?.status).toBe("registered");
+    await wh.drain_wallet_writes(db(), stripe.client);
+    expect(stripe.calls.create).toHaveBeenCalledExactlyOnceWith({
+      domain_name: "shop.example.com",
+    });
+  });
+
+  test("a refused host stays refused while listed and is never registered", async () => {
+    const t = await seed_tenant();
+    const stripe = fake_stripe();
+    await wh.put_wallet_hosts(db(), t.npo_id, ["shop.example.com"]);
+    await wh.review_wallet_host(db(), {
+      npo_id: t.npo_id,
+      host: "shop.example.com",
+      decision: "refuse",
+      reviewed_by: t.staff_id,
+    });
+    const again = await wh.put_wallet_hosts(db(), t.npo_id, [
+      "shop.example.com",
+    ]);
+    await wh.drain_wallet_writes(db(), stripe.client);
+    expect(again.ok && again.rows.map((r) => r.status)).toEqual(["refused"]);
+    expect(stripe.calls.create).not.toHaveBeenCalled();
+  });
+
+  test("a key's nonprofit reads only its own row of a host it shares, and the host registers once", async () => {
+    const a = await seed_tenant("shared.example.org");
+    const b = await seed_tenant();
+    const stripe = fake_stripe();
+
+    await wh.put_wallet_hosts(db(), a.npo_id, ["shared.example.org"]);
+    await wh.put_wallet_hosts(db(), b.npo_id, [
+      "shared.example.org",
+      "b-only.example.org",
+    ]);
+    await wh.drain_wallet_writes(db(), stripe.client);
+
+    const rows_a = await wh.list_wallet_hosts(db(), a.npo_id);
+    const rows_b = await wh.list_wallet_hosts(db(), b.npo_id);
+    expect(rows_a.map((r) => [r.host, r.status])).toEqual([
+      ["shared.example.org", "registered"],
+    ]);
+    // b typed a host a owns: b's use of it still waits for review
+    expect(rows_b.map((r) => [r.host, r.status])).toEqual([
+      ["b-only.example.org", "waiting_review"],
+      ["shared.example.org", "waiting_review"],
+    ]);
+    expect(JSON.stringify([rows_a, rows_b])).not.toContain("pmd_");
+    expect(stripe.calls.create).toHaveBeenCalledTimes(1);
+
+    await wh.review_wallet_host(db(), {
+      npo_id: b.npo_id,
+      host: "shared.example.org",
+      decision: "approve",
+      reviewed_by: b.staff_id,
+    });
+    await wh.drain_wallet_writes(db(), stripe.client);
+    expect(stripe.calls.create).toHaveBeenCalledTimes(1);
+  });
+
+  test("a 429 holds the writer back for retry-after, the put still answers, and a later drain registers", async () => {
+    const t = await seed_tenant("good-cause.org");
+    const stripe = fake_stripe();
+    stripe.calls.create.mockRejectedValueOnce(
+      new Stripe.errors.StripeRateLimitError({
+        message: "Too many requests",
+        statusCode: 429,
+        headers: { "retry-after": "120" },
+      } as never)
+    );
+
+    const put = await wh.put_wallet_hosts(db(), t.npo_id, ["good-cause.org"]);
+    expect(put.ok).toBe(true);
+    await wh.drain_wallet_writes(db(), stripe.client);
+    await wh.drain_wallet_writes(db(), stripe.client);
+    expect(stripe.calls.create).toHaveBeenCalledTimes(1);
+
+    const [held] = await test_db.db
+      .select({
+        wait_s: sql<number>`extract(epoch from ${partner_wallet_hosts.next_attempt_at} - now())::int`,
+      })
+      .from(partner_wallet_hosts);
+    expect(held.wait_s).toBeGreaterThan(100);
+    expect(held.wait_s).toBeLessThanOrEqual(120);
+    expect(report_error).not.toHaveBeenCalled();
+
+    // retry-after has passed
+    await test_db.db
+      .update(partner_wallet_hosts)
+      .set({ next_attempt_at: sql`now() - interval '1 second'` });
+    await wh.drain_wallet_writes(db(), stripe.client);
+    expect(stripe.calls.create).toHaveBeenCalledTimes(2);
+    const [row] = await wh.list_wallet_hosts(db(), t.npo_id);
+    expect(row.wallets.apple_pay.state).toBe("active");
+  });
+
+  test("the sweep pages the whole Stripe list once, however many tenants there are, and runs once a day", async () => {
+    const tenants = [
+      await seed_tenant("one.example.org"),
+      await seed_tenant("two.example.org"),
+      await seed_tenant("three.example.org"),
+    ];
+    const hosts = ["one.example.org", "two.example.org", "three.example.org"];
+    for (const [i, t] of tenants.entries()) {
+      await wh.put_wallet_hosts(db(), t.npo_id, [hosts[i]]);
+    }
+    const stripe = fake_stripe(
+      Array.from({ length: 230 }, (_, i) => ({
+        domain_name: `d${i}.elsewhere.org`,
+      }))
+    );
+
+    await wh.wallet_hosts_tick(db(), stripe.client);
+    const pages = stripe.calls.list.mock.calls.filter(
+      ([p]) => p.domain_name === undefined
+    );
+    expect(pages).toHaveLength(3);
+    expect(pages.map(([p]) => p.starting_after)).toEqual([
+      undefined,
+      "pmd_100",
+      "pmd_200",
+    ]);
+
+    stripe.calls.list.mockClear();
+    await wh.wallet_hosts_tick(db(), stripe.client);
+    expect(
+      stripe.calls.list.mock.calls.filter(([p]) => p.domain_name === undefined)
+    ).toHaveLength(0);
+  });
+
+  test("the sweep records a domain the registry didn't create as observed, and nothing ever disables one", async () => {
+    const t = await seed_tenant("ours.example.org");
+    const stripe = fake_stripe([
+      { domain_name: "theirs.example.org" },
+      { domain_name: "Adopted.Example.org" },
+    ]);
+
+    await wh.sweep_wallet_domains(db(), stripe.client);
+    const observed = await test_db.db
+      .select({
+        host: partner_wallet_hosts.host,
+        created_by_registry: partner_wallet_hosts.created_by_registry,
+        enabled: partner_wallet_hosts.enabled,
+      })
+      .from(partner_wallet_hosts)
+      .orderBy(partner_wallet_hosts.host);
+    expect(observed).toEqual([
+      {
+        host: "adopted.example.org",
+        created_by_registry: false,
+        enabled: true,
+      },
+      { host: "theirs.example.org", created_by_registry: false, enabled: true },
+    ]);
+
+    // listed and dropped again: the adopted domain stays enabled, while the
+    // one the registry created is disabled
+    await wh.put_wallet_hosts(db(), t.npo_id, [
+      "ours.example.org",
+      "adopted.example.org",
+    ]);
+    await wh.review_wallet_host(db(), {
+      npo_id: t.npo_id,
+      host: "adopted.example.org",
+      decision: "approve",
+      reviewed_by: t.staff_id,
+    });
+    await wh.drain_wallet_writes(db(), stripe.client);
+    expect(stripe.calls.create).toHaveBeenCalledExactlyOnceWith({
+      domain_name: "ours.example.org",
+    });
+
+    await wh.put_wallet_hosts(db(), t.npo_id, []);
+    await wh.drain_wallet_writes(db(), stripe.client);
+    await wh.sweep_wallet_domains(db(), stripe.client);
+    await wh.drain_wallet_writes(db(), stripe.client);
+
+    const ours = stripe.domains.find(
+      (d) => d.domain_name === "ours.example.org"
+    )!;
+    expect(stripe.calls.update.mock.calls).toEqual([
+      [ours.id, { enabled: false }],
+    ]);
+    expect(
+      stripe.domains.filter((d) => !d.enabled).map((d) => d.domain_name)
+    ).toEqual(["ours.example.org"]);
+  });
+
+  test("a nonprofit may hold at most the cap of hosts waiting or registered; refused ones don't count", async () => {
+    const t = await seed_tenant();
+    const many = Array.from(
+      { length: wh.MAX_WALLET_HOSTS_PER_NPO + 1 },
+      (_, i) => `h${i}.example.org`
+    );
+
+    const over = await wh.put_wallet_hosts(db(), t.npo_id, many);
+    expect(over).toEqual({
+      ok: false,
+      errors: [{ path: "hosts", message: expect.stringContaining("at most") }],
+    });
+    expect(await wh.list_wallet_hosts(db(), t.npo_id)).toEqual([]);
+
+    await wh.put_wallet_hosts(db(), t.npo_id, ["h0.example.org"]);
+    await wh.review_wallet_host(db(), {
+      npo_id: t.npo_id,
+      host: "h0.example.org",
+      decision: "refuse",
+      reviewed_by: t.staff_id,
+    });
+    const at_cap = await wh.put_wallet_hosts(db(), t.npo_id, many);
+    expect(at_cap.ok && at_cap.rows).toHaveLength(many.length);
+  });
+
+  test("a host that isn't a public fqdn is refused by its index, and the tenant's own host is always kept", async () => {
+    const t = await seed_tenant();
+    await event_host_set(db(), t.npo_id, "site.example.org");
+
+    const bad = await wh.put_wallet_hosts(db(), t.npo_id, [
+      "ok.example.org",
+      "127.0.0.1",
+      "http://localhost:3000",
+      "intranet",
+      "[::1]",
+    ]);
+    expect(bad.ok === false && bad.errors.map((e) => e.path)).toEqual([
+      "hosts.1",
+      "hosts.2",
+      "hosts.3",
+      "hosts.4",
+    ]);
+
+    const put = await wh.put_wallet_hosts(db(), t.npo_id, []);
+    expect(put.ok && put.rows.map((r) => [r.host, r.status])).toEqual([
+      ["site.example.org", "registered"],
+    ]);
+  });
+});

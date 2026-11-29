@@ -143,6 +143,45 @@ async function payments(db: DbOrTx): Promise<IMsg[]> {
   });
 }
 
+/** crypto deposits nothing arrived on by the time they were watched until.
+ * one confirming has a deposit on its way and is left to its ipn */
+const lapsed_rows = (db: DbOrTx, only?: string) =>
+  db
+    .select({ donation_id: partner_payments.donation_id })
+    .from(partner_payments)
+    .innerJoin(donations, eq(donations.id, partner_payments.donation_id))
+    .where(
+      and(
+        only ? eq(partner_payments.donation_id, only) : undefined,
+        eq(partner_payments.method, "crypto"),
+        inArray(donations.status, ["created", "intent"]),
+        sql`(${partner_payments.response}->'deposit'->>'valid_until')::timestamptz < now()`
+      )
+    )
+    .orderBy(asc(partner_payments.created_at))
+    .limit(only ? 1 : BATCH);
+
+/** a crypto payment's expiry: no ipn reports one nobody paid, so the sweep
+ * closes it once its deposit is no longer watched */
+async function lapsed_deposits(db: DbOrTx): Promise<IMsg[]> {
+  const rows = (await lapsed_rows(db)).flatMap((r) =>
+    r.donation_id ? [{ donation_id: r.donation_id }] : []
+  );
+  return per_gift(db, rows, async (tx, r) => {
+    const [now] = await lapsed_rows(tx, r.donation_id);
+    if (!now) return [];
+    await tx
+      .update(donations)
+      .set({ status: "expired" })
+      .where(eq(donations.id, r.donation_id));
+    return emit_payment_event(tx, {
+      donation_id: r.donation_id,
+      type: "payment.expired",
+      reason: "deposit_expired",
+    });
+  });
+}
+
 const refund_rows = (db: DbOrTx, only?: { donation_id: string; ref: string }) =>
   db
     .select({
@@ -494,7 +533,14 @@ async function payout_events(db: DbOrTx): Promise<IMsg[]> {
  */
 export async function reconcile_events(db: DbOrTx): Promise<number> {
   const msgs: IMsg[] = [];
-  for (const step of [payments, refunds, disputes, payout_events]) {
+  // the expiry first, so the lost-event rebuild never tells it as `recovered`
+  for (const step of [
+    lapsed_deposits,
+    payments,
+    refunds,
+    disputes,
+    payout_events,
+  ]) {
     try {
       msgs.push(...(await step(db)));
     } catch (err) {

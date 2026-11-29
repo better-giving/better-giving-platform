@@ -900,11 +900,16 @@ export async function donation_settlement_get(
  * null when one does. the sttl_id unique index is the arbiter, so of two
  * concurrent puts of one settlement exactly one lands.
  */
-export async function donation_put_once(
-  row: IDonationSettled
-): Promise<IDonationSettled | null> {
-  return donation_put(db, row)
-    .then(() => row)
+export async function donation_put_once<T = void>(
+  row: IDonationSettled,
+  /** runs in the put's transaction, after it */
+  with_row?: (tx: DbOrTx) => Promise<T>
+): Promise<{ row: IDonationSettled; also: T | undefined } | null> {
+  return db
+    .transaction(async (tx) => {
+      await donation_put(tx, row);
+      return { row, also: await with_row?.(tx) };
+    })
     .catch((err) => {
       if (is_unique_violation(err, DONATION_SETTLEMENTS_STTL_ID_IDX)) {
         return null;

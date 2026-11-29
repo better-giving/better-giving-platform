@@ -631,6 +631,41 @@
       "when": 1795885854588,
       "tag": "0089_partner_events",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1795932031594,
+      "tag": "0090_partner_payment_arrival",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1795934257565,
+      "tag": "0091_partner_recurring",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1795936201625,
+      "tag": "0092_partner_wallet_hosts",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1795940930204,
+      "tag": "0093_partner_constraints",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1795944286212,
+      "tag": "0094_partner_idempotency_key",
+      "breakpoints": true
     }
   ]
 }

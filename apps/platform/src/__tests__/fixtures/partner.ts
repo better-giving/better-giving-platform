@@ -1,7 +1,11 @@
 import { asc, eq, sql } from "drizzle-orm";
 import { mint_key } from "$/partner/keys";
 import type { DbOrTx } from "$/pg/queries/helpers";
-import { partner_events, partner_payments } from "$/pg/schema/partner";
+import {
+  partner_events,
+  partner_payments,
+  partner_recurring,
+} from "$/pg/schema/partner";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 type Db = TestDb["db"];
@@ -36,6 +40,40 @@ export async function seed_partner(
     },
     donation_id: p.donation_id,
   });
+}
+
+/** `seed_partner`, with the payment made the plan of a monthly recurring
+ * gift whose order is `donation_id`. answers the recurring gift's id */
+export async function seed_partner_recurring(
+  db: Db,
+  p: { npo_id: number; donation_id: string; token?: string }
+): Promise<string> {
+  const id = `rec_${p.donation_id}`;
+  const gift_id = `gift-${p.donation_id}`;
+  await seed_partner(db, { ...p, gift_id });
+  await db
+    .update(partner_payments)
+    .set({
+      recurring_id: id,
+      response: {
+        id,
+        customer_id: "cus_1",
+        state: "pending",
+        started_at: "2026-11-01T00:00:00.000Z",
+        client: { provider: "stripe", token: p.token ?? "seti_1_secret_x" },
+      },
+    })
+    .where(eq(partner_payments.donation_id, p.donation_id));
+  await db.insert(partner_recurring).values({
+    id,
+    npo_id: p.npo_id,
+    gift_id,
+    order_id: p.donation_id,
+    interval: "monthly",
+    donor_page_url: "https://partner.example/donor",
+    customer_id: "cus_1",
+  });
+  return id;
 }
 
 /** runs `fn` with the event table out of reach, so every event write fails

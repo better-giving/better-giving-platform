@@ -131,6 +131,7 @@ const { user } = await import("$/pg/schema/auth");
 const { campaign_members, campaigns } = await import("$/pg/schema/campaign");
 const { PLACEHOLDER_EMAIL } = await import("@/donations/schema");
 const { subscriptions } = await import("$/pg/schema/subscription");
+const { partner_recurring } = await import("$/pg/schema/partner");
 const { owed_amounts, owed_entries } = await import("$/pg/schema/owed");
 const { owed_for_donation } = await import("$/pg/queries/owed");
 const { loss_log_list } = await import("$/pg/queries/revenue");
@@ -146,9 +147,8 @@ const { loss_logs } = await import("$/pg/schema/revenue");
 const { balance_of, disputes_of, PAID_GRANT, seed_card_gift } = await import(
   "#/__tests__/fixtures/card-gift"
 );
-const { events_of, seed_partner, with_events_broken } = await import(
-  "#/__tests__/fixtures/partner"
-);
+const { events_of, seed_partner, seed_partner_recurring, with_events_broken } =
+  await import("#/__tests__/fixtures/partner");
 const { reconcile_events } = await import("$/partner/reconcile");
 
 const db = () => test_db.current!.db;
@@ -1343,6 +1343,206 @@ describe("CHECKOUT.ORDER.APPROVED", () => {
 
     expect(res.ok).toBe(false);
   });
+
+  // a partner site's form approves in its own browser and never calls our
+  // capture, so nothing races this one and no check is held back for it
+  describe("a partner site's payment", () => {
+    beforeEach(async () => {
+      await seed_donation();
+      await seed_partner(db(), { npo_id, donation_id: ORDER_ID });
+    });
+
+    it("is captured from the event, under the order's own request id", async () => {
+      get_order_mock.mockResolvedValue({ id: "ORDER-1", status: "APPROVED" });
+      capture_order_mock.mockResolvedValue({
+        id: "ORDER-1",
+        status: "COMPLETED",
+      });
+
+      const res = await deliver(approved_ev());
+
+      expect(res.status).toBe(200);
+      expect(capture_order_mock.mock.calls).toEqual([
+        ["ORDER-1", "capture-ORDER-1"],
+      ]);
+      expect(schedule_mock).not.toHaveBeenCalled();
+      expect((await donation_get(ORDER_ID))!.from_email).toBe("payer@test.com");
+    });
+
+    it("captures two racing deliveries under one request id, so paypal makes one capture", async () => {
+      get_order_mock.mockResolvedValue({ id: "ORDER-1", status: "APPROVED" });
+      capture_order_mock.mockResolvedValue({
+        id: "ORDER-1",
+        status: "COMPLETED",
+      });
+
+      const res = await Promise.all([
+        deliver(approved_ev()),
+        deliver(approved_ev()),
+      ]);
+
+      expect(res.map((r) => r.status)).toEqual([200, 200]);
+      expect(capture_order_mock.mock.calls).toEqual([
+        ["ORDER-1", "capture-ORDER-1"],
+        ["ORDER-1", "capture-ORDER-1"],
+      ]);
+    });
+
+    it("leaves an order already captured alone on redelivery", async () => {
+      get_order_mock.mockResolvedValue({ id: "ORDER-1", status: "COMPLETED" });
+
+      const res = await deliver(approved_ev());
+
+      expect(res.status).toBe(200);
+      expect(capture_order_mock).not.toHaveBeenCalled();
+    });
+
+    it("asks for redelivery while paypal can't capture, and the redelivery captures", async () => {
+      get_order_mock.mockResolvedValue({ id: "ORDER-1", status: "APPROVED" });
+      capture_order_mock.mockRejectedValueOnce(
+        new PayPalApiError(
+          "capture order",
+          503,
+          '{"name":"SERVICE_UNAVAILABLE"}'
+        )
+      );
+      capture_order_mock.mockResolvedValueOnce({
+        id: "ORDER-1",
+        status: "COMPLETED",
+      });
+
+      const failed = await deliver(approved_ev());
+      expect(failed.status).toBe(500);
+      // the payer written before the capture stays
+      expect((await donation_get(ORDER_ID))!.from_email).toBe("payer@test.com");
+
+      const retried = await deliver(approved_ev());
+      expect(retried.status).toBe(200);
+      expect(capture_order_mock.mock.calls).toEqual([
+        ["ORDER-1", "capture-ORDER-1"],
+        ["ORDER-1", "capture-ORDER-1"],
+      ]);
+    });
+
+    // the donor has left and only paypal's redelivery will capture: a capture
+    // still failing once paypal is redelivering is ops' to look at, as the
+    // checkout's fallback capture is
+    const failing_capture = () => {
+      get_order_mock.mockResolvedValue({ id: "ORDER-1", status: "APPROVED" });
+      capture_order_mock.mockRejectedValue(
+        new PayPalApiError(
+          "capture order",
+          503,
+          '{"name":"SERVICE_UNAVAILABLE"}'
+        )
+      );
+    };
+    const sent_at = (ms_ago: number) => ({
+      ...approved_ev(),
+      create_time: new Date(Date.now() - ms_ago).toISOString(),
+    });
+
+    it("alerts ops when a redelivery's capture still fails", async () => {
+      failing_capture();
+
+      const res = await deliver(sent_at(2 * 60 * 60 * 1000));
+
+      expect(res.ok).toBe(false);
+      expect(send_alert_mock).toHaveBeenCalledOnce();
+      expect(send_alert_mock.mock.calls[0]![0]).toMatchObject({
+        type: "ERROR",
+        title: expect.stringMatching(/partner/i),
+      });
+    });
+
+    it("does not alert on the first delivery's failed capture", async () => {
+      failing_capture();
+
+      const res = await deliver(sent_at(0));
+
+      expect(res.ok).toBe(false);
+      expect(send_alert_mock).not.toHaveBeenCalled();
+    });
+
+    it("still asks for redelivery when the alert itself fails", async () => {
+      failing_capture();
+      send_alert_mock.mockRejectedValueOnce(new Error("slack down"));
+
+      const res = await deliver(sent_at(2 * 60 * 60 * 1000));
+
+      expect(res.ok).toBe(false);
+    });
+
+    it("reports a funding source paypal refuses and answers 200, as no redelivery heals it", async () => {
+      get_order_mock.mockResolvedValue({ id: "ORDER-1", status: "APPROVED" });
+      const refused = new PayPalApiError(
+        "capture order",
+        422,
+        '{"name":"UNPROCESSABLE_ENTITY","details":[{"issue":"INSTRUMENT_DECLINED"}]}'
+      );
+      capture_order_mock.mockRejectedValue(refused);
+
+      const res = await deliver(approved_ev());
+
+      expect(res.status).toBe(200);
+      expect(report_degraded_mock).toHaveBeenCalledExactlyOnceWith(refused, {
+        order_id: "ORDER-1",
+        don_id: ORDER_ID,
+        issue: "INSTRUMENT_DECLINED",
+      });
+    });
+
+    it.each(["INSTRUMENT_DECLINED", "PAYER_ACTION_REQUIRED"])(
+      "tells the site the payment failed when paypal refuses the funding (%s), once",
+      async (issue) => {
+        get_order_mock.mockResolvedValue({ id: "ORDER-1", status: "APPROVED" });
+        capture_order_mock.mockRejectedValue(
+          new PayPalApiError(
+            "capture order",
+            422,
+            `{"name":"UNPROCESSABLE_ENTITY","details":[{"issue":"${issue}"}]}`
+          )
+        );
+
+        await deliver(approved_ev());
+        await deliver(approved_ev());
+
+        const events = await events_of(db(), npo_id);
+        expect(events).toEqual([
+          expect.objectContaining({ type: "payment.failed" }),
+        ]);
+        expect(events[0]!.data).toMatchObject({
+          id: ORDER_ID,
+          status: "failed",
+          reason: issue,
+        });
+        expect(partner_pushes()).toHaveLength(1);
+      }
+    );
+
+    it("is told it settled once, from the capture the approval made", async () => {
+      get_order_mock.mockResolvedValueOnce({
+        id: "ORDER-1",
+        status: "APPROVED",
+      });
+      capture_order_mock.mockResolvedValue({
+        id: "ORDER-1",
+        status: "COMPLETED",
+      });
+      await deliver(approved_ev());
+
+      await deliver(capture_ev());
+      get_order_mock.mockResolvedValue({ id: "ORDER-1", status: "COMPLETED" });
+      await deliver(approved_ev());
+      await deliver(capture_ev());
+
+      expect(capture_order_mock).toHaveBeenCalledOnce();
+      expect(await events_of(db(), npo_id)).toEqual([
+        expect.objectContaining({ type: "payment.settled" }),
+      ]);
+      expect((await donation_get(ORDER_ID))!.status).toBe("settled");
+    });
+  });
 });
 
 describe("refunds and reversals", () => {
@@ -2216,6 +2416,137 @@ describe("subscription lifecycle", () => {
 
     expect(res.ok).toBe(false);
   });
+
+  describe("a partner site's recurring gift", () => {
+    const seed_rec = () =>
+      seed_partner_recurring(db(), {
+        npo_id,
+        donation_id: ORDER_ID,
+        token: SUBS_ID,
+      });
+
+    it("each collection is a recurring.charged naming its payment, never a payment.settled", async () => {
+      await seed_donation({ frequency: "monthly" });
+      const rec_id = await seed_rec();
+
+      await deliver(sale_ev());
+      get_sale_mock.mockResolvedValue({ ...sale_copy(), id: "sale-2" });
+      await deliver({
+        ...sale_ev(),
+        id: "WH-SALE-2",
+        resource: { id: "sale-2", billing_agreement_id: SUBS_ID },
+      });
+
+      const events = await events_of(db(), npo_id);
+      expect(events.map((e) => e.type)).toEqual([
+        "recurring.charged",
+        "recurring.charged",
+      ]);
+      const [first, second] = events.map((e) => e.data as any);
+      expect(first.payment).toMatchObject({
+        id: ORDER_ID,
+        recurring_id: rec_id,
+      });
+      expect(second.payment.id).not.toBe(ORDER_ID);
+      expect(second.recurring).toMatchObject({
+        id: rec_id,
+        state: "active",
+        latest_payment_id: second.payment.id,
+      });
+    });
+
+    it("a cancel at paypal writes recurring.ended once", async () => {
+      await active_sub();
+      const rec_id = await seed_rec();
+      await paypal_sub_is("CANCELLED");
+
+      await deliver(lifecycle_ev("BILLING.SUBSCRIPTION.CANCELLED"));
+      await deliver(lifecycle_ev("BILLING.SUBSCRIPTION.CANCELLED"));
+
+      const events = await events_of(db(), npo_id);
+      expect(events.map((e) => e.type)).toEqual(["recurring.ended"]);
+      expect(events[0]!.data).toMatchObject({
+        id: rec_id,
+        state: "ended",
+        ended_at: expect.any(String),
+        reason: "cancelled",
+      });
+    });
+
+    it("a suspension for failed payments ends it lapsed", async () => {
+      await active_sub();
+      await seed_rec();
+      get_subscription_mock.mockResolvedValue({
+        ...(await get_subscription_mock()),
+        status: "SUSPENDED",
+        billing_info: { failed_payments_count: 3 },
+      });
+
+      await deliver(lifecycle_ev("BILLING.SUBSCRIPTION.SUSPENDED"));
+
+      const [ended] = await events_of(db(), npo_id);
+      expect(ended).toMatchObject({
+        type: "recurring.ended",
+        data: { state: "lapsed" },
+      });
+    });
+
+    describe("approved, its first charge never settled", () => {
+      const approved_rec = async () => {
+        await seed_donation({ frequency: "monthly" });
+        const rec_id = await seed_rec();
+        await deliver({
+          id: "WH-ACTIVATED",
+          event_type: "BILLING.SUBSCRIPTION.ACTIVATED",
+          resource: await get_subscription_mock(),
+        });
+        return rec_id;
+      };
+
+      it("a failed first charge writes recurring.failed", async () => {
+        const rec_id = await approved_rec();
+        get_subscription_mock.mockResolvedValue({
+          ...(await get_subscription_mock()),
+          billing_info: {
+            failed_payments_count: 1,
+            last_failed_payment: {
+              time: "2026-01-01T00:05:00.000Z",
+              next_payment_retry_time: "2026-01-06T00:05:00.000Z",
+              reason_code: "PAYER_ACCOUNT_LOCKED_OR_CLOSED",
+            },
+          },
+        });
+
+        await deliver(lifecycle_ev("BILLING.SUBSCRIPTION.PAYMENT.FAILED"));
+
+        const events = await events_of(db(), npo_id);
+        expect(events).toEqual([
+          expect.objectContaining({
+            type: "recurring.failed",
+            data: expect.objectContaining({
+              id: rec_id,
+              reason: "PAYER_ACCOUNT_LOCKED_OR_CLOSED",
+            }),
+          }),
+        ]);
+      });
+
+      it("a cancel at paypal writes recurring.ended", async () => {
+        const rec_id = await approved_rec();
+        await paypal_sub_is("CANCELLED");
+
+        await deliver(lifecycle_ev("BILLING.SUBSCRIPTION.CANCELLED"));
+
+        const events = await events_of(db(), npo_id);
+        expect(events).toEqual([
+          expect.objectContaining({
+            type: "recurring.ended",
+            data: expect.objectContaining({ id: rec_id, state: "ended" }),
+          }),
+        ]);
+      });
+    });
+  });
 });
 
 describe("BILLING.SUBSCRIPTION.ACTIVATED", () => {
@@ -2267,6 +2598,26 @@ describe("BILLING.SUBSCRIPTION.ACTIVATED", () => {
       "subscriber@test.com"
     );
     expect(report_error_mock).not.toHaveBeenCalled();
+  });
+
+  it("cancels an approval that lands after the partner site ended its gift", async () => {
+    await seed_donation({ frequency: "monthly" });
+    await seed_partner_recurring(db(), {
+      npo_id,
+      donation_id: ORDER_ID,
+      token: SUBS_ID,
+    });
+    await db()
+      .update(partner_recurring)
+      .set({ state: "ended", ended_at: "2026-01-01T00:00:00.000Z" });
+
+    const res = await deliver(activated_ev());
+
+    expect(res.status).toBe(200);
+    expect((await sub_rows())[0]!.status).toBe("inactive");
+    expect(enqueue_mock).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "sub-deactivated" })
+    );
   });
 
   it("leaves a second delivery of the same activation as one row", async () => {

@@ -54,12 +54,15 @@ const enqueue = vi.hoisted(() => vi.fn(async (..._msgs: unknown[]) => {}));
 // partner events are pushed through `schedule` once the settle commits
 const schedule = vi.hoisted(() => vi.fn(async (..._msgs: unknown[]) => {}));
 vi.mock("$/kit/queue", () => ({ enqueue, schedule }));
+// a recurring gift's first failed attempt mails the donor
+vi.mock("$/email", () => ({ send_email: vi.fn(async () => {}) }));
 
 // --- imports (after mocks) ---
 
 import {
   events_of,
   seed_partner,
+  seed_partner_recurring,
   with_events_broken,
 } from "#/__tests__/fixtures/partner";
 import { reconcile_events } from "$/partner/reconcile";
@@ -130,6 +133,8 @@ beforeEach(async () => {
         invoice: {
           created: INVOICE_DATE,
           deleted: false,
+          // the period this invoice pays for ends 2026-02-01
+          lines: { data: [{ period: { end: 1769904000 } }] },
           parent: {
             subscription_details: {
               metadata: { order_id: ORDER_ID },
@@ -678,5 +683,114 @@ describe("handle_intent_succeeded - partner events", () => {
     ]);
     expect(schedule).toHaveBeenCalledOnce();
     expect(kinds_of(schedule.mock.calls[0]!)).toEqual(["partner-event"]);
+  });
+});
+
+describe("handle_intent_succeeded - partner recurring gifts", () => {
+  test("a partner recurring gift's first charge writes recurring.charged, never payment.settled, and turns the gift active", async () => {
+    await seed_confirmed_order({ frequency: "monthly" });
+    await seed_subscription();
+    const rec_id = await seed_partner_recurring(test_db.current!.db, {
+      npo_id,
+      donation_id: ORDER_ID,
+    });
+
+    await handle_intent_succeeded(intent("pi_first") as any);
+    // a redelivery writes no second event
+    await handle_intent_succeeded(intent("pi_first") as any);
+
+    const events = await events_of(test_db.current!.db, npo_id);
+    expect(events.map((e) => e.type)).toEqual(["recurring.charged"]);
+    expect(events[0]!.data).toMatchObject({
+      recurring: {
+        id: rec_id,
+        state: "active",
+        latest_payment_id: ORDER_ID,
+        next_charge_at: "2026-02-01T00:00:00.000Z",
+      },
+      payment: { id: ORDER_ID, recurring_id: rec_id, status: "succeeded" },
+    });
+    expect(kinds_of(schedule.mock.calls[0]!)).toEqual(["partner-event"]);
+  });
+
+  test("a rebill writes recurring.charged for the collection's own payment, which reads back under the gift", async () => {
+    await seed_settled_order();
+    const rec_id = await seed_partner_recurring(test_db.current!.db, {
+      npo_id,
+      donation_id: ORDER_ID,
+    });
+
+    const { id } = await handle_intent_succeeded(intent("pi_rebill") as any);
+
+    expect(id).not.toBe(ORDER_ID);
+    const events = await events_of(test_db.current!.db, npo_id);
+    expect(events.map((e) => e.type)).toEqual(["recurring.charged"]);
+    expect(events[0]!.data).toMatchObject({
+      recurring: { id: rec_id, latest_payment_id: id },
+      payment: {
+        id,
+        gift_id: `gift-${ORDER_ID}`,
+        recurring_id: rec_id,
+        status: "succeeded",
+      },
+    });
+  });
+
+  test("a failed collection writes recurring.failed per attempt, with its retry, and the gift keeps its state", async () => {
+    await seed_settled_order();
+    const rec_id = await seed_partner_recurring(test_db.current!.db, {
+      npo_id,
+      donation_id: ORDER_ID,
+    });
+    const failing = (attempt_count: number) => ({
+      data: [
+        {
+          invoice: {
+            id: "in_1",
+            attempt_count,
+            next_payment_attempt: 1767830400, // 2026-01-08
+            deleted: false,
+            parent: {
+              subscription_details: {
+                metadata: { order_id: ORDER_ID },
+                subscription: SUBS_ID,
+              },
+            },
+          },
+        },
+      ],
+    });
+    const failed = (id: string) =>
+      handle_intent_failed({
+        object: {
+          id,
+          created: INVOICE_DATE,
+          metadata: {},
+          last_payment_error: { type: "card_error", message: "Card declined" },
+        },
+      } as any);
+
+    stripe.invoicePayments.list.mockResolvedValueOnce(failing(1));
+    await failed("pi_try_1");
+    stripe.invoicePayments.list.mockResolvedValueOnce(failing(2));
+    await failed("pi_try_2");
+
+    const events = await events_of(test_db.current!.db, npo_id);
+    expect(events.map((e) => e.type)).toEqual([
+      "recurring.failed",
+      "recurring.failed",
+    ]);
+    expect(events[1]!.data).toMatchObject({
+      id: rec_id,
+      state: "pending",
+      reason: "Card declined",
+      failed_attempt: {
+        attempt_key: "in_1",
+        attempt_count: 2,
+        next_retry_at: "2026-01-08T00:00:00.000Z",
+        failed_at: expect.any(String),
+        currency: "USD",
+      },
+    });
   });
 });
