@@ -79,6 +79,12 @@ interface Props {
    * (it must spread the props it is given onto that element); defaults to
    * "child" for a native focusable element and "wrap" for anything else */
   trigger?: "wrap" | "child";
+  /** where the tip opens: under the trigger, 4px off with its arrow
+   *  (`block-end`), or 8px past the inline end of the `<aside>` the trigger
+   *  sits in, level with the trigger and with no arrow, as an icon-only
+   *  rail's tips (`inline-end`; outside an aside, 8px past the trigger).
+   *  @default "block-end" */
+  side?: "block-end" | "inline-end";
 }
 export function Tooltip(props: Props) {
   const [open, set_open] = useState(false);
@@ -86,8 +92,15 @@ export function Tooltip(props: Props) {
   const desc_id = useId();
   const wrap_ref = useRef<HTMLButtonElement>(null);
   const theme = use_theme_host(open);
+  const rail = props.side === "inline-end";
+  // zag's placement is physical and its `dir` defaults to ltr: both are set
+  // from the direction the trigger sits in, read as the tip opens
+  const [rtl, set_rtl] = useState(false);
   const show = (next: boolean) => {
-    if (next) theme.place();
+    if (next) {
+      theme.place();
+      if (rail && theme.anchor.current) set_rtl(is_rtl(theme.anchor.current));
+    }
     set_open(next);
   };
   const anchor_ref = useCallback(
@@ -146,6 +159,8 @@ export function Tooltip(props: Props) {
   return (
     <ArkTooltip.Root
       {...(typeof child_id === "string" && { ids: { trigger: child_id } })}
+      // ark's types leave `dir` to its LocaleProvider, but Root hands it to zag
+      {...(rail && { dir: rtl ? "rtl" : "ltr" })}
       open={open}
       onOpenChange={(e) => show(e.open)}
       openDelay={50}
@@ -155,7 +170,16 @@ export function Tooltip(props: Props) {
       lazyMount
       unmountOnExit
       // fixed: a theme scope may clip with overflow, where body never did
-      positioning={{ gutter: 4, strategy: "fixed" }}
+      positioning={
+        rail
+          ? {
+              placement: rtl ? "left" : "right",
+              gutter: 8,
+              getAnchorRect: aside_rect,
+              strategy: "fixed",
+            }
+          : { gutter: 4, strategy: "fixed" }
+      }
     >
       {as_child ? (
         <ArkTooltip.Trigger ref={anchor_ref} onClick={() => show(true)} asChild>
@@ -196,13 +220,30 @@ export function Tooltip(props: Props) {
             is the arrow (auto), so the layer is set here: it beats zag's
             inline z-index, and a tip in a dialog or drawer clears it */}
         <ArkTooltip.Positioner className="z-floating! [--arrow-size:10px] [--arrow-background:var(--popover)]">
-          <ArkTooltip.Arrow>
-            {/* zag turns the tip so its top and start sides face out */}
-            <ArkTooltip.ArrowTip className="border-bs border-s border-hairline" />
-          </ArkTooltip.Arrow>
+          {!rail && (
+            <ArkTooltip.Arrow>
+              {/* zag turns the tip so its top and start sides face out */}
+              <ArkTooltip.ArrowTip className="border-bs border-s border-hairline" />
+            </ArkTooltip.Arrow>
+          )}
           {props.tip}
         </ArkTooltip.Positioner>
       </Portal>
     </ArkTooltip.Root>
   );
+}
+
+const is_rtl = (el: Element) =>
+  getComputedStyle(el.parentElement ?? el).direction === "rtl";
+
+/** the trigger's box, stretched to the inline end of the `<aside>` it sits
+ *  in, whose padding would otherwise put the tip over the rail. outside one,
+ *  the trigger itself */
+function aside_rect(trigger: unknown) {
+  if (!(trigger instanceof HTMLElement)) return null;
+  const el = trigger.getBoundingClientRect();
+  const rail = (trigger.closest("aside") ?? trigger).getBoundingClientRect();
+  return is_rtl(trigger)
+    ? { x: rail.left, y: el.y, width: el.right - rail.left, height: el.height }
+    : { x: el.x, y: el.y, width: rail.right - el.x, height: el.height };
 }

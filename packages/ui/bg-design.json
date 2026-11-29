@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "src",
-  "registryVersion": "4.9.0",
+  "registryVersion": "5.0.0",
   "items": {
     "badge": {
       "version": "1.2.1",
@@ -111,11 +111,11 @@
       }
     },
     "tooltip": {
-      "version": "1.2.2",
+      "version": "1.3.0",
       "files": {
         "components/popup.ts": "7e2ac3bf08bd692504842ad96b95ccdaed1871b0e96883f446ea12d813cb1dcc",
-        "components/tooltip.tsx": "0cabc1e435f4b87c9c5059e3554cc73b530200bb30e1b0314b29888a4c6c8dbf",
-        "components/tooltip.usage.md": "0f880364101898f04031b745701762b75960c1a8acc355dd8838941cace36c87",
+        "components/tooltip.tsx": "49a3cec3ef29d023ca4a59a7d7d5df60967434360c6fdde82a063434a95ced82",
+        "components/tooltip.usage.md": "2857c9ab4acf8bed11eb7c98d054fcaba78c21bdc2cfd82e1639adefa3a01f33",
         "helpers/theme-host.ts": "5a534ff0ee45f29b1dfef3f2865119e191bd76718aafd9815dbc62778a94211b"
       }
     },
