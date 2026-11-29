@@ -11,7 +11,7 @@ import {
   vi,
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
-import { NowpaymentsNotPayableError } from "@/nowpayments";
+import { NowpaymentsError, NowpaymentsNotPayableError } from "@/nowpayments";
 import { create_payment as np_payment_example } from "@/nowpayments/fixtures/examples";
 import { is_deposit_chain } from "$/deposit-addr";
 import type { TestDb } from "$/pg/test-utils/pglite";
@@ -26,6 +26,7 @@ const np_mock = vi.hoisted(() => ({
 }));
 const coingecko = vi.hoisted(() => vi.fn());
 const send_alert = vi.hoisted(() => vi.fn(async () => new Response()));
+const fiat_alert = vi.hoisted(() => vi.fn(async () => new Response()));
 
 vi.mock("$/env", async (importOriginal) => {
   const m = await importOriginal<typeof import("$/env")>();
@@ -46,7 +47,7 @@ vi.mock("$/kit/nowpayments", () => ({ np: np_mock }));
 vi.mock("$/kit/coingecko", () => ({ coingecko }));
 vi.mock("$/kit/slack", () => ({
   aws_monitor: { send_alert },
-  fiat_monitor: { send_alert: vi.fn() },
+  fiat_monitor: { send_alert: fiat_alert },
 }));
 vi.mock("#/errors/report", () => ({
   report_error: vi.fn(),
@@ -159,13 +160,18 @@ const body = (patch: Record<string, unknown> = {}) => ({
   ...patch,
 });
 
-const post = (token: string, payload: unknown) =>
+const post = (
+  token: string,
+  payload: unknown,
+  headers: Record<string, string> = {}
+) =>
   action({
     request: new Request("https://app.test/api/partner/v1/payments", {
       method: "POST",
       headers: {
         "content-type": "application/json",
         authorization: `Bearer ${token}`,
+        ...headers,
       },
       body: JSON.stringify(payload),
     }),
@@ -236,6 +242,25 @@ const event_rows = async () =>
     .filter((e) => e.type.startsWith("payment."))
     .map((e) => ({ type: e.type, data: e.data }));
 
+/** as if the request died with its deposit kept and its answer unrecorded,
+ * and stayed so past the deposit's watch */
+const died_unanswered_after_lapse = async () => {
+  const [row] = await db().select().from(partner_payments);
+  await db()
+    .update(partner_payments)
+    .set({
+      response: null,
+      provider_state: {
+        ...row!.provider_state,
+        deposit: {
+          ...row!.provider_state!.deposit!,
+          valid_until: "2026-11-01T00:00:00.000Z",
+        },
+      },
+      claimed_at: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
+    });
+};
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 describe("POST /payments, crypto", () => {
@@ -304,6 +329,43 @@ describe("POST /payments, crypto", () => {
     );
   });
 
+  test("a valid_until that isn't a date is watched the 7-day window, not refused once the payment exists", async () => {
+    const { key } = await seed();
+    const created_at = new Date().toISOString();
+    np_mock.payment_invoice.mockResolvedValueOnce({
+      ...np_payment_example,
+      payment_id: "5745459419",
+      pay_amount: 0.0003,
+      created_at,
+      // the collection's own sample value
+      valid_until: "valid_until_timestamp",
+    });
+
+    const res = await post(key.key, body());
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).deposit.valid_until).toBe(
+      new Date(Date.parse(created_at) + 7 * DAY_MS).toISOString()
+    );
+    expect(np_mock.payment_invoice).toHaveBeenCalledTimes(1);
+  });
+
+  test("a large deposit is quoted as nowpayments' pay_amount, never a binary-noise figure under it", async () => {
+    const { key } = await seed();
+    np_mock.payment_invoice.mockResolvedValueOnce({
+      ...np_payment_example,
+      payment_id: "5745459419",
+      pay_amount: 5000000.1235,
+      created_at: new Date().toISOString(),
+      valid_until: VALID_UNTIL,
+    });
+
+    const res = await post(key.key, body());
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).deposit.coin_amount).toBe("5000000.1235");
+  });
+
   test("a custom token's deposit is platform's own address, priced off coingecko and watched for 7 days", async () => {
     const { key } = await seed();
     const t = tokens_list.find(
@@ -354,16 +416,39 @@ describe("POST /payments, crypto", () => {
     expect(await db().select().from(donations)).toEqual([]);
   });
 
-  test("the same gift_id twice makes one nowpayments payment and answers it again", async () => {
+  test("a repeated gift_id answers its first deposit with no second payment or donation; another coin, amount or keyed body is a conflict", async () => {
     const { key } = await seed();
+    const keyed = { "idempotency-key": "key-c1" };
 
-    const first = await (await post(key.key, body())).json();
-    const again = await post(key.key, body());
+    const first = await post(key.key, body(), keyed);
+    const answer = await first.json();
+    const again = await post(key.key, body(), keyed);
+    const other_coin = await post(key.key, body({ coin: "ETH" }));
+    const other_amount = await post(
+      key.key,
+      body({
+        amount: {
+          gift: 900,
+          gift_fee_cover: 10,
+          contribution: 80,
+          contribution_fee_cover: 10,
+        },
+      })
+    );
+    const key_reused = await post(key.key, body({ gift_id: "gift-c2" }), keyed);
 
+    expect(first.status).toBe(200);
     expect(again.status).toBe(200);
-    expect(await again.json()).toEqual(first);
+    expect(await again.json()).toEqual(answer);
+    for (const res of [other_coin, other_amount, key_reused]) {
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ code: "idempotency_conflict" });
+    }
     expect(np_mock.invoice).toHaveBeenCalledTimes(1);
     expect(np_mock.payment_invoice).toHaveBeenCalledTimes(1);
+    expect(await db().select({ id: donations.id }).from(donations)).toEqual([
+      { id: answer.id },
+    ]);
   });
 
   test("a request that died after its deposit was made answers that deposit on the retry", async () => {
@@ -387,6 +472,28 @@ describe("POST /payments, crypto", () => {
     expect(rows).toEqual([{ id: first.id }]);
   });
 
+  test("a retry whose kept deposit is no longer watched never answers that address: the gift_id gets a new deposit", async () => {
+    const { key } = await seed();
+    const first = await (await post(key.key, body())).json();
+    await died_unanswered_after_lapse();
+
+    const lapsed = await post(key.key, body());
+    const retry = await post(key.key, body());
+
+    expect(lapsed.status).toBe(503);
+    expect(lapsed.headers.get("retry-after")).toBe("5");
+    expect(retry.status).toBe(200);
+    const fresh = await retry.json();
+    expect(fresh.id).not.toBe(first.id);
+    expect(fresh.deposit.valid_until).toBe(VALID_UNTIL);
+    expect(np_mock.payment_invoice).toHaveBeenCalledTimes(2);
+    const [old] = await db()
+      .select({ status: donations.status })
+      .from(donations)
+      .where(eq(donations.id, first.id));
+    expect(old?.status).toBe("failed");
+  });
+
   test("under the pair's minimum is refused with the smallest charge, before nowpayments makes anything", async () => {
     const { key } = await seed();
     const small = {
@@ -407,6 +514,47 @@ describe("POST /payments, crypto", () => {
     expect(np_mock.invoice).not.toHaveBeenCalled();
     // the gift id is free for a larger gift
     expect(await db().select().from(partner_payments)).toEqual([]);
+  });
+
+  test("a conversion that lands under the pair floor names the minimum at that conversion, which the request doesn't meet", async () => {
+    const { key } = await seed();
+    // $6 converted to 0.0002 BTC, under the 0.00025 floor the estimate cleared
+    np_mock.payment_invoice.mockResolvedValueOnce({
+      ...np_payment_example,
+      payment_id: "5745459419",
+      pay_amount: 0.0002,
+      valid_until: VALID_UNTIL,
+    });
+
+    const res = await post(key.key, body());
+
+    expect(res.status).toBe(422);
+    // the floor and its 3% spread, 0.0002575 BTC, at 0.0002 BTC per $6
+    expect(await res.json()).toMatchObject({
+      code: "below_minimum",
+      minimum_minor: 773,
+    });
+    expect(await db().select().from(partner_payments)).toEqual([]);
+  });
+
+  test("nowpayments refusing the api key is a 502 with no Retry-After, alerted, and frees the gift_id", async () => {
+    const { key } = await seed();
+    np_mock.min_amount.mockRejectedValueOnce(
+      new NowpaymentsError(
+        403,
+        '{"message":"Invalid api key"}',
+        "v1/min-amount"
+      )
+    );
+
+    const refused = await post(key.key, body());
+
+    expect(refused.status).toBe(502);
+    expect(refused.headers.get("retry-after")).toBeNull();
+    expect(await refused.json()).toMatchObject({ code: "provider_error" });
+    expect(fiat_alert).toHaveBeenCalledTimes(1);
+    expect(np_mock.invoice).not.toHaveBeenCalled();
+    expect((await post(key.key, body())).status).toBe(200);
   });
 
   test("a coin readiness doesn't list, or one nowpayments won't take now, is coin_not_accepted", async () => {
@@ -555,6 +703,107 @@ describe("a crypto payment's deposit", () => {
     expect((await event_rows()).map((e) => [e.type, e.data.id])).toEqual([
       ["payment.settled", id],
       ["payment.settled", own!.id],
+    ]);
+  });
+
+  test("a second deposit with no live rate at arrival settles at the first's rate and says processor_estimate", async () => {
+    const { key } = await seed();
+    const { id } = await (await post(key.key, body())).json();
+    await ipn(finished(id));
+    // the coin toggled off after the donor sent it: every estimate refuses
+    np_mock.estimate.mockRejectedValue(new Error("btc is not payable"));
+
+    const res = await ipn(
+      finished(id, {
+        payment_id: 5745459420,
+        parent_payment_id: 5745459419,
+        actually_paid: 0.00015,
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const [own] = await db()
+      .select({ id: donations.id })
+      .from(donations)
+      .where(ne(donations.id, id));
+    expect(await (await get(key.key, own!.id)).json()).toMatchObject({
+      status: "succeeded",
+      // 0.00015 BTC at the first deposit's $20,000
+      amount: {
+        gift: 250,
+        gift_fee_cover: 5,
+        contribution: 40,
+        contribution_fee_cover: 5,
+      },
+      arrival: {
+        coin_amount: "0.00015",
+        valued_by: "processor_estimate",
+        repeat_of: id,
+      },
+    });
+  });
+
+  test("a deposit arriving after the sweep told payment.expired still settles, and is told as payment.settled", async () => {
+    const { key } = await seed();
+    const answer = await (await post(key.key, body())).json();
+    await db()
+      .update(partner_payments)
+      .set({
+        response: {
+          ...answer,
+          deposit: {
+            ...answer.deposit,
+            valid_until: "2026-11-01T00:00:00.000Z",
+          },
+        },
+      });
+    await reconcile_events(db() as unknown as Db);
+
+    expect((await ipn(finished(answer.id))).status).toBe(200);
+
+    expect(await (await get(key.key, answer.id)).json()).toMatchObject({
+      status: "succeeded",
+      arrival: { coin_amount: "0.00033" },
+    });
+    expect((await event_rows()).map((e) => [e.type, e.data.status])).toEqual([
+      ["payment.expired", "cancelled"],
+      ["payment.settled", "succeeded"],
+    ]);
+  });
+
+  test("one whose answer was never sent closes on the sweep once lapsed, freeing its gift_id, with no event for an id the site never had", async () => {
+    const { key } = await seed();
+    const first = await (await post(key.key, body())).json();
+    await died_unanswered_after_lapse();
+
+    await reconcile_events(db() as unknown as Db);
+
+    const [old] = await db()
+      .select({ status: donations.status })
+      .from(donations)
+      .where(eq(donations.id, first.id));
+    expect(old?.status).toBe("expired");
+    expect(await db().select().from(partner_payments)).toEqual([]);
+    expect(await event_rows()).toEqual([]);
+    expect((await post(key.key, body())).status).toBe(200);
+  });
+
+  test("one nowpayments expired is told as deposit_expired, not recovered, when the sweep writes its event", async () => {
+    const { key } = await seed();
+    const { id } = await (await post(key.key, body())).json();
+    await ipn(finished(id, { payment_status: "expired", actually_paid: 0 }));
+
+    await reconcile_events(db() as unknown as Db);
+
+    expect(await event_rows()).toEqual([
+      {
+        type: "payment.expired",
+        data: expect.objectContaining({
+          id,
+          status: "cancelled",
+          reason: "deposit_expired",
+        }),
+      },
     ]);
   });
 

@@ -4,12 +4,28 @@ import type { DbOrTx } from "../pg/queries/helpers";
 import { donations } from "../pg/schema/donation";
 import { type IPartnerArrival, partner_payments } from "../pg/schema/partner";
 
-/** a coin amount as a plain decimal string, never in exponent form */
-export const coin_str = (n: number): string =>
-  snap(n)
-    .toFixed(12)
-    .replace(/(\.\d*?)0+$/, "$1")
-    .replace(/\.$/, "");
+/** `n` in its shortest round-trip digits as a plain decimal string, never in
+ * exponent form. not `toFixed`: past a double's precision it prints binary
+ * noise, which can read below the amount (5000000.1235 → …123499999754) */
+export function decimal_str(n: number): string {
+  const s = String(n);
+  const [mantissa, exp] = s.split("e");
+  if (exp === undefined) return s;
+  const neg = mantissa.startsWith("-");
+  const [int, frac = ""] = mantissa.replace("-", "").split(".");
+  const digits = int + frac;
+  const point = int.length + Number(exp);
+  const plain =
+    point <= 0
+      ? `0.${"0".repeat(-point)}${digits}`
+      : point >= digits.length
+        ? digits + "0".repeat(point - digits.length)
+        : `${digits.slice(0, point)}.${digits.slice(point)}`;
+  return neg ? `-${plain}` : plain;
+}
+
+/** a computed coin amount, snapped off float drift, as a plain decimal string */
+export const coin_str = (n: number): string => decimal_str(snap(n));
 
 /** joins a replaced payment's gift id to its payment id in the renamed row */
 export const SUPERSEDED = "#superseded#";

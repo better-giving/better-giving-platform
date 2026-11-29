@@ -5,6 +5,7 @@ import {
   gt,
   inArray,
   isNotNull,
+  isNull,
   or,
   type SQL,
   sql,
@@ -89,6 +90,8 @@ const payment_rows = (db: DbOrTx, only?: string) =>
     .select({
       donation_id: partner_payments.donation_id,
       status: donations.status,
+      method: partner_payments.method,
+      superseded_at: partner_payments.superseded_at,
     })
     .from(partner_payments)
     .innerJoin(donations, eq(donations.id, partner_payments.donation_id))
@@ -133,15 +136,27 @@ async function payments(db: DbOrTx): Promise<IMsg[]> {
         : now.status === "failed"
           ? "payment.failed"
           : "payment.expired",
-      // only chariot's grant cancel leaves a gift cancelled
-      ...(settled
-        ? {}
-        : {
-            reason: now.status === "cancelled" ? "grant_canceled" : "recovered",
-          }),
+      ...(settled ? {} : { reason: closed_reason(now) }),
     });
   });
 }
+
+/** the reason the live write gives for this close, so a rebuilt event says
+ * what happened: `recovered` only where the row doesn't tell */
+const closed_reason = (r: {
+  status: string;
+  method: string;
+  superseded_at: unknown;
+}): string => {
+  // only chariot's grant cancel leaves a gift cancelled
+  if (r.status === "cancelled") return "grant_canceled";
+  if (r.status !== "expired") return "recovered";
+  // a paypal order voided unapproved is closed under a renamed gift id
+  if (r.superseded_at) return "order_voided";
+  // the sweep's lapse and nowpayments' own `expired` alike: nothing arrived
+  if (r.method === "crypto") return "deposit_expired";
+  return "recovered";
+};
 
 /** crypto deposits nothing arrived on by the time they were watched until.
  * one confirming has a deposit on its way and is left to its ipn */
@@ -161,9 +176,51 @@ const lapsed_rows = (db: DbOrTx, only?: string) =>
     .orderBy(asc(partner_payments.created_at))
     .limit(only ? 1 : BATCH);
 
+/** kept deposits whose request died before answering, now no longer watched:
+ * nobody was given the address, so nothing can arrive on it */
+const unanswered_rows = (db: DbOrTx, only?: string) =>
+  db
+    .select({ donation_id: partner_payments.donation_id })
+    .from(partner_payments)
+    .innerJoin(donations, eq(donations.id, partner_payments.donation_id))
+    .where(
+      and(
+        only ? eq(partner_payments.donation_id, only) : undefined,
+        eq(partner_payments.method, "crypto"),
+        isNull(partner_payments.response),
+        inArray(donations.status, ["created", "intent"]),
+        sql`(${partner_payments.provider_state}->'deposit'->>'valid_until')::timestamptz < now()`
+      )
+    )
+    .orderBy(asc(partner_payments.created_at))
+    .limit(only ? 1 : BATCH);
+
 /** a crypto payment's expiry: no ipn reports one nobody paid, so the sweep
- * closes it once its deposit is no longer watched */
+ * closes it once its deposit is no longer watched. one never answered gives
+ * its gift id back, as a refusal would, and tells the site nothing: it never
+ * had the id */
 async function lapsed_deposits(db: DbOrTx): Promise<IMsg[]> {
+  const unanswered = (await unanswered_rows(db)).flatMap((r) =>
+    r.donation_id ? [{ donation_id: r.donation_id }] : []
+  );
+  await per_gift(db, unanswered, async (tx, r) => {
+    const [now] = await unanswered_rows(tx, r.donation_id);
+    if (!now) return [];
+    await tx
+      .delete(partner_payments)
+      .where(
+        and(
+          eq(partner_payments.donation_id, r.donation_id),
+          isNull(partner_payments.response)
+        )
+      );
+    await tx
+      .update(donations)
+      .set({ status: "expired" })
+      .where(eq(donations.id, r.donation_id));
+    return [];
+  });
+
   const rows = (await lapsed_rows(db)).flatMap((r) =>
     r.donation_id ? [{ donation_id: r.donation_id }] : []
   );

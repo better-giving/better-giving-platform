@@ -158,6 +158,20 @@ describe("payment events a failed write lost", () => {
     ]);
   });
 
+  test("a voided order's lost expiry is told under the reason its live write gives", async () => {
+    const voided = await seed("expired");
+    await t.db
+      .update(partner_payments)
+      .set({ superseded_at: new Date().toISOString() })
+      .where(eq(partner_payments.donation_id, voided.id));
+
+    await reconcile_events(db());
+
+    expect(await events_of(t.db, voided.npo_id)).toMatchObject([
+      { type: "payment.expired", data: { reason: "order_voided" } },
+    ]);
+  });
+
   test("a payment still open, a donation no partner made and one older than 60 days write nothing", async () => {
     const open = await seed("intent");
     const old = await seed("settled");

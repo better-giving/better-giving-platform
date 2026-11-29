@@ -103,7 +103,7 @@ const requeue = async (row: IDonation | undefined) => {
  * donor paid answers 4xx on every redelivery, and holding the settle for a
  * rate would leave arrived funds unsettled once redelivery gives up
  */
-const settle_upusd = async (
+export const settle_upusd = async (
   payment: NP.PaymentPayload,
   prior: IDonation
 ): Promise<{ upusd: number; valued_by: IArrivalArgs["valued_by"] }> => {

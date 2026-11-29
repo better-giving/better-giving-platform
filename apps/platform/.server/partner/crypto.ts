@@ -21,7 +21,7 @@ import type {
   IPartnerPaymentAnswer,
   IPartnerProviderState,
 } from "../pg/schema/partner";
-import { coin_str } from "./payment-read";
+import { coin_str, decimal_str } from "./payment-read";
 import { below_minimum, problem, provider_error } from "./problem";
 
 type Deposit = NonNullable<IPartnerProviderState["deposit"]>;
@@ -35,11 +35,17 @@ export const CUSTOM_WATCH_MS = 7 * 24 * 60 * 60 * 1000;
 const NP_FLOATING_WATCH_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** until nowpayments stops watching the address. never
- * `expiration_estimate_date`: that is the rate estimate's expiry */
-const np_watched_until = (p: { valid_until?: string; created_at: string }) =>
-  p.valid_until
-    ? new Date(p.valid_until)
-    : new Date((Date.parse(p.created_at) || Date.now()) + NP_FLOATING_WATCH_MS);
+ * `expiration_estimate_date`: that is the rate estimate's expiry. the docs
+ * type `valid_until` only as a string, so one that isn't a date falls back to
+ * the floating window rather than throwing after the payment exists */
+const np_watched_until = (p: { valid_until?: string; created_at: string }) => {
+  const until = Date.parse(p.valid_until ?? "");
+  return new Date(
+    Number.isNaN(until)
+      ? (Date.parse(p.created_at) || Date.now()) + NP_FLOATING_WATCH_MS
+      : until
+  );
+};
 
 /** checkout's floor for a custom token, which has no pair minimum */
 const CUSTOM_MIN_USD = 1;
@@ -63,9 +69,38 @@ const refused = (response: Response): CryptoMade => ({
   response,
 });
 
-/** a coin nowpayments won't take now can't be retried into one it will */
-function np_refusal(err: unknown, order_id: string, t: IToken): CryptoMade {
+/** ops hear of a refused key at once: every crypto gift fails until it's fixed */
+async function alert_key_refused(err: NowpaymentsError, order_id: string) {
+  try {
+    const { fiat_monitor } = await import("../kit/slack");
+    await fiat_monitor.send_alert({
+      type: "ERROR",
+      from: "partner-crypto",
+      title: "NOWPayments refused Better Giving's api key",
+      body: `order ${order_id}: ${err.http_status} on a partner crypto payment. every nowpayments coin is refused until the key or its ip allowlist is fixed`,
+    });
+  } catch (alert_err) {
+    report_error(alert_err, { where: "partner crypto alert", order_id });
+  }
+}
+
+/** a coin nowpayments won't take now can't be retried into one it will, and
+ * a refused key isn't fixed by the partner repeating the request */
+async function np_refusal(
+  err: unknown,
+  order_id: string,
+  t: IToken
+): Promise<CryptoMade> {
   report_error(err, { where: "partner crypto", order_id, currency: t.code });
+  if (
+    err instanceof NowpaymentsError &&
+    (err.http_status === 401 || err.http_status === 403)
+  ) {
+    await alert_key_refused(err, order_id);
+    return refused(
+      provider_error(502, "The crypto processor refused this request.")
+    );
+  }
   const not_payable =
     err instanceof NowpaymentsNotPayableError ||
     (err instanceof NowpaymentsError &&
@@ -102,16 +137,21 @@ async function np_made(
       pay_currency: t.code,
       webhook_url: new URL("/api/nowpayments-webhook", base_url).toString(),
     });
-    // under the pair floor the deposit would land `failed` or `partially_paid`
-    if (Number(p.pay_amount) < q.floor)
-      return refused(below_minimum(min_minor));
     const coin_amount = Number(p.pay_amount);
+    // under the pair floor the deposit would land `failed` or `partially_paid`.
+    // the request already met `min_minor`, so the minimum named is the one at
+    // the conversion nowpayments just made
+    if (coin_amount < q.floor) {
+      const at_conversion = Math.ceil((total_of(amount) * q.min) / coin_amount);
+      return refused(below_minimum(Math.max(min_minor, at_conversion)));
+    }
     return {
       address: p.pay_address,
       memo: p.payin_extra_id || null,
       coin: t.code,
       network: t.network,
-      coin_amount: coin_str(coin_amount),
+      // nowpayments' own figure, unsnapped: what the donor sends must not round under it
+      coin_amount: decimal_str(coin_amount),
       gift_coin_amount: gift_coin(coin_amount, amount),
       valid_until: np_watched_until(p).toISOString(),
       via_extra: String(p.payment_id),
@@ -198,6 +238,18 @@ export async function crypto_create(
 ): Promise<CryptoMade> {
   const t = tokens_map[a.coin];
   if (!t) return refused(problem("coin_not_accepted"));
+
+  // an address no longer watched takes a deposit that settles nothing. the
+  // refusal frees the gift id, so the retry makes a new payment and deposit
+  if (a.kept && Date.parse(a.kept.valid_until) <= Date.now()) {
+    return refused(
+      provider_error(
+        503,
+        "This payment's deposit lapsed before it was answered. Retry the same request.",
+        RETRY_AFTER_S
+      )
+    );
+  }
 
   let d = a.kept;
   if (!d) {

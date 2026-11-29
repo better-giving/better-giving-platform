@@ -6,9 +6,7 @@ import {
 } from "@/donations";
 import { amnt_sum } from "@/donations/helpers";
 import type { NP } from "@/nowpayments/types";
-import { usdpu_of } from "@/nowpayments/usdpu";
 import { nowpayments } from "$/env";
-import { np } from "$/kit/nowpayments";
 import { enqueue } from "$/kit/queue";
 import { push_events } from "$/partner/events";
 import { settle_repeat } from "$/partner/payment-events";
@@ -23,6 +21,7 @@ import { alert, alert_all } from "./alert";
 import { paid_amount, ref_of, to_settlement } from "./payment";
 import { settle_rates } from "./rates";
 import { handle_refund } from "./refund";
+import { settle_upusd } from "./settled";
 import { transition } from "./status";
 
 const REPEAT = { repeat: true };
@@ -103,7 +102,8 @@ export async function handle_repeat(
 
     case "settle": {
       const rates = await settle_rates(payment);
-      const usdpu = await usdpu_of(np, payment.pay_currency);
+      // the order's rate when the coin has none now, as the order's own settle
+      const rate = await settle_upusd(payment, order);
       const sttl = to_settlement(payment, rates, new Date().toISOString());
       await alert_all(sttl.warnings);
 
@@ -111,7 +111,7 @@ export async function handle_repeat(
       const result = calc_donation_settle({
         kind: "redeposit",
         order_id: order.id,
-        prior: { ...order, amount, upusd: 1 / usdpu, via_extra: sttl_id },
+        prior: { ...order, amount, upusd: rate.upusd, via_extra: sttl_id },
         settlement: sttl.value,
         new_id: crypto.randomUUID(),
       });
@@ -127,8 +127,8 @@ export async function handle_repeat(
           repeat_of: order.id,
           coin: order.currency,
           coin_amount: coin_str(coin),
-          usd: coin * usdpu,
-          valued_by: "arrival_rate",
+          usd: coin / rate.upusd,
+          valued_by: rate.valued_by,
         })
       );
       // null: a concurrent delivery cloned it first
