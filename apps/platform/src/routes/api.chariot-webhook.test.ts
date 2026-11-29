@@ -1337,7 +1337,7 @@ describe("chariot webhook partner events", () => {
     });
   };
 
-  it.each(["created", "intent", "confirmed"])(
+  it.each(["created", "intent", "confirmed", "expired", "failed"])(
     "settling a %s donation emits payment.settled once and pushes it after the commit",
     async (state) => {
       arrange("Completed", state);

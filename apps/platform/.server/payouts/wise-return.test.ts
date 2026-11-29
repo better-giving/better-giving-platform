@@ -17,6 +17,7 @@ const report_error = vi.hoisted(() => vi.fn());
 const send_alert = vi.hoisted(() => vi.fn());
 const deductions = vi.hoisted(() => ({ on: false }));
 const verify_qstash = vi.hoisted(() => vi.fn());
+const schedule = vi.hoisted(() => vi.fn(async (..._msgs: unknown[]) => {}));
 const transfer_get = vi.hoisted(() =>
   vi.fn(
     async (id: number): Promise<{ id: number; status?: string }> => ({
@@ -41,7 +42,7 @@ vi.mock("@/terms", async (io) => ({
 }));
 vi.mock("../kit/queue", () => ({
   verify_qstash,
-  schedule: vi.fn(async () => {}),
+  schedule,
 }));
 vi.mock("../kit/wise", () => ({ wise: { transfer_get } }));
 vi.mock("../kit/slack", () => ({
@@ -66,7 +67,9 @@ const { action: cron_action } = await import(
   "#/routes/api.cron.wise-returns/route"
 );
 const { settle_npo_payouts } = await import("./settle");
-const { partner_tenants } = await import("../pg/schema/partner");
+const { partner_events, partner_tenants } = await import(
+  "../pg/schema/partner"
+);
 const { events_of, with_events_broken } = await import(
   "#/__tests__/fixtures/partner"
 );
@@ -112,6 +115,7 @@ afterAll(async () => {
 beforeEach(async () => {
   report_error.mockReset();
   send_alert.mockReset();
+  schedule.mockClear();
   deductions.on = false;
   await db().delete(bal_txs);
   await db().delete(loss_logs);
@@ -311,6 +315,20 @@ const entries = async () =>
     .map((e) => ({ kind: e.kind, reason: e.reason, ref: e.ref, usd: e.usd }))
     .sort((a, b) => a.ref.localeCompare(b.ref) || a.kind.localeCompare(b.kind));
 
+/** the ids the tenant's events were stored under, as the push names them */
+const event_ids = async (npo_id: number, type: string) =>
+  (
+    await db()
+      .select({ id: partner_events.id })
+      .from(partner_events)
+      .where(
+        and(
+          eq(partner_events.npo_id, npo_id),
+          eq(partner_events.type, type as never)
+        )
+      )
+  ).map((r) => r.id);
+
 describe("return_settlement", () => {
   describe("a partner nonprofit is told its grant came back", () => {
     const RETURNED_AT = "2026-11-12T12:00:00.000Z";
@@ -330,6 +348,11 @@ describe("return_settlement", () => {
         .values({ npo_id: npo.id, event_secret: "not-used-here" });
       const transfer = await sent(npo, ["p-1", "p-2"]);
       await told_settled(npo.id, transfer);
+      // what the site's push could read when it was sent
+      let stored_at_push: string[] = [];
+      schedule.mockImplementationOnce(async () => {
+        stored_at_push = await event_ids(npo.id, "payout.returned");
+      });
 
       await return_settlement(transfer);
       const again = await return_settlement(transfer);
@@ -352,6 +375,13 @@ describe("return_settlement", () => {
       ]);
       // the repeat stops before the emit, so the single event is that early return's doing, not the dedupe key's
       expect(again).toEqual({ status: "already_returned" });
+      // pushed once, for the stored event, and only once it was committed
+      const [id] = await event_ids(npo.id, "payout.returned");
+      expect(schedule).toHaveBeenCalledTimes(1);
+      expect(schedule).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "partner-event", payload: { id } })
+      );
+      expect(stored_at_push).toEqual([id]);
     });
 
     test("a return commits when its event can't be written, and the partner sweep writes the event later, once", async () => {
@@ -373,6 +403,11 @@ describe("return_settlement", () => {
       expect((await events_of(db(), npo.id)).map((e) => e.type)).toEqual([
         "payout.settled",
       ]);
+      expect(report_error).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ where: "partner-event" })
+      );
+      expect(schedule).not.toHaveBeenCalled();
 
       await reconcile_events(db() as never);
       await reconcile_events(db() as never);
@@ -396,6 +431,41 @@ describe("return_settlement", () => {
       // the money still goes back to the nonprofit
       expect(res).toMatchObject({ status: "returned", credited: 100 });
       expect(await events_of(db(), npo.id)).toEqual([]);
+    });
+
+    test("a nonprofit with no partner site is told nothing and nothing is pushed", async () => {
+      const npo = await seed_npo(500);
+      await seed_payout(npo.id, "p-1", 100);
+      const transfer = await sent(npo, ["p-1"]);
+
+      const res = await return_settlement(transfer);
+
+      expect(res).toMatchObject({ status: "returned", credited: 100 });
+      expect(await events_of(db(), npo.id)).toEqual([]);
+      expect(schedule).not.toHaveBeenCalled();
+    });
+
+    test("a partner site whose grant held no partner payment is told the return, and the settle it reverses listed none", async () => {
+      const npo = await seed_npo(500);
+      await seed_payout(npo.id, "p-1", 100);
+      await db()
+        .insert(partner_tenants)
+        .values({ npo_id: npo.id, event_secret: "not-used-here" });
+      const transfer = await sent(npo, ["p-1"]);
+      await told_settled(npo.id, transfer);
+
+      await return_settlement(transfer);
+
+      expect(
+        (await events_of(db(), npo.id)).map((e) => [
+          e.type,
+          e.data.payment_ids ?? null,
+        ])
+      ).toEqual([
+        ["payout.settled", []],
+        ["payout.returned", null],
+      ]);
+      expect(schedule).toHaveBeenCalledTimes(1);
     });
 
     test("a return that credits fewer payouts than the run held is told in proportion", async () => {

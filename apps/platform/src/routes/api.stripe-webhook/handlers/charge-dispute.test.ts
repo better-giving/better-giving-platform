@@ -458,4 +458,19 @@ describe("handle_dispute_opened — the response deadline", () => {
       })
     );
   });
+
+  it.each([
+    ["no evidence_details", undefined],
+    ["a null due_by", { due_by: null }],
+  ])("hands over no respond_by for a dispute with %s", async (_, evidence) => {
+    dispute_opened_mock.mockResolvedValue({ status: "closed" });
+    const event = dispute_event("charge.dispute.created", "needs_response");
+    event.data.object.evidence_details = evidence;
+
+    await handle_dispute_opened(event);
+
+    const arg = dispute_opened_mock.mock.calls[0]![0];
+    expect(arg.dispute_id).toBe("dp_1");
+    expect(arg).not.toHaveProperty("respond_by");
+  });
 });

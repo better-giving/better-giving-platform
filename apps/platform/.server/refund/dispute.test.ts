@@ -63,6 +63,7 @@ import {
   seed_partner,
   with_events_broken,
 } from "#/__tests__/fixtures/partner";
+import { report_error } from "#/errors/report";
 import { enqueue, schedule } from "../kit/queue";
 import {
   dispute_close,
@@ -1804,8 +1805,19 @@ describe("partner events of a dispute", () => {
     expect(schedule).not.toHaveBeenCalled();
   });
 
+  /** an event that can't be written is reported, writes no row and pushes no
+   * message, and the money change beside it stands */
+  const expect_event_dropped = async (npo_id: number, kept: string[]) => {
+    expect(report_error).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ where: "partner-event" })
+    );
+    expect((await events(npo_id)).map((e) => e.data.kind)).toEqual(kept);
+    expect(schedule).not.toHaveBeenCalled();
+  };
+
   test("an event that can't be written leaves the open and the win recorded", async () => {
-    const { id } = await partner_gift();
+    const { id, npo_id } = await partner_gift();
 
     await with_events_broken(test_db.current!.db, async () => {
       expect((await dispute_opened(opened_on(id))).status).toBe("recorded");
@@ -1816,5 +1828,60 @@ describe("partner events of a dispute", () => {
     expect(await disputes_of(test_db.current!.db, id)).toMatchObject([
       { status: "won" },
     ]);
+    await expect_event_dropped(npo_id, []);
+  });
+
+  test("an accepted claim's close on a gift its refund reversed stays recorded when its event can't be written", async () => {
+    const { id, npo_id } = await partner_gift();
+    await dispute_opened(opened_on(id));
+    await reverse_charge({
+      donation_id: id,
+      rail: "stripe",
+      source: "refund",
+      share: { taken: 100, of: 100 },
+      source_ref: "re_claim",
+      alert_from: "charge-refunded",
+      notice: { id: "evt_re_claim", lines: [] },
+    });
+    vi.clearAllMocks();
+
+    const res = await with_events_broken(test_db.current!.db, () =>
+      dispute_won({ ...won_on(id), status: "accepted" })
+    );
+
+    expect(res.status).toBe("already_reversed");
+    expect(await dispute_get(`du_${id}`)).toMatchObject({ status: "accepted" });
+    await expect_event_dropped(npo_id, ["dispute_opened", "refund"]);
+  });
+
+  test("a win's credit after its loss reversed the gift stays committed when its event can't be written", async () => {
+    const { id, npo_id } = await partner_gift();
+    await dispute_opened(opened_on(id));
+    await dispute_close(test_db.current!.db as unknown as DbOrTx, {
+      id: `du_${id}`,
+      donation_id: id,
+      status: "lost",
+      opened_at: OPENED,
+      closed_at: OPENED,
+    });
+    await reverse_charge({
+      donation_id: id,
+      rail: "stripe",
+      source: "dispute",
+      share: { taken: 100, of: 100 },
+      dispute_id: `du_${id}`,
+      source_ref: `du_${id}`,
+      alert_from: "charge-dispute",
+      notice: { id: "evt_lost", lines: [] },
+    });
+    vi.clearAllMocks();
+
+    const won = await with_events_broken(test_db.current!.db, () =>
+      dispute_won(won_on(id))
+    );
+
+    expect(won).toMatchObject({ status: "already_reversed", credited: true });
+    expect(await owed_of(id)).toMatchObject([{ outstanding_usd: 0 }]);
+    await expect_event_dropped(npo_id, ["dispute_opened", "dispute_lost"]);
   });
 });

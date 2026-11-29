@@ -2494,6 +2494,15 @@ describe("reverse_charge — partner events", () => {
     return g;
   };
 
+  /** the event write failed in a savepoint: reported, nothing pushed */
+  const expect_event_dropped = () => {
+    expect(report_error).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ where: "partner-event" })
+    );
+    expect(schedule).not.toHaveBeenCalled();
+  };
+
   test("a full refund of a partner's gift writes one payment.refunded for the whole payment and pushes it", async () => {
     const { id, npo_id } = await partner_gift();
 
@@ -2574,7 +2583,30 @@ describe("reverse_charge — partner events", () => {
 
     expect(res.status).toBe("reversed");
     expect((await state(id, npo_id)).don).toBe("refunded");
-    expect(schedule).not.toHaveBeenCalled();
+    expect_event_dropped();
+    expect(await events_of(test_db.current!.db, npo_id)).toEqual([]);
+  });
+
+  test("a lost dispute's close that can't be written leaves the gift reversed, and is reported", async () => {
+    const { id, npo_id } = await partner_gift();
+
+    const res = await with_events_broken(test_db.current!.db, () =>
+      reverse_charge({
+        donation_id: id,
+        rail: "stripe",
+        source: "dispute",
+        share: whole,
+        dispute_id: "du_1",
+        source_ref: "du_1",
+        alert_from: "charge-dispute",
+        notice: { id: "evt_lost", lines: [] },
+      })
+    );
+
+    expect(res.status).toBe("reversed");
+    expect((await state(id, npo_id)).don).toBe("refunded");
+    expect_event_dropped();
+    expect(await events_of(test_db.current!.db, npo_id)).toEqual([]);
   });
 
   test("a lost dispute closes it as dispute_lost under the dispute's id, once", async () => {

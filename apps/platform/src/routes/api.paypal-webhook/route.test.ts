@@ -498,7 +498,7 @@ describe("PAYMENT.CAPTURE.COMPLETED", () => {
   });
 
   describe("a partner site's payment", () => {
-    it("is told it settled, once", async () => {
+    it("is told it settled", async () => {
       await seed_donation();
       await seed_partner(db(), { npo_id, donation_id: ORDER_ID });
 
@@ -2353,6 +2353,36 @@ describe("PAYMENT.CAPTURE.DENIED", () => {
 
     expect(res.status).toBe(200);
     expect((await donation_get(ORDER_ID))!.status).toBe("settled");
+  });
+
+  it("tells a partner site nothing of a denial that follows its settle", async () => {
+    await seed_donation();
+    await seed_partner(db(), { npo_id, donation_id: ORDER_ID });
+    await deliver(capture_ev());
+
+    const res = await deliver(denied_ev());
+
+    expect(res.status).toBe(200);
+    expect(await events_of(db(), npo_id)).toEqual([
+      expect.objectContaining({ type: "payment.settled" }),
+    ]);
+  });
+
+  it("fails the donation and alerts ops when a partner's payment event can't be written, and the sweep writes it later", async () => {
+    await seed_donation();
+    await seed_partner(db(), { npo_id, donation_id: ORDER_ID });
+
+    const res = await with_events_broken(db(), () => deliver(denied_ev()));
+
+    expect(res.status).toBe(200);
+    expect((await donation_get(ORDER_ID))!.status).toBe("failed");
+    expect(notices()).toHaveLength(1);
+    expect(await events_of(db(), npo_id)).toEqual([]);
+
+    expect(await reconcile_events(db() as unknown as DbOrTx)).toBe(1);
+    expect(await events_of(db(), npo_id)).toEqual([
+      expect.objectContaining({ type: "payment.failed" }),
+    ]);
   });
 
   it("tells a partner site its payment failed once, however often the denial is delivered", async () => {

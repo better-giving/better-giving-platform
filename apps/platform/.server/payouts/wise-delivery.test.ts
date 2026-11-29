@@ -291,6 +291,32 @@ describe("a funded grants run is Sending until wise reports it sent", () => {
     expect(schedule).toHaveBeenCalledTimes(1);
   });
 
+  test("an event store that is down leaves the delivery committed, and reports it", async () => {
+    const npo = await seed_npo(500);
+    await seed_payout(npo.id, "p-1", 100);
+    await seed_partner(db(), { npo_id: npo.id, donation_id: "d-1" });
+    const transfer = await funded(npo, ["p-1"]);
+
+    await with_events_broken(db(), () =>
+      poll_wise_returns(state("outgoing_payment_sent"))
+    );
+
+    expect(await payout_rows()).toEqual({
+      "p-1": { type: "settled", settled_id: transfer, settled_date: NOW },
+    });
+    expect((await status_of(transfer))?.status).toBe("outgoing_payment_sent");
+    expect(report_error).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ where: "partner-event" })
+    );
+    expect(report_error).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ settlement_id: transfer })
+    );
+    expect(await events_of(db(), npo.id)).toEqual([]);
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
   test("another partner's run still in flight, and a nonprofit with no site, are told nothing", async () => {
     const told = await seed_npo(500, "EIN-TOLD");
     const in_flight = await seed_npo(500, "EIN-FLIGHT");
@@ -341,19 +367,28 @@ describe("a funded grants run is Sending until wise reports it sent", () => {
     ).toEqual([["payout.settled", transfer]]);
   });
 
-  test("a second poll of a delivered run moves nothing and writes no second event", async () => {
+  test("a late delivery after a bounce settles the payouts on the new day, and the site keeps the first event, pushed once", async () => {
     const npo = await seed_npo(500);
     await seed_payout(npo.id, "p-1", 100);
     await seed_partner(db(), { npo_id: npo.id, donation_id: "d-1" });
-    await funded(npo, ["p-1"]);
+    const transfer = await funded(npo, ["p-1"]);
 
     await poll_wise_returns(state("outgoing_payment_sent"));
-    vi.setSystemTime(Date.parse("2026-11-13T12:00:00.000Z"));
+    await poll_wise_returns(state("bounced_back"));
+    const next_day = "2026-11-13T12:00:00.000Z";
+    vi.setSystemTime(Date.parse(next_day));
     await poll_wise_returns(state("outgoing_payment_sent"));
 
+    // the payouts did move again, so the emit ran and only its dedupe key held it
+    expect(await payout_rows()).toEqual({
+      "p-1": { type: "settled", settled_id: transfer, settled_date: next_day },
+    });
     const events = await events_of(db(), npo.id);
     expect(events).toHaveLength(1);
-    expect(events[0].data.settled_at).toBe(NOW);
+    expect(events[0]!.data).toMatchObject({
+      payout_id: transfer,
+      settled_at: NOW,
+    });
     expect(schedule).toHaveBeenCalledTimes(1);
   });
 
@@ -1044,5 +1079,7 @@ describe("a grant sent by wire tells a partner site it settled", () => {
     expect(await types()).toEqual({ "p-1": "settled" });
     expect(await npo_cash(npo.id)).toBe(400);
     expect(report_error).toHaveBeenCalled();
+    expect(await events_of(db(), npo.id)).toEqual([]);
+    expect(schedule).not.toHaveBeenCalled();
   });
 });

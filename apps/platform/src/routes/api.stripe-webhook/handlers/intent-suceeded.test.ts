@@ -64,6 +64,7 @@ import {
 } from "#/__tests__/fixtures/partner";
 import { reconcile_events } from "$/partner/reconcile";
 import { create_test_db } from "$/pg/test-utils/pglite";
+import { handle_intent_failed } from "./intent-failed";
 import { handle_intent_succeeded } from "./intent-suceeded";
 
 // --- setup ---
@@ -587,6 +588,46 @@ describe("handle_intent_succeeded - partner events", () => {
     const [row] = await all_donations();
     expect(row!.status).toBe("settled");
     expect(await events_of(test_db.current!.db, npo_id)).toEqual([]);
+  });
+
+  // the store is intact here, so an emit the handler should not make would
+  // show: a recurring gift's first charge is the sweep's to report, not the
+  // handler's
+  test("a recurring partner gift's first charge writes and pushes no event with the store intact", async () => {
+    await seed_confirmed_order({ frequency: "monthly" });
+    await seed_subscription();
+    await seed_partner(test_db.current!.db, { npo_id, donation_id: ORDER_ID });
+
+    await handle_intent_succeeded(intent("pi_first") as any);
+
+    const [row] = await all_donations();
+    expect(row!.status).toBe("settled");
+    expect(await events_of(test_db.current!.db, npo_id)).toEqual([]);
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
+  // stripe's delivery order is not ours: the bounce is told first, the settle
+  // after, each under its own dedupe key
+  test("a bank bounce then a success for the same order tells the partner failed, then settled", async () => {
+    await seed_confirmed_order();
+    await seed_partner(test_db.current!.db, { npo_id, donation_id: ORDER_ID });
+
+    await handle_intent_failed({
+      object: {
+        id: "pi_bounced",
+        metadata: { order_id: ORDER_ID },
+        last_payment_error: {
+          type: "card_error",
+          message: "Account closed",
+          payment_method: { type: "us_bank_account" },
+        },
+      },
+    } as any);
+    await handle_intent_succeeded(onetime_intent("pi_retry") as any);
+
+    expect(
+      (await events_of(test_db.current!.db, npo_id)).map((e) => e.type)
+    ).toEqual(["payment.failed", "payment.settled"]);
   });
 
   // the live read for the recurring test above: the same fixture, store and

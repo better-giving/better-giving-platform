@@ -59,6 +59,7 @@ vi.mock("../kit/stripe", () => ({
 
 // --- imports (after mocks) ---
 
+import { report_error } from "#/errors/report";
 import { schedule } from "../kit/queue";
 import { donation_get } from "../pg/queries/donation";
 import type { DbOrTx } from "../pg/queries/helpers";
@@ -562,9 +563,10 @@ describe("refund_failed — partner events", () => {
     expect(schedule).not.toHaveBeenCalled();
   });
 
-  test("an event that can't be written leaves the credit back committed", async () => {
-    const { id } = await partner_gift();
+  test("an event that can't be written leaves the credit back committed, and is reported", async () => {
+    const { id, npo_id } = await partner_gift();
     await refund(id, 40, "re_1");
+    vi.mocked(schedule).mockClear();
 
     const res = await with_events_broken(test_db.current!.db, () =>
       fail(id, "re_1")
@@ -572,5 +574,51 @@ describe("refund_failed — partner events", () => {
 
     expect(res.status).toBe("credited");
     expect(await taken(id)).toBe(0);
+    expect(report_error).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ where: "partner-event" })
+    );
+    expect(await types(npo_id)).toEqual([
+      ["payment.refunded", "re_1", "refund"],
+    ]);
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
+  test("an event that can't be written on a gift the refund reversed leaves its credit back committed", async () => {
+    const { id, npo_id } = await partner_gift();
+    await refund(id, 100, "re_full");
+    vi.mocked(schedule).mockClear();
+
+    const res = await with_events_broken(test_db.current!.db, () =>
+      fail(id, "re_full")
+    );
+
+    expect(res.status).toBe("credited");
+    expect(await taken(id)).toBe(0);
+    expect(report_error).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ where: "partner-event" })
+    );
+    expect(await types(npo_id)).toEqual([
+      ["payment.refunded", "re_full", "refund"],
+    ]);
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
+  test("a refund event arriving after its failure stays unwritten", async () => {
+    const { id, npo_id } = await partner_gift();
+    await refund(id, 40, "re_early");
+    expect((await types(npo_id)).length).toBe(1);
+
+    // the failure came first: re_1 is on record undone before its event
+    expect((await fail(id, "re_1")).status).toBe("not_recorded");
+    vi.mocked(schedule).mockClear();
+    await refund(id, 40, "re_1");
+
+    expect(await types(npo_id)).toEqual([
+      ["payment.refunded", "re_early", "refund"],
+    ]);
+    expect(await taken(id)).toBe(0.4);
+    expect(schedule).not.toHaveBeenCalled();
   });
 });

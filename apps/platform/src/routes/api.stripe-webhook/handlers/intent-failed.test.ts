@@ -306,20 +306,72 @@ describe("stripe payment_intent.payment_failed → donor email", () => {
 
   // a bank debit that bounces days later is not a decline the form showed: it
   // is final, so the partner site is told, and the donor is not mailed
-  it.each(["us_bank_account", "acss_debit"])(
-    "tells a partner site a bounced %s debit failed",
-    async (type) => {
-      await seed_partner_gift();
+  it.each([
+    "us_bank_account",
+    "acss_debit",
+    "au_becs_debit",
+    "bacs_debit",
+    "sepa_debit",
+  ])("tells a partner site a bounced %s debit failed", async (type) => {
+    await seed_partner_gift();
 
-      await handle_intent_failed(bank_bounce(type));
+    await handle_intent_failed(bank_bounce(type));
 
-      expect(await events_of(db(), npo_id)).toEqual([
-        failed_event("Account closed"),
-      ]);
-      expect(schedule).toHaveBeenCalledOnce();
-      expect(send_email_mock).not.toHaveBeenCalled();
+    expect(await events_of(db(), npo_id)).toEqual([
+      failed_event("Account closed"),
+    ]);
+    expect(schedule).toHaveBeenCalledOnce();
+    expect(send_email_mock).not.toHaveBeenCalled();
+  });
+
+  it('gives a partner site the reason "bank" for a bounce stripe sent no message for', async () => {
+    await seed_partner_gift();
+
+    await handle_intent_failed(
+      failed(
+        { order_id: ORDER_ID },
+        { type: "card_error", payment_method: { type: "sepa_debit" } }
+      )
+    );
+
+    expect(await events_of(db(), npo_id)).toEqual([failed_event("bank")]);
+  });
+
+  it('gives a partner site the reason "payment_failed" for a failure stripe sent no message for', async () => {
+    await seed_partner_gift();
+
+    await handle_intent_failed(failed({ order_id: ORDER_ID }, null));
+
+    expect(await events_of(db(), npo_id)).toEqual([
+      failed_event("payment_failed"),
+    ]);
+  });
+
+  it.each([
+    ["a bank bounce", () => bank_bounce()],
+    ["a plain failure", () => failed({ order_id: ORDER_ID })],
+  ])(
+    "writes and pushes nothing for %s on a gift no partner made",
+    async (_, make) => {
+      await handle_intent_failed(make());
+
+      expect(await events_of(db(), npo_id)).toEqual([]);
+      expect(schedule).not.toHaveBeenCalled();
     }
   );
+
+  // the second reason is swallowed with it: the dedupe key is per payment
+  it("writes one event and pushes once when the same bounce is delivered twice", async () => {
+    await seed_partner_gift();
+
+    await handle_intent_failed(bank_bounce());
+    await expect(handle_intent_failed(bank_bounce())).resolves.toBeUndefined();
+
+    expect(await events_of(db(), npo_id)).toEqual([
+      failed_event("Account closed"),
+    ]);
+    expect(schedule).toHaveBeenCalledOnce();
+  });
 
   // only the processor's word is reported, so the reconcile pass has no state
   // of ours to rebuild a lost write from: stripe's redelivery is the retry
