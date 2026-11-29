@@ -72,6 +72,7 @@ import {
   partner_recurring,
 } from "$/pg/schema/partner";
 import { create_test_db } from "$/pg/test-utils/pglite";
+import { emit_share_event } from "$/refund/partner-events";
 import { handle_intent_failed } from "./intent-failed";
 import { handle_intent_succeeded } from "./intent-suceeded";
 
@@ -1065,6 +1066,71 @@ describe("handle_intent_succeeded - partner recurring gifts", () => {
         next_charge_at: "2026-02-01T00:00:00.000Z",
       },
       payment: { id: clone!.id, recurring_id: rec_id, status: "succeeded" },
+    });
+  });
+
+  describe("a collection a refund reversed after its recurring.charged was lost", () => {
+    /** the rebill settled with its event lost, then refunded: the clone and
+     * the gift as the settle left them */
+    async function lost_then_refunded() {
+      await seed_settled_order();
+      const rec_id = await seed_partner_recurring(test_db.current!.db, {
+        npo_id,
+        donation_id: ORDER_ID,
+      });
+      await expect(
+        with_events_broken(test_db.current!.db, () =>
+          handle_intent_succeeded(intent("pi_rebill") as any)
+        )
+      ).rejects.toThrow(/recurring\.charged for .* was not written/);
+      const [clone] = (await all_donations()).filter((r) => r.id !== ORDER_ID);
+      await test_db
+        .current!.db.update(donations)
+        .set({ status: "refunded" })
+        .where(eq(donations.id, clone!.id));
+      const gift = await rec_row();
+      vi.clearAllMocks();
+      return { rec_id, clone_id: clone!.id, gift };
+    }
+
+    const refund_event = (donation_id: string) =>
+      emit_share_event(test_db.current!.db as never, {
+        donation_id,
+        type: "payment.refunded",
+        kind: "refund",
+        ref: "re_1",
+        share: 1,
+      });
+
+    test("the redelivery writes the one recurring.charged, as the payment was when charged, and changes nothing else", async () => {
+      const { rec_id, clone_id, gift } = await lost_then_refunded();
+
+      await handle_intent_succeeded(intent("pi_rebill") as any);
+      await handle_intent_succeeded(intent("pi_rebill") as any);
+
+      const events = await events_of(test_db.current!.db, npo_id);
+      expect(events.map((e) => e.type)).toEqual(["recurring.charged"]);
+      expect(events[0]!.data).toMatchObject({
+        recurring: { id: rec_id, latest_payment_id: clone_id },
+        payment: { id: clone_id, recurring_id: rec_id, status: "succeeded" },
+      });
+      expect(await rec_row()).toEqual(gift);
+      expect(kinds_of(schedule.mock.calls[0]!)).toEqual(["partner-event"]);
+      // no dist or receipt for money the donor got back
+      expect(enqueue.mock.calls.flat()).toEqual([]);
+      expect(await all_donations()).toHaveLength(2);
+    });
+
+    test("the partner hears the charge before its refund, whichever reaches us first", async () => {
+      const { clone_id } = await lost_then_refunded();
+
+      await refund_event(clone_id);
+      await handle_intent_succeeded(intent("pi_rebill") as any);
+      await refund_event(clone_id);
+
+      expect(
+        (await events_of(test_db.current!.db, npo_id)).map((e) => e.type)
+      ).toEqual(["recurring.charged", "payment.refunded"]);
     });
   });
 

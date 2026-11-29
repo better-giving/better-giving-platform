@@ -318,7 +318,9 @@ export interface ICharged {
  * written, once per collection. call it in the settle's transaction, which
  * the gift's change commits or fails with. a `replay` (a redelivery of a
  * collection already settled) changes nothing and only writes the event its
- * settle lost. any other subscription writes nothing
+ * settle lost, a collection a refund reversed since included: it was
+ * charged, and `payment_of` reads it as it settled. any other subscription
+ * writes nothing
  */
 export async function recurring_charged(
   tx: DbOrTx,
@@ -403,6 +405,40 @@ export async function recurring_charged(
     .transaction((rd) => on_record(rd, rec.npo_id, key))
     .catch(() => false);
   return { msgs, lost: !recorded };
+}
+
+/**
+ * a reversal (a refund, a dispute) of a settled collection of a partner's
+ * recurring gift, whose `recurring.charged` is on record nowhere, writes that
+ * event first in the reversal's transaction, so the site hears of the charge
+ * before what undid it. one it can't write throws, so the reversal's own event
+ * is not written ahead of it. any other payment writes nothing
+ */
+export async function charged_before_reversal(
+  tx: DbOrTx,
+  donation_id: string
+): Promise<IMsg[]> {
+  const [hit] = await tx
+    .select({ order_id: partner_recurring.order_id })
+    .from(partner_payments)
+    .innerJoin(
+      partner_recurring,
+      eq(partner_recurring.id, partner_payments.recurring_id)
+    )
+    .innerJoin(
+      donation_settlements,
+      eq(donation_settlements.donation_id, partner_payments.donation_id)
+    )
+    .where(eq(partner_payments.donation_id, donation_id));
+  if (!hit) return [];
+  const { msgs, lost } = await recurring_charged(
+    tx,
+    { order_id: hit.order_id, donation_id },
+    true
+  );
+  if (lost)
+    throw new Error(`recurring.charged for ${donation_id} was not written`);
+  return msgs;
 }
 
 /**

@@ -208,7 +208,11 @@ export async function emit_reversal_event(
             a.amount_usd === undefined ? whole : Math.round(a.amount_usd * 100)
           );
     const moved = amount.gift + amount.gift_fee_cover > 0;
-    return emit_event(tx, {
+    // loaded on use: recurring.ts reaches the env-built db client at import,
+    // which this file's importers must not need
+    const { charged_before_reversal } = await import("./recurring");
+    const charged = await charged_before_reversal(tx, a.donation_id);
+    const reversal = await emit_event(tx, {
       npo_id: p.npo_id,
       type: a.type,
       dedupe_key: a.dedupe ?? `${a.type}:${a.ref}`,
@@ -225,6 +229,7 @@ export async function emit_reversal_event(
         ...(a.respond_by ? { respond_by: a.respond_by } : {}),
       },
     });
+    return [...charged, ...reversal];
   });
 }
 

@@ -1,4 +1,5 @@
 import { eq, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/pglite";
 import Stripe from "stripe";
 import {
   afterAll,
@@ -262,6 +263,35 @@ describe("wallet host registry", () => {
       .from(partner_wallet_host_npos)
       .where(eq(partner_wallet_host_npos.npo_id, t.npo_id));
     expect(row!.review).toBe("waiting");
+  });
+
+  // pglite is one connection, so two transactions can't be held open against
+  // each other: what keeps a save's upsert off a review is that both take the
+  // tenant row's lock first, which the statements each sends show
+  test("a review takes the tenant row's lock first, as a save does, so a save can't write over its decision", async () => {
+    const t = await seed_tenant();
+    await wh.put_wallet_hosts(db(), t.npo_id, ["shop.example.com"]);
+    const sent: string[] = [];
+    const logged = as_db(
+      drizzle(test_db.client, {
+        logger: { logQuery: (q) => void sent.push(q) },
+      })
+    );
+    const first = () => sent.splice(0)[0];
+    const tenant_lock = expect.stringMatching(
+      /^select .* from "partner_tenants" where .* for update$/
+    );
+
+    await wh.put_wallet_hosts(logged, t.npo_id, ["shop.example.com"]);
+    expect(first()).toEqual(tenant_lock);
+
+    await wh.review_wallet_host(logged, {
+      npo_id: t.npo_id,
+      host: "shop.example.com",
+      decision: "approve",
+      reviewed_by: t.staff_id,
+    });
+    expect(first()).toEqual(tenant_lock);
   });
 
   test("a refused host stays refused while listed and is never registered", async () => {

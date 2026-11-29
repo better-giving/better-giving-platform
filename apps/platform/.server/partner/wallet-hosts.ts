@@ -298,6 +298,13 @@ export async function review_wallet_host(
   if (!host) return null;
   // one transaction: a decision the writer is never due to apply is not kept
   return db.transaction(async (tx) => {
+    // the lock a put takes first: a put that read this host's review before
+    // the decision would otherwise upsert its stale value over it
+    await tx
+      .select({ npo_id: partner_tenants.npo_id })
+      .from(partner_tenants)
+      .where(eq(partner_tenants.npo_id, args.npo_id))
+      .for("update");
     const updated = await tx
       .update(partner_wallet_host_npos)
       .set({
