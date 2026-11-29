@@ -1,4 +1,6 @@
 import { eq } from "drizzle-orm";
+import type { IMsg } from "@/queue/types";
+import { push_events } from "../partner/events";
 import { db } from "../pg/db";
 import {
   dispute_close,
@@ -12,6 +14,7 @@ import { type IOwed, owed_for_donation, owed_total } from "../pg/queries/owed";
 import { take_undo, takes_of } from "../pg/queries/take";
 import { donation_disputes } from "../pg/schema/dispute";
 import { dists } from "../pg/schema/dist";
+import { emit_dispute_close, emit_share_event } from "./partner-events";
 import { load_reversible, type Rail, type Unreversible } from "./reverse";
 import {
   fraction_of,
@@ -38,6 +41,8 @@ export interface DisputeOpened {
   disputed: Share;
   /** what the provider charged for the dispute, in usd; 0 when none */
   fee_usd: number;
+  /** when the provider wants its response by, iso; absent when it names none */
+  respond_by?: string;
 }
 
 export type DisputeOpenedResult =
@@ -95,7 +100,8 @@ export async function dispute_opened(
   }
   const now = new Date().toISOString();
 
-  return db.transaction(async (tx): Promise<DisputeOpenedResult> => {
+  let events: IMsg[] = [];
+  const res = await db.transaction(async (tx): Promise<DisputeOpenedResult> => {
     const { status, inserted } = await dispute_open(tx, record);
     if (status !== "open") {
       return { status: "closed", dispute_status: status, inserted: false };
@@ -140,6 +146,17 @@ export async function dispute_opened(
       ),
     ];
     const owed_written = rows.some((o) => owed_total(o) > (was.get(o.id) ?? 0));
+    if (take) {
+      events = await emit_share_event(tx, {
+        donation_id: don.id,
+        type: "payment.disputed",
+        kind: "dispute_opened",
+        ref: d.dispute_id,
+        share: take.share,
+        occurred_at: d.opened_at,
+        respond_by: d.respond_by,
+      });
+    }
     return {
       status: "recorded",
       owed: rows,
@@ -148,6 +165,8 @@ export async function dispute_opened(
       prior_refs,
     };
   });
+  await push_events(events);
+  return res;
 }
 
 export interface DisputeWon {
@@ -214,7 +233,19 @@ export async function dispute_won(d: DisputeWon): Promise<DisputeWonResult> {
   if (loaded.status === "already_reversed") {
     // read before the close, which turns an open record won
     const prior = await dispute_get(d.dispute_id);
-    await dispute_close(db, record);
+    let events: IMsg[] = [];
+    await db.transaction(async (tx) => {
+      const stands = await dispute_close(tx, record);
+      // the full refund that paid an accepted claim reversed the gift first
+      if (stands === record.status && record.status !== "won") {
+        events = await emit_dispute_close(tx, {
+          ...record,
+          donation_id: don.id,
+          share: null,
+        });
+      }
+    });
+    await push_events(events);
     const { status, donation_status } = loaded;
     const prior_status = prior?.status ?? null;
     // the stamp is this dispute's own reversal, written with the gift's
@@ -237,40 +268,60 @@ export async function dispute_won(d: DisputeWon): Promise<DisputeWonResult> {
   }
   const now = new Date().toISOString();
 
-  return db.transaction(async (tx): Promise<DisputeWonResult> => {
+  let events: IMsg[] = [];
+  const res = await db.transaction(async (tx): Promise<DisputeWonResult> => {
     const stands = await dispute_close(tx, record);
     if (stands !== record.status) {
       return { status: "conflict", prior_status: stands };
     }
     const ds = await settled_dists_locked(tx, don.id);
-    const { owed } = await credit_won_take(tx, don.id, d, ds, now);
-    return { status: "credited", owed };
+    const won = await credit_won_take(tx, don.id, d, ds, now);
+    events = won.events;
+    return { status: "credited", owed: won.owed };
   });
+  await push_events(events);
+  return res;
 }
 
 /** the win's credit: undo its take and move each party's row by what that
  * drops, the same reasons a settled win books. `settled` is the take
- * undone, including a redelivery's, which credits nothing more */
+ * undone, including a redelivery's, which credits nothing more. `events`:
+ * the partner event of a win this call credits */
 async function credit_won_take(
   tx: DbOrTx,
   donation_id: string,
   d: DisputeWon,
   ds: LockedDist[],
   now: string
-): Promise<{ owed: IOwed[]; settled: boolean }> {
+): Promise<{ owed: IOwed[]; settled: boolean; events: IMsg[] }> {
+  const status = d.status ?? "won";
   const before = await takes_of(tx, donation_id);
   const take = await dispute_take(tx, {
     donation_id,
     dispute_id: d.dispute_id,
     share: d.disputed ? fraction_of(d.disputed) : null,
-    claims: (d.status ?? "won") === "won",
+    claims: status === "won",
   });
-  // none on record. undone already: a redelivery, or the refund that paid
-  // an accepted claim. `settled` is the take undone, so a replay reports
-  // the same credit the first call booked
-  if (!take) return { owed: [], settled: false };
+  // none on record
+  if (!take) return { owed: [], settled: false, events: [] };
+  const close = () =>
+    emit_dispute_close(tx, {
+      id: d.dispute_id,
+      donation_id,
+      status,
+      share: take.share,
+      closed_at: d.closed_at,
+    });
   if (!(await take_undo(tx, donation_id, take.ref))) {
-    return { owed: [], settled: true };
+    // undone already: a redelivery, or the refund that paid an accepted
+    // claim, which still closes it (its dedupe key keeps a redelivery's to
+    // one). `settled` is the take undone, so a replay reports the same
+    // credit the first call booked
+    return {
+      owed: [],
+      settled: true,
+      events: status === "won" ? [] : await close(),
+    };
   }
   const after = await takes_of(tx, donation_id);
   const moves = await move_owed(tx, {
@@ -281,9 +332,13 @@ async function credit_won_take(
     src: { source: "dispute", source_ref: d.dispute_id },
     now,
   });
+  // every close tells the site: a win, and a claim accepted or an inquiry
+  // closed, which moved nothing (the refund that pays a claim reports itself).
+  // a loss's close is reported under its own key, so a win on appeal follows it
   return {
     owed: moves.flatMap((m) => (m.row ? [m.row] : [])),
     settled: true,
+    events: await close(),
   };
 }
 
@@ -374,9 +429,13 @@ async function credit_reversed_loss(
   d: DisputeWon
 ): Promise<boolean> {
   const now = new Date().toISOString();
-  return db.transaction(async (tx) => {
+  let events: IMsg[] = [];
+  const settled = await db.transaction(async (tx) => {
     const ds = still_owed(await gift_dists_locked(tx, donation_id));
-    const { settled } = await credit_won_take(tx, donation_id, d, ds, now);
-    return settled;
+    const won = await credit_won_take(tx, donation_id, d, ds, now);
+    events = won.events;
+    return won.settled;
   });
+  await push_events(events);
+  return settled;
 }

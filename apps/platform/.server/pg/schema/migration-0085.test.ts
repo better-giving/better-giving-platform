@@ -195,6 +195,9 @@ test("a tenant row starts at revision 0 with no fingerprint", async () => {
       event_secret: "envelope",
       revision: 0,
       fingerprint: null,
+      // migration 0089: no event written yet, no host to push to
+      event_seq: 0,
+      event_host: null,
       created_at: expect.stringMatching(
         /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z$/
       ),

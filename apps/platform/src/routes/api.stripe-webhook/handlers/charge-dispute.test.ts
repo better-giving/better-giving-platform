@@ -13,6 +13,7 @@ const refunds_list_mock = vi.hoisted(() => vi.fn());
 const load_reversible_mock = vi.hoisted(() => vi.fn());
 const dispute_close_mock = vi.hoisted(() => vi.fn());
 const dispute_won_mock = vi.hoisted(() => vi.fn());
+const dispute_opened_mock = vi.hoisted(() => vi.fn());
 const held_mock = vi.hoisted(() => vi.fn());
 const reverse_routed_mock = vi.hoisted(() => vi.fn());
 const routed_dispute_reversals_mock = vi.hoisted(() => vi.fn());
@@ -34,7 +35,10 @@ vi.mock("$/refund/reverse", () => ({
   reverse_charge: reverse_charge_mock,
   load_reversible: load_reversible_mock,
 }));
-vi.mock("$/refund/dispute", () => ({ dispute_won: dispute_won_mock }));
+vi.mock("$/refund/dispute", () => ({
+  dispute_won: dispute_won_mock,
+  dispute_opened: dispute_opened_mock,
+}));
 // the transfers are `.server/stripe-connect/`'s; `../routed.test.ts` runs them
 vi.mock("$/stripe-connect/release", async (importOriginal) => {
   const real =
@@ -58,7 +62,9 @@ vi.mock("$/kit/slack", () => ({
 }));
 vi.mock("$/kit/queue", () => ({ enqueue: enqueue_mock }));
 
-const { handle_dispute_closed } = await import("./charge-dispute");
+const { handle_dispute_closed, handle_dispute_opened } = await import(
+  "./charge-dispute"
+);
 
 const { ReversalIncompleteError } = await import(
   "../helpers/reversal-incomplete"
@@ -435,4 +441,36 @@ describe("stripe charge.dispute.closed → the routed transfers", () => {
       ]);
     }
   );
+});
+
+describe("handle_dispute_opened — the response deadline", () => {
+  it("hands stripe's evidence deadline to the dispute's record, for the partner event", async () => {
+    dispute_opened_mock.mockResolvedValue({ status: "closed" });
+
+    await handle_dispute_opened(
+      dispute_event("charge.dispute.created", "needs_response")
+    );
+
+    expect(dispute_opened_mock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dispute_id: "dp_1",
+        respond_by: "2026-01-01T00:00:00.000Z",
+      })
+    );
+  });
+
+  it.each([
+    ["no evidence_details", undefined],
+    ["a null due_by", { due_by: null }],
+  ])("hands over no respond_by for a dispute with %s", async (_, evidence) => {
+    dispute_opened_mock.mockResolvedValue({ status: "closed" });
+    const event = dispute_event("charge.dispute.created", "needs_response");
+    event.data.object.evidence_details = evidence;
+
+    await handle_dispute_opened(event);
+
+    const arg = dispute_opened_mock.mock.calls[0]![0];
+    expect(arg.dispute_id).toBe("dp_1");
+    expect(arg).not.toHaveProperty("respond_by");
+  });
 });

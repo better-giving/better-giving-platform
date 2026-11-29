@@ -6,6 +6,7 @@ import { msg } from "@/queue";
 import type { Field } from "@/slack";
 import { stage } from "../env";
 import { enqueue } from "../kit/queue";
+import { push_events } from "../partner/events";
 import { db } from "../pg/db";
 import { dists_for_refund } from "../pg/queries/dist";
 import { donation_get } from "../pg/queries/donation";
@@ -15,6 +16,7 @@ import { type ITake, takes_of } from "../pg/queries/take";
 import type { OwedSource } from "./apply";
 import { type IOpsAlert, ops_alert } from "./ops-alert";
 import { record_takes } from "./partial";
+import { emit_take_events } from "./partner-events";
 import { dist_settled_usd, type PreviewLine } from "./plan";
 import { load_refund_plan, process_refund, type RefundResult } from "./process";
 import { fraction_of, type Share } from "./share";
@@ -403,10 +405,19 @@ export async function reverse_charge(
         });
       }
     },
+    events: (tx, before, after) =>
+      emit_take_events(tx, {
+        donation_id: don.id,
+        dispute: r.source === "dispute",
+        ref,
+        before,
+        after,
+      }),
   });
   if (recorded.status === "undistributed") {
     return { status: "failed", reason: "not_distributed" };
   }
+  await push_events(recorded.events);
   if (recorded.status === "share") return notify_share(r, don, recorded);
 
   // `r.donation_id` may be the v1 id `donation_get` also matches

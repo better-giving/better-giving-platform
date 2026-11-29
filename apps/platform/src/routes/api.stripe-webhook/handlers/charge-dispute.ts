@@ -360,6 +360,7 @@ export async function handle_dispute_opened(event: DisputeEvent) {
   }
   const { share, partial } = await taken_from_charge(dispute);
   const fee = dispute_fee_usd(dispute);
+  const due = dispute.evidence_details?.due_by;
   const res = await dispute_opened({
     donation_id: don.id,
     rail: "stripe",
@@ -367,6 +368,7 @@ export async function handle_dispute_opened(event: DisputeEvent) {
     opened_at: iso(dispute.created),
     disputed: { taken: dispute.amount, of: share.of },
     fee_usd: fee.usd,
+    ...(due && { respond_by: iso(due) }),
   });
   if (res.status === "closed") return;
   if (res.status === "failed") {

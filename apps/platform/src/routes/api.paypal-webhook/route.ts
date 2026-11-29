@@ -20,11 +20,14 @@ import {
 import { paypal_donor_update } from "@/donations/helpers";
 import { PLACEHOLDER_EMAIL } from "@/donations/schema";
 import { msg } from "@/queue";
+import type { IMsg } from "@/queue/types";
 import type { Alert, Field } from "@/slack";
 import type { ISub, TInterval, TStatus } from "@/subscriptions";
 import { paypal as paypal_env, stage } from "$/env";
 import { paypal } from "$/kit/paypal";
 import { enqueue, schedule } from "$/kit/queue";
+import { push_events } from "$/partner/events";
+import { emit_payment_event } from "$/partner/payment-events";
 import { db } from "$/pg/db";
 import { dispute_close, dispute_get } from "$/pg/queries/dispute";
 import {
@@ -1445,7 +1448,7 @@ export async function action({ request }: Route.ActionArgs) {
           ): Promise<
             | { op: "dup"; row: IDonation | undefined }
             | { op: "reversed" }
-            | { op: "settled"; row: IDonation }
+            | { op: "settled"; row: IDonation; events: IMsg[] }
           > => {
             // the guard above read outside this transaction, so two concurrent
             // deliveries of one capture can both pass it. re-decide under the
@@ -1461,12 +1464,21 @@ export async function action({ request }: Route.ActionArgs) {
             // `result.patch` was computed from a read taken before the lock; a
             // refund committed since then must not be written back to settled.
             if (is_reversed(state.status)) return { op: "reversed" };
-            return {
-              op: "settled",
-              row: await donation_update(tx, result.order_id, result.patch),
-            };
+            const row = await donation_update(
+              tx,
+              result.order_id,
+              result.patch
+            );
+            // last in the transaction: a partner site's own payment is told
+            // it settled, once; any other donation writes nothing
+            const events = await emit_payment_event(tx, {
+              donation_id: result.order_id,
+              type: "payment.settled",
+            });
+            return { op: "settled", row, events };
           }
         );
+        if (p.op === "settled") await push_events(p.events);
 
         if (p.op === "reversed")
           return Response.json({ id: don_id }, { status: 200 });
@@ -1628,11 +1640,19 @@ export async function action({ request }: Route.ActionArgs) {
         await enqueue(
           msg("fiat-notice", { id: `paypal-denied_${cid}`, alert })
         );
-        await db.transaction(async (tx) => {
+        const events = await db.transaction(async (tx) => {
           const state = await donation_settle_state_locked(tx, don_id);
-          if (state && AWAITING_CAPTURE.has(state.status))
-            await donation_update(tx, don_id, { status: "failed" });
+          if (!state || !AWAITING_CAPTURE.has(state.status)) return [];
+          await donation_update(tx, don_id, { status: "failed" });
+          // a partner site's own payment is told it failed; only the delivery
+          // that failed the row reaches here
+          return emit_payment_event(tx, {
+            donation_id: don_id,
+            type: "payment.failed",
+            reason: "capture_denied",
+          });
         });
+        await push_events(events);
         return new Response("donation failed", { status: 200 });
       }
       case "PAYMENT.CAPTURE.PENDING": {

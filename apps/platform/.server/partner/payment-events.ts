@@ -1,0 +1,235 @@
+import { and, eq, inArray } from "drizzle-orm";
+import type { IMsg } from "@/queue/types";
+import type { DbOrTx } from "../pg/queries/helpers";
+import { dists } from "../pg/schema/dist";
+import { partner_events, partner_payments } from "../pg/schema/partner";
+import { emit_event, guarded, split_amount } from "./events";
+import { payment_of } from "./payment-read";
+
+/** the nonprofit and gift a donation was made for, when a partner site made it */
+async function partner_of(tx: DbOrTx, donation_id: string) {
+  const [row] = await tx
+    .select({
+      npo_id: partner_payments.npo_id,
+      amount: partner_payments.amount,
+      currency: partner_payments.currency,
+    })
+    .from(partner_payments)
+    .where(eq(partner_payments.donation_id, donation_id));
+  return row ?? null;
+}
+
+type PaymentEvent = "payment.settled" | "payment.failed" | "payment.expired";
+
+const STATUS_OF: Record<PaymentEvent, "succeeded" | "failed" | "cancelled"> = {
+  "payment.settled": "succeeded",
+  "payment.failed": "failed",
+  "payment.expired": "cancelled",
+};
+
+/**
+ * writes a payment event for a donation a partner site asked for, in the
+ * transaction that changed it. a donation that is not a partner's writes
+ * nothing, and neither does a repeat of the same event. returns the pushes to
+ * send after the commit; it never throws
+ */
+export async function emit_payment_event(
+  tx: DbOrTx,
+  a: { donation_id: string; type: PaymentEvent; reason?: string }
+): Promise<IMsg[]> {
+  return guarded(tx, async (tx) => {
+    const p = await partner_of(tx, a.donation_id);
+    if (!p) return [];
+    const body = await payment_of(tx, p.npo_id, a.donation_id);
+    if (!body) return [];
+    return emit_event(tx, {
+      npo_id: p.npo_id,
+      type: a.type,
+      dedupe_key: `${a.type}:${a.donation_id}`,
+      data: {
+        ...body,
+        // the event states the outcome it reports, whatever the row has
+        // moved to since
+        status: STATUS_OF[a.type],
+        ...(a.reason ? { reason: a.reason } : {}),
+      },
+    });
+  });
+}
+
+export type ReversalKind =
+  | "refund"
+  | "refund_failed"
+  | "dispute_opened"
+  | "dispute_won"
+  | "dispute_lost"
+  | "nothing_moved";
+
+type ReversalEvent =
+  | "payment.refunded"
+  | "payment.refund_failed"
+  | "payment.disputed"
+  | "payment.dispute_closed";
+
+export interface IReversalArgs {
+  donation_id: string;
+  type: ReversalEvent;
+  kind: ReversalKind;
+  /** the reversal's id: the processor's refund or dispute id, so a dispute's
+   * opening and its close read back under one id */
+  ref: string;
+  /** names this change, so a repeated delivery of it writes nothing. defaults
+   * to the type and ref */
+  dedupe?: string;
+  /** usd, major units; the whole payment when absent */
+  amount_usd?: number;
+  occurred_at?: string;
+  reason?: string;
+  respond_by?: string;
+}
+
+/** a reversal event for a partner donation: the payment's four parts, or the
+ * share of them `amount_usd` takes, in proportion. a reversal that takes none
+ * of the gift or its fee cover moves nothing on the site, and says so */
+export async function emit_reversal_event(
+  tx: DbOrTx,
+  a: IReversalArgs
+): Promise<IMsg[]> {
+  return guarded(tx, async (tx) => {
+    const p = await partner_of(tx, a.donation_id);
+    if (!p) return [];
+    const pay = await payment_of(tx, p.npo_id, a.donation_id);
+    if (!pay) return [];
+    const whole =
+      p.amount.gift +
+      p.amount.gift_fee_cover +
+      p.amount.contribution +
+      p.amount.contribution_fee_cover;
+    // a close that moved nothing states no part of the payment
+    const amount =
+      a.kind === "nothing_moved"
+        ? {
+            gift: 0,
+            gift_fee_cover: 0,
+            contribution: 0,
+            contribution_fee_cover: 0,
+          }
+        : split_amount(
+            p.amount,
+            a.amount_usd === undefined ? whole : Math.round(a.amount_usd * 100)
+          );
+    const moved = amount.gift + amount.gift_fee_cover > 0;
+    return emit_event(tx, {
+      npo_id: p.npo_id,
+      type: a.type,
+      dedupe_key: a.dedupe ?? `${a.type}:${a.ref}`,
+      ref: a.ref,
+      data: {
+        id: a.ref,
+        payment_id: a.donation_id,
+        gift_id: pay.gift_id,
+        kind: moved ? a.kind : "nothing_moved",
+        amount,
+        currency: p.currency,
+        occurred_at: a.occurred_at ?? new Date().toISOString(),
+        ...(a.reason ? { reason: a.reason } : {}),
+        ...(a.respond_by ? { respond_by: a.respond_by } : {}),
+      },
+    });
+  });
+}
+
+const usd_minor = (usd: number) => Math.round(usd * 100);
+
+/** the partner payments among a payout's sources, for its informational
+ * `payment_ids` (they need not sum to the grant: allocations, savings, fees).
+ * a source is the id of the distribution a payout paid out, so each reaches
+ * its donation through `dists` */
+async function partner_payment_ids(
+  tx: DbOrTx,
+  npo_id: number,
+  sources: string[]
+): Promise<string[]> {
+  if (sources.length === 0) return [];
+  const rows = await tx
+    .selectDistinct({ id: partner_payments.donation_id })
+    .from(dists)
+    .innerJoin(
+      partner_payments,
+      eq(partner_payments.donation_id, dists.donation_id)
+    )
+    .where(
+      and(eq(partner_payments.npo_id, npo_id), inArray(dists.id, sources))
+    );
+  return rows.flatMap((r) => (r.id ? [r.id] : []));
+}
+
+/** `payout.settled`: the run's grant went out. the amount is the grant, the
+ * only figure posted, as integer minor units; `sources` are the run's source
+ * ids. a nonprofit with no tenant writes nothing, and a repeat writes none */
+export async function emit_payout_settled(
+  tx: DbOrTx,
+  a: {
+    npo_id: number;
+    payout_id: string;
+    amount_usd: number;
+    settled_at: string;
+    sources: string[];
+  }
+): Promise<IMsg[]> {
+  return guarded(tx, async (tx) => {
+    return await emit_event(tx, {
+      npo_id: a.npo_id,
+      type: "payout.settled",
+      dedupe_key: `payout.settled:${a.payout_id}`,
+      data: {
+        payout_id: a.payout_id,
+        amount: usd_minor(a.amount_usd),
+        currency: "USD",
+        settled_at: a.settled_at,
+        payment_ids: await partner_payment_ids(tx, a.npo_id, a.sources),
+      },
+    });
+  });
+}
+
+/** `payout.returned`: the transfer came back, one event per transfer
+ * (`return_id` is this return's own id). the site books income on
+ * `payout.settled` only and reverses it here, so a return is sent only for a
+ * payout whose settle is on record: one returned before Wise reported it sent
+ * never booked anything to reverse */
+export async function emit_payout_returned(
+  tx: DbOrTx,
+  a: {
+    npo_id: number;
+    payout_id: string;
+    return_id: string;
+    amount_usd: number;
+    returned_at: string;
+  }
+): Promise<IMsg[]> {
+  return guarded(tx, async (tx) => {
+    const [settled] = await tx
+      .select({ id: partner_events.id })
+      .from(partner_events)
+      .where(
+        and(
+          eq(partner_events.npo_id, a.npo_id),
+          eq(partner_events.dedupe_key, `payout.settled:${a.payout_id}`)
+        )
+      );
+    if (!settled) return [];
+    return await emit_event(tx, {
+      npo_id: a.npo_id,
+      type: "payout.returned",
+      dedupe_key: `payout.returned:${a.return_id}`,
+      data: {
+        return_id: a.return_id,
+        payout_id: a.payout_id,
+        amount: usd_minor(a.amount_usd),
+        currency: "USD",
+        returned_at: a.returned_at,
+      },
+    });
+  });
+}

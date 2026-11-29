@@ -21,6 +21,10 @@ import type { DonateMethodId, TFrequency } from "@/schemas";
 import { is_deposit_chain } from "../deposit-addr";
 import type { Rail } from "./readiness";
 
+// a revision bump writes `availability.changed` and pushes it
+const schedule = vi.hoisted(() => vi.fn(async (..._msgs: unknown[]) => {}));
+vi.mock("../kit/queue", () => ({ schedule }));
+
 // the publishable ids checkout reads, switchable per test
 const pub = vi.hoisted(() => ({
   paypal_client_id: "" as string | undefined,
@@ -74,7 +78,9 @@ vi.mock("#/constants/urls", async (orig) => {
 
 const { npos } = await import("../pg/schema/npo");
 const { user } = await import("../pg/schema/auth");
-const { partner_keys, partner_tenants } = await import("../pg/schema/partner");
+const { partner_events, partner_keys, partner_tenants } = await import(
+  "../pg/schema/partner"
+);
 const { create_test_db } = await import("../pg/test-utils/pglite");
 const { mint_key } = await import("./keys");
 const { fingerprint_of, readiness } = await import("./readiness");
@@ -740,6 +746,34 @@ describe("revision", () => {
     expect(await readiness(db, npo_id)).toEqual(first);
     expect(seen.transactions).toBe(0);
     expect(await tenant_row(npo_id)).toEqual(stored);
+  });
+
+  test("a revision's first read writes its availability.changed once and pushes it; a repeat read and an unchanged body add none", async () => {
+    schedule.mockClear();
+    const npo_id = await seed_tenant({ donate_methods: ["stripe"] });
+    const events = () =>
+      t.db
+        .select({ seq: partner_events.seq, data: partner_events.data })
+        .from(partner_events)
+        .where(eq(partner_events.npo_id, npo_id))
+        .orderBy(partner_events.seq);
+
+    const first = await read(npo_id);
+    await read(npo_id);
+
+    expect(await events()).toEqual([{ seq: 1, data: first }]);
+    expect(schedule).toHaveBeenCalledTimes(1);
+
+    await t.db
+      .update(npos)
+      .set({ donate_methods: ["stripe", "daf"] })
+      .where(eq(npos.id, npo_id));
+    const next = await read(npo_id);
+
+    const after = await events();
+    expect(after.map((e) => e.seq)).toEqual([1, 2]);
+    expect(after[1]!.data).toMatchObject({ revision: next.revision });
+    expect(schedule).toHaveBeenCalledTimes(2);
   });
 
   test("stays put on a second read of the same body, and rises once when donate_methods changes", async () => {

@@ -13,6 +13,7 @@ import type { Ctx, IntentResult } from "#/routes/api.donation-intents/types";
 import { MIN_DONATION_USD } from "@/constants/common";
 import { to_from } from "@/donations/helpers";
 import { resp } from "@/helpers/https";
+import type { IMsg } from "@/queue/types";
 import {
   currency_refusal,
   is_refusal,
@@ -22,6 +23,7 @@ import { paypal } from "../kit/paypal";
 import type { Db } from "../pg/db";
 import { is_unique_violation } from "../pg/errors";
 import { donation_tribute_upsert } from "../pg/queries/donation";
+import type { DbOrTx } from "../pg/queries/helpers";
 import { donations } from "../pg/schema/donation";
 import {
   type IPartnerAmount,
@@ -30,6 +32,9 @@ import {
   type IPartnerProviderState,
   partner_payments,
 } from "../pg/schema/partner";
+import { push_events } from "./events";
+import { emit_payment_event } from "./payment-events";
+import { payment_of, SUPERSEDED } from "./payment-read";
 import type { Method, PaymentRequest } from "./payment-schema";
 import {
   below_minimum,
@@ -158,9 +163,6 @@ async function order_voided(
   // paypal's own word that it is void releases the gift id
   return order !== null && order.status === "VOIDED";
 }
-
-/** joins a replaced payment's gift id to its payment id in the renamed row */
-const SUPERSEDED = "#superseded#";
 
 const send = (answer: IPartnerPaymentAnswer) =>
   resp.json(answer, 200, { "cache-control": "no-store" });
@@ -549,6 +551,7 @@ export async function create_payment(
     // the close and the rename happen only if the donation is still unpaid: one
     // paid meanwhile keeps its answer, and one a racing repeat just closed
     // leaves the new answer to the claim
+    let expired_msgs: IMsg[] = [];
     const closed = await db.transaction(async (tx) => {
       const [expired] = await tx
         .update(donations)
@@ -582,8 +585,15 @@ export async function create_payment(
             eq(partner_payments.donation_id, voided.id)
           )
         );
+      // the site holds this payment id: it is told the order is gone
+      expired_msgs = await emit_payment_event(tx, {
+        donation_id: voided.id,
+        type: "payment.expired",
+        reason: "order_voided",
+      });
       return true;
     });
+    await push_events(expired_msgs);
     if (closed === false) return send(voided);
   }
 
@@ -870,20 +880,6 @@ async function charge_donor_ip(
   return r.ok ? null : rate_limited(r.retry_after_s);
 }
 
-const PAID = new Set(["settled", "refunded", "refunded_loss"]);
-
-const STATUS = {
-  created: "pending",
-  intent: "pending",
-  confirmed: "pending",
-  settled: "succeeded",
-  refunded: "succeeded",
-  refunded_loss: "succeeded",
-  failed: "failed",
-  expired: "cancelled",
-  cancelled: "cancelled",
-} as const;
-
 /** `GET /payments/{id}`: what the nonprofit's own payment holds now. a read of
  * our rows only: a capture is the processor event's, never this call's */
 export async function read_payment(
@@ -891,45 +887,7 @@ export async function read_payment(
   npo_id: number,
   id: string
 ): Promise<Response> {
-  const [row] = await db
-    .select({
-      gift_id: partner_payments.gift_id,
-      superseded_at: partner_payments.superseded_at,
-      method: partner_payments.method,
-      currency: partner_payments.currency,
-      amount: partner_payments.amount,
-      status: donations.status,
-      occurred_at: donations.updated_at,
-    })
-    .from(partner_payments)
-    .innerJoin(donations, eq(donations.id, partner_payments.donation_id))
-    .where(
-      and(
-        eq(partner_payments.npo_id, npo_id),
-        eq(partner_payments.donation_id, id)
-      )
-    );
-  if (!row) return problem("not_found");
-  return resp.json(
-    {
-      id,
-      // a replaced payment's row carries its gift id and its own id joined
-      gift_id: row.superseded_at
-        ? row.gift_id.slice(0, row.gift_id.lastIndexOf(SUPERSEDED))
-        : row.gift_id,
-      // a replaced order is cancelled, unless the donor paid it anyway: money
-      // moved wins over the tombstone
-      status:
-        row.superseded_at && !PAID.has(row.status)
-          ? "cancelled"
-          : (STATUS[row.status as keyof typeof STATUS] ?? "pending"),
-      method: row.method,
-      amount: row.amount,
-      currency: row.currency,
-      fee: null,
-      occurred_at: new Date(row.occurred_at).toISOString(),
-    },
-    200,
-    { "cache-control": "no-store" }
-  );
+  const body = await payment_of(db, npo_id, id);
+  if (!body) return problem("not_found");
+  return resp.json(body, 200, { "cache-control": "no-store" });
 }

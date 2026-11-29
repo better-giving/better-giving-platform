@@ -17,6 +17,7 @@ const report_error = vi.hoisted(() => vi.fn());
 const send_alert = vi.hoisted(() => vi.fn());
 const deductions = vi.hoisted(() => ({ on: false }));
 const verify_qstash = vi.hoisted(() => vi.fn());
+const schedule = vi.hoisted(() => vi.fn(async (..._msgs: unknown[]) => {}));
 const transfer_get = vi.hoisted(() =>
   vi.fn(
     async (id: number): Promise<{ id: number; status?: string }> => ({
@@ -39,7 +40,10 @@ vi.mock("@/terms", async (io) => ({
   TERMS_RECOVERY_FROM: "2026-01-01",
   TERMS_POSTED: "",
 }));
-vi.mock("../kit/queue", () => ({ verify_qstash }));
+vi.mock("../kit/queue", () => ({
+  verify_qstash,
+  schedule,
+}));
 vi.mock("../kit/wise", () => ({ wise: { transfer_get } }));
 vi.mock("../kit/slack", () => ({
   aws_monitor: { send_alert },
@@ -63,6 +67,24 @@ const { action: cron_action } = await import(
   "#/routes/api.cron.wise-returns/route"
 );
 const { settle_npo_payouts } = await import("./settle");
+const { partner_events, partner_tenants } = await import(
+  "../pg/schema/partner"
+);
+const { events_of, with_events_broken } = await import(
+  "#/__tests__/fixtures/partner"
+);
+const { reconcile_events } = await import("../partner/reconcile");
+const { emit_payout_settled } = await import("../partner/payment-events");
+
+/** the site was told the grant settled: what a return is only sent after */
+const told_settled = (npo_id: number, payout_id: string) =>
+  emit_payout_settled(db() as never, {
+    npo_id,
+    payout_id,
+    amount_usd: 100,
+    settled_at: "2026-11-11T12:00:00.000Z",
+    sources: [],
+  });
 const { dists_for_refund } = await import("../pg/queries/dist");
 const { process_refund } = await import("../refund/process");
 const { owed_for_donation } = await import("../pg/queries/owed");
@@ -93,6 +115,7 @@ afterAll(async () => {
 beforeEach(async () => {
   report_error.mockReset();
   send_alert.mockReset();
+  schedule.mockClear();
   deductions.on = false;
   await db().delete(bal_txs);
   await db().delete(loss_logs);
@@ -292,7 +315,188 @@ const entries = async () =>
     .map((e) => ({ kind: e.kind, reason: e.reason, ref: e.ref, usd: e.usd }))
     .sort((a, b) => a.ref.localeCompare(b.ref) || a.kind.localeCompare(b.kind));
 
+/** the ids the tenant's events were stored under, as the push names them */
+const event_ids = async (npo_id: number, type: string) =>
+  (
+    await db()
+      .select({ id: partner_events.id })
+      .from(partner_events)
+      .where(
+        and(
+          eq(partner_events.npo_id, npo_id),
+          eq(partner_events.type, type as never)
+        )
+      )
+  ).map((r) => r.id);
+
 describe("return_settlement", () => {
+  describe("a partner nonprofit is told its grant came back", () => {
+    const RETURNED_AT = "2026-11-12T12:00:00.000Z";
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(RETURNED_AT) });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    test("the whole grant, in minor units, under the return's own id, when the day was seen", async () => {
+      const npo = await seed_npo(500);
+      await seed_payout(npo.id, "p-1", 60);
+      await seed_payout(npo.id, "p-2", 40);
+      await db()
+        .insert(partner_tenants)
+        .values({ npo_id: npo.id, event_secret: "not-used-here" });
+      const transfer = await sent(npo, ["p-1", "p-2"]);
+      await told_settled(npo.id, transfer);
+      // what the site's push could read when it was sent
+      let stored_at_push: string[] = [];
+      schedule.mockImplementationOnce(async () => {
+        stored_at_push = await event_ids(npo.id, "payout.returned");
+      });
+
+      await return_settlement(transfer);
+      const again = await return_settlement(transfer);
+
+      const returned_events = (await events_of(db(), npo.id)).filter(
+        (e) => e.type === "payout.returned"
+      );
+      expect(returned_events).toEqual([
+        {
+          type: "payout.returned",
+          ref: null,
+          data: {
+            return_id: `ret_${transfer}`,
+            payout_id: transfer,
+            amount: 10_000,
+            currency: "USD",
+            returned_at: RETURNED_AT,
+          },
+        },
+      ]);
+      // the repeat stops before the emit, so the single event is that early return's doing, not the dedupe key's
+      expect(again).toEqual({ status: "already_returned" });
+      // pushed once, for the stored event, and only once it was committed
+      const [id] = await event_ids(npo.id, "payout.returned");
+      expect(schedule).toHaveBeenCalledTimes(1);
+      expect(schedule).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "partner-event", payload: { id } })
+      );
+      expect(stored_at_push).toEqual([id]);
+    });
+
+    test("a return commits when its event can't be written, and the partner sweep writes the event later, once", async () => {
+      const npo = await seed_npo(500);
+      await seed_payout(npo.id, "p-1", 100);
+      await db()
+        .insert(partner_tenants)
+        .values({ npo_id: npo.id, event_secret: "not-used-here" });
+      const transfer = await sent(npo, ["p-1"]);
+      await told_settled(npo.id, transfer);
+
+      const res = await with_events_broken(db(), () =>
+        return_settlement(transfer)
+      );
+
+      expect(res).toMatchObject({ status: "returned", credited: 100 });
+      expect(await npo_cash(npo.id)).toBe(500);
+      expect(await payout_types()).toEqual({ "p-1": "returned" });
+      expect((await events_of(db(), npo.id)).map((e) => e.type)).toEqual([
+        "payout.settled",
+      ]);
+      expect(report_error).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ where: "partner-event" })
+      );
+      expect(schedule).not.toHaveBeenCalled();
+
+      await reconcile_events(db() as never);
+      await reconcile_events(db() as never);
+
+      expect((await events_of(db(), npo.id)).map((e) => e.type)).toEqual([
+        "payout.settled",
+        "payout.returned",
+      ]);
+    });
+
+    test("a grant the site was never told settled is not told returned", async () => {
+      const npo = await seed_npo(500);
+      await seed_payout(npo.id, "p-1", 100);
+      await db()
+        .insert(partner_tenants)
+        .values({ npo_id: npo.id, event_secret: "not-used-here" });
+      const transfer = await sent(npo, ["p-1"]);
+
+      const res = await return_settlement(transfer);
+
+      // the money still goes back to the nonprofit
+      expect(res).toMatchObject({ status: "returned", credited: 100 });
+      expect(await events_of(db(), npo.id)).toEqual([]);
+    });
+
+    test("a nonprofit with no partner site is told nothing and nothing is pushed", async () => {
+      const npo = await seed_npo(500);
+      await seed_payout(npo.id, "p-1", 100);
+      const transfer = await sent(npo, ["p-1"]);
+
+      const res = await return_settlement(transfer);
+
+      expect(res).toMatchObject({ status: "returned", credited: 100 });
+      expect(await events_of(db(), npo.id)).toEqual([]);
+      expect(schedule).not.toHaveBeenCalled();
+    });
+
+    test("a partner site whose grant held no partner payment is told the return, and the settle it reverses listed none", async () => {
+      const npo = await seed_npo(500);
+      await seed_payout(npo.id, "p-1", 100);
+      await db()
+        .insert(partner_tenants)
+        .values({ npo_id: npo.id, event_secret: "not-used-here" });
+      const transfer = await sent(npo, ["p-1"]);
+      await told_settled(npo.id, transfer);
+
+      await return_settlement(transfer);
+
+      expect(
+        (await events_of(db(), npo.id)).map((e) => [
+          e.type,
+          e.data.payment_ids ?? null,
+        ])
+      ).toEqual([
+        ["payout.settled", []],
+        ["payout.returned", null],
+      ]);
+      expect(schedule).toHaveBeenCalledTimes(1);
+    });
+
+    test("a return that credits fewer payouts than the run held is told in proportion", async () => {
+      const npo = await seed_npo(500);
+      await seed_payout(npo.id, "p-1", 60);
+      await seed_payout(npo.id, "p-2", 40);
+      await db()
+        .insert(partner_tenants)
+        .values({ npo_id: npo.id, event_secret: "not-used-here" });
+      const transfer = await sent(npo, ["p-1", "p-2"]);
+      await told_settled(npo.id, transfer);
+      await db()
+        .update(payouts)
+        .set({ type: "void" })
+        .where(eq(payouts.id, "p-2"));
+
+      await return_settlement(transfer);
+
+      const events = (await events_of(db(), npo.id)).filter(
+        (e) => e.type === "payout.returned"
+      );
+      expect(events).toHaveLength(1);
+      // 60 of the run's 100 came back, of a $100.00 grant
+      expect(events[0]!.data).toMatchObject({
+        payout_id: transfer,
+        amount: 6000,
+        returned_at: RETURNED_AT,
+      });
+    });
+  });
+
   test("a plain run's payouts go returned, the npo's cash is credited the run's gross, and ops is told once", async () => {
     const npo = await seed_npo(500);
     await seed_payout(npo.id, "p-1", 60);

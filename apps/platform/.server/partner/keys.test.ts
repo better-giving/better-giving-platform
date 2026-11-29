@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { eq, type SQL, sql } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -12,9 +12,14 @@ import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { user } from "../pg/schema/auth";
 import { npos } from "../pg/schema/npo";
-import { partner_keys, partner_tenants } from "../pg/schema/partner";
+import {
+  partner_events,
+  partner_keys,
+  partner_tenants,
+} from "../pg/schema/partner";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
 import {
+  event_host_set,
   event_secret_get,
   find_live_key,
   list_keys,
@@ -40,6 +45,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  await t.db.delete(partner_events);
   await t.db.delete(partner_keys);
   await t.db.delete(partner_tenants);
   await t.db.delete(npos);
@@ -339,5 +345,72 @@ describe("list_keys", () => {
     expect(listed[1]).toMatchObject({ id: a.id, prefix: a.prefix });
     expect(listed[1]!.revoked_at).not.toBeNull();
     expect(listed[0]!.revoked_at).toBeNull();
+  });
+});
+
+describe("event_host_set", () => {
+  const park = async (
+    npo_id: number,
+    id: string,
+    row: Partial<
+      Record<
+        "created_at" | "delivered_at" | "abandoned_at" | "next_attempt_at",
+        SQL
+      >
+    > = {}
+  ) => {
+    await t.db.insert(partner_events).values({
+      id,
+      npo_id,
+      seq: Number(id.replace(/\D/g, "")),
+      type: "payment.settled",
+      dedupe_key: id,
+      data: {},
+      next_attempt_at: null,
+      ...row,
+    });
+  };
+  const due_ids = async () => {
+    const rows = await t.db
+      .select({ id: partner_events.id })
+      .from(partner_events)
+      .where(sql`${partner_events.next_attempt_at} <= now()`);
+    return rows.map((r) => r.id).sort();
+  };
+
+  test("a host makes the events parked in the last 72 hours due again, and nothing else", async () => {
+    const { npo, staff } = await seed_pair();
+    const other = (await seed_npo(t.db, { registration_number: "EIN-OT" }))!;
+    await mint_key(as_db(t.db), { npo_id: npo.id, minted_by: staff.id });
+    await mint_key(as_db(t.db), { npo_id: other.id, minted_by: staff.id });
+    await park(npo.id, "e1");
+    await park(npo.id, "e2", {
+      created_at: sql`now() - interval '71 hours'`,
+    });
+    await park(npo.id, "e3", {
+      created_at: sql`now() - interval '73 hours'`,
+    });
+    await park(npo.id, "e4", { delivered_at: sql`now()` });
+    await park(npo.id, "e5", { abandoned_at: sql`now()` });
+    await park(npo.id, "e6", {
+      next_attempt_at: sql`now() + interval '1 hour'`,
+    });
+    await park(other.id, "e7");
+
+    expect(
+      await event_host_set(as_db(t.db), npo.id, "giving.example.org")
+    ).toBe(true);
+
+    expect(await due_ids()).toEqual(["e1", "e2"]);
+  });
+
+  test("clearing the host re-arms nothing", async () => {
+    const { npo, staff } = await seed_pair();
+    await mint_key(as_db(t.db), { npo_id: npo.id, minted_by: staff.id });
+    await park(npo.id, "e1");
+
+    expect(await event_host_set(as_db(t.db), npo.id, null)).toBe(true);
+
+    expect(await due_ids()).toEqual([]);
   });
 });

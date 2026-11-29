@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { RouteConfigEntry } from "@react-router/dev/routes";
+import { eq } from "drizzle-orm";
 import {
   createStaticHandler,
   type RouteObject,
@@ -323,6 +324,92 @@ describe("revoke", () => {
     expect(
       await find_live_key(test_db.current!.db as any, minted.key)
     ).not.toBeNull();
+  });
+});
+
+describe("event_host", () => {
+  const host_of = async (npo_id: number) =>
+    (
+      await test_db
+        .current!.db.select({ host: partner_tenants.event_host })
+        .from(partner_tenants)
+        .where(eq(partner_tenants.npo_id, npo_id))
+    )[0]?.host;
+
+  test("sets where the nonprofit's events are pushed, and echoes it uncached", async () => {
+    const npo = await seed();
+    await hit("POST", { op: "mint", npo_id: npo.id });
+
+    const res = await hit("POST", {
+      op: "event_host",
+      npo_id: npo.id,
+      host: "partner.example.org",
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toEqual({
+      npo_id: npo.id,
+      host: "partner.example.org",
+    });
+    expect(await host_of(npo.id)).toBe("partner.example.org");
+  });
+
+  test("null clears the host and echoes it back", async () => {
+    const npo = await seed();
+    await hit("POST", { op: "mint", npo_id: npo.id });
+    await hit("POST", {
+      op: "event_host",
+      npo_id: npo.id,
+      host: "partner.example.org",
+    });
+
+    const res = await hit("POST", {
+      op: "event_host",
+      npo_id: npo.id,
+      host: null,
+    });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ npo_id: npo.id, host: null });
+    expect(await host_of(npo.id)).toBeNull();
+  });
+
+  test("a nonprofit with no key is 409 and gets no tenant", async () => {
+    const npo = await seed();
+
+    const res = await hit("POST", {
+      op: "event_host",
+      npo_id: npo.id,
+      host: "partner.example.org",
+    });
+
+    expect(res.status).toBe(409);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await host_of(npo.id)).toBeUndefined();
+  });
+
+  test.each([
+    ["an uppercase host", "Partner.example.org"],
+    ["a host with a port", "partner.example.org:8443"],
+    ["an ip address", "203.0.113.9"],
+    ["a private name", "intranet.local"],
+    ["localhost", "localhost"],
+    ["a missing host", undefined],
+  ])("%s is 400 and the host stays as it was", async (_, host) => {
+    const npo = await seed();
+    await hit("POST", { op: "mint", npo_id: npo.id });
+    await hit("POST", {
+      op: "event_host",
+      npo_id: npo.id,
+      host: "partner.example.org",
+    });
+
+    const res = await hit("POST", { op: "event_host", npo_id: npo.id, host });
+
+    expect(res.status).toBe(400);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await host_of(npo.id)).toBe("partner.example.org");
   });
 });
 

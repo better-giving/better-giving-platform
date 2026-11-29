@@ -13,6 +13,8 @@ import {
 import type { IMetadata } from "@/stripe";
 import { enqueue } from "$/kit/queue";
 import { stripe } from "$/kit/stripe";
+import { push_events } from "$/partner/events";
+import { emit_payment_event } from "$/partner/payment-events";
 import { db } from "$/pg/db";
 import {
   donation_by_sttl_id,
@@ -88,10 +90,21 @@ export async function handle_intent_succeeded({
       // opened the donation; on any other row it is a rebill clone, which is
       // excluded from employer matching.
       const row = settled as IDonationSettled;
+      const opened_it = row.id === inv_ctx.order_id;
+      // the settling delivery's event write is guarded, so it may have been
+      // lost. the dedupe key makes the repeat free when it was not
+      const events =
+        opened_it && !inv_ctx.subs_id
+          ? await emit_payment_event(tx, {
+              donation_id: row.id,
+              type: "payment.settled",
+            })
+          : [];
       return {
         row,
-        msgs: settle_msgs(row, { match: row.id === inv_ctx.order_id }),
+        msgs: settle_msgs(row, { match: opened_it }),
         recovered: true,
+        events,
       };
     }
 
@@ -124,7 +137,16 @@ export async function handle_intent_succeeded({
       result.op === "update"
         ? await donation_update(tx, result.order_id, result.patch)
         : await donation_put(tx, result.row);
-    return { row, msgs: result.msgs, recovered: false };
+    // last in the transaction: it takes the partner tenant's event lock. a
+    // recurring collection reports no event
+    const events =
+      inputs.kind === "one-time"
+        ? await emit_payment_event(tx, {
+            donation_id: row.id,
+            type: "payment.settled",
+          })
+        : [];
+    return { row, msgs: result.msgs, recovered: false, events };
   });
 
   // an event landing on a donation a refund already reversed. nothing is
@@ -139,6 +161,9 @@ export async function handle_intent_succeeded({
     return { id: inv_ctx.order_id };
   }
 
+  // first: push_events never throws, and an enqueue that does must not hold
+  // a committed event back for the retry sweep
+  await push_events(written.events);
   await enqueue(...written.msgs);
 
   if (written.recovered) {

@@ -4,6 +4,8 @@ import { PAID } from "@/payouts/wise-path";
 import type { Alert } from "@/slack";
 import { stage } from "../env";
 import { aws_monitor } from "../kit/slack";
+import { push_events } from "../partner/events";
+import { emit_payout_settled } from "../partner/payment-events";
 import { db } from "../pg/db";
 import { npo_default_bapp } from "../pg/queries/banking";
 import type { DbOrTx } from "../pg/queries/helpers";
@@ -172,11 +174,19 @@ export async function settle_npo_payouts(
       await deduct(tx, { npo_id: npo.id }, "grant_run", plan, to.settlement_id);
       // the cash debit is the gross, as on the wise path; the recovered share is part of it
       const balance_debit = gross;
-      await settle_recorded(tx, npo.id, locked, plan.net, balance_debit, to);
+      const msgs = await settle_recorded(
+        tx,
+        npo.id,
+        locked,
+        plan.net,
+        balance_debit,
+        to
+      );
       return {
         status: "wired",
         settlement_id: to.settlement_id,
         total: plan.net,
+        msgs,
       } as const;
     }
     if (plan.status === "recover_only") {
@@ -201,6 +211,11 @@ export async function settle_npo_payouts(
       to,
     } as const;
   });
+  if (claim.status === "wired") {
+    const { msgs, ...wired } = claim;
+    await push_events(msgs);
+    return wired;
+  }
   if (claim.status !== "claimed") return claim;
   const { payouts: claimed, ids, gross, total, ref, to: recipient } = claim;
 
@@ -364,6 +379,14 @@ async function settle_recorded(
     "dec"
   );
   await send.record(tx, send.settlement_id);
+  // the wire is the grant going out: the site books income on this event
+  return emit_payout_settled(tx, {
+    npo_id,
+    payout_id: send.settlement_id,
+    amount_usd: net,
+    settled_at: send.date,
+    sources: payouts.map((p) => p.source_id),
+  });
 }
 
 /** a settlement of $0 under the run's ref, no transfer behind it */

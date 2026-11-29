@@ -12,6 +12,7 @@ import {
   type QueryParam,
 } from "../connector/inputs";
 import { PROBLEM_CODES } from "../connector/problem";
+import { EVENT_TYPES, type EventType } from "../partner/event-types";
 import { payment_request } from "../partner/payment-schema";
 import { PROBLEM_CODES as PARTNER_PROBLEM_CODES } from "../partner/problem";
 import { RAIL_STATES, RAILS } from "../partner/readiness";
@@ -45,6 +46,7 @@ export const EXCLUDED: Record<string, string> = {
   "api.cron.grants-execute": "cron",
   "api.cron.nav-update": "cron",
   "api.cron.owed-notices": "cron",
+  "api.cron.partner-events": "cron",
   "api.cron.savings-snapshot": "cron",
   "api.cron.wise-returns": "cron",
   "api.crypto-intents.$id": "checkout",
@@ -942,7 +944,7 @@ const PARTNER_STATUS_TEXT: Record<number, string> = {
   401: "The API key is missing, malformed or revoked.",
   404: "Nothing matches this request.",
   409: "The `gift_id` was already used with a different amount, currency, method, donor or authorization.",
-  410: "The DAF authorization has expired.",
+  410: "The DAF authorization has expired (`authorization_expired`), or the events cursor is older than the 90 days events are kept or past the newest event (`cursor_expired`, whose `detail` names the newest `seq`).",
   422: "The nonprofit or amount can't take this: `unsupported`, `below_minimum` (with `minimum_minor`) or `above_maximum`.",
   429: "Too many requests. Wait for `Retry-After`, then retry.",
   500: "Better Giving hit an error.",
@@ -958,6 +960,252 @@ const partner_problems = (...statuses: number[]) =>
         ...error_response(s, "application/problem+json", "PartnerProblem"),
         description: PARTNER_STATUS_TEXT[s],
         headers: { ...NO_STORE, ...PARTNER_HEADERS[s] },
+      },
+    ])
+  );
+
+/** a partner payment's four parts, integer minor units of `currency` */
+const PARTNER_AMOUNT = {
+  type: "object",
+  required: [
+    "gift",
+    "gift_fee_cover",
+    "contribution",
+    "contribution_fee_cover",
+  ],
+  properties: {
+    gift: { type: "integer", minimum: 0 },
+    gift_fee_cover: { type: "integer", minimum: 0 },
+    contribution: { type: "integer", minimum: 0 },
+    contribution_fee_cover: { type: "integer", minimum: 0 },
+  },
+};
+
+const PARTNER_PAYMENT = {
+  type: "object",
+  required: [
+    "id",
+    "gift_id",
+    "status",
+    "method",
+    "amount",
+    "currency",
+    "fee",
+    "occurred_at",
+  ],
+  properties: {
+    id: { type: "string" },
+    gift_id: { type: "string" },
+    status: {
+      type: "string",
+      enum: ["pending", "succeeded", "failed", "cancelled"],
+    },
+    method: { type: "string" },
+    amount: PARTNER_AMOUNT,
+    currency: { type: "string" },
+    fee: { type: ["integer", "null"] },
+    occurred_at: { type: "string", format: "date-time" },
+  },
+};
+
+/** a payment event's `data` (`.server/partner/payment-events.ts`): the payment
+ * as `GET /payments/{id}` reads it, with the outcome the event reports */
+const PARTNER_PAYMENT_EVENT = {
+  ...PARTNER_PAYMENT,
+  description:
+    "The payment as `GET /payments/{id}` reads it, except that `status` is the outcome this event reports (`succeeded`, `failed` or `cancelled`) whatever the payment has moved to since.",
+  properties: {
+    ...PARTNER_PAYMENT.properties,
+    reason: {
+      type: "string",
+      description: "Why the payment failed or expired, when known.",
+    },
+  },
+};
+
+const REVERSAL_KINDS = [
+  "refund",
+  "refund_failed",
+  "dispute_opened",
+  "dispute_won",
+  "dispute_lost",
+  "nothing_moved",
+];
+
+const PARTNER_REVERSAL = {
+  type: "object",
+  required: [
+    "id",
+    "payment_id",
+    "gift_id",
+    "kind",
+    "amount",
+    "currency",
+    "occurred_at",
+  ],
+  properties: {
+    id: { type: "string" },
+    payment_id: { type: "string" },
+    gift_id: { type: "string" },
+    kind: {
+      type: "string",
+      description: `One of ${REVERSAL_KINDS.map((k) => `\`${k}\``).join(", ")}; \`nothing_moved\` when the reversal took none of the gift or its fee cover. Kinds grow within v1: ignore one you don't recognize.`,
+    },
+    amount: PARTNER_AMOUNT,
+    currency: { type: "string" },
+    occurred_at: { type: "string", format: "date-time" },
+    reason: { type: "string" },
+    respond_by: { type: "string", format: "date-time" },
+  },
+};
+
+const PARTNER_PAYOUT_SETTLED = {
+  type: "object",
+  required: ["payout_id", "amount", "currency", "settled_at", "payment_ids"],
+  properties: {
+    payout_id: { type: "string" },
+    amount: {
+      type: "integer",
+      minimum: 0,
+      description: "The grant sent, integer minor units.",
+    },
+    currency: { type: "string", enum: ["USD"] },
+    settled_at: { type: "string", format: "date-time" },
+    payment_ids: {
+      type: "array",
+      items: { type: "string" },
+      description:
+        "This site's payments among the payout's sources. Informational: they need not sum to `amount`.",
+    },
+  },
+};
+
+const PARTNER_PAYOUT_RETURNED = {
+  type: "object",
+  description: "A payout can come back in parts; each return has its own id.",
+  required: ["return_id", "payout_id", "amount", "currency", "returned_at"],
+  properties: {
+    return_id: { type: "string" },
+    payout_id: { type: "string" },
+    amount: {
+      type: "integer",
+      minimum: 0,
+      description: "The amount returned, integer minor units.",
+    },
+    currency: { type: "string", enum: ["USD"] },
+    returned_at: { type: "string", format: "date-time" },
+  },
+};
+
+/** the fields every event carries beside `type` and `data` */
+const ENVELOPE = {
+  id: {
+    type: "string",
+    description: "Stable across retries; the push sends it as `webhook-id`.",
+  },
+  seq: { type: "integer", minimum: 1 },
+  created_at: { type: "string", format: "date-time" },
+};
+
+/** the push, as `.server/partner/deliver.ts` sends it */
+const PUSH_DESCRIPTION =
+  "Better Giving POSTs each event as JSON to `https://{event host}/api/sponsor/events`, the hostname Better Giving staff set for the site; with none set, events are only in `GET /api/partner/v1/events`. The body is the envelope that pull returns, signed per Standard Webhooks: `webhook-signature` is `v1,` and the base64 HMAC-SHA256 of `{webhook-id}.{webhook-timestamp}.{body}`, keyed with the base64-decoded bytes after the `whsec_` prefix of the site's event secret. Verify against the raw body before parsing it, and refuse a `webhook-timestamp` more than 5 minutes from your clock; each attempt is signed afresh, so a retry is never stale. Only a 204 is delivery. Anything else fails the attempt: any other status (a 200 included), no answer within 10 seconds, a connection error, or a redirect, which is not followed. A failed event is tried again no sooner than 30 seconds later, the wait doubling to an hour, until 72 hours after the event was written (its `created_at`); after that it is only in the pull. A host that fails is not tried again in the same retry sweep: its other events wait for the next one. Delivery is at least once and not in order: dedupe on `webhook-id`, order by `seq`, and pull from the last `seq` applied to fill a gap. `seq` is the order events were written, not the order things happened: an event whose first write failed is written later and takes a later `seq` than events that followed it (a `payment.settled` after a `payment.refunded`, for example), so a `payment.settled` never undoes a refund or dispute you have already applied. Ignore an event type or field you don't recognize.";
+
+const SIGNED_HEADERS = [
+  ["webhook-id", "The event's `id`, the same on every attempt."],
+  ["webhook-timestamp", "This attempt's Unix time, in seconds."],
+  [
+    "webhook-signature",
+    "`v1,{base64 signature}`, one per secret, space-separated.",
+  ],
+].map(([name, description]) => ({
+  name,
+  in: "header",
+  required: true,
+  description,
+  schema: { type: "string" },
+}));
+
+const EVENT_PUSHES: Record<EventType, { summary: string; data: Json }> = {
+  "payment.settled": {
+    summary: "A payment succeeded",
+    data: ref("PartnerPaymentEvent"),
+  },
+  "payment.failed": {
+    summary: "A payment failed",
+    data: ref("PartnerPaymentEvent"),
+  },
+  "payment.expired": {
+    summary: "A payment was cancelled or expired unpaid",
+    data: ref("PartnerPaymentEvent"),
+  },
+  "payment.refunded": {
+    summary: "A payment was refunded, in whole or in part",
+    data: ref("PartnerReversal"),
+  },
+  "payment.refund_failed": {
+    summary: "A refund failed and the money stayed",
+    data: ref("PartnerReversal"),
+  },
+  "payment.disputed": {
+    summary: "The donor's bank opened a dispute",
+    data: ref("PartnerReversal"),
+  },
+  "payment.dispute_closed": {
+    summary: "A dispute closed, won or lost",
+    data: ref("PartnerReversal"),
+  },
+  "payout.settled": {
+    summary: "A payout to the nonprofit went out",
+    data: ref("PartnerPayoutSettled"),
+  },
+  "payout.returned": {
+    summary: "A payout came back",
+    data: ref("PartnerPayoutReturned"),
+  },
+  "availability.changed": {
+    summary: "What the nonprofit can take changed",
+    data: ref("PartnerReadiness"),
+  },
+};
+
+/** OpenAPI 3.1 `webhooks`: one entry per event type, all posted to the one
+ * receiver */
+const partner_webhooks = () =>
+  Object.fromEntries(
+    EVENT_TYPES.map((type) => [
+      type,
+      {
+        post: {
+          operationId: `on_${type.replace(".", "_")}`,
+          summary: EVENT_PUSHES[type].summary,
+          description: PUSH_DESCRIPTION,
+          tags: ["partner"],
+          parameters: SIGNED_HEADERS,
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["id", "seq", "type", "created_at", "data"],
+                  properties: {
+                    ...ENVELOPE,
+                    type: { type: "string", const: type },
+                    data: EVENT_PUSHES[type].data,
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            204: { description: "Delivered. The body is ignored." },
+            default: {
+              description:
+                "Not delivered: the event is retried for 72 hours from when it was written (its `created_at`).",
+            },
+          },
+        },
       },
     ])
   );
@@ -1041,46 +1289,94 @@ const partner_ops = (): IOperation[] => [
       ],
       responses: {
         200: {
-          ...ok("The payment.", {
+          ...ok("The payment.", ref("PartnerPayment")),
+          headers: NO_STORE,
+        },
+        ...partner_problems(401, 404, 429, 500),
+      },
+    },
+  },
+  {
+    route: "api.partner.v1.events",
+    path: "/api/partner/v1/events",
+    method: "get",
+    op: {
+      operationId: "list_events",
+      summary: "Pull the nonprofit's events after a cursor",
+      description:
+        "The same events Better Giving posts to the site's `/api/sponsor/events` (this document's `webhooks`, one per event type, with each type's `data`), for the ones a push missed. `seq` rises per nonprofit in commit order, so a reader that has seen `n` never finds a new event at or below it. Send `next_cursor` as the next `after`. `seq` is the order events were written, not the order things happened, so a late `payment.settled` never undoes a refund or dispute you have already applied. Events are kept 90 days; an `after` older than that, or past the newest event, answers 410 `cursor_expired`, whose `detail` names the newest `seq`. Unknown event types and fields are ignored.",
+      security: [{ partnerKey: [] }],
+      parameters: [
+        {
+          name: "after",
+          in: "query",
+          required: false,
+          description: "The last `seq` already applied. Default 0.",
+          schema: { type: "integer", minimum: 0 },
+        },
+        {
+          name: "limit",
+          in: "query",
+          required: false,
+          description: "Events to return, 1 to 100. Default 100.",
+          schema: { type: "integer", minimum: 1, maximum: 100 },
+        },
+      ],
+      responses: {
+        200: {
+          ...ok("Events in order, and the cursor to continue from.", {
             type: "object",
-            required: [
-              "id",
-              "gift_id",
-              "status",
-              "method",
-              "amount",
-              "currency",
-              "fee",
-              "occurred_at",
-            ],
+            required: ["events", "next_cursor"],
             properties: {
-              id: { type: "string" },
-              gift_id: { type: "string" },
-              status: {
-                type: "string",
-                enum: ["pending", "succeeded", "failed", "cancelled"],
-              },
-              method: { type: "string" },
-              amount: {
-                type: "object",
-                required: [
-                  "gift",
-                  "gift_fee_cover",
-                  "contribution",
-                  "contribution_fee_cover",
-                ],
-                properties: {
-                  gift: { type: "integer", minimum: 0 },
-                  gift_fee_cover: { type: "integer", minimum: 0 },
-                  contribution: { type: "integer", minimum: 0 },
-                  contribution_fee_cover: { type: "integer", minimum: 0 },
+              events: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["id", "seq", "type", "created_at", "data"],
+                  properties: {
+                    ...ENVELOPE,
+                    type: {
+                      type: "string",
+                      description: `One of ${EVENT_TYPES.map((t) => `\`${t}\``).join(", ")}. Types grow within v1: ignore one you don't recognize.`,
+                    },
+                    data: {
+                      type: "object",
+                      additionalProperties: true,
+                      description:
+                        "Shaped by `type`: the `webhooks` entry of the same name.",
+                    },
+                  },
                 },
               },
-              currency: { type: "string" },
-              fee: { type: ["integer", "null"] },
-              occurred_at: { type: "string", format: "date-time" },
+              next_cursor: { type: "integer", minimum: 0 },
             },
           }),
+          headers: NO_STORE,
+        },
+        ...partner_problems(400, 401, 410, 429, 500),
+      },
+    },
+  },
+  {
+    route: "api.partner.v1.reversals_.$id",
+    path: "/api/partner/v1/reversals/{id}",
+    method: "get",
+    op: {
+      operationId: "get_reversal",
+      summary: "Get a refund or dispute as Better Giving holds it",
+      description:
+        "The reversal's newest state. A dispute keeps one id from its opening to its close. Another nonprofit's reversal is `not_found`.",
+      security: [{ partnerKey: [] }],
+      parameters: [
+        path_param(
+          "id",
+          { type: "string" },
+          "The reversal `id` an event carried."
+        ),
+      ],
+      responses: {
+        200: {
+          ...ok("The reversal.", ref("PartnerReversal")),
           headers: NO_STORE,
         },
         ...partner_problems(401, 404, 429, 500),
@@ -1196,6 +1492,7 @@ export function openapi_doc(origin: string) {
       },
     ],
     paths,
+    webhooks: partner_webhooks(),
     components: {
       securitySchemes: {
         connectorKey: {
@@ -1216,6 +1513,11 @@ export function openapi_doc(origin: string) {
         ConnectorProblem: CONNECTOR_PROBLEM,
         PartnerProblem: PARTNER_PROBLEM,
         PartnerReadiness: PARTNER_READINESS,
+        PartnerPayment: PARTNER_PAYMENT,
+        PartnerPaymentEvent: PARTNER_PAYMENT_EVENT,
+        PartnerReversal: PARTNER_REVERSAL,
+        PartnerPayoutSettled: PARTNER_PAYOUT_SETTLED,
+        PartnerPayoutReturned: PARTNER_PAYOUT_RETURNED,
       },
     },
   };

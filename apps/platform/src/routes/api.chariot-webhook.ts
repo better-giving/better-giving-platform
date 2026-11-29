@@ -10,11 +10,14 @@ import {
   settle_msgs,
   type TStatus,
 } from "@/donations";
+import type { IMsg } from "@/queue/types";
 import { chariot as chariot_env, stage } from "$/env";
 import { chariot } from "$/kit/chariot";
 import { enqueue } from "$/kit/queue";
 import { aws_monitor } from "$/kit/slack";
+import { push_events } from "$/partner/events";
 import { partner_donation_of_grant } from "$/partner/grant-donation";
+import { emit_payment_event } from "$/partner/payment-events";
 import { db } from "$/pg/db";
 import { donation_has_dists } from "$/pg/queries/dist";
 import {
@@ -358,12 +361,20 @@ export async function action({ request }: Route.ActionArgs) {
         const state = await donation_settle_state_locked(tx, prior.id);
         if (!state) return null;
         const op = on_grant_canceled[state.status];
-        if (op === "cancel")
+        let events: IMsg[] = [];
+        if (op === "cancel") {
           await donation_update(tx, prior.id, { status: "cancelled" });
-        return { op, state };
+          events = await emit_payment_event(tx, {
+            donation_id: prior.id,
+            type: "payment.expired",
+            reason: "grant_canceled",
+          });
+        }
+        return { op, state, events };
       });
       if (!locked) return missing_donation(grant, prior.id);
       const { op, state } = locked;
+      await push_events(locked.events);
       if (op === "alert") {
         await alert_ops({
           message: "chariot grant canceled after settlement",
@@ -424,11 +435,18 @@ export async function action({ request }: Route.ActionArgs) {
       if (result.op !== "update")
         throw new Error(`unexpected ${result.op} for chariot one-time`);
       await donation_update(tx, result.order_id, result.patch);
-      return { op, state, msgs: result.msgs };
+      // last in the transaction: a partner site's own DAF payment is told it
+      // settled, once; any other donation writes nothing
+      const events = await emit_payment_event(tx, {
+        donation_id: result.order_id,
+        type: "payment.settled",
+      });
+      return { op, state, msgs: result.msgs, events };
     });
 
     if (!locked) return missing_donation(grant, prior.id);
     if (locked.op === "settle") {
+      await push_events(locked.events);
       await enqueue(...locked.msgs);
       return Response.json({ id: prior.id });
     }

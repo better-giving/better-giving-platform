@@ -16,6 +16,11 @@ const report_resp_mock = vi.hoisted(() =>
 const enqueue_mock = vi.hoisted(() => vi.fn());
 const has_dists_mock = vi.hoisted(() => vi.fn());
 const partner_grant_mock = vi.hoisted(() => vi.fn(async () => null));
+const emit_mock = vi.hoisted(() => vi.fn());
+const push_mock = vi.hoisted(() => vi.fn(async () => {}));
+/** what the route did, in order: an emit inside the transaction, its
+ * `commit`, then the push */
+const steps = vi.hoisted(() => [] as string[]);
 
 vi.mock("$/env", () => ({
   chariot: { signing_key: "whsec-test" },
@@ -27,7 +32,13 @@ vi.mock("$/kit/slack", () => ({
   aws_monitor: { send_alert: send_alert_mock },
 }));
 vi.mock("$/pg/db", () => ({
-  db: { transaction: (fn: (tx: unknown) => unknown) => fn({}) },
+  db: {
+    transaction: async (fn: (tx: unknown) => unknown) => {
+      const out = await fn({});
+      steps.push("commit");
+      return out;
+    },
+  },
 }));
 vi.mock("$/pg/queries/donation", () => ({
   donation_get: donation_mocks.get,
@@ -35,6 +46,10 @@ vi.mock("$/pg/queries/donation", () => ({
   donation_update: donation_mocks.update,
 }));
 vi.mock("$/pg/queries/dist", () => ({ donation_has_dists: has_dists_mock }));
+vi.mock("$/partner/payment-events", () => ({
+  emit_payment_event: emit_mock,
+}));
+vi.mock("$/partner/events", () => ({ push_events: push_mock }));
 vi.mock("$/partner/grant-donation", () => ({
   partner_donation_of_grant: partner_grant_mock,
 }));
@@ -76,6 +91,16 @@ afterEach(() => {
   has_dists_mock.mockReset();
   partner_grant_mock.mockReset();
   partner_grant_mock.mockResolvedValue(null);
+  emit_mock.mockReset();
+  emit_mock.mockImplementation(async () => {
+    steps.push("emit");
+    return [];
+  });
+  push_mock.mockClear();
+  push_mock.mockImplementation(async () => {
+    steps.push("push");
+  });
+  steps.length = 0;
 });
 
 const minutes_ago = (m: number) =>
@@ -1272,5 +1297,119 @@ describe("chariot webhook completed grant", () => {
     ])
       expect(body).toContain(fact);
     for (const p of pii) expect(body).not.toContain(p);
+  });
+});
+
+describe("chariot webhook partner events", () => {
+  const event = {
+    id: "ev-pe",
+    category: "grant.updated",
+    associated_object_type: "grant",
+    associated_object_id: "grant-pe",
+  };
+  const grant = (status: string) => ({
+    id: "grant-pe",
+    status,
+    amount: 10_000,
+    feeDetail: { total: 300 },
+    metadata: { don_id: "don-pe" },
+  });
+  const row = (status: string) => ({
+    ...recorded_by("grant-pe"),
+    id: "don-pe",
+    status,
+    settlement:
+      status === "settled" || status === "refunded"
+        ? { id: "grant-pe", date: T, net: 97, fee: 3, currency: "USD" }
+        : undefined,
+  });
+  const msg = { id: "evt-push", url: "https://x/push" };
+  const arrange = (grant_status: string, state: string, sttl_id?: string) => {
+    quiet_console();
+    get_grant_mock.mockResolvedValue(grant(grant_status));
+    donation_mocks.get.mockResolvedValue(row(state));
+    donation_mocks.locked.mockResolvedValue({ status: state, sttl_id });
+    donation_mocks.update.mockResolvedValue({ id: "don-pe" });
+    has_dists_mock.mockResolvedValue(true);
+    emit_mock.mockImplementation(async () => {
+      steps.push("emit");
+      return [msg];
+    });
+  };
+
+  it.each(["created", "intent", "confirmed", "expired", "failed"])(
+    "settling a %s donation emits payment.settled once and pushes it after the commit",
+    async (state) => {
+      arrange("Completed", state);
+
+      const res = await deliver(event);
+
+      expect(res.status).toBe(200);
+      expect(emit_mock).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+        donation_id: "don-pe",
+        type: "payment.settled",
+      });
+      expect(push_mock).toHaveBeenCalledExactlyOnceWith([msg]);
+      expect(steps).toEqual(["emit", "commit", "push"]);
+    }
+  );
+
+  it.each(["created", "intent", "confirmed"])(
+    "cancelling a %s donation emits payment.expired for the canceled grant and pushes it after the commit",
+    async (state) => {
+      arrange("Canceled", state);
+
+      const res = await deliver(event);
+
+      expect(res.status).toBe(202);
+      expect(emit_mock).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+        donation_id: "don-pe",
+        type: "payment.expired",
+        reason: "grant_canceled",
+      });
+      expect(push_mock).toHaveBeenCalledExactlyOnceWith([msg]);
+      expect(steps).toEqual(["emit", "commit", "push"]);
+    }
+  );
+
+  it.each([
+    ["Completed", "settled", "duplicate redelivery"],
+    ["Completed", "refunded", "duplicate redelivery"],
+    ["Completed", "cancelled", "alert"],
+    ["Canceled", "settled", "alert"],
+    ["Canceled", "cancelled", "keep"],
+    ["Canceled", "expired", "keep"],
+  ])(
+    "a %s grant on a %s donation (%s) emits and pushes nothing",
+    async (grant_status, state) => {
+      arrange(grant_status, state, "grant-pe");
+
+      const res = await deliver(event);
+
+      expect(res.status).toBeLessThan(300);
+      expect(emit_mock).not.toHaveBeenCalled();
+      // a cancel path pushes what its transaction returned, which is nothing
+      for (const call of push_mock.mock.calls) expect(call).toEqual([[]]);
+    }
+  );
+
+  it("a delivery whose donation row is missing emits and pushes nothing", async () => {
+    arrange("Completed", "intent");
+    donation_mocks.locked.mockResolvedValue(null);
+
+    await deliver(event);
+
+    expect(emit_mock).not.toHaveBeenCalled();
+    expect(push_mock).not.toHaveBeenCalled();
+  });
+
+  it("a grant still in progress emits nothing", async () => {
+    arrange("Initiated", "intent");
+
+    const res = await deliver(event);
+
+    expect(res.status).toBe(203);
+    expect(emit_mock).not.toHaveBeenCalled();
+    expect(push_mock).not.toHaveBeenCalled();
   });
 });

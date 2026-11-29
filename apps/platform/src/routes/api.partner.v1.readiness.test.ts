@@ -47,6 +47,8 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 vi.mock("#/errors/report", () => ({ report_error }));
+// the first read writes `availability.changed` and pushes it
+vi.mock("$/kit/queue", () => ({ schedule: vi.fn(async () => {}) }));
 
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { user } = await import("$/pg/schema/auth");

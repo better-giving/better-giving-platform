@@ -60,6 +60,8 @@ const paypal_env = vi.hoisted(() => ({
 }));
 vi.mock("$/env", () => ({
   paypal: paypal_env,
+  // seals the partner key `seed_partner` mints; .env.test carries it
+  app: { api_encryption_key: process.env.APP_API_ENCRYPTION_KEY },
   stage: "production",
   base_url: "https://www.better.giving",
 }));
@@ -144,6 +146,10 @@ const { loss_logs } = await import("$/pg/schema/revenue");
 const { balance_of, disputes_of, PAID_GRANT, seed_card_gift } = await import(
   "#/__tests__/fixtures/card-gift"
 );
+const { events_of, seed_partner, with_events_broken } = await import(
+  "#/__tests__/fixtures/partner"
+);
+const { reconcile_events } = await import("$/partner/reconcile");
 
 const db = () => test_db.current!.db;
 
@@ -359,6 +365,9 @@ const dedupes = (nth: number): string[] =>
   enqueue_mock.mock.calls.at(nth)!.map((m: any) => m.dedupe);
 const all_kinds = () =>
   enqueue_mock.mock.calls.flat().map((m: any) => m.id as string);
+/** partner events pushed after a commit, through `schedule` */
+const partner_pushes = () =>
+  schedule_mock.mock.calls.flat().filter((m: any) => m.id === "partner-event");
 
 beforeAll(async () => {
   test_db.current = await create_test_db();
@@ -486,6 +495,56 @@ describe("PAYMENT.CAPTURE.COMPLETED", () => {
       "don-sttl-dist",
       "don-sttl-receipt",
     ]);
+  });
+
+  describe("a partner site's payment", () => {
+    it("is told it settled", async () => {
+      await seed_donation();
+      await seed_partner(db(), { npo_id, donation_id: ORDER_ID });
+
+      const res = await deliver(capture_ev());
+
+      expect(res.status).toBe(200);
+      expect(await events_of(db(), npo_id)).toEqual([
+        expect.objectContaining({ type: "payment.settled" }),
+      ]);
+      expect(partner_pushes()).toHaveLength(1);
+    });
+
+    it("settles when its event can't be written, answers 200, and the partner sweep writes the event later, once", async () => {
+      await seed_donation();
+      await seed_partner(db(), { npo_id, donation_id: ORDER_ID });
+
+      const res = await with_events_broken(db(), () => deliver(capture_ev()));
+
+      expect(res.status).toBe(200);
+      const [don] = await db().select().from(donations);
+      expect(don!.status).toBe("settled");
+      expect(await events_of(db(), npo_id)).toEqual([]);
+      expect(partner_pushes()).toEqual([]);
+
+      expect(await reconcile_events(db() as unknown as DbOrTx)).toBe(1);
+      expect(await reconcile_events(db() as unknown as DbOrTx)).toBe(0);
+
+      expect(await events_of(db(), npo_id)).toEqual([
+        expect.objectContaining({ type: "payment.settled" }),
+      ]);
+      // the rebuilt event goes out: queued once, and the second run queues none
+      expect(partner_pushes()).toHaveLength(1);
+    });
+
+    it("hears nothing more from a redelivered capture", async () => {
+      await seed_donation();
+      await seed_partner(db(), { npo_id, donation_id: ORDER_ID });
+      await deliver(capture_ev());
+      schedule_mock.mockClear();
+
+      const res = await deliver(capture_ev());
+
+      expect(await res.text()).toBe("already processed");
+      expect(await events_of(db(), npo_id)).toHaveLength(1);
+      expect(partner_pushes()).toEqual([]);
+    });
   });
 
   it("re-queues a settled capture's messages on redelivery", async () => {
@@ -2294,6 +2353,52 @@ describe("PAYMENT.CAPTURE.DENIED", () => {
 
     expect(res.status).toBe(200);
     expect((await donation_get(ORDER_ID))!.status).toBe("settled");
+  });
+
+  it("tells a partner site nothing of a denial that follows its settle", async () => {
+    await seed_donation();
+    await seed_partner(db(), { npo_id, donation_id: ORDER_ID });
+    await deliver(capture_ev());
+
+    const res = await deliver(denied_ev());
+
+    expect(res.status).toBe(200);
+    expect(await events_of(db(), npo_id)).toEqual([
+      expect.objectContaining({ type: "payment.settled" }),
+    ]);
+  });
+
+  it("fails the donation and alerts ops when a partner's payment event can't be written, and the sweep writes it later", async () => {
+    await seed_donation();
+    await seed_partner(db(), { npo_id, donation_id: ORDER_ID });
+
+    const res = await with_events_broken(db(), () => deliver(denied_ev()));
+
+    expect(res.status).toBe(200);
+    expect((await donation_get(ORDER_ID))!.status).toBe("failed");
+    expect(notices()).toHaveLength(1);
+    expect(await events_of(db(), npo_id)).toEqual([]);
+
+    expect(await reconcile_events(db() as unknown as DbOrTx)).toBe(1);
+    expect(await events_of(db(), npo_id)).toEqual([
+      expect.objectContaining({ type: "payment.failed" }),
+    ]);
+  });
+
+  it("tells a partner site its payment failed once, however often the denial is delivered", async () => {
+    await seed_donation();
+    await seed_partner(db(), { npo_id, donation_id: ORDER_ID });
+
+    await deliver(denied_ev());
+    await deliver(denied_ev());
+
+    expect(await events_of(db(), npo_id)).toEqual([
+      expect.objectContaining({
+        type: "payment.failed",
+        data: expect.objectContaining({ reason: "capture_denied" }),
+      }),
+    ]);
+    expect(partner_pushes()).toHaveLength(1);
   });
 });
 

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   check,
   index,
   integer,
@@ -22,8 +23,55 @@ export const partner_tenants = pgTable("partner_tenants", {
   event_secret: text("event_secret").notNull(),
   revision: integer("revision").notNull().default(0),
   fingerprint: text("fingerprint"),
+  // the last `seq` handed to an event. a writer takes this row's lock to bump
+  // it, and holds the lock to commit, so seqs rise in commit order
+  event_seq: bigint("event_seq", { mode: "number" }).notNull().default(0),
+  // where signed events are posted (a bare hostname). set by staff only,
+  // never read from a tenant's request; null sends no push
+  event_host: text("event_host"),
   created_at: timestamptz_now("created_at"),
 });
+
+/** one event a tenant's site is told of, kept for the pull. written in the
+ * transaction of the change it reports. `(npo_id, seq)` is the cursor order;
+ * `(npo_id, dedupe_key)` is what makes a repeated processor delivery write
+ * nothing a second time */
+export const partner_events = pgTable(
+  "partner_events",
+  {
+    id: text("id").primaryKey(),
+    npo_id: integer("npo_id")
+      .notNull()
+      .references(() => npos.id, { onDelete: "cascade" }),
+    seq: bigint("seq", { mode: "number" }).notNull(),
+    type: text("type").notNull(),
+    dedupe_key: text("dedupe_key").notNull(),
+    // the reversal's id, for `GET /reversals/{id}`; null on other events
+    ref: text("ref"),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+    created_at: timestamptz_now("created_at"),
+    delivered_at: timestamptz("delivered_at"),
+    attempts: integer("attempts").notNull().default(0),
+    next_attempt_at: timestamptz("next_attempt_at"),
+    last_status: integer("last_status"),
+    // set once the 72 hours of retries ran out; the pull still serves it
+    abandoned_at: timestamptz("abandoned_at"),
+  },
+  (t) => [
+    uniqueIndex("partner_events_npo_seq_idx").on(t.npo_id, t.seq),
+    uniqueIndex("partner_events_npo_dedupe_idx").on(t.npo_id, t.dedupe_key),
+    index("partner_events_ref_idx")
+      .on(t.npo_id, t.ref, t.seq)
+      .where(sql`${t.ref} is not null`),
+    index("partner_events_due_idx")
+      .on(t.next_attempt_at)
+      .where(
+        sql`${t.delivered_at} is null and ${t.abandoned_at} is null and ${t.next_attempt_at} is not null`
+      ),
+    // the 90-day cleanup
+    index("partner_events_created_at_idx").on(t.created_at),
+  ]
+);
 
 export const partner_keys = pgTable(
   "partner_keys",

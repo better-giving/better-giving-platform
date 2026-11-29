@@ -2,7 +2,13 @@ import { eq } from "drizzle-orm";
 import * as v from "valibot";
 import { user_ctx } from "#/.server/auth";
 import { resp } from "@/helpers/https";
-import { mint_key, revoke_key, rotate_key } from "$/partner/keys";
+import { valid_host } from "$/partner/deliver";
+import {
+  event_host_set,
+  mint_key,
+  revoke_key,
+  rotate_key,
+} from "$/partner/keys";
 import { db } from "$/pg/db";
 import { npos } from "$/pg/schema/npo";
 import type { Route } from "./+types/platform.partner-keys";
@@ -18,6 +24,17 @@ const Body = v.variant("op", [
   v.object({ op: v.literal("mint"), npo_id }),
   v.object({ op: v.literal("rotate"), npo_id }),
   v.object({ op: v.literal("revoke"), npo_id, key_id: v.string() }),
+  // where the tenant's signed events are posted; null stops the push
+  v.object({
+    op: v.literal("event_host"),
+    npo_id,
+    host: v.nullable(
+      v.pipe(
+        v.string(),
+        v.check(valid_host, "must be a public lowercase hostname, no port")
+      )
+    ),
+  }),
 ]);
 
 const refuse = (status: number, message: string) =>
@@ -59,6 +76,13 @@ export const action = async ({ request, context }: Route.ActionArgs) => {
       }
       const { revoked: _, ...minted } = rotated;
       return resp.json(minted, 200, NO_STORE);
+    }
+    case "event_host": {
+      const set = await event_host_set(db, npo.id, body.host);
+      if (!set) {
+        return refuse(409, "this nonprofit has no key; mint one first");
+      }
+      return resp.json({ npo_id: npo.id, host: body.host }, 200, NO_STORE);
     }
     case "revoke": {
       const revoked = await revoke_key(db, {

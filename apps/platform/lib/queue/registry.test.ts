@@ -55,6 +55,7 @@ describe("msg() — dedupe keys are wire-format and must not drift", () => {
     // one message per notice row, and a notice row is one per owed row, kind
     // and round
     ["owed-notice", { id: "n1" }, "owed.notice_n1"],
+    ["partner-event", { id: "evt_1" }, "partner.event_evt_1"],
     ["reg-created", { id: "r1" }, "reg.created_r1"],
     [
       "reg-updated",
@@ -324,6 +325,11 @@ describe("msg() — delivery is wire-format too", () => {
           "dedupe": "owed.notice_x1",
           "id": "owed-notice",
           "retries": 3,
+        },
+        "partner-event": {
+          "dedupe": "partner.event_x1",
+          "delay_s": 0,
+          "id": "partner-event",
         },
         "paypal-order-capture": {
           "dedupe": "paypal.order-capture_O-1",
