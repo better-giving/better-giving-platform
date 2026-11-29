@@ -17,12 +17,12 @@ import { donation_lock } from "../pg/queries/donation";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { settlement_locked } from "../pg/queries/payout";
 import { donation_disputes } from "../pg/schema/dispute";
+import { dists } from "../pg/schema/dist";
 import { donations } from "../pg/schema/donation";
 import { partner_events, partner_payments } from "../pg/schema/partner";
 import { payouts, settlements } from "../pg/schema/payout";
 import { donation_takes } from "../pg/schema/take";
 import { emit_dispute_close, emit_share_event } from "../refund/partner-events";
-import { gift_dists_locked } from "../refund/share";
 import { emit_event, push_events, RETAIN_MS } from "./events";
 import {
   emit_payment_event,
@@ -48,9 +48,9 @@ const no_event = (npo_id: unknown, key: unknown) =>
  * its own that takes the gift's locks first and reads the row again, so a
  * change that commits between the two (a refund failing, a dispute closing, a
  * payment settling) is seen and the event follows it. the locks are the ones
- * the refund handlers take, in their order: the donation, then its dists
- * (`gift_dists_locked` in `.server/refund/share.ts`). one row that fails is
- * reported and the rest still run
+ * the refund handlers take, in their order: the donation, then its dists. the
+ * dists are locked here, not through the refund core's helper, which that core
+ * keeps behind itself. one row that fails is reported and the rest still run
  */
 async function per_gift<T extends { donation_id: string }>(
   db: DbOrTx,
@@ -63,7 +63,14 @@ async function per_gift<T extends { donation_id: string }>(
       msgs.push(
         ...(await db.transaction(async (tx) => {
           await donation_lock(tx, row.donation_id);
-          await gift_dists_locked(tx, row.donation_id);
+          // every dist of the gift, in id order as the refund core takes them,
+          // so a refund recorded under only the dists' locks waits too
+          await tx
+            .select({ id: dists.id })
+            .from(dists)
+            .where(eq(dists.donation_id, row.donation_id))
+            .orderBy(asc(dists.id))
+            .for("update");
           return write(tx, row);
         }))
       );

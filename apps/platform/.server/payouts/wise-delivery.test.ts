@@ -148,6 +148,32 @@ async function seed_payout(
   });
 }
 
+/** a gift of the partner site and the distribution of it a payout pays out,
+ * under an id of its own: a payout's source is the distribution's */
+async function seed_partner_dist(donation_id: string, dist_id: string) {
+  await db().insert(donations).values({
+    id: donation_id,
+    upusd: 1,
+    status: "settled",
+    amount_base: 100,
+    amount_tip: 0,
+    amount_fee_allowance: 0,
+    currency: "USD",
+    frequency: "one-time",
+    source: "bg-marketplace",
+    via: "stripe:card",
+  });
+  await db()
+    .insert(dists)
+    .values({
+      id: dist_id,
+      donation_id,
+      status: "settled",
+      date_created: "2026-09-01T00:00:00.000Z",
+      amount_denom: "USD",
+    } as never);
+}
+
 let next_transfer = 4000;
 
 /** a grants run that funds the npo's pending `ids` through wise */
@@ -241,7 +267,8 @@ describe("a funded grants run is Sending until wise reports it sent", () => {
 
   test("a partner nonprofit is told its grant settled, with the grant, the day it was seen and the partner payments in it", async () => {
     const npo = await seed_npo(500);
-    await seed_payout(npo.id, "p-1", 60, "don-partner");
+    await seed_partner_dist("don-partner", "dist-partner");
+    await seed_payout(npo.id, "p-1", 60, "dist-partner");
     await seed_payout(npo.id, "p-2", 40);
     await seed_partner(db(), { npo_id: npo.id, donation_id: "don-partner" });
     const transfer = await funded(npo, ["p-1", "p-2"]);
@@ -979,7 +1006,8 @@ describe("a grant sent by wire tells a partner site it settled", () => {
 
   test("one payout.settled for the settlement, the day it was sent, once pushed after the commit", async () => {
     const npo = await seed_npo(500);
-    await seed_payout(npo.id, "p-1", 60, "don-partner");
+    await seed_partner_dist("don-partner", "dist-partner");
+    await seed_payout(npo.id, "p-1", 60, "dist-partner");
     await seed_payout(npo.id, "p-2", 40);
     await seed_partner(db(), { npo_id: npo.id, donation_id: "don-partner" });
 
