@@ -1118,7 +1118,7 @@ const PARTNER_PAYMENT_EVENT = {
     reason: {
       type: "string",
       description:
-        "On `payment.expired`: `deposit_expired` (nothing arrived on a crypto deposit by its `valid_until`), `order_voided` (a PayPal order closed before it was captured, approved or not), `grant_canceled` (the DAF grant was cancelled) or `recovered` (the event was rebuilt after its first write was lost, and the original reason is unknown); ignore a value you don't recognize. On `payment.failed`: the processor's message when known, which is display text, not a stable code; `recovered` here means the event was rebuilt after its first write was lost, not that the payment was saved. A crypto payment the processor failed (typically too little arrived to process) carries `payment_failed`, and one the processor returned to the donor before it settled carries `refunded_before_settle`; that payment reads `failed`, never `succeeded`.",
+        "On `payment.expired`: `deposit_expired` (nothing arrived on a crypto deposit by its `valid_until`), `order_voided` (a PayPal order closed before it was captured, approved or not), `grant_canceled` (the DAF grant was cancelled) or `recovered` (the event was rebuilt after its first write was lost, and the original reason is unknown); ignore a value you don't recognize. On `payment.failed`: the processor's message or code when known (`capture_denied` when PayPal denied the capture, `payment_failed` when the processor gave none), which is display text, not a stable code; `recovered` here means the event was rebuilt after its first write was lost, not that the payment was saved. A crypto payment the processor failed (typically too little arrived to process) carries `payment_failed`, and one the processor returned to the donor before it settled carries `refunded_before_settle`; that payment reads `failed`, never `succeeded`.",
     },
   },
 };
@@ -1605,7 +1605,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "cancel_recurring",
       summary: "End a recurring gift at once",
       description:
-        "Stops every later collection and answers when the gift ended; `recurring.ended` follows. Safe to repeat: a repeat answers the same `ended_at`. Once the gift has ended, the answer waits for one attempt to stop billing at the processor, and a repeat makes another. An attempt that fails never fails the cancel: the stop is retried until the processor confirms it. Another nonprofit's recurring gift is `not_found`.",
+        "Stops every later collection and answers when the gift ended; `recurring.ended` follows. Safe to repeat: a repeat answers the same `ended_at`. Once the gift has ended, the answer waits for one attempt to stop billing at the processor, and a repeat makes another until the processor has confirmed the stop. An attempt that fails never fails the cancel: the stop is retried until the processor confirms it. Another nonprofit's recurring gift is `not_found`.",
       security: [{ partnerKey: [] }],
       parameters: [
         path_param(
