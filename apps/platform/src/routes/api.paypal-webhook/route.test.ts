@@ -2586,6 +2586,44 @@ describe("subscription lifecycle", () => {
       });
     });
 
+    it("a redelivery whose subscription lookup paypal refuses still writes the lost recurring.charged, once", async () => {
+      await seed_donation({ frequency: "monthly" });
+      await seed_rec();
+      await with_events_broken(db(), () => deliver(sale_ev()));
+      get_subscription_mock.mockRejectedValue(
+        new PayPalApiError(
+          "get subscription",
+          404,
+          '{"name":"RESOURCE_NOT_FOUND"}'
+        )
+      );
+
+      expect((await deliver(sale_ev())).status).toBe(200);
+      expect((await deliver(sale_ev())).status).toBe(200);
+
+      const events = await events_of(db(), npo_id);
+      expect(events.map((e) => e.type)).toEqual(["recurring.charged"]);
+      expect(events[0]!.data).toMatchObject({
+        payment: { id: ORDER_ID, status: "succeeded" },
+      });
+    });
+
+    it("a sale paypal resends after its recurring.charged was pruned writes no second one", async () => {
+      await seed_donation({ frequency: "monthly" });
+      await seed_rec();
+      await deliver(sale_ev());
+      expect(await events_of(db(), npo_id)).toHaveLength(1);
+      // what the retention sweep leaves of a collection 100 days on
+      await db().execute(
+        sql`update partner_payments set created_at = now() - interval '100 days'`
+      );
+      await db().execute(sql`delete from partner_events`);
+
+      expect((await deliver(sale_ev())).status).toBe(200);
+
+      expect(await events_of(db(), npo_id)).toEqual([]);
+    });
+
     it("a gift write that fails inside the settle answers an error and leaves the donation unsettled", async () => {
       await seed_donation({ frequency: "monthly" });
       await seed_rec();

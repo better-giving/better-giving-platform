@@ -40,6 +40,7 @@ import {
   recurring_charged,
   recurring_ended,
   recurring_failed,
+  replay_charged,
 } from "$/partner/recurring";
 import { try_stop } from "$/partner/recurring-stop";
 import { db } from "$/pg/db";
@@ -244,12 +245,20 @@ const is_refusal = (e: unknown): e is PayPalApiError =>
  * one recovering messages an earlier delivery never sent, and a 200 here would
  * stop paypal retrying with the dist still unsent. a missing subs id or
  * custom_id, or a 4xx on the lookup, is reported and answered 200 instead — no
- * retry can supply either.
+ * retry can supply either. the settling delivery's lost recurring.charged is
+ * written ahead of the lookup, from the sale's own payment row, so neither
+ * stops it.
  */
 const requeue_sale = async (
   sale_id: string,
   subs_id: string | undefined
 ): Promise<boolean> => {
+  const row = await donation_by_sttl_id(sale_id);
+  const charged =
+    row && !is_reversed(row.status)
+      ? await db.transaction((tx) => replay_charged(tx, row.id))
+      : { msgs: [], lost: false };
+  await push_events(charged.msgs);
   const sub = subs_id
     ? await paypal.get_subscription(subs_id).catch((e: unknown) => {
         if (!is_refusal(e)) throw e;
@@ -265,24 +274,15 @@ const requeue_sale = async (
         return "refused" as const;
       })
     : undefined;
-  if (sub === "refused") return false;
+  if (sub === "refused") return charged.lost;
   const order_id = sub?.custom_id;
   if (!order_id) {
     report_error(new Error(`no order id to requeue sale ${sale_id}`), {
       sale_id,
       subs_id,
     });
-    return false;
+    return charged.lost;
   }
-  const row = await donation_by_sttl_id(sale_id);
-  // the settling delivery may have lost its recurring.charged: this writes it
-  const charged =
-    row && !is_reversed(row.status)
-      ? await db.transaction((tx) =>
-          recurring_charged(tx, { order_id, donation_id: row.id }, true)
-        )
-      : { msgs: [], lost: false };
-  await push_events(charged.msgs);
   await requeue(row, order_id);
   return charged.lost;
 };

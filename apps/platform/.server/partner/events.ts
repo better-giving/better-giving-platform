@@ -12,6 +12,11 @@ import type { EventType } from "./event-types";
 
 /** events are kept for the pull this long; an older cursor is `cursor_expired` */
 export const RETAIN_MS = 90 * 24 * 60 * 60 * 1000;
+/** under RETAIN_MS: an event written with its row is still kept while the row
+ * is this young, so a rebuild that finds no event under its key inside it
+ * knows the write was lost. past it a missing event may be a pruned one, so a
+ * rebuild writes nothing rather than send it again */
+export const REBUILD_MS = RETAIN_MS - 30 * 24 * 60 * 60 * 1000;
 export const PULL_MAX = 100;
 
 export interface IEventInput {

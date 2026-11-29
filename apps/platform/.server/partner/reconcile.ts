@@ -24,7 +24,7 @@ import { partner_events, partner_payments } from "../pg/schema/partner";
 import { payouts, settlements } from "../pg/schema/payout";
 import { donation_takes } from "../pg/schema/take";
 import { emit_dispute_close, emit_share_event } from "../refund/partner-events";
-import { emit_event, push_events, RETAIN_MS } from "./events";
+import { emit_event, push_events, REBUILD_MS } from "./events";
 import {
   emit_payment_event,
   emit_payout_returned,
@@ -34,10 +34,7 @@ import { ever_settled, is_paid, refunded_unsettled } from "./payment-read";
 
 /** rows of each kind read per run */
 const BATCH = 100;
-/** under RETAIN_MS: an event written with its row is still kept when the
- * sweep reads the row, so a deleted one is never written, and sent, again */
-const WINDOW_MS = RETAIN_MS - 30 * 24 * 60 * 60 * 1000;
-const WINDOW = sql`now() - make_interval(secs => ${WINDOW_MS / 1000})`;
+const WINDOW = sql`now() - make_interval(secs => ${REBUILD_MS / 1000})`;
 
 const event_with = (npo_id: unknown, key: unknown) =>
   sql`exists (select 1 from ${partner_events} where ${partner_events.npo_id} = ${npo_id} and ${partner_events.dedupe_key} = ${key})`;
@@ -587,7 +584,7 @@ async function payout_events(db: DbOrTx): Promise<IMsg[]> {
  * event under the same dedupe key the original write used: a run that finds
  * the event already there writes nothing, and one that finds it missing
  * writes it late, so it takes a later `seq` than events that followed it
- * (sites don't assume order). a row is read for `WINDOW_MS` after its own
+ * (sites don't assume order). a row is read for `REBUILD_MS` after its own
  * time (the payment's, the refund's, the dispute's open or close, the
  * settlement's), and at most `BATCH` rows of each kind per run, oldest
  * first. only what the live path writes is rebuilt: a change it reports to

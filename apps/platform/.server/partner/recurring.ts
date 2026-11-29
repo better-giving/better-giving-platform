@@ -1,4 +1,4 @@
-import { and, eq, isNull, type SQLWrapper, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, type SQLWrapper, sql } from "drizzle-orm";
 import { resp } from "@/helpers/https";
 import type { IMsg } from "@/queue/types";
 import type { Db } from "../pg/db";
@@ -13,7 +13,7 @@ import {
   partner_recurring,
 } from "../pg/schema/partner";
 import { subscriptions } from "../pg/schema/subscription";
-import { emit_event, push_events } from "./events";
+import { emit_event, push_events, REBUILD_MS } from "./events";
 import { CHARGE, payment_of } from "./payment-read";
 import { problem } from "./problem";
 import { hold_stop, type IStop, try_stop } from "./recurring-stop";
@@ -303,6 +303,27 @@ export async function hold_stop_if_ended(
   return rec.id;
 }
 
+/** whether a replay may still write the collection's `recurring.charged`:
+ * its payment row is written no later than its settle's event, so while the
+ * row is inside `REBUILD_MS` that event, if written, is still kept. past it the
+ * event may be pruned, and writing it again would announce the collection
+ * twice */
+async function replayable(tx: DbOrTx, donation_id: string) {
+  const [young] = await tx
+    .select({ id: partner_payments.donation_id })
+    .from(partner_payments)
+    .where(
+      and(
+        eq(partner_payments.donation_id, donation_id),
+        gt(
+          partner_payments.created_at,
+          sql`now() - make_interval(secs => ${REBUILD_MS / 1000})`
+        )
+      )
+    );
+  return !!young;
+}
+
 export interface ICharged {
   msgs: IMsg[];
   /** the event is on record nowhere: answer the delivery with an error once
@@ -319,8 +340,8 @@ export interface ICharged {
  * the gift's change commits or fails with. a `replay` (a redelivery of a
  * collection already settled) changes nothing and only writes the event its
  * settle lost, a collection a refund reversed since included: it was
- * charged, and `payment_of` reads it as it settled. any other subscription
- * writes nothing
+ * charged, and `payment_of` reads it as it settled. a replay past
+ * `replayable` writes nothing. any other subscription writes nothing
  */
 export async function recurring_charged(
   tx: DbOrTx,
@@ -387,6 +408,7 @@ export async function recurring_charged(
       .where(eq(partner_recurring.id, rec.id))
       .returning();
   }
+  if (replay && !(await replayable(tx, a.donation_id))) return none;
   const payment = await payment_of(tx, rec.npo_id, a.donation_id);
   if (!now || !payment) return none;
   const key = `recurring.charged:${a.donation_id}`;
@@ -408,16 +430,14 @@ export async function recurring_charged(
 }
 
 /**
- * a reversal (a refund, a dispute) of a settled collection of a partner's
- * recurring gift, whose `recurring.charged` is on record nowhere, writes that
- * event first in the reversal's transaction, so the site hears of the charge
- * before what undid it. one it can't write throws, so the reversal's own event
- * is not written ahead of it. any other payment writes nothing
+ * the `recurring_charged` replay of a settled collection, found by its own
+ * payment row, so it needs nothing from the processor. any other payment
+ * writes nothing
  */
-export async function charged_before_reversal(
+export async function replay_charged(
   tx: DbOrTx,
   donation_id: string
-): Promise<IMsg[]> {
+): Promise<ICharged> {
   const [hit] = await tx
     .select({ order_id: partner_recurring.order_id })
     .from(partner_payments)
@@ -430,12 +450,22 @@ export async function charged_before_reversal(
       eq(donation_settlements.donation_id, partner_payments.donation_id)
     )
     .where(eq(partner_payments.donation_id, donation_id));
-  if (!hit) return [];
-  const { msgs, lost } = await recurring_charged(
-    tx,
-    { order_id: hit.order_id, donation_id },
-    true
-  );
+  if (!hit) return { msgs: [], lost: false };
+  return recurring_charged(tx, { order_id: hit.order_id, donation_id }, true);
+}
+
+/**
+ * a reversal (a refund, a dispute) of a settled collection of a partner's
+ * recurring gift, whose `recurring.charged` is on record nowhere, writes that
+ * event first in the reversal's transaction, so the site hears of the charge
+ * before what undid it. one it can't write throws, so the reversal's own event
+ * is not written ahead of it. any other payment writes nothing
+ */
+export async function charged_before_reversal(
+  tx: DbOrTx,
+  donation_id: string
+): Promise<IMsg[]> {
+  const { msgs, lost } = await replay_charged(tx, donation_id);
   if (lost)
     throw new Error(`recurring.charged for ${donation_id} was not written`);
   return msgs;

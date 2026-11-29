@@ -719,6 +719,24 @@ describe("handle_intent_succeeded - partner recurring gifts", () => {
     expect(kinds_of(schedule.mock.calls[0]!)).toEqual(["partner-event"]);
   });
 
+  test("a first charge stripe resends after its recurring.charged was pruned writes no second one", async () => {
+    const pg = test_db.current!.db;
+    await seed_confirmed_order({ frequency: "monthly" });
+    await seed_subscription();
+    await seed_partner_recurring(pg, { npo_id, donation_id: ORDER_ID });
+    await handle_intent_succeeded(intent("pi_first") as any);
+    expect(await events_of(pg, npo_id)).toHaveLength(1);
+    // what the retention sweep leaves of a collection 100 days on
+    await pg.execute(
+      sql`update partner_payments set created_at = now() - interval '100 days'`
+    );
+    await pg.execute(sql`delete from partner_events`);
+
+    await handle_intent_succeeded(intent("pi_first") as any);
+
+    expect(await events_of(pg, npo_id)).toEqual([]);
+  });
+
   test("a rebill writes recurring.charged for the collection's own payment, which reads back under the gift", async () => {
     await seed_settled_order();
     const rec_id = await seed_partner_recurring(test_db.current!.db, {
