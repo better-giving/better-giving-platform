@@ -30,6 +30,7 @@ import {
   emit_payout_returned,
   emit_payout_settled,
 } from "./payment-events";
+import { ever_settled, is_paid, refunded_unsettled } from "./payment-read";
 
 /** rows of each kind read per run */
 const BATCH = 100;
@@ -92,6 +93,7 @@ const payment_rows = (db: DbOrTx, only?: string) =>
       status: donations.status,
       method: partner_payments.method,
       superseded_at: partner_payments.superseded_at,
+      settled: ever_settled,
     })
     .from(partner_payments)
     .innerJoin(donations, eq(donations.id, partner_payments.donation_id))
@@ -111,7 +113,8 @@ const payment_rows = (db: DbOrTx, only?: string) =>
         ]),
         no_event(
           partner_payments.npo_id,
-          sql`(case when ${donations.status} in ('settled','refunded','refunded_loss') then 'payment.settled:' when ${donations.status} = 'failed' then 'payment.failed:' else 'payment.expired:' end) || ${partner_payments.donation_id}`
+          // a refund is told settled only where the money settled first
+          sql`(case when ${donations.status} = 'settled' or (${donations.status} in ('refunded','refunded_loss') and ${ever_settled}) then 'payment.settled:' when ${donations.status} in ('failed','refunded','refunded_loss') then 'payment.failed:' else 'payment.expired:' end) || ${partner_payments.donation_id}`
         )
       )
     )
@@ -126,14 +129,14 @@ async function payments(db: DbOrTx): Promise<IMsg[]> {
     // read again under the locks: the status may have moved since
     const [now] = await payment_rows(tx, r.donation_id);
     if (!now?.donation_id) return [];
-    const settled = ["settled", "refunded", "refunded_loss"].includes(
-      now.status
-    );
+    const settled = is_paid(now.status, now.settled);
+    const failed =
+      now.status === "failed" || refunded_unsettled(now.status, now.settled);
     return emit_payment_event(tx, {
       donation_id: now.donation_id,
       type: settled
         ? "payment.settled"
-        : now.status === "failed"
+        : failed
           ? "payment.failed"
           : "payment.expired",
       ...(settled ? {} : { reason: closed_reason(now) }),
@@ -147,9 +150,14 @@ const closed_reason = (r: {
   status: string;
   method: string;
   superseded_at: unknown;
+  settled: boolean;
 }): string => {
   // only chariot's grant cancel leaves a gift cancelled
   if (r.status === "cancelled") return "grant_canceled";
+  if (refunded_unsettled(r.status, r.settled)) return "refunded_before_settle";
+  if (r.status === "failed") {
+    return r.method === "crypto" ? "payment_failed" : "recovered";
+  }
   if (r.status !== "expired") return "recovered";
   // a paypal order voided unapproved is closed under a renamed gift id
   if (r.superseded_at) return "order_voided";

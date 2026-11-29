@@ -27,7 +27,10 @@ async function partner_of(tx: DbOrTx, donation_id: string) {
 export const is_partner_donation = async (tx: DbOrTx, donation_id: string) =>
   (await partner_of(tx, donation_id)) !== null;
 
-type PaymentEvent = "payment.settled" | "payment.failed" | "payment.expired";
+export type PaymentEvent =
+  | "payment.settled"
+  | "payment.failed"
+  | "payment.expired";
 
 const STATUS_OF: Record<PaymentEvent, "succeeded" | "failed" | "cancelled"> = {
   "payment.settled": "succeeded",

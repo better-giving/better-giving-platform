@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { snap } from "@/helpers/decimal";
 import type { DbOrTx } from "../pg/queries/helpers";
-import { donations } from "../pg/schema/donation";
+import { donation_settlements, donations } from "../pg/schema/donation";
 import { type IPartnerArrival, partner_payments } from "../pg/schema/partner";
 
 /** `n` in its shortest round-trip digits as a plain decimal string, never in
@@ -46,7 +46,20 @@ const site_gift_id = (row_gift_id: string, id: string): string => {
   return row_gift_id;
 };
 
-const PAID = new Set(["settled", "refunded", "refunded_loss"]);
+const REFUNDED = new Set(["refunded", "refunded_loss"]);
+
+/** whether the payment's money ever settled: a deposit's arrival or a
+ * settlement on record. a refund leaves either in place, and nowpayments marks
+ * a payment it returned before settling `refunded` with neither */
+export const ever_settled = sql<boolean>`(${partner_payments.arrival} is not null or exists (select 1 from ${donation_settlements} where ${donation_settlements.donation_id} = ${donations.id}))`;
+
+/** settled, or refunded after it settled */
+export const is_paid = (status: string, settled: boolean): boolean =>
+  status === "settled" || (REFUNDED.has(status) && settled);
+
+/** refunded with nothing ever settled: the gift was never made */
+export const refunded_unsettled = (status: string, settled: boolean): boolean =>
+  REFUNDED.has(status) && !settled;
 
 const STATUS = {
   created: "pending",
@@ -79,6 +92,7 @@ export async function payment_of(
       arrival: partner_payments.arrival,
       recurring_id: partner_payments.recurring_id,
       status: donations.status,
+      settled: ever_settled,
       coin: donations.currency,
       coin_parts: sql<number>`${donations.amount_base} + ${donations.amount_tip} + ${donations.amount_fee_allowance}`,
       occurred_at: donations.updated_at,
@@ -92,7 +106,8 @@ export async function payment_of(
       )
     );
   if (!row) return null;
-  const arrival = arrival_of(row);
+  const paid = is_paid(row.status, row.settled);
+  const arrival = arrival_of({ ...row, paid });
   return {
     id,
     // a replaced payment's row, a repeat deposit's and a later collection's
@@ -102,9 +117,11 @@ export async function payment_of(
     // a replaced order is cancelled, unless the donor paid it anyway: money
     // moved wins over the tombstone
     status:
-      row.superseded_at && !PAID.has(row.status)
+      row.superseded_at && !paid
         ? "cancelled"
-        : (STATUS[row.status as keyof typeof STATUS] ?? "pending"),
+        : refunded_unsettled(row.status, row.settled)
+          ? "failed"
+          : (STATUS[row.status as keyof typeof STATUS] ?? "pending"),
     method: row.method,
     amount: row.arrival?.amount ?? row.amount,
     currency: row.currency,
@@ -118,7 +135,7 @@ export async function payment_of(
  * (staff settled it) is valued at the quote it was made with */
 function arrival_of(row: {
   method: string;
-  status: string;
+  paid: boolean;
   arrival: IPartnerArrival | null;
   coin: string;
   coin_parts: number;
@@ -127,7 +144,7 @@ function arrival_of(row: {
     const { amount: _, ...wire } = row.arrival;
     return wire;
   }
-  if (row.method !== "crypto" || !PAID.has(row.status)) return null;
+  if (row.method !== "crypto" || !row.paid) return null;
   return {
     coin: row.coin,
     coin_amount: coin_str(Number(row.coin_parts)),

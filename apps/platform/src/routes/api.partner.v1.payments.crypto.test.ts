@@ -810,6 +810,51 @@ describe("a crypto payment's deposit", () => {
     ]);
   });
 
+  test("one nowpayments expired is told payment.expired live with reason deposit_expired, once across redeliveries and the sweep", async () => {
+    const { key } = await seed();
+    const { id } = await (await post(key.key, body())).json();
+    const expired = finished(id, {
+      payment_status: "expired",
+      actually_paid: 0,
+    });
+
+    expect((await ipn(expired)).status).toBe(200);
+    const live = await event_rows();
+    expect((await ipn(expired)).status).toBe(200);
+    await reconcile_events(db() as unknown as Db);
+
+    expect(live).toEqual([
+      {
+        type: "payment.expired",
+        data: expect.objectContaining({
+          id,
+          status: "cancelled",
+          reason: "deposit_expired",
+        }),
+      },
+    ]);
+    expect(await event_rows()).toEqual(live);
+  });
+
+  test("one nowpayments refunded before it settled reads failed, with no arrival, and is told payment.failed refunded_before_settle, never settled", async () => {
+    const { key } = await seed();
+    const { id } = await (await post(key.key, body())).json();
+
+    const res = await ipn(finished(id, { payment_status: "refunded" }));
+    await reconcile_events(db() as unknown as Db);
+
+    expect(res.status).toBe(200);
+    const payment = await (await get(key.key, id)).json();
+    expect(payment).toMatchObject({ id, status: "failed" });
+    expect(payment).not.toHaveProperty("arrival");
+    expect(await event_rows()).toEqual([
+      {
+        type: "payment.failed",
+        data: { ...payment, reason: "refunded_before_settle" },
+      },
+    ]);
+  });
+
   test("one nowpayments failed is told payment.failed live with reason payment_failed, once across redeliveries and the sweep", async () => {
     const { key } = await seed();
     const { id } = await (await post(key.key, body())).json();
