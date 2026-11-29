@@ -70,6 +70,10 @@ export const partner_events = pgTable(
       ),
     // the 90-day cleanup
     index("partner_events_created_at_idx").on(t.created_at),
+    // the sweep's give-up; small, as delivered and abandoned rows leave it
+    index("partner_events_pending_created_at_idx")
+      .on(t.created_at)
+      .where(sql`${t.delivered_at} is null and ${t.abandoned_at} is null`),
   ]
 );
 

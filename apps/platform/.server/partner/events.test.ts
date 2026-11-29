@@ -199,6 +199,32 @@ describe("emit_event", () => {
     expect(bump).toBeGreaterThan(read);
   });
 
+  // `now()` is the transaction's start, so a long transaction would stamp its
+  // event earlier than one a shorter, later transaction committed first
+  test("created_at is the write's own time, not its transaction's start", async () => {
+    const npo = await seed_tenant();
+    await t.db.transaction(async (tx) => {
+      await emit_event(as_db(tx), {
+        npo_id: npo,
+        type: "payment.settled",
+        dedupe_key: "first",
+        data: {},
+      });
+      await new Promise((r) => setTimeout(r, 20));
+      await emit_event(as_db(tx), {
+        npo_id: npo,
+        type: "payment.settled",
+        dedupe_key: "second",
+        data: {},
+      });
+    });
+
+    const [a, b] = await rows(npo);
+    expect(new Date(b.created_at).getTime()).toBeGreaterThan(
+      new Date(a.created_at).getTime()
+    );
+  });
+
   test("push_events sends what emit returned, and swallows a queue failure", async () => {
     const npo = await seed_tenant();
     const msgs = await emit(npo, "p");
@@ -902,6 +928,52 @@ describe("sweep_events fairness and alerts", () => {
 
     const [b_row] = await rows(b);
     expect(b_row.delivered_at).not.toBeNull();
+  });
+
+  test("an event past 72 hours whose attempt is in flight is not given up on", async () => {
+    const npo = await seed_tenant();
+    await event_host_set(db(), npo, "p.example.org");
+    await emit(npo, "leased");
+    await emit(npo, "idle");
+    await t.db
+      .update(partner_events)
+      .set({ created_at: sql`now() - interval '73 hours'` });
+    // a push claimed "leased" and is still waiting on the site
+    await t.db
+      .update(partner_events)
+      .set({ next_attempt_at: sql`now() + interval '100 seconds'` })
+      .where(eq(partner_events.dedupe_key, "leased"));
+
+    await sweep_events(db(), { fetcher: vi.fn() as never });
+
+    const by_key = Object.fromEntries(
+      (await rows(npo)).map((r) => [r.dedupe_key, r.abandoned_at])
+    );
+    expect(by_key.leased).toBeNull();
+    expect(by_key.idle).not.toBeNull();
+  });
+
+  test("a sweep stops starting attempts once its time budget is spent, and leaves the rest due", async () => {
+    const npo = await seed_tenant();
+    await event_host_set(db(), npo, "slow.example.org");
+    for (let i = 0; i < 6; i++) await emit(npo, `s-${i}`);
+    let now = Date.now();
+    // each answer is a 204, but slow: 100s of the sweep's clock apiece
+    const fetcher = vi.fn(async () => {
+      now += 100_000;
+      return new Response(null, { status: 204 });
+    });
+
+    const r = await sweep_events(db(), {
+      fetcher: fetcher as never,
+      now: () => now,
+    });
+
+    expect(r.tried).toBeLessThan(6);
+    expect(r.tried).toBeGreaterThan(0);
+    const left = (await rows(npo)).filter((e) => e.delivered_at === null);
+    expect(left).toHaveLength(6 - r.tried);
+    expect(left.every((e) => e.next_attempt_at !== null)).toBe(true);
   });
 
   test("a giving-up on a site with no host is not reported as a failed push, and one with a host is", async () => {

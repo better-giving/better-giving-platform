@@ -78,6 +78,9 @@ export async function emit_event(tx: DbOrTx, e: IEventInput): Promise<IMsg[]> {
         dedupe_key: e.dedupe_key,
         ref: e.ref ?? null,
         data: e.data,
+        // read after the tenant lock is granted, so it rises with seq;
+        // `now()` is the transaction's start and need not
+        created_at: sql`clock_timestamp()`,
         next_attempt_at: sql`now()`,
       });
       return id;

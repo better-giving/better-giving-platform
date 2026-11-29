@@ -8,6 +8,7 @@ import {
   vi,
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_partner } from "#/__tests__/fixtures/partner";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
@@ -30,13 +31,14 @@ vi.mock("$/kit/queue", () => ({ schedule: vi.fn(async () => {}) }));
 
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { user } = await import("$/pg/schema/auth");
+const { donations } = await import("$/pg/schema/donation");
 const { npos } = await import("$/pg/schema/npo");
-const { partner_events, partner_keys, partner_tenants } = await import(
-  "$/pg/schema/partner"
-);
+const { partner_events, partner_keys, partner_payments, partner_tenants } =
+  await import("$/pg/schema/partner");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { mint_key } = await import("$/partner/keys");
 const { emit_event } = await import("$/partner/events");
+const { emit_reversal_event } = await import("$/partner/payment-events");
 const events = await import("./api.partner.v1.events");
 const reversals = await import("./api.partner.v1.reversals_.$id");
 
@@ -56,8 +58,10 @@ beforeEach(async () => {
   report_error.mockReset();
   await db().delete(rate_limit_windows);
   await db().delete(partner_events);
+  await db().delete(partner_payments);
   await db().delete(partner_keys);
   await db().delete(partner_tenants);
+  await db().delete(donations);
   await db().delete(npos);
   await db().delete(user);
 });
@@ -200,14 +204,43 @@ const expired_detail = (seq: number) =>
 describe("GET /api/partner/v1/reversals/{id}", () => {
   test("reads a reversal the key's nonprofit holds, and no one else's", async () => {
     const { mine, key, other } = await seed_two();
-    await put(mine.id, "r1", {
+    await db().insert(donations).values({
+      id: "don-rev-1",
+      upusd: 1,
+      status: "refunded",
+      amount_base: 100,
+      amount_tip: 0,
+      amount_fee_allowance: 0,
+      currency: "USD",
+      frequency: "one-time",
+      source: "bg-marketplace",
+      via: "stripe:card",
+    });
+    await seed_partner(db(), { npo_id: mine.id, donation_id: "don-rev-1" });
+    await emit_reversal_event(as_db(db()), {
+      donation_id: "don-rev-1",
+      type: "payment.refunded",
+      kind: "refund",
       ref: "re_1",
-      data: { id: "re_1", kind: "refund" },
+      occurred_at: "2026-11-02T00:00:00.000Z",
     });
 
     const res = await reversal(key.key, "re_1");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ id: "re_1", kind: "refund" });
+    expect(await res.json()).toEqual({
+      id: "re_1",
+      payment_id: "don-rev-1",
+      gift_id: "gift-don-rev-1",
+      kind: "refund",
+      amount: {
+        gift: 9000,
+        gift_fee_cover: 500,
+        contribution: 400,
+        contribution_fee_cover: 100,
+      },
+      currency: "USD",
+      occurred_at: "2026-11-02T00:00:00.000Z",
+    });
 
     expect((await reversal(other.key, "re_1")).status).toBe(404);
     expect((await reversal(key.key, "re_none")).status).toBe(404);

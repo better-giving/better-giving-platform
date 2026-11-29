@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
-import { and, asc, eq, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { report_error } from "#/errors/report";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { partner_events, partner_tenants } from "../pg/schema/partner";
@@ -9,9 +9,14 @@ import { event_secrets_get } from "./keys";
 import { readiness } from "./readiness";
 import { availability_recover } from "./reconcile";
 
-/** a failed push is retried this long, from the event's commit */
+/** a failed push is retried this long, from the event's `created_at` (the
+ * moment it was written, under the tenant lock) */
 export const RETRY_FOR_MS = 72 * 60 * 60 * 1000;
 const ATTEMPT_TIMEOUT_MS = 10_000;
+/** the sweep starts no attempt that could end past this, measured from the
+ * sweep's start. the cron route's availability and reconcile passes run first
+ * in the same request, under its `maxDuration` (api.cron.partner-events) */
+const SWEEP_BUDGET_MS = 300_000;
 /** a claimed attempt that never recorded its result is retaken after this */
 const LEASE_MS = 2 * 60 * 1000;
 const PATH = "/api/sponsor/events";
@@ -56,9 +61,10 @@ export const backoff_s = (attempts: number): number =>
 
 export interface IDeliverOpts {
   fetcher?: typeof fetch;
-  /** the signing clock, for `webhook-timestamp`. what is due, leased or past
-   * retrying is the database's clock: `next_attempt_at` and `created_at` are
-   * written with its `now()` */
+  /** the host clock: signs `webhook-timestamp` and bounds the sweep's run
+   * time. what is due, leased or past
+   * retrying is the database's clock: `next_attempt_at` is written with its
+   * `now()`, `created_at` with its `clock_timestamp()` */
   now?: () => number;
 }
 
@@ -75,7 +81,7 @@ const db_now_plus = (ms: number) =>
 /** one push attempt of one event, claimed first so a push and the sweep never
  * send it at once. the event is signed afresh (its id is the stable
  * `webhook-id`; the timestamp is this attempt's). any answer but 204 is a
- * failure retried with backoff until 72 hours after the commit. never throws
+ * failure retried with backoff until 72 hours after `created_at`. never throws
  * on a delivery problem */
 export async function deliver_event(
   db: DbOrTx,
@@ -199,8 +205,11 @@ const PER_SITE = 10;
  * before the batch limit, so a down site's backlog can't hide another's
  * retries. a host that fails is not tried again in the same sweep, so one site
  * that is down costs the tick one timeout, not one per event; its other
- * events stay due. giving up is alerted only for a site that has a host: one
- * without is pull-only, and nothing of it failed */
+ * events stay due. attempts stop starting once `SWEEP_BUDGET_MS` is spent;
+ * what is left stays due for the next tick. an event under a claim's lease is
+ * not given up on, so an attempt in flight records its own result. giving up
+ * is alerted only for a site that has a host: one without is pull-only, and
+ * nothing of it failed */
 export async function sweep_events(
   db: DbOrTx,
   opts: IDeliverOpts & { limit?: number } = {}
@@ -215,7 +224,11 @@ export async function sweep_events(
       and(
         isNull(partner_events.delivered_at),
         isNull(partner_events.abandoned_at),
-        lt(partner_events.created_at, db_now_plus(-RETRY_FOR_MS))
+        lt(partner_events.created_at, db_now_plus(-RETRY_FOR_MS)),
+        or(
+          isNull(partner_events.next_attempt_at),
+          lte(partner_events.next_attempt_at, sql`now()`)
+        )
       )
     )
     .returning({
@@ -267,9 +280,12 @@ export async function sweep_events(
     .where(lte(ranked.rank, PER_SITE))
     .orderBy(asc(ranked.due))
     .limit(opts.limit ?? 50);
+  const clock = opts.now ?? Date.now;
+  const stop_at = clock() + SWEEP_BUDGET_MS - ATTEMPT_TIMEOUT_MS;
   const failed_hosts = new Set<string>();
   let tried = 0;
   for (const { id, host } of due) {
+    if (clock() > stop_at) break;
     if (host && failed_hosts.has(host)) continue;
     tried += 1;
     const r = await deliver_event(db, id, opts);

@@ -1,0 +1,2 @@
+SET LOCAL lock_timeout = '2s';--> statement-breakpoint
+CREATE INDEX "partner_events_pending_created_at_idx" ON "partner_events" USING btree ("created_at") WHERE "partner_events"."delivered_at" is null and "partner_events"."abandoned_at" is null;
