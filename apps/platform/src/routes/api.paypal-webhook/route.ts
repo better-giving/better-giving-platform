@@ -246,7 +246,10 @@ const is_refusal = (e: unknown): e is PayPalApiError =>
  * custom_id, or a 4xx on the lookup, is reported and answered 200 instead — no
  * retry can supply either.
  */
-const requeue_sale = async (sale_id: string, subs_id: string | undefined) => {
+const requeue_sale = async (
+  sale_id: string,
+  subs_id: string | undefined
+): Promise<boolean> => {
   const sub = subs_id
     ? await paypal.get_subscription(subs_id).catch((e: unknown) => {
         if (!is_refusal(e)) throw e;
@@ -262,17 +265,34 @@ const requeue_sale = async (sale_id: string, subs_id: string | undefined) => {
         return "refused" as const;
       })
     : undefined;
-  if (sub === "refused") return;
+  if (sub === "refused") return false;
   const order_id = sub?.custom_id;
   if (!order_id) {
     report_error(new Error(`no order id to requeue sale ${sale_id}`), {
       sale_id,
       subs_id,
     });
-    return;
+    return false;
   }
-  await requeue(await donation_by_sttl_id(sale_id), order_id);
+  const row = await donation_by_sttl_id(sale_id);
+  // the settling delivery may have lost its recurring.charged: this writes it
+  const charged =
+    row && !is_reversed(row.status)
+      ? await db.transaction((tx) =>
+          recurring_charged(tx, { order_id, donation_id: row.id }, true)
+        )
+      : { msgs: [], lost: false };
+  await push_events(charged.msgs);
+  await requeue(row, order_id);
+  return charged.lost;
 };
+
+/** the settle stands; the 500 is for paypal's redelivery, which replays the
+ * sale to write its event */
+const charge_lost = (sale_id: string) =>
+  new Response(`recurring.charged for sale ${sale_id} was not written`, {
+    status: 500,
+  });
 
 // -- signature verification --
 
@@ -1923,7 +1943,8 @@ export async function action({ request }: Route.ActionArgs) {
           console.info(
             `[paypal webhook] sale ${sale_id} already settled, skipping`
           );
-          await requeue_sale(sale_id, ev_subs_id);
+          if (await requeue_sale(sale_id, ev_subs_id))
+            return charge_lost(sale_id);
           return new Response("already processed", { status: 200 });
         }
 
@@ -2082,14 +2103,19 @@ export async function action({ request }: Route.ActionArgs) {
           // clones the order row rather than settling it, so it never yields
           // one. the order row it would have settled is already reversed.
           if (result.op === "noop")
-            return { dup: false as const, row: don, msgs: [], events: [] };
+            return {
+              dup: false as const,
+              row: don,
+              msgs: [],
+              charged: { msgs: [], lost: false },
+            };
           const row =
             result.op === "update"
               ? await donation_update(tx, result.order_id, result.patch)
               : await donation_put(tx, result.row);
           // last in the transaction: a partner's recurring gift is told of
           // the collection; any other subscription writes nothing
-          const events = await recurring_charged(tx, {
+          const charged = await recurring_charged(tx, {
             order_id: don_id,
             donation_id: row.id,
             next_charge_at: next_billing
@@ -2100,7 +2126,7 @@ export async function action({ request }: Route.ActionArgs) {
             dup: false as const,
             row,
             msgs: result.msgs,
-            events,
+            charged,
             first: !don.settlement,
           };
         });
@@ -2111,7 +2137,7 @@ export async function action({ request }: Route.ActionArgs) {
         }
         // first: push_events never throws, and an enqueue that does must not
         // hold a committed event back for the retry sweep
-        await push_events(p.events);
+        await push_events(p.charged.msgs);
         // before enqueue: a failed enqueue answers 500, and the redelivery
         // finds the sale settled and never reaches here again
         if (p.first)
@@ -2123,6 +2149,7 @@ export async function action({ request }: Route.ActionArgs) {
             charged_at: create_date,
           });
         await enqueue(...p.msgs);
+        if (p.charged.lost) return charge_lost(sale_id);
 
         return Response.json({ id: p.row.id });
       }

@@ -232,6 +232,38 @@ describe("wallet host registry", () => {
     });
   });
 
+  test("a review whose host can't be marked due records no decision", async () => {
+    const t = await seed_tenant();
+    await wh.put_wallet_hosts(db(), t.npo_id, ["shop.example.com"]);
+    await test_db.db.execute(sql`
+      create function no_due() returns trigger language plpgsql as
+      $$ begin raise exception 'due write down'; end $$`);
+    await test_db.db.execute(sql`
+      create trigger no_due before update on partner_wallet_hosts
+      for each row execute function no_due()`);
+    try {
+      await expect(
+        wh.review_wallet_host(db(), {
+          npo_id: t.npo_id,
+          host: "shop.example.com",
+          decision: "approve",
+          reviewed_by: t.staff_id,
+        })
+      ).rejects.toThrow();
+    } finally {
+      await test_db.db.execute(
+        sql`drop trigger no_due on partner_wallet_hosts`
+      );
+      await test_db.db.execute(sql`drop function no_due`);
+    }
+
+    const [row] = await test_db.db
+      .select({ review: partner_wallet_host_npos.review })
+      .from(partner_wallet_host_npos)
+      .where(eq(partner_wallet_host_npos.npo_id, t.npo_id));
+    expect(row!.review).toBe("waiting");
+  });
+
   test("a refused host stays refused while listed and is never registered", async () => {
     const t = await seed_tenant();
     const stripe = fake_stripe();

@@ -2537,6 +2537,47 @@ describe("subscription lifecycle", () => {
       });
     });
 
+    it("a sale whose recurring.charged write is lost keeps its settle, answers an error, and the redelivery writes the event once", async () => {
+      await seed_donation({ frequency: "monthly" });
+      await seed_rec();
+
+      const failed = await with_events_broken(db(), () => deliver(sale_ev()));
+      expect(failed.ok).toBe(false);
+      expect((await donation_get(ORDER_ID))!.settlement!.id).toBe(SALE_ID);
+      expect(await events_of(db(), npo_id)).toEqual([]);
+
+      expect((await deliver(sale_ev())).status).toBe(200);
+      expect((await deliver(sale_ev())).status).toBe(200);
+
+      const events = await events_of(db(), npo_id);
+      expect(events.map((e) => e.type)).toEqual(["recurring.charged"]);
+    });
+
+    it("a redelivered older sale leaves the failure of a later collection held", async () => {
+      await seed_donation({ frequency: "monthly" });
+      await seed_rec();
+      await deliver(sale_ev());
+      const failure = {
+        attempt_key: "later",
+        attempt_count: 1,
+        next_retry_at: null,
+        failed_at: "2026-03-02T00:00:00.000Z",
+        amount: {
+          gift: 100,
+          gift_fee_cover: 0,
+          contribution: 0,
+          contribution_fee_cover: 0,
+        },
+        currency: "USD",
+      };
+      await db().update(partner_recurring).set({ failed_attempt: failure });
+
+      await deliver(sale_ev());
+
+      const [rec] = await db().select().from(partner_recurring);
+      expect(rec!.failed_attempt).toEqual(failure);
+    });
+
     describe("its first charge settling after the site ended it", () => {
       const ended_rec = async () => {
         await seed_donation({ frequency: "monthly" });

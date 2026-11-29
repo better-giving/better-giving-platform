@@ -197,6 +197,42 @@ describe("a held stop", () => {
     );
   });
 
+  test("a setup intent's customer with more than one page of subscriptions has the order's cancelled from a later page", async () => {
+    const id = await seed();
+    stripe.setupIntents.cancel.mockRejectedValue(
+      stripe_error("setup_intent_unexpected_state")
+    );
+    stripe.setupIntents.retrieve.mockResolvedValue({
+      status: "succeeded",
+      customer: "cus_1",
+    });
+    stripe.subscriptions.list
+      .mockResolvedValueOnce({
+        data: [
+          { id: "sub_a", status: "active", metadata: { order_id: "x" } },
+          { id: "sub_b", status: "active", metadata: { order_id: "y" } },
+        ],
+        has_more: true,
+      })
+      .mockResolvedValueOnce({
+        data: [
+          { id: "sub_new", status: "active", metadata: { order_id: "don-1" } },
+        ],
+        has_more: false,
+      });
+    await hold_stop(pg(), id, { kind: "stripe_setup_intent", id: "seti_1" });
+
+    expect(await try_stop(pg(), id)).toBe(true);
+
+    expect(stripe.subscriptions.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ customer: "cus_1", starting_after: "sub_b" })
+    );
+    expect(stripe.subscriptions.cancel).toHaveBeenCalledExactlyOnceWith(
+      "sub_new",
+      expect.anything()
+    );
+  });
+
   test("a paypal subscription still awaiting approval waits, uncounted, and is stopped once approved", async () => {
     const id = await seed();
     paypal.cancel_subscription.mockRejectedValueOnce(

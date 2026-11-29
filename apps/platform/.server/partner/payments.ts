@@ -543,12 +543,17 @@ async function create_gift(
   const fingerprint = fingerprint_of(req, plan);
 
   // a key is one request for good: under it, another gift_id is a conflict as
-  // another body is, and the same gift_id goes on to be answered by its row
+  // another body is, and the same gift_id goes on to be answered by its row.
+  // a replaced payment's row keeps the key, so it stays the gift's through the
+  // replace, and a claim of a gift whose key is held takes no key of its own
+  let claim_key = idem;
   if (idem !== null) {
     const [keyed] = await db
       .select({
         gift_id: partner_payments.gift_id,
         fingerprint: partner_payments.fingerprint,
+        donation_id: partner_payments.donation_id,
+        superseded_at: partner_payments.superseded_at,
       })
       .from(partner_payments)
       .where(
@@ -557,12 +562,17 @@ async function create_gift(
           eq(partner_payments.idempotency_key, idem)
         )
       );
+    const keyed_gift =
+      keyed?.superseded_at && keyed.donation_id
+        ? keyed.gift_id.slice(0, -`${SUPERSEDED}${keyed.donation_id}`.length)
+        : keyed?.gift_id;
     if (
       keyed &&
-      (keyed.gift_id !== req.gift_id || keyed.fingerprint !== fingerprint)
+      (keyed_gift !== req.gift_id || keyed.fingerprint !== fingerprint)
     ) {
       return key_conflict();
     }
+    if (keyed) claim_key = null;
   }
   const [held] = await db
     .select({
@@ -698,8 +708,6 @@ async function create_gift(
         .set({
           gift_id: `${req.gift_id}${SUPERSEDED}${voided.id}`,
           superseded_at: sql`now()`,
-          // the key names the gift, which the new claim carries on
-          idempotency_key: null,
         })
         .where(
           and(
@@ -721,7 +729,7 @@ async function create_gift(
     if (closed === false) return send(voided);
   }
 
-  const claimed = await claim(db, npo_id, req, fingerprint, idem);
+  const claimed = await claim(db, npo_id, req, fingerprint, claim_key);
   if (claimed.kind === "replay") return send(claimed.answer);
   if (claimed.kind === "refused") return claimed.response;
   const hold = claimed;

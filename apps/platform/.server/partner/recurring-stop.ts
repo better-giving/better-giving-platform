@@ -120,19 +120,26 @@ async function stop_setup_intent(id: string, rec: Row): Promise<Outcome> {
   }
   const customer =
     typeof seti.customer === "string" ? seti.customer : seti.customer.id;
-  const { data } = await stripe.subscriptions.list({
-    customer,
-    status: "all",
-    limit: 100,
-  });
-  for (const sub of data) {
-    if (sub.metadata?.order_id !== rec.order_id) continue;
-    if (STRIPE_ENDED.has(sub.status)) continue;
-    await stripe.subscriptions.cancel(sub.id, {
-      cancellation_details: { comment: CANCEL_COMMENT },
+  // every page: the order's subscription can sit past the first
+  let starting_after: string | undefined;
+  for (;;) {
+    const page = await stripe.subscriptions.list({
+      customer,
+      status: "all",
+      limit: 100,
+      ...(starting_after && { starting_after }),
     });
+    for (const sub of page.data) {
+      if (sub.metadata?.order_id !== rec.order_id) continue;
+      if (STRIPE_ENDED.has(sub.status)) continue;
+      await stripe.subscriptions.cancel(sub.id, {
+        cancellation_details: { comment: CANCEL_COMMENT },
+      });
+    }
+    const last = page.data.at(-1);
+    if (!page.has_more || !last) return "confirmed";
+    starting_after = last.id;
   }
-  return "confirmed";
 }
 
 /** paypal cancels only an ACTIVE or SUSPENDED subscription: any other refusal

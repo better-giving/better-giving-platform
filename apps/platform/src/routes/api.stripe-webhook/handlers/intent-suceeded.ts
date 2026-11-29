@@ -95,23 +95,31 @@ export async function handle_intent_succeeded({
       const opened_it = row.id === inv_ctx.order_id;
       // the settling delivery's event write is guarded, so it may have been
       // lost. the dedupe key makes the repeat free when it was not
-      const events = inv_ctx.subs_id
-        ? await recurring_charged(tx, {
-            order_id: inv_ctx.order_id,
-            donation_id: row.id,
-            next_charge_at: inv_ctx.next_charge_at,
-          })
-        : opened_it
-          ? await emit_payment_event(tx, {
+      const charged = inv_ctx.subs_id
+        ? await recurring_charged(
+            tx,
+            {
+              order_id: inv_ctx.order_id,
               donation_id: row.id,
-              type: "payment.settled",
-            })
-          : [];
+              next_charge_at: inv_ctx.next_charge_at,
+            },
+            true
+          )
+        : {
+            msgs: opened_it
+              ? await emit_payment_event(tx, {
+                  donation_id: row.id,
+                  type: "payment.settled",
+                })
+              : [],
+            lost: false,
+          };
       return {
         row,
         msgs: settle_msgs(row, { match: opened_it }),
         recovered: true,
-        events,
+        events: charged.msgs,
+        lost: charged.lost,
       };
     }
 
@@ -146,18 +154,27 @@ export async function handle_intent_succeeded({
         : await donation_put(tx, result.row);
     // last in the transaction: it takes the partner tenant's event lock. a
     // recurring collection is a `recurring.charged`, never a payment.settled
-    const events =
+    const charged =
       inputs.kind === "one-time"
-        ? await emit_payment_event(tx, {
-            donation_id: row.id,
-            type: "payment.settled",
-          })
+        ? {
+            msgs: await emit_payment_event(tx, {
+              donation_id: row.id,
+              type: "payment.settled",
+            }),
+            lost: false,
+          }
         : await recurring_charged(tx, {
             order_id: inputs.order_id,
             donation_id: row.id,
             next_charge_at: inv_ctx.next_charge_at,
           });
-    return { row, msgs: result.msgs, recovered: false, events };
+    return {
+      row,
+      msgs: result.msgs,
+      recovered: false,
+      events: charged.msgs,
+      lost: charged.lost,
+    };
   });
 
   // an event landing on a donation a refund already reversed. nothing is
@@ -176,6 +193,10 @@ export async function handle_intent_succeeded({
   // a committed event back for the retry sweep
   await push_events(written.events);
   await enqueue(...written.msgs);
+  // the settle stands; the error is for stripe's redelivery, which replays it
+  if (written.lost) {
+    throw new Error(`recurring.charged for ${written.row.id} was not written`);
+  }
 
   if (written.recovered) {
     // the settle itself is fine — this reports that a delivery landed on an

@@ -1014,4 +1014,66 @@ describe("handle_intent_succeeded - partner recurring gifts", () => {
       next_charge_at: "2026-03-01T00:00:00.000Z",
     });
   });
+
+  test("a rebill whose recurring.charged write is lost keeps its settle, answers an error, and the redelivery writes the event once", async () => {
+    await seed_settled_order();
+    await seed_partner_recurring(test_db.current!.db, {
+      npo_id,
+      donation_id: ORDER_ID,
+    });
+
+    await expect(
+      with_events_broken(test_db.current!.db, () =>
+        handle_intent_succeeded(intent("pi_rebill") as any)
+      )
+    ).rejects.toThrow();
+    expect(await all_donations()).toHaveLength(2);
+    expect(await events_of(test_db.current!.db, npo_id)).toEqual([]);
+
+    await handle_intent_succeeded(intent("pi_rebill") as any);
+    await handle_intent_succeeded(intent("pi_rebill") as any);
+
+    expect(await all_donations()).toHaveLength(2);
+    const events = await events_of(test_db.current!.db, npo_id);
+    expect(events.map((e) => e.type)).toEqual(["recurring.charged"]);
+  });
+
+  test("a redelivered failure leaves the failure held since as it is", async () => {
+    await seed_settled_order();
+    await seed_partner_recurring(test_db.current!.db, {
+      npo_id,
+      donation_id: ORDER_ID,
+    });
+    stripe.invoicePayments.list.mockResolvedValue(failing_invoice(1));
+    await failed_attempt("pi_inv", "ch_1");
+    // a later attempt's failure is held
+    await test_db
+      .current!.db.update(partner_recurring)
+      .set({ failed_attempt: held_failure });
+
+    await failed_attempt("pi_inv", "ch_1");
+
+    expect((await rec_row()).failed_attempt).toEqual(held_failure);
+  });
+
+  test("a redelivered older success leaves the failure of a later collection held", async () => {
+    await seed_settled_order();
+    await seed_partner_recurring(test_db.current!.db, {
+      npo_id,
+      donation_id: ORDER_ID,
+    });
+    const { id } = await handle_intent_succeeded(intent("pi_rebill") as any);
+    // the next invoice then fails
+    await test_db
+      .current!.db.update(partner_recurring)
+      .set({ failed_attempt: held_failure });
+
+    await handle_intent_succeeded(intent("pi_rebill") as any);
+
+    expect(await rec_row()).toMatchObject({
+      latest_payment_id: id,
+      failed_attempt: held_failure,
+      next_charge_at: "2026-02-01T00:00:00.000Z",
+    });
+  });
 });

@@ -296,24 +296,27 @@ export async function review_wallet_host(
 ): Promise<IWalletHostRow | null> {
   const host = normalize_host(args.host);
   if (!host) return null;
-  const updated = await db
-    .update(partner_wallet_host_npos)
-    .set({
-      review: args.decision === "approve" ? "approved" : "refused",
-      reviewed_by: args.reviewed_by,
-      reviewed_at: sql`now()`,
-    })
-    .where(
-      and(
-        eq(partner_wallet_host_npos.npo_id, args.npo_id),
-        eq(partner_wallet_host_npos.host, host)
+  // one transaction: a decision the writer is never due to apply is not kept
+  return db.transaction(async (tx) => {
+    const updated = await tx
+      .update(partner_wallet_host_npos)
+      .set({
+        review: args.decision === "approve" ? "approved" : "refused",
+        reviewed_by: args.reviewed_by,
+        reviewed_at: sql`now()`,
+      })
+      .where(
+        and(
+          eq(partner_wallet_host_npos.npo_id, args.npo_id),
+          eq(partner_wallet_host_npos.host, host)
+        )
       )
-    )
-    .returning({ host: partner_wallet_host_npos.host });
-  if (updated.length === 0) return null;
-  await mark_due(db, [host]);
-  const rows = await list_wallet_hosts(db, args.npo_id);
-  return rows.find((r) => r.host === host) ?? null;
+      .returning({ host: partner_wallet_host_npos.host });
+    if (updated.length === 0) return null;
+    await mark_due(tx, [host]);
+    const rows = await list_wallet_hosts(tx, args.npo_id);
+    return rows.find((r) => r.host === host) ?? null;
+  });
 }
 
 const stripe_state = (d: Stripe.PaymentMethodDomain) => ({

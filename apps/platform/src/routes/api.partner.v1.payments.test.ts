@@ -1671,6 +1671,33 @@ describe("POST /api/partner/v1/payments - Idempotency-Key", () => {
     expect(pi_create).toHaveBeenCalledTimes(1);
   });
 
+  test("a key stays its gift's through a voided paypal order's replace, even when the new order is refused", async () => {
+    const { key } = await seed();
+    const paypal = body({ method: "paypal" });
+    await post_keyed(key.key, paypal, "idem-1");
+    await db()
+      .update(partner_payments)
+      .set({ created_at: new Date(Date.now() - 2 * 3600_000).toISOString() });
+    get_order.mockResolvedValue({ status: "VOIDED" });
+    create_order.mockRejectedValueOnce(
+      new PayPalApiError("create order", 422, "{}")
+    );
+    expect((await post_keyed(key.key, paypal, "idem-1")).status).toBe(502);
+
+    const other = await post_keyed(
+      key.key,
+      body({ method: "paypal", gift_id: "gift-2" }),
+      "idem-1"
+    );
+    expect(other.status).toBe(409);
+    expect((await other.json()).code).toBe("idempotency_conflict");
+
+    create_order.mockResolvedValue({ id: "ORDER-2" });
+    const again = await post_keyed(key.key, paypal, "idem-1");
+    expect(again.status).toBe(200);
+    expect((await again.json()).client.token).toBe("ORDER-2");
+  });
+
   test("another nonprofit's same key is its own", async () => {
     const { key, other } = await seed();
     await post_keyed(key.key, body(), "idem-1");
