@@ -93,8 +93,8 @@ export async function handle_intent_succeeded({
       // excluded from employer matching.
       const row = settled as IDonationSettled;
       const opened_it = row.id === inv_ctx.order_id;
-      // the settling delivery's event write is guarded, so it may have been
-      // lost. the dedupe key makes the repeat free when it was not
+      // the settling delivery's event write may have been lost. the replay
+      // writes it, and the dedupe key makes the repeat free when it was not
       const charged = inv_ctx.subs_id
         ? await recurring_charged(
             tx,

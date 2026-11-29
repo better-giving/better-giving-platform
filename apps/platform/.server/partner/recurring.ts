@@ -305,9 +305,9 @@ export async function hold_stop_if_ended(
 
 export interface ICharged {
   msgs: IMsg[];
-  /** the event is on record nowhere and nothing rebuilds it: answer the
-   * delivery with an error once the settle commits, so its redelivery
-   * replays the collection */
+  /** the event is on record nowhere: answer the delivery with an error once
+   * the settle commits, so its redelivery replays the collection and writes
+   * the event */
   lost: boolean;
 }
 
@@ -321,17 +321,17 @@ export interface ICharged {
  * settle lost. any other subscription writes nothing
  */
 export async function recurring_charged(
-  sp: DbOrTx,
+  tx: DbOrTx,
   a: { order_id: string; donation_id: string; next_charge_at?: string | null },
   replay = false
 ): Promise<ICharged> {
   const none: ICharged = { msgs: [], lost: false };
-  const rec = await recurring_of(sp, { order_id: a.order_id });
+  const rec = await recurring_of(tx, { order_id: a.order_id });
   if (!rec) return none;
   let now: Row | undefined = rec;
   if (!replay) {
     if (a.donation_id !== a.order_id) {
-      const [plan] = await sp
+      const [plan] = await tx
         .select()
         .from(partner_payments)
         .where(
@@ -341,7 +341,7 @@ export async function recurring_charged(
           )
         );
       if (!plan?.response) return none;
-      await sp
+      await tx
         .insert(partner_payments)
         .values({
           npo_id: rec.npo_id,
@@ -369,7 +369,7 @@ export async function recurring_charged(
     const latest = a.next_charge_at
       ? sql`(case when ${partner_recurring.next_charge_at} is null then ${by_settlement} else ${partner_recurring.next_charge_at} <= ${a.next_charge_at}::timestamptz end)`
       : by_settlement;
-    [now] = await sp
+    [now] = await tx
       .update(partner_recurring)
       .set({
         // an ended gift stays ended: a collection that was already under way
@@ -385,21 +385,21 @@ export async function recurring_charged(
       .where(eq(partner_recurring.id, rec.id))
       .returning();
   }
-  const payment = await payment_of(sp, rec.npo_id, a.donation_id);
+  const payment = await payment_of(tx, rec.npo_id, a.donation_id);
   if (!now || !payment) return none;
   const key = `recurring.charged:${a.donation_id}`;
-  const msgs = await emit_event(sp, {
+  const msgs = await emit_event(tx, {
     npo_id: rec.npo_id,
     type: "recurring.charged",
     dedupe_key: key,
     data: {
-      recurring: await body_of(sp, now),
+      recurring: await body_of(tx, now),
       payment: { ...payment, status: "succeeded" },
     },
   });
   if (msgs.length > 0) return { msgs, lost: false };
   // in a savepoint: a read that fails must not abort the settle around it
-  const recorded = await sp
+  const recorded = await tx
     .transaction((rd) => on_record(rd, rec.npo_id, key))
     .catch(() => false);
   return { msgs, lost: !recorded };
