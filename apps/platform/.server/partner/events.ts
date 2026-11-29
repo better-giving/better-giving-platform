@@ -146,8 +146,15 @@ export type PullResult =
   | { expired: true; newest_seq: number };
 
 /** the tenant's events after `after`, oldest first. seqs are gap-free, so a
- * cursor is expired exactly when the first event still kept is past
- * `after + 1`, and a cursor past the tenant's newest seq was never handed out */
+ * cursor is expired when the first event still kept is past `after + 1`, and
+ * a cursor past the tenant's newest seq was never handed out.
+ *
+ * the page is one statement, and it is what is checked: the cursor is judged
+ * against the rows it returns, never against an earlier read that the 90-day
+ * cleanup can outrun. the tenant's newest seq is read before the page, so an
+ * empty page below it means those events are gone. a page never steps over a
+ * missing seq: it ends before the first hole, and the next pull from there
+ * is refused */
 export async function events_pull(
   db: DbOrTx,
   npo_id: number,
@@ -156,37 +163,39 @@ export async function events_pull(
   now = Date.now()
 ): Promise<PullResult> {
   const cutoff = new Date(now - RETAIN_MS).toISOString();
-  if (after > 0) {
-    const [tenant] = await db
-      .select({ seq: partner_tenants.event_seq })
-      .from(partner_tenants)
-      .where(eq(partner_tenants.npo_id, npo_id));
-    const newest_seq = tenant?.seq ?? 0;
-    const expired = { expired: true, newest_seq } as const;
-    if (after > newest_seq) return expired;
-    const [first] = await db
-      .select({ seq: partner_events.seq })
-      .from(partner_events)
-      .where(
-        and(
-          eq(partner_events.npo_id, npo_id),
-          gte(partner_events.created_at, cutoff)
-        )
-      )
-      .orderBy(asc(partner_events.seq))
-      .limit(1);
-    // nothing kept: every seq up to the newest aged out
-    if (first ? after + 1 < first.seq : after < newest_seq) return expired;
-  }
+  const [tenant] = await db
+    .select({ seq: partner_tenants.event_seq })
+    .from(partner_tenants)
+    .where(eq(partner_tenants.npo_id, npo_id));
+  const newest_seq = tenant?.seq ?? 0;
+  const expired = { expired: true, newest_seq } as const;
+  if (after > newest_seq) return expired;
   const rows = await db
     .select()
     .from(partner_events)
     .where(
-      and(eq(partner_events.npo_id, npo_id), gt(partner_events.seq, after))
+      and(
+        eq(partner_events.npo_id, npo_id),
+        gt(partner_events.seq, after),
+        gte(partner_events.created_at, cutoff)
+      )
     )
     .orderBy(asc(partner_events.seq))
     .limit(limit);
-  const events = rows.map(envelope);
+  if (after > 0) {
+    // nothing kept above `after`, or the first kept is past the next seq
+    if (rows.length === 0 ? after < newest_seq : rows[0].seq !== after + 1) {
+      return expired;
+    }
+  }
+  let end = rows.length;
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i].seq !== rows[i - 1].seq + 1) {
+      end = i;
+      break;
+    }
+  }
+  const events = rows.slice(0, end).map(envelope);
   return {
     expired: false,
     events,

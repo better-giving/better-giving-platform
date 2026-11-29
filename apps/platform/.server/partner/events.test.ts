@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -824,5 +824,103 @@ describe("sweep_events across sites", () => {
     expect(report_error).toHaveBeenCalledTimes(2);
     // the pull still serves them
     expect((await events_pull(db(), a, 0, 100)).expired).toBe(false);
+  });
+});
+
+describe("events_pull never steps over a missing seq", () => {
+  const delete_seqs = (npo: number, seqs: number[]) =>
+    t.db
+      .delete(partner_events)
+      .where(
+        and(eq(partner_events.npo_id, npo), inArray(partner_events.seq, seqs))
+      );
+
+  test("a cursor whose next event was cleaned up is expired, not skipped to the one after it", async () => {
+    const npo = await seed_tenant();
+    for (const k of ["a", "b", "c", "d", "e"]) await emit(npo, k);
+    await delete_seqs(npo, [3, 4]);
+
+    expect(await events_pull(db(), npo, 2, 100)).toMatchObject({
+      expired: true,
+    });
+  });
+
+  test("a page from the start ends before a hole, and the next pull from there is refused", async () => {
+    const npo = await seed_tenant();
+    for (const k of ["a", "b", "c", "d", "e"]) await emit(npo, k);
+    await delete_seqs(npo, [3, 4]);
+
+    const page = await events_pull(db(), npo, 0, 100);
+    if (page.expired) throw new Error("not expired");
+    expect(page.events.map((e) => e.seq)).toEqual([1, 2]);
+    expect(page.next_cursor).toBe(2);
+    expect((await events_pull(db(), npo, page.next_cursor, 100)).expired).toBe(
+      true
+    );
+  });
+
+  test("an empty page below the newest seq is expired, and a caught-up cursor is not", async () => {
+    const npo = await seed_tenant();
+    for (const k of ["a", "b", "c"]) await emit(npo, k);
+    await delete_seqs(npo, [3]);
+
+    expect((await events_pull(db(), npo, 2, 100)).expired).toBe(true);
+    await emit(npo, "d");
+    await delete_seqs(npo, [4]);
+    expect((await events_pull(db(), npo, 4, 100)).expired).toBe(false);
+  });
+});
+
+describe("sweep_events fairness and alerts", () => {
+  const due_rows = (npo: number, n: number, ago_s: number) =>
+    t.db.insert(partner_events).values(
+      Array.from({ length: n }, (_, i) => ({
+        id: `evt_${npo}_${ago_s}_${i}`,
+        npo_id: npo,
+        seq: 1000 + i + ago_s,
+        type: "payment.settled",
+        dedupe_key: `bulk-${npo}-${ago_s}-${i}`,
+        data: {},
+        next_attempt_at: sql`now() - make_interval(secs => ${ago_s})`,
+      }))
+    );
+
+  test("a down site's backlog past the scan cannot hide another site's retry", async () => {
+    const a = await seed_tenant();
+    const b = await seed_tenant();
+    await event_host_set(db(), a, "a.example.org");
+    await event_host_set(db(), b, "b.example.org");
+    await due_rows(a, 600, 5000);
+    await due_rows(b, 1, 10);
+    const fetcher = vi.fn(async (url: string | URL | Request) =>
+      String(url).includes("a.example.org")
+        ? new Response(null, { status: 503 })
+        : new Response(null, { status: 204 })
+    );
+
+    await sweep_events(db(), { fetcher: fetcher as never });
+
+    const [b_row] = await rows(b);
+    expect(b_row.delivered_at).not.toBeNull();
+  });
+
+  test("a giving-up on a site with no host is not reported as a failed push, and one with a host is", async () => {
+    const pull_only = await seed_tenant();
+    const pushed = await seed_tenant();
+    await event_host_set(db(), pushed, "p.example.org");
+    await emit(pull_only, "x");
+    await emit(pushed, "y");
+    await t.db
+      .update(partner_events)
+      .set({ created_at: sql`now() - interval '73 hours'` });
+
+    await sweep_events(db(), { fetcher: vi.fn() as never });
+
+    expect((await rows(pull_only))[0].abandoned_at).not.toBeNull();
+    expect(report_error).toHaveBeenCalledTimes(1);
+    expect(report_error).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ npo_id: pushed })
+    );
   });
 });

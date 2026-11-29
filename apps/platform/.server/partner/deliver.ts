@@ -192,14 +192,15 @@ export async function deliver_event(
 /** most events one site gets in a sweep, so a site that is down (its events
  * stay oldest and due) can't fill the whole batch and starve the others */
 const PER_SITE = 10;
-const SCAN = 500;
 
 /** the retry sweep: drops what the pull no longer keeps, gives up on what is
- * past 72 hours (alerting each, even one a down host kept it from reaching),
- * then pushes the events whose next attempt is due, oldest first, at most
- * `PER_SITE` per site. a host that fails is not tried again in the same sweep,
- * so one site that is down costs the tick one timeout, not one per event; its
- * other events stay due */
+ * past 72 hours, then pushes the events whose next attempt is due, oldest
+ * first, at most `PER_SITE` per site. the per-site cap is applied in the query,
+ * before the batch limit, so a down site's backlog can't hide another's
+ * retries. a host that fails is not tried again in the same sweep, so one site
+ * that is down costs the tick one timeout, not one per event; its other
+ * events stay due. giving up is alerted only for a site that has a host: one
+ * without is pull-only, and nothing of it failed */
 export async function sweep_events(
   db: DbOrTx,
   opts: IDeliverOpts & { limit?: number } = {}
@@ -222,8 +223,14 @@ export async function sweep_events(
       npo_id: partner_events.npo_id,
       type: partner_events.type,
       last_status: partner_events.last_status,
+      // written out: a column in `returning` prints unqualified, which would
+      // bind to the inner table
+      host: sql<
+        string | null
+      >`(select t.event_host from partner_tenants t where t.npo_id = partner_events.npo_id)`,
     });
   for (const g of gave_up) {
+    if (!g.host) continue;
     report_error(new Error("partner event push gave up after 72 hours"), {
       where: "partner-event",
       event_id: g.id,
@@ -232,11 +239,14 @@ export async function sweep_events(
       last_status: g.last_status,
     });
   }
-  const scanned = await db
+  const ranked = db
     .select({
       id: partner_events.id,
-      npo_id: partner_events.npo_id,
+      due: partner_events.next_attempt_at,
       host: partner_tenants.event_host,
+      rank: sql<number>`row_number() over (partition by ${partner_events.npo_id} order by ${partner_events.next_attempt_at}, ${partner_events.seq})`.as(
+        "rank"
+      ),
     })
     .from(partner_events)
     .leftJoin(
@@ -250,16 +260,13 @@ export async function sweep_events(
         lte(partner_events.next_attempt_at, sql`now()`)
       )
     )
-    .orderBy(asc(partner_events.next_attempt_at))
-    .limit(SCAN);
-  const per_site = new Map<number, number>();
-  const due = scanned
-    .filter((e) => {
-      const n = per_site.get(e.npo_id) ?? 0;
-      per_site.set(e.npo_id, n + 1);
-      return n < PER_SITE;
-    })
-    .slice(0, opts.limit ?? 50);
+    .as("ranked");
+  const due = await db
+    .select({ id: ranked.id, host: ranked.host })
+    .from(ranked)
+    .where(lte(ranked.rank, PER_SITE))
+    .orderBy(asc(ranked.due))
+    .limit(opts.limit ?? 50);
   const failed_hosts = new Set<string>();
   let tried = 0;
   for (const { id, host } of due) {

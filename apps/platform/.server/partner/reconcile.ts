@@ -1,18 +1,27 @@
-import { and, asc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { report_error } from "#/errors/report";
+import { DELIVERED, PAID } from "@/payouts/wise-path";
 import type { IMsg } from "@/queue/types";
+import { donation_lock } from "../pg/queries/donation";
 import type { DbOrTx } from "../pg/queries/helpers";
+import { settlement_locked } from "../pg/queries/payout";
 import { donation_disputes } from "../pg/schema/dispute";
 import { donations } from "../pg/schema/donation";
-import {
-  partner_events,
-  partner_payments,
-  partner_tenants,
-} from "../pg/schema/partner";
+import { partner_events, partner_payments } from "../pg/schema/partner";
 import { payouts, settlements } from "../pg/schema/payout";
 import { donation_takes } from "../pg/schema/take";
 import { emit_dispute_close, emit_share_event } from "../refund/partner-events";
+import { gift_dists_locked } from "../refund/share";
 import { emit_event, push_events, RETAIN_MS } from "./events";
 import {
   emit_payment_event,
@@ -33,13 +42,51 @@ const event_with = (npo_id: unknown, key: unknown) =>
 const no_event = (npo_id: unknown, key: unknown) =>
   sql`not ${event_with(npo_id, key)}`;
 
-async function payments(db: DbOrTx): Promise<IMsg[]> {
-  const rows = await db
-    .select({ id: partner_payments.donation_id, status: donations.status })
+/**
+ * each rebuild reads its candidates, then writes every one in a transaction of
+ * its own that takes the gift's locks first and reads the row again, so a
+ * change that commits between the two (a refund failing, a dispute closing, a
+ * payment settling) is seen and the event follows it. the locks are the ones
+ * the refund handlers take, in their order: the donation, then its dists
+ * (`dists_locked` in `.server/refund/share.ts`). one row that fails is
+ * reported and the rest still run
+ */
+async function per_gift<T extends { donation_id: string }>(
+  db: DbOrTx,
+  rows: T[],
+  write: (tx: DbOrTx, row: T) => Promise<IMsg[]>
+): Promise<IMsg[]> {
+  const msgs: IMsg[] = [];
+  for (const row of rows) {
+    try {
+      msgs.push(
+        ...(await db.transaction(async (tx) => {
+          await donation_lock(tx, row.donation_id);
+          await gift_dists_locked(tx, row.donation_id);
+          return write(tx, row);
+        }))
+      );
+    } catch (err) {
+      report_error(err, {
+        where: "partner-reconcile",
+        donation_id: row.donation_id,
+      });
+    }
+  }
+  return msgs;
+}
+
+const payment_rows = (db: DbOrTx, only?: string) =>
+  db
+    .select({
+      donation_id: partner_payments.donation_id,
+      status: donations.status,
+    })
     .from(partner_payments)
     .innerJoin(donations, eq(donations.id, partner_payments.donation_id))
     .where(
       and(
+        only ? eq(partner_payments.donation_id, only) : undefined,
         gt(partner_payments.created_at, WINDOW),
         // a recurring collection has no payment.settled
         eq(donations.frequency, "one-time"),
@@ -58,33 +105,38 @@ async function payments(db: DbOrTx): Promise<IMsg[]> {
       )
     )
     .orderBy(asc(partner_payments.created_at))
-    .limit(BATCH);
-  const msgs: IMsg[] = [];
-  for (const r of rows) {
-    if (!r.id) continue;
-    const settled = ["settled", "refunded", "refunded_loss"].includes(r.status);
-    msgs.push(
-      ...(await emit_payment_event(db, {
-        donation_id: r.id,
-        type: settled
-          ? "payment.settled"
-          : r.status === "failed"
-            ? "payment.failed"
-            : "payment.expired",
-        // only chariot's grant cancel leaves a gift cancelled
-        ...(settled
-          ? {}
-          : {
-              reason: r.status === "cancelled" ? "grant_canceled" : "recovered",
-            }),
-      }))
+    .limit(only ? 1 : BATCH);
+
+async function payments(db: DbOrTx): Promise<IMsg[]> {
+  const rows = (await payment_rows(db)).flatMap((r) =>
+    r.donation_id ? [{ ...r, donation_id: r.donation_id }] : []
+  );
+  return per_gift(db, rows, async (tx, r) => {
+    // read again under the locks: the status may have moved since
+    const [now] = await payment_rows(tx, r.donation_id);
+    if (!now?.donation_id) return [];
+    const settled = ["settled", "refunded", "refunded_loss"].includes(
+      now.status
     );
-  }
-  return msgs;
+    return emit_payment_event(tx, {
+      donation_id: now.donation_id,
+      type: settled
+        ? "payment.settled"
+        : now.status === "failed"
+          ? "payment.failed"
+          : "payment.expired",
+      // only chariot's grant cancel leaves a gift cancelled
+      ...(settled
+        ? {}
+        : {
+            reason: now.status === "cancelled" ? "grant_canceled" : "recovered",
+          }),
+    });
+  });
 }
 
-async function refunds(db: DbOrTx): Promise<IMsg[]> {
-  const rows = await db
+const refund_rows = (db: DbOrTx, only?: { donation_id: string; ref: string }) =>
+  db
     .select({
       donation_id: donation_takes.donation_id,
       ref: donation_takes.ref,
@@ -99,6 +151,12 @@ async function refunds(db: DbOrTx): Promise<IMsg[]> {
     )
     .where(
       and(
+        only
+          ? and(
+              eq(donation_takes.donation_id, only.donation_id),
+              eq(donation_takes.ref, only.ref)
+            )
+          : undefined,
         eq(donation_takes.kind, "refund"),
         gt(donation_takes.created_at, WINDOW),
         // a failure that came before its refund was told nothing live
@@ -113,37 +171,40 @@ async function refunds(db: DbOrTx): Promise<IMsg[]> {
       )
     )
     .orderBy(asc(donation_takes.created_at))
-    .limit(BATCH);
-  const msgs: IMsg[] = [];
-  for (const r of rows) {
-    const active = r.status === "active";
-    msgs.push(
-      ...(await emit_share_event(db, {
-        donation_id: r.donation_id,
-        type: active ? "payment.refunded" : "payment.refund_failed",
-        kind: active ? "refund" : "refund_failed",
-        ref: r.ref,
-        share: r.share,
-        ...(active && r.refunded_at ? { occurred_at: r.refunded_at } : {}),
-      }))
-    );
-  }
-  return msgs;
+    .limit(only ? 1 : BATCH);
+
+async function refunds(db: DbOrTx): Promise<IMsg[]> {
+  const rows = await refund_rows(db);
+  return per_gift(db, rows, async (tx, r) => {
+    // the take's status is read again under the gift's locks, where a
+    // `refund_failed` that committed since is seen: it is told as failed, not
+    // as a refund the failure has already undone
+    const [now] = await refund_rows(tx, r);
+    if (!now) return [];
+    const active = now.status === "active";
+    return emit_share_event(tx, {
+      donation_id: now.donation_id,
+      type: active ? "payment.refunded" : "payment.refund_failed",
+      kind: active ? "refund" : "refund_failed",
+      ref: now.ref,
+      share: now.share,
+      ...(active && now.refunded_at ? { occurred_at: now.refunded_at } : {}),
+    });
+  });
 }
 
-async function disputes(db: DbOrTx): Promise<IMsg[]> {
-  const base = {
-    id: donation_disputes.id,
-    donation_id: donation_disputes.donation_id,
-    status: donation_disputes.status,
-    share: donation_disputes.share,
-    opened_at: donation_disputes.opened_at,
-    closed_at: donation_disputes.closed_at,
-  };
-  const msgs: IMsg[] = [];
+const dispute_base = {
+  id: donation_disputes.id,
+  donation_id: donation_disputes.donation_id,
+  status: donation_disputes.status,
+  share: donation_disputes.share,
+  opened_at: donation_disputes.opened_at,
+  closed_at: donation_disputes.closed_at,
+};
 
-  const opened = await db
-    .select(base)
+const opened_rows = (db: DbOrTx, only?: string) =>
+  db
+    .select(dispute_base)
     .from(donation_disputes)
     .innerJoin(
       partner_payments,
@@ -151,6 +212,7 @@ async function disputes(db: DbOrTx): Promise<IMsg[]> {
     )
     .where(
       and(
+        only ? eq(donation_disputes.id, only) : undefined,
         isNotNull(donation_disputes.share),
         gt(donation_disputes.opened_at, WINDOW),
         no_event(
@@ -160,27 +222,17 @@ async function disputes(db: DbOrTx): Promise<IMsg[]> {
       )
     )
     .orderBy(asc(donation_disputes.opened_at))
-    .limit(BATCH);
-  for (const d of opened) {
-    msgs.push(
-      ...(await emit_share_event(db, {
-        donation_id: d.donation_id,
-        type: "payment.disputed",
-        kind: "dispute_opened",
-        ref: d.id,
-        share: d.share ?? 1,
-        occurred_at: d.opened_at,
-      }))
-    );
-  }
+    .limit(only ? 1 : BATCH);
 
-  // a close is told only for a dispute the site was told opened, and a loss
-  // only once its chargeback is on record: the close is written before the
-  // reversal, which writes the loss's event sized by the chargeback's take
-  const chargeback = alias(donation_takes, "chargeback");
-  const closed = await db
+const chargeback = alias(donation_takes, "chargeback");
+
+// a close is told only for a dispute the site was told opened, and a loss
+// only once its chargeback is on record: the close is written before the
+// reversal, which writes the loss's event sized by the chargeback's take
+const closed_rows = (db: DbOrTx, only?: string) =>
+  db
     .select({
-      ...base,
+      ...dispute_base,
       share:
         sql<number>`case when ${donation_disputes.status} = 'lost' then ${chargeback.share} else ${donation_disputes.share} end`.mapWith(
           Number
@@ -202,6 +254,7 @@ async function disputes(db: DbOrTx): Promise<IMsg[]> {
     )
     .where(
       and(
+        only ? eq(donation_disputes.id, only) : undefined,
         sql`${donation_disputes.status} <> 'open'`,
         gt(donation_disputes.closed_at, WINDOW),
         event_with(
@@ -216,100 +269,180 @@ async function disputes(db: DbOrTx): Promise<IMsg[]> {
       )
     )
     .orderBy(asc(donation_disputes.closed_at))
-    .limit(BATCH);
-  for (const d of closed) {
-    msgs.push(...(await emit_dispute_close(db, d)));
-  }
-  return msgs;
+    .limit(only ? 1 : BATCH);
+
+async function disputes(db: DbOrTx): Promise<IMsg[]> {
+  const opened = await per_gift(db, await opened_rows(db), async (tx, d0) => {
+    const [d] = await opened_rows(tx, d0.id);
+    if (!d) return [];
+    return emit_share_event(tx, {
+      donation_id: d.donation_id,
+      type: "payment.disputed",
+      kind: "dispute_opened",
+      ref: d.id,
+      share: d.share ?? 1,
+      occurred_at: d.opened_at,
+    });
+  });
+  // read after the openings are written, so a dispute opened and closed
+  // while the sweep was down is told in that order
+  const closed = await per_gift(db, await closed_rows(db), async (tx, d0) => {
+    const [d] = await closed_rows(tx, d0.id);
+    return d ? emit_dispute_close(tx, d) : [];
+  });
+  return [...opened, ...closed];
 }
 
+/** `payouts` is a payout's state, and moves: a re-send clears `settled_id` and
+ * `settled_date` and puts a returned payout back to pending. a rebuild reads
+ * the settlement (its amount, its sources and its wise state stay) and trusts a
+ * payout row only while it still names the settlement. a figure it can't
+ * derive from those is not written: it is reported, for ops */
 async function payout_events(db: DbOrTx): Promise<IMsg[]> {
   const msgs: IMsg[] = [];
-  const settled = await db
-    .select({
-      id: settlements.id,
-      npo_id: settlements.npo_id,
-      amount: settlements.amount,
-      sources: settlements.sources,
-      // the column's decoder: an aggregate comes back in pg's text form
-      settled_at: sql<string>`min(${payouts.settled_date})`.mapWith(
-        payouts.settled_date
-      ),
-    })
-    .from(settlements)
-    .innerJoin(partner_tenants, eq(partner_tenants.npo_id, settlements.npo_id))
-    .innerJoin(payouts, eq(payouts.settled_id, settlements.id))
-    .where(
-      and(
-        gt(settlements.date, WINDOW),
-        // a run the gift's debt netted to nothing moved no money, and is told nothing
-        gt(settlements.amount, 0),
-        eq(payouts.type, "settled"),
-        no_event(
-          settlements.npo_id,
-          sql`'payout.settled:' || ${settlements.id}`
-        )
-      )
-    )
-    .groupBy(settlements.id)
-    .limit(BATCH);
-  for (const s of settled) {
-    if (s.npo_id === null) continue;
-    msgs.push(
-      ...(await emit_payout_settled(db, {
-        npo_id: s.npo_id,
-        payout_id: s.id,
-        amount_usd: s.amount,
-        settled_at: s.settled_at,
-        sources: s.sources ?? [],
-      }))
+  const lock = async (tx: DbOrTx, npo_id: number, id: string) => {
+    // the order `return_settlement` and `record_state` take
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`grant_run:npo:${npo_id}`}, 0))`
     );
+    return settlement_locked(tx, id);
+  };
+  const base = (extra: SQL | undefined) =>
+    and(gt(settlements.date, WINDOW), isNotNull(settlements.npo_id), extra);
+
+  const unsettled = (only?: string) =>
+    and(
+      only ? eq(settlements.id, only) : undefined,
+      // a run the gift's debt netted to nothing moved no money, and is told nothing
+      gt(settlements.amount, 0),
+      inArray(settlements.status, [DELIVERED, PAID, "returned"]),
+      sql`exists (select 1 from partner_tenants where partner_tenants.npo_id = ${settlements.npo_id})`,
+      no_event(settlements.npo_id, sql`'payout.settled:' || ${settlements.id}`)
+    );
+  const settled = await db
+    .select({ id: settlements.id, npo_id: settlements.npo_id })
+    .from(settlements)
+    .where(base(unsettled()))
+    .orderBy(asc(settlements.date))
+    .limit(BATCH);
+  for (const c of settled) {
+    try {
+      msgs.push(
+        ...(await db.transaction(async (tx) => {
+          const s = await lock(tx, c.npo_id as number, c.id);
+          if (!s || s.npo_id === null) return [];
+          const [still] = await tx
+            .select({ id: settlements.id })
+            .from(settlements)
+            .where(and(base(unsettled(c.id))));
+          if (!still) return [];
+          // when the grant settled: the earliest day a payout of it was
+          // stamped, kept while any payout still names the settlement. one
+          // whose payouts were all re-sent has lost it, and is not guessed
+          const [at] = await tx
+            .select({
+              at: sql<string>`min(${payouts.settled_date})`.mapWith(
+                payouts.settled_date
+              ),
+            })
+            .from(payouts)
+            .where(eq(payouts.settled_id, s.id));
+          if (!at?.at) {
+            report_error(
+              new Error(
+                "payout.settled can't be rebuilt: no payout of the run still carries the day it settled"
+              ),
+              {
+                where: "partner-reconcile",
+                settlement_id: s.id,
+                npo_id: s.npo_id,
+              }
+            );
+            return [];
+          }
+          return emit_payout_settled(tx, {
+            npo_id: s.npo_id,
+            payout_id: s.id,
+            amount_usd: s.amount,
+            settled_at: at.at,
+            sources: s.sources ?? [],
+          });
+        }))
+      );
+    } catch (err) {
+      report_error(err, { where: "partner-reconcile", settlement_id: c.id });
+    }
   }
 
   // a return is told only for a grant the site was told settled
-  const returned = await db
-    .select({
-      id: settlements.id,
-      npo_id: settlements.npo_id,
-      amount: settlements.amount,
-    })
-    .from(settlements)
-    .innerJoin(partner_tenants, eq(partner_tenants.npo_id, settlements.npo_id))
-    .where(
-      and(
-        gt(settlements.date, WINDOW),
-        eq(settlements.status, "returned"),
-        event_with(
-          settlements.npo_id,
-          sql`'payout.settled:' || ${settlements.id}`
-        ),
-        no_event(
-          settlements.npo_id,
-          sql`'payout.returned:ret_' || ${settlements.id}`
-        )
+  const unreturned = (only?: string) =>
+    and(
+      only ? eq(settlements.id, only) : undefined,
+      eq(settlements.status, "returned"),
+      event_with(
+        settlements.npo_id,
+        sql`'payout.settled:' || ${settlements.id}`
+      ),
+      no_event(
+        settlements.npo_id,
+        sql`'payout.returned:ret_' || ${settlements.id}`
       )
-    )
-    .limit(BATCH);
-  for (const s of returned) {
-    if (s.npo_id === null) continue;
-    const run = await db
-      .select({ type: payouts.type, amount: payouts.amount })
-      .from(payouts)
-      .where(eq(payouts.settled_id, s.id));
-    const whole = run.reduce((n, p) => n + p.amount, 0);
-    const back = run
-      .filter((p) => p.type === "returned")
-      .reduce((n, p) => n + p.amount, 0);
-    msgs.push(
-      ...(await emit_payout_returned(db, {
-        npo_id: s.npo_id,
-        payout_id: s.id,
-        return_id: `ret_${s.id}`,
-        amount_usd: whole > 0 ? (s.amount * back) / whole : s.amount,
-        // the return's own time isn't kept: this is when it was recovered
-        returned_at: new Date().toISOString(),
-      }))
     );
+  const returned = await db
+    .select({ id: settlements.id, npo_id: settlements.npo_id })
+    .from(settlements)
+    .where(base(unreturned()))
+    .orderBy(asc(settlements.date))
+    .limit(BATCH);
+  for (const c of returned) {
+    try {
+      msgs.push(
+        ...(await db.transaction(async (tx) => {
+          const s = await lock(tx, c.npo_id as number, c.id);
+          if (!s || s.npo_id === null) return [];
+          const [still] = await tx
+            .select({ id: settlements.id })
+            .from(settlements)
+            .where(base(unreturned(c.id)));
+          if (!still) return [];
+          // the share of the run that came back, as the return itself sized
+          // it: from the payouts still naming the settlement. a re-send has
+          // since put them back to pending and cleared the name, and then
+          // the share is unknown, not zero and not the whole grant
+          const run = await tx
+            .select({ type: payouts.type, amount: payouts.amount })
+            .from(payouts)
+            .where(eq(payouts.settled_id, s.id));
+          const whole = run.reduce((n, p) => n + p.amount, 0);
+          const back = run
+            .filter((p) => p.type === "returned" || p.type === "refunded_loss")
+            .reduce((n, p) => n + p.amount, 0);
+          if (whole <= 0 || back <= 0) {
+            report_error(
+              new Error(
+                "payout.returned can't be rebuilt: no payout of the run still names the settlement, so how much came back is unknown"
+              ),
+              {
+                where: "partner-reconcile",
+                settlement_id: s.id,
+                npo_id: s.npo_id,
+              }
+            );
+            return [];
+          }
+          return emit_payout_returned(tx, {
+            npo_id: s.npo_id,
+            payout_id: s.id,
+            return_id: `ret_${s.id}`,
+            amount_usd: (s.amount * back) / whole,
+            // the return's own time isn't kept: this is when it was recovered
+            returned_at: new Date().toISOString(),
+          });
+        }))
+      );
+    } catch (err) {
+      report_error(err, { where: "partner-reconcile", settlement_id: c.id });
+    }
   }
   return msgs;
 }
