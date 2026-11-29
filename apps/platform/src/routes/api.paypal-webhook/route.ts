@@ -246,8 +246,8 @@ const is_refusal = (e: unknown): e is PayPalApiError =>
  * stop paypal retrying with the dist still unsent. a missing subs id or
  * custom_id, or a 4xx on the lookup, is reported and answered 200 instead — no
  * retry can supply either. the settling delivery's lost recurring.charged is
- * written ahead of the lookup, from the sale's own payment row, so neither
- * stops it.
+ * written ahead of the lookup, from the sale's own payment row, so a failed or
+ * refused lookup doesn't hold it back.
  */
 const requeue_sale = async (
   sale_id: string,
