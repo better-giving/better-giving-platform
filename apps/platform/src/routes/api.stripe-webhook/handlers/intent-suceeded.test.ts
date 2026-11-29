@@ -66,7 +66,10 @@ import {
   with_events_broken,
 } from "#/__tests__/fixtures/partner";
 import { reconcile_events } from "$/partner/reconcile";
-import { partner_recurring } from "$/pg/schema/partner";
+import {
+  type IPartnerFailedAttempt,
+  partner_recurring,
+} from "$/pg/schema/partner";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { handle_intent_failed } from "./intent-failed";
 import { handle_intent_succeeded } from "./intent-suceeded";
@@ -899,6 +902,115 @@ describe("handle_intent_succeeded - partner recurring gifts", () => {
 
     expect(await rec_row()).toMatchObject({
       latest_payment_id: "don-newer",
+      next_charge_at: "2026-03-01T00:00:00.000Z",
+    });
+  });
+
+  /** a later collection, already settled and held as the gift's latest */
+  async function seed_newer_collection() {
+    const db = test_db.current!.db;
+    const [order] = await db
+      .select()
+      .from(donations)
+      .where(eq(donations.id, ORDER_ID));
+    await db.insert(donations).values({ ...order!, id: "don-newer" });
+    await db.insert(donation_settlements).values({
+      donation_id: "don-newer",
+      sttl_id: "pi_newer",
+      date: "2026-02-01T00:00:00.000Z",
+      currency: "USD",
+      net: 95,
+      fee: 5,
+    });
+  }
+  const held_failure: IPartnerFailedAttempt = {
+    attempt_key: "in_newer",
+    attempt_count: 1,
+    next_retry_at: null,
+    failed_at: "2026-02-02T00:00:00.000Z",
+    amount: {
+      gift: 100,
+      gift_fee_cover: 0,
+      contribution: 0,
+      contribution_fee_cover: 0,
+    },
+    currency: "USD",
+  };
+
+  test("an older collection settling late on an ended gift still reports, and moves nothing back", async () => {
+    await seed_settled_order();
+    const rec_id = await seed_partner_recurring(test_db.current!.db, {
+      npo_id,
+      donation_id: ORDER_ID,
+    });
+    await seed_newer_collection();
+    await test_db
+      .current!.db.update(partner_recurring)
+      .set({
+        state: "ended",
+        ended_at: "2026-02-10T00:00:00.000Z",
+        end_reason: "canceled",
+        latest_payment_id: "don-newer",
+        failed_attempt: held_failure,
+        next_charge_at: null,
+      })
+      .where(eq(partner_recurring.id, rec_id));
+
+    const { id } = await handle_intent_succeeded(intent("pi_older") as any);
+
+    expect(await rec_row()).toMatchObject({
+      state: "ended",
+      latest_payment_id: "don-newer",
+      failed_attempt: held_failure,
+      next_charge_at: null,
+    });
+    const events = await events_of(test_db.current!.db, npo_id);
+    expect(events.map((e) => e.type)).toEqual(["recurring.charged"]);
+    expect(events[0]!.data).toMatchObject({
+      recurring: { id: rec_id, state: "ended", latest_payment_id: "don-newer" },
+      payment: { id, recurring_id: rec_id, status: "succeeded" },
+    });
+  });
+
+  test("an older collection naming no next charge moves nothing back", async () => {
+    await seed_settled_order();
+    const rec_id = await seed_partner_recurring(test_db.current!.db, {
+      npo_id,
+      donation_id: ORDER_ID,
+    });
+    await seed_newer_collection();
+    await test_db
+      .current!.db.update(partner_recurring)
+      .set({
+        state: "active",
+        latest_payment_id: "don-newer",
+        failed_attempt: held_failure,
+        next_charge_at: "2026-03-01T00:00:00.000Z",
+      })
+      .where(eq(partner_recurring.id, rec_id));
+    stripe.invoicePayments.list.mockResolvedValue({
+      data: [
+        {
+          invoice: {
+            created: INVOICE_DATE,
+            deleted: false,
+            lines: { data: [] },
+            parent: {
+              subscription_details: {
+                metadata: { order_id: ORDER_ID },
+                subscription: SUBS_ID,
+              },
+            },
+          },
+        },
+      ],
+    });
+
+    await handle_intent_succeeded(intent("pi_older") as any);
+
+    expect(await rec_row()).toMatchObject({
+      latest_payment_id: "don-newer",
+      failed_attempt: held_failure,
       next_charge_at: "2026-03-01T00:00:00.000Z",
     });
   });

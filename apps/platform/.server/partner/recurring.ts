@@ -1,10 +1,10 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, type SQLWrapper, sql } from "drizzle-orm";
 import { resp } from "@/helpers/https";
 import type { IMsg } from "@/queue/types";
 import type { Db } from "../pg/db";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { sub_update } from "../pg/queries/subscription";
-import { donations } from "../pg/schema/donation";
+import { donation_settlements, donations } from "../pg/schema/donation";
 import {
   type IPartnerFailedAttempt,
   type IPartnerPaymentAnswer,
@@ -334,10 +334,16 @@ export async function recurring_charged(
     }
     // an older collection settling late (its settle held for a balance
     // transaction, a redelivery) moves nothing back: it is the latest only
-    // when the next charge it names is no earlier than the one held
+    // when the next charge it names is no earlier than the one held, or, when
+    // either has none to compare (an ended gift holds none), when it settled
+    // no earlier than the held payment did. a settlement's date is its
+    // collection's own (stripe's invoice, paypal's sale), not when it arrived
+    const settled_on = (id: SQLWrapper | string) =>
+      sql`(select ${donation_settlements.date} from ${donation_settlements} where ${donation_settlements.donation_id} = ${id})`;
+    const by_settlement = sql`(${partner_recurring.latest_payment_id} is null or ${settled_on(partner_recurring.latest_payment_id)} <= ${settled_on(a.donation_id)})`;
     const latest = a.next_charge_at
-      ? sql`(${partner_recurring.next_charge_at} is null or ${partner_recurring.next_charge_at} <= ${a.next_charge_at}::timestamptz)`
-      : sql`true`;
+      ? sql`(case when ${partner_recurring.next_charge_at} is null then ${by_settlement} else ${partner_recurring.next_charge_at} <= ${a.next_charge_at}::timestamptz end)`
+      : by_settlement;
     const [now] = await sp
       .update(partner_recurring)
       .set({

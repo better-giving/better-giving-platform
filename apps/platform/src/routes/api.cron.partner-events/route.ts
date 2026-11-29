@@ -1,4 +1,5 @@
 import type { ActionFunction } from "react-router";
+import { report_error } from "#/errors/report";
 import { verify_qstash } from "$/kit/queue";
 import { stripe } from "$/kit/stripe";
 import { refresh_availability, sweep_events } from "$/partner/deliver";
@@ -24,13 +25,29 @@ export const config = { maxDuration: 800 };
  */
 export const action: ActionFunction = async ({ request }) => {
   await verify_qstash(request);
+  // a pass that throws is reported and the rest still run, so one failing
+  // processor never holds back the events; the tick then answers 500 and the
+  // queue runs it again
+  let failed = false;
+  const pass = async (name: string, run: () => Promise<unknown>) => {
+    try {
+      await run();
+    } catch (err) {
+      failed = true;
+      report_error(err, { where: `partner-events ${name}` });
+    }
+  };
   // first: each stop left is a donor who may be billed after the site was
   // told the gift ended
-  await retry_stops(db);
+  await pass("stops", () => retry_stops(db));
   // ahead of availability, so a wallet row this settles is in this tick's body
-  await wallet_hosts_tick(db, stripe.paymentMethodDomains);
-  await refresh_availability(db);
-  await reconcile_events(db);
-  await sweep_events(db);
-  return new Response("ok", { status: 200 });
+  await pass("wallet hosts", () =>
+    wallet_hosts_tick(db, stripe.paymentMethodDomains)
+  );
+  await pass("availability", () => refresh_availability(db));
+  await pass("reconcile", () => reconcile_events(db));
+  await pass("sweep", () => sweep_events(db));
+  return new Response(failed ? "a pass failed" : "ok", {
+    status: failed ? 500 : 200,
+  });
 };

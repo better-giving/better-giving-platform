@@ -448,6 +448,32 @@ describe("GET and cancel /api/partner/v1/recurring/{id}", () => {
     expect(rec!.stop_confirmed_at).not.toBeNull();
   });
 
+  test("a cancel of a gift already charged clears its next charge and keeps its latest payment", async () => {
+    const { key } = await seed();
+    const { id } = await (await post(key.key, body())).json();
+    await db().update(partner_recurring).set({
+      state: "active",
+      latest_payment_id: "pay_1",
+      next_charge_at: "2026-12-29T00:00:00.000Z",
+    });
+    expect((await (await get(key.key, id)).json()).next_charge_at).toBe(
+      "2026-12-29T00:00:00.000Z"
+    );
+
+    const ended = await (await end(key.key, id)).json();
+
+    const [row] = await db().select().from(partner_recurring);
+    expect(row!.next_charge_at).toBeNull();
+    expect(row!.latest_payment_id).toBe("pay_1");
+    expect(new Date(row!.ended_at!).toISOString()).toBe(ended.ended_at);
+    expect(await (await get(key.key, id)).json()).toMatchObject({
+      state: "ended",
+      next_charge_at: null,
+      latest_payment_id: "pay_1",
+      ended_at: ended.ended_at,
+    });
+  });
+
   test("a cancel of an approved paypal gift before its first charge settles cancels it at paypal", async () => {
     const { key, mine } = await seed();
     const { id } = await (

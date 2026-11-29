@@ -77,6 +77,18 @@ describe("api.cron.partner-events", () => {
     ]);
   });
 
+  test("a stop pass that throws does not hold back the other passes, and the tick answers 500 so it runs again", async () => {
+    retry_stops.mockRejectedValueOnce(new Error("stripe is down"));
+
+    const res = await tick();
+
+    expect(res.status).toBe(500);
+    expect(wallet_hosts_tick).toHaveBeenCalledOnce();
+    expect(refresh_availability).toHaveBeenCalledOnce();
+    expect(reconcile_events).toHaveBeenCalledOnce();
+    expect(sweep_events).toHaveBeenCalledOnce();
+  });
+
   test("the stop sweep's budget leaves the event sweep its own, with time to spare, inside the route's duration", () => {
     // the spare covers the stop and send in flight at each budget's end, and
     // the wallet, availability and reconcile passes between them
