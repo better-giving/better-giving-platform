@@ -786,13 +786,56 @@ describe("payout events from facts that don't change", () => {
 
     await reconcile_events(db());
 
+    // not a candidate: nothing is written, whole or zero
     expect(await types(npo_id)).toEqual(["payout.settled"]);
-    expect(report_error).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: expect.stringContaining("payout.returned can't be rebuilt"),
-      }),
-      expect.objectContaining({ settlement_id: "tr_1" })
+  });
+
+  test("returns that can't be rebuilt do not fill the batch and keep a newer one out", async () => {
+    const { npo_id } = await seed();
+    const old = new Date(Date.now() - 50 * 24 * 3600 * 1000).toISOString();
+    const ids = Array.from({ length: 100 }, (_, i) => `old_${i}`);
+    await t.db.insert(settlements).values(
+      ids.map((id) => ({
+        id,
+        npo_id,
+        date: old,
+        amount: 100,
+        sources: [],
+        status: "returned",
+      }))
     );
+    // each was told settled, and its payouts have since been re-sent
+    await t.db.insert(partner_events).values(
+      ids.map((id, i) => ({
+        id: `evt_${id}`,
+        npo_id,
+        seq: i + 1,
+        type: "payout.settled",
+        dedupe_key: `payout.settled:${id}`,
+        data: {},
+      }))
+    );
+    await t.db
+      .update(partner_tenants)
+      .set({ event_seq: ids.length })
+      .where(eq(partner_tenants.npo_id, npo_id));
+    await settlement(npo_id);
+    await emit_payout_settled(db(), {
+      npo_id,
+      payout_id: "tr_1",
+      amount_usd: 100,
+      settled_at: "2026-11-10T00:00:00.000Z",
+      sources: [],
+    });
+    await payout(npo_id, "p-1");
+
+    await reconcile_events(db());
+
+    expect(
+      (await events_of(t.db, npo_id)).filter(
+        (e) => e.type === "payout.returned"
+      )
+    ).toMatchObject([{ data: { return_id: "ret_tr_1", amount: 10_000 } }]);
   });
 
   test("a delivered run whose payouts all lost the day it settled is reported, not guessed", async () => {

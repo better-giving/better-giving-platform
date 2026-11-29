@@ -407,7 +407,11 @@ async function payout_events(db: DbOrTx): Promise<IMsg[]> {
       no_event(
         settlements.npo_id,
         sql`'payout.returned:ret_' || ${settlements.id}`
-      )
+      ),
+      // a run whose share can't be derived (its payouts were re-sent) is no
+      // candidate: it would fill the oldest-first batch every run and keep
+      // newer, rebuildable returns out of it until it left the window
+      sql`exists (select 1 from ${payouts} where ${payouts.settled_id} = ${settlements.id} and ${payouts.type} in ('returned', 'refunded_loss', 'refunded'))`
     );
   const returned = await db
     .select({ id: settlements.id, npo_id: settlements.npo_id })
