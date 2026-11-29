@@ -76,6 +76,7 @@ const { partner_keys, partner_payments, partner_tenants } = await import(
 );
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { mint_key } = await import("$/partner/keys");
+const { events_of } = await import("#/__tests__/fixtures/partner");
 const { DONOR_IP_QUOTA, fingerprint_of } = await import("$/partner/payments");
 const { partner_donation_of_grant } = await import("$/partner/grant-donation");
 const { donation_get } = await import("$/pg/queries/donation");
@@ -500,6 +501,35 @@ describe("POST /api/partner/v1/payments", () => {
     ).json();
 
     expect(again.client.token).toBe("ORDER-2");
+  });
+
+  // the webhook closes a dead order's donation when its approval can't be
+  // captured, and has told the site already
+  test("a paypal order whose donation the webhook expired is replaced under the same gift_id, telling the site nothing more", async () => {
+    const { key, mine } = await seed();
+    const first = await (
+      await post(key.key, body({ method: "paypal" }))
+    ).json();
+    await db()
+      .update(donations)
+      .set({ status: "expired" })
+      .where(eq(donations.id, first.id));
+    create_order.mockResolvedValue({ id: "ORDER-2" });
+
+    const again = await (
+      await post(key.key, body({ method: "paypal" }))
+    ).json();
+
+    expect(again.client.token).toBe("ORDER-2");
+    expect(again.id).not.toBe(first.id);
+    expect(get_order).not.toHaveBeenCalled();
+    const told = (await events_of(db(), mine.id)).filter((e) =>
+      e.type.startsWith("payment.")
+    );
+    expect(told).toEqual([]);
+    expect((await (await get(key.key, first.id)).json()).status).toBe(
+      "cancelled"
+    );
   });
 
   test("a paypal order whose donation is no longer open is replayed without asking paypal", async () => {

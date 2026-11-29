@@ -1513,20 +1513,47 @@ describe("CHECKOUT.ORDER.APPROVED", () => {
       expect(send_alert_mock).toHaveBeenCalledTimes(2);
     });
 
-    it("tells the site its payment failed when the approved order has expired at paypal", async () => {
-      get_order_mock.mockRejectedValue(
-        new PayPalApiError("get order", 404, '{"name":"RESOURCE_NOT_FOUND"}')
-      );
+    // the same close the gift id's retry makes for a dead order, so the site
+    // holds one terminal event for the payment whichever closes it first
+    it.each([
+      [
+        "gone",
+        () =>
+          get_order_mock.mockRejectedValue(
+            new PayPalApiError(
+              "get order",
+              404,
+              '{"name":"RESOURCE_NOT_FOUND"}'
+            )
+          ),
+      ],
+      [
+        "voided",
+        () =>
+          get_order_mock.mockResolvedValue({ id: "ORDER-1", status: "VOIDED" }),
+      ],
+    ])(
+      "expires the payment once when the approved order is %s at paypal",
+      async (_, dead) => {
+        dead();
 
-      const res = await deliver(approved_ev());
+        const res = await deliver(approved_ev());
+        await deliver(approved_ev());
 
-      expect(res.status).toBe(200);
-      expect(capture_order_mock).not.toHaveBeenCalled();
-      const events = await events_of(db(), npo_id);
-      expect(events).toEqual([
-        expect.objectContaining({ type: "payment.failed" }),
-      ]);
-    });
+        expect(res.status).toBe(200);
+        expect(capture_order_mock).not.toHaveBeenCalled();
+        const events = await events_of(db(), npo_id);
+        expect(events).toEqual([
+          expect.objectContaining({ type: "payment.expired" }),
+        ]);
+        expect(events[0]!.data).toMatchObject({
+          id: ORDER_ID,
+          reason: "order_voided",
+        });
+        expect(partner_pushes()).toHaveLength(1);
+        expect((await donation_get(ORDER_ID))!.status).toBe("expired");
+      }
+    );
 
     it("reports a funding source paypal refuses and answers 200, as no redelivery heals it", async () => {
       get_order_mock.mockResolvedValue({ id: "ORDER-1", status: "APPROVED" });

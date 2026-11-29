@@ -157,9 +157,10 @@ const answer_of = (
   }
 };
 
-/** a PayPal order the donor has had for over an hour that PayPal has since
- * voided. any other answer, or a lookup that fails, leaves the order as is: an
- * order still open may yet be approved */
+/** a PayPal order whose donation is already expired (the webhook found its
+ * approved order dead), or one the donor has had for over an hour that PayPal
+ * has since voided. any other answer, or a lookup that fails, leaves the order
+ * as is: an order still open may yet be approved */
 const ORDER_CHECK_AFTER_MS = 60 * 60 * 1000;
 
 async function order_voided(
@@ -168,14 +169,15 @@ async function order_voided(
   created_at: string | Date
 ): Promise<boolean> {
   if (answer.client.provider !== "paypal") return false;
-  if (Date.now() - new Date(created_at).getTime() < ORDER_CHECK_AFTER_MS) {
-    return false;
-  }
-  // paypal is asked only about an order that could still be paid
   const [don] = await db
     .select({ status: donations.status })
     .from(donations)
     .where(eq(donations.id, answer.id));
+  if (don?.status === "expired") return true;
+  if (Date.now() - new Date(created_at).getTime() < ORDER_CHECK_AFTER_MS) {
+    return false;
+  }
+  // paypal is asked only about an order that could still be paid
   if (!don || !["created", "intent"].includes(don.status)) return false;
   const order = await paypal
     .get_order(answer.client.token)
@@ -665,9 +667,10 @@ async function create_gift(
   // gets a new one, and the old donation is closed, after every check above
   // has passed so a refusal leaves the old payment as it was
   if (voided) {
-    // the close and the rename happen only if the donation is still unpaid: one
-    // paid meanwhile keeps its answer, and one a racing repeat just closed
-    // leaves the new answer to the claim
+    // the close happens only if the donation is still unpaid: one paid
+    // meanwhile keeps its answer. one already expired — by a racing repeat,
+    // or by the webhook finding the approved order dead — was told to the
+    // site when it closed, and only its gift id is released here
     let expired_msgs: IMsg[] = [];
     const closed = await db.transaction(async (tx) => {
       const [expired] = await tx
@@ -685,10 +688,11 @@ async function create_gift(
           .select({ status: donations.status })
           .from(donations)
           .where(eq(donations.id, voided.id));
-        return now?.status === "expired" ? "raced" : false;
+        if (now?.status !== "expired") return false;
       }
       // the row stays, under a gift id of its own, so the old payment id still
-      // reads (as cancelled) and a failure after this loses nothing
+      // reads (as cancelled) and a failure after this loses nothing. a racing
+      // repeat that renamed it first leaves nothing to match
       await tx
         .update(partner_payments)
         .set({
@@ -704,6 +708,7 @@ async function create_gift(
             eq(partner_payments.donation_id, voided.id)
           )
         );
+      if (!expired) return true;
       // the site holds this payment id: it is told the order is gone
       expired_msgs = await emit_payment_event(tx, {
         donation_id: voided.id,
