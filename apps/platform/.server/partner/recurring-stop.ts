@@ -25,19 +25,26 @@ export interface IStop {
 export const STOP_ALERT_AFTER = 6;
 /** stops the sweep tries per tick */
 const STOP_BATCH = 25;
+/** the sweep starts no stop past this, from its start: it runs first in the
+ * partner-events cron, ahead of `sweep_events`' own budget, under the route's
+ * `maxDuration` (api.cron.partner-events). a stop in flight finishes */
+export const STOP_BUDGET_MS = 240_000;
 /** the first retry's wait, doubling per failure up to `MAX_WAIT_S` */
 const FIRST_WAIT_S = 5 * 60;
 const MAX_WAIT_S = 6 * 60 * 60;
 /** how long a sweep holds the stops it claimed, should it die mid-tick */
 const CLAIM_S = 10 * 60;
+const claim_until = sql`now() + make_interval(secs => ${CLAIM_S})`;
 
 const CANCEL_COMMENT = "cancelled by the partner site";
 
 /**
  * in the ending's transaction: `stop` is what is left to stop at the
- * processor, due now. a target already held and not yet confirmed keeps its
- * attempts and alert; any other replaces what was held, so the newest thing
- * that can charge the donor is the one retried
+ * processor. it comes due for the sweep only after `CLAIM_S`, as if claimed,
+ * so the caller's `try_stop` after the commit is its one attempt until then.
+ * a target already held and not yet confirmed keeps its attempts and alert;
+ * any other replaces what was held, so the newest thing that can charge the
+ * donor is the one retried
  */
 export async function hold_stop(
   tx: DbOrTx,
@@ -50,7 +57,7 @@ export async function hold_stop(
     .set({
       stop_kind: stop.kind,
       stop_id: stop.id,
-      stop_next_at: sql`now()`,
+      stop_next_at: claim_until,
       stop_confirmed_at: null,
       stop_attempts: sql`case when ${same} then ${partner_recurring.stop_attempts} else 0 end`,
       stop_last_error: sql`case when ${same} then ${partner_recurring.stop_last_error} else null end`,
@@ -166,14 +173,22 @@ const error_text = (err: unknown) =>
 
 /**
  * after the commit: tries the gift's held stop now, whether or not it is due,
- * and records what the processor said. never throws. answers whether the
- * processor has confirmed the stop (true too when none is held)
+ * and records what the processor said. never throws: its callers have
+ * committed, and a stop it could not even read is the sweep's once the
+ * held row comes due. answers whether the processor has confirmed the stop
+ * (true too when none is held)
  */
 export async function try_stop(db: DbOrTx, rec_id: string): Promise<boolean> {
-  const [rec] = await db
-    .select()
-    .from(partner_recurring)
-    .where(eq(partner_recurring.id, rec_id));
+  let rec: Row | undefined;
+  try {
+    [rec] = await db
+      .select()
+      .from(partner_recurring)
+      .where(eq(partner_recurring.id, rec_id));
+  } catch (err) {
+    report_error(err, { where: "partner-recurring-stop", rec_id });
+    return false;
+  }
   if (!rec?.stop_kind || !rec.stop_id || rec.stop_confirmed_at) return true;
   const { stop_kind: kind, stop_id: id } = rec;
   // only while the held target is still this one: a newer one replaced it
@@ -223,16 +238,19 @@ async function failed(
   held: ReturnType<typeof and>,
   err: unknown
 ) {
-  const attempts = rec.stop_attempts + 1;
-  await db
+  const wait = wait_after(rec.stop_attempts + 1);
+  // the count is the row's, not `rec`'s: another worker may have failed since
+  const [counted] = await db
     .update(partner_recurring)
     .set({
       stop_attempts: sql`${partner_recurring.stop_attempts} + 1`,
       stop_last_error: error_text(err),
-      stop_next_at: sql`now() + make_interval(secs => ${wait_after(attempts)})`,
+      stop_next_at: sql`now() + make_interval(secs => ${wait})`,
     })
-    .where(held);
-  if (attempts < STOP_ALERT_AFTER) return;
+    .where(held)
+    .returning({ attempts: partner_recurring.stop_attempts });
+  if (!counted || counted.attempts < STOP_ALERT_AFTER) return;
+  const { attempts } = counted;
   // claimed first, so two workers failing together alert once
   const [claimed] = await db
     .update(partner_recurring)
@@ -260,43 +278,58 @@ async function failed(
     await db
       .update(partner_recurring)
       .set({ stop_alerted_at: null })
-      .where(eq(partner_recurring.id, rec.id));
+      .where(held);
   }
 }
 
-/**
- * the partner-events cron's step: every held stop that is due and not yet
- * confirmed is tried again, at most `STOP_BATCH` per tick, oldest due first.
- * a stop is claimed for `CLAIM_S` before it is tried, so an overlapping tick
- * leaves it alone. never throws; answers how many were confirmed
- */
-export async function retry_stops(db: DbOrTx): Promise<number> {
-  let ids: string[];
-  try {
-    const due = db
-      .select({ id: partner_recurring.id })
-      .from(partner_recurring)
-      .where(
-        and(
-          isNotNull(partner_recurring.stop_id),
-          isNull(partner_recurring.stop_confirmed_at),
-          lte(partner_recurring.stop_next_at, sql`now()`)
-        )
+/** the oldest due stop, claimed for `CLAIM_S` so an overlapping tick leaves
+ * it alone; null when none is due */
+async function claim_next(db: DbOrTx): Promise<string | null> {
+  const due = db
+    .select({ id: partner_recurring.id })
+    .from(partner_recurring)
+    .where(
+      and(
+        isNotNull(partner_recurring.stop_id),
+        isNull(partner_recurring.stop_confirmed_at),
+        lte(partner_recurring.stop_next_at, sql`now()`)
       )
-      .orderBy(asc(partner_recurring.stop_next_at))
-      .limit(STOP_BATCH)
-      .for("update", { skipLocked: true });
-    const claimed = await db
-      .update(partner_recurring)
-      .set({ stop_next_at: sql`now() + make_interval(secs => ${CLAIM_S})` })
-      .where(inArray(partner_recurring.id, due))
-      .returning({ id: partner_recurring.id });
-    ids = claimed.map((c) => c.id);
-  } catch (err) {
-    report_error(err, { where: "partner-recurring-stop-sweep" });
-    return 0;
-  }
+    )
+    .orderBy(asc(partner_recurring.stop_next_at))
+    .limit(1)
+    .for("update", { skipLocked: true });
+  const [claimed] = await db
+    .update(partner_recurring)
+    .set({ stop_next_at: claim_until })
+    .where(inArray(partner_recurring.id, due))
+    .returning({ id: partner_recurring.id });
+  return claimed?.id ?? null;
+}
+
+/**
+ * the partner-events cron's step: held stops that are due and not yet
+ * confirmed are tried again, oldest due first, at most `STOP_BATCH` per tick.
+ * none starts once `STOP_BUDGET_MS` is spent, so the tick's event delivery
+ * keeps its time; what is left stays due for the next tick. never throws;
+ * answers how many were confirmed
+ */
+export async function retry_stops(
+  db: DbOrTx,
+  opts: { now?: () => number } = {}
+): Promise<number> {
+  const clock = opts.now ?? Date.now;
+  const stop_at = clock() + STOP_BUDGET_MS;
   let confirmed = 0;
-  for (const id of ids) if (await try_stop(db, id)) confirmed++;
+  for (let i = 0; i < STOP_BATCH && clock() < stop_at; i++) {
+    let id: string | null;
+    try {
+      id = await claim_next(db);
+    } catch (err) {
+      report_error(err, { where: "partner-recurring-stop-sweep" });
+      break;
+    }
+    if (!id) break;
+    if (await try_stop(db, id)) confirmed++;
+  }
   return confirmed;
 }

@@ -139,8 +139,8 @@ export async function handle_intent_failed(
         });
         await push_events(msgs);
       }
-      // stripe retries a failed invoice, each attempt failing its own intent:
-      // the donor hears about the first
+      // each retry of the invoice fails the same intent again, with a charge
+      // of its own: the donor hears about the first
       if (inv.attempt_count > 1) return null;
       if (!m) throw "missing invoice metadata";
       return m;

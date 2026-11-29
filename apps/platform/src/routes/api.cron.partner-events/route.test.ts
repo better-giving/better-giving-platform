@@ -7,7 +7,12 @@ const sweep_events = vi.hoisted(() => vi.fn(async () => ({ tried: 0 })));
 
 vi.mock("$/kit/queue", () => ({ verify_qstash }));
 vi.mock("$/pg/db", () => ({ db: {} }));
-vi.mock("$/partner/deliver", () => ({ refresh_availability, sweep_events }));
+vi.mock("$/partner/deliver", async (actual) => ({
+  SWEEP_BUDGET_MS: (await actual<typeof import("$/partner/deliver")>())
+    .SWEEP_BUDGET_MS,
+  refresh_availability,
+  sweep_events,
+}));
 vi.mock("$/partner/reconcile", () => ({ reconcile_events }));
 const wallet_hosts_tick = vi.hoisted(() =>
   vi.fn(async (_db: unknown, _pmd: unknown) => {})
@@ -16,9 +21,15 @@ const stripe = vi.hoisted(() => ({ paymentMethodDomains: { pmd: true } }));
 vi.mock("$/partner/wallet-hosts", () => ({ wallet_hosts_tick }));
 vi.mock("$/kit/stripe", () => ({ stripe }));
 const retry_stops = vi.hoisted(() => vi.fn(async () => 0));
-vi.mock("$/partner/recurring-stop", () => ({ retry_stops }));
+vi.mock("$/partner/recurring-stop", async (actual) => ({
+  STOP_BUDGET_MS: (await actual<typeof import("$/partner/recurring-stop")>())
+    .STOP_BUDGET_MS,
+  retry_stops,
+}));
 
-const { action } = await import("./route");
+const { action, config } = await import("./route");
+const { SWEEP_BUDGET_MS } = await import("$/partner/deliver");
+const { STOP_BUDGET_MS } = await import("$/partner/recurring-stop");
 
 const tick = () =>
   action({
@@ -64,6 +75,15 @@ describe("api.cron.partner-events", () => {
       "reconcile",
       "sweep",
     ]);
+  });
+
+  test("the stop sweep's budget leaves the event sweep its own, with time to spare, inside the route's duration", () => {
+    // the spare covers the stop and send in flight at each budget's end, and
+    // the wallet, availability and reconcile passes between them
+    const spare_ms = 120_000;
+    expect(STOP_BUDGET_MS + SWEEP_BUDGET_MS + spare_ms).toBeLessThanOrEqual(
+      config.maxDuration * 1000
+    );
   });
 
   test("a call QStash did not sign does nothing", async () => {

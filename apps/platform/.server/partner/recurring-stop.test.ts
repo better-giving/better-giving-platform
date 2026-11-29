@@ -39,9 +39,8 @@ const { create_test_db } = await import("../pg/test-utils/pglite");
 const { npos } = await import("../pg/schema/npo");
 const { partner_recurring, partner_payments, partner_tenants, partner_keys } =
   await import("../pg/schema/partner");
-const { hold_stop, try_stop, retry_stops, STOP_ALERT_AFTER } = await import(
-  "./recurring-stop"
-);
+const { hold_stop, try_stop, retry_stops, STOP_ALERT_AFTER, STOP_BUDGET_MS } =
+  await import("./recurring-stop");
 
 let t: TestDb;
 const db = () => t.db;
@@ -219,15 +218,21 @@ describe("a held stop", () => {
     expect(paypal.cancel_subscription).toHaveBeenCalledTimes(2);
   });
 
-  test("a stop that keeps failing alerts staff once, and is still retried", async () => {
+  test("a stop that keeps failing alerts staff once, on failure STOP_ALERT_AFTER, and is still retried", async () => {
     const id = await seed();
     stripe.subscriptions.cancel.mockRejectedValue(new Error("stripe down"));
     await hold_stop(pg(), id, { kind: "stripe_subscription", id: "sub_1" });
 
-    for (let i = 0; i < STOP_ALERT_AFTER + 2; i++) {
+    const fail_once = async () => {
       await make_due();
       await retry_stops(pg());
-    }
+    };
+    for (let i = 0; i < STOP_ALERT_AFTER - 1; i++) await fail_once();
+    expect(send_alert).not.toHaveBeenCalled();
+    await fail_once();
+    expect(send_alert).toHaveBeenCalledOnce();
+    await fail_once();
+    await fail_once();
 
     expect(stripe.subscriptions.cancel).toHaveBeenCalledTimes(
       STOP_ALERT_AFTER + 2
@@ -242,6 +247,122 @@ describe("a held stop", () => {
     await make_due();
     expect(await retry_stops(pg())).toBe(1);
     expect(send_alert).toHaveBeenCalledOnce();
+  });
+
+  test("the sweep starts no stop past its budget, and the rest stay due for the next tick", async () => {
+    const npo = (await seed_npo(db(), { registration_number: "EIN-1" }))!;
+    for (const n of [1, 2, 3]) {
+      const id = await seed_partner_recurring(db(), {
+        npo_id: npo.id,
+        donation_id: `don-${n}`,
+      });
+      await hold_stop(pg(), id, {
+        kind: "stripe_subscription",
+        id: `sub_${n}`,
+      });
+    }
+    await make_due();
+    let clock = 0;
+    // each stop is slow enough to spend the whole budget
+    stripe.subscriptions.cancel.mockImplementation(async () => {
+      clock += STOP_BUDGET_MS;
+      return { status: "canceled" };
+    });
+
+    expect(await retry_stops(pg(), { now: () => clock })).toBe(1);
+    expect(stripe.subscriptions.cancel).toHaveBeenCalledOnce();
+
+    expect(await retry_stops(pg(), { now: () => clock })).toBe(1);
+    expect(await retry_stops(pg())).toBe(1);
+    expect(stripe.subscriptions.cancel).toHaveBeenCalledTimes(3);
+  });
+
+  test("a stop just held is left to the after-commit try, so a sweep in between does not try it too", async () => {
+    const id = await seed();
+    await hold_stop(pg(), id, { kind: "stripe_subscription", id: "sub_1" });
+
+    expect(await retry_stops(pg())).toBe(0);
+    expect(stripe.subscriptions.cancel).not.toHaveBeenCalled();
+
+    stripe.subscriptions.cancel.mockRejectedValueOnce(new Error("down"));
+    expect(await try_stop(pg(), id)).toBe(false);
+    expect((await row(id)).stop_attempts).toBe(1);
+  });
+
+  test("a try whose first read loses the connection answers not stopped, and leaves the stop to the sweep", async () => {
+    const id = await seed();
+    await hold_stop(pg(), id, { kind: "stripe_subscription", id: "sub_1" });
+    const dropped = new Proxy(pg(), {
+      get: (target, prop, receiver) =>
+        prop === "select"
+          ? () => ({
+              from: () => ({
+                where: () =>
+                  Promise.reject(
+                    new Error("Connection terminated unexpectedly")
+                  ),
+              }),
+            })
+          : Reflect.get(target, prop, receiver),
+    });
+
+    await expect(try_stop(dropped, id)).resolves.toBe(false);
+
+    expect(report_error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: "Connection terminated unexpectedly",
+      }),
+      expect.objectContaining({ rec_id: id })
+    );
+    expect(stripe.subscriptions.cancel).not.toHaveBeenCalled();
+    await make_due();
+    expect(await retry_stops(pg())).toBe(1);
+  });
+
+  test("the alert fires on the failure that makes the count STOP_ALERT_AFTER, counting another worker's failure meanwhile", async () => {
+    const id = await seed();
+    stripe.subscriptions.cancel.mockRejectedValue(new Error("stripe down"));
+    await hold_stop(pg(), id, { kind: "stripe_subscription", id: "sub_1" });
+    for (let i = 0; i < STOP_ALERT_AFTER - 2; i++) {
+      await make_due();
+      await retry_stops(pg());
+    }
+    expect(send_alert).not.toHaveBeenCalled();
+
+    // read at STOP_ALERT_AFTER - 2; a worker failing alongside lands first
+    stripe.subscriptions.cancel.mockImplementationOnce(async () => {
+      await db()
+        .update(partner_recurring)
+        .set({ stop_attempts: sql`${partner_recurring.stop_attempts} + 1` });
+      throw new Error("stripe down");
+    });
+    expect(await try_stop(pg(), id)).toBe(false);
+
+    expect((await row(id)).stop_attempts).toBe(STOP_ALERT_AFTER);
+    expect(send_alert).toHaveBeenCalledOnce();
+    expect(send_alert.mock.calls[0]![0]).toMatchObject({
+      body: expect.stringContaining(`has failed ${STOP_ALERT_AFTER} times`),
+    });
+  });
+
+  test("an alert that could not be sent is unclaimed only for the target it was about", async () => {
+    const id = await seed();
+    stripe.subscriptions.cancel.mockRejectedValue(new Error("stripe down"));
+    await hold_stop(pg(), id, { kind: "stripe_subscription", id: "sub_1" });
+    await db()
+      .update(partner_recurring)
+      .set({ stop_attempts: STOP_ALERT_AFTER - 1 });
+    // a newer target is held, and alerted, while the old one's alert is out
+    send_alert.mockImplementationOnce(async () => {
+      await hold_stop(pg(), id, { kind: "stripe_subscription", id: "sub_2" });
+      await db().update(partner_recurring).set({ stop_alerted_at: sql`now()` });
+      throw new Error("slack down");
+    });
+
+    expect(await try_stop(pg(), id)).toBe(false);
+
+    expect(await row(id)).toMatchObject({ stop_id: "sub_2" });
+    expect((await row(id)).stop_alerted_at).not.toBeNull();
   });
 
   test("holding a new target replaces the one held, and holding the same one keeps its count", async () => {

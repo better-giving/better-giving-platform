@@ -13,13 +13,14 @@ export const config = { maxDuration: 800 };
 
 /**
  * the partner sweep: an ended recurring gift whose processor has not yet
- * confirmed its stop is stopped again (a bounded batch; it never throws),
- * wallet hosts are settled on Stripe (the registry's writer every tick, its full-list sweep once a day), availability is read
- * for every tenant, so a rail or coin that changed with no page view still
- * writes its event, events a failed write lost are rebuilt from the money
- * state (and crypto deposits past `valid_until` expire), then every event
- * whose push is due goes out again. the retries for a down site are this tick; the
- * pull covers whatever it hasn't reached.
+ * confirmed its stop is stopped again (none starts past `STOP_BUDGET_MS`, so
+ * the event sweep keeps its own `SWEEP_BUDGET_MS`), wallet hosts are settled
+ * on Stripe (the registry's writer every tick, its full-list sweep once a
+ * day), availability is read for every tenant, so a rail or coin that changed
+ * with no page view still writes its event, events a failed write lost are
+ * rebuilt from the money state (and crypto deposits past `valid_until`
+ * expire), then every event whose push is due goes out again. the retries for
+ * a down site are this tick; the pull covers whatever it hasn't reached.
  */
 export const action: ActionFunction = async ({ request }) => {
   await verify_qstash(request);

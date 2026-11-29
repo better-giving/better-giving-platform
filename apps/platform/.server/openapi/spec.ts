@@ -1117,7 +1117,8 @@ const PARTNER_PAYMENT_EVENT = {
     ...PARTNER_PAYMENT.properties,
     reason: {
       type: "string",
-      description: "Why the payment failed or expired, when known.",
+      description:
+        "On `payment.expired`: `deposit_expired` (nothing arrived on a crypto deposit by its `valid_until`), `order_voided` (a PayPal order closed unapproved), `grant_canceled` (the DAF grant was cancelled) or `recovered` (the event was rebuilt after its first write was lost, and the original reason is unknown); ignore a value you don't recognize. On `payment.failed`: the processor's message when known, which is display text, not a stable code.",
     },
   },
 };
@@ -1266,7 +1267,7 @@ const PARTNER_RECURRING_EVENT = {
     reason: {
       type: "string",
       description:
-        "On `recurring.ended`: `partner_cancelled`, `donor_cancelled`, `payment_failed` (the gift lapsed) or `processor_ended` (ended at the processor for any other reason); ignore a value you don't recognize. On `recurring.failed`: the processor's decline reason.",
+        "On `recurring.ended`: `partner_cancelled`, `donor_cancelled`, `payment_failed` (the gift lapsed) or `processor_ended` (ended at the processor for any other reason); ignore a value you don't recognize. On `recurring.failed`: the processor's decline reason, which is display text, not a stable code.",
     },
   },
 };
@@ -1604,7 +1605,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "cancel_recurring",
       summary: "End a recurring gift at once",
       description:
-        "Stops every later collection and answers when the gift ended; `recurring.ended` follows. Safe to repeat: a repeat answers the same `ended_at`. The processor is told after the answer is decided and retried until it confirms, so a processor outage never fails the cancel. Another nonprofit's recurring gift is `not_found`.",
+        "Stops every later collection and answers when the gift ended; `recurring.ended` follows. Safe to repeat: a repeat answers the same `ended_at`. Once the gift has ended, the answer waits for one attempt to stop billing at the processor, and a repeat makes another. An attempt that fails never fails the cancel: the stop is retried until the processor confirms it. Another nonprofit's recurring gift is `not_found`.",
       security: [{ partnerKey: [] }],
       parameters: [
         path_param(
