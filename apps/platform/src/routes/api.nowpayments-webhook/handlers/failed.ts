@@ -4,11 +4,19 @@ import type { IDonation } from "@/donations";
 import type { NP } from "@/nowpayments/types";
 import { send_email } from "$/email";
 import { np } from "$/kit/nowpayments";
+import { push_events } from "$/partner/events";
+import { emit_payment_event } from "$/partner/payment-events";
+import { db } from "$/pg/db";
+import {
+  donation_settle_state_locked,
+  donation_update,
+} from "$/pg/queries/donation";
 import { alert, alert_all } from "./alert";
 import { fee_usd, ref_of } from "./payment";
 import { settle_rates } from "./rates";
-import type { Action } from "./status";
-import { write_on } from "./write";
+import { type Action, transition } from "./status";
+
+const ORDER = { repeat: false };
 
 /**
  * reasons:
@@ -16,7 +24,8 @@ import { write_on } from "./write";
  *  - ???
  *
  * the donor is emailed once, only by the delivery whose locked write moved the
- * row to `failed`.
+ * row to `failed`; that write also tells a partner site's donation
+ * `payment.failed`.
  */
 export async function handle_failed(
   payment: NP.PaymentPayload,
@@ -45,10 +54,21 @@ export async function handle_failed(
       ? `Paid amount: ${payment.actually_paid} ${payment.pay_currency} is less than the minimum processing amount: ${pay.min} ${payment.pay_currency}`
       : "Unknown error occurred";
 
-  const now = await write_on(order.id, payment, { repeat: false }, "fail", {
-    status: "failed",
+  const { now, events } = await db.transaction(async (tx) => {
+    const state = await donation_settle_state_locked(tx, order.id);
+    const now = transition(state ?? null, payment, ORDER);
+    if (now.op !== "fail") return { now, events: [] };
+    await donation_update(tx, order.id, { status: "failed" });
+    // last in the transaction: it takes the partner tenant's event lock
+    const events = await emit_payment_event(tx, {
+      donation_id: order.id,
+      type: "payment.failed",
+      reason: "payment_failed",
+    });
+    return { now, events };
   });
   if (now.op !== "fail") return now;
+  await push_events(events);
 
   const x: email.IData = {
     recipient_name: order.to_name,

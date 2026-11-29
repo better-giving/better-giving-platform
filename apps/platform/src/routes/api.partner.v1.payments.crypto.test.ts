@@ -44,6 +44,9 @@ vi.mock("$/kit/queue", () => ({
   enqueue: vi.fn(async () => {}),
 }));
 vi.mock("$/kit/nowpayments", () => ({ np: np_mock }));
+vi.mock("$/email", () => ({
+  send_email: vi.fn(async () => ({ data: { id: "email-1" } })),
+}));
 vi.mock("$/kit/coingecko", () => ({ coingecko }));
 vi.mock("$/kit/slack", () => ({
   aws_monitor: { send_alert },
@@ -805,6 +808,56 @@ describe("a crypto payment's deposit", () => {
         }),
       },
     ]);
+  });
+
+  test("one nowpayments failed is told payment.failed live with reason payment_failed, once across redeliveries and the sweep", async () => {
+    const { key } = await seed();
+    const { id } = await (await post(key.key, body())).json();
+    // 0.0001 BTC, under the 0.00025 minimum: too little to reprocess
+    const failed = finished(id, {
+      payment_status: "failed",
+      actually_paid: 0.0001,
+      actually_paid_at_fiat: 0.2,
+    });
+
+    expect((await ipn(failed)).status).toBe(200);
+    const live = await event_rows();
+    expect((await ipn(failed)).status).toBe(200);
+    await reconcile_events(db() as unknown as Db);
+
+    expect(live).toEqual([
+      {
+        type: "payment.failed",
+        data: expect.objectContaining({
+          id,
+          status: "failed",
+          reason: "payment_failed",
+        }),
+      },
+    ]);
+    expect(await event_rows()).toEqual(live);
+  });
+
+  test("a failed ipn on a donation no partner made fails it and writes no event", async () => {
+    const { key } = await seed();
+    const { id } = await (await post(key.key, body())).json();
+    await db().delete(partner_payments);
+
+    const res = await ipn(
+      finished(id, {
+        payment_status: "failed",
+        actually_paid: 0.0001,
+        actually_paid_at_fiat: 0.2,
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const [row] = await db()
+      .select({ status: donations.status })
+      .from(donations)
+      .where(eq(donations.id, id));
+    expect(row?.status).toBe("failed");
+    expect(await event_rows()).toEqual([]);
   });
 
   test("one nobody paid by valid_until expires on the partner sweep, told once; one still watched or arriving stays", async () => {
