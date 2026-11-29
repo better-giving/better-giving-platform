@@ -91,6 +91,8 @@ const {
   partner_tenants,
 } = await import("$/pg/schema/partner");
 const { stripe: stripe_env } = await import("$/env");
+const { cancel_recurring } = await import("$/partner/recurring");
+const { db } = await import("$/pg/db");
 
 const post = (body: string, headers: Record<string, string> = {}): Request =>
   new Request("https://x/api/stripe-webhook", {
@@ -711,12 +713,12 @@ describe("customer.subscription lifecycle", () => {
       );
     };
 
-    const deleted = (reason: string) => {
+    const deleted = (reason: string | null, status = "canceled") => {
       construct_event_mock.mockReturnValue({
         type: "customer.subscription.deleted",
         data: {
           object: {
-            ...sub_obj("canceled"),
+            ...sub_obj(status),
             cancellation_details: { reason, comment: null, feedback: null },
           },
         },
@@ -760,6 +762,44 @@ describe("customer.subscription lifecycle", () => {
         state: "lapsed",
         reason: "payment_failed",
         next_charge_at: null,
+      });
+    });
+
+    it("an expired first invoice deleted before its update lapses the gift for failed payment, once", async () => {
+      await deleted(null, "incomplete_expired");
+      await deliver("incomplete_expired", "incomplete_expired");
+
+      const events = await ended_event();
+      expect(events).toHaveLength(1);
+      expect(events[0]!.data).toMatchObject({
+        state: "lapsed",
+        reason: "payment_failed",
+      });
+    });
+
+    it("an expired first invoice updated before its deletion lapses the gift for failed payment, once", async () => {
+      await deliver("incomplete_expired", "incomplete_expired");
+      await deleted(null, "incomplete_expired");
+
+      const events = await ended_event();
+      expect(events).toHaveLength(1);
+      expect(events[0]!.data).toMatchObject({
+        state: "lapsed",
+        reason: "payment_failed",
+      });
+    });
+
+    it("a gift the partner site cancelled stays partner_cancelled when stripe deletes it", async () => {
+      const [rec] = await test_db.current!.db.select().from(partner_recurring);
+      await cancel_recurring(db, rec!.npo_id, rec!.id);
+
+      await deleted("cancellation_requested", "incomplete_expired");
+
+      const events = await ended_event();
+      expect(events).toHaveLength(1);
+      expect(events[0]!.data).toMatchObject({
+        state: "ended",
+        reason: "partner_cancelled",
       });
     });
   });

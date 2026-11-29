@@ -57,13 +57,20 @@ const stripe_end_reason = (sub: Stripe.Subscription): string | null => {
 };
 
 /** a partner site's `recurring.ended` reason for an ended subscription row:
- * the donor's own cancel, retries run out, or else the processor ended it */
-const partner_end_reason = (row: {
-  status_cancel_reason?: string | null;
-  cancel_requested_at?: string | null;
-}): RecurringEndReason => {
+ * the donor's own cancel, retries run out or a first invoice never paid, or
+ * else the processor ended it */
+const partner_end_reason = (
+  row: {
+    status_cancel_reason?: string | null;
+    cancel_requested_at?: string | null;
+  },
+  sub: Stripe.Subscription
+): RecurringEndReason => {
   if (row.cancel_requested_at) return "donor_cancelled";
-  if (row.status_cancel_reason?.startsWith("payment_failed"))
+  if (
+    sub.status === "incomplete_expired" ||
+    row.status_cancel_reason?.startsWith("payment_failed")
+  )
     return "payment_failed";
   return "processor_ended";
 };
@@ -212,7 +219,7 @@ export async function action({ request }: Route.ActionArgs) {
         }
         // the row's first reason says why: a cancel queued after retries ran
         // out still reaches stripe as a requested cancel
-        const reason = partner_end_reason(row);
+        const reason = partner_end_reason(row, sub);
         await push_events(
           await recurring_ended(db, {
             subscription_id: sub.id,
