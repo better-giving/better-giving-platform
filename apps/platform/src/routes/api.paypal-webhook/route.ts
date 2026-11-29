@@ -1368,7 +1368,12 @@ export async function action({ request }: Route.ActionArgs) {
         if (!subs_id) return unroutable(ev, "missing subscription id");
         // read from paypal, not the event: lifecycle events arrive in no order
         const sub = await fetch_resource(() =>
-          paypal.get_subscription(subs_id)
+          paypal.get_subscription(
+            subs_id,
+            ev.event_type === "BILLING.SUBSCRIPTION.PAYMENT.FAILED"
+              ? { fields: ["last_failed_payment"] }
+              : undefined
+          )
         );
         if (typeof sub === "number")
           return unroutable(

@@ -2655,6 +2655,56 @@ describe("subscription lifecycle", () => {
       ]);
     });
 
+    it("paypal returns the last failed payment only when asked, so the failure read asks for it", async () => {
+      await active_sub();
+      await seed_rec();
+      await failing_sub({
+        count: 1,
+        failed_at: "2026-02-01T00:00:00.000Z",
+        last_paid: "2026-01-01T00:00:00.000Z",
+      });
+      const full = await get_subscription_mock();
+      const { last_failed_payment: _, ...by_default } = full.billing_info;
+      get_subscription_mock.mockImplementation(
+        async (_id: string, opts?: { fields?: string[] }) =>
+          opts?.fields?.includes("last_failed_payment")
+            ? full
+            : { ...full, billing_info: by_default }
+      );
+
+      await deliver(lifecycle_ev("BILLING.SUBSCRIPTION.PAYMENT.FAILED"));
+
+      const events = await events_of(db(), npo_id);
+      expect(events).toEqual([
+        expect.objectContaining({
+          type: "recurring.failed",
+          data: expect.objectContaining({ reason: "PAYMENT_DENIED" }),
+        }),
+      ]);
+    });
+
+    it("a failure event whose subscription carries no last failed payment tells the site nothing", async () => {
+      await active_sub();
+      await seed_rec();
+      await failing_sub({
+        count: 1,
+        failed_at: "2026-02-01T00:00:00.000Z",
+        last_paid: "2026-01-01T00:00:00.000Z",
+      });
+      const full = await get_subscription_mock();
+      const { last_failed_payment: _, ...billing_info } = full.billing_info;
+      get_subscription_mock.mockResolvedValue({ ...full, billing_info });
+
+      const res = await deliver(
+        lifecycle_ev("BILLING.SUBSCRIPTION.PAYMENT.FAILED")
+      );
+
+      expect(res.status).toBe(200);
+      expect(await events_of(db(), npo_id)).toEqual([]);
+      const [rec] = await db().select().from(partner_recurring);
+      expect(rec!.failed_attempt).toBeNull();
+    });
+
     it("a failure read after a later payment cleared it tells the site nothing", async () => {
       await active_sub();
       await seed_rec();
