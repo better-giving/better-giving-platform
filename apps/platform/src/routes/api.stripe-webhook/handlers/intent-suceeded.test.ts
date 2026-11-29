@@ -1,4 +1,4 @@
-import { eq, ne } from "drizzle-orm";
+import { eq, ne, sql } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -68,6 +68,7 @@ import {
 import { reconcile_events } from "$/partner/reconcile";
 import {
   type IPartnerFailedAttempt,
+  partner_payments,
   partner_recurring,
 } from "$/pg/schema/partner";
 import { create_test_db } from "$/pg/test-utils/pglite";
@@ -1017,7 +1018,7 @@ describe("handle_intent_succeeded - partner recurring gifts", () => {
 
   test("a rebill whose recurring.charged write is lost keeps its settle, answers an error, and the redelivery writes the event once", async () => {
     await seed_settled_order();
-    await seed_partner_recurring(test_db.current!.db, {
+    const rec_id = await seed_partner_recurring(test_db.current!.db, {
       npo_id,
       donation_id: ORDER_ID,
     });
@@ -1026,16 +1027,82 @@ describe("handle_intent_succeeded - partner recurring gifts", () => {
       with_events_broken(test_db.current!.db, () =>
         handle_intent_succeeded(intent("pi_rebill") as any)
       )
-    ).rejects.toThrow();
+    ).rejects.toThrow(/recurring\.charged for .* was not written/);
     expect(await all_donations()).toHaveLength(2);
     expect(await events_of(test_db.current!.db, npo_id)).toEqual([]);
+    // the gift's state commits with the settle, lost event or not
+    const [clone] = await all_donations().then((rows) =>
+      rows.filter((r) => r.id !== ORDER_ID)
+    );
+    const settled_gift = {
+      state: "active",
+      latest_payment_id: clone!.id,
+      failed_attempt: null,
+      next_charge_at: "2026-02-01T00:00:00.000Z",
+    };
+    expect(await rec_row()).toMatchObject(settled_gift);
+    const clone_payments = () =>
+      test_db
+        .current!.db.select()
+        .from(partner_payments)
+        .where(eq(partner_payments.donation_id, clone!.id));
+    const [settled_payment] = await clone_payments();
+    expect(settled_payment).toMatchObject({ recurring_id: rec_id });
 
     await handle_intent_succeeded(intent("pi_rebill") as any);
     await handle_intent_succeeded(intent("pi_rebill") as any);
 
     expect(await all_donations()).toHaveLength(2);
+    expect(await rec_row()).toMatchObject(settled_gift);
+    expect(await clone_payments()).toEqual([settled_payment]);
     const events = await events_of(test_db.current!.db, npo_id);
     expect(events.map((e) => e.type)).toEqual(["recurring.charged"]);
+    expect(events[0]!.data).toMatchObject({
+      recurring: {
+        id: rec_id,
+        state: "active",
+        latest_payment_id: clone!.id,
+        next_charge_at: "2026-02-01T00:00:00.000Z",
+      },
+      payment: { id: clone!.id, recurring_id: rec_id, status: "succeeded" },
+    });
+  });
+
+  test("a gift write that fails inside the settle fails the delivery and leaves the donation unsettled", async () => {
+    await seed_settled_order();
+    await seed_partner_recurring(test_db.current!.db, {
+      npo_id,
+      donation_id: ORDER_ID,
+    });
+    const db = test_db.current!.db;
+    await db.execute(sql`
+      create function no_gift_write() returns trigger language plpgsql as
+      $$ begin raise exception 'gift write down'; end $$`);
+    await db.execute(sql`
+      create trigger no_gift_write before update on partner_recurring
+      for each row execute function no_gift_write()`);
+    try {
+      await expect(
+        handle_intent_succeeded(intent("pi_rebill") as any)
+      ).rejects.toThrow();
+    } finally {
+      await db.execute(sql`drop trigger no_gift_write on partner_recurring`);
+      await db.execute(sql`drop function no_gift_write`);
+    }
+
+    // the settle rolled back whole: no clone donation, no queued follow-ups,
+    // no event, and the gift as it was
+    expect(await all_donations()).toHaveLength(1);
+    expect(await events_of(db, npo_id)).toEqual([]);
+    expect(enqueue).not.toHaveBeenCalled();
+    expect(await rec_row()).toMatchObject({
+      state: "pending",
+      latest_payment_id: null,
+    });
+
+    // the trigger gone, the redelivery settles it
+    await handle_intent_succeeded(intent("pi_rebill") as any);
+    expect(await all_donations()).toHaveLength(2);
   });
 
   test("a redelivered failure leaves the failure held since as it is", async () => {

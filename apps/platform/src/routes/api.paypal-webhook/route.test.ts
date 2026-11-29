@@ -133,7 +133,9 @@ const { user } = await import("$/pg/schema/auth");
 const { campaign_members, campaigns } = await import("$/pg/schema/campaign");
 const { PLACEHOLDER_EMAIL } = await import("@/donations/schema");
 const { subscriptions } = await import("$/pg/schema/subscription");
-const { partner_recurring } = await import("$/pg/schema/partner");
+const { partner_payments, partner_recurring } = await import(
+  "$/pg/schema/partner"
+);
 const { owed_amounts, owed_entries } = await import("$/pg/schema/owed");
 const { owed_for_donation } = await import("$/pg/queries/owed");
 const { loss_log_list } = await import("$/pg/queries/revenue");
@@ -2539,18 +2541,77 @@ describe("subscription lifecycle", () => {
 
     it("a sale whose recurring.charged write is lost keeps its settle, answers an error, and the redelivery writes the event once", async () => {
       await seed_donation({ frequency: "monthly" });
-      await seed_rec();
+      const rec_id = await seed_rec();
 
       const failed = await with_events_broken(db(), () => deliver(sale_ev()));
-      expect(failed.ok).toBe(false);
+      expect(failed.status).toBe(500);
+      expect(await failed.text()).toBe(
+        `recurring.charged for sale ${SALE_ID} was not written`
+      );
       expect((await donation_get(ORDER_ID))!.settlement!.id).toBe(SALE_ID);
       expect(await events_of(db(), npo_id)).toEqual([]);
+      // the gift's state commits with the settle, lost event or not
+      const settled_gift = {
+        state: "active",
+        latest_payment_id: ORDER_ID,
+        failed_attempt: null,
+        next_charge_at: "2026-02-01T00:00:00.000Z",
+      };
+      const rec_row = async () =>
+        (await db().select().from(partner_recurring))[0]!;
+      const payments = () =>
+        db()
+          .select()
+          .from(partner_payments)
+          .where(eq(partner_payments.donation_id, ORDER_ID));
+      expect(await rec_row()).toMatchObject(settled_gift);
+      const [settled_payment] = await payments();
+      expect(settled_payment).toMatchObject({ recurring_id: rec_id });
 
       expect((await deliver(sale_ev())).status).toBe(200);
       expect((await deliver(sale_ev())).status).toBe(200);
 
+      expect(await rec_row()).toMatchObject(settled_gift);
+      expect(await payments()).toEqual([settled_payment]);
       const events = await events_of(db(), npo_id);
       expect(events.map((e) => e.type)).toEqual(["recurring.charged"]);
+      expect(events[0]!.data).toMatchObject({
+        recurring: {
+          id: rec_id,
+          state: "active",
+          latest_payment_id: ORDER_ID,
+          next_charge_at: "2026-02-01T00:00:00.000Z",
+        },
+        payment: { id: ORDER_ID, recurring_id: rec_id, status: "succeeded" },
+      });
+    });
+
+    it("a gift write that fails inside the settle answers an error and leaves the donation unsettled", async () => {
+      await seed_donation({ frequency: "monthly" });
+      await seed_rec();
+      await db().execute(sql`
+        create function no_gift_write() returns trigger language plpgsql as
+        $$ begin raise exception 'gift write down'; end $$`);
+      await db().execute(sql`
+        create trigger no_gift_write before update on partner_recurring
+        for each row execute function no_gift_write()`);
+      let res: Response;
+      try {
+        res = await deliver(sale_ev());
+      } finally {
+        await db().execute(
+          sql`drop trigger no_gift_write on partner_recurring`
+        );
+        await db().execute(sql`drop function no_gift_write`);
+      }
+
+      expect(res.ok).toBe(false);
+      expect((await donation_get(ORDER_ID))!.settlement?.id).toBeUndefined();
+      expect(await events_of(db(), npo_id)).toEqual([]);
+
+      // the trigger gone, the redelivery settles it
+      expect((await deliver(sale_ev())).status).toBe(200);
+      expect((await donation_get(ORDER_ID))!.settlement!.id).toBe(SALE_ID);
     });
 
     it("a redelivered older sale leaves the failure of a later collection held", async () => {
