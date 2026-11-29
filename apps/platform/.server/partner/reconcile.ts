@@ -5,6 +5,7 @@ import {
   gt,
   inArray,
   isNotNull,
+  or,
   type SQL,
   sql,
 } from "drizzle-orm";
@@ -215,6 +216,9 @@ const opened_rows = (db: DbOrTx, only?: string) =>
         only ? eq(donation_disputes.id, only) : undefined,
         isNotNull(donation_disputes.share),
         gt(donation_disputes.opened_at, WINDOW),
+        // an opening written after its close would read as a dispute opened
+        // again, so one whose close is on record is left untold
+        sql`not exists (select 1 from ${partner_events} where ${partner_events.npo_id} = ${partner_payments.npo_id} and ${partner_events.dedupe_key} like 'payment.dispute_closed:' || ${donation_disputes.id} || ':%')`,
         no_event(
           partner_payments.npo_id,
           sql`'payment.disputed:' || ${donation_disputes.id}`
@@ -315,7 +319,17 @@ async function payout_events(db: DbOrTx): Promise<IMsg[]> {
       only ? eq(settlements.id, only) : undefined,
       // a run the gift's debt netted to nothing moved no money, and is told nothing
       gt(settlements.amount, 0),
-      inArray(settlements.status, [DELIVERED, PAID, "returned"]),
+      // a delivered or wire-paid run settled. a returned one did only if a
+      // payout still carries the day it settled: one that went back before
+      // Wise reported it sent never did, and one whose payouts were all
+      // re-sent can't be told apart from it, so neither is a candidate
+      or(
+        inArray(settlements.status, [DELIVERED, PAID]),
+        and(
+          eq(settlements.status, "returned"),
+          sql`exists (select 1 from ${payouts} where ${payouts.settled_id} = ${settlements.id} and ${payouts.settled_date} is not null)`
+        )
+      ),
       sql`exists (select 1 from partner_tenants where partner_tenants.npo_id = ${settlements.npo_id})`,
       no_event(settlements.npo_id, sql`'payout.settled:' || ${settlements.id}`)
     );
@@ -415,7 +429,11 @@ async function payout_events(db: DbOrTx): Promise<IMsg[]> {
             .where(eq(payouts.settled_id, s.id));
           const whole = run.reduce((n, p) => n + p.amount, 0);
           const back = run
-            .filter((p) => p.type === "returned" || p.type === "refunded_loss")
+            // taken back by the return: returned, a loss refund in flight,
+            // and a loss since reversed (`refunded`, which keeps the name)
+            .filter((p) =>
+              ["returned", "refunded_loss", "refunded"].includes(p.type)
+            )
             .reduce((n, p) => n + p.amount, 0);
           if (whole <= 0 || back <= 0) {
             report_error(

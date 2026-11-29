@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import { seed_npo } from "#/__tests__/fixtures/funds";
+import { logged_db } from "#/__tests__/fixtures/locks";
 import {
   events_of,
   seed_partner,
@@ -794,9 +795,9 @@ describe("payout events from facts that don't change", () => {
     );
   });
 
-  test("a settle event whose payouts were all re-sent has lost its day: it is reported, not guessed", async () => {
+  test("a delivered run whose payouts all lost the day it settled is reported, not guessed", async () => {
     const { npo_id } = await seed();
-    await settlement(npo_id);
+    await settlement(npo_id, { status: "outgoing_payment_sent" });
     await payout(npo_id, "p-1", {
       type: "pending",
       settled_id: null,
@@ -836,6 +837,127 @@ describe("payout events from facts that don't change", () => {
   });
 });
 
+describe("payouts that never settled", () => {
+  test("a run returned before Wise reported it sent is no candidate: nothing is written and nothing is raised", async () => {
+    const { npo_id } = await seed();
+    await t.db.insert(settlements).values({
+      id: "tr_1",
+      npo_id,
+      date: new Date().toISOString(),
+      amount: 100,
+      sources: [],
+      status: "returned",
+    });
+    await t.db.insert(payouts).values({
+      id: "p-1",
+      source_id: "dist-1",
+      npo_id,
+      source: "donation",
+      date: "2026-11-01T00:00:00.000Z",
+      amount: 100,
+      type: "returned",
+      settled_id: "tr_1",
+    });
+
+    expect(await reconcile_events(db())).toBe(0);
+    expect(report_error).not.toHaveBeenCalled();
+  });
+
+  test("a loss reversed since the return still counts toward what came back", async () => {
+    const { npo_id } = await seed();
+    await t.db.insert(settlements).values({
+      id: "tr_1",
+      npo_id,
+      date: new Date().toISOString(),
+      amount: 100,
+      sources: [],
+      status: "returned",
+    });
+    for (const [id, type] of [
+      ["p-1", "returned"],
+      ["p-2", "refunded"],
+    ] as const) {
+      await t.db.insert(payouts).values({
+        id,
+        source_id: `dist-${id}`,
+        npo_id,
+        source: "donation",
+        date: "2026-11-01T00:00:00.000Z",
+        amount: 50,
+        type,
+        settled_id: "tr_1",
+        settled_date: "2026-11-10T00:00:00.000Z",
+      });
+    }
+
+    await reconcile_events(db());
+
+    expect((await events_of(t.db, npo_id))[1]).toMatchObject({
+      type: "payout.returned",
+      data: { amount: 10_000 },
+    });
+  });
+});
+
+describe("a dispute opening after its close", () => {
+  test("is not written once the close is on record", async () => {
+    const { npo_id, id } = await seed("settled");
+    await t.db.insert(donation_disputes).values({
+      id: "du_1",
+      donation_id: id,
+      status: "won",
+      opened_at: "2026-11-01T00:00:00.000Z",
+      closed_at: "2026-11-05T00:00:00.000Z",
+      share: 1,
+      fee_usd: 15,
+    });
+    await emit_dispute_close_for(id);
+
+    await reconcile_events(db());
+
+    expect(
+      (await types(npo_id)).filter((x) => x === "payment.disputed")
+    ).toEqual([]);
+  });
+});
+
+describe("the gift's locks are taken before a rebuild reads again", () => {
+  test("the donation row, then its dists, are locked for update before the take is read", async () => {
+    const { id } = await seed("settled");
+    await t.db
+      .insert(donation_takes)
+      .values({ donation_id: id, ref: "re_1", kind: "refund", share: 0.5 });
+    const { db: logged, queries } = logged_db(t);
+
+    await reconcile_events(logged as never);
+
+    // the refund step: its candidate read, then its transaction
+    const from = queries.findIndex((q) => q.includes('from "donation_takes"'));
+    const index_from = (pred: (q: string) => boolean, start: number) => {
+      const i = queries.slice(start).findIndex(pred);
+      return i < 0 ? -1 : start + i;
+    };
+    const lock = index_from(
+      (q) => q.includes('from "donations"') && /\sfor update/.test(q),
+      from + 1
+    );
+    const dist_lock = index_from((q) => q.includes('from "dists"'), lock + 1);
+    const reread = index_from(
+      (q) => q.includes('from "donation_takes"'),
+      dist_lock + 1
+    );
+    const write = index_from(
+      (q) => q.startsWith('insert into "partner_events"'),
+      reread + 1
+    );
+    expect(from).toBeGreaterThanOrEqual(0);
+    expect(lock).toBeGreaterThan(from);
+    expect(dist_lock).toBeGreaterThan(lock);
+    expect(reread).toBeGreaterThan(dist_lock);
+    expect(write).toBeGreaterThan(reread);
+  });
+});
+
 describe("payment_ids of a payout.settled", () => {
   test("are the partner's donations behind the run's distributions, not the distribution ids", async () => {
     const mine = await seed("settled");
@@ -866,3 +988,15 @@ describe("payment_ids of a payout.settled", () => {
     expect(ev!.data.payment_ids).toEqual([mine.id]);
   });
 });
+
+/** a close of the dispute is on record for the gift's site, as the live win writes it */
+const emit_dispute_close_for = async (donation_id: string) => {
+  const { emit_dispute_close } = await import("../refund/partner-events");
+  await emit_dispute_close(db(), {
+    id: "du_1",
+    donation_id,
+    status: "won",
+    share: 1,
+    closed_at: "2026-11-05T00:00:00.000Z",
+  });
+};
