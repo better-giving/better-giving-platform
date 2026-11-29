@@ -255,6 +255,18 @@ async function recurring_of(tx: DbOrTx, of: Of): Promise<Row | null> {
 export const is_partner_recurring = async (tx: DbOrTx, of: Of) =>
   (await recurring_of(tx, of)) !== null;
 
+/** the partner gift on `order_id` when the site had ended it by `at`; null
+ * for a live gift or any other order */
+export async function ended_by(
+  tx: DbOrTx,
+  order_id: string,
+  at: string
+): Promise<Row | null> {
+  const rec = await recurring_of(tx, { order_id });
+  if (!rec?.ended_at) return null;
+  return new Date(rec.ended_at) <= new Date(at) ? rec : null;
+}
+
 /** call in the transaction that records the order's new subscription: locks
  * the order's partner gift, and when the site ended it meanwhile, marks the
  * subscription inactive and holds its stop, as a cancel does. answers the

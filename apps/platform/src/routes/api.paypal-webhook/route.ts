@@ -35,6 +35,7 @@ import {
   is_partner_donation,
 } from "$/partner/payment-events";
 import {
+  ended_by,
   hold_stop_if_ended,
   recurring_charged,
   recurring_ended,
@@ -664,6 +665,34 @@ async function alert_partner_capture(
         )
       )
       .catch((err: unknown) => report_degraded(err, { don_id: p.don_id }));
+  }
+}
+
+/** a first charge the site had already ended its gift by: the donor paid for
+ * a gift the site was told is over. staff refund it by hand. alerted on the
+ * delivery that settled the sale, so a redelivery, which finds it settled,
+ * never repeats it. never throws: the sale is settled either way */
+async function alert_charged_after_end(p: {
+  sale_id: string;
+  subs_id: string;
+  don_id: string;
+  npo: string;
+  charged_at: string;
+}) {
+  try {
+    const rec = await ended_by(db, p.don_id, p.charged_at);
+    if (!rec) return;
+    await fiat_monitor.send_alert({
+      type: "ERROR",
+      from: "paypal-webhook/partner-recurring",
+      title: `PayPal charged sale ${p.sale_id} on a partner site's ended recurring gift`,
+      body: [
+        `sale ${p.sale_id}, subscription ${p.subs_id}, donation ${p.don_id}, to ${p.npo}: the site ended gift ${rec.id} before this first charge.`,
+        `refund sale ${p.sale_id} in the paypal dashboard; nothing refunds it on its own.`,
+      ].join("\n"),
+    });
+  } catch (err) {
+    report_degraded(err, { sale_id: p.sale_id, don_id: p.don_id });
   }
 }
 
@@ -2067,7 +2096,13 @@ export async function action({ request }: Route.ActionArgs) {
               ? new Date(next_billing).toISOString()
               : null,
           });
-          return { dup: false as const, row, msgs: result.msgs, events };
+          return {
+            dup: false as const,
+            row,
+            msgs: result.msgs,
+            events,
+            first: !don.settlement,
+          };
         });
 
         if (p.dup) {
@@ -2078,6 +2113,14 @@ export async function action({ request }: Route.ActionArgs) {
         // hold a committed event back for the retry sweep
         await push_events(p.events);
         await enqueue(...p.msgs);
+        if (p.first)
+          await alert_charged_after_end({
+            sale_id,
+            subs_id,
+            don_id,
+            npo: p.row.to_name,
+            charged_at: create_date,
+          });
 
         return Response.json({ id: p.row.id });
       }

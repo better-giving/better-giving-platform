@@ -2537,6 +2537,90 @@ describe("subscription lifecycle", () => {
       });
     });
 
+    describe("its first charge settling after the site ended it", () => {
+      const ended_rec = async () => {
+        await seed_donation({ frequency: "monthly" });
+        await seed_rec();
+        await db()
+          .update(partner_recurring)
+          .set({ state: "ended", ended_at: "2026-01-01T00:00:00.000Z" });
+      };
+
+      it("alerts staff to refund it, naming the payment", async () => {
+        await ended_rec();
+
+        const res = await deliver(sale_ev());
+
+        expect(res.status).toBe(200);
+        expect(send_alert_mock).toHaveBeenCalledOnce();
+        const alert = send_alert_mock.mock.calls[0]![0];
+        expect(alert).toMatchObject({ type: "ERROR" });
+        for (const id of [SALE_ID, SUBS_ID, ORDER_ID, "PP Test NPO"]) {
+          expect(`${alert.title}\n${alert.body}`).toContain(id);
+        }
+      });
+
+      it("alerts once for the sale, however often paypal delivers it", async () => {
+        await ended_rec();
+
+        await Promise.all([deliver(sale_ev()), deliver(sale_ev())]);
+        const redelivered = await deliver(sale_ev());
+
+        expect(redelivered.status).toBe(200);
+        expect(send_alert_mock).toHaveBeenCalledOnce();
+      });
+
+      it("leaves the site's events as they were", async () => {
+        await ended_rec();
+
+        await deliver(sale_ev());
+
+        const events = await events_of(db(), npo_id);
+        expect(events.map((e) => e.type)).toEqual(["recurring.charged"]);
+      });
+
+      it("answers 200 and reports it degraded when the alert can't be sent", async () => {
+        await ended_rec();
+        send_alert_mock.mockRejectedValueOnce(new Error("slack down"));
+
+        const res = await deliver(sale_ev());
+
+        expect(res.status).toBe(200);
+        expect(report_degraded_mock).toHaveBeenCalledOnce();
+        expect((await donation_get(ORDER_ID))!.settlement!.id).toBe(SALE_ID);
+      });
+
+      it("a live gift's first charge alerts nobody", async () => {
+        await seed_donation({ frequency: "monthly" });
+        await seed_rec();
+
+        await deliver(sale_ev());
+
+        expect(send_alert_mock).not.toHaveBeenCalled();
+      });
+
+      it("a gift the site ended after its first charge was made alerts nobody", async () => {
+        await seed_donation({ frequency: "monthly" });
+        await seed_rec();
+        await db()
+          .update(partner_recurring)
+          .set({ state: "ended", ended_at: "2026-01-03T00:00:00.000Z" });
+
+        await deliver(sale_ev());
+
+        expect(send_alert_mock).not.toHaveBeenCalled();
+      });
+    });
+
+    it("a first charge on a subscription no partner site asked for alerts nobody", async () => {
+      await seed_donation({ frequency: "monthly" });
+
+      const res = await deliver(sale_ev());
+
+      expect(res.status).toBe(200);
+      expect(send_alert_mock).not.toHaveBeenCalled();
+    });
+
     it("a cancel at paypal writes recurring.ended once", async () => {
       await active_sub();
       const rec_id = await seed_rec();
