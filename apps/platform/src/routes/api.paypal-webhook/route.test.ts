@@ -2570,6 +2570,18 @@ describe("subscription lifecycle", () => {
         expect(send_alert_mock).toHaveBeenCalledOnce();
       });
 
+      it("alerts even when the queue fails, and not again on the redelivery", async () => {
+        await ended_rec();
+        enqueue_mock.mockRejectedValueOnce(new Error("qstash down"));
+
+        const failed = await deliver(sale_ev());
+        const redelivered = await deliver(sale_ev());
+
+        expect(failed.status).toBe(500);
+        expect(redelivered.status).toBe(200);
+        expect(send_alert_mock).toHaveBeenCalledOnce();
+      });
+
       it("leaves the site's events as they were", async () => {
         await ended_rec();
 

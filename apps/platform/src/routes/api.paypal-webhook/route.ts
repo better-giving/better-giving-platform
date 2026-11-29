@@ -2112,7 +2112,8 @@ export async function action({ request }: Route.ActionArgs) {
         // first: push_events never throws, and an enqueue that does must not
         // hold a committed event back for the retry sweep
         await push_events(p.events);
-        await enqueue(...p.msgs);
+        // before enqueue: a failed enqueue answers 500, and the redelivery
+        // finds the sale settled and never reaches here again
         if (p.first)
           await alert_charged_after_end({
             sale_id,
@@ -2121,6 +2122,7 @@ export async function action({ request }: Route.ActionArgs) {
             npo: p.row.to_name,
             charged_at: create_date,
           });
+        await enqueue(...p.msgs);
 
         return Response.json({ id: p.row.id });
       }
