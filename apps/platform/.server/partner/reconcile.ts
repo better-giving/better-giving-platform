@@ -49,7 +49,7 @@ const no_event = (npo_id: unknown, key: unknown) =>
  * change that commits between the two (a refund failing, a dispute closing, a
  * payment settling) is seen and the event follows it. the locks are the ones
  * the refund handlers take, in their order: the donation, then its dists
- * (`dists_locked` in `.server/refund/share.ts`). one row that fails is
+ * (`gift_dists_locked` in `.server/refund/share.ts`). one row that fails is
  * reported and the rest still run
  */
 async function per_gift<T extends { donation_id: string }>(
