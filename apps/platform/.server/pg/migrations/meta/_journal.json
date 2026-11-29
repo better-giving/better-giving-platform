@@ -666,6 +666,13 @@
       "when": 1795944286212,
       "tag": "0094_partner_idempotency_key",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1795948445722,
+      "tag": "0095_partner_recurring_stop",
+      "breakpoints": true
     }
   ]
 }

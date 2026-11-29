@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import Stripe from "stripe";
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -43,7 +44,10 @@ vi.mock("$/pg/db", () => ({
     }
   ),
 }));
-vi.mock("$/kit/queue", () => ({ enqueue: enqueue_mock }));
+vi.mock("$/kit/queue", () => ({
+  enqueue: enqueue_mock,
+  schedule: vi.fn(async () => {}),
+}));
 vi.mock("./handlers", () => ({
   handle_charge_refunded: vi.fn(),
   handle_intent_failed: vi.fn(),
@@ -75,6 +79,17 @@ const { sub_get } = await import("$/pg/queries/subscription");
 const { subscriptions } = await import("$/pg/schema/subscription");
 const { npos } = await import("$/pg/schema/npo");
 const { seed_npo } = await import("#/__tests__/fixtures/funds");
+const { events_of, seed_partner_recurring } = await import(
+  "#/__tests__/fixtures/partner"
+);
+const { donations } = await import("$/pg/schema/donation");
+const {
+  partner_events,
+  partner_keys,
+  partner_payments,
+  partner_recurring,
+  partner_tenants,
+} = await import("$/pg/schema/partner");
 const { stripe: stripe_env } = await import("$/env");
 
 const post = (body: string, headers: Record<string, string> = {}): Request =>
@@ -651,5 +666,101 @@ describe("customer.subscription lifecycle", () => {
     await invoke(post("{}", { "stripe-signature": "t=1,v1=ok" }));
 
     expect((await sub_get(SUB_ID))?.status_cancel_reason).toBe("moving abroad");
+  });
+
+  describe("a partner site's recurring gift", () => {
+    const ORDER_ID = "order-partner";
+
+    beforeEach(async () => {
+      const db = test_db.current!.db;
+      await db.delete(partner_events);
+      await db.delete(partner_recurring);
+      await db.delete(partner_payments);
+      await db.delete(partner_keys);
+      await db.delete(partner_tenants);
+      await db.delete(donations);
+      const [row] = await db.select().from(subscriptions);
+      await db.insert(donations).values({
+        id: ORDER_ID,
+        upusd: 1,
+        status: "confirmed",
+        amount_base: 10,
+        amount_tip: 0,
+        amount_fee_allowance: 0,
+        currency: "USD",
+        frequency: "monthly",
+        source: "bg-marketplace",
+        via: "stripe:card",
+        subscription_id: SUB_ID,
+      });
+      await seed_partner_recurring(db, {
+        npo_id: row!.to_npo_id!,
+        donation_id: ORDER_ID,
+      });
+    });
+
+    // the outer reset deletes the subscription this order points at
+    afterEach(async () => {
+      await test_db.current!.db.delete(donations);
+    });
+
+    const ended_event = async () => {
+      const [row] = await test_db.current!.db.select().from(subscriptions);
+      return (await events_of(test_db.current!.db, row!.to_npo_id!)).filter(
+        (e) => e.type === "recurring.ended"
+      );
+    };
+
+    const deleted = (reason: string) => {
+      construct_event_mock.mockReturnValue({
+        type: "customer.subscription.deleted",
+        data: {
+          object: {
+            ...sub_obj("canceled"),
+            cancellation_details: { reason, comment: null, feedback: null },
+          },
+        },
+      });
+      return invoke(post("{}", { "stripe-signature": "t=1,v1=ok" }));
+    };
+
+    it("the donor's own cancel reaches the partner as donor_cancelled, never in the donor's words", async () => {
+      await set_row({
+        status: "inactive",
+        status_cancel_reason: "moving abroad",
+        cancel_requested_at: "2026-08-02T00:00:00.000Z",
+      });
+
+      await deleted("cancellation_requested");
+
+      const [ev] = await ended_event();
+      expect(ev!.data).toMatchObject({
+        state: "ended",
+        reason: "donor_cancelled",
+      });
+      expect(JSON.stringify(ev!.data)).not.toContain("moving abroad");
+    });
+
+    it("an ending stripe gives no reason of ours for is processor_ended, not a cancel", async () => {
+      await deleted("payment_disputed");
+
+      const [ev] = await ended_event();
+      expect(ev!.data).toMatchObject({
+        state: "ended",
+        reason: "processor_ended",
+      });
+    });
+
+    it("a first invoice that expired unpaid lapses the gift for failed payment", async () => {
+      await deliver("incomplete_expired", "incomplete_expired");
+
+      const events = await ended_event();
+      expect(events).toHaveLength(1);
+      expect(events[0]!.data).toMatchObject({
+        state: "lapsed",
+        reason: "payment_failed",
+        next_charge_at: null,
+      });
+    });
   });
 });

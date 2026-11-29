@@ -66,6 +66,7 @@ import {
   with_events_broken,
 } from "#/__tests__/fixtures/partner";
 import { reconcile_events } from "$/partner/reconcile";
+import { partner_recurring } from "$/pg/schema/partner";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { handle_intent_failed } from "./intent-failed";
 import { handle_intent_succeeded } from "./intent-suceeded";
@@ -791,6 +792,114 @@ describe("handle_intent_succeeded - partner recurring gifts", () => {
         failed_at: expect.any(String),
         currency: "USD",
       },
+    });
+  });
+
+  const failing_invoice = (attempt_count: number, status = "open") => ({
+    data: [
+      {
+        invoice: {
+          id: "in_1",
+          status,
+          attempt_count,
+          next_payment_attempt: 1767830400,
+          deleted: false,
+          parent: {
+            subscription_details: {
+              metadata: { order_id: ORDER_ID },
+              subscription: SUBS_ID,
+            },
+          },
+        },
+      },
+    ],
+  });
+  const failed_attempt = (id: string, charge?: string) =>
+    handle_intent_failed({
+      object: {
+        id,
+        created: INVOICE_DATE,
+        metadata: {},
+        latest_charge: charge,
+        last_payment_error: { type: "card_error", message: "Card declined" },
+      },
+    } as any);
+  const rec_row = async () =>
+    (await test_db.current!.db.select().from(partner_recurring))[0]!;
+
+  test("a failure delivered after its invoice was paid tells the partner nothing and leaves the gift clear", async () => {
+    await seed_settled_order();
+    await seed_partner_recurring(test_db.current!.db, {
+      npo_id,
+      donation_id: ORDER_ID,
+    });
+    stripe.invoicePayments.list.mockResolvedValueOnce(
+      failing_invoice(1, "paid")
+    );
+
+    await failed_attempt("pi_late");
+
+    expect(await events_of(test_db.current!.db, npo_id)).toEqual([]);
+    expect((await rec_row()).failed_attempt).toBeNull();
+  });
+
+  test("two attempts read late against the same invoice count are each told", async () => {
+    await seed_settled_order();
+    await seed_partner_recurring(test_db.current!.db, {
+      npo_id,
+      donation_id: ORDER_ID,
+    });
+    // stripe retries the invoice on its intent: the charge names the attempt
+    stripe.invoicePayments.list.mockResolvedValue(failing_invoice(2));
+
+    await failed_attempt("pi_inv", "ch_1");
+    await failed_attempt("pi_inv", "ch_2");
+    await failed_attempt("pi_inv", "ch_2");
+
+    const events = await events_of(test_db.current!.db, npo_id);
+    expect(events.map((e) => e.type)).toEqual([
+      "recurring.failed",
+      "recurring.failed",
+    ]);
+  });
+
+  test("a failure whose event write is lost throws, so stripe redelivers it", async () => {
+    await seed_settled_order();
+    await seed_partner_recurring(test_db.current!.db, {
+      npo_id,
+      donation_id: ORDER_ID,
+    });
+    stripe.invoicePayments.list.mockResolvedValue(failing_invoice(1));
+
+    await expect(
+      with_events_broken(test_db.current!.db, () => failed_attempt("pi_x"))
+    ).rejects.toThrow();
+
+    await failed_attempt("pi_x");
+    const events = await events_of(test_db.current!.db, npo_id);
+    expect(events.map((e) => e.type)).toEqual(["recurring.failed"]);
+  });
+
+  test("an older collection settling late never moves the next charge or the latest payment back", async () => {
+    await seed_settled_order();
+    const rec_id = await seed_partner_recurring(test_db.current!.db, {
+      npo_id,
+      donation_id: ORDER_ID,
+    });
+    await test_db
+      .current!.db.update(partner_recurring)
+      .set({
+        latest_payment_id: "don-newer",
+        next_charge_at: "2026-03-01T00:00:00.000Z",
+      })
+      .where(eq(partner_recurring.id, rec_id));
+
+    // the invoice the default fixture settles pays for the period to 2026-02-01
+    await handle_intent_succeeded(intent("pi_older") as any);
+
+    expect(await rec_row()).toMatchObject({
+      latest_payment_id: "don-newer",
+      next_charge_at: "2026-03-01T00:00:00.000Z",
     });
   });
 });

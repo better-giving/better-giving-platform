@@ -15,6 +15,8 @@ const wallet_hosts_tick = vi.hoisted(() =>
 const stripe = vi.hoisted(() => ({ paymentMethodDomains: { pmd: true } }));
 vi.mock("$/partner/wallet-hosts", () => ({ wallet_hosts_tick }));
 vi.mock("$/kit/stripe", () => ({ stripe }));
+const retry_stops = vi.hoisted(() => vi.fn(async () => 0));
+vi.mock("$/partner/recurring-stop", () => ({ retry_stops }));
 
 const { action } = await import("./route");
 
@@ -30,8 +32,12 @@ beforeEach(() => {
 });
 
 describe("api.cron.partner-events", () => {
-  test("settles wallet hosts on Stripe, reads every tenant's availability, rebuilds lost events, then sends what is due", async () => {
+  test("retries ended gifts' processor stops, settles wallet hosts on Stripe, reads every tenant's availability, rebuilds lost events, then sends what is due", async () => {
     const order: string[] = [];
+    retry_stops.mockImplementationOnce(async () => {
+      order.push("stops");
+      return 0;
+    });
     wallet_hosts_tick.mockImplementationOnce(async (_db, pmd) => {
       expect(pmd).toBe(stripe.paymentMethodDomains);
       order.push("wallets");
@@ -51,13 +57,20 @@ describe("api.cron.partner-events", () => {
     const res = await tick();
 
     expect(res.status).toBe(200);
-    expect(order).toEqual(["wallets", "availability", "reconcile", "sweep"]);
+    expect(order).toEqual([
+      "stops",
+      "wallets",
+      "availability",
+      "reconcile",
+      "sweep",
+    ]);
   });
 
   test("a call QStash did not sign does nothing", async () => {
     verify_qstash.mockRejectedValueOnce(new Response("no", { status: 401 }));
 
     await expect(tick()).rejects.toBeInstanceOf(Response);
+    expect(retry_stops).not.toHaveBeenCalled();
     expect(wallet_hosts_tick).not.toHaveBeenCalled();
     expect(refresh_availability).not.toHaveBeenCalled();
     expect(reconcile_events).not.toHaveBeenCalled();

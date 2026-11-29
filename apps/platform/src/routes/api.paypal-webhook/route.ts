@@ -8,6 +8,7 @@ import {
   type Subs,
   type WebhookEvent,
 } from "@better-giving/paypal";
+import { and, eq, sql } from "drizzle-orm";
 import { report_degraded, report_error, report_resp } from "#/errors/report";
 import { capture_if_approved } from "#/routes/api.q-handler.$event/handle-paypal-order";
 import {
@@ -34,11 +35,12 @@ import {
   is_partner_donation,
 } from "$/partner/payment-events";
 import {
-  partner_recurring_ended,
+  hold_stop_if_ended,
   recurring_charged,
   recurring_ended,
   recurring_failed,
 } from "$/partner/recurring";
+import { try_stop } from "$/partner/recurring-stop";
 import { db } from "$/pg/db";
 import { dispute_close, dispute_get } from "$/pg/queries/dispute";
 import {
@@ -56,6 +58,7 @@ import {
   sub_put,
   sub_update,
 } from "$/pg/queries/subscription";
+import { partner_payments } from "$/pg/schema/partner";
 import {
   alert_deadline,
   amount_label,
@@ -499,14 +502,16 @@ const paypal_end_reason = (sub: Subs): string | null => {
 };
 
 /** a partner site's recurring gift hears what paypal's copy says: an end, a
- * suspension for failed payments (a lapse: paypal stops retrying), or, on a
- * failed-payment event, the failed collection. any other subscription writes
- * nothing */
+ * suspension for failed payments (a lapse: paypal stops retrying, and the
+ * subscription is cancelled there, since a suspension can resume), or, on a
+ * failed-payment event, the failed collection. an ended gift paypal bills
+ * again is cancelled there again. answers the events to push and the gift
+ * whose stop to try now; any other subscription writes nothing */
 const tell_partner_recurring = async (
   event_type: string,
   sub: Subs,
-  end_reason: string | null
-): Promise<IMsg[]> => {
+  ended: { by_donor: boolean } | null
+): Promise<{ msgs: IMsg[]; stop_now: string | null }> => {
   const subscription_id = sub.id ?? "";
   // the order names its subscription only once a charge settles; custom_id
   // names the order from approval on, so a failure or an ending before the
@@ -514,34 +519,56 @@ const tell_partner_recurring = async (
   const gift = sub.custom_id
     ? { order_id: sub.custom_id }
     : { subscription_id };
+  const stop = { kind: "paypal_subscription", id: subscription_id } as const;
   const billing = sub.billing_info;
-  if (end_reason) {
-    return recurring_ended(db, {
+  const none = { msgs: [], stop_now: null };
+  if (ended) {
+    const msgs = await recurring_ended(db, {
       ...gift,
       lapsed: false,
-      reason: end_reason,
+      reason: ended.by_donor ? "donor_cancelled" : "processor_ended",
     });
+    return { msgs, stop_now: null };
   }
   if (sub.status === "SUSPENDED" && (billing?.failed_payments_count ?? 0) > 0) {
-    return recurring_ended(db, {
+    const msgs = await recurring_ended(db, {
       ...gift,
       lapsed: true,
-      reason: "suspended after failed payments",
+      reason: "payment_failed",
+      stop,
     });
+    return { msgs, stop_now: null };
+  }
+  if (sub.status === "ACTIVE") {
+    const stop_now = await hold_stop_if_ended(db, gift, stop);
+    if (stop_now) return { msgs: [], stop_now };
   }
   const failed = billing?.last_failed_payment;
   if (event_type !== "BILLING.SUBSCRIPTION.PAYMENT.FAILED" || !failed) {
-    return [];
+    return none;
   }
-  return recurring_failed(db, {
+  const last_paid = billing.last_payment?.time;
+  // paypal resets the count on a payment and keeps the last failure: one read
+  // after a later payment is not a failing collection
+  if (
+    !billing.failed_payments_count ||
+    (last_paid && Date.parse(failed.time) <= Date.parse(last_paid))
+  ) {
+    return none;
+  }
+  const msgs = await recurring_failed(db, {
     ...gift,
+    // each attempt fails at its own time; the count can stand still across
+    // a cycle's retries
+    attempt_id: `${subscription_id}:${failed.time}`,
     // the collection retried is the one after the last that was paid
-    attempt_key: `${subscription_id}:${billing.last_payment?.time ?? "first"}`,
+    attempt_key: `${subscription_id}:${last_paid ?? "first"}`,
     attempt_count: billing.failed_payments_count,
     next_retry_at: failed.next_payment_retry_time ?? null,
     failed_at: failed.time,
     reason: failed.reason_code ?? "payment_failed",
   });
+  return { msgs, stop_now: null };
 };
 
 const AWAITING_CAPTURE = new Set<IDonation["status"]>(["created", "intent"]);
@@ -592,11 +619,28 @@ const read_order = (
 const is_redelivery = (create_time: string | undefined) =>
   !create_time || Date.now() - Date.parse(create_time) > 60 * 1000;
 
-/** never throws: the capture's own error is what asks paypal to redeliver */
+/** once per order: paypal redelivers a failing approval for days, and each
+ * redelivery fails the same capture. never throws: the capture's own error is
+ * what asks paypal to redeliver */
 async function alert_partner_capture(
   p: { order_id: string; don_id: string },
   e: unknown
 ) {
+  const this_order = and(
+    eq(partner_payments.donation_id, p.don_id),
+    sql`${partner_payments.capture_alert_order_id} is distinct from ${p.order_id}`
+  );
+  try {
+    const [claimed] = await db
+      .update(partner_payments)
+      .set({ capture_alert_order_id: p.order_id })
+      .where(this_order)
+      .returning({ id: partner_payments.donation_id });
+    if (!claimed) return;
+  } catch (claim_err) {
+    report_degraded(claim_err, { order_id: p.order_id, don_id: p.don_id });
+    return;
+  }
   try {
     await fiat_monitor.send_alert({
       type: "ERROR",
@@ -609,6 +653,17 @@ async function alert_partner_capture(
     });
   } catch (alert_err) {
     report_degraded(alert_err, { order_id: p.order_id, don_id: p.don_id });
+    // unclaimed, so the next redelivery's failure alerts
+    await db
+      .update(partner_payments)
+      .set({ capture_alert_order_id: null })
+      .where(
+        and(
+          eq(partner_payments.donation_id, p.don_id),
+          eq(partner_payments.capture_alert_order_id, p.order_id)
+        )
+      )
+      .catch((err: unknown) => report_degraded(err, { don_id: p.don_id }));
   }
 }
 
@@ -1286,13 +1341,19 @@ export async function action({ request }: Route.ActionArgs) {
 
         await sub_put(db, subs_db);
         // the partner site ended this gift before the donor approved it,
-        // when paypal had nothing to cancel yet
-        if (await partner_recurring_ended(db, { order_id: don_id })) {
-          const { row } = await sub_update(db, subs_id, {
+        // when paypal had nothing to cancel yet. a cancel that fails here
+        // stays held for the partner-events cron
+        const ended_gift = await hold_stop_if_ended(
+          db,
+          { order_id: don_id },
+          { kind: "paypal_subscription", id: subs_id }
+        );
+        if (ended_gift) {
+          await sub_update(db, subs_id, {
             status: "inactive",
             status_cancel_reason: "cancelled by the partner site",
           });
-          if (row) await enqueue(msg("sub-deactivated", row));
+          await try_stop(db, ended_gift);
         }
         return new Response(`created subscription record ${subs_id}`, {
           status: 200,
@@ -1340,9 +1401,13 @@ export async function action({ request }: Route.ActionArgs) {
         const end_reason = paypal_end_reason(sub);
         if (end_reason)
           await sub_cancel_reason_default(db, subs_id, end_reason);
-        await push_events(
-          await tell_partner_recurring(ev.event_type, sub, end_reason)
+        const told = await tell_partner_recurring(
+          ev.event_type,
+          sub,
+          end_reason ? { by_donor: !!row.cancel_requested_at } : null
         );
+        await push_events(told.msgs);
+        if (told.stop_now) await try_stop(db, told.stop_now);
         return new Response(`subscription ${subs_id} is ${row.status}`, {
           status: 200,
         });

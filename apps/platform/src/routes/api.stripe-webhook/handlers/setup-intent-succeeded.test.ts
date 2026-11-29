@@ -1,4 +1,5 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import Stripe from "stripe";
 import {
   afterAll,
   beforeAll,
@@ -90,11 +91,31 @@ vi.mock("$/pg/queries/donation", async (orig) => {
 const subs = vi.hoisted(() => ({ current: null as any }));
 const prices = vi.hoisted(() => ({ current: null as any }));
 
+const stripe_stop = vi.hoisted(() => ({
+  retrieve: vi.fn(),
+  cancel: vi.fn(),
+  list: vi.fn(),
+  si_cancel: vi.fn(),
+  si_retrieve: vi.fn(),
+}));
 vi.mock("$/kit/stripe", () => ({
   stripe: {
-    subscriptions: { create: (...a: any[]) => subs.current.fn(...a) },
+    subscriptions: {
+      create: (...a: any[]) => subs.current.fn(...a),
+      retrieve: stripe_stop.retrieve,
+      cancel: stripe_stop.cancel,
+      list: stripe_stop.list,
+    },
     prices: { create: (...a: any[]) => prices.current.fn(...a) },
+    setupIntents: {
+      cancel: stripe_stop.si_cancel,
+      retrieve: stripe_stop.si_retrieve,
+    },
   },
+}));
+vi.mock("#/errors/report", () => ({
+  report_error: vi.fn(),
+  report_degraded: vi.fn(),
 }));
 
 const enqueue = vi.hoisted(() => vi.fn(async () => {}));
@@ -103,6 +124,7 @@ vi.mock("$/kit/queue", () => ({ schedule: vi.fn(async () => {}), enqueue }));
 // --- imports (after mocks) ---
 
 import { seed_partner_recurring } from "#/__tests__/fixtures/partner";
+import { retry_stops } from "$/partner/recurring-stop";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { handle_setup_intent_succeeded } from "./setup-intent-succeeded";
 
@@ -145,6 +167,9 @@ beforeEach(async () => {
   fail_order_write.current = false;
   subs.current = idempotent(stripe_sub);
   prices.current = idempotent((n) => ({ id: `price_${n}` }));
+  stripe_stop.retrieve.mockResolvedValue({ status: "active" });
+  stripe_stop.cancel.mockResolvedValue({ status: "canceled" });
+  stripe_stop.list.mockResolvedValue({ data: [] });
 
   const db = test_db.current!.db;
   await db.delete(donation_donors);
@@ -353,12 +378,66 @@ describe("handle_setup_intent_succeeded - a gift the partner site ended", () => 
     expect(subs.current.minted).toHaveLength(1);
     const [row] = await sub_rows();
     expect(row!.status).toBe("inactive");
-    expect(enqueue).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: "sub-deactivated",
-        payload: expect.objectContaining({ id: "sub_1" }),
+    expect(stripe_stop.cancel).toHaveBeenCalledWith("sub_1", expect.anything());
+    const [rec] = await test_db.current!.db.select().from(partner_recurring);
+    expect(rec!.stop_confirmed_at).not.toBeNull();
+  });
+
+  test("a stop that fails after the subscription is recorded is held, and the sweep stops it", async () => {
+    await seed_partner_recurring(test_db.current!.db, {
+      npo_id,
+      donation_id: ORDER_ID,
+    });
+    const make = subs.current.fn.getMockImplementation()!;
+    subs.current.fn.mockImplementationOnce(async (...a: any[]) => {
+      await end_gift();
+      return make(...a);
+    });
+    stripe_stop.cancel.mockRejectedValueOnce(new Error("stripe down"));
+
+    await handle_setup_intent_succeeded(intent("seti_1") as any);
+
+    const [held] = await test_db.current!.db.select().from(partner_recurring);
+    expect(held).toMatchObject({
+      stop_kind: "stripe_subscription",
+      stop_id: "sub_1",
+      stop_attempts: 1,
+      stop_confirmed_at: null,
+    });
+    await test_db
+      .current!.db.update(partner_recurring)
+      .set({ stop_next_at: sql`now()` });
+    expect(await retry_stops(test_db.current!.db as never)).toBe(1);
+    expect(stripe_stop.cancel).toHaveBeenCalledTimes(2);
+  });
+
+  test("an ended gift's redelivery stops the subscription an earlier delivery made at stripe and never recorded", async () => {
+    await seed_partner_recurring(test_db.current!.db, {
+      npo_id,
+      donation_id: ORDER_ID,
+    });
+    await end_gift();
+    stripe_stop.si_cancel.mockRejectedValue(
+      new Stripe.errors.StripeInvalidRequestError({
+        type: "invalid_request_error",
+        code: "setup_intent_unexpected_state",
+        message: "succeeded",
       })
     );
+    stripe_stop.si_retrieve.mockResolvedValue({
+      status: "succeeded",
+      customer: "cus_1",
+    });
+    stripe_stop.list.mockResolvedValue({
+      data: [
+        { id: "sub_9", status: "active", metadata: { order_id: ORDER_ID } },
+      ],
+    });
+
+    await handle_setup_intent_succeeded(intent("seti_1") as any);
+
+    expect(subs.current.minted).toHaveLength(0);
+    expect(stripe_stop.cancel).toHaveBeenCalledWith("sub_9", expect.anything());
   });
 
   test("a gift still running keeps its subscription live", async () => {

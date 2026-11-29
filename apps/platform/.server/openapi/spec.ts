@@ -1263,7 +1263,11 @@ const PARTNER_RECURRING_EVENT = {
     "The recurring gift as `GET /recurring/{id}` reads it, with why it failed or ended.",
   properties: {
     ...PARTNER_RECURRING.properties,
-    reason: { type: "string" },
+    reason: {
+      type: "string",
+      description:
+        "On `recurring.ended`: `partner_cancelled`, `donor_cancelled`, `payment_failed` (the gift lapsed) or `processor_ended` (ended at the processor for any other reason); ignore a value you don't recognize. On `recurring.failed`: the processor's decline reason.",
+    },
   },
 };
 
@@ -1600,7 +1604,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "cancel_recurring",
       summary: "End a recurring gift at once",
       description:
-        "Stops every later collection and answers when the gift ended; `recurring.ended` follows. Safe to repeat: a repeat answers the same `ended_at`. Another nonprofit's recurring gift is `not_found`.",
+        "Stops every later collection and answers when the gift ended; `recurring.ended` follows. Safe to repeat: a repeat answers the same `ended_at`. The processor is told after the answer is decided and retried until it confirms, so a processor outage never fails the cancel. Another nonprofit's recurring gift is `not_found`.",
       security: [{ partnerKey: [] }],
       parameters: [
         path_param(

@@ -50,6 +50,9 @@ export async function seed_partner_recurring(
 ): Promise<string> {
   const id = `rec_${p.donation_id}`;
   const gift_id = `gift-${p.donation_id}`;
+  // a paypal gift's token is its subscription, which is its customer too
+  const paypal = p.token?.startsWith("I-");
+  const customer_id = paypal ? p.token! : "cus_1";
   await seed_partner(db, { ...p, gift_id });
   await db
     .update(partner_payments)
@@ -57,10 +60,13 @@ export async function seed_partner_recurring(
       recurring_id: id,
       response: {
         id,
-        customer_id: "cus_1",
+        customer_id,
         state: "pending",
         started_at: "2026-11-01T00:00:00.000Z",
-        client: { provider: "stripe", token: p.token ?? "seti_1_secret_x" },
+        client: {
+          provider: paypal ? "paypal" : "stripe",
+          token: p.token ?? "seti_1_secret_x",
+        },
       },
     })
     .where(eq(partner_payments.donation_id, p.donation_id));
@@ -71,7 +77,7 @@ export async function seed_partner_recurring(
     order_id: p.donation_id,
     interval: "monthly",
     donor_page_url: "https://partner.example/donor",
-    customer_id: "cus_1",
+    customer_id,
   });
   return id;
 }

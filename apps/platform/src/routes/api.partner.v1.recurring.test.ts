@@ -15,6 +15,9 @@ import type { TestDb } from "$/pg/test-utils/pglite";
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
 const si_create = vi.hoisted(() => vi.fn());
 const si_cancel = vi.hoisted(() => vi.fn());
+const sub_cancel = vi.hoisted(() => vi.fn());
+const sub_retrieve = vi.hoisted(() => vi.fn());
+const cancel_subscription = vi.hoisted(() => vi.fn());
 const create_subscription = vi.hoisted(() => vi.fn());
 const customer_with_currency = vi.hoisted(() => vi.fn(async () => "cus_1"));
 const enqueue = vi.hoisted(() => vi.fn(async () => {}));
@@ -37,9 +40,15 @@ vi.mock("#/errors/report", () => ({
   report_degraded: vi.fn(),
 }));
 vi.mock("$/kit/stripe", () => ({
-  stripe: { setupIntents: { create: si_create, cancel: si_cancel } },
+  stripe: {
+    setupIntents: { create: si_create, cancel: si_cancel },
+    subscriptions: { retrieve: sub_retrieve, cancel: sub_cancel },
+  },
 }));
-vi.mock("$/kit/paypal", () => ({ paypal: { create_subscription } }));
+vi.mock("$/kit/paypal", () => ({
+  paypal: { create_subscription, cancel_subscription },
+}));
+vi.mock("$/kit/slack", () => ({ fiat_monitor: { send_alert: vi.fn() } }));
 vi.mock("$/kit/chariot", () => ({ chariot: {} }));
 vi.mock("$/env", async (real) => {
   const env = await real<typeof import("$/env")>();
@@ -70,6 +79,7 @@ const {
 } = await import("$/pg/schema/partner");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { mint_key } = await import("$/partner/keys");
+const { retry_stops } = await import("$/partner/recurring-stop");
 const { action } = await import("./api.partner.v1.recurring");
 const { loader: read } = await import("./api.partner.v1.recurring_.$id");
 const { action: cancel } = await import(
@@ -91,6 +101,9 @@ beforeEach(async () => {
   vi.clearAllMocks();
   si_create.mockResolvedValue({ client_secret: "seti_1_secret_x" });
   si_cancel.mockResolvedValue({ id: "seti_1", status: "canceled" });
+  sub_retrieve.mockResolvedValue({ status: "active" });
+  sub_cancel.mockResolvedValue({ status: "canceled" });
+  cancel_subscription.mockResolvedValue(undefined);
   create_subscription.mockResolvedValue({ id: "I-SUB1" });
   await db().delete(partner_events);
   await db().delete(partner_recurring);
@@ -368,11 +381,38 @@ describe("GET and cancel /api/partner/v1/recurring/{id}", () => {
       id,
       state: "ended",
       ended_at: ended.ended_at,
-      reason: "cancelled",
+      reason: "partner_cancelled",
     });
   });
 
-  test("a cancel of a billing subscription queues its processor cancel, as a donor's does", async () => {
+  test("a cancel whose stop fails after the commit still answers ended, and a repeat re-sends the stop exactly once", async () => {
+    const { key } = await seed();
+    const { id } = await (await post(key.key, body())).json();
+    si_cancel.mockRejectedValueOnce(new Error("socket hang up"));
+
+    const first = await end(key.key, id);
+    expect(first.status).toBe(200);
+    const ended = await first.json();
+    expect(si_cancel).toHaveBeenCalledOnce();
+    const [held] = await db().select().from(partner_recurring);
+    expect(held).toMatchObject({
+      stop_kind: "stripe_setup_intent",
+      stop_id: "seti_1",
+      stop_attempts: 1,
+      stop_confirmed_at: null,
+    });
+
+    const again = await end(key.key, id);
+    expect(await again.json()).toEqual(ended);
+    expect(si_cancel).toHaveBeenCalledTimes(2);
+    const [done] = await db().select().from(partner_recurring);
+    expect(done!.stop_confirmed_at).not.toBeNull();
+
+    await end(key.key, id);
+    expect(si_cancel).toHaveBeenCalledTimes(2);
+  });
+
+  test("a cancel of a billing subscription cancels it at stripe", async () => {
     const { key, mine } = await seed();
     const { id } = await (await post(key.key, body())).json();
     const [order] = await db().select().from(donations);
@@ -401,14 +441,14 @@ describe("GET and cancel /api/partner/v1/recurring/{id}", () => {
     expect((await end(key.key, id)).status).toBe(200);
 
     expect(si_cancel).not.toHaveBeenCalled();
-    expect(enqueue).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "sub-deactivated" })
-    );
+    expect(sub_cancel).toHaveBeenCalledWith("sub_1", expect.anything());
     const [sub] = await db().select().from(subscriptions);
     expect(sub!.status).toBe("inactive");
+    const [rec] = await db().select().from(partner_recurring);
+    expect(rec!.stop_confirmed_at).not.toBeNull();
   });
 
-  test("a cancel of an approved paypal gift before its first charge settles queues paypal's cancel", async () => {
+  test("a cancel of an approved paypal gift before its first charge settles cancels it at paypal", async () => {
     const { key, mine } = await seed();
     const { id } = await (
       await post(key.key, body({ method: "paypal" }))
@@ -435,13 +475,35 @@ describe("GET and cancel /api/partner/v1/recurring/{id}", () => {
 
     expect((await end(key.key, id)).status).toBe(200);
 
-    expect(enqueue).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: "sub-deactivated",
-        payload: expect.objectContaining({ id: "I-SUB1" }),
-      })
-    );
+    expect(cancel_subscription).toHaveBeenCalledOnce();
+    expect(cancel_subscription.mock.calls[0]![0]).toBe("I-SUB1");
+    expect(si_cancel).not.toHaveBeenCalled();
     const [sub] = await db().select().from(subscriptions);
     expect(sub!.status).toBe("inactive");
+  });
+
+  test("a cancel of a paypal gift still awaiting approval holds paypal's cancel for when it is approved", async () => {
+    const { key } = await seed();
+    const { id } = await (
+      await post(key.key, body({ method: "paypal" }))
+    ).json();
+    cancel_subscription.mockRejectedValueOnce(new Error("paypal down"));
+
+    expect((await end(key.key, id)).status).toBe(200);
+
+    expect(cancel_subscription.mock.calls[0]![0]).toBe("I-SUB1");
+    const [rec] = await db().select().from(partner_recurring);
+    expect(rec).toMatchObject({
+      stop_kind: "paypal_subscription",
+      stop_id: "I-SUB1",
+      stop_confirmed_at: null,
+    });
+
+    // the cron, once it is due
+    await db()
+      .update(partner_recurring)
+      .set({ stop_next_at: new Date(Date.now() - 1000).toISOString() });
+    expect(await retry_stops(db() as never)).toBe(1);
+    expect(cancel_subscription).toHaveBeenCalledTimes(2);
   });
 });

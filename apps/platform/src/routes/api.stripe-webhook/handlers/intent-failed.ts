@@ -26,6 +26,14 @@ const BANK_DEBITS = new Set<string>([
   "sepa_debit",
 ]);
 
+/** an invoice no later attempt will charge: a failure read after it is stale */
+const SETTLED_INVOICE = new Set<string>(["paid", "void", "uncollectible"]);
+
+const charge_of = (pi: Stripe.PaymentIntent) =>
+  typeof pi.latest_charge === "string"
+    ? pi.latest_charge
+    : pi.latest_charge?.id;
+
 // the method that failed, not `payment_method_types`: an automatic intent
 // lists every method the Dashboard enables, bank debit among them
 const is_bank = (pi: Stripe.PaymentIntent) =>
@@ -112,11 +120,15 @@ export async function handle_intent_failed(
       if (!inv || typeof inv === "string" || inv.deleted)
         throw "missing invoice";
       const m = inv.parent?.subscription_details?.metadata as IMetadata | null;
-      // a partner site hears of every attempt. an event write that fails is
-      // reported, and nothing writes it later
-      if (m && inv.id) {
+      // a partner site hears of every attempt while the invoice is unpaid:
+      // stripe orders no events, so a failure can land after the retry that
+      // paid it. an event write that fails throws, for stripe's redelivery
+      if (m && inv.id && !SETTLED_INVOICE.has(inv.status ?? "")) {
         const msgs = await recurring_failed(db, {
           order_id: m.order_id,
+          // stripe retries an invoice on its one intent: the charge is the
+          // attempt, and the invoice's live count can be past it already
+          attempt_id: `${inv.id}:${charge_of(pi) ?? pi.id}`,
           attempt_key: inv.id,
           attempt_count: inv.attempt_count,
           next_retry_at: inv.next_payment_attempt

@@ -70,8 +70,9 @@ async function alert_ops(p: IPaypalOrderCapturePayload, e: unknown) {
 }
 
 /** captures an order paypal still shows APPROVED, under the browser's request
- * id. an order gone or already captured returns, a refused funding source is
- * reported and returns paypal's issue, and any other failure throws */
+ * id. an order already captured returns nothing; one gone (expired or voided)
+ * returns why nothing can be captured, a refused funding source is reported
+ * and returns paypal's issue, and any other failure throws */
 export async function capture_if_approved({
   order_id,
   don_id,
@@ -83,7 +84,9 @@ export async function capture_if_approved({
     if (e instanceof PayPalApiError && e.http_status === 404) return null;
     throw e;
   });
-  if (order?.status !== "APPROVED") return;
+  if (!order) return "ORDER_NOT_FOUND";
+  if (order.status === "VOIDED") return "ORDER_VOIDED";
+  if (order.status !== "APPROVED") return;
 
   try {
     await paypal.capture_order(order_id, `capture-${order_id}`);

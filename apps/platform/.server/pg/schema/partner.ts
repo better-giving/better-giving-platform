@@ -224,6 +224,9 @@ export const partner_payments = pgTable(
     // the request's `Idempotency-Key`, when it sent one: kept for good, one
     // gift per key per nonprofit
     idempotency_key: text("idempotency_key"),
+    // the paypal order staff were last alerted of a failing capture for: one
+    // alert per order, however often paypal redelivers its approval
+    capture_alert_order_id: text("capture_alert_order_id"),
   },
   (t) => [
     primaryKey({ columns: [t.npo_id, t.gift_id] }),
@@ -250,6 +253,12 @@ export interface IPartnerFailedAttempt {
   amount: IPartnerAmount;
   currency: string;
 }
+
+/** what can still charge an ended gift's donor at its processor */
+export type PartnerStopKind =
+  | "stripe_subscription"
+  | "stripe_setup_intent"
+  | "paypal_subscription";
 
 /** a recurring gift a partner site asked for through `POST /recurring`. its
  * plan is the `partner_payments` row of the same `gift_id`, whose donation is
@@ -281,9 +290,26 @@ export const partner_recurring = pgTable(
     failed_attempt: jsonb("failed_attempt").$type<IPartnerFailedAttempt>(),
     ended_at: timestamptz("ended_at"),
     end_reason: text("end_reason"),
+    // what the ending left to stop at the processor, written with the ending
+    // and retried by the partner-events cron until the processor confirms it
+    stop_kind: text("stop_kind").$type<PartnerStopKind>(),
+    stop_id: text("stop_id"),
+    stop_attempts: integer("stop_attempts").notNull().default(0),
+    stop_last_error: text("stop_last_error"),
+    stop_next_at: timestamptz("stop_next_at"),
+    stop_confirmed_at: timestamptz("stop_confirmed_at"),
+    // staff were told the stop keeps failing; set once per target
+    stop_alerted_at: timestamptz("stop_alerted_at"),
   },
   (t) => [
     uniqueIndex("partner_recurring_npo_gift_idx").on(t.npo_id, t.gift_id),
+    index("partner_recurring_stop_due_idx")
+      .on(t.stop_next_at)
+      .where(sql`${t.stop_id} is not null and ${t.stop_confirmed_at} is null`),
+    check(
+      "partner_recurring_stop_kind",
+      sql`${t.stop_kind} in ('stripe_subscription', 'stripe_setup_intent', 'paypal_subscription')`
+    ),
     check(
       "partner_recurring_state",
       sql`${t.state} in ('pending', 'active', 'lapsed', 'ended')`

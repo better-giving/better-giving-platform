@@ -4,7 +4,8 @@ import { amnt_sum } from "@/donations/helpers";
 import type { IMetadata } from "@/stripe";
 import { stripe as stripe_env } from "$/env";
 import { stripe } from "$/kit/stripe";
-import { partner_recurring_ended, stop_if_ended } from "$/partner/recurring";
+import { hold_stop_if_ended, stop_if_ended } from "$/partner/recurring";
+import { try_stop } from "$/partner/recurring-stop";
 import { db } from "$/pg/db";
 import { donation_get, donation_update } from "$/pg/queries/donation";
 import { sub_put } from "$/pg/queries/subscription";
@@ -38,9 +39,17 @@ export async function handle_setup_intent_succeeded({
     return;
   }
 
-  // the partner site ended this gift while the donor was confirming: its
-  // cancel found a confirmed setup intent and no subscription to stop
-  if (await partner_recurring_ended(db, { order_id: order.id })) {
+  // the partner site ended this gift while the donor was confirming. an
+  // earlier delivery may have made the subscription at stripe and failed to
+  // record it, so the setup intent's stop is held again: it finds and cancels
+  // whatever subscription the intent made
+  const ended = await hold_stop_if_ended(
+    db,
+    { order_id: order.id },
+    { kind: "stripe_setup_intent", id: intent.id }
+  );
+  if (ended) {
+    await try_stop(db, ended);
     console.info(
       `partner recurring gift for order ${order.id} already ended; no subscription for setup intent ${intent.id}`
     );
@@ -110,12 +119,13 @@ export async function handle_setup_intent_succeeded({
   // a partner cancel can commit after the check above, finding no
   // subscription to stop: rechecked under the gift's row lock, which the
   // cancel takes too, so one of the two always stops this subscription
-  const stop = await db.transaction(async (tx) => {
+  const ended_gift = await db.transaction(async (tx) => {
     await sub_put(tx, to_sub_record(sub, order));
     await donation_update(tx, order.id, { subscription_id: sub.id });
     return stop_if_ended(tx, order.id);
   });
-  await stop();
+  // a stop that fails here stays held for the partner-events cron
+  if (ended_gift) await try_stop(db, ended_gift);
 
   console.info(`Created subscription ${sub.id} for setup intent ${intent.id}`);
 }

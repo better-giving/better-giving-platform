@@ -36,6 +36,7 @@ const send_alert_mock = vi.hoisted(() => vi.fn());
 const reverse_charge_mock = vi.hoisted(() => vi.fn());
 const get_capture_mock = vi.hoisted(() => vi.fn());
 const get_sale_mock = vi.hoisted(() => vi.fn());
+const cancel_subscription_mock = vi.hoisted(() => vi.fn());
 /** runs on the lock's own tx just before it is taken — a write that commits
  * between the handler's first read and the lock */
 const before_lock = vi.hoisted(() => ({
@@ -73,6 +74,7 @@ vi.mock("$/kit/paypal", () => ({
     capture_order: capture_order_mock,
     get_capture: get_capture_mock,
     get_sale: get_sale_mock,
+    cancel_subscription: cancel_subscription_mock,
   },
 }));
 vi.mock("$/kit/queue", () => ({
@@ -150,8 +152,18 @@ const { balance_of, disputes_of, PAID_GRANT, seed_card_gift } = await import(
 const { events_of, seed_partner, seed_partner_recurring, with_events_broken } =
   await import("#/__tests__/fixtures/partner");
 const { reconcile_events } = await import("$/partner/reconcile");
+const { retry_stops } = await import("$/partner/recurring-stop");
 
 const db = () => test_db.current!.db;
+
+/** the gift's held processor stop, with every one brought due */
+const held_stop = async () => {
+  await db()
+    .update(partner_recurring)
+    .set({ stop_next_at: new Date(Date.now() - 1000).toISOString() });
+  const [rec] = await db().select().from(partner_recurring);
+  return rec!;
+};
 
 const ORDER_ID = "don-pp-1";
 const CAPTURE_ID = "capture-1";
@@ -1473,6 +1485,49 @@ describe("CHECKOUT.ORDER.APPROVED", () => {
       expect(res.ok).toBe(false);
     });
 
+    it("alerts once per failing capture, however often paypal redelivers it, and again for another order", async () => {
+      failing_capture();
+
+      await deliver(sent_at(2 * 60 * 60 * 1000));
+      await deliver(sent_at(3 * 60 * 60 * 1000));
+      expect(send_alert_mock).toHaveBeenCalledOnce();
+
+      // the gift's order replaced, under the same donation
+      get_order_mock.mockResolvedValue({ id: "ORDER-2", status: "APPROVED" });
+      const other = sent_at(2 * 60 * 60 * 1000);
+      await deliver({
+        ...other,
+        resource: { ...other.resource, id: "ORDER-2" },
+      });
+      expect(send_alert_mock).toHaveBeenCalledTimes(2);
+      expect(send_alert_mock.mock.calls[1]![0].body).toContain("ORDER-2");
+    });
+
+    it("alerts again on a later redelivery when the first alert could not be sent", async () => {
+      failing_capture();
+      send_alert_mock.mockRejectedValueOnce(new Error("slack down"));
+
+      await deliver(sent_at(2 * 60 * 60 * 1000));
+      await deliver(sent_at(3 * 60 * 60 * 1000));
+
+      expect(send_alert_mock).toHaveBeenCalledTimes(2);
+    });
+
+    it("tells the site its payment failed when the approved order has expired at paypal", async () => {
+      get_order_mock.mockRejectedValue(
+        new PayPalApiError("get order", 404, '{"name":"RESOURCE_NOT_FOUND"}')
+      );
+
+      const res = await deliver(approved_ev());
+
+      expect(res.status).toBe(200);
+      expect(capture_order_mock).not.toHaveBeenCalled();
+      const events = await events_of(db(), npo_id);
+      expect(events).toEqual([
+        expect.objectContaining({ type: "payment.failed" }),
+      ]);
+    });
+
     it("reports a funding source paypal refuses and answers 200, as no redelivery heals it", async () => {
       get_order_mock.mockResolvedValue({ id: "ORDER-1", status: "APPROVED" });
       const refused = new PayPalApiError(
@@ -2469,26 +2524,151 @@ describe("subscription lifecycle", () => {
         id: rec_id,
         state: "ended",
         ended_at: expect.any(String),
-        reason: "cancelled",
+        reason: "processor_ended",
       });
     });
 
-    it("a suspension for failed payments ends it lapsed", async () => {
+    it("a cancel the donor made on our dashboard reaches the site as donor_cancelled, without their words", async () => {
       await active_sub();
       await seed_rec();
+      await db().update(subscriptions).set({
+        status_cancel_reason: "too expensive",
+        cancel_requested_at: "2026-01-02T00:00:00.000Z",
+      });
       get_subscription_mock.mockResolvedValue({
         ...(await get_subscription_mock()),
-        status: "SUSPENDED",
-        billing_info: { failed_payments_count: 3 },
+        status: "CANCELLED",
+        status_change_note: "too expensive",
       });
+
+      await deliver(lifecycle_ev("BILLING.SUBSCRIPTION.CANCELLED"));
+
+      const [ended] = await events_of(db(), npo_id);
+      expect(ended!.data).toMatchObject({ reason: "donor_cancelled" });
+      expect(JSON.stringify(ended!.data)).not.toContain("too expensive");
+    });
+
+    const suspended = async () => ({
+      ...(await get_subscription_mock()),
+      status: "SUSPENDED",
+      billing_info: { failed_payments_count: 3 },
+    });
+
+    it("a suspension for failed payments ends it lapsed and cancels it at paypal, retried until paypal confirms", async () => {
+      await active_sub();
+      await seed_rec();
+      get_subscription_mock.mockResolvedValue(await suspended());
+      cancel_subscription_mock.mockRejectedValueOnce(new Error("paypal down"));
 
       await deliver(lifecycle_ev("BILLING.SUBSCRIPTION.SUSPENDED"));
 
       const [ended] = await events_of(db(), npo_id);
       expect(ended).toMatchObject({
         type: "recurring.ended",
-        data: { state: "lapsed" },
+        data: {
+          state: "lapsed",
+          reason: "payment_failed",
+          next_charge_at: null,
+        },
       });
+      expect(await held_stop()).toMatchObject({
+        stop_kind: "paypal_subscription",
+        stop_id: SUBS_ID,
+        stop_confirmed_at: null,
+      });
+      // the cron's first try fails; its next one lands
+      await retry_stops(db() as never);
+      expect((await held_stop()).stop_confirmed_at).toBeNull();
+      expect(await retry_stops(db() as never)).toBe(1);
+      expect(cancel_subscription_mock).toHaveBeenCalledTimes(2);
+      expect(cancel_subscription_mock.mock.calls[1]![0]).toBe(SUBS_ID);
+    });
+
+    it("a lapsed gift paypal reactivates is cancelled there again", async () => {
+      await active_sub();
+      await seed_rec();
+      get_subscription_mock.mockResolvedValue(await suspended());
+      await deliver(lifecycle_ev("BILLING.SUBSCRIPTION.SUSPENDED"));
+      await retry_stops(db() as never);
+      cancel_subscription_mock.mockClear();
+      get_subscription_mock.mockResolvedValue({
+        ...(await suspended()),
+        status: "ACTIVE",
+        billing_info: { failed_payments_count: 0 },
+      });
+
+      await deliver(lifecycle_ev("BILLING.SUBSCRIPTION.RE-ACTIVATED"));
+
+      expect(cancel_subscription_mock).toHaveBeenCalledOnce();
+      expect(cancel_subscription_mock.mock.calls[0]![0]).toBe(SUBS_ID);
+      const events = await events_of(db(), npo_id);
+      expect(events.map((e) => e.type)).toEqual(["recurring.ended"]);
+      expect(events[0]!.data).toMatchObject({ state: "lapsed" });
+    });
+
+    const failing_sub = async (failed: {
+      count: number;
+      failed_at: string;
+      last_paid?: string;
+    }) =>
+      get_subscription_mock.mockResolvedValue({
+        ...(await get_subscription_mock()),
+        status: "ACTIVE",
+        billing_info: {
+          failed_payments_count: failed.count,
+          ...(failed.last_paid && { last_payment: { time: failed.last_paid } }),
+          last_failed_payment: {
+            time: failed.failed_at,
+            next_payment_retry_time: "2026-02-06T00:00:00.000Z",
+            reason_code: "PAYMENT_DENIED",
+          },
+        },
+      });
+
+    it("each failed attempt in a cycle is its own recurring.failed, even when paypal's count stands still", async () => {
+      await active_sub();
+      await seed_rec();
+      const paid = "2026-01-01T00:00:00.000Z";
+
+      await failing_sub({
+        count: 1,
+        failed_at: "2026-02-01T00:00:00.000Z",
+        last_paid: paid,
+      });
+      await deliver(lifecycle_ev("BILLING.SUBSCRIPTION.PAYMENT.FAILED"));
+      await failing_sub({
+        count: 1,
+        failed_at: "2026-02-06T00:00:00.000Z",
+        last_paid: paid,
+      });
+      await deliver({
+        ...lifecycle_ev("BILLING.SUBSCRIPTION.PAYMENT.FAILED"),
+        id: "WH-FAILED-2",
+      });
+      // a redelivery of the second
+      await deliver(lifecycle_ev("BILLING.SUBSCRIPTION.PAYMENT.FAILED"));
+
+      const events = await events_of(db(), npo_id);
+      expect(events.map((e) => e.type)).toEqual([
+        "recurring.failed",
+        "recurring.failed",
+      ]);
+    });
+
+    it("a failure read after a later payment cleared it tells the site nothing", async () => {
+      await active_sub();
+      await seed_rec();
+      await failing_sub({
+        count: 0,
+        failed_at: "2026-02-01T00:00:00.000Z",
+        last_paid: "2026-02-06T00:00:00.000Z",
+      });
+
+      await deliver(lifecycle_ev("BILLING.SUBSCRIPTION.PAYMENT.FAILED"));
+
+      expect(await events_of(db(), npo_id)).toEqual([]);
+      const [rec] = await db().select().from(partner_recurring);
+      expect(rec!.failed_attempt).toBeNull();
     });
 
     describe("approved, its first charge never settled", () => {
@@ -2611,13 +2791,20 @@ describe("BILLING.SUBSCRIPTION.ACTIVATED", () => {
       .update(partner_recurring)
       .set({ state: "ended", ended_at: "2026-01-01T00:00:00.000Z" });
 
+    cancel_subscription_mock.mockRejectedValueOnce(new Error("paypal down"));
+
     const res = await deliver(activated_ev());
 
     expect(res.status).toBe(200);
     expect((await sub_rows())[0]!.status).toBe("inactive");
-    expect(enqueue_mock).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "sub-deactivated" })
-    );
+    expect(cancel_subscription_mock.mock.calls[0]![0]).toBe(SUBS_ID);
+    // the failed cancel is held, and the cron's retry lands it
+    expect(await held_stop()).toMatchObject({
+      stop_kind: "paypal_subscription",
+      stop_id: SUBS_ID,
+      stop_confirmed_at: null,
+    });
+    expect(await retry_stops(db() as never)).toBe(1);
   });
 
   it("leaves a second delivery of the same activation as one row", async () => {

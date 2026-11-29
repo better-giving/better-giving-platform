@@ -1,15 +1,14 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
-import Stripe from "stripe";
 import { resp } from "@/helpers/https";
-import { msg } from "@/queue";
 import type { IMsg } from "@/queue/types";
-import { FIRST_PAYMENT_INCOMPLETE } from "@/subscriptions";
 import type { Db } from "../pg/db";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { sub_update } from "../pg/queries/subscription";
 import { donations } from "../pg/schema/donation";
 import {
   type IPartnerFailedAttempt,
+  type IPartnerPaymentAnswer,
+  partner_events,
   partner_payments,
   partner_recurring,
 } from "../pg/schema/partner";
@@ -17,6 +16,16 @@ import { subscriptions } from "../pg/schema/subscription";
 import { emit_event, guarded, push_events } from "./events";
 import { CHARGE, payment_of } from "./payment-read";
 import { problem } from "./problem";
+import { hold_stop, type IStop, try_stop } from "./recurring-stop";
+
+/** `recurring.ended`'s `reason`: a closed set, so the donor's or an admin's
+ * own words never reach the partner site. `processor_ended` is every ending
+ * the processor reports with no reason of ours */
+export type RecurringEndReason =
+  | "partner_cancelled"
+  | "donor_cancelled"
+  | "payment_failed"
+  | "processor_ended";
 
 type Row = typeof partner_recurring.$inferSelect;
 
@@ -76,21 +85,18 @@ export async function read_recurring(
 const setup_intent_of = (token: string): string | null =>
   /^(seti_[^_]+)_secret_/.exec(token)?.[1] ?? null;
 
-/** stops what could still charge the donor: a subscription is cancelled at
- * its processor the way a donor's dashboard cancel is (queued, retried, and
- * ops told when the processor refuses); a stripe gift with no subscription
- * yet has its setup intent cancelled, so it can never make one. a paypal one
- * still awaiting approval is cancelled when its activation lands.
- *
- * the row writes go in the caller's transaction and the processor calls are
- * returned to run after it commits: a processor-side stop must never land for
- * a gift whose ending rolled back. one that fails after the commit is held by
- * the webhooks, which make no subscription for an ended gift */
+/** holds the stop of what could still charge the donor, to be tried after
+ * the commit and retried by the partner-events cron until the processor
+ * confirms it: the subscription once one is recorded (its row turns inactive
+ * here, as a donor's cancel does), else a paypal gift's subscription awaiting
+ * approval, else a stripe gift's setup intent, so it can never make one.
+ * written in the caller's transaction, so a gift whose ending rolls back
+ * holds nothing */
 async function stop_billing(
   tx: DbOrTx,
   rec: Row,
-  token: string
-): Promise<() => Promise<void>> {
+  client: IPartnerPaymentAnswer["client"] | undefined
+): Promise<void> {
   const [order] = await tx
     .select({ sub_id: donations.subscription_id })
     .from(donations)
@@ -103,45 +109,35 @@ async function stop_billing(
     .select()
     .from(subscriptions)
     .where(eq(subscriptions.id, sub_id));
+  const stop = ((): IStop | null => {
+    if (sub) {
+      return {
+        kind:
+          sub.platform === "paypal"
+            ? "paypal_subscription"
+            : "stripe_subscription",
+        id: sub.id,
+      };
+    }
+    if (client?.provider === "paypal") {
+      return { kind: "paypal_subscription", id: client.token };
+    }
+    const seti = client && setup_intent_of(client.token);
+    return seti ? { kind: "stripe_setup_intent", id: seti } : null;
+  })();
   if (sub) {
-    const { row, prev_status } = await sub_update(tx, sub.id, {
+    await sub_update(tx, sub.id, {
       status: "inactive",
       status_cancel_reason: "cancelled by the partner site",
     });
-    const live =
-      prev_status === "active" ||
-      sub.status_cancel_reason === FIRST_PAYMENT_INCOMPLETE;
-    return async () => {
-      if (!row || !live) return;
-      const { enqueue } = await import("../kit/queue");
-      await enqueue(msg("sub-deactivated", row));
-    };
   }
-  const seti = setup_intent_of(token);
-  return async () => {
-    if (seti) await cancel_setup_intent(seti);
-  };
-}
-
-async function cancel_setup_intent(seti: string) {
-  // loaded on use, as the queue is: the webhooks that write this module's
-  // events must not need the stripe client's env
-  const { stripe } = await import("../kit/stripe");
-  await stripe.setupIntents.cancel(seti).catch((err) => {
-    // already cancelled, or already confirmed: a confirmed one's subscription,
-    // not recorded yet, is not stopped here
-    if (
-      err instanceof Stripe.errors.StripeInvalidRequestError &&
-      err.code === "setup_intent_unexpected_state"
-    ) {
-      return;
-    }
-    throw err;
-  });
+  if (stop) await hold_stop(tx, rec.id, stop);
 }
 
 /** `POST /recurring/{id}/cancel`: ends the gift at once and answers when it
- * ended. a repeat answers the same `ended_at` and stops nothing again */
+ * ended. the processor stop runs after the commit and never fails the
+ * answer: one that failed is retried by the cron, and a repeat cancel sends
+ * it again before answering the same `ended_at` */
 export async function cancel_recurring(
   db: Db,
   npo_id: number,
@@ -151,7 +147,10 @@ export async function cancel_recurring(
   if (!rec) return problem("not_found");
   const answer = (ended_at: string | Date) =>
     no_store({ id, ended_at: iso(ended_at) });
-  if (rec.ended_at) return answer(rec.ended_at);
+  if (rec.ended_at) {
+    await try_stop(db, id);
+    return answer(rec.ended_at);
+  }
 
   const [plan] = await db
     .select({ response: partner_payments.response })
@@ -162,7 +161,7 @@ export async function cancel_recurring(
         eq(partner_payments.gift_id, rec.gift_id)
       )
     );
-  const { ended_at, msgs, stop } = await db.transaction(async (tx) => {
+  const { ended_at, msgs } = await db.transaction(async (tx) => {
     // the setup-intent webhook records the subscription under this lock: the
     // cancel waits for it and then stops the subscription it sees, or ends
     // first and the webhook stops what it just made
@@ -171,48 +170,65 @@ export async function cancel_recurring(
       .from(partner_recurring)
       .where(eq(partner_recurring.id, id))
       .for("update");
-    const stop = await stop_billing(
-      tx,
-      rec,
-      plan?.response?.client.token ?? ""
-    );
-    const msgs = await end(tx, rec, "ended", "cancelled");
+    await stop_billing(tx, rec, plan?.response?.client);
+    const msgs = await end(tx, rec, "ended", "partner_cancelled");
     const [now] = await tx
       .select({ ended_at: partner_recurring.ended_at })
       .from(partner_recurring)
       .where(eq(partner_recurring.id, id));
-    return { ended_at: now?.ended_at ?? new Date(), msgs, stop };
+    return { ended_at: now?.ended_at ?? new Date(), msgs };
   });
-  await stop();
+  await try_stop(db, id);
   await push_events(msgs);
   return answer(ended_at);
 }
 
+/** whether the tenant holds an event under `key`: a write that answered no
+ * messages either repeated one or was lost */
+async function on_record(tx: DbOrTx, npo_id: number, key: string) {
+  const [seen] = await tx
+    .select({ id: partner_events.id })
+    .from(partner_events)
+    .where(
+      and(eq(partner_events.npo_id, npo_id), eq(partner_events.dedupe_key, key))
+    );
+  return !!seen;
+}
+
 /** ends the gift once: the first ending's time and reason stand, and its
- * event is written once */
+ * event is written once. nothing will be charged after it, so it has no next
+ * charge. an event write that is lost throws: nothing rebuilds it later */
 async function end(
   tx: DbOrTx,
   rec: Row,
   state: "ended" | "lapsed",
-  reason: string
+  reason: RecurringEndReason
 ): Promise<IMsg[]> {
   const [ended] = await tx
     .update(partner_recurring)
-    .set({ state, ended_at: sql`now()`, end_reason: reason })
+    .set({
+      state,
+      ended_at: sql`now()`,
+      end_reason: reason,
+      next_charge_at: null,
+    })
     .where(
       and(eq(partner_recurring.id, rec.id), isNull(partner_recurring.ended_at))
     )
     .returning();
   const now = ended ?? (await own(tx, rec.npo_id, rec.id));
   if (!now) return [];
-  return guarded(tx, async (sp) =>
-    emit_event(sp, {
-      npo_id: now.npo_id,
-      type: "recurring.ended",
-      dedupe_key: `recurring.ended:${now.id}`,
-      data: { ...(await body_of(sp, now)), reason: now.end_reason ?? reason },
-    })
-  );
+  const key = `recurring.ended:${now.id}`;
+  const msgs = await emit_event(tx, {
+    npo_id: now.npo_id,
+    type: "recurring.ended",
+    dedupe_key: key,
+    data: { ...(await body_of(tx, now)), reason: now.end_reason ?? reason },
+  });
+  if (msgs.length === 0 && !(await on_record(tx, now.npo_id, key))) {
+    throw new Error(`recurring.ended for ${now.id} was not written`);
+  }
+  return msgs;
 }
 
 type Of = { order_id: string } | { subscription_id: string };
@@ -239,27 +255,40 @@ async function recurring_of(tx: DbOrTx, of: Of): Promise<Row | null> {
 export const is_partner_recurring = async (tx: DbOrTx, of: Of) =>
   (await recurring_of(tx, of)) !== null;
 
-/** whether the partner site already ended the gift this order opened */
-export const partner_recurring_ended = async (tx: DbOrTx, of: Of) =>
-  !!(await recurring_of(tx, of))?.ended_at;
-
 /** call in the transaction that records the order's new subscription: locks
  * the order's partner gift, and when the site ended it meanwhile, marks the
- * subscription inactive and returns its stop at the processor to run after the
- * commit, as a cancel does. a no-op for any other order */
+ * subscription inactive and holds its stop, as a cancel does. answers the
+ * gift whose stop to try after the commit (`try_stop`); null for a live gift
+ * or any other order */
 export async function stop_if_ended(
   tx: DbOrTx,
   order_id: string
-): Promise<() => Promise<void>> {
+): Promise<string | null> {
   const [rec] = await tx
     .select()
     .from(partner_recurring)
     .where(eq(partner_recurring.order_id, order_id))
     .for("update");
-  if (!rec?.ended_at) return async () => {};
-  // the subscription is recorded on the order in this transaction, so no
-  // setup intent is left to cancel
-  return stop_billing(tx, rec, "");
+  if (!rec?.ended_at) return null;
+  // the subscription is recorded on the order in this transaction, so it is
+  // what is held, not the setup intent
+  await stop_billing(tx, rec, undefined);
+  return rec.id;
+}
+
+/** an ended gift whose processor bills again (a stripe setup intent that
+ * succeeded after its cancel, a paypal subscription reactivated after its
+ * gift ended) holds `stop` again. answers the gift whose stop to try after the
+ * commit; null for a live gift or any other order */
+export async function hold_stop_if_ended(
+  tx: DbOrTx,
+  of: Of,
+  stop: IStop
+): Promise<string | null> {
+  const rec = await recurring_of(tx, of);
+  if (!rec?.ended_at) return null;
+  await hold_stop(tx, rec.id, stop);
+  return rec.id;
 }
 
 /**
@@ -303,15 +332,24 @@ export async function recurring_charged(
         })
         .onConflictDoNothing();
     }
+    // an older collection settling late (its settle held for a balance
+    // transaction, a redelivery) moves nothing back: it is the latest only
+    // when the next charge it names is no earlier than the one held
+    const latest = a.next_charge_at
+      ? sql`(${partner_recurring.next_charge_at} is null or ${partner_recurring.next_charge_at} <= ${a.next_charge_at}::timestamptz)`
+      : sql`true`;
     const [now] = await sp
       .update(partner_recurring)
       .set({
         // an ended gift stays ended: a collection that was already under way
         // still reports
         state: sql`case when ${partner_recurring.ended_at} is null then 'active' else ${partner_recurring.state} end`,
-        latest_payment_id: a.donation_id,
-        failed_attempt: null,
-        ...(a.next_charge_at && { next_charge_at: a.next_charge_at }),
+        latest_payment_id: sql`case when ${latest} then ${a.donation_id} else ${partner_recurring.latest_payment_id} end`,
+        failed_attempt: sql`case when ${latest} then null else ${partner_recurring.failed_attempt} end`,
+        // an ended gift has no next charge
+        ...(a.next_charge_at && {
+          next_charge_at: sql`case when ${partner_recurring.ended_at} is null and ${latest} then ${a.next_charge_at}::timestamptz else ${partner_recurring.next_charge_at} end`,
+        }),
       })
       .where(eq(partner_recurring.id, rec.id))
       .returning();
@@ -332,17 +370,20 @@ export async function recurring_charged(
 /**
  * a collection of a partner's recurring gift failed. the gift keeps its
  * state while the processor retries; `recurring.failed` is written once per
- * attempt. never throws, and any other subscription writes nothing
+ * `attempt_id`, which names this one attempt. the caller has checked the
+ * collection is still unpaid. only the processor's word says it failed, so an
+ * event write that is lost throws for the webhook's redelivery; any other
+ * subscription writes nothing
  */
 export async function recurring_failed(
-  tx: DbOrTx,
+  db: DbOrTx,
   a: Of &
     Pick<
       IPartnerFailedAttempt,
       "attempt_key" | "attempt_count" | "next_retry_at" | "failed_at"
-    > & { reason: string }
+    > & { attempt_id: string; reason: string }
 ): Promise<IMsg[]> {
-  return guarded(tx, async (sp) => {
+  return db.transaction(async (sp) => {
     const rec = await recurring_of(sp, a);
     if (!rec || rec.ended_at) return [];
     const [plan] = await sp
@@ -372,28 +413,36 @@ export async function recurring_failed(
       .where(eq(partner_recurring.id, rec.id))
       .returning();
     if (!now) return [];
-    return emit_event(sp, {
+    const key = `recurring.failed:${a.attempt_id}`;
+    const msgs = await emit_event(sp, {
       npo_id: rec.npo_id,
       type: "recurring.failed",
-      dedupe_key: `recurring.failed:${a.attempt_key}:${a.attempt_count}`,
+      dedupe_key: key,
       data: { ...(await body_of(sp, now)), reason: a.reason },
     });
+    if (msgs.length === 0 && !(await on_record(sp, rec.npo_id, key))) {
+      throw new Error(`recurring.failed for ${rec.id} was not written`);
+    }
+    return msgs;
   });
 }
 
 /**
  * a partner's recurring gift ended at its processor: `lapsed` when its
  * collections failed past their retries, `ended` otherwise (a cancel, a
- * deletion). the first ending stands. never throws, and any other
- * subscription writes nothing
+ * deletion). the first ending stands. `stop` is what still has to be stopped
+ * at the processor (a suspended subscription it could resume), held for the
+ * partner-events cron. an event write that is lost throws for the webhook's
+ * redelivery; any other subscription writes nothing
  */
 export async function recurring_ended(
-  tx: DbOrTx,
-  a: Of & { lapsed: boolean; reason: string }
+  db: DbOrTx,
+  a: Of & { lapsed: boolean; reason: RecurringEndReason; stop?: IStop }
 ): Promise<IMsg[]> {
-  return guarded(tx, async (sp) => {
+  return db.transaction(async (sp) => {
     const rec = await recurring_of(sp, a);
     if (!rec) return [];
+    if (a.stop) await hold_stop(sp, rec.id, a.stop);
     return end(sp, rec, a.lapsed ? "lapsed" : "ended", a.reason);
   });
 }
