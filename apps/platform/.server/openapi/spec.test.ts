@@ -346,7 +346,7 @@ describe("openapi drift", () => {
     );
   });
 
-  test("a partner operation is keyed, and its route refuses a method it does not document as not_found", async () => {
+  test("a partner operation is keyed, and its route answers not_found to a method it does not document", async () => {
     const partner = of_surface("partner");
     expect(partner.length).toBeGreaterThan(0);
     for (const o of partner) {

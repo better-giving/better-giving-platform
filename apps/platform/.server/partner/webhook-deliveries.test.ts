@@ -331,7 +331,7 @@ describe("attempt_delivery", () => {
         created_at: new Date(
           Date.now() - RETRY_FOR_MS - 3600_000
         ).toISOString(),
-        // due, so that expiry looks at it: without the fix it would alert
+        // due, so that expiry looks at it and would alert if it did not skip the closed row
         next_attempt_at: sql`now() - interval '1 second'`,
       })
       .where(eq(deliveries.id, d.id));

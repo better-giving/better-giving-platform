@@ -144,7 +144,7 @@ describe("/api/partner/v1/webhook-endpoints/{id}/deliveries", () => {
     );
   });
 
-  test("rows sharing one attempt time page by id with none repeated or lost, and another endpoint's rows never appear", async () => {
+  test("rows sharing one event time page by id with none repeated or lost, and another endpoint's rows never appear", async () => {
     const { mine } = await seed_two(test_db.current!);
     const e = await seed_endpoint(mine.npo);
     const sibling = await seed_endpoint(
