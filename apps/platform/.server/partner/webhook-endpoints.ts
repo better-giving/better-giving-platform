@@ -266,11 +266,10 @@ export async function pause_endpoint(
   });
 }
 
-/** queues each event the endpoint is due and has not been sent, oldest first
- * when sent (the sweep orders by `seq`): every kept event of a type it takes,
- * from the endpoint's creation, that was not delivered. a delivered event is
- * never touched. a row already there is put back to `retrying` with a fresh
- * 72 hours */
+/** queues every kept event of a type the endpoint takes, from the endpoint's
+ * creation on, that was not delivered; the sweep sends them oldest first, by
+ * `seq`. a delivered event is never touched, and a row already there goes back
+ * to `retrying` with a fresh 72 hours */
 export async function queue_missed(
   db: DbOrTx,
   npo_id: number,
@@ -297,8 +296,9 @@ export async function queue_missed(
   `);
 }
 
-/** sends again, and first sends what was missed while paused. only a paused
- * endpoint resumes; an unenabled one needs its signed test */
+/** enables a paused endpoint and queues what it missed while paused. only a
+ * paused endpoint resumes; any other state that is not enabled needs its signed
+ * test */
 export async function resume_endpoint(
   db: DbOrTx,
   npo_id: number,

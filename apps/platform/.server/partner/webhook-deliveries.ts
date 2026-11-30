@@ -60,7 +60,7 @@ export async function fan_out(db: DbOrTx, event_id: string): Promise<void> {
 
 /** the same for every event still inside its retry window that an enabled
  * endpoint has no delivery for, from the endpoint's creation on: a push
- * message that was never sent is found here */
+ * that never went out is found here */
 export async function fan_out_missing(db: DbOrTx): Promise<void> {
   await db.execute(sql`
     insert into partner_webhook_deliveries
@@ -135,7 +135,8 @@ export async function attempt_delivery(
     return give_up("partner webhook delivery gave up after 72 hours");
   }
   const endpoint = await endpoint_row(db, claimed.endpoint_id);
-  if (!endpoint) return "skipped";
+  // the claim saw it enabled; a url change since moves it back to its test
+  if (endpoint?.state !== "enabled") return "skipped";
 
   const body = JSON.stringify({
     id: event.id,
@@ -311,9 +312,12 @@ export const LOG_MAX = 100;
 const cursor_of = (r: { last_attempt_at: string; id: string }) =>
   Buffer.from(`${r.last_attempt_at}|${r.id}`).toString("base64url");
 
+const CURSOR_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$/;
+
 function read_cursor(raw: string): { at: string; id: string } | null {
   const [at, id] = Buffer.from(raw, "base64url").toString().split("|");
-  if (!at || !id || !is_uuid(id) || Number.isNaN(Date.parse(at))) return null;
+  // the iso time `cursor_of` wrote, never anything Postgres might refuse
+  if (!at || !id || !is_uuid(id) || !CURSOR_TIME.test(at)) return null;
   return { at, id };
 }
 
@@ -364,7 +368,7 @@ export type ResendResult =
   | { ok: false; code: "not_found" | "retention_expired" | "not_subscribed" }
   | { ok: false; code: "invalid_state"; message: string };
 
-/** queues one new attempt of an event the endpoint was sent, or never took:
+/** queues one new attempt of an event the endpoint was sent, or never had queued:
  * `retrying`, next attempt now, a fresh 72 hours. a delivered event is sent
  * again when asked. an event past the 90 days kept is refused */
 export async function resend_delivery(

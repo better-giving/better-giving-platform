@@ -147,6 +147,11 @@ describe("/api/partner/v1/webhook-endpoints", () => {
       {},
       { url: "https://h.example.org", extra: 1 },
       { url: "https://h.example.org", types: [] },
+      {
+        url: "https://h.example.org",
+        types: ["payment.settled", "payment.settled"],
+      },
+      { url: `https://h.example.org/${"a".repeat(2100)}` },
     ]) {
       expect((await post(mine.key, body)).status).toBe(400);
     }

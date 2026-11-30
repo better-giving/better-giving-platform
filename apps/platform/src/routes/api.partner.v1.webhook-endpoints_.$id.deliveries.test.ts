@@ -187,6 +187,14 @@ describe("/api/partner/v1/webhook-endpoints/{id}/deliveries", () => {
     expect(seen.every((id) => id.startsWith("evt_mine_"))).toBe(true);
   });
 
+  test("the largest page, 100, is taken", async () => {
+    const { mine } = await seed_two(test_db.current!);
+    const e = await seed_endpoint(mine.npo);
+    expect((await list(mine.key, e.endpoint.id, "?limit=100")).status).toBe(
+      200
+    );
+  });
+
   test("filters by result", async () => {
     const { mine } = await seed_two(test_db.current!);
     const e = await seed_endpoint(mine.npo);
@@ -212,6 +220,7 @@ describe("/api/partner/v1/webhook-endpoints/{id}/deliveries", () => {
       "?limit=101",
       "?limit=x",
       "?cursor=garbage",
+      `?cursor=${Buffer.from("1|00000000-0000-4000-8000-000000000000").toString("base64url")}`,
     ]) {
       const res = await list(mine.key, e.endpoint.id, q);
       expect([q, res.status]).toEqual([q, 400]);

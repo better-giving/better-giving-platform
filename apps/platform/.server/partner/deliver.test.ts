@@ -140,27 +140,35 @@ describe("deliver_event", () => {
     });
   });
 
-  test("a slow endpoint does not hold up the other: both attempts are in flight together", async () => {
+  test("two endpoints are attempted together, so a slow one holds up no other", async () => {
     const npo = await tenant();
     await enabled(npo, "slow.example.org");
     await enabled(npo, "fast.example.org");
     const ev = await insert_event(t, npo);
-    const finished: string[] = [];
-    let release!: () => void;
-    const gate = new Promise<void>((r) => {
-      release = r;
+    let started = 0;
+    let both!: () => void;
+    const both_started = new Promise<void>((r) => {
+      both = r;
     });
-    const transport: Transport = async (req) => {
-      const host = new URL(req.url).host;
-      if (host === "slow.example.org") await gate;
-      finished.push(host);
-      if (host === "fast.example.org") release();
+    const transport: Transport = async () => {
+      started += 1;
+      if (started === 2) both();
+      // a sequential sender never gets here with the second one started
+      await Promise.race([
+        both_started,
+        new Promise<void>((_, no) =>
+          setTimeout(
+            () => no(new Error("the other attempt never started")),
+            1500
+          )
+        ),
+      ]);
       return { status: 204, reason: null, excerpt: "" };
     };
 
-    await deliver_event(db(), ev, { transport });
+    expect(await deliver_event(db(), ev, { transport })).toBe("delivered");
 
-    expect(finished).toEqual(["fast.example.org", "slow.example.org"]);
+    expect(started).toBe(2);
   });
 
   test("a paused or not-yet-tested endpoint is sent nothing, and a tenant with none gets no push and can still pull", async () => {

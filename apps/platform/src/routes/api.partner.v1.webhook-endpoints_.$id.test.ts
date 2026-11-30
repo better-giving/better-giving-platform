@@ -173,6 +173,7 @@ describe("/api/partner/v1/webhook-endpoints/{id}", () => {
   test("a patch that is empty, mixes pause with a url, or names an unknown field is a 400 and changes nothing", async () => {
     const { mine } = await seed_two(test_db.current!);
     const e = await seed_endpoint(mine.npo);
+    const before = await db().select().from(endpoints);
     for (const body of [
       {},
       { paused: true, url: "https://x.example.org/in" },
@@ -190,11 +191,7 @@ describe("/api/partner/v1/webhook-endpoints/{id}", () => {
       expect(problem.code).toBe("invalid_request");
       expect(problem.errors.length).toBeGreaterThan(0);
     }
-    const [row] = await db().select().from(endpoints);
-    expect(row).toMatchObject({
-      state: "enabled",
-      url: "https://hooks.example.org/in",
-    });
+    expect(await db().select().from(endpoints)).toEqual(before);
   });
 
   test("a delete answers 204, takes the deliveries with it, and a second call is not_found, never a 500", async () => {

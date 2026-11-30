@@ -6,6 +6,7 @@ import type { Transport } from "./webhook-send";
 vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
 
 const { sweep_events } = await import("./deliver");
+const { seal } = await import("./keys");
 
 // the migration that adds partner webhook endpoints, applied over rows written
 // under the schema before it
@@ -19,8 +20,24 @@ const BAD_HOSTS = [
   "localhost",
   "db.internal",
   "nodots",
+  "printer.local",
+  "box.lan",
+  "nas.home",
+  "files.corp",
+  "ad.localdomain",
+  "host.example.org:8443",
+  "evil.example.org/path",
+  "example.org.",
+  `${"a".repeat(64)}.example.org`,
+];
+// hosts it passes: the same rule as `valid_host`
+const GOOD_HOSTS = [
+  "giving.example.org",
+  "giving.example.co.uk",
+  "a-b.example.org",
 ];
 const bad_tenants: Record<string, number> = {};
+const good_tenants: Record<string, number> = {};
 
 type Row = Record<string, unknown>;
 const q = async (sql: string): Promise<Row[]> =>
@@ -38,6 +55,13 @@ beforeAll(async () => {
       insert into partner_events (id, npo_id, seq, type, dedupe_key, data, created_at, next_attempt_at) values
         ('evt_bad_${i}', ${npo}, 1, 'payment.settled', 'kb${i}', '{}', now() - interval '1 hour', now() - interval '1 minute');
     `);
+  }
+  for (const [i, host] of GOOD_HOSTS.entries()) {
+    const npo = await seed_npo_sql(t.client, `EIN-MIG-GOOD${i}`);
+    good_tenants[host] = npo;
+    await t.client.exec(
+      `insert into partner_tenants (npo_id, event_secret, event_host) values (${npo}, 'sealed-secret-good-${i}', '${host}')`
+    );
   }
   await t.client.exec(`
     insert into partner_tenants (npo_id, event_secret, event_host) values
@@ -153,6 +177,15 @@ describe("0096_partner_webhook_endpoints carry-over", () => {
     expect(ids).not.toContain("evt_nohost");
   });
 
+  test("every host `valid_host` accepts is carried enabled", async () => {
+    for (const host of GOOD_HOSTS) {
+      const rows = await q(
+        `select state from partner_webhook_endpoints where npo_id = ${good_tenants[host]}`
+      );
+      expect(rows, host).toEqual([{ state: "enabled" }]);
+    }
+  });
+
   test("a host `valid_host` refuses is carried disabled, with its url, all types and secret, and is never sent to", async () => {
     for (const [i, host] of BAD_HOSTS.entries()) {
       const rows = await q(
@@ -181,6 +214,13 @@ describe("0096_partner_webhook_endpoints carry-over", () => {
     );
     expect(left).toHaveLength(BAD_HOSTS.length);
     expect(left.every((r) => r.result === "retrying")).toBe(true);
+
+    // and the retries were due: a url that can be reached, and enabled, is what lets one send
+    await q(
+      `update partner_webhook_endpoints set secret_sealed = '${seal("whsec_dGVzdA==")}', url = 'https://fixed.example.org/in', state = 'enabled' where npo_id = ${bad_tenants["nodots"]} returning id`
+    );
+    await sweep_events(t.db as unknown as DbOrTx, { transport });
+    expect(transport).toHaveBeenCalledTimes(1);
   });
 
   test("the tables carry the cap's lookups: unique per endpoint and event, and gone with the endpoint", async () => {

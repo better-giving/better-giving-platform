@@ -20,19 +20,21 @@ export const partner_tenants = pgTable("partner_tenants", {
   npo_id: integer("npo_id")
     .primaryKey()
     .references(() => npos.id, { onDelete: "cascade" }),
-  // unused since `partner_webhook_endpoints` carried it over (each endpoint
-  // holds its own sealed secret); dropped in a later release, once every
-  // partner has migrated. the `whsec_…` secret as the aes-256-gcm envelope
-  // `api_key_put` builds (queries/api-key.ts); never the plaintext
+  // the `whsec_…` secret as the aes-256-gcm envelope `api_key_put` builds
+  // (queries/api-key.ts); never the plaintext. nothing reads it since
+  // `partner_webhook_endpoints` carried it over (each endpoint holds its own
+  // sealed secret), but the first key mint still writes it, so it can only be
+  // dropped after `mint_key` stops
   event_secret: text("event_secret").notNull(),
   revision: integer("revision").notNull().default(0),
   fingerprint: text("fingerprint"),
   // the last `seq` handed to an event. a writer takes this row's lock to bump
   // it, and holds the lock to commit, so seqs rise in commit order
   event_seq: bigint("event_seq", { mode: "number" }).notNull().default(0),
-  // unused since `partner_webhook_endpoints` carried it over (an endpoint's
-  // `url` is the delivery target); dropped in a later release, once every
-  // partner has migrated. was the bare hostname signed events were posted to
+  // events are no longer posted here: an endpoint's `url` is where they go, and
+  // `partner_webhook_endpoints` carried this over. staff still set it, and
+  // wallet-hosts.ts reads it as the site host the tenant owns, so it can only be
+  // dropped once that ownership comes from elsewhere
   event_host: text("event_host"),
   created_at: timestamptz_now("created_at"),
 });
@@ -474,8 +476,9 @@ export const partner_webhook_deliveries = pgTable(
     event_type: text("event_type").notNull(),
     result: text("result").$type<WebhookResult>().notNull(),
     attempts: integer("attempts").notNull().default(0),
-    // the last time this row was attempted or queued: the log's sort key. the
-    // 72-hour window runs from `created_at`, which a resend or a resume resets
+    // when the row was first queued, then the time of each attempt (a resend or
+    // a resume leaves it alone): the log's sort key. the 72-hour window runs
+    // from `created_at`, which a resend or a resume resets
     last_attempt_at: timestamptz_now("last_attempt_at"),
     last_status: integer("last_status"),
     next_attempt_at: timestamptz("next_attempt_at"),

@@ -27,7 +27,11 @@ describe("sign", () => {
       "{}"
     );
     expect(two.split(" ")).toHaveLength(2);
-    expect(two.startsWith(`v1,${mac} v1,`)).toBe(true);
+    // the second secret's own HMAC, computed here and not by `sign`
+    const mac2 = createHmac("sha256", Buffer.from("b3RoZXI=", "base64"))
+      .update("evt_1.1700000000.{}")
+      .digest("base64");
+    expect(two).toBe(`v1,${mac} v1,${mac2}`);
   });
 });
 

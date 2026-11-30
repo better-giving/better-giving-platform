@@ -38,15 +38,16 @@ CREATE UNIQUE INDEX "partner_webhook_deliveries_endpoint_event_idx" ON "partner_
 CREATE INDEX "partner_webhook_deliveries_log_idx" ON "partner_webhook_deliveries" USING btree ("endpoint_id","last_attempt_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "partner_webhook_deliveries_due_idx" ON "partner_webhook_deliveries" USING btree ("next_attempt_at") WHERE "partner_webhook_deliveries"."result" = 'retrying' and "partner_webhook_deliveries"."next_attempt_at" is not null;--> statement-breakpoint
 CREATE INDEX "partner_webhook_endpoints_npo_idx" ON "partner_webhook_endpoints" USING btree ("npo_id","created_at");--> statement-breakpoint
--- carry-over: a tenant with a host keeps pushing, to the same url, under the same secret, as one endpoint. a tenant without a host gets none. `partner_tenants.event_host` and `.event_secret` stay, unused, until a later release drops them.
--- `event_host_set` never validated the host, and every send to one that fails `valid_host` (.server/partner/webhook-send.ts) is refused. so the state is `enabled` only when the host passes the SQL mirror of `valid_host` below (keep the two in step: lowercase, has a dot, not an IP, no colon, not a local name, at most 253 characters); any other host is carried `disabled`, with the same url, types and secret, and the partner re-registers a url (a `PATCH` returns it to `awaiting_test`)
-INSERT INTO "partner_webhook_endpoints" ("npo_id", "url", "event_types", "state", "secret_sealed", "created_by")
+-- carry-over: a tenant with a host keeps pushing, to the same url, under the same secret, as one endpoint. a tenant without a host gets none. `partner_tenants.event_host` (still read by wallet-hosts.ts as the site host) and `.event_secret` (still written by the first key mint) stay; no delivery reads either.
+-- `event_host_set` never validated the host, and every send to one that fails `valid_host` (.server/partner/webhook-send.ts) is refused. so the state is `enabled` only when the host passes the SQL mirror of `valid_host` below (keep the two in step: lowercase, has a dot, not an IP, no colon, not a local name, at most 253 characters). any other host is carried `disabled`, with the same url, types and secret, until the partner registers a url again (a `PATCH` returns it to `awaiting_test`)
+-- the endpoint dates from its tenant, so a later resume or passing test queues what was missed since then, not only what arrives after this migration
+INSERT INTO "partner_webhook_endpoints" ("npo_id", "url", "event_types", "state", "secret_sealed", "created_by", "created_at")
 SELECT "npo_id", 'https://' || "event_host" || '/api/sponsor/events',
   ARRAY['payment.settled', 'payment.failed', 'payment.expired', 'payment.refunded', 'payment.refund_failed', 'payment.disputed', 'payment.dispute_closed', 'recurring.charged', 'recurring.failed', 'recurring.ended', 'payout.settled', 'payout.returned', 'availability.changed'],
   CASE WHEN length("event_host") <= 253
     AND "event_host" ~ '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$'
     AND "event_host" !~ '(^|\.)(localhost|local|internal|localdomain|lan|home|corp)$'
-  THEN 'enabled' ELSE 'disabled' END, "event_secret", NULL
+  THEN 'enabled' ELSE 'disabled' END, "event_secret", NULL, "created_at"
 FROM "partner_tenants"
 WHERE "event_host" IS NOT NULL;--> statement-breakpoint
 -- the events still kept keep their push state, one delivery each, so a retry in flight carries on and a delivered event is never sent again

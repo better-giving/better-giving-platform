@@ -690,6 +690,28 @@ describe("list_deliveries", () => {
     });
   });
 
+  test("rows queued by the database's own clock page without a repeat or a gap", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    for (let i = 0; i < 5; i++) await fan_out(db(), await insert_event(t, npo));
+    // microsecond times, one apart, which a millisecond cursor would tie
+    await t.db.execute(sql`
+      update partner_webhook_deliveries d set last_attempt_at = base + n * interval '1 microsecond'
+      from (select id, row_number() over (order by id) as n, now() as base from partner_webhook_deliveries) x
+      where d.id = x.id`);
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    for (;;) {
+      const r = await list_deliveries(db(), npo, ep.id, { limit: 2, cursor });
+      if (!r.ok) throw new Error("list failed");
+      seen.push(...r.deliveries.map((d) => d.event_id));
+      if (!r.next_cursor) break;
+      cursor = r.next_cursor;
+    }
+    expect(seen).toHaveLength(5);
+    expect(new Set(seen).size).toBe(5);
+  });
+
   test("rows sharing one attempt time page by id, each once", async () => {
     const npo = await tenant();
     const ep = await enabled(npo);
