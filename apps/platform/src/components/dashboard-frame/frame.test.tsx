@@ -178,7 +178,11 @@ describe("dashboard frame on a phone", () => {
     await expect
       .element(screen.getByRole("heading", { name: "Programs page" }))
       .toBeVisible();
-    expect(screen.getByRole("dialog").query()).toBeNull();
+    // no stylesheet here, so the exit animation never removes it: read the
+    // button that opened it
+    await expect
+      .element(screen.getByRole("button", { name: "Menu" }))
+      .toHaveAttribute("aria-expanded", "false");
   });
 });
 

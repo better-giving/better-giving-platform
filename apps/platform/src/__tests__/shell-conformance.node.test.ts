@@ -160,6 +160,7 @@ describe("the dashboard shell", () => {
 
   test("the frame is defined in one place", () => {
     expect(files_with("<DashboardFrame")).toEqual([
+      "apps/platform/src/components/dashboard-frame/frame.test.tsx",
       "apps/platform/src/routes/admin.$id/route.tsx",
       "apps/platform/src/routes/dashboard/route.tsx",
       "apps/platform/src/routes/platform/route.tsx",
