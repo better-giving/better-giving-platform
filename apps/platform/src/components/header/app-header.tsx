@@ -35,7 +35,7 @@ export function AppHeader({ variant = "minimal", classes }: IAppHeader) {
           ? "pending"
           : session?.signed_in
             ? {
-                name: "Account",
+                name: session.name ?? "Account",
                 label: "Account menu",
                 src: session.avatar_url,
                 menu: (

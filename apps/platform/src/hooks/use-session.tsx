@@ -5,6 +5,8 @@ import useSWR from "swr";
 interface Session {
   signed_in: boolean;
   avatar_url?: string;
+  name?: string;
+  email?: string;
 }
 
 const fetcher = (url: string) =>

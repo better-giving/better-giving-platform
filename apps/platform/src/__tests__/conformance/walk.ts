@@ -28,18 +28,39 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-/** registry-owned frame files (packages/ui/bg-design.json, items `app-shell`,
- *  `nav-list`, `top-bar`, `menu`, `avatar`): their spellings are the registry's
- *  to change, by a release, so a sweep that disagrees with one reports a
- *  registry gap to the design-system PM rather than reading as drift here.
- *  each sweep that exempts them says which rule it is. */
-export const REGISTRY_FRAME_FILES = [
-  "packages/ui/src/components/app-shell.tsx",
-  "packages/ui/src/components/avatar.tsx",
-  "packages/ui/src/components/menu.tsx",
-  "packages/ui/src/components/nav-list.tsx",
-  "packages/ui/src/components/top-bar.tsx",
-];
+/** registry-owned spellings in the frame files (packages/ui/bg-design.json,
+ *  items `app-shell`, `nav-list`, `top-bar`, `menu`, `avatar`), as
+ *  `file token` pairs: the registry changes them by a release, so a sweep that
+ *  disagrees with one reports a registry gap to the design-system PM and not
+ *  drift here. a pair that stops being spelled is dead weight, so each sweep
+ *  fails on an unused one. */
+/** the class is assembled from its parts: the sweeps read every source file,
+ *  this one included, and would flag the class spelled whole */
+function k(file: string, family: string, value: string) {
+  return `${file} ${family}-${value}`;
+}
+
+export const REGISTRY_SPELLINGS = {
+  // the ladder has no 1.375 / 2.75 / 2.875 rung and the shell uses calc()
+  spacing: [
+    k("app-shell.tsx", "pe", "4.25"),
+    k("app-shell.tsx", "px", "2.75"),
+    k("app-shell.tsx", "px", "[calc(var(--spacing)*1.375)]"),
+    k("app-shell.tsx", "my", "[calc(0.5lh-var(--spacing)*2)]"),
+    k("app-shell.tsx", "ms", "[calc(var(--spacing)*1.375)]"),
+    k("app-shell.tsx", "ps", "[calc(var(--spacing)*2.875)]"),
+    k("avatar.tsx", "-ms", "[calc(var(--avatar-size)*0.25)]"),
+    k("nav-list.tsx", "my", "[calc(0.5lh-var(--spacing)*2)]"),
+  ],
+  // the sidebar's width transition names the house curve out loud
+  motion: [k("app-shell.tsx", "ease", "in-out")],
+  // the phone drawer is a full-height sheet on --card, not a popover
+  surface: [k("app-shell.tsx", "shadow", "floating")],
+};
+
+/** `file token` for a repo-relative path inside the registry's components */
+export const registry_key = (file: string, token: string) =>
+  `${file.replace("packages/ui/src/components/", "")} ${token}`;
 
 export interface Source {
   /** repo-relative, "/"-separated */

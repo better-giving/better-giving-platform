@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { REGISTRY_FRAME_FILES, sources_of } from "./conformance/walk";
+import {
+  REGISTRY_SPELLINGS,
+  registry_key,
+  sources_of,
+} from "./conformance/walk";
 
 /**
  * the sweep for a brand fill that never declared its ink.
@@ -217,7 +221,12 @@ describe("the surface model", () => {
       if (!t.includes("shadow-floating") || t.length === 1) return [];
       // the registry's phone drawer is a full-height sheet on --card, not a
       // popover (registry-owned: app-shell, the pinned sidebar's drawer)
-      if (REGISTRY_FRAME_FILES.includes(file)) return [];
+      if (
+        REGISTRY_SPELLINGS.surface.includes(
+          registry_key(file, "shadow-floating")
+        )
+      )
+        return [];
       // a modal_box tier is geometry plus the modal level's shadow; the
       // dialog's fill is its call site's (modal-conformance holds the tiers
       // to no surface).

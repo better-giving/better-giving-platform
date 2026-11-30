@@ -15,8 +15,6 @@
  * collision.
  */
 
-// not in the published set: `AskHost` renders nothing of its own — it is where
-// `ask` mounts whatever it was handed — and `ask`/`ask_prompt` are functions.
 // the registry's dashboard frame, copied in whole (`bg-design.json`): the app
 // takes them as they come, so they sit here and not in the published set.
 export {
@@ -25,6 +23,8 @@ export {
   type ShellCreate,
   type ShellSearch,
 } from "./components/app-shell";
+// not in the published set: `AskHost` renders nothing of its own — it is where
+// `ask` mounts whatever it was handed — and `ask`/`ask_prompt` are functions.
 export {
   _reset_asks,
   type AskFn,

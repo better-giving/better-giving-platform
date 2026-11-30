@@ -18,7 +18,13 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const db_user = await user_get(user.email);
 
   return Response.json(
-    { signed_in: true, avatar_url: db_user?.avatar_url },
+    {
+      signed_in: true,
+      avatar_url: db_user?.avatar_url,
+      // additive: the chrome's account button names the person, not "Account"
+      name: user.name,
+      email: user.email,
+    },
     { headers: { "cache-control": "private, no-store" } }
   );
 };

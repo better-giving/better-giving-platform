@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { REGISTRY_FRAME_FILES, sources_of } from "./conformance/walk";
+import {
+  REGISTRY_SPELLINGS,
+  registry_key,
+  sources_of,
+} from "./conformance/walk";
 
 /**
  * the sweep for space measured by eye rather than spent by name.
@@ -74,17 +78,29 @@ interface Step {
 // the registry's frame files spell half-steps and calc() brackets of their
 // own (registry gap: the ladder has no 1.375/2.75/2.875 rung); the app's code
 // stays on the ladder
+const registry_used = new Set<string>();
 const steps: Step[] = sources
-  .filter(({ file }) => !REGISTRY_FRAME_FILES.includes(file))
   .flatMap(({ file, text }) =>
     [...text.matchAll(spacing)].map((m) => ({
       at: `${file}:${line_of(text, m.index)} ${m[0]}`,
+      key: registry_key(file, m[0]),
       family: m[1],
       value: m[2],
     }))
-  );
+  )
+  .filter(({ key }) => {
+    if (!REGISTRY_SPELLINGS.spacing.includes(key)) return true;
+    registry_used.add(key);
+    return false;
+  });
 
 describe("the spacing ladder", () => {
+  test("every registry exemption is still spelled", () => {
+    expect(
+      REGISTRY_SPELLINGS.spacing.filter((k) => !registry_used.has(k))
+    ).toEqual([]);
+  });
+
   test("every padding, margin and gap step is on it", () => {
     const offenders = steps
       .filter(({ family, value }) => {

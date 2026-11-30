@@ -17,7 +17,7 @@ export default function Page() {
     <DashboardFrame
       rootRoute={`${href("/platform")}/`}
       linkGroups={link_groups}
-      account={{ name: "Account", org: "Platform admin" }}
+      account={{ org: "Platform admin" }}
     />
   );
 }

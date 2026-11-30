@@ -178,11 +178,43 @@ describe("dashboard frame on a phone", () => {
     await expect
       .element(screen.getByRole("heading", { name: "Programs page" }))
       .toBeVisible();
-    // no stylesheet here, so the exit animation never removes it: read the
-    // button that opened it
     await expect
       .element(screen.getByRole("button", { name: "Menu" }))
       .toHaveAttribute("aria-expanded", "false");
+    await expect.element(drawer).not.toBeInTheDocument();
+  });
+});
+
+describe("dashboard frame account menu", () => {
+  test("the menu offers Dashboard and Log out, and Log out posts to /logout", async () => {
+    await page.viewport(1440, 900);
+    const logout = vi.fn((_: { request: Request }) => null);
+    const Stub = createRoutesStub([
+      {
+        path: "/admin/:id",
+        Component: () => (
+          <DashboardFrame
+            linkGroups={link_groups}
+            rootRoute="/admin/:id/"
+            account={account}
+          />
+        ),
+        children: [{ path: "banking", Component: () => <h1>Banking</h1> }],
+      },
+      { path: "/logout", action: logout, Component: () => null },
+    ]);
+    const screen = await render(<Stub initialEntries={["/admin/1/banking"]} />);
+
+    await screen.getByRole("button", { name: /Amara Lindqvist/ }).click();
+    await expect
+      .element(screen.getByRole("menuitem", { name: "Dashboard" }))
+      .toBeVisible();
+    await expect.element(screen.getByText("amara@example.org")).toBeVisible();
+    await screen.getByRole("menuitem", { name: "Log out" }).click();
+    await vi.waitFor(() => expect(logout).toHaveBeenCalledOnce());
+    const [{ request }] = logout.mock.calls[0];
+    expect(request.method).toBe("POST");
+    expect(new URL(request.url).pathname).toBe("/logout");
   });
 });
 
@@ -195,8 +227,12 @@ describe("dashboard frame rail", () => {
     await cleanup();
 
     const second = await frame_at("/admin/1/banking");
+    const expand = second.getByRole("button", { name: "Expand sidebar" });
+    await expect.element(expand).toBeVisible();
+    await expand.click();
+    expect(localStorage.getItem("dashboard:rail")).toBe("0");
     await expect
-      .element(second.getByRole("button", { name: "Expand sidebar" }))
+      .element(second.getByRole("button", { name: "Collapse sidebar" }))
       .toBeVisible();
   });
 });
