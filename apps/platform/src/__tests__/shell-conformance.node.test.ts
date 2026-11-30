@@ -158,7 +158,7 @@ describe("the dashboard shell", () => {
     expect(offenders).toEqual([]);
   });
 
-  test("the frame is defined in one place", () => {
+  test("only the three dashboard routes mount the frame", () => {
     expect(files_with("<DashboardFrame")).toEqual([
       "apps/platform/src/components/dashboard-frame/frame.test.tsx",
       "apps/platform/src/routes/admin.$id/route.tsx",
