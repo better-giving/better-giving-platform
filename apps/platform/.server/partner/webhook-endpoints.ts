@@ -282,8 +282,8 @@ export async function pause_endpoint(
  * `seq`. a delivered event is never touched. a row already there gets a fresh
  * 72 hours and goes back to `retrying`, due now. a row whose attempt is in
  * flight keeps its claim and its next attempt (that attempt records its own
- * result) but still gets the fresh window, so it is not abandoned on the old
- * deadline once the claim ends */
+ * result) but still gets the fresh window, so the old deadline cannot abandon
+ * it once the claim ends */
 export async function queue_missed(
   db: DbOrTx,
   npo_id: number,
@@ -315,9 +315,8 @@ export async function queue_missed(
 }
 
 /** enables a paused endpoint and queues what it missed since it was created
- * (`queue_missed`), not only while paused. only a
- * paused endpoint resumes; any other state that is not enabled needs its signed
- * test */
+ * (`queue_missed`). only a paused endpoint resumes; any other state that is
+ * not enabled needs its signed test */
 export async function resume_endpoint(
   db: DbOrTx,
   npo_id: number,

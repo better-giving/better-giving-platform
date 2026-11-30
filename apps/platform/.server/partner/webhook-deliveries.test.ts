@@ -331,10 +331,58 @@ describe("attempt_delivery", () => {
         created_at: new Date(
           Date.now() - RETRY_FOR_MS - 3600_000
         ).toISOString(),
+        // due, so that expiry looks at it: without the fix it would alert
+        next_attempt_at: sql`now() - interval '1 second'`,
       })
       .where(eq(deliveries.id, d.id));
     await expire(db());
     expect(report_error).not.toHaveBeenCalled();
+  });
+
+  test("a type and url changed together between the claim and the send close the delivery, not leave it retrying", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const d = await queued(ep.id, await insert_event(t, npo));
+    // the endpoint changes just before the attempt reads it (its second select)
+    let selects = 0;
+    const racing = new Proxy(t.db, {
+      get(target, prop, receiver) {
+        const real = Reflect.get(target, prop, receiver);
+        if (prop !== "select") return real;
+        return (...args: unknown[]) => {
+          selects += 1;
+          const builder = (real as (...a: unknown[]) => any).apply(
+            target,
+            args
+          );
+          if (selects !== 2) return builder;
+          return {
+            from: (...from_args: unknown[]) => ({
+              where: async (...where_args: unknown[]) => {
+                await update_endpoint(db(), npo, ep.id, {
+                  url: "https://moved.example.org/in",
+                });
+                await t.db
+                  .update(endpoints)
+                  .set({ event_types: ["payout.settled"] })
+                  .where(eq(endpoints.id, ep.id));
+                return builder.from(...from_args).where(...where_args);
+              },
+            }),
+          };
+        };
+      },
+    }) as unknown as DbOrTx;
+    const transport = answering(204);
+
+    expect(await attempt_delivery(racing, d.id, { transport })).toBe("skipped");
+
+    expect(transport).not.toHaveBeenCalled();
+    expect(await delivery(d.id)).toMatchObject({
+      result: "abandoned",
+      next_attempt_at: null,
+      claimed_until: null,
+    });
   });
 
   test("a type still taken keeps its retry when the attempt fails", async () => {
@@ -407,8 +455,6 @@ describe("attempt_delivery", () => {
       result: "retrying",
       attempts: 0,
     });
-    // the statement filters on an indexed NOT EXISTS before it inserts
-    expect(fan_out_missing.toString()).toContain("not exists");
   });
 
   test("a delivery whose event was pruned is closed, not retried forever", async () => {

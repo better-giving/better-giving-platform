@@ -85,6 +85,11 @@ export async function fan_out_missing(db: DbOrTx): Promise<void> {
   `);
 }
 
+/** the endpoint still takes this delivery's type. a delivery whose type was
+ * dropped while its attempt was out ends with the attempt, not at the 72-hour
+ * give-up */
+const still_taken = sql`exists (select 1 from partner_webhook_endpoints w where w.id = ${deliveries.endpoint_id} and ${deliveries.event_type} = any(w.event_types))`;
+
 /** failures are counted at most once per endpoint per this long: a burst of
  * queued events failing together is one outage, not fourteen */
 export const FAILURE_COUNT_EVERY_S = 60;
@@ -162,9 +167,14 @@ async function attempt(
   const endpoint = await endpoint_row(db, claimed.endpoint_id);
   // the claim saw it enabled; a url change since moves it back to its test
   if (endpoint?.state !== "enabled") {
+    // released with its type's verdict: a type dropped meanwhile ends here
     await db
       .update(deliveries)
-      .set({ claimed_until: null })
+      .set({
+        claimed_until: null,
+        result: sql`case when ${still_taken} then 'retrying' else 'abandoned' end`,
+        next_attempt_at: sql`case when ${still_taken} then ${deliveries.next_attempt_at} else null end`,
+      })
       .where(eq(deliveries.id, id));
     return "skipped";
   }
@@ -204,9 +214,6 @@ async function attempt(
   }
 
   const attempts = claimed.attempts + 1;
-  // the endpoint may have dropped this type while the attempt was out: its
-  // retries end with the attempt, not at the 72-hour give-up
-  const still_taken = sql`exists (select 1 from partner_webhook_endpoints w where w.id = ${deliveries.endpoint_id} and ${deliveries.event_type} = any(w.event_types))`;
   await db
     .update(deliveries)
     .set({
