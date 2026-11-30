@@ -254,6 +254,16 @@ describe("0096_partner_webhook_endpoints carry-over", () => {
     expect(rows[0].same).toBe(rows[0].n);
   });
 
+  test("migration 0099 indexes occurred_at alone, for the 90-day cleanup", async () => {
+    const idx = await q(
+      "select indexdef from pg_indexes where indexname = 'partner_webhook_deliveries_occurred_at_idx'"
+    );
+    expect(idx).toHaveLength(1);
+    expect(String(idx[0].indexdef)).toMatch(
+      /ON public\.partner_webhook_deliveries USING btree \(occurred_at\)$/
+    );
+  });
+
   test("the tables carry the cap's lookups: unique per endpoint and event, and gone with the endpoint", async () => {
     await expect(
       t.client.exec(`insert into partner_webhook_deliveries (endpoint_id, event_id, event_type, result)

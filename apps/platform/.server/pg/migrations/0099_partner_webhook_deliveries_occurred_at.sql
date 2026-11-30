@@ -1,0 +1,1 @@
+CREATE INDEX "partner_webhook_deliveries_occurred_at_idx" ON "partner_webhook_deliveries" USING btree ("occurred_at");

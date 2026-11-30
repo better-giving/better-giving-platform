@@ -498,8 +498,9 @@ export const partner_webhook_deliveries = pgTable(
       t.occurred_at.desc(),
       t.id.desc()
     ),
-    // not read by the 90-day delete, which follows `occurred_at` (no index of
-    // its own); the 72-hour give-up reads the due index
+    // the 90-day delete follows `occurred_at`, and nothing else leads with it
+    index("partner_webhook_deliveries_occurred_at_idx").on(t.occurred_at),
+    // read by no sweep query now (the 72-hour give-up reads the due index)
     index("partner_webhook_deliveries_created_at_idx").on(t.created_at),
     index("partner_webhook_deliveries_due_idx")
       .on(t.next_attempt_at)
