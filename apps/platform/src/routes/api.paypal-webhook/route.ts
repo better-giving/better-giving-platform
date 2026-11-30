@@ -8,7 +8,9 @@ import {
   type Subs,
   type WebhookEvent,
 } from "@better-giving/paypal";
+import { and, eq, sql } from "drizzle-orm";
 import { report_degraded, report_error, report_resp } from "#/errors/report";
+import { capture_if_approved } from "#/routes/api.q-handler.$event/handle-paypal-order";
 import {
   calc_donation_settle,
   type IDonation,
@@ -26,8 +28,21 @@ import type { ISub, TInterval, TStatus } from "@/subscriptions";
 import { paypal as paypal_env, stage } from "$/env";
 import { paypal } from "$/kit/paypal";
 import { enqueue, schedule } from "$/kit/queue";
+import { fiat_monitor } from "$/kit/slack";
 import { push_events } from "$/partner/events";
-import { emit_payment_event } from "$/partner/payment-events";
+import {
+  emit_payment_event,
+  is_partner_donation,
+} from "$/partner/payment-events";
+import {
+  ended_by,
+  hold_stop_if_ended,
+  recurring_charged,
+  recurring_ended,
+  recurring_failed,
+  replay_charged,
+} from "$/partner/recurring";
+import { try_stop } from "$/partner/recurring-stop";
 import { db } from "$/pg/db";
 import { dispute_close, dispute_get } from "$/pg/queries/dispute";
 import {
@@ -45,6 +60,7 @@ import {
   sub_put,
   sub_update,
 } from "$/pg/queries/subscription";
+import { partner_payments } from "$/pg/schema/partner";
 import {
   alert_deadline,
   amount_label,
@@ -229,9 +245,20 @@ const is_refusal = (e: unknown): e is PayPalApiError =>
  * one recovering messages an earlier delivery never sent, and a 200 here would
  * stop paypal retrying with the dist still unsent. a missing subs id or
  * custom_id, or a 4xx on the lookup, is reported and answered 200 instead — no
- * retry can supply either.
+ * retry can supply either. the settling delivery's lost recurring.charged is
+ * written ahead of the lookup, from the sale's own payment row, so a failed or
+ * refused lookup doesn't hold it back.
  */
-const requeue_sale = async (sale_id: string, subs_id: string | undefined) => {
+const requeue_sale = async (
+  sale_id: string,
+  subs_id: string | undefined
+): Promise<boolean> => {
+  const row = await donation_by_sttl_id(sale_id);
+  const charged =
+    row && !is_reversed(row.status)
+      ? await db.transaction((tx) => replay_charged(tx, row.id))
+      : { msgs: [], lost: false };
+  await push_events(charged.msgs);
   const sub = subs_id
     ? await paypal.get_subscription(subs_id).catch((e: unknown) => {
         if (!is_refusal(e)) throw e;
@@ -247,17 +274,25 @@ const requeue_sale = async (sale_id: string, subs_id: string | undefined) => {
         return "refused" as const;
       })
     : undefined;
-  if (sub === "refused") return;
+  if (sub === "refused") return charged.lost;
   const order_id = sub?.custom_id;
   if (!order_id) {
     report_error(new Error(`no order id to requeue sale ${sale_id}`), {
       sale_id,
       subs_id,
     });
-    return;
+    return charged.lost;
   }
-  await requeue(await donation_by_sttl_id(sale_id), order_id);
+  await requeue(row, order_id);
+  return charged.lost;
 };
+
+/** the settle stands; the 500 is for paypal's redelivery, which replays the
+ * sale to write its event */
+const charge_lost = (sale_id: string) =>
+  new Response(`recurring.charged for sale ${sale_id} was not written`, {
+    status: 500,
+  });
 
 // -- signature verification --
 
@@ -487,6 +522,76 @@ const paypal_end_reason = (sub: Subs): string | null => {
     : reason;
 };
 
+/** a partner site's recurring gift hears what paypal's copy says: an end, a
+ * suspension for failed payments (a lapse: paypal stops retrying, and the
+ * subscription is cancelled there, since a suspension can resume), or, on a
+ * failed-payment event, the failed collection. an ended gift paypal bills
+ * again is cancelled there again. answers the events to push and the gift
+ * whose stop to try now; any other subscription writes nothing */
+const tell_partner_recurring = async (
+  event_type: string,
+  sub: Subs,
+  ended: { by_donor: boolean } | null
+): Promise<{ msgs: IMsg[]; stop_now: string | null }> => {
+  const subscription_id = sub.id ?? "";
+  // the order names its subscription only once a charge settles; custom_id
+  // names the order from approval on, so a failure or an ending before the
+  // first settled charge still finds the gift
+  const gift = sub.custom_id
+    ? { order_id: sub.custom_id }
+    : { subscription_id };
+  const stop = { kind: "paypal_subscription", id: subscription_id } as const;
+  const billing = sub.billing_info;
+  const none = { msgs: [], stop_now: null };
+  if (ended) {
+    const msgs = await recurring_ended(db, {
+      ...gift,
+      lapsed: false,
+      reason: ended.by_donor ? "donor_cancelled" : "processor_ended",
+    });
+    return { msgs, stop_now: null };
+  }
+  if (sub.status === "SUSPENDED" && (billing?.failed_payments_count ?? 0) > 0) {
+    const msgs = await recurring_ended(db, {
+      ...gift,
+      lapsed: true,
+      reason: "payment_failed",
+      stop,
+    });
+    return { msgs, stop_now: null };
+  }
+  if (sub.status === "ACTIVE") {
+    const stop_now = await hold_stop_if_ended(db, gift, stop);
+    if (stop_now) return { msgs: [], stop_now };
+  }
+  const failed = billing?.last_failed_payment;
+  if (event_type !== "BILLING.SUBSCRIPTION.PAYMENT.FAILED" || !failed) {
+    return none;
+  }
+  const last_paid = billing.last_payment?.time;
+  // paypal resets the count on a payment and keeps the last failure: one read
+  // after a later payment is not a failing collection
+  if (
+    !billing.failed_payments_count ||
+    (last_paid && Date.parse(failed.time) <= Date.parse(last_paid))
+  ) {
+    return none;
+  }
+  const msgs = await recurring_failed(db, {
+    ...gift,
+    // each attempt fails at its own time; the count can stand still across
+    // a cycle's retries
+    attempt_id: `${subscription_id}:${failed.time}`,
+    // the collection retried is the one after the last that was paid
+    attempt_key: `${subscription_id}:${last_paid ?? "first"}`,
+    attempt_count: billing.failed_payments_count,
+    next_retry_at: failed.next_payment_retry_time ?? null,
+    failed_at: failed.time,
+    reason: failed.reason_code ?? "payment_failed",
+  });
+  return { msgs, stop_now: null };
+};
+
 const AWAITING_CAPTURE = new Set<IDonation["status"]>(["created", "intent"]);
 
 // a completed charge refunded or reversed since still settles: its refund or
@@ -528,6 +633,88 @@ const read_order = (
         : { unread: e }
   );
 };
+
+/** paypal sends an event within seconds of making it, so one more than a
+ * minute old is a redelivery. no stamp counts as one, as a capture check
+ * with no schedule stamp does in `handle-paypal-order` */
+const is_redelivery = (create_time: string | undefined) =>
+  !create_time || Date.now() - Date.parse(create_time) > 60 * 1000;
+
+/** once per order: paypal redelivers a failing approval for days, and each
+ * redelivery fails the same capture. never throws: the capture's own error is
+ * what asks paypal to redeliver */
+async function alert_partner_capture(
+  p: { order_id: string; don_id: string },
+  e: unknown
+) {
+  const this_order = and(
+    eq(partner_payments.donation_id, p.don_id),
+    sql`${partner_payments.capture_alert_order_id} is distinct from ${p.order_id}`
+  );
+  try {
+    const [claimed] = await db
+      .update(partner_payments)
+      .set({ capture_alert_order_id: p.order_id })
+      .where(this_order)
+      .returning({ id: partner_payments.donation_id });
+    if (!claimed) return;
+  } catch (claim_err) {
+    report_degraded(claim_err, { order_id: p.order_id, don_id: p.don_id });
+    return;
+  }
+  try {
+    await fiat_monitor.send_alert({
+      type: "ERROR",
+      from: "paypal-webhook/partner-capture",
+      title: "PayPal capture of a partner site's payment failing",
+      body: [
+        `order ${p.order_id}, donation ${p.don_id}: ${e instanceof Error ? e.message : String(e)}`,
+        "the donor approved on the partner site and left; only paypal's redelivery of CHECKOUT.ORDER.APPROVED captures it, and paypal stops redelivering after about three days.",
+      ].join("\n"),
+    });
+  } catch (alert_err) {
+    report_degraded(alert_err, { order_id: p.order_id, don_id: p.don_id });
+    // unclaimed, so the next redelivery's failure alerts
+    await db
+      .update(partner_payments)
+      .set({ capture_alert_order_id: null })
+      .where(
+        and(
+          eq(partner_payments.donation_id, p.don_id),
+          eq(partner_payments.capture_alert_order_id, p.order_id)
+        )
+      )
+      .catch((err: unknown) => report_degraded(err, { don_id: p.don_id }));
+  }
+}
+
+/** a first charge the site had already ended its gift by: the donor paid for
+ * a gift the site was told is over. staff refund it by hand. alerted on the
+ * delivery that settled the sale, so a redelivery, which finds it settled,
+ * never repeats it. never throws: the sale is settled either way */
+async function alert_charged_after_end(p: {
+  sale_id: string;
+  subs_id: string;
+  don_id: string;
+  npo: string;
+  charged_at: string;
+}) {
+  try {
+    const rec = await ended_by(db, p.don_id, p.charged_at);
+    if (!rec) return;
+    await fiat_monitor.send_alert({
+      type: "ERROR",
+      from: "paypal-webhook/partner-recurring",
+      title: `PayPal charged sale ${p.sale_id} on a partner site's ended recurring gift`,
+      body: [
+        `sale ${p.sale_id}, subscription ${p.subs_id}, donation ${p.don_id}, to ${p.npo}: the site ended gift ${rec.id} before this first charge.`,
+        `refund sale ${p.sale_id} in the paypal dashboard; nothing refunds it on its own.`,
+      ].join("\n"),
+    });
+  } catch (err) {
+    report_degraded(err, { sale_id: p.sale_id, don_id: p.don_id });
+  }
+}
 
 const money = (value?: string, currency?: string) =>
   value ? `${value} ${currency ?? ""}`.trim() : "unknown";
@@ -1202,6 +1389,21 @@ export async function action({ request }: Route.ActionArgs) {
           return unroutable(ev, `paypal answered ${subs_db.refused} for plan`);
 
         await sub_put(db, subs_db);
+        // the partner site ended this gift before the donor approved it,
+        // when paypal had nothing to cancel yet. a cancel that fails here
+        // stays held for the partner-events cron
+        const ended_gift = await hold_stop_if_ended(
+          db,
+          { order_id: don_id },
+          { kind: "paypal_subscription", id: subs_id }
+        );
+        if (ended_gift) {
+          await sub_update(db, subs_id, {
+            status: "inactive",
+            status_cancel_reason: "cancelled by the partner site",
+          });
+          await try_stop(db, ended_gift);
+        }
         return new Response(`created subscription record ${subs_id}`, {
           status: 200,
         });
@@ -1215,7 +1417,12 @@ export async function action({ request }: Route.ActionArgs) {
         if (!subs_id) return unroutable(ev, "missing subscription id");
         // read from paypal, not the event: lifecycle events arrive in no order
         const sub = await fetch_resource(() =>
-          paypal.get_subscription(subs_id)
+          paypal.get_subscription(
+            subs_id,
+            ev.event_type === "BILLING.SUBSCRIPTION.PAYMENT.FAILED"
+              ? { fields: ["last_failed_payment"] }
+              : undefined
+          )
         );
         if (typeof sub === "number")
           return unroutable(
@@ -1248,6 +1455,13 @@ export async function action({ request }: Route.ActionArgs) {
         const end_reason = paypal_end_reason(sub);
         if (end_reason)
           await sub_cancel_reason_default(db, subs_id, end_reason);
+        const told = await tell_partner_recurring(
+          ev.event_type,
+          sub,
+          end_reason ? { by_donor: !!row.cancel_requested_at } : null
+        );
+        await push_events(told.msgs);
+        if (told.stop_now) await try_stop(db, told.stop_now);
         return new Response(`subscription ${subs_id} is ${row.status}`, {
           status: 200,
         });
@@ -1272,6 +1486,51 @@ export async function action({ request }: Route.ActionArgs) {
             don_id,
             donor_update(ps.email_address, ps.name, ps.address)
           );
+
+        // a partner site's form never calls our capture, so nothing races
+        // this one. a throw is a non-2xx: paypal's redelivery retries it under
+        // the same request id, and an order already captured is left alone
+        if (await is_partner_donation(db, don_id)) {
+          const refused = await capture_if_approved({ order_id, don_id }).catch(
+            async (e: unknown) => {
+              if (is_redelivery(ev.create_time)) {
+                await alert_partner_capture({ order_id, don_id }, e);
+              }
+              throw e;
+            }
+          );
+          if (!refused) return new Response("captured", { status: 200 });
+          // nothing was taken and the site's form has left: it is told so,
+          // unless a capture settled it meanwhile
+          const events = await db.transaction(async (tx) => {
+            const state = await donation_settle_state_locked(tx, don_id);
+            if (!state || state.sttl_id) return [];
+            if (refused.kind === "funding_refused") {
+              return emit_payment_event(tx, {
+                donation_id: don_id,
+                type: "payment.failed",
+                reason: refused.issue,
+              });
+            }
+            // closed as the gift id's retry closes a dead order
+            // (`.server/partner/payments.ts`), which then finds it expired
+            // and tells the site nothing more
+            if (!["created", "intent"].includes(state.status)) return [];
+            await donation_update(tx, don_id, { status: "expired" });
+            return emit_payment_event(tx, {
+              donation_id: don_id,
+              type: "payment.expired",
+              reason: "order_voided",
+            });
+          });
+          await push_events(events);
+          return new Response(
+            refused.kind === "funding_refused"
+              ? `funding refused: ${refused.issue}`
+              : "order voided",
+            { status: 200 }
+          );
+        }
 
         // not captured here: this event lands as the browser's own capture
         // runs, under the same request id. a check held past it captures
@@ -1684,7 +1943,8 @@ export async function action({ request }: Route.ActionArgs) {
           console.info(
             `[paypal webhook] sale ${sale_id} already settled, skipping`
           );
-          await requeue_sale(sale_id, ev_subs_id);
+          if (await requeue_sale(sale_id, ev_subs_id))
+            return charge_lost(sale_id);
           return new Response("already processed", { status: 200 });
         }
 
@@ -1843,25 +2103,53 @@ export async function action({ request }: Route.ActionArgs) {
           // clones the order row rather than settling it, so it never yields
           // one. the order row it would have settled is already reversed.
           if (result.op === "noop")
-            return { dup: false as const, row: don, msgs: [] };
-          return result.op === "update"
-            ? {
-                dup: false as const,
-                row: await donation_update(tx, result.order_id, result.patch),
-                msgs: result.msgs,
-              }
-            : {
-                dup: false as const,
-                row: await donation_put(tx, result.row),
-                msgs: result.msgs,
-              };
+            return {
+              dup: false as const,
+              row: don,
+              msgs: [],
+              charged: { msgs: [], lost: false },
+            };
+          const row =
+            result.op === "update"
+              ? await donation_update(tx, result.order_id, result.patch)
+              : await donation_put(tx, result.row);
+          // last in the transaction: a partner's recurring gift is told of
+          // the collection; any other subscription writes nothing
+          const charged = await recurring_charged(tx, {
+            order_id: don_id,
+            donation_id: row.id,
+            next_charge_at: next_billing
+              ? new Date(next_billing).toISOString()
+              : null,
+          });
+          return {
+            dup: false as const,
+            row,
+            msgs: result.msgs,
+            charged,
+            first: !don.settlement,
+          };
         });
 
         if (p.dup) {
           await requeue(p.row, don_id);
           return new Response("already processed", { status: 200 });
         }
+        // first: push_events never throws, and an enqueue that does must not
+        // hold a committed event back for the retry sweep
+        await push_events(p.charged.msgs);
+        // before enqueue: a failed enqueue answers 500, and the redelivery
+        // finds the sale settled and never reaches here again
+        if (p.first)
+          await alert_charged_after_end({
+            sale_id,
+            subs_id,
+            don_id,
+            npo: p.row.to_name,
+            charged_at: create_date,
+          });
         await enqueue(...p.msgs);
+        if (p.charged.lost) return charge_lost(sale_id);
 
         return Response.json({ id: p.row.id });
       }

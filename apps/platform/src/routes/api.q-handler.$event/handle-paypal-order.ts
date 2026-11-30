@@ -69,16 +69,29 @@ async function alert_ops(p: IPaypalOrderCapturePayload, e: unknown) {
   }
 }
 
-async function capture_if_approved({
+/** why nothing was captured: the order is gone, or the payer's funding was
+ * refused with paypal's issue */
+export type CaptureRefusal =
+  | { kind: "order_dead" }
+  | { kind: "funding_refused"; issue: string };
+
+/** captures an order paypal still shows APPROVED, under the browser's request
+ * id. an order already captured returns nothing; one gone (expired or voided)
+ * returns `order_dead`, a refused funding source is reported and returns
+ * paypal's issue, and any other failure throws */
+export async function capture_if_approved({
   order_id,
   don_id,
-}: IPaypalOrderCapturePayload) {
+}: Pick<IPaypalOrderCapturePayload, "order_id" | "don_id">): Promise<
+  CaptureRefusal | undefined
+> {
   const order = await paypal.get_order(order_id).catch((e: unknown) => {
     // expired or voided since: there is nothing left to capture
     if (e instanceof PayPalApiError && e.http_status === 404) return null;
     throw e;
   });
-  if (order?.status !== "APPROVED") return;
+  if (!order || order.status === "VOIDED") return { kind: "order_dead" };
+  if (order.status !== "APPROVED") return;
 
   try {
     await paypal.capture_order(order_id, `capture-${order_id}`);
@@ -90,5 +103,6 @@ async function capture_if_approved({
     if (!refused) throw e;
     // the donor left before capture, so this report is the only trace of it
     report_degraded(e, { order_id, don_id, issue: refused });
+    return { kind: "funding_refused", issue: refused };
   }
 }

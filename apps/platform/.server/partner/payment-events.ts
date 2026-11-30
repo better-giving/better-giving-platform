@@ -2,9 +2,13 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { IMsg } from "@/queue/types";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { dists } from "../pg/schema/dist";
-import { partner_events, partner_payments } from "../pg/schema/partner";
-import { emit_event, guarded, split_amount } from "./events";
-import { payment_of } from "./payment-read";
+import {
+  type IPartnerArrival,
+  partner_events,
+  partner_payments,
+} from "../pg/schema/partner";
+import { emit_event, guarded, restate_amount, split_amount } from "./events";
+import { payment_of, REPEAT } from "./payment-read";
 
 /** the nonprofit and gift a donation was made for, when a partner site made it */
 async function partner_of(tx: DbOrTx, donation_id: string) {
@@ -19,7 +23,14 @@ async function partner_of(tx: DbOrTx, donation_id: string) {
   return row ?? null;
 }
 
-type PaymentEvent = "payment.settled" | "payment.failed" | "payment.expired";
+/** whether a partner site asked for this donation through `POST /payments` */
+export const is_partner_donation = async (tx: DbOrTx, donation_id: string) =>
+  (await partner_of(tx, donation_id)) !== null;
+
+export type PaymentEvent =
+  | "payment.settled"
+  | "payment.failed"
+  | "payment.expired";
 
 const STATUS_OF: Record<PaymentEvent, "succeeded" | "failed" | "cancelled"> = {
   "payment.settled": "succeeded",
@@ -54,6 +65,84 @@ export async function emit_payment_event(
         ...(a.reason ? { reason: a.reason } : {}),
       },
     });
+  });
+}
+
+export interface IArrivalArgs {
+  donation_id: string;
+  coin: string;
+  coin_amount: string;
+  /** what arrived, in usd major units, at the rate `valued_by` names */
+  usd: number;
+  valued_by: IPartnerArrival["valued_by"];
+}
+
+/** a partner's crypto deposit settled: its arrival, the four parts restated
+ * at its value, then `payment.settled`, in the settle's transaction. a
+ * donation no partner made writes nothing */
+export async function settle_arrival(
+  tx: DbOrTx,
+  a: IArrivalArgs
+): Promise<IMsg[]> {
+  const p = await partner_of(tx, a.donation_id);
+  if (!p) return [];
+  const arrival: IPartnerArrival = {
+    coin: a.coin,
+    coin_amount: a.coin_amount,
+    valued_by: a.valued_by,
+    repeat_of: null,
+    amount: restate_amount(p.amount, Math.round(a.usd * 100)),
+  };
+  await tx
+    .update(partner_payments)
+    .set({ arrival })
+    .where(eq(partner_payments.donation_id, a.donation_id));
+  return emit_payment_event(tx, {
+    donation_id: a.donation_id,
+    type: "payment.settled",
+  });
+}
+
+/** a second deposit to a partner payment's address settled as a donation of
+ * its own (`donation_id`): it becomes a payment of its own under the same
+ * gift, naming the first in `repeat_of`. a repeat of this write changes nothing */
+export async function settle_repeat(
+  tx: DbOrTx,
+  a: IArrivalArgs & { repeat_of: string }
+): Promise<IMsg[]> {
+  const [first] = await tx
+    .select()
+    .from(partner_payments)
+    .where(eq(partner_payments.donation_id, a.repeat_of));
+  if (!first) return [];
+  const amount = restate_amount(first.amount, Math.round(a.usd * 100));
+  await tx
+    .insert(partner_payments)
+    .values({
+      npo_id: first.npo_id,
+      gift_id: `${first.gift_id}${REPEAT}${a.donation_id}`,
+      fingerprint: first.fingerprint,
+      method: first.method,
+      currency: first.currency,
+      amount,
+      attribution: first.attribution,
+      donation_id: a.donation_id,
+      response: {
+        id: a.donation_id,
+        client: { provider: "crypto", token: a.donation_id },
+      },
+      arrival: {
+        coin: a.coin,
+        coin_amount: a.coin_amount,
+        valued_by: a.valued_by,
+        repeat_of: a.repeat_of,
+        amount,
+      },
+    })
+    .onConflictDoNothing();
+  return emit_payment_event(tx, {
+    donation_id: a.donation_id,
+    type: "payment.settled",
   });
 }
 
@@ -119,7 +208,11 @@ export async function emit_reversal_event(
             a.amount_usd === undefined ? whole : Math.round(a.amount_usd * 100)
           );
     const moved = amount.gift + amount.gift_fee_cover > 0;
-    return emit_event(tx, {
+    // loaded on use: recurring.ts reaches the env-built db client at import,
+    // which this file's importers must not need
+    const { charged_before_reversal } = await import("./recurring");
+    const charged = await charged_before_reversal(tx, a.donation_id);
+    const reversal = await emit_event(tx, {
       npo_id: p.npo_id,
       type: a.type,
       dedupe_key: a.dedupe ?? `${a.type}:${a.ref}`,
@@ -136,6 +229,7 @@ export async function emit_reversal_event(
         ...(a.respond_by ? { respond_by: a.respond_by } : {}),
       },
     });
+    return [...charged, ...reversal];
   });
 }
 

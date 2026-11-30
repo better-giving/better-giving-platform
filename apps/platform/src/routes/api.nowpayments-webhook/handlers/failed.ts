@@ -16,7 +16,8 @@ import { write_on } from "./write";
  *  - ???
  *
  * the donor is emailed once, only by the delivery whose locked write moved the
- * row to `failed`.
+ * row to `failed`; that write also tells a partner site's donation
+ * `payment.failed`.
  */
 export async function handle_failed(
   payment: NP.PaymentPayload,
@@ -45,9 +46,14 @@ export async function handle_failed(
       ? `Paid amount: ${payment.actually_paid} ${payment.pay_currency} is less than the minimum processing amount: ${pay.min} ${payment.pay_currency}`
       : "Unknown error occurred";
 
-  const now = await write_on(order.id, payment, { repeat: false }, "fail", {
-    status: "failed",
-  });
+  const now = await write_on(
+    order.id,
+    payment,
+    { repeat: false },
+    "fail",
+    { status: "failed" },
+    { type: "payment.failed", reason: "payment_failed" }
+  );
   if (now.op !== "fail") return now;
 
   const x: email.IData = {

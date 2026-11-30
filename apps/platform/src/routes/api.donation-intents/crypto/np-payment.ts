@@ -1,4 +1,5 @@
 import type { Payment } from "#/types/crypto";
+import type { NP } from "@/nowpayments/types";
 import { nowpayments } from "$/env";
 import { np } from "$/kit/nowpayments";
 
@@ -11,25 +12,46 @@ export interface Order {
   price_usdpu: number;
   currency: string;
 }
+
+export interface IDepositOrder {
+  /** ours, sent as `order_id`: every ipn of the payment names it */
+  order_id: string;
+  description: string;
+  price_usd: number;
+  pay_currency: string;
+  webhook_url: string;
+}
+
+/** an invoice, then its payment: the address and amount the donor sends to */
+export async function np_deposit(o: IDepositOrder): Promise<NP.NewPayment> {
+  const invoice = await np.invoice({
+    price_amount: o.price_usd,
+    price_currency: "usd",
+    pay_currency: o.pay_currency,
+    ipn_callback_url: o.webhook_url,
+    order_id: o.order_id,
+    order_description: o.description,
+  });
+
+  return np.payment_invoice({
+    iid: invoice.id,
+    pay_currency: o.pay_currency,
+    order_description: o.description,
+    // simulated outcome; only the sandbox host accepts it
+    case: nowpayments.is_sandbox ? "success" : undefined,
+  });
+}
+
 export async function crypto_payment(
   order: Order,
   webhook_url: string
 ): Promise<Payment> {
-  const invoice = await np.invoice({
-    price_amount: order.amount * order.price_usdpu,
-    price_currency: "usd",
-    pay_currency: order.currency,
-    ipn_callback_url: webhook_url,
+  const p = await np_deposit({
     order_id: order.id,
-    order_description: order.description,
-  });
-
-  const p = await np.payment_invoice({
-    iid: invoice.id,
+    description: order.description,
+    price_usd: order.amount * order.price_usdpu,
     pay_currency: order.currency,
-    order_description: order.description,
-    // simulated outcome; only the sandbox host accepts it
-    case: nowpayments.is_sandbox ? "success" : undefined,
+    webhook_url,
   });
 
   return {

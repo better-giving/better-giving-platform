@@ -15,6 +15,7 @@ import { enqueue } from "$/kit/queue";
 import { stripe } from "$/kit/stripe";
 import { push_events } from "$/partner/events";
 import { emit_payment_event } from "$/partner/payment-events";
+import { recurring_charged } from "$/partner/recurring";
 import { db } from "$/pg/db";
 import {
   donation_by_sttl_id,
@@ -51,6 +52,7 @@ export async function handle_intent_succeeded({
         order_id: intent.metadata.order_id,
         subs_id: null,
         date: settlement.date,
+        next_charge_at: null,
       }
     : await invoice_ctx(intent.id);
 
@@ -70,6 +72,23 @@ export async function handle_intent_succeeded({
     // dist, npo credit, payout and receipt.
     const settled = await donation_by_sttl_id(settlement.id, tx);
     if (settled) {
+      const row = settled as IDonationSettled;
+      // the settling delivery's event write may have been lost. the replay
+      // writes it, and the dedupe key makes the repeat free when it was not.
+      // ahead of the reversal check: a collection a refund reversed since was
+      // still charged, and its refund is no news to a site never told of it
+      const replayed = inv_ctx.subs_id
+        ? await recurring_charged(
+            tx,
+            {
+              order_id: inv_ctx.order_id,
+              donation_id: row.id,
+              next_charge_at: inv_ctx.next_charge_at,
+            },
+            true
+          )
+        : null;
+
       // the write is done, but the enqueue below is not part of it: a qstash
       // 5xx or a function timeout between the commit and the loop leaves a
       // settled donation with no dist row, no npo credit, no payout and no
@@ -84,27 +103,37 @@ export async function handle_intent_succeeded({
       // donor already got back. `settled` is the row this charge actually
       // settled (the clone on a rebill), so its own status is the one that
       // decides.
-      if (is_reversed(settled.status)) return null;
+      if (is_reversed(settled.status)) {
+        return {
+          row,
+          msgs: [],
+          reversed: true,
+          recovered: true,
+          events: replayed?.msgs ?? [],
+          lost: replayed?.lost ?? false,
+        };
+      }
 
       // the settlement living on the order row means this was the charge that
       // opened the donation; on any other row it is a rebill clone, which is
       // excluded from employer matching.
-      const row = settled as IDonationSettled;
       const opened_it = row.id === inv_ctx.order_id;
-      // the settling delivery's event write is guarded, so it may have been
-      // lost. the dedupe key makes the repeat free when it was not
-      const events =
-        opened_it && !inv_ctx.subs_id
+      const charged = replayed ?? {
+        msgs: opened_it
           ? await emit_payment_event(tx, {
               donation_id: row.id,
               type: "payment.settled",
             })
-          : [];
+          : [],
+        lost: false,
+      };
       return {
         row,
         msgs: settle_msgs(row, { match: opened_it }),
+        reversed: false,
         recovered: true,
-        events,
+        events: charged.msgs,
+        lost: charged.lost,
       };
     }
 
@@ -138,33 +167,58 @@ export async function handle_intent_succeeded({
         ? await donation_update(tx, result.order_id, result.patch)
         : await donation_put(tx, result.row);
     // last in the transaction: it takes the partner tenant's event lock. a
-    // recurring collection reports no event
-    const events =
+    // recurring collection is a `recurring.charged`, never a payment.settled
+    const charged =
       inputs.kind === "one-time"
-        ? await emit_payment_event(tx, {
+        ? {
+            msgs: await emit_payment_event(tx, {
+              donation_id: row.id,
+              type: "payment.settled",
+            }),
+            lost: false,
+          }
+        : await recurring_charged(tx, {
+            order_id: inputs.order_id,
             donation_id: row.id,
-            type: "payment.settled",
-          })
-        : [];
-    return { row, msgs: result.msgs, recovered: false, events };
+            next_charge_at: inv_ctx.next_charge_at,
+          });
+    return {
+      row,
+      msgs: result.msgs,
+      reversed: false,
+      recovered: false,
+      events: charged.msgs,
+      lost: charged.lost,
+    };
   });
 
   // an event landing on a donation a refund already reversed. nothing is
-  // written and nothing is queued, and route.ts still answers 200 — stripe
-  // keeps redelivering anything else. worth seeing: money cleared at stripe
-  // against a donation we consider returned.
-  if (!written) {
+  // settled and nothing is queued (only a recurring.charged its settle lost
+  // is written), and route.ts still answers 200 — stripe keeps redelivering
+  // anything else. worth seeing: money cleared at stripe against a donation
+  // we consider returned.
+  const report_reversed = () =>
     report_error(
       new Error(`settle event on a reversed donation: ${intent.id}`),
       { order_id: inv_ctx.order_id, intent_id: intent.id }
     );
+  if (!written) {
+    report_reversed();
     return { id: inv_ctx.order_id };
   }
 
   // first: push_events never throws, and an enqueue that does must not hold
   // a committed event back for the retry sweep
   await push_events(written.events);
-  await enqueue(...written.msgs);
+  if (!written.reversed) await enqueue(...written.msgs);
+  // the settle stands; the error is for stripe's redelivery, which replays it
+  if (written.lost) {
+    throw new Error(`recurring.charged for ${written.row.id} was not written`);
+  }
+  if (written.reversed) {
+    report_reversed();
+    return { id: inv_ctx.order_id };
+  }
 
   if (written.recovered) {
     // the settle itself is fine — this reports that a delivery landed on an
@@ -207,7 +261,14 @@ async function invoice_ctx(intent_id: string) {
       : subs_details.subscription?.id;
   if (!subs_id) throw new Error("missing subscription id on recurring invoice");
 
-  return { order_id, subs_id, date: fromUnixTime(inv.created).toISOString() };
+  // the end of the period this invoice pays for is when the next one bills
+  const period_end = inv.lines?.data[0]?.period.end;
+  return {
+    order_id,
+    subs_id,
+    date: fromUnixTime(inv.created).toISOString(),
+    next_charge_at: period_end ? fromUnixTime(period_end).toISOString() : null,
+  };
 }
 
 function is_onetime(metadata: any): metadata is IMetadata {

@@ -357,14 +357,19 @@ export class PayPalSDK {
 
   /**
    * get a subscription by ID
+   * @param opts.fields opt-in fields paypal leaves out of the response unless asked
    */
   async get_subscription(
-    subscription_id: string
+    subscription_id: string,
+    opts: { fields?: ("last_failed_payment" | "plan")[] } = {}
   ): Promise<GetSubscriptionResponse> {
     const token = await this.get_access_token();
 
     const path = get_subscription_path.replace("{id}", subscription_id);
-    const response = await this.fetch(`${this.config.api_url}${path}`, {
+    const query = opts.fields?.length
+      ? `?${new URLSearchParams({ fields: opts.fields.join(",") })}`
+      : "";
+    const response = await this.fetch(`${this.config.api_url}${path}${query}`, {
       method: "GET",
       headers: {
         Authorization: `Bearer ${token}`,

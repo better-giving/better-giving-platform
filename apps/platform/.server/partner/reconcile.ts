@@ -5,6 +5,7 @@ import {
   gt,
   inArray,
   isNotNull,
+  isNull,
   or,
   type SQL,
   sql,
@@ -23,19 +24,17 @@ import { partner_events, partner_payments } from "../pg/schema/partner";
 import { payouts, settlements } from "../pg/schema/payout";
 import { donation_takes } from "../pg/schema/take";
 import { emit_dispute_close, emit_share_event } from "../refund/partner-events";
-import { emit_event, push_events, RETAIN_MS } from "./events";
+import { emit_event, push_events, REBUILD_MS } from "./events";
 import {
   emit_payment_event,
   emit_payout_returned,
   emit_payout_settled,
 } from "./payment-events";
+import { ever_settled, is_paid, refunded_unsettled } from "./payment-read";
 
 /** rows of each kind read per run */
 const BATCH = 100;
-/** under RETAIN_MS: an event written with its row is still kept when the
- * sweep reads the row, so a deleted one is never written, and sent, again */
-const WINDOW_MS = RETAIN_MS - 30 * 24 * 60 * 60 * 1000;
-const WINDOW = sql`now() - make_interval(secs => ${WINDOW_MS / 1000})`;
+const WINDOW = sql`now() - make_interval(secs => ${REBUILD_MS / 1000})`;
 
 const event_with = (npo_id: unknown, key: unknown) =>
   sql`exists (select 1 from ${partner_events} where ${partner_events.npo_id} = ${npo_id} and ${partner_events.dedupe_key} = ${key})`;
@@ -89,6 +88,9 @@ const payment_rows = (db: DbOrTx, only?: string) =>
     .select({
       donation_id: partner_payments.donation_id,
       status: donations.status,
+      method: partner_payments.method,
+      superseded_at: partner_payments.superseded_at,
+      settled: ever_settled,
     })
     .from(partner_payments)
     .innerJoin(donations, eq(donations.id, partner_payments.donation_id))
@@ -108,7 +110,8 @@ const payment_rows = (db: DbOrTx, only?: string) =>
         ]),
         no_event(
           partner_payments.npo_id,
-          sql`(case when ${donations.status} in ('settled','refunded','refunded_loss') then 'payment.settled:' when ${donations.status} = 'failed' then 'payment.failed:' else 'payment.expired:' end) || ${partner_payments.donation_id}`
+          // a refund is told settled only where the money settled first
+          sql`(case when ${donations.status} = 'settled' or (${donations.status} in ('refunded','refunded_loss') and ${ever_settled}) then 'payment.settled:' when ${donations.status} in ('failed','refunded','refunded_loss') then 'payment.failed:' else 'payment.expired:' end) || ${partner_payments.donation_id}`
         )
       )
     )
@@ -123,22 +126,120 @@ async function payments(db: DbOrTx): Promise<IMsg[]> {
     // read again under the locks: the status may have moved since
     const [now] = await payment_rows(tx, r.donation_id);
     if (!now?.donation_id) return [];
-    const settled = ["settled", "refunded", "refunded_loss"].includes(
-      now.status
-    );
+    const settled = is_paid(now.status, now.settled);
+    const failed =
+      now.status === "failed" || refunded_unsettled(now.status, now.settled);
     return emit_payment_event(tx, {
       donation_id: now.donation_id,
       type: settled
         ? "payment.settled"
-        : now.status === "failed"
+        : failed
           ? "payment.failed"
           : "payment.expired",
-      // only chariot's grant cancel leaves a gift cancelled
-      ...(settled
-        ? {}
-        : {
-            reason: now.status === "cancelled" ? "grant_canceled" : "recovered",
-          }),
+      ...(settled ? {} : { reason: closed_reason(now) }),
+    });
+  });
+}
+
+/** the reason the live write gives for this close, so a rebuilt event says
+ * what happened: `recovered` only where the row doesn't tell */
+const closed_reason = (r: {
+  status: string;
+  method: string;
+  superseded_at: unknown;
+  settled: boolean;
+}): string => {
+  // only chariot's grant cancel leaves a gift cancelled
+  if (r.status === "cancelled") return "grant_canceled";
+  if (refunded_unsettled(r.status, r.settled)) return "refunded_before_settle";
+  if (r.status === "failed") {
+    return r.method === "crypto" ? "payment_failed" : "recovered";
+  }
+  if (r.status !== "expired") return "recovered";
+  // a paypal order voided unapproved is closed under a renamed gift id
+  if (r.superseded_at) return "order_voided";
+  // the sweep's lapse and nowpayments' own `expired` alike: nothing arrived
+  if (r.method === "crypto") return "deposit_expired";
+  return "recovered";
+};
+
+/** crypto deposits nothing arrived on by the time they were watched until.
+ * one confirming has a deposit on its way and is left to its ipn */
+const lapsed_rows = (db: DbOrTx, only?: string) =>
+  db
+    .select({ donation_id: partner_payments.donation_id })
+    .from(partner_payments)
+    .innerJoin(donations, eq(donations.id, partner_payments.donation_id))
+    .where(
+      and(
+        only ? eq(partner_payments.donation_id, only) : undefined,
+        eq(partner_payments.method, "crypto"),
+        inArray(donations.status, ["created", "intent"]),
+        sql`(${partner_payments.response}->'deposit'->>'valid_until')::timestamptz < now()`
+      )
+    )
+    .orderBy(asc(partner_payments.created_at))
+    .limit(only ? 1 : BATCH);
+
+/** kept deposits whose request died before answering, now no longer watched:
+ * nobody was given the address, so nothing can arrive on it */
+const unanswered_rows = (db: DbOrTx, only?: string) =>
+  db
+    .select({ donation_id: partner_payments.donation_id })
+    .from(partner_payments)
+    .innerJoin(donations, eq(donations.id, partner_payments.donation_id))
+    .where(
+      and(
+        only ? eq(partner_payments.donation_id, only) : undefined,
+        eq(partner_payments.method, "crypto"),
+        isNull(partner_payments.response),
+        inArray(donations.status, ["created", "intent"]),
+        sql`(${partner_payments.provider_state}->'deposit'->>'valid_until')::timestamptz < now()`
+      )
+    )
+    .orderBy(asc(partner_payments.created_at))
+    .limit(only ? 1 : BATCH);
+
+/** a crypto payment's expiry: no ipn reports one nobody paid, so the sweep
+ * closes it once its deposit is no longer watched. one never answered gives
+ * its gift id back, as a refusal would, and tells the site nothing: it never
+ * had the id */
+async function lapsed_deposits(db: DbOrTx): Promise<IMsg[]> {
+  const unanswered = (await unanswered_rows(db)).flatMap((r) =>
+    r.donation_id ? [{ donation_id: r.donation_id }] : []
+  );
+  await per_gift(db, unanswered, async (tx, r) => {
+    const [now] = await unanswered_rows(tx, r.donation_id);
+    if (!now) return [];
+    await tx
+      .delete(partner_payments)
+      .where(
+        and(
+          eq(partner_payments.donation_id, r.donation_id),
+          isNull(partner_payments.response)
+        )
+      );
+    await tx
+      .update(donations)
+      .set({ status: "expired" })
+      .where(eq(donations.id, r.donation_id));
+    return [];
+  });
+
+  const rows = (await lapsed_rows(db)).flatMap((r) =>
+    r.donation_id ? [{ donation_id: r.donation_id }] : []
+  );
+  return per_gift(db, rows, async (tx, r) => {
+    const [now] = await lapsed_rows(tx, r.donation_id);
+    if (!now) return [];
+    await tx
+      .update(donations)
+      .set({ status: "expired" })
+      .where(eq(donations.id, r.donation_id));
+    return emit_payment_event(tx, {
+      donation_id: r.donation_id,
+      type: "payment.expired",
+      reason: "deposit_expired",
     });
   });
 }
@@ -483,7 +584,7 @@ async function payout_events(db: DbOrTx): Promise<IMsg[]> {
  * event under the same dedupe key the original write used: a run that finds
  * the event already there writes nothing, and one that finds it missing
  * writes it late, so it takes a later `seq` than events that followed it
- * (sites don't assume order). a row is read for `WINDOW_MS` after its own
+ * (sites don't assume order). a row is read for `REBUILD_MS` after its own
  * time (the payment's, the refund's, the dispute's open or close, the
  * settlement's), and at most `BATCH` rows of each kind per run, oldest
  * first. only what the live path writes is rebuilt: a change it reports to
@@ -494,7 +595,14 @@ async function payout_events(db: DbOrTx): Promise<IMsg[]> {
  */
 export async function reconcile_events(db: DbOrTx): Promise<number> {
   const msgs: IMsg[] = [];
-  for (const step of [payments, refunds, disputes, payout_events]) {
+  // the expiry first, so the lost-event rebuild never tells it as `recovered`
+  for (const step of [
+    lapsed_deposits,
+    payments,
+    refunds,
+    disputes,
+    payout_events,
+  ]) {
     try {
       msgs.push(...(await step(db)));
     } catch (err) {

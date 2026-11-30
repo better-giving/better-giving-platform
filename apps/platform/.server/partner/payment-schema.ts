@@ -58,3 +58,17 @@ export const payment_request = v.object({
 });
 
 export type PaymentRequest = v.InferOutput<typeof payment_request>;
+
+/** the intervals readiness can name; readiness `intervals` decides which a
+ * method takes for this nonprofit */
+export const INTERVALS = ["weekly", "monthly", "yearly"] as const;
+export type Interval = (typeof INTERVALS)[number];
+
+/** `POST /recurring`: the payment's body plus `interval` and `donor_page_url` */
+export const recurring_request = v.object({
+  ...payment_request.entries,
+  interval: v.picklist(INTERVALS),
+  donor_page_url: v.pipe($req, v.url()),
+});
+
+export type RecurringRequest = v.InferOutput<typeof recurring_request>;

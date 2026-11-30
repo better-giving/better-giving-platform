@@ -1,7 +1,7 @@
 import { getDotPath, safeParse } from "valibot";
 import { open_key, partner_route } from "$/partner/gate";
 import { payment_request } from "$/partner/payment-schema";
-import { create_payment } from "$/partner/payments";
+import { create_payment, idempotency_key_of } from "$/partner/payments";
 import { problem } from "$/partner/problem";
 import { db } from "$/pg/db";
 import type { Route } from "./+types/api.partner.v1.payments";
@@ -12,6 +12,8 @@ export const action = partner_route(async ({ request }: Route.ActionArgs) => {
   if (request.method !== "POST") return problem("not_found");
   const live = await open_key(db, request, "list_write");
   if (live instanceof Response) return live;
+  const idem = idempotency_key_of(request);
+  if (idem instanceof Response) return idem;
 
   const body = await request.json().catch(() => undefined);
   if (body === undefined) {
@@ -27,5 +29,5 @@ export const action = partner_route(async ({ request }: Route.ActionArgs) => {
     });
   }
 
-  return create_payment(db, live.npo_id, parsed.output);
+  return create_payment(db, live.npo_id, parsed.output, idem);
 });

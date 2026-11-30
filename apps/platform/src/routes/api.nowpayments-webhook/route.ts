@@ -231,9 +231,14 @@ async function dispatch(payment: NP.PaymentPayload): Promise<void> {
     }
 
     case "expire": {
-      const now = await write_on(prior.id, payment, ORDER, "expire", {
-        status: "expired",
-      });
+      const now = await write_on(
+        prior.id,
+        payment,
+        ORDER,
+        "expire",
+        { status: "expired" },
+        { type: "payment.expired", reason: "deposit_expired" }
+      );
       return log(now.op === "expire" ? "expired" : `expired, ${now.op}`, ref);
     }
 

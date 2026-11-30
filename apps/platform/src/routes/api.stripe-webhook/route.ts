@@ -5,6 +5,8 @@ import { FIRST_PAYMENT_INCOMPLETE, type ISubUpdate } from "@/subscriptions";
 import { stripe as stripe_env } from "$/env";
 import { enqueue } from "$/kit/queue";
 import { stripe } from "$/kit/stripe";
+import { push_events } from "$/partner/events";
+import { type RecurringEndReason, recurring_ended } from "$/partner/recurring";
 import { db } from "$/pg/db";
 import { agent_donation_expire } from "$/pg/queries/donation";
 import {
@@ -52,6 +54,25 @@ const stripe_end_reason = (sub: Stripe.Subscription): string | null => {
     details?.reason ?? (sub.status === "unpaid" ? "payment_failed" : null);
   if (!reason) return null;
   return details?.comment ? `${reason}: ${details.comment}` : reason;
+};
+
+/** a partner site's `recurring.ended` reason for an ended subscription row:
+ * the donor's own cancel, retries run out or a first invoice never paid, or
+ * else the processor ended it */
+const partner_end_reason = (
+  row: {
+    status_cancel_reason?: string | null;
+    cancel_requested_at?: string | null;
+  },
+  sub: Stripe.Subscription
+): RecurringEndReason => {
+  if (row.cancel_requested_at) return "donor_cancelled";
+  if (
+    sub.status === "incomplete_expired" ||
+    row.status_cancel_reason?.startsWith("payment_failed")
+  )
+    return "payment_failed";
+  return "processor_ended";
 };
 
 /** the first reason recorded stays (the donor's, an admin's, or an earlier stripe one) */
@@ -168,6 +189,17 @@ export async function action({ request }: Route.ActionArgs) {
         if (row?.status === "inactive" && !NO_CANCEL_TO_QUEUE.has(sub.status)) {
           await enqueue(msg("sub-deactivated", row));
         }
+        // a first invoice never paid in its window ends the subscription
+        // here, with no `customer.subscription.deleted` promised for it
+        if (sub.status === "incomplete_expired") {
+          await push_events(
+            await recurring_ended(db, {
+              subscription_id: sub.id,
+              lapsed: true,
+              reason: "payment_failed",
+            })
+          );
+        }
         console.info(
           `Updated subscription ${sub.id} next_billing to ${period_end}`
         );
@@ -185,6 +217,16 @@ export async function action({ request }: Route.ActionArgs) {
             status: 404,
           });
         }
+        // the row's first reason says why: a cancel queued after retries ran
+        // out still reaches stripe as a requested cancel
+        const reason = partner_end_reason(row, sub);
+        await push_events(
+          await recurring_ended(db, {
+            subscription_id: sub.id,
+            lapsed: reason === "payment_failed",
+            reason,
+          })
+        );
         break;
       }
       case "checkout.session.expired": {

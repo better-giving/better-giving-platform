@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   index,
   integer,
@@ -130,16 +131,52 @@ export interface IPartnerAttribution {
   page_origin?: string;
 }
 
+/** where a crypto donor sends the coin, as `POST /payments` answers it */
+export interface IPartnerDeposit {
+  address: string;
+  memo: string | null;
+  coin: string;
+  network: string;
+  /** decimal strings, in the coin */
+  coin_amount: string;
+  gift_coin_amount?: string;
+  /** iso; the deposit is watched until then */
+  valid_until: string;
+}
+
 export interface IPartnerProviderState {
   customer_id?: string;
   /** null when the first attempt chose none */
   descriptor_suffix?: string | null;
+  /** a crypto payment's deposit, kept the moment it is made so a retry
+   * answers it rather than making a second one. `via_extra` is the donation's
+   * processor ref (the nowpayments payment id) */
+  deposit?: IPartnerDeposit & { via_extra: string; usdpu: number };
 }
 
 /** the answer to `POST /payments`, kept to replay */
 export interface IPartnerPaymentAnswer {
   id: string;
-  client: { provider: "stripe" | "paypal" | "chariot"; token: string };
+  client: {
+    provider: "stripe" | "paypal" | "chariot" | "crypto";
+    token: string;
+  };
+  deposit?: IPartnerDeposit;
+  /** `POST /recurring`'s answer, whose `id` is the recurring gift's */
+  customer_id?: string;
+  state?: "pending";
+  started_at?: string;
+}
+
+/** what arrived on a crypto payment, and the four parts restated at its
+ * value. `amount` is ours: the wire's `arrival` carries the rest */
+export interface IPartnerArrival {
+  coin: string;
+  coin_amount: string;
+  valued_by: "arrival_rate" | "processor_estimate";
+  /** the payment id of the first deposit to the same address */
+  repeat_of: string | null;
+  amount: IPartnerAmount;
 }
 
 /** one payment a partner site asked for. `(npo_id, gift_id)` is the site's
@@ -180,9 +217,22 @@ export const partner_payments = pgTable(
     // set when a voided PayPal order was replaced under its gift id: the row
     // stays, under a renamed gift id, so the old payment id still reads
     superseded_at: timestamptz("superseded_at"),
+    // a crypto payment's settled deposit, written with its settle
+    arrival: jsonb("arrival").$type<IPartnerArrival>(),
+    // the recurring gift this row is the plan of, or one collection of
+    recurring_id: text("recurring_id"),
+    // the request's `Idempotency-Key`, when it sent one: kept for good, one
+    // gift per key per nonprofit
+    idempotency_key: text("idempotency_key"),
+    // the paypal order staff were last alerted of a failing capture for: one
+    // alert per order, however often paypal redelivers its approval
+    capture_alert_order_id: text("capture_alert_order_id"),
   },
   (t) => [
     primaryKey({ columns: [t.npo_id, t.gift_id] }),
+    uniqueIndex("partner_payments_idempotency_key_idx")
+      .on(t.npo_id, t.idempotency_key)
+      .where(sql`${t.idempotency_key} is not null`),
     uniqueIndex("partner_payments_donation_id_idx").on(t.donation_id),
     uniqueIndex("partner_payments_session_id_idx")
       .on(t.authorized_session_id)
@@ -190,5 +240,162 @@ export const partner_payments = pgTable(
     uniqueIndex("partner_payments_grant_id_idx")
       .on(t.grant_id)
       .where(sql`${t.grant_id} is not null`),
+  ]
+);
+
+/** a failed collection of a recurring gift, as the wire's `failed_attempt` */
+export interface IPartnerFailedAttempt {
+  /** the collection being retried: the same across its attempts */
+  attempt_key: string;
+  attempt_count: number;
+  next_retry_at: string | null;
+  failed_at: string;
+  amount: IPartnerAmount;
+  currency: string;
+}
+
+/** what can still charge an ended gift's donor at its processor */
+export type PartnerStopKind =
+  | "stripe_subscription"
+  | "stripe_setup_intent"
+  | "paypal_subscription";
+
+/** a recurring gift a partner site asked for through `POST /recurring`. its
+ * plan is the `partner_payments` row of the same `gift_id`, whose donation is
+ * the subscription's order and first collection; the processor's webhooks move
+ * this row */
+export const partner_recurring = pgTable(
+  "partner_recurring",
+  {
+    id: text("id").primaryKey(),
+    npo_id: integer("npo_id")
+      .notNull()
+      .references(() => npos.id, { onDelete: "cascade" }),
+    gift_id: text("gift_id").notNull(),
+    // the subscription's order donation
+    order_id: text("order_id").notNull().unique(),
+    interval: text("interval")
+      .$type<"weekly" | "monthly" | "yearly">()
+      .notNull(),
+    donor_page_url: text("donor_page_url").notNull(),
+    customer_id: text("customer_id").notNull(),
+    // pending until the first collection; lapsed and ended are final
+    state: text("state")
+      .$type<"pending" | "active" | "lapsed" | "ended">()
+      .notNull()
+      .default("pending"),
+    started_at: timestamptz_now("started_at"),
+    latest_payment_id: text("latest_payment_id"),
+    next_charge_at: timestamptz("next_charge_at"),
+    failed_attempt: jsonb("failed_attempt").$type<IPartnerFailedAttempt>(),
+    ended_at: timestamptz("ended_at"),
+    end_reason: text("end_reason"),
+    // what the ending left to stop at the processor, written with the ending
+    // and retried by the partner-events cron until the processor confirms it
+    stop_kind: text("stop_kind").$type<PartnerStopKind>(),
+    stop_id: text("stop_id"),
+    stop_attempts: integer("stop_attempts").notNull().default(0),
+    stop_last_error: text("stop_last_error"),
+    stop_next_at: timestamptz("stop_next_at"),
+    stop_confirmed_at: timestamptz("stop_confirmed_at"),
+    // staff were told the stop keeps failing; set once per target
+    stop_alerted_at: timestamptz("stop_alerted_at"),
+  },
+  (t) => [
+    uniqueIndex("partner_recurring_npo_gift_idx").on(t.npo_id, t.gift_id),
+    index("partner_recurring_stop_due_idx")
+      .on(t.stop_next_at)
+      .where(sql`${t.stop_id} is not null and ${t.stop_confirmed_at} is null`),
+    check(
+      "partner_recurring_stop_kind",
+      sql`${t.stop_kind} in ('stripe_subscription', 'stripe_setup_intent', 'paypal_subscription')`
+    ),
+    check(
+      "partner_recurring_state",
+      sql`${t.state} in ('pending', 'active', 'lapsed', 'ended')`
+    ),
+    // a final state is exactly an ended gift: the code reads "has ended" from
+    // ended_at, the wire reads state
+    check(
+      "partner_recurring_ended",
+      sql`(${t.state} in ('lapsed', 'ended')) = (${t.ended_at} is not null)`
+    ),
+    check(
+      "partner_recurring_interval",
+      sql`${t.interval} in ('weekly', 'monthly', 'yearly')`
+    ),
+  ]
+);
+
+/** a wallet's state on a Stripe payment method domain, as Stripe reported it */
+export interface IWalletStatus {
+  status: string;
+  error_message: string | null;
+}
+
+export type WalletName = "apple_pay" | "google_pay" | "link";
+
+/** one embedding hostname, account-wide: the one Stripe payment method domain
+ * every nonprofit using it shares. `next_attempt_at` is the write queue: a
+ * host with one is due for the registry's writer, which settles its Stripe
+ * domain to whether any nonprofit is allowed on it */
+export const partner_wallet_hosts = pgTable(
+  "partner_wallet_hosts",
+  {
+    host: text("host").primaryKey(),
+    stripe_domain_id: text("stripe_domain_id").unique(),
+    // true only when this registry's create made the Stripe domain: only those
+    // are ever disabled. one found already on Stripe (by the writer's list or
+    // the sweep) stays false and is left as it is
+    created_by_registry: boolean("created_by_registry")
+      .notNull()
+      .default(false),
+    enabled: boolean("enabled").notNull().default(false),
+    wallets: jsonb("wallets").$type<Record<WalletName, IWalletStatus>>(),
+    checked_at: timestamptz("checked_at"),
+    next_attempt_at: timestamptz("next_attempt_at"),
+    attempts: integer("attempts").notNull().default(0),
+    // the writer's lease on the host while it talks to Stripe
+    claimed_until: timestamptz("claimed_until"),
+    created_at: timestamptz_now("created_at"),
+  },
+  (t) => [
+    index("partner_wallet_hosts_due_idx")
+      .on(t.next_attempt_at)
+      .where(sql`${t.next_attempt_at} is not null`),
+    // a mixed-case twin would be a second row for one Stripe domain
+    check("partner_wallet_hosts_host_lower", sql`${t.host} = lower(${t.host})`),
+  ]
+);
+
+/** a nonprofit's use of a wallet host, and staff's review of it. `auto` is a
+ * host the nonprofit is known to own (its approved registration's website,
+ * or the site host staff set); any other waits as `waiting` until staff
+ * approve or refuse it */
+export const partner_wallet_host_npos = pgTable(
+  "partner_wallet_host_npos",
+  {
+    host: text("host")
+      .notNull()
+      .references(() => partner_wallet_hosts.host, { onDelete: "cascade" }),
+    npo_id: integer("npo_id")
+      .notNull()
+      .references(() => npos.id, { onDelete: "cascade" }),
+    review: text("review")
+      .$type<"auto" | "approved" | "waiting" | "refused">()
+      .notNull(),
+    reviewed_by: text("reviewed_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    reviewed_at: timestamptz("reviewed_at"),
+    created_at: timestamptz_now("created_at"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.host, t.npo_id] }),
+    index("partner_wallet_host_npos_npo_idx").on(t.npo_id),
+    check(
+      "partner_wallet_host_npos_review",
+      sql`${t.review} in ('auto', 'approved', 'waiting', 'refused')`
+    ),
   ]
 );

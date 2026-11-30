@@ -21,7 +21,9 @@ vi.mock("../kit/queue", () => ({ schedule }));
 const report_error = vi.hoisted(() => vi.fn());
 vi.mock("#/errors/report", () => ({ report_error }));
 
-const { donations } = await import("../pg/schema/donation");
+const { donations, donation_settlements } = await import(
+  "../pg/schema/donation"
+);
 const { donation_disputes } = await import("../pg/schema/dispute");
 const { donation_takes } = await import("../pg/schema/take");
 const { dists } = await import("../pg/schema/dist");
@@ -155,6 +157,76 @@ describe("payment events a failed write lost", () => {
     // chariot's grant cancel, under the reason its live write gives
     expect(await events_of(t.db, cancelled.npo_id)).toMatchObject([
       { type: "payment.expired", data: { reason: "grant_canceled" } },
+    ]);
+  });
+
+  test("a crypto failure's lost event is told payment_failed, the reason its live write gives", async () => {
+    const failed = await seed("failed");
+    await t.db
+      .update(partner_payments)
+      .set({ method: "crypto" })
+      .where(eq(partner_payments.donation_id, failed.id));
+
+    await reconcile_events(db());
+
+    expect(await events_of(t.db, failed.npo_id)).toMatchObject([
+      { type: "payment.failed", data: { reason: "payment_failed" } },
+    ]);
+  });
+
+  test("a refund of a payment that never settled is told payment.failed, never payment.settled; one that settled first is told settled", async () => {
+    const unsettled = await seed("refunded");
+    const arrived = await seed("refunded");
+    await t.db
+      .update(partner_payments)
+      .set({
+        arrival: {
+          coin: "BTC",
+          coin_amount: "0.001",
+          valued_by: "arrival_rate",
+          repeat_of: null,
+          amount: {
+            gift: 9000,
+            gift_fee_cover: 500,
+            contribution: 400,
+            contribution_fee_cover: 100,
+          },
+        },
+      })
+      .where(eq(partner_payments.donation_id, arrived.id));
+    const recorded = await seed("refunded_loss");
+    await t.db.insert(donation_settlements).values({
+      donation_id: recorded.id,
+      sttl_id: "pi_settled",
+      date: "2026-11-01T00:00:00.000Z",
+      currency: "USD",
+      net: 95,
+      fee: 5,
+    });
+
+    await reconcile_events(db());
+
+    expect(await events_of(t.db, unsettled.npo_id)).toMatchObject([
+      {
+        type: "payment.failed",
+        data: { status: "failed", reason: "refunded_before_settle" },
+      },
+    ]);
+    expect(await types(arrived.npo_id)).toEqual(["payment.settled"]);
+    expect(await types(recorded.npo_id)).toEqual(["payment.settled"]);
+  });
+
+  test("a voided order's lost expiry is told under the reason its live write gives", async () => {
+    const voided = await seed("expired");
+    await t.db
+      .update(partner_payments)
+      .set({ superseded_at: new Date().toISOString() })
+      .where(eq(partner_payments.donation_id, voided.id));
+
+    await reconcile_events(db());
+
+    expect(await events_of(t.db, voided.npo_id)).toMatchObject([
+      { type: "payment.expired", data: { reason: "order_voided" } },
     ]);
   });
 

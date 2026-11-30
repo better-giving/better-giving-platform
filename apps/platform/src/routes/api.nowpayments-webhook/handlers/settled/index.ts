@@ -5,11 +5,15 @@ import {
   type IDonationUpdate,
   settle_msgs,
 } from "@/donations";
+import { amnt_sum } from "@/donations/helpers";
 import type { NP } from "@/nowpayments/types";
 import { usdpu_of } from "@/nowpayments/usdpu";
 import { nowpayments } from "$/env";
 import { np } from "$/kit/nowpayments";
 import { enqueue } from "$/kit/queue";
+import { push_events } from "$/partner/events";
+import { type IArrivalArgs, settle_arrival } from "$/partner/payment-events";
+import { coin_str } from "$/partner/payment-read";
 import { db } from "$/pg/db";
 import { donation_has_dists } from "$/pg/queries/dist";
 import {
@@ -99,19 +103,20 @@ const requeue = async (row: IDonation | undefined) => {
  * donor paid answers 4xx on every redelivery, and holding the settle for a
  * rate would leave arrived funds unsettled once redelivery gives up
  */
-const settle_upusd = async (
+export const settle_upusd = async (
   payment: NP.PaymentPayload,
   prior: IDonation
-): Promise<number> => {
+): Promise<{ upusd: number; valued_by: IArrivalArgs["valued_by"] }> => {
   try {
-    return 1 / (await usdpu_of(np, payment.pay_currency));
+    const upusd = 1 / (await usdpu_of(np, payment.pay_currency));
+    return { upusd, valued_by: "arrival_rate" };
   } catch (err) {
     await alert({
       title: "Settled at the intent's rate",
       type: "ERROR",
       body: `${ref_of(payment)} upusd:${prior.upusd} estimate: ${err instanceof Error ? err.message : String(err)}`,
     });
-    return prior.upusd;
+    return { upusd: prior.upusd, valued_by: "processor_estimate" };
   }
 };
 
@@ -130,11 +135,12 @@ export const handle_settled = async (
 
   // what arrived, not the quote or an earlier confirming's figure — an
   // underpayment is accepted as a donation of it too
-  const paid: IDonationUpdate = {
+  const rate = await settle_upusd(payment, prior);
+  const paid = {
     amount: paid_amount(payment, prior, nowpayments.is_sandbox),
     currency: prior.currency,
-    upusd: await settle_upusd(payment, prior),
-  };
+    upusd: rate.upusd,
+  } satisfies IDonationUpdate;
 
   const result = calc_donation_settle({
     kind: "one-time",
@@ -164,15 +170,24 @@ export const handle_settled = async (
       const row = await donation_by_sttl_id(payment.payment_id.toString(), tx);
       return { now, row };
     }
-    if (now.op === "settle") {
-      await donation_update(tx, result.order_id, { ...paid, ...result.patch });
-    }
-    return { now, row: undefined };
+    if (now.op !== "settle") return { now, row: undefined };
+    await donation_update(tx, result.order_id, { ...paid, ...result.patch });
+    // last in the transaction: it takes the partner tenant's event lock
+    const coin = amnt_sum(paid.amount);
+    const events = await settle_arrival(tx, {
+      donation_id: result.order_id,
+      coin: paid.currency,
+      coin_amount: coin_str(coin),
+      usd: coin / paid.upusd,
+      valued_by: rate.valued_by,
+    });
+    return { now, row: undefined, events };
   });
 
   if (locked.now.op === "duplicate") await requeue(locked.row);
   if (locked.now.op !== "settle") return locked.now;
 
+  await push_events(locked.events ?? []);
   await enqueue(...result.msgs);
   return { op: "settled", id: result.order_id, late: locked.now.late };
 };

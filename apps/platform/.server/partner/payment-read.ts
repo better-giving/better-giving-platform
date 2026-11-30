@@ -1,12 +1,65 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
+import { snap } from "@/helpers/decimal";
 import type { DbOrTx } from "../pg/queries/helpers";
-import { donations } from "../pg/schema/donation";
-import { partner_payments } from "../pg/schema/partner";
+import { donation_settlements, donations } from "../pg/schema/donation";
+import { type IPartnerArrival, partner_payments } from "../pg/schema/partner";
+
+/** `n` in its shortest round-trip digits as a plain decimal string, never in
+ * exponent form. not `toFixed`: past a double's precision it prints binary
+ * noise, which can read below the amount (5000000.1235 → …123499999754) */
+export function decimal_str(n: number): string {
+  const s = String(n);
+  const [mantissa, exp] = s.split("e");
+  if (exp === undefined) return s;
+  const neg = mantissa.startsWith("-");
+  const [int, frac = ""] = mantissa.replace("-", "").split(".");
+  const digits = int + frac;
+  const point = int.length + Number(exp);
+  const plain =
+    point <= 0
+      ? `0.${"0".repeat(-point)}${digits}`
+      : point >= digits.length
+        ? digits + "0".repeat(point - digits.length)
+        : `${digits.slice(0, point)}.${digits.slice(point)}`;
+  return neg ? `-${plain}` : plain;
+}
+
+/** a computed coin amount, snapped off float drift, as a plain decimal string */
+export const coin_str = (n: number): string => decimal_str(snap(n));
 
 /** joins a replaced payment's gift id to its payment id in the renamed row */
 export const SUPERSEDED = "#superseded#";
+/** joins a repeat deposit's gift id to its own payment id: the gift's first
+ * payment keeps the gift id itself */
+export const REPEAT = "#repeat#";
+/** joins a recurring gift's id to a later collection's payment id: its first
+ * collection is the plan's own row */
+export const CHARGE = "#charge#";
 
-const PAID = new Set(["settled", "refunded", "refunded_loss"]);
+/** the site's gift id, out of a row's that ends joined to its payment id */
+const site_gift_id = (row_gift_id: string, id: string): string => {
+  for (const s of [SUPERSEDED, REPEAT, CHARGE]) {
+    if (row_gift_id.endsWith(`${s}${id}`)) {
+      return row_gift_id.slice(0, -`${s}${id}`.length);
+    }
+  }
+  return row_gift_id;
+};
+
+const REFUNDED = new Set(["refunded", "refunded_loss"]);
+
+/** whether the payment's money ever settled: a deposit's arrival or a
+ * settlement on record. a refund leaves either in place, and nowpayments marks
+ * a payment it returned before settling `refunded` with neither */
+export const ever_settled = sql<boolean>`(${partner_payments.arrival} is not null or exists (select 1 from ${donation_settlements} where ${donation_settlements.donation_id} = ${donations.id}))`;
+
+/** settled, or refunded after it settled */
+export const is_paid = (status: string, settled: boolean): boolean =>
+  status === "settled" || (REFUNDED.has(status) && settled);
+
+/** refunded with nothing ever settled: the gift was never made */
+export const refunded_unsettled = (status: string, settled: boolean): boolean =>
+  REFUNDED.has(status) && !settled;
 
 const STATUS = {
   created: "pending",
@@ -36,7 +89,12 @@ export async function payment_of(
       method: partner_payments.method,
       currency: partner_payments.currency,
       amount: partner_payments.amount,
+      arrival: partner_payments.arrival,
+      recurring_id: partner_payments.recurring_id,
       status: donations.status,
+      settled: ever_settled,
+      coin: donations.currency,
+      coin_parts: sql<number>`${donations.amount_base} + ${donations.amount_tip} + ${donations.amount_fee_allowance}`,
       occurred_at: donations.updated_at,
     })
     .from(partner_payments)
@@ -48,22 +106,49 @@ export async function payment_of(
       )
     );
   if (!row) return null;
+  const paid = is_paid(row.status, row.settled);
+  const arrival = arrival_of({ ...row, paid });
   return {
     id,
-    // a replaced payment's row carries its gift id and its own id joined
-    gift_id: row.superseded_at
-      ? row.gift_id.slice(0, row.gift_id.lastIndexOf(SUPERSEDED))
-      : row.gift_id,
+    // a replaced payment's row, a repeat deposit's and a later collection's
+    // carry the gift id and their own id joined
+    gift_id: site_gift_id(row.gift_id, id),
+    ...(row.recurring_id && { recurring_id: row.recurring_id }),
     // a replaced order is cancelled, unless the donor paid it anyway: money
     // moved wins over the tombstone
     status:
-      row.superseded_at && !PAID.has(row.status)
+      row.superseded_at && !paid
         ? "cancelled"
-        : (STATUS[row.status as keyof typeof STATUS] ?? "pending"),
+        : refunded_unsettled(row.status, row.settled)
+          ? "failed"
+          : (STATUS[row.status as keyof typeof STATUS] ?? "pending"),
     method: row.method,
-    amount: row.amount,
+    amount: row.arrival?.amount ?? row.amount,
     currency: row.currency,
     fee: null,
     occurred_at: new Date(row.occurred_at).toISOString(),
+    ...(arrival && { arrival }),
+  };
+}
+
+/** a paid crypto payment's `arrival`. one settled with no deposit on record
+ * (staff settled it) is valued at the quote it was made with */
+function arrival_of(row: {
+  method: string;
+  paid: boolean;
+  arrival: IPartnerArrival | null;
+  coin: string;
+  coin_parts: number;
+}) {
+  if (row.arrival) {
+    const { amount: _, ...wire } = row.arrival;
+    return wire;
+  }
+  if (row.method !== "crypto" || !row.paid) return null;
+  return {
+    coin: row.coin,
+    coin_amount: coin_str(Number(row.coin_parts)),
+    valued_by: "processor_estimate" as const,
+    repeat_of: null,
   };
 }

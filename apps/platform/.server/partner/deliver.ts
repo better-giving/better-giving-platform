@@ -14,9 +14,10 @@ import { availability_recover } from "./reconcile";
 export const RETRY_FOR_MS = 72 * 60 * 60 * 1000;
 const ATTEMPT_TIMEOUT_MS = 10_000;
 /** the sweep starts no attempt that could end past this, measured from the
- * sweep's start. the cron route's availability and reconcile passes run first
- * in the same request, under its `maxDuration` (api.cron.partner-events) */
-const SWEEP_BUDGET_MS = 300_000;
+ * sweep's start. the cron route's stop, wallet, availability and reconcile
+ * passes run first in the same request, under its `maxDuration`
+ * (api.cron.partner-events) */
+export const SWEEP_BUDGET_MS = 300_000;
 /** a claimed attempt that never recorded its result is retaken after this */
 const LEASE_MS = 2 * 60 * 1000;
 const PATH = "/api/sponsor/events";

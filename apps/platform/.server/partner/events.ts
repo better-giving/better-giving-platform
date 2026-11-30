@@ -12,6 +12,11 @@ import type { EventType } from "./event-types";
 
 /** events are kept for the pull this long; an older cursor is `cursor_expired` */
 export const RETAIN_MS = 90 * 24 * 60 * 60 * 1000;
+/** under RETAIN_MS: an event written with its row is still kept while the row
+ * is this young, so a rebuild that finds no event under its key inside it
+ * knows the write was lost. past it a missing event may be a pruned one, so a
+ * rebuild writes nothing rather than send it again */
+export const REBUILD_MS = RETAIN_MS - 30 * 24 * 60 * 60 * 1000;
 export const PULL_MAX = 100;
 
 export interface IEventInput {
@@ -228,14 +233,28 @@ export function split_amount(
   parts: IPartnerAmount,
   total: number
 ): IPartnerAmount {
-  const keys = [
-    "gift",
-    "gift_fee_cover",
-    "contribution",
-    "contribution_fee_cover",
-  ] as const;
-  const whole = keys.reduce((n, k) => n + parts[k], 0);
-  if (total >= whole) return { ...parts };
+  return total >= whole_of(parts) ? { ...parts } : restate_amount(parts, total);
+}
+
+const PARTS = [
+  "gift",
+  "gift_fee_cover",
+  "contribution",
+  "contribution_fee_cover",
+] as const;
+
+const whole_of = (parts: IPartnerAmount) =>
+  PARTS.reduce((n, k) => n + parts[k], 0);
+
+/** `total` minor units over the four parts in proportion, above the whole as
+ * well as under it: what a crypto deposit's value restates them as */
+export function restate_amount(
+  parts: IPartnerAmount,
+  total: number
+): IPartnerAmount {
+  const keys = PARTS;
+  const whole = whole_of(parts);
+  if (whole === 0) return { ...parts, gift: total };
   const out = { ...parts };
   let given = 0;
   const rem: Array<[(typeof keys)[number], number]> = [];

@@ -346,23 +346,23 @@ describe("openapi drift", () => {
     expect(partner.length).toBeGreaterThan(0);
     for (const o of partner) {
       const mod = await route_module(o.route);
-      expect(["get", "post"], o.route).toContain(o.method);
+      expect(["get", "post", "put"], o.route).toContain(o.method);
       expect(o.op.security, o.route).toEqual([{ partnerKey: [] }]);
       if (!mod.loader || !mod.action) throw new Error(`${o.route} handlers`);
-      const [served, other] =
+      // a get's route refuses a post, a post's a get; a put's action, which
+      // serves the put, refuses a post
+      const [served, other, other_method] =
         o.method === "get"
-          ? [mod.loader, mod.action]
-          : [mod.action, mod.loader];
+          ? [mod.loader, mod.action, "post"]
+          : o.method === "put"
+            ? [mod.action, mod.action, "post"]
+            : [mod.action, mod.loader, "get"];
       const keyless = await call(served, o.method, o.path);
       expect([keyless.status, (await keyless.json()).code]).toEqual([
         401,
         "key_invalid",
       ]);
-      const refused = await call(
-        other,
-        o.method === "get" ? "post" : "get",
-        o.path
-      );
+      const refused = await call(other, other_method, o.path);
       expect([refused.status, (await refused.json()).code]).toEqual([
         404,
         "not_found",
@@ -674,6 +674,32 @@ const schema_errors = (schema: Json, value: unknown, at = "$"): string[] => {
   }
   return errs;
 };
+
+describe("wallet host rows against the published schema", () => {
+  test("a put's answer and readiness' wallet_hosts validate, and an unknown wallet status is refused", async () => {
+    const { put_wallet_hosts } = await import("../partner/wallet-hosts");
+    const { db } = test_db.current!;
+    const staff = (await seed_user(db, "wallet-schema@test.com"))!;
+    const npo = (await seed_npo(db, { registration_number: "EIN-WSCHEMA" }))!;
+    await mint_key(as_db(db), { npo_id: npo.id, minted_by: staff.id });
+    const put = await put_wallet_hosts(as_db(db), npo.id, ["shop.example.org"]);
+    if (!put.ok) throw new Error("put refused");
+
+    const schema = doc.components.schemas.PartnerWalletHosts as Json;
+    expect(put.rows).toHaveLength(1);
+    expect(schema_errors(schema, { hosts: put.rows })).toEqual([]);
+    const body = await readiness(as_db(db), npo.id);
+    expect(body.wallet_hosts).toEqual(put.rows);
+    expect(
+      schema_errors(doc.components.schemas.PartnerReadiness as Json, body)
+    ).toEqual([]);
+    expect(
+      schema_errors(schema, {
+        hosts: [{ ...put.rows[0], status: "pending" }],
+      })
+    ).toEqual(['$.hosts[0].status: "pending" not in enum']);
+  });
+});
 
 describe("readiness body against the published schema", () => {
   let bodies = 0;

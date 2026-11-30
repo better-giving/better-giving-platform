@@ -490,6 +490,30 @@ describe("readiness", () => {
     expect(r.currencies).toEqual(["USD"]);
     expect(r.wallet_hosts).toEqual([]);
   });
+
+  test("wallet_hosts are the tenant's own wallet rows, and a change to them raises the revision", async () => {
+    const { event_host_set } = await import("./keys");
+    const { put_wallet_hosts, list_wallet_hosts } = await import(
+      "./wallet-hosts"
+    );
+    const mine = await seed_tenant();
+    const other = await seed_tenant();
+    await put_wallet_hosts(as_db(t.db), other, ["other.example.org"]);
+    const before = await read(mine);
+
+    await event_host_set(as_db(t.db), mine, "site.example.org");
+    await put_wallet_hosts(as_db(t.db), mine, ["typed.example.org"]);
+    const after = await read(mine);
+
+    expect(after.wallet_hosts).toEqual(
+      await list_wallet_hosts(as_db(t.db), mine)
+    );
+    expect(after.wallet_hosts.map((r) => [r.host, r.status])).toEqual([
+      ["site.example.org", "registered"],
+      ["typed.example.org", "waiting_review"],
+    ]);
+    expect(after.revision).toBe(before.revision + 1);
+  });
 });
 
 const STRIPE_RAILS = ["card", "ach", "apple_pay", "google_pay"] as const;

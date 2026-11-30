@@ -1,3 +1,4 @@
+import { fromUnixTime } from "date-fns";
 import { and, eq } from "drizzle-orm";
 import { donation_error as email } from "emails";
 import type Stripe from "stripe";
@@ -6,6 +7,7 @@ import { send_email } from "$/email";
 import { stripe } from "$/kit/stripe";
 import { push_events } from "$/partner/events";
 import { emit_payment_event } from "$/partner/payment-events";
+import { recurring_failed } from "$/partner/recurring";
 import { db } from "$/pg/db";
 import {
   donation_get,
@@ -23,6 +25,14 @@ const BANK_DEBITS = new Set<string>([
   "bacs_debit",
   "sepa_debit",
 ]);
+
+/** an invoice no later attempt will charge: a failure read after it is stale */
+const SETTLED_INVOICE = new Set<string>(["paid", "void", "uncollectible"]);
+
+const charge_of = (pi: Stripe.PaymentIntent) =>
+  typeof pi.latest_charge === "string"
+    ? pi.latest_charge
+    : pi.latest_charge?.id;
 
 // the method that failed, not `payment_method_types`: an automatic intent
 // lists every method the Dashboard enables, bank debit among them
@@ -109,10 +119,29 @@ export async function handle_intent_failed(
       const inv = ips[0]?.invoice;
       if (!inv || typeof inv === "string" || inv.deleted)
         throw "missing invoice";
-      // stripe retries a failed invoice, each attempt failing its own intent:
-      // the donor hears about the first
-      if (inv.attempt_count > 1) return null;
       const m = inv.parent?.subscription_details?.metadata as IMetadata | null;
+      // a partner site hears of every attempt while the invoice is unpaid:
+      // stripe orders no events, so a failure can land after the retry that
+      // paid it. an event write that fails throws, for stripe's redelivery
+      if (m && inv.id && !SETTLED_INVOICE.has(inv.status ?? "")) {
+        const msgs = await recurring_failed(db, {
+          order_id: m.order_id,
+          // stripe retries an invoice on its one intent: the charge is the
+          // attempt, and the invoice's live count can be past it already
+          attempt_id: `${inv.id}:${charge_of(pi) ?? pi.id}`,
+          attempt_key: inv.id,
+          attempt_count: inv.attempt_count,
+          next_retry_at: inv.next_payment_attempt
+            ? fromUnixTime(inv.next_payment_attempt).toISOString()
+            : null,
+          failed_at: new Date().toISOString(),
+          reason: err?.message ?? "payment_failed",
+        });
+        await push_events(msgs);
+      }
+      // each retry of the invoice fails the same intent again, with a charge
+      // of its own: the donor hears about the first
+      if (inv.attempt_count > 1) return null;
       if (!m) throw "missing invoice metadata";
       return m;
     }

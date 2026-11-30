@@ -58,7 +58,7 @@ export const crypto_intent: Provider = async (ctx) => {
     : np_intent(ctx, token);
 };
 
-const to_row = (
+export const to_row = (
   { to, from, via, intent }: Ctx,
   t: IToken,
   id: string,
@@ -112,30 +112,41 @@ async function custom_intent(c: Ctx, token: IToken) {
   };
 
   if (token.id.startsWith("man_")) {
-    const res = await aws_monitor
-      .send_alert({
-        from: "donation-intents-creator",
-        type: "NOTICE",
-        title: "Donation intent - manual notification",
-        fields: [
-          { name: "Intent ID", value: r_id },
-          {
-            name: "Amount",
-            value: `${to_pay} ${token.code}`,
-            inline: true,
-          },
-          { name: "Approx", value: `$${to_pay * usdpu}`, inline: true },
-          { name: "Recipient", value: c.to.to_name, inline: true },
-          {
-            name: "Sender",
-            value: `${c.donor.first_name} ${c.donor.last_name} <${c.donor.email}>`,
-          },
-        ],
-      })
-      .catch(report_null);
-    console.info("manual intent notification", res?.status, res?.statusText);
+    await manual_intent_notice(c, token, r_id, to_pay, usdpu);
   }
   return { don_id: don.id, body: p };
+}
+
+/** a manually settled token's intent pages staff, who watch for its deposit */
+export async function manual_intent_notice(
+  c: Pick<Ctx, "to" | "donor">,
+  token: IToken,
+  r_id: string,
+  to_pay: number,
+  usdpu: number
+) {
+  const res = await aws_monitor
+    .send_alert({
+      from: "donation-intents-creator",
+      type: "NOTICE",
+      title: "Donation intent - manual notification",
+      fields: [
+        { name: "Intent ID", value: r_id },
+        {
+          name: "Amount",
+          value: `${to_pay} ${token.code}`,
+          inline: true,
+        },
+        { name: "Approx", value: `$${to_pay * usdpu}`, inline: true },
+        { name: "Recipient", value: c.to.to_name, inline: true },
+        {
+          name: "Sender",
+          value: `${c.donor.first_name} ${c.donor.last_name} <${c.donor.email}>`,
+        },
+      ],
+    })
+    .catch(report_null);
+  console.info("manual intent notification", res?.status, res?.statusText);
 }
 
 /** `payment` is null when the donor's amount is under `min` */
