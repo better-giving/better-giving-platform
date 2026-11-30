@@ -111,6 +111,7 @@ export async function sweep_events(
     .where(
       and(
         eq(endpoints.state, "enabled"),
+        sql`${deliveries.event_type} = any(${endpoints.event_types})`,
         eq(deliveries.result, "retrying"),
         sql`${deliveries.next_attempt_at} <= now()`
       )

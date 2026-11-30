@@ -57,7 +57,7 @@ export function check_url(raw: string): UrlCheck {
   try {
     url = new URL(raw);
   } catch {
-    return { ok: false, message: "The url is not a valid url." };
+    return { ok: false, message: "The url is not valid." };
   }
   if (url.protocol !== "https:") {
     return { ok: false, message: "The url must start with https://." };

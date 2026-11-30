@@ -153,6 +153,16 @@ describe("/api/partner/v1/webhook-endpoints", () => {
     expect((await (await get(mine.key)).json()).endpoints).toEqual([]);
   });
 
+  test("a body that is not json is a 400 that says so", async () => {
+    const { mine } = await seed_two(test_db.current!);
+    const res = await call(action, "POST", mine.key, { body: undefined });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      code: "invalid_request",
+      detail: "The body is not JSON.",
+    });
+  });
+
   test("nonprofit comes from the key: a body field naming another is refused, not obeyed", async () => {
     const { mine, theirs } = await seed_two(test_db.current!);
     const res = await post(mine.key, {

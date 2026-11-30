@@ -240,6 +240,40 @@ describe("update_endpoint", () => {
     });
   });
 
+  test("narrowing the types ends the retries of the types dropped, and keeps the rest", async () => {
+    const npo = await tenant();
+    const { endpoint } = await made(npo);
+    await set_state(endpoint.id, "enabled");
+    const rows = [
+      ["evt_keep", "payment.settled", "retrying"],
+      ["evt_drop", "payout.settled", "retrying"],
+      ["evt_done", "payout.settled", "delivered"],
+    ] as const;
+    await t.db.insert(deliveries).values(
+      rows.map(([event_id, event_type, result]) => ({
+        endpoint_id: endpoint.id,
+        event_id,
+        event_type,
+        result,
+        next_attempt_at: result === "retrying" ? sql`now()` : null,
+      }))
+    );
+
+    await update_endpoint(db(), npo, endpoint.id, {
+      types: ["payment.settled"],
+    });
+
+    const by = Object.fromEntries(
+      (await t.db.select().from(deliveries)).map((d) => [d.event_id, d])
+    );
+    expect(by.evt_keep.result).toBe("retrying");
+    expect(by.evt_drop).toMatchObject({
+      result: "abandoned",
+      next_attempt_at: null,
+    });
+    expect(by.evt_done.result).toBe("delivered");
+  });
+
   test("the same url again is not a change", async () => {
     const npo = await tenant();
     const { endpoint } = await made(npo);

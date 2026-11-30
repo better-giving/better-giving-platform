@@ -690,6 +690,33 @@ describe("list_deliveries", () => {
     });
   });
 
+  test("rows sharing one attempt time page by id, each once", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const at = "2026-01-02T03:04:05.000Z";
+    await t.db.insert(deliveries).values(
+      Array.from({ length: 7 }, (_, i) => ({
+        endpoint_id: ep.id,
+        event_id: `evt_tie_${i}`,
+        event_type: "payment.settled",
+        result: "delivered" as const,
+        attempts: 1,
+        last_attempt_at: at,
+      }))
+    );
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    for (;;) {
+      const r = await list_deliveries(db(), npo, ep.id, { limit: 2, cursor });
+      if (!r.ok) throw new Error("list failed");
+      seen.push(...r.deliveries.map((d) => d.event_id));
+      if (!r.next_cursor) break;
+      cursor = r.next_cursor;
+    }
+    expect(seen).toHaveLength(7);
+    expect(new Set(seen).size).toBe(7);
+  });
+
   test("a delivery not yet attempted has no attempt time", async () => {
     const npo = await tenant();
     const ep = await enabled(npo);
@@ -923,6 +950,9 @@ describe("expire", () => {
     await expire(db());
 
     expect(report_error).toHaveBeenCalledTimes(1);
+    expect(report_error.mock.calls[0][1]).toMatchObject({
+      endpoint_id: live.id,
+    });
     const rows = await t.db.select().from(deliveries);
     expect(rows).toHaveLength(2);
     expect(rows.every((d) => d.result === "abandoned")).toBe(true);

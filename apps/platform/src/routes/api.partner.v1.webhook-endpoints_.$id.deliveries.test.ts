@@ -164,7 +164,7 @@ describe("/api/partner/v1/webhook-endpoints/{id}/deliveries", () => {
           .insert(deliveries)
           .values({
             endpoint_id,
-            event_id: `evt_${endpoint_id.slice(0, 4)}_${i}`,
+            event_id: `evt_${endpoint_id === e.endpoint.id ? "mine" : "sib"}_${i}`,
             event_type: "payment.settled",
             result: "delivered",
             attempts: 1,
@@ -184,9 +184,7 @@ describe("/api/partner/v1/webhook-endpoints/{id}/deliveries", () => {
     } while (cursor);
     expect(seen).toHaveLength(4);
     expect(new Set(seen).size).toBe(4);
-    expect(
-      seen.every((id) => id.startsWith(`evt_${e.endpoint.id.slice(0, 4)}`))
-    ).toBe(true);
+    expect(seen.every((id) => id.startsWith("evt_mine_"))).toBe(true);
   });
 
   test("filters by result", async () => {

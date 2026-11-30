@@ -41,6 +41,8 @@ export const PatchBody = v.pipe(
   )
 );
 
+const NOT_JSON = Symbol("not json");
+
 /** the body as the schema reads it, or the 400 to answer */
 export async function read_body<S extends v.GenericSchema>(
   request: Request,
@@ -48,7 +50,13 @@ export async function read_body<S extends v.GenericSchema>(
 ): Promise<
   { ok: true; body: v.InferOutput<S> } | { ok: false; res: Response }
 > {
-  const raw = await request.json().catch(() => undefined);
+  const raw: unknown = await request.json().catch(() => NOT_JSON);
+  if (raw === NOT_JSON) {
+    return {
+      ok: false,
+      res: problem("invalid_request", { detail: "The body is not JSON." }),
+    };
+  }
   const parsed = v.safeParse(schema, raw);
   if (parsed.success) return { ok: true, body: parsed.output };
   return {
@@ -84,7 +92,7 @@ export function failure(r: Failure): Response {
       });
     case "endpoint_limit":
       return problem("endpoint_limit", {
-        detail: `This nonprofit has ${r.count} webhook endpoints, the most it may have (${MAX_ENDPOINTS}). Remove one first.`,
+        detail: `This nonprofit has ${r.count} webhook endpoints, the limit (${MAX_ENDPOINTS}). Remove one first.`,
         fields: { count: r.count, limit: MAX_ENDPOINTS },
       });
     case "retention_expired":

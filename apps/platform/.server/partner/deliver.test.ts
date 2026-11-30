@@ -361,6 +361,31 @@ describe("sweep_events", () => {
     ]);
   });
 
+  test("deliveries of a dropped type cannot take the slots of the types still taken", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo, "hooks.example.org", ["payment.settled"]);
+    const dropped = Array.from({ length: 12 }, (_, i) => ({
+      endpoint_id: ep,
+      event_id: `evt_dropped_${i}`,
+      event_type: "payout.settled",
+      result: "retrying" as const,
+      next_attempt_at: sql`now() - make_interval(secs => ${9000 + i})`,
+    }));
+    await t.db.insert(deliveries).values(dropped);
+    const ev = await insert_event(t, npo);
+    const { transport, calls } = by_host({});
+
+    await sweep_events(db(), { transport });
+
+    expect(calls.map((c) => c.id)).toEqual([ev]);
+  });
+
+  test("backoff doubles from 30 seconds and stops at an hour", () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 14].map(backoff_s)).toEqual([
+      30, 60, 120, 240, 480, 960, 1920, 3600, 3600, 3600,
+    ]);
+  });
+
   test("a paused endpoint's retries stop, and start again on resume", async () => {
     const npo = await tenant();
     const ep = await enabled(npo);

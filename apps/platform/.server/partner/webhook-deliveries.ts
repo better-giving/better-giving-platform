@@ -16,6 +16,7 @@ import {
   is_uuid,
   load,
   queue_missed,
+  RETAIN_DAYS,
   secrets_of,
   view_of,
 } from "./webhook-endpoints";
@@ -31,8 +32,6 @@ import {
 export const RETRY_FOR_MS = 72 * 60 * 60 * 1000;
 /** a claimed attempt that never recorded its result is retaken after this */
 export const LEASE_MS = 2 * 60 * 1000;
-/** events, and their deliveries, are kept this long */
-const RETAIN_DAYS = 90;
 /** the envelope type of a signed test: no event stands behind it */
 export const TEST_TYPE = "test.ping";
 
@@ -250,7 +249,7 @@ export async function expire(db: DbOrTx): Promise<void> {
       and(
         eq(deliveries.result, "retrying"),
         sql`${deliveries.created_at} < ${db_now_plus(-RETRY_FOR_MS)}`,
-        sql`(${deliveries.next_attempt_at} is null or ${deliveries.next_attempt_at} <= now())`
+        sql`${deliveries.next_attempt_at} <= now()`
       )
     )
     .returning({
@@ -347,7 +346,10 @@ export async function list_deliveries(
           : undefined
       )
     )
-    .orderBy(desc(deliveries.last_attempt_at), desc(deliveries.id))
+    .orderBy(
+      sql`${deliveries.last_attempt_at} desc nulls last`,
+      desc(deliveries.id)
+    )
     .limit(limit + 1);
   const page = rows.slice(0, limit);
   return {

@@ -74,7 +74,10 @@ describe("read_body", () => {
 
   test("a body that is not json is a 400, not a throw", async () => {
     const bad = await read_body(req("{nope"), CreateBody);
-    expect(bad.ok).toBe(false);
+    if (bad.ok) throw new Error("should refuse");
+    expect(await bad.res.json()).toMatchObject({
+      detail: "The body is not JSON.",
+    });
   });
 });
 

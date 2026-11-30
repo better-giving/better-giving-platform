@@ -88,6 +88,8 @@ describe("/api/partner/v1/webhook-endpoints/{id}/rotate-secret", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     const body = await res.json();
+    expect(JSON.stringify(body)).not.toContain(e.secret);
+    expect(body).not.toHaveProperty("previous_secret");
     expect(body.secret).toMatch(/^whsec_/);
     expect(body.secret).not.toBe(e.secret);
     expect(body).toMatchObject({
@@ -125,6 +127,7 @@ describe("/api/partner/v1/webhook-endpoints/{id}/rotate-secret", () => {
   test("another nonprofit's endpoint is not_found and keeps its secret", async () => {
     const { mine, theirs } = await seed_two(test_db.current!);
     const other = await seed_endpoint(theirs.npo);
+    const [before] = await db().select().from(endpoints);
 
     const res = await rotate(mine.key, other.endpoint.id);
 
@@ -132,6 +135,7 @@ describe("/api/partner/v1/webhook-endpoints/{id}/rotate-secret", () => {
     expect((await res.json()).code).toBe("not_found");
     const [row] = await db().select().from(endpoints);
     expect(row.previous_secret_sealed).toBeNull();
+    expect(row.secret_sealed).toBe(before.secret_sealed);
   });
 
   test("no key is a 401, a get is not_found", async () => {

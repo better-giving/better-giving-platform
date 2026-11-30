@@ -6,6 +6,7 @@ import {
   type WebhookState,
 } from "../pg/schema/partner";
 import { EVENT_TYPES } from "./event-types";
+import { RETAIN_MS } from "./events";
 import { seal, unseal } from "./keys";
 import { check_url } from "./webhook-send";
 
@@ -15,8 +16,8 @@ export const MAX_ENDPOINTS = 3;
 export const OVERLAP_HOURS = 24;
 /** failures in a row that disable an endpoint */
 export const DISABLE_AFTER = 14;
-/** an event is kept, and so can be queued again, this long */
-const RETAIN_DAYS = 90;
+/** an event is kept, and so can be queued again, as long as the pull keeps it */
+export const RETAIN_DAYS = RETAIN_MS / (24 * 3600 * 1000);
 
 export interface IEndpointView {
   id: string;
@@ -214,6 +215,19 @@ export async function update_endpoint(
         updated_at: sql`now()`,
       })
       .where(own(npo_id, id));
+    if (patch.types) {
+      // what the endpoint no longer takes is no longer retried
+      const kept = sql.join(
+        patch.types.map((t) => sql`${t}`),
+        sql`, `
+      );
+      await tx.execute(sql`
+        update partner_webhook_deliveries
+        set result = 'abandoned', next_attempt_at = null
+        where endpoint_id = ${id}::uuid and result = 'retrying'
+          and event_type not in (${kept})
+      `);
+    }
     return {
       ok: true as const,
       endpoint: view_of((await load(tx, npo_id, id))!),

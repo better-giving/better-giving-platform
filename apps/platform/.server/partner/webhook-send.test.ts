@@ -78,7 +78,7 @@ describe("check_url", () => {
     ["https://db.internal/in", "hostname"],
     ["https://user:pw@hooks.example.org/in", "username"],
     ["https://hooks.example.org:8443/in", "port"],
-    ["not a url", "valid url"],
+    ["not a url", "not valid"],
     [`https://hooks.example.org/${"a".repeat(2100)}`, "too long"],
   ])("refuses %s", (url, why) => {
     const r = check_url(url);
@@ -264,6 +264,32 @@ describe("https_transport", () => {
       { transport: https_transport({ lookup }) }
     );
     expect(res.reason).toBe("refused_url");
+  });
+
+  test("a lookup that never answers ends in a timeout, not a hang", async () => {
+    const lookup = (() => {}) as never;
+    const res = await post_signed(
+      "https://hooks.example.org/in",
+      "e",
+      "{}",
+      ["whsec_b3RoZXI="],
+      { transport: https_transport({ lookup, timeout_ms: 30 }) }
+    );
+    expect(res.reason).toBe("timeout");
+  });
+
+  test("a host that does not resolve is unreachable, through the lookup given", async () => {
+    // a code real DNS never gives, so the injected lookup is what answered
+    const lookup = ((_h: string, _o: unknown, cb: Cb) =>
+      cb(Object.assign(new Error("nx"), { code: "ETIMEDOUT" }))) as never;
+    const res = await post_signed(
+      "https://hooks.example.org/in",
+      "e",
+      "{}",
+      ["whsec_b3RoZXI="],
+      { transport: https_transport({ lookup }) }
+    );
+    expect(res.reason).toBe("timeout");
   });
 
   test("a host that does not resolve is unreachable", async () => {

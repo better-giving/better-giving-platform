@@ -158,13 +158,33 @@ describe("/api/partner/v1/webhook-endpoints/{id}/deliveries/{event_id}/resend", 
     expect(await db().select().from(deliveries)).toEqual([]);
   });
 
-  test("an endpoint that is paused refuses a resend with a 400 and queues nothing", async () => {
+  test("an endpoint that is not enabled refuses a resend with a 400 and queues nothing", async () => {
     const { mine } = await seed_two(test_db.current!);
-    const e = await seed_endpoint(mine.npo, "paused");
+    const ev = await insert_event(test_db.current!, mine.npo);
+    for (const state of ["paused", "disabled", "awaiting_test"] as const) {
+      const e = await seed_endpoint(
+        mine.npo,
+        state,
+        `https://${state.replace("_", "-")}.example.org/in`
+      );
+      const res = await resend(mine.key, e.endpoint.id, ev);
+      expect([state, res.status]).toEqual([state, 400]);
+      expect((await res.json()).code).toBe("invalid_request");
+    }
+    expect(await db().select().from(deliveries)).toEqual([]);
+  });
+
+  test("an event of a type the endpoint does not take is a 400 naming the event", async () => {
+    const { mine } = await seed_two(test_db.current!);
+    const e = await seed_endpoint(mine.npo);
+    await db()
+      .update(endpoints)
+      .set({ event_types: ["payout.settled"] })
+      .where(eq(endpoints.id, e.endpoint.id));
     const ev = await insert_event(test_db.current!, mine.npo);
     const res = await resend(mine.key, e.endpoint.id, ev);
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("invalid_request");
+    expect(await res.json()).toMatchObject({ errors: [{ path: "event_id" }] });
     expect(await db().select().from(deliveries)).toEqual([]);
   });
 

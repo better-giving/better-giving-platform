@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { create_test_db, seed_npo_sql } from "../pg/test-utils/pglite";
-import { EVENT_TYPES } from "./event-types";
 
 // the migration that adds partner webhook endpoints, applied over rows written
 // under the schema before it
@@ -52,10 +51,22 @@ describe("0096_partner_webhook_endpoints carry-over", () => {
       previous_secret_sealed: null,
       consecutive_failures: 0,
     });
-    expect([...(rows[0].event_types as string[])].sort()).toEqual(
-      [...EVENT_TYPES].sort()
-    );
-    expect(EVENT_TYPES).toHaveLength(13);
+    // the migration's own list, frozen: a later event type is not its concern
+    expect([...(rows[0].event_types as string[])].sort()).toEqual([
+      "availability.changed",
+      "payment.dispute_closed",
+      "payment.disputed",
+      "payment.expired",
+      "payment.failed",
+      "payment.refund_failed",
+      "payment.refunded",
+      "payment.settled",
+      "payout.returned",
+      "payout.settled",
+      "recurring.charged",
+      "recurring.ended",
+      "recurring.failed",
+    ]);
   });
 
   test("a tenant without a host gets nothing, and the old columns are left in place", async () => {
