@@ -278,7 +278,7 @@ export async function queue_missed(
       and e.created_at > now() - make_interval(days => ${RETAIN_DAYS})
       and e.created_at >= (select w.created_at from partner_webhook_endpoints w where w.id = ${id}::uuid)
     on conflict (endpoint_id, event_id) do update
-      set result = 'retrying', next_attempt_at = now(), created_at = now(), last_attempt_at = now()
+      set result = 'retrying', next_attempt_at = now(), created_at = now()
       where partner_webhook_deliveries.result <> 'delivered'
   `);
 }
@@ -301,7 +301,7 @@ export async function resume_endpoint(
         ok: false as const,
         code: "invalid_state" as const,
         message:
-          "This endpoint needs a passing signed test before it is enabled.",
+          "This endpoint is not paused. A passing signed test enables it.",
       };
     }
     await tx

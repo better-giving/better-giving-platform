@@ -33,6 +33,7 @@ const { partner_webhook_endpoints: endpoints } = await import(
   "$/pg/schema/partner"
 );
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
+const { EVENT_TYPES } = await import("$/partner/event-types");
 const { call, seed_two } = await import("$/partner/webhook-test-utils");
 const { loader, action } = await import("./api.partner.v1.webhook-endpoints");
 
@@ -73,7 +74,7 @@ describe("/api/partner/v1/webhook-endpoints", () => {
       test_required: true,
       secret: expect.stringMatching(/^whsec_/),
     });
-    expect(body.types).toHaveLength(13);
+    expect(body.types).toEqual([...EVENT_TYPES]);
     expect(body.last4).toBe(body.secret.slice(-4));
     const [row] = await db().select().from(endpoints);
     expect(row.npo_id).toBe(mine.npo);

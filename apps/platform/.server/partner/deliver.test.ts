@@ -334,6 +334,33 @@ describe("sweep_events", () => {
     expect(calls.map((c) => c.id)).not.toContain(already);
   });
 
+  test("a resumed backlog goes by seq, not by the order its rows were written", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    await pause_endpoint(db(), npo, ep);
+    for (const seq of [3, 1, 2]) {
+      await t.db.insert(partner_events).values({
+        id: `evt_seq_${seq}`,
+        npo_id: npo,
+        seq,
+        type: "payment.settled",
+        dedupe_key: `s${seq}`,
+        data: {},
+        created_at: new Date(Date.now() - 60_000 + seq).toISOString(),
+      });
+    }
+    await resume_endpoint(db(), npo, ep);
+    const { transport, calls } = by_host({});
+
+    await sweep_events(db(), { transport });
+
+    expect(calls.map((c) => c.id)).toEqual([
+      "evt_seq_1",
+      "evt_seq_2",
+      "evt_seq_3",
+    ]);
+  });
+
   test("a paused endpoint's retries stop, and start again on resume", async () => {
     const npo = await tenant();
     const ep = await enabled(npo);

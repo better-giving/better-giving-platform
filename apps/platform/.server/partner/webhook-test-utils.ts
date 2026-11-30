@@ -17,8 +17,8 @@ export async function seed_tenant(t: TestDb, n: number): Promise<number> {
 
 let seq = 0;
 
-/** one event row, written straight (no queue), `age_days` old; a later one is
- * newer and has the higher `seq` */
+/** one event row, written straight (no queue), `age_days` old; a later one has the
+ * higher `seq`, and at the same `age_days` is newer */
 export async function insert_event(
   t: TestDb,
   npo_id: number,

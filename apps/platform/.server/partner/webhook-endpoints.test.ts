@@ -131,7 +131,7 @@ describe("create_endpoint", () => {
     expect(await list_endpoints(db(), npo)).toHaveLength(3);
   });
 
-  test("two creates at once at two endpoints leave three, not four", async () => {
+  test("two creates racing for the last place leave three, not four (pglite serialises them: the lock itself is not proven here)", async () => {
     const npo = await tenant();
     await made(npo, "https://a.example.org/in");
     await made(npo, "https://b.example.org/in");
@@ -301,6 +301,54 @@ describe("pause and resume", () => {
     });
     expect((await get_endpoint(db(), npo, endpoint.id))?.state).toBe(
       "disabled"
+    );
+  });
+
+  test("a disabled endpoint cannot be paused and resumed past its test", async () => {
+    const npo = await tenant();
+    const { endpoint } = await made(npo);
+    await set_state(endpoint.id, "disabled");
+    expect(await pause_endpoint(db(), npo, endpoint.id)).toMatchObject({
+      ok: false,
+      code: "invalid_state",
+    });
+    expect((await get_endpoint(db(), npo, endpoint.id))?.state).toBe(
+      "disabled"
+    );
+  });
+
+  test("a url changed while paused returns it to its test, so resume refuses", async () => {
+    const npo = await tenant();
+    const { endpoint } = await made(npo);
+    await set_state(endpoint.id, "paused");
+    await update_endpoint(db(), npo, endpoint.id, {
+      url: "https://moved.example.org/in",
+    });
+    expect(await resume_endpoint(db(), npo, endpoint.id)).toMatchObject({
+      ok: false,
+      code: "invalid_state",
+    });
+    expect((await get_endpoint(db(), npo, endpoint.id))?.state).toBe(
+      "awaiting_test"
+    );
+  });
+
+  test("pause and resume with another nonprofit's id are not found and change nothing", async () => {
+    const mine = await tenant();
+    const theirs = await tenant();
+    const other = await made(theirs);
+    await set_state(other.endpoint.id, "enabled");
+    expect(await pause_endpoint(db(), mine, other.endpoint.id)).toEqual({
+      ok: false,
+      code: "not_found",
+    });
+    await set_state(other.endpoint.id, "paused");
+    expect(await resume_endpoint(db(), mine, other.endpoint.id)).toEqual({
+      ok: false,
+      code: "not_found",
+    });
+    expect((await get_endpoint(db(), theirs, other.endpoint.id))?.state).toBe(
+      "paused"
     );
   });
 

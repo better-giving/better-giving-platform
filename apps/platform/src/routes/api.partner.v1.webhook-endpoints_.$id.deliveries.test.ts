@@ -137,7 +137,56 @@ describe("/api/partner/v1/webhook-endpoints/{id}/deliveries", () => {
       );
       cursor = next.next_cursor;
     }
-    expect(new Set(seen).size).toBe(5);
+    expect(seen).toHaveLength(5);
+    const stored = await db().select().from(deliveries);
+    expect(seen).toEqual(
+      stored
+        .sort(
+          (a, b) =>
+            Date.parse(b.last_attempt_at) - Date.parse(a.last_attempt_at)
+        )
+        .map((d) => d.event_id)
+    );
+  });
+
+  test("rows sharing one attempt time page by id with none repeated or lost, and another endpoint's rows never appear", async () => {
+    const { mine } = await seed_two(test_db.current!);
+    const e = await seed_endpoint(mine.npo);
+    const sibling = await seed_endpoint(
+      mine.npo,
+      "enabled",
+      "https://b.example.org/in"
+    );
+    const at = new Date(Date.now() - 5000).toISOString();
+    for (const endpoint_id of [e.endpoint.id, sibling.endpoint.id]) {
+      for (let i = 0; i < 4; i++) {
+        await db()
+          .insert(deliveries)
+          .values({
+            endpoint_id,
+            event_id: `evt_${endpoint_id.slice(0, 4)}_${i}`,
+            event_type: "payment.settled",
+            result: "delivered",
+            attempts: 1,
+            last_attempt_at: at,
+          });
+      }
+    }
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const q: string = `?limit=3${cursor ? `&cursor=${cursor}` : ""}&result=delivered`;
+      const body = await (await list(mine.key, e.endpoint.id, q)).json();
+      seen.push(
+        ...body.deliveries.map((d: { event_id: string }) => d.event_id)
+      );
+      cursor = body.next_cursor;
+    } while (cursor);
+    expect(seen).toHaveLength(4);
+    expect(new Set(seen).size).toBe(4);
+    expect(
+      seen.every((id) => id.startsWith(`evt_${e.endpoint.id.slice(0, 4)}`))
+    ).toBe(true);
   });
 
   test("filters by result", async () => {

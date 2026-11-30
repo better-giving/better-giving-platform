@@ -108,6 +108,7 @@ describe("/api/partner/v1/webhook-endpoints/{id}", () => {
     const { mine, theirs } = await seed_two(test_db.current!);
     const other = await seed_endpoint(theirs.npo);
     const missing = "00000000-0000-4000-8000-000000000000";
+    const before = await db().select().from(endpoints);
 
     for (const id of [other.endpoint.id, missing, "not-a-uuid"]) {
       for (const res of [
@@ -120,7 +121,7 @@ describe("/api/partner/v1/webhook-endpoints/{id}", () => {
         expect((await res.json()).code).toBe("not_found");
       }
     }
-    expect(await db().select().from(endpoints)).toHaveLength(1);
+    expect(await db().select().from(endpoints)).toEqual(before);
   });
 
   test("a patch changes the url, which sends the endpoint back to its test; types alone do not", async () => {
@@ -180,7 +181,14 @@ describe("/api/partner/v1/webhook-endpoints/{id}", () => {
       { url: "http://x.example.org/in" },
       { types: [] },
     ]) {
-      expect((await patch(mine.key, e.endpoint.id, body)).status).toBe(400);
+      const res = await patch(mine.key, e.endpoint.id, body);
+      expect([JSON.stringify(body), res.status]).toEqual([
+        JSON.stringify(body),
+        400,
+      ]);
+      const problem = await res.json();
+      expect(problem.code).toBe("invalid_request");
+      expect(problem.errors.length).toBeGreaterThan(0);
     }
     const [row] = await db().select().from(endpoints);
     expect(row).toMatchObject({

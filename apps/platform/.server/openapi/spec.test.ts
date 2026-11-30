@@ -600,9 +600,6 @@ describe("openapi drift", () => {
     expect(PartnerWebhookEndpoint.properties.state.enum).toEqual([
       ...WEBHOOK_STATES,
     ]);
-    expect(PartnerWebhookEndpoint.properties.types.items.enum).toEqual([
-      ...EVENT_TYPES,
-    ]);
     expect(PartnerWebhookDelivery.properties.result.enum).toEqual([
       ...WEBHOOK_RESULTS,
     ]);

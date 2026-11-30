@@ -57,7 +57,7 @@ const DEFAULT_MESSAGE: Record<ProblemCode, string> = {
   retention_expired:
     "This event is older than the 90 days events are kept, so it can't be sent again.",
   endpoint_limit:
-    "This nonprofit already has the most webhook endpoints it may have. Remove one first.",
+    "This nonprofit is at its webhook endpoint limit. Remove one first.",
   unsupported: "This request is not supported for this nonprofit.",
   coin_not_accepted: "This coin is not accepted.",
   below_minimum: "The amount is below the minimum.",
@@ -88,13 +88,13 @@ function build(
   headers?: Record<string, string>
 ): Response {
   const body: Record<string, unknown> = {
+    ...extra.fields,
     code,
     status,
     error: { code, message: extra.detail || DEFAULT_MESSAGE[code] },
   };
   if (extra.detail) body.detail = extra.detail;
   if (extra.errors && extra.errors.length > 0) body.errors = extra.errors;
-  if (extra.fields) Object.assign(body, extra.fields);
   if (extra.minimum_minor !== undefined) {
     body.minimum_minor = extra.minimum_minor;
   }

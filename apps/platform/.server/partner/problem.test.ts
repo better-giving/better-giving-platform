@@ -41,6 +41,20 @@ describe("problem", () => {
     }
   );
 
+  test("fields never replace the code, status or error", async () => {
+    const res = await read(
+      problem("endpoint_limit", {
+        fields: { code: "x", status: 1, error: "y", count: 3 },
+      })
+    );
+    expect(res.body).toMatchObject({
+      code: "endpoint_limit",
+      status: 422,
+      error: { code: "endpoint_limit" },
+      count: 3,
+    });
+  });
+
   test("fields ride beside the code", async () => {
     const res = await read(
       problem("endpoint_limit", { fields: { count: 3, limit: 3 } })

@@ -1675,7 +1675,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
         operationId: "resend_webhook_delivery",
         summary: "Send an event to an endpoint again",
         description:
-          "Queues one new attempt, due now, with a fresh 72 hours, and answers 202 with the delivery `retrying`; the attempt goes out on the next retry sweep (within a minute) and is signed afresh, with the same `webhook-id`. An `abandoned` or `failed` delivery comes back to `retrying`; a `delivered` event is sent again when asked. An event past the 90 days kept is 410 `retention_expired`. A paused endpoint holds the attempt until it resumes. The event type must be one the endpoint takes.",
+          "Queues one new attempt, due now, with a fresh 72 hours, and answers 202 with the delivery `retrying`; the attempt goes out on the next retry sweep (within a minute) and is signed afresh, with the same `webhook-id`. An `abandoned` or `failed` delivery comes back to `retrying`; a `delivered` event is sent again when asked. An event past the 90 days kept is 410 `retention_expired`. An endpoint that is not enabled (paused, disabled or awaiting its test) is refused, 400: resume it or send a test first. The event type must be one the endpoint takes.",
         security: [{ partnerKey: [] }],
         parameters: [
           WH_ID,

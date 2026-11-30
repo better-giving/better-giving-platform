@@ -42,6 +42,19 @@ describe("an unknown url under /api", () => {
     ["/api/npos/1", "routes/api.npos.$id"],
     ["/api/npos", "routes/api.npos._index"],
     ["/api/tickers/AAPL/estimate", "routes/api.tickers.$symbol.estimate"],
+    // the bracketed `[test]` keeps this route off the test-file ignore list
+    [
+      "/api/partner/v1/webhook-endpoints/x/test",
+      "routes/api.partner.v1.webhook-endpoints_.$id.[test]",
+    ],
+    [
+      "/api/partner/v1/webhook-endpoints/x/rotate-secret",
+      "routes/api.partner.v1.webhook-endpoints_.$id.rotate-secret",
+    ],
+    [
+      "/api/partner/v1/webhook-endpoints/x/deliveries/e/resend",
+      "routes/api.partner.v1.webhook-endpoints_.$id.deliveries_.$event_id.resend",
+    ],
   ])("%s still reaches its own route, not the splat", (path, id) => {
     expect(matched_id(path)).toBe(id);
   });

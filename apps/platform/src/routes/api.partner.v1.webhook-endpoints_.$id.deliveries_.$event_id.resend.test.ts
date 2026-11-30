@@ -108,6 +108,9 @@ describe("/api/partner/v1/webhook-endpoints/{id}/deliveries/{event_id}/resend", 
       attempts: 8,
       next_attempt_at: expect.any(String),
     });
+    const [row] = await db().select().from(deliveries);
+    expect(row).toMatchObject({ result: "retrying", attempts: 8 });
+    expect(row.next_attempt_at).not.toBeNull();
   });
 
   test("a delivered event is queued again when asked", async () => {
@@ -152,6 +155,16 @@ describe("/api/partner/v1/webhook-endpoints/{id}/deliveries/{event_id}/resend", 
       const res = await resend(mine.key, id, ev);
       expect([id, res.status]).toEqual([id, 404]);
     }
+    expect(await db().select().from(deliveries)).toEqual([]);
+  });
+
+  test("an endpoint that is paused refuses a resend with a 400 and queues nothing", async () => {
+    const { mine } = await seed_two(test_db.current!);
+    const e = await seed_endpoint(mine.npo, "paused");
+    const ev = await insert_event(test_db.current!, mine.npo);
+    const res = await resend(mine.key, e.endpoint.id, ev);
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("invalid_request");
     expect(await db().select().from(deliveries)).toEqual([]);
   });
 

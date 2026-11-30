@@ -490,6 +490,8 @@ export const partner_webhook_deliveries = pgTable(
       t.endpoint_id,
       t.last_attempt_at.desc()
     ),
+    // the sweep's 90-day delete and 72-hour give-up
+    index("partner_webhook_deliveries_created_at_idx").on(t.created_at),
     index("partner_webhook_deliveries_due_idx")
       .on(t.next_attempt_at)
       .where(

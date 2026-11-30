@@ -244,6 +244,31 @@ describe("attempt_delivery", () => {
     }
   });
 
+  test("a type the endpoint no longer takes is not sent, and its failures count for nothing", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const d = await queued(ep.id, await insert_event(t, npo));
+    await t.db
+      .update(endpoints)
+      .set({ event_types: ["payout.settled"] })
+      .where(eq(endpoints.id, ep.id));
+    const transport = answering(500);
+
+    expect(await attempt_delivery(db(), d.id, { transport })).toBe("skipped");
+    expect(transport).not.toHaveBeenCalled();
+    expect((await endpoint(ep.id)).consecutive_failures).toBe(0);
+  });
+
+  test("sends a User-Agent a firewall can allow", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const d = await queued(ep.id, await insert_event(t, npo));
+    const transport = answering(204);
+    await attempt_delivery(db(), d.id, { transport });
+    const req = (transport as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(req.headers["user-agent"]).toMatch(/^BetterGiving-Webhooks\//);
+  });
+
   test("a delivery whose event was pruned is closed, not retried forever", async () => {
     const npo = await tenant();
     const ep = await enabled(npo);
@@ -323,6 +348,27 @@ describe("disabling", () => {
       endpoint_id: ep.id,
       npo_id: npo,
     });
+  });
+
+  test("two failures racing at the 13th report the disable once", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    await fail_n(ep.id, npo, 12);
+    await t.db
+      .update(endpoints)
+      .set({ consecutive_failures: 13 })
+      .where(eq(endpoints.id, ep.id));
+    const a = await queued(ep.id, await insert_event(t, npo));
+    const b = await queued(ep.id, await insert_event(t, npo));
+    const transport = answering(500);
+
+    await Promise.all([
+      attempt_delivery(db(), a.id, { transport }),
+      attempt_delivery(db(), b.id, { transport }),
+    ]);
+
+    expect((await endpoint(ep.id)).state).toBe("disabled");
+    expect(report_error).toHaveBeenCalledTimes(1);
   });
 
   test("a disabled endpoint is attempted no more, and more failures elsewhere report nothing new", async () => {
@@ -779,6 +825,48 @@ describe("resend_delivery", () => {
     expect(
       (await t.db.select().from(deliveries)).filter((d) => d.event_id === aged)
     ).toEqual([]);
+  });
+
+  test("an endpoint that is paused, disabled or awaiting its test refuses a resend, and queues nothing", async () => {
+    const npo = await tenant();
+    const ev = await insert_event(t, npo);
+    for (const state of ["paused", "disabled", "awaiting_test"] as const) {
+      const ep = await enabled(
+        npo,
+        `https://${state.replace("_", "-")}.example.org/in`
+      );
+      await t.db
+        .update(endpoints)
+        .set({ state })
+        .where(eq(endpoints.id, ep.id));
+      expect(await resend_delivery(db(), npo, ep.id, ev)).toMatchObject({
+        ok: false,
+        code: "invalid_state",
+      });
+      await t.db.delete(endpoints).where(eq(endpoints.id, ep.id));
+    }
+    expect(await t.db.select().from(deliveries)).toEqual([]);
+  });
+
+  test("a resend leaves the last real attempt's time alone", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const ev = await insert_event(t, npo);
+    const at = "2026-01-02T03:04:05.000Z";
+    await t.db.insert(deliveries).values({
+      endpoint_id: ep.id,
+      event_id: ev,
+      event_type: "payment.settled",
+      result: "abandoned",
+      attempts: 3,
+      last_status: 500,
+      last_attempt_at: at,
+    });
+    const r = await resend_delivery(db(), npo, ep.id, ev);
+    expect(r).toMatchObject({
+      ok: true,
+      delivery: { last_attempt_at: at, last_status: 500 },
+    });
   });
 
   test("another nonprofit's endpoint, or another nonprofit's event, is not found", async () => {

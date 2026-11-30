@@ -94,7 +94,7 @@ export async function attempt_delivery(
         eq(deliveries.id, id),
         eq(deliveries.result, "retrying"),
         lte(deliveries.next_attempt_at, sql`now()`),
-        sql`exists (select 1 from partner_webhook_endpoints w where w.id = partner_webhook_deliveries.endpoint_id and w.state = 'enabled')`
+        sql`exists (select 1 from partner_webhook_endpoints w where w.id = partner_webhook_deliveries.endpoint_id and w.state = 'enabled' and partner_webhook_deliveries.event_type = any(w.event_types))`
       )
     )
     .returning({
@@ -359,7 +359,8 @@ export async function list_deliveries(
 
 export type ResendResult =
   | { ok: true; delivery: IDeliveryView }
-  | { ok: false; code: "not_found" | "retention_expired" | "not_subscribed" };
+  | { ok: false; code: "not_found" | "retention_expired" | "not_subscribed" }
+  | { ok: false; code: "invalid_state"; message: string };
 
 /** queues one new attempt of an event the endpoint was sent, or never took:
  * `retrying`, next attempt now, a fresh 72 hours. a delivered event is sent
@@ -373,6 +374,14 @@ export async function resend_delivery(
   const endpoint = await load(db, npo_id, endpoint_id);
   if (!endpoint || event_id.startsWith("test_")) {
     return { ok: false, code: "not_found" };
+  }
+  if (endpoint.state !== "enabled") {
+    return {
+      ok: false,
+      code: "invalid_state",
+      message:
+        "Nothing is sent to this endpoint now. Resume it or send a test first.",
+    };
   }
   const [event] = await db
     .select({
@@ -415,7 +424,6 @@ export async function resend_delivery(
       set: {
         result: "retrying",
         next_attempt_at: sql`now()`,
-        last_attempt_at: sql`now()`,
         created_at: sql`now()`,
       },
     })
