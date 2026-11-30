@@ -182,6 +182,26 @@ describe("/api/partner/v1/webhook-endpoints/{id}", () => {
     const res = await patch(mine.key, waiting.endpoint.id, { paused: false });
     expect(res.status).toBe(400);
     expect((await res.json()).code).toBe("invalid_request");
+    // a disabled endpoint is refused both ways, and the same state twice is
+    // a plain 200
+    const off = await seed_endpoint(
+      mine.npo,
+      "disabled",
+      "https://d.example.org/in"
+    );
+    for (const paused of [true, false]) {
+      const r = await patch(mine.key, off.endpoint.id, { paused });
+      expect([paused, r.status]).toEqual([paused, 400]);
+    }
+    expect(
+      (await patch(mine.key, e.endpoint.id, { paused: false })).status
+    ).toBe(200);
+    expect(
+      (await patch(mine.key, e.endpoint.id, { paused: true })).status
+    ).toBe(200);
+    expect(
+      (await patch(mine.key, e.endpoint.id, { paused: true })).status
+    ).toBe(200);
     // and cannot be paused either, so a pause never skips its test
     const pause = await patch(mine.key, waiting.endpoint.id, { paused: true });
     expect(pause.status).toBe(400);

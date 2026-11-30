@@ -355,7 +355,8 @@ describe("sweep_events", () => {
         type: "payment.settled",
         dedupe_key: `s${seq}`,
         data: {},
-        created_at: new Date(Date.now() - 60_000 + seq).toISOString(),
+        // the opposite order to `seq`, as when commit order and clock disagree
+        created_at: new Date(Date.now() - 60_000 - seq * 1000).toISOString(),
       });
     }
     await resume_endpoint(db(), npo, ep);
@@ -517,8 +518,9 @@ describe("sweep_events", () => {
     const ep = await enabled(npo);
     const leased = await insert_event(t, npo);
     const idle = await insert_event(t, npo);
+    // the leased one is due but an attempt on it is in flight
     for (const [id, lease] of [
-      [leased, "now() + interval '100 seconds'"],
+      [leased, "now() - interval '1 second'"],
       [idle, "now() - interval '1 second'"],
     ] as const) {
       await t.db.insert(deliveries).values({
@@ -530,6 +532,8 @@ describe("sweep_events", () => {
           Date.now() - RETRY_FOR_MS - 3600_000
         ).toISOString(),
         next_attempt_at: sql.raw(lease),
+        claimed_until:
+          id === leased ? sql`now() + interval '100 seconds'` : null,
       });
     }
     const { transport, calls } = by_host({ "hooks.example.org": 500 });

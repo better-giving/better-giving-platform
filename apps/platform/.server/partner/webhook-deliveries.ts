@@ -1,4 +1,4 @@
-import { and, desc, eq, lte, sql } from "drizzle-orm";
+import { and, eq, lte, sql } from "drizzle-orm";
 import { report_error } from "#/errors/report";
 import { is_foreign_key_violation } from "../pg/errors";
 import type { DbOrTx } from "../pg/queries/helpers";
@@ -229,7 +229,7 @@ async function record_failure(
     .set({
       consecutive_failures: sql`case when ${due} then ${endpoints.consecutive_failures} + 1 else ${endpoints.consecutive_failures} end`,
       last_failure_at: sql`case when ${due} then now() else ${endpoints.last_failure_at} end`,
-      last_failure_status: status,
+      last_failure_status: sql`case when ${due} then ${status}::int else ${endpoints.last_failure_status} end`,
     })
     .where(and(eq(endpoints.id, endpoint.id), eq(endpoints.state, "enabled")))
     .returning({ n: endpoints.consecutive_failures });
@@ -357,7 +357,7 @@ export type LogResult =
   | { ok: true; deliveries: IDeliveryView[]; next_cursor: string | null }
   | { ok: false; code: "not_found" | "bad_cursor" };
 
-/** the endpoint's deliveries, newest attempt first, a page at a time */
+/** the endpoint's deliveries, newest first by when each entered the log, a page at a time */
 export async function list_deliveries(
   db: DbOrTx,
   npo_id: number,
@@ -382,7 +382,12 @@ export async function list_deliveries(
           : undefined
       )
     )
-    .orderBy(desc(deliveries.occurred_at), desc(deliveries.id))
+    .orderBy(
+      // written out: the index is `desc nulls last`, and a plain `desc` sorts
+      // nulls first, which the planner cannot serve from it
+      sql`${deliveries.occurred_at} desc nulls last`,
+      sql`${deliveries.id} desc nulls last`
+    )
     .limit(limit + 1);
   const page = rows.slice(0, limit);
   return {
@@ -429,6 +434,7 @@ export async function resend_delivery(
     .select({
       id: partner_events.id,
       type: partner_events.type,
+      created_at: partner_events.created_at,
       kept: sql<boolean>`${partner_events.created_at} > now() - make_interval(days => ${RETAIN_DAYS})`,
     })
     .from(partner_events)
@@ -460,6 +466,7 @@ export async function resend_delivery(
       event_type: event.type,
       result: "retrying",
       next_attempt_at: sql`now()`,
+      occurred_at: event.created_at,
     })
     .onConflictDoUpdate({
       target: [deliveries.endpoint_id, deliveries.event_id],

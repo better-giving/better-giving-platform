@@ -23,7 +23,7 @@ const Query = v.object({
 });
 
 /** `GET /webhook-endpoints/{id}/deliveries?result=&limit=&cursor=`: the
- * endpoint's log, newest attempt first */
+ * endpoint's log, newest event first */
 export const loader = partner_route(
   async ({ request, params }: Route.LoaderArgs) => {
     const live = await open_key(db, request, "list_write");

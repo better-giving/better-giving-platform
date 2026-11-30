@@ -96,6 +96,10 @@ describe("failure", () => {
       status: 410,
       body: { code: "retention_expired" },
     });
+    expect(await read(failure({ code: "delivery_in_flight" }))).toMatchObject({
+      status: 409,
+      body: { code: "delivery_in_flight" },
+    });
     expect(
       await read(failure({ code: "invalid_state", message: "send a test" }))
     ).toMatchObject({ status: 400, body: { detail: "send a test" } });

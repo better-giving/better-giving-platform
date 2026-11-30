@@ -232,7 +232,7 @@ describe("0096_partner_webhook_endpoints carry-over", () => {
 
     // and the retries were due: a url that can be reached, and enabled, is what lets one send
     await q(
-      `update partner_webhook_endpoints set secret_sealed = '${seal("whsec_dGVzdA==")}', url = 'https://fixed.example.org/in', state = 'enabled' where npo_id = ${bad_tenants["nodots"]} returning id`
+      `update partner_webhook_endpoints set secret_sealed = '${seal("whsec_dGVzdA==")}', url = 'https://fixed.example.org/in', state = 'enabled' where npo_id = ${bad_tenants.nodots} returning id`
     );
     await sweep_events(t.db as unknown as DbOrTx, { transport });
     expect(transport).toHaveBeenCalledTimes(1);

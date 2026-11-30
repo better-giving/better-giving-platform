@@ -203,6 +203,12 @@ describe("reason_of", () => {
     );
     expect(reason_of(code("ETIMEDOUT"))).toBe("timeout");
     expect(reason_of(new DOMException("t", "TimeoutError"))).toBe("timeout");
+    expect(reason_of(code("UNABLE_TO_VERIFY_LEAF_SIGNATURE"))).toBe(
+      "invalid_certificate"
+    );
+    expect(reason_of(code("ECONNABORTED"))).toBe("timeout");
+    expect(reason_of(code("UND_ERR_CONNECT_TIMEOUT"))).toBe("timeout");
+    expect(reason_of(new Error("x"))).toBe("unreachable");
     expect(reason_of(code("ECONNREFUSED"))).toBe("unreachable");
     expect(reason_of(code("ENOTFOUND"))).toBe("unreachable");
   });

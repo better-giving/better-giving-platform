@@ -418,7 +418,7 @@ export const WEBHOOK_RESULTS = [
 export type WebhookResult = (typeof WEBHOOK_RESULTS)[number];
 
 /** a place a nonprofit's events are posted. a tenant has up to three, whatever
- * their state. only `enabled` ones are sent to; a signed test answered 204
+ * their state. only `enabled` ones are sent to; a signed test answered with a 2xx
  * is what enables one. secrets are the sealed envelope `keys.ts` builds */
 export const partner_webhook_endpoints = pgTable(
   "partner_webhook_endpoints",
@@ -472,8 +472,9 @@ export const partner_webhook_deliveries = pgTable(
     result: text("result").$type<WebhookResult>().notNull(),
     attempts: integer("attempts").notNull().default(0),
     // when the row was first queued, then the time of each attempt (a resend or
-    // a resume leaves it alone): the log's sort key. the 72-hour window runs
-    // from `created_at`, which a resend, a resume or a passing test resets
+    // a resume leaves it alone). the log sorts by `occurred_at`, not this. the
+    // 72-hour window runs from `created_at`, which a resend, a resume or a
+    // passing test resets
     last_attempt_at: timestamptz_now("last_attempt_at"),
     last_status: integer("last_status"),
     next_attempt_at: timestamptz("next_attempt_at"),

@@ -211,6 +211,38 @@ describe("/api/partner/v1/webhook-endpoints/{id}/deliveries/{event_id}/resend", 
     expect(await db().select().from(deliveries)).toEqual([]);
   });
 
+  test("a logged test ping is not_found, and a delivery whose event was pruned is 410", async () => {
+    const { mine } = await seed_two(test_db.current!);
+    const e = await seed_endpoint(mine.npo);
+    await db()
+      .insert(deliveries)
+      .values([
+        {
+          endpoint_id: e.endpoint.id,
+          event_id: "test_00000000-0000-4000-8000-000000000001",
+          event_type: "test.ping",
+          result: "delivered",
+          attempts: 1,
+        },
+        {
+          endpoint_id: e.endpoint.id,
+          event_id: "evt_pruned",
+          event_type: "payment.settled",
+          result: "abandoned",
+          attempts: 5,
+        },
+      ]);
+    const ping = await resend(
+      mine.key,
+      e.endpoint.id,
+      "test_00000000-0000-4000-8000-000000000001"
+    );
+    expect(ping.status).toBe(404);
+    const pruned = await resend(mine.key, e.endpoint.id, "evt_pruned");
+    expect(pruned.status).toBe(410);
+    expect((await pruned.json()).code).toBe("retention_expired");
+  });
+
   test("no key is a 401, a get is not_found", async () => {
     const { mine } = await seed_two(test_db.current!);
     const e = await seed_endpoint(mine.npo);

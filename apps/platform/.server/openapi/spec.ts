@@ -1413,7 +1413,7 @@ const partner_webhooks = () =>
 
 const WEBHOOK_STATUS_TEXT: Record<number, string> = {
   ...PARTNER_STATUS_TEXT,
-  400: "The request is invalid; `errors` names each field, or `detail` says why when the endpoint's state refuses it. A url that is not https on a public hostname, an unknown event type, pausing or resuming an endpoint that has not passed its test, a resend to an endpoint that is not enabled or for an event type it does not take, and a log `result` that is not one of the four, a `limit` outside 1 to 100 or a `cursor` the log did not give are refused here.",
+  400: "The request is invalid; `errors` names each field, or `detail` says why when the endpoint's state refuses it. A url that is not https on a public hostname, an unknown event type, pausing or resuming an endpoint that has not passed its test, a resend to an endpoint that is not enabled or for an event type it does not take, a log `result` that is not one of the four, a `limit` outside 1 to 100, and a `cursor` the log did not give are all refused here.",
   409: "An attempt to send this event to the endpoint is in flight (`delivery_in_flight`): wait for it to finish, then resend.",
   404: "Nothing matches this request: no endpoint, delivery or event of this nonprofit has that id, or the endpoint was removed.",
 };
@@ -1432,7 +1432,8 @@ const WH_TYPES = {
   minItems: 1,
   uniqueItems: true,
   items: { type: "string", enum: [...EVENT_TYPES] },
-  description: "The event types the endpoint takes; every type when left out.",
+  description:
+    "The event types the endpoint takes. On create, every type when left out; on update, unchanged when left out.",
 };
 
 /** `/webhook-endpoints`: a partner's own delivery targets, self-service */
@@ -1625,7 +1626,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
         operationId: "list_webhook_deliveries",
         summary: "Read an endpoint's delivery log",
         description:
-          "Newest first by when each delivery entered the log (a retry or a resend does not move it), a page at a time: send `next_cursor` as `cursor` until it is null. Kept 90 days.",
+          "Newest event first (a signed test by when it was sent); a retry or a resend does not move a row, so paging by `next_cursor` neither skips nor repeats one. Send `next_cursor` as `cursor` until it is null; an empty `cursor` is a 400. A delivery is kept 90 days from when it was last queued.",
         security: [{ partnerKey: [] }],
         parameters: [
           WH_ID,

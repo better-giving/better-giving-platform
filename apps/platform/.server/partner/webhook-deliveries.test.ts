@@ -219,12 +219,15 @@ describe("attempt_delivery", () => {
     const d = await queued(ep.id, await insert_event(t, npo));
     await t.db
       .update(deliveries)
-      .set({ next_attempt_at: sql`now() + interval '100 seconds'` })
+      .set({ claimed_until: sql`now() + interval '100 seconds'` })
       .where(eq(deliveries.id, d.id));
     const transport = answering(204);
 
     expect(await attempt_delivery(db(), d.id, { transport })).toBe("skipped");
-    await make_due(d.id);
+    await t.db
+      .update(deliveries)
+      .set({ claimed_until: sql`now() - interval '1 second'` })
+      .where(eq(deliveries.id, d.id));
     expect(await attempt_delivery(db(), d.id, { transport })).toBe("delivered");
   });
 
@@ -423,16 +426,23 @@ describe("disabling", () => {
     const one = await queued(ep.id, await insert_event(t, npo));
     await attempt_delivery(db(), one.id, { transport });
     const two = await queued(ep.id, await insert_event(t, npo));
-    await attempt_delivery(db(), two.id, { transport });
-    expect((await endpoint(ep.id)).consecutive_failures).toBe(1);
+    await attempt_delivery(db(), two.id, { transport: answering(503) });
+    // not counted, so neither the count nor the time and status beside it move
+    expect(await endpoint(ep.id)).toMatchObject({
+      consecutive_failures: 1,
+      last_failure_status: 500,
+    });
 
     await t.db
       .update(endpoints)
       .set({ last_failure_at: sql`now() - interval '61 seconds'` })
       .where(eq(endpoints.id, ep.id));
     await make_due(two.id);
-    await attempt_delivery(db(), two.id, { transport });
-    expect((await endpoint(ep.id)).consecutive_failures).toBe(2);
+    await attempt_delivery(db(), two.id, { transport: answering(503) });
+    expect(await endpoint(ep.id)).toMatchObject({
+      consecutive_failures: 2,
+      last_failure_status: 503,
+    });
   });
 
   test("a success resets the count", async () => {
@@ -966,6 +976,19 @@ describe("list_deliveries", () => {
     expect(
       await list_deliveries(db(), mine, own.id, { cursor: "garbage" })
     ).toEqual({ ok: false, code: "bad_cursor" });
+    // each valid but for one part: a time Postgres would refuse, an id that
+    // is not a uuid
+    const cursor = (raw: string) => Buffer.from(raw).toString("base64url");
+    for (const raw of [
+      "2026-01-01T00:00:00Z|not-a-uuid",
+      "tomorrow|00000000-0000-4000-8000-000000000000",
+      "1|00000000-0000-4000-8000-000000000000",
+    ]) {
+      expect(
+        await list_deliveries(db(), mine, own.id, { cursor: cursor(raw) }),
+        raw
+      ).toEqual({ ok: false, code: "bad_cursor" });
+    }
   });
 
   test("never shows another endpoint's deliveries", async () => {
@@ -1155,6 +1178,39 @@ describe("resend_delivery", () => {
     expect(await resend_delivery(db(), npo, ep.id, ev)).toMatchObject({
       ok: true,
     });
+  });
+
+  test("a resend keeps a row's place in the log, and a fresh one takes the event's own time", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const ev = await insert_event(t, npo);
+    const at = "2026-01-02T03:04:05.000Z";
+    await t.db.insert(deliveries).values({
+      endpoint_id: ep.id,
+      event_id: ev,
+      event_type: "payment.settled",
+      result: "abandoned",
+      attempts: 3,
+      occurred_at: at,
+    });
+    await resend_delivery(db(), npo, ep.id, ev);
+    const [kept] = await t.db
+      .select()
+      .from(deliveries)
+      .where(eq(deliveries.event_id, ev));
+    expect(Date.parse(kept.occurred_at)).toBe(Date.parse(at));
+
+    const fresh = await insert_event(t, npo);
+    await resend_delivery(db(), npo, ep.id, fresh);
+    const [row] = await t.db
+      .select()
+      .from(deliveries)
+      .where(eq(deliveries.event_id, fresh));
+    const [event] = await t.db
+      .select()
+      .from(partner_events)
+      .where(eq(partner_events.id, fresh));
+    expect(Date.parse(row.occurred_at)).toBe(Date.parse(event.created_at));
   });
 
   test("a resend leaves the last real attempt's time alone", async () => {

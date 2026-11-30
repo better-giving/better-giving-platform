@@ -18,7 +18,7 @@ import {
   fan_out_missing,
   unclaimed,
 } from "./webhook-deliveries";
-import type { IPostOpts } from "./webhook-send";
+import { type IPostOpts, SEND_TIMEOUT_MS } from "./webhook-send";
 
 export { backoff_s, RETRY_FOR_MS } from "./webhook-deliveries";
 export { sign, valid_host } from "./webhook-send";
@@ -28,8 +28,6 @@ export { sign, valid_host } from "./webhook-send";
  * passes run first in the same request, under its `maxDuration`
  * (api.cron.partner-events) */
 export const SWEEP_BUDGET_MS = 300_000;
-/** an attempt ends within this (`webhook-send.ts`'s timeout) */
-const ATTEMPT_TIMEOUT_MS = 10_000;
 
 export interface IDeliverOpts extends IPostOpts {
   /** the host clock: signs `webhook-timestamp` and bounds the sweep's run
@@ -136,7 +134,7 @@ export async function sweep_events(
     .orderBy(asc(ranked.due), asc(ranked.seq))
     .limit(opts.limit ?? 200);
   const clock = opts.now ?? Date.now;
-  const stop_at = clock() + SWEEP_BUDGET_MS - ATTEMPT_TIMEOUT_MS;
+  const stop_at = clock() + SWEEP_BUDGET_MS - SEND_TIMEOUT_MS;
   const failed = new Set<string>();
   let tried = 0;
   for (const { id, endpoint_id } of due) {

@@ -465,6 +465,7 @@ describe("pause and resume", () => {
         attempts: 9,
         last_status: 500,
         created_at: new Date(Date.now() - 80 * 3600 * 1000).toISOString(),
+        occurred_at: new Date(Date.now() - 80 * 3600 * 1000).toISOString(),
       },
     ]);
 
@@ -475,7 +476,17 @@ describe("pause and resume", () => {
     const by = Object.fromEntries(rows.map((d) => [d.event_id, d]));
     expect(by[delivered]).toMatchObject({ result: "delivered", attempts: 1 });
     expect(by[abandoned]).toMatchObject({ result: "retrying", attempts: 9 });
+    // a row already in the log keeps its place there
+    expect(Date.parse(by[abandoned].occurred_at)).toBeLessThan(
+      Date.now() - 60_000 * 60
+    );
     expect(by[missed]).toMatchObject({ result: "retrying", attempts: 0 });
+    // the log keeps the event's own order, not the moment of the resume
+    const [ev] = await t.db
+      .select({ at: partner_events.created_at })
+      .from(partner_events)
+      .where(eq(partner_events.id, missed));
+    expect(Date.parse(by[missed].occurred_at)).toBe(Date.parse(ev.at));
     // a window of its own: the abandoned one's 72 hours start over
     const [{ fresh }] = (
       await t.db.execute(

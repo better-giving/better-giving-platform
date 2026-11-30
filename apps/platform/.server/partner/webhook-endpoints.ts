@@ -24,7 +24,7 @@ export interface IEndpointView {
   url: string;
   types: string[];
   state: WebhookState;
-  /** a signed test answered 204 is what enables the endpoint */
+  /** a signed test answered with a 2xx is what enables the endpoint */
   test_required: boolean;
   last4: string;
   /** only while a rotation's overlap holds */
@@ -236,6 +236,7 @@ export async function update_endpoint(
         update partner_webhook_deliveries
         set result = 'abandoned', next_attempt_at = null
         where endpoint_id = ${id}::uuid and result = 'retrying'
+          and (claimed_until is null or claimed_until <= now())
           and event_type not in (${kept})
       `);
     }
@@ -294,8 +295,8 @@ export async function queue_missed(
   );
   await db.execute(sql`
     insert into partner_webhook_deliveries
-      (endpoint_id, event_id, event_type, result, attempts, last_attempt_at, next_attempt_at, created_at)
-    select ${id}::uuid, e.id, e.type, 'retrying', 0, now(), now(), now()
+      (endpoint_id, event_id, event_type, result, attempts, last_attempt_at, next_attempt_at, created_at, occurred_at)
+    select ${id}::uuid, e.id, e.type, 'retrying', 0, now(), now(), now(), e.created_at
     from partner_events e
     where e.npo_id = ${npo_id}
       and e.type in (${list})
@@ -304,6 +305,7 @@ export async function queue_missed(
     on conflict (endpoint_id, event_id) do update
       set result = 'retrying', next_attempt_at = now(), created_at = now()
       where partner_webhook_deliveries.result <> 'delivered'
+        and (partner_webhook_deliveries.claimed_until is null or partner_webhook_deliveries.claimed_until <= now())
   `);
 }
 
