@@ -478,7 +478,7 @@ export const partner_webhook_deliveries = pgTable(
     attempts: integer("attempts").notNull().default(0),
     // when the row was first queued, then the time of each attempt (a resend or
     // a resume leaves it alone): the log's sort key. the 72-hour window runs
-    // from `created_at`, which a resend or a resume resets
+    // from `created_at`, which a resend, a resume or a passing test resets
     last_attempt_at: timestamptz_now("last_attempt_at"),
     last_status: integer("last_status"),
     next_attempt_at: timestamptz("next_attempt_at"),

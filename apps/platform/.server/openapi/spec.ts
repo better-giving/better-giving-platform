@@ -1007,7 +1007,7 @@ const PARTNER_HEADERS: Record<number, Json> = {
 /** what each status means on the partner surface, where 400 is a request to
  * fix and 422 one this nonprofit or amount can't take */
 const PARTNER_STATUS_TEXT: Record<number, string> = {
-  400: "The request is invalid; `errors` names each field.",
+  400: "The request is invalid; `errors` names each field, or `detail` says why when the endpoint's state refuses it.",
   401: "The API key is missing, malformed or revoked.",
   404: "Nothing matches this request.",
   409: "The `gift_id` was already used with a different amount, currency, method, donor or authorization.",
@@ -1410,7 +1410,7 @@ const partner_webhooks = () =>
 
 const WEBHOOK_STATUS_TEXT: Record<number, string> = {
   ...PARTNER_STATUS_TEXT,
-  400: "The request is invalid; `errors` names each field. A url that is not https on a public hostname, an unknown event type, pausing or resuming an endpoint that has not passed its test, a resend to an endpoint that is not enabled or for an event type it does not take, and a log `limit` outside 1 to 100 or a `cursor` the log did not give are refused here.",
+  400: "The request is invalid; `errors` names each field. A url that is not https on a public hostname, an unknown event type, pausing or resuming an endpoint that has not passed its test, a resend to an endpoint that is not enabled or for an event type it does not take, and a log `result` that is not one of the four, a `limit` outside 1 to 100 or a `cursor` the log did not give are refused here.",
   404: "Nothing matches this request: no endpoint, delivery or event of this nonprofit has that id, or the endpoint was removed.",
 };
 
@@ -2258,7 +2258,8 @@ const PARTNER_WEBHOOK_DELIVERY = {
     created_at: {
       type: "string",
       format: "date-time",
-      description: "When the 72 hours began: reset by a resend or a resume.",
+      description:
+        "When the 72 hours began: reset by a resend, a resume or a passing test.",
     },
   },
 };

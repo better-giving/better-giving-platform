@@ -28,7 +28,7 @@ import {
 } from "./webhook-send";
 
 /** a failed push is retried this long, from the delivery's start (the event's
- * `created_at`, or the moment a resend or a resume queued it again) */
+ * `created_at`, or the moment a resend, a resume or a passing test queued it again) */
 export const RETRY_FOR_MS = 72 * 60 * 60 * 1000;
 /** a claimed attempt that never recorded its result is retaken after this */
 export const LEASE_MS = 2 * 60 * 1000;

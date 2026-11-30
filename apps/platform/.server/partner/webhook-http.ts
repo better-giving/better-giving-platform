@@ -92,7 +92,7 @@ export function failure(r: Failure): Response {
       });
     case "endpoint_limit":
       return problem("endpoint_limit", {
-        detail: `This nonprofit has ${r.count} webhook endpoints, the limit (${MAX_ENDPOINTS}). Remove one first.`,
+        detail: `This nonprofit has ${r.count} webhook endpoints, the most allowed (${MAX_ENDPOINTS}). Remove one first.`,
         fields: { count: r.count, limit: MAX_ENDPOINTS },
       });
     case "retention_expired":

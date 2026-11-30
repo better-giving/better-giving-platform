@@ -57,7 +57,7 @@ export async function deliver_event(
     .where(
       and(
         eq(deliveries.event_id, id),
-        // the event's own nonprofit: at most 3 endpoints to probe, no table scan
+        // the event's own nonprofit: a handful of endpoints to probe, no table scan
         eq(
           endpoints.npo_id,
           sql<number>`(select npo_id from partner_events where id = ${id})`
