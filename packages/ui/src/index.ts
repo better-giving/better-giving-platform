@@ -17,6 +17,14 @@
 
 // not in the published set: `AskHost` renders nothing of its own — it is where
 // `ask` mounts whatever it was handed — and `ask`/`ask_prompt` are functions.
+// the registry's dashboard frame, copied in whole (`bg-design.json`): the app
+// takes them as they come, so they sit here and not in the published set.
+export {
+  AppShell,
+  type ShellAccount,
+  type ShellCreate,
+  type ShellSearch,
+} from "./components/app-shell";
 export {
   _reset_asks,
   type AskFn,
@@ -51,6 +59,17 @@ export { useMaskedInput } from "./components/form/use-masked-input";
 // not in the published set: it renders an sr-only bait input with no visual
 // state at all, so there is nothing for the design agent to see or vary.
 export { Honeypot } from "./components/honeypot";
+export {
+  Menu,
+  MenuHeader,
+  MenuItem,
+  MenuSeparator,
+} from "./components/menu";
+export {
+  type NavGroup,
+  type NavItem,
+  NavList,
+} from "./components/nav-list";
 export type { PayoutStatusType } from "./components/payout-status";
 export { popup_anim } from "./components/popup";
 export type { IPrompt } from "./components/prompt/prompt";
@@ -72,6 +91,7 @@ export { TabPanel } from "./components/tabs";
 export type { ITarget, TTarget } from "./components/target";
 export { smart_next, to_target } from "./components/target";
 export { show_toast } from "./components/toaster";
+export { TopBar } from "./components/top-bar";
 export * from "./design-system";
 export type {
   ApplicationMIMEType,

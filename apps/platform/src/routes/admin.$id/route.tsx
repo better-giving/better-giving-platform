@@ -4,7 +4,7 @@ import {
   npo_admin_mdlwr,
   user_ctx,
 } from "#/.server/auth";
-import { Layout } from "#/layout/dashboard";
+import { DashboardFrame } from "#/components/dashboard-frame";
 import { npo_get } from "$/pg/queries/npo";
 import type { Route } from "./+types/route";
 import { linkGroups } from "./constants";
@@ -42,10 +42,15 @@ export default function AdminLayout({
   loaderData: data,
 }: Route.ComponentProps) {
   return (
-    <Layout
+    <DashboardFrame
       rootRoute="/admin/:id/"
       linkGroups={linkGroups}
-      headerContext={<OrgSwitcher {...data.endow} />}
+      account={{
+        name: data.user.name,
+        email: data.user.email,
+        org: data.endow.name,
+      }}
+      title={<OrgSwitcher {...data.endow} />}
     />
   );
 }

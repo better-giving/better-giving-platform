@@ -38,9 +38,9 @@ export function OrgSwitcher({ name, logo = flying_character }: IEndow) {
   // one org is nothing to switch between: show it, offer no control
   if (list.length < 2) {
     return (
-      <div className="flex items-center gap-2 min-w-0 max-w-80 px-3 py-2">
+      <span className="flex items-center gap-2 min-w-0 max-w-80 px-3 py-2">
         {face}
-      </div>
+      </span>
     );
   }
 
@@ -50,8 +50,7 @@ export function OrgSwitcher({ name, logo = flying_character }: IEndow) {
       // keyboard selection of a link item navigates client-side, not by a reload
       navigate={({ node }) => navigate(node.getAttribute("href") ?? "/")}
     >
-      {/* the app header's leading slot, in the logo's place; capped so a long
-          name truncates */}
+      {/* the bar's title slot, capped so a long name truncates */}
       <Menu.Trigger className="group flex items-center gap-2 min-w-0 max-w-80 px-3 py-2 rounded text-left hover:bg-gray-4 active:bg-gray-5 transition-colors focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2">
         {face}
         <ChevronsUpDownIcon className="shrink-0 text-gray-11 group-hover:text-gray-12 icon-md" />

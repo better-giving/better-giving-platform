@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { find_active_link } from "#/layout/dashboard/sidebar/active-link";
+import { find_active_link } from "#/components/dashboard-frame/links";
 import { link_groups } from "./constants";
 
 // the layout's `rootRoute`, as `route.tsx` builds it

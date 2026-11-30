@@ -3,11 +3,32 @@
   "dir": "src",
   "registryVersion": "5.1.0",
   "items": {
+    "app-shell": {
+      "version": "2.0.1",
+      "files": {
+        "components/app-shell.tsx": "51a171636884593f950581e5f1868d4c93da68520dedc5479b3d2bd587c0dd6e",
+        "components/app-shell.usage.md": "67ad6299b2dc3a5eb2d14721070f40de03b9f8fdc7f99ad434cc099ed40e71c8"
+      }
+    },
+    "avatar": {
+      "version": "1.2.0",
+      "files": {
+        "components/avatar.tsx": "caec3e97ace685ef02ab4e7dd8fc6e4b3e4a86bcd9ce3628238936c89422c3b1",
+        "components/avatar.usage.md": "40bffc5820d8dedf40b0f9ed9099fe0b134ede137aa4de6cfec275d385ff5fdf"
+      }
+    },
     "badge": {
       "version": "1.2.1",
       "files": {
         "components/badge.tsx": "5c4f40bbfb56d1899ec3039de713583a68d018a2af76e94c1e8284376d762526",
         "components/badge.usage.md": "b0d9096aa36585306890b886458986b454f995ac114d7d0913caee85845eddea"
+      }
+    },
+    "bare-icon-button": {
+      "version": "1.2.1",
+      "files": {
+        "components/bare-icon-button.tsx": "eb21d75854db8087082b3c15546bfe251c2d8427c347698927984886b9e0a966",
+        "components/bare-icon-button.usage.md": "8a31b9eb1e861ea1ef0a53c2221f2cd74800ab81e41c0c4a05167e6b5b4b577b"
       }
     },
     "button": {
@@ -99,6 +120,22 @@
         "helpers/unpack.ts": "759629a17a2c02c617a7e7f1ab3421c430347fc9d48e708e374375bbf8db4408"
       }
     },
+    "menu": {
+      "version": "1.2.0",
+      "files": {
+        "components/menu.tsx": "bf3c44e73dfdb833c5bac97e5e68497e7bdee70f19e83bb16b84884285a88539",
+        "components/menu.usage.md": "69edfb202e9873b1b33d72ad36952307abf2d479154ab8d0a0492cbfbe65fb35",
+        "helpers/theme-host.ts": "5a534ff0ee45f29b1dfef3f2865119e191bd76718aafd9815dbc62778a94211b"
+      }
+    },
+    "nav-list": {
+      "version": "1.2.0",
+      "files": {
+        "components/nav-list.tsx": "68ada567c76542e246ae647e62e3f031e9fc6fd5bb2ddd23efd009825d83cc20",
+        "components/nav-list.usage.md": "d71dd47d153e9e66d29c338b26772fbfc6478a26d84c7fa57de216dfd1280d2b",
+        "helpers/theme-host.ts": "5a534ff0ee45f29b1dfef3f2865119e191bd76718aafd9815dbc62778a94211b"
+      }
+    },
     "tokens": {
       "version": "2.5.1",
       "files": {
@@ -117,6 +154,13 @@
         "components/tooltip.tsx": "2c776714c2718eb64e4434c93090d6a06a5ec132779f7578d6053740e48c2974",
         "components/tooltip.usage.md": "5eb4050381822d9e346b7c16c5430c1913de5d2ae70128a2f76375435a7c270e",
         "helpers/theme-host.ts": "5a534ff0ee45f29b1dfef3f2865119e191bd76718aafd9815dbc62778a94211b"
+      }
+    },
+    "top-bar": {
+      "version": "1.1.0",
+      "files": {
+        "components/top-bar.tsx": "b98bc63048f7ec304a4ca5ea25ce204798c8de6d3e31064d6ad18ded20eab4ec",
+        "components/top-bar.usage.md": "68f9dd5b61e1efa392793084bbb32c5f74a0a34b30e189b55eafc109f6c8400a"
       }
     },
     "variables": {

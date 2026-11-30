@@ -1,0 +1,198 @@
+import { ListCheck, Wallet } from "lucide-react";
+import type { ReactNode } from "react";
+import { createRoutesStub } from "react-router";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
+import { cleanup, render } from "vitest-browser-react";
+import { reset_viewport } from "#/__tests__/fixtures/viewport";
+import { DashboardFrame } from "./frame";
+import type { LinkGroup } from "./links";
+
+vi.mock("#/hooks/use-session", () => ({
+  use_session: () => ({
+    session: undefined,
+    is_loading: false,
+    revalidate: vi.fn(),
+  }),
+}));
+
+const link_groups: LinkGroup[] = [
+  {
+    links: [
+      {
+        title: "Programs",
+        to: "programs",
+        nests: ["program-editor"],
+        icon: { fn: ListCheck },
+      },
+      { title: "Banking", to: "banking", icon: { fn: Wallet } },
+    ],
+  },
+];
+
+const account = { name: "Amara Lindqvist", email: "amara@example.org" };
+
+afterEach(async () => {
+  await cleanup();
+  await reset_viewport();
+  localStorage.clear();
+});
+
+function stub(title?: ReactNode) {
+  return createRoutesStub([
+    {
+      path: "/admin/:id",
+      Component: () => (
+        <DashboardFrame
+          linkGroups={link_groups}
+          rootRoute="/admin/:id/"
+          account={account}
+          title={title}
+        />
+      ),
+      children: [
+        { path: "programs", Component: () => <h1>Programs page</h1> },
+        { path: "program-editor/:pid", Component: () => <h1>Editor</h1> },
+        { path: "banking", Component: () => <h1>Banking page</h1> },
+        { path: "banking/new", Component: () => <h1>New bank</h1> },
+      ],
+    },
+  ]);
+}
+
+async function frame_at(path: string, title?: ReactNode) {
+  const Stub = stub(title);
+  return render(<Stub initialEntries={[path]} />);
+}
+
+describe("dashboard frame", () => {
+  // route focus looks for the first h1 inside `main`, and without one falls
+  // back to the whole document — where the chrome's heading comes first
+  test("the view renders inside the page's one main landmark, the chrome outside it", async () => {
+    await page.viewport(1440, 900);
+    const screen = await frame_at("/admin/1/banking");
+
+    const heading = screen.getByRole("heading", { name: "Banking page" });
+    await expect.element(heading).toBeVisible();
+    expect(screen.getByRole("main").elements()).toHaveLength(1);
+    const main = screen.getByRole("main").element();
+    expect(main.contains(heading.element())).toBe(true);
+    expect(main.contains(screen.getByRole("banner").element())).toBe(false);
+    expect(main.contains(screen.getByRole("contentinfo").element())).toBe(
+      false
+    );
+  });
+
+  test("the sidebar names the product home and the account", async () => {
+    await page.viewport(1440, 900);
+    const screen = await frame_at("/admin/1/banking");
+
+    await expect
+      .element(screen.getByTitle("Go to Home page").first())
+      .toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: /Amara Lindqvist/ }))
+      .toBeVisible();
+  });
+
+  test("the title takes the bar's place for the org switcher", async () => {
+    await page.viewport(1440, 900);
+    const screen = await frame_at(
+      "/admin/1/banking",
+      <button type="button">Switch organization</button>
+    );
+
+    const ctx = screen.getByRole("button", { name: "Switch organization" });
+    await expect.element(ctx).toBeVisible();
+    expect(screen.getByRole("banner").element().contains(ctx.element())).toBe(
+      true
+    );
+  });
+
+  test("at phone width the title stays in the bar and a long one does not widen the page", async () => {
+    await page.viewport(390, 844);
+    const screen = await frame_at(
+      "/admin/1/banking",
+      <span className="flex min-w-0 max-w-80 items-center p-2">
+        <span className="min-w-0 truncate">
+          A Very Long Nonprofit Organization Name For The Greater Riverside Area
+        </span>
+      </span>
+    );
+
+    await expect
+      .element(screen.getByRole("banner").getByText(/A Very Long/))
+      .toBeVisible();
+    await expect
+      .poll(() => document.documentElement.scrollWidth)
+      .toBeLessThanOrEqual(390);
+  });
+});
+
+describe("dashboard frame marks the page's owning link", () => {
+  test("a sidebar destination is the current page", async () => {
+    await page.viewport(1440, 900);
+    const screen = await frame_at("/admin/1/banking");
+    await expect
+      .element(screen.getByRole("link", { name: "Banking" }).first())
+      .toHaveAttribute("aria-current", "page");
+  });
+
+  test("a page declared in `nests` marks the link that declares it", async () => {
+    await page.viewport(1440, 900);
+    const screen = await frame_at("/admin/1/program-editor/abc123");
+    await expect
+      .element(screen.getByRole("link", { name: "Programs" }).first())
+      .toHaveAttribute("aria-current", "page");
+    await expect
+      .element(screen.getByRole("link", { name: "Banking" }).first())
+      .not.toHaveAttribute("aria-current");
+  });
+
+  test("on a page nested under a link, that link is marked and leads back", async () => {
+    await page.viewport(1440, 900);
+    const screen = await frame_at("/admin/1/banking/new");
+    const banking = screen.getByRole("link", { name: "Banking" }).first();
+    await expect.element(banking).toHaveAttribute("aria-current", "page");
+
+    await banking.click();
+    await expect
+      .element(screen.getByRole("heading", { name: "Banking page" }))
+      .toBeVisible();
+  });
+});
+
+describe("dashboard frame on a phone", () => {
+  test("the menu button opens the drawer with the same links, and a link closes it", async () => {
+    await page.viewport(390, 844);
+    const screen = await frame_at("/admin/1/banking");
+
+    await screen.getByRole("button", { name: "Menu" }).click();
+    const drawer = screen.getByRole("dialog", { name: "Menu" });
+    await expect.element(drawer).toBeVisible();
+    await expect
+      .element(drawer.getByRole("link", { name: "Programs" }))
+      .toBeVisible();
+
+    await drawer.getByRole("link", { name: "Programs" }).click();
+    await expect
+      .element(screen.getByRole("heading", { name: "Programs page" }))
+      .toBeVisible();
+    expect(screen.getByRole("dialog").query()).toBeNull();
+  });
+});
+
+describe("dashboard frame rail", () => {
+  test("the collapse toggle persists the choice across a remount", async () => {
+    await page.viewport(1440, 900);
+    const first = await frame_at("/admin/1/banking");
+    await first.getByRole("button", { name: "Collapse sidebar" }).click();
+    expect(localStorage.getItem("dashboard:rail")).toBe("1");
+    await cleanup();
+
+    const second = await frame_at("/admin/1/banking");
+    await expect
+      .element(second.getByRole("button", { name: "Expand sidebar" }))
+      .toBeVisible();
+  });
+});

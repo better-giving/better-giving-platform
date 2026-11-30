@@ -54,10 +54,7 @@ describe("modal size set", () => {
   });
 
   test("the geometry escape hatch stays at one call site", () => {
-    expect(files_with('size="none"')).toEqual([
-      // an edge-anchored drawer, not a centered content box
-      "apps/platform/src/layout/dashboard/sidebar/sidebar-opener/toggleable-sidebar.tsx",
-    ]);
+    expect(files_with('size="none"')).toEqual([]);
   });
 
   test("no tier carries a surface — geometry only", () => {

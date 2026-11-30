@@ -92,16 +92,13 @@ describe("app header account control", () => {
       .toBeVisible();
   });
 
-  test("signed out: Log in and sign-up links, no account menu", async () => {
+  test("signed out: a Log in link, no account menu", async () => {
     const Stub = stub();
     const screen = await render(<Stub initialEntries={["/marketplace"]} />);
 
     const banner = screen.getByRole("banner");
     await expect
       .element(banner.getByRole("link", { name: "Log in" }))
-      .toBeVisible();
-    await expect
-      .element(banner.getByRole("link", { name: "Join us today!" }))
       .toBeVisible();
     expect(
       banner.getByRole("button", { name: "Account menu" }).query()

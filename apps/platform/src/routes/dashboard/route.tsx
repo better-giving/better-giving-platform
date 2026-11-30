@@ -1,7 +1,7 @@
 import { href } from "react-router";
 import { auth_mdlwr, user_ctx } from "#/.server/auth";
+import { DashboardFrame } from "#/components/dashboard-frame";
 import { metas } from "#/helpers/seo";
-import { Layout as DashboardLayout } from "#/layout/dashboard";
 import type { Route } from "./+types/route";
 import { linkGroups } from "./routes";
 
@@ -15,11 +15,12 @@ export const loader = async ({ context }: Route.LoaderArgs) => {
   return { user: context.get(user_ctx) };
 };
 
-export default function Layout() {
+export default function Layout({ loaderData: data }: Route.ComponentProps) {
   return (
-    <DashboardLayout
+    <DashboardFrame
       rootRoute={`${href("/dashboard")}/`}
       linkGroups={linkGroups}
+      account={{ name: data.user.name, email: data.user.email }}
     />
   );
 }
