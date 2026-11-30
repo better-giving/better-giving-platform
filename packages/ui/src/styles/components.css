@@ -591,6 +591,7 @@
   .field-err {
     text-align: start;
     font-size: var(--text-xs);
+    font-weight: normal;
     color: var(--destructive-subtle-fg);
   }
 
@@ -603,6 +604,7 @@
     margin-block-start: calc(var(--spacing) * 1);
     text-align: start;
     font-size: var(--text-xs);
+    font-weight: normal;
     color: var(--warning-subtle-fg);
     /* rendered while empty, never hidden: it is a live region, and a hidden
        one is out of the accessibility tree until its text arrives */
@@ -622,6 +624,7 @@
     margin-block-start: calc(var(--spacing) * 1);
     text-align: start;
     font-size: var(--text-xs);
+    font-weight: normal;
     color: var(--gray-11);
     overflow-wrap: break-word;
     &:empty {
@@ -963,7 +966,12 @@
       transition: background-color var(--duration-fast);
     }
     @media (hover: hover) and (pointer: fine) {
-      & tbody > tr:hover > * {
+      &
+        tbody
+        > tr:hover:where(
+          :not(:has(> :only-child:where([colspan]:not([colspan="1"]))))
+        )
+        > * {
         background-color: var(--gray-4);
       }
     }
@@ -1063,6 +1071,15 @@
     background-color: transparent;
     border-radius: 0;
     border-width: 0;
+  }
+  /* the fill the pinned columns paint: each surface sets its own and the
+     scroller inherits the nearest, so a card in a dialog paints --card and a
+     dialog in a card --popover; outside both the cells fall back to --card */
+  :where(.card) {
+    --table-pin-fill: var(--card);
+  }
+  :where([role="dialog"]) {
+    --table-pin-fill: var(--popover);
   }
 
   /* a text field under 16px makes iOS zoom the page on focus: on a touch

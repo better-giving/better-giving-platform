@@ -67,7 +67,7 @@
 }
 
 @utility field-error {
-  @apply absolute -bottom-5 start-0 text-xs text-start text-destructive-subtle-fg;
+  @apply absolute -bottom-5 start-0 text-xs font-normal text-start text-destructive-subtle-fg;
 }
 
 /* focus-visible, never focus — the house trigger, the same one `.btn` and every
