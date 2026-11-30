@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { eq, type SQL, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -349,68 +349,25 @@ describe("list_keys", () => {
 });
 
 describe("event_host_set", () => {
-  const park = async (
-    npo_id: number,
-    id: string,
-    row: Partial<
-      Record<
-        "created_at" | "delivered_at" | "abandoned_at" | "next_attempt_at",
-        SQL
-      >
-    > = {}
-  ) => {
-    await t.db.insert(partner_events).values({
-      id,
-      npo_id,
-      seq: Number(id.replace(/\D/g, "")),
-      type: "payment.settled",
-      dedupe_key: id,
-      data: {},
-      next_attempt_at: null,
-      ...row,
-    });
-  };
-  const due_ids = async () => {
-    const rows = await t.db
-      .select({ id: partner_events.id })
-      .from(partner_events)
-      .where(sql`${partner_events.next_attempt_at} <= now()`);
-    return rows.map((r) => r.id).sort();
-  };
-
-  test("a host makes the events parked in the last 72 hours due again, and nothing else", async () => {
+  test("sets and clears the site host, and is false for a nonprofit with no tenant", async () => {
     const { npo, staff } = await seed_pair();
-    const other = (await seed_npo(t.db, { registration_number: "EIN-OT" }))!;
+    expect(
+      await event_host_set(as_db(t.db), npo.id, "giving.example.org")
+    ).toBe(false);
     await mint_key(as_db(t.db), { npo_id: npo.id, minted_by: staff.id });
-    await mint_key(as_db(t.db), { npo_id: other.id, minted_by: staff.id });
-    await park(npo.id, "e1");
-    await park(npo.id, "e2", {
-      created_at: sql`now() - interval '71 hours'`,
-    });
-    await park(npo.id, "e3", {
-      created_at: sql`now() - interval '73 hours'`,
-    });
-    await park(npo.id, "e4", { delivered_at: sql`now()` });
-    await park(npo.id, "e5", { abandoned_at: sql`now()` });
-    await park(npo.id, "e6", {
-      next_attempt_at: sql`now() + interval '1 hour'`,
-    });
-    await park(other.id, "e7");
 
     expect(
       await event_host_set(as_db(t.db), npo.id, "giving.example.org")
     ).toBe(true);
-
-    expect(await due_ids()).toEqual(["e1", "e2"]);
-  });
-
-  test("clearing the host re-arms nothing", async () => {
-    const { npo, staff } = await seed_pair();
-    await mint_key(as_db(t.db), { npo_id: npo.id, minted_by: staff.id });
-    await park(npo.id, "e1");
-
+    const host = async () =>
+      (
+        await t.db
+          .select({ h: partner_tenants.event_host })
+          .from(partner_tenants)
+          .where(eq(partner_tenants.npo_id, npo.id))
+      )[0].h;
+    expect(await host()).toBe("giving.example.org");
     expect(await event_host_set(as_db(t.db), npo.id, null)).toBe(true);
-
-    expect(await due_ids()).toEqual([]);
+    expect(await host()).toBeNull();
   });
 });

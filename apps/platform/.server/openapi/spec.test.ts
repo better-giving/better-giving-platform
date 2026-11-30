@@ -38,7 +38,12 @@ import {
 } from "../partner/problem";
 import { RAIL_STATES, RAILS, readiness } from "../partner/readiness";
 import { donations } from "../pg/schema/donation";
-import { partner_events, partner_tenants } from "../pg/schema/partner";
+import {
+  partner_events,
+  partner_tenants,
+  WEBHOOK_RESULTS,
+  WEBHOOK_STATES,
+} from "../pg/schema/partner";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
 import { read_only } from "../public-api";
 import { EXCLUDED, type IOperation, openapi_doc, operations } from "./spec";
@@ -341,32 +346,42 @@ describe("openapi drift", () => {
     );
   });
 
-  test("a partner operation is keyed, and its route refuses the other method as not_found", async () => {
+  test("a partner operation is keyed, and its route answers not_found to a method it does not document", async () => {
     const partner = of_surface("partner");
     expect(partner.length).toBeGreaterThan(0);
     for (const o of partner) {
       const mod = await route_module(o.route);
-      expect(["get", "post", "put"], o.route).toContain(o.method);
+      expect(["get", "post", "put", "patch", "delete"], o.route).toContain(
+        o.method
+      );
       expect(o.op.security, o.route).toEqual([{ partnerKey: [] }]);
       if (!mod.loader || !mod.action) throw new Error(`${o.route} handlers`);
-      // a get's route refuses a post, a post's a get; a put's action, which
-      // serves the put, refuses a post
-      const [served, other, other_method] =
-        o.method === "get"
-          ? [mod.loader, mod.action, "post"]
-          : o.method === "put"
-            ? [mod.action, mod.action, "post"]
-            : [mod.action, mod.loader, "get"];
+      // a get is served by the loader, every other method by the action
+      const served = o.method === "get" ? mod.loader : mod.action;
       const keyless = await call(served, o.method, o.path);
       expect([keyless.status, (await keyless.json()).code]).toEqual([
         401,
         "key_invalid",
       ]);
-      const refused = await call(other, other_method, o.path);
-      expect([refused.status, (await refused.json()).code]).toEqual([
-        404,
-        "not_found",
-      ]);
+      // what the route documents, on any of its paths, is the only thing it
+      // serves: a method it does not is not_found before any key is read
+      const documented = new Set(
+        partner.filter((p) => p.route === o.route).map((p) => p.method)
+      );
+      const refusals: [Handler, string][] = [];
+      if (!documented.has("get")) refusals.push([mod.loader, "get"]);
+      const spare = ["post", "put", "patch", "delete"].find(
+        (m) => !documented.has(m as never)
+      );
+      if (spare) refusals.push([mod.action, spare]);
+      for (const [handler, method] of refusals) {
+        const refused = await call(handler, method, o.path);
+        expect([method, refused.status, (await refused.json()).code]).toEqual([
+          method,
+          404,
+          "not_found",
+        ]);
+      }
     }
   });
 
@@ -577,6 +592,34 @@ describe("openapi drift", () => {
       status: 500,
     });
     expect(report_error).toHaveBeenCalledOnce();
+  });
+
+  test("the webhook endpoint schemas carry the states and results the tables allow", () => {
+    const { PartnerWebhookEndpoint, PartnerWebhookDelivery } =
+      doc.components.schemas;
+    expect(PartnerWebhookEndpoint.properties.state.enum).toEqual([
+      ...WEBHOOK_STATES,
+    ]);
+    expect(PartnerWebhookDelivery.properties.result.enum).toEqual([
+      ...WEBHOOK_RESULTS,
+    ]);
+    const ids = operations()
+      .filter((o) => o.route.startsWith("api.partner.v1.webhook-endpoints"))
+      .map((o) => `${o.method} ${o.path.replace("/api/partner/v1", "")}`)
+      .sort();
+    expect(ids).toEqual(
+      [
+        "get /webhook-endpoints",
+        "post /webhook-endpoints",
+        "get /webhook-endpoints/{id}",
+        "patch /webhook-endpoints/{id}",
+        "delete /webhook-endpoints/{id}",
+        "post /webhook-endpoints/{id}/test",
+        "post /webhook-endpoints/{id}/rotate-secret",
+        "get /webhook-endpoints/{id}/deliveries",
+        "post /webhook-endpoints/{id}/deliveries/{event_id}/resend",
+      ].sort()
+    );
   });
 
   test("every $ref resolves inside the document", () => {

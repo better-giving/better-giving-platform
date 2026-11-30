@@ -10,6 +10,7 @@ import {
   primaryKey,
   text,
   uniqueIndex,
+  uuid,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth";
 import { timestamptz, timestamptz_now } from "./columns";
@@ -19,16 +20,21 @@ export const partner_tenants = pgTable("partner_tenants", {
   npo_id: integer("npo_id")
     .primaryKey()
     .references(() => npos.id, { onDelete: "cascade" }),
-  // the `whsec_…` secret events are signed with, as the aes-256-gcm envelope
-  // `api_key_put` builds (queries/api-key.ts); never the plaintext
+  // the `whsec_…` secret as the aes-256-gcm envelope `api_key_put` builds
+  // (queries/api-key.ts); never the plaintext. no delivery reads it since
+  // `partner_webhook_endpoints` carried it over (each endpoint holds its own
+  // sealed secret), but the first key mint still writes it, so it can only be
+  // dropped after `mint_key` stops
   event_secret: text("event_secret").notNull(),
   revision: integer("revision").notNull().default(0),
   fingerprint: text("fingerprint"),
   // the last `seq` handed to an event. a writer takes this row's lock to bump
   // it, and holds the lock to commit, so seqs rise in commit order
   event_seq: bigint("event_seq", { mode: "number" }).notNull().default(0),
-  // where signed events are posted (a bare hostname). set by staff only,
-  // never read from a tenant's request; null sends no push
+  // events are no longer posted here: an endpoint's `url` is where they go, and
+  // `partner_webhook_endpoints` carried this over. staff still set it, and
+  // wallet-hosts.ts reads it as the site host the tenant owns, so it can only be
+  // dropped once that ownership comes from elsewhere
   event_host: text("event_host"),
   created_at: timestamptz_now("created_at"),
 });
@@ -64,11 +70,6 @@ export const partner_events = pgTable(
     index("partner_events_ref_idx")
       .on(t.npo_id, t.ref, t.seq)
       .where(sql`${t.ref} is not null`),
-    index("partner_events_due_idx")
-      .on(t.next_attempt_at)
-      .where(
-        sql`${t.delivered_at} is null and ${t.abandoned_at} is null and ${t.next_attempt_at} is not null`
-      ),
     // the 90-day cleanup
     index("partner_events_created_at_idx").on(t.created_at),
   ]
@@ -396,6 +397,119 @@ export const partner_wallet_host_npos = pgTable(
     check(
       "partner_wallet_host_npos_review",
       sql`${t.review} in ('auto', 'approved', 'waiting', 'refused')`
+    ),
+  ]
+);
+
+export const WEBHOOK_STATES = [
+  "enabled",
+  "awaiting_test",
+  "paused",
+  "disabled",
+] as const;
+export type WebhookState = (typeof WEBHOOK_STATES)[number];
+
+export const WEBHOOK_RESULTS = [
+  "delivered",
+  "failed",
+  "retrying",
+  "abandoned",
+] as const;
+export type WebhookResult = (typeof WEBHOOK_RESULTS)[number];
+
+/** a place a nonprofit's events are posted. a tenant has up to three, whatever
+ * their state. only `enabled` ones are sent to; a signed test answered with a 2xx
+ * is what enables one. secrets are the sealed envelope `keys.ts` builds */
+export const partner_webhook_endpoints = pgTable(
+  "partner_webhook_endpoints",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    npo_id: integer("npo_id")
+      .notNull()
+      .references(() => npos.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    event_types: text("event_types").array().notNull(),
+    state: text("state").$type<WebhookState>().notNull(),
+    secret_sealed: text("secret_sealed").notNull(),
+    // a rotation's old secret, signing beside the new one until
+    // `previous_secret_until`
+    previous_secret_sealed: text("previous_secret_sealed"),
+    previous_secret_until: timestamptz("previous_secret_until"),
+    // failed deliveries in a row; 14 disables the endpoint
+    consecutive_failures: integer("consecutive_failures").notNull().default(0),
+    last_success_at: timestamptz("last_success_at"),
+    last_failure_at: timestamptz("last_failure_at"),
+    last_failure_status: integer("last_failure_status"),
+    created_at: timestamptz_now("created_at"),
+    // the staff user who registered it; null for the partner's own and for
+    // onboarding
+    created_by: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    updated_at: timestamptz_now("updated_at"),
+  },
+  (t) => [
+    index("partner_webhook_endpoints_npo_idx").on(t.npo_id, t.created_at),
+    check(
+      "partner_webhook_endpoints_state",
+      sql`${t.state} in ('enabled', 'awaiting_test', 'paused', 'disabled')`
+    ),
+  ]
+);
+
+/** one event's delivery to one endpoint, with its own attempts, backoff and
+ * 72-hour window. a signed test is a row too (`event_id` `test_…`, no event
+ * behind it) and is never retried */
+export const partner_webhook_deliveries = pgTable(
+  "partner_webhook_deliveries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    endpoint_id: uuid("endpoint_id")
+      .notNull()
+      .references(() => partner_webhook_endpoints.id, { onDelete: "cascade" }),
+    event_id: text("event_id").notNull(),
+    event_type: text("event_type").notNull(),
+    result: text("result").$type<WebhookResult>().notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    // when the row was first queued, then the time of each attempt (a resend or
+    // a resume leaves it alone). the log sorts by `occurred_at`, not this. the
+    // 72-hour window runs from `created_at`, which a resend, a resume or a
+    // passing test resets
+    last_attempt_at: timestamptz_now("last_attempt_at"),
+    last_status: integer("last_status"),
+    next_attempt_at: timestamptz("next_attempt_at"),
+    created_at: timestamptz_now("created_at"),
+    // when the delivery first entered the log: never changes, so a retry or a
+    // resend cannot move a row between pages. the event's own time for a push
+    occurred_at: timestamptz_now("occurred_at"),
+    // the lease an attempt in flight holds (`LEASE_MS`): a resend is refused
+    // while it holds, and the sweep leaves the row alone. unrelated to the wait
+    // before a retry, which is `next_attempt_at`
+    claimed_until: timestamptz("claimed_until"),
+  },
+  (t) => [
+    uniqueIndex("partner_webhook_deliveries_endpoint_event_idx").on(
+      t.endpoint_id,
+      t.event_id
+    ),
+    // the log's order: (occurred_at, id) never moves, so paging is stable
+    index("partner_webhook_deliveries_log_idx").on(
+      t.endpoint_id,
+      t.occurred_at.desc(),
+      t.id.desc()
+    ),
+    // the 90-day delete follows `occurred_at`, and nothing else leads with it
+    index("partner_webhook_deliveries_occurred_at_idx").on(t.occurred_at),
+    // no sweep query reads it (the 72-hour give-up reads the due index)
+    index("partner_webhook_deliveries_created_at_idx").on(t.created_at),
+    index("partner_webhook_deliveries_due_idx")
+      .on(t.next_attempt_at)
+      .where(
+        sql`${t.result} = 'retrying' and ${t.next_attempt_at} is not null`
+      ),
+    check(
+      "partner_webhook_deliveries_result",
+      sql`${t.result} in ('delivered', 'failed', 'retrying', 'abandoned')`
     ),
   ]
 );

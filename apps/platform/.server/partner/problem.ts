@@ -6,7 +6,11 @@ export const PROBLEM_CODES = [
   "fee_not_ready",
   "authorization_expired",
   "cursor_expired",
+  "retention_expired",
+  "delivery_in_flight",
+  "rotation_in_flight",
   "unsupported",
+  "endpoint_limit",
   "coin_not_accepted",
   "below_minimum",
   "above_maximum",
@@ -33,6 +37,10 @@ const STATUS: Record<PlainCode, number> = {
   fee_not_ready: 409,
   authorization_expired: 410,
   cursor_expired: 410,
+  retention_expired: 410,
+  delivery_in_flight: 409,
+  rotation_in_flight: 409,
+  endpoint_limit: 422,
   unsupported: 422,
   coin_not_accepted: 422,
   above_maximum: 422,
@@ -50,6 +58,14 @@ const DEFAULT_MESSAGE: Record<ProblemCode, string> = {
     "This authorization has expired. Start a new one and retry.",
   cursor_expired:
     "Events before this cursor are no longer kept. Read readiness and the payments you track, then pull from the start.",
+  retention_expired:
+    "This event is older than the 90 days events are kept, so it can't be sent again.",
+  delivery_in_flight:
+    "An attempt to send this event is in flight. Wait for it to finish, then resend.",
+  rotation_in_flight:
+    "An earlier rotation is still in its overlap. Deploy the new secret, then rotate again once previous_secret_until has passed.",
+  endpoint_limit:
+    "This nonprofit is at its webhook endpoint limit. Remove one first.",
   unsupported: "This request is not supported for this nonprofit.",
   coin_not_accepted: "This coin is not accepted.",
   below_minimum: "The amount is below the minimum.",
@@ -62,7 +78,29 @@ const DEFAULT_MESSAGE: Record<ProblemCode, string> = {
 interface Extra {
   detail?: string;
   errors?: FieldError[];
+  /** numbers or text the code's answer carries beside the message, as
+   * `minimum_minor` rides `below_minimum` */
+  fields?: Record<string, number | string>;
 }
+
+/** the keys a problem's own parts own: `fields` may add beside them, never
+ * replace one */
+const RESERVED = [
+  "code",
+  "status",
+  "error",
+  "detail",
+  "errors",
+  "minimum_minor",
+  "type",
+  "title",
+  "instance",
+];
+
+const safe_fields = (fields: Extra["fields"]) =>
+  Object.fromEntries(
+    Object.entries(fields ?? {}).filter(([k]) => !RESERVED.includes(k))
+  );
 
 /**
  * RFC 9457 body reduced to the fields an integrator switches on, in the
@@ -77,6 +115,7 @@ function build(
   headers?: Record<string, string>
 ): Response {
   const body: Record<string, unknown> = {
+    ...safe_fields(extra.fields),
     code,
     status,
     error: { code, message: extra.detail || DEFAULT_MESSAGE[code] },

@@ -26,7 +26,7 @@ import {
 } from "../partner/wallet-hosts";
 import { wire_schema } from "./wire-schema";
 
-type Method = "get" | "post" | "patch" | "put";
+type Method = "get" | "post" | "patch" | "put" | "delete";
 type Json = Record<string, unknown>;
 
 /** one documented operation, and the route module (file under src/routes,
@@ -1295,7 +1295,7 @@ const ENVELOPE = {
 
 /** the push, as `.server/partner/deliver.ts` sends it */
 const PUSH_DESCRIPTION =
-  "Better Giving POSTs each event as JSON to `https://{event host}/api/sponsor/events`, the hostname Better Giving staff set for the site; with none set, events are only in `GET /api/partner/v1/events`. The body is the envelope that pull returns, signed per Standard Webhooks: `webhook-signature` is `v1,` and the base64 HMAC-SHA256 of `{webhook-id}.{webhook-timestamp}.{body}`, keyed with the base64-decoded bytes after the `whsec_` prefix of the site's event secret. Verify against the raw body before parsing it, and refuse a `webhook-timestamp` more than 5 minutes from your clock; each attempt is signed afresh, so a retry is never stale. Only a 204 is delivery. Anything else fails the attempt: any other status (a 200 included), no answer within 10 seconds, a connection error, or a redirect, which is not followed. A failed event is tried again no sooner than 30 seconds later, the wait doubling to an hour, until 72 hours after the event was written (its `created_at`); after that it is only in the pull. A host that fails is not tried again in the same retry sweep: its other events wait for the next one. Delivery is at least once and not in order: dedupe on `webhook-id`, order by `seq`, and pull from the last `seq` applied to fill a gap. `seq` is the order events were written, not the order things happened: an event whose first write failed is written later and takes a later `seq` than events that followed it (a `payment.settled` after a `payment.refunded`, for example), so a `payment.settled` never undoes a refund or dispute you have already applied. Ignore an event type or field you don't recognize.";
+  "Better Giving POSTs each event as JSON to every enabled webhook endpoint of the nonprofit that takes its type (`/webhook-endpoints`); a new endpoint is enabled only once a signed test of it is answered with a 2xx. With none, events are only in `GET /api/partner/v1/events`. The body is the envelope that pull returns, signed per Standard Webhooks: `webhook-signature` is `v1,` and the base64 HMAC-SHA256 of `{webhook-id}.{webhook-timestamp}.{body}`, keyed with the base64-decoded bytes after the `whsec_` prefix of the endpoint's secret. During the 24 hours after a rotation both secrets sign, and the header carries two space-separated signatures: accept the delivery when either matches. Verify against the raw body before parsing it, and refuse a `webhook-timestamp` more than 5 minutes from your clock; each attempt is signed afresh, so a retry is never stale. Any 2xx answer is delivery, and 204 is the one to send. Anything else fails the attempt: a status outside 2xx, no answer within 10 seconds, a connection error, or a redirect, which is not followed. The address the host resolves to is checked on every attempt, and a private one is refused. Each endpoint has its own attempts: a failed event is tried again no sooner than 30 seconds later, the wait doubling to an hour, until 72 hours after it was queued (the event's `created_at`, or the time a resend, a resume or a passing test queued it again); after that it is only in the pull and the endpoint's log, where it can be sent again. An endpoint is disabled after 14 failed deliveries in a row, counted at most once a minute (events queued together failing together are one outage), until a signed test is answered with a 2xx. One endpoint failing never delays another, and an endpoint that fails is not tried again in the same retry sweep: its other events wait for the next one. Delivery is at least once and not in order: dedupe on `webhook-id`, order by `seq`, and pull from the last `seq` applied to fill a gap. `seq` is the order events were written, not the order things happened: an event whose first write failed is written later and takes a later `seq` than events that followed it (a `payment.settled` after a `payment.refunded`, for example), so a `payment.settled` never undoes a refund or dispute you have already applied. A signed test is a `test.ping` envelope (`seq` 0, empty `data`) that is no event: it is never pulled and is answered like any delivery. Ignore an event type or field you don't recognize.";
 
 const SIGNED_HEADERS = [
   ["webhook-id", "The event's `id`, the same on every attempt."],
@@ -1397,16 +1397,313 @@ const partner_webhooks = () =>
             },
           },
           responses: {
-            204: { description: "Delivered. The body is ignored." },
+            204: {
+              description:
+                "Delivered: any 2xx works and 204 is recommended. The body is ignored.",
+            },
             default: {
               description:
-                "Not delivered: the event is retried for 72 hours from when it was written (its `created_at`).",
+                "Not delivered: the event is retried for 72 hours from when it was queued (its `created_at`, or when a resend, a resume or a passing test queued it again).",
             },
           },
         },
       },
     ])
   );
+
+const WEBHOOK_STATUS_TEXT: Record<number, string> = {
+  ...PARTNER_STATUS_TEXT,
+  410: "The event to resend is past the 90 days kept (`retention_expired`).",
+  422: "A nonprofit holds at most 3 webhook endpoints, paused and disabled ones included (`endpoint_limit`, with the `count` held and the `limit`).",
+  400: "The request is invalid; `errors` names each field, or `detail` says why when the endpoint's state refuses it. A url that is not https on a public hostname, an unknown event type, pausing or resuming an endpoint that has not passed its test, a resend to an endpoint that is not enabled or for an event type it does not take, a log `result` that is not one of the four, a `limit` outside 1 to 100, and a `cursor` the log did not give are all refused here.",
+  409: "A resend while an attempt to send that event is in flight (`delivery_in_flight`): wait for it to finish, then resend. A rotation while an earlier one's overlap holds (`rotation_in_flight`, with `previous_secret_until`): rotate again after that time.",
+  404: "Nothing matches this request: no endpoint, delivery or event of this nonprofit has that id, or the endpoint was removed.",
+};
+
+const wh_problems = (...statuses: number[]) =>
+  partner_problems_as(WEBHOOK_STATUS_TEXT, ...statuses);
+
+const WH_ID = path_param(
+  "id",
+  { type: "string", format: "uuid" },
+  "The endpoint's `id`. Another nonprofit's endpoint is `not_found`."
+);
+
+const WH_TYPES = {
+  type: "array",
+  minItems: 1,
+  uniqueItems: true,
+  items: { type: "string", enum: [...EVENT_TYPES] },
+  description:
+    "The event types the endpoint takes. On create, every type when left out; on update, unchanged when left out.",
+};
+
+/** `/webhook-endpoints`: a partner's own delivery targets, self-service */
+const webhook_endpoint_ops = (): IOperation[] => {
+  const one = (description: string) => ({
+    ...ok(description, ref("PartnerWebhookEndpoint")),
+    headers: NO_STORE,
+  });
+  return [
+    {
+      route: "api.partner.v1.webhook-endpoints",
+      path: "/api/partner/v1/webhook-endpoints",
+      method: "get",
+      op: {
+        operationId: "list_webhook_endpoints",
+        summary: "List the nonprofit's webhook endpoints",
+        description:
+          "Every endpoint whatever its state, oldest first. Never a secret.",
+        security: [{ partnerKey: [] }],
+        responses: {
+          200: {
+            ...ok("The endpoints.", {
+              type: "object",
+              required: ["endpoints"],
+              properties: {
+                endpoints: {
+                  type: "array",
+                  items: ref("PartnerWebhookEndpoint"),
+                },
+              },
+            }),
+            headers: NO_STORE,
+          },
+          ...wh_problems(401, 429, 500),
+        },
+      },
+    },
+    {
+      route: "api.partner.v1.webhook-endpoints",
+      path: "/api/partner/v1/webhook-endpoints",
+      method: "post",
+      op: {
+        operationId: "create_webhook_endpoint",
+        summary: "Register a webhook endpoint",
+        description:
+          "Answers 201 with the endpoint in `awaiting_test` and its `whsec_` secret, shown here and never again. A nonprofit holds at most 3 endpoints, paused and disabled ones included: a fourth is 422 `endpoint_limit`. The endpoint receives nothing until `POST /{id}/test` is answered with a 2xx. The url must be https on the default port and name a public host; the address it resolves to is checked at send time.",
+        security: [{ partnerKey: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["url"],
+                additionalProperties: false,
+                properties: {
+                  url: { type: "string", format: "uri", maxLength: 2048 },
+                  types: WH_TYPES,
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          201: {
+            ...ok(
+              "The endpoint and its secret.",
+              ref("PartnerWebhookEndpointSecret")
+            ),
+            headers: NO_STORE,
+          },
+          ...wh_problems(400, 401, 422, 429, 500),
+        },
+      },
+    },
+    {
+      route: "api.partner.v1.webhook-endpoints_.$id",
+      path: "/api/partner/v1/webhook-endpoints/{id}",
+      method: "get",
+      op: {
+        operationId: "get_webhook_endpoint",
+        summary: "Read a webhook endpoint",
+        security: [{ partnerKey: [] }],
+        parameters: [WH_ID],
+        responses: {
+          200: one("The endpoint."),
+          ...wh_problems(401, 404, 429, 500),
+        },
+      },
+    },
+    {
+      route: "api.partner.v1.webhook-endpoints_.$id",
+      path: "/api/partner/v1/webhook-endpoints/{id}",
+      method: "patch",
+      op: {
+        operationId: "update_webhook_endpoint",
+        summary: "Change, pause or resume a webhook endpoint",
+        description:
+          "Send `url`, `types`, or `paused`; `paused` goes on its own. A changed `url` returns the endpoint to `awaiting_test` (`test_required` is true) whatever its state: nothing is sent to it until its test is answered with a 2xx. Changing `types` alone changes no state, but the pending retries of a type dropped are abandoned (`abandoned` in the log). `paused: true` stops sends and retries at once and applies to an enabled endpoint only. `paused: false` enables a paused endpoint and sends, oldest first, every event of a type it takes that was written after the endpoint was created and is inside the 90 days kept, including ones that gave up earlier; one already delivered is never sent again. Each gets a fresh 72 hours, or until the event's 90 days end, whichever comes first. An endpoint awaiting its test or disabled is refused, 400, until a test passes.",
+        security: [{ partnerKey: [] }],
+        parameters: [WH_ID],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                additionalProperties: false,
+                minProperties: 1,
+                properties: {
+                  url: { type: "string", format: "uri", maxLength: 2048 },
+                  types: WH_TYPES,
+                  paused: { type: "boolean" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: one("The endpoint as it now is."),
+          ...wh_problems(400, 401, 404, 429, 500),
+        },
+      },
+    },
+    {
+      route: "api.partner.v1.webhook-endpoints_.$id",
+      path: "/api/partner/v1/webhook-endpoints/{id}",
+      method: "delete",
+      op: {
+        operationId: "delete_webhook_endpoint",
+        summary: "Remove a webhook endpoint",
+        description:
+          "Removes the endpoint and its delivery log. A repeat is 404 `not_found`.",
+        security: [{ partnerKey: [] }],
+        parameters: [WH_ID],
+        responses: {
+          204: { description: "Removed.", headers: NO_STORE },
+          ...wh_problems(401, 404, 429, 500),
+        },
+      },
+    },
+    {
+      route: "api.partner.v1.webhook-endpoints_.$id.[test]",
+      path: "/api/partner/v1/webhook-endpoints/{id}/test",
+      method: "post",
+      op: {
+        operationId: "test_webhook_endpoint",
+        summary: "Send a signed test to one endpoint",
+        description:
+          "Posts one signed `test.ping` envelope to this endpoint only and answers what came back. A 2xx answer enables an endpoint that was `awaiting_test` or `disabled`, clears its failure count and sends it what it missed. A test is not an event: it is never pulled, and it is recorded in the endpoint's delivery log. Answers 200 whatever the endpoint said: read `delivered` and `reason`.",
+        security: [{ partnerKey: [] }],
+        parameters: [WH_ID],
+        responses: {
+          200: {
+            ...ok("What the endpoint answered.", ref("PartnerWebhookTest")),
+            headers: NO_STORE,
+          },
+          ...wh_problems(401, 404, 429, 500),
+        },
+      },
+    },
+    {
+      route: "api.partner.v1.webhook-endpoints_.$id.rotate-secret",
+      path: "/api/partner/v1/webhook-endpoints/{id}/rotate-secret",
+      method: "post",
+      op: {
+        operationId: "rotate_webhook_endpoint_secret",
+        summary: "Rotate an endpoint's secret",
+        description:
+          "Answers the new secret, shown here once. The old secret keeps signing beside it for 24 hours (`previous_last4`, `previous_secret_until`): every delivery then carries two signatures, so a receiver can switch without a gap." +
+          " A rotation while an earlier one's overlap holds is refused, 409 `rotation_in_flight`, with `previous_secret_until` in the answer: deploy the new secret, then rotate again once that time has passed. Only two secrets ever sign, and the one you are deploying is never pushed out. If you lose the new secret, you can replace it only after `previous_secret_until`.",
+        security: [{ partnerKey: [] }],
+        parameters: [WH_ID],
+        responses: {
+          200: {
+            ...ok(
+              "The endpoint and its new secret.",
+              ref("PartnerWebhookEndpointSecret")
+            ),
+            headers: NO_STORE,
+          },
+          ...wh_problems(401, 404, 409, 429, 500),
+        },
+      },
+    },
+    {
+      route: "api.partner.v1.webhook-endpoints_.$id.deliveries",
+      path: "/api/partner/v1/webhook-endpoints/{id}/deliveries",
+      method: "get",
+      op: {
+        operationId: "list_webhook_deliveries",
+        summary: "Read an endpoint's delivery log",
+        description:
+          "Newest event first (a signed test by when it was sent); a retry or a resend does not move a row, so paging by `next_cursor` neither skips nor repeats one. Send `next_cursor` as `cursor` until it is null; an empty `cursor` is a 400. A delivery is kept 90 days from its event's time, however often it is sent again.",
+        security: [{ partnerKey: [] }],
+        parameters: [
+          WH_ID,
+          {
+            name: "result",
+            in: "query",
+            required: false,
+            schema: {
+              type: "string",
+              enum: ["delivered", "failed", "retrying", "abandoned"],
+            },
+          },
+          {
+            name: "limit",
+            in: "query",
+            required: false,
+            schema: { type: "integer", minimum: 1, maximum: 100, default: 50 },
+          },
+          {
+            name: "cursor",
+            in: "query",
+            required: false,
+            schema: { type: "string" },
+          },
+        ],
+        responses: {
+          200: {
+            ...ok("A page of the log.", {
+              type: "object",
+              required: ["deliveries", "next_cursor"],
+              properties: {
+                deliveries: {
+                  type: "array",
+                  items: ref("PartnerWebhookDelivery"),
+                },
+                next_cursor: { type: ["string", "null"] },
+              },
+            }),
+            headers: NO_STORE,
+          },
+          ...wh_problems(400, 401, 404, 429, 500),
+        },
+      },
+    },
+    {
+      route:
+        "api.partner.v1.webhook-endpoints_.$id.deliveries_.$event_id.resend",
+      path: "/api/partner/v1/webhook-endpoints/{id}/deliveries/{event_id}/resend",
+      method: "post",
+      op: {
+        operationId: "resend_webhook_delivery",
+        summary: "Send an event to an endpoint again",
+        description:
+          "Queues one new attempt, due now, with a fresh 72 hours (or until the event's 90 days end, whichever comes first), and answers 202 with the delivery `retrying`; the attempt goes out on the next retry sweep (within a minute) and is signed afresh, with the same `webhook-id`. An `abandoned` delivery comes back to `retrying`; a `delivered` event is sent again when asked. A signed test (`test_…`) is not an event and cannot be sent again: send a new test. An event past the 90 days kept is 410 `retention_expired`. A delivery whose attempt is in flight is 409 `delivery_in_flight`: wait, then resend. An endpoint that is not enabled (paused, disabled or awaiting its test) is refused, 400: resume it or send a test first. The event type must be one the endpoint takes.",
+        security: [{ partnerKey: [] }],
+        parameters: [
+          WH_ID,
+          path_param(
+            "event_id",
+            { type: "string" },
+            "The envelope's `id`, as the log and the pull show it."
+          ),
+        ],
+        responses: {
+          202: {
+            ...ok("The delivery, queued.", ref("PartnerWebhookDelivery")),
+            headers: NO_STORE,
+          },
+          ...wh_problems(400, 401, 404, 409, 410, 429, 500),
+        },
+      },
+    },
+  ];
+};
 
 const partner_ops = (): IOperation[] => [
   {
@@ -1744,6 +2041,7 @@ const partner_ops = (): IOperation[] => [
       },
     },
   },
+  ...webhook_endpoint_ops(),
   {
     route: "api.partner.v1.reversals_.$id",
     path: "/api/partner/v1/reversals/{id}",
@@ -1837,7 +2135,7 @@ const CONNECTOR_PROBLEM = {
 const PARTNER_PROBLEM = {
   type: "object",
   description:
-    "RFC 9457 problem details, in the connector's shape. `minimum_minor` comes with `below_minimum`.",
+    "RFC 9457 problem details, in the connector's shape. `minimum_minor` comes with `below_minimum`, `count` and `limit` with `endpoint_limit`.",
   required: ["code", "status", "error"],
   properties: {
     code: { type: "string", enum: [...PARTNER_PROBLEM_CODES] },
@@ -1845,7 +2143,170 @@ const PARTNER_PROBLEM = {
     detail: { type: "string" },
     errors: CONNECTOR_PROBLEM.properties.errors,
     minimum_minor: { type: "integer", minimum: 0 },
+    previous_secret_until: {
+      type: "string",
+      format: "date-time",
+      description: "With `rotation_in_flight`: when the overlap ends.",
+    },
+    count: {
+      type: "integer",
+      minimum: 0,
+      description: "With `endpoint_limit`: the webhook endpoints held.",
+    },
+    limit: {
+      type: "integer",
+      minimum: 0,
+      description: "With `endpoint_limit`: the most a nonprofit may hold.",
+    },
     error: error_of(PARTNER_PROBLEM_CODES),
+  },
+};
+
+const NULLABLE_TIME = { type: ["string", "null"], format: "date-time" };
+
+const PARTNER_WEBHOOK_ENDPOINT = {
+  type: "object",
+  description:
+    "A place the nonprofit's events are posted. Never carries a secret: `last4` names which one signs.",
+  required: [
+    "id",
+    "url",
+    "types",
+    "state",
+    "test_required",
+    "last4",
+    "consecutive_failures",
+    "last_success_at",
+    "last_failure_at",
+    "last_failure_status",
+    "created_at",
+    "updated_at",
+  ],
+  properties: {
+    id: { type: "string", format: "uuid" },
+    url: { type: "string", format: "uri" },
+    types: {
+      type: "array",
+      items: { type: "string", enum: [...EVENT_TYPES] },
+    },
+    state: {
+      type: "string",
+      enum: ["enabled", "awaiting_test", "paused", "disabled"],
+      description:
+        "Only `enabled` is sent to. `awaiting_test` is every new endpoint and every changed url, until a signed test is answered with a 2xx; `paused` is the partner's; `disabled` is 14 failed deliveries in a row, and a passing test brings it back. An endpoint that predates this API carries its old delivery host as its url: `enabled` when that host is a public lowercase name, otherwise `disabled` with no failures, and a test of it is refused until a `PATCH` gives it a url that can be reached (which returns it to `awaiting_test`).",
+    },
+    test_required: {
+      type: "boolean",
+      description: "True in `awaiting_test`: send `POST /{id}/test`.",
+    },
+    last4: {
+      type: "string",
+      description:
+        "The last four characters of the signing secret as it was shown to you, without the `whsec_` prefix and the `=` padding.",
+    },
+    previous_last4: {
+      type: "string",
+      description:
+        "While a rotation's overlap holds: the old secret's last four, which still signs beside the new one.",
+    },
+    previous_secret_until: {
+      type: "string",
+      format: "date-time",
+      description:
+        "While a rotation's overlap holds: when the old secret stops signing.",
+    },
+    consecutive_failures: { type: "integer", minimum: 0 },
+    last_success_at: NULLABLE_TIME,
+    last_failure_at: NULLABLE_TIME,
+    last_failure_status: { type: ["integer", "null"] },
+    created_at: { type: "string", format: "date-time" },
+    updated_at: { type: "string", format: "date-time" },
+  },
+};
+
+const PARTNER_WEBHOOK_ENDPOINT_SECRET = {
+  allOf: [ref("PartnerWebhookEndpoint")],
+  type: "object",
+  required: ["secret"],
+  properties: {
+    secret: {
+      type: "string",
+      description:
+        "The `whsec_` signing secret, in this answer only. Store it now: nothing returns it again.",
+    },
+  },
+};
+
+const PARTNER_WEBHOOK_DELIVERY = {
+  type: "object",
+  description: "One event's delivery to one endpoint.",
+  required: [
+    "event_id",
+    "type",
+    "result",
+    "attempts",
+    "last_attempt_at",
+    "last_status",
+    "next_attempt_at",
+    "created_at",
+  ],
+  properties: {
+    event_id: {
+      type: "string",
+      description: "The envelope's `id`; a signed test's starts `test_`.",
+    },
+    type: { type: "string" },
+    result: {
+      type: "string",
+      enum: ["delivered", "failed", "retrying", "abandoned"],
+      description:
+        "`retrying` until 72 hours pass (then `abandoned`); `failed` is a signed test that was not answered with a 2xx.",
+    },
+    attempts: { type: "integer", minimum: 0 },
+    last_attempt_at: NULLABLE_TIME,
+    last_status: {
+      type: ["integer", "null"],
+      description: "The status the endpoint answered; null with no answer.",
+    },
+    next_attempt_at: NULLABLE_TIME,
+    created_at: {
+      type: "string",
+      format: "date-time",
+      description:
+        "When the 72 hours began: reset by a resend, a resume or a passing test.",
+    },
+  },
+};
+
+const PARTNER_WEBHOOK_TEST = {
+  type: "object",
+  required: ["delivered", "status", "at", "excerpt", "reason", "endpoint"],
+  properties: {
+    delivered: {
+      type: "boolean",
+      description: "The endpoint answered with a 2xx.",
+    },
+    status: { type: ["integer", "null"] },
+    at: { type: "string", format: "date-time" },
+    excerpt: {
+      type: "string",
+      maxLength: 500,
+      description: "The first 500 characters of the endpoint's answer.",
+    },
+    reason: {
+      type: ["string", "null"],
+      enum: [
+        "redirect",
+        "timeout",
+        "unreachable",
+        "invalid_certificate",
+        "refused_url",
+        null,
+      ],
+      description:
+        "Why nothing was delivered when it was not the endpoint's answer: a redirect (never followed), no answer in 10 seconds, a host that could not be reached, a certificate that does not verify, or a url that is refused (not https on port 443, or a name or address that is not public).",
+    },
+    endpoint: ref("PartnerWebhookEndpoint"),
   },
 };
 
@@ -1909,6 +2370,10 @@ export function openapi_doc(origin: string) {
         PartnerRecurring: PARTNER_RECURRING,
         PartnerRecurringEvent: PARTNER_RECURRING_EVENT,
         PartnerRecurringCharged: PARTNER_RECURRING_CHARGED,
+        PartnerWebhookEndpoint: PARTNER_WEBHOOK_ENDPOINT,
+        PartnerWebhookEndpointSecret: PARTNER_WEBHOOK_ENDPOINT_SECRET,
+        PartnerWebhookDelivery: PARTNER_WEBHOOK_DELIVERY,
+        PartnerWebhookTest: PARTNER_WEBHOOK_TEST,
       },
     },
   };

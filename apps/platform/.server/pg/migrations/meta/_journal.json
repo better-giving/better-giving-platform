@@ -673,6 +673,34 @@
       "when": 1795948445722,
       "tag": "0095_partner_recurring_stop",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1796007016516,
+      "tag": "0096_partner_webhook_endpoints",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1796012494230,
+      "tag": "0097_partner_webhook_deliveries_created_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1796024421918,
+      "tag": "0098_partner_webhook_log_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1796030934766,
+      "tag": "0099_partner_webhook_deliveries_occurred_at",
+      "breakpoints": true
     }
   ]
 }
