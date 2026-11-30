@@ -70,11 +70,6 @@ export const partner_events = pgTable(
     index("partner_events_ref_idx")
       .on(t.npo_id, t.ref, t.seq)
       .where(sql`${t.ref} is not null`),
-    index("partner_events_due_idx")
-      .on(t.next_attempt_at)
-      .where(
-        sql`${t.delivered_at} is null and ${t.abandoned_at} is null and ${t.next_attempt_at} is not null`
-      ),
     // the 90-day cleanup
     index("partner_events_created_at_idx").on(t.created_at),
   ]
@@ -483,15 +478,23 @@ export const partner_webhook_deliveries = pgTable(
     last_status: integer("last_status"),
     next_attempt_at: timestamptz("next_attempt_at"),
     created_at: timestamptz_now("created_at"),
+    // when the delivery first entered the log: never changes, so a retry or a
+    // resend cannot move a row between pages. the event's own time for a push
+    occurred_at: timestamptz_now("occurred_at"),
+    // set while an attempt is in flight (an hour is not a retry wait): a
+    // resend is refused while it holds, and the sweep leaves the row alone
+    claimed_until: timestamptz("claimed_until"),
   },
   (t) => [
     uniqueIndex("partner_webhook_deliveries_endpoint_event_idx").on(
       t.endpoint_id,
       t.event_id
     ),
+    // the log's order: (occurred_at, id) never moves, so paging is stable
     index("partner_webhook_deliveries_log_idx").on(
       t.endpoint_id,
-      t.last_attempt_at.desc()
+      t.occurred_at.desc(),
+      t.id.desc()
     ),
     // the sweep's 90-day delete (the 72-hour give-up reads the due index)
     index("partner_webhook_deliveries_created_at_idx").on(t.created_at),

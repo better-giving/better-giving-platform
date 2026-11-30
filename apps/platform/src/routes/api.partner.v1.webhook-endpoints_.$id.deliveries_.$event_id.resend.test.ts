@@ -174,6 +174,29 @@ describe("/api/partner/v1/webhook-endpoints/{id}/deliveries/{event_id}/resend", 
     expect(await db().select().from(deliveries)).toEqual([]);
   });
 
+  test("a delivery whose attempt is in flight is a 409 delivery_in_flight, and is left alone", async () => {
+    const { mine } = await seed_two(test_db.current!);
+    const e = await seed_endpoint(mine.npo);
+    const ev = await insert_event(test_db.current!, mine.npo);
+    await db().insert(deliveries).values({
+      endpoint_id: e.endpoint.id,
+      event_id: ev,
+      event_type: "payment.settled",
+      result: "retrying",
+      attempts: 2,
+      last_status: 500,
+      next_attempt_at: sql`now() + interval '30 seconds'`,
+      claimed_until: sql`now() + interval '1 minute'`,
+    });
+    const before = await db().select().from(deliveries);
+
+    const res = await resend(mine.key, e.endpoint.id, ev);
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("delivery_in_flight");
+    expect(await db().select().from(deliveries)).toEqual(before);
+  });
+
   test("an event of a type the endpoint does not take is a 400 naming the event", async () => {
     const { mine } = await seed_two(test_db.current!);
     const e = await seed_endpoint(mine.npo);

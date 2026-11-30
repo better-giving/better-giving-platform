@@ -1295,7 +1295,7 @@ const ENVELOPE = {
 
 /** the push, as `.server/partner/deliver.ts` sends it */
 const PUSH_DESCRIPTION =
-  "Better Giving POSTs each event as JSON to every enabled webhook endpoint of the nonprofit that takes its type (`/webhook-endpoints`); a new endpoint is enabled only once a signed test of it is answered 204. With none, events are only in `GET /api/partner/v1/events`. The body is the envelope that pull returns, signed per Standard Webhooks: `webhook-signature` is `v1,` and the base64 HMAC-SHA256 of `{webhook-id}.{webhook-timestamp}.{body}`, keyed with the base64-decoded bytes after the `whsec_` prefix of the endpoint's secret. During the 24 hours after a rotation both secrets sign, and the header carries two space-separated signatures: accept the delivery when either matches. Verify against the raw body before parsing it, and refuse a `webhook-timestamp` more than 5 minutes from your clock; each attempt is signed afresh, so a retry is never stale. Only a 204 is delivery. Anything else fails the attempt: any other status (a 200 included), no answer within 10 seconds, a connection error, or a redirect, which is not followed. The address the host resolves to is checked on every attempt, and a private one is refused. Each endpoint has its own attempts: a failed event is tried again no sooner than 30 seconds later, the wait doubling to an hour, until 72 hours after it was queued (the event's `created_at`, or the time a resend, a resume or a passing test queued it again); after that it is only in the pull and the endpoint's log, where it can be sent again. An endpoint that fails 14 deliveries in a row is disabled until a signed test is answered 204. One endpoint failing never delays another, and an endpoint that fails is not tried again in the same retry sweep: its other events wait for the next one. Delivery is at least once and not in order: dedupe on `webhook-id`, order by `seq`, and pull from the last `seq` applied to fill a gap. `seq` is the order events were written, not the order things happened: an event whose first write failed is written later and takes a later `seq` than events that followed it (a `payment.settled` after a `payment.refunded`, for example), so a `payment.settled` never undoes a refund or dispute you have already applied. A signed test is a `test.ping` envelope (`seq` 0, empty `data`) that is no event: it is never pulled and answers 204 like any delivery. Ignore an event type or field you don't recognize.";
+  "Better Giving POSTs each event as JSON to every enabled webhook endpoint of the nonprofit that takes its type (`/webhook-endpoints`); a new endpoint is enabled only once a signed test of it is answered with a 2xx. With none, events are only in `GET /api/partner/v1/events`. The body is the envelope that pull returns, signed per Standard Webhooks: `webhook-signature` is `v1,` and the base64 HMAC-SHA256 of `{webhook-id}.{webhook-timestamp}.{body}`, keyed with the base64-decoded bytes after the `whsec_` prefix of the endpoint's secret. During the 24 hours after a rotation both secrets sign, and the header carries two space-separated signatures: accept the delivery when either matches. Verify against the raw body before parsing it, and refuse a `webhook-timestamp` more than 5 minutes from your clock; each attempt is signed afresh, so a retry is never stale. Any 2xx answer is delivery, and 204 is the one to send. Anything else fails the attempt: a status outside 2xx, no answer within 10 seconds, a connection error, or a redirect, which is not followed. The address the host resolves to is checked on every attempt, and a private one is refused. Each endpoint has its own attempts: a failed event is tried again no sooner than 30 seconds later, the wait doubling to an hour, until 72 hours after it was queued (the event's `created_at`, or the time a resend, a resume or a passing test queued it again); after that it is only in the pull and the endpoint's log, where it can be sent again. An endpoint is disabled after 14 failed deliveries in a row, counted at most once a minute (events queued together failing together are one outage), until a signed test is answered with a 2xx. One endpoint failing never delays another, and an endpoint that fails is not tried again in the same retry sweep: its other events wait for the next one. Delivery is at least once and not in order: dedupe on `webhook-id`, order by `seq`, and pull from the last `seq` applied to fill a gap. `seq` is the order events were written, not the order things happened: an event whose first write failed is written later and takes a later `seq` than events that followed it (a `payment.settled` after a `payment.refunded`, for example), so a `payment.settled` never undoes a refund or dispute you have already applied. A signed test is a `test.ping` envelope (`seq` 0, empty `data`) that is no event: it is never pulled and is answered like any delivery. Ignore an event type or field you don't recognize.";
 
 const SIGNED_HEADERS = [
   ["webhook-id", "The event's `id`, the same on every attempt."],
@@ -1397,7 +1397,10 @@ const partner_webhooks = () =>
             },
           },
           responses: {
-            204: { description: "Delivered. The body is ignored." },
+            204: {
+              description:
+                "Delivered: any 2xx works and 204 is recommended. The body is ignored.",
+            },
             default: {
               description:
                 "Not delivered: the event is retried for 72 hours from when it was written (its `created_at`).",
@@ -1410,7 +1413,8 @@ const partner_webhooks = () =>
 
 const WEBHOOK_STATUS_TEXT: Record<number, string> = {
   ...PARTNER_STATUS_TEXT,
-  400: "The request is invalid; `errors` names each field. A url that is not https on a public hostname, an unknown event type, pausing or resuming an endpoint that has not passed its test, a resend to an endpoint that is not enabled or for an event type it does not take, and a log `result` that is not one of the four, a `limit` outside 1 to 100 or a `cursor` the log did not give are refused here.",
+  400: "The request is invalid; `errors` names each field, or `detail` says why when the endpoint's state refuses it. A url that is not https on a public hostname, an unknown event type, pausing or resuming an endpoint that has not passed its test, a resend to an endpoint that is not enabled or for an event type it does not take, and a log `result` that is not one of the four, a `limit` outside 1 to 100 or a `cursor` the log did not give are refused here.",
+  409: "An attempt to send this event to the endpoint is in flight (`delivery_in_flight`): wait for it to finish, then resend.",
   404: "Nothing matches this request: no endpoint, delivery or event of this nonprofit has that id, or the endpoint was removed.",
 };
 
@@ -1474,7 +1478,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
         operationId: "create_webhook_endpoint",
         summary: "Register a webhook endpoint",
         description:
-          "Answers 201 with the endpoint in `awaiting_test` and its `whsec_` secret, shown here and never again. A nonprofit holds at most 3 endpoints, paused and disabled ones included: a fourth is 422 `endpoint_limit`. The endpoint receives nothing until `POST /{id}/test` is answered 204. The url must be https on the default port and name a public host; the address it resolves to is checked at send time.",
+          "Answers 201 with the endpoint in `awaiting_test` and its `whsec_` secret, shown here and never again. A nonprofit holds at most 3 endpoints, paused and disabled ones included: a fourth is 422 `endpoint_limit`. The endpoint receives nothing until `POST /{id}/test` is answered with a 2xx. The url must be https on the default port and name a public host; the address it resolves to is checked at send time.",
         security: [{ partnerKey: [] }],
         requestBody: {
           required: true,
@@ -1527,7 +1531,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
         operationId: "update_webhook_endpoint",
         summary: "Change, pause or resume a webhook endpoint",
         description:
-          "Send `url`, `types`, or `paused`; `paused` goes on its own. A changed `url` returns the endpoint to `awaiting_test` (`test_required` is true) whatever its state: nothing is sent to it until its test is answered 204. Changing `types` alone changes no state, but the pending retries of a type dropped are abandoned (`abandoned` in the log). `paused: true` stops sends and retries at once and applies to an enabled endpoint only. `paused: false` enables a paused endpoint and sends, oldest first, the events it missed while paused that are still inside the 90 days kept, never one already delivered; an endpoint awaiting its test or disabled is refused, 400, until a test passes.",
+          "Send `url`, `types`, or `paused`; `paused` goes on its own. A changed `url` returns the endpoint to `awaiting_test` (`test_required` is true) whatever its state: nothing is sent to it until its test is answered with a 2xx. Changing `types` alone changes no state, but the pending retries of a type dropped are abandoned (`abandoned` in the log). `paused: true` stops sends and retries at once and applies to an enabled endpoint only. `paused: false` enables a paused endpoint and sends, oldest first, the events it missed while paused that are still inside the 90 days kept, never one already delivered; an endpoint awaiting its test or disabled is refused, 400, until a test passes.",
         security: [{ partnerKey: [] }],
         parameters: [WH_ID],
         requestBody: {
@@ -1578,7 +1582,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
         operationId: "test_webhook_endpoint",
         summary: "Send a signed test to one endpoint",
         description:
-          "Posts one signed `test.ping` envelope to this endpoint only and answers what came back. A 204 enables an endpoint that was `awaiting_test` or `disabled`, clears its failure count and sends it what it missed. A test is not an event: it is never pulled, and it is recorded in the endpoint's delivery log. Answers 200 whatever the endpoint said: read `delivered` and `reason`.",
+          "Posts one signed `test.ping` envelope to this endpoint only and answers what came back. A 2xx answer enables an endpoint that was `awaiting_test` or `disabled`, clears its failure count and sends it what it missed. A test is not an event: it is never pulled, and it is recorded in the endpoint's delivery log. Answers 200 whatever the endpoint said: read `delivered` and `reason`.",
         security: [{ partnerKey: [] }],
         parameters: [WH_ID],
         responses: {
@@ -1621,7 +1625,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
         operationId: "list_webhook_deliveries",
         summary: "Read an endpoint's delivery log",
         description:
-          "Newest attempt first, a page at a time: send `next_cursor` as `cursor` until it is null. Kept 90 days.",
+          "Newest first by when each delivery entered the log (a retry or a resend does not move it), a page at a time: send `next_cursor` as `cursor` until it is null. Kept 90 days.",
         security: [{ partnerKey: [] }],
         parameters: [
           WH_ID,
@@ -1675,7 +1679,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
         operationId: "resend_webhook_delivery",
         summary: "Send an event to an endpoint again",
         description:
-          "Queues one new attempt, due now, with a fresh 72 hours, and answers 202 with the delivery `retrying`; the attempt goes out on the next retry sweep (within a minute) and is signed afresh, with the same `webhook-id`. An `abandoned` delivery comes back to `retrying`; a `delivered` event is sent again when asked. A signed test (`test_…`) is not an event and cannot be sent again: send a new test. An event past the 90 days kept is 410 `retention_expired`. An endpoint that is not enabled (paused, disabled or awaiting its test) is refused, 400: resume it or send a test first. The event type must be one the endpoint takes.",
+          "Queues one new attempt, due now, with a fresh 72 hours, and answers 202 with the delivery `retrying`; the attempt goes out on the next retry sweep (within a minute) and is signed afresh, with the same `webhook-id`. An `abandoned` delivery comes back to `retrying`; a `delivered` event is sent again when asked. A signed test (`test_…`) is not an event and cannot be sent again: send a new test. An event past the 90 days kept is 410 `retention_expired`. A delivery whose attempt is in flight is 409 `delivery_in_flight`: wait, then resend. An endpoint that is not enabled (paused, disabled or awaiting its test) is refused, 400: resume it or send a test first. The event type must be one the endpoint takes.",
         security: [{ partnerKey: [] }],
         parameters: [
           WH_ID,
@@ -1690,7 +1694,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
             ...ok("The delivery, queued.", ref("PartnerWebhookDelivery")),
             headers: NO_STORE,
           },
-          ...wh_problems(400, 401, 404, 410, 429, 500),
+          ...wh_problems(400, 401, 404, 409, 410, 429, 500),
         },
       },
     },
@@ -2180,7 +2184,7 @@ const PARTNER_WEBHOOK_ENDPOINT = {
       type: "string",
       enum: ["enabled", "awaiting_test", "paused", "disabled"],
       description:
-        "Only `enabled` is sent to. `awaiting_test` is every new endpoint and every changed url, until a signed test is answered 204; `paused` is the partner's; `disabled` is 14 failed deliveries in a row, and a passing test brings it back. An endpoint that predates this API carries its old delivery host as its url: `enabled` when that host is a public lowercase name, otherwise `disabled` with no failures, and a test of it is refused until a `PATCH` gives it a url that can be reached (which returns it to `awaiting_test`).",
+        "Only `enabled` is sent to. `awaiting_test` is every new endpoint and every changed url, until a signed test is answered with a 2xx; `paused` is the partner's; `disabled` is 14 failed deliveries in a row, and a passing test brings it back. An endpoint that predates this API carries its old delivery host as its url: `enabled` when that host is a public lowercase name, otherwise `disabled` with no failures, and a test of it is refused until a `PATCH` gives it a url that can be reached (which returns it to `awaiting_test`).",
     },
     test_required: {
       type: "boolean",
@@ -2188,7 +2192,8 @@ const PARTNER_WEBHOOK_ENDPOINT = {
     },
     last4: {
       type: "string",
-      description: "The last four characters of the signing secret.",
+      description:
+        "The last four characters of the signing secret's base64url form, without padding (`-` and `_` where the secret you were shown has `+` and `/`).",
     },
     previous_last4: {
       type: "string",
@@ -2246,7 +2251,7 @@ const PARTNER_WEBHOOK_DELIVERY = {
       type: "string",
       enum: ["delivered", "failed", "retrying", "abandoned"],
       description:
-        "`retrying` until 72 hours pass (then `abandoned`); `failed` is a signed test that was not answered 204.",
+        "`retrying` until 72 hours pass (then `abandoned`); `failed` is a signed test that was not answered with a 2xx.",
     },
     attempts: { type: "integer", minimum: 0 },
     last_attempt_at: NULLABLE_TIME,
@@ -2268,7 +2273,10 @@ const PARTNER_WEBHOOK_TEST = {
   type: "object",
   required: ["delivered", "status", "at", "excerpt", "reason", "endpoint"],
   properties: {
-    delivered: { type: "boolean", description: "The endpoint answered 204." },
+    delivered: {
+      type: "boolean",
+      description: "The endpoint answered with a 2xx.",
+    },
     status: { type: ["integer", "null"] },
     at: { type: "string", format: "date-time" },
     excerpt: {

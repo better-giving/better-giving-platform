@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   check_url,
   https_transport,
+  is_delivered,
   is_public_address,
   post_signed,
   reason_of,
@@ -41,6 +42,9 @@ describe("valid_host", () => {
       "example.org",
       "giving.example.co.uk",
       "a-b.example.org",
+      // an internationalised top-level domain is a public name
+      "example.xn--p1ai",
+      "xn--80ak6aa92e.xn--p1ai",
     ]) {
       expect(valid_host(ok)).toBe(true);
     }
@@ -56,9 +60,36 @@ describe("valid_host", () => {
       "db.internal",
       "printer.local",
       "nodots",
+      "example.xn--",
+      "example.xn--a-",
       "",
     ]) {
       expect(valid_host(bad)).toBe(false);
+    }
+  });
+});
+
+describe("is_delivered", () => {
+  test("any 2xx answer is a delivery, nothing else", () => {
+    for (const ok of [200, 201, 202, 204, 206, 299]) {
+      expect(is_delivered(ok), String(ok)).toBe(true);
+    }
+    for (const no of [
+      null,
+      100,
+      199,
+      300,
+      301,
+      302,
+      400,
+      404,
+      409,
+      410,
+      429,
+      500,
+      503,
+    ]) {
+      expect(is_delivered(no), String(no)).toBe(false);
     }
   });
 });
@@ -97,6 +128,16 @@ describe("is_public_address", () => {
     "93.184.216.34",
     "2606:4700:4700::1111",
     "::ffff:8.8.8.8",
+    // the neighbours of the reserved ranges stay reachable
+    "192.88.98.1",
+    "192.88.100.1",
+    "100.63.255.255",
+    "100.128.0.1",
+    "198.17.255.255",
+    "198.20.0.1",
+    "223.255.255.255",
+    "64:ff9b::808:808",
+    "2001:200::1",
   ])("%s is public", (ip) => {
     expect(is_public_address(ip)).toBe(true);
   });
@@ -120,6 +161,25 @@ describe("is_public_address", () => {
     "fd12:3456::1",
     "ff02::1",
     "2001:db8::1",
+    // the rare reserved ranges: this-network, carrier-grade NAT, protocol
+    // assignments, 6to4 relay, benchmarking, documentation, reserved
+    "0.1.2.3",
+    "100.100.100.100",
+    "192.0.0.8",
+    "192.88.99.1",
+    "198.19.255.255",
+    "203.0.113.200",
+    "240.0.0.1",
+    "255.255.255.254",
+    // v6: mapped and NAT64 of a private v4, local-use NAT64, discard, Teredo
+    "::ffff:192.168.0.1",
+    "::ffff:c0a8:1",
+    "64:ff9b::7f00:1",
+    "64:ff9b::a9fe:a9fe",
+    "64:ff9b:1::1",
+    "100::1",
+    "2001::1",
+    "2001:1ff::1",
     "::ffff:127.0.0.1",
     "::ffff:10.0.0.1",
     "64:ff9b::a00:1",

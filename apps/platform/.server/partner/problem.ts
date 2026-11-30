@@ -7,6 +7,7 @@ export const PROBLEM_CODES = [
   "authorization_expired",
   "cursor_expired",
   "retention_expired",
+  "delivery_in_flight",
   "unsupported",
   "endpoint_limit",
   "coin_not_accepted",
@@ -36,6 +37,7 @@ const STATUS: Record<PlainCode, number> = {
   authorization_expired: 410,
   cursor_expired: 410,
   retention_expired: 410,
+  delivery_in_flight: 409,
   endpoint_limit: 422,
   unsupported: 422,
   coin_not_accepted: 422,
@@ -56,6 +58,8 @@ const DEFAULT_MESSAGE: Record<ProblemCode, string> = {
     "Events before this cursor are no longer kept. Read readiness and the payments you track, then pull from the start.",
   retention_expired:
     "This event is older than the 90 days events are kept, so it can't be sent again.",
+  delivery_in_flight:
+    "An attempt to send this event is in flight. Wait for it to finish, then resend.",
   endpoint_limit:
     "This nonprofit is at its webhook endpoint limit. Remove one first.",
   unsupported: "This request is not supported for this nonprofit.",
@@ -75,6 +79,22 @@ interface Extra {
   fields?: Record<string, number | string>;
 }
 
+/** the keys a problem's own parts own: `fields` may add beside them, never
+ * replace one */
+const RESERVED = [
+  "code",
+  "status",
+  "error",
+  "detail",
+  "errors",
+  "minimum_minor",
+];
+
+const safe_fields = (fields: Extra["fields"]) =>
+  Object.fromEntries(
+    Object.entries(fields ?? {}).filter(([k]) => !RESERVED.includes(k))
+  );
+
 /**
  * RFC 9457 body reduced to the fields an integrator switches on, in the
  * connector's shape (`.server/connector/problem.ts`): `code` and `status`,
@@ -88,7 +108,7 @@ function build(
   headers?: Record<string, string>
 ): Response {
   const body: Record<string, unknown> = {
-    ...extra.fields,
+    ...safe_fields(extra.fields),
     code,
     status,
     error: { code, message: extra.detail || DEFAULT_MESSAGE[code] },

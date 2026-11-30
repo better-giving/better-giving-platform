@@ -35,7 +35,9 @@ const { partner_events, partner_webhook_endpoints: endpoints } = await import(
 );
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { create_endpoint } = await import("$/partner/webhook-endpoints");
-const { call, seed_two } = await import("$/partner/webhook-test-utils");
+const { call, seed_two, shown_last4 } = await import(
+  "$/partner/webhook-test-utils"
+);
 
 const db = () => test_db.current!.db;
 type Pg = Parameters<typeof create_endpoint>[0];
@@ -94,8 +96,8 @@ describe("/api/partner/v1/webhook-endpoints/{id}/rotate-secret", () => {
     expect(body.secret).not.toBe(e.secret);
     expect(body).toMatchObject({
       id: e.endpoint.id,
-      last4: body.secret.slice(-4),
-      previous_last4: e.secret.slice(-4),
+      last4: shown_last4(body.secret),
+      previous_last4: shown_last4(e.secret),
       previous_secret_until: expect.any(String),
     });
     const hours =
@@ -119,8 +121,8 @@ describe("/api/partner/v1/webhook-endpoints/{id}/rotate-secret", () => {
     expect(text).not.toContain(secret);
     expect(text).not.toContain(e.secret);
     expect(JSON.parse(text)).toMatchObject({
-      last4: secret.slice(-4),
-      previous_last4: e.secret.slice(-4),
+      last4: shown_last4(secret),
+      previous_last4: shown_last4(e.secret),
     });
   });
 

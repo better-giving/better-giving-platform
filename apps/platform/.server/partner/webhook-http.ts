@@ -76,6 +76,7 @@ type Failure =
   | { code: "invalid_url"; message: string }
   | { code: "endpoint_limit"; count: number }
   | { code: "retention_expired" }
+  | { code: "delivery_in_flight" }
   | { code: "not_subscribed" }
   | { code: "bad_cursor" };
 
@@ -97,6 +98,8 @@ export function failure(r: Failure): Response {
       });
     case "retention_expired":
       return problem("retention_expired");
+    case "delivery_in_flight":
+      return problem("delivery_in_flight");
     case "not_subscribed":
       return problem("invalid_request", {
         errors: [

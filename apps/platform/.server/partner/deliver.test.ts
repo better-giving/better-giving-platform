@@ -33,6 +33,7 @@ const {
 const { create_endpoint, pause_endpoint, resume_endpoint } = await import(
   "./webhook-endpoints"
 );
+const { attempt_delivery, fan_out } = await import("./webhook-deliveries");
 const { insert_event, seed_tenant } = await import("./webhook-test-utils");
 
 import type { Transport } from "./webhook-send";
@@ -215,11 +216,11 @@ describe("deliver_event", () => {
 });
 
 describe("sweep_events", () => {
-  test("retries any answer but 204 with a fresh signature until it is 204, never before the backoff", async () => {
+  test("retries any answer outside 2xx with a fresh signature until it is a 2xx, never before the backoff", async () => {
     const npo = await tenant();
     const ep = await enabled(npo);
     await insert_event(t, npo);
-    const answers = [500, 409, 401, 200, 204];
+    const answers = [500, 409, 401, 302, 204];
     const calls: string[] = [];
     const transport: Transport = async (req) => {
       calls.push(req.headers["webhook-timestamp"]);
@@ -386,6 +387,85 @@ describe("sweep_events", () => {
     await sweep_events(db(), { transport });
 
     expect(calls.map((c) => c.id)).toEqual([ev]);
+  });
+
+  test("an unexpected error in one delivery is reported and stops no other, in a sweep or a push", async () => {
+    const npo = await tenant();
+    const bad = await enabled(npo, "bad.example.org");
+    const good = await enabled(npo, "good.example.org");
+    // a secret that cannot be unsealed throws inside the attempt
+    await t.db
+      .update(endpoints)
+      .set({ secret_sealed: "not-a-sealed-secret" })
+      .where(eq(endpoints.id, bad));
+    for (let i = 0; i < 3; i++) await insert_event(t, npo);
+    const { transport, calls } = by_host({});
+
+    const r = await sweep_events(db(), { transport });
+
+    // the failing endpoint is tried once, the good one for all three events
+    expect(r.tried).toBe(4);
+    expect(calls.every((c) => c.url.includes("good.example.org"))).toBe(true);
+    expect(calls).toHaveLength(3);
+    expect((await rows_of(good)).every((d) => d.result === "delivered")).toBe(
+      true
+    );
+    expect(report_error).toHaveBeenCalledTimes(1);
+    expect(report_error.mock.calls[0][1]).toMatchObject({
+      where: "partner-webhook",
+    });
+
+    // and the push path: one throw does not end the Promise.all
+    const ev = await insert_event(t, npo);
+    expect(await deliver_event(db(), ev, { transport })).toBe("failed");
+    expect((await rows_of(good)).find((d) => d.event_id === ev)?.result).toBe(
+      "delivered"
+    );
+  });
+
+  test("a transport that throws is a failed attempt, and a database error on one delivery stops no other", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const a = await insert_event(t, npo);
+    const b = await insert_event(t, npo);
+    await deliver_event(db(), a, {
+      transport: async () => {
+        throw new TypeError("boom");
+      },
+    });
+    expect((await rows_of(ep)).find((d) => d.event_id === a)).toMatchObject({
+      result: "retrying",
+      attempts: 1,
+      last_status: null,
+    });
+
+    // a database that fails for the first delivery's event read only
+    await fan_out(db(), b);
+    const ids = (await rows_of(ep)).map((d) => d.id);
+    let armed = true;
+    const flaky = new Proxy(t.db, {
+      get(target, prop, receiver) {
+        if (prop === "select" && armed) {
+          armed = false;
+          return () => {
+            throw new Error("connection terminated");
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    }) as unknown as DbOrTx;
+    await t.db
+      .update(deliveries)
+      .set({ next_attempt_at: sql`now() - interval '1 second'` });
+    const { transport } = by_host({});
+
+    const results = await Promise.all(
+      ids.map((id) => attempt_delivery(flaky, id, { transport }))
+    );
+
+    expect(results.filter((x) => x === "failed")).toHaveLength(1);
+    expect(results.filter((x) => x === "delivered")).toHaveLength(1);
+    expect(report_error).toHaveBeenCalled();
   });
 
   test("backoff doubles from 30 seconds and stops at an hour", () => {

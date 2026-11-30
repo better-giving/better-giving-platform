@@ -97,9 +97,7 @@ const seed_log = async (npo: number, endpoint_id: string, count: number) => {
         result: i % 2 === 0 ? "delivered" : "abandoned",
         attempts: 1,
         last_status: i % 2 === 0 ? 204 : 500,
-        last_attempt_at: new Date(
-          Date.now() - (count - i) * 1000
-        ).toISOString(),
+        occurred_at: new Date(Date.now() - (count - i) * 1000).toISOString(),
       });
   }
 };
@@ -141,10 +139,7 @@ describe("/api/partner/v1/webhook-endpoints/{id}/deliveries", () => {
     const stored = await db().select().from(deliveries);
     expect(seen).toEqual(
       stored
-        .sort(
-          (a, b) =>
-            Date.parse(b.last_attempt_at) - Date.parse(a.last_attempt_at)
-        )
+        .sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at))
         .map((d) => d.event_id)
     );
   });
@@ -168,6 +163,7 @@ describe("/api/partner/v1/webhook-endpoints/{id}/deliveries", () => {
             event_type: "payment.settled",
             result: "delivered",
             attempts: 1,
+            occurred_at: at,
             last_attempt_at: at,
           });
       }
@@ -219,6 +215,7 @@ describe("/api/partner/v1/webhook-endpoints/{id}/deliveries", () => {
       "?limit=0",
       "?limit=101",
       "?limit=x",
+      "?cursor=",
       "?cursor=garbage",
       `?cursor=${Buffer.from("1|00000000-0000-4000-8000-000000000000").toString("base64url")}`,
       `?cursor=${Buffer.from("2026-01-02T03:04:05.000Z|not-a-uuid").toString("base64url")}`,

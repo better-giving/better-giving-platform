@@ -15,13 +15,22 @@ const MAX_URL_LENGTH = 2048;
 export function valid_host(host: string): boolean {
   if (host !== host.toLowerCase() || host.length > 253) return false;
   if (isIP(host) !== 0 || host.includes(":")) return false;
-  if (!/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(host)) {
+  if (
+    !/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,}|xn--[a-z0-9-]{2,}[a-z0-9])$/.test(
+      host
+    )
+  ) {
     return false;
   }
   return !/(^|\.)(localhost|local|internal|localdomain|lan|home|corp)$/.test(
     host
   );
 }
+
+/** a delivery is any 2xx answer (Standard Webhooks); 204 is the one the docs
+ * recommend. a redirect, a 4xx, a 5xx and no answer are not */
+export const is_delivered = (status: number | null): boolean =>
+  status !== null && status >= 200 && status < 300;
 
 /** Standard Webhooks: each secret signs `id.timestamp.body` with HMAC-SHA256
  * over the key bytes after the `whsec_` prefix. more than one secret (a
@@ -91,6 +100,7 @@ function private_v4(ip: string): boolean {
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
     (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+    (a === 192 && b === 88 && c === 99) ||
     (a === 192 && b === 168) ||
     (a === 198 && (b === 18 || b === 19)) ||
     (a === 198 && b === 51 && c === 100) ||
@@ -145,6 +155,11 @@ export function is_public_address(ip: string): boolean {
   if ((g[0] & 0xfe00) === 0xfc00) return false;
   if ((g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xffc0) === 0xfec0) return false;
   if ((g[0] & 0xff00) === 0xff00) return false;
+  // 64:ff9b:1::/48 (local-use NAT64), 100::/64 (discard), 2001::/23 (protocol
+  // assignments, Teredo included) and 2001:db8::/32 (documentation)
+  if (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1) return false;
+  if (g[0] === 0x100 && g.slice(1, 4).every((x) => x === 0)) return false;
+  if (g[0] === 0x2001 && g[1] < 0x200) return false;
   if (g[0] === 0x2001 && g[1] === 0xdb8) return false;
   return true;
 }
@@ -301,7 +316,7 @@ export interface IPostOpts {
 
 /** one signed post of `body` to `url`. never throws: a refused url, a
  * redirect (never followed), a timeout, an unreachable host or a bad
- * certificate come back as `reason`, and only a 204 is a delivery */
+ * certificate come back as `reason`, and only a 2xx answer is a delivery */
 export async function post_signed(
   url: string,
   id: string,

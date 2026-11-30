@@ -16,6 +16,7 @@ import {
   expire,
   fan_out,
   fan_out_missing,
+  unclaimed,
 } from "./webhook-deliveries";
 import type { IPostOpts } from "./webhook-send";
 
@@ -123,7 +124,8 @@ export async function sweep_events(
         eq(endpoints.state, "enabled"),
         sql`${deliveries.event_type} = any(${endpoints.event_types})`,
         eq(deliveries.result, "retrying"),
-        sql`${deliveries.next_attempt_at} <= now()`
+        sql`${deliveries.next_attempt_at} <= now()`,
+        unclaimed
       )
     )
     .as("ranked");

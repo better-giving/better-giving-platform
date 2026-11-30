@@ -37,7 +37,7 @@ const {
 } = await import("$/pg/schema/partner");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { create_endpoint } = await import("$/partner/webhook-endpoints");
-const { call, insert_event, seed_two } = await import(
+const { call, insert_event, seed_two, shown_last4 } = await import(
   "$/partner/webhook-test-utils"
 );
 
@@ -100,7 +100,7 @@ describe("/api/partner/v1/webhook-endpoints/{id}", () => {
     expect(JSON.parse(text)).toMatchObject({
       id: e.endpoint.id,
       state: "enabled",
-      last4: e.secret.slice(-4),
+      last4: shown_last4(e.secret),
     });
     expect(Object.keys(JSON.parse(text)).sort()).toEqual([
       "consecutive_failures",

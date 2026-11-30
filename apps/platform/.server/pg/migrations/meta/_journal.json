@@ -687,6 +687,13 @@
       "when": 1796012494230,
       "tag": "0097_partner_webhook_deliveries_created_at",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1796024421918,
+      "tag": "0098_partner_webhook_log_order",
+      "breakpoints": true
     }
   ]
 }

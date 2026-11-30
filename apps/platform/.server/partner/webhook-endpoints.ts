@@ -62,6 +62,17 @@ export function secrets_of(row: {
   return out;
 }
 
+/** the last 4 characters of the secret's base64url form, padding left off: the
+ * base64 form always ends in `=`, which shows less of the secret. the stored
+ * secret and what signs are unchanged */
+export const last4_of = (secret: string): string =>
+  secret
+    .replace(/^whsec_/, "")
+    .replace(/=+$/, "")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .slice(-4);
+
 export function view_of(row: EndpointRow): IEndpointView {
   const v: IEndpointView = {
     id: row.id,
@@ -69,7 +80,7 @@ export function view_of(row: EndpointRow): IEndpointView {
     types: row.event_types,
     state: row.state,
     test_required: row.state === "awaiting_test",
-    last4: unseal(row.secret_sealed).slice(-4),
+    last4: last4_of(unseal(row.secret_sealed)),
     consecutive_failures: row.consecutive_failures,
     last_success_at: row.last_success_at,
     last_failure_at: row.last_failure_at,
@@ -78,7 +89,7 @@ export function view_of(row: EndpointRow): IEndpointView {
     updated_at: row.updated_at,
   };
   if (row.overlap && row.previous_secret_sealed && row.previous_secret_until) {
-    v.previous_last4 = unseal(row.previous_secret_sealed).slice(-4);
+    v.previous_last4 = last4_of(unseal(row.previous_secret_sealed));
     v.previous_secret_until = row.previous_secret_until;
   }
   return v;

@@ -34,7 +34,9 @@ const { partner_webhook_endpoints: endpoints } = await import(
 );
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { EVENT_TYPES } = await import("$/partner/event-types");
-const { call, seed_two } = await import("$/partner/webhook-test-utils");
+const { call, seed_two, shown_last4 } = await import(
+  "$/partner/webhook-test-utils"
+);
 const { loader, action } = await import("./api.partner.v1.webhook-endpoints");
 
 const db = () => test_db.current!.db;
@@ -75,7 +77,7 @@ describe("/api/partner/v1/webhook-endpoints", () => {
       secret: expect.stringMatching(/^whsec_/),
     });
     expect(body.types).toEqual([...EVENT_TYPES]);
-    expect(body.last4).toBe(body.secret.slice(-4));
+    expect(body.last4).toBe(shown_last4(body.secret));
     // exactly the view and the secret: no sealed column, no nonprofit id
     expect(Object.keys(body).sort()).toEqual(
       [

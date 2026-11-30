@@ -141,23 +141,46 @@ describe("attempt_delivery", () => {
     expect(transport).toHaveBeenCalledTimes(1);
   });
 
-  test("only a 204 is delivery: 200, 202, a redirect, 409 and 500 are retried with backoff", async () => {
+  test("any 2xx answer is delivery, and the real status is recorded", async () => {
     const npo = await tenant();
     const ep = await enabled(npo);
-    let attempts = 0;
-    for (const status of [200, 202, 301, 409, 500]) {
+    for (const status of [200, 201, 202, 204, 299]) {
       const ev = await insert_event(t, npo);
       await fan_out(db(), ev);
       const [d] = await t.db
         .select()
         .from(deliveries)
         .where(eq(deliveries.event_id, ev));
-      attempts += 1;
+      expect(
+        await attempt_delivery(db(), d.id, { transport: answering(status) })
+      ).toBe("delivered");
+      expect(await delivery(d.id)).toMatchObject({
+        result: "delivered",
+        attempts: 1,
+        last_status: status,
+        next_attempt_at: null,
+      });
+    }
+    expect(await endpoint(ep.id)).toMatchObject({
+      consecutive_failures: 0,
+      state: "enabled",
+    });
+  });
+
+  test("a status outside 2xx is a failure retried with backoff: 199, a redirect, 400, 409 and 500", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    for (const status of [199, 301, 400, 409, 500]) {
+      const ev = await insert_event(t, npo);
+      await fan_out(db(), ev);
+      const [d] = await t.db
+        .select()
+        .from(deliveries)
+        .where(eq(deliveries.event_id, ev));
       expect(
         await attempt_delivery(db(), d.id, { transport: answering(status) })
       ).toBe("failed");
-      const after = await delivery(d.id);
-      expect(after).toMatchObject({
+      expect(await delivery(d.id)).toMatchObject({
         result: "retrying",
         attempts: 1,
         last_status: status,
@@ -170,7 +193,8 @@ describe("attempt_delivery", () => {
       expect(Number(wait)).toBeGreaterThan(backoff_s(1) - 5);
       expect(Number(wait)).toBeLessThanOrEqual(backoff_s(1));
     }
-    expect((await endpoint(ep.id)).consecutive_failures).toBe(attempts);
+    // five failures in one burst are one counted failure
+    expect((await endpoint(ep.id)).consecutive_failures).toBe(1);
   });
 
   test("an attempt in flight is claimed: a second arriving meanwhile sends nothing", async () => {
@@ -338,14 +362,88 @@ describe("attempt_delivery", () => {
 });
 
 describe("disabling", () => {
+  /** `times` failures a minute apart: each is counted, as separate rounds are */
   const fail_n = async (ep: string, npo: number, times: number) => {
     const transport = answering(500);
     for (let i = 0; i < times; i++) {
       const d = await queued(ep, await insert_event(t, npo));
       await attempt_delivery(db(), d.id, { transport });
       await t.db.delete(deliveries).where(eq(deliveries.id, d.id));
+      // the next failure is a minute later than this one
+      await t.db
+        .update(endpoints)
+        .set({ last_failure_at: sql`now() - interval '2 minutes'` })
+        .where(eq(endpoints.id, ep));
     }
   };
+
+  test("a burst of 50 failed deliveries in one round counts as one failure", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const transport = answering(503);
+    const ids: string[] = [];
+    for (let i = 0; i < 50; i++) {
+      ids.push((await queued(ep.id, await insert_event(t, npo))).id);
+    }
+
+    for (const id of ids) await attempt_delivery(db(), id, { transport });
+
+    expect(await endpoint(ep.id)).toMatchObject({
+      state: "enabled",
+      consecutive_failures: 1,
+      last_failure_status: 503,
+    });
+    expect(report_error).not.toHaveBeenCalled();
+    // every one of them was still retried
+    expect(
+      (await t.db.select().from(deliveries)).every(
+        (d) => d.result === "retrying" && d.attempts === 1
+      )
+    ).toBe(true);
+  });
+
+  test("14 failures a minute apart disable it, and a burst after the 13th still counts once", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    await fail_n(ep.id, npo, 13);
+    expect((await endpoint(ep.id)).consecutive_failures).toBe(13);
+    expect((await endpoint(ep.id)).state).toBe("enabled");
+    await fail_n(ep.id, npo, 1);
+    expect(await endpoint(ep.id)).toMatchObject({
+      state: "disabled",
+      consecutive_failures: 14,
+    });
+    expect(report_error).toHaveBeenCalledTimes(1);
+  });
+
+  test("failures a few seconds apart count once, the next minute's counts again", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const transport = answering(500);
+    const one = await queued(ep.id, await insert_event(t, npo));
+    await attempt_delivery(db(), one.id, { transport });
+    const two = await queued(ep.id, await insert_event(t, npo));
+    await attempt_delivery(db(), two.id, { transport });
+    expect((await endpoint(ep.id)).consecutive_failures).toBe(1);
+
+    await t.db
+      .update(endpoints)
+      .set({ last_failure_at: sql`now() - interval '61 seconds'` })
+      .where(eq(endpoints.id, ep.id));
+    await make_due(two.id);
+    await attempt_delivery(db(), two.id, { transport });
+    expect((await endpoint(ep.id)).consecutive_failures).toBe(2);
+  });
+
+  test("a success resets the count", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    await fail_n(ep.id, npo, 5);
+    expect((await endpoint(ep.id)).consecutive_failures).toBe(5);
+    const d = await queued(ep.id, await insert_event(t, npo));
+    await attempt_delivery(db(), d.id, { transport: answering(200) });
+    expect((await endpoint(ep.id)).consecutive_failures).toBe(0);
+  });
 
   test("13 failures in a row leave it enabled; the 14th disables it and reports once", async () => {
     const npo = await tenant();
@@ -555,6 +653,46 @@ describe("send_test", () => {
     expect(await send_test(db(), npo, ep.id, { transport })).toBeNull();
   });
 
+  test("any 2xx answer passes a test, 200 as well as 204, and the status is recorded", async () => {
+    const npo = await tenant();
+    for (const status of [200, 202, 299]) {
+      const made = await create_endpoint(db(), {
+        npo_id: npo,
+        url: `https://s${status}.example.org/in`,
+      });
+      if (!made.ok) throw new Error("create failed");
+      const r = await send_test(db(), npo, made.endpoint.id, {
+        transport: answering(status),
+      });
+      expect(r, String(status)).toMatchObject({
+        delivered: true,
+        status,
+        endpoint: { state: "enabled" },
+      });
+      const [row] = await t.db
+        .select()
+        .from(deliveries)
+        .where(eq(deliveries.endpoint_id, made.endpoint.id));
+      expect(row).toMatchObject({ result: "delivered", last_status: status });
+    }
+    // a redirect and a 4xx are not a pass
+    const npo_b = await tenant();
+    const other = await create_endpoint(db(), {
+      npo_id: npo_b,
+      url: "https://no.example.org/in",
+    });
+    if (!other.ok) throw new Error("create failed");
+    for (const status of [301, 400]) {
+      const r = await send_test(db(), npo_b, other.endpoint.id, {
+        transport: answering(status),
+      });
+      expect(r).toMatchObject({
+        delivered: false,
+        endpoint: { state: "awaiting_test" },
+      });
+    }
+  });
+
   test("a failed test counts toward nothing: no failure count, no disable", async () => {
     const npo = await tenant();
     const ep = await enabled(npo);
@@ -654,9 +792,7 @@ describe("list_deliveries", () => {
         result: i % 2 === 0 ? "delivered" : "abandoned",
         attempts: 1,
         last_status: i % 2 === 0 ? 204 : 500,
-        last_attempt_at: new Date(
-          Date.now() - (count - i) * 1000
-        ).toISOString(),
+        occurred_at: new Date(Date.now() - (count - i) * 1000).toISOString(),
       });
     }
   };
@@ -682,9 +818,7 @@ describe("list_deliveries", () => {
     expect(new Set(seen).size).toBe(7);
     const all = await t.db.select().from(deliveries);
     const newest_first = all
-      .sort(
-        (a, b) => Date.parse(b.last_attempt_at) - Date.parse(a.last_attempt_at)
-      )
+      .sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at))
       .map((d) => d.event_id);
     expect(seen).toEqual(newest_first);
   });
@@ -717,7 +851,7 @@ describe("list_deliveries", () => {
     for (let i = 0; i < 5; i++) await fan_out(db(), await insert_event(t, npo));
     // microsecond times, one apart, which a millisecond cursor would tie
     await t.db.execute(sql`
-      update partner_webhook_deliveries d set last_attempt_at = base + n * interval '1 microsecond'
+      update partner_webhook_deliveries d set occurred_at = base + n * interval '1 microsecond'
       from (select id, row_number() over (order by id) as n, now() as base from partner_webhook_deliveries) x
       where d.id = x.id`);
     const seen: string[] = [];
@@ -733,6 +867,52 @@ describe("list_deliveries", () => {
     expect(new Set(seen).size).toBe(5);
   });
 
+  test("a row retried between pages neither skips nor repeats a row", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    for (let i = 0; i < 6; i++) {
+      await t.db.insert(deliveries).values({
+        endpoint_id: ep.id,
+        event_id: `evt_walk_${i}`,
+        event_type: "payment.settled",
+        result: "retrying",
+        attempts: 1,
+        occurred_at: new Date(Date.now() - (60 - i) * 1000).toISOString(),
+        last_attempt_at: new Date(Date.now() - (60 - i) * 1000).toISOString(),
+      });
+    }
+    const first = await list_deliveries(db(), npo, ep.id, { limit: 3 });
+    if (!first.ok) throw new Error("list failed");
+    expect(first.deliveries.map((d) => d.event_id)).toEqual([
+      "evt_walk_5",
+      "evt_walk_4",
+      "evt_walk_3",
+    ]);
+    // between the pages the two oldest rows are retried, so their attempt
+    // times jump to now: they must stay where the walk expects them
+    await t.db
+      .update(deliveries)
+      .set({
+        attempts: 2,
+        last_attempt_at: sql`now()`,
+        next_attempt_at: sql`now()`,
+      })
+      .where(sql`${deliveries.event_id} in ('evt_walk_0', 'evt_walk_1')`);
+
+    const second = await list_deliveries(db(), npo, ep.id, {
+      limit: 3,
+      cursor: first.next_cursor ?? undefined,
+    });
+    if (!second.ok) throw new Error("list failed");
+
+    expect(second.deliveries.map((d) => d.event_id)).toEqual([
+      "evt_walk_2",
+      "evt_walk_1",
+      "evt_walk_0",
+    ]);
+    expect(second.next_cursor).toBeNull();
+  });
+
   test("rows sharing one attempt time page by id, each once", async () => {
     const npo = await tenant();
     const ep = await enabled(npo);
@@ -744,6 +924,7 @@ describe("list_deliveries", () => {
         event_type: "payment.settled",
         result: "delivered" as const,
         attempts: 1,
+        occurred_at: at,
         last_attempt_at: at,
       }))
     );
@@ -916,6 +1097,64 @@ describe("resend_delivery", () => {
       await t.db.delete(endpoints).where(eq(endpoints.id, ep.id));
     }
     expect(await t.db.select().from(deliveries)).toEqual([]);
+  });
+
+  test("a resend is refused while the delivery's attempt is in flight, and changes nothing", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const ev = await insert_event(t, npo);
+    const d = await queued(ep.id, ev);
+    const seen: unknown[] = [];
+    const transport: Transport = async () => {
+      // the partner presses resend while this very attempt is being sent
+      seen.push(await resend_delivery(db(), npo, ep.id, ev));
+      return { status: 500, reason: null, excerpt: "" };
+    };
+
+    await attempt_delivery(db(), d.id, { transport });
+
+    expect(seen).toEqual([{ ok: false, code: "delivery_in_flight" }]);
+    // the attempt recorded its own result, with its own backoff
+    const after = await delivery(d.id);
+    expect(after).toMatchObject({
+      result: "retrying",
+      attempts: 1,
+      last_status: 500,
+      claimed_until: null,
+    });
+    const [{ wait }] = (
+      await t.db.execute(
+        sql`select extract(epoch from (next_attempt_at - now())) as wait from partner_webhook_deliveries where id = ${d.id}`
+      )
+    ).rows as { wait: number }[];
+    expect(Number(wait)).toBeGreaterThan(20);
+    // once it has finished, a resend goes through
+    expect(await resend_delivery(db(), npo, ep.id, ev)).toMatchObject({
+      ok: true,
+      delivery: { result: "retrying" },
+    });
+  });
+
+  test("a claim that lapsed without a result no longer blocks a resend", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const ev = await insert_event(t, npo);
+    const d = await queued(ep.id, ev);
+    await t.db
+      .update(deliveries)
+      .set({ claimed_until: sql`now() + interval '1 minute'` })
+      .where(eq(deliveries.id, d.id));
+    expect(await resend_delivery(db(), npo, ep.id, ev)).toEqual({
+      ok: false,
+      code: "delivery_in_flight",
+    });
+    await t.db
+      .update(deliveries)
+      .set({ claimed_until: sql`now() - interval '1 second'` })
+      .where(eq(deliveries.id, d.id));
+    expect(await resend_delivery(db(), npo, ep.id, ev)).toMatchObject({
+      ok: true,
+    });
   });
 
   test("a resend leaves the last real attempt's time alone", async () => {

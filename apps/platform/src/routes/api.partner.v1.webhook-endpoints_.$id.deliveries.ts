@@ -19,7 +19,7 @@ const Query = v.object({
       v.maxValue(LOG_MAX)
     )
   ),
-  cursor: v.optional(v.pipe(v.string(), v.maxLength(200))),
+  cursor: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(200))),
 });
 
 /** `GET /webhook-endpoints/{id}/deliveries?result=&limit=&cursor=`: the

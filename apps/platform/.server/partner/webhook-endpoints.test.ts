@@ -19,6 +19,7 @@ import {
 } from "../pg/schema/partner";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
 import { EVENT_TYPES } from "./event-types";
+import { seal } from "./keys";
 import { expire } from "./webhook-deliveries";
 import {
   create_endpoint,
@@ -33,7 +34,7 @@ import {
   secrets_of,
   update_endpoint,
 } from "./webhook-endpoints";
-import { insert_event, seed_tenant } from "./webhook-test-utils";
+import { insert_event, seed_tenant, shown_last4 } from "./webhook-test-utils";
 
 let t: TestDb;
 const db = () => t.db as unknown as DbOrTx;
@@ -88,7 +89,7 @@ describe("create_endpoint", () => {
       test_required: true,
       types: [...EVENT_TYPES],
       consecutive_failures: 0,
-      last4: r.secret.slice(-4),
+      last4: shown_last4(r.secret),
     });
     expect(r.endpoint.types).toHaveLength(13);
     expect(JSON.stringify(r.endpoint)).not.toContain(r.secret);
@@ -173,6 +174,55 @@ describe("create_endpoint", () => {
   });
 });
 
+describe("the last four characters shown", () => {
+  // a secret is `whsec_` and 44 base64 characters: 43, then the `=` padding
+  const body = "A".repeat(39);
+  const view_with = async (npo: number, id: string, secret: string) => {
+    await t.db
+      .update(endpoints)
+      .set({ secret_sealed: seal(secret) })
+      .where(eq(endpoints.id, id));
+    return (await get_endpoint(db(), npo, id))!;
+  };
+
+  test("are the base64url form without the padding, never an `=`", async () => {
+    const npo = await tenant();
+    const { endpoint } = await made(npo);
+    // ...Zq0= shows as "XZq0": four real characters, not three and a pad
+    const padded = await view_with(npo, endpoint.id, `whsec_${body}XZq0=`);
+    expect(padded.last4).toBe("XZq0");
+    // `+` and `/` are `-` and `_` in the url-safe form
+    const symbols = await view_with(npo, endpoint.id, `whsec_${body}ab+/=`);
+    expect(symbols.last4).toBe("ab-_");
+    // an unpadded secret shows its own last four
+    const bare = await view_with(npo, endpoint.id, `whsec_${body}wxyz`);
+    expect(bare.last4).toBe("wxyz");
+  });
+
+  test("the previous secret during an overlap is shown the same way", async () => {
+    const npo = await tenant();
+    const { endpoint } = await made(npo);
+    await t.db
+      .update(endpoints)
+      .set({
+        secret_sealed: seal(`whsec_${body}XZq0=`),
+        previous_secret_sealed: seal(`whsec_${body}Qr+9=`),
+        previous_secret_until: sql`now() + interval '1 hour'`,
+      })
+      .where(eq(endpoints.id, endpoint.id));
+    const v = await get_endpoint(db(), npo, endpoint.id);
+    expect(v).toMatchObject({ last4: "XZq0", previous_last4: "Qr-9" });
+  });
+
+  test("the stored secret and what signs are unchanged", async () => {
+    const npo = await tenant();
+    const r = await made(npo);
+    const row = (await load(db(), npo, r.endpoint.id))!;
+    expect(secrets_of(row)).toEqual([r.secret]);
+    expect(r.secret).toMatch(/=$/);
+  });
+});
+
 describe("reads", () => {
   test("list and get never carry a secret, and only the key's own nonprofit's endpoints", async () => {
     const mine = await tenant();
@@ -185,7 +235,7 @@ describe("reads", () => {
     expect(JSON.stringify(list)).not.toContain(a.secret);
     expect(await get_endpoint(db(), mine, a.endpoint.id)).toMatchObject({
       id: a.endpoint.id,
-      last4: a.secret.slice(-4),
+      last4: shown_last4(a.secret),
     });
     // another nonprofit's id is the same as no id
     expect(await get_endpoint(db(), mine, b.endpoint.id)).toBeNull();
@@ -458,8 +508,8 @@ describe("rotate_endpoint", () => {
 
     expect(r.secret).not.toBe(first.secret);
     expect(r.endpoint).toMatchObject({
-      last4: r.secret.slice(-4),
-      previous_last4: first.secret.slice(-4),
+      last4: shown_last4(r.secret),
+      previous_last4: shown_last4(first.secret),
     });
     expect(r.endpoint.previous_secret_until).toEqual(expect.any(String));
     const hours =

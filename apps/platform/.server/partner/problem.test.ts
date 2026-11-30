@@ -23,6 +23,7 @@ describe("problem", () => {
     ["fee_not_ready", 409],
     ["authorization_expired", 410],
     ["retention_expired", 410],
+    ["delivery_in_flight", 409],
     ["endpoint_limit", 422],
     ["unsupported", 422],
     ["coin_not_accepted", 422],
@@ -53,6 +54,27 @@ describe("problem", () => {
       error: { code: "endpoint_limit" },
       count: 3,
     });
+  });
+
+  test("fields cannot replace detail or errors either", async () => {
+    const res = await read(
+      problem("invalid_request", {
+        detail: "real detail",
+        errors: [{ path: "url", message: "real" }],
+        fields: {
+          detail: "forged",
+          errors: "forged",
+          minimum_minor: 1,
+          extra: "kept",
+        },
+      })
+    );
+    expect(res.body).toMatchObject({
+      detail: "real detail",
+      errors: [{ path: "url", message: "real" }],
+      extra: "kept",
+    });
+    expect(res.body).not.toHaveProperty("minimum_minor");
   });
 
   test("fields ride beside the code", async () => {
@@ -127,6 +149,7 @@ describe("problem", () => {
         "authorization_expired",
         "cursor_expired",
         "retention_expired",
+        "delivery_in_flight",
         "unsupported",
         "endpoint_limit",
         "coin_not_accepted",

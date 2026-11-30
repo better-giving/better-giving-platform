@@ -238,6 +238,22 @@ describe("0096_partner_webhook_endpoints carry-over", () => {
     expect(transport).toHaveBeenCalledTimes(1);
   });
 
+  test("migration 0098 drops the dead push index and keys the log by when a delivery first entered it", async () => {
+    const idx = await q(
+      "select indexname, indexdef from pg_indexes where indexname in ('partner_events_due_idx', 'partner_webhook_deliveries_log_idx')"
+    );
+    expect(idx.map((r) => r.indexname)).toEqual([
+      "partner_webhook_deliveries_log_idx",
+    ]);
+    expect(String(idx[0].indexdef)).toMatch(/occurred_at DESC.*id DESC/);
+    // carried deliveries take their created_at as the time they entered the log
+    const rows = await q(
+      "select count(*)::int as n, count(*) filter (where occurred_at = created_at)::int as same from partner_webhook_deliveries"
+    );
+    expect(rows[0].n).toBeGreaterThan(0);
+    expect(rows[0].same).toBe(rows[0].n);
+  });
+
   test("the tables carry the cap's lookups: unique per endpoint and event, and gone with the endpoint", async () => {
     await expect(
       t.client.exec(`insert into partner_webhook_deliveries (endpoint_id, event_id, event_type, result)

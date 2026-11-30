@@ -23,6 +23,7 @@ import {
 import {
   EXCERPT_MAX,
   type IPostOpts,
+  is_delivered,
   post_signed,
   type SendReason,
 } from "./webhook-send";
@@ -42,6 +43,9 @@ export const backoff_s = (attempts: number): number =>
 const db_now_plus = (ms: number) =>
   sql`now() + make_interval(secs => ${ms / 1000})`;
 
+/** no attempt is in flight on the row: never claimed, or the lease has lapsed */
+export const unclaimed = sql`(${deliveries.claimed_until} is null or ${deliveries.claimed_until} <= now())`;
+
 export type Attempt = "delivered" | "failed" | "abandoned" | "skipped";
 
 /** queues the event for every enabled endpoint of its nonprofit that takes its
@@ -49,8 +53,8 @@ export type Attempt = "delivered" | "failed" | "abandoned" | "skipped";
 export async function fan_out(db: DbOrTx, event_id: string): Promise<void> {
   await db.execute(sql`
     insert into partner_webhook_deliveries
-      (endpoint_id, event_id, event_type, result, attempts, last_attempt_at, next_attempt_at, created_at)
-    select w.id, e.id, e.type, 'retrying', 0, now(), now(), e.created_at
+      (endpoint_id, event_id, event_type, result, attempts, last_attempt_at, next_attempt_at, created_at, occurred_at)
+    select w.id, e.id, e.type, 'retrying', 0, now(), now(), e.created_at, e.created_at
     from partner_events e
     join partner_webhook_endpoints w on w.npo_id = e.npo_id
     where e.id = ${event_id} and w.state = 'enabled' and e.type = any(w.event_types)
@@ -64,8 +68,8 @@ export async function fan_out(db: DbOrTx, event_id: string): Promise<void> {
 export async function fan_out_missing(db: DbOrTx): Promise<void> {
   await db.execute(sql`
     insert into partner_webhook_deliveries
-      (endpoint_id, event_id, event_type, result, attempts, last_attempt_at, next_attempt_at, created_at)
-    select w.id, e.id, e.type, 'retrying', 0, now(), now(), e.created_at
+      (endpoint_id, event_id, event_type, result, attempts, last_attempt_at, next_attempt_at, created_at, occurred_at)
+    select w.id, e.id, e.type, 'retrying', 0, now(), now(), e.created_at, e.created_at
     from partner_events e
     join partner_webhook_endpoints w on w.npo_id = e.npo_id
     where w.state = 'enabled' and e.type = any(w.event_types)
@@ -75,24 +79,43 @@ export async function fan_out_missing(db: DbOrTx): Promise<void> {
   `);
 }
 
+/** failures are counted at most once per endpoint per this long: a burst of
+ * queued events failing together is one outage, not fourteen */
+export const FAILURE_COUNT_EVERY_S = 60;
+
 /** one attempt of one delivery, claimed first so a push and the sweep never
- * send it at once. the event is signed afresh with every secret that holds.
- * any answer but 204 is a failure, retried with backoff for 72 hours; the
- * 14th failure in a row disables the endpoint, reported once. never throws on
- * a delivery problem */
+ * send it at once (`claimed_until` holds while it is in flight). the event is
+ * signed afresh with every secret that holds. any answer outside 2xx is a
+ * failure, retried with backoff for 72 hours; the 14th counted failure in a
+ * row disables the endpoint, reported once. never throws: an unexpected error
+ * is reported and the delivery left to be retaken when its lease lapses */
 export async function attempt_delivery(
   db: DbOrTx,
   id: string,
   opts: IPostOpts = {}
 ): Promise<Attempt> {
+  try {
+    return await attempt(db, id, opts);
+  } catch (err) {
+    report_error(err, { where: "partner-webhook", delivery_id: id });
+    return "failed";
+  }
+}
+
+async function attempt(
+  db: DbOrTx,
+  id: string,
+  opts: IPostOpts
+): Promise<Attempt> {
   const [claimed] = await db
     .update(deliveries)
-    .set({ next_attempt_at: db_now_plus(LEASE_MS) })
+    .set({ claimed_until: db_now_plus(LEASE_MS) })
     .where(
       and(
         eq(deliveries.id, id),
         eq(deliveries.result, "retrying"),
         lte(deliveries.next_attempt_at, sql`now()`),
+        unclaimed,
         sql`exists (select 1 from partner_webhook_endpoints w where w.id = partner_webhook_deliveries.endpoint_id and w.state = 'enabled' and partner_webhook_deliveries.event_type = any(w.event_types))`
       )
     )
@@ -106,17 +129,19 @@ export async function attempt_delivery(
     });
   if (!claimed) return "skipped";
 
-  const give_up = async (why: string) => {
+  const close = async (why: string | null) => {
     await db
       .update(deliveries)
-      .set({ result: "abandoned", next_attempt_at: null })
+      .set({ result: "abandoned", next_attempt_at: null, claimed_until: null })
       .where(eq(deliveries.id, id));
-    report_error(new Error(why), {
-      where: "partner-webhook",
-      endpoint_id: claimed.endpoint_id,
-      event_id: claimed.event_id,
-      last_status: claimed.last_status,
-    });
+    if (why) {
+      report_error(new Error(why), {
+        where: "partner-webhook",
+        endpoint_id: claimed.endpoint_id,
+        event_id: claimed.event_id,
+        last_status: claimed.last_status,
+      });
+    }
     return "abandoned" as const;
   };
 
@@ -124,19 +149,19 @@ export async function attempt_delivery(
     .select()
     .from(partner_events)
     .where(eq(partner_events.id, claimed.event_id));
-  if (!event) {
-    await db
-      .update(deliveries)
-      .set({ result: "abandoned", next_attempt_at: null })
-      .where(eq(deliveries.id, id));
-    return "abandoned";
-  }
+  if (!event) return close(null);
   if (claimed.past_retry) {
-    return give_up("partner webhook delivery gave up after 72 hours");
+    return close("partner webhook delivery gave up after 72 hours");
   }
   const endpoint = await endpoint_row(db, claimed.endpoint_id);
   // the claim saw it enabled; a url change since moves it back to its test
-  if (endpoint?.state !== "enabled") return "skipped";
+  if (endpoint?.state !== "enabled") {
+    await db
+      .update(deliveries)
+      .set({ claimed_until: null })
+      .where(eq(deliveries.id, id));
+    return "skipped";
+  }
 
   const body = JSON.stringify({
     id: event.id,
@@ -153,13 +178,14 @@ export async function attempt_delivery(
     opts
   );
 
-  if (res.status === 204) {
+  if (is_delivered(res.status)) {
     await db
       .update(deliveries)
       .set({
         result: "delivered",
         next_attempt_at: null,
-        last_status: 204,
+        claimed_until: null,
+        last_status: res.status,
         last_attempt_at: sql`now()`,
         attempts: sql`${deliveries.attempts} + 1`,
       })
@@ -179,25 +205,30 @@ export async function attempt_delivery(
       last_status: res.status,
       last_attempt_at: sql`now()`,
       next_attempt_at: db_now_plus(backoff_s(attempts) * 1000),
+      claimed_until: null,
     })
     .where(eq(deliveries.id, id));
   await record_failure(db, endpoint, res.status);
   return "failed";
 }
 
-/** counts a failed delivery against an enabled endpoint, and disables it at
- * the 14th in a row. the flip is its own guarded statement, so only the
- * attempt that makes it reports it */
+/** counts a failed delivery against an enabled endpoint, at most once per
+ * `FAILURE_COUNT_EVERY_S`: the first failure after that, by the database's
+ * clock, is counted. the count and the time it was last counted move in one
+ * statement, so attempts racing each other count once. the 14th counted
+ * failure in a row disables the endpoint. the flip is its own guarded
+ * statement, so only the attempt that makes it reports it */
 async function record_failure(
   db: DbOrTx,
   endpoint: EndpointRow,
   status: number | null
 ): Promise<void> {
+  const due = sql`(${endpoints.last_failure_at} is null or ${endpoints.last_failure_at} < now() - make_interval(secs => ${FAILURE_COUNT_EVERY_S}))`;
   const [counted] = await db
     .update(endpoints)
     .set({
-      consecutive_failures: sql`${endpoints.consecutive_failures} + 1`,
-      last_failure_at: sql`now()`,
+      consecutive_failures: sql`case when ${due} then ${endpoints.consecutive_failures} + 1 else ${endpoints.consecutive_failures} end`,
+      last_failure_at: sql`case when ${due} then now() else ${endpoints.last_failure_at} end`,
       last_failure_status: status,
     })
     .where(and(eq(endpoints.id, endpoint.id), eq(endpoints.state, "enabled")))
@@ -250,7 +281,8 @@ export async function expire(db: DbOrTx): Promise<void> {
       and(
         eq(deliveries.result, "retrying"),
         sql`${deliveries.created_at} < ${db_now_plus(-RETRY_FOR_MS)}`,
-        sql`${deliveries.next_attempt_at} <= now()`
+        sql`${deliveries.next_attempt_at} <= now()`,
+        unclaimed
       )
     )
     .returning({
@@ -309,8 +341,8 @@ const delivery_view = (r: typeof deliveries.$inferSelect): IDeliveryView => ({
 
 export const LOG_MAX = 100;
 
-const cursor_of = (r: { last_attempt_at: string; id: string }) =>
-  Buffer.from(`${r.last_attempt_at}|${r.id}`).toString("base64url");
+const cursor_of = (r: { occurred_at: string; id: string }) =>
+  Buffer.from(`${r.occurred_at}|${r.id}`).toString("base64url");
 
 const CURSOR_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$/;
 
@@ -346,14 +378,11 @@ export async function list_deliveries(
         eq(deliveries.endpoint_id, endpoint_id),
         q.result ? eq(deliveries.result, q.result) : undefined,
         after
-          ? sql`(${deliveries.last_attempt_at}, ${deliveries.id}) < (${after.at}::timestamptz, ${after.id}::uuid)`
+          ? sql`(${deliveries.occurred_at}, ${deliveries.id}) < (${after.at}::timestamptz, ${after.id}::uuid)`
           : undefined
       )
     )
-    .orderBy(
-      sql`${deliveries.last_attempt_at} desc nulls last`,
-      desc(deliveries.id)
-    )
+    .orderBy(desc(deliveries.occurred_at), desc(deliveries.id))
     .limit(limit + 1);
   const page = rows.slice(0, limit);
   return {
@@ -365,7 +394,14 @@ export async function list_deliveries(
 
 export type ResendResult =
   | { ok: true; delivery: IDeliveryView }
-  | { ok: false; code: "not_found" | "retention_expired" | "not_subscribed" }
+  | {
+      ok: false;
+      code:
+        | "not_found"
+        | "retention_expired"
+        | "not_subscribed"
+        | "delivery_in_flight";
+    }
   | { ok: false; code: "invalid_state"; message: string };
 
 /** queues one new attempt of an event the endpoint was sent, or never had queued:
@@ -432,13 +468,16 @@ export async function resend_delivery(
         next_attempt_at: sql`now()`,
         created_at: sql`now()`,
       },
+      // an attempt in flight is not put back: it records its own result
+      setWhere: unclaimed,
     })
     .returning();
+  if (!row) return { ok: false, code: "delivery_in_flight" };
   return { ok: true, delivery: delivery_view(row) };
 }
 
 export interface ITestResult {
-  /** the endpoint answered 204 */
+  /** the endpoint answered with a 2xx */
   delivered: boolean;
   status: number | null;
   /** when the test was sent */
@@ -451,7 +490,7 @@ export interface ITestResult {
 }
 
 /** one signed `test.ping` to this endpoint only: not an event, never pulled,
- * recorded in the endpoint's log. a 204 enables an endpoint that was awaiting
+ * recorded in the endpoint's log. a 2xx answer enables an endpoint that was awaiting
  * its test or disabled, sends what it missed, and clears its failure count */
 export async function send_test(
   db: DbOrTx,
@@ -477,7 +516,7 @@ export async function send_test(
     secrets_of(endpoint),
     opts
   );
-  const delivered = res.status === 204;
+  const delivered = is_delivered(res.status);
   try {
     await db.insert(deliveries).values({
       endpoint_id: id,
