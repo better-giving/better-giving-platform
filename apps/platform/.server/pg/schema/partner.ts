@@ -482,8 +482,9 @@ export const partner_webhook_deliveries = pgTable(
     // when the delivery first entered the log: never changes, so a retry or a
     // resend cannot move a row between pages. the event's own time for a push
     occurred_at: timestamptz_now("occurred_at"),
-    // set while an attempt is in flight (an hour is not a retry wait): a
-    // resend is refused while it holds, and the sweep leaves the row alone
+    // the lease an attempt in flight holds (`LEASE_MS`): a resend is refused
+    // while it holds, and the sweep leaves the row alone. unrelated to the wait
+    // before a retry, which is `next_attempt_at`
     claimed_until: timestamptz("claimed_until"),
   },
   (t) => [
