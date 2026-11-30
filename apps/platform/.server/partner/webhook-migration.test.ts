@@ -1,11 +1,26 @@
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import type { DbOrTx } from "../pg/queries/helpers";
 import { create_test_db, seed_npo_sql } from "../pg/test-utils/pglite";
+import type { Transport } from "./webhook-send";
+
+vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+
+const { sweep_events } = await import("./deliver");
 
 // the migration that adds partner webhook endpoints, applied over rows written
 // under the schema before it
 let t: Awaited<ReturnType<typeof create_test_db>>;
 let with_host: number;
 let without_host: number;
+// hosts `valid_host` refuses: the migration carries them `disabled`
+const BAD_HOSTS = [
+  "Giving.Example.org",
+  "10.0.0.1",
+  "localhost",
+  "db.internal",
+  "nodots",
+];
+const bad_tenants: Record<string, number> = {};
 
 type Row = Record<string, unknown>;
 const q = async (sql: string): Promise<Row[]> =>
@@ -15,6 +30,15 @@ beforeAll(async () => {
   t = await create_test_db({ stop_before: "0096" });
   with_host = await seed_npo_sql(t.client, "EIN-MIG-HOST");
   without_host = await seed_npo_sql(t.client, "EIN-MIG-NOHOST");
+  for (const [i, host] of BAD_HOSTS.entries()) {
+    const npo = await seed_npo_sql(t.client, `EIN-MIG-BAD${i}`);
+    bad_tenants[host] = npo;
+    await t.client.exec(`
+      insert into partner_tenants (npo_id, event_secret, event_host) values (${npo}, 'sealed-secret-bad-${i}', '${host}');
+      insert into partner_events (id, npo_id, seq, type, dedupe_key, data, created_at, next_attempt_at) values
+        ('evt_bad_${i}', ${npo}, 1, 'payment.settled', 'kb${i}', '{}', now() - interval '1 hour', now() - interval '1 minute');
+    `);
+  }
   await t.client.exec(`
     insert into partner_tenants (npo_id, event_secret, event_host) values
       (${with_host}, 'sealed-secret-of-host', 'giving.example.org'),
@@ -76,7 +100,7 @@ describe("0096_partner_webhook_endpoints carry-over", () => {
       )
     ).toEqual([]);
     const tenants = await q(
-      "select npo_id, event_host, event_secret from partner_tenants order by npo_id"
+      `select npo_id, event_host, event_secret from partner_tenants where npo_id in (${with_host}, ${without_host}) order by npo_id`
     );
     expect(tenants).toEqual([
       {
@@ -94,7 +118,7 @@ describe("0096_partner_webhook_endpoints carry-over", () => {
 
   test("the events still kept keep their push state: delivered stays delivered, a retry in flight carries on", async () => {
     const rows = await q(
-      `select event_id, result, attempts, last_status, next_attempt_at is not null as due from partner_webhook_deliveries order by event_id`
+      `select event_id, result, attempts, last_status, next_attempt_at is not null as due from partner_webhook_deliveries where event_id not like 'evt_bad_%' order by event_id`
     );
     expect(rows).toEqual([
       {
@@ -129,6 +153,36 @@ describe("0096_partner_webhook_endpoints carry-over", () => {
     expect(ids).not.toContain("evt_nohost");
   });
 
+  test("a host `valid_host` refuses is carried disabled, with its url, all types and secret, and is never sent to", async () => {
+    for (const [i, host] of BAD_HOSTS.entries()) {
+      const rows = await q(
+        `select url, state, secret_sealed, cardinality(event_types) as n from partner_webhook_endpoints where npo_id = ${bad_tenants[host]}`
+      );
+      expect(rows, host).toEqual([
+        {
+          url: `https://${host}/api/sponsor/events`,
+          state: "disabled",
+          secret_sealed: `sealed-secret-bad-${i}`,
+          n: 13,
+        },
+      ]);
+    }
+    const transport: Transport = vi.fn(async () => ({
+      status: 204,
+      reason: null,
+      excerpt: "",
+    }));
+
+    await sweep_events(t.db as unknown as DbOrTx, { transport });
+
+    expect(transport).not.toHaveBeenCalled();
+    const left = await q(
+      "select result from partner_webhook_deliveries d join partner_webhook_endpoints w on w.id = d.endpoint_id where w.state = 'disabled'"
+    );
+    expect(left).toHaveLength(BAD_HOSTS.length);
+    expect(left.every((r) => r.result === "retrying")).toBe(true);
+  });
+
   test("the tables carry the cap's lookups: unique per endpoint and event, and gone with the endpoint", async () => {
     await expect(
       t.client.exec(`insert into partner_webhook_deliveries (endpoint_id, event_id, event_type, result)
@@ -137,6 +191,10 @@ describe("0096_partner_webhook_endpoints carry-over", () => {
     await t.client.exec(
       `delete from partner_webhook_endpoints where npo_id = ${with_host}`
     );
-    expect(await q("select 1 from partner_webhook_deliveries")).toEqual([]);
+    expect(
+      await q(
+        "select 1 from partner_webhook_deliveries where event_id not like 'evt_bad_%'"
+      )
+    ).toEqual([]);
   });
 });
