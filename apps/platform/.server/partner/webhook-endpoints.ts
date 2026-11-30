@@ -62,15 +62,14 @@ export function secrets_of(row: {
   return out;
 }
 
-/** the last 4 characters of the secret's base64url form, padding left off: the
- * base64 form always ends in `=`, which shows less of the secret. the stored
- * secret and what signs are unchanged */
+/** the last 4 characters of the secret as it was delivered, `whsec_` and the
+ * `=` padding left off: the base64 form always ends in `=`, which shows less
+ * of the secret. `+` and `/` are real characters of the value a partner copied,
+ * so they stay as they are. the stored secret and what signs are unchanged */
 export const last4_of = (secret: string): string =>
   secret
     .replace(/^whsec_/, "")
     .replace(/=+$/, "")
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
     .slice(-4);
 
 export function view_of(row: EndpointRow): IEndpointView {
@@ -344,8 +343,8 @@ export async function resume_endpoint(
 }
 
 /** a new secret, shown here once. the old one keeps signing beside it for 24
- * hours; a rotation inside an earlier one's overlap drops that one, so only
- * two secrets ever sign */
+ * hours. refused while an earlier rotation's overlap holds, so only two secrets
+ * ever sign and the one the partner is deploying is never pushed out */
 export async function rotate_endpoint(
   db: DbOrTx,
   npo_id: number,
@@ -353,10 +352,20 @@ export async function rotate_endpoint(
 ): Promise<
   | { ok: true; endpoint: IEndpointView; secret: string }
   | { ok: false; code: "not_found" }
+  | { ok: false; code: "rotation_in_flight"; until: string }
 > {
   return db.transaction(async (tx) => {
     const row = await load(tx, npo_id, id, true);
     if (!row) return { ok: false as const, code: "not_found" as const };
+    // a second rotation would push out the secret the partner is still
+    // deploying, and its deliveries would fail at once
+    if (row.overlap && row.previous_secret_until) {
+      return {
+        ok: false as const,
+        code: "rotation_in_flight" as const,
+        until: row.previous_secret_until,
+      };
+    }
     const secret = new_secret();
     await tx
       .update(endpoints)

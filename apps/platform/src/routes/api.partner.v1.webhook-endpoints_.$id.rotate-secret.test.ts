@@ -106,6 +106,37 @@ describe("/api/partner/v1/webhook-endpoints/{id}/rotate-secret", () => {
     expect(hours).toBeLessThanOrEqual(24);
   });
 
+  test("a second rotation inside the overlap is a 409 rotation_in_flight naming when it lapses, and changes nothing", async () => {
+    const { mine } = await seed_two(test_db.current!);
+    const e = await seed_endpoint(mine.npo);
+    const first = await (await rotate(mine.key, e.endpoint.id)).json();
+    const [before] = await db().select().from(endpoints);
+
+    const res = await rotate(mine.key, e.endpoint.id);
+
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body).toMatchObject({
+      code: "rotation_in_flight",
+      previous_secret_until: first.previous_secret_until,
+    });
+    expect(JSON.stringify(body)).not.toContain(first.secret);
+    expect(await db().select().from(endpoints)).toEqual([before]);
+  });
+
+  test("a rotation after the overlap has lapsed succeeds", async () => {
+    const { mine } = await seed_two(test_db.current!);
+    const e = await seed_endpoint(mine.npo);
+    await rotate(mine.key, e.endpoint.id);
+    await db()
+      .update(endpoints)
+      .set({ previous_secret_until: sql`now() - interval '1 second'` })
+      .where(eq(endpoints.id, e.endpoint.id));
+    const res = await rotate(mine.key, e.endpoint.id);
+    expect(res.status).toBe(200);
+    expect((await res.json()).secret).toMatch(/^whsec_/);
+  });
+
   test("a read after the rotation shows both last4s and neither secret", async () => {
     const { mine } = await seed_two(test_db.current!);
     const e = await seed_endpoint(mine.npo);

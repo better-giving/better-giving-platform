@@ -308,7 +308,7 @@ export async function expire(db: DbOrTx): Promise<void> {
   await db
     .delete(deliveries)
     .where(
-      sql`${deliveries.created_at} < now() - make_interval(days => ${RETAIN_DAYS})`
+      sql`${deliveries.occurred_at} < now() - make_interval(days => ${RETAIN_DAYS})`
     );
   await db
     .update(endpoints)

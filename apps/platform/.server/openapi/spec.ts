@@ -1414,7 +1414,7 @@ const partner_webhooks = () =>
 const WEBHOOK_STATUS_TEXT: Record<number, string> = {
   ...PARTNER_STATUS_TEXT,
   400: "The request is invalid; `errors` names each field, or `detail` says why when the endpoint's state refuses it. A url that is not https on a public hostname, an unknown event type, pausing or resuming an endpoint that has not passed its test, a resend to an endpoint that is not enabled or for an event type it does not take, a log `result` that is not one of the four, a `limit` outside 1 to 100, and a `cursor` the log did not give are all refused here.",
-  409: "An attempt to send this event to the endpoint is in flight (`delivery_in_flight`): wait for it to finish, then resend.",
+  409: "A resend while an attempt to send that event is in flight (`delivery_in_flight`): wait for it to finish, then resend. A rotation while an earlier one's overlap holds (`rotation_in_flight`, with `previous_secret_until`): rotate again after that time.",
   404: "Nothing matches this request: no endpoint, delivery or event of this nonprofit has that id, or the endpoint was removed.",
 };
 
@@ -1603,7 +1603,8 @@ const webhook_endpoint_ops = (): IOperation[] => {
         operationId: "rotate_webhook_endpoint_secret",
         summary: "Rotate an endpoint's secret",
         description:
-          "Answers the new secret, shown here once. The old secret keeps signing beside it for 24 hours (`previous_last4`, `previous_secret_until`): every delivery then carries two signatures, so a receiver can switch without a gap. A rotation inside an earlier one's overlap drops that one's old secret: only two ever sign.",
+          "Answers the new secret, shown here once. The old secret keeps signing beside it for 24 hours (`previous_last4`, `previous_secret_until`): every delivery then carries two signatures, so a receiver can switch without a gap." +
+          " A rotation while an earlier one's overlap holds is refused, 409 `rotation_in_flight`, with `previous_secret_until` in the answer: deploy the new secret, then rotate again once that time has passed. Only two secrets ever sign, and the one you are deploying is never pushed out.",
         security: [{ partnerKey: [] }],
         parameters: [WH_ID],
         responses: {
@@ -1614,7 +1615,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
             ),
             headers: NO_STORE,
           },
-          ...wh_problems(401, 404, 429, 500),
+          ...wh_problems(401, 404, 409, 429, 500),
         },
       },
     },
@@ -1626,7 +1627,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
         operationId: "list_webhook_deliveries",
         summary: "Read an endpoint's delivery log",
         description:
-          "Newest event first (a signed test by when it was sent); a retry or a resend does not move a row, so paging by `next_cursor` neither skips nor repeats one. Send `next_cursor` as `cursor` until it is null; an empty `cursor` is a 400. A delivery is kept 90 days from when it was last queued.",
+          "Newest event first (a signed test by when it was sent); a retry or a resend does not move a row, so paging by `next_cursor` neither skips nor repeats one. Send `next_cursor` as `cursor` until it is null; an empty `cursor` is a 400. A delivery is kept 90 days from its event's time, however often it is sent again.",
         security: [{ partnerKey: [] }],
         parameters: [
           WH_ID,
@@ -2140,6 +2141,11 @@ const PARTNER_PROBLEM = {
     detail: { type: "string" },
     errors: CONNECTOR_PROBLEM.properties.errors,
     minimum_minor: { type: "integer", minimum: 0 },
+    previous_secret_until: {
+      type: "string",
+      format: "date-time",
+      description: "With `rotation_in_flight`: when the overlap ends.",
+    },
     count: {
       type: "integer",
       minimum: 0,
@@ -2194,7 +2200,7 @@ const PARTNER_WEBHOOK_ENDPOINT = {
     last4: {
       type: "string",
       description:
-        "The last four characters of the signing secret's base64url form, without padding (`-` and `_` where the secret you were shown has `+` and `/`).",
+        "The last four characters of the signing secret as it was shown to you, without the `whsec_` prefix and the `=` padding.",
     },
     previous_last4: {
       type: "string",

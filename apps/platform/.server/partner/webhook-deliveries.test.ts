@@ -1275,6 +1275,7 @@ describe("expire", () => {
         result,
         next_attempt_at: sql`now() - interval '1 minute'`,
         created_at,
+        occurred_at: created_at,
       });
     };
     await values(live.id, old);
@@ -1294,6 +1295,39 @@ describe("expire", () => {
     const rows = await t.db.select().from(deliveries);
     expect(rows).toHaveLength(2);
     expect(rows.every((d) => d.result === "abandoned")).toBe(true);
+  });
+
+  test("retention follows the event's own time: a resent old row goes on the schedule of an un-resent one", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const old = new Date(Date.now() - 91 * 24 * 3600 * 1000).toISOString();
+    const recent = new Date(Date.now() - 1 * 24 * 3600 * 1000).toISOString();
+    const row = (
+      event_id: string,
+      created_at: string,
+      occurred_at: string
+    ) => ({
+      endpoint_id: ep.id,
+      event_id,
+      event_type: "payment.settled",
+      result: "delivered" as const,
+      attempts: 1,
+      created_at,
+      occurred_at,
+    });
+    await t.db.insert(deliveries).values([
+      row("evt_plain_old", old, old),
+      // sent again today: `created_at` was reset, the event's time was not
+      row("evt_resent_old", recent, old),
+      // an old window start does not matter when the event is recent
+      row("evt_recent", old, recent),
+    ]);
+
+    await expire(db());
+
+    expect(
+      (await t.db.select().from(deliveries)).map((d) => d.event_id)
+    ).toEqual(["evt_recent"]);
   });
 
   test("an overlap still running is kept", async () => {

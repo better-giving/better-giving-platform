@@ -185,15 +185,17 @@ describe("the last four characters shown", () => {
     return (await get_endpoint(db(), npo, id))!;
   };
 
-  test("are the base64url form without the padding, never an `=`", async () => {
+  test("are the secret as delivered without the padding, `+` and `/` as they are", async () => {
     const npo = await tenant();
     const { endpoint } = await made(npo);
     // ...Zq0= shows as "XZq0": four real characters, not three and a pad
     const padded = await view_with(npo, endpoint.id, `whsec_${body}XZq0=`);
     expect(padded.last4).toBe("XZq0");
-    // `+` and `/` are `-` and `_` in the url-safe form
+    // `+` and `/` are real characters of the value a partner copied
     const symbols = await view_with(npo, endpoint.id, `whsec_${body}ab+/=`);
-    expect(symbols.last4).toBe("ab-_");
+    expect(symbols.last4).toBe("ab+/");
+    const slash = await view_with(npo, endpoint.id, `whsec_${body}/x+y`);
+    expect(slash.last4).toBe("/x+y");
     // an unpadded secret shows its own last four
     const bare = await view_with(npo, endpoint.id, `whsec_${body}wxyz`);
     expect(bare.last4).toBe("wxyz");
@@ -211,7 +213,7 @@ describe("the last four characters shown", () => {
       })
       .where(eq(endpoints.id, endpoint.id));
     const v = await get_endpoint(db(), npo, endpoint.id);
-    expect(v).toMatchObject({ last4: "XZq0", previous_last4: "Qr-9" });
+    expect(v).toMatchObject({ last4: "XZq0", previous_last4: "Qr+9" });
   });
 
   test("the stored secret and what signs are unchanged", async () => {
@@ -558,12 +560,39 @@ describe("rotate_endpoint", () => {
     expect(row.previous_secret_until).toBeNull();
   });
 
-  test("a second rotation inside the overlap drops the first one's old secret: only two ever sign", async () => {
+  test("a second rotation inside the overlap is refused, and both secrets stay as they were", async () => {
     const npo = await tenant();
     const first = await made(npo);
     const one = await rotate_endpoint(db(), npo, first.endpoint.id);
+    if (!one.ok) throw new Error("rotate failed");
+    const before = (await load(db(), npo, first.endpoint.id))!;
+
     const two = await rotate_endpoint(db(), npo, first.endpoint.id);
-    if (!one.ok || !two.ok) throw new Error("rotate failed");
+
+    expect(two).toEqual({
+      ok: false,
+      code: "rotation_in_flight",
+      until: before.previous_secret_until,
+    });
+    const after = (await load(db(), npo, first.endpoint.id))!;
+    expect(after.secret_sealed).toBe(before.secret_sealed);
+    expect(after.previous_secret_sealed).toBe(before.previous_secret_sealed);
+    expect(after.previous_secret_until).toBe(before.previous_secret_until);
+    expect(secrets_of(after)).toEqual([one.secret, first.secret]);
+  });
+
+  test("a rotation after the overlap has lapsed goes through, and only two secrets sign", async () => {
+    const npo = await tenant();
+    const first = await made(npo);
+    const one = await rotate_endpoint(db(), npo, first.endpoint.id);
+    if (!one.ok) throw new Error("rotate failed");
+    await t.db
+      .update(endpoints)
+      .set({ previous_secret_until: sql`now() - interval '1 second'` })
+      .where(eq(endpoints.id, first.endpoint.id));
+
+    const two = await rotate_endpoint(db(), npo, first.endpoint.id);
+    if (!two.ok) throw new Error("rotate failed");
 
     const row = (await load(db(), npo, first.endpoint.id))!;
     expect(secrets_of(row)).toEqual([two.secret, one.secret]);

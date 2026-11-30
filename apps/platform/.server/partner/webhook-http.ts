@@ -77,6 +77,7 @@ type Failure =
   | { code: "endpoint_limit"; count: number }
   | { code: "retention_expired" }
   | { code: "delivery_in_flight" }
+  | { code: "rotation_in_flight"; until: string }
   | { code: "not_subscribed" }
   | { code: "bad_cursor" };
 
@@ -100,6 +101,11 @@ export function failure(r: Failure): Response {
       return problem("retention_expired");
     case "delivery_in_flight":
       return problem("delivery_in_flight");
+    case "rotation_in_flight":
+      return problem("rotation_in_flight", {
+        detail: `An earlier rotation is still in its overlap, until ${r.until}. Deploy the new secret, then rotate again after that time.`,
+        fields: { previous_secret_until: r.until },
+      });
     case "not_subscribed":
       return problem("invalid_request", {
         errors: [

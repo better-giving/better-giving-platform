@@ -96,6 +96,20 @@ describe("failure", () => {
       status: 410,
       body: { code: "retention_expired" },
     });
+    expect(
+      await read(
+        failure({
+          code: "rotation_in_flight",
+          until: "2026-12-02T10:15:00.000Z",
+        })
+      )
+    ).toMatchObject({
+      status: 409,
+      body: {
+        code: "rotation_in_flight",
+        previous_secret_until: "2026-12-02T10:15:00.000Z",
+      },
+    });
     expect(await read(failure({ code: "delivery_in_flight" }))).toMatchObject({
       status: 409,
       body: { code: "delivery_in_flight" },

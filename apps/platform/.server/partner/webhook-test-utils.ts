@@ -78,12 +78,11 @@ export const call = (
     context: {},
   } as never) as Promise<Response>;
 
-/** the last 4 characters of a `whsec_` secret as the API shows them: its
- * base64url form without padding (written out here, not shared with the code) */
+/** the last 4 characters of a `whsec_` secret as the API shows them: the value
+ * as delivered, without the prefix and the `=` padding (written out here, not
+ * shared with the code) */
 export const shown_last4 = (secret: string): string =>
   secret
     .replace(/^whsec_/, "")
     .replace(/=+$/, "")
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
     .slice(-4);

@@ -8,6 +8,7 @@ export const PROBLEM_CODES = [
   "cursor_expired",
   "retention_expired",
   "delivery_in_flight",
+  "rotation_in_flight",
   "unsupported",
   "endpoint_limit",
   "coin_not_accepted",
@@ -38,6 +39,7 @@ const STATUS: Record<PlainCode, number> = {
   cursor_expired: 410,
   retention_expired: 410,
   delivery_in_flight: 409,
+  rotation_in_flight: 409,
   endpoint_limit: 422,
   unsupported: 422,
   coin_not_accepted: 422,
@@ -60,6 +62,8 @@ const DEFAULT_MESSAGE: Record<ProblemCode, string> = {
     "This event is older than the 90 days events are kept, so it can't be sent again.",
   delivery_in_flight:
     "An attempt to send this event is in flight. Wait for it to finish, then resend.",
+  rotation_in_flight:
+    "An earlier rotation is still in its overlap. Deploy the new secret, then rotate again once previous_secret_until has passed.",
   endpoint_limit:
     "This nonprofit is at its webhook endpoint limit. Remove one first.",
   unsupported: "This request is not supported for this nonprofit.",
