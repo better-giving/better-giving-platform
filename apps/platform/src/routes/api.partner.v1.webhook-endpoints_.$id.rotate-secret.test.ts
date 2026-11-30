@@ -127,14 +127,18 @@ describe("/api/partner/v1/webhook-endpoints/{id}/rotate-secret", () => {
   test("a rotation after the overlap has lapsed succeeds", async () => {
     const { mine } = await seed_two(test_db.current!);
     const e = await seed_endpoint(mine.npo);
-    await rotate(mine.key, e.endpoint.id);
+    const first = await (await rotate(mine.key, e.endpoint.id)).json();
     await db()
       .update(endpoints)
       .set({ previous_secret_until: sql`now() - interval '1 second'` })
       .where(eq(endpoints.id, e.endpoint.id));
     const res = await rotate(mine.key, e.endpoint.id);
     expect(res.status).toBe(200);
-    expect((await res.json()).secret).toMatch(/^whsec_/);
+    const body = await res.json();
+    expect(body.secret).toMatch(/^whsec_/);
+    expect(body.secret).not.toBe(first.secret);
+    // the one in use until now is the previous one
+    expect(body.previous_last4).toBe(shown_last4(first.secret));
   });
 
   test("a read after the rotation shows both last4s and neither secret", async () => {

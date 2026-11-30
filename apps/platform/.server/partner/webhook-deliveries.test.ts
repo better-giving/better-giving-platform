@@ -1330,6 +1330,47 @@ describe("expire", () => {
     ).toEqual(["evt_recent"]);
   });
 
+  test("the cutoff is 90 days: a row at 89 days stays, and the 72-hour window follows created_at, not the event's time", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const day = 24 * 3600 * 1000;
+    const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+    const row = (
+      event_id: string,
+      created_at: string,
+      occurred_at: string,
+      result: "delivered" | "retrying"
+    ) => ({
+      endpoint_id: ep.id,
+      event_id,
+      event_type: "payment.settled",
+      result,
+      attempts: 1,
+      created_at,
+      occurred_at,
+      next_attempt_at:
+        result === "retrying" ? sql`now() - interval '1 second'` : null,
+    });
+    await t.db.insert(deliveries).values([
+      row("evt_at_89_days", ago(89 * day), ago(89 * day), "delivered"),
+      // an old event resent just now: its fresh 72 hours must hold
+      row("evt_resent_old", ago(1000), ago(80 * day), "retrying"),
+      // a recent event whose 72 hours ran out
+      row("evt_stale", ago(RETRY_FOR_MS + 3600_000), ago(day), "retrying"),
+    ]);
+
+    await expire(db());
+
+    const by = Object.fromEntries(
+      (await t.db.select().from(deliveries)).map((d) => [d.event_id, d.result])
+    );
+    expect(by).toEqual({
+      evt_at_89_days: "delivered",
+      evt_resent_old: "retrying",
+      evt_stale: "abandoned",
+    });
+  });
+
   test("an overlap still running is kept", async () => {
     const npo = await tenant();
     const ep = await enabled(npo);

@@ -1604,7 +1604,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
         summary: "Rotate an endpoint's secret",
         description:
           "Answers the new secret, shown here once. The old secret keeps signing beside it for 24 hours (`previous_last4`, `previous_secret_until`): every delivery then carries two signatures, so a receiver can switch without a gap." +
-          " A rotation while an earlier one's overlap holds is refused, 409 `rotation_in_flight`, with `previous_secret_until` in the answer: deploy the new secret, then rotate again once that time has passed. Only two secrets ever sign, and the one you are deploying is never pushed out.",
+          " A rotation while an earlier one's overlap holds is refused, 409 `rotation_in_flight`, with `previous_secret_until` in the answer: deploy the new secret, then rotate again once that time has passed. Only two secrets ever sign, and the one you are deploying is never pushed out. If you lose the new secret, you can replace it only after `previous_secret_until`.",
         security: [{ partnerKey: [] }],
         parameters: [WH_ID],
         responses: {
@@ -1681,7 +1681,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
         operationId: "resend_webhook_delivery",
         summary: "Send an event to an endpoint again",
         description:
-          "Queues one new attempt, due now, with a fresh 72 hours, and answers 202 with the delivery `retrying`; the attempt goes out on the next retry sweep (within a minute) and is signed afresh, with the same `webhook-id`. An `abandoned` delivery comes back to `retrying`; a `delivered` event is sent again when asked. A signed test (`test_…`) is not an event and cannot be sent again: send a new test. An event past the 90 days kept is 410 `retention_expired`. A delivery whose attempt is in flight is 409 `delivery_in_flight`: wait, then resend. An endpoint that is not enabled (paused, disabled or awaiting its test) is refused, 400: resume it or send a test first. The event type must be one the endpoint takes.",
+          "Queues one new attempt, due now, with a fresh 72 hours (or until the event's 90 days end, whichever comes first), and answers 202 with the delivery `retrying`; the attempt goes out on the next retry sweep (within a minute) and is signed afresh, with the same `webhook-id`. An `abandoned` delivery comes back to `retrying`; a `delivered` event is sent again when asked. A signed test (`test_…`) is not an event and cannot be sent again: send a new test. An event past the 90 days kept is 410 `retention_expired`. A delivery whose attempt is in flight is 409 `delivery_in_flight`: wait, then resend. An endpoint that is not enabled (paused, disabled or awaiting its test) is refused, 400: resume it or send a test first. The event type must be one the endpoint takes.",
         security: [{ partnerKey: [] }],
         parameters: [
           WH_ID,

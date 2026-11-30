@@ -272,7 +272,8 @@ async function endpoint_row(
 
 /** what the sweep does ahead of its sends: gives up on a delivery past its 72
  * hours (alerted when its endpoint is enabled: a paused or disabled one is not
- * failing), drops what is past 90 days, and ends an overlap that has run out */
+ * failing), drops what is past 90 days from its event's time, and ends an
+ * overlap that has run out */
 export async function expire(db: DbOrTx): Promise<void> {
   const gave_up = await db
     .update(deliveries)

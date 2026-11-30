@@ -62,10 +62,10 @@ export function secrets_of(row: {
   return out;
 }
 
-/** the last 4 characters of the secret as it was delivered, `whsec_` and the
- * `=` padding left off: the base64 form always ends in `=`, which shows less
- * of the secret. `+` and `/` are real characters of the value a partner copied,
- * so they stay as they are. the stored secret and what signs are unchanged */
+/** the last 4 characters of the secret as it was shown, `whsec_` and the `=`
+ * padding left off: the base64 form always ends in `=`, which shows less of the
+ * secret. `+` and `/` are real characters of the value a partner copied, so
+ * they stay as they are */
 export const last4_of = (secret: string): string =>
   secret
     .replace(/^whsec_/, "")
