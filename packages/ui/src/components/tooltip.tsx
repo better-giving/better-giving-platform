@@ -81,10 +81,17 @@ interface Props {
   trigger?: "wrap" | "child";
   /** where the tip opens: under the trigger, 4px off with its arrow
    *  (`block-end`), or 8px past the inline end of the `<aside>` the trigger
-   *  sits in, level with the trigger and with no arrow, as an icon-only
-   *  rail's tips (`inline-end`; outside an aside, 8px past the trigger).
+   *  sits in, level with the trigger and with no arrow (`inline-end`).
+   *  outside an aside, `inline-end` is 8px past the trigger. it suits an
+   *  icon-only rail's tips.
    *  @default "block-end" */
   side?: "block-end" | "inline-end";
+  /** a press on a trigger that acts (a button that does something) leaves no
+   *  tip behind: it closes it, and it stays shut until the pointer comes
+   *  back. by default a press opens the tip, which is how a touch user, with
+   *  no hover, reads one on a trigger that only informs.
+   *  @default false */
+  close_on_press?: boolean;
 }
 export function Tooltip(props: Props) {
   const [open, set_open] = useState(false);
@@ -93,16 +100,71 @@ export function Tooltip(props: Props) {
   const wrap_ref = useRef<HTMLButtonElement>(null);
   const theme = use_theme_host(open);
   const rail = props.side === "inline-end";
-  // zag's placement is physical and its `dir` defaults to ltr: both are set
-  // from the direction the trigger sits in, read as the tip opens
+  const as_child =
+    props.trigger === "child" ||
+    (props.trigger === undefined &&
+      typeof props.children.type === "string" &&
+      FOCUSABLE.has(props.children.type));
+  // zag writes its own `dir` (ltr by default) onto the trigger, so the trigger's
+  // computed direction is not the page's: a `dir` the caller put on a child
+  // trigger wins, else the trigger's parent says
+  const own_dir = as_child
+    ? (props.children.props as { dir?: unknown }).dir
+    : undefined;
+  // zag's placement is physical and its `dir` defaults to ltr: placement and
+  // `dir` are both set from the trigger's direction, read as the tip opens and
+  // again when a `dir`, `style` or `class` changes while it is open
   const [rtl, set_rtl] = useState(false);
+  // zag measures the anchor long after this render, so `getAnchorRect` reads
+  // `rtl` from this ref, never the value of the render that set it up
+  const rtl_ref = useRef(rtl);
+  rtl_ref.current = rtl;
+  const press = () => show(!props.close_on_press);
   const show = (next: boolean) => {
     if (next) {
       theme.place();
-      if (rail && theme.anchor.current) set_rtl(is_rtl(theme.anchor.current));
+      if (rail && theme.anchor.current)
+        set_rtl(is_rtl(theme.anchor.current, own_dir));
     }
     set_open(next);
   };
+  // the machine builds its positioning effect, with its placement, as the tip
+  // opens, and `reposition` only adds a one-shot beside it that the old
+  // effect overrides the next time it updates (a resize, or the trigger
+  // moving; a scroll closes the tip). `setTriggerValue` sends an event that
+  // takes an open machine through closing and straight back to open, which
+  // builds the effect again from the placement of this render; a null value
+  // leaves the trigger value as it is
+  const api_ref = useRef<{ setTriggerValue: (v: null) => void } | null>(null);
+  // the direction the open tip was built with; null while closed
+  const built_rtl = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!open || !rail) {
+      built_rtl.current = null;
+      return;
+    }
+    // the render that opens it is the one the machine builds from
+    if (built_rtl.current === null) built_rtl.current = rtl;
+    if (built_rtl.current === rtl) return;
+    built_rtl.current = rtl;
+    api_ref.current?.setTriggerValue(null);
+  }, [open, rail, rtl]);
+  useEffect(() => {
+    const el = theme.anchor.current;
+    if (!open || !rail || !el) return;
+    const sync = () => set_rtl(is_rtl(el, own_dir));
+    // a changed child `dir` restarts this effect, and the old observer's
+    // record of that write is dropped by `disconnect()` or read with the old
+    // `own_dir`: so read it once here, with the new one
+    sync();
+    const watch = new MutationObserver(sync);
+    watch.observe(document, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["dir", "style", "class"],
+    });
+    return () => watch.disconnect();
+  }, [open, rail, theme.anchor, own_dir]);
   const anchor_ref = useCallback(
     (el: HTMLElement | null) => {
       theme.anchor.current = el;
@@ -116,11 +178,6 @@ export function Tooltip(props: Props) {
     },
     [theme.anchor]
   );
-  const as_child =
-    props.trigger === "child" ||
-    (props.trigger === undefined &&
-      typeof props.children.type === "string" &&
-      FOCUSABLE.has(props.children.type));
 
   useEffect(() => {
     const el = wrap_ref.current;
@@ -175,21 +232,27 @@ export function Tooltip(props: Props) {
           ? {
               placement: rtl ? "left" : "right",
               gutter: 8,
-              getAnchorRect: aside_rect,
+              getAnchorRect: (el) => aside_rect(el, rtl_ref.current),
               strategy: "fixed",
             }
           : { gutter: 4, strategy: "fixed" }
       }
     >
+      <ArkTooltip.Context>
+        {(api) => {
+          api_ref.current = api;
+          return null;
+        }}
+      </ArkTooltip.Context>
       {as_child ? (
-        <ArkTooltip.Trigger ref={anchor_ref} onClick={() => show(true)} asChild>
+        <ArkTooltip.Trigger ref={anchor_ref} onClick={press} asChild>
           {props.children}
         </ArkTooltip.Trigger>
       ) : (
         <ArkTooltip.Trigger
           ref={wrap_anchor_ref}
           type="button"
-          onClick={() => show(true)}
+          onClick={press}
           className={wrap_trigger}
           // a hidden label, not aria-label: an ancestor named through its own
           // aria-labelledby (a radio's label) skips a nested labelledby, so the
@@ -233,17 +296,19 @@ export function Tooltip(props: Props) {
   );
 }
 
-const is_rtl = (el: Element) =>
-  getComputedStyle(el.parentElement ?? el).direction === "rtl";
+const is_rtl = (el: Element, own: unknown) =>
+  own === "rtl" || own === "ltr"
+    ? own === "rtl"
+    : getComputedStyle(el.parentElement ?? el).direction === "rtl";
 
 /** the trigger's box, stretched to the inline end of the `<aside>` it sits
  *  in, whose padding would otherwise put the tip over the rail. outside one,
  *  the trigger itself */
-function aside_rect(trigger: unknown) {
+function aside_rect(trigger: unknown, rtl: boolean) {
   if (!(trigger instanceof HTMLElement)) return null;
   const el = trigger.getBoundingClientRect();
   const rail = (trigger.closest("aside") ?? trigger).getBoundingClientRect();
-  return is_rtl(trigger)
+  return rtl
     ? { x: rail.left, y: el.y, width: el.right - rail.left, height: el.height }
     : { x: el.x, y: el.y, width: rail.right - el.x, height: el.height };
 }
