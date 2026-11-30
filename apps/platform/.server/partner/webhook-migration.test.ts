@@ -1,0 +1,131 @@
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { create_test_db, seed_npo_sql } from "../pg/test-utils/pglite";
+import { EVENT_TYPES } from "./event-types";
+
+// the migration that adds partner webhook endpoints, applied over rows written
+// under the schema before it
+let t: Awaited<ReturnType<typeof create_test_db>>;
+let with_host: number;
+let without_host: number;
+
+type Row = Record<string, unknown>;
+const q = async (sql: string): Promise<Row[]> =>
+  (await t.client.query<Row>(sql)).rows;
+
+beforeAll(async () => {
+  t = await create_test_db({ stop_before: "0096" });
+  with_host = await seed_npo_sql(t.client, "EIN-MIG-HOST");
+  without_host = await seed_npo_sql(t.client, "EIN-MIG-NOHOST");
+  await t.client.exec(`
+    insert into partner_tenants (npo_id, event_secret, event_host) values
+      (${with_host}, 'sealed-secret-of-host', 'giving.example.org'),
+      (${without_host}, 'sealed-secret-of-none', null);
+    insert into partner_events (id, npo_id, seq, type, dedupe_key, data, created_at, delivered_at, attempts, last_status) values
+      ('evt_delivered', ${with_host}, 1, 'payment.settled', 'k1', '{}', now() - interval '2 days', now() - interval '2 days', 1, 204);
+    insert into partner_events (id, npo_id, seq, type, dedupe_key, data, created_at, abandoned_at, attempts, last_status) values
+      ('evt_abandoned', ${with_host}, 2, 'payment.failed', 'k2', '{}', now() - interval '5 days', now() - interval '2 days', 12, 500);
+    insert into partner_events (id, npo_id, seq, type, dedupe_key, data, created_at, next_attempt_at, attempts, last_status) values
+      ('evt_retrying', ${with_host}, 3, 'payout.settled', 'k3', '{}', now() - interval '1 hour', now() + interval '5 minutes', 2, 503);
+    insert into partner_events (id, npo_id, seq, type, dedupe_key, data, created_at, delivered_at) values
+      ('evt_aged', ${with_host}, 4, 'payment.settled', 'k4', '{}', now() - interval '100 days', now() - interval '100 days');
+    insert into partner_events (id, npo_id, seq, type, dedupe_key, data, created_at) values
+      ('evt_nohost', ${without_host}, 1, 'payment.settled', 'k5', '{}', now() - interval '1 hour');
+  `);
+  await t.migrate_rest();
+}, 60_000);
+
+afterAll(async () => {
+  await t?.client.close();
+});
+
+describe("0096_partner_webhook_endpoints carry-over", () => {
+  test("a tenant with a host gets one enabled endpoint: its url, all 13 types, its own sealed secret, no creator", async () => {
+    const rows = await q(
+      `select * from partner_webhook_endpoints where npo_id = ${with_host}`
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      url: "https://giving.example.org/api/sponsor/events",
+      state: "enabled",
+      secret_sealed: "sealed-secret-of-host",
+      created_by: null,
+      previous_secret_sealed: null,
+      consecutive_failures: 0,
+    });
+    expect([...(rows[0].event_types as string[])].sort()).toEqual(
+      [...EVENT_TYPES].sort()
+    );
+    expect(EVENT_TYPES).toHaveLength(13);
+  });
+
+  test("a tenant without a host gets nothing, and the old columns are left in place", async () => {
+    expect(
+      await q(
+        `select 1 from partner_webhook_endpoints where npo_id = ${without_host}`
+      )
+    ).toEqual([]);
+    const tenants = await q(
+      "select npo_id, event_host, event_secret from partner_tenants order by npo_id"
+    );
+    expect(tenants).toEqual([
+      {
+        npo_id: with_host,
+        event_host: "giving.example.org",
+        event_secret: "sealed-secret-of-host",
+      },
+      {
+        npo_id: without_host,
+        event_host: null,
+        event_secret: "sealed-secret-of-none",
+      },
+    ]);
+  });
+
+  test("the events still kept keep their push state: delivered stays delivered, a retry in flight carries on", async () => {
+    const rows = await q(
+      `select event_id, result, attempts, last_status, next_attempt_at is not null as due from partner_webhook_deliveries order by event_id`
+    );
+    expect(rows).toEqual([
+      {
+        event_id: "evt_abandoned",
+        result: "abandoned",
+        attempts: 12,
+        last_status: 500,
+        due: false,
+      },
+      {
+        event_id: "evt_delivered",
+        result: "delivered",
+        attempts: 1,
+        last_status: 204,
+        due: false,
+      },
+      {
+        event_id: "evt_retrying",
+        result: "retrying",
+        attempts: 2,
+        last_status: 503,
+        due: true,
+      },
+    ]);
+  });
+
+  test("an event past the 90 days kept, and one of a tenant without a host, are given no delivery", async () => {
+    const ids = (
+      await q("select event_id from partner_webhook_deliveries")
+    ).map((r) => r.event_id);
+    expect(ids).not.toContain("evt_aged");
+    expect(ids).not.toContain("evt_nohost");
+  });
+
+  test("the tables carry the cap's lookups: unique per endpoint and event, and gone with the endpoint", async () => {
+    await expect(
+      t.client.exec(`insert into partner_webhook_deliveries (endpoint_id, event_id, event_type, result)
+        select endpoint_id, event_id, event_type, 'retrying' from partner_webhook_deliveries limit 1`)
+    ).rejects.toThrow(/duplicate key/);
+    await t.client.exec(
+      `delete from partner_webhook_endpoints where npo_id = ${with_host}`
+    );
+    expect(await q("select 1 from partner_webhook_deliveries")).toEqual([]);
+  });
+});

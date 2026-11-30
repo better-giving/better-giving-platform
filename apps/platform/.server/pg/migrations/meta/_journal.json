@@ -673,6 +673,13 @@
       "when": 1795948445722,
       "tag": "0095_partner_recurring_stop",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1796007016516,
+      "tag": "0096_partner_webhook_endpoints",
+      "breakpoints": true
     }
   ]
 }

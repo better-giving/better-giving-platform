@@ -1,0 +1,822 @@
+import { and, eq, sql } from "drizzle-orm";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
+import type { DbOrTx } from "../pg/queries/helpers";
+import { user } from "../pg/schema/auth";
+import { npos } from "../pg/schema/npo";
+import {
+  partner_webhook_deliveries as deliveries,
+  partner_webhook_endpoints as endpoints,
+  partner_events,
+  partner_keys,
+  partner_tenants,
+} from "../pg/schema/partner";
+import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
+
+const report_error = vi.hoisted(() => vi.fn());
+vi.mock("#/errors/report", () => ({ report_error }));
+
+const {
+  attempt_delivery,
+  backoff_s,
+  expire,
+  fan_out,
+  list_deliveries,
+  resend_delivery,
+  RETRY_FOR_MS,
+  send_test,
+} = await import("./webhook-deliveries");
+const { create_endpoint, load, rotate_endpoint, secrets_of } = await import(
+  "./webhook-endpoints"
+);
+const { sign } = await import("./webhook-send");
+const { insert_event, seed_tenant } = await import("./webhook-test-utils");
+
+import type { Transport } from "./webhook-send";
+
+let t: TestDb;
+const db = () => t.db as unknown as DbOrTx;
+
+beforeAll(async () => {
+  t = await create_test_db();
+}, 30_000);
+
+afterAll(async () => {
+  await t?.client.close();
+});
+
+beforeEach(async () => {
+  report_error.mockReset();
+  await t.db.delete(partner_events);
+  await t.db.delete(endpoints);
+  await t.db.delete(partner_keys);
+  await t.db.delete(partner_tenants);
+  await t.db.delete(npos);
+  await t.db.delete(user);
+});
+
+let n = 0;
+const tenant = () => seed_tenant(t, ++n);
+
+/** an enabled endpoint, made 120 days ago */
+const enabled = async (npo: number, url = "https://hooks.example.org/in") => {
+  const r = await create_endpoint(db(), { npo_id: npo, url });
+  if (!r.ok) throw new Error("create failed");
+  await t.db
+    .update(endpoints)
+    .set({ state: "enabled", created_at: sql`now() - interval '120 days'` })
+    .where(eq(endpoints.id, r.endpoint.id));
+  return { id: r.endpoint.id, secret: r.secret };
+};
+
+const answering = (...statuses: (number | Error)[]): Transport => {
+  const queue = [...statuses];
+  return vi.fn(async () => {
+    const s = queue.length > 1 ? queue.shift()! : queue[0];
+    if (s instanceof Error) throw s;
+    return { status: s, reason: null, excerpt: "" };
+  });
+};
+
+const queued = async (endpoint_id: string, event_id: string) => {
+  await fan_out(db(), event_id);
+  const [row] = await t.db
+    .select()
+    .from(deliveries)
+    .where(
+      and(
+        eq(deliveries.endpoint_id, endpoint_id),
+        eq(deliveries.event_id, event_id)
+      )
+    );
+  return row;
+};
+
+const delivery = async (id: string) =>
+  (await t.db.select().from(deliveries).where(eq(deliveries.id, id)))[0];
+const endpoint = async (id: string) =>
+  (await t.db.select().from(endpoints).where(eq(endpoints.id, id)))[0];
+
+const make_due = (id: string) =>
+  t.db
+    .update(deliveries)
+    .set({ next_attempt_at: sql`now() - interval '1 second'` })
+    .where(eq(deliveries.id, id));
+
+describe("attempt_delivery", () => {
+  test("posts the envelope signed with the endpoint's own secret, and a 204 ends it", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const ev = await insert_event(t, npo);
+    const d = await queued(ep.id, ev);
+    const transport = answering(204);
+
+    expect(await attempt_delivery(db(), d.id, { transport })).toBe("delivered");
+
+    const req = (transport as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(req.url).toBe("https://hooks.example.org/in");
+    expect(req.headers["webhook-id"]).toBe(ev);
+    expect(JSON.parse(req.body)).toMatchObject({
+      id: ev,
+      type: "payment.settled",
+    });
+    expect(req.headers["webhook-signature"]).toBe(
+      sign([ep.secret], ev, Number(req.headers["webhook-timestamp"]), req.body)
+    );
+    expect(await delivery(d.id)).toMatchObject({
+      result: "delivered",
+      attempts: 1,
+      last_status: 204,
+      next_attempt_at: null,
+    });
+    // delivered once: a second go sends nothing
+    expect(await attempt_delivery(db(), d.id, { transport })).toBe("skipped");
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  test("only a 204 is delivery: 200, 202, a redirect, 409 and 500 are retried with backoff", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    let attempts = 0;
+    for (const status of [200, 202, 301, 409, 500]) {
+      const ev = await insert_event(t, npo);
+      await fan_out(db(), ev);
+      const [d] = await t.db
+        .select()
+        .from(deliveries)
+        .where(eq(deliveries.event_id, ev));
+      attempts += 1;
+      expect(
+        await attempt_delivery(db(), d.id, { transport: answering(status) })
+      ).toBe("failed");
+      const after = await delivery(d.id);
+      expect(after).toMatchObject({
+        result: "retrying",
+        attempts: 1,
+        last_status: status,
+      });
+      const [{ wait }] = (
+        await t.db.execute(
+          sql`select extract(epoch from (next_attempt_at - now())) as wait from partner_webhook_deliveries where id = ${d.id}`
+        )
+      ).rows as { wait: number }[];
+      expect(Number(wait)).toBeGreaterThan(backoff_s(1) - 5);
+      expect(Number(wait)).toBeLessThanOrEqual(backoff_s(1));
+    }
+    expect((await endpoint(ep.id)).consecutive_failures).toBe(attempts);
+  });
+
+  test("an attempt in flight is claimed: a second arriving meanwhile sends nothing", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const d = await queued(ep.id, await insert_event(t, npo));
+    const inner = answering(204);
+    const seen: string[] = [];
+    const transport: Transport = async () => {
+      seen.push(await attempt_delivery(db(), d.id, { transport: inner }));
+      return { status: 204, reason: null, excerpt: "" };
+    };
+
+    expect(await attempt_delivery(db(), d.id, { transport })).toBe("delivered");
+    expect(seen).toEqual(["skipped"]);
+    expect(inner).not.toHaveBeenCalled();
+  });
+
+  test("a claim whose attempt never recorded is retaken once its lease lapses", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const d = await queued(ep.id, await insert_event(t, npo));
+    await t.db
+      .update(deliveries)
+      .set({ next_attempt_at: sql`now() + interval '100 seconds'` })
+      .where(eq(deliveries.id, d.id));
+    const transport = answering(204);
+
+    expect(await attempt_delivery(db(), d.id, { transport })).toBe("skipped");
+    await make_due(d.id);
+    expect(await attempt_delivery(db(), d.id, { transport })).toBe("delivered");
+  });
+
+  test("gives up 72 hours after the delivery began, with an alert", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const d = await queued(ep.id, await insert_event(t, npo));
+    await t.db
+      .update(deliveries)
+      .set({
+        created_at: new Date(Date.now() - RETRY_FOR_MS - 60_000).toISOString(),
+      })
+      .where(eq(deliveries.id, d.id));
+    const transport = answering(204);
+
+    expect(await attempt_delivery(db(), d.id, { transport })).toBe("abandoned");
+    expect(transport).not.toHaveBeenCalled();
+    expect(report_error).toHaveBeenCalledTimes(1);
+    expect(await delivery(d.id)).toMatchObject({
+      result: "abandoned",
+      next_attempt_at: null,
+    });
+  });
+
+  test("sends nothing to a paused, disabled or awaiting endpoint, and stops its retries", async () => {
+    const npo = await tenant();
+    for (const state of ["paused", "disabled", "awaiting_test"] as const) {
+      const ep = await enabled(
+        npo,
+        `https://${state.replace("_", "-")}.example.org/in`
+      );
+      const d = await queued(ep.id, await insert_event(t, npo));
+      await t.db
+        .update(endpoints)
+        .set({ state })
+        .where(eq(endpoints.id, ep.id));
+      const transport = answering(204);
+      expect(await attempt_delivery(db(), d.id, { transport })).toBe("skipped");
+      expect(transport).not.toHaveBeenCalled();
+      await t.db.delete(endpoints).where(eq(endpoints.id, ep.id));
+    }
+  });
+
+  test("a delivery whose event was pruned is closed, not retried forever", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const ev = await insert_event(t, npo);
+    const d = await queued(ep.id, ev);
+    await t.db.delete(partner_events).where(eq(partner_events.id, ev));
+    expect(
+      await attempt_delivery(db(), d.id, { transport: answering(204) })
+    ).toBe("abandoned");
+  });
+
+  test("signs with both secrets inside a rotation's overlap, and with the new one alone after it", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const r = await rotate_endpoint(db(), npo, ep.id);
+    if (!r.ok) throw new Error("rotate failed");
+    const ev = await insert_event(t, npo);
+    const d = await queued(ep.id, ev);
+    const transport = answering(204);
+
+    await attempt_delivery(db(), d.id, { transport });
+
+    const req = (transport as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const ts = Number(req.headers["webhook-timestamp"]);
+    expect(req.headers["webhook-signature"]).toBe(
+      sign([r.secret, ep.secret], ev, ts, req.body)
+    );
+    expect(req.headers["webhook-signature"].split(" ")).toHaveLength(2);
+
+    await t.db
+      .update(endpoints)
+      .set({ previous_secret_until: sql`now() - interval '1 second'` })
+      .where(eq(endpoints.id, ep.id));
+    await t.db
+      .update(deliveries)
+      .set({ result: "retrying", next_attempt_at: sql`now()` })
+      .where(eq(deliveries.id, d.id));
+    const after = answering(204);
+    await attempt_delivery(db(), d.id, { transport: after });
+    const req2 = (after as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(req2.headers["webhook-signature"].split(" ")).toHaveLength(1);
+    expect(req2.headers["webhook-signature"]).toBe(
+      sign([r.secret], ev, Number(req2.headers["webhook-timestamp"]), req2.body)
+    );
+  });
+});
+
+describe("disabling", () => {
+  const fail_n = async (ep: string, npo: number, times: number) => {
+    const transport = answering(500);
+    for (let i = 0; i < times; i++) {
+      const d = await queued(ep, await insert_event(t, npo));
+      await attempt_delivery(db(), d.id, { transport });
+      await t.db.delete(deliveries).where(eq(deliveries.id, d.id));
+    }
+  };
+
+  test("13 failures in a row leave it enabled; the 14th disables it and reports once", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+
+    await fail_n(ep.id, npo, 13);
+    expect(await endpoint(ep.id)).toMatchObject({
+      state: "enabled",
+      consecutive_failures: 13,
+      last_failure_status: 500,
+    });
+    expect(report_error).not.toHaveBeenCalled();
+
+    await fail_n(ep.id, npo, 1);
+    expect(await endpoint(ep.id)).toMatchObject({
+      state: "disabled",
+      consecutive_failures: 14,
+    });
+    expect(report_error).toHaveBeenCalledTimes(1);
+    expect(report_error.mock.calls[0][1]).toMatchObject({
+      endpoint_id: ep.id,
+      npo_id: npo,
+    });
+  });
+
+  test("a disabled endpoint is attempted no more, and more failures elsewhere report nothing new", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    await fail_n(ep.id, npo, 14);
+    report_error.mockReset();
+    const ev = await insert_event(t, npo);
+    await t.db.insert(deliveries).values({
+      endpoint_id: ep.id,
+      event_id: ev,
+      event_type: "payment.settled",
+      result: "retrying",
+      next_attempt_at: sql`now()`,
+    });
+    const [d] = await t.db
+      .select()
+      .from(deliveries)
+      .where(eq(deliveries.event_id, ev));
+    const transport = answering(500);
+
+    expect(await attempt_delivery(db(), d.id, { transport })).toBe("skipped");
+    expect(transport).not.toHaveBeenCalled();
+    expect(report_error).not.toHaveBeenCalled();
+    expect((await endpoint(ep.id)).consecutive_failures).toBe(14);
+  });
+
+  test("a delivered event in between resets the run: failures must be in a row", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    await fail_n(ep.id, npo, 13);
+    const d = await queued(ep.id, await insert_event(t, npo));
+    await attempt_delivery(db(), d.id, { transport: answering(204) });
+    expect(await endpoint(ep.id)).toMatchObject({ consecutive_failures: 0 });
+    await fail_n(ep.id, npo, 13);
+    expect((await endpoint(ep.id)).state).toBe("enabled");
+  });
+
+  test("a passing signed test brings a disabled endpoint back with its count reset, once", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    await fail_n(ep.id, npo, 14);
+    expect((await endpoint(ep.id)).state).toBe("disabled");
+
+    const r = await send_test(db(), npo, ep.id, { transport: answering(204) });
+
+    expect(r).toMatchObject({
+      delivered: true,
+      endpoint: { state: "enabled", consecutive_failures: 0 },
+    });
+    // and it takes deliveries again
+    const d = await queued(ep.id, await insert_event(t, npo));
+    expect(
+      await attempt_delivery(db(), d.id, { transport: answering(204) })
+    ).toBe("delivered");
+  });
+});
+
+describe("send_test", () => {
+  test("sends a signed test.ping to this endpoint alone, records it in the log, and writes no event", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const other = await enabled(npo, "https://other.example.org/in");
+    const transport: Transport = vi.fn(async () => ({
+      status: 204,
+      reason: null,
+      excerpt: "ok",
+    }));
+
+    const r = await send_test(db(), npo, ep.id, { transport });
+
+    expect(transport).toHaveBeenCalledTimes(1);
+    const req = (transport as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(req.url).toBe("https://hooks.example.org/in");
+    const env = JSON.parse(req.body);
+    expect(env).toMatchObject({ type: "test.ping", seq: 0 });
+    expect(env.id).toMatch(/^test_/);
+    expect(req.headers["webhook-id"]).toBe(env.id);
+    expect(r).toMatchObject({
+      delivered: true,
+      status: 204,
+      excerpt: "ok",
+      reason: null,
+      at: expect.any(String),
+    });
+    expect(await t.db.select().from(partner_events)).toEqual([]);
+    const rows = await t.db.select().from(deliveries);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      endpoint_id: ep.id,
+      event_type: "test.ping",
+      result: "delivered",
+      last_status: 204,
+      next_attempt_at: null,
+    });
+    expect(rows[0].endpoint_id).not.toBe(other.id);
+  });
+
+  test("a 204 enables an endpoint awaiting its test and queues what it missed; any other answer leaves it waiting", async () => {
+    const npo = await tenant();
+    const made = await create_endpoint(db(), {
+      npo_id: npo,
+      url: "https://hooks.example.org/in",
+    });
+    if (!made.ok) throw new Error("create failed");
+    await t.db
+      .update(endpoints)
+      .set({ created_at: sql`now() - interval '1 day'` })
+      .where(eq(endpoints.id, made.endpoint.id));
+    const ev = await insert_event(t, npo);
+
+    const bad = await send_test(db(), npo, made.endpoint.id, {
+      transport: answering(500),
+    });
+    expect(bad).toMatchObject({
+      delivered: false,
+      status: 500,
+      endpoint: { state: "awaiting_test" },
+    });
+    expect((await t.db.select().from(deliveries)).map((d) => d.result)).toEqual(
+      ["failed"]
+    );
+
+    const good = await send_test(db(), npo, made.endpoint.id, {
+      transport: answering(204),
+    });
+    expect(good).toMatchObject({
+      delivered: true,
+      endpoint: { state: "enabled" },
+    });
+    const rows = await t.db.select().from(deliveries);
+    expect(rows.find((d) => d.event_id === ev)?.result).toBe("retrying");
+  });
+
+  test("a failed test counts toward nothing: no failure count, no disable", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    for (let i = 0; i < 20; i++) {
+      await send_test(db(), npo, ep.id, { transport: answering(500) });
+    }
+    expect(await endpoint(ep.id)).toMatchObject({
+      state: "enabled",
+      consecutive_failures: 0,
+    });
+    expect(report_error).not.toHaveBeenCalled();
+  });
+
+  test("a paused endpoint stays paused even when its test passes", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    await t.db
+      .update(endpoints)
+      .set({ state: "paused" })
+      .where(eq(endpoints.id, ep.id));
+    const r = await send_test(db(), npo, ep.id, { transport: answering(204) });
+    expect(r?.endpoint.state).toBe("paused");
+  });
+
+  test("reports why nothing was delivered: redirect, timeout, unreachable, certificate, refused url", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const run = (transport: Transport) =>
+      send_test(db(), npo, ep.id, { transport });
+    const coded = (code: string) => Object.assign(new Error(code), { code });
+
+    expect(await run(answering(302))).toMatchObject({
+      status: 302,
+      reason: "redirect",
+      delivered: false,
+    });
+    expect(
+      await run(answering(new DOMException("t", "TimeoutError") as never))
+    ).toMatchObject({ status: null, reason: "timeout" });
+    expect(await run(answering(coded("ECONNREFUSED")))).toMatchObject({
+      reason: "unreachable",
+    });
+    expect(await run(answering(coded("CERT_HAS_EXPIRED")))).toMatchObject({
+      reason: "invalid_certificate",
+    });
+    await t.db
+      .update(endpoints)
+      .set({ url: "http://10.0.0.1/in" })
+      .where(eq(endpoints.id, ep.id));
+    const refused = answering(204);
+    expect(await run(refused)).toMatchObject({ reason: "refused_url" });
+    expect(refused).not.toHaveBeenCalled();
+  });
+
+  test("the excerpt is cut to 500 characters", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const transport: Transport = async () => ({
+      status: 400,
+      reason: null,
+      excerpt: "x".repeat(900),
+    });
+    const r = await send_test(db(), npo, ep.id, { transport });
+    expect(r?.excerpt).toHaveLength(500);
+  });
+
+  test("another nonprofit's endpoint is not found, and nothing is sent", async () => {
+    const mine = await tenant();
+    const theirs = await tenant();
+    const other = await enabled(theirs);
+    const transport = answering(204);
+    expect(await send_test(db(), mine, other.id, { transport })).toBeNull();
+    expect(transport).not.toHaveBeenCalled();
+    expect(await send_test(db(), mine, "nope", { transport })).toBeNull();
+  });
+
+  test("a test is not an event: the log has it, resend refuses it, the pull never sees it", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    await send_test(db(), npo, ep.id, { transport: answering(204) });
+    const [row] = await t.db.select().from(deliveries);
+    expect(await resend_delivery(db(), npo, ep.id, row.event_id)).toEqual({
+      ok: false,
+      code: "not_found",
+    });
+  });
+});
+
+describe("list_deliveries", () => {
+  const seed = async (npo: number, ep: string, count: number) => {
+    for (let i = 0; i < count; i++) {
+      const ev = await insert_event(t, npo);
+      await t.db.insert(deliveries).values({
+        endpoint_id: ep,
+        event_id: ev,
+        event_type: "payment.settled",
+        result: i % 2 === 0 ? "delivered" : "abandoned",
+        attempts: 1,
+        last_status: i % 2 === 0 ? 204 : 500,
+        last_attempt_at: new Date(
+          Date.now() - (count - i) * 1000
+        ).toISOString(),
+      });
+    }
+  };
+
+  test("pages newest first with a cursor that reaches every row once", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    await seed(npo, ep.id, 7);
+
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    let pages = 0;
+    for (;;) {
+      const r = await list_deliveries(db(), npo, ep.id, { limit: 3, cursor });
+      if (!r.ok) throw new Error("list failed");
+      pages += 1;
+      seen.push(...r.deliveries.map((d) => d.event_id));
+      if (!r.next_cursor) break;
+      cursor = r.next_cursor;
+    }
+
+    expect(pages).toBe(3);
+    expect(new Set(seen).size).toBe(7);
+    const all = await t.db.select().from(deliveries);
+    const newest_first = all
+      .sort(
+        (a, b) => Date.parse(b.last_attempt_at) - Date.parse(a.last_attempt_at)
+      )
+      .map((d) => d.event_id);
+    expect(seen).toEqual(newest_first);
+  });
+
+  test("filters by result, and each row carries what the partner reads", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    await seed(npo, ep.id, 6);
+
+    const r = await list_deliveries(db(), npo, ep.id, { result: "abandoned" });
+    if (!r.ok) throw new Error("list failed");
+
+    expect(r.deliveries).toHaveLength(3);
+    expect(r.next_cursor).toBeNull();
+    expect(r.deliveries[0]).toEqual({
+      event_id: expect.any(String),
+      type: "payment.settled",
+      result: "abandoned",
+      attempts: 1,
+      last_attempt_at: expect.any(String),
+      last_status: 500,
+      next_attempt_at: null,
+      created_at: expect.any(String),
+    });
+  });
+
+  test("a delivery not yet attempted has no attempt time", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    await queued(ep.id, await insert_event(t, npo));
+    const r = await list_deliveries(db(), npo, ep.id, {});
+    if (!r.ok) throw new Error("list failed");
+    expect(r.deliveries[0]).toMatchObject({
+      result: "retrying",
+      attempts: 0,
+      last_attempt_at: null,
+    });
+  });
+
+  test("another nonprofit's endpoint is not found; a mangled cursor is refused", async () => {
+    const mine = await tenant();
+    const theirs = await tenant();
+    const other = await enabled(theirs);
+    const own = await enabled(mine);
+    expect(await list_deliveries(db(), mine, other.id, {})).toEqual({
+      ok: false,
+      code: "not_found",
+    });
+    expect(
+      await list_deliveries(db(), mine, own.id, { cursor: "garbage" })
+    ).toEqual({ ok: false, code: "bad_cursor" });
+  });
+
+  test("never shows another endpoint's deliveries", async () => {
+    const npo = await tenant();
+    const a = await enabled(npo);
+    const b = await enabled(npo, "https://b.example.org/in");
+    await seed(npo, b.id, 2);
+    const r = await list_deliveries(db(), npo, a.id, {});
+    expect(r).toMatchObject({ ok: true, deliveries: [] });
+  });
+});
+
+describe("resend_delivery", () => {
+  test("brings an abandoned or failed delivery back to retrying, due now, with a fresh window", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    for (const result of ["abandoned", "failed"] as const) {
+      const ev = await insert_event(t, npo);
+      await t.db.insert(deliveries).values({
+        endpoint_id: ep.id,
+        event_id: ev,
+        event_type: "payment.settled",
+        result,
+        attempts: 4,
+        last_status: 500,
+        created_at: new Date(Date.now() - 5 * 24 * 3600 * 1000).toISOString(),
+      });
+
+      const r = await resend_delivery(db(), npo, ep.id, ev);
+
+      expect(r).toMatchObject({
+        ok: true,
+        delivery: { event_id: ev, result: "retrying", attempts: 4 },
+      });
+      const [row] = await t.db
+        .select()
+        .from(deliveries)
+        .where(eq(deliveries.event_id, ev));
+      expect(Date.now() - Date.parse(row.created_at)).toBeLessThan(60_000);
+      expect(row.next_attempt_at).not.toBeNull();
+    }
+  });
+
+  test("a delivered event is sent again when asked, and the same row is used", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const ev = await insert_event(t, npo);
+    const d = await queued(ep.id, ev);
+    await attempt_delivery(db(), d.id, { transport: answering(204) });
+
+    const r = await resend_delivery(db(), npo, ep.id, ev);
+
+    expect(r).toMatchObject({ ok: true, delivery: { result: "retrying" } });
+    expect(await t.db.select().from(deliveries)).toHaveLength(1);
+    const again = answering(204);
+    expect(await attempt_delivery(db(), d.id, { transport: again })).toBe(
+      "delivered"
+    );
+    expect(
+      JSON.parse((again as ReturnType<typeof vi.fn>).mock.calls[0][0].body).id
+    ).toBe(ev);
+  });
+
+  test("an event nobody sent this endpoint yet is queued", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const ev = await insert_event(t, npo);
+    expect(await resend_delivery(db(), npo, ep.id, ev)).toMatchObject({
+      ok: true,
+      delivery: { result: "retrying", attempts: 0 },
+    });
+  });
+
+  test("refuses an event past the 90 days kept, one that is gone, and one the endpoint does not take", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const aged = await insert_event(t, npo, { age_days: 91 });
+    expect(await resend_delivery(db(), npo, ep.id, aged)).toEqual({
+      ok: false,
+      code: "retention_expired",
+    });
+    // pruned with its event, the delivery row is all that is left
+    const gone = await insert_event(t, npo);
+    await t.db.insert(deliveries).values({
+      endpoint_id: ep.id,
+      event_id: gone,
+      event_type: "payment.settled",
+      result: "abandoned",
+    });
+    await t.db.delete(partner_events).where(eq(partner_events.id, gone));
+    expect(await resend_delivery(db(), npo, ep.id, gone)).toEqual({
+      ok: false,
+      code: "retention_expired",
+    });
+    expect(await resend_delivery(db(), npo, ep.id, "evt_nope")).toEqual({
+      ok: false,
+      code: "not_found",
+    });
+    await t.db
+      .update(endpoints)
+      .set({ event_types: ["payout.settled"] })
+      .where(eq(endpoints.id, ep.id));
+    const other = await insert_event(t, npo);
+    expect(await resend_delivery(db(), npo, ep.id, other)).toEqual({
+      ok: false,
+      code: "not_subscribed",
+    });
+    expect(
+      (await t.db.select().from(deliveries)).filter((d) => d.event_id === aged)
+    ).toEqual([]);
+  });
+
+  test("another nonprofit's endpoint, or another nonprofit's event, is not found", async () => {
+    const mine = await tenant();
+    const theirs = await tenant();
+    const my_ep = await enabled(mine);
+    const their_ep = await enabled(theirs);
+    const their_ev = await insert_event(t, theirs);
+    expect(await resend_delivery(db(), mine, their_ep.id, their_ev)).toEqual({
+      ok: false,
+      code: "not_found",
+    });
+    expect(await resend_delivery(db(), mine, my_ep.id, their_ev)).toEqual({
+      ok: false,
+      code: "not_found",
+    });
+    expect(await t.db.select().from(deliveries)).toEqual([]);
+  });
+});
+
+describe("expire", () => {
+  test("gives up past 72 hours, alerting only for an enabled endpoint, and drops deliveries past 90 days", async () => {
+    const npo = await tenant();
+    const live = await enabled(npo);
+    const quiet = await enabled(npo, "https://quiet.example.org/in");
+    await t.db
+      .update(endpoints)
+      .set({ state: "paused" })
+      .where(eq(endpoints.id, quiet.id));
+    const old = new Date(Date.now() - RETRY_FOR_MS - 3600_000).toISOString();
+    const values = async (
+      endpoint_id: string,
+      created_at: string,
+      result: "retrying" | "delivered" = "retrying"
+    ) => {
+      const ev = await insert_event(t, npo);
+      await t.db.insert(deliveries).values({
+        endpoint_id,
+        event_id: ev,
+        event_type: "payment.settled",
+        result,
+        next_attempt_at: sql`now() - interval '1 minute'`,
+        created_at,
+      });
+    };
+    await values(live.id, old);
+    await values(quiet.id, old);
+    await values(
+      live.id,
+      new Date(Date.now() - 91 * 24 * 3600 * 1000).toISOString(),
+      "delivered"
+    );
+
+    await expire(db());
+
+    expect(report_error).toHaveBeenCalledTimes(1);
+    const rows = await t.db.select().from(deliveries);
+    expect(rows).toHaveLength(2);
+    expect(rows.every((d) => d.result === "abandoned")).toBe(true);
+  });
+
+  test("an overlap still running is kept", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    await rotate_endpoint(db(), npo, ep.id);
+    await expire(db());
+    expect(
+      (await load(db(), npo, ep.id))?.previous_secret_sealed
+    ).not.toBeNull();
+    expect(secrets_of((await load(db(), npo, ep.id))!)).toHaveLength(2);
+  });
+});

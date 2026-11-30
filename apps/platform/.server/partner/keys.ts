@@ -21,7 +21,7 @@ const sha256_hex = (value: string) =>
 
 /** iv(12) | ciphertext | tag(16), base64url — the envelope `api_key_put`
  * builds in queries/api-key.ts, under the same key */
-function seal(plain: string): string {
+export function seal(plain: string): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv(
     "aes-256-gcm",
@@ -32,7 +32,7 @@ function seal(plain: string): string {
   return Buffer.concat([iv, ct, cipher.getAuthTag()]).toString("base64url");
 }
 
-function unseal(envelope: string): string {
+export function unseal(envelope: string): string {
   const all = Buffer.from(envelope, "base64url");
   const decipher = createDecipheriv(
     "aes-256-gcm",
@@ -200,16 +200,6 @@ export async function list_keys(
     .from(partner_keys)
     .where(eq(partner_keys.npo_id, npo_id))
     .orderBy(desc(partner_keys.created_at), desc(partner_keys.id));
-}
-
-/** the secrets to sign an event with: today the one `whsec_` secret, and the
- * list a rotation will widen to two. empty with no tenant */
-export async function event_secrets_get(
-  db: DbOrTx,
-  npo_id: number
-): Promise<string[]> {
-  const secret = await event_secret_get(db, npo_id);
-  return secret ? [secret] : [];
 }
 
 /** where the tenant's events are posted: staff's to set, never the tenant's.

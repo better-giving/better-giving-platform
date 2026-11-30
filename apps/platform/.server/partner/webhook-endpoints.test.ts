@@ -1,0 +1,469 @@
+import { eq, sql } from "drizzle-orm";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "vitest";
+import type { DbOrTx } from "../pg/queries/helpers";
+import { user } from "../pg/schema/auth";
+import { npos } from "../pg/schema/npo";
+import {
+  partner_webhook_deliveries as deliveries,
+  partner_webhook_endpoints as endpoints,
+  partner_events,
+  partner_keys,
+  partner_tenants,
+} from "../pg/schema/partner";
+import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
+import { EVENT_TYPES } from "./event-types";
+import { expire } from "./webhook-deliveries";
+import {
+  create_endpoint,
+  get_endpoint,
+  list_endpoints,
+  load,
+  MAX_ENDPOINTS,
+  pause_endpoint,
+  remove_endpoint,
+  resume_endpoint,
+  rotate_endpoint,
+  secrets_of,
+  update_endpoint,
+} from "./webhook-endpoints";
+import { insert_event, seed_tenant } from "./webhook-test-utils";
+
+let t: TestDb;
+const db = () => t.db as unknown as DbOrTx;
+
+beforeAll(async () => {
+  t = await create_test_db();
+}, 30_000);
+
+afterAll(async () => {
+  await t?.client.close();
+});
+
+beforeEach(async () => {
+  await t.db.delete(partner_events);
+  await t.db.delete(endpoints);
+  await t.db.delete(partner_keys);
+  await t.db.delete(partner_tenants);
+  await t.db.delete(npos);
+  await t.db.delete(user);
+});
+
+let n = 0;
+const tenant = () => seed_tenant(t, ++n);
+const URL_A = "https://hooks.example.org/in";
+
+/** an endpoint made 120 days ago, before every event a test writes, unless
+ * `old` is false */
+const made = async (npo: number, url = URL_A, old = true) => {
+  const r = await create_endpoint(db(), { npo_id: npo, url });
+  if (!r.ok) throw new Error("create failed");
+  if (old) {
+    await t.db
+      .update(endpoints)
+      .set({ created_at: sql`now() - interval '120 days'` })
+      .where(eq(endpoints.id, r.endpoint.id));
+  }
+  return r;
+};
+
+const set_state = (id: string, state: "enabled" | "paused" | "disabled") =>
+  t.db.update(endpoints).set({ state }).where(eq(endpoints.id, id));
+
+describe("create_endpoint", () => {
+  test("answers the endpoint awaiting its test, every event type, and the secret once", async () => {
+    const npo = await tenant();
+    const r = await made(npo);
+
+    expect(r.secret).toMatch(/^whsec_[A-Za-z0-9+/]{43}=$/);
+    expect(r.endpoint).toMatchObject({
+      url: URL_A,
+      state: "awaiting_test",
+      test_required: true,
+      types: [...EVENT_TYPES],
+      consecutive_failures: 0,
+      last4: r.secret.slice(-4),
+    });
+    expect(r.endpoint.types).toHaveLength(13);
+    expect(JSON.stringify(r.endpoint)).not.toContain(r.secret);
+    expect(r.endpoint).not.toHaveProperty("previous_last4");
+  });
+
+  test("seals the secret: the column is never the plaintext", async () => {
+    const npo = await tenant();
+    const r = await made(npo);
+    const [row] = await t.db.select().from(endpoints);
+    expect(row.secret_sealed).not.toContain(r.secret.slice(6));
+    expect(secrets_of({ ...row, overlap: false })).toEqual([r.secret]);
+  });
+
+  test("takes the types it is given", async () => {
+    const npo = await tenant();
+    const r = await create_endpoint(db(), {
+      npo_id: npo,
+      url: URL_A,
+      types: ["payout.settled"],
+    });
+    expect(r.ok && r.endpoint.types).toEqual(["payout.settled"]);
+  });
+
+  test("stops at three per nonprofit, counting paused and disabled ones, and answers the count", async () => {
+    const npo = await tenant();
+    const a = await made(npo, "https://a.example.org/in");
+    const b = await made(npo, "https://b.example.org/in");
+    await made(npo, "https://c.example.org/in");
+    await set_state(a.endpoint.id, "paused");
+    await set_state(b.endpoint.id, "disabled");
+
+    const r = await create_endpoint(db(), {
+      npo_id: npo,
+      url: "https://d.example.org/in",
+    });
+
+    expect(MAX_ENDPOINTS).toBe(3);
+    expect(r).toEqual({ ok: false, code: "endpoint_limit", count: 3 });
+    expect(await list_endpoints(db(), npo)).toHaveLength(3);
+  });
+
+  test("two creates at once at two endpoints leave three, not four", async () => {
+    const npo = await tenant();
+    await made(npo, "https://a.example.org/in");
+    await made(npo, "https://b.example.org/in");
+    const both = await Promise.all(
+      ["c", "d"].map((h) =>
+        create_endpoint(db(), {
+          npo_id: npo,
+          url: `https://${h}.example.org/in`,
+        })
+      )
+    );
+    expect(both.filter((r) => r.ok)).toHaveLength(1);
+    expect(await list_endpoints(db(), npo)).toHaveLength(3);
+  });
+
+  test("another nonprofit's endpoints do not count against the cap", async () => {
+    const a = await tenant();
+    const b = await tenant();
+    for (const h of ["a", "b", "c"]) {
+      await made(a, `https://${h}.example.org/in`);
+    }
+    expect((await create_endpoint(db(), { npo_id: b, url: URL_A })).ok).toBe(
+      true
+    );
+  });
+
+  test("a url that is not https on a public host is refused, and nothing is written", async () => {
+    const npo = await tenant();
+    for (const url of [
+      "http://hooks.example.org/in",
+      "https://10.0.0.1/in",
+      "https://localhost/in",
+      "https://hooks.example.org:8443/in",
+    ]) {
+      const r = await create_endpoint(db(), { npo_id: npo, url });
+      expect(r).toMatchObject({ ok: false, code: "invalid_url" });
+    }
+    expect(await list_endpoints(db(), npo)).toEqual([]);
+  });
+});
+
+describe("reads", () => {
+  test("list and get never carry a secret, and only the key's own nonprofit's endpoints", async () => {
+    const mine = await tenant();
+    const theirs = await tenant();
+    const a = await made(mine);
+    const b = await made(theirs);
+
+    const list = await list_endpoints(db(), mine);
+    expect(list.map((e) => e.id)).toEqual([a.endpoint.id]);
+    expect(JSON.stringify(list)).not.toContain(a.secret);
+    expect(await get_endpoint(db(), mine, a.endpoint.id)).toMatchObject({
+      id: a.endpoint.id,
+      last4: a.secret.slice(-4),
+    });
+    // another nonprofit's id is the same as no id
+    expect(await get_endpoint(db(), mine, b.endpoint.id)).toBeNull();
+    expect(await get_endpoint(db(), mine, "not-a-uuid")).toBeNull();
+    expect(
+      await get_endpoint(db(), mine, "00000000-0000-4000-8000-000000000000")
+    ).toBeNull();
+  });
+});
+
+describe("update_endpoint", () => {
+  test("a changed url returns an enabled endpoint to awaiting_test and clears its failures", async () => {
+    const npo = await tenant();
+    const { endpoint } = await made(npo);
+    await t.db
+      .update(endpoints)
+      .set({ state: "enabled", consecutive_failures: 5 })
+      .where(eq(endpoints.id, endpoint.id));
+
+    const r = await update_endpoint(db(), npo, endpoint.id, {
+      url: "https://new.example.org/in",
+    });
+
+    expect(r).toMatchObject({
+      ok: true,
+      endpoint: {
+        url: "https://new.example.org/in",
+        state: "awaiting_test",
+        test_required: true,
+        consecutive_failures: 0,
+      },
+    });
+  });
+
+  test("event types alone change nothing else", async () => {
+    const npo = await tenant();
+    const { endpoint } = await made(npo);
+    await set_state(endpoint.id, "enabled");
+
+    const r = await update_endpoint(db(), npo, endpoint.id, {
+      types: ["payout.settled", "payout.returned"],
+    });
+
+    expect(r).toMatchObject({
+      ok: true,
+      endpoint: {
+        state: "enabled",
+        test_required: false,
+        types: ["payout.settled", "payout.returned"],
+        url: URL_A,
+      },
+    });
+  });
+
+  test("the same url again is not a change", async () => {
+    const npo = await tenant();
+    const { endpoint } = await made(npo);
+    await set_state(endpoint.id, "enabled");
+    const r = await update_endpoint(db(), npo, endpoint.id, { url: URL_A });
+    expect(r).toMatchObject({ ok: true, endpoint: { state: "enabled" } });
+  });
+
+  test("a bad url is refused and the endpoint stays as it was; another nonprofit's id is not found", async () => {
+    const mine = await tenant();
+    const theirs = await tenant();
+    const { endpoint } = await made(mine);
+    const other = await made(theirs);
+
+    expect(
+      await update_endpoint(db(), mine, endpoint.id, { url: "http://x.org/in" })
+    ).toMatchObject({ ok: false, code: "invalid_url" });
+    expect((await get_endpoint(db(), mine, endpoint.id))?.url).toBe(URL_A);
+    expect(
+      await update_endpoint(db(), mine, other.endpoint.id, { types: [] })
+    ).toEqual({ ok: false, code: "not_found" });
+    expect(
+      (await get_endpoint(db(), theirs, other.endpoint.id))?.types
+    ).toHaveLength(13);
+  });
+});
+
+describe("pause and resume", () => {
+  test("pause acts at once, and repeating it changes nothing", async () => {
+    const npo = await tenant();
+    const { endpoint } = await made(npo);
+    await set_state(endpoint.id, "enabled");
+
+    expect(await pause_endpoint(db(), npo, endpoint.id)).toMatchObject({
+      ok: true,
+      endpoint: { state: "paused" },
+    });
+    expect(await pause_endpoint(db(), npo, endpoint.id)).toMatchObject({
+      ok: true,
+      endpoint: { state: "paused" },
+    });
+  });
+
+  test("an endpoint that has not passed its test can be neither paused nor resumed into service", async () => {
+    const npo = await tenant();
+    const { endpoint } = await made(npo);
+    expect(await pause_endpoint(db(), npo, endpoint.id)).toMatchObject({
+      ok: false,
+      code: "invalid_state",
+    });
+    expect(await resume_endpoint(db(), npo, endpoint.id)).toMatchObject({
+      ok: false,
+      code: "invalid_state",
+    });
+    await set_state(endpoint.id, "disabled");
+    expect(await resume_endpoint(db(), npo, endpoint.id)).toMatchObject({
+      ok: false,
+      code: "invalid_state",
+    });
+    expect((await get_endpoint(db(), npo, endpoint.id))?.state).toBe(
+      "disabled"
+    );
+  });
+
+  test("resume enables and queues what was missed inside the 90 days, never what was delivered", async () => {
+    const npo = await tenant();
+    const { endpoint } = await made(npo);
+    await set_state(endpoint.id, "paused");
+    const delivered = await insert_event(t, npo);
+    const abandoned = await insert_event(t, npo);
+    const missed = await insert_event(t, npo);
+    const other_type = await insert_event(t, npo, { type: "payout.settled" });
+    const aged = await insert_event(t, npo, { age_days: 91 });
+    await update_endpoint(db(), npo, endpoint.id, {
+      types: ["payment.settled"],
+    });
+    await t.db.insert(deliveries).values([
+      {
+        endpoint_id: endpoint.id,
+        event_id: delivered,
+        event_type: "payment.settled",
+        result: "delivered",
+        attempts: 1,
+        last_status: 204,
+      },
+      {
+        endpoint_id: endpoint.id,
+        event_id: abandoned,
+        event_type: "payment.settled",
+        result: "abandoned",
+        attempts: 9,
+        last_status: 500,
+        created_at: new Date(Date.now() - 80 * 3600 * 1000).toISOString(),
+      },
+    ]);
+
+    const r = await resume_endpoint(db(), npo, endpoint.id);
+
+    expect(r).toMatchObject({ ok: true, endpoint: { state: "enabled" } });
+    const rows = await t.db.select().from(deliveries);
+    const by = Object.fromEntries(rows.map((d) => [d.event_id, d]));
+    expect(by[delivered]).toMatchObject({ result: "delivered", attempts: 1 });
+    expect(by[abandoned]).toMatchObject({ result: "retrying", attempts: 9 });
+    expect(by[missed]).toMatchObject({ result: "retrying", attempts: 0 });
+    // a window of its own: the abandoned one's 72 hours start over
+    const [{ fresh }] = (
+      await t.db.execute(
+        sql`select created_at > now() - interval '1 minute' as fresh from partner_webhook_deliveries where event_id = ${abandoned}`
+      )
+    ).rows as { fresh: boolean }[];
+    expect(fresh).toBe(true);
+    expect(by[other_type]).toBeUndefined();
+    expect(by[aged]).toBeUndefined();
+  });
+
+  test("resume never queues an event from before the endpoint existed", async () => {
+    const npo = await tenant();
+    const early = await insert_event(t, npo, { age_days: 5 });
+    const { endpoint } = await made(npo, URL_A, false);
+    await set_state(endpoint.id, "paused");
+    await resume_endpoint(db(), npo, endpoint.id);
+    const rows = await t.db.select().from(deliveries);
+    expect(rows.map((d) => d.event_id)).not.toContain(early);
+  });
+});
+
+describe("rotate_endpoint", () => {
+  test("returns the new secret once, and signs with both while the overlap holds", async () => {
+    const npo = await tenant();
+    const first = await made(npo);
+
+    const r = await rotate_endpoint(db(), npo, first.endpoint.id);
+    if (!r.ok) throw new Error("rotate failed");
+
+    expect(r.secret).not.toBe(first.secret);
+    expect(r.endpoint).toMatchObject({
+      last4: r.secret.slice(-4),
+      previous_last4: first.secret.slice(-4),
+    });
+    expect(r.endpoint.previous_secret_until).toEqual(expect.any(String));
+    const hours =
+      (Date.parse(r.endpoint.previous_secret_until!) - Date.now()) / 3_600_000;
+    expect(hours).toBeGreaterThan(23.9);
+    expect(hours).toBeLessThanOrEqual(24);
+    const row = (await load(db(), npo, first.endpoint.id))!;
+    expect(secrets_of(row)).toEqual([r.secret, first.secret]);
+    // a read never shows either secret
+    expect(
+      JSON.stringify(await get_endpoint(db(), npo, first.endpoint.id))
+    ).not.toContain(r.secret);
+  });
+
+  test("after the overlap the old secret is gone from the signing list and from the row", async () => {
+    const npo = await tenant();
+    const first = await made(npo);
+    const r = await rotate_endpoint(db(), npo, first.endpoint.id);
+    if (!r.ok) throw new Error("rotate failed");
+    await t.db
+      .update(endpoints)
+      .set({ previous_secret_until: sql`now() - interval '1 second'` })
+      .where(eq(endpoints.id, first.endpoint.id));
+
+    // lapsed: not signed with, not shown, even before the sweep clears it
+    const lapsed = (await load(db(), npo, first.endpoint.id))!;
+    expect(secrets_of(lapsed)).toEqual([r.secret]);
+    expect(await get_endpoint(db(), npo, first.endpoint.id)).not.toHaveProperty(
+      "previous_last4"
+    );
+
+    await expire(db());
+    const [row] = await t.db.select().from(endpoints);
+    expect(row.previous_secret_sealed).toBeNull();
+    expect(row.previous_secret_until).toBeNull();
+  });
+
+  test("a second rotation inside the overlap drops the first one's old secret: only two ever sign", async () => {
+    const npo = await tenant();
+    const first = await made(npo);
+    const one = await rotate_endpoint(db(), npo, first.endpoint.id);
+    const two = await rotate_endpoint(db(), npo, first.endpoint.id);
+    if (!one.ok || !two.ok) throw new Error("rotate failed");
+
+    const row = (await load(db(), npo, first.endpoint.id))!;
+    expect(secrets_of(row)).toEqual([two.secret, one.secret]);
+    expect(secrets_of(row)).not.toContain(first.secret);
+  });
+
+  test("another nonprofit's endpoint, or one already removed, is not found", async () => {
+    const mine = await tenant();
+    const theirs = await tenant();
+    const other = await made(theirs);
+    expect(await rotate_endpoint(db(), mine, other.endpoint.id)).toEqual({
+      ok: false,
+      code: "not_found",
+    });
+    expect(
+      (await load(db(), theirs, other.endpoint.id))?.previous_secret_sealed
+    ).toBeNull();
+  });
+});
+
+describe("remove_endpoint", () => {
+  test("deletes the endpoint and its deliveries; a second call is false, not an error", async () => {
+    const npo = await tenant();
+    const { endpoint } = await made(npo);
+    const ev = await insert_event(t, npo);
+    await t.db.insert(deliveries).values({
+      endpoint_id: endpoint.id,
+      event_id: ev,
+      event_type: "payment.settled",
+      result: "retrying",
+    });
+
+    expect(await remove_endpoint(db(), npo, endpoint.id)).toBe(true);
+    expect(await t.db.select().from(deliveries)).toEqual([]);
+    expect(await remove_endpoint(db(), npo, endpoint.id)).toBe(false);
+    expect(await remove_endpoint(db(), npo, "not-a-uuid")).toBe(false);
+  });
+
+  test("another nonprofit's endpoint is left alone", async () => {
+    const mine = await tenant();
+    const theirs = await tenant();
+    const other = await made(theirs);
+    expect(await remove_endpoint(db(), mine, other.endpoint.id)).toBe(false);
+    expect(await list_endpoints(db(), theirs)).toHaveLength(1);
+  });
+});

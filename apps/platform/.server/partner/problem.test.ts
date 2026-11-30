@@ -22,6 +22,8 @@ describe("problem", () => {
     ["idempotency_conflict", 409],
     ["fee_not_ready", 409],
     ["authorization_expired", 410],
+    ["retention_expired", 410],
+    ["endpoint_limit", 422],
     ["unsupported", 422],
     ["coin_not_accepted", 422],
     ["above_maximum", 422],
@@ -38,6 +40,17 @@ describe("problem", () => {
       expect(res.body.error.message).toEqual(expect.any(String));
     }
   );
+
+  test("fields ride beside the code", async () => {
+    const res = await read(
+      problem("endpoint_limit", { fields: { count: 3, limit: 3 } })
+    );
+    expect(res.body).toMatchObject({
+      code: "endpoint_limit",
+      count: 3,
+      limit: 3,
+    });
+  });
 
   // RFC 9110 §11.6.1: a 401 names the scheme that would get in
   test("key_invalid challenges for a bearer key, and no other code does", () => {
@@ -99,7 +112,9 @@ describe("problem", () => {
         "fee_not_ready",
         "authorization_expired",
         "cursor_expired",
+        "retention_expired",
         "unsupported",
+        "endpoint_limit",
         "coin_not_accepted",
         "below_minimum",
         "above_maximum",

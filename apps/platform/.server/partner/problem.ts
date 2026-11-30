@@ -6,7 +6,9 @@ export const PROBLEM_CODES = [
   "fee_not_ready",
   "authorization_expired",
   "cursor_expired",
+  "retention_expired",
   "unsupported",
+  "endpoint_limit",
   "coin_not_accepted",
   "below_minimum",
   "above_maximum",
@@ -33,6 +35,8 @@ const STATUS: Record<PlainCode, number> = {
   fee_not_ready: 409,
   authorization_expired: 410,
   cursor_expired: 410,
+  retention_expired: 410,
+  endpoint_limit: 422,
   unsupported: 422,
   coin_not_accepted: 422,
   above_maximum: 422,
@@ -50,6 +54,10 @@ const DEFAULT_MESSAGE: Record<ProblemCode, string> = {
     "This authorization has expired. Start a new one and retry.",
   cursor_expired:
     "Events before this cursor are no longer kept. Read readiness and the payments you track, then pull from the start.",
+  retention_expired:
+    "This event is older than the 90 days events are kept, so it can't be sent again.",
+  endpoint_limit:
+    "This nonprofit already has the most webhook endpoints it may have. Remove one first.",
   unsupported: "This request is not supported for this nonprofit.",
   coin_not_accepted: "This coin is not accepted.",
   below_minimum: "The amount is below the minimum.",
@@ -62,6 +70,9 @@ const DEFAULT_MESSAGE: Record<ProblemCode, string> = {
 interface Extra {
   detail?: string;
   errors?: FieldError[];
+  /** numbers or text the code's answer carries beside the message, as
+   * `minimum_minor` rides `below_minimum` */
+  fields?: Record<string, number | string>;
 }
 
 /**
@@ -83,6 +94,7 @@ function build(
   };
   if (extra.detail) body.detail = extra.detail;
   if (extra.errors && extra.errors.length > 0) body.errors = extra.errors;
+  if (extra.fields) Object.assign(body, extra.fields);
   if (extra.minimum_minor !== undefined) {
     body.minimum_minor = extra.minimum_minor;
   }
