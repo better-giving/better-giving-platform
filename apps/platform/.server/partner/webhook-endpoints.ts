@@ -279,8 +279,11 @@ export async function pause_endpoint(
 
 /** queues every kept event of a type the endpoint takes, from the endpoint's
  * creation on, that was not delivered; the sweep sends them oldest first, by
- * `seq`. a delivered event is never touched, and a row already there goes back
- * to `retrying` with a fresh 72 hours */
+ * `seq`. a delivered event is never touched. a row already there gets a fresh
+ * 72 hours and goes back to `retrying`, due now. a row whose attempt is in
+ * flight keeps its claim and its next attempt (that attempt records its own
+ * result) but still gets the fresh window, so it is not abandoned on the old
+ * deadline once the claim ends */
 export async function queue_missed(
   db: DbOrTx,
   npo_id: number,
@@ -302,13 +305,17 @@ export async function queue_missed(
       and e.created_at > now() - make_interval(days => ${RETAIN_DAYS})
       and e.created_at >= (select w.created_at from partner_webhook_endpoints w where w.id = ${id}::uuid)
     on conflict (endpoint_id, event_id) do update
-      set result = 'retrying', next_attempt_at = now(), created_at = now()
+      set result = 'retrying', created_at = now(),
+        next_attempt_at = case
+          when partner_webhook_deliveries.claimed_until is null or partner_webhook_deliveries.claimed_until <= now() then now()
+          else partner_webhook_deliveries.next_attempt_at
+        end
       where partner_webhook_deliveries.result <> 'delivered'
-        and (partner_webhook_deliveries.claimed_until is null or partner_webhook_deliveries.claimed_until <= now())
   `);
 }
 
-/** enables a paused endpoint and queues what it missed while paused. only a
+/** enables a paused endpoint and queues what it missed since it was created
+ * (`queue_missed`), not only while paused. only a
  * paused endpoint resumes; any other state that is not enabled needs its signed
  * test */
 export async function resume_endpoint(

@@ -49,7 +49,8 @@ export const unclaimed = sql`(${deliveries.claimed_until} is null or ${deliverie
 export type Attempt = "delivered" | "failed" | "abandoned" | "skipped";
 
 /** queues the event for every enabled endpoint of its nonprofit that takes its
- * type. a delivery already there is left as it is */
+ * type, from the endpoint's creation on (an endpoint made after an event does
+ * not receive it). a delivery already there is left as it is */
 export async function fan_out(db: DbOrTx, event_id: string): Promise<void> {
   await db.execute(sql`
     insert into partner_webhook_deliveries
@@ -58,6 +59,7 @@ export async function fan_out(db: DbOrTx, event_id: string): Promise<void> {
     from partner_events e
     join partner_webhook_endpoints w on w.npo_id = e.npo_id
     where e.id = ${event_id} and w.state = 'enabled' and e.type = any(w.event_types)
+      and e.created_at >= w.created_at
     on conflict (endpoint_id, event_id) do nothing
   `);
 }
@@ -75,6 +77,10 @@ export async function fan_out_missing(db: DbOrTx): Promise<void> {
     where w.state = 'enabled' and e.type = any(w.event_types)
       and e.created_at > ${db_now_plus(-RETRY_FOR_MS)}
       and e.created_at >= w.created_at
+      and not exists (
+        select 1 from partner_webhook_deliveries d
+        where d.endpoint_id = w.id and d.event_id = e.id
+      )
     on conflict (endpoint_id, event_id) do nothing
   `);
 }
@@ -198,13 +204,17 @@ async function attempt(
   }
 
   const attempts = claimed.attempts + 1;
+  // the endpoint may have dropped this type while the attempt was out: its
+  // retries end with the attempt, not at the 72-hour give-up
+  const still_taken = sql`exists (select 1 from partner_webhook_endpoints w where w.id = ${deliveries.endpoint_id} and ${deliveries.event_type} = any(w.event_types))`;
   await db
     .update(deliveries)
     .set({
       attempts,
       last_status: res.status,
       last_attempt_at: sql`now()`,
-      next_attempt_at: db_now_plus(backoff_s(attempts) * 1000),
+      result: sql`case when ${still_taken} then 'retrying' else 'abandoned' end`,
+      next_attempt_at: sql`case when ${still_taken} then now() + make_interval(secs => ${backoff_s(attempts)}) else null end`,
       claimed_until: null,
     })
     .where(eq(deliveries.id, id));

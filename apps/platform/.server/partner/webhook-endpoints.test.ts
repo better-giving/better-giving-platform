@@ -438,6 +438,45 @@ describe("pause and resume", () => {
     );
   });
 
+  test("a pause and resume renews the window of a delivery whose attempt is in flight, keeps its claim, and expiry then leaves it alone", async () => {
+    const npo = await tenant();
+    const { endpoint } = await made(npo);
+    await set_state(endpoint.id, "enabled");
+    const claimed_event = await insert_event(t, npo);
+    // five minutes from the 72-hour give-up, claimed by an attempt in flight
+    await t.db.insert(deliveries).values({
+      endpoint_id: endpoint.id,
+      event_id: claimed_event,
+      event_type: "payment.settled",
+      result: "retrying",
+      attempts: 6,
+      created_at: sql`now() - interval '71 hours 55 minutes'`,
+      next_attempt_at: sql`now() - interval '1 second'`,
+      claimed_until: sql`now() + interval '2 minutes'`,
+    });
+    const [before] = await t.db.select().from(deliveries);
+
+    await pause_endpoint(db(), npo, endpoint.id);
+    await resume_endpoint(db(), npo, endpoint.id);
+
+    const [after] = await t.db.select().from(deliveries);
+    // the claim and the attempt's own schedule are as they were
+    expect(after.claimed_until).toBe(before.claimed_until);
+    expect(after.next_attempt_at).toBe(before.next_attempt_at);
+    expect(after.result).toBe("retrying");
+    // the window is renewed
+    expect(Date.now() - Date.parse(after.created_at)).toBeLessThan(60_000);
+
+    // the worker dies: the claim lapses, and the old deadline passes
+    await t.db
+      .update(deliveries)
+      .set({ claimed_until: sql`now() - interval '1 second'` });
+    await expire(db());
+    expect((await t.db.select().from(deliveries))[0]).toMatchObject({
+      result: "retrying",
+    });
+  });
+
   test("resume enables and queues what was missed inside the 90 days, never what was delivered", async () => {
     const npo = await tenant();
     const { endpoint } = await made(npo);

@@ -28,14 +28,14 @@ const {
   backoff_s,
   expire,
   fan_out,
+  fan_out_missing,
   list_deliveries,
   resend_delivery,
   RETRY_FOR_MS,
   send_test,
 } = await import("./webhook-deliveries");
-const { create_endpoint, load, rotate_endpoint, secrets_of } = await import(
-  "./webhook-endpoints"
-);
+const { create_endpoint, load, rotate_endpoint, secrets_of, update_endpoint } =
+  await import("./webhook-endpoints");
 const { sign } = await import("./webhook-send");
 const { insert_event, seed_tenant } = await import("./webhook-test-utils");
 
@@ -98,6 +98,13 @@ const queued = async (endpoint_id: string, event_id: string) => {
     );
   return row;
 };
+
+const rows_for = (endpoint_id: string) =>
+  t.db
+    .select()
+    .from(deliveries)
+    .where(eq(deliveries.endpoint_id, endpoint_id))
+    .orderBy(deliveries.event_id);
 
 const delivery = async (id: string) =>
   (await t.db.select().from(deliveries).where(eq(deliveries.id, id)))[0];
@@ -294,6 +301,114 @@ describe("attempt_delivery", () => {
     await attempt_delivery(db(), d.id, { transport });
     const req = (transport as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(req.headers["user-agent"]).toMatch(/^BetterGiving-Webhooks\//);
+  });
+
+  test("a type dropped while its attempt is in flight ends the retries when the attempt ends", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const d = await queued(ep.id, await insert_event(t, npo));
+    const transport: Transport = async () => {
+      // the partner narrows the endpoint's types while this attempt is out;
+      // the narrowing leaves the claimed row alone
+      await update_endpoint(db(), npo, ep.id, { types: ["payout.settled"] });
+      expect(await delivery(d.id)).toMatchObject({ result: "retrying" });
+      return { status: 500, reason: null, excerpt: "" };
+    };
+
+    expect(await attempt_delivery(db(), d.id, { transport })).toBe("failed");
+
+    expect(await delivery(d.id)).toMatchObject({
+      result: "abandoned",
+      attempts: 1,
+      last_status: 500,
+      next_attempt_at: null,
+      claimed_until: null,
+    });
+    // so no 72-hour give-up alert follows for it
+    await t.db
+      .update(deliveries)
+      .set({
+        created_at: new Date(
+          Date.now() - RETRY_FOR_MS - 3600_000
+        ).toISOString(),
+      })
+      .where(eq(deliveries.id, d.id));
+    await expire(db());
+    expect(report_error).not.toHaveBeenCalled();
+  });
+
+  test("a type still taken keeps its retry when the attempt fails", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const d = await queued(ep.id, await insert_event(t, npo));
+    await attempt_delivery(db(), d.id, { transport: answering(500) });
+    const row = await delivery(d.id);
+    expect(row).toMatchObject({ result: "retrying", claimed_until: null });
+    expect(row.next_attempt_at).not.toBeNull();
+  });
+
+  test("an event older than the endpoint is not queued for it, a newer one is", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    await t.db
+      .update(endpoints)
+      .set({ created_at: sql`now() - interval '30 seconds'` })
+      .where(eq(endpoints.id, ep.id));
+    const before = await insert_event(t, npo); // written a minute ago
+    const after = await insert_event(t, npo);
+    await t.db
+      .update(partner_events)
+      .set({ created_at: sql`now()` })
+      .where(eq(partner_events.id, after));
+
+    await fan_out(db(), before);
+    await fan_out(db(), after);
+
+    expect((await rows_for(ep.id)).map((r) => r.event_id)).toEqual([after]);
+  });
+
+  test("the sweep's catch-up skips events that already have a delivery, whatever its state", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const done = await insert_event(t, npo);
+    const gave_up = await insert_event(t, npo);
+    const fresh = await insert_event(t, npo);
+    await t.db.insert(deliveries).values([
+      {
+        endpoint_id: ep.id,
+        event_id: done,
+        event_type: "payment.settled",
+        result: "delivered",
+        attempts: 3,
+        last_status: 204,
+      },
+      {
+        endpoint_id: ep.id,
+        event_id: gave_up,
+        event_type: "payment.settled",
+        result: "abandoned",
+        attempts: 20,
+        last_status: 500,
+      },
+    ]);
+    const before = await rows_for(ep.id);
+
+    await fan_out_missing(db());
+
+    const after = await rows_for(ep.id);
+    expect(after.map((r) => r.event_id).sort()).toEqual(
+      [done, gave_up, fresh].sort()
+    );
+    // the existing two are exactly as they were
+    for (const r of before) {
+      expect(after.find((a) => a.id === r.id)).toEqual(r);
+    }
+    expect(after.find((a) => a.event_id === fresh)).toMatchObject({
+      result: "retrying",
+      attempts: 0,
+    });
+    // the statement filters on an indexed NOT EXISTS before it inserts
+    expect(fan_out_missing.toString()).toContain("not exists");
   });
 
   test("a delivery whose event was pruned is closed, not retried forever", async () => {
