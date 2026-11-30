@@ -54,7 +54,17 @@ export async function deliver_event(
     .select({ id: deliveries.id })
     .from(deliveries)
     .innerJoin(endpoints, eq(endpoints.id, deliveries.endpoint_id))
-    .where(and(eq(deliveries.event_id, id), eq(endpoints.state, "enabled")));
+    .where(
+      and(
+        eq(deliveries.event_id, id),
+        // the event's own nonprofit: at most 3 endpoints to probe, no table scan
+        eq(
+          endpoints.npo_id,
+          sql<number>`(select npo_id from partner_events where id = ${id})`
+        ),
+        eq(endpoints.state, "enabled")
+      )
+    );
   if (due.length === 0) return "no_endpoint";
   const results = await Promise.all(
     due.map((d) => attempt_delivery(db, d.id, opts))

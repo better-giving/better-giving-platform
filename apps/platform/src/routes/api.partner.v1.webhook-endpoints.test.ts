@@ -76,6 +76,26 @@ describe("/api/partner/v1/webhook-endpoints", () => {
     });
     expect(body.types).toEqual([...EVENT_TYPES]);
     expect(body.last4).toBe(body.secret.slice(-4));
+    // exactly the view and the secret: no sealed column, no nonprofit id
+    expect(Object.keys(body).sort()).toEqual(
+      [
+        ...[
+          "consecutive_failures",
+          "created_at",
+          "id",
+          "last4",
+          "last_failure_at",
+          "last_failure_status",
+          "last_success_at",
+          "state",
+          "test_required",
+          "types",
+          "updated_at",
+          "url",
+        ],
+        "secret",
+      ].sort()
+    );
     const [row] = await db().select().from(endpoints);
     expect(row.npo_id).toBe(mine.npo);
   });

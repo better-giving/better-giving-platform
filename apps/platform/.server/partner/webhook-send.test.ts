@@ -282,7 +282,7 @@ describe("https_transport", () => {
     expect(res.reason).toBe("timeout");
   });
 
-  test("a host that does not resolve is unreachable, through the lookup given", async () => {
+  test("a lookup error with a timeout code is a timeout, so the lookup given is the one used", async () => {
     // a code real DNS never gives, so the injected lookup is what answered
     const lookup = ((_h: string, _o: unknown, cb: Cb) =>
       cb(Object.assign(new Error("nx"), { code: "ETIMEDOUT" }))) as never;

@@ -278,6 +278,27 @@ describe("attempt_delivery", () => {
     expect(
       await attempt_delivery(db(), d.id, { transport: answering(204) })
     ).toBe("abandoned");
+    expect(await delivery(d.id)).toMatchObject({
+      result: "abandoned",
+      next_attempt_at: null,
+    });
+    expect(
+      await attempt_delivery(db(), d.id, { transport: answering(204) })
+    ).toBe("skipped");
+  });
+
+  test("a passing test on an endpoint still enabled clears its failure count", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    await t.db
+      .update(endpoints)
+      .set({ consecutive_failures: 13 })
+      .where(eq(endpoints.id, ep.id));
+    const r = await send_test(db(), npo, ep.id, { transport: answering(204) });
+    expect(r?.endpoint).toMatchObject({
+      state: "enabled",
+      consecutive_failures: 0,
+    });
   });
 
   test("signs with both secrets inside a rotation's overlap, and with the new one alone after it", async () => {

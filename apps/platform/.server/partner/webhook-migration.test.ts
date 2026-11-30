@@ -7,6 +7,7 @@ vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
 
 const { sweep_events } = await import("./deliver");
 const { seal } = await import("./keys");
+const { valid_host } = await import("./webhook-send");
 
 // the migration that adds partner webhook endpoints, applied over rows written
 // under the schema before it
@@ -29,12 +30,14 @@ const BAD_HOSTS = [
   "evil.example.org/path",
   "example.org.",
   `${"a".repeat(64)}.example.org`,
+  `${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(63)}.org`,
 ];
 // hosts it passes: the same rule as `valid_host`
 const GOOD_HOSTS = [
   "giving.example.org",
   "giving.example.co.uk",
   "a-b.example.org",
+  `${"a".repeat(63)}.example.org`,
 ];
 const bad_tenants: Record<string, number> = {};
 const good_tenants: Record<string, number> = {};
@@ -64,9 +67,9 @@ beforeAll(async () => {
     );
   }
   await t.client.exec(`
-    insert into partner_tenants (npo_id, event_secret, event_host) values
-      (${with_host}, 'sealed-secret-of-host', 'giving.example.org'),
-      (${without_host}, 'sealed-secret-of-none', null);
+    insert into partner_tenants (npo_id, event_secret, event_host, created_at) values
+      (${with_host}, 'sealed-secret-of-host', 'giving.example.org', now() - interval '30 days'),
+      (${without_host}, 'sealed-secret-of-none', null, now());
     insert into partner_events (id, npo_id, seq, type, dedupe_key, data, created_at, delivered_at, attempts, last_status) values
       ('evt_delivered', ${with_host}, 1, 'payment.settled', 'k1', '{}', now() - interval '2 days', now() - interval '2 days', 1, 204);
     insert into partner_events (id, npo_id, seq, type, dedupe_key, data, created_at, abandoned_at, attempts, last_status) values
@@ -175,6 +178,18 @@ describe("0096_partner_webhook_endpoints carry-over", () => {
     ).map((r) => r.event_id);
     expect(ids).not.toContain("evt_aged");
     expect(ids).not.toContain("evt_nohost");
+  });
+
+  test("a carried endpoint dates from its tenant", async () => {
+    const rows = await q(
+      `select e.created_at = t.created_at as same, e.created_at < now() - interval '29 days' as old from partner_webhook_endpoints e join partner_tenants t using (npo_id) where e.npo_id = ${with_host}`
+    );
+    expect(rows).toEqual([{ same: true, old: true }]);
+  });
+
+  test("the lists here are what `valid_host` says, so the SQL rule and the TS rule cannot drift apart", () => {
+    for (const host of BAD_HOSTS) expect(valid_host(host), host).toBe(false);
+    for (const host of GOOD_HOSTS) expect(valid_host(host), host).toBe(true);
   });
 
   test("every host `valid_host` accepts is carried enabled", async () => {

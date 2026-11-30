@@ -102,6 +102,20 @@ describe("/api/partner/v1/webhook-endpoints/{id}", () => {
       state: "enabled",
       last4: e.secret.slice(-4),
     });
+    expect(Object.keys(JSON.parse(text)).sort()).toEqual([
+      "consecutive_failures",
+      "created_at",
+      "id",
+      "last4",
+      "last_failure_at",
+      "last_failure_status",
+      "last_success_at",
+      "state",
+      "test_required",
+      "types",
+      "updated_at",
+      "url",
+    ]);
   });
 
   test("another nonprofit's id is the same not_found as no id, for every verb", async () => {
@@ -168,6 +182,13 @@ describe("/api/partner/v1/webhook-endpoints/{id}", () => {
     const res = await patch(mine.key, waiting.endpoint.id, { paused: false });
     expect(res.status).toBe(400);
     expect((await res.json()).code).toBe("invalid_request");
+    // and cannot be paused either, so a pause never skips its test
+    const pause = await patch(mine.key, waiting.endpoint.id, { paused: true });
+    expect(pause.status).toBe(400);
+    expect((await pause.json()).code).toBe("invalid_request");
+    expect(
+      (await get(mine.key, waiting.endpoint.id).then((r) => r.json())).state
+    ).toBe("awaiting_test");
   });
 
   test("a patch that is empty, mixes pause with a url, or names an unknown field is a 400 and changes nothing", async () => {
