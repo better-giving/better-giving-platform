@@ -175,6 +175,7 @@ describe("/api/partner/v1/webhook-endpoints/{id}", () => {
     for (const body of [
       {},
       { paused: true, url: "https://x.example.org/in" },
+      { paused: false, types: ["payout.settled"] },
       { npo_id: 1 },
       { url: "http://x.example.org/in" },
       { types: [] },

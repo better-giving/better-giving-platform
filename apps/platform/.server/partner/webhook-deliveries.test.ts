@@ -457,6 +457,37 @@ describe("send_test", () => {
     expect(rows.find((d) => d.event_id === ev)?.result).toBe("retrying");
   });
 
+  test("a test of a url the partner changed meanwhile does not enable the new one", async () => {
+    const npo = await tenant();
+    const made = await create_endpoint(db(), {
+      npo_id: npo,
+      url: "https://old.example.org/in",
+    });
+    if (!made.ok) throw new Error("create failed");
+    const transport: Transport = async () => {
+      await t.db
+        .update(endpoints)
+        .set({ url: "https://new.example.org/in" })
+        .where(eq(endpoints.id, made.endpoint.id));
+      return { status: 204, reason: null, excerpt: "" };
+    };
+
+    const r = await send_test(db(), npo, made.endpoint.id, { transport });
+
+    expect(r?.delivered).toBe(true);
+    expect((await endpoint(made.endpoint.id)).state).toBe("awaiting_test");
+  });
+
+  test("an endpoint removed while its test is out answers null, not an error", async () => {
+    const npo = await tenant();
+    const ep = await enabled(npo);
+    const transport: Transport = async () => {
+      await t.db.delete(endpoints).where(eq(endpoints.id, ep.id));
+      return { status: 204, reason: null, excerpt: "" };
+    };
+    expect(await send_test(db(), npo, ep.id, { transport })).toBeNull();
+  });
+
   test("a failed test counts toward nothing: no failure count, no disable", async () => {
     const npo = await tenant();
     const ep = await enabled(npo);

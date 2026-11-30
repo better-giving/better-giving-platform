@@ -319,6 +319,7 @@ export async function post_signed(
       body,
       headers: {
         "content-type": "application/json",
+        "user-agent": "BetterGiving-Webhooks/1",
         "webhook-id": id,
         "webhook-timestamp": String(ts),
         "webhook-signature": sign(secrets, id, ts, body),

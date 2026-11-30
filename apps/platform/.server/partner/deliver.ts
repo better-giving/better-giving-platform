@@ -121,7 +121,7 @@ export async function sweep_events(
     .from(ranked)
     .where(sql`${ranked.rank} <= ${PER_ENDPOINT}`)
     .orderBy(asc(ranked.due), asc(ranked.seq))
-    .limit(opts.limit ?? 50);
+    .limit(opts.limit ?? 200);
   const clock = opts.now ?? Date.now;
   const stop_at = clock() + SWEEP_BUDGET_MS - ATTEMPT_TIMEOUT_MS;
   const failed = new Set<string>();

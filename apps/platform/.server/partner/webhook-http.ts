@@ -26,7 +26,8 @@ export const PatchBody = v.pipe(
   v.strictObject({
     url: v.optional(Url),
     types: v.optional(Types),
-    /** `true` pauses an enabled endpoint, `false` resumes a paused one */
+    /** `true` pauses an enabled endpoint, `false` resumes a paused one; on its
+     * own, so a refusal never leaves another change behind */
     paused: v.optional(v.boolean()),
   }),
   v.check(
@@ -34,8 +35,9 @@ export const PatchBody = v.pipe(
     "Send at least one of url, types or paused."
   ),
   v.check(
-    (b) => b.paused === undefined || b.url === undefined,
-    "Pause or resume on its own, or change the url on its own."
+    (b) =>
+      b.paused === undefined || (b.url === undefined && b.types === undefined),
+    "Pause or resume on its own."
   )
 );
 

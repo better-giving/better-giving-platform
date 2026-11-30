@@ -39,10 +39,10 @@ describe("bodies", () => {
     }
   });
 
-  test("a patch takes something to change, and pause only on its own or with types", () => {
+  test("a patch takes something to change, and pause only on its own", () => {
     expect(v.is(PatchBody, { paused: true })).toBe(true);
     expect(v.is(PatchBody, { types: ["payout.settled"], paused: false })).toBe(
-      true
+      false
     );
     expect(v.is(PatchBody, { url: "https://a.example.org" })).toBe(true);
     expect(v.is(PatchBody, {})).toBe(false);

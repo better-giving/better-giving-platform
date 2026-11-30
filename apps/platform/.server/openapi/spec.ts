@@ -1527,7 +1527,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
         operationId: "update_webhook_endpoint",
         summary: "Change, pause or resume a webhook endpoint",
         description:
-          "Send `url`, `types`, or `paused`; `paused` goes alone or with `types`. A changed `url` returns the endpoint to `awaiting_test` (`test_required` is true) whatever its state: nothing is sent to it until its test is answered 204. Changing `types` alone changes nothing else. `paused: true` stops sends and retries at once and applies to an enabled endpoint only. `paused: false` enables a paused endpoint and sends, oldest first, the events it missed while paused that are still inside the 90 days kept, never one already delivered; an endpoint awaiting its test or disabled is refused, 400, until a test passes.",
+          "Send `url`, `types`, or `paused`; `paused` goes on its own. A changed `url` returns the endpoint to `awaiting_test` (`test_required` is true) whatever its state: nothing is sent to it until its test is answered 204. Changing `types` alone changes nothing else. `paused: true` stops sends and retries at once and applies to an enabled endpoint only. `paused: false` enables a paused endpoint and sends, oldest first, the events it missed while paused that are still inside the 90 days kept, never one already delivered; an endpoint awaiting its test or disabled is refused, 400, until a test passes.",
         security: [{ partnerKey: [] }],
         parameters: [WH_ID],
         requestBody: {

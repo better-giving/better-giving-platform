@@ -47,25 +47,14 @@ export const action = partner_route(
     const read = await read_body(request, PatchBody);
     if (!read.ok) return read.res;
     const { url, types, paused } = read.body;
-    // pausing first, so a refusal changes nothing else
-    if (paused === true) {
-      const p = await pause_endpoint(db, live.npo_id, params.id);
-      if (!p.ok) return failure(p);
+    // pause and resume stand alone, so a refusal never leaves a change behind
+    if (paused !== undefined) {
+      const r = paused
+        ? await pause_endpoint(db, live.npo_id, params.id)
+        : await resume_endpoint(db, live.npo_id, params.id);
+      return r.ok ? resp.json(r.endpoint, 200, NO_STORE) : failure(r);
     }
-    if (url !== undefined || types !== undefined) {
-      const u = await update_endpoint(db, live.npo_id, params.id, {
-        url,
-        types,
-      });
-      if (!u.ok) return failure(u);
-      if (paused === undefined) return resp.json(u.endpoint, 200, NO_STORE);
-    }
-    if (paused === false) {
-      const r = await resume_endpoint(db, live.npo_id, params.id);
-      if (!r.ok) return failure(r);
-      return resp.json(r.endpoint, 200, NO_STORE);
-    }
-    const now = await get_endpoint(db, live.npo_id, params.id);
-    return now ? resp.json(now, 200, NO_STORE) : problem("not_found");
+    const u = await update_endpoint(db, live.npo_id, params.id, { url, types });
+    return u.ok ? resp.json(u.endpoint, 200, NO_STORE) : failure(u);
   }
 );

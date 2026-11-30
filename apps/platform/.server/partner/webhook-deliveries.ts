@@ -1,5 +1,6 @@
 import { and, desc, eq, lte, sql } from "drizzle-orm";
 import { report_error } from "#/errors/report";
+import { is_foreign_key_violation } from "../pg/errors";
 import type { DbOrTx } from "../pg/queries/helpers";
 import {
   partner_webhook_deliveries as deliveries,
@@ -474,13 +475,16 @@ export async function send_test(
     });
   } catch (err) {
     // the endpoint was removed while the test was out
-    if ((err as { code?: string }).code === "23503") return null;
+    if (is_foreign_key_violation(err)) return null;
     throw err;
   }
   if (delivered) {
     await db.transaction(async (tx) => {
       const row = await load(tx, npo_id, id, true);
       if (!row) return;
+      // a test of a url the partner has since changed proves nothing of the
+      // new one
+      if (row.url !== endpoint.url) return;
       const enable = row.state === "awaiting_test" || row.state === "disabled";
       await tx
         .update(endpoints)
