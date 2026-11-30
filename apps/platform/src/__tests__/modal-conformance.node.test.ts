@@ -54,7 +54,11 @@ describe("modal size set", () => {
   });
 
   test("the geometry escape hatch stays at one call site", () => {
-    expect(files_with('size="none"')).toEqual([]);
+    expect(files_with('size="none"')).toEqual([
+      // the registry's phone drawer: an edge-anchored sheet, not a centered
+      // content box
+      "packages/ui/src/components/app-shell.tsx",
+    ]);
   });
 
   test("no tier carries a surface — geometry only", () => {

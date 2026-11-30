@@ -125,6 +125,9 @@ const RULES: IRule[] = [
  *  beside it, a pair the registry's APCA ledger records. */
 const registry_pairs = new Set([
   "packages/ui/src/components/badge.tsx text-gray-1",
+  // the menu's destructive row highlights on its own subtle fill, the pair the
+  // registry's ledger records
+  "packages/ui/src/components/menu.tsx data-highlighted:bg-destructive-subtle",
 ]);
 
 const findings = class_tokens

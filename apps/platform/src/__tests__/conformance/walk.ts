@@ -28,6 +28,19 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
+/** registry-owned frame files (packages/ui/bg-design.json, items `app-shell`,
+ *  `nav-list`, `top-bar`, `menu`, `avatar`): their spellings are the registry's
+ *  to change, by a release, so a sweep that disagrees with one reports a
+ *  registry gap to the design-system PM rather than reading as drift here.
+ *  each sweep that exempts them says which rule it is. */
+export const REGISTRY_FRAME_FILES = [
+  "packages/ui/src/components/app-shell.tsx",
+  "packages/ui/src/components/avatar.tsx",
+  "packages/ui/src/components/menu.tsx",
+  "packages/ui/src/components/nav-list.tsx",
+  "packages/ui/src/components/top-bar.tsx",
+];
+
 export interface Source {
   /** repo-relative, "/"-separated */
   file: string;
