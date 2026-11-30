@@ -351,6 +351,12 @@ function read_cursor(raw: string): { at: string; id: string } | null {
   const [at, id] = Buffer.from(raw, "base64url").toString().split("|");
   // the iso time `cursor_of` wrote, never anything Postgres might refuse
   if (!at || !id || !is_uuid(id) || !CURSOR_TIME.test(at)) return null;
+  // a time that has the right shape but is not a date (month 13, 30 February,
+  // year 0) would fail in Postgres: it must come back as a refusal, not a 500
+  const ms = Date.parse(at);
+  if (Number.isNaN(ms)) return null;
+  if (new Date(ms).toISOString().slice(0, 19) !== at.slice(0, 19)) return null;
+  if (at.startsWith("0000")) return null;
   return { at, id };
 }
 

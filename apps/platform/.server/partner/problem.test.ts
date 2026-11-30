@@ -66,6 +66,9 @@ describe("problem", () => {
           detail: "forged",
           errors: "forged",
           minimum_minor: 1,
+          type: "forged",
+          title: "forged",
+          instance: "forged",
           extra: "kept",
         },
       })
@@ -75,7 +78,9 @@ describe("problem", () => {
       errors: [{ path: "url", message: "real" }],
       extra: "kept",
     });
-    expect(res.body).not.toHaveProperty("minimum_minor");
+    for (const k of ["minimum_minor", "type", "title", "instance"]) {
+      expect(res.body).not.toHaveProperty(k);
+    }
   });
 
   test("fields ride beside the code", async () => {

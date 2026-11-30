@@ -21,7 +21,7 @@ export const partner_tenants = pgTable("partner_tenants", {
     .primaryKey()
     .references(() => npos.id, { onDelete: "cascade" }),
   // the `whsec_…` secret as the aes-256-gcm envelope `api_key_put` builds
-  // (queries/api-key.ts); never the plaintext. nothing reads it since
+  // (queries/api-key.ts); never the plaintext. no delivery reads it since
   // `partner_webhook_endpoints` carried it over (each endpoint holds its own
   // sealed secret), but the first key mint still writes it, so it can only be
   // dropped after `mint_key` stops
@@ -500,7 +500,7 @@ export const partner_webhook_deliveries = pgTable(
     ),
     // the 90-day delete follows `occurred_at`, and nothing else leads with it
     index("partner_webhook_deliveries_occurred_at_idx").on(t.occurred_at),
-    // read by no sweep query now (the 72-hour give-up reads the due index)
+    // no sweep query reads it (the 72-hour give-up reads the due index)
     index("partner_webhook_deliveries_created_at_idx").on(t.created_at),
     index("partner_webhook_deliveries_due_idx")
       .on(t.next_attempt_at)

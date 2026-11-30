@@ -138,6 +138,44 @@ describe("/api/partner/v1/webhook-endpoints/{id}", () => {
     expect(await db().select().from(endpoints)).toEqual(before);
   });
 
+  test("every verb acts on the named endpoint only, never on the nonprofit's others", async () => {
+    const { mine } = await seed_two(test_db.current!);
+    const named = await seed_endpoint(mine.npo);
+    const other = await seed_endpoint(
+      mine.npo,
+      "enabled",
+      "https://b.example.org/in"
+    );
+    const ev = await insert_event(test_db.current!, mine.npo);
+    await db().insert(deliveries).values({
+      endpoint_id: other.endpoint.id,
+      event_id: ev,
+      event_type: "payment.settled",
+      result: "delivered",
+      attempts: 1,
+    });
+    const snapshot = async () =>
+      (await db().select().from(endpoints))
+        .filter((e) => e.id === other.endpoint.id)
+        .map((e) => ({ ...e, updated_at: undefined }));
+    const before = await snapshot();
+
+    expect(
+      (await get(mine.key, named.endpoint.id).then((r) => r.json())).id
+    ).toBe(named.endpoint.id);
+    await patch(mine.key, named.endpoint.id, { types: ["payout.settled"] });
+    await patch(mine.key, named.endpoint.id, { paused: true });
+    await patch(mine.key, named.endpoint.id, {
+      url: "https://moved.example.org/in",
+    });
+    expect(await snapshot()).toEqual(before);
+
+    expect((await del(mine.key, named.endpoint.id)).status).toBe(204);
+    expect(await snapshot()).toEqual(before);
+    // the sibling and its delivery survive the delete
+    expect(await db().select().from(deliveries)).toHaveLength(1);
+  });
+
   test("a patch changes the url, which sends the endpoint back to its test; types alone do not", async () => {
     const { mine } = await seed_two(test_db.current!);
     const e = await seed_endpoint(mine.npo);

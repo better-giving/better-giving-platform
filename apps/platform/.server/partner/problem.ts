@@ -92,6 +92,9 @@ const RESERVED = [
   "detail",
   "errors",
   "minimum_minor",
+  "type",
+  "title",
+  "instance",
 ];
 
 const safe_fields = (fields: Extra["fields"]) =>

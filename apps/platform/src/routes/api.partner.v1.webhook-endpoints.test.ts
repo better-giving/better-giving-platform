@@ -143,7 +143,14 @@ describe("/api/partner/v1/webhook-endpoints", () => {
       count: 3,
       limit: 3,
     });
-    expect((await (await get(mine.key)).json()).endpoints).toHaveLength(3);
+    const listed = (await (await get(mine.key)).json()).endpoints;
+    expect(listed).toHaveLength(3);
+    // oldest first
+    expect(listed.map((e: { url: string }) => e.url)).toEqual([
+      "https://a.example.org/in",
+      "https://b.example.org/in",
+      "https://c.example.org/in",
+    ]);
   });
 
   test("a url that is not https on a public host, or an unknown type, is a 400 naming the field", async () => {

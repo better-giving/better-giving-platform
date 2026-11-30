@@ -396,6 +396,7 @@ describe("disabling", () => {
       consecutive_failures: 1,
       last_failure_status: 503,
     });
+    expect((await endpoint(ep.id)).last_failure_at).not.toBeNull();
     expect(report_error).not.toHaveBeenCalled();
     // every one of them was still retried
     expect(
@@ -576,6 +577,17 @@ describe("send_test", () => {
     expect(env).toMatchObject({ type: "test.ping", seq: 0 });
     expect(env.id).toMatch(/^test_/);
     expect(req.headers["webhook-id"]).toBe(env.id);
+    // signed with the endpoint's own secret, so the partner can verify it
+    expect(req.headers["webhook-signature"]).toBe(
+      sign(
+        [ep.secret],
+        env.id,
+        Number(req.headers["webhook-timestamp"]),
+        req.body
+      )
+    );
+    // a passing test and a counted failure leave their times
+    expect((await endpoint(ep.id)).last_success_at).not.toBeNull();
     expect(r).toMatchObject({
       delivered: true,
       status: 204,
@@ -983,6 +995,10 @@ describe("list_deliveries", () => {
       "2026-01-01T00:00:00Z|not-a-uuid",
       "tomorrow|00000000-0000-4000-8000-000000000000",
       "1|00000000-0000-4000-8000-000000000000",
+      // the right shape, not a date
+      "2026-13-45T00:00:00Z|00000000-0000-4000-8000-000000000000",
+      "2026-02-30T00:00:00Z|00000000-0000-4000-8000-000000000000",
+      "0000-01-01T00:00:00Z|00000000-0000-4000-8000-000000000000",
     ]) {
       expect(
         await list_deliveries(db(), mine, own.id, { cursor: cursor(raw) }),

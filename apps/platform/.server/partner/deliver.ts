@@ -32,8 +32,8 @@ export const SWEEP_BUDGET_MS = 300_000;
 export interface IDeliverOpts extends IPostOpts {
   /** the host clock: signs `webhook-timestamp` and bounds the sweep's run
    * time. what is due, leased or past retrying is the database's clock:
-   * `next_attempt_at` is written with its `now()`, `created_at` with its
-   * `clock_timestamp()` */
+   * `next_attempt_at` is written with its `now()`, and a delivery's
+   * `created_at` is the event's own time or its `now()` when queued again */
   now?: () => number;
 }
 

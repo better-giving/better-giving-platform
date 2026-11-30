@@ -1007,12 +1007,12 @@ const PARTNER_HEADERS: Record<number, Json> = {
 /** what each status means on the partner surface, where 400 is a request to
  * fix and 422 one this nonprofit or amount can't take */
 const PARTNER_STATUS_TEXT: Record<number, string> = {
-  400: "The request is invalid; `errors` names each field, or `detail` says why when the endpoint's state refuses it.",
+  400: "The request is invalid; `errors` names each field.",
   401: "The API key is missing, malformed or revoked.",
   404: "Nothing matches this request.",
   409: "The `gift_id` was already used with a different amount, currency, method, donor or authorization.",
-  410: "The DAF authorization has expired (`authorization_expired`), the events cursor is older than the 90 days events are kept or past the newest event (`cursor_expired`, whose `detail` names the newest `seq`), or the event to resend is past the 90 days kept (`retention_expired`).",
-  422: "The nonprofit or amount can't take this: `unsupported`, `below_minimum` (with `minimum_minor`), `above_maximum`, or, on a new webhook endpoint, `endpoint_limit` (with the `count` held and the `limit`).",
+  410: "The DAF authorization has expired (`authorization_expired`), or the events cursor is older than the 90 days events are kept or past the newest event (`cursor_expired`, whose `detail` names the newest `seq`).",
+  422: "The nonprofit or amount can't take this: `unsupported`, `below_minimum` (with `minimum_minor`) or `above_maximum`.",
   429: "Too many requests. Wait for `Retry-After`, then retry.",
   500: "Better Giving hit an error.",
   502: "A payment provider (Stripe, PayPal, the DAF provider or the crypto processor) refused this request, and Better Giving has been told. The `gift_id` is free. The refusal is usually Better Giving's to fix (its provider credentials or settings), so repeating the same request can succeed once it has, but not before.",
@@ -1403,7 +1403,7 @@ const partner_webhooks = () =>
             },
             default: {
               description:
-                "Not delivered: the event is retried for 72 hours from when it was written (its `created_at`).",
+                "Not delivered: the event is retried for 72 hours from when it was queued (its `created_at`, or when a resend, a resume or a passing test queued it again).",
             },
           },
         },
@@ -1413,6 +1413,8 @@ const partner_webhooks = () =>
 
 const WEBHOOK_STATUS_TEXT: Record<number, string> = {
   ...PARTNER_STATUS_TEXT,
+  410: "The event to resend is past the 90 days kept (`retention_expired`).",
+  422: "A nonprofit holds at most 3 webhook endpoints, paused and disabled ones included (`endpoint_limit`, with the `count` held and the `limit`).",
   400: "The request is invalid; `errors` names each field, or `detail` says why when the endpoint's state refuses it. A url that is not https on a public hostname, an unknown event type, pausing or resuming an endpoint that has not passed its test, a resend to an endpoint that is not enabled or for an event type it does not take, a log `result` that is not one of the four, a `limit` outside 1 to 100, and a `cursor` the log did not give are all refused here.",
   409: "A resend while an attempt to send that event is in flight (`delivery_in_flight`): wait for it to finish, then resend. A rotation while an earlier one's overlap holds (`rotation_in_flight`, with `previous_secret_until`): rotate again after that time.",
   404: "Nothing matches this request: no endpoint, delivery or event of this nonprofit has that id, or the endpoint was removed.",
