@@ -24,7 +24,7 @@ const { npos } = await import("../pg/schema/npo");
 const { partner_events, partner_keys, partner_payments, partner_tenants } =
   await import("../pg/schema/partner");
 const { create_test_db } = await import("../pg/test-utils/pglite");
-const { emit_payment_event, emit_reversal_event } = await import(
+const { emit_payment_event, emit_reversal_event, settle_repeat } = await import(
   "./payment-events"
 );
 
@@ -236,4 +236,34 @@ describe("reversal events", () => {
       ["payment.dispute_closed", "dp_1"],
     ]);
   });
+});
+
+describe("a repeat deposit to a partner payment's address", () => {
+  test.each([true, false])(
+    "its own payment carries the first one's contribution row (%s)",
+    async (row) => {
+      const { id } = await seed();
+      await t.db
+        .update(partner_payments)
+        .set({ contribution_row: row })
+        .where(eq(partner_payments.donation_id, id));
+
+      await t.db.transaction(async (tx) => {
+        await settle_repeat(as_db(tx), {
+          donation_id: "don-repeat",
+          repeat_of: id,
+          coin: "btc",
+          coin_amount: "0.001",
+          usd: 50,
+          valued_by: "arrival_rate",
+        });
+      });
+
+      const [repeat] = await t.db
+        .select({ row: partner_payments.contribution_row })
+        .from(partner_payments)
+        .where(eq(partner_payments.donation_id, "don-repeat"));
+      expect(repeat).toEqual({ row });
+    }
+  );
 });

@@ -1,6 +1,6 @@
 import { ChariotError } from "@better-giving/chariot";
 import { PayPalApiError } from "@better-giving/paypal";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import Stripe from "stripe";
 import {
   afterAll,
@@ -1502,7 +1502,10 @@ describe("POST /api/partner/v1/payments", () => {
         gift_id: partner_payments.gift_id,
         row: partner_payments.contribution_row,
       })
-      .from(partner_payments);
+      .from(partner_payments)
+      .where(
+        inArray(partner_payments.gift_id, ["gift-row-on", "gift-row-off"])
+      );
     expect(Object.fromEntries(rows.map((r) => [r.gift_id, r.row]))).toEqual({
       "gift-row-on": true,
       "gift-row-off": false,

@@ -103,7 +103,6 @@ describe("a partner payment's contribution row reaches settlement", () => {
       .where(eq(partner_payments.donation_id, "don-on"));
 
     const plan = await plan_for(settled("don-on", npo.id));
-    console.info("row on  → base fee", plan.dist.fees.base);
     expect(plan.dist.fees.base).toBe(0);
     expect(plan.revenue_logs.map((l) => l.type)).toEqual(["tip"]);
   });
@@ -117,7 +116,6 @@ describe("a partner payment's contribution row reaches settlement", () => {
       .where(eq(partner_payments.donation_id, "don-off"));
 
     const plan = await plan_for(settled("don-off", npo.id));
-    console.info("row off → base fee", plan.dist.fees.base);
     expect(plan.dist.fees.base).toBeCloseTo(1.5);
     expect(plan.revenue_logs.map((l) => l.type)).toEqual(["tip", "base-fee"]);
   });
