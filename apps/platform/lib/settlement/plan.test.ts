@@ -525,3 +525,63 @@ describe("shared_parts", () => {
     expect(out.sttl_fee.base).toBe(1);
   });
 });
+
+describe("a partner payment's contribution row", () => {
+  // a $100 gift and an $8 contribution, as `to_checkout_amount` splits them
+  const gift_and_contribution = () =>
+    make_input({
+      ps: parts({
+        amnt: amt(100, 8),
+        amnt_usd: amt(100, 8),
+        sttl: amt(100, 8),
+      }),
+    });
+
+  test("row on: no base fee, the contribution books as a tip", () => {
+    const plan = calc_settlement_plan(
+      gift_and_contribution(),
+      // the nonprofit's own setting says charge; the payment's row wins
+      make_ctx({ hide_bg_tip: true, contribution_row: true }),
+      null
+    );
+    console.info("row on  → base fee", plan.dist.fees.base);
+    expect(plan.dist.fees.base).toBe(0);
+    expect(plan.dist.net).toBe(100);
+    expect(plan.revenue_logs.map((l) => l.type)).toEqual(["tip"]);
+    expect(plan.revenue_logs[0]?.gross).toBe(8);
+  });
+
+  test("row off: 1.5% on the gift alone, the contribution stays Better Giving's", () => {
+    const plan = calc_settlement_plan(
+      gift_and_contribution(),
+      // the nonprofit's setting says no fee; the payment's row wins
+      make_ctx({ hide_bg_tip: false, contribution_row: false }),
+      null
+    );
+    console.info("row off → base fee", plan.dist.fees.base);
+    expect(plan.dist.fees.base).toBeCloseTo(1.5);
+    expect(plan.dist.net).toBeCloseTo(98.5);
+    expect(plan.revenue_logs.map((l) => l.type)).toEqual(["tip", "base-fee"]);
+    expect(plan.revenue_logs.find((l) => l.type === "tip")?.gross).toBe(8);
+    expect(
+      plan.revenue_logs.find((l) => l.type === "base-fee")?.gross
+    ).toBeCloseTo(1.5);
+  });
+
+  test("an ordinary donation (no row flag) still follows hide_bg_tip", () => {
+    for (const absent of [undefined, null]) {
+      const hidden = calc_settlement_plan(
+        gift_and_contribution(),
+        make_ctx({ hide_bg_tip: true, contribution_row: absent }),
+        null
+      );
+      const shown = calc_settlement_plan(
+        gift_and_contribution(),
+        make_ctx({ hide_bg_tip: false, contribution_row: absent }),
+        null
+      );
+      expect(hidden.dist.fees.base).toBeCloseTo(1.5);
+      expect(shown.dist.fees.base).toBe(0);
+    }
+  });
+});

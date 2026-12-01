@@ -1478,6 +1478,37 @@ describe("POST /api/partner/v1/payments", () => {
     expect((await res.json()).code).toBe("invalid_request");
   });
 
+  test("the payment records whether the form showed the contribution row", async () => {
+    const { key } = await seed();
+
+    const on = await post(key.key, body({ gift_id: "gift-row-on" }));
+    const off = await post(
+      key.key,
+      body({
+        gift_id: "gift-row-off",
+        contribution_offered: false,
+        amount: {
+          gift: 5000,
+          gift_fee_cover: 0,
+          contribution: 0,
+          contribution_fee_cover: 0,
+        },
+      })
+    );
+
+    expect([on.status, off.status]).toEqual([200, 200]);
+    const rows = await db()
+      .select({
+        gift_id: partner_payments.gift_id,
+        row: partner_payments.contribution_row,
+      })
+      .from(partner_payments);
+    expect(Object.fromEntries(rows.map((r) => [r.gift_id, r.row]))).toEqual({
+      "gift-row-on": true,
+      "gift-row-off": false,
+    });
+  });
+
   test("a negative part is invalid_request naming the field", async () => {
     const { key } = await seed();
 

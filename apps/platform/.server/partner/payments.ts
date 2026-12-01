@@ -259,6 +259,7 @@ async function claim(
         currency: req.currency,
         amount: req.amount,
         attribution,
+        contribution_row: req.contribution_offered,
         claim_id: crypto.randomUUID(),
         // minted here so a retry of a request that died finds its own
         // donation and processor objects
