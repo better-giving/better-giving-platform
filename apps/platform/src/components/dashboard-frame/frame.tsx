@@ -21,20 +21,24 @@ interface IDashboardFrame {
   /** name and email fall back to the session's when the route has no loader
    *  user of its own (platform admin) */
   account: { name?: string; email?: string; org?: string };
-  /** the bar's title: the npo admin's org switcher */
+  /** the sidebar head's mark, in the drawer's head too: the npo admin's org
+   *  switcher takes the app mark's place. default is the app mark */
+  brand?: ReactNode;
+  /** the bar's title */
   title?: ReactNode;
 }
 
 /** the whole dashboard page: the registry's app shell (sidebar, phone drawer,
  *  bar) around the route's outlet, and the one-line app footer under it.
  *  donor, npo admin and platform admin render this and differ only in links,
- *  account and the bar's title. the route module keeps its own middleware,
- *  loader and meta — those are route-module contracts and cannot be lifted
- *  into a component. */
+ *  account, the sidebar head's brand and the bar's title. the route module
+ *  keeps its own middleware, loader and meta — those are route-module
+ *  contracts and cannot be lifted into a component. */
 export function DashboardFrame({
   linkGroups,
   rootRoute,
   account,
+  brand,
   title,
 }: IDashboardFrame) {
   const path = useLocation().pathname;
@@ -61,7 +65,7 @@ export function DashboardFrame({
   return (
     <div className="grid grid-cols-[minmax(0,1fr)]">
       <AppShell
-        brand={<DappLogo classes="h-9 w-auto inline-block" />}
+        brand={brand ?? <DappLogo classes="h-9 w-auto inline-block" />}
         groups={linkGroups.map((g) => ({
           title: g.title,
           items: g.links.map((l) => ({

@@ -26,7 +26,7 @@ export function OrgSwitcher({ name, logo = flying_character }: IEndow) {
   const face = (
     <>
       <Image
-        className="size-8 shrink-0 rounded object-cover"
+        className="size-5 shrink-0 rounded object-cover"
         src={logo || flying_character}
       />
       <span className="min-w-0 flex-1 truncate text-sm font-semibold">
@@ -38,7 +38,7 @@ export function OrgSwitcher({ name, logo = flying_character }: IEndow) {
   // one org is nothing to switch between: show it, offer no control
   if (list.length < 2) {
     return (
-      <span className="flex items-center gap-2 min-w-0 max-w-80 px-3 py-2">
+      <span className="flex items-center gap-2 min-w-0 max-w-[11.75rem] px-2 py-2">
         {face}
       </span>
     );
@@ -50,8 +50,11 @@ export function OrgSwitcher({ name, logo = flying_character }: IEndow) {
       // keyboard selection of a link item navigates client-side, not by a reload
       navigate={({ node }) => navigate(node.getAttribute("href") ?? "/")}
     >
-      {/* the bar's title slot, capped so a long name truncates */}
-      <Menu.Trigger className="group flex items-center gap-2 min-w-0 max-w-80 px-3 py-2 rounded text-left hover:bg-gray-4 active:bg-gray-5 transition-colors focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2">
+      {/* the sidebar head's brand slot, in the mark's place: the slot clips at
+          the head's room (about 190px open), so the cap sits just under it and
+          a long name ends in an ellipsis before the toggle. the image stays
+          at the label's line height, the target grows by padding */}
+      <Menu.Trigger className="group flex items-center gap-2 min-w-0 max-w-[11.75rem] px-2 py-2 rounded text-left hover:bg-gray-4 active:bg-gray-5 transition-colors focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2">
         {face}
         <ChevronsUpDownIcon className="shrink-0 text-gray-11 group-hover:text-gray-12 icon-md" />
       </Menu.Trigger>

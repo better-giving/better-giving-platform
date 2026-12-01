@@ -38,7 +38,7 @@ afterEach(async () => {
   localStorage.clear();
 });
 
-function stub(title?: ReactNode) {
+function stub(brand?: ReactNode) {
   return createRoutesStub([
     {
       path: "/admin/:id",
@@ -47,7 +47,7 @@ function stub(title?: ReactNode) {
           linkGroups={link_groups}
           rootRoute="/admin/:id/"
           account={account}
-          title={title}
+          brand={brand}
         />
       ),
       children: [
@@ -60,8 +60,8 @@ function stub(title?: ReactNode) {
   ]);
 }
 
-async function frame_at(path: string, title?: ReactNode) {
-  const Stub = stub(title);
+async function frame_at(path: string, brand?: ReactNode) {
+  const Stub = stub(brand);
   return render(<Stub initialEntries={[path]} />);
 }
 
@@ -95,7 +95,7 @@ describe("dashboard frame", () => {
       .toBeVisible();
   });
 
-  test("the title takes the bar's place for the org switcher", async () => {
+  test("a brand takes the app mark's place in the sidebar head, and the bar holds none", async () => {
     await page.viewport(1440, 900);
     const screen = await frame_at(
       "/admin/1/banking",
@@ -104,25 +104,32 @@ describe("dashboard frame", () => {
 
     const ctx = screen.getByRole("button", { name: "Switch organization" });
     await expect.element(ctx).toBeVisible();
-    expect(screen.getByRole("banner").element().contains(ctx.element())).toBe(
-      true
-    );
+    const el = ctx.element();
+    expect(el.closest("aside")).not.toBeNull();
+    expect(screen.getByRole("banner").element().contains(el)).toBe(false);
+    expect(screen.getByTitle("Go to Home page").query()).toBeNull();
   });
 
-  test("at phone width the title stays in the bar and a long one does not widen the page", async () => {
+  test("at phone width the brand heads the drawer, and a long one truncates without widening the page", async () => {
     await page.viewport(390, 844);
     const screen = await frame_at(
       "/admin/1/banking",
-      <span className="flex min-w-0 max-w-80 items-center p-2">
+      <span className="flex w-full min-w-0 items-center">
         <span className="min-w-0 truncate">
           A Very Long Nonprofit Organization Name For The Greater Riverside Area
         </span>
       </span>
     );
 
-    await expect
-      .element(screen.getByRole("banner").getByText(/A Very Long/))
-      .toBeVisible();
+    await screen.getByRole("button", { name: "Menu" }).click();
+    const drawer = screen.getByRole("dialog", { name: "Menu" });
+    await expect.element(drawer.getByText(/A Very Long/)).toBeVisible();
+    const close = drawer.getByRole("button", { name: "Close menu" });
+    await expect.element(close).toBeVisible();
+    const long = drawer.getByText(/A Very Long/).element();
+    expect(long.getBoundingClientRect().right).toBeLessThanOrEqual(
+      close.element().getBoundingClientRect().left
+    );
     await expect
       .poll(() => document.documentElement.scrollWidth)
       .toBeLessThanOrEqual(390);

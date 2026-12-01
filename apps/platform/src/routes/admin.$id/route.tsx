@@ -50,7 +50,7 @@ export default function AdminLayout({
         email: data.user.email,
         org: data.endow.name,
       }}
-      title={<OrgSwitcher {...data.endow} />}
+      brand={<OrgSwitcher {...data.endow} />}
     />
   );
 }

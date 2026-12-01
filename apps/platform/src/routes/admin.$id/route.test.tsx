@@ -56,16 +56,25 @@ const Stub = createRoutesStub([
 ]);
 
 describe("npo admin org switcher", () => {
-  test("leads the app header in the logo's place, lists the orgs, and switching navigates", async () => {
+  test("heads the sidebar in the app mark's place, lists the orgs, and switching navigates", async () => {
     user_orgs.list = two_orgs;
     await page.viewport(1440, 900);
     const screen = await render(<Stub initialEntries={["/admin/11"]} />);
 
     const banner = screen.getByRole("banner");
-    const trigger = banner.getByRole("button", { name: "Current Org" });
+    const sidebar = screen.getByRole("complementary");
+    const trigger = sidebar.getByRole("button", {
+      name: "Current Org",
+      exact: true,
+    });
     await expect.element(trigger).toBeVisible();
 
-    expect(banner.getByTitle("Go to Home page").query()).toBeNull();
+    // once, in the sidebar head: the bar holds no switcher and the app mark
+    // is not drawn beside it
+    expect(
+      banner.getByRole("button", { name: "Current Org", exact: true }).query()
+    ).toBeNull();
+    expect(screen.getByTitle("Go to Home page").query()).toBeNull();
 
     await trigger.click();
     const second = screen.getByRole("menuitem", { name: "Second Org" });
@@ -87,8 +96,8 @@ describe("npo admin org switcher", () => {
     const screen = await render(<Stub initialEntries={["/admin/11"]} />);
 
     const trigger = screen
-      .getByRole("banner")
-      .getByRole("button", { name: "Current Org" });
+      .getByRole("complementary")
+      .getByRole("button", { name: "Current Org", exact: true });
     await expect.element(trigger).toBeVisible();
     (trigger.element() as HTMLElement).focus();
     await userEvent.keyboard("{Enter}");
@@ -107,15 +116,17 @@ describe("npo admin org switcher", () => {
       .toBeVisible();
   });
 
-  test("with one org the header shows it with no switcher", async () => {
+  test("with one org the sidebar head shows it with no switcher", async () => {
     user_orgs.list = [two_orgs[0]];
     await page.viewport(1440, 900);
     const screen = await render(<Stub initialEntries={["/admin/11"]} />);
 
-    const banner = screen.getByRole("banner");
-    await expect.element(banner.getByText("Current Org")).toBeVisible();
+    const sidebar = screen.getByRole("complementary");
+    await expect
+      .element(sidebar.getByText("Current Org").first())
+      .toBeVisible();
     expect(
-      banner.getByRole("button", { name: "Current Org" }).query()
+      sidebar.getByRole("button", { name: "Current Org", exact: true }).query()
     ).toBeNull();
   });
 });
