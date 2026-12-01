@@ -120,12 +120,32 @@ describe("a partner payment's contribution row reaches settlement", () => {
     expect(plan.revenue_logs.map((l) => l.type)).toEqual(["tip", "base-fee"]);
   });
 
-  test("a partner payment from before the flag follows the nonprofit", async () => {
-    const npo = (await seed_npo(db(), { hide_bg_tip: true }))!;
-    await seed_partner(db(), { npo_id: npo.id, donation_id: "don-old" });
-    const plan = await plan_for(settled("don-old", npo.id));
-    expect(plan.dist.fees.base).toBeCloseTo(1.5);
-  });
+  // the seeded attribution says the form offered the row; a null column is a
+  // payment claimed before the column existed
+  test.each([
+    { offered: true, base_fee: 0 },
+    { offered: false, base_fee: 1.5 },
+  ])(
+    "a partner payment from before the column follows its recorded attribution (offered $offered)",
+    async ({ offered, base_fee }) => {
+      // the nonprofit's setting says the opposite of the record
+      const npo = (await seed_npo(db(), { hide_bg_tip: offered }))!;
+      await seed_partner(db(), { npo_id: npo.id, donation_id: "don-old" });
+      await db()
+        .update(partner_payments)
+        .set({
+          contribution_row: null,
+          attribution: {
+            form: { id: "form-1", name: "Spring appeal" },
+            contribution_offered: offered,
+            deployment_origin: "https://partner.example",
+          },
+        })
+        .where(eq(partner_payments.donation_id, "don-old"));
+      const plan = await plan_for(settled("don-old", npo.id));
+      expect(plan.dist.fees.base).toBeCloseTo(base_fee);
+    }
+  );
 
   test("an ordinary donation follows hide_bg_tip", async () => {
     const hides = (await seed_npo(db(), { hide_bg_tip: true }))!;

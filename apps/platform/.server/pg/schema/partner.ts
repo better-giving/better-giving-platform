@@ -229,8 +229,9 @@ export const partner_payments = pgTable(
     // alert per order, however often paypal redelivers its approval
     capture_alert_order_id: text("capture_alert_order_id"),
     // whether the site's form showed the contribution row on this payment.
-    // settlement charges the base fee only when it was off; null (rows from
-    // before this column) leaves the nonprofit's `hide_bg_tip` in force
+    // settlement charges the base fee only when it was off. null on rows
+    // from before this column: `attribution.contribution_offered` holds the
+    // same answer there, and is what settlement reads
     contribution_row: boolean("contribution_row"),
   },
   (t) => [

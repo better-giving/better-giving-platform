@@ -151,13 +151,12 @@ export const settled_parts = (
 };
 
 /** whether the base fee is charged: the payment's row flag when it has one
- * (the fee is due only when the row was off), else the nonprofit's setting */
+ * (the fee is due only when the row was off), else the nonprofit's setting.
+ * a donation that is no partner payment has no flag */
 export const base_fee_due = (
   ctx: Pick<NpoSettlementContext, "hide_bg_tip" | "contribution_row">
 ): boolean =>
-  (ctx.contribution_row ?? null) === null
-    ? !!ctx.hide_bg_tip
-    : !ctx.contribution_row;
+  ctx.contribution_row == null ? !!ctx.hide_bg_tip : !ctx.contribution_row;
 
 /** what one npo's share nets after the base and fiscal sponsor fees, and what
  * its tip credits bg. settlement books these; a quote previews them */

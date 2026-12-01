@@ -95,7 +95,7 @@ export const partition_destinations = async (b: IDonationSettled) => {
         source,
         program,
         nav_price,
-        // a partner payment's own row flag; omitted for every other donation
+        // a partner payment's own row flag; omitted when there is none
         ...(contribution_row !== null && { contribution_row }),
       };
       destinations.push(i);
