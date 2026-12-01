@@ -211,6 +211,17 @@ describe("the surface model", () => {
       }))
     );
 
+  test("the registry's shadow-floating exemption is still spelled", () => {
+    const spelled = new Set(
+      literals
+        .filter(({ t }) => t.includes("shadow-floating"))
+        .map(({ file }) => registry_key(file, "shadow-floating"))
+    );
+    expect(REGISTRY_SPELLINGS.surface.filter((k) => !spelled.has(k))).toEqual(
+      []
+    );
+  });
+
   test("a floating layer is the popover fill at the card corner", () => {
     // a lone `shadow-floating` is a pinned header's IntersectionObserver
     // toggling the lift once it sticks; the element's own class string is

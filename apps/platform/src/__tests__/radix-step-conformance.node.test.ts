@@ -137,6 +137,12 @@ const findings = class_tokens
   );
 
 describe("each ramp step does its radix job", () => {
+  test("every registry pair is still spelled", () => {
+    // a pair the registry stopped spelling goes with the release that did it
+    const spelled = new Set(class_tokens.map(({ file, t }) => `${file} ${t}`));
+    expect([...registry_pairs].filter((k) => !spelled.has(k))).toEqual([]);
+  });
+
   test("the rules read the spellings they are written for", () => {
     const cases: [string, boolean][] = [
       ["text-gray-11", false],

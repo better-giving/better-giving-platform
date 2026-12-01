@@ -14,8 +14,8 @@ const groups: LinkGroup[] = [
         nests: ["program-editor"],
         icon: { fn: ListCheck },
       },
-      { title: "Savings", to: "savings", icon: { fn: Wallet } },
       { title: "Savings log", to: "savings/log", icon: { fn: Wallet } },
+      { title: "Savings", to: "savings", icon: { fn: Wallet } },
     ],
   },
 ];

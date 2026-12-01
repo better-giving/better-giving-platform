@@ -2,7 +2,8 @@ import type { LoaderFunctionArgs } from "react-router";
 import { get_session } from "#/.server/auth";
 import { user_get } from "$/pg/queries/user";
 
-// slim session probe for chrome consumers (header avatar + signed-in state).
+// slim session probe for chrome consumers (header avatar, name + signed-in
+// state).
 // keep separate from /api/me so nav doesn't pay for bookmark/org queries.
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { user } = await get_session(request);
@@ -23,7 +24,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       avatar_url: db_user?.avatar_url,
       // additive: the chrome's account button names the person, not "Account"
       name: user.name,
-      email: user.email,
     },
     { headers: { "cache-control": "private, no-store" } }
   );

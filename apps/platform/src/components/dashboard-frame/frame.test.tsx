@@ -35,10 +35,11 @@ const account = { name: "Amara Lindqvist", email: "amara@example.org" };
 afterEach(async () => {
   await cleanup();
   await reset_viewport();
-  localStorage.clear();
+  // biome-ignore lint/suspicious/noDocumentCookie: clears the one cookie the frame writes
+  document.cookie = "dashboard_rail=; Path=/; Max-Age=0";
 });
 
-function stub(brand?: ReactNode) {
+function stub(brand?: ReactNode, rail = false) {
   return createRoutesStub([
     {
       path: "/admin/:id",
@@ -47,6 +48,7 @@ function stub(brand?: ReactNode) {
           linkGroups={link_groups}
           rootRoute="/admin/:id/"
           account={account}
+          rail={rail}
           brand={brand}
         />
       ),
@@ -60,8 +62,8 @@ function stub(brand?: ReactNode) {
   ]);
 }
 
-async function frame_at(path: string, brand?: ReactNode) {
-  const Stub = stub(brand);
+async function frame_at(path: string, brand?: ReactNode, rail = false) {
+  const Stub = stub(brand, rail);
   return render(<Stub initialEntries={[path]} />);
 }
 
@@ -204,6 +206,7 @@ describe("dashboard frame account menu", () => {
             linkGroups={link_groups}
             rootRoute="/admin/:id/"
             account={account}
+            rail={false}
           />
         ),
         children: [{ path: "banking", Component: () => <h1>Banking</h1> }],
@@ -226,20 +229,36 @@ describe("dashboard frame account menu", () => {
 });
 
 describe("dashboard frame rail", () => {
-  test("the collapse toggle persists the choice across a remount", async () => {
+  test("the toggle saves the choice in a cookie the loaders read back", async () => {
     await page.viewport(1440, 900);
-    const first = await frame_at("/admin/1/banking");
-    await first.getByRole("button", { name: "Collapse sidebar" }).click();
-    expect(localStorage.getItem("dashboard:rail")).toBe("1");
-    await cleanup();
+    const screen = await frame_at("/admin/1/banking");
+    await screen.getByRole("button", { name: "Collapse sidebar" }).click();
+    expect(document.cookie).toContain("dashboard_rail=1");
+    await screen.getByRole("button", { name: "Expand sidebar" }).click();
+    expect(document.cookie).toContain("dashboard_rail=0");
+  });
 
-    const second = await frame_at("/admin/1/banking");
-    const expand = second.getByRole("button", { name: "Expand sidebar" });
-    await expect.element(expand).toBeVisible();
-    await expand.click();
-    expect(localStorage.getItem("dashboard:rail")).toBe("0");
+  test("a saved choice is the first render, not an animation from open", async () => {
+    await page.viewport(1440, 900);
+    const screen = await frame_at("/admin/1/banking", undefined, true);
     await expect
-      .element(second.getByRole("button", { name: "Collapse sidebar" }))
+      .element(screen.getByRole("button", { name: "Expand sidebar" }))
       .toBeVisible();
+  });
+});
+
+describe("dashboard frame on a phone: where you are", () => {
+  test("the bar names the owning link, and the desktop bar does not", async () => {
+    await page.viewport(390, 844);
+    const phone = await frame_at("/admin/1/banking");
+    await expect
+      .element(phone.getByRole("banner").getByText("Banking"))
+      .toBeVisible();
+    await cleanup();
+    await page.viewport(1440, 900);
+    const wide = await frame_at("/admin/1/banking");
+    await expect
+      .element(wide.getByRole("banner").getByText("Banking"))
+      .not.toBeVisible();
   });
 });

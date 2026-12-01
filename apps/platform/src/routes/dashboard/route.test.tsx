@@ -32,6 +32,7 @@ describe("donor dashboard shell", () => {
         // the loader's `user`, which the route's own loader supplies live
         loader: () => ({
           user: { name: "Amara Lindqvist", email: "amara@example.org" },
+          rail: false,
         }),
         Component: DonorDashboard,
         children: [{ index: true, Component: () => <h1>Jane Doe</h1> }],
@@ -40,7 +41,11 @@ describe("donor dashboard shell", () => {
     const screen = await render(<Stub initialEntries={["/dashboard"]} />);
 
     await expect
-      .element(screen.getByRole("button", { name: /Amara Lindqvist/ }))
+      .element(
+        screen
+          .getByRole("complementary")
+          .getByRole("button", { name: /Amara Lindqvist/ })
+      )
       .toBeVisible();
   });
 });

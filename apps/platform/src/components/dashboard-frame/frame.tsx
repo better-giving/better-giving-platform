@@ -5,22 +5,21 @@ import {
   MenuSeparator,
 } from "@better-giving/ui";
 import { LayoutDashboardIcon, LogOutIcon } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
-import { href, Outlet, useLocation, useSubmit } from "react-router";
+import { type ReactNode, useState } from "react";
+import { href, Outlet, useLocation, useParams, useSubmit } from "react-router";
 import { Footer } from "#/components/footer";
 import { DappLogo } from "#/components/image";
 import { use_session } from "#/hooks/use-session";
 import { find_active_link, type LinkGroup } from "./links";
-
-const RAIL_KEY = "dashboard:rail";
+import { save_rail } from "./rail";
 
 interface IDashboardFrame {
   linkGroups: LinkGroup[];
   /** the pattern each link's relative `to` hangs off, e.g. `/admin/:id/` */
   rootRoute: string;
-  /** name and email fall back to the session's when the route has no loader
-   *  user of its own (platform admin) */
-  account: { name?: string; email?: string; org?: string };
+  account: { name: string; email?: string; org?: string };
+  /** the rail's saved choice, from the layout loader (`rail_from`) */
+  rail: boolean;
   /** the sidebar head's mark, in the drawer's head too: the npo admin's org
    *  switcher takes the app mark's place. default is the app mark */
   brand?: ReactNode;
@@ -38,23 +37,18 @@ export function DashboardFrame({
   linkGroups,
   rootRoute,
   account,
+  rail,
   brand,
   title,
 }: IDashboardFrame) {
   const path = useLocation().pathname;
   const submit = useSubmit();
   const { session } = use_session();
-  const [collapsed, set_collapsed] = useState(false);
-  const name = account.name ?? session?.name ?? "Account";
-  const email = account.email ?? session?.email;
-
-  // read after mount: the server cannot know the choice, and a first render
-  // that disagreed with it would fail hydration
-  useEffect(() => {
-    try {
-      set_collapsed(localStorage.getItem(RAIL_KEY) === "1");
-    } catch {}
-  }, []);
+  const [collapsed, set_collapsed] = useState(rail);
+  // a different org is a different page tree: remounting the shell also closes
+  // a phone drawer left open by the org switcher, whose menu sits outside it
+  const org_id = useParams().id;
+  const { name, email } = account;
 
   // the owning link, not just a `to` prefix: a `nests` page (program-editor)
   // marks the link that declares it
@@ -65,6 +59,7 @@ export function DashboardFrame({
   return (
     <div className="grid grid-cols-[minmax(0,1fr)]">
       <AppShell
+        key={org_id}
         brand={brand ?? <DappLogo classes="h-9 w-auto inline-block" />}
         groups={linkGroups.map((g) => ({
           title: g.title,
@@ -102,13 +97,17 @@ export function DashboardFrame({
             </>
           ),
         }}
-        bar={{ title }}
+        bar={{
+          // the phone's only sign of where you are: the sidebar is a drawer
+          // there, and from md its marked row says it
+          title: title ?? (
+            <span className="md:hidden">{active?.link.title}</span>
+          ),
+        }}
         collapsed={collapsed}
         onCollapsedChange={(c) => {
           set_collapsed(c);
-          try {
-            localStorage.setItem(RAIL_KEY, c ? "1" : "0");
-          } catch {}
+          save_rail(c);
         }}
       >
         {/* the page's one main landmark is the shell's: route focus lands on

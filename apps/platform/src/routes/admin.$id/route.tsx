@@ -4,7 +4,7 @@ import {
   npo_admin_mdlwr,
   user_ctx,
 } from "#/.server/auth";
-import { DashboardFrame } from "#/components/dashboard-frame";
+import { DashboardFrame, rail_from } from "#/components/dashboard-frame";
 import { npo_get } from "$/pg/queries/npo";
 import type { Route } from "./+types/route";
 import { linkGroups } from "./constants";
@@ -19,7 +19,7 @@ export const meta: Route.MetaFunction = ({ loaderData: d }) =>
 
 export const middleware = [auth_mdlwr, npo_admin_mdlwr];
 
-export const loader = async ({ context }: Route.LoaderArgs) => {
+export const loader = async ({ context, request }: Route.LoaderArgs) => {
   const user = context.get(user_ctx);
   const id = context.get(admin_ctx);
 
@@ -29,6 +29,7 @@ export const loader = async ({ context }: Route.LoaderArgs) => {
   return {
     user,
     id,
+    rail: rail_from(request),
     endow: {
       logo: npo.logo,
       name: npo.name,
@@ -45,6 +46,7 @@ export default function AdminLayout({
     <DashboardFrame
       rootRoute="/admin/:id/"
       linkGroups={linkGroups}
+      rail={data.rail}
       account={{
         name: data.user.name,
         email: data.user.email,
