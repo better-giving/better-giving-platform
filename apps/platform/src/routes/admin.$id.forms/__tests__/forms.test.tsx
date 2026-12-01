@@ -470,3 +470,41 @@ describe("admin disables a form", () => {
       .toBeInTheDocument();
   });
 });
+
+describe("admin pages through a long forms list", () => {
+  it("shows the 11th form on View More instead of repeating the first 10", async () => {
+    const npo = await seed_npo();
+    // 11 forms, each a day older, so the date cursor is unambiguous
+    for (let i = 0; i < 11; i++) {
+      await seed_form(npo.id, {
+        tag: `form-${i}`,
+        date_created: new Date(Date.UTC(2026, 0, 20 - i)).toISOString(),
+      });
+    }
+
+    const screen = await render_page(npo.id);
+
+    /** form links in table order, excluding the View More row */
+    const form_tags = () =>
+      screen
+        .getByRole("row")
+        .elements()
+        .slice(1)
+        .map((r) => r.querySelector("a")?.textContent)
+        .filter((t): t is string => !!t);
+
+    await expect.element(screen.getByText("form-0")).toBeVisible();
+    await vi.waitFor(() => expect(form_tags()).toHaveLength(10));
+
+    await screen.getByRole("button", { name: /view more/i }).click();
+
+    // the regression repeated page 1 here: 20 rows, form-0 … form-9 twice
+    await vi.waitFor(() => expect(form_tags()).toHaveLength(11));
+    expect(form_tags()).toEqual(
+      Array.from({ length: 11 }, (_, i) => `form-${i}`)
+    );
+    await expect
+      .element(screen.getByRole("button", { name: /view more/i }))
+      .not.toBeInTheDocument();
+  });
+});
