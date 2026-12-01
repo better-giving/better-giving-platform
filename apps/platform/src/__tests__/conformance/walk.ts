@@ -28,18 +28,18 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-/** registry-owned spellings in the frame files (packages/ui/bg-design.json,
- *  items `app-shell`, `nav-list`, `top-bar`, `menu`, `avatar`), as
- *  `file token` pairs: the registry changes them by a release, so a sweep that
- *  disagrees with one reports a registry gap to the design-system PM and not
- *  drift here. a pair that stops being spelled is dead weight, so each sweep
- *  fails on an unused one. */
 /** the class is assembled from its parts: the sweeps read every source file,
  *  this one included, and would flag the class spelled whole */
 function k(file: string, family: string, value: string) {
   return `${file} ${family}-${value}`;
 }
 
+/** registry-owned spellings in the frame files (packages/ui/bg-design.json,
+ *  items `app-shell`, `nav-list`, `top-bar`, `menu`, `avatar`), as
+ *  `file token` pairs: the registry changes them by a release, so a sweep that
+ *  disagrees with one reports a registry gap to the design-system PM and not
+ *  drift here. a pair that stops being spelled is dead weight, so each sweep
+ *  fails on an unused one. */
 export const REGISTRY_SPELLINGS = {
   // the ladder has no 1.375 / 2.75 / 2.875 rung and the shell uses calc()
   spacing: [
