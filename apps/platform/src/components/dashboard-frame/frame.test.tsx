@@ -1,3 +1,4 @@
+import { Breadcrumb } from "@better-giving/ui";
 import { ListCheck, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import { createRoutesStub } from "react-router";
@@ -403,5 +404,85 @@ describe("dashboard frame on a phone: where you are", () => {
     await page.viewport(1440, 900);
     const wide = await frame_at("/admin/1/banking");
     expect(wide.getByRole("banner").elements()).toHaveLength(0);
+  });
+});
+
+describe("dashboard frame's nested page trail", () => {
+  const middle = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    return r.top + r.height / 2;
+  };
+  const nested = (rail: boolean) => {
+    const Stub = createRoutesStub([
+      {
+        path: "/admin/:id",
+        Component: () => (
+          <DashboardFrame
+            linkGroups={link_groups}
+            rootRoute="/admin/:id/"
+            account={account}
+            rail={rail}
+            brand={<span>Org name</span>}
+          />
+        ),
+        children: [
+          {
+            path: "banking/new",
+            Component: () => (
+              <div className="px-4 py-4 md:px-10 md:py-8">
+                <Breadcrumb
+                  classes="mb-3"
+                  items={[
+                    { label: "Banking", to: "/admin/1/banking" },
+                    { label: "Add a bank account" },
+                  ]}
+                />
+                <p>Below</p>
+              </div>
+            ),
+          },
+        ],
+      },
+    ]);
+    return render(<Stub initialEntries={["/admin/1/banking/new"]} />);
+  };
+
+  test.for<[string, boolean, number]>([
+    ["open", false, 1440],
+    ["open", false, 768],
+    ["collapsed", true, 1440],
+  ])(
+    "the trail's text is on the sidebar head's line, %s sidebar at %s px",
+    async ([, rail, width]) => {
+      await page.viewport(width, 900);
+      const screen = await nested(rail);
+      const h1 = screen.getByRole("heading", { name: "Add a bank account" });
+      await expect.element(h1).toBeVisible();
+      // the open head shows the org name; the rail's head holds the toggle
+      // alone, on the same line
+      const mark = rail
+        ? screen.getByRole("button", { name: "Expand sidebar" })
+        : screen.getByText("Org name");
+      // the head's middle is 32px; the mark's own box is within a pixel of it
+      expect(middle(h1.element())).toBe(32);
+      expect(Math.abs(middle(mark.element()) - 32)).toBeLessThanOrEqual(1);
+    }
+  );
+
+  test("the page under the trail does not move, and the phone trail is not lifted", async () => {
+    await page.viewport(1440, 900);
+    const wide = await nested(false);
+    await expect.element(wide.getByText("Below")).toBeVisible();
+    // 32px gutter + 20px line + the caller's 12px gap
+    expect(wide.getByText("Below").element().getBoundingClientRect().top).toBe(
+      64
+    );
+    await cleanup();
+    await page.viewport(390, 844);
+    const phone = await nested(false);
+    const h1 = phone.getByRole("heading", { name: "Add a bank account" });
+    await expect.element(h1).toBeVisible();
+    // the bar's 64px row, then the 16px gutter and half the 20px line
+    expect(middle(h1.element())).toBeCloseTo(64 + 16 + 10, 0);
   });
 });
