@@ -117,6 +117,9 @@ export function DashboardFrame({
           save_rail(c);
         }}
       >
+        {/* the shell pins the line across the page column, a direct child of
+            its children and none in `bar`; the bar is gone from md */}
+        {progress != null && <RouteProgress value={progress} />}
         {/* the page's one main landmark is the shell's: route focus lands on
             the first h1 inside it, so the views below must not render a
             <main> of their own. the wrapper is the container the views'
@@ -127,9 +130,6 @@ export function DashboardFrame({
             the last class is for the shared fields (`ImgEditor`, `FileDropzone`)
             that offset an anchored landing by 24 for a sticky header: public
             pages keep it, and here only the phone has a bar to clear. */}
-        {/* the shell pins the line across the page column, a direct child of
-            its children and none in `bar`; the bar is gone from md */}
-        {progress != null && <RouteProgress value={progress} />}
         <div className="@container min-w-0 -mx-5 -my-6 md:-mx-10 md:-my-8 md:[&_.scroll-mt-24]:scroll-mt-0">
           <Outlet />
         </div>

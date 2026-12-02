@@ -10,7 +10,8 @@ export function use_route_progress(): number | null {
 
   useEffect(() => {
     if (state !== "idle") {
-      set_value(5);
+      // submitting → loading is one navigation: only a fresh or finished line restarts
+      set_value((v) => (v == null || v === 100 ? 5 : v));
       const id = setInterval(
         () => set_value((v) => (v == null ? v : v + (95 - v) * 0.1)),
         300
