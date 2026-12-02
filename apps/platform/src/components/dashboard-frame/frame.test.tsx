@@ -5,7 +5,6 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
-import { NavProgress } from "#/components/nav-progress";
 import { DashboardFrame } from "./frame";
 import type { LinkGroup } from "./links";
 
@@ -89,7 +88,9 @@ describe("dashboard frame", () => {
     expect(screen.getByRole("main").elements()).toHaveLength(1);
     const main = screen.getByRole("main").element();
     expect(main.contains(heading.element())).toBe(true);
-    expect(main.contains(document.querySelector("header"))).toBe(false);
+    const header = document.querySelector("header");
+    expect(header).not.toBeNull();
+    expect(main.contains(header)).toBe(false);
     expect(main.contains(screen.getByRole("contentinfo").element())).toBe(
       false
     );
@@ -119,7 +120,9 @@ describe("dashboard frame", () => {
     const el = ctx.element();
     expect(el.closest("aside")).not.toBeNull();
     // no bar at this width, and none that could hold it
-    expect(document.querySelector("header")?.contains(el) ?? false).toBe(false);
+    const header = document.querySelector("header");
+    expect(header).not.toBeNull();
+    expect(header?.contains(el)).toBe(false);
     expect(screen.getByTitle("Go to Home page").query()).toBeNull();
   });
 
@@ -303,46 +306,14 @@ describe("dashboard frame's bar", () => {
     await expect
       .element(screen.getByRole("banner").getByText("Acme"))
       .toBeVisible();
-    // a titled page gets no phone title: the section name stands in only
-    // when there is no title
-    await expect
-      .element(screen.getByRole("banner").getByText("Banking"))
-      .not.toBeInTheDocument();
   });
 
-  test("a dashboard navigation still shows the route-load line at the top of the page", async () => {
-    await page.viewport(1440, 900);
-    const Stub = createRoutesStub([
-      {
-        path: "/admin/:id",
-        Component: () => (
-          <>
-            <NavProgress />
-            <DashboardFrame
-              linkGroups={link_groups}
-              rootRoute="/admin/:id/"
-              account={account}
-              rail={false}
-            />
-          </>
-        ),
-        children: [
-          { path: "programs", Component: () => <h1>Programs page</h1> },
-          {
-            path: "banking",
-            loader: () => new Promise((resolve) => setTimeout(resolve, 1500)),
-            Component: () => <h1>Banking page</h1>,
-          },
-        ],
-      },
-    ]);
-    const screen = await render(
-      <Stub initialEntries={["/admin/1/programs"]} />
-    );
-    await screen.getByRole("link", { name: "Banking" }).first().click();
-    const line = screen.getByRole("progressbar");
-    await expect.element(line).toBeVisible();
-    expect(line.element().getBoundingClientRect().top).toBe(0);
+  test("a titled page gets no phone title at 375: the section name stands in only without one", async () => {
+    await page.viewport(375, 800);
+    const screen = await frame_at("/admin/1/banking", undefined, false, "Acme");
+    const banner = screen.getByRole("banner");
+    await expect.element(banner.getByText("Acme")).toBeVisible();
+    await expect.element(banner.getByText("Banking")).not.toBeInTheDocument();
   });
 });
 

@@ -81,14 +81,22 @@ describe("Breadcrumb", () => {
     expect(nav.getBoundingClientRect().width).toBeLessThanOrEqual(300);
   });
 
-  test("the trail is 14px, and its chevron is no taller than the text", async () => {
+  test("the trail is 14px in the body face, and its chevron is 14px", async () => {
     const screen = await mount();
     const ol = screen.getByRole("list").element();
     expect(getComputedStyle(ol).fontSize).toBe("14px");
     const h1 = screen.getByRole("heading", { level: 1 }).element();
     expect(getComputedStyle(h1).fontSize).toBe("14px");
     expect(getComputedStyle(h1).fontWeight).toBe("600");
+    // base.css gives every heading the display face; the trail's h1 takes the
+    // body's back. a bare h1 proves the two faces differ in this harness
+    const bare = document.body.appendChild(document.createElement("h1"));
+    const display = getComputedStyle(bare).fontFamily;
+    bare.remove();
+    const body = getComputedStyle(document.body).fontFamily;
+    expect(display).not.toBe(body);
+    expect(getComputedStyle(h1).fontFamily).toBe(body);
     const chevron = ol.querySelector("svg") as SVGElement;
-    expect(chevron.getBoundingClientRect().height).toBeLessThanOrEqual(14);
+    expect(chevron.getBoundingClientRect().height).toBe(14);
   });
 });
