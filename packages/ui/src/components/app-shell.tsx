@@ -43,7 +43,7 @@ const no_bar_class = "md:grid-rows-[1fr] md:[--ds-bar-h:0px]";
 /** the route-load line of a shell with no bar from 768px: fixed to the top of
  *  the viewport over the page's column, where the bar's own line would be */
 const bare_progress_class =
-  "pointer-events-none fixed inset-x-0 inset-bs-0 z-sticky block-0 md:start-(--ds-sidebar-w) max-md:hidden";
+  "pointer-events-none fixed inset-x-0 inset-bs-0 z-top block-0 md:start-(--ds-sidebar-w) max-md:hidden";
 /** the rail: labels, group titles, counts and the account's text leave sight
  *  but stay in the accessible names; rows hold their glyph on the rail's line
  *  by padding, never by centring in a width that is still moving; groups part
@@ -154,21 +154,13 @@ export type ShellCreate = {
  *  gated off, or still loading) draws as none, never as a button that does
  *  nothing */
 function drawn_create(create?: ShellCreate) {
-  return create && (create.onPress || has_rows(create.menu))
-    ? create
-    : undefined;
+  return create && (create.onPress || has(create.menu)) ? create : undefined;
 }
 
-/** a bar prop counts as content by what it renders: `[]` and `false` draw
- *  nothing */
+/** a node counts by what it renders: `[]` (rows mapped from a list still
+ *  loading), `false`, `null` and `""` draw nothing, though `[]` is truthy */
 function has(node: ReactNode) {
-  return Children.toArray(node).length > 0;
-}
-
-/** a menu counts by what it renders: `[]` (rows mapped from a list still
- *  loading) is truthy and draws nothing */
-function has_rows(menu: ReactNode) {
-  return Children.toArray(menu).length > 0;
+  return Children.toArray(node).some((c) => c !== "");
 }
 
 type Labels = {

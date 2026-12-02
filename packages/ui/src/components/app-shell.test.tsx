@@ -6,7 +6,9 @@ import { AppShell } from "./app-shell";
 
 const account = { name: "Amara Lindqvist", menu: null };
 
-const mount = (bar: Parameters<typeof AppShell>[0]["bar"]) =>
+type Bar = Parameters<typeof AppShell>[0]["bar"];
+
+const mount = (bar: Bar) =>
   render(
     <MemoryRouter>
       <AppShell
@@ -56,6 +58,42 @@ describe("AppShell's bar", () => {
     await expect.element(titled.getByRole("banner")).toBeVisible();
     await expect.element(titled.getByText("Acme")).toBeVisible();
     expect(top(titled.getByRole("main").element())).toBe(64);
+  });
+
+  test.for<[string, Bar]>([
+    ["crumbs", { crumbs: [{ label: "Banking" }] }],
+    ["actions", { actions: <button type="button">Add</button> }],
+    ["secondary", { secondary: <button type="button">Bell</button> }],
+  ])("%s alone keep the bar at 1440", async ([, bar]) => {
+    await page.viewport(1440, 900);
+    const screen = await mount(bar);
+    await expect.element(screen.getByRole("banner")).toBeVisible();
+    expect(top(screen.getByRole("main").element())).toBe(64);
+  });
+
+  test.for([[], false, null, ""])(
+    "a title or actions of %j draws nothing, so no bar at 1440",
+    async (empty) => {
+      await page.viewport(1440, 900);
+      await mount({ actions: empty, secondary: empty, crumbs: [] });
+      expect(getComputedStyle(header()).display).toBe("none");
+    }
+  );
+
+  test("the sidebar's head keeps 4rem without a bar", async () => {
+    await page.viewport(1440, 900);
+    const screen = await mount({});
+    const head = screen.getByText("Mark").element().closest("aside")
+      ?.firstElementChild as HTMLElement;
+    expect(head.getBoundingClientRect().height).toBe(64);
+  });
+
+  test("under 768px the bar holds the line, and there is one", async () => {
+    await page.viewport(375, 800);
+    const screen = await mount({ progress: 40 });
+    const bar = screen.getByRole("banner");
+    await expect.element(bar.getByRole("progressbar")).toBeVisible();
+    expect(screen.getByRole("progressbar").elements()).toHaveLength(1);
   });
 
   test("the route-load line shows at the top of the page with no bar", async () => {

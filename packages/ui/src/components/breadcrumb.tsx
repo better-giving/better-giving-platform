@@ -36,7 +36,7 @@ export function Breadcrumb({ items, classes = "" }: IBreadcrumb) {
           <li className="min-w-0">
             <h1
               aria-current="page"
-              className="truncate font-semibold text-gray-12"
+              className="truncate font-body font-semibold text-gray-12"
             >
               {current.label}
             </h1>
