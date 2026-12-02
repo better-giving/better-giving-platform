@@ -303,7 +303,8 @@ describe("dashboard frame's bar", () => {
     await expect
       .element(screen.getByRole("banner").getByText("Acme"))
       .toBeVisible();
-    // the section name is the phone's only
+    // a titled page gets no phone title: the section name stands in only
+    // when there is no title
     await expect
       .element(screen.getByRole("banner").getByText("Banking"))
       .not.toBeInTheDocument();
