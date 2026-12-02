@@ -1020,6 +1020,26 @@ describe("POST /api/partner/v1/payments", () => {
     );
   });
 
+  test("a takeover that flips the contribution choice is a conflict, and the row keeps its own", async () => {
+    const { key } = await seed();
+    create_grant.mockRejectedValueOnce(new Error("lost the reply"));
+    await post(key.key, daf("g-1", "wf_1"));
+    await stale("g-1");
+    // no contribution, so the flipped choice is the only difference
+    const flipped = { ...daf("g-2", "wf_1"), contribution_offered: false };
+    expect(fingerprint_of(flipped as never)).toBe(
+      fingerprint_of({ ...flipped, contribution_offered: true } as never)
+    );
+
+    const res = await post(key.key, flipped);
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("idempotency_conflict");
+    const [row] = await db().select().from(partner_payments);
+    expect(row!.gift_id).toBe("g-1");
+    expect(row!.contribution_row).toBe(true);
+  });
+
   test("a chariot rate limit is a retryable 503, and a chariot refusal is a 502 that closes its row", async () => {
     const { key } = await seed();
     create_grant.mockRejectedValueOnce(new ChariotError(429, "{}", null));
@@ -1451,9 +1471,14 @@ describe("POST /api/partner/v1/payments", () => {
       }
     );
 
-    test("a payment saved before the column keeps its recorded choice", async () => {
+    test("a payment saved before the column is judged by its recorded choice, not its fingerprint", async () => {
       const { key } = await seed();
       const sent = body({ ...no_contribution, contribution_offered: true });
+      // an older row's stored fingerprint holds no flag; it must stay so, or
+      // hashing the flag in would conflict every legitimate retry of one
+      expect(fingerprint_of(sent as never)).toBe(
+        fingerprint_of({ ...sent, contribution_offered: false } as never)
+      );
       const first = await (await post(key.key, sent)).json();
       // a row from before this deploy: no column, and the attribution holds it
       await db().update(partner_payments).set({ contribution_row: null });
@@ -1810,6 +1835,16 @@ describe("POST /api/partner/v1/payments - Idempotency-Key", () => {
     );
     expect(other.status).toBe(409);
     expect((await other.json()).code).toBe("idempotency_conflict");
+
+    // the replaced row holds the key under a renamed gift id, so only the
+    // key's own check sees a flipped choice on the same gift_id
+    const flipped = await post_keyed(
+      key.key,
+      body({ method: "paypal", contribution_offered: false }),
+      "idem-1"
+    );
+    expect(flipped.status).toBe(409);
+    expect((await flipped.json()).code).toBe("idempotency_conflict");
 
     create_order.mockResolvedValue({ id: "ORDER-2" });
     const again = await post_keyed(key.key, paypal, "idem-1");
