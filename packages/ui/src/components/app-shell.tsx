@@ -38,7 +38,8 @@ const shell_class = [
   `${bar_h} [--ds-sidebar-w:--spacing(64)] [--ds-sidebar-w-collapsed:--spacing(14)] data-collapsed:[--ds-sidebar-w:var(--ds-sidebar-w-collapsed)]`,
 ].join(" ");
 /** a bar with nothing to show from 768px: its row and hairline leave, and the
- *  page starts at the top. the sidebar spans the one row left */
+ *  page starts at the top. the sidebar's row-span-2 still spans the 1fr row
+ *  and an implicit one under it, which sizes to 0 */
 const no_bar_class = "md:grid-rows-[1fr] md:[--ds-bar-h:0px]";
 /** the route-load line of a shell with no bar from 768px: fixed to the top of
  *  the viewport over the page's column, where the bar's own line would be */
