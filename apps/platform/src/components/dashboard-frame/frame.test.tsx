@@ -315,6 +315,44 @@ describe("dashboard frame's bar", () => {
     await expect.element(banner.getByText("Acme")).toBeVisible();
     await expect.element(banner.getByText("Banking")).not.toBeInTheDocument();
   });
+
+  // the sidebar's links are in the page at 1440; a phone reaches them through
+  // the drawer, whose own test covers the navigation
+  test.for([1440])(
+    "a dashboard navigation shows the frame's route-load line at the top of the page at %ipx",
+    async (w) => {
+      await page.viewport(w, 900);
+      const Stub = createRoutesStub([
+        {
+          path: "/admin/:id",
+          Component: () => (
+            <DashboardFrame
+              linkGroups={link_groups}
+              rootRoute="/admin/:id/"
+              account={account}
+              rail={false}
+            />
+          ),
+          children: [
+            { path: "programs", Component: () => <h1>Programs page</h1> },
+            {
+              path: "banking",
+              loader: () => new Promise((done) => setTimeout(done, 3000)),
+              Component: () => <h1>Banking page</h1>,
+            },
+          ],
+        },
+      ]);
+      const screen = await render(
+        <Stub initialEntries={["/admin/1/programs"]} />
+      );
+      expect(screen.getByRole("progressbar").elements()).toHaveLength(0);
+      await screen.getByRole("link", { name: "Banking" }).first().click();
+      const line = screen.getByRole("progressbar", { name: "Loading page" });
+      await expect.element(line).toBeVisible();
+      expect(line.element().getBoundingClientRect().top).toBe(0);
+    }
+  );
 });
 
 describe("dashboard frame's anchored landings", () => {

@@ -1,14 +1,16 @@
+import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { AppShell } from "./app-shell";
+import { RouteProgress } from "./top-bar";
 
 const account = { name: "Amara Lindqvist", menu: null };
 
 type Bar = Parameters<typeof AppShell>[0]["bar"];
 
-const mount = (bar: Bar, collapsed = false) =>
+const mount = (bar: Bar, collapsed = false, lead?: ReactNode) =>
   render(
     <MemoryRouter>
       <AppShell
@@ -19,6 +21,7 @@ const mount = (bar: Bar, collapsed = false) =>
         collapsed={collapsed}
         onCollapsedChange={() => {}}
       >
+        {lead}
         <h1>Page</h1>
       </AppShell>
     </MemoryRouter>
@@ -81,7 +84,7 @@ describe("AppShell's bar", () => {
   });
 
   test.for(
-    [[], false, null, ""].flatMap((empty) => [
+    [false, null, ""].flatMap((empty) => [
       ["title", { title: empty }],
       ["actions", { actions: empty }],
       ["secondary", { secondary: empty }],
@@ -116,39 +119,35 @@ describe("AppShell's bar", () => {
     expect(head.getBoundingClientRect().height).toBe(64);
   });
 
-  test("under 768px the bar holds the line, and there is one", async () => {
-    await page.viewport(375, 800);
-    const screen = await mount({ progress: 40 });
-    const bar = screen.getByRole("banner");
-    await expect.element(bar.getByRole("progressbar")).toBeVisible();
-    expect(screen.getByRole("progressbar").elements()).toHaveLength(1);
-  });
-
   test.for<[string, boolean, number]>([
     ["open", false, 256],
     ["collapsed", true, 56],
   ])(
-    "the route-load line sits over the page's column at the top, %s sidebar",
+    "a RouteProgress child sits over the page's column at the top, %s sidebar, with no bar",
     async ([, collapsed, sidebar]) => {
       await page.viewport(1440, 900);
-      const screen = await mount({ progress: 40 }, collapsed);
+      const screen = await mount({}, collapsed, <RouteProgress value={40} />);
       const line = screen.getByRole("progressbar", { name: "Loading page" });
       await expect.element(line).toHaveAttribute("aria-valuenow", "40");
       await expect.element(line).toBeVisible();
-      const box = (
-        line.element().parentElement as HTMLElement
-      ).getBoundingClientRect();
+      const box = line.element().getBoundingClientRect();
       expect(box.top).toBe(0);
       expect(box.left).toBe(sidebar);
       expect(box.right).toBe(1440);
     }
   );
 
-  test("under 768px the empty bar's line is the only one, not the page-top line", async () => {
-    await page.viewport(767, 800);
-    const screen = await mount({ progress: 40 });
+  test("under 768px there is one line, across the frame's top edge", async () => {
+    await page.viewport(375, 800);
+    const screen = await mount({}, false, <RouteProgress value={40} />);
     const lines = screen.getByRole("progressbar").elements();
     expect(lines).toHaveLength(1);
-    expect(header().contains(lines[0])).toBe(true);
+    expect(lines[0].getBoundingClientRect().top).toBe(0);
+  });
+
+  test("progress in the bar alone does not keep the bar at 1440", async () => {
+    await page.viewport(1440, 900);
+    await mount({ progress: 40 });
+    expect(getComputedStyle(header()).display).toBe("none");
   });
 });

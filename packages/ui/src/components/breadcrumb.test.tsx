@@ -1,7 +1,7 @@
 import { MemoryRouter } from "react-router";
 import { describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
-import { Breadcrumb } from "./breadcrumb";
+import { Breadcrumb } from "./page-breadcrumb";
 
 const items = [
   { label: "Programs", to: "/admin/9/programs" },
@@ -59,7 +59,7 @@ describe("Breadcrumb", () => {
       .toHaveTextContent("Spring appeal");
   });
 
-  test("in a narrow column the ancestors keep their labels and only the current item truncates", async () => {
+  test("in a narrow column the ancestors keep their labels and a long current name wraps, never widening the page", async () => {
     const screen = await render(
       <MemoryRouter>
         <div style={{ width: 300 }}>
@@ -76,7 +76,8 @@ describe("Breadcrumb", () => {
     expect(link.scrollWidth).toBeGreaterThan(0);
     expect(link.scrollWidth).toBeLessThanOrEqual(link.clientWidth);
     const h1 = screen.getByRole("heading", { level: 1 }).element();
-    expect(h1.scrollWidth).toBeGreaterThan(h1.clientWidth);
+    expect(h1.scrollWidth).toBeLessThanOrEqual(h1.clientWidth);
+    expect(h1.getBoundingClientRect().height).toBeGreaterThan(20);
     const nav = screen.getByRole("navigation").element();
     expect(nav.getBoundingClientRect().width).toBeLessThanOrEqual(300);
   });

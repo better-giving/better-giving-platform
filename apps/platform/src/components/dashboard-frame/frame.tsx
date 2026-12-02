@@ -3,6 +3,7 @@ import {
   MenuHeader,
   MenuItem,
   MenuSeparator,
+  RouteProgress,
 } from "@better-giving/ui";
 import { LayoutDashboardIcon, LogOutIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -12,6 +13,7 @@ import { DappLogo } from "#/components/image";
 import { use_session } from "#/hooks/use-session";
 import { find_active_link, type LinkGroup } from "./links";
 import { save_rail } from "./rail";
+import { use_route_progress } from "./route-progress";
 
 interface IDashboardFrame {
   linkGroups: LinkGroup[];
@@ -48,6 +50,7 @@ export function DashboardFrame({
   // a different org is a different page tree: remounting the shell on a switch
   // starts it fresh for that org, a phone drawer included
   const org_id = useParams().id;
+  const progress = use_route_progress();
   const { name, email } = account;
 
   // the owning link, not just a `to` prefix: a `nests` page (program-editor)
@@ -124,6 +127,9 @@ export function DashboardFrame({
             the last class is for the shared fields (`ImgEditor`, `FileDropzone`)
             that offset an anchored landing by 24 for a sticky header: public
             pages keep it, and here only the phone has a bar to clear. */}
+        {/* the shell pins the line across the page column, a direct child of
+            its children and none in `bar`; the bar is gone from md */}
+        {progress != null && <RouteProgress value={progress} />}
         <div className="@container min-w-0 -mx-5 -my-6 md:-mx-10 md:-my-8 md:[&_.scroll-mt-24]:scroll-mt-0">
           <Outlet />
         </div>

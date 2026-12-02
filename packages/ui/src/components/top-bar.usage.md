@@ -1,12 +1,12 @@
 # top-bar
 
-Registry item `top-bar` (file: `components/top-bar.tsx`). Needs the `tokens` item, the `button` item, the `avatar` item (the account button), the `menu` item (its menu), `react`, `react-router` and `lucide-react`.
+Registry item `top-bar` (file: `components/top-bar.tsx`). Needs the `tokens` item, the `breadcrumb` item (the trail), the `button` item, the `avatar` item (the account button), the `menu` item (its menu), `react` and `lucide-react`.
 
-The app's header: where you are, the page's actions, the account and the route-load line. `Crumbs`, the trail of pages above this one, ships here too; the `page-header` item uses it.
+The app's header: where you are, the page's actions, the account and the route-load line. `Crumbs`, the trail of pages above this one, is exported from here too, as a thin wrapper over the `breadcrumb` item (same props), so the bar's trail and the page header's can never differ; the `page-header` item uses it.
 
 ## API
 
-`import { TopBar, Crumbs, RouteProgress, type Crumb, type Account } from "./components/top-bar"`.
+`import { TopBar, Crumbs, RouteProgress, bar_has_content, type Crumb, type Account } from "./components/top-bar"`.
 
 ```tsx
 <TopBar
@@ -38,21 +38,26 @@ The app's header: where you are, the page's actions, the account and the route-l
 
 - `crumbs`: `Crumb[]`, the pages above this one, the current page last. Under 768px they fold to a ghost icon back button to the page above (`arrow-left`, mirrored in a right-to-left page, named "Back to <label>") and the current page's name at 16px, cut with an ellipsis.
 - `title`: a title in place of crumbs, the display face at 18px on the tight tracking, cut with an ellipsis. Inside an app shell this is the organization's name; the page header below owns the page's `h1`, so this is a `<p>`.
+- `phone_title`: drawn under 768px only, in the folded slot, in the same 16px bold display face with an ellipsis as the folded current page's name. Beside `crumbs` it takes the place of that name (the back button stays); beside `title` it takes the place of the title under 768px, and from 768px the bar shows `title` unchanged. Pass a shorter form of the name: in a shell, the organization's short name when `title` is its full name, or the page's short name when `crumbs` end in a long one. Leave it out and the folded name, or `title`, shows as before.
 - `brand`: the app's mark, for a signed-out bar. The registry ships no logo.
 - `actions`: kept at every width, such as the primary button.
 - `secondary`: out of sight under 768px, such as a notification bell (a `BareIconButton`) or a secondary button.
 - `account`: signed in, `{ name, src?, label?, menu }`: a 32px `Avatar as="button"` (`--secondary`, `--accent-12` initials) named by `label` or the name, with `aria-haspopup="menu"` and `aria-expanded`, opening the `menu` rows (the `menu` item) bottom-end under it. `"pending"` while the session is unknown: the avatar's 32px is held empty, so nothing shifts when it lands. Leave it out inside an app shell, whose sidebar holds the account.
 - `signed_out`: what the account's slot holds signed out: "Log in" and the sign-up button.
-- `phone_title`: a title under 768px only (18px, like `title`): where a phone is, when the sidebar is a drawer. It is hidden from 768px and is not content there: an `app-shell` with only this draws no bar from 768px (its `app-shell` note has the rule). `TopBar` itself always draws its `<header>`.
-- `progress`: the route-load line, 0 to 100, or `null` for none (below).
+- `progress`: the route-load line, 0 to 100, or `null` for none (below). It does not keep an otherwise empty bar (see "Nothing to draw").
+- `menu_button`: the app shell's drawer button, drawn under 768px, where it always keeps the bar. The `app-shell` item sets it; leave it out elsewhere.
 - `labels`: `{ breadcrumb, back, loading }`, the bar's fixed words: the crumbs' `<nav>` name ("Breadcrumb"), the back button's name (`back(label)`, "Back to <label>") and the route-load line's name ("Loading page"). Pass the product's language here, or a distinct crumbs name where two bars share a page.
 - `classes`: appended last, on the `<header>`.
 
 The bar is a `<header>`, 4rem tall on `--background` with a 1px `--hairline` under it, 40px in from 768px and 12px under it, where a labelled button in it takes 16px of padding. Its controls are 8px apart, and 12px from what is on the left.
 
-`Crumbs`: `items` (`Crumb[]`), `heading` (below), `label` (the `<nav>`'s name, default "Breadcrumb") and `classes`. A `<nav aria-label="Breadcrumb">` holding an `<ol>`: each `Crumb` is `{ label, to }` (a react-router `Link`, needs a router above it) or `{ label, href }` (a plain `<a>`), in `--gray-11`, `--gray-12` hovered, 14px, 4px either side of a 14px `chevron-right`, mirrored in a right-to-left page. The last is the current page: plain text, `--gray-12` at 600, `aria-current="page"`, cut with an ellipsis when the row runs out of room while the links keep their width. The `<ol>` clips for that ellipsis and is padded 4px (with a -4px margin, so nothing moves), so a link's ring is drawn whole.
+### Nothing to draw
 
-`Crumbs` with `heading` is a nested page's title (the `page-header` item draws its `h1` this way): `items` holds only the pages above, and the last item is `heading`, whatever you pass, drawn at 14px, weight 600, in the body face and `--gray-12` with none of the current crumb's ellipsis or nowrap. Pass the page's `h1` with `aria-current="page"` on it, and a status beside it if the page has one. The parents are 14px `--gray-11` with a 14px `chevron-right`, 8px between link, chevron and name, and the row aligns on first baselines. The row wraps instead of clipping, and nothing folds at any width: the heading's item has an 8rem basis, so a long name wraps, hanging under its own first word, and drops under the parents only when less than that is left on their line. A parent keeps its width on the first line and never truncates; one wider than the line wraps inside its link, and a name with no break points (a slug) breaks anywhere, so the page never scrolls sideways. A chevron stays on its parent's first line when the name wraps. A parent with no link is plain text. Links in the trail have a pressed state (the color of a hover, a 0.97 scale). With `heading` and no `items` the trail is the heading alone, in a `nav` of one item. Without `heading` nothing above changes.
+A bar with no `crumbs`, no `title`, no `brand`, no `actions`, no `secondary` and no `account` or `signed_out` draws no row and no hairline from 768px: `TopBar` returns nothing, and in an app shell `<main>` starts at the frame's top edge. `phone_title` and the shell's `menu_button` draw under 768px only: with either, a bar with nothing else is there under 768px and gone from it. `secondary` draws from 768px only: a bar with nothing else is there from 768px and gone under it, so a standalone bar of a bell alone leaves no empty row on a phone. `progress` alone does not keep the bar: place the route-load line in the page's own column with `RouteProgress` (it fills the top edge of its nearest positioned ancestor; give the page's column `position: relative`, or in an `app-shell` place it as a direct child of the page, which the shell pins), so it shows whether or not the bar does, and pass no `progress` beside it.
+
+`bar_has_content(props)` answers the 768px-and-up half of that: it takes the bar's props and returns `true` when any of `crumbs` (one or more), `title`, `brand`, `actions`, `secondary`, `account` (`"pending"` included) or `signed_out` draws something. `null`, `undefined`, `false` and `""` draw nothing, so `actions={can_edit && <Button … />}` counts only when it renders. A component element counts even when it renders `null` (a permission wrapper, a feature flag): the bar cannot see inside it, so it keeps an empty row, and the gate belongs at the call site (`secondary={can_notify && <NotificationsBell />}`). `phone_title`, `menu_button` and `progress` do not count. The `app-shell` item uses it to drop the bar's row from its grid; a shell of your own can do the same.
+
+`Crumbs` takes the `breadcrumb` item's props (`items`, `heading`, `label`, `classes`) and draws the same trail; its note has the rules, including the `heading` form that the `page-header` item draws its `h1` in.
 
 The trail belongs to the page header: when a `PageHeader` shows `parents`, the top bar shows only its `title`, never a second trail.
 
