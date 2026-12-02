@@ -126,14 +126,17 @@ describe("the popup content shell", () => {
   });
 
   test("the org switcher reaches the bar through the dashboard frame alone", () => {
-    // the bar's title slot also has a phone-width home, which only the frame
-    // wires. a caller mounting `AppShell` itself gets a second dashboard
-    // frame with its own account, rail and footer rules.
+    // the bar's title slot, and the phone title that stands in for it, are
+    // wired by the frame alone: a page with neither draws no bar from md. a
+    // caller mounting `AppShell` itself gets a second dashboard frame with its
+    // own account, rail and footer rules. the registry block's own test mounts
+    // it bare, to test the block.
     const offenders = sources
       .filter((x) => /<AppShell\b/.test(x.text))
       .map((x) => x.file);
     expect(offenders).toEqual([
       "apps/platform/src/components/dashboard-frame/frame.tsx",
+      "packages/ui/src/components/app-shell.test.tsx",
     ]);
   });
 

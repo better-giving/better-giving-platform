@@ -101,12 +101,12 @@ export function DashboardFrame({
           ),
         }}
         bar={{
+          title,
           // the phone's only sign of where you are: the sidebar is a drawer
-          // there. from md the marked row says it, and a page under an `end`
-          // link (campaigns/new) names itself with its own breadcrumb
-          title: title ?? (
-            <span className="md:hidden">{section?.link.title}</span>
-          ),
+          // there. from md the marked row says it, so a page with no title
+          // draws no bar at all, and a page under an `end` link
+          // (campaigns/new) names itself with its own breadcrumb
+          phone_title: title === undefined ? section?.link.title : undefined,
         }}
         collapsed={collapsed}
         onCollapsedChange={(c) => {

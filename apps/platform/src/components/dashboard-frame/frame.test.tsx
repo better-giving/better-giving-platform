@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
+import { NavProgress } from "#/components/nav-progress";
 import { DashboardFrame } from "./frame";
 import type { LinkGroup } from "./links";
 
@@ -40,7 +41,7 @@ afterEach(async () => {
   document.cookie = "dashboard_rail=; Path=/; Max-Age=0";
 });
 
-function stub(brand?: ReactNode, rail = false) {
+function stub(brand?: ReactNode, rail = false, title?: ReactNode) {
   return createRoutesStub([
     {
       path: "/admin/:id",
@@ -51,6 +52,7 @@ function stub(brand?: ReactNode, rail = false) {
           account={account}
           rail={rail}
           brand={brand}
+          title={title}
         />
       ),
       children: [
@@ -65,8 +67,13 @@ function stub(brand?: ReactNode, rail = false) {
   ]);
 }
 
-async function frame_at(path: string, brand?: ReactNode, rail = false) {
-  const Stub = stub(brand, rail);
+async function frame_at(
+  path: string,
+  brand?: ReactNode,
+  rail = false,
+  title?: ReactNode
+) {
+  const Stub = stub(brand, rail, title);
   return render(<Stub initialEntries={[path]} />);
 }
 
@@ -82,7 +89,7 @@ describe("dashboard frame", () => {
     expect(screen.getByRole("main").elements()).toHaveLength(1);
     const main = screen.getByRole("main").element();
     expect(main.contains(heading.element())).toBe(true);
-    expect(main.contains(screen.getByRole("banner").element())).toBe(false);
+    expect(main.contains(document.querySelector("header"))).toBe(false);
     expect(main.contains(screen.getByRole("contentinfo").element())).toBe(
       false
     );
@@ -111,7 +118,8 @@ describe("dashboard frame", () => {
     await expect.element(ctx).toBeVisible();
     const el = ctx.element();
     expect(el.closest("aside")).not.toBeNull();
-    expect(screen.getByRole("banner").element().contains(el)).toBe(false);
+    // no bar at this width, and none that could hold it
+    expect(document.querySelector("header")?.contains(el) ?? false).toBe(false);
     expect(screen.getByTitle("Go to Home page").query()).toBeNull();
   });
 
@@ -260,8 +268,85 @@ describe("dashboard frame rail", () => {
   });
 });
 
+describe("dashboard frame's bar", () => {
+  const bar = () => document.querySelector("header") as HTMLElement;
+
+  test.for([1280, 1440])(
+    "a page with no title draws no bar at %ipx: the page starts at the top",
+    async (w) => {
+      await page.viewport(w, 900);
+      const screen = await frame_at("/admin/1/banking");
+      await expect
+        .element(screen.getByRole("heading", { name: "Banking page" }))
+        .toBeVisible();
+      expect(screen.getByRole("banner").elements()).toHaveLength(0);
+      expect(getComputedStyle(bar()).display).toBe("none");
+      expect(
+        screen.getByRole("main").element().getBoundingClientRect().top
+      ).toBe(0);
+    }
+  );
+
+  test("at 375 the bar names the section and holds the menu button", async () => {
+    await page.viewport(375, 800);
+    const screen = await frame_at("/admin/1/banking");
+    const banner = screen.getByRole("banner");
+    await expect
+      .element(banner.getByRole("button", { name: "Menu" }))
+      .toBeVisible();
+    await expect.element(banner.getByText("Banking")).toBeVisible();
+  });
+
+  test("a page with a title keeps the bar at 1440", async () => {
+    await page.viewport(1440, 900);
+    const screen = await frame_at("/admin/1/banking", undefined, false, "Acme");
+    await expect
+      .element(screen.getByRole("banner").getByText("Acme"))
+      .toBeVisible();
+    // the section name is the phone's only
+    await expect
+      .element(screen.getByRole("banner").getByText("Banking"))
+      .not.toBeInTheDocument();
+  });
+
+  test("a dashboard navigation still shows the route-load line at the top of the page", async () => {
+    await page.viewport(1440, 900);
+    const Stub = createRoutesStub([
+      {
+        path: "/admin/:id",
+        Component: () => (
+          <>
+            <NavProgress />
+            <DashboardFrame
+              linkGroups={link_groups}
+              rootRoute="/admin/:id/"
+              account={account}
+              rail={false}
+            />
+          </>
+        ),
+        children: [
+          { path: "programs", Component: () => <h1>Programs page</h1> },
+          {
+            path: "banking",
+            loader: () => new Promise((resolve) => setTimeout(resolve, 1500)),
+            Component: () => <h1>Banking page</h1>,
+          },
+        ],
+      },
+    ]);
+    const screen = await render(
+      <Stub initialEntries={["/admin/1/programs"]} />
+    );
+    await screen.getByRole("link", { name: "Banking" }).first().click();
+    const line = screen.getByRole("progressbar");
+    await expect.element(line).toBeVisible();
+    expect(line.element().getBoundingClientRect().top).toBe(0);
+  });
+});
+
 describe("dashboard frame on a phone: where you are", () => {
-  test("the bar names the owning link, and the desktop bar does not", async () => {
+  test("the bar names the owning link, and there is no desktop bar", async () => {
     await page.viewport(390, 844);
     const phone = await frame_at("/admin/1/banking");
     await expect
@@ -270,8 +355,6 @@ describe("dashboard frame on a phone: where you are", () => {
     await cleanup();
     await page.viewport(1440, 900);
     const wide = await frame_at("/admin/1/banking");
-    await expect
-      .element(wide.getByRole("banner").getByText("Banking"))
-      .not.toBeVisible();
+    expect(wide.getByRole("banner").elements()).toHaveLength(0);
   });
 });

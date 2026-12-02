@@ -19,7 +19,7 @@ export function Breadcrumb({ items, classes = "" }: IBreadcrumb) {
   const current = items.at(-1);
   return (
     <nav aria-label="Breadcrumb" className={`min-w-0 ${classes}`}>
-      <ol className="flex items-center gap-1 text-base min-w-0">
+      <ol className="flex items-center gap-1 text-sm min-w-0">
         {ancestors.map((item, i) => (
           <li key={i} className="flex items-center gap-1 shrink-0">
             {item.to ? (
@@ -29,7 +29,7 @@ export function Breadcrumb({ items, classes = "" }: IBreadcrumb) {
             ) : (
               <span className="text-gray-11">{item.label}</span>
             )}
-            <ChevronRight aria-hidden className="icon-md text-gray-11" />
+            <ChevronRight aria-hidden className="icon-sm text-gray-11" />
           </li>
         ))}
         {current && (

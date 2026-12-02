@@ -49,6 +49,10 @@ type Props = {
   crumbs?: Crumb[];
   /** a title in place of crumbs: the organization or the page, 18px. */
   title?: ReactNode;
+  /** a title under 768px only, 18px like `title`: the section a phone is in,
+   *  where the sidebar is a drawer. it is not content from 768px, so an
+   *  `AppShell` with only this draws no bar there. */
+  phone_title?: ReactNode;
   /** the brand slot, for a signed-out bar: the app's mark, linking home. */
   brand?: ReactNode;
   /** the page's actions, kept at every width: a primary button. */
@@ -77,6 +81,7 @@ type Props = {
 export function TopBar({
   crumbs,
   title,
+  phone_title,
   brand,
   actions,
   secondary,
@@ -94,6 +99,9 @@ export function TopBar({
         {brand}
         {crumbs && <Folded crumbs={crumbs} labels={l} />}
         {title !== undefined && <p className={title_class}>{title}</p>}
+        {phone_title !== undefined && (
+          <p className={`${title_class} md:hidden`}>{phone_title}</p>
+        )}
       </div>
       <div className="flex shrink-0 items-center-safe gap-2">
         {secondary && (

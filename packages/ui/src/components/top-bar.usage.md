@@ -43,6 +43,7 @@ The app's header: where you are, the page's actions, the account and the route-l
 - `secondary`: out of sight under 768px, such as a notification bell (a `BareIconButton`) or a secondary button.
 - `account`: signed in, `{ name, src?, label?, menu }`: a 32px `Avatar as="button"` (`--secondary`, `--accent-12` initials) named by `label` or the name, with `aria-haspopup="menu"` and `aria-expanded`, opening the `menu` rows (the `menu` item) bottom-end under it. `"pending"` while the session is unknown: the avatar's 32px is held empty, so nothing shifts when it lands. Leave it out inside an app shell, whose sidebar holds the account.
 - `signed_out`: what the account's slot holds signed out: "Log in" and the sign-up button.
+- `phone_title`: a title under 768px only (18px, like `title`): where a phone is, when the sidebar is a drawer. It is hidden from 768px and is not content there: an `app-shell` with only this draws no bar from 768px (its `app-shell` note has the rule). `TopBar` itself always draws its `<header>`.
 - `progress`: the route-load line, 0 to 100, or `null` for none (below).
 - `labels`: `{ breadcrumb, back, loading }`, the bar's fixed words: the crumbs' `<nav>` name ("Breadcrumb"), the back button's name (`back(label)`, "Back to <label>") and the route-load line's name ("Loading page"). Pass the product's language here, or a distinct crumbs name where two bars share a page.
 - `classes`: appended last, on the `<header>`.

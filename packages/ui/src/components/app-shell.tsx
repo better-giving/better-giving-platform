@@ -22,19 +22,28 @@ import { Button } from "./button";
 import { Menu, MenuAfterClose } from "./menu";
 import { Modal } from "./modal";
 import { type NavGroup, NavList } from "./nav-list";
-import { TopBar } from "./top-bar";
+import { RouteProgress, TopBar } from "./top-bar";
 
 /** full literal class strings, never composed: tailwind v4 is a jit over
  *  source text. the sizes are the item's own variables: the sidebar 16rem,
  *  3.5rem as a rail, the bar 4rem. the drawer is portaled out of the shell,
- *  so it declares the bar's height for its own head too. the sidebar's track
+ *  so it declares the bar's height for its own head too. the heads keep
+ *  `--ds-head-h` (4rem) when an empty bar leaves the grid from 768px, which
+ *  zeroes `--ds-bar-h` and the grid's first row. the sidebar's track
  *  is the one layout that animates: it eases between the two widths over
  *  --duration-slow */
-const bar_h = "[--ds-bar-h:--spacing(16)]";
+const bar_h = "[--ds-bar-h:--spacing(16)] [--ds-head-h:--spacing(16)]";
 const shell_class = [
   "grid min-block-dvh grid-cols-[var(--ds-sidebar-w)_minmax(0,1fr)] grid-rows-[var(--ds-bar-h)_1fr] bg-background text-gray-12 transition-[grid-template-columns] duration-slow ease-in-out max-md:grid-cols-[minmax(0,1fr)]",
   `${bar_h} [--ds-sidebar-w:--spacing(64)] [--ds-sidebar-w-collapsed:--spacing(14)] data-collapsed:[--ds-sidebar-w:var(--ds-sidebar-w-collapsed)]`,
 ].join(" ");
+/** a bar with nothing to show from 768px: its row and hairline leave, and the
+ *  page starts at the top. the sidebar spans the one row left */
+const no_bar_class = "md:grid-rows-[1fr] md:[--ds-bar-h:0px]";
+/** the route-load line of a shell with no bar from 768px: fixed to the top of
+ *  the viewport over the page's column, where the bar's own line would be */
+const bare_progress_class =
+  "pointer-events-none fixed inset-x-0 inset-bs-0 z-sticky block-0 md:start-(--ds-sidebar-w) max-md:hidden";
 /** the rail: labels, group titles, counts and the account's text leave sight
  *  but stay in the accessible names; rows hold their glyph on the rail's line
  *  by padding, never by centring in a width that is still moving; groups part
@@ -52,9 +61,9 @@ const rail_class = [
  *  centre is the glyphs' 28px line. the rail draws no mark, so the 12px gap
  *  goes with it. the drawer's head: 16px each side, 8px apart */
 const head_class =
-  "flex block-(--ds-bar-h) shrink-0 items-center-safe gap-3 ps-4 pe-4.25 in-data-collapsed:gap-0";
+  "flex block-(--ds-head-h) shrink-0 items-center-safe gap-3 ps-4 pe-4.25 in-data-collapsed:gap-0";
 const drawer_head_class =
-  "flex block-(--ds-bar-h) shrink-0 items-center-safe gap-2 px-4";
+  "flex block-(--ds-head-h) shrink-0 items-center-safe gap-2 px-4";
 /** the mark's box: as wide as the mark, and narrower when the head has less
  *  room, never pushing the button off the end. an img scales down in it (on
  *  its start edge), a word ends in an ellipsis. hidden, not clip: engines
@@ -150,6 +159,12 @@ function drawn_create(create?: ShellCreate) {
     : undefined;
 }
 
+/** a bar prop counts as content by what it renders: `[]` and `false` draw
+ *  nothing */
+function has(node: ReactNode) {
+  return Children.toArray(node).length > 0;
+}
+
 /** a menu counts by what it renders: `[]` (rows mapped from a list still
  *  loading) is truthy and draws nothing */
 function has_rows(menu: ReactNode) {
@@ -195,7 +210,10 @@ type Props = {
    *  upward. */
   account: ShellAccount;
   /** the top bar (the `top-bar` item's props, less what the shell holds:
-   *  the account, and the brand slot, where the menu button goes). */
+   *  the account, and the brand slot, where the menu button goes). with no
+   *  `title`, `crumbs`, `actions` or `secondary` the bar has nothing to show
+   *  from 768px: its row and hairline leave and the page starts at the top.
+   *  under 768px it stays, for the menu button and a `phone_title`. */
   bar: Omit<ComponentProps<typeof TopBar>, "brand" | "account" | "signed_out">;
   /** the icon-only rail, from 768px. the app keeps it (in its own storage)
    *  and passes it back. */
@@ -229,6 +247,12 @@ export function AppShell({
   classes = "",
 }: Props) {
   const l = { ...LABELS, ...labels };
+  const bar_empty = !(
+    has(bar.title) ||
+    !!bar.crumbs?.length ||
+    has(bar.actions) ||
+    has(bar.secondary)
+  );
   const new_tool = drawn_create(create);
   const sidebar_id = useId();
   const drawer_id = useId();
@@ -278,7 +302,7 @@ export function AppShell({
   return (
     <div
       data-collapsed={collapsed || undefined}
-      className={`${shell_class} ${classes}`}
+      className={`${shell_class} ${bar_empty ? no_bar_class : ""} ${classes}`}
     >
       <a href={`#${main_id}`} className={skip_class}>
         {l.skip}
@@ -310,7 +334,7 @@ export function AppShell({
       </aside>
       <TopBar
         {...bar}
-        classes={`sticky inset-bs-0 z-sticky ${bar.classes ?? ""}`}
+        classes={`sticky inset-bs-0 z-sticky ${bar_empty ? "md:hidden" : ""} ${bar.classes ?? ""}`}
         // the bar's start: the drawer's menu button under 768px
         brand={
           <Button
@@ -332,6 +356,11 @@ export function AppShell({
           </Button>
         }
       />
+      {bar_empty && bar.progress != null && (
+        <div className={bare_progress_class}>
+          <RouteProgress value={bar.progress} label={bar.labels?.loading} />
+        </div>
+      )}
       <main
         id={main_id}
         tabIndex={-1}

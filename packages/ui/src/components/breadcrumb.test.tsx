@@ -80,4 +80,15 @@ describe("Breadcrumb", () => {
     const nav = screen.getByRole("navigation").element();
     expect(nav.getBoundingClientRect().width).toBeLessThanOrEqual(300);
   });
+
+  test("the trail is 14px, and its chevron is no taller than the text", async () => {
+    const screen = await mount();
+    const ol = screen.getByRole("list").element();
+    expect(getComputedStyle(ol).fontSize).toBe("14px");
+    const h1 = screen.getByRole("heading", { level: 1 }).element();
+    expect(getComputedStyle(h1).fontSize).toBe("14px");
+    expect(getComputedStyle(h1).fontWeight).toBe("600");
+    const chevron = ol.querySelector("svg") as SVGElement;
+    expect(chevron.getBoundingClientRect().height).toBeLessThanOrEqual(14);
+  });
 });
