@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { type Locator, page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { AppShell } from "./app-shell";
 import { RouteProgress } from "./top-bar";
@@ -72,14 +72,28 @@ describe("AppShell's bar", () => {
     expect(top(titled.getByRole("main").element())).toBe(64);
   });
 
-  test.for<[string, Bar]>([
-    ["crumbs", { crumbs: [{ label: "Banking" }] }],
-    ["actions", { actions: <button type="button">Add</button> }],
-    ["secondary", { secondary: <button type="button">Bell</button> }],
-  ])("%s alone keep the bar at 1440", async ([, bar]) => {
+  test.for<[string, Bar, (bar: Locator) => Locator]>([
+    [
+      "crumbs",
+      { crumbs: [{ label: "Banking" }] },
+      (bar) => bar.getByRole("navigation", { name: "Breadcrumb" }),
+    ],
+    [
+      "actions",
+      { actions: <button type="button">Add</button> },
+      (bar) => bar.getByRole("button", { name: "Add" }),
+    ],
+    [
+      "secondary",
+      { secondary: <button type="button">Bell</button> },
+      (bar) => bar.getByRole("button", { name: "Bell" }),
+    ],
+  ])("%s alone keep the bar at 1440", async ([, bar, own_slot]) => {
     await page.viewport(1440, 900);
     const screen = await mount(bar);
-    await expect.element(screen.getByRole("banner")).toBeVisible();
+    const banner = screen.getByRole("banner");
+    await expect.element(banner).toBeVisible();
+    await expect.element(own_slot(banner)).toBeVisible();
     expect(top(screen.getByRole("main").element())).toBe(64);
   });
 
