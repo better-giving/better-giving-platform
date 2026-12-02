@@ -42,9 +42,13 @@ beforeEach(async () => {
 });
 
 describe("account_of", () => {
-  test("names the account from the profile", async () => {
+  test("names the account from the profile row, not the session", async () => {
+    // the session still holds the signup name; the row is what counts
+    await test_db.db
+      .update(user)
+      .set({ first_name: "Ada", last_name: "Byron" });
     expect(await account_of(session_user, as_db(test_db.db))).toEqual({
-      name: "Ada Lovelace",
+      name: "Ada Byron",
       email: EMAIL,
     });
   });
@@ -61,14 +65,9 @@ describe("account_of", () => {
     });
   });
 
-  test("an account with no profile halves keeps the session's name", async () => {
-    await user_update(
-      EMAIL,
-      { first_name: "", last_name: "" },
-      as_db(test_db.db)
-    );
-    expect((await account_of(session_user, as_db(test_db.db))).name).toBe(
-      "Ada Lovelace"
-    );
+  test("an account with no name anywhere is labelled by its address", async () => {
+    await test_db.db.update(user).set({ first_name: "", last_name: "" });
+    const nameless = { ...session_user, name: "" } as AuthUser;
+    expect((await account_of(nameless, as_db(test_db.db))).name).toBe(EMAIL);
   });
 });

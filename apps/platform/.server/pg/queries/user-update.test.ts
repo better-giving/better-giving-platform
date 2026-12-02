@@ -64,8 +64,12 @@ describe("user_update keeps the account's name in step with the profile", () => 
   });
 
   test("an update that names neither half leaves the name alone", async () => {
-    await user_update(EMAIL, { first_name: "Augusta" }, as_db(test_db.db));
+    // a stored name that differs from the join, so a recompute would show
+    await test_db.db
+      .update(user)
+      .set({ name: "Countess of Lovelace" })
+      .where(eq(user.email, EMAIL));
     await user_update(EMAIL, { avatar_url: "a.png" }, as_db(test_db.db));
-    expect(await name_of()).toBe("Augusta Lovelace");
+    expect(await name_of()).toBe("Countess of Lovelace");
   });
 });

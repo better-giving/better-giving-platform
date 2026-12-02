@@ -15,8 +15,6 @@ export const middleware = [auth_mdlwr, admin_mdlwr];
 export const loader = async ({ context, request }: Route.LoaderArgs) => {
   const user = context.get(user_ctx);
   return {
-    name: user.name,
-    email: user.email,
     account: await account_of(user),
     rail: rail_from(request),
   };

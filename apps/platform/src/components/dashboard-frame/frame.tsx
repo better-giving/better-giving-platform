@@ -45,8 +45,8 @@ export function DashboardFrame({
   const submit = useSubmit();
   const { session } = use_session();
   const [collapsed, set_collapsed] = useState(rail);
-  // a different org is a different page tree: remounting the shell also closes
-  // a phone drawer left open by the org switcher, whose menu sits outside it
+  // a different org is a different page tree: remounting the shell on a switch
+  // starts it fresh for that org, a phone drawer included
   const org_id = useParams().id;
   const { name, email } = account;
 
@@ -102,7 +102,8 @@ export function DashboardFrame({
         }}
         bar={{
           // the phone's only sign of where you are: the sidebar is a drawer
-          // there, and from md its marked row says it
+          // there. from md the marked row says it, and a page under an `end`
+          // link (campaigns/new) names itself with its own breadcrumb
           title: title ?? (
             <span className="md:hidden">{section?.link.title}</span>
           ),

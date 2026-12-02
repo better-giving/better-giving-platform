@@ -23,8 +23,11 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     {
       signed_in: true,
       avatar_url: db_user?.avatar_url,
-      // additive: the chrome's account button names the person, not "Account"
-      name: display_name(db_user?.first_name, db_user?.last_name, user.name),
+      name: display_name(
+        db_user?.first_name,
+        db_user?.last_name,
+        user.name || user.email
+      ),
     },
     { headers: { "cache-control": "private, no-store" } }
   );
