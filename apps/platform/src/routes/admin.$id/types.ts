@@ -5,5 +5,6 @@ export interface LoaderData {
   id: number;
   user: AuthUser;
   rail: boolean;
+  account: { name: string; email: string };
   endow: Pick<INpo, "logo" | "name" | "allocation" | "payout_minimum">;
 }

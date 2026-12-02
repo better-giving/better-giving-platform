@@ -5,7 +5,11 @@ import { cleanup, render } from "vitest-browser-react";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 
 // the route module's middleware and loader don't run under a stub render
-vi.mock("#/.server/auth", () => ({ auth_mdlwr: vi.fn(), user_ctx: {} }));
+vi.mock("#/.server/auth", () => ({
+  account_of: vi.fn(),
+  auth_mdlwr: vi.fn(),
+  user_ctx: {},
+}));
 
 vi.mock("#/hooks/use-session", () => ({
   use_session: () => ({
@@ -31,7 +35,7 @@ describe("donor dashboard shell", () => {
         path: "/dashboard",
         // the loader's `user`, which the route's own loader supplies live
         loader: () => ({
-          user: { name: "Amara Lindqvist", email: "amara@example.org" },
+          account: { name: "Amara Lindqvist", email: "amara@example.org" },
           rail: false,
         }),
         Component: DonorDashboard,

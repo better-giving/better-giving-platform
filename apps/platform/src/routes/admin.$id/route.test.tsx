@@ -51,7 +51,7 @@ const Stub = createRoutesStub([
     path: "/admin/:id",
     Component: AdminLayout as any,
     loader: ({ params }) => ({
-      user: { name: "Amara Lindqvist", email: "amara@example.org" },
+      account: { name: "Amara Lindqvist", email: "amara@example.org" },
       id: Number(params.id),
       rail: false,
       endow,

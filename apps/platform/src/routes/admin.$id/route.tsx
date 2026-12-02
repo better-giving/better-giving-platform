@@ -1,4 +1,5 @@
 import {
+  account_of,
   admin_ctx,
   auth_mdlwr,
   npo_admin_mdlwr,
@@ -28,6 +29,7 @@ export const loader = async ({ context, request }: Route.LoaderArgs) => {
 
   return {
     user,
+    account: await account_of(user),
     id,
     rail: rail_from(request),
     endow: {
@@ -47,11 +49,7 @@ export default function AdminLayout({
       rootRoute="/admin/:id/"
       linkGroups={linkGroups}
       rail={data.rail}
-      account={{
-        name: data.user.name,
-        email: data.user.email,
-        org: data.endow.name,
-      }}
+      account={{ ...data.account, org: data.endow.name }}
       brand={<OrgSwitcher {...data.endow} />}
     />
   );

@@ -25,6 +25,8 @@ export function make_auth_mock(opts: AuthMockOpts = {}) {
     get_registrant: vi.fn(async () => null),
     request_login_link: vi.fn(async () => {}),
     check_email_url: vi.fn(() => "/check-email"),
+    // the dashboard layout loaders; never run under a stub render
+    account_of: vi.fn(),
   };
 
   if (opts.user_ctx) mock.user_ctx = _user_ctx;

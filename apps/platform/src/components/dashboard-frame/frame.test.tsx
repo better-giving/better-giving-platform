@@ -26,6 +26,7 @@ const link_groups: LinkGroup[] = [
         icon: { fn: ListCheck },
       },
       { title: "Banking", to: "banking", icon: { fn: Wallet } },
+      { title: "Campaigns", to: "campaigns", end: true, icon: { fn: Wallet } },
     ],
   },
 ];
@@ -57,6 +58,8 @@ function stub(brand?: ReactNode, rail = false) {
         { path: "program-editor/:pid", Component: () => <h1>Editor</h1> },
         { path: "banking", Component: () => <h1>Banking page</h1> },
         { path: "banking/new", Component: () => <h1>New bank</h1> },
+        { path: "campaigns", Component: () => <h1>Campaigns page</h1> },
+        { path: "campaigns/new", Component: () => <h1>New campaign</h1> },
       ],
     },
   ]);
@@ -225,6 +228,16 @@ describe("dashboard frame account menu", () => {
     const [{ request }] = logout.mock.calls[0];
     expect(request.method).toBe("POST");
     expect(new URL(request.url).pathname).toBe("/logout");
+  });
+});
+
+describe("dashboard frame on a phone: a nested page", () => {
+  test("the bar names the section of an `end` link, which the sidebar does not mark", async () => {
+    await page.viewport(390, 844);
+    const screen = await frame_at("/admin/5/campaigns/new");
+    await expect
+      .element(screen.getByRole("banner").getByText("Campaigns"))
+      .toBeVisible();
   });
 });
 

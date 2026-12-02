@@ -1,5 +1,6 @@
 import type { LoaderFunctionArgs } from "react-router";
 import { get_session } from "#/.server/auth";
+import { display_name } from "@/users/display-name";
 import { user_get } from "$/pg/queries/user";
 
 // slim session probe for chrome consumers (header avatar, name + signed-in
@@ -23,7 +24,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       signed_in: true,
       avatar_url: db_user?.avatar_url,
       // additive: the chrome's account button names the person, not "Account"
-      name: user.name,
+      name: display_name(db_user?.first_name, db_user?.last_name, user.name),
     },
     { headers: { "cache-control": "private, no-store" } }
   );

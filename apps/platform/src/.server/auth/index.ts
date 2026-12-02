@@ -1,3 +1,4 @@
+export { account_of } from "./account";
 export { auth } from "./auth";
 export { get_registrant, issue_draft_grant } from "./draft-grant";
 export { get_session } from "./get-session";

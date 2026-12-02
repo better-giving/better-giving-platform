@@ -55,6 +55,9 @@ export function DashboardFrame({
   const active = find_active_link(linkGroups, rootRoute, path, {
     honour_end: true,
   });
+  // the bar names the section a page belongs to, nested or not: an `end` link
+  // (Campaigns) is exact-match for the sidebar's mark, not for where you are
+  const section = find_active_link(linkGroups, rootRoute, path);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)]">
@@ -101,7 +104,7 @@ export function DashboardFrame({
           // the phone's only sign of where you are: the sidebar is a drawer
           // there, and from md its marked row says it
           title: title ?? (
-            <span className="md:hidden">{active?.link.title}</span>
+            <span className="md:hidden">{section?.link.title}</span>
           ),
         }}
         collapsed={collapsed}
