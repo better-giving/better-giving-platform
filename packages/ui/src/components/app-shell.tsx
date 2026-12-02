@@ -27,9 +27,9 @@ import { RouteProgress, TopBar } from "./top-bar";
 /** full literal class strings, never composed: tailwind v4 is a jit over
  *  source text. the sizes are the item's own variables: the sidebar 16rem,
  *  3.5rem as a rail, the bar 4rem. the drawer is portaled out of the shell,
- *  so it declares the bar's height for its own head too. the heads keep
- *  `--ds-head-h` (4rem) when an empty bar leaves the grid from 768px, which
- *  zeroes `--ds-bar-h` and the grid's first row. the sidebar's track
+ *  so it declares the head's height for itself too. the heads read
+ *  `--ds-head-h` (4rem), not `--ds-bar-h`, because an empty bar zeroes
+ *  `--ds-bar-h` and the grid's first row from 768px. the sidebar's track
  *  is the one layout that animates: it eases between the two widths over
  *  --duration-slow */
 const bar_h = "[--ds-bar-h:--spacing(16)] [--ds-head-h:--spacing(16)]";
