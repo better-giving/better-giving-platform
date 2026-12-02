@@ -58,12 +58,13 @@ export function OwedHistory({ rows, run_noun, received_label }: IOwedHistory) {
                 const events = history(r, run_noun);
                 return (
                   <tr key={r.id}>
-                    {/* scroll-mt clears the sticky app header (~65px) */}
+                    {/* scroll-mt clears the phone's sticky bar (~65px); from md the
+                        dashboard has no bar above the page */}
                     <th
                       scope="row"
                       id={`owed-${r.id}`}
                       tabIndex={-1}
-                      className="text-left font-normal scroll-mt-20 focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 target:outline-2 target:outline-ring target:-outline-offset-2"
+                      className="text-left font-normal scroll-mt-20 md:scroll-mt-0 focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 target:outline-2 target:outline-ring target:-outline-offset-2"
                     >
                       <div>{r.donation_id}</div>
                       <div className="text-xs text-gray-11">

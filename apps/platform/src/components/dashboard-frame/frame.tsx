@@ -120,8 +120,11 @@ export function DashboardFrame({
             `@sm:`/`@lg:` queries measure (the shell's <main> is none), and its
             negative margins give back the shell's own page padding: every view
             still spells its own gutter (`px-4 md:px-10`), so keeping both
-            would double it. a view that drops its gutter retires the margins. */}
-        <div className="@container min-w-0 -mx-5 -my-6 md:-mx-10 md:-my-8">
+            would double it. a view that drops its gutter retires the margins.
+            the last class is for the shared fields (`ImgEditor`, `FileDropzone`)
+            that offset an anchored landing by 24 for a sticky header: public
+            pages keep it, and here only the phone has a bar to clear. */}
+        <div className="@container min-w-0 -mx-5 -my-6 md:-mx-10 md:-my-8 md:[&_.scroll-mt-24]:scroll-mt-0">
           <Outlet />
         </div>
       </AppShell>

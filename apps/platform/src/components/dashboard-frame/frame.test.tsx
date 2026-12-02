@@ -317,6 +317,43 @@ describe("dashboard frame's bar", () => {
   });
 });
 
+describe("dashboard frame's anchored landings", () => {
+  // `ImgEditor` and `FileDropzone` offset their landing by scroll-mt-24 for a
+  // sticky header; the phone's bar is the only one here
+  const scroll_mt = (width: number) =>
+    test(`a shared field's 24 offset is ${width < 768 ? "kept" : "dropped"} at ${width}px`, async () => {
+      await page.viewport(width, 900);
+      const Stub = createRoutesStub([
+        {
+          path: "/admin/:id",
+          Component: () => (
+            <DashboardFrame
+              linkGroups={link_groups}
+              rootRoute="/admin/:id/"
+              account={account}
+              rail={false}
+            />
+          ),
+          children: [
+            {
+              path: "banking",
+              Component: () => <div className="scroll-mt-24">Field</div>,
+            },
+          ],
+        },
+      ]);
+      const screen = await render(
+        <Stub initialEntries={["/admin/1/banking"]} />
+      );
+      const field = screen.getByText("Field").element();
+      expect(getComputedStyle(field).scrollMarginTop).toBe(
+        width < 768 ? "96px" : "0px"
+      );
+    });
+  scroll_mt(375);
+  scroll_mt(1440);
+});
+
 describe("dashboard frame on a phone: where you are", () => {
   test("the bar names the owning link, and there is no desktop bar", async () => {
     await page.viewport(390, 844);
