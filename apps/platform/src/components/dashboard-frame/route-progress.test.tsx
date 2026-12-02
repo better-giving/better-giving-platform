@@ -91,22 +91,25 @@ const tick = async (ms: number) => {
   await flush();
 };
 
-const until_state = async (
-  screen: Awaited<ReturnType<typeof mount>>,
-  state: string
-) => {
-  for (
-    let i = 0;
-    i < 100 &&
-    screen.getByTestId("value").element().getAttribute("data-state") !== state;
-    i++
-  )
-    await flush();
+// a wait that gives up is a failure: a silent timeout would let the
+// assertions after it pass on a state the test never reached
+const until = async (what: string, reached: () => boolean) => {
+  for (let i = 0; i < 100 && !reached(); i++) await flush();
+  if (!reached()) throw new Error(`never reached: ${what}`);
 };
 
-const settle = async (screen: Awaited<ReturnType<typeof mount>>) => {
-  for (let i = 0; i < 100 && read(screen) === null; i++) await flush();
-};
+const until_state = (
+  screen: Awaited<ReturnType<typeof mount>>,
+  state: string
+) =>
+  until(
+    `navigation state ${state}`,
+    () =>
+      screen.getByTestId("value").element().getAttribute("data-state") === state
+  );
+
+const settle = (screen: Awaited<ReturnType<typeof mount>>) =>
+  until("the line to start", () => read(screen) !== null);
 
 // the hook's interval and fade are timers; the navigation itself is promises
 beforeEach(() => {
@@ -161,8 +164,9 @@ describe("use_route_progress", () => {
     await settle(screen);
     await tick(600);
     action_gate.resolve();
-    await tick(0);
+    await until_state(screen, "loading");
     loader_gate.resolve();
+    await until_state(screen, "idle");
     await tick(0);
     expect(read(screen)).toBe(100);
     await tick(399);

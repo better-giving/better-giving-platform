@@ -97,14 +97,14 @@ describe("AppShell's bar", () => {
     expect(top(screen.getByRole("main").element())).toBe(64);
   });
 
-  test.for(
-    [false, null, ""].flatMap((empty) => [
-      ["title", { title: empty }],
-      ["actions", { actions: empty }],
-      ["secondary", { secondary: empty }],
-      ["crumbs", { crumbs: [] }],
-    ])
-  )("an empty %s draws nothing, so no bar at 1440", async ([, bar]) => {
+  test.for([
+    ...[false, null, ""].flatMap((empty) => [
+      [`title ${JSON.stringify(empty)}`, { title: empty }],
+      [`actions ${JSON.stringify(empty)}`, { actions: empty }],
+      [`secondary ${JSON.stringify(empty)}`, { secondary: empty }],
+    ]),
+    ["crumbs []", { crumbs: [] }],
+  ])("an empty %s draws nothing, so no bar at 1440", async ([, bar]) => {
     await page.viewport(1440, 900);
     const screen = await mount(bar as Bar);
     expect(getComputedStyle(header()).display).toBe("none");
