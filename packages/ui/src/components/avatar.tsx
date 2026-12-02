@@ -41,7 +41,7 @@ const xs_ink = "bg-gray-1 text-accent-12";
 const interactive =
   "cursor-pointer transition-colors duration-fast hover:not-aria-expanded:bg-secondary-hover active:bg-secondary-active aria-expanded:bg-secondary-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring forced-colors:aria-expanded:outline-2 forced-colors:aria-expanded:outline-offset-2 forced-colors:aria-expanded:outline-[Highlight] after:absolute after:inset-[min(0px,calc((100%-var(--ds-hit-target))/2))]";
 const image =
-  "absolute inset-0 size-full rounded-[inherit] object-cover data-[logo]:object-contain";
+  "absolute inset-0 size-full rounded-[inherit] object-cover data-[logo]:bg-inherit data-[logo]:object-contain";
 
 type Look = {
   /** the person or organization; its initials are the fallback. without one
@@ -49,7 +49,9 @@ type Look = {
    *  names the image. */
   name?: string;
   /** a photo or logo that fills the avatar; the initials show behind it
-   *  while it loads and if it fails (at `xs` there are none: an empty disc). */
+   *  while it loads and if it fails, except on a `logo` tile, whose filled
+   *  image covers them while it loads (at `xs` there are none: an empty
+   *  disc). */
   src?: string;
   /** @default "circle" */
   shape?: "circle" | "square";

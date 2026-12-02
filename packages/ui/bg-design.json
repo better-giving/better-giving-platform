@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "src",
-  "registryVersion": "5.1.0",
+  "registryVersion": "5.2.0",
   "items": {
     "app-shell": {
       "version": "2.0.1",
@@ -11,10 +11,10 @@
       }
     },
     "avatar": {
-      "version": "1.2.0",
+      "version": "1.2.1",
       "files": {
-        "components/avatar.tsx": "caec3e97ace685ef02ab4e7dd8fc6e4b3e4a86bcd9ce3628238936c89422c3b1",
-        "components/avatar.usage.md": "40bffc5820d8dedf40b0f9ed9099fe0b134ede137aa4de6cfec275d385ff5fdf"
+        "components/avatar.tsx": "cb959143ed64ce966ce25c8b12029794d99320eb6fe4fde4a8700574e805b283",
+        "components/avatar.usage.md": "891538ba9d806da4b9af474a5cf6f4ef3d168dd38091de63da615c83a41cd01c"
       }
     },
     "badge": {
@@ -25,10 +25,10 @@
       }
     },
     "bare-icon-button": {
-      "version": "1.2.1",
+      "version": "1.2.2",
       "files": {
         "components/bare-icon-button.tsx": "eb21d75854db8087082b3c15546bfe251c2d8427c347698927984886b9e0a966",
-        "components/bare-icon-button.usage.md": "8a31b9eb1e861ea1ef0a53c2221f2cd74800ab81e41c0c4a05167e6b5b4b577b"
+        "components/bare-icon-button.usage.md": "4d095cec629fa48f81beb428351c4e172d1234c1e3153f78274a6ea0d40fe70f"
       }
     },
     "button": {
@@ -164,12 +164,12 @@
       }
     },
     "variables": {
-      "version": "1.4.0",
+      "version": "1.4.1",
       "files": {
         "styles/colors.css": "092f1bd986929b2416f92cee21c3fef87323d95e129eff82bb81ebf8d9d63f7b",
         "styles/themes/default.css": "a823dc572937a1a4112eb0943ec085a1a8c83a2fd420eee60278763e1e6f17a6",
-        "styles/variables.css": "35ec1071284c030ee39beb9ca1b0ace9c545dfb160df450c12c6d1064bb54b0c",
-        "styles/variables.usage.md": "11105c837eb7d1b93bbaf23b0447f5adf309bafbd03cf78cad6b2f1df8b4d03d"
+        "styles/variables.css": "3c812202a7e4c660af9c1706a7638a6dd74b09555d737f3e61d639d0e68d6cc2",
+        "styles/variables.usage.md": "0759a81f9e8a385bbeeb41f0d5f47ab5334c5b880d8d9e745c07be7545fa7475"
       }
     }
   }

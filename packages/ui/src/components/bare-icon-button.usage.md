@@ -21,7 +21,7 @@ The glyph alone, with no container or padding: a row's "more", a close, a copy, 
 
 - `aria-label` (required): the name, and the text of the tooltip the registry `tooltip` shows on hover and on keyboard focus. Name the row it acts on when it repeats per row ("More actions for <name>").
 - `icon` (required): a lucide glyph element (`ellipsis`, `x`, `copy`, `star`, `check`, `funnel`, `panel-left`, ...). It is drawn at the button's size whatever size the icon sets, and stays out of the accessible name.
-- `size`: `"md" | "sm" | "xs"`, default `"md"`: a 20px glyph, 16px or 12px. `xs` is for a control inside a small part, such as a removable chip's x; the hit area is the same `--ds-hit-target` at every size.
+- `size`: `"md" | "sm" | "xs"`, default `"md"`: a 20px glyph, 16px or 12px, fixed: a container's `--ds-icon` (the `variables` note), which resizes `bare-icon-button-css`'s `ds-icon-bare`, does not change them. `xs` is for a control inside a small part, such as a removable chip's x; the hit area is the same `--ds-hit-target` at every size.
 - `is_active`: a setting is off its default, such as a column filter with values applied. It writes `data-active="true"`, not `aria-pressed`: the button opens something, it does not toggle. Say the state in `aria-label` ("Status filter: Failed").
 - `is_loading`: in flight. The glyph becomes a spinning `LoaderCircle` and the button takes no pointer; it gets `aria-busy` and `aria-disabled`, not `disabled`, so focus stays, and the click is stopped.
 - `is_done`: the work succeeded ("Copied"): a check in `--success-subtle-fg`, `data-done`, no click. Hold it 2000ms (`useDone` from the `input` item), change `aria-label` to say the outcome if it should be heard on focus, and announce it in a `role="status"` region.
