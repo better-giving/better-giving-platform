@@ -24,7 +24,7 @@ export function OrgSwitcher({ name, logo = flying_character }: IEndow) {
     <>
       <Image
         // `!`: the shell's brand box sets `object-contain` on every img in it, and
-        // a logo that is not square is cropped, as it always was, not letterboxed
+        // a logo that is not square is cropped, not letterboxed
         className="size-5 shrink-0 rounded object-cover!"
         src={logo || flying_character}
       />
