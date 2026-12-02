@@ -125,16 +125,15 @@ describe("the popup content shell", () => {
     expect(offenders).toEqual([]);
   });
 
-  test("the header context reaches the app header through the shell alone", () => {
-    // the slot beside the logo (the npo admin's org switcher) also has a
-    // phone-width home at the top of the drawer, which only `Layout` wires.
-    // a caller handing `AppHeader` a context directly gets the desktop half
-    // and silently drops it below md.
+  test("the org switcher reaches the bar through the dashboard frame alone", () => {
+    // the bar's title slot also has a phone-width home, which only the frame
+    // wires. a caller mounting `AppShell` itself gets a second dashboard
+    // frame with its own account, rail and footer rules.
     const offenders = sources
-      .filter((x) => /<AppHeader\b[^>]*\bcontext=/.test(x.text))
+      .filter((x) => /<AppShell\b/.test(x.text))
       .map((x) => x.file);
     expect(offenders).toEqual([
-      "apps/platform/src/layout/dashboard/layout.tsx",
+      "apps/platform/src/components/dashboard-frame/frame.tsx",
     ]);
   });
 
@@ -149,21 +148,23 @@ describe("the dashboard shell", () => {
   test("the sidebar surfaces do not re-compose their own chrome", () => {
     // donor, npo admin and platform admin used to spell the same four-element
     // shell out each — header, sidebar grid, views, footer — and had already
-    // drifted on the footer's margin. the shell owns all four now; a route
+    // drifted on the footer's margin. the frame owns all of it now; a route
     // module reaching for `AppHeader` or `Footer` beside it is that drift
     // starting over.
     const offenders = sources
-      .filter((x) => /from "#\/layout\/dashboard"/.test(x.text))
-      .filter((x) => /\bLayout\b/.test(x.text))
+      .filter((x) => /from "#\/components\/dashboard-frame"/.test(x.text))
       .filter((x) => /from "#\/components\/(header|footer)"/.test(x.text))
       .map((x) => x.file);
     expect(offenders).toEqual([]);
   });
 
-  test("the shell is defined in one place", () => {
-    expect(
-      files_with("grid max-md:content-start md:grid-cols-[auto_1fr]")
-    ).toEqual(["apps/platform/src/layout/dashboard/layout.tsx"]);
+  test("only the three dashboard routes mount the frame", () => {
+    expect(files_with("<DashboardFrame")).toEqual([
+      "apps/platform/src/components/dashboard-frame/frame.test.tsx",
+      "apps/platform/src/routes/admin.$id/route.tsx",
+      "apps/platform/src/routes/dashboard/route.tsx",
+      "apps/platform/src/routes/platform/route.tsx",
+    ]);
   });
 });
 

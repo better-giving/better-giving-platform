@@ -1,7 +1,7 @@
 import { href } from "react-router";
-import { admin_mdlwr, auth_mdlwr } from "#/.server/auth";
+import { account_of, admin_mdlwr, auth_mdlwr, user_ctx } from "#/.server/auth";
+import { DashboardFrame, rail_from } from "#/components/dashboard-frame";
 import { metas } from "#/helpers/seo";
-import { Layout } from "#/layout/dashboard";
 import type { Route } from "./+types/route";
 import { link_groups } from "./constants";
 
@@ -12,8 +12,21 @@ export const meta: Route.MetaFunction = () =>
 
 export const middleware = [auth_mdlwr, admin_mdlwr];
 
-export default function Page() {
+export const loader = async ({ context, request }: Route.LoaderArgs) => {
+  const user = context.get(user_ctx);
+  return {
+    account: await account_of(user),
+    rail: rail_from(request),
+  };
+};
+
+export default function Page({ loaderData: data }: Route.ComponentProps) {
   return (
-    <Layout rootRoute={`${href("/platform")}/`} linkGroups={link_groups} />
+    <DashboardFrame
+      rootRoute={`${href("/platform")}/`}
+      linkGroups={link_groups}
+      account={{ ...data.account, org: "Platform admin" }}
+      rail={data.rail}
+    />
   );
 }

@@ -8,7 +8,7 @@ import {
   RefreshCw,
   Settings,
 } from "lucide-react";
-import type { LinkGroup } from "#/layout/dashboard";
+import type { LinkGroup } from "#/components/dashboard-frame";
 
 export const routes = {
   index: "",

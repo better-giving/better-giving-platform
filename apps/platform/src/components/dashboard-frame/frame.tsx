@@ -1,0 +1,131 @@
+import {
+  AppShell,
+  MenuHeader,
+  MenuItem,
+  MenuSeparator,
+} from "@better-giving/ui";
+import { LayoutDashboardIcon, LogOutIcon } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { href, Outlet, useLocation, useParams, useSubmit } from "react-router";
+import { Footer } from "#/components/footer";
+import { DappLogo } from "#/components/image";
+import { use_session } from "#/hooks/use-session";
+import { find_active_link, type LinkGroup } from "./links";
+import { save_rail } from "./rail";
+
+interface IDashboardFrame {
+  linkGroups: LinkGroup[];
+  /** the pattern each link's relative `to` hangs off, e.g. `/admin/:id/` */
+  rootRoute: string;
+  account: { name: string; email?: string; org?: string };
+  /** the rail's saved choice, from the layout loader (`rail_from`) */
+  rail: boolean;
+  /** the sidebar head's mark, in the drawer's head too: the npo admin's org
+   *  switcher takes the app mark's place. default is the app mark */
+  brand?: ReactNode;
+  /** the bar's title */
+  title?: ReactNode;
+}
+
+/** the whole dashboard page: the registry's app shell (sidebar, phone drawer,
+ *  bar) around the route's outlet, and the one-line app footer under it.
+ *  donor, npo admin and platform admin render this and differ only in links,
+ *  account, the sidebar head's brand and the bar's title. the route module
+ *  keeps its own middleware, loader and meta — those are route-module
+ *  contracts and cannot be lifted into a component. */
+export function DashboardFrame({
+  linkGroups,
+  rootRoute,
+  account,
+  rail,
+  brand,
+  title,
+}: IDashboardFrame) {
+  const path = useLocation().pathname;
+  const submit = useSubmit();
+  const { session } = use_session();
+  const [collapsed, set_collapsed] = useState(rail);
+  // a different org is a different page tree: remounting the shell on a switch
+  // starts it fresh for that org, a phone drawer included
+  const org_id = useParams().id;
+  const { name, email } = account;
+
+  // the owning link, not just a `to` prefix: a `nests` page (program-editor)
+  // marks the link that declares it
+  const active = find_active_link(linkGroups, rootRoute, path, {
+    honour_end: true,
+  });
+  // the bar names the section a page belongs to, nested or not: an `end` link
+  // (Campaigns) is exact-match for the sidebar's mark, not for where you are
+  const section = find_active_link(linkGroups, rootRoute, path);
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)]">
+      <AppShell
+        key={org_id}
+        brand={brand ?? <DappLogo classes="h-9 w-auto inline-block" />}
+        groups={linkGroups.map((g) => ({
+          title: g.title,
+          items: g.links.map((l) => ({
+            label: l.title,
+            to: l.to,
+            icon: <l.icon.fn />,
+            current: active?.link === l,
+          })),
+        }))}
+        account={{
+          name,
+          org: account.org,
+          src: session?.avatar_url,
+          menu: (
+            <>
+              <MenuHeader title={name} meta={email} />
+              <MenuSeparator />
+              <MenuItem
+                value="dashboard"
+                icon={<LayoutDashboardIcon />}
+                to={href("/dashboard")}
+              >
+                Dashboard
+              </MenuItem>
+              <MenuItem
+                value="logout"
+                icon={<LogOutIcon />}
+                onSelect={() =>
+                  submit(null, { method: "POST", action: href("/logout") })
+                }
+              >
+                Log out
+              </MenuItem>
+            </>
+          ),
+        }}
+        bar={{
+          // the phone's only sign of where you are: the sidebar is a drawer
+          // there. from md the marked row says it, and a page under an `end`
+          // link (campaigns/new) names itself with its own breadcrumb
+          title: title ?? (
+            <span className="md:hidden">{section?.link.title}</span>
+          ),
+        }}
+        collapsed={collapsed}
+        onCollapsedChange={(c) => {
+          set_collapsed(c);
+          save_rail(c);
+        }}
+      >
+        {/* the page's one main landmark is the shell's: route focus lands on
+            the first h1 inside it, so the views below must not render a
+            <main> of their own. the wrapper is the container the views'
+            `@sm:`/`@lg:` queries measure (the shell's <main> is none), and its
+            negative margins give back the shell's own page padding: every view
+            still spells its own gutter (`px-4 md:px-10`), so keeping both
+            would double it. a view that drops its gutter retires the margins. */}
+        <div className="@container min-w-0 -mx-5 -my-6 md:-mx-10 md:-my-8">
+          <Outlet />
+        </div>
+      </AppShell>
+      <Footer variant="app" />
+    </div>
+  );
+}

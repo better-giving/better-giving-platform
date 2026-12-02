@@ -1,10 +1,11 @@
 import {
+  account_of,
   admin_ctx,
   auth_mdlwr,
   npo_admin_mdlwr,
   user_ctx,
 } from "#/.server/auth";
-import { Layout } from "#/layout/dashboard";
+import { DashboardFrame, rail_from } from "#/components/dashboard-frame";
 import { npo_get } from "$/pg/queries/npo";
 import type { Route } from "./+types/route";
 import { linkGroups } from "./constants";
@@ -19,7 +20,7 @@ export const meta: Route.MetaFunction = ({ loaderData: d }) =>
 
 export const middleware = [auth_mdlwr, npo_admin_mdlwr];
 
-export const loader = async ({ context }: Route.LoaderArgs) => {
+export const loader = async ({ context, request }: Route.LoaderArgs) => {
   const user = context.get(user_ctx);
   const id = context.get(admin_ctx);
 
@@ -28,7 +29,9 @@ export const loader = async ({ context }: Route.LoaderArgs) => {
 
   return {
     user,
+    account: await account_of(user),
     id,
+    rail: rail_from(request),
     endow: {
       logo: npo.logo,
       name: npo.name,
@@ -42,10 +45,12 @@ export default function AdminLayout({
   loaderData: data,
 }: Route.ComponentProps) {
   return (
-    <Layout
+    <DashboardFrame
       rootRoute="/admin/:id/"
       linkGroups={linkGroups}
-      headerContext={<OrgSwitcher {...data.endow} />}
+      rail={data.rail}
+      account={{ ...data.account, org: data.endow.name }}
+      brand={<OrgSwitcher {...data.endow} />}
     />
   );
 }

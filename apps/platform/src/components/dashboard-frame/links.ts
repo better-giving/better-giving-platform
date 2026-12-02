@@ -1,5 +1,24 @@
+import type { Church } from "lucide-react";
 import { matchPath } from "react-router";
-import type { Link, LinkGroup } from "./types";
+
+export type Link = {
+  title: string;
+  to: string;
+  /** drawn by the shell's nav list, so every row keeps one pitch */
+  icon: {
+    fn: typeof Church;
+  };
+  end?: boolean;
+  /** paths, relative like `to`, whose pages belong to this link but don't sit
+   *  under it — `program-editor` under `programs`. the link is current on
+   *  those pages too */
+  nests?: string[];
+};
+
+export type LinkGroup = {
+  title?: string;
+  links: Link[];
+};
 
 export interface IActiveLink {
   link: Link;

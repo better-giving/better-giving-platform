@@ -13,7 +13,7 @@ import {
   UsersRound,
   Wallet,
 } from "lucide-react";
-import type { LinkGroup } from "#/layout/dashboard";
+import type { LinkGroup } from "#/components/dashboard-frame";
 import { routes } from "./routes";
 
 const { program_editor: _pe, ...sidebar_routes } = routes;

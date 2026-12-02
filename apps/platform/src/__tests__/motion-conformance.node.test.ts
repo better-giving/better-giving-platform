@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { sources_of } from "./conformance/walk";
+import {
+  REGISTRY_SPELLINGS,
+  registry_key,
+  sources_of,
+} from "./conformance/walk";
 
 /**
  * the sweep for speed picked by eye rather than spent by name.
@@ -79,7 +83,18 @@ describe("speed is spent by name", () => {
     // the class changes nothing wherever it is written. leaving it out is what
     // keeps an explicit `ease-out` / `ease-in` meaning "this one enters" /
     // "this one leaves" — the pairing the `--animate-*` keyframes run on.
-    expect(findings(/(?<![-\w])ease-in-out(?![-\w])/g)).toEqual([]);
+    // the registry's app shell writes it on its own sidebar width (registry
+    // gap: a release drops it, this exemption goes with it)
+    const found = findings(/(?<![-\w])ease-in-out(?![-\w])/g);
+    const key = (f: string) => registry_key(f.split(":")[0], "ease-in-out");
+    expect(
+      found.filter((f) => !REGISTRY_SPELLINGS.motion.includes(key(f)))
+    ).toEqual([]);
+    // an exemption that is no longer spelled goes with the release that
+    // dropped it
+    expect(
+      REGISTRY_SPELLINGS.motion.filter((k) => !found.some((f) => key(f) === k))
+    ).toEqual([]);
   });
 
   test("no arbitrary easing", () => {

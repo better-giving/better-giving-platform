@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { find_active_link } from "#/layout/dashboard/sidebar/active-link";
+import { find_active_link } from "#/components/dashboard-frame/links";
 import { link_groups } from "./constants";
 
 // the layout's `rootRoute`, as `route.tsx` builds it
@@ -16,7 +16,7 @@ describe("platform admin sidebar", () => {
     ]);
   });
 
-  // the sidebar marks this link and the phone opener reads its title
+  // the sidebar marks this link, in the rail and in the phone drawer
   test("on /platform/manual-wires, Manual wires is the active link", () => {
     const active = find_active_link(
       link_groups,

@@ -1,8 +1,6 @@
-import type { AuthUser } from "#/types/auth";
-import type { INpo } from "$/pg/queries/npo";
+import type { LoaderData as LayoutLoaderData } from "#/routes/admin.$id/types";
 
-export interface LoaderData {
-  id: number;
-  user: AuthUser;
-  endow: Pick<INpo, "logo" | "name" | "allocation" | "payout_minimum">;
-}
+/** what the admin views read from the layout route's loader: the route's own
+ *  fields, picked, so a copy cannot drift from them. the frame's `rail` and
+ *  `account` are the layout's alone */
+export type LoaderData = Pick<LayoutLoaderData, "id" | "user" | "endow">;

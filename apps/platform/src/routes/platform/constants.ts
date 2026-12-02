@@ -12,7 +12,7 @@ import {
   ReceiptIcon,
   TrendingDownIcon,
 } from "lucide-react";
-import type { LinkGroup } from "#/layout/dashboard";
+import type { LinkGroup } from "#/components/dashboard-frame";
 import { routes } from "./routes";
 
 const fund_management: LinkGroup = {

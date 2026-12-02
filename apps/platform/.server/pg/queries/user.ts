@@ -192,11 +192,27 @@ export async function user_w_form_weld_eid(
   return row?.eid;
 }
 
-export async function user_update(email: string, update: Partial<IUserDb>) {
-  await db
+export async function user_update(
+  email: string,
+  update: Partial<IUserDb>,
+  tx: DbOrTx = db
+) {
+  // `name` is what better-auth's session user and the emails read, and the
+  // profile form writes only first and last: keep it in step here, the
+  // profile's writer, from the stored half the update leaves alone. same join
+  // as `src/.server/auth/unverified-user.ts`, whose `backfill_names` also fills
+  // the halves of an address-only lead and sets `name` only when it is empty
+  const renamed =
+    update.first_name !== undefined || update.last_name !== undefined;
+  await tx
     .update(user)
-    // drizzle: nullable/optional mismatch on additionalFields
-    .set(update as any)
+    .set({
+      // drizzle: nullable/optional mismatch on additionalFields
+      ...(update as any),
+      ...(renamed && {
+        name: sql`concat_ws(' ', nullif(${update.first_name ?? sql`${user.first_name}`}, ''), nullif(${update.last_name ?? sql`${user.last_name}`}, ''))`,
+      }),
+    })
     .where(eq(user.email, email));
 }
 

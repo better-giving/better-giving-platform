@@ -266,9 +266,6 @@ export default defineConfig((config) => {
           "src/root-loader.ts",
           "src/root-action.ts",
           "src/routes.ts",
-
-          // layout wrappers
-          "src/layout/**",
         ],
       },
     },

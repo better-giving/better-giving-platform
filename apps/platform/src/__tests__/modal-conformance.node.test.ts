@@ -55,8 +55,9 @@ describe("modal size set", () => {
 
   test("the geometry escape hatch stays at one call site", () => {
     expect(files_with('size="none"')).toEqual([
-      // an edge-anchored drawer, not a centered content box
-      "apps/platform/src/layout/dashboard/sidebar/sidebar-opener/toggleable-sidebar.tsx",
+      // the registry's phone drawer: an edge-anchored sheet, not a centered
+      // content box
+      "packages/ui/src/components/app-shell.tsx",
     ]);
   });
 

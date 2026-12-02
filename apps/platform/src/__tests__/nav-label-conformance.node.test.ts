@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LinkGroup } from "#/layout/dashboard";
+import type { LinkGroup } from "#/components/dashboard-frame";
 import { linkGroups as admin_page } from "#/pages/admin/constants";
 import { linkGroups as admin } from "#/routes/admin.$id/constants";
 import { linkGroups as donor } from "#/routes/dashboard/routes";

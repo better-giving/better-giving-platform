@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { sources_of } from "./conformance/walk";
+import {
+  REGISTRY_SPELLINGS,
+  registry_key,
+  sources_of,
+} from "./conformance/walk";
 
 /**
  * the sweep for a brand fill that never declared its ink.
@@ -207,6 +211,17 @@ describe("the surface model", () => {
       }))
     );
 
+  test("the registry's shadow-floating exemption is still spelled", () => {
+    const spelled = new Set(
+      literals
+        .filter(({ t }) => t.includes("shadow-floating"))
+        .map(({ file }) => registry_key(file, "shadow-floating"))
+    );
+    expect(REGISTRY_SPELLINGS.surface.filter((k) => !spelled.has(k))).toEqual(
+      []
+    );
+  });
+
   test("a floating layer is the popover fill at the card corner", () => {
     // a lone `shadow-floating` is a pinned header's IntersectionObserver
     // toggling the lift once it sticks; the element's own class string is
@@ -215,6 +230,14 @@ describe("the surface model", () => {
     // corner is asked only of a layer that floats free.
     const offenders = literals.flatMap(({ file, n, t }) => {
       if (!t.includes("shadow-floating") || t.length === 1) return [];
+      // the registry's phone drawer is a full-height sheet on --card, not a
+      // popover (registry-owned: app-shell, the pinned sidebar's drawer)
+      if (
+        REGISTRY_SPELLINGS.surface.includes(
+          registry_key(file, "shadow-floating")
+        )
+      )
+        return [];
       // a modal_box tier is geometry plus the modal level's shadow; the
       // dialog's fill is its call site's (modal-conformance holds the tiers
       // to no surface).

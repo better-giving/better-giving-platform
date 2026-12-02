@@ -134,6 +134,9 @@ const exempt: Record<string, string[]> = {
   // carries no second rung for ink on a brand ground, so these two keep the
   // treatments they have.
   "apps/platform/src/components/footer/footer.tsx": ["text-primary-fg"],
+  // the registry's crumb trail inks a link's hover on its own (registry-owned,
+  // `top-bar`), the hover step of the trail's gray-11 ink
+  "packages/ui/src/components/top-bar.tsx": ["text-gray-12"],
   "apps/platform/src/components/chrome/announcement-banner.tsx": ["underline"],
   // the one pillar tile filled with --primary, in a row of tinted ones: its
   // link inherits that band's contrast ink, while the tile beside it takes

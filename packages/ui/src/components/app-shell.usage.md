@@ -1,0 +1,116 @@
+# app-shell
+
+Registry item `app-shell` (file: `components/app-shell.tsx`). Needs the `tokens` item, the `nav-list` item (the sidebar's links), the `top-bar` item (the bar), the `avatar` item and the `menu` item (the account, and New's menu), the `bare-icon-button` item (the collapse toggle, the rail's search and New, and the drawer's close), the `button` item (the menu button), the `dialog` item (the drawer), `react` and `lucide-react`.
+
+The app's frame for a signed-in area: a sidebar with the product mark and the collapse toggle, an optional search button and New row, the links and the account, the top bar over the page, and `<main>`. From 768px the sidebar collapses to an icon-only rail; under 768px it is a drawer behind a menu button in the bar, carrying the same head, tools and links (a parent and its open list included).
+
+## API
+
+`import { AppShell, type ShellAccount } from "./components/app-shell"`.
+
+```tsx
+const [collapsed, set_collapsed] = useState(() => localStorage.getItem("rail") === "1");
+
+<AppShell
+  brand={<a href="/" aria-label="Home"><img src={logo} alt="" className="h-9" /></a>}
+  search={{ label: "Search supporters, gifts…", onPress: open_search }}
+  create={{
+    label: "New…",
+    menu: (
+      <>
+        <MenuItem value="campaign" icon={<Megaphone />} to="/campaigns/new">Campaign</MenuItem>
+        <MenuItem value="form" icon={<Blocks />} to="/forms/new">Form</MenuItem>
+      </>
+    ),
+  }}
+  groups={[
+    { items: [
+      { label: "Dashboard", to: "/", icon: <LayoutDashboard /> },
+      { label: "Gifts", to: "/gifts", icon: <CircleDollarSign />, count: 12 },
+      { label: "Campaigns", to: "/campaigns", icon: <Megaphone />, current: true },
+    ] },
+    { title: "Manage", items: [
+      { label: "Settings", icon: <Settings />, children: [
+        { label: "Profile", to: "/settings/profile", icon: <UserRound /> },
+        { label: "Page", to: "/settings/page", icon: <FileText /> },
+        { label: "Notifications", to: "/settings/notifications", icon: <Bell /> },
+        { label: "Members", to: "/settings/members", icon: <UsersRound /> },
+      ] },
+    ] },
+  ]}
+  account={{
+    name: "Amara Lindqvist",
+    org: "Greenfield Food Bank",
+    menu: (
+      <>
+        <MenuHeader title="Amara Lindqvist" meta="amara@example.org" />
+        <MenuSeparator />
+        <MenuItem value="settings" icon={<Settings />} to="/settings">Account settings</MenuItem>
+        <MenuItem value="out" icon={<LogOut />} onSelect={log_out}>Log out</MenuItem>
+      </>
+    ),
+  }}
+  bar={{
+    title: "Greenfield Food Bank",
+    progress,
+    secondary: <BareIconButton aria-label="Notifications" icon={<Bell />} />,
+  }}
+  collapsed={collapsed}
+  onCollapsedChange={(c) => {
+    set_collapsed(c);
+    localStorage.setItem("rail", c ? "1" : "0");
+  }}
+>
+  <PageHeader title="Campaigns" … />
+  …
+</AppShell>
+```
+
+- `brand` (required): the product mark, linking home. The registry ships no logo; the slot is 2.25rem tall in the design (an `img` of that height). The open sidebar and the drawer show it at the start of a head the bar's height (4rem; the drawer, in a portal, declares `--ds-bar-h` itself); the rail shows no mark. A mark wider than the head's room (about 190px open, 220px in the drawer) never pushes the button off the end: an `img` scales down to fit, whole, on its start edge (`object-fit: contain`), and a word ends in an ellipsis. The box clips, yet holds 6px of room around the link, taken back by a negative margin, so the link's keyboard focus ring (2px, 2px off) shows whole.
+- `brand_collapsed`: deprecated and ignored. The rail's head holds the expand toggle alone; delete the prop. It is still accepted, so an update compiles.
+- `search`: `{ label, onPress }`. A 36px search button under the head (the `search` glyph and `label`, on `--surface` with the `--input` edge) that opens the app's own search: the shell ships none. In the rail it is the glyph alone, named `label`, with its tip. Pressed in the drawer, it closes the drawer first (focus back on the menu button), then calls `onPress`, so the app's search, a dialog of its own, keeps the focus it takes. A drawer opened again before that close has finished drops the pending call.
+- `create`: `{ label, menu }` or `{ label, onPress }`, one or the other. A New row under search (the `plus` glyph and `label`, a `nav-list` row on a button): with `menu` it opens the `menu` item's panel of those rows (`MenuItem`, `MenuSeparator`) under it; with `onPress` it runs that. In the rail it is the glyph alone, named `label`, opening the same menu or running the same action. A `create` whose `menu` is empty (`false`, `null`, `undefined` or an empty array: gated on a permission, or its rows still loading) and has no `onPress` draws as none, with no row and no glyph, so `menu: can_create && <Rows />` is safe. Both `onPress` calls (search and New) get no arguments, wherever they are pressed. In the drawer, a New with `onPress`, and a row of its menu that is no link (a `MenuItem` with `onSelect`), close the drawer first, as search does, then run `onPress` or the row's `onSelect`; a link row just navigates, and the drawer closes behind it. A drawer opened again before that close has finished drops the pending action. From 768px, in the open sidebar and the rail, each runs at once.
+- With neither `search` nor a `create` that draws, the sidebar draws no tools block and no hairline: the links start under the head.
+- `groups` (required): the sidebar's links, the `nav-list` item's `NavGroup[]`: untitled or titled groups of rows with a 16px glyph, the label and a count, and parent rows over a section's pages (`children`): Settings over Profile, Page, Notifications and the rest is the sidebar's, so a settings page needs no section nav of its own (the `settings-layout` item holds only the cards). The app marks the current link.
+- `account` (required): `{ name, org?, src?, menu }`. A button at the sidebar's foot (a 32px avatar, the name, the organization under it, `chevrons-up-down`) opening the `menu` rows upward (`top-start`).
+- `bar` (required): the `top-bar` item's props (`title` or `crumbs`, `actions`, `secondary`, `progress`, `classes`), less `account`, `brand` and `signed_out`: the shell holds the account in the sidebar, and puts its menu button in the brand slot.
+- `collapsed` and `onCollapsedChange` (required): the rail, controlled. The registry ships no storage; the app keeps the choice (local storage, a cookie, the user's settings) and passes it back. The collapse toggle asks for the other state. It sits at the end of the sidebar's head, after the mark. The shell puts the menu button in the bar's `brand` slot; leave `bar.brand` to the shell.
+- `children`: the page, inside `<main>`. Its blocks are 20px apart.
+- `main_id`: the id of `<main>`, which the skip link moves focus to. Default `"main"`.
+- `labels`: the shell's own words, `{ skip, menu, close, collapse, expand }`, defaults "Skip to content", "Menu", "Close menu", "Collapse sidebar" and "Expand sidebar".
+- `classes`: appended last, on the shell's root.
+
+## Look
+
+- The root declares the shell's sizes: `--ds-sidebar-w` 16rem, `--ds-sidebar-w-collapsed` 3.5rem and `--ds-bar-h` 4rem. It is a grid at least the viewport tall on `--background`: the sidebar in the first column across both rows, the bar over the page in the second.
+- The sidebar: the full viewport height, pinned while the page scrolls, on `--card` with a 1px `--hairline` end edge. Its head is the bar's height, 16px in at the start and 17px at the end: the mark at the start (a 2.25rem mark sits 14px from the top) and the collapse toggle at the end, at least 12px past the mark, its centre 28px from the sidebar's end. The toggle is a 20px bare icon button (`panel-left`), its hit area grown like the bell's, in the bell's inks whether the sidebar is open or a rail (`--gray-11`, `--gray-12` hovered): a layout control, not a held-open popup, so the shell outranks `bare-icon-button`'s accent and forced-colors ring for `aria-expanded` on this one button (doubled attribute selectors in its classes), and every other bare icon button keeps them. Its tip opens 8px past the sidebar's edge. Search and New sit under the head, 8px in and over and 12px under, 4px apart: search's glyph and New's share the links' glyph line, 20px in. The links scroll their own height, 8px over and in, 16px under. The account sits on a hairline, 12px over and under and 8px in: the button 8px by 4px inside, `--gray-4` hovered, `--gray-5` while its menu is open, its text on the tight line-height (the name 14px semibold, the organization 12px `--gray-11`, each cut with an ellipsis).
+- Search: 36px, on `--surface` with a 1px `--input` edge and the control corner, the `search` glyph 16px and `label` at 14px in `--gray-11`, cut with an ellipsis; the edge is `--input-hover` hovered, the fill `--gray-3` pressed, and focus draws the 2px ring 2px out. New: a `nav-list` row (14px medium `--gray-12`, the `plus` glyph), `--gray-4` hovered, `--gray-5` pressed and while its menu is open.
+- The bar: the `top-bar` item, pinned at the top above the page (`z-sticky`). Under 768px its first control is the menu button; from 768px it starts with the title.
+- `<main>`: 24px by 20px, 32px by 40px from 768px, a column of blocks 20px apart. It sets `--ds-page-min: 0px` and `--ds-view-h` (`100dvh` less the bar), so a `page-state` in it fills the rest of the page instead of the viewport less the bar.
+- The rail (`collapsed`, from 768px): the sidebar is 3.5rem. Labels, group titles, counts and the account's text leave sight but stay in each accessible name; a link's glyph sits at its row's start, 5.5px in; a count becomes the `nav-list` item's 8px `--primary` dot; groups part on a hairline 21px above the next instead of their titles; the head is the bar's height and holds the toggle alone, the same button at the same end, which lands on the rail's 28px line and level with the bar's title; search and New become their glyphs, 16px, on 36px rows 4px apart, 8px under the head, on a hairline over the links, which start 11px under it (8px under the head without tools); the links sit 14px in from each side, so every glyph shares the rail's centre line, at the rows' 38px pitch; the account shows its avatar only. Hovering or focusing a link, search or New shows its tooltip 8px past the rail's edge: its name, and a link's count after a middle dot ("Gifts · 12"). A parent row is a link to its first child there, filled while one of its children is the page, and hovering or focusing it opens its flyout of all of them 8px past the rail's edge instead of a tip (the `nav-list` note has its keys); the rail's rules for its own labels stop at the sidebar, so the flyout's labels show.
+- The collapse: the sidebar's width eases between 16rem and 3.5rem over `--duration-slow` on `--ease-in-out`, the one layout that animates; the toggle, at the head's end, rides the edge to the rail's line, and the glyphs (the links', the tools' and the avatar) stay on theirs, held by padding at the start of their rows and never centred in a width still moving; a label keeps to one line until the width is done. The mark fades out over `--duration-fast` (`--ease-out`) from the press, cut by the edge as it passes; the rail's search and New glyphs and the count dots fade in over `--duration-fast` after one `--duration-fast`. Expanding runs the same way back: the width first, the mark fading in last, once the width is done (after `--duration-slow`), so a mark that fits the open head is never seen cut by a head still growing; the glyphs and dots leave at once, so they never show beside the full rows. Under `prefers-reduced-motion` the theme's guard drops every one of those durations and delays to 0.01ms, so the toggle jumps to its line and the mark comes and goes at once. The rail's glyphs and dots fade in from `@starting-style`, so they also fade in when a page loads as a rail.
+- Under 768px: one column. The sidebar leaves the grid, and a 36px ghost icon button (`menu`) at the start of the bar opens it as a drawer: 18rem or 85% of the viewport, whichever is narrower, the full height at the inline start, on `--card` with a hairline end edge and `--shadow-floating`, over the `--overlay` scrim. It slides in from its own edge over `--duration-base` and out again; under `prefers-reduced-motion` it appears and leaves at once. The drawer's head holds the mark at the start and a close button (`x`) at the end, 16px in each side and at least 8px past the mark, with no tooltip: focus lands on it as the drawer opens, and a tip would hang over the head. Its glyph and its name (`close`) say what it is; the collapse toggle keeps its tip, which a press on it closes, as it does on any `bare-icon-button` that acts. Search and New show in full in the drawer, never as glyphs.
+
+## Accessibility
+
+- The skip link is the first tab stop: hidden until focused, then `site-nav`'s chip (the `--popover` fill, `--shadow-floating`, the control corner, 8px by 16px, 14px semibold, the ring 2px out) at the top start. It moves focus to `<main>` (`tabindex="-1"`).
+- Landmarks: the `<nav aria-label="Sidebar">` of links, the bar's `banner`, and `main`. A titled group is a `role="group"` named by its `h2`. A parent's children are a named list inside the sidebar's nav, not a landmark; in the rail its flyout is a `nav` of its own, named like the list.
+- The collapse toggle, in the sidebar's head after the mark, names the action ("Collapse sidebar", "Expand sidebar") and carries `aria-expanded` (open while the sidebar is wide) and `aria-controls` (the sidebar). It is one button in both states: a press flips its name and `aria-expanded`, and focus stays on it. Keyboard order from 768px: the skip link, the mark, the toggle, search, New, the links, the account, then the bar and the page. In the rail the mark is hidden and out of the order, so the toggle follows the skip link.
+- Search is a button named by its `label`, and so is its rail glyph; New is a button named by its `label` that, with `menu`, announces `aria-haspopup="menu"` and `aria-expanded`, and returns focus to itself on Escape, Tab or a choice. Only the open sidebar's pair or the rail's glyphs are shown at a time; the others are `display: none`, so each is read and tabbed to once.
+- The menu button carries `aria-expanded`, and `aria-controls` (the drawer) while the drawer is open. The drawer is Ark UI's dialog (`role="dialog"`, `aria-modal`), named "Menu". Opening it moves focus to its close button; focus is trapped inside; Escape, a press on the scrim, the close button, a press on any of its links (the mark in its head included) and the choice of a link row (`MenuItem` with `to` or `href`) in its account menu, by pointer or Enter, close it, and focus returns to the menu button. Closed, the drawer is not in the page, so nothing in it is read or tabbed to. Widening the window past 768px closes it.
+- The account button announces `aria-haspopup="menu"` and `aria-expanded`; its menu opens upward and returns focus to it on Escape, Tab or a selection. Inside the drawer the menu renders in the drawer, so the modal does not hide it.
+- Focus on a link, New, the account, the toggle and the rail's search and New glyphs draws the 2px `--ring` outline (2px inside a row); on search it sits 2px out.
+- Under forced colors the account button held open (`aria-expanded`) draws a 2px `Highlight` ring 2px inside in place of its fill.
+
+## Migrating from 1.x
+
+2.0 moves the collapse toggle back into the sidebar's head and draws no mark in the rail.
+
+- Delete `brand_collapsed`: it is ignored. The rail's head holds the expand toggle alone.
+- Nothing to move for the toggle: the shell puts it at the end of the sidebar's head. Pages that pointed people at the toggle in the top bar (a tour, a help note) point at the sidebar's head now. In the keyboard order the toggle comes before the links, no longer in the bar.
+- The open sidebar's links and the account sit 8px in (12px before), so a link's glyph sits 20px from the edge (24px before) and the account's avatar 12px (20px before): check a page that lined something up against them.
+- Optional: pass `search` and `create` for the search button and the New row.
+
+## Theming
+
+Reads `--background`, `--card`, `--surface`, `--input`, `--input-hover`, `--hairline`, `--gray-3`, `--gray-4`, `--gray-5`, `--gray-11`, `--gray-12`, `--accent-11`, `--popover`, `--overlay`, `--shadow-floating`, `--radius`, `--radius-card`, `--ring`, `--duration-fast`, `--duration-slow`, `--ease-out` and `--ease-in-out` (and what the links, the bar, the avatar and the menu read), which alias scale steps, so a theme or `.dark` recolors it.
