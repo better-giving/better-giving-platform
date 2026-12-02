@@ -1,9 +1,9 @@
 import { type Crumb, Breadcrumb as Trail } from "./breadcrumb";
 
 export interface IBreadcrumb {
-  /** ancestors first; the last item is the current page and its `to` is
-   *  ignored. an ancestor without `to` (a level with no page of its own)
-   *  renders as plain text. */
+  /** ancestors first; the last item is the current page and its `to` or
+   *  `href` is ignored. an ancestor with neither (a level with no page of its
+   *  own) renders as plain text. */
   items: Crumb[];
   classes?: string;
 }

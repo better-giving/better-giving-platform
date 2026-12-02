@@ -123,7 +123,9 @@ describe("use_route_progress", () => {
   test("is absent at rest, starts at 5 and creeps toward 95 while a navigation runs", async () => {
     const screen = await mount();
     expect(read(screen)).toBeNull();
-    screen.getByRole("button", { name: "Save" }).element().click();
+    (
+      screen.getByRole("button", { name: "Save" }).element() as HTMLElement
+    ).click();
     await settle(screen);
     expect(read(screen)).toBe(5);
     await tick(300);
@@ -135,7 +137,9 @@ describe("use_route_progress", () => {
   test("keeps its value across submitting then loading instead of restarting at 5", async () => {
     const action_gate = deferred();
     const screen = await mount(action_gate);
-    screen.getByRole("button", { name: "Save" }).element().click();
+    (
+      screen.getByRole("button", { name: "Save" }).element() as HTMLElement
+    ).click();
     await settle(screen);
     await tick(900);
     const before = read(screen) as number;
@@ -151,7 +155,9 @@ describe("use_route_progress", () => {
     const action_gate = deferred();
     const loader_gate = deferred();
     const screen = await mount(action_gate, loader_gate);
-    screen.getByRole("button", { name: "Save" }).element().click();
+    (
+      screen.getByRole("button", { name: "Save" }).element() as HTMLElement
+    ).click();
     await settle(screen);
     await tick(600);
     action_gate.resolve();
@@ -169,7 +175,9 @@ describe("use_route_progress", () => {
     const action_gate = deferred();
     const loader_gate = deferred();
     const screen = await mount(action_gate, loader_gate);
-    screen.getByRole("button", { name: "Save" }).element().click();
+    (
+      screen.getByRole("button", { name: "Save" }).element() as HTMLElement
+    ).click();
     await settle(screen);
     await tick(600);
     action_gate.resolve();
@@ -178,7 +186,9 @@ describe("use_route_progress", () => {
     await until_state(screen, "idle");
     await tick(100);
     expect(read(screen)).toBe(100);
-    screen.getByRole("link", { name: "Again" }).element().click();
+    (
+      screen.getByRole("link", { name: "Again" }).element() as HTMLElement
+    ).click();
     await until_state(screen, "loading");
     await tick(0);
     expect(read(screen)).toBe(5);
