@@ -239,8 +239,8 @@ describe("reversal events", () => {
 });
 
 describe("a repeat deposit to a partner payment's address", () => {
-  test.each([true, false])(
-    "its own payment carries the first one's contribution row (%s)",
+  test.each([true, false, null])(
+    "its own payment carries the first one's contribution row (%s), null included",
     async (row) => {
       const { id } = await seed();
       await t.db
@@ -264,6 +264,11 @@ describe("a repeat deposit to a partner payment's address", () => {
         .from(partner_payments)
         .where(eq(partner_payments.donation_id, "don-repeat"));
       expect(repeat).toEqual({ row });
+      const [first] = await t.db
+        .select({ row: partner_payments.contribution_row })
+        .from(partner_payments)
+        .where(eq(partner_payments.donation_id, id));
+      expect(first).toEqual({ row });
     }
   );
 });

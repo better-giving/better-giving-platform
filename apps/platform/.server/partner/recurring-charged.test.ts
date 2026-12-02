@@ -45,15 +45,15 @@ beforeEach(async () => {
 });
 
 describe("a later collection of a partner's recurring gift", () => {
-  test.each([true, false])(
-    "carries the plan's contribution row (%s) to its own payment",
+  test.each([true, false, null])(
+    "carries the plan's contribution row (%s), null included, to its own payment",
     async (row) => {
       const npo = (await seed_npo(db(), { registration_number: "EIN-RC" }))!;
       await seed_partner_recurring(db(), {
         npo_id: npo.id,
         donation_id: "don-1",
       });
-      // the seed leaves the plan's row null, which a copy of null can't tell
+      // the seed leaves the plan's row null; set it so each case is told apart
       await db()
         .update(partner_payments)
         .set({ contribution_row: row })
