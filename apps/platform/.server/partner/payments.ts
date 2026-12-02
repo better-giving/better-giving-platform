@@ -94,6 +94,17 @@ export const fingerprint_of = (r: PaymentRequest, plan?: Plan): string =>
     ])
   );
 
+/** whether a held payment was made with the request's contribution choice.
+ * the flag decides settlement's base fee, so a repeat that changes it is not
+ * a repeat. it is compared apart from the fingerprint, because a fingerprint
+ * stored before this check holds no flag, and hashing it in would turn a
+ * retry of such a payment into a conflict; every row's attribution has
+ * always held the flag */
+const same_choice = (
+  held: { attribution: IPartnerAttribution },
+  req: Pick<PaymentRequest, "contribution_offered">
+) => held.attribution.contribution_offered === req.contribution_offered;
+
 /** checkout's frequency for each interval readiness names */
 const FREQUENCY: Record<Interval, Ctx["intent"]["frequency"]> = {
   weekly: "weekly",
@@ -312,6 +323,7 @@ async function claim(
   const [held] = await db
     .select({
       fingerprint: partner_payments.fingerprint,
+      attribution: partner_payments.attribution,
       response: partner_payments.response,
     })
     .from(partner_payments)
@@ -329,12 +341,12 @@ async function claim(
       response: still_being_made(),
     };
   }
-  if (held.fingerprint !== fingerprint) {
+  if (held.fingerprint !== fingerprint || !same_choice(held, req)) {
     return {
       kind: "refused",
       response: problem("idempotency_conflict", {
         detail:
-          "This gift_id was already used with a different amount, currency, method, donor or authorization.",
+          "This gift_id was already used with a different amount, currency, method, donor, authorization or contribution choice.",
       }),
     };
   }
@@ -382,6 +394,7 @@ async function takeover_by_session(
     .select({
       response: partner_payments.response,
       fingerprint: partner_payments.fingerprint,
+      attribution: partner_payments.attribution,
     })
     .from(partner_payments)
     .where(
@@ -393,12 +406,12 @@ async function takeover_by_session(
   if (!holder || holder.response) return null;
   // the grant, and the donation row written for it, are the first gift's: a
   // gift that differs in amount, donor or method can't inherit them
-  if (holder.fingerprint !== fingerprint) {
+  if (holder.fingerprint !== fingerprint || !same_choice(holder, req)) {
     return {
       kind: "refused",
       response: problem("idempotency_conflict", {
         detail:
-          "This authorization was used with a different amount, donor or method.",
+          "This authorization was used with a different amount, donor, method or contribution choice.",
       }),
     };
   }
@@ -553,6 +566,7 @@ async function create_gift(
       .select({
         gift_id: partner_payments.gift_id,
         fingerprint: partner_payments.fingerprint,
+        attribution: partner_payments.attribution,
         donation_id: partner_payments.donation_id,
         superseded_at: partner_payments.superseded_at,
       })
@@ -569,7 +583,9 @@ async function create_gift(
         : keyed?.gift_id;
     if (
       keyed &&
-      (keyed_gift !== req.gift_id || keyed.fingerprint !== fingerprint)
+      (keyed_gift !== req.gift_id ||
+        keyed.fingerprint !== fingerprint ||
+        !same_choice(keyed, req))
     ) {
       return key_conflict();
     }
@@ -578,6 +594,7 @@ async function create_gift(
   const [held] = await db
     .select({
       fingerprint: partner_payments.fingerprint,
+      attribution: partner_payments.attribution,
       response: partner_payments.response,
       created_at: partner_payments.created_at,
     })
@@ -590,10 +607,10 @@ async function create_gift(
     );
   // a gift id already used for another request is a conflict whatever the
   // nonprofit's settings say now, so it is answered before any of them is read
-  if (held && held.fingerprint !== fingerprint) {
+  if (held && (held.fingerprint !== fingerprint || !same_choice(held, req))) {
     return problem("idempotency_conflict", {
       detail:
-        "This gift_id was already used with a different amount, currency, method, donor or authorization.",
+        "This gift_id was already used with a different amount, currency, method, donor, authorization or contribution choice.",
     });
   }
   let voided: IPartnerPaymentAnswer | null = null;

@@ -1010,7 +1010,7 @@ const PARTNER_STATUS_TEXT: Record<number, string> = {
   400: "The request is invalid; `errors` names each field.",
   401: "The API key is missing, malformed or revoked.",
   404: "Nothing matches this request.",
-  409: "The `gift_id` was already used with a different amount, currency, method, donor or authorization.",
+  409: "The `gift_id` was already used with a different amount, currency, method, donor, authorization or contribution choice (`contribution_offered`).",
   410: "The DAF authorization has expired (`authorization_expired`), or the events cursor is older than the 90 days events are kept or past the newest event (`cursor_expired`, whose `detail` names the newest `seq`).",
   422: "The nonprofit or amount can't take this: `unsupported`, `below_minimum` (with `minimum_minor`) or `above_maximum`.",
   429: "Too many requests. Wait for `Retry-After`, then retry.",
@@ -1022,7 +1022,7 @@ const PARTNER_STATUS_TEXT: Record<number, string> = {
 /** `POST /payments` alone takes a `coin` */
 const PAYMENT_STATUS_TEXT: Record<number, string> = {
   ...PARTNER_STATUS_TEXT,
-  409: "The `gift_id` was already used with a different amount, currency, method, coin, donor or authorization.",
+  409: "The `gift_id` was already used with a different amount, currency, method, coin, donor, authorization or contribution choice (`contribution_offered`).",
   422: "The nonprofit or amount can't take this: `unsupported`, `coin_not_accepted`, `below_minimum` (with `minimum_minor`) or `above_maximum`.",
 };
 
@@ -1731,7 +1731,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "create_payment",
       summary: "Create a payment for the nonprofit's hosted site",
       description:
-        "Makes one payment on Better Giving's own processor accounts, payable only by `method`. The four `amount` parts are integer minor units and are charged as sent, never repriced. `gift_id` is the site's own id for the gift and is unique per nonprofit: the same request again answers the same payment and makes no second one, and the same `gift_id` with a different amount, currency, method, donor or authorization is a 409 `idempotency_conflict`. A refused request leaves the `gift_id` free to retry with a corrected body. A request still being made, or one the DAF provider is still processing, answers 503 with `Retry-After`: send the same request again. A DAF payment takes `authorized_session_id`, used once: it is part of what the `gift_id` must repeat. A second gift on an authorization whose payment is recorded is refused; on one whose payment is not recorded yet it answers 503 until that claim is two minutes old, then takes it over. A `tribute` with `notify` sends the honoree notice with the receipt, as at checkout. `crypto` takes `coin`, one of readiness `coins` (else 422 `coin_not_accepted`), and is part of what the `gift_id` must repeat; under the coin's minimum it is 422 `below_minimum`, and it answers a `deposit`. `token` is what the method's browser half confirms with: a Stripe client secret, a PayPal order id, or for a DAF and crypto the payment id.",
+        "Makes one payment on Better Giving's own processor accounts, payable only by `method`. The four `amount` parts are integer minor units and are charged as sent, never repriced. `gift_id` is the site's own id for the gift and is unique per nonprofit: the same request again answers the same payment and makes no second one, and the same `gift_id` with a different amount, currency, method, donor, authorization or `contribution_offered` is a 409 `idempotency_conflict`. A refused request leaves the `gift_id` free to retry with a corrected body. A request still being made, or one the DAF provider is still processing, answers 503 with `Retry-After`: send the same request again. A DAF payment takes `authorized_session_id`, used once: it is part of what the `gift_id` must repeat. A second gift on an authorization whose payment is recorded is refused; on one whose payment is not recorded yet it answers 503 until that claim is two minutes old, then takes it over. A `tribute` with `notify` sends the honoree notice with the receipt, as at checkout. `crypto` takes `coin`, one of readiness `coins` (else 422 `coin_not_accepted`), and is part of what the `gift_id` must repeat; under the coin's minimum it is 422 `below_minimum`, and it answers a `deposit`. `token` is what the method's browser half confirms with: a Stripe client secret, a PayPal order id, or for a DAF and crypto the payment id.",
       security: [{ partnerKey: [] }],
       parameters: [partner_idempotency_key],
       requestBody: {

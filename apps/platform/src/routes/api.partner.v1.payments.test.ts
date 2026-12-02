@@ -409,7 +409,11 @@ describe("POST /api/partner/v1/payments", () => {
         method: "daf",
         currency: "USD",
         amount: payload.amount,
-        attribution: {} as never,
+        attribution: {
+          form: { id: "form-1", name: "Give" },
+          contribution_offered: true,
+          deployment_origin: "https://giving.example.org",
+        },
         claim_id: "dead",
         donation_id: minted,
       });
@@ -599,7 +603,11 @@ describe("POST /api/partner/v1/payments", () => {
         method: "card",
         currency: "USD",
         amount: payload.amount,
-        attribution: {} as never,
+        attribution: {
+          form: { id: "form-1", name: "Give" },
+          contribution_offered: true,
+          deployment_origin: "https://giving.example.org",
+        },
         claim_id: "live",
         donation_id: crypto.randomUUID(),
       });
@@ -1385,6 +1393,83 @@ describe("POST /api/partner/v1/payments", () => {
       expect(pi_create).toHaveBeenCalledTimes(1);
     }
   );
+
+  describe("a retry that changes the contribution choice", () => {
+    // no contribution, so either choice is a valid request
+    const no_contribution = {
+      amount: {
+        gift: 5000,
+        gift_fee_cover: 150,
+        contribution: 0,
+        contribution_fee_cover: 0,
+      },
+    };
+
+    test.each([
+      { first: true, second: false },
+      { first: false, second: true },
+    ])(
+      "contribution_offered $first then $second is 409 idempotency_conflict",
+      async ({ first, second }) => {
+        const { key } = await seed();
+        const made = await post(
+          key.key,
+          body({ ...no_contribution, contribution_offered: first })
+        );
+        expect(made.status).toBe(200);
+
+        const res = await post(
+          key.key,
+          body({ ...no_contribution, contribution_offered: second })
+        );
+
+        expect(res.status).toBe(409);
+        expect((await res.json()).code).toBe("idempotency_conflict");
+        expect(pi_create).toHaveBeenCalledTimes(1);
+        const [row] = await db()
+          .select({ row: partner_payments.contribution_row })
+          .from(partner_payments);
+        expect(row).toEqual({ row: first });
+      }
+    );
+
+    test.each([true, false])(
+      "contribution_offered %s again answers the saved payment",
+      async (offered) => {
+        const { key } = await seed();
+        const sent = body({
+          ...no_contribution,
+          contribution_offered: offered,
+        });
+        const first = await (await post(key.key, sent)).json();
+
+        const again = await post(key.key, sent);
+
+        expect(again.status).toBe(200);
+        expect(await again.json()).toEqual(first);
+        expect(pi_create).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    test("a payment saved before the column keeps its recorded choice", async () => {
+      const { key } = await seed();
+      const sent = body({ ...no_contribution, contribution_offered: true });
+      const first = await (await post(key.key, sent)).json();
+      // a row from before this deploy: no column, and the attribution holds it
+      await db().update(partner_payments).set({ contribution_row: null });
+
+      const same = await post(key.key, sent);
+      const flipped = await post(
+        key.key,
+        body({ ...no_contribution, contribution_offered: false })
+      );
+
+      expect(same.status).toBe(200);
+      expect(await same.json()).toEqual(first);
+      expect(flipped.status).toBe(409);
+      expect(pi_create).toHaveBeenCalledTimes(1);
+    });
+  });
 
   test("a gift_id is unique per tenant, not across them", async () => {
     const { key, other } = await seed();
