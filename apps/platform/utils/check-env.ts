@@ -157,6 +157,19 @@ export function check_env(mode: string, validate = true) {
         "SENTRY_AUTH_TOKEN is set without SENTRY_PROJECT — sourcemap upload needs both"
       );
     }
+
+    // both directions: half a pair turns every hosted-site op into a 503 that
+    // nothing reports until staff press one. the url is the one .server/env.ts
+    // refuses at module load, which would 500 every request on the deployment
+    if (!env.HOSTING_URL !== !env.HOSTING_TOKEN) {
+      throw new Error(
+        "HOSTING_URL and HOSTING_TOKEN must be set together or both left unset"
+      );
+    }
+    const hosting_url = env.HOSTING_URL?.trim();
+    if (hosting_url && URL.parse(hosting_url)?.protocol !== "https:") {
+      throw new Error(`HOSTING_URL=${hosting_url} is not an https url`);
+    }
   }
 
   // merged after the assertions so a build that is about to throw has not

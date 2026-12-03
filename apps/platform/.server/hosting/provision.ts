@@ -19,7 +19,14 @@ import {
   type ITenant,
   scrub,
 } from "./client";
-import { get_site, reserve_site, type SiteRow, update_site } from "./registry";
+import {
+  get_site,
+  reserve_site,
+  type SitePatch,
+  type SiteRow,
+  update_site,
+  update_site_if_unchanged,
+} from "./registry";
 
 /** the domain hosted sites live under */
 export const SITE_DOMAIN = "better.giving";
@@ -54,6 +61,22 @@ export interface IProvisionResult {
   /** `ready` once the event endpoint's signed test was answered 204 */
   ready: boolean;
 }
+
+/** `patch` over `read` unless a write landed since; then that newer write
+ * stands and the row is answered as it now is */
+const write_unless_moved = async (
+  db: DbOrTx,
+  read: SiteRow,
+  patch: SitePatch
+): Promise<SiteRow> =>
+  (await update_site_if_unchanged(db, read, patch)) ??
+  (await get_site(db, read.npo_id))!;
+
+/** the result for a row as it stands: a live site goes on to its endpoint */
+const settle = (args: IProvisionArgs, site: SiteRow) =>
+  site.state === "live"
+    ? finish_endpoint(args, site)
+    : Promise.resolve({ site, ready: false });
 
 const state_patch = (t: ITenant) => ({
   state: t.state,
@@ -117,7 +140,7 @@ export async function provision_site(
 
   const fail = async (err: unknown): Promise<IProvisionResult> => {
     if (!(err instanceof HostingError)) throw err;
-    site = await update_site(db, npo.id, {
+    site = await write_unless_moved(db, site, {
       state: "failed",
       last_error: err.message,
     });
@@ -133,38 +156,43 @@ export async function provision_site(
 
   if (tenant) {
     if (tenant.npo_id !== npo.id) {
-      site = await update_site(db, npo.id, {
+      site = await write_unless_moved(db, site, {
         state: "failed",
         last_error:
           "label_taken: hosting holds that label for another nonprofit",
       });
       return { site, ready: false };
     }
-    site = await update_site(db, npo.id, state_patch(tenant));
-    return site.state === "live"
-      ? finish_endpoint(args, site)
-      : { site, ready: false };
+    return settle(
+      args,
+      await write_unless_moved(db, site, state_patch(tenant))
+    );
   }
 
   // the key is shown once, so a key from an earlier run that hosting never
-  // received is revoked and replaced. the new key and its id are saved in the
-  // same transaction, before the call
-  const key = await db.transaction(async (tx) => {
-    if (site.partner_key_id) {
+  // received is revoked and replaced. the run claims the row as it read it
+  // first: a concurrent run that claimed it since has its own key in flight,
+  // and this run answers the row instead of revoking that key
+  const claimed = await db.transaction(async (tx) => {
+    const own = await update_site_if_unchanged(tx, site, {
+      state: "creating",
+      last_error: null,
+    });
+    if (!own) return null;
+    if (own.partner_key_id) {
       await revoke_key(tx, {
-        id: site.partner_key_id,
+        id: own.partner_key_id,
         npo_id: npo.id,
         revoked_by: args.by,
       });
     }
     const minted = await mint_key(tx, { npo_id: npo.id, minted_by: args.by });
-    await update_site(tx, npo.id, {
-      state: "creating",
-      partner_key_id: minted.id,
-      last_error: null,
-    });
-    return minted.key;
+    const row = await update_site(tx, npo.id, { partner_key_id: minted.id });
+    return { row, key: minted.key };
   });
+  if (!claimed) return settle(args, (await get_site(db, npo.id))!);
+  site = claimed.row;
+  const { key } = claimed;
 
   try {
     const { tenant: made } = await hosting.put_tenant(site.label, {
@@ -178,19 +206,17 @@ export async function provision_site(
       members: members.map((m) => ({ email: m.email, role: "admin" as const })),
       partner_key: key,
     });
-    site = await update_site(db, npo.id, state_patch(made));
+    site = await write_unless_moved(db, site, state_patch(made));
   } catch (err) {
     return fail(err);
   }
-  return site.state === "live"
-    ? finish_endpoint(args, site)
-    : { site, ready: false };
+  return settle(args, site);
 }
 
 /** registers the site's event endpoint once, hands its secret to the site and
  * counts the site ready when the signed test is answered 204. a failure here
- * is kept as the site's last error and leaves the state as hosting reported it,
- * so a rerun picks up at this step */
+ * is kept as the site's last error, unless a newer write landed on the row, and
+ * leaves the state as hosting reported it, so a rerun picks up at this step */
 async function finish_endpoint(
   args: IProvisionArgs,
   site: SiteRow
@@ -201,7 +227,7 @@ async function finish_endpoint(
 
   const url = events_url(site.label);
   const keep = async (message: string) => ({
-    site: await update_site(db, site.npo_id, { last_error: scrub(message) }),
+    site: await write_unless_moved(db, site, { last_error: scrub(message) }),
     ready: false,
   });
 

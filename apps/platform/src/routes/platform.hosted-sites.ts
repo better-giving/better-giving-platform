@@ -117,6 +117,15 @@ export const action = async ({ request, context }: Route.ActionArgs) => {
         if (seen.caught && !r.ready) {
           return failure(seen.caught, { site: view(r.site) });
         }
+        // failed with nothing thrown: hosting holds the label for another
+        // nonprofit, or hosting itself reports the tenant failed
+        if (r.site.state === "failed") {
+          return resp.json(
+            { error: r.site.last_error, site: view(r.site) },
+            409,
+            NO_STORE
+          );
+        }
         return resp.json({ ...view(r.site), ready: r.ready }, 200, NO_STORE);
       }
       case "refresh": {
