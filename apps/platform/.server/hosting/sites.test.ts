@@ -95,6 +95,24 @@ describe("refresh_site", () => {
     expect(await get_site(db(), npo.id)).not.toBeNull();
   });
 
+  test("a provision write landing while hosting answers is not overwritten", async () => {
+    const { npo } = await seed_site("race-site", 7, "creating");
+    const hosting = new FakeHosting();
+    // hosting answers from before the tenant existed; provision commits live meanwhile
+    hosting.get_tenant = async () => {
+      await update_site(db(), npo.id, { state: "live", last_error: null });
+      return null;
+    };
+
+    const row = await refresh_site(db(), hosting, npo.id);
+
+    expect(row).toMatchObject({ state: "live", last_error: null });
+    expect(await get_site(db(), npo.id)).toMatchObject({
+      state: "live",
+      last_error: null,
+    });
+  });
+
   test("null for a nonprofit with no site; hosting off throws", async () => {
     expect(await refresh_site(db(), new FakeHosting(), 999)).toBeNull();
     await expect(refresh_site(db(), null, 1)).rejects.toBeInstanceOf(
@@ -118,6 +136,38 @@ describe("refresh_all", () => {
     expect(r).toEqual({ updated: 1, missing: 1 });
     expect((await get_site(db(), a.npo.id))?.version).toBe("3.1.0");
     expect((await get_site(db(), b.npo.id))?.state).toBe("failed");
+  });
+
+  test("a label hosting holds for another nonprofit is failed as label_taken", async () => {
+    const a = await seed_site("site-a", 8, "live");
+    const hosting = new FakeHosting();
+    hosting.tenants.set("site-a", tenant("site-a", a.npo.id + 1000));
+
+    const r = await refresh_all(db(), hosting);
+
+    expect(r).toEqual({ updated: 0, missing: 1 });
+    const row = await get_site(db(), a.npo.id);
+    expect(row?.state).toBe("failed");
+    expect(row?.last_error).toContain("label_taken");
+  });
+
+  test("a site going live while hosting is listed is not overwritten", async () => {
+    const a = await seed_site("site-a", 9, "creating");
+    const hosting = new FakeHosting();
+    // the listing predates the tenant; provision commits live while it pages
+    const list = hosting.list_tenants.bind(hosting);
+    hosting.list_tenants = async (page) => {
+      await update_site(db(), a.npo.id, { state: "live" });
+      return list(page);
+    };
+
+    const r = await refresh_all(db(), hosting);
+
+    expect(r).toEqual({ updated: 0, missing: 0 });
+    expect(await get_site(db(), a.npo.id)).toMatchObject({
+      state: "live",
+      last_error: null,
+    });
   });
 
   test("follows the cursor to the last page", async () => {

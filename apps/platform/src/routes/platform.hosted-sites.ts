@@ -3,8 +3,9 @@ import { user_ctx } from "#/.server/auth";
 import { resp } from "@/helpers/https";
 import {
   HostingError,
-  HostingOffError,
   hosting_client,
+  hosting_off_reason,
+  type IHostingClient,
 } from "$/hosting/client";
 import { ProvisionError, provision_site } from "$/hosting/provision";
 import { list_sites, type SiteRow } from "$/hosting/registry";
@@ -50,15 +51,36 @@ export const loader = async () => {
   return resp.json({ sites: sites.map(view) }, 200, NO_STORE);
 };
 
-function failure(err: unknown): Response {
-  if (err instanceof HostingOffError) return refuse(503, err.message);
+/** `client` with the last HostingError any of its calls threw kept in
+ * `caught`: provision_site records a hosting failure on the site and returns
+ * it rather than throwing, and the answer still has to carry the failure */
+function watched(client: IHostingClient) {
+  const seen: { caught: HostingError | null } = { caught: null };
+  const proxy = new Proxy(client, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver);
+      if (typeof value !== "function") return value;
+      return async (...args: unknown[]) => {
+        try {
+          return await value.apply(target, args);
+        } catch (err) {
+          if (err instanceof HostingError) seen.caught = err;
+          throw err;
+        }
+      };
+    },
+  });
+  return { client: proxy, seen };
+}
+
+function failure(err: unknown, extra: Record<string, unknown> = {}): Response {
   if (err instanceof ProvisionError) {
     return refuse(err.code === "no_members" ? 409 : 404, err.message);
   }
   if (err instanceof HostingError) {
     // a retryable failure is worth trying again; a final one is not
     return resp.json(
-      { error: err.message, retryable: err.retryable },
+      { error: err.message, retryable: err.retryable, ...extra },
       err.retryable ? 503 : 502,
       NO_STORE
     );
@@ -80,16 +102,21 @@ export const action = async ({ request, context }: Route.ActionArgs) => {
   if (!parsed.success) return refuse(400, v.summarize(parsed.issues));
   const body = parsed.output;
   const hosting = hosting_client();
+  if (!hosting) return refuse(503, hosting_off_reason());
 
   try {
     switch (body.op) {
       case "provision": {
+        const { client, seen } = watched(hosting);
         const r = await provision_site({
           db,
-          hosting,
+          hosting: client,
           npo_id: body.npo_id,
           by: staff.id,
         });
+        if (seen.caught && !r.ready) {
+          return failure(seen.caught, { site: view(r.site) });
+        }
         return resp.json({ ...view(r.site), ready: r.ready }, 200, NO_STORE);
       }
       case "refresh": {

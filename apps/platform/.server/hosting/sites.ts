@@ -8,7 +8,13 @@ import {
   type ITenant,
   scrub,
 } from "./client";
-import { get_site, list_sites, type SiteRow, update_site } from "./registry";
+import {
+  get_site,
+  list_sites,
+  type SitePatch,
+  type SiteRow,
+  update_site_if_unchanged,
+} from "./registry";
 
 const need = (hosting: IHostingClient | null): IHostingClient => {
   if (!hosting) throw new HostingOffError();
@@ -24,9 +30,12 @@ const from_tenant = (t: ITenant) => ({
   refreshed_at: sql`now()`,
 });
 
-/** hosting's answer, written over the row. a site hosting no longer knows is
- * marked failed with that error and kept. null when the nonprofit has no site;
- * a retryable hosting error is thrown and leaves the row as it was */
+/** hosting's answer, written over the row. a site hosting no longer knows, or
+ * whose label hosting holds for another nonprofit, is marked failed with that
+ * error and kept. a write that landed on the row while hosting was asked is
+ * newer than the answer and stands; the row is returned as it now is. null
+ * when the nonprofit has no site; a retryable hosting error is thrown and
+ * leaves the row as it was */
 export async function refresh_site(
   db: DbOrTx,
   hosting: IHostingClient | null,
@@ -37,51 +46,54 @@ export async function refresh_site(
   if (!site) return null;
   // a site not yet asked for has nothing at hosting to read
   if (site.state === "requested") return site;
+  let patch: SitePatch;
   try {
-    const tenant = await client.get_tenant(site.label);
-    if (!tenant) return await mark_unknown(db, site);
-    if (tenant.npo_id !== npo_id) {
-      return await update_site(db, npo_id, {
-        state: "failed",
-        last_error:
-          "label_taken: hosting holds that label for another nonprofit",
-        refreshed_at: sql`now()`,
-      });
-    }
-    return await update_site(db, npo_id, from_tenant(tenant));
+    patch = answer_patch(site, await client.get_tenant(site.label));
   } catch (err) {
-    if (err instanceof HostingError && !err.retryable) {
-      return await update_site(db, npo_id, {
-        last_error: err.message,
-        refreshed_at: sql`now()`,
-      });
-    }
-    throw err;
+    if (!(err instanceof HostingError) || err.retryable) throw err;
+    patch = { last_error: err.message, refreshed_at: sql`now()` };
   }
+  return (
+    (await update_site_if_unchanged(db, site, patch)) ??
+    (await get_site(db, npo_id))
+  );
 }
 
-const mark_unknown = (db: DbOrTx, site: SiteRow) =>
-  update_site(db, site.npo_id, {
-    state: "failed",
-    last_error: "not_found: hosting does not know this site",
-    refreshed_at: sql`now()`,
-  });
+/** what hosting's answer for `site` writes onto its row */
+const answer_patch = (site: SiteRow, tenant: ITenant | null): SitePatch => {
+  if (!tenant) return failed("not_found: hosting does not know this site");
+  if (tenant.npo_id !== site.npo_id) {
+    return failed(
+      "label_taken: hosting holds that label for another nonprofit"
+    );
+  }
+  return from_tenant(tenant);
+};
+
+const failed = (last_error: string): SitePatch => ({
+  state: "failed",
+  last_error,
+  refreshed_at: sql`now()`,
+});
 
 export interface IRefreshAll {
   /** sites hosting answered for */
   updated: number;
-  /** sites hosting no longer knows, now failed */
+  /** sites hosting no longer knows or holds for another nonprofit, now failed */
   missing: number;
 }
 
 /** pages through every tenant hosting lists and writes each one's answer onto
  * its row. a row with no tenant in the listing is marked failed, never
- * deleted; a tenant with no row is left alone */
+ * deleted; a tenant with no row is left alone. rows are read before the
+ * listing, so a row written since (a provision going live mid-listing) is
+ * newer than the listing, is left as it is, and counts in neither total */
 export async function refresh_all(
   db: DbOrTx,
   hosting: IHostingClient | null
 ): Promise<IRefreshAll> {
   const client = need(hosting);
+  const sites = await list_sites(db);
   const seen = new Map<string, ITenant>();
   let cursor: string | undefined;
   do {
@@ -91,16 +103,12 @@ export async function refresh_all(
   } while (cursor);
 
   const out: IRefreshAll = { updated: 0, missing: 0 };
-  for (const site of await list_sites(db)) {
+  for (const site of sites) {
     if (site.state === "requested") continue;
-    const tenant = seen.get(site.label);
-    if (!tenant || tenant.npo_id !== site.npo_id) {
-      await mark_unknown(db, site);
-      out.missing += 1;
-      continue;
-    }
-    await update_site(db, site.npo_id, from_tenant(tenant));
-    out.updated += 1;
+    const patch = answer_patch(site, seen.get(site.label) ?? null);
+    if (!(await update_site_if_unchanged(db, site, patch))) continue;
+    if (patch.state === "failed") out.missing += 1;
+    else out.updated += 1;
   }
   return out;
 }

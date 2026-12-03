@@ -1,4 +1,4 @@
-import { asc, eq, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, type SQL, sql } from "drizzle-orm";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_sites } from "../pg/schema/hosted-sites";
 import { type ILabelSource, label_base, label_candidates } from "./label";
@@ -59,4 +59,24 @@ export async function update_site(
     .returning();
   if (!row) throw new Error(`no hosted site for nonprofit ${npo_id}`);
   return row;
+}
+
+/** `patch` written only if the row is still the one `read`: any write since
+ * moved `updated_at`. null when one did, so the newer write stands */
+export async function update_site_if_unchanged(
+  db: DbOrTx,
+  read: SiteRow,
+  patch: SitePatch
+): Promise<SiteRow | null> {
+  const [row] = await db
+    .update(hosted_sites)
+    .set({ ...patch, updated_at: sql`now()` })
+    .where(
+      and(
+        eq(hosted_sites.npo_id, read.npo_id),
+        eq(hosted_sites.updated_at, read.updated_at)
+      )
+    )
+    .returning();
+  return row ?? null;
 }

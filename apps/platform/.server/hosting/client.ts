@@ -250,3 +250,13 @@ export function hosting_client(
   if (!url || !token) return null;
   return create_hosting_client({ url, token });
 }
+
+/** why `hosting_client` is null: a half-set pair names the key it lacks */
+export function hosting_off_reason(
+  env: { url?: string; token?: string } = hosting
+): string {
+  const url = !!env.url?.trim();
+  const token = !!env.token?.trim();
+  if (url === token) return "hosting is off";
+  return `hosting is off: ${url ? "HOSTING_TOKEN" : "HOSTING_URL"} is not set`;
+}

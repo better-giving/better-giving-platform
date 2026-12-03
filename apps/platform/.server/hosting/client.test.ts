@@ -3,6 +3,7 @@ import {
   create_hosting_client,
   HostingError,
   hosting_client,
+  hosting_off_reason,
   scrub,
 } from "./client";
 
@@ -169,5 +170,16 @@ describe("hosting off", () => {
     expect(
       hosting_client({ url: "https://h.test", token: "t" })
     ).not.toBeNull();
+  });
+
+  test("names the one key a half-set pair lacks", () => {
+    expect(hosting_off_reason({})).toBe("hosting is off");
+    expect(hosting_off_reason({ url: " ", token: "" })).toBe("hosting is off");
+    expect(hosting_off_reason({ url: "https://h.test" })).toBe(
+      "hosting is off: HOSTING_TOKEN is not set"
+    );
+    expect(hosting_off_reason({ url: " ", token: "t" })).toBe(
+      "hosting is off: HOSTING_URL is not set"
+    );
   });
 });

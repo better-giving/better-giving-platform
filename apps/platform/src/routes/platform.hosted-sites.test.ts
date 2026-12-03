@@ -60,7 +60,9 @@ const { user } = await import("$/pg/schema/auth");
 const { npos } = await import("$/pg/schema/npo");
 const { hosted_sites } = await import("$/pg/schema/hosted-sites");
 const { partner_keys, partner_tenants } = await import("$/pg/schema/partner");
+const { user_npo_memberships } = await import("$/pg/schema/user");
 const { FakeHosting: Fake } = await import("$/hosting/fake");
+const { HostingError } = await import("$/hosting/client");
 
 const app_dir = path.resolve(import.meta.dirname, "..");
 Object.assign(globalThis, { __reactRouterAppDirectory: app_dir });
@@ -133,6 +135,7 @@ afterAll(async () => {
 beforeEach(async () => {
   const { db } = test_db.current!;
   await db.delete(hosted_sites);
+  await db.delete(user_npo_memberships);
   await db.delete(partner_keys);
   await db.delete(partner_tenants);
   await db.delete(npos);
@@ -320,5 +323,98 @@ describe("ops", () => {
     expect(
       (await hit("POST", { op: "stop_release", release_id: "nope" })).status
     ).toBe(404);
+  });
+});
+
+describe("hosting fails", () => {
+  const down = () =>
+    new HostingError({
+      status: null,
+      retryable: true,
+      code: "unreachable",
+      message: "hosting could not be reached",
+    });
+  const refused = () =>
+    new HostingError({
+      status: 422,
+      retryable: false,
+      code: "invalid",
+      message: "hosting refused the tenant",
+    });
+
+  const seed_member_npo = async () => {
+    const { db } = test_db.current!;
+    const npo = (await seed_npo(db, {
+      slug: "hope-water",
+      registration_number: "EIN-HSR",
+    }))!;
+    const member = (await seed_user(db, "admin@hope.test"))!;
+    await db
+      .insert(user_npo_memberships)
+      .values({ user_id: member.id, npo_id: npo.id });
+    return npo;
+  };
+
+  test("provision with hosting unreachable is 503, retryable, and the site is recorded failed", async () => {
+    const npo = await seed_member_npo();
+    fake.current!.fail_next_on("get_tenant", down);
+
+    const res = await hit("POST", { op: "provision", npo_id: npo.id });
+
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({
+      error: "hosting could not be reached",
+      retryable: true,
+      site: { npo_id: npo.id, state: "failed" },
+    });
+    const [row] = await test_db.current!.db.select().from(hosted_sites);
+    expect(row).toMatchObject({
+      state: "failed",
+      last_error: "hosting could not be reached",
+    });
+  });
+
+  test("provision that hosting refuses for good is 502, not retryable, and the site is recorded failed", async () => {
+    const npo = await seed_member_npo();
+    fake.current!.fail_next_on("put_tenant", refused);
+
+    const res = await hit("POST", { op: "provision", npo_id: npo.id });
+
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({
+      error: "hosting refused the tenant",
+      retryable: false,
+      site: { state: "failed", last_error: "hosting refused the tenant" },
+    });
+  });
+
+  test("provision whose event registration hosting fails is 503, with the site as hosting reported it", async () => {
+    const npo = await seed_member_npo();
+    fake.current!.fail_next_on("put_events", down);
+
+    const res = await hit("POST", { op: "provision", npo_id: npo.id });
+
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({
+      retryable: true,
+      site: {
+        state: "live",
+        ready: false,
+        last_error: "hosting could not be reached",
+      },
+    });
+  });
+
+  test("refresh with hosting unreachable is 503 and retryable", async () => {
+    const npo = await seed_site("creating");
+    fake.current!.fail_next_on("get_tenant", down);
+
+    const res = await hit("POST", { op: "refresh", npo_id: npo.id });
+
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({
+      error: "hosting could not be reached",
+      retryable: true,
+    });
   });
 });
