@@ -1,7 +1,7 @@
-import { Breadcrumb } from "@better-giving/ui";
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { href, useLocation } from "react-router";
+import { NestedHeader } from "#/components/nested-header";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 import type { ISub } from "@/subscriptions";
 import type { Route } from "./+types/route";
@@ -34,8 +34,8 @@ export default function Page({
 
   return (
     <div className="px-4 py-4 md:px-10 md:py-8">
-      <Breadcrumb
-        items={[
+      <NestedHeader
+        parents={[
           { label: "Donors", to: href("/admin/:id/donors", { id: params.id }) },
           ...(from === "subscribers"
             ? [
@@ -45,10 +45,10 @@ export default function Page({
                 },
               ]
             : []),
-          { label: name ?? email },
         ]}
+        title={name || email}
+        description={name ? email : undefined}
       />
-      {name && <p className="mt-1.5 text-base text-gray-11">{email}</p>}
 
       <Section heading="Lifetime">
         <div className="flex flex-wrap items-baseline gap-x-14 gap-y-2">

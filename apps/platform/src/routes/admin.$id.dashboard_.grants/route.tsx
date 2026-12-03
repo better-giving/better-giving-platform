@@ -1,7 +1,7 @@
-import { Breadcrumb } from "@better-giving/ui";
 import { href, useSearchParams } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import { admin_ctx } from "#/.server/auth";
+import { NestedHeader } from "#/components/nested-header";
 import { use_table } from "#/hooks/use-table";
 import { OwedHistory } from "#/routes/_helpers/owed-history";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
@@ -63,15 +63,15 @@ function Page({ loaderData, params }: Route.ComponentProps) {
 
   return (
     <div className="grid content-start px-4 py-4 md:px-10 md:py-8">
-      <Breadcrumb
-        classes="mb-3"
-        items={[
+      <NestedHeader
+        parents={[
           {
             label: "Dashboard",
             to: href("/admin/:id/dashboard", { id: params.id }),
           },
-          { label: "Payout history" },
         ]}
+        title="Payout history"
+        classes="mb-3"
       />
       {node}
       <OwedHistory

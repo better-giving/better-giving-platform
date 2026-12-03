@@ -42,7 +42,7 @@ export function TokenField({ ref, ...props }: ITokenField & { ref?: Ref<El> }) {
             autoComplete="off"
             id="amount"
             placeholder="Enter amount"
-            className={`outline-none w-full h-full ${style.input} bg-transparent placeholder:font-medium pl-2 py-3.5 font-semibold`}
+            className={`outline-none w-full h-full ${style.input} bg-transparent placeholder:font-medium pl-2 py-2.5 font-semibold`}
           />
           {props.amount_usd ? (
             <div className="pointer-events-none absolute top-1/2 -translate-y-1/2 left-2">

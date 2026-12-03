@@ -18,7 +18,6 @@ import laira_shake_hands from "assets/laira/laira-shaking-hands.webp";
 import laira_shake_hands_x2 from "assets/laira/laira-shaking-hands-x2.webp";
 import laira_sitting from "assets/laira/laira-sitting.webp";
 import laira_standing from "assets/laira/laira-standing.webp";
-import laira_standing_front from "assets/laira/laira-standing-front.webp";
 import laira_trophy from "assets/laira/laira-trophy.webp";
 import laira_waiving from "assets/laira/laira-waiving.webp";
 import laira_walking from "assets/laira/laira-walking.webp";

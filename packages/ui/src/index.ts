@@ -35,6 +35,8 @@ export {
   use_ask,
 } from "./components/ask/ask";
 export { ask_prompt, use_ask_prompt } from "./components/ask/ask-prompt";
+export { Avatar, AvatarGroup, initials } from "./components/avatar";
+export { BareIconButton } from "./components/bare-icon-button";
 export {
   Checklist,
   type ChecklistItem,
@@ -61,8 +63,10 @@ export { useMaskedInput } from "./components/form/use-masked-input";
 export { Honeypot } from "./components/honeypot";
 export {
   Menu,
+  MenuCheckboxItem,
   MenuHeader,
   MenuItem,
+  MenuScroller,
   MenuSeparator,
 } from "./components/menu";
 export {
@@ -70,9 +74,8 @@ export {
   type NavItem,
   NavList,
 } from "./components/nav-list";
-// not in the published set: the registry's `breadcrumb` with the last item
-// drawn as the page's h1, which the dashboard pages rely on
-export { Breadcrumb } from "./components/page-breadcrumb";
+export { type PageAction, PageHeader } from "./components/page-header";
+export { PageState } from "./components/page-state";
 export type { PayoutStatusType } from "./components/payout-status";
 export { popup_anim } from "./components/popup";
 export type { IPrompt } from "./components/prompt/prompt";

@@ -46,7 +46,7 @@ export function UrlInput(props: Props) {
       <div className="field-input-container flex min-h-(--field-size)">
         <label
           htmlFor={id}
-          className="flex items-center pl-4 text-gray-11 select-none"
+          className="flex items-center pl-2.5 text-gray-11 select-none"
         >
           https://
         </label>
@@ -57,7 +57,7 @@ export function UrlInput(props: Props) {
           aria-invalid={!!error}
           disabled={props.disabled}
           aria-errormessage={error_id}
-          className={`${style.input} min-w-0 flex-1 bg-transparent pr-4 py-3.5 outline-none`}
+          className={`${style.input} min-w-0 flex-1 bg-transparent pr-2.5 py-2.5 outline-none`}
           autoComplete="off"
           spellCheck={false}
         />

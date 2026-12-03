@@ -283,7 +283,7 @@ export function Field<T extends InputType = InputType>({
   // (`.field-input-container`, which keys them off the input inside); the
   // input keeps the field's padding, 4px on an affixed side
   const input_class = affixed
-    ? `block min-inline-0 flex-1 border-0 bg-transparent py-3.5 outline-none placeholder:text-gray-11 ${prefix ? "ps-1" : "ps-4"} ${suffix ? "pe-1" : "pe-4"}${mono ? " field-input-mono" : ""}`
+    ? `block min-inline-0 flex-1 border-0 bg-transparent py-2.5 outline-none placeholder:text-gray-11 ${prefix ? "ps-1" : "ps-2.5"} ${suffix ? "pe-1" : "pe-2.5"}${mono ? " field-input-mono" : ""}`
     : `${style.input} field-input${mono ? " field-input-mono" : ""}`;
 
   const input = createElement(type === textarea ? textarea : "input", {
@@ -342,7 +342,7 @@ export function Field<T extends InputType = InputType>({
             <span
               aria-hidden="true"
               onMouseDown={press_to(own)}
-              className={`${AFFIX} ps-4`}
+              className={`${AFFIX} ps-2.5`}
             >
               {prefix}
             </span>
@@ -352,7 +352,7 @@ export function Field<T extends InputType = InputType>({
             <span
               aria-hidden="true"
               onMouseDown={press_to(own)}
-              className={`${AFFIX} pe-4`}
+              className={`${AFFIX} pe-2.5`}
             >
               {suffix}
             </span>

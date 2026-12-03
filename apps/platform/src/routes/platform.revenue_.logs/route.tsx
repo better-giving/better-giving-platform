@@ -1,6 +1,6 @@
-import { Breadcrumb } from "@better-giving/ui";
 import { href, useSearchParams } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
+import { NestedHeader } from "#/components/nested-header";
 import { metas } from "#/helpers/seo";
 import { use_table } from "#/hooks/use-table";
 import { LogsTable } from "#/pages/platform-admin/revenue/logs-table";
@@ -27,12 +27,10 @@ function Page({ loaderData: page1 }: Route.ComponentProps) {
 
   return (
     <div className="px-4 py-4 md:px-10 md:py-8">
-      <Breadcrumb
+      <NestedHeader
+        parents={[{ label: "Revenue", to: href("/platform/revenue") }]}
+        title="Logs"
         classes="mb-4"
-        items={[
-          { label: "Revenue", to: href("/platform/revenue") },
-          { label: "Logs" },
-        ]}
       />
       {node}
     </div>

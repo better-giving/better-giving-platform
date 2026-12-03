@@ -1,4 +1,4 @@
-import { Breadcrumb, FileDropzone } from "@better-giving/ui";
+import { FileDropzone } from "@better-giving/ui";
 import { ListCheck, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import { createRoutesStub } from "react-router";
@@ -7,6 +7,7 @@ import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { ImgEditor } from "#/components/img-editor";
+import { NestedHeader } from "#/components/nested-header";
 import { DashboardFrame } from "./frame";
 import type { LinkGroup } from "./links";
 
@@ -232,9 +233,9 @@ describe("dashboard frame account menu", () => {
     const screen = await render(<Stub initialEntries={["/admin/1/banking"]} />);
 
     await screen.getByRole("button", { name: /Amara Lindqvist/ }).click();
-    await expect
-      .element(screen.getByRole("menuitem", { name: "Dashboard" }))
-      .toBeVisible();
+    const dashboard = screen.getByRole("menuitem", { name: "Dashboard" });
+    await expect.element(dashboard).toBeVisible();
+    await expect.element(dashboard).toHaveAttribute("href", "/dashboard");
     await expect.element(screen.getByText("amara@example.org")).toBeVisible();
     await screen.getByRole("menuitem", { name: "Log out" }).click();
     await vi.waitFor(() => expect(logout).toHaveBeenCalledOnce());
@@ -461,12 +462,10 @@ describe("dashboard frame's nested page trail", () => {
             path: "banking/new",
             Component: () => (
               <div className="px-4 py-4 md:px-10 md:py-8">
-                <Breadcrumb
+                <NestedHeader
                   classes="mb-3"
-                  items={[
-                    { label: "Banking", to: "/admin/1/banking" },
-                    { label: "Add a bank account" },
-                  ]}
+                  parents={[{ label: "Banking", to: "/admin/1/banking" }]}
+                  title="Add a bank account"
                 />
                 <p>Below</p>
               </div>

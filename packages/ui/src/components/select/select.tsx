@@ -31,7 +31,7 @@ export interface Props<T extends string>
   options: T[];
   option_disp: (opt: T) => ReactNode;
   children?: (selected: T | undefined) => ReactNode;
-  /** omits `.field-input`, which pins the trigger to `--field-size` (50px). */
+  /** omits `.field-input`, which pins the trigger to `--field-size` (42px). */
   compact?: boolean;
 }
 
