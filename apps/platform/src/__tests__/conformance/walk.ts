@@ -35,7 +35,7 @@ function k(file: string, family: string, value: string) {
 }
 
 /** registry-owned spellings in the frame files (packages/ui/bg-design.json,
- *  items `app-shell`, `nav-list`, `top-bar`, `menu`, `avatar`), as
+ *  items `app-shell`, `nav-list`, `top-bar`, `menu`, `avatar`, `input`), as
  *  `file token` pairs: the registry changes them by a release, so a sweep that
  *  disagrees with one reports a registry gap to the design-system PM and not
  *  drift here. a pair that stops being spelled is dead weight, so each sweep
@@ -51,7 +51,7 @@ export const REGISTRY_SPELLINGS = {
     k("app-shell.tsx", "ps", "[calc(var(--spacing)*2.875)]"),
     k("avatar.tsx", "-ms", "[calc(var(--avatar-size)*0.25)]"),
     k("nav-list.tsx", "my", "[calc(0.5lh-var(--spacing)*2)]"),
-    // the search input's icon inset: 10px field padding + 14px icon + 10px gap
+    // the search input's icon inset: 10px icon inset + 20px icon + 8px gap, 38px
     k("form/input.tsx", "ps", "9.5"),
   ],
   // the sidebar's width transition names the house curve out loud

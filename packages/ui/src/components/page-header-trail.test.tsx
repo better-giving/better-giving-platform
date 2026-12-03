@@ -50,14 +50,25 @@ describe("PageHeader on a nested page", () => {
             parents={[{ label: "Banking", to: "/admin/9/banking" }]}
             title="Add a new bank account for payouts to your nonprofit"
           />
+          {/* one line of the same type, to measure the long title against */}
+          <PageHeader
+            parents={[{ label: "Banking", to: "/admin/9/banking" }]}
+            title="Add"
+          />
         </div>
       </MemoryRouter>
     );
-    const link = screen.getByRole("link", { name: "Banking" }).element();
+    const [long, short] = [...screen.container.querySelectorAll("h1")];
+    // clipping or ellipsis would also fit the column: only a wrap is taller
+    expect(long.getBoundingClientRect().height).toBeGreaterThan(
+      short.getBoundingClientRect().height * 1.5
+    );
+    expect(long.scrollWidth).toBeLessThanOrEqual(long.clientWidth);
+    const link = screen.getByRole("link", { name: "Banking" }).nth(0).element();
+    // a collapsed link has no overflow either
+    expect(link.getBoundingClientRect().width).toBeGreaterThan(0);
     expect(link.scrollWidth).toBeLessThanOrEqual(link.clientWidth);
-    const h1 = screen.getByRole("heading", { level: 1 }).element();
-    expect(h1.scrollWidth).toBeLessThanOrEqual(h1.clientWidth);
-    const nav = screen.getByRole("navigation").element();
+    const nav = screen.getByRole("navigation").nth(0).element();
     expect(nav.getBoundingClientRect().width).toBeLessThanOrEqual(300);
   });
 });
