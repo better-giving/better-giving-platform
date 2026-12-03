@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   create_hosting_client,
   HostingError,
@@ -176,16 +176,13 @@ describe("errors", () => {
     expect(scrub("a".repeat(500))).toBe("a".repeat(500));
   });
 
-  // today a 200 that is not JSON escapes as the parser's own error, which
-  // provision_site rethrows with a key already minted and the row `creating`
-  test("a 200 answer that is not JSON throws the parser's SyntaxError (today)", async () => {
+  test("a 200 answer that is not JSON is a retryable HostingError", async () => {
     const { c } = client(() => new Response("<html>gateway</html>"));
-    await expect(c.get_tenant("hope")).rejects.toBeInstanceOf(SyntaxError);
-  });
-
-  it.fails("a 200 answer that is not JSON is a HostingError (bug: raw SyntaxError)", async () => {
-    const { c } = client(() => new Response("<html>gateway</html>"));
-    await expect(c.get_tenant("hope")).rejects.toBeInstanceOf(HostingError);
+    await expect(c.get_tenant("hope")).rejects.toMatchObject({
+      name: "HostingError",
+      retryable: true,
+      code: "bad_body",
+    });
   });
 
   test("scrub removes a token anywhere in the text", () => {

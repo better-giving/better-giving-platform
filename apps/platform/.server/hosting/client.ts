@@ -179,20 +179,20 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
         idempotency_key: `site-${body.npo_id}`,
       });
       return {
-        tenant: (await res.json()) as ITenant,
+        tenant: await read<ITenant>(res),
         created: res.status === 201,
       };
     },
     async get_tenant(label) {
       const res = await call_or_404("GET", `/v1/tenants/${seg(label)}`);
-      return res ? ((await res.json()) as ITenant) : null;
+      return res ? await read<ITenant>(res) : null;
     },
     async list_tenants(page = {}) {
       const q = new URLSearchParams();
       if (page.cursor) q.set("cursor", page.cursor);
       if (page.limit) q.set("limit", String(page.limit));
       const res = await call("GET", `/v1/tenants?${q}`);
-      return (await res.json()) as ITenantPage;
+      return await read<ITenantPage>(res);
     },
     async put_events(label, body) {
       await call("PUT", `/v1/tenants/${seg(label)}/events`, {
@@ -202,20 +202,35 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
     },
     async get_release(id) {
       const res = await call_or_404("GET", `/v1/releases/${seg(id)}`);
-      return res ? ((await res.json()) as IRelease) : null;
+      return res ? await read<IRelease>(res) : null;
     },
     async list_releases(limit) {
       const q = limit ? `?limit=${limit}` : "";
       const res = await call("GET", `/v1/releases${q}`);
-      return (await res.json()) as IRelease[];
+      return await read<IRelease[]>(res);
     },
     async stop_release(id) {
       const res = await call("POST", `/v1/releases/${seg(id)}/stop`, {
         idempotency_key: `stop-${id}`,
       });
-      return (await res.json()) as IRelease;
+      return await read<IRelease>(res);
     },
   };
+}
+
+/** a success body that is not JSON (a gateway's html page) is a retryable
+ * failure, not a raw parser error */
+async function read<T>(res: Response): Promise<T> {
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw new HostingError({
+      status: res.status,
+      retryable: true,
+      code: "bad_body",
+      message: "hosting answered with a body that is not JSON",
+    });
+  }
 }
 
 async function problem_of(res: Response, token: string): Promise<HostingError> {
