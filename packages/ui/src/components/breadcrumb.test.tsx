@@ -1,7 +1,7 @@
 import { MemoryRouter } from "react-router";
 import { describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
-import { Breadcrumb as RegistryBreadcrumb } from "./breadcrumb";
+import { Breadcrumb } from "./breadcrumb";
 
 describe("the registry Breadcrumb without a heading", () => {
   const trail = [
@@ -10,12 +10,10 @@ describe("the registry Breadcrumb without a heading", () => {
     { label: "Archive" },
     { label: "Edit milestone" },
   ];
-  const mount_trail = (
-    props: Partial<Parameters<typeof RegistryBreadcrumb>[0]> = {}
-  ) =>
+  const mount_trail = (props: Partial<Parameters<typeof Breadcrumb>[0]> = {}) =>
     render(
       <MemoryRouter>
-        <RegistryBreadcrumb items={trail} {...props} />
+        <Breadcrumb items={trail} {...props} />
       </MemoryRouter>
     );
 
@@ -39,7 +37,7 @@ describe("the registry Breadcrumb without a heading", () => {
     const screen = await render(
       <MemoryRouter>
         <div style={{ width: 240 }}>
-          <RegistryBreadcrumb
+          <Breadcrumb
             items={[
               { label: "Banking", to: "/banking" },
               { label: "Add a new bank account for payouts to your nonprofit" },

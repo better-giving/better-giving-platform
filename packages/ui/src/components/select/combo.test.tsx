@@ -134,7 +134,7 @@ describe("Combo", () => {
     const lead_box = flag.element().getBoundingClientRect();
     const input_box = input.element().getBoundingClientRect();
     expect(lead_box.left).toBeLessThan(input_box.left + input_box.width / 2);
-    expect(getComputedStyle(input.element()).paddingLeft).toBe("48px");
+    expect(getComputedStyle(input.element()).paddingLeft).toBe("40px");
     // force: the lead takes no pointer events, so the press lands on the input
     await flag.click({ force: true });
     await expect.element(screen.getByRole("listbox")).toBeVisible();

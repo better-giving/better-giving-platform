@@ -93,32 +93,32 @@ export function ErrorElement() {
 
   // unknown / unexpected errors
   return (
-    <PageState
-      kind="500"
-      title="Oops, something went wrong"
-      body={
-        <>
-          {GENERIC_ERROR_MESSAGE}
-          {import.meta.env.DEV && error instanceof Error && (
-            <pre className="bg-gray-3 p-4 rounded text-xs text-gray-11 mt-4 max-w-2xl overflow-auto scrollbars text-left">
-              {error.message}
-              {"\n"}
-              {error.stack}
-            </pre>
-          )}
-        </>
-      }
-      focusOnMount
-      actions={
-        <>
-          <Button variant="primary" onClick={() => window.location.reload()}>
-            Reload
-          </Button>
-          <Button variant="secondary" to={back_path}>
-            Go back
-          </Button>
-        </>
-      }
-    />
+    <>
+      <PageState
+        kind="500"
+        title="Oops, something went wrong"
+        body={GENERIC_ERROR_MESSAGE}
+        focusOnMount
+        actions={
+          <>
+            <Button variant="primary" onClick={() => window.location.reload()}>
+              Reload
+            </Button>
+            <Button variant="secondary" to={back_path}>
+              Go back
+            </Button>
+          </>
+        }
+      />
+      {/* beside PageState, not in its body: the body renders inside a <p>,
+          and a <pre> there breaks hydration */}
+      {import.meta.env.DEV && error instanceof Error && (
+        <pre className="bg-gray-3 p-4 rounded text-xs text-gray-11 mx-auto mbe-14 max-w-2xl overflow-auto scrollbars text-left">
+          {error.message}
+          {"\n"}
+          {error.stack}
+        </pre>
+      )}
+    </>
   );
 }

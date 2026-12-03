@@ -49,7 +49,9 @@ interface IFloatingInput
 
 /** the input half of the pair. placeholder is forced empty — the floating
     label recipe keys off `:placeholder-shown` to decide whether the label is
-    resting or raised, so a real placeholder would pin it up permanently. */
+    resting or raised, so a real placeholder would pin it up permanently.
+    `px-4`, not `.field-input`'s 10px: the resting label sits 16px in
+    (`.label-floating`, styles/components.css), and the caret starts under it. */
 export function FloatingInput({
   className = "",
   ref,
@@ -59,7 +61,7 @@ export function FloatingInput({
     <Field.Input
       {...props}
       placeholder=""
-      className={`${className} peer w-full py-2.5 text-sm rounded border border-input hover:border-input-hover bg-surface px-2.5 transition-colors outline-ring data-invalid:border-destructive`}
+      className={`${className} peer w-full py-2.5 text-sm rounded border border-input hover:border-input-hover bg-surface px-4 transition-colors outline-ring data-invalid:border-destructive`}
       ref={ref}
     />
   );

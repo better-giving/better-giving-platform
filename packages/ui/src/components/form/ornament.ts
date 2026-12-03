@@ -5,9 +5,10 @@
  * the glyph is 16-20px, which is under WCAG 2.2 SC 2.5.8's 24px floor, and the
  * spacing exception can't rescue it: the ornament sits ON TOP of the input,
  * which is itself a target. so the hit area is the field's full-height edge
- * rather than a box grown around the glyph — `px-4` lands the glyph's inner
- * edge exactly where `right-4`/`left-4` did, `items-center` over `inset-y-0`
- * exactly where `top-1/2 -translate-y-1/2` did. same pixel, ~50x50 target.
+ * rather than a box grown around the glyph — the lane's padding lands the
+ * glyph's inner edge exactly where a `right-*`/`left-*` offset would,
+ * `items-center` over `inset-y-0` exactly where `top-1/2 -translate-y-1/2`
+ * would. same pixel, a target the field's full height.
  *
  * lives beside the field languages rather than in `components/select` because
  * the shape is a field's, not a select's — the password eye and the standalone
@@ -31,9 +32,20 @@ export const ornament_end_cls =
 export const ornament_end_inboard_cls =
   "absolute inset-y-0 right-12 px-4 flex items-center";
 
-/** the leading-edge mirror — the country flag. reserve `pl-12`. */
+/**
+ * the 10px lanes: the glyph where `Input` puts its icon. the text reserve is
+ * `ps-10`/`pe-10` (40px), not `Input`'s 38px — 9.5 is off the spacing ladder
+ * outside registry files — so a 20px glyph's lane (10 + 20 + 10) abuts the
+ * text instead of covering where a click should place the caret.
+ */
+
+/** the trailing one — the password eye, mirroring the lock. */
+export const ornament_end_field_cls =
+  "absolute inset-y-0 end-0 px-2.5 flex items-center";
+
+/** the leading-edge mirror — the country flag. */
 export const ornament_start_cls =
-  "absolute inset-y-0 left-0 px-4 flex items-center";
+  "absolute inset-y-0 start-0 px-2.5 flex items-center";
 
 /**
  * the exception: a control that GROWS can't use a full-height lane, because

@@ -1,7 +1,7 @@
 import { PasswordInput as Ark } from "@ark-ui/react/password-input";
 import { Eye, EyeOff, Lock } from "lucide-react";
 import { type InputHTMLAttributes, useId } from "react";
-import { ornament_end_cls } from "./ornament";
+import { ornament_end_field_cls } from "./ornament";
 
 type El = HTMLInputElement;
 interface Props
@@ -47,7 +47,7 @@ export function PasswordInput({
     >
       {label && <Ark.Label className="label mb-1">{label}</Ark.Label>}
       <Ark.Control className="relative">
-        <Lock className="text-gray-11 absolute top-1/2 -translate-y-1/2 left-4 icon-xl" />
+        <Lock className="text-gray-11 absolute top-1/2 -translate-y-1/2 start-2.5 icon-xl" />
         <Ark.Input
           ref={ref}
           {...rest}
@@ -55,11 +55,11 @@ export function PasswordInput({
           // the visibility toggle on the right. without the right one, a long
           // password runs under the eye — and the eye's hit area is the field's
           // full right edge, so a click meant to place the caret reveals it.
-          className="w-full h-full field-input pl-12 pr-12"
+          className="w-full h-full field-input ps-10 pe-10"
           {...error_aria}
         />
         <Ark.VisibilityTrigger
-          className={`${ornament_end_cls} text-gray-11 hover:text-gray-11 active:text-gray-12 rounded`}
+          className={`${ornament_end_field_cls} text-gray-11 hover:text-gray-11 active:text-gray-12 rounded`}
         >
           <Ark.Indicator fallback={<Eye className="icon-xl" />}>
             <EyeOff className="icon-xl" />
