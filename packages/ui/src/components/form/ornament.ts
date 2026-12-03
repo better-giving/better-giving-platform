@@ -27,7 +27,7 @@ export const ornament_end_cls =
  *
  * `right-9` is that lane's own width (10 + 16px glyph + 10), so the two abut
  * without overlapping instead of stacking on one edge. a control drawing one
- * lane reserves `pr-9` on its input, both `pr-18`.
+ * lane reserves `pr-9` on its input, both `pr-20` (the ladder has no 18).
  */
 export const ornament_end_inboard_cls =
   "absolute inset-y-0 right-9 px-2.5 flex items-center";

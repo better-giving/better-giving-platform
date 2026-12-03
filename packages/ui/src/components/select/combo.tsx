@@ -159,7 +159,7 @@ export function Combo<T>({ ref, ...p }: Props<T>) {
   const input_cls =
     p.classes?.input ??
     `field-input w-full h-full ${p.lead ? "ps-10" : ""} ${
-      end_lanes === 2 ? "pr-18" : end_lanes === 1 ? "pr-9" : ""
+      end_lanes === 2 ? "pr-20" : end_lanes === 1 ? "pr-9" : ""
     }`;
 
   return (
