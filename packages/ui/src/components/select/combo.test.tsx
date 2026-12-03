@@ -394,7 +394,7 @@ describe("Combo chrome", () => {
     );
     const combo = screen.getByRole("combobox");
     expect(classes(combo.element())).toEqual(
-      ["field-input", "w-full", "h-full", "pr-9"].sort()
+      ["field-input", "w-full", "h-full", "pe-10"].sort()
     );
 
     await screen.rerender(

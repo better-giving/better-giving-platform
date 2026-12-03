@@ -46,10 +46,12 @@ const TITLE_LITERALS = [
   /<h1\b[^>]*>\s*([^<{]+?)\s*<\/h1>/g,
   /\bmetas\(\{\s*title:\s*"([^"]+)"/g,
   /\badmin_page_meta\(\s*"([^"]+)"/g,
+  // a nested page's trail head; `=>` inside an earlier prop must not end the tag
+  /<(?:Nested|Page)Header\b(?:[^>]|=>)*?\btitle="([^"]+)"/g,
 ];
 
 describe("page titles are sentence case", () => {
-  it("h1 and meta title literals under dashboard, admin and platform routes", () => {
+  it("h1, meta and NestedHeader title literals under dashboard, admin and platform routes", () => {
     const offenders = sources_of(import.meta.url)
       .filter((s) => PAGE_DIRS.test(s.file) && !s.file.includes(".test."))
       .flatMap((s) =>

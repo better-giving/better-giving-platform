@@ -1711,7 +1711,6 @@ nothing refuses a new one there. Widening it is its own slice.
 | `size-4.5` / `sm:size-6` | 5 prompt close `X`es; plus `donor/donation-form-info.tsx`'s star, whose second box is `@6xl:size-5` |
 | `size-16` / `sm:size-20` | 2: the `signup.success` and `login_.reset/success` checks |
 | `size-10` | 3 `giving-tuesday` feature marks |
-| `size-full` | 1: `user-avatar.tsx`'s fallback, which fills its frame |
 | `size-4`, `size-5` | 5, through `Copier`'s `classes.icon` |
 
 A responsive pair is two boxes and a step is one, so those have no step to move

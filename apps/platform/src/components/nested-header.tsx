@@ -11,11 +11,16 @@ import type { ComponentProps } from "react";
  *  the bar row is there and nothing moves */
 const align_to_head = "md:relative md:inset-bs-[calc(var(--spacing)*-2.5)]";
 
+/** a trail with nothing beside it: the lift assumes the row is the trail's own
+ *  20px line, and the row centres on its tallest item, so an action or tabs
+ *  would move the trail off the head's line */
+type Props = Omit<
+  Extract<ComponentProps<typeof PageHeader>, { parents: unknown[] }>,
+  "primary" | "secondary" | "more" | "more_label" | "tabs"
+>;
+
 /** the registry's page header on a nested dashboard page, lifted onto the
  *  sidebar head's line */
-export function NestedHeader({
-  classes = "",
-  ...props
-}: ComponentProps<typeof PageHeader>) {
+export function NestedHeader({ classes = "", ...props }: Props) {
   return <PageHeader {...props} classes={`${align_to_head} ${classes}`} />;
 }

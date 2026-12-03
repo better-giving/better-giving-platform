@@ -46,7 +46,7 @@ export default function Page({
               ]
             : []),
         ]}
-        title={name ?? email}
+        title={name || email}
         description={name ? email : undefined}
       />
 
