@@ -1,7 +1,6 @@
 import { Avatar } from "@better-giving/ui";
 import { href, Link } from "react-router";
 import { Footer } from "#/components/footer";
-
 import { DappLogo } from "#/components/image";
 import { base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
