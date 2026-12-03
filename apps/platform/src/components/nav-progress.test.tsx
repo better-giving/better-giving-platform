@@ -61,7 +61,15 @@ const harness = () =>
           ],
         },
         { path: "pub", loader: slow, Component: () => <h1>Public page</h1> },
-        { path: "start", Component: () => <Link to="/pub">Go</Link> },
+        {
+          path: "start",
+          Component: () => (
+            <>
+              <Link to="/pub">Go</Link>
+              <Link to="/admin/1/banking">Enter</Link>
+            </>
+          ),
+        },
       ],
     },
   ]);
@@ -89,7 +97,51 @@ describe("the route-load line", () => {
     expect(screen.getByRole("progressbar").elements()).toHaveLength(1);
   });
 
-  test("leaving the dashboard hands the line back to the root", async () => {
+  test("entering the dashboard, the root line finishes its run", async () => {
+    await page.viewport(1440, 900);
+    const Stub = harness();
+    const screen = await render(<Stub initialEntries={["/start"]} />);
+    // every frame of the run: how many lines are drawn, and where
+    const seen: { count: number; in_shell: boolean; now: string | null }[] = [];
+    const observer = new MutationObserver(() => {
+      const lines = document.querySelectorAll('[role="progressbar"]');
+      seen.push({
+        count: lines.length,
+        in_shell: [...lines].some((l) => l.closest("main") != null),
+        now: lines[0]?.getAttribute("aria-valuenow") ?? null,
+      });
+    });
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["aria-valuenow"],
+    });
+    try {
+      await screen.getByRole("link", { name: "Enter" }).click();
+      await expect
+        .element(screen.getByRole("heading", { name: "Bank" }), {
+          timeout: 6000,
+        })
+        .toBeVisible();
+      // the frame mounted on the landing, yet the root line drew it to full
+      await expect
+        .element(screen.getByRole("progressbar", { name: "Loading page" }))
+        .toHaveAttribute("aria-valuenow", "100");
+      await vi.waitFor(
+        () =>
+          expect(screen.getByRole("progressbar").elements()).toHaveLength(0),
+        { timeout: 3000 }
+      );
+    } finally {
+      observer.disconnect();
+    }
+    expect(Math.max(...seen.map((s) => s.count))).toBe(1);
+    expect(seen.some((s) => s.in_shell)).toBe(false);
+    expect(seen.some((s) => s.now === "100")).toBe(true);
+  });
+
+  test("leaving the dashboard, the line goes with the frame", async () => {
     await page.viewport(1440, 900);
     const Stub = harness();
     const screen = await render(<Stub initialEntries={["/admin/1/home"]} />);
@@ -99,15 +151,9 @@ describe("the route-load line", () => {
         timeout: 6000,
       })
       .toBeVisible();
-    // the frame is gone: nothing holds the root line back any more, so the
-    // root's own line finishes the landing (full, then gone) as a single line
+    // the run began in the frame, so it stays the frame's: the root draws no
+    // full-width line in its place on the landing
     expect(screen.getByRole("link", { name: "Banking" }).query()).toBeNull();
-    expect(
-      screen.getByRole("progressbar").elements().length
-    ).toBeLessThanOrEqual(1);
-    await vi.waitFor(
-      () => expect(screen.getByRole("progressbar").elements()).toHaveLength(0),
-      { timeout: 3000 }
-    );
+    expect(screen.getByRole("progressbar").elements()).toHaveLength(0);
   });
 });
