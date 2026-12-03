@@ -122,16 +122,20 @@ describe("PageState copy reference", () => {
   });
 
   test("a refused copy says nothing", async () => {
-    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(
-      new Error("denied")
-    );
+    const write = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockRejectedValue(new Error("denied"));
     const screen = await mount();
     (
       screen
         .getByRole("button", { name: "Copy reference" })
         .element() as HTMLElement
     ).click();
-    await new Promise((r) => setTimeout(r, 50));
+    await vi.waitFor(() =>
+      expect(write).toHaveBeenCalledExactlyOnceWith("REF-9")
+    );
+    // the rejection is handled on the next microtasks; one paint lets it land
+    await paint();
     expect(status(screen)).toBe("");
   });
 
@@ -146,6 +150,10 @@ describe("PageState copy reference", () => {
       />
     );
     await expect.element(screen.getByText("Code")).toBeVisible();
+    expect(screen.getByText("Reference").query()).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Copy reference" }).query()
+    ).toBeNull();
     await screen.getByRole("button", { name: "Copy code" }).click();
     await expect.element(screen.getByRole("status")).toHaveTextContent("Done");
   });

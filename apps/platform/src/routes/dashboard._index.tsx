@@ -49,7 +49,7 @@ export default function Page({ loaderData: d }: Route.ComponentProps) {
     <div className="grid grid-cols-1 content-start relative px-4 py-4 md:px-10 md:py-8">
       {/* identity header — name is the page's primary heading */}
       <div className="flex items-center gap-x-3 mb-8">
-        <Avatar src={d.avatar_url} size="lg" />
+        <Avatar name={d.name} src={d.avatar_url} size="lg" decorative />
         <div className="grid">
           <h1 className="text-xl font-semibold">{d.name}</h1>
           <span className="text-sm text-gray-11">{d.email}</span>

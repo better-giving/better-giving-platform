@@ -232,9 +232,9 @@ describe("dashboard frame account menu", () => {
     const screen = await render(<Stub initialEntries={["/admin/1/banking"]} />);
 
     await screen.getByRole("button", { name: /Amara Lindqvist/ }).click();
-    await expect
-      .element(screen.getByRole("menuitem", { name: "Dashboard" }))
-      .toBeVisible();
+    const dashboard = screen.getByRole("menuitem", { name: "Dashboard" });
+    await expect.element(dashboard).toBeVisible();
+    await expect.element(dashboard).toHaveAttribute("href", "/dashboard");
     await expect.element(screen.getByText("amara@example.org")).toBeVisible();
     await screen.getByRole("menuitem", { name: "Log out" }).click();
     await vi.waitFor(() => expect(logout).toHaveBeenCalledOnce());

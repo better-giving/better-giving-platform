@@ -20,30 +20,28 @@
  * offers both, so the destructive action is the one under the thumb.
  */
 export const ornament_end_cls =
-  "absolute inset-y-0 right-0 px-4 flex items-center";
+  "absolute inset-y-0 right-0 px-2.5 flex items-center";
 
 /**
  * the second trailing lane, inboard of `ornament_end_cls`.
  *
- * `right-12` is that lane's own width (16 + 16px glyph + 16), so the two abut
- * without overlapping instead of stacking on one edge. a control drawing both
- * has to reserve `pr-24` on its input.
+ * `right-9` is that lane's own width (10 + 16px glyph + 10), so the two abut
+ * without overlapping instead of stacking on one edge. a control drawing one
+ * lane reserves `pr-9` on its input, both `pr-18`.
  */
 export const ornament_end_inboard_cls =
-  "absolute inset-y-0 right-12 px-4 flex items-center";
+  "absolute inset-y-0 right-9 px-2.5 flex items-center";
 
 /**
- * the 10px lanes: the glyph where `Input` puts its icon. the text reserve is
- * `ps-10`/`pe-10` (40px), not `Input`'s 38px — 9.5 is off the spacing ladder
- * outside registry files — so a 20px glyph's lane (10 + 20 + 10) abuts the
+ * the trailing 20px-glyph lane — the password eye, mirroring the lock. the
+ * text reserve is `ps-10`/`pe-10` (40px), not `Input`'s 38px — 9.5 is off the
+ * spacing ladder outside registry files — so the lane (10 + 20 + 10) abuts the
  * text instead of covering where a click should place the caret.
  */
-
-/** the trailing one — the password eye, mirroring the lock. */
 export const ornament_end_field_cls =
   "absolute inset-y-0 end-0 px-2.5 flex items-center";
 
-/** the leading-edge mirror — the country flag. */
+/** the leading-edge mirror of `ornament_end_field_cls` — the country flag. */
 export const ornament_start_cls =
   "absolute inset-y-0 start-0 px-2.5 flex items-center";
 

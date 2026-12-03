@@ -95,6 +95,10 @@ describe("ErrorElement for a route error response", () => {
       .element(alert)
       .toMatchTextContent("Something went wrong on our end. Please try again.");
     expect(loader).toHaveBeenCalledTimes(1);
+    // arrived by navigation, so focus moves to the title
+    await expect
+      .element(screen.getByRole("heading", { level: 1 }))
+      .toHaveFocus();
 
     await screen.getByRole("button", { name: "Try again" }).click();
 
@@ -128,6 +132,12 @@ describe("ErrorElement for an unexpected error", () => {
     await expect
       .element(screen.getByRole("button", { name: "Reload" }))
       .toBeVisible();
+    // the dev stack sits beside the PageState, never in the alert's message
+    // or the body's <p> (a <pre> inside a <p> breaks hydration)
+    const stack = screen.getByText(/kaboom/).element();
+    expect(stack.tagName).toBe("PRE");
+    expect(stack.closest("p")).toBeNull();
+    expect(alert.element().contains(stack)).toBe(false);
     expect(
       href_of(screen.getByRole("link", { name: "Go back" }).element())
     ).toBe("/admin/7");
@@ -152,5 +162,50 @@ describe("ErrorElement for an unexpected error", () => {
     await expect
       .element(screen.getByRole("button", { name: "Reload" }))
       .toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Try again" }).query()
+    ).toBeNull();
+  });
+
+  test("Reload reloads the document", async () => {
+    const screen = await open(
+      failing("/admin/7/x", () => {
+        throw new Error("kaboom");
+      }),
+      "/admin/7/x"
+    );
+    await expect
+      .element(screen.getByRole("button", { name: "Reload" }))
+      .toBeVisible();
+    // location.reload is unforgeable, so watch the navigation it starts and
+    // cancel it before the test frame goes away
+    const nav = (
+      window as unknown as {
+        navigation: {
+          addEventListener(t: "navigate", f: (e: NavigateLike) => void): void;
+          removeEventListener(
+            t: "navigate",
+            f: (e: NavigateLike) => void
+          ): void;
+        };
+      }
+    ).navigation;
+    const seen: string[] = [];
+    const on_navigate = (e: NavigateLike) => {
+      seen.push(e.navigationType);
+      e.preventDefault();
+    };
+    nav.addEventListener("navigate", on_navigate);
+    try {
+      await screen.getByRole("button", { name: "Reload" }).click();
+      await vi.waitFor(() => expect(seen).toEqual(["reload"]));
+    } finally {
+      nav.removeEventListener("navigate", on_navigate);
+    }
   });
 });
+
+interface NavigateLike {
+  navigationType: string;
+  preventDefault(): void;
+}

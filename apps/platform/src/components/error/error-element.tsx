@@ -2,6 +2,7 @@ import { Button, PageState } from "@better-giving/ui";
 import {
   href,
   isRouteErrorResponse,
+  useLocation,
   useMatches,
   useRevalidator,
   useRouteError,
@@ -58,6 +59,9 @@ export function ErrorElement() {
   const error = useRouteError();
   const revalidator = useRevalidator();
   const back_path = use_back_path();
+  // "default" is the location the document loaded on: a dead link opened
+  // directly starts at the top of the page, not on the title
+  const arrived_by_navigation = useLocation().key !== "default";
 
   if (isRouteErrorResponse(error)) {
     const config = STATUS_CONFIG[error.status];
@@ -69,7 +73,7 @@ export function ErrorElement() {
           title={config.title}
           body={config.description}
           busy={config.action === "retry" ? retrying : undefined}
-          focusOnMount
+          focusOnMount={arrived_by_navigation}
           actions={
             config.action === "back" ? (
               <Button variant="primary" to={back_path}>
@@ -98,7 +102,7 @@ export function ErrorElement() {
         kind="500"
         title="Oops, something went wrong"
         body={GENERIC_ERROR_MESSAGE}
-        focusOnMount
+        focusOnMount={arrived_by_navigation}
         actions={
           <>
             <Button variant="primary" onClick={() => window.location.reload()}>
