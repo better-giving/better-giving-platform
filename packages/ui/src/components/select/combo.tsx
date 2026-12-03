@@ -247,8 +247,8 @@ export function Combo<T>({ ref, ...p }: Props<T>) {
                 >
                   {/* the fill is the glyph's, not the lane's: a full-height
                       lane painted on hover would cover the field's edge. -m-1
-                      keeps the glyph box 16px, so the lane stays inside the
-                      inboard lane's end-10 */}
+                      keeps the glyph box 16px, so the lane still ends where
+                      the inboard lane's end-10 begins */}
                   <span className="flex -m-1 p-1 rounded group-hover:bg-gray-4 group-active:bg-gray-5">
                     <X className="icon-md" />
                   </span>

@@ -27,8 +27,8 @@ export const ornament_end_cls =
  *
  * `end-10` clears the widest lane a field draws (10 + 20px glyph + 10), so the
  * two sit side by side instead of stacking on one edge. a control drawing one
- * lane reserves `pe-10` on its input, both `pr-20`, which holds this lane's
- * 20px glyph at `end-10` (80).
+ * lane reserves `pe-10` on its input, both `pr-20` (80px), where this lane's
+ * 20px glyph ends.
  */
 export const ornament_end_inboard_cls =
   "absolute inset-y-0 end-10 px-2.5 flex items-center";

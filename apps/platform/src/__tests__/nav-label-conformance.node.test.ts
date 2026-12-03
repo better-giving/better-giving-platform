@@ -70,8 +70,9 @@ describe("page titles are sentence case", () => {
 // the active sidebar row already names a dashboard page, so its h1 is sr-only.
 // the scan reads only a literal `<h1` in these files: a title drawn through
 // `PageHeader` has its h1 in ui, which this scan cannot see, so a sidebar page
-// that passes `parents` is unguarded here (page-header.test.tsx holds that
-// `PageHeader` without `parents` renders a hidden h1)
+// that draws its hidden h1 that way (no `parents`) is unguarded here
+// (page-header.test.tsx holds that `PageHeader` without `parents` renders a
+// hidden h1)
 const DASHBOARD_DIRS =
   /^apps\/platform\/src\/(routes\/(dashboard|admin\.\$id|platform)[._/]|pages\/(admin|platform-admin|user-dashboard)\/)/;
 // the donor home's profile header (avatar + name) is content, not a title
