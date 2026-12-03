@@ -11,7 +11,6 @@
 export { Accordion } from "./components/accordion";
 export { Amount } from "./components/amount";
 export { Badge } from "./components/badge";
-export { Breadcrumb } from "./components/breadcrumb";
 export { Button } from "./components/button";
 export { ContentLoader } from "./components/content-loader";
 export { Copier } from "./components/copier/copier";

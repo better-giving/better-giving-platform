@@ -126,14 +126,17 @@ describe("the popup content shell", () => {
   });
 
   test("the org switcher reaches the bar through the dashboard frame alone", () => {
-    // the bar's title slot also has a phone-width home, which only the frame
-    // wires. a caller mounting `AppShell` itself gets a second dashboard
-    // frame with its own account, rail and footer rules.
+    // the bar's title slot, and the phone title that stands in for it, are
+    // wired by the frame alone: a page with neither draws no bar from md. a
+    // caller mounting `AppShell` itself gets a second dashboard frame with its
+    // own account, rail and footer rules. the registry block's own test mounts
+    // it bare, to test the block.
     const offenders = sources
       .filter((x) => /<AppShell\b/.test(x.text))
       .map((x) => x.file);
     expect(offenders).toEqual([
       "apps/platform/src/components/dashboard-frame/frame.tsx",
+      "packages/ui/src/components/app-shell.test.tsx",
     ]);
   });
 
@@ -158,9 +161,24 @@ describe("the dashboard shell", () => {
     expect(offenders).toEqual([]);
   });
 
+  test("a dashboard page's anchored offset is for the phone's bar alone", () => {
+    // from md the frame draws no sticky bar, so a `scroll-mt-N` that cleared
+    // it leaves a gap above the landing. the shared fields (`ImgEditor`,
+    // `FileDropzone`) are also on public pages, so the frame cancels theirs.
+    const dashboard_only =
+      /^apps\/platform\/src\/routes\/(admin\.\$id|dashboard|platform)[._/]|^apps\/platform\/src\/routes\/_helpers\/owed-history\.tsx$/;
+    const offenders = class_values
+      .filter((c) => dashboard_only.test(c.file))
+      .filter((c) => /(^|\s)scroll-mt-\d/.test(c.value))
+      .filter((c) => !tokens(c.value).includes("md:scroll-mt-0"))
+      .map((c) => `${c.file}:${c.n}`);
+    expect(offenders).toEqual([]);
+  });
+
   test("only the three dashboard routes mount the frame", () => {
     expect(files_with("<DashboardFrame")).toEqual([
       "apps/platform/src/components/dashboard-frame/frame.test.tsx",
+      "apps/platform/src/components/nav-progress.test.tsx",
       "apps/platform/src/routes/admin.$id/route.tsx",
       "apps/platform/src/routes/dashboard/route.tsx",
       "apps/platform/src/routes/platform/route.tsx",

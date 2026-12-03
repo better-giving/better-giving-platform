@@ -23,11 +23,11 @@ A person or an organization: a photo, a logo, or their initials. A row's thumbna
 `Avatar`:
 
 - `name`: the person or organization. Its initials (the first letter of the first and the last word, `initials(name)`) are drawn uppercase at weight 700, `--accent-12` on `--secondary`, and stay behind the image as its fallback. With no name the avatar draws lucide's `user-round` at 55% and is decorative.
-- `src`: a photo that fills the avatar (`object-fit: cover`, `alt=""`). The initials show while it loads; if it fails the image is dropped and the initials stay.
+- `src`: a photo that fills the avatar (`object-fit: cover`, `alt=""`). The initials show while it loads; if it fails the image is dropped and the initials stay. On a `logo` tile the filled image covers them while it loads too (see `logo`).
 - `size`: `"xs" | "sm" | "md" | "lg" | "xl" | "2xl"`, default `"md"`: 14, 24, 32, 40, 64 and 96px, initials at 12, 12, 14, 20 and 30px (none at `xs`).
 - `xs` is 14px and only for logos, flags and coin marks in a compact control. It always draws the logo tile and never draws initials or a glyph, so give it an image or leave the avatar out. It has no `+N` chip and no button or link form. Its ring is 1.5px. It needs `logo` (a type error without it), draws no hairline, and `name` only names the image; a failed image leaves the empty `--gray-1` disc. Its `color` is `--accent-12`; a mark in `src` keeps its own colors.
 - `shape`: `"circle" | "square"`, default `"circle"`. The square tile takes the control corner (`--radius`, 6px) up to `lg` and the card corner (`--radius-card`, 12px) at `xl` and `2xl`.
-- `logo`: a logo tile: the page fill (`--gray-1`) with a 1px `--hairline` edge, the image contained rather than cropped.
+- `logo`: a logo tile: the page fill (`--gray-1`) with a 1px `--hairline` edge, the image contained rather than cropped. The image takes the tile's own fill (`--gray-1`, and the hover or pressed fill on a button or link), so the logo sits on `--gray-1` and a logo with transparency never shows the initials through it. The filled image covers them while it loads too, so the tile is blank until the logo draws; the initials show only if it fails and the image is dropped.
 - `as`: `"span"` (default), `"button"` or `"a"` (with `href`). The control forms take hover `--secondary-hover`, pressed and `aria-expanded={true}` `--secondary-active` (under forced colors, which drop the fill, a 2px `Highlight` outline 2px out marks it held), and the focus ring, and pass their native props through; `type` defaults to `"button"`.
 - `decorative` (span only): beside a visible name, where reading it again would repeat it.
 - `classes`: appended last.

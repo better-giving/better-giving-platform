@@ -1,3 +1,4 @@
+import { Breadcrumb, FileDropzone } from "@better-giving/ui";
 import { ListCheck, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import { createRoutesStub } from "react-router";
@@ -5,6 +6,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
+import { ImgEditor } from "#/components/img-editor";
 import { DashboardFrame } from "./frame";
 import type { LinkGroup } from "./links";
 
@@ -40,7 +42,7 @@ afterEach(async () => {
   document.cookie = "dashboard_rail=; Path=/; Max-Age=0";
 });
 
-function stub(brand?: ReactNode, rail = false) {
+function stub(brand?: ReactNode, rail = false, title?: ReactNode) {
   return createRoutesStub([
     {
       path: "/admin/:id",
@@ -51,6 +53,7 @@ function stub(brand?: ReactNode, rail = false) {
           account={account}
           rail={rail}
           brand={brand}
+          title={title}
         />
       ),
       children: [
@@ -65,8 +68,13 @@ function stub(brand?: ReactNode, rail = false) {
   ]);
 }
 
-async function frame_at(path: string, brand?: ReactNode, rail = false) {
-  const Stub = stub(brand, rail);
+async function frame_at(
+  path: string,
+  brand?: ReactNode,
+  rail = false,
+  title?: ReactNode
+) {
+  const Stub = stub(brand, rail, title);
   return render(<Stub initialEntries={[path]} />);
 }
 
@@ -82,7 +90,9 @@ describe("dashboard frame", () => {
     expect(screen.getByRole("main").elements()).toHaveLength(1);
     const main = screen.getByRole("main").element();
     expect(main.contains(heading.element())).toBe(true);
-    expect(main.contains(screen.getByRole("banner").element())).toBe(false);
+    const header = document.querySelector("header");
+    expect(header).not.toBeNull();
+    expect(main.contains(header)).toBe(false);
     expect(main.contains(screen.getByRole("contentinfo").element())).toBe(
       false
     );
@@ -111,7 +121,10 @@ describe("dashboard frame", () => {
     await expect.element(ctx).toBeVisible();
     const el = ctx.element();
     expect(el.closest("aside")).not.toBeNull();
-    expect(screen.getByRole("banner").element().contains(el)).toBe(false);
+    // no bar at this width, and none that could hold it
+    const header = document.querySelector("header");
+    expect(header).not.toBeNull();
+    expect(header?.contains(el)).toBe(false);
     expect(screen.getByTitle("Go to Home page").query()).toBeNull();
   });
 
@@ -260,8 +273,159 @@ describe("dashboard frame rail", () => {
   });
 });
 
+describe("dashboard frame's bar", () => {
+  const bar = () => document.querySelector("header") as HTMLElement;
+
+  test.for([1280, 1440])(
+    "a page with no title draws no bar at %ipx: the page starts at the top",
+    async (w) => {
+      await page.viewport(w, 900);
+      const screen = await frame_at("/admin/1/banking");
+      await expect
+        .element(screen.getByRole("heading", { name: "Banking page" }))
+        .toBeVisible();
+      expect(screen.getByRole("banner").elements()).toHaveLength(0);
+      expect(getComputedStyle(bar()).display).toBe("none");
+      expect(
+        screen.getByRole("main").element().getBoundingClientRect().top
+      ).toBe(0);
+    }
+  );
+
+  test("at 375 the bar names the section and holds the menu button", async () => {
+    await page.viewport(375, 800);
+    const screen = await frame_at("/admin/1/banking");
+    const banner = screen.getByRole("banner");
+    await expect
+      .element(banner.getByRole("button", { name: "Menu" }))
+      .toBeVisible();
+    await expect.element(banner.getByText("Banking")).toBeVisible();
+  });
+
+  test("a page with a title keeps the bar at 1440", async () => {
+    await page.viewport(1440, 900);
+    const screen = await frame_at("/admin/1/banking", undefined, false, "Acme");
+    await expect
+      .element(screen.getByRole("banner").getByText("Acme"))
+      .toBeVisible();
+  });
+
+  test("a titled page gets no phone title at 375: the section name stands in only without one", async () => {
+    await page.viewport(375, 800);
+    const screen = await frame_at("/admin/1/banking", undefined, false, "Acme");
+    const banner = screen.getByRole("banner");
+    await expect.element(banner.getByText("Acme")).toBeVisible();
+    await expect.element(banner.getByText("Banking")).not.toBeInTheDocument();
+  });
+
+  // the sidebar's links are in the page at 1440; a phone reaches them through
+  // the drawer, whose own test covers the navigation
+  test.for([1440])(
+    "a dashboard navigation shows the frame's route-load line at the top of the page at %ipx",
+    async (w) => {
+      await page.viewport(w, 900);
+      const Stub = createRoutesStub([
+        {
+          path: "/admin/:id",
+          Component: () => (
+            <DashboardFrame
+              linkGroups={link_groups}
+              rootRoute="/admin/:id/"
+              account={account}
+              rail={false}
+            />
+          ),
+          children: [
+            { path: "programs", Component: () => <h1>Programs page</h1> },
+            {
+              path: "banking",
+              loader: () => new Promise((done) => setTimeout(done, 3000)),
+              Component: () => <h1>Banking page</h1>,
+            },
+          ],
+        },
+      ]);
+      const screen = await render(
+        <Stub initialEntries={["/admin/1/programs"]} />
+      );
+      await screen.getByRole("link", { name: "Banking" }).first().click();
+      const line = screen.getByRole("progressbar", { name: "Loading page" });
+      await expect.element(line).toBeVisible();
+      expect(line.element().getBoundingClientRect().top).toBe(0);
+    }
+  );
+});
+
+describe("dashboard frame's anchored landings", () => {
+  // the frame cancels the shared fields' own `scroll-mt-24` from md, because
+  // the bar scrolls with the page there; the phone's bar is the only sticky one.
+  // the owners are rendered, so renaming their offset fails here
+  const scroll_mt = (width: number) =>
+    test(`ImgEditor's and FileDropzone's 24 offset is ${width < 768 ? "kept" : "dropped"} at ${width}px`, async () => {
+      await page.viewport(width, 900);
+      const Stub = createRoutesStub([
+        {
+          path: "/admin/:id",
+          Component: () => (
+            <DashboardFrame
+              linkGroups={link_groups}
+              rootRoute="/admin/:id/"
+              account={account}
+              rail={false}
+            />
+          ),
+          children: [
+            {
+              path: "banking",
+              Component: () => (
+                <>
+                  <ImgEditor
+                    value=""
+                    on_change={vi.fn()}
+                    on_undo={vi.fn()}
+                    spec={{
+                      type: ["image/png"],
+                      aspect: [1, 1],
+                      max_size: 5e6,
+                    }}
+                  />
+                  <FileDropzone
+                    dropzone_name="Supporting document"
+                    value=""
+                    onChange={vi.fn()}
+                    specs={{ mbLimit: 6, mimeTypes: ["application/pdf"] }}
+                    upload={vi.fn()}
+                    report_error={vi.fn()}
+                  />
+                </>
+              ),
+            },
+          ],
+        },
+      ]);
+      const screen = await render(
+        <Stub initialEntries={["/admin/1/banking"]} />
+      );
+      await expect.element(screen.getByText(/png/i).first()).toBeVisible();
+      await expect.element(screen.getByText(/pdf/i).first()).toBeVisible();
+      const roots = screen
+        .getByText(/Valid types are/)
+        .elements()
+        .map((el) => el.closest(".scroll-mt-24"));
+      expect(roots).toHaveLength(2);
+      for (const root of roots) {
+        expect(root).not.toBeNull();
+        expect(getComputedStyle(root as Element).scrollMarginTop).toBe(
+          width < 768 ? "96px" : "0px"
+        );
+      }
+    });
+  scroll_mt(375);
+  scroll_mt(1440);
+});
+
 describe("dashboard frame on a phone: where you are", () => {
-  test("the bar names the owning link, and the desktop bar does not", async () => {
+  test("the bar names the owning link, and there is no desktop bar", async () => {
     await page.viewport(390, 844);
     const phone = await frame_at("/admin/1/banking");
     await expect
@@ -270,8 +434,86 @@ describe("dashboard frame on a phone: where you are", () => {
     await cleanup();
     await page.viewport(1440, 900);
     const wide = await frame_at("/admin/1/banking");
-    await expect
-      .element(wide.getByRole("banner").getByText("Banking"))
-      .not.toBeVisible();
+    expect(wide.getByRole("banner").elements()).toHaveLength(0);
+  });
+});
+
+describe("dashboard frame's nested page trail", () => {
+  const middle = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    return r.top + r.height / 2;
+  };
+  const nested = (rail: boolean) => {
+    const Stub = createRoutesStub([
+      {
+        path: "/admin/:id",
+        Component: () => (
+          <DashboardFrame
+            linkGroups={link_groups}
+            rootRoute="/admin/:id/"
+            account={account}
+            rail={rail}
+            brand={<span>Org name</span>}
+          />
+        ),
+        children: [
+          {
+            path: "banking/new",
+            Component: () => (
+              <div className="px-4 py-4 md:px-10 md:py-8">
+                <Breadcrumb
+                  classes="mb-3"
+                  items={[
+                    { label: "Banking", to: "/admin/1/banking" },
+                    { label: "Add a bank account" },
+                  ]}
+                />
+                <p>Below</p>
+              </div>
+            ),
+          },
+        ],
+      },
+    ]);
+    return render(<Stub initialEntries={["/admin/1/banking/new"]} />);
+  };
+
+  test.for<[string, number, boolean]>([
+    ["open", 1440, false],
+    ["open", 768, false],
+    ["collapsed", 1440, true],
+  ])(
+    "the trail's text is on the sidebar head's line, %s sidebar at %i px",
+    async ([, width, rail]) => {
+      await page.viewport(width, 900);
+      const screen = await nested(rail);
+      const h1 = screen.getByRole("heading", { name: "Add a bank account" });
+      await expect.element(h1).toBeVisible();
+      // the open head shows the org name; the rail's head holds the toggle
+      // alone, on the same line
+      const mark = rail
+        ? screen.getByRole("button", { name: "Expand sidebar" })
+        : screen.getByText("Org name");
+      // the head's middle is 32px; the mark's own box is within a pixel of it
+      expect(middle(h1.element())).toBe(32);
+      expect(Math.abs(middle(mark.element()) - 32)).toBeLessThanOrEqual(1);
+    }
+  );
+
+  test("the page under the trail does not move, and the phone trail is not lifted", async () => {
+    await page.viewport(1440, 900);
+    const wide = await nested(false);
+    await expect.element(wide.getByText("Below")).toBeVisible();
+    // 32px gutter + 20px line + the caller's 12px gap
+    expect(wide.getByText("Below").element().getBoundingClientRect().top).toBe(
+      64
+    );
+    await cleanup();
+    await page.viewport(390, 844);
+    const phone = await nested(false);
+    const h1 = phone.getByRole("heading", { name: "Add a bank account" });
+    await expect.element(h1).toBeVisible();
+    // the bar's 64px row, then the 16px gutter and half the 20px line
+    expect(middle(h1.element())).toBeCloseTo(64 + 16 + 10, 0);
   });
 });

@@ -3,12 +3,15 @@ import {
   MenuHeader,
   MenuItem,
   MenuSeparator,
+  RouteProgress,
 } from "@better-giving/ui";
 import { LayoutDashboardIcon, LogOutIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { href, Outlet, useLocation, useParams, useSubmit } from "react-router";
 import { Footer } from "#/components/footer";
 import { DappLogo } from "#/components/image";
+import { use_owns_route_progress } from "#/components/nav-progress";
+import { use_route_progress } from "#/hooks/use-route-progress";
 import { use_session } from "#/hooks/use-session";
 import { find_active_link, type LinkGroup } from "./links";
 import { save_rail } from "./rail";
@@ -48,6 +51,9 @@ export function DashboardFrame({
   // a different org is a different page tree: remounting the shell on a switch
   // starts it fresh for that org, a phone drawer included
   const org_id = useParams().id;
+  // the shell's line is the page's one: the root line stands down for a run
+  // that starts while this frame is mounted
+  use_owns_route_progress();
   const { name, email } = account;
 
   // the owning link, not just a `to` prefix: a `nests` page (program-editor)
@@ -101,12 +107,12 @@ export function DashboardFrame({
           ),
         }}
         bar={{
+          title: title ?? undefined,
           // the phone's only sign of where you are: the sidebar is a drawer
-          // there. from md the marked row says it, and a page under an `end`
-          // link (campaigns/new) names itself with its own breadcrumb
-          title: title ?? (
-            <span className="md:hidden">{section?.link.title}</span>
-          ),
+          // there. from md the marked row says it, so a page with no title
+          // draws no bar at all, and a page under an `end` link
+          // (campaigns/new) names itself with its own breadcrumb
+          phone_title: title == null ? section?.link.title : undefined,
         }}
         collapsed={collapsed}
         onCollapsedChange={(c) => {
@@ -114,18 +120,32 @@ export function DashboardFrame({
           save_rail(c);
         }}
       >
+        {/* the shell pins the line across the page column, a direct child of
+            its children and none in `bar`; the bar is gone from md */}
+        <FrameProgress />
         {/* the page's one main landmark is the shell's: route focus lands on
             the first h1 inside it, so the views below must not render a
             <main> of their own. the wrapper is the container the views'
             `@sm:`/`@lg:` queries measure (the shell's <main> is none), and its
             negative margins give back the shell's own page padding: every view
             still spells its own gutter (`px-4 md:px-10`), so keeping both
-            would double it. a view that drops its gutter retires the margins. */}
-        <div className="@container min-w-0 -mx-5 -my-6 md:-mx-10 md:-my-8">
+            would double it. a view that drops its gutter retires the margins.
+            the last class is for the shared fields (`ImgEditor`, `FileDropzone`)
+            that offset an anchored landing by 24 for a sticky header: public
+            pages keep it, and here only the phone has a bar to clear. */}
+        <div className="@container min-w-0 -mx-5 -my-6 md:-mx-10 md:-my-8 md:[&_.scroll-mt-24]:scroll-mt-0">
           <Outlet />
         </div>
       </AppShell>
       <Footer variant="app" />
     </div>
   );
+}
+
+/** the shell's route-load line, on its own so a tick re-renders the line and
+ *  not the shell around it. it renders `RouteProgress` with no wrapper: the
+ *  shell pins it as a direct DOM child of its page column */
+function FrameProgress() {
+  const value = use_route_progress();
+  return value == null ? null : <RouteProgress value={value} />;
 }

@@ -1,9 +1,11 @@
-import { ArrowLeft, ChevronRight } from "lucide-react";
-import type { ReactNode } from "react";
-import { Link, type LinkProps } from "react-router";
+import { ArrowLeft } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
 import { Avatar } from "./avatar";
+import { Breadcrumb, type Crumb } from "./breadcrumb";
 import { Button } from "./button";
 import { Menu } from "./menu";
+
+export type { Crumb };
 
 /** full literal class strings, never composed: tailwind v4 is a jit over
  *  source text. 4rem tall on the page fill with a hairline under it, 40px in,
@@ -14,6 +16,10 @@ const bar_class = [
 ].join(" ");
 const title_class =
   "min-inline-0 overflow-clip text-ellipsis whitespace-nowrap font-display text-lg font-bold tracking-tight";
+/** the folded current page's name and `phone_title`: 16px, cut with an
+ *  ellipsis */
+const folded_name_class =
+  "min-inline-0 overflow-clip text-ellipsis whitespace-nowrap font-display text-base font-bold";
 
 /** who is signed in: the avatar button that opens the account menu */
 export type Account = {
@@ -45,10 +51,15 @@ const LABELS: TopBarLabels = {
 type Props = {
   /** the page's place: links to the pages above it, the current page last.
    *  under 768px they fold to a back button to the page above and the
-   *  current page's name. */
+   *  current page's name (or `phone_title`). */
   crumbs?: Crumb[];
   /** a title in place of crumbs: the organization or the page, 18px. */
   title?: ReactNode;
+  /** drawn under 768px only, in the folded slot, 16px in the display face,
+   *  bold, cut with an ellipsis: in place of the folded current page's name
+   *  beside `crumbs`, and of `title` beside it. from 768px the bar shows
+   *  `crumbs` or `title` as before. */
+  phone_title?: ReactNode;
   /** the brand slot, for a signed-out bar: the app's mark, linking home. */
   brand?: ReactNode;
   /** the page's actions, kept at every width: a primary button. */
@@ -64,39 +75,104 @@ type Props = {
   /** signed out: "Log in" and the sign-up button, in the account's slot. */
   signed_out?: ReactNode;
   /** the route-load line at the bar's top edge, 0 to 100; none while
-   *  `null` or left out. */
+   *  `null` or left out. it does not keep an otherwise empty bar. */
   progress?: number | null;
+  /** the app shell's drawer button, drawn under 768px, where it always keeps
+   *  the bar. the shell sets it; leave it out elsewhere. */
+  menu_button?: ReactNode;
   labels?: Partial<TopBarLabels>;
   /** appended last, on the `<header>`. */
   classes?: string;
 };
 
+/** a slot that draws something: `null`, `undefined`, `false` and `""` do not */
+const drawn = (node: unknown) =>
+  node !== undefined && node !== null && node !== false && node !== "";
+
+const has_crumbs = (crumbs: Crumb[] | undefined): crumbs is Crumb[] =>
+  crumbs !== undefined && crumbs.length > 0;
+
+type Slots = Pick<
+  Props,
+  "crumbs" | "title" | "brand" | "actions" | "account" | "signed_out"
+>;
+
+/** the slots that draw at every width */
+const draws_at_any_width = ({
+  crumbs,
+  title,
+  brand,
+  actions,
+  account,
+  signed_out,
+}: Slots) =>
+  has_crumbs(crumbs) ||
+  [title, brand, actions, account, signed_out].some(drawn);
+
+/** whether the bar has anything to draw from 768px: crumbs, a title, the
+ *  brand, actions, secondary actions, or the account (or its held room, or
+ *  the signed-out buttons). `phone_title`, `menu_button` and `progress` do not
+ *  count: they draw under 768px only, or on the page's route-load line. a bar
+ *  without any draws no row and no hairline at that width. */
+export function bar_has_content(props: Slots & Pick<Props, "secondary">) {
+  return draws_at_any_width(props) || drawn(props.secondary);
+}
+
 /** the app's header: where you are, the page's actions and the account.
  *  under 768px it keeps the primary action and the account, and folds the
- *  crumbs to a back button and the page's name. */
+ *  crumbs to a back button and the page's name.
+ *
+ *  a bar with nothing to draw draws nothing: no row, no hairline, at each
+ *  width on its own, so a bar of `secondary` alone is gone under 768px. in an
+ *  app shell it still draws the drawer's menu button under 768px. */
 export function TopBar({
   crumbs,
   title,
+  phone_title,
   brand,
   actions,
   secondary,
   account,
   signed_out,
   progress,
+  menu_button,
   labels: own,
   classes = "",
 }: Props) {
   const l = { ...LABELS, ...own };
+  const any_width = draws_at_any_width({
+    crumbs,
+    title,
+    brand,
+    actions,
+    account,
+    signed_out,
+  });
+  const phone = drawn(phone_title);
+  const wide = any_width || drawn(secondary);
+  const narrow = any_width || phone || drawn(menu_button);
+  if (!wide && !narrow) return null;
+  const hidden = !narrow ? "max-md:hidden" : !wide ? "md:hidden" : "";
   return (
-    <header className={`${bar_class} ${classes}`}>
+    <header className={`${bar_class} ${hidden} ${classes}`}>
       {progress != null && <RouteProgress value={progress} label={l.loading} />}
       <div className="flex min-inline-0 flex-1 items-center-safe gap-2">
+        {menu_button}
         {brand}
-        {crumbs && <Folded crumbs={crumbs} labels={l} />}
-        {title !== undefined && <p className={title_class}>{title}</p>}
+        {has_crumbs(crumbs) && (
+          <Folded crumbs={crumbs} phone_title={phone_title} labels={l} />
+        )}
+        {drawn(title) && (
+          <p className={`${title_class} ${phone ? "max-md:hidden" : ""}`}>
+            {title}
+          </p>
+        )}
+        {phone && !has_crumbs(crumbs) && (
+          <p className={`${folded_name_class} md:hidden`}>{phone_title}</p>
+        )}
       </div>
       <div className="flex shrink-0 items-center-safe gap-2">
-        {secondary && (
+        {drawn(secondary) && (
           <div className="flex items-center-safe gap-2 max-md:hidden">
             {secondary}
           </div>
@@ -126,8 +202,16 @@ export function TopBar({
 }
 
 /** the crumbs from 768px; under it a ghost back button to the page above and
- *  the current page's name, 16px, cut with an ellipsis */
-function Folded({ crumbs, labels }: { crumbs: Crumb[]; labels: TopBarLabels }) {
+ *  the current page's name (or the phone title), 16px, cut with an ellipsis */
+function Folded({
+  crumbs,
+  phone_title,
+  labels,
+}: {
+  crumbs: Crumb[];
+  phone_title?: ReactNode;
+  labels: TopBarLabels;
+}) {
   const current = crumbs[crumbs.length - 1];
   const parent = crumbs[crumbs.length - 2];
   const back = parent && {
@@ -150,8 +234,8 @@ function Folded({ crumbs, labels }: { crumbs: Crumb[]; labels: TopBarLabels }) {
           ) : parent.href !== undefined ? (
             <Button {...back} href={parent.href} />
           ) : null)}
-        <p className="min-inline-0 overflow-clip text-ellipsis whitespace-nowrap font-display text-base font-bold">
-          {current?.label}
+        <p className={folded_name_class}>
+          {drawn(phone_title) ? phone_title : current?.label}
         </p>
       </div>
     </>
@@ -163,7 +247,9 @@ function Folded({ crumbs, labels }: { crumbs: Crumb[]; labels: TopBarLabels }) {
  *  `value`: 5 when a navigation starts, creeping toward 95 while it runs,
  *  100 when it lands, then the line itself is removed. at 100 it fades over
  *  --duration-slow; between values it grows over the same speed, and steps
- *  under `prefers-reduced-motion`. */
+ *  under `prefers-reduced-motion`. a bar with nothing else to draw does not
+ *  draw, so in an app shell the page places this as a direct child of its
+ *  content: the shell pins it across the top of the page column. */
 export function RouteProgress({
   value,
   label = "Loading page",
@@ -181,6 +267,7 @@ export function RouteProgress({
       aria-valuemax={100}
       aria-valuenow={now}
       data-done={now === 100 || undefined}
+      data-route-progress=""
       className="pointer-events-none absolute inset-x-0 inset-bs-0 z-top block-0.5 transition-opacity duration-slow ease-linear data-done:opacity-0"
     >
       <div
@@ -191,105 +278,8 @@ export function RouteProgress({
   );
 }
 
-/** a step on the way to the page: `to` renders react-router's `Link`, `href`
- *  a plain `<a>`. the last crumb is the page itself and takes neither. */
-export type Crumb =
-  | { label: string; to: LinkProps["to"]; href?: never }
-  | { label: string; href: string; to?: never }
-  | { label: string; to?: never; href?: never };
-
-const crumb_link =
-  "rounded text-gray-11 transition-[color,scale] duration-fast hover:text-gray-12 active:scale-[.97] active:text-gray-12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-
-/** the trail of pages above this one, in a `<nav aria-label="Breadcrumb">`:
- *  links in gray-11 between 14px chevrons, the current page last as plain
- *  gray-12 semibold text with `aria-current="page"`, cut with an ellipsis
- *  when the row runs out of room.
- *
- *  With `heading` the trail is a page's title: `items` holds only the pages
- *  above, and the last item is `heading`, the page's own `h1`, at the same
- *  14px, semibold, in the body face. The row wraps instead of clipping and
- *  nothing folds or is cut: a long current name wraps hanging under its own
- *  first word, and a parent keeps its width on the first line (wrapping
- *  inside its link only when it is wider than the line). */
-export function Crumbs({
-  items,
-  heading,
-  label = "Breadcrumb",
-  classes = "",
-}: {
-  items: Crumb[];
-  /** the current page's heading, drawn as the last item at 14px, weight 600,
-   *  in the body face and `--gray-12`, with no ellipsis or nowrap: the
-   *  caller's `h1` (and a status beside it), which carries
-   *  `aria-current="page"`. `items` then holds only the parents. */
-  heading?: ReactNode;
-  /** the `<nav>`'s name. @default "Breadcrumb" */
-  label?: string;
-  /** appended last, on the `<nav>`. */
-  classes?: string;
-}) {
-  const titled = heading !== undefined;
-  return (
-    <nav aria-label={label} className={`min-inline-0 ${classes}`}>
-      {/* the ellipsis needs the clip; the padding gives the links' ring,
-          2px out, room inside it, and the margin takes the padding back.
-          a heading wraps instead, so nothing clips and the ring needs none */}
-      <ol
-        className={
-          titled
-            ? "flex min-inline-0 flex-wrap [align-items:first_baseline] gap-x-2 gap-y-1 text-sm"
-            : "-m-1 flex min-inline-0 items-center-safe gap-1 overflow-clip p-1 text-sm"
-        }
-      >
-        {items.map((c, i) => {
-          const last = !titled && i === items.length - 1;
-          const inner = titled
-            ? "flex min-inline-0 max-inline-full shrink-0 items-start gap-2"
-            : `flex min-inline-0 items-start gap-1 ${last ? "" : "shrink-0"}`;
-          const link_class = titled
-            ? `${crumb_link} min-inline-0 wrap-anywhere`
-            : `${crumb_link} whitespace-nowrap`;
-          return (
-            // by position: two crumbs may share a label
-            <li key={i} className={inner}>
-              {last ? (
-                <span
-                  aria-current="page"
-                  className="min-inline-0 overflow-clip text-ellipsis whitespace-nowrap font-semibold text-gray-12"
-                >
-                  {c.label}
-                </span>
-              ) : c.to !== undefined ? (
-                <Link to={c.to} className={link_class}>
-                  {c.label}
-                </Link>
-              ) : c.href !== undefined ? (
-                <a href={c.href} className={link_class}>
-                  {c.label}
-                </a>
-              ) : (
-                <span
-                  className={`text-gray-11 ${titled ? "min-inline-0 wrap-anywhere" : "whitespace-nowrap"}`}
-                >
-                  {c.label}
-                </span>
-              )}
-              {!last && (
-                <ChevronRight
-                  aria-hidden="true"
-                  className="mbs-[calc(0.5lh-var(--spacing)*1.75)] size-3.5 shrink-0 text-gray-11 rtl:-scale-x-100"
-                />
-              )}
-            </li>
-          );
-        })}
-        {titled && (
-          <li className="block min-inline-0 flex-[1_1_8rem] font-body text-sm font-semibold wrap-anywhere text-gray-12 [&_h1]:[font:inherit] [&_h1]:[text-wrap:wrap]">
-            {heading}
-          </li>
-        )}
-      </ol>
-    </nav>
-  );
+/** the trail of pages above this one: the `breadcrumb` item's trail, kept
+ *  here for the callers that import it from the top bar. same props. */
+export function Crumbs(props: ComponentProps<typeof Breadcrumb>) {
+  return <Breadcrumb {...props} />;
 }

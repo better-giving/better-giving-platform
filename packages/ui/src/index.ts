@@ -70,6 +70,9 @@ export {
   type NavItem,
   NavList,
 } from "./components/nav-list";
+// not in the published set: the registry's `breadcrumb` with the last item
+// drawn as the page's h1, which the dashboard pages rely on
+export { Breadcrumb } from "./components/page-breadcrumb";
 export type { PayoutStatusType } from "./components/payout-status";
 export { popup_anim } from "./components/popup";
 export type { IPrompt } from "./components/prompt/prompt";
@@ -91,7 +94,7 @@ export { TabPanel } from "./components/tabs";
 export type { ITarget, TTarget } from "./components/target";
 export { smart_next, to_target } from "./components/target";
 export { show_toast } from "./components/toaster";
-export { TopBar } from "./components/top-bar";
+export { RouteProgress, TopBar } from "./components/top-bar";
 export * from "./design-system";
 export type {
   ApplicationMIMEType,

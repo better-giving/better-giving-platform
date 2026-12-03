@@ -134,8 +134,9 @@ export function VideosGroup({ npo_id, videos }: IVideosGroup) {
     <fieldset
       id="videos"
       aria-describedby={note_id}
-      // scroll-mt clears the sticky app header on a #videos landing
-      className="min-w-0 scroll-mt-20"
+      // scroll-mt clears the phone's sticky bar on a #videos landing; from md
+      // the dashboard has no bar above the page
+      className="min-w-0 scroll-mt-20 md:scroll-mt-0"
     >
       {/* the fieldset's first child, or it names nothing */}
       <legend>
