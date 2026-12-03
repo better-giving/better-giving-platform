@@ -11,6 +11,7 @@ export * from "./donation";
 export * from "./donation-message";
 export * from "./form";
 export * from "./fund";
+export * from "./hosted-sites";
 export * from "./liquid";
 export * from "./match";
 export * from "./nav";

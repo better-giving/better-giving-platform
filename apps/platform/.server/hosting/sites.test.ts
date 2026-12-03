@@ -1,0 +1,179 @@
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "vitest";
+import { seed_npo } from "#/__tests__/fixtures/funds";
+import type { DbOrTx } from "../pg/queries/helpers";
+import { hosted_sites } from "../pg/schema/hosted-sites";
+import { npos } from "../pg/schema/npo";
+import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
+import { HostingOffError, type IRelease, type ITenant } from "./client";
+import { FakeHosting } from "./fake";
+import { get_site, reserve_site, update_site } from "./registry";
+import { read_release, refresh_all, refresh_site, stop_release } from "./sites";
+
+let t: TestDb;
+const db = () => t.db as unknown as DbOrTx;
+
+beforeAll(async () => {
+  t = await create_test_db();
+}, 30_000);
+
+afterAll(async () => {
+  await t?.client.close();
+});
+
+beforeEach(async () => {
+  await t.db.delete(hosted_sites);
+  await t.db.delete(npos);
+});
+
+const tenant = (label: string, npo_id: number, over: Partial<ITenant> = {}) =>
+  ({
+    label,
+    host: `${label}.better.giving`,
+    npo_id,
+    state: "live",
+    version: "1.0.0",
+    migration: "0001",
+    release_id: null,
+    error: null,
+    created_at: "2026-12-01T00:00:00Z",
+    updated_at: "2026-12-01T00:00:00Z",
+    ...over,
+  }) satisfies ITenant;
+
+async function seed_site(slug: string, n: number, state: "live" | "creating") {
+  const npo = (await seed_npo(t.db, {
+    slug,
+    registration_number: `EIN-SITE${n}`,
+  }))!;
+  const site = await reserve_site(db(), {
+    npo_id: npo.id,
+    slug,
+    name: npo.name,
+  });
+  await update_site(db(), npo.id, { state });
+  return { npo, site };
+}
+
+describe("refresh_site", () => {
+  test("updates version, migration, state and release id", async () => {
+    const { npo } = await seed_site("hope-water", 1, "creating");
+    const hosting = new FakeHosting();
+    hosting.tenants.set(
+      "hope-water",
+      tenant("hope-water", npo.id, {
+        version: "2.0.0",
+        migration: "0009_y",
+        release_id: "rel-7",
+      })
+    );
+
+    const row = await refresh_site(db(), hosting, npo.id);
+
+    expect(row).toMatchObject({
+      state: "live",
+      version: "2.0.0",
+      migration: "0009_y",
+      release_id: "rel-7",
+    });
+    expect(row?.refreshed_at).not.toBeNull();
+  });
+
+  test("a site hosting no longer knows is failed with that error, not deleted", async () => {
+    const { npo } = await seed_site("gone-site", 2, "live");
+
+    const row = await refresh_site(db(), new FakeHosting(), npo.id);
+
+    expect(row?.state).toBe("failed");
+    expect(row?.last_error).toContain("not_found");
+    expect(await get_site(db(), npo.id)).not.toBeNull();
+  });
+
+  test("null for a nonprofit with no site; hosting off throws", async () => {
+    expect(await refresh_site(db(), new FakeHosting(), 999)).toBeNull();
+    await expect(refresh_site(db(), null, 1)).rejects.toBeInstanceOf(
+      HostingOffError
+    );
+  });
+});
+
+describe("refresh_all", () => {
+  test("updates every site and fails the ones hosting no longer lists", async () => {
+    const a = await seed_site("site-a", 3, "creating");
+    const b = await seed_site("site-b", 4, "live");
+    const hosting = new FakeHosting();
+    hosting.tenants.set(
+      "site-a",
+      tenant("site-a", a.npo.id, { version: "3.1.0" })
+    );
+
+    const r = await refresh_all(db(), hosting);
+
+    expect(r).toEqual({ updated: 1, missing: 1 });
+    expect((await get_site(db(), a.npo.id))?.version).toBe("3.1.0");
+    expect((await get_site(db(), b.npo.id))?.state).toBe("failed");
+  });
+
+  test("follows the cursor to the last page", async () => {
+    const a = await seed_site("site-a", 5, "creating");
+    const b = await seed_site("site-b", 6, "creating");
+    const hosting = new FakeHosting();
+    hosting.tenants.set("site-a", tenant("site-a", a.npo.id));
+    hosting.tenants.set("site-b", tenant("site-b", b.npo.id));
+    const list = hosting.list_tenants.bind(hosting);
+    hosting.list_tenants = (page) => list({ ...page, limit: 1 });
+
+    const r = await refresh_all(db(), hosting);
+
+    expect(r.updated).toBe(2);
+    expect(hosting.count("list_tenants")).toBe(2);
+  });
+});
+
+describe("releases", () => {
+  const release = (state: IRelease["state"]): IRelease => ({
+    id: "rel-1",
+    version: "2.0.0",
+    state,
+    total: 10,
+    done: 4,
+    failed: 0,
+    started_at: "2026-12-02T00:00:00Z",
+    stopped_at: null,
+  });
+
+  test("stop_release is idempotent", async () => {
+    const hosting = new FakeHosting();
+    hosting.releases.set("rel-1", release("running"));
+
+    const first = await stop_release(hosting, "rel-1");
+    const again = await stop_release(hosting, "rel-1");
+
+    expect(first?.state).toBe("stopped");
+    expect(again).toEqual(first);
+  });
+
+  test("a completed release is answered unchanged", async () => {
+    const hosting = new FakeHosting();
+    hosting.releases.set("rel-1", release("completed"));
+    expect((await stop_release(hosting, "rel-1"))?.state).toBe("completed");
+  });
+
+  test("an unknown release is null on stop and on read", async () => {
+    const hosting = new FakeHosting();
+    expect(await stop_release(hosting, "nope")).toBeNull();
+    expect(await read_release(hosting, "nope")).toBeNull();
+  });
+
+  test("read_release passes the release through", async () => {
+    const hosting = new FakeHosting();
+    hosting.releases.set("rel-1", release("running"));
+    expect((await read_release(hosting, "rel-1"))?.done).toBe(4);
+  });
+});

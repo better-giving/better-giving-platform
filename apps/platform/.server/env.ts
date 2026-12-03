@@ -81,6 +81,13 @@ export const chariot = {
   signing_key: process.env.CHARIOT_SIGNING_KEY,
 } as const;
 
+// optional. both unset (or blank) turns hosted-site calls off: the hosting
+// client reports "hosting is off" and creates nothing
+export const hosting = {
+  url: process.env.HOSTING_URL,
+  token: process.env.HOSTING_TOKEN,
+} as const;
+
 export const coingecko = {
   api_key: process.env.COINGECKO_API_KEY,
 } as const;
