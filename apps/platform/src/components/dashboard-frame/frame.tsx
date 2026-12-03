@@ -10,10 +10,11 @@ import { type ReactNode, useState } from "react";
 import { href, Outlet, useLocation, useParams, useSubmit } from "react-router";
 import { Footer } from "#/components/footer";
 import { DappLogo } from "#/components/image";
+import { use_owns_route_progress } from "#/components/nav-progress";
+import { use_route_progress } from "#/hooks/use-route-progress";
 import { use_session } from "#/hooks/use-session";
 import { find_active_link, type LinkGroup } from "./links";
 import { save_rail } from "./rail";
-import { use_route_progress } from "./route-progress";
 
 interface IDashboardFrame {
   linkGroups: LinkGroup[];
@@ -50,6 +51,9 @@ export function DashboardFrame({
   // a different org is a different page tree: remounting the shell on a switch
   // starts it fresh for that org, a phone drawer included
   const org_id = useParams().id;
+  // the shell's line is the page's one: the root line stands down while this
+  // frame is mounted
+  use_owns_route_progress();
   const progress = use_route_progress();
   const { name, email } = account;
 

@@ -8,7 +8,7 @@ import {
 } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
-import { use_route_progress } from "./route-progress";
+import { use_route_progress } from "./use-route-progress";
 
 const deferred = () => {
   let resolve!: () => void;

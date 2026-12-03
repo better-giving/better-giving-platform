@@ -178,6 +178,7 @@ describe("the dashboard shell", () => {
   test("only the three dashboard routes mount the frame", () => {
     expect(files_with("<DashboardFrame")).toEqual([
       "apps/platform/src/components/dashboard-frame/frame.test.tsx",
+      "apps/platform/src/components/nav-progress.test.tsx",
       "apps/platform/src/routes/admin.$id/route.tsx",
       "apps/platform/src/routes/dashboard/route.tsx",
       "apps/platform/src/routes/platform/route.tsx",
