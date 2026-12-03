@@ -51,6 +51,8 @@ export const REGISTRY_SPELLINGS = {
     k("app-shell.tsx", "ps", "[calc(var(--spacing)*2.875)]"),
     k("avatar.tsx", "-ms", "[calc(var(--avatar-size)*0.25)]"),
     k("nav-list.tsx", "my", "[calc(0.5lh-var(--spacing)*2)]"),
+    // the search input's icon inset: 10px field padding + 14px icon + 10px gap
+    k("form/input.tsx", "ps", "9.5"),
   ],
   // the sidebar's width transition names the house curve out loud
   motion: [k("app-shell.tsx", "ease", "in-out")],

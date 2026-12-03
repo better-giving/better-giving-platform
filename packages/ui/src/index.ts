@@ -70,9 +70,7 @@ export {
   type NavItem,
   NavList,
 } from "./components/nav-list";
-// not in the published set: the registry's `breadcrumb` with the last item
-// drawn as the page's h1, which the dashboard pages rely on
-export { Breadcrumb } from "./components/page-breadcrumb";
+export { type PageAction, PageHeader } from "./components/page-header";
 export type { PayoutStatusType } from "./components/payout-status";
 export { popup_anim } from "./components/popup";
 export type { IPrompt } from "./components/prompt/prompt";

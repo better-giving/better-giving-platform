@@ -1,4 +1,4 @@
-import { Breadcrumb, Group, use_ask_prompt } from "@better-giving/ui";
+import { Group, PageHeader, use_ask_prompt } from "@better-giving/ui";
 import { useEffect } from "react";
 import type { MetaFunction } from "react-router";
 import { href, useFetcher, useParams } from "react-router";
@@ -54,15 +54,15 @@ export default function Banking() {
 
   return (
     <div className="px-4 py-4 md:px-10 md:py-8">
-      <Breadcrumb
-        classes="mb-6"
-        items={[
+      <PageHeader
+        parents={[
           {
             label: "Banking",
             to: href("/admin/:id/banking", { id: endowIdParam }),
           },
-          { label: "Add bank account" },
         ]}
+        title="Add bank account"
+        classes="mb-6"
       />
       <Group
         card={false}

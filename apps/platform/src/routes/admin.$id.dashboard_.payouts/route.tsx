@@ -1,4 +1,4 @@
-import { Breadcrumb } from "@better-giving/ui";
+import { PageHeader } from "@better-giving/ui";
 import { useId } from "react";
 import { href, useSearchParams } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
@@ -127,14 +127,14 @@ function Page({ loaderData: page1, params }: Route.ComponentProps) {
 
   return (
     <div className="grid gap-6 content-start px-4 py-4 md:px-10 md:py-8">
-      <Breadcrumb
-        items={[
+      <PageHeader
+        parents={[
           {
             label: "Dashboard",
             to: href("/admin/:id/dashboard", { id: params.id }),
           },
-          { label: "Payouts" },
         ]}
+        title="Payouts"
       />
       {held && (
         <PayoutsHeldCard

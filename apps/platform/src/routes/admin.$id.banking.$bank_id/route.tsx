@@ -1,4 +1,4 @@
-import { Badge, Breadcrumb, ExtLink } from "@better-giving/ui";
+import { Badge, ExtLink, PageHeader } from "@better-giving/ui";
 import { CircleAlert, SquareArrowOutUpRight } from "lucide-react";
 import type { PropsWithChildren } from "react";
 import { href, NavLink, Outlet, useFetcher } from "react-router";
@@ -24,24 +24,25 @@ export default function Page({ loaderData: d, params }: Route.ComponentProps) {
     <div className="grid px-4 py-4 md:px-10 md:py-8">
       {/** render success and delete prompt */}
       <Outlet />
-      <Breadcrumb
-        classes="mb-4"
-        items={[
+      <PageHeader
+        parents={[
           {
             label: "Banking",
             to: href("/admin/:id/banking", { id: params.id }),
           },
-          { label: d.ba.bank_summary || "Bank account" },
         ]}
+        title={d.ba.bank_summary || "Bank account"}
+        badge={
+          prev_verdict ? (
+            <Badge variant={is_approved ? "success" : "destructive"}>
+              {is_approved ? "Approved" : "Rejected"}
+            </Badge>
+          ) : is_default ? (
+            <Badge variant="primary">Default</Badge>
+          ) : undefined
+        }
+        classes="mb-4"
       />
-      <div className="flex items-center gap-2">
-        {prev_verdict && (
-          <Badge variant={is_approved ? "success" : "destructive"}>
-            {is_approved ? "Approved" : "Rejected"}
-          </Badge>
-        )}
-        {is_default && <Badge variant="primary">Default</Badge>}
-      </div>
 
       {is_rejected && (
         <p className="flex items-start gap-1.5 text-sm text-destructive-subtle-fg my-2">

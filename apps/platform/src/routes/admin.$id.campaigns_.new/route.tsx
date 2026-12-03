@@ -1,4 +1,4 @@
-import { Breadcrumb } from "@better-giving/ui";
+import { PageHeader } from "@better-giving/ui";
 import { href, Link, type LinksFunction } from "react-router";
 import { richtext_styles } from "#/components/rich-text";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
@@ -19,17 +19,11 @@ export default function Page({ loaderData }: Route.ComponentProps) {
   const id = String(endow.id);
   return (
     <div className="grid w-full min-w-0 max-w-4xl px-4 py-4 md:px-10 md:py-8 gap-6">
-      <Breadcrumb
-        items={[
-          {
-            label: "Campaigns",
-            to: href("/admin/:id/campaigns", { id }),
-          },
-          {
-            label: "New campaign",
-            to: href("/admin/:id/campaigns/new", { id }),
-          },
+      <PageHeader
+        parents={[
+          { label: "Campaigns", to: href("/admin/:id/campaigns", { id }) },
         ]}
+        title="New campaign"
       />
       {endow.slug ? (
         <CampaignForm

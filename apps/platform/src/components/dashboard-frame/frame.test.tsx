@@ -1,4 +1,4 @@
-import { Breadcrumb, FileDropzone } from "@better-giving/ui";
+import { FileDropzone, PageHeader } from "@better-giving/ui";
 import { ListCheck, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import { createRoutesStub } from "react-router";
@@ -461,12 +461,10 @@ describe("dashboard frame's nested page trail", () => {
             path: "banking/new",
             Component: () => (
               <div className="px-4 py-4 md:px-10 md:py-8">
-                <Breadcrumb
+                <PageHeader
                   classes="mb-3"
-                  items={[
-                    { label: "Banking", to: "/admin/1/banking" },
-                    { label: "Add a bank account" },
-                  ]}
+                  parents={[{ label: "Banking", to: "/admin/1/banking" }]}
+                  title="Add a bank account"
                 />
                 <p>Below</p>
               </div>

@@ -143,6 +143,13 @@
         "helpers/theme-host.ts": "5a534ff0ee45f29b1dfef3f2865119e191bd76718aafd9815dbc62778a94211b"
       }
     },
+    "page-header": {
+      "version": "2.0.0",
+      "files": {
+        "components/page-header.tsx": "a597b408b85525e9d0efb3a01ea4610acac42f4a02618bf162c63cdb242537dc",
+        "components/page-header.usage.md": "bec841b8e2880e5a39e157024c89d3459de45052faeebbaf09e86386015f2a60"
+      }
+    },
     "tokens": {
       "version": "2.6.0",
       "files": {

@@ -66,7 +66,7 @@ describe("page titles are sentence case", () => {
 });
 
 // the active sidebar row already names a dashboard page, so its h1 is sr-only;
-// a nested page's h1 is the last item of `Breadcrumb`, which lives in ui
+// a nested page's h1 is the title of `PageHeader`, which lives in ui
 const DASHBOARD_DIRS =
   /^apps\/platform\/src\/(routes\/(dashboard|admin\.\$id|platform)[._/]|pages\/(admin|platform-admin|user-dashboard)\/)/;
 // the donor home's profile header (avatar + name) is content, not a title

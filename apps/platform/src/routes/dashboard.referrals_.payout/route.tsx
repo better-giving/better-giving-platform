@@ -1,4 +1,4 @@
-import { Breadcrumb, use_ask_prompt } from "@better-giving/ui";
+import { PageHeader, use_ask_prompt } from "@better-giving/ui";
 import { useEffect } from "react";
 import { href, useFetcher } from "react-router";
 import { BankDetails } from "#/components/bank-details";
@@ -27,12 +27,10 @@ export default function Payout() {
 
   return (
     <div className="px-4 py-4 md:px-10 md:py-8">
-      <Breadcrumb
+      <PageHeader
+        parents={[{ label: "My referrals", to: href("/dashboard/referrals") }]}
+        title="Payout account"
         classes="mb-4"
-        items={[
-          { label: "My referrals", to: href("/dashboard/referrals") },
-          { label: "Payout account" },
-        ]}
       />
       <BankDetails
         FormButtons={FormButtons}

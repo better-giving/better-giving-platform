@@ -1,4 +1,4 @@
-import { Breadcrumb } from "@better-giving/ui";
+import { PageHeader } from "@better-giving/ui";
 import { href, useSearchParams } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import { use_table } from "#/hooks/use-table";
@@ -24,12 +24,10 @@ function Page({ loaderData: page1 }: Route.ComponentProps) {
 
   return (
     <div className="px-4 py-4 md:px-10 md:py-8">
-      <Breadcrumb
+      <PageHeader
+        parents={[{ label: "My referrals", to: href("/dashboard/referrals") }]}
+        title="Earnings"
         classes="mb-2"
-        items={[
-          { label: "My referrals", to: href("/dashboard/referrals") },
-          { label: "Earnings" },
-        ]}
       />
       {node}
     </div>
