@@ -35,6 +35,8 @@ export {
   use_ask,
 } from "./components/ask/ask";
 export { ask_prompt, use_ask_prompt } from "./components/ask/ask-prompt";
+export { Avatar, AvatarGroup, initials } from "./components/avatar";
+export { BareIconButton } from "./components/bare-icon-button";
 export {
   Checklist,
   type ChecklistItem,
@@ -61,8 +63,10 @@ export { useMaskedInput } from "./components/form/use-masked-input";
 export { Honeypot } from "./components/honeypot";
 export {
   Menu,
+  MenuCheckboxItem,
   MenuHeader,
   MenuItem,
+  MenuScroller,
   MenuSeparator,
 } from "./components/menu";
 export {

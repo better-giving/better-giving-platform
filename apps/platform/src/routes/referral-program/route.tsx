@@ -1,6 +1,7 @@
+import { Avatar } from "@better-giving/ui";
 import { href, Link } from "react-router";
 import { Footer } from "#/components/footer";
-import { UserAvatar } from "#/components/header/user-avatar";
+
 import { DappLogo } from "#/components/image";
 import { base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
@@ -63,7 +64,7 @@ export default function Referrals() {
               aria-label="Your dashboard"
               className="contents"
             >
-              <UserAvatar avatar={session.avatar_url} classes="size-6" />
+              <Avatar src={session.avatar_url} size="sm" />
             </Link>
           )}
         </div>

@@ -1,10 +1,10 @@
-import { Image } from "@better-giving/ui";
+import { Avatar, Image } from "@better-giving/ui";
 import { PlusIcon, ShieldIcon, XIcon } from "lucide-react";
 import { href, Link, useFetcher } from "react-router";
 import { safeParse } from "valibot";
 import { user_ctx } from "#/.server/auth";
 import { user_bookmarks, user_npos } from "#/.server/user";
-import { UserAvatar } from "#/components/header/user-avatar";
+
 import { metas } from "#/helpers/seo";
 import { $int_gte1 } from "@/schemas";
 import { user_bookmark_del, user_get } from "$/pg/queries/user";
@@ -50,7 +50,7 @@ export default function Page({ loaderData: d }: Route.ComponentProps) {
     <div className="grid grid-cols-1 content-start relative px-4 py-4 md:px-10 md:py-8">
       {/* identity header — name is the page's primary heading */}
       <div className="flex items-center gap-x-3 mb-8">
-        <UserAvatar avatar={d.avatar_url} classes="size-12" />
+        <Avatar src={d.avatar_url ?? undefined} size="lg" />
         <div className="grid">
           <h1 className="text-xl font-semibold">{d.name}</h1>
           <span className="text-sm text-gray-11">{d.email}</span>
