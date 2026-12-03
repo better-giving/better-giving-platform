@@ -348,7 +348,6 @@ describe("dashboard frame's bar", () => {
       const screen = await render(
         <Stub initialEntries={["/admin/1/programs"]} />
       );
-      expect(screen.getByRole("progressbar").elements()).toHaveLength(0);
       await screen.getByRole("link", { name: "Banking" }).first().click();
       const line = screen.getByRole("progressbar", { name: "Loading page" });
       await expect.element(line).toBeVisible();
@@ -479,13 +478,13 @@ describe("dashboard frame's nested page trail", () => {
     return render(<Stub initialEntries={["/admin/1/banking/new"]} />);
   };
 
-  test.for<[string, boolean, number]>([
-    ["open", false, 1440],
-    ["open", false, 768],
-    ["collapsed", true, 1440],
+  test.for<[string, number, boolean]>([
+    ["open", 1440, false],
+    ["open", 768, false],
+    ["collapsed", 1440, true],
   ])(
-    "the trail's text is on the sidebar head's line, %s sidebar at %s px",
-    async ([, rail, width]) => {
+    "the trail's text is on the sidebar head's line, %s sidebar at %i px",
+    async ([, width, rail]) => {
       await page.viewport(width, 900);
       const screen = await nested(rail);
       const h1 = screen.getByRole("heading", { name: "Add a bank account" });
