@@ -119,7 +119,6 @@ export class FakeHosting implements IHostingClient {
         message: "no such tenant",
       });
     }
-    // a repeat of the key changes nothing
     if (!this.stored_events.has(label)) this.stored_events.set(label, body);
   }
 
@@ -144,7 +143,6 @@ export class FakeHosting implements IHostingClient {
         message: "no such release",
       });
     }
-    // a completed or stopped release answers unchanged
     if (r.state === "completed" || r.state === "stopped") return r;
     const stopped: IRelease = {
       ...r,

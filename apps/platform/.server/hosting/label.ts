@@ -67,11 +67,11 @@ export const is_valid_label = (label: string): boolean =>
  * becomes a hyphen, hyphens collapse and leave the edges, and the cut at the
  * maximum never ends on one. null when nothing usable is left */
 export function slugify(text: string | null | undefined): string | null {
+  // a leading `xn--` cannot survive the hyphen collapse
   const flat = (text ?? "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  // a leading `xn--` cannot survive the hyphen collapse above
   if (!flat) return null;
   return trim(flat.slice(0, LABEL_MAX));
 }
