@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, it, test, vi } from "vitest";
 import {
   create_hosting_client,
   HostingError,
@@ -15,6 +15,7 @@ interface ISeen {
   method: string;
   headers: Record<string, string>;
   body: unknown;
+  redirect: RequestRedirect | undefined;
 }
 
 function client(
@@ -28,6 +29,7 @@ function client(
       method: init.method ?? "GET",
       headers: init.headers as Record<string, string>,
       body: init.body ? JSON.parse(init.body as string) : undefined,
+      redirect: init.redirect,
     };
     seen.push(s);
     // fetch rejects with the signal's reason once the signal aborts
@@ -89,6 +91,13 @@ describe("requests", () => {
     expect(seen[0].headers["idempotency-key"]).toBe("events-9");
     expect(seen[1].headers["idempotency-key"]).toBe("stop-rel-1");
     expect(seen[1].method).toBe("POST");
+  });
+
+  // a followed redirect would carry the bearer token to wherever it points
+  test("never follows a redirect", async () => {
+    const { c, seen } = client(() => json(TENANT));
+    await c.get_tenant("hope");
+    expect(seen[0].redirect).toBe("error");
   });
 
   test("a 404 on a read is null", async () => {
@@ -156,8 +165,54 @@ describe("errors", () => {
     expect(text).not.toContain("whsec_abc123");
   });
 
+  test("a long problem detail is cut to 500 characters", async () => {
+    const { c } = client(() => problem(422, "x".repeat(2000)));
+    const err = await c.put_tenant("hope", BODY).catch((e) => e);
+    expect(err.message).toHaveLength(500);
+  });
+
+  test("scrub keeps at most 500 characters", () => {
+    expect(scrub("a".repeat(501))).toBe("a".repeat(500));
+    expect(scrub("a".repeat(500))).toBe("a".repeat(500));
+  });
+
+  // today a 200 that is not JSON escapes as the parser's own error, which
+  // provision_site rethrows with a key already minted and the row `creating`
+  test("a 200 answer that is not JSON throws the parser's SyntaxError (today)", async () => {
+    const { c } = client(() => new Response("<html>gateway</html>"));
+    await expect(c.get_tenant("hope")).rejects.toBeInstanceOf(SyntaxError);
+  });
+
+  it.fails("a 200 answer that is not JSON is a HostingError (bug: raw SyntaxError)", async () => {
+    const { c } = client(() => new Response("<html>gateway</html>"));
+    await expect(c.get_tenant("hope")).rejects.toBeInstanceOf(HostingError);
+  });
+
   test("scrub removes a token anywhere in the text", () => {
     expect(scrub(`a ${TOKEN} b`, TOKEN)).toBe("a [redacted] b");
+  });
+});
+
+describe("hosting_client", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test("sends the trimmed token to the trimmed url", async () => {
+    const fetcher = vi.fn(async () => json(TENANT));
+    vi.stubGlobal("fetch", fetcher);
+
+    const c = hosting_client({ url: " https://h.test/ ", token: " t0k " })!;
+    await c.get_tenant("hope");
+
+    const [url, init] = fetcher.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe("https://h.test/v1/tenants/hope");
+    expect((init.headers as Record<string, string>).authorization).toBe(
+      "Bearer t0k"
+    );
   });
 });
 

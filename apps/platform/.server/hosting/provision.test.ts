@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
   afterAll,
   afterEach,
@@ -98,6 +98,19 @@ const run = (
     send: send as never,
   });
 
+/** resolves for everyone once `n` callers are waiting */
+const barrier = (n: number) => {
+  let release!: () => void;
+  const all = new Promise<void>((r) => {
+    release = r;
+  });
+  let waiting = 0;
+  return () => {
+    if (++waiting === n) release();
+    return all;
+  };
+};
+
 const keys = (npo_id: number) =>
   t.db.select().from(partner_keys).where(eq(partner_keys.npo_id, npo_id));
 const endpoints = (npo_id: number) =>
@@ -141,6 +154,92 @@ describe("first provision", () => {
     expect(body.members).toEqual([
       { email: expect.stringContaining("@hope.test"), role: "admin" },
     ]);
+  });
+
+  test("the staff user who ran it is recorded on the key it mints", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const staff = (await seed_user(t.db, "staff@bg.test"))!;
+
+    await provision_site({
+      db: as_db(t.db),
+      hosting: new FakeHosting(),
+      npo_id: npo.id,
+      by: staff.id,
+      send: send_204 as never,
+    });
+
+    const [key] = await keys(npo.id);
+    expect(key.minted_by).toBe(staff.id);
+  });
+
+  test("a run with no staff user records no minter", async () => {
+    const npo = await seed_site_npo("hope-water");
+    await run(new FakeHosting(), npo.id);
+    expect((await keys(npo.id))[0].minted_by).toBeNull();
+  });
+
+  test("a nonprofit that does not exist is refused and nothing is made", async () => {
+    const hosting = new FakeHosting();
+
+    await expect(run(hosting, 987654)).rejects.toMatchObject({
+      name: "ProvisionError",
+      code: "no_such_nonprofit",
+    });
+
+    expect(await t.db.select().from(hosted_sites)).toHaveLength(0);
+    expect(hosting.calls).toHaveLength(0);
+  });
+
+  test("sends only the five oldest members, oldest first", async () => {
+    const npo = await seed_site_npo("hope-water", false);
+    // inserted newest first so insertion order is not the answer
+    for (const i of [6, 5, 4, 3, 2, 1]) {
+      const u = (await seed_user(t.db, `m${i}@hope.test`))!;
+      await t.db
+        .update(user)
+        .set({ createdAt: new Date(Date.UTC(2026, 0, i)) })
+        .where(eq(user.id, u.id));
+      await t.db
+        .insert(user_npo_memberships)
+        .values({ user_id: u.id, npo_id: npo.id });
+    }
+    const hosting = new FakeHosting();
+
+    await run(hosting, npo.id);
+
+    const body = hosting.calls.find((c) => c.op === "put_tenant")!.body as {
+      members: unknown;
+    };
+    expect(body.members).toEqual(
+      [1, 2, 3, 4, 5].map((i) => ({ email: `m${i}@hope.test`, role: "admin" }))
+    );
+  });
+
+  test("a nonprofit with empty ein, website and country is sent as nulls", async () => {
+    const npo = (await seed_npo(t.db, {
+      slug: "bare-org",
+      name: "Bare Org",
+      registration_number: "",
+      url: "",
+      hq_country: "",
+    }))!;
+    const u = (await seed_user(t.db, "bare@hope.test"))!;
+    await t.db
+      .insert(user_npo_memberships)
+      .values({ user_id: u.id, npo_id: npo.id });
+    const hosting = new FakeHosting();
+
+    await run(hosting, npo.id);
+
+    const body = hosting.calls.find((c) => c.op === "put_tenant")!.body as {
+      org: unknown;
+    };
+    expect(body.org).toEqual({
+      name: "Bare Org",
+      ein: null,
+      website: null,
+      country: null,
+    });
   });
 
   test("a nonprofit with no member is refused and nothing is made", async () => {
@@ -236,6 +335,30 @@ describe("rerun", () => {
   });
 });
 
+describe("concurrent runs", () => {
+  test("two provisions at once leave one live key, the one the row and hosting hold", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    // both runs ask hosting before either creates: the double click
+    const both_asked = barrier(2);
+    const get = hosting.get_tenant.bind(hosting);
+    hosting.get_tenant = async (label) => {
+      const answer = await get(label);
+      await both_asked();
+      return answer;
+    };
+
+    await Promise.all([run(hosting, npo.id), run(hosting, npo.id)]);
+
+    const live = (await keys(npo.id)).filter((k) => k.revoked_at === null);
+    expect(live).toHaveLength(1);
+    const site = await get_site(as_db(t.db), npo.id);
+    expect(site?.partner_key_id).toBe(live[0].id);
+    const sent = hosting.stored_keys.get("hope-water")!;
+    expect((await find_live_key(as_db(t.db), sent))?.id).toBe(live[0].id);
+  });
+});
+
 describe("failures", () => {
   test("a 5xx leaves failed with the error, and a rerun finishes it", async () => {
     const npo = await seed_site_npo("hope-water");
@@ -263,7 +386,52 @@ describe("failures", () => {
     expect(live).toHaveLength(1);
   });
 
-  test("a 409 is kept as a final error", async () => {
+  test("a hosting error does not overwrite a write that landed while hosting was asked", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    // hosting made the tenant but the answer timed out, and a refresh wrote
+    // live before the failure was recorded
+    const put = hosting.put_tenant.bind(hosting);
+    hosting.put_tenant = async (label, body) => {
+      await put(label, body);
+      await t.db
+        .update(hosted_sites)
+        .set({ state: "live", updated_at: sql`now()` })
+        .where(eq(hosted_sites.npo_id, npo.id));
+      throw new HostingError({
+        status: 504,
+        retryable: true,
+        code: "timeout",
+        message: "hosting timed out",
+      });
+    };
+
+    const r = await run(hosting, npo.id, { transport: answer(500) });
+
+    expect(r.site.state).toBe("live");
+    expect(r.site.last_error).toBeNull();
+    expect((await get_site(as_db(t.db), npo.id))?.state).toBe("live");
+  });
+
+  test("an endpoint error does not overwrite a write that landed during the test send", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    const paused_mid_send = async (): Promise<ISendResult> => {
+      await t.db
+        .update(hosted_sites)
+        .set({ state: "paused", updated_at: sql`now()` })
+        .where(eq(hosted_sites.npo_id, npo.id));
+      return { status: 500, reason: null, excerpt: "" };
+    };
+
+    const r = await run(hosting, npo.id, { transport: paused_mid_send });
+
+    expect(r.ready).toBe(false);
+    expect(r.site.state).toBe("paused");
+    expect(r.site.last_error).toBeNull();
+  });
+
+  test("a put_tenant 409 is kept as a final error", async () => {
     const npo = await seed_site_npo("hope-water");
     const other = await seed_site_npo("other-org");
     const hosting = new FakeHosting();
@@ -287,6 +455,33 @@ describe("failures", () => {
     expect(r.site.state).toBe("failed");
     expect(r.site.last_error).toContain("another nonprofit");
     expect(hosting.count("put_tenant")).toBe(1);
+  });
+
+  test("a label hosting holds for another nonprofit is label_taken, with no put and no key", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const other = await seed_site_npo("other-org");
+    const hosting = new FakeHosting();
+    hosting.tenants.set("hope-water", {
+      label: "hope-water",
+      host: "hope-water.better.giving",
+      npo_id: other.id,
+      state: "live",
+      version: null,
+      migration: null,
+      release_id: null,
+      error: null,
+      created_at: "2026-12-01T00:00:00Z",
+      updated_at: "2026-12-01T00:00:00Z",
+    });
+
+    const r = await run(hosting, npo.id);
+
+    expect(r.ready).toBe(false);
+    expect(r.site.state).toBe("failed");
+    expect(r.site.last_error).toContain("label_taken");
+    expect(hosting.count("put_tenant")).toBe(0);
+    expect(await keys(npo.id)).toHaveLength(0);
+    expect(await endpoints(npo.id)).toHaveLength(0);
   });
 
   test("hosting off creates nothing", async () => {
@@ -366,7 +561,7 @@ describe("label allocation", () => {
 });
 
 describe("secrets", () => {
-  test("no log line or error holds a key or an event secret", async () => {
+  test("no log line, error, result or stored row holds a key or an event secret", async () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
     hosting.fail_next_on(
@@ -384,8 +579,12 @@ describe("secrets", () => {
 
     const key = hosting.stored_keys.get("hope-water")!;
     const secret = hosting.stored_events.get("hope-water")!.secret;
-    const seen = JSON.stringify([out, r1, r2]);
+    expect(key).toMatch(/^spk_/);
+    expect(secret).toMatch(/^whsec_/);
+    const site = await get_site(as_db(t.db), npo.id);
+    const seen = JSON.stringify([out, r1, r2, site]);
     expect(seen).not.toContain(key);
     expect(seen).not.toContain(secret);
+    expect(r1.site.last_error).toBe("boom");
   });
 });

@@ -120,6 +120,17 @@ describe("env: HOSTING_URL", () => {
     expect(env.hosting.url).toBe("https://hosting.better.giving");
   });
 
+  it("the url and the token are both read", async () => {
+    const env = await load({
+      HOSTING_URL: "https://hosting.better.giving",
+      HOSTING_TOKEN: "tok",
+    });
+    expect(env.hosting).toEqual({
+      url: "https://hosting.better.giving",
+      token: "tok",
+    });
+  });
+
   it("blank leaves hosting off", async () => {
     const env = await load({ HOSTING_URL: " " });
     expect(env.hosting.url).toBeUndefined();

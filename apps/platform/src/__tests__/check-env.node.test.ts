@@ -228,6 +228,54 @@ describe("check_env", () => {
     }
   });
 
+  // .server/env.ts throws on a non-https HOSTING_URL at module load, which
+  // 500s every request on the deployment; the build has to refuse it first.
+  test.each(["hosting.better.giving", "http://hosting.better.giving"])(
+    "throws on HOSTING_URL %j",
+    (url) => {
+      const restore = snapshot_env();
+      local_layer.value = { HOSTING_URL: url, HOSTING_TOKEN: "tok" };
+      try {
+        expect(() => check_env("test", true)).toThrow(/HOSTING_URL/);
+      } finally {
+        restore();
+      }
+    }
+  );
+
+  test.each([
+    ["the url without the token", { HOSTING_URL: "https://h.test" }],
+    ["the token without the url", { HOSTING_TOKEN: "tok" }],
+  ])("throws on %s", (_case, layer) => {
+    const restore = snapshot_env();
+    delete env.HOSTING_URL;
+    delete env.HOSTING_TOKEN;
+    local_layer.value = layer;
+    try {
+      expect(() => check_env("test", true)).toThrow(
+        /HOSTING_URL and HOSTING_TOKEN/
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("accepts hosting fully set or fully unset", () => {
+    const restore = snapshot_env();
+    delete env.HOSTING_URL;
+    delete env.HOSTING_TOKEN;
+    try {
+      expect(() => check_env("test", true)).not.toThrow();
+      local_layer.value = {
+        HOSTING_URL: " https://hosting.better.giving ",
+        HOSTING_TOKEN: "tok",
+      };
+      expect(() => check_env("test", true)).not.toThrow();
+    } finally {
+      restore();
+    }
+  });
+
   // the stood-down path skips every assertion, not only the missing-key one.
   test("the non-validating path does not assert the sentry pair", () => {
     const restore = snapshot_env();
@@ -377,6 +425,8 @@ describe("missing_keys", () => {
       "ASSETS_S3_BUCKET",
       "ASSETS_S3_ACCESS_KEY_ID",
       "ASSETS_S3_SECRET_ACCESS_KEY",
+      "HOSTING_URL",
+      "HOSTING_TOKEN",
     ]);
   });
 

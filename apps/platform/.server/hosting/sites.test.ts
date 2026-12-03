@@ -11,7 +11,12 @@ import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_sites } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
-import { HostingOffError, type IRelease, type ITenant } from "./client";
+import {
+  HostingError,
+  HostingOffError,
+  type IRelease,
+  type ITenant,
+} from "./client";
 import { FakeHosting } from "./fake";
 import { get_site, reserve_site, update_site } from "./registry";
 import { read_release, refresh_all, refresh_site, stop_release } from "./sites";
@@ -113,6 +118,73 @@ describe("refresh_site", () => {
     });
   });
 
+  test("a final hosting error is kept as last_error and the state stands", async () => {
+    const { npo } = await seed_site("hope-water", 10, "live");
+    const hosting = new FakeHosting();
+    hosting.fail_next_on(
+      "get_tenant",
+      () =>
+        new HostingError({
+          status: 403,
+          retryable: false,
+          code: "forbidden",
+          message: "hosting refused the token",
+        })
+    );
+
+    const row = await refresh_site(db(), hosting, npo.id);
+
+    expect(row).toMatchObject({
+      state: "live",
+      last_error: "hosting refused the token",
+    });
+    expect(row?.refreshed_at).not.toBeNull();
+    expect(await get_site(db(), npo.id)).toEqual(row);
+  });
+
+  test("a retryable hosting error is thrown and the row is left untouched", async () => {
+    const { npo } = await seed_site("hope-water", 11, "live");
+    const before = await get_site(db(), npo.id);
+    const hosting = new FakeHosting();
+    hosting.fail_next_on(
+      "get_tenant",
+      () =>
+        new HostingError({
+          status: 503,
+          retryable: true,
+          code: "unavailable",
+          message: "hosting is busy",
+        })
+    );
+
+    await expect(refresh_site(db(), hosting, npo.id)).rejects.toMatchObject({
+      retryable: true,
+    });
+
+    expect(await get_site(db(), npo.id)).toEqual(before);
+  });
+
+  test("a requested site is answered with no hosting call", async () => {
+    const npo = (await seed_npo(t.db, {
+      slug: "asked-not",
+      registration_number: "EIN-REQ",
+    }))!;
+    const reserved = await reserve_site(db(), {
+      npo_id: npo.id,
+      slug: "asked-not",
+      name: npo.name,
+    });
+    await update_site(db(), npo.id, { state: "requested" });
+    const hosting = new FakeHosting();
+    hosting.tenants.set("asked-not", tenant("asked-not", npo.id));
+
+    const row = await refresh_site(db(), hosting, npo.id);
+
+    expect(row).toMatchObject({ label: reserved.label, state: "requested" });
+    expect(hosting.calls).toHaveLength(0);
+    expect(await get_site(db(), npo.id)).toEqual(row);
+  });
+
   test("null for a nonprofit with no site; hosting off throws", async () => {
     expect(await refresh_site(db(), new FakeHosting(), 999)).toBeNull();
     await expect(refresh_site(db(), null, 1)).rejects.toBeInstanceOf(
@@ -168,6 +240,62 @@ describe("refresh_all", () => {
       state: "live",
       last_error: null,
     });
+  });
+
+  test("a listing that fails on a later page leaves every row as it was", async () => {
+    const a = await seed_site("site-a", 12, "creating");
+    const b = await seed_site("site-b", 13, "live");
+    const before = [
+      await get_site(db(), a.npo.id),
+      await get_site(db(), b.npo.id),
+    ];
+    const hosting = new FakeHosting();
+    hosting.tenants.set("site-a", tenant("site-a", a.npo.id));
+    hosting.tenants.set("site-b", tenant("site-b", b.npo.id));
+    const list = hosting.list_tenants.bind(hosting);
+    hosting.list_tenants = async (page) => {
+      const answer = await list({ ...page, limit: 1 });
+      // page one is read; the next call is the one that fails
+      hosting.fail_next_on(
+        "list_tenants",
+        () =>
+          new HostingError({
+            status: 503,
+            retryable: true,
+            code: "unavailable",
+            message: "hosting is busy",
+          })
+      );
+      return answer;
+    };
+
+    await expect(refresh_all(db(), hosting)).rejects.toMatchObject({
+      retryable: true,
+    });
+
+    expect(hosting.count("list_tenants")).toBe(2);
+    expect([
+      await get_site(db(), a.npo.id),
+      await get_site(db(), b.npo.id),
+    ]).toEqual(before);
+  });
+
+  test("a requested site is skipped and a tenant with no row is left alone", async () => {
+    const npo = (await seed_npo(t.db, {
+      slug: "asked-not",
+      registration_number: "EIN-REQ2",
+    }))!;
+    await reserve_site(db(), { npo_id: npo.id, slug: "asked-not", name: "n" });
+    await update_site(db(), npo.id, { state: "requested" });
+    const before = await get_site(db(), npo.id);
+    const hosting = new FakeHosting();
+    hosting.tenants.set("stray", tenant("stray", npo.id + 1000));
+
+    const r = await refresh_all(db(), hosting);
+
+    expect(r).toEqual({ updated: 0, missing: 0 });
+    expect(await get_site(db(), npo.id)).toEqual(before);
+    expect(await t.db.select().from(hosted_sites)).toHaveLength(1);
   });
 
   test("follows the cursor to the last page", async () => {

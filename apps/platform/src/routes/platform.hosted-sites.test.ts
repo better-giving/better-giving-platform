@@ -27,6 +27,12 @@ const session = vi.hoisted(() => ({
   user: null as { id: string; role: string } | null,
 }));
 const fake = vi.hoisted(() => ({ current: null as FakeHosting | null }));
+// the signed test a provision sends to the site: the one outbound call the
+// route cannot be given a transport for
+const site_answer = vi.hoisted(() => ({
+  status: 204 as number | null,
+  sent: [] as string[],
+}));
 
 vi.mock("$/pg/db", () => ({
   db: new Proxy(
@@ -50,6 +56,13 @@ vi.mock("#/.server/auth/auth", () => ({
   },
 }));
 vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("$/partner/webhook-send", async (orig) => ({
+  ...(await orig<typeof import("$/partner/webhook-send")>()),
+  post_signed: async (url: string) => {
+    site_answer.sent.push(url);
+    return { status: site_answer.status, reason: null, excerpt: "" };
+  },
+}));
 vi.mock("$/hosting/client", async (orig) => ({
   ...(await orig<typeof import("$/hosting/client")>()),
   hosting_client: () => fake.current,
@@ -122,6 +135,20 @@ const hit = async (method: string, body?: unknown): Promise<Response> => {
   return res;
 };
 
+const post_raw = async (raw: string): Promise<Response> => {
+  const request = new Request(URL_, {
+    method: "POST",
+    body: raw,
+    headers: { "content-type": "application/json" },
+  });
+  const res = await handler.queryRoute(request, {
+    requestContext: new RouterContextProvider(),
+    generateMiddlewareResponse: (query) => query(request),
+  });
+  if (!(res instanceof Response)) throw new Error("no response");
+  return res;
+};
+
 const STAFF = { id: "", role: "admin" };
 
 beforeAll(async () => {
@@ -143,6 +170,8 @@ beforeEach(async () => {
   STAFF.id = (await seed_user(db, "staff@bg.test"))!.id;
   session.user = STAFF;
   fake.current = new Fake();
+  site_answer.status = 204;
+  site_answer.sent = [];
 });
 
 afterEach(() => {
@@ -164,6 +193,19 @@ const seed_site = async (
     state,
     ready_at: ready ? new Date().toISOString() : null,
   });
+  return npo;
+};
+
+const seed_member_npo = async () => {
+  const { db } = test_db.current!;
+  const npo = (await seed_npo(db, {
+    slug: "hope-water",
+    registration_number: "EIN-HSR",
+  }))!;
+  const member = (await seed_user(db, "admin@hope.test"))!;
+  await db
+    .insert(user_npo_memberships)
+    .values({ user_id: member.id, npo_id: npo.id });
   return npo;
 };
 
@@ -261,21 +303,26 @@ describe("ops", () => {
     expect(fake.current!.calls).toHaveLength(0);
   });
 
-  test("with hosting off every op is 503 and creates nothing", async () => {
-    const npo = await seed_site("creating");
-    fake.current = null;
-    for (const op of [
-      { op: "provision", npo_id: npo.id },
-      { op: "refresh", npo_id: npo.id },
-      { op: "refresh_all" },
-      { op: "stop_release", release_id: "rel-1" },
-    ]) {
-      expect((await hit("POST", op)).status).toBe(503);
+  test.each(OPS)(
+    "with hosting off $op is 503 and creates nothing",
+    async (op) => {
+      const npo = await seed_site("creating");
+      fake.current = null;
+
+      const res = await hit("POST", {
+        ...op,
+        ...(op.npo_id ? { npo_id: npo.id } : {}),
+      });
+
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({
+        error: expect.stringContaining("hosting is off"),
+      });
+      expect(
+        await test_db.current!.db.select().from(partner_keys)
+      ).toHaveLength(0);
     }
-    expect(await test_db.current!.db.select().from(partner_keys)).toHaveLength(
-      0
-    );
-  });
+  );
 
   test("refresh writes hosting's version and migration", async () => {
     const npo = await seed_site("creating");
@@ -342,19 +389,6 @@ describe("hosting fails", () => {
       message: "hosting refused the tenant",
     });
 
-  const seed_member_npo = async () => {
-    const { db } = test_db.current!;
-    const npo = (await seed_npo(db, {
-      slug: "hope-water",
-      registration_number: "EIN-HSR",
-    }))!;
-    const member = (await seed_user(db, "admin@hope.test"))!;
-    await db
-      .insert(user_npo_memberships)
-      .values({ user_id: member.id, npo_id: npo.id });
-    return npo;
-  };
-
   test("provision with hosting unreachable is 503, retryable, and the site is recorded failed", async () => {
     const npo = await seed_member_npo();
     fake.current!.fail_next_on("get_tenant", down);
@@ -405,6 +439,61 @@ describe("hosting fails", () => {
     });
   });
 
+  const tenant = (o: { npo_id: number; state: "live" | "failed" }) => ({
+    label: "hope-water",
+    host: "hope-water.better.giving",
+    npo_id: o.npo_id,
+    state: o.state,
+    version: null,
+    migration: null,
+    release_id: null,
+    error:
+      o.state === "failed"
+        ? { code: "migrate_failed", message: "the first migration failed" }
+        : null,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  });
+
+  // no hosting call threw, but the run ended with nothing made: a caller
+  // keying on res.ok must not read these as success
+  test("provision whose label hosting holds for another nonprofit is 409, with the site recorded failed", async () => {
+    const npo = await seed_member_npo();
+    fake.current!.tenants.set(
+      "hope-water",
+      tenant({ npo_id: npo.id + 1, state: "live" })
+    );
+
+    const res = await hit("POST", { op: "provision", npo_id: npo.id });
+
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body).toMatchObject({
+      error: "label_taken: hosting holds that label for another nonprofit",
+      site: { npo_id: npo.id, state: "failed", ready: false },
+    });
+    expect(body).not.toHaveProperty("retryable");
+  });
+
+  test("provision of a tenant hosting reports failed is 409, carrying hosting's error", async () => {
+    const npo = await seed_member_npo();
+    fake.current!.tenants.set(
+      "hope-water",
+      tenant({ npo_id: npo.id, state: "failed" })
+    );
+
+    const res = await hit("POST", { op: "provision", npo_id: npo.id });
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({
+      error: "migrate_failed: the first migration failed",
+      site: {
+        state: "failed",
+        last_error: "migrate_failed: the first migration failed",
+      },
+    });
+  });
+
   test("refresh with hosting unreachable is 503 and retryable", async () => {
     const npo = await seed_site("creating");
     fake.current!.fail_next_on("get_tenant", down);
@@ -417,4 +506,117 @@ describe("hosting fails", () => {
       retryable: true,
     });
   });
+});
+
+describe("provision succeeds", () => {
+  test("a new site is 200, live and ready once its signed test is answered 204, with the staff user on the key", async () => {
+    const npo = await seed_member_npo();
+
+    const res = await hit("POST", { op: "provision", npo_id: npo.id });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      npo_id: npo.id,
+      label: "hope-water",
+      state: "live",
+      version: "1.0.0",
+      migration: "0001_init",
+      release_id: null,
+      last_error: null,
+      ready: true,
+      refreshed_at: expect.any(String),
+    });
+    expect(site_answer.sent).toEqual([
+      "https://hope-water.better.giving/api/sponsor/events",
+    ]);
+    const [key] = await test_db.current!.db.select().from(partner_keys);
+    expect(key.minted_by).toBe(STAFF.id);
+  });
+
+  test("a signed test not answered 204 is still 200, ready false, with the reason kept", async () => {
+    const npo = await seed_member_npo();
+    site_answer.status = 500;
+
+    const res = await hit("POST", { op: "provision", npo_id: npo.id });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      state: "live",
+      ready: false,
+      last_error: "event endpoint test was not answered 204 (500)",
+    });
+  });
+
+  test("a nonprofit that does not exist is 404", async () => {
+    const res = await hit("POST", { op: "provision", npo_id: 987654 });
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "nonprofit 987654 not found" });
+    expect(fake.current!.calls).toHaveLength(0);
+  });
+});
+
+describe("request shape", () => {
+  const BAD_BODIES: Array<[string, unknown]> = [
+    ["an unknown op", { op: "nope" }],
+    ["no op", {}],
+    ["null", null],
+    ["an array", []],
+    ["provision without npo_id", { op: "provision" }],
+    ["npo_id 0", { op: "provision", npo_id: 0 }],
+    ["a negative npo_id", { op: "refresh", npo_id: -3 }],
+    ["a fractional npo_id", { op: "provision", npo_id: 1.5 }],
+    ["a string npo_id", { op: "provision", npo_id: "1" }],
+    ["an empty release_id", { op: "stop_release", release_id: "" }],
+    [
+      "a 201-character release_id",
+      { op: "stop_release", release_id: "r".repeat(201) },
+    ],
+    ["a numeric release_id", { op: "stop_release", release_id: 5 }],
+  ];
+
+  test.each(BAD_BODIES)(
+    "%s is 400 with no hosting call and no site made",
+    async (_name, body) => {
+      await seed_member_npo();
+      await test_db.current!.db.delete(hosted_sites);
+
+      const res = await hit("POST", body);
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: expect.any(String) });
+      expect(fake.current!.calls).toHaveLength(0);
+      expect(
+        await test_db.current!.db.select().from(hosted_sites)
+      ).toHaveLength(0);
+    }
+  );
+
+  test("a body that is not JSON is 400 with no hosting call", async () => {
+    const res = await post_raw("{not json");
+
+    expect(res.status).toBe(400);
+    expect(fake.current!.calls).toHaveLength(0);
+  });
+
+  test("a 200-character release_id is past validation", async () => {
+    const res = await hit("POST", {
+      op: "stop_release",
+      release_id: "r".repeat(200),
+    });
+
+    expect(res.status).toBe(404);
+    expect(fake.current!.count("stop_release")).toBe(1);
+  });
+
+  test.each(["PUT", "PATCH", "DELETE"])(
+    "%s is 405 naming GET and POST, with no hosting call",
+    async (method) => {
+      const res = await hit(method, { op: "refresh_all" });
+
+      expect(res.status).toBe(405);
+      expect(res.headers.get("allow")).toBe("GET, POST");
+      expect(fake.current!.calls).toHaveLength(0);
+    }
+  );
 });
