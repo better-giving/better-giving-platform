@@ -52,7 +52,7 @@ export function FilterMenu(p: IFilterMenu) {
             disabled={p.disabled}
             is_active={p.active}
             icon={<Filter />}
-            size="sm"
+            size="xs"
             classes="max-md:hidden"
           />
         ) : (

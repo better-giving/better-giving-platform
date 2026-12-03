@@ -1,6 +1,6 @@
-import { PageHeader } from "@better-giving/ui";
 import { useLocation } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
+import { NestedHeader } from "#/components/nested-header";
 import { metas } from "#/helpers/seo";
 import { list_url } from "#/routes/platform.applications/list-url";
 import type { Route } from "./+types/route";
@@ -24,7 +24,7 @@ function Page({ loaderData }: Route.ComponentProps) {
 
   return (
     <div className="grid content-start gap-y-4 gap-x-3 px-4 py-4 md:px-10 md:py-8 w-full">
-      <PageHeader
+      <NestedHeader
         parents={[{ label: "NPO applications", to: list_url(search) }]}
         title={reg.o_name || "Application review"}
       />

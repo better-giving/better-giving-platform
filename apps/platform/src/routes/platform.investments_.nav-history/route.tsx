@@ -1,6 +1,6 @@
-import { PageHeader } from "@better-giving/ui";
 import { href, useSearchParams } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
+import { NestedHeader } from "#/components/nested-header";
 import { metas } from "#/helpers/seo";
 import { use_table } from "#/hooks/use-table";
 import { HistoryTable } from "#/pages/platform-admin/investments/history-table";
@@ -27,7 +27,7 @@ function Page({ loaderData: page1 }: Route.ComponentProps) {
 
   return (
     <div className="px-4 py-4 md:px-10 md:py-8">
-      <PageHeader
+      <NestedHeader
         parents={[{ label: "Investments", to: href("/platform/investments") }]}
         title="NAV history"
         classes="mb-4"

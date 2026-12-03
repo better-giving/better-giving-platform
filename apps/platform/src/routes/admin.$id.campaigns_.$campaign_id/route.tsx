@@ -1,5 +1,5 @@
-import { PageHeader } from "@better-giving/ui";
 import { href, type LinksFunction } from "react-router";
+import { NestedHeader } from "#/components/nested-header";
 import { richtext_styles } from "#/components/rich-text";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 import { QrCode } from "#/routes/admin.$id.assets/qr-code";
@@ -32,7 +32,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
   const id = String(endow.id);
   return (
     <div className="grid min-w-0 px-4 py-4 md:px-10 md:py-8 gap-6 max-w-4xl">
-      <PageHeader
+      <NestedHeader
         parents={[
           {
             label: "Campaigns",

@@ -1,5 +1,5 @@
-import { PageHeader } from "@better-giving/ui";
 import { href, Link, type LinksFunction } from "react-router";
+import { NestedHeader } from "#/components/nested-header";
 import { richtext_styles } from "#/components/rich-text";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 import { ORG_SLUG_PROMPT } from "#/routes/admin.$id.campaigns/copy";
@@ -19,7 +19,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
   const id = String(endow.id);
   return (
     <div className="grid w-full min-w-0 max-w-4xl px-4 py-4 md:px-10 md:py-8 gap-6">
-      <PageHeader
+      <NestedHeader
         parents={[
           { label: "Campaigns", to: href("/admin/:id/campaigns", { id }) },
         ]}

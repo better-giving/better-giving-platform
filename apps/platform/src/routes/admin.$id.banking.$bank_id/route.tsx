@@ -1,7 +1,8 @@
-import { Badge, ExtLink, PageHeader } from "@better-giving/ui";
+import { Badge, ExtLink } from "@better-giving/ui";
 import { CircleAlert, SquareArrowOutUpRight } from "lucide-react";
 import type { PropsWithChildren } from "react";
 import { href, NavLink, Outlet, useFetcher } from "react-router";
+import { NestedHeader } from "#/components/nested-header";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 import { doc_href } from "@/docs";
 import type { Route } from "./+types/route";
@@ -24,7 +25,7 @@ export default function Page({ loaderData: d, params }: Route.ComponentProps) {
     <div className="grid px-4 py-4 md:px-10 md:py-8">
       {/** render success and delete prompt */}
       <Outlet />
-      <PageHeader
+      <NestedHeader
         parents={[
           {
             label: "Banking",

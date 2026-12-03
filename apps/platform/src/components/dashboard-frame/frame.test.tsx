@@ -1,4 +1,4 @@
-import { FileDropzone, PageHeader } from "@better-giving/ui";
+import { FileDropzone } from "@better-giving/ui";
 import { ListCheck, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import { createRoutesStub } from "react-router";
@@ -7,6 +7,7 @@ import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { ImgEditor } from "#/components/img-editor";
+import { NestedHeader } from "#/components/nested-header";
 import { DashboardFrame } from "./frame";
 import type { LinkGroup } from "./links";
 
@@ -461,7 +462,7 @@ describe("dashboard frame's nested page trail", () => {
             path: "banking/new",
             Component: () => (
               <div className="px-4 py-4 md:px-10 md:py-8">
-                <PageHeader
+                <NestedHeader
                   classes="mb-3"
                   parents={[{ label: "Banking", to: "/admin/1/banking" }]}
                   title="Add a bank account"

@@ -1,8 +1,9 @@
-import { Group, PageHeader, use_ask_prompt } from "@better-giving/ui";
+import { Group, use_ask_prompt } from "@better-giving/ui";
 import { useEffect } from "react";
 import type { MetaFunction } from "react-router";
 import { href, useFetcher, useParams } from "react-router";
 import { BankDetails, type OnSubmit } from "#/components/bank-details";
+import { NestedHeader } from "#/components/nested-header";
 import { submit_error_prompt } from "#/helpers/error-prompt";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 import { FormButtons } from "./form-buttons";
@@ -54,7 +55,7 @@ export default function Banking() {
 
   return (
     <div className="px-4 py-4 md:px-10 md:py-8">
-      <PageHeader
+      <NestedHeader
         parents={[
           {
             label: "Banking",

@@ -13,9 +13,14 @@ const failing = (path: string, loader: StubRoute["loader"]): StubRoute => ({
   ErrorBoundary: ErrorElement,
 });
 
-async function open(route: StubRoute, entry: string) {
+/** a memory router's first entry is the "default" location, the one a
+ *  document loads on; `direct` opens there, otherwise the page is reached by
+ *  navigating from another entry */
+async function open(route: StubRoute, entry: string, direct = false) {
   const Stub = createRoutesStub([route]);
-  return render(<Stub initialEntries={[entry]} />);
+  return direct
+    ? render(<Stub initialEntries={[entry]} />)
+    : render(<Stub initialEntries={["/from", entry]} initialIndex={1} />);
 }
 
 const href_of = (el: Element) => el.getAttribute("href");
@@ -147,6 +152,19 @@ describe("ErrorElement for an unexpected error", () => {
     await expect
       .element(screen.getByRole("heading", { level: 1 }))
       .toHaveFocus();
+  });
+
+  test("a page opened directly keeps focus off the title", async () => {
+    const screen = await open(
+      failing("/somewhere", () => {
+        throw data(null, { status: 404 });
+      }),
+      "/somewhere",
+      true
+    );
+    const heading = screen.getByRole("heading", { level: 1 });
+    await expect.element(heading).toHaveTextContent("Page not found");
+    await expect.element(heading).not.toHaveFocus();
   });
 
   test("an error response with an unmapped status is the unknown branch too", async () => {

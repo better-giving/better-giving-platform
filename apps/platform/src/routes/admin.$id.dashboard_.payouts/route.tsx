@@ -1,8 +1,8 @@
-import { PageHeader } from "@better-giving/ui";
 import { useId } from "react";
 import { href, useSearchParams } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import { admin_ctx } from "#/.server/auth";
+import { NestedHeader } from "#/components/nested-header";
 import {
   BANK_PAYOUT_LEAD,
   PayoutsHeldCard,
@@ -127,7 +127,7 @@ function Page({ loaderData: page1, params }: Route.ComponentProps) {
 
   return (
     <div className="grid gap-6 content-start px-4 py-4 md:px-10 md:py-8">
-      <PageHeader
+      <NestedHeader
         parents={[
           {
             label: "Dashboard",
