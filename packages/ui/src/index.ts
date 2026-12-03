@@ -75,6 +75,7 @@ export {
   NavList,
 } from "./components/nav-list";
 export { type PageAction, PageHeader } from "./components/page-header";
+export { PageState } from "./components/page-state";
 export type { PayoutStatusType } from "./components/payout-status";
 export { popup_anim } from "./components/popup";
 export type { IPrompt } from "./components/prompt/prompt";
