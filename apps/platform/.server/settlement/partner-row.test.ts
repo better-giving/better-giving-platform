@@ -147,6 +147,71 @@ describe("a partner payment's contribution row reaches settlement", () => {
     }
   );
 
+  test("a stored row flag beats a recorded attribution that disagrees", async () => {
+    const npo = (await seed_npo(db(), { hide_bg_tip: true }))!;
+    await seed_partner(db(), { npo_id: npo.id, donation_id: "don-both" });
+    await db()
+      .update(partner_payments)
+      .set({
+        contribution_row: true,
+        attribution: {
+          form: { id: "form-1", name: "Spring appeal" },
+          contribution_offered: false,
+          deployment_origin: "https://partner.example",
+        },
+      })
+      .where(eq(partner_payments.donation_id, "don-both"));
+
+    const plan = await plan_for(settled("don-both", npo.id));
+    expect(plan.dist.fees.base).toBe(0);
+  });
+
+  test("a partner row with neither a column nor a recorded flag follows the nonprofit", async () => {
+    const npo = (await seed_npo(db(), { hide_bg_tip: true }))!;
+    await seed_partner(db(), { npo_id: npo.id, donation_id: "don-bare" });
+    await db()
+      .update(partner_payments)
+      .set({
+        contribution_row: null,
+        attribution: {
+          form: { id: "form-1", name: "Spring appeal" },
+          deployment_origin: "https://partner.example",
+        } as never,
+      })
+      .where(eq(partner_payments.donation_id, "don-bare"));
+
+    const plan = await plan_for(settled("don-bare", npo.id));
+    expect(plan.dist.fees.base).toBeCloseTo(1.5);
+  });
+
+  test("another donation's partner row never reaches an ordinary donation", async () => {
+    const shows = (await seed_npo(db(), { hide_bg_tip: false }))!;
+    const hides = (await seed_npo(db(), {
+      hide_bg_tip: true,
+      registration_number: "EIN-OTHER",
+    }))!;
+    await seed_partner(db(), { npo_id: shows.id, donation_id: "don-p-off" });
+    await db()
+      .update(partner_payments)
+      .set({ contribution_row: false })
+      .where(eq(partner_payments.donation_id, "don-p-off"));
+    await seed_partner(db(), { npo_id: hides.id, donation_id: "don-p-on" });
+    await db()
+      .update(partner_payments)
+      .set({ contribution_row: true })
+      .where(eq(partner_payments.donation_id, "don-p-on"));
+
+    // a row-off payment must not charge an ordinary donation on a nonprofit
+    // that shows the row, nor a row-on one exempt an ordinary donation on a
+    // nonprofit that hides it
+    expect(
+      (await plan_for(settled("don-q-shows", shows.id))).dist.fees.base
+    ).toBe(0);
+    expect(
+      (await plan_for(settled("don-q-hides", hides.id))).dist.fees.base
+    ).toBeCloseTo(1.5);
+  });
+
   test("an ordinary donation follows hide_bg_tip", async () => {
     const hides = (await seed_npo(db(), { hide_bg_tip: true }))!;
     const shows = (await seed_npo(db(), {

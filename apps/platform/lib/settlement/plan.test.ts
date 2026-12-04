@@ -6,6 +6,7 @@ import type { IInput, IParts } from "../types/donation-dist";
 import {
   calc_settlement_plan,
   type NpoSettlementContext,
+  referral_commission_rate,
   settled_parts,
   shared_parts,
 } from "./plan";
@@ -585,6 +586,57 @@ describe("a partner payment's contribution row", () => {
       expect(plan.don.to_tip_allowed).toBe(tip_allowed);
     }
   );
+
+  // the contribution is 0 when the donor declines it. the row flag is the
+  // form's record, not a tip's presence, so it still decides the fee
+  test("row off with no contribution: the base fee alone", () => {
+    const plan = calc_settlement_plan(
+      make_input(),
+      make_ctx({ hide_bg_tip: false, contribution_row: false }),
+      null
+    );
+    expect(plan.dist.fees.base).toBeCloseTo(1.5);
+    expect(plan.dist.net).toBeCloseTo(98.5);
+    expect(plan.revenue_logs.map((l) => l.type)).toEqual(["base-fee"]);
+  });
+
+  test("row on with no contribution: no fee and no revenue", () => {
+    const plan = calc_settlement_plan(
+      make_input(),
+      make_ctx({ hide_bg_tip: true, contribution_row: true }),
+      null
+    );
+    expect(plan.dist.fees.base).toBe(0);
+    expect(plan.dist.net).toBe(100);
+    expect(plan.revenue_logs).toHaveLength(0);
+  });
+
+  test("the row flag moves only the base fee: the sponsor fee and referral commission keep their own rules", () => {
+    const ctx = (row: boolean) =>
+      make_ctx({
+        hide_bg_tip: !row,
+        contribution_row: row,
+        fiscal_sponsored: true,
+        referrer_user: "ref-1",
+        referrer_expiry: "2999-01-01T00:00:00.000Z",
+      });
+
+    const on = calc_settlement_plan(gift_and_contribution(), ctx(true), null);
+    const off = calc_settlement_plan(gift_and_contribution(), ctx(false), null);
+
+    // 2.9% sponsor fee either way
+    expect(on.dist.fees.fsa).toBeCloseTo(2.9);
+    expect(off.dist.fees.fsa).toBeCloseTo(2.9);
+    expect(on.dist.fees.base).toBe(0);
+    expect(off.dist.fees.base).toBeCloseTo(1.5);
+    // the referrer's cut of the base fee exists only when it was charged;
+    // the sponsor fee's cut is the same in both
+    const fsa_cut = 2.9 * referral_commission_rate;
+    expect(on.dist.referrer?.cf_from_fee).toBeCloseTo(fsa_cut);
+    expect(off.dist.referrer?.cf_from_fee).toBeCloseTo(
+      fsa_cut + 1.5 * referral_commission_rate
+    );
+  });
 
   test("an ordinary donation (no row flag) still follows hide_bg_tip", () => {
     for (const absent of [undefined, null]) {
