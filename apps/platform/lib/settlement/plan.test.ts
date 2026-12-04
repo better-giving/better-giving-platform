@@ -611,32 +611,40 @@ describe("a partner payment's contribution row", () => {
     expect(plan.revenue_logs).toHaveLength(0);
   });
 
-  test("the row flag moves only the base fee: the sponsor fee and referral commission keep their own rules", () => {
-    const ctx = (row: boolean) =>
-      make_ctx({
-        hide_bg_tip: !row,
-        contribution_row: row,
-        fiscal_sponsored: true,
-        referrer_user: "ref-1",
-        referrer_expiry: "2999-01-01T00:00:00.000Z",
-      });
+  // hide_bg_tip is held fixed and only the row flag varies, so the row flag
+  // itself is what is shown to leave the sponsor fee alone
+  test.each([true, false])(
+    "the row flag moves only the base fee: the sponsor fee and referral commission keep their own rules (hide_bg_tip %s)",
+    (hide) => {
+      const ctx = (row: boolean) =>
+        make_ctx({
+          hide_bg_tip: hide,
+          contribution_row: row,
+          fiscal_sponsored: true,
+          referrer_user: "ref-1",
+          referrer_expiry: "2999-01-01T00:00:00.000Z",
+        });
 
-    const on = calc_settlement_plan(gift_and_contribution(), ctx(true), null);
-    const off = calc_settlement_plan(gift_and_contribution(), ctx(false), null);
+      const on = calc_settlement_plan(gift_and_contribution(), ctx(true), null);
+      const off = calc_settlement_plan(
+        gift_and_contribution(),
+        ctx(false),
+        null
+      );
 
-    // 2.9% sponsor fee either way
-    expect(on.dist.fees.fsa).toBeCloseTo(2.9);
-    expect(off.dist.fees.fsa).toBeCloseTo(2.9);
-    expect(on.dist.fees.base).toBe(0);
-    expect(off.dist.fees.base).toBeCloseTo(1.5);
-    // the referrer's cut of the base fee exists only when it was charged;
-    // the sponsor fee's cut is the same in both
-    const fsa_cut = 2.9 * referral_commission_rate;
-    expect(on.dist.referrer?.cf_from_fee).toBeCloseTo(fsa_cut);
-    expect(off.dist.referrer?.cf_from_fee).toBeCloseTo(
-      fsa_cut + 1.5 * referral_commission_rate
-    );
-  });
+      // 2.9% sponsor fee either way
+      expect(on.dist.fees.fsa).toBeCloseTo(2.9);
+      expect(off.dist.fees.fsa).toBeCloseTo(2.9);
+      expect(on.dist.fees.base).toBe(0);
+      expect(off.dist.fees.base).toBeCloseTo(1.5);
+      // the referrer's cut of the base fee exists only when it was charged;
+      // the sponsor fee's cut is the same in both. 0.3 is the rate itself,
+      // written out so a rate of 0 can't pass
+      expect(referral_commission_rate).toBe(0.3);
+      expect(on.dist.referrer?.cf_from_fee).toBeCloseTo(2.9 * 0.3);
+      expect(off.dist.referrer?.cf_from_fee).toBeCloseTo((2.9 + 1.5) * 0.3);
+    }
+  );
 
   test("an ordinary donation (no row flag) still follows hide_bg_tip", () => {
     for (const absent of [undefined, null]) {

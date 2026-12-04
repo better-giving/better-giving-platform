@@ -147,42 +147,57 @@ describe("a partner payment's contribution row reaches settlement", () => {
     }
   );
 
-  test("a stored row flag beats a recorded attribution that disagrees", async () => {
-    const npo = (await seed_npo(db(), { hide_bg_tip: true }))!;
-    await seed_partner(db(), { npo_id: npo.id, donation_id: "don-both" });
-    await db()
-      .update(partner_payments)
-      .set({
-        contribution_row: true,
-        attribution: {
-          form: { id: "form-1", name: "Spring appeal" },
-          contribution_offered: false,
-          deployment_origin: "https://partner.example",
-        },
-      })
-      .where(eq(partner_payments.donation_id, "don-both"));
+  test.each([
+    { row: true, offered: false, base_fee: 0 },
+    { row: false, offered: true, base_fee: 1.5 },
+  ])(
+    "a stored row flag ($row) beats a recorded attribution that disagrees ($offered)",
+    async ({ row, offered, base_fee }) => {
+      // the nonprofit's setting agrees with neither the column nor the record
+      const npo = (await seed_npo(db(), { hide_bg_tip: row }))!;
+      await seed_partner(db(), { npo_id: npo.id, donation_id: "don-both" });
+      await db()
+        .update(partner_payments)
+        .set({
+          contribution_row: row,
+          attribution: {
+            form: { id: "form-1", name: "Spring appeal" },
+            contribution_offered: offered,
+            deployment_origin: "https://partner.example",
+          },
+        })
+        .where(eq(partner_payments.donation_id, "don-both"));
 
-    const plan = await plan_for(settled("don-both", npo.id));
-    expect(plan.dist.fees.base).toBe(0);
-  });
+      const plan = await plan_for(settled("don-both", npo.id));
+      expect(plan.dist.fees.base).toBeCloseTo(base_fee);
+    }
+  );
 
-  test("a partner row with neither a column nor a recorded flag follows the nonprofit", async () => {
-    const npo = (await seed_npo(db(), { hide_bg_tip: true }))!;
-    await seed_partner(db(), { npo_id: npo.id, donation_id: "don-bare" });
-    await db()
-      .update(partner_payments)
-      .set({
-        contribution_row: null,
-        attribution: {
-          form: { id: "form-1", name: "Spring appeal" },
-          deployment_origin: "https://partner.example",
-        } as never,
-      })
-      .where(eq(partner_payments.donation_id, "don-bare"));
+  // both settings, so a lookup that read "no flag" as "row off" (or "row on")
+  // can't pass by agreeing with one of them
+  test.each([
+    { hide: true, base_fee: 1.5 },
+    { hide: false, base_fee: 0 },
+  ])(
+    "a partner row with neither a column nor a recorded flag follows the nonprofit (hide_bg_tip $hide)",
+    async ({ hide, base_fee }) => {
+      const npo = (await seed_npo(db(), { hide_bg_tip: hide }))!;
+      await seed_partner(db(), { npo_id: npo.id, donation_id: "don-bare" });
+      await db()
+        .update(partner_payments)
+        .set({
+          contribution_row: null,
+          attribution: {
+            form: { id: "form-1", name: "Spring appeal" },
+            deployment_origin: "https://partner.example",
+          } as never,
+        })
+        .where(eq(partner_payments.donation_id, "don-bare"));
 
-    const plan = await plan_for(settled("don-bare", npo.id));
-    expect(plan.dist.fees.base).toBeCloseTo(1.5);
-  });
+      const plan = await plan_for(settled("don-bare", npo.id));
+      expect(plan.dist.fees.base).toBeCloseTo(base_fee);
+    }
+  );
 
   test("another donation's partner row never reaches an ordinary donation", async () => {
     const shows = (await seed_npo(db(), { hide_bg_tip: false }))!;
