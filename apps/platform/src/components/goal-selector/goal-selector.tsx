@@ -29,12 +29,18 @@ const options: { value: TargetType; label: string; tip?: ReactNode }[] = [
 interface Props {
   value: TargetType;
   onChange: (type: TargetType) => void;
+  /** names the group; a caller with its own field label passes that text */
+  legend?: ReactNode;
   classes?: string;
 }
 export function GoalSelector(props: Props) {
   const id = useId();
   return (
-    <RadioGroup legend="Goal" name="target_type" classes={props.classes}>
+    <RadioGroup
+      legend={props.legend ?? "Goal"}
+      name="target_type"
+      classes={props.classes}
+    >
       {options.map((o) => (
         <Radio
           key={o.value}

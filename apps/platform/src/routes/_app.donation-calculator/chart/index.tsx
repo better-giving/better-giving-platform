@@ -53,6 +53,7 @@ export function Chart({ classes = "", ...v }: Props) {
           max={20}
           min={5}
           step={5}
+          format={(v) => `${v} years`}
         />
 
         <div className="flex justify-between mt-1 text-sm">

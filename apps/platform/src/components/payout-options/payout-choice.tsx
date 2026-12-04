@@ -205,7 +205,7 @@ interface IOptionCard {
   bank_saved: boolean;
 }
 
-// the radio's own dot, as `RadioGroup` draws it in @better-giving/ui
+// this card's own radio dot: a local look, not the registry `Radio`'s
 const radio_control =
   "flex size-5 shrink-0 items-center justify-center rounded-full border border-input hover:not-data-disabled:border-input-hover bg-surface transition-colors data-[state=checked]:bg-primary data-[state=checked]:border-primary data-focus-visible:outline-2 data-focus-visible:outline-offset-2 data-focus-visible:outline-ring";
 
