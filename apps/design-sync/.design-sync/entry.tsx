@@ -30,6 +30,7 @@ export { Breadcrumb } from "../../../packages/ui/src/components/breadcrumb";
 // the button, and every button-shaped link. first in the file because it is
 // the one name a design reaches for before any other.
 export { Button } from "../../../packages/ui/src/components/button";
+export { Checkbox } from "../../../packages/ui/src/components/checkbox";
 export { ContentLoader } from "../../../packages/ui/src/components/content-loader";
 export { Copier } from "../../../packages/ui/src/components/copier/copier";
 export { DateField } from "../../../packages/ui/src/components/date-field";
@@ -45,7 +46,6 @@ export { FileDropzone } from "../../../packages/ui/src/components/file-dropzone/
 // where a form or a dialog ends: the submit and whatever sits beside it.
 // cancel first, and the row stacks full-width on a phone.
 export { Actions } from "../../../packages/ui/src/components/form/actions";
-export { CheckField } from "../../../packages/ui/src/components/form/check-field";
 // forms
 export { Field } from "../../../packages/ui/src/components/form/field";
 export { Input } from "../../../packages/ui/src/components/form/input";
@@ -84,7 +84,11 @@ export { LoaderRing } from "../../../packages/ui/src/components/loader-ring";
 export { Modal } from "../../../packages/ui/src/components/modal";
 export { PayoutStatus } from "../../../packages/ui/src/components/payout-status";
 export { Prompt } from "../../../packages/ui/src/components/prompt/prompt";
-export { RadioGroup } from "../../../packages/ui/src/components/radio-group";
+// `Radio` is a part of `RadioGroup`, not a card of its own.
+export {
+  Radio,
+  RadioGroup,
+} from "../../../packages/ui/src/components/radio";
 // selection
 export { Combo } from "../../../packages/ui/src/components/select/combo";
 export { MultiCombo } from "../../../packages/ui/src/components/select/multi-combo";
@@ -97,9 +101,12 @@ export { Info } from "../../../packages/ui/src/components/status/info";
 export { LoadingStatus } from "../../../packages/ui/src/components/status/loading-status";
 // feedback
 export { Status } from "../../../packages/ui/src/components/status/status";
-// `TabPanel` is a part of `Tabs`, not a card of its own — see the tooltip parts
-// below.
+export { Switch } from "../../../packages/ui/src/components/switch";
+// `Tab`, `TabList` and `TabPanel` are parts of `Tabs`, not cards of their own —
+// see the tooltip parts below.
 export {
+  Tab,
+  TabList,
   TabPanel,
   Tabs,
 } from "../../../packages/ui/src/components/tabs";
@@ -114,7 +121,6 @@ export {
   show_toast,
   Toaster,
 } from "../../../packages/ui/src/components/toaster";
-export { Toggle } from "../../../packages/ui/src/components/toggle";
 // both source files export a `Content` that the `tip` prop must be wrapped in.
 // renamed here because the two collide in one barrel; lowercase-free names keep
 // them out of the converter's component set, which is right — they are parts of

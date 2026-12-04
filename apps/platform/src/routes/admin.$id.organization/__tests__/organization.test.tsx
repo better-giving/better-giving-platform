@@ -660,7 +660,7 @@ describe("organization — renders pre-filled", () => {
     for (const el of outline) expect(el).toBeGreaterThan(pos(page_section));
     // the switch sits on the profile link's row, at the top of the section
     const published = pos(
-      screen.getByRole("checkbox", { name: "Published" }).element()
+      screen.getByRole("switch", { name: "Published" }).element()
     );
     expect(published).toBeGreaterThan(pos(page_section));
     expect(published).toBeLessThan(Math.min(...outline));
@@ -939,9 +939,7 @@ describe("organization — published toggle", () => {
 
     // click toggle — dispatch via JS (element below fold, not visible to Playwright)
     (
-      screen
-        .getByRole("checkbox", { name: "Published" })
-        .element() as HTMLElement
+      screen.getByRole("switch", { name: "Published" }).element() as HTMLElement
     ).click();
 
     await vi.waitFor(async () =>
@@ -977,7 +975,7 @@ describe("organization — published toggle", () => {
     const tagline = screen.getByLabelText(/tagline/i);
     await expect.element(tagline).toBeVisible();
 
-    const toggle = screen.getByRole("checkbox", { name: "Published" });
+    const toggle = screen.getByRole("switch", { name: "Published" });
     (toggle.element() as HTMLElement).click();
     await vi.waitFor(() => expect(calls).toBe(1));
     await expect.element(toggle).toBeEnabled();
@@ -1273,7 +1271,7 @@ describe("organization — back-to-back saves", () => {
     const general = screen.getByRole("button", {
       name: "Save Better Giving Page",
     });
-    press(general, screen.getByRole("checkbox", { name: "Published" }));
+    press(general, screen.getByRole("switch", { name: "Published" }));
 
     await vi.waitFor(async () => {
       const row = await npo_get(npo.id);

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "src",
-  "registryVersion": "5.4.0",
+  "registryVersion": "6.0.0",
   "items": {
     "app-shell": {
       "version": "2.1.0",
@@ -51,6 +51,13 @@
       "files": {
         "components/card.tsx": "43a14193f91c027ca7439b4f0605a98b9284c2cde0d1b84610356f3ea70aec48",
         "components/card.usage.md": "4a27e0dc040d8d10973f4b2a86fe68074da93a8e53b22902849c75c3f1d86c96"
+      }
+    },
+    "checkbox": {
+      "version": "1.0.1",
+      "files": {
+        "components/checkbox.tsx": "662aa29607a28622c7365627a63a72a3444ed2780acd930c53a40dd8126c5c46",
+        "components/checkbox.usage.md": "e13a869b2a19853393560b39219f773d3381000c7bdac37d36efaf88d4bba82c"
       }
     },
     "checklist": {
@@ -157,11 +164,46 @@
         "components/page-state.usage.md": "7a5863c6b6210cafe0652af04dfb797d186bfa2f55b0d993e9d92380294d707c"
       }
     },
+    "radio": {
+      "version": "1.0.1",
+      "files": {
+        "components/radio.tsx": "16aff87fd259522b536a0a873a1b47f8f85bea6488caae7a440c299e5966b55b",
+        "components/radio.usage.md": "6fe26983be6404485dd15f9c9619b76d8789e35f663e1495aeb877d3c7d86cf2"
+      }
+    },
+    "radio-card": {
+      "version": "1.0.1",
+      "files": {
+        "components/radio-card.tsx": "fbe6ef10deafa581ff804e9034719d8d582739a5d0e7659ea61a97a3cc38445d",
+        "components/radio-card.usage.md": "95c7076145aba0e48e098748bce1d3629dec8a78a1fb12742b9e4e08a3d00506"
+      }
+    },
+    "slider": {
+      "version": "1.0.0",
+      "files": {
+        "components/slider.tsx": "eee91164058320e95539eee7515450beceb80315fc25c9e76f560ceb5a3386f7",
+        "components/slider.usage.md": "4b84fc01d626f794621ac1baa88e9d3c16c81ebcb2ee7a1488cf17bee626cbf7"
+      }
+    },
     "spinner": {
       "version": "1.0.1",
       "files": {
         "components/spinner.tsx": "e768aca364e7a48b484ccacdcf4f71bc4da301c05806e01e744e6647ff16c0e7",
         "components/spinner.usage.md": "f0568d471472dc429d22ca04bec11900fef05e50a2a29fd99119392dc280b043"
+      }
+    },
+    "switch": {
+      "version": "1.1.0",
+      "files": {
+        "components/switch.tsx": "56e8d36332b871a87693539026ac11f02c34aac4fe09f9f88a0dc128dc63a7a3",
+        "components/switch.usage.md": "ef47585781a05f2a352039cd63ba55611017604751e970397bd5bfdb1a7e5569"
+      }
+    },
+    "tabs": {
+      "version": "1.1.0",
+      "files": {
+        "components/tabs.tsx": "69945f4c34ac2b192a92f7f40f8579a3da07ecf7fce3f33f2e9704a76038d0ef",
+        "components/tabs.usage.md": "1361453cf936e7e481fe47ae4b327e78bd3f5a99975da5dbaf685964e7442707"
       }
     },
     "tokens": {

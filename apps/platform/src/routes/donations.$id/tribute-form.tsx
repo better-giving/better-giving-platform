@@ -1,4 +1,4 @@
-import { CheckField, Field } from "@better-giving/ui";
+import { Checkbox, Field } from "@better-giving/ui";
 import { useState } from "react";
 import { Form, useFetcher } from "react-router";
 import { useRemixForm } from "remix-hook-form";
@@ -36,7 +36,7 @@ export function TributeForm({ classes = "", init }: Props) {
         required
         error={errors.full_name?.message}
       />
-      <CheckField
+      <Checkbox
         disabled={!!init?.notif}
         checked={with_notif}
         onChange={(x) => {
@@ -45,7 +45,7 @@ export function TributeForm({ classes = "", init }: Props) {
         classes="col-span-full mt-3 text-sm"
       >
         Notify someone about this tribute
-      </CheckField>
+      </Checkbox>
 
       {with_notif && (
         <div className="grid gap-y-3 mt-4">

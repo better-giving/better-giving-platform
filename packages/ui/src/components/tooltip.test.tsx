@@ -4,7 +4,7 @@ import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { popup_shell } from "./popup";
-import { RadioGroup } from "./radio-group";
+import { Radio, RadioGroup } from "./radio";
 import { Arrow, Content, Tooltip } from "./tooltip";
 
 describe("Tooltip", () => {
@@ -174,24 +174,19 @@ describe("Tooltip", () => {
 
   test("inside a radio's label, clicking the trigger does not check the radio", async () => {
     const screen = await render(
-      <RadioGroup
-        label="Goal"
-        defaultValue="none"
-        items={[
-          {
-            value: "smart",
-            label: (
-              <>
-                Use smart milestones{" "}
-                <Tooltip tip={<Content>Grows with your success</Content>}>
-                  <CircleHelp className="inline icon-sm" />
-                </Tooltip>
-              </>
-            ),
-          },
-          { value: "none", label: "No goal" },
-        ]}
-      />
+      <RadioGroup legend="Goal" name="goal">
+        {/* a native label names its input by all its text, the trigger's
+            name included, so the words are the input's name by id */}
+        <Radio value="smart" aria-labelledby="smart-name">
+          <span id="smart-name">Use smart milestones</span>{" "}
+          <Tooltip tip={<Content>Grows with your success</Content>}>
+            <CircleHelp className="inline icon-sm" />
+          </Tooltip>
+        </Radio>
+        <Radio value="none" defaultChecked>
+          No goal
+        </Radio>
+      </RadioGroup>
     );
     const smart = screen.getByRole("radio", { name: "Use smart milestones" });
     // the tip's copy stays out of the radio's own name

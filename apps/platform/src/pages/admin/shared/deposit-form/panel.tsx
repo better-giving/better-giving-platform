@@ -1,5 +1,5 @@
 import { EMAILS } from "@better-giving/brand";
-import { Copier, RadioGroup } from "@better-giving/ui";
+import { Copier, RadioTiles } from "@better-giving/ui";
 import { X } from "lucide-react";
 import { useState } from "react";
 
@@ -140,8 +140,7 @@ function AccountSelector({
   classes = "",
 }: AccountSelectorProps) {
   return (
-    <RadioGroup
-      variant="tile"
+    <RadioTiles
       columns={2}
       label="Deposit to"
       value={value}

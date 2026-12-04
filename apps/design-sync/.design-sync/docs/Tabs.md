@@ -4,10 +4,10 @@ category: Content
 
 # Tabs
 
-An underlined tab row switching between panels of one screen.
+An underlined tab row switching between panels of one screen, in parts: `Tabs` > `TabList` > `Tab`, then one `TabPanel` per tab.
 
-`items` are the triggers; `children` are one `TabPanel value=…` per item. The trigger look is closed: `size` (`sm` for a tab set nested inside a card or a dense admin view, `md` otherwise) and `stretch` (triggers share the row's full width) are the only variants. A label may lead with a small icon.
+`TabList` is named with `aria-label` and carries the variants: `size` (`sm` for a tab set inside a card or a dense admin view, `md` otherwise), and either `stretch` (the tabs share the row's width) or `scroll` (the row scrolls sideways under a fade when the tabs run out of room). A tab may lead with a small icon. `TabPanel` keeps 16px under the row itself.
 
-Uncontrolled with `defaultValue`, or controlled with `value` + `onValueChange(next)`. `TabPanel` is unstyled — put the gap below the tab row on the panels.
+Uncontrolled with `defaultValue`, or controlled with `value` + `onValueChange({ value })`.
 
 Not for a donor choosing a payment method: that is a filled, stacked selector of its own, not a tab row.

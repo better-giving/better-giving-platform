@@ -4,10 +4,8 @@ category: Form
 
 # RadioGroup
 
-One choice out of a short, always-visible set of options.
+One choice out of a short, always-visible set: a fieldset of native radios sharing one `name`, with `Radio` children.
 
-`items` are the options; `label` names the group (`hideLabel` keeps it for screen readers only, where a heading above already says it). The look is closed: `variant="radio"` is a dot beside each label, for plain settings lists; `variant="tile"` is a bordered card per option that fills and shows a check when chosen, and can carry an `icon` and a muted `description` line. `columns={2}` sets tiles side by side from `sm` up. An option can be `disabled`.
-
-Uncontrolled with `defaultValue`, or controlled with `value` + `onValueChange(next)`. Arrow keys move the choice. `className` is for placement only.
+`legend` is the question the group asks, drawn above it; `name` is what every radio submits under. Each `Radio` takes its words as children (its name) and the input's own props: `value`, `checked`/`defaultChecked`, `onChange`, `disabled`. `error` is the predicate under the group, said once. One tab stop; the arrow keys move and check.
 
 Not for switching panels of one screen (that is `Tabs`), nor for a long list (that is `Select` or `Combo`).

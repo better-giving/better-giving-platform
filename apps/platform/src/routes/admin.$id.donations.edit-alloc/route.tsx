@@ -1,4 +1,4 @@
-import { Toggle } from "@better-giving/ui";
+import { Switch } from "@better-giving/ui";
 import { useState } from "react";
 import type { MetaFunction } from "react-router";
 import { useFetcher } from "react-router";
@@ -54,13 +54,13 @@ function Content(props: IAllocation) {
         }}
       />
 
-      <Toggle
-        value={is_custom}
-        onChange={set_is_custom}
-        classes={{ container: "mt-4" }}
+      <Switch
+        checked={is_custom}
+        onChange={(e) => set_is_custom(e.target.checked)}
+        classes="mt-4"
       >
         Set custom allocation
-      </Toggle>
+      </Switch>
       {is_custom && (
         <AllocationSlider
           disabled={is_loading}

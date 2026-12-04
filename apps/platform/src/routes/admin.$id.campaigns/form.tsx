@@ -490,7 +490,6 @@ export function CampaignForm({
         </p>
       </div>
       <div>
-        <p className="label mb-2">Goal</p>
         <GoalSelector
           value={target_type.value}
           onChange={target_type.onChange}

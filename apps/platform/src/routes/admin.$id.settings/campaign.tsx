@@ -1,4 +1,4 @@
-import { Actions, CheckField, Form as F } from "@better-giving/ui";
+import { Actions, Checkbox, Form as F } from "@better-giving/ui";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { useForm } from "react-hook-form";
 import { useFetcher } from "react-router";
@@ -52,9 +52,9 @@ export function CampaignTab({ fund_opt_in }: Props) {
       className="grid content-start gap-6"
     >
       <div>
-        <CheckField {...register("fund_opt_in")} classes="font-medium">
+        <Checkbox {...register("fund_opt_in")} classes="font-medium">
           Allow campaigns to be created on behalf of your nonprofit
-        </CheckField>
+        </Checkbox>
         <p className="text-sm text-gray-11 mt-1">
           This is optional for all Better Giving nonprofits. By opting in,
           people will be able to create campaigns on your behalf. You will
