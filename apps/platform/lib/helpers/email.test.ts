@@ -175,6 +175,19 @@ describe("to_receipt", () => {
     expect(r.is_bg).toBeFalsy();
   });
 
+  test("a gift with a contribution and fee cover prints both Better Giving lines, in total", () => {
+    const r = fund_receipt(
+      don({ amount: { base: 100, tip: 8, fee_allowance: 3 } })
+    );
+
+    expect(printed(r)).toEqual([
+      ["beneficiary", "Climate Fund", 100],
+      ["tip", "Better Giving", 8],
+      ["fee", "Better Giving", 3],
+    ]);
+    expect(r.amount.value).toBe(111);
+  });
+
   test("an untipped npo gift covering its fee: the npo, then the coverage", () => {
     const r = to_receipt(
       don({

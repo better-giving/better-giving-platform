@@ -58,4 +58,7 @@ export interface IInput {
   /** snapshot from init — consistent across fund members */
   nav_price: number;
   tx: Tx;
+  /** a partner payment's record of whether its contribution row was shown;
+   * absent for every other donation */
+  contribution_row?: boolean | null;
 }

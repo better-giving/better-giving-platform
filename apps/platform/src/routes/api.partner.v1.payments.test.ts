@@ -1,6 +1,6 @@
 import { ChariotError } from "@better-giving/chariot";
 import { PayPalApiError } from "@better-giving/paypal";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import Stripe from "stripe";
 import {
   afterAll,
@@ -409,7 +409,11 @@ describe("POST /api/partner/v1/payments", () => {
         method: "daf",
         currency: "USD",
         amount: payload.amount,
-        attribution: {} as never,
+        attribution: {
+          form: { id: "form-1", name: "Give" },
+          contribution_offered: true,
+          deployment_origin: "https://giving.example.org",
+        },
         claim_id: "dead",
         donation_id: minted,
       });
@@ -599,7 +603,11 @@ describe("POST /api/partner/v1/payments", () => {
         method: "card",
         currency: "USD",
         amount: payload.amount,
-        attribution: {} as never,
+        attribution: {
+          form: { id: "form-1", name: "Give" },
+          contribution_offered: true,
+          deployment_origin: "https://giving.example.org",
+        },
         claim_id: "live",
         donation_id: crypto.randomUUID(),
       });
@@ -1012,6 +1020,26 @@ describe("POST /api/partner/v1/payments", () => {
     );
   });
 
+  test("a takeover that flips the contribution choice is a conflict, and the row keeps its own", async () => {
+    const { key } = await seed();
+    create_grant.mockRejectedValueOnce(new Error("lost the reply"));
+    await post(key.key, daf("g-1", "wf_1"));
+    await stale("g-1");
+    // no contribution, so the flipped choice is the only difference
+    const flipped = { ...daf("g-2", "wf_1"), contribution_offered: false };
+    expect(fingerprint_of(flipped as never)).toBe(
+      fingerprint_of({ ...flipped, contribution_offered: true } as never)
+    );
+
+    const res = await post(key.key, flipped);
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("idempotency_conflict");
+    const [row] = await db().select().from(partner_payments);
+    expect(row!.gift_id).toBe("g-1");
+    expect(row!.contribution_row).toBe(true);
+  });
+
   test("a chariot rate limit is a retryable 503, and a chariot refusal is a 502 that closes its row", async () => {
     const { key } = await seed();
     create_grant.mockRejectedValueOnce(new ChariotError(429, "{}", null));
@@ -1386,6 +1414,88 @@ describe("POST /api/partner/v1/payments", () => {
     }
   );
 
+  describe("a retry that changes the contribution choice", () => {
+    // no contribution, so either choice is a valid request
+    const no_contribution = {
+      amount: {
+        gift: 5000,
+        gift_fee_cover: 150,
+        contribution: 0,
+        contribution_fee_cover: 0,
+      },
+    };
+
+    test.each([
+      { first: true, second: false },
+      { first: false, second: true },
+    ])(
+      "contribution_offered $first then $second is 409 idempotency_conflict",
+      async ({ first, second }) => {
+        const { key } = await seed();
+        const made = await post(
+          key.key,
+          body({ ...no_contribution, contribution_offered: first })
+        );
+        expect(made.status).toBe(200);
+
+        const res = await post(
+          key.key,
+          body({ ...no_contribution, contribution_offered: second })
+        );
+
+        expect(res.status).toBe(409);
+        expect((await res.json()).code).toBe("idempotency_conflict");
+        expect(pi_create).toHaveBeenCalledTimes(1);
+        const [row] = await db()
+          .select({ row: partner_payments.contribution_row })
+          .from(partner_payments);
+        expect(row).toEqual({ row: first });
+      }
+    );
+
+    test.each([true, false])(
+      "contribution_offered %s again answers the saved payment",
+      async (offered) => {
+        const { key } = await seed();
+        const sent = body({
+          ...no_contribution,
+          contribution_offered: offered,
+        });
+        const first = await (await post(key.key, sent)).json();
+
+        const again = await post(key.key, sent);
+
+        expect(again.status).toBe(200);
+        expect(await again.json()).toEqual(first);
+        expect(pi_create).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    test("a payment saved before the column is judged by its recorded choice, not its fingerprint", async () => {
+      const { key } = await seed();
+      const sent = body({ ...no_contribution, contribution_offered: true });
+      // an older row's stored fingerprint holds no flag; it must stay so, or
+      // hashing the flag in would conflict every legitimate retry of one
+      expect(fingerprint_of(sent as never)).toBe(
+        fingerprint_of({ ...sent, contribution_offered: false } as never)
+      );
+      const first = await (await post(key.key, sent)).json();
+      // a row from before this deploy: no column, and the attribution holds it
+      await db().update(partner_payments).set({ contribution_row: null });
+
+      const same = await post(key.key, sent);
+      const flipped = await post(
+        key.key,
+        body({ ...no_contribution, contribution_offered: false })
+      );
+
+      expect(same.status).toBe(200);
+      expect(await same.json()).toEqual(first);
+      expect(flipped.status).toBe(409);
+      expect(pi_create).toHaveBeenCalledTimes(1);
+    });
+  });
+
   test("a gift_id is unique per tenant, not across them", async () => {
     const { key, other } = await seed();
 
@@ -1476,6 +1586,40 @@ describe("POST /api/partner/v1/payments", () => {
 
     expect(res.status).toBe(400);
     expect((await res.json()).code).toBe("invalid_request");
+  });
+
+  test("the payment records whether the form showed the contribution row", async () => {
+    const { key } = await seed();
+
+    const on = await post(key.key, body({ gift_id: "gift-row-on" }));
+    const off = await post(
+      key.key,
+      body({
+        gift_id: "gift-row-off",
+        contribution_offered: false,
+        amount: {
+          gift: 5000,
+          gift_fee_cover: 0,
+          contribution: 0,
+          contribution_fee_cover: 0,
+        },
+      })
+    );
+
+    expect([on.status, off.status]).toEqual([200, 200]);
+    const rows = await db()
+      .select({
+        gift_id: partner_payments.gift_id,
+        row: partner_payments.contribution_row,
+      })
+      .from(partner_payments)
+      .where(
+        inArray(partner_payments.gift_id, ["gift-row-on", "gift-row-off"])
+      );
+    expect(Object.fromEntries(rows.map((r) => [r.gift_id, r.row]))).toEqual({
+      "gift-row-on": true,
+      "gift-row-off": false,
+    });
   });
 
   test("a negative part is invalid_request naming the field", async () => {
@@ -1691,6 +1835,16 @@ describe("POST /api/partner/v1/payments - Idempotency-Key", () => {
     );
     expect(other.status).toBe(409);
     expect((await other.json()).code).toBe("idempotency_conflict");
+
+    // the replaced row holds the key under a renamed gift id, so only the
+    // key's own check sees a flipped choice on the same gift_id
+    const flipped = await post_keyed(
+      key.key,
+      body({ method: "paypal", contribution_offered: false }),
+      "idem-1"
+    );
+    expect(flipped.status).toBe(409);
+    expect((await flipped.json()).code).toBe("idempotency_conflict");
 
     create_order.mockResolvedValue({ id: "ORDER-2" });
     const again = await post_keyed(key.key, paypal, "idem-1");

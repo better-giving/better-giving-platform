@@ -28,6 +28,9 @@ export interface NpoSettlementContext {
   name: string;
   fiscal_sponsored: boolean;
   hide_bg_tip: boolean | null | undefined;
+  /** the payment's own record of whether the contribution row was shown: set,
+   * it wins over `hide_bg_tip`; null or absent leaves the nonprofit's setting */
+  contribution_row?: boolean | null;
   allocation: IAllocation | null | undefined;
   lock_units: number | null | undefined;
   liq: number | null | undefined;
@@ -147,11 +150,22 @@ export const settled_parts = (
   };
 };
 
+/** whether the base fee is charged: the payment's row flag when it has one
+ * (the fee is due only when the row was off), else the nonprofit's setting.
+ * a donation that is no partner payment has no flag */
+export const base_fee_due = (
+  ctx: Pick<NpoSettlementContext, "hide_bg_tip" | "contribution_row">
+): boolean =>
+  ctx.contribution_row == null ? !!ctx.hide_bg_tip : !ctx.contribution_row;
+
 /** what one npo's share nets after the base and fiscal sponsor fees, and what
  * its tip credits bg. settlement books these; a quote previews them */
 export const npo_share = (
   ps: IParts,
-  ctx: Pick<NpoSettlementContext, "fiscal_sponsored" | "hide_bg_tip">
+  ctx: Pick<
+    NpoSettlementContext,
+    "fiscal_sponsored" | "hide_bg_tip" | "contribution_row"
+  >
 ) => {
   const [fa_added, fa_excess] = credit_fa(ps.sttl.base, {
     fa: ps.sttl_fa.base,
@@ -168,7 +182,7 @@ export const npo_share = (
   // plus its processor fee share — whether or not the donor covered the fee.
   // an uncovered gift's npo still absorbs the processor fee out of `fa_added`
   const [net, pcfs] = debit_pcfs(fa_added, ps.sttl.base + ps.sttl_fee.base, {
-    base: ctx.hide_bg_tip ? fees.base : 0,
+    base: base_fee_due(ctx) ? fees.base : 0,
     fsa: ctx.fiscal_sponsored ? fees.fiscal_sponsor : 0,
   });
   return { net, pcfs, fa_excess, tip, tip_fa_excess };
@@ -290,7 +304,7 @@ export function calc_settlement_plan(
     to_id: ctx.id.toString(),
     to_name: ctx.name,
     to_type: "npo" satisfies TToType,
-    to_tip_allowed: ctx.hide_bg_tip ?? false,
+    to_tip_allowed: base_fee_due(ctx),
     // settlement records has empty to_members
     to_members: [],
     dist,

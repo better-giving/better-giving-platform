@@ -126,6 +126,7 @@ export async function settle_repeat(
       currency: first.currency,
       amount,
       attribution: first.attribution,
+      contribution_row: first.contribution_row,
       donation_id: a.donation_id,
       response: {
         id: a.donation_id,

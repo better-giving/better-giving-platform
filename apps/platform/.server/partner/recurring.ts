@@ -374,6 +374,7 @@ export async function recurring_charged(
           currency: plan.currency,
           amount: plan.amount,
           attribution: plan.attribution,
+          contribution_row: plan.contribution_row,
           donation_id: a.donation_id,
           recurring_id: rec.id,
           response: { id: a.donation_id, client: plan.response.client },
