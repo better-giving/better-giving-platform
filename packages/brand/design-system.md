@@ -823,7 +823,7 @@ The set is closed and small. `--shadow-*` and `--inset-shadow-*` are reset to
 | `floating` | hovers over content, transient, no scrim: menu, dropdown, combobox and select popup, tooltip, hovercard, toast, and pinned page chrome once it is stuck. `bg-popover` + `rounded-card` + a 1px `border-hairline` edge | `shadow-floating` | `z-floating` for a popup; pinned chrome keeps `z-sticky` / `z-subbar` |
 | `modal` | covers the page behind a scrim: dialog, drawer, route-modal. `bg-popover` + `rounded-card` (the drawer is square: it is pinned to the edge) | `shadow-floating`, from `modal_box`; see below | `z-scrim` on the backdrop, `z-modal` on the panel |
 | recessed track | a track a control sits *in*: slider track, progress bar, switch control | `inset-shadow-track` | none |
-| recessed fill | the fill that rides raised inside that track: the progress and goal bars' fill. The registry `Slider` puts it on its **thumb**, not its range (the range carries no shadow), although `theme.css` gives a handle `--shadow-handle`, as the switch thumb takes it | `shadow-track-fill` | none |
+| recessed fill | the fill that rides raised inside that track: the progress and goal bars' fill. The registry `Slider` puts it on its **thumb**, not its range (the range carries no shadow); `theme.css` gives a handle `--shadow-handle`, which the switch thumb takes | `shadow-track-fill` | none |
 
 Two names sit outside that table on purpose and are described below: the
 **marketing lift** (`shadow-lift-media`), a treatment held
