@@ -153,7 +153,7 @@ describe("a partner payment's contribution row reaches settlement", () => {
   ])(
     "a stored row flag ($row) beats a recorded attribution that disagrees ($offered)",
     async ({ row, offered, base_fee }) => {
-      // the nonprofit's setting agrees with neither the column nor the record
+      // the column disagrees with both the record and the nonprofit's setting
       const npo = (await seed_npo(db(), { hide_bg_tip: row }))!;
       await seed_partner(db(), { npo_id: npo.id, donation_id: "don-both" });
       await db()

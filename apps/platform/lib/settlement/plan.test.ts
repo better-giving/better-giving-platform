@@ -6,7 +6,6 @@ import type { IInput, IParts } from "../types/donation-dist";
 import {
   calc_settlement_plan,
   type NpoSettlementContext,
-  referral_commission_rate,
   settled_parts,
   shared_parts,
 } from "./plan";
@@ -638,9 +637,8 @@ describe("a partner payment's contribution row", () => {
       expect(on.dist.fees.base).toBe(0);
       expect(off.dist.fees.base).toBeCloseTo(1.5);
       // the referrer's cut of the base fee exists only when it was charged;
-      // the sponsor fee's cut is the same in both. 0.3 is the rate itself,
-      // written out so a rate of 0 can't pass
-      expect(referral_commission_rate).toBe(0.3);
+      // the sponsor fee's cut is the same in both. the rate is written out as
+      // 0.3 so a rate of 0 can't pass
       expect(on.dist.referrer?.cf_from_fee).toBeCloseTo(2.9 * 0.3);
       expect(off.dist.referrer?.cf_from_fee).toBeCloseTo((2.9 + 1.5) * 0.3);
     }
