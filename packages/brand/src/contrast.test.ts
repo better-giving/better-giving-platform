@@ -9,10 +9,11 @@ import {
 } from "./css-source.ts";
 import { hex_to_oklch, oklch_to_hex } from "./oklch.ts";
 
-// contrast gate: every APCA figure design-system.md records, recomputed from
-// the shipped palette. the ledger's numbers were measured by hand once; this is
-// what makes them re-checkable, so moving a ramp step fails here instead of
-// silently invalidating the file.
+// contrast gate: the APCA figures design-system.md records, pinned here by hand
+// and recomputed from the shipped palette, so moving a ramp step fails here
+// instead of silently invalidating the ledger. the ledger itself is never
+// parsed: a figure edited or added in design-system.md alone stays green, and
+// needs its pin here in the same change.
 //
 // input is the sRGB round-trip (colors.ts), which colors.test.ts already pins
 // to colors.css — so the measurement reads a generated, guarded value.
@@ -154,13 +155,27 @@ const pairings: Pairing[] = [
     min.spot,
     "the hovered field edge inside a well, kept by PM decision (2026-11-01); transient"
   ),
-  // the steps a higher bar would take, recorded beside the field edge's and
-  // held to nothing: no edge spends them (fields are radix gray-7). gray-9 and
-  // gray-10 are the registry switch's off track, a fill read beside its thumb.
-  p("gray-9 on --card", colors.gray_9, card, 56.3, null),
-  p("gray-9 on --surface", colors.gray_9, colors.surface, 58.3, null),
-  p("gray-10 on --card", colors.gray_10, card, 61.6, null),
-  p("gray-10 on --surface", colors.gray_10, colors.surface, 63.5, null),
+  // gray-9 and gray-10 are the registry switch's off track (rest and hover): a
+  // fill that carries the switch's state, so the spot floor binds it. the
+  // thumb is --primary-fg, and the on track steps --primary to --primary-hover.
+  p("gray-9 on --card", colors.gray_9, card, 56.3, min.spot),
+  p("gray-9 on --surface", colors.gray_9, colors.surface, 58.3, min.spot),
+  p("gray-10 on --card", colors.gray_10, card, 61.6, min.spot),
+  p("gray-10 on --surface", colors.gray_10, colors.surface, 63.5, min.spot),
+  p(
+    "--primary-fg switch thumb on gray-9 (off track)",
+    colors.primary_fg,
+    colors.gray_9,
+    65.6,
+    min.spot
+  ),
+  p(
+    "--primary-hover on --card (switch on track, hovered)",
+    colors.primary_hover,
+    card,
+    78.8,
+    min.spot
+  ),
   p("--ring on --card", colors.ring, card, 42.7, min.spot),
   p("--primary on --card", colors.primary, card, 73.2, min.content),
   p(

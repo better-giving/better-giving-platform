@@ -1,7 +1,7 @@
 import { createRef, useState } from "react";
 import { describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { cleanup, render } from "vitest-browser-react";
 import { Checkbox } from "./checkbox";
 
 function Controlled() {
@@ -128,17 +128,17 @@ describe("Checkbox", () => {
     await screen.rerender(<Checkbox ref={ref}>Receipt again</Checkbox>);
     expect(ref.mock.calls).toEqual([[el]]);
 
-    await screen.unmount();
+    await cleanup();
     expect(ref.mock.calls).toEqual([[el], [null]]);
   });
 
   test("a callback ref's own cleanup runs on unmount instead of a null call", async () => {
-    const cleanup = vi.fn();
-    const ref = vi.fn(() => cleanup);
+    const ref_cleanup = vi.fn();
+    const ref = vi.fn(() => ref_cleanup);
     const screen = await render(<Checkbox ref={ref}>Receipt</Checkbox>);
     expect(ref).toHaveBeenCalledOnce();
-    await screen.unmount();
-    expect(cleanup).toHaveBeenCalledOnce();
+    await cleanup();
+    expect(ref_cleanup).toHaveBeenCalledOnce();
     expect(ref).toHaveBeenCalledOnce();
   });
 
@@ -148,8 +148,26 @@ describe("Checkbox", () => {
     expect(ref.current).toBe(
       screen.getByRole("checkbox", { name: "Receipt" }).element()
     );
-    await screen.unmount();
+    await cleanup();
     expect(ref.current).toBeNull();
+  });
+
+  test("a checked box submits its value with its form, an unchecked one nothing", async () => {
+    const screen = await render(
+      <form data-testid="form">
+        <Checkbox name="receipt" value="yes">
+          Email me a receipt
+        </Checkbox>
+        <Checkbox name="locked" value="on" disabled defaultChecked>
+          Locked option
+        </Checkbox>
+      </form>
+    );
+    const form = screen.getByTestId("form").element() as HTMLFormElement;
+    expect(new FormData(form).has("receipt")).toBe(false);
+    await screen.getByText("Email me a receipt").click();
+    expect(new FormData(form).getAll("receipt")).toEqual(["yes"]);
+    expect(new FormData(form).has("locked")).toBe(false);
   });
 
   test("disabled: does not toggle", async () => {

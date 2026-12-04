@@ -823,7 +823,7 @@ The set is closed and small. `--shadow-*` and `--inset-shadow-*` are reset to
 | `floating` | hovers over content, transient, no scrim: menu, dropdown, combobox and select popup, tooltip, hovercard, toast, and pinned page chrome once it is stuck. `bg-popover` + `rounded-card` + a 1px `border-hairline` edge | `shadow-floating` | `z-floating` for a popup; pinned chrome keeps `z-sticky` / `z-subbar` |
 | `modal` | covers the page behind a scrim: dialog, drawer, route-modal. `bg-popover` + `rounded-card` (the drawer is square: it is pinned to the edge) | `shadow-floating`, from `modal_box`; see below | `z-scrim` on the backdrop, `z-modal` on the panel |
 | recessed track | a track a control sits *in*: slider track, progress bar, switch control | `inset-shadow-track` | none |
-| recessed fill | the fill that rides raised inside that track | `shadow-track-fill` | none |
+| recessed fill | the fill that rides raised inside that track: the progress and goal bars' fill. The registry `Slider` puts it on its **thumb**, not its range (the range carries no shadow), although `theme.css` gives a handle `--shadow-handle`, as the switch thumb takes it | `shadow-track-fill` | none |
 
 Two names sit outside that table on purpose and are described below: the
 **marketing lift** (`shadow-lift-media`), a treatment held
@@ -1168,8 +1168,9 @@ Recorded so they are not "fixed" by someone reading them as oversights.
 - **The registry `Switch` carries its state in the track fill, not an edge.**
   Off is a `gray-9` track under `--inset-shadow-track` (Lc 56.3 on the card,
   Lc 58.3 on `--surface`), stepping to `gray-10` on hover (Lc 61.6 on the card);
-  on is `--primary` (Lc 73.2 on the card) with `--primary-hover` on hover. The
-  thumb is `--primary-fg` with `--shadow-handle` in both states, so the fill and
+  on is `--primary` (Lc 73.2 on the card) with `--primary-hover` on hover
+  (Lc 78.8 on the card). The thumb is `--primary-fg` (Lc 65.6 on the `gray-9`
+  off track) with `--shadow-handle` in both states, so the fill and
   the thumb's side, not its colour, say which state it is in
   (`packages/ui/src/components/switch.usage.md`).
 - **The focus ring is Radix's step 8.** `--ring` (`accent-8`) is
@@ -1288,6 +1289,9 @@ and the components beside them. `n/a` means the state does not apply to that con
 | `Checkbox` (`checkbox`) | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | n/a |
 | `Radio` (`radio`) | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | n/a |
 | `Switch` (`switch`) | ✓⁵ | ✓ | ✓ | ✓ | ✓ | | ⁴ | n/a |
+| `Slider` (thumb) | ✓ | ✓¹¹ | ✓ | ✓¹¹ | ✓ | | n/a¹¹ | n/a |
+| `RadioCard` (card) | ✓⁵ | ✓¹² | ✓ | ✓¹² | ✓ | | ✓¹² | n/a |
+| `RadioTiles` (tile, local) | ✓⁵ | ✓¹³ | ✓ | | ✓ | | ¹³ | n/a |
 | `Select` / `Combo` trigger | ✓ | ✓¹⁰ | ✓⁶ | n/a | ✓ | | ✓ | n/a |
 | `.selector-opt` (option row) | ✓ | ✓⁷ | n/a | ✓⁷ | | n/a | n/a | n/a |
 | badge / chip | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
@@ -1328,6 +1332,23 @@ and the components beside them. `n/a` means the state does not apply to that con
     skip it while disabled, read-only or invalid, so the destructive edge is
     never repainted; the date field's segment group and the `Select` / `Combo`
     trigger (a `.field-input`) draw the same pair.
+11. The states land on the thumb (`packages/ui/src/components/slider.tsx`,
+    `slider.usage.md` "States"): hover turns it `--primary-hover`; active is
+    `data-dragging`, the same `--primary-hover` plus a 4px
+    `--secondary-active` halo and a grabbing cursor. Disabled paints thumb and
+    range `gray-9`. The slider takes no `error`, so it has no invalid paint.
+12. `packages/ui/src/components/radio-card.tsx`: hover firms an unchecked,
+    enabled, valid card's edge from gray-7 to gray-8; active is a
+    `motion-safe` press scale. Checked is a `--primary` edge plus a 1px
+    `--primary` ring and the check badge. The group's `error` gives every
+    unchecked card the `--destructive` edge, which hover does not repaint; a
+    checked card keeps its checked edge.
+13. `RadioTiles` is local (`packages/ui/src/components/radio-tiles.tsx`), not a
+    registry item: the registry `RadioCard` needs a cover. Hover turns an
+    enabled tile's edge `--primary`, checked or not; checked adds the
+    `--secondary-active` fill and the `--primary` check. It has no press
+    paint and takes no `error`, so the invalid cell is blank: a state a
+    screen would have to invent.
 
 **One focus trigger: `focus-visible`, never `focus`.** Applied at every control
 in the table. Browsers withhold `:focus-visible` from a pointer press on
@@ -1341,9 +1362,15 @@ Two things the table shows and no single component would:
 
 - **Every control acknowledges the pointer but the donation form's two
   hand-rolled switches.** The button, the link and the option row change fill
-  or ink; every field, checkbox and radio firms its edge (`--input` to
-  `--input-hover`); the registry `Switch` steps its track (`gray-10` off,
-  `--primary-hover` on). The hand-rolled switches give no acknowledgement until
+  or ink; every field, and every unchecked checkbox and every radio, firms
+  its edge (`--input` to `--input-hover`); a checked or indeterminate
+  checkbox instead steps fill and edge to `--primary-hover`, on a fine
+  pointer only. An invalid field, checkbox or radio withholds the edge firm
+  and keeps its `--destructive` edge, and a disabled one withholds it too;
+  the checked checkbox's fill step is gated on disabled alone, so it still
+  runs on an invalid checked box. The registry `Switch`
+  steps its track (`gray-10` off, `--primary-hover` on), the `Slider` its
+  thumb (`--primary-hover`). The hand-rolled switches give no acknowledgement until
   they are pressed.
 - **`pending` reaches the button alone.** A form whose submit is in flight has
   one control that says so; its fields do not.

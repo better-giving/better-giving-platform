@@ -63,8 +63,9 @@ describe("RadioGroup", () => {
     expect(
       screen.getByText("required", { exact: true }).elements()
     ).toHaveLength(1);
-    for (const r of screen.getByRole("radio").elements())
-      expect(r.getAttribute("aria-invalid")).toBe("true");
+    const radios = screen.getByRole("radio").elements();
+    expect(radios).toHaveLength(2);
+    for (const r of radios) expect(r.getAttribute("aria-invalid")).toBe("true");
 
     await screen.rerender(
       <RadioGroup legend="Receipt" name="receipt">
@@ -73,8 +74,9 @@ describe("RadioGroup", () => {
       </RadioGroup>
     );
     await expect.element(group).not.toHaveAttribute("aria-describedby");
-    for (const r of screen.getByRole("radio").elements())
-      expect(r.hasAttribute("aria-invalid")).toBe(false);
+    const plain = screen.getByRole("radio").elements();
+    expect(plain).toHaveLength(2);
+    for (const r of plain) expect(r.hasAttribute("aria-invalid")).toBe(false);
   });
 
   test("one tab stop on the checked radio; arrow keys move and check, skipping a disabled radio", async () => {

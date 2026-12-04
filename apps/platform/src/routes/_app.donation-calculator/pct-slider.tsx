@@ -44,7 +44,10 @@ export function PctSlider({ classes = "", ...p }: ProcessingFeeSliderProps) {
             on_change={p.onChange}
           />
         </div>
-        <div className="text-right font-semibold">{pct(p.value)}</div>
+        {/* the thumb announces this through `format` */}
+        <div aria-hidden="true" className="text-right font-semibold">
+          {pct(p.value)}
+        </div>
       </div>
     </div>
   );

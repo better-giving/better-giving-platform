@@ -1,6 +1,6 @@
 import { type ComponentProps, useState } from "react";
 import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Slider } from "./slider";
 
@@ -194,6 +194,64 @@ describe("Slider", () => {
     expect(data.getAll("bounds")).toEqual(["10", "30"]);
     expect(data.get("from")).toBe("1");
     expect(data.get("to")).toBe("2");
+  });
+
+  describe("pointer", () => {
+    const row_of = (container: Element) =>
+      container.querySelector('[data-part="control"]') as HTMLElement;
+    const now = (thumb: { element: () => Element }) =>
+      Number(thumb.element().getAttribute("aria-valuenow"));
+
+    test("a press on the track moves the nearest thumb to it, and only that one", async () => {
+      const screen = await render(
+        <Two
+          label="Gift range"
+          thumb_labels={["Smallest gift", "Largest gift"]}
+          initial={[10, 90]}
+          min={0}
+          max={100}
+          step={1}
+        />
+      );
+      const lower = screen.getByRole("slider", { name: "Smallest gift" });
+      const upper = screen.getByRole("slider", { name: "Largest gift" });
+      const row = row_of(screen.container);
+      const { width, height } = row.getBoundingClientRect();
+
+      await page
+        .elementLocator(row)
+        .click({ position: { x: width * 0.7, y: height / 2 } });
+      await expect.poll(() => now(upper)).toBeGreaterThan(55);
+      expect(now(upper)).toBeLessThan(85);
+      expect(now(lower)).toBe(10);
+
+      await page
+        .elementLocator(row)
+        .click({ position: { x: width * 0.2, y: height / 2 } });
+      await expect.poll(() => now(lower)).toBeGreaterThan(10);
+      expect(now(lower)).toBeLessThan(35);
+      expect(now(upper)).toBeGreaterThan(55);
+    });
+
+    test("a press on a thumb's hit area outside its disc goes to the row and moves the thumb", async () => {
+      const screen = await render(
+        <One label="Years" initial={50} min={0} max={100} step={1} />
+      );
+      const thumb = screen.getByRole("slider", { name: "Years" });
+      // the hidden input sits inside the thumb part
+      const part = thumb.element().closest('[data-part="thumb"]') as Element;
+      const row = row_of(screen.container);
+      const t = part.getBoundingClientRect();
+      const r = row.getBoundingClientRect();
+      // the disc is 20px; 11px sideways is on the thumb's hit area, outside it
+      await page.elementLocator(row).click({
+        position: {
+          x: t.left + t.width / 2 - r.left + 11,
+          y: t.top + t.height / 2 - r.top,
+        },
+      });
+      await expect.poll(() => now(thumb)).toBeGreaterThan(50);
+    });
   });
 
   test("disabled: submits nothing, takes no tab stop, and keys do nothing", async () => {
