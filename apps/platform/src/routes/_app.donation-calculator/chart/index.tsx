@@ -47,9 +47,9 @@ export function Chart({ classes = "", ...v }: Props) {
 
         <Slider
           label="Years"
-          hideLabel
+          hide_label
           value={yrs}
-          onValueChange={setYears}
+          on_change={setYears}
           max={20}
           min={5}
           step={5}

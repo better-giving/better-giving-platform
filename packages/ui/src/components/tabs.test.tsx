@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { TabPanel, Tabs } from "./tabs";
+import { Tab, TabList, TabPanel, Tabs } from "./tabs";
 
 const items = [
   { value: "profile", label: "Profile" },
@@ -11,7 +11,14 @@ const items = [
 
 function Subject() {
   return (
-    <Tabs items={items} defaultValue="profile">
+    <Tabs defaultValue="profile">
+      <TabList aria-label="Settings">
+        {items.map((it) => (
+          <Tab key={it.value} value={it.value}>
+            {it.label}
+          </Tab>
+        ))}
+      </TabList>
       {items.map((it) => (
         <TabPanel key={it.value} value={it.value}>
           {it.label} panel
@@ -68,7 +75,14 @@ describe("Tabs", () => {
   test("controlled value reports the chosen item's value", async () => {
     const seen: string[] = [];
     const screen = await render(
-      <Tabs items={items} value="profile" onValueChange={(v) => seen.push(v)}>
+      <Tabs value="profile" onValueChange={(d) => seen.push(d.value)}>
+        <TabList aria-label="Settings">
+          {items.map((it) => (
+            <Tab key={it.value} value={it.value}>
+              {it.label}
+            </Tab>
+          ))}
+        </TabList>
         <TabPanel value="profile">Profile panel</TabPanel>
       </Tabs>
     );
@@ -76,7 +90,7 @@ describe("Tabs", () => {
     expect(seen).toEqual(["fundraiser"]);
   });
 
-  describe("a row wider than the screen", () => {
+  describe("a scrolling row wider than the screen", () => {
     // restore what the file found, not a size nothing configures
     let before = { width: 0, height: 0 };
     beforeEach(() => {
@@ -93,23 +107,44 @@ describe("Tabs", () => {
       "Integrations",
       "Team members",
       "Settings",
-    ].map((label) => ({ value: label, label }));
+    ];
 
-    test("keeps every label on one line and scrolls the row, not the page", async () => {
-      await page.viewport(375, 812);
-      const screen = await render(
-        <Tabs items={many} defaultValue="Profile">
+    function Many({ labels = many }: { labels?: string[] }) {
+      return (
+        <Tabs defaultValue="Profile">
+          <TabList aria-label="Settings" scroll>
+            {labels.map((label) => (
+              <Tab key={label} value={label}>
+                {label}
+              </Tab>
+            ))}
+          </TabList>
           <TabPanel value="Profile">Profile panel</TabPanel>
         </Tabs>
       );
+    }
+
+    /** the element that scrolls: the wrapper around the tablist */
+    const row_of = (list: HTMLElement) => list.parentElement as HTMLElement;
+
+    test("keeps every label on one line and scrolls the row, not the page", async () => {
+      await page.viewport(375, 812);
+      // inside a page gutter, as every mount is: the row's padding overhangs
+      // its box by design, and the gutter is what it overhangs into
+      const screen = await render(
+        <div className="px-5">
+          <Many />
+        </div>
+      );
       const list = screen.getByRole("tablist").element() as HTMLElement;
+      const row = row_of(list);
       const tabs = Array.from(list.querySelectorAll<HTMLElement>("[role=tab]"));
       expect(tabs).toHaveLength(many.length);
 
       // the row scrolls sideways inside its own box
-      expect(getComputedStyle(list).overflowX).toBe("auto");
-      expect(list.scrollWidth).toBeGreaterThan(list.clientWidth);
-      expect(list.getBoundingClientRect().right).toBeLessThanOrEqual(
+      expect(getComputedStyle(row).overflowX).toBe("auto");
+      expect(row.scrollWidth).toBeGreaterThan(row.clientWidth);
+      expect(row.getBoundingClientRect().right).toBeLessThanOrEqual(
         window.innerWidth
       );
       // and the page does not widen to hold it
@@ -131,12 +166,12 @@ describe("Tabs", () => {
         (n, t) => n + t.getBoundingClientRect().width,
         0
       );
-      expect(total).toBeGreaterThan(list.clientWidth);
+      expect(total).toBeGreaterThan(row.clientWidth);
     });
 
     /** how far the row's mask fades in from each edge, as computed */
-    const fades = (list: HTMLElement) => {
-      const cs = getComputedStyle(list);
+    const fades = (row: HTMLElement) => {
+      const cs = getComputedStyle(row);
       return {
         start: Number.parseFloat(cs.getPropertyValue("--scroll-fade-start")),
         end: Number.parseFloat(cs.getPropertyValue("--scroll-fade-end")),
@@ -145,30 +180,22 @@ describe("Tabs", () => {
 
     test("an overflowing row fades the edge it runs past, and moves the fade as it scrolls", async () => {
       await page.viewport(375, 812);
-      const screen = await render(
-        <Tabs items={many} defaultValue="Profile">
-          <TabPanel value="Profile">Profile panel</TabPanel>
-        </Tabs>
-      );
-      const list = screen.getByRole("tablist").element() as HTMLElement;
+      const screen = await render(<Many />);
+      const row = row_of(screen.getByRole("tablist").element() as HTMLElement);
       // at rest only the far edge fades: there is nothing behind the first tab
-      await expect.poll(() => fades(list).end).toBeGreaterThan(0);
-      expect(fades(list).start).toBe(0);
+      await expect.poll(() => fades(row).end).toBeGreaterThan(0);
+      expect(fades(row).start).toBe(0);
 
-      list.scrollLeft = list.scrollWidth;
-      await expect.poll(() => fades(list).end).toBe(0);
-      expect(fades(list).start).toBeGreaterThan(0);
+      row.scrollLeft = row.scrollWidth;
+      await expect.poll(() => fades(row).end).toBe(0);
+      expect(fades(row).start).toBeGreaterThan(0);
     });
 
-    test("a tab focused by keyboard scrolls fully clear of the faded edge", async () => {
+    test("a tab selected by keyboard scrolls clear of the faded edge", async () => {
       await page.viewport(375, 812);
-      const screen = await render(
-        <Tabs items={many} defaultValue="Profile">
-          <TabPanel value="Profile">Profile panel</TabPanel>
-        </Tabs>
-      );
-      const list = screen.getByRole("tablist").element() as HTMLElement;
-      await expect.poll(() => fades(list).end).toBeGreaterThan(0);
+      const screen = await render(<Many />);
+      const row = row_of(screen.getByRole("tablist").element() as HTMLElement);
+      await expect.poll(() => fades(row).end).toBeGreaterThan(0);
       (
         screen.getByRole("tab", { name: "Profile" }).element() as HTMLElement
       ).focus();
@@ -179,24 +206,24 @@ describe("Tabs", () => {
         .element() as HTMLElement;
       await expect.element(tab).toHaveFocus();
 
+      // the row's scroll padding is the fade's drawn width
+      const pad = Number.parseFloat(getComputedStyle(row).scrollPaddingRight);
       await expect
-        .poll(() => {
-          const fade = fades(list).end;
-          return (
-            list.getBoundingClientRect().right -
+        .poll(
+          () =>
+            row.getBoundingClientRect().right -
             tab.getBoundingClientRect().right -
-            fade
-          );
-        })
+            pad
+        )
         .toBeGreaterThanOrEqual(-1);
     });
 
     test("a row that fits fades neither edge", async () => {
       await page.viewport(1440, 900);
-      const screen = await render(<Subject />);
-      const list = screen.getByRole("tablist").element() as HTMLElement;
-      expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth);
-      expect(fades(list)).toEqual({ start: 0, end: 0 });
+      const screen = await render(<Many labels={many.slice(0, 3)} />);
+      const row = row_of(screen.getByRole("tablist").element() as HTMLElement);
+      expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+      expect(fades(row)).toEqual({ start: 0, end: 0 });
     });
   });
 });

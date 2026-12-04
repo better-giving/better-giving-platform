@@ -33,12 +33,12 @@ export function PctSlider({ classes = "", ...p }: ProcessingFeeSliderProps) {
         <div className="flex-1">
           <Slider
             label={p.label}
-            hideLabel
+            hide_label
             value={p.value}
             max={p.range[1]}
             min={p.range[0]}
             step={0.001}
-            onValueChange={p.onChange}
+            on_change={p.onChange}
           />
         </div>
         <div className="text-right font-semibold">

@@ -79,6 +79,11 @@ export { PageState } from "./components/page-state";
 export type { PayoutStatusType } from "./components/payout-status";
 export { popup_anim } from "./components/popup";
 export type { IPrompt } from "./components/prompt/prompt";
+// not in the published set: a part of `RadioGroup`, not a card of its own.
+export { Radio } from "./components/radio";
+// not in the published set: a stopgap for option tiles with no picture, which
+// the registry's `radio-card` (a 4:3 cover each) can't draw.
+export { type ITile, RadioTiles } from "./components/radio-tiles";
 export type { Props as ComboProps } from "./components/select/combo";
 export type { Props as MultiComboProps } from "./components/select/multi-combo";
 export type { Props as SelectProps } from "./components/select/select";
@@ -92,8 +97,8 @@ export type {
   SyncSource,
 } from "./components/select/types";
 export type { StatusProps } from "./components/status/types";
-// not in the published set: a part of `Tabs`, not a card of its own.
-export { TabPanel } from "./components/tabs";
+// not in the published set: parts of `Tabs`, not cards of their own.
+export { Tab, TabList, TabPanel } from "./components/tabs";
 export type { ITarget, TTarget } from "./components/target";
 export { smart_next, to_target } from "./components/target";
 export { show_toast } from "./components/toaster";

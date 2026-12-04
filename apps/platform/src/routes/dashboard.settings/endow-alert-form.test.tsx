@@ -42,8 +42,12 @@ describe("EndowAlertForm", () => {
     const screen = await render(<Stub />);
 
     // org names rendered
-    await expect.element(screen.getByText("Save the Trees")).toBeVisible();
-    await expect.element(screen.getByText("Ocean Fund")).toBeVisible();
+    await expect
+      .element(screen.getByText("Save the Trees", { exact: true }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText("Ocean Fund", { exact: true }))
+      .toBeVisible();
 
     // checkboxes: [trees-donation, trees-banking, ocean-donation, ocean-banking]
     const checkboxes = screen.getByRole("checkbox").all();
@@ -86,7 +90,9 @@ describe("EndowAlertForm", () => {
     const Stub = stub([{ id: 3, name: "New Org" }]);
     const screen = await render(<Stub />);
 
-    await expect.element(screen.getByText("New Org")).toBeVisible();
+    await expect
+      .element(screen.getByText("New Org", { exact: true }))
+      .toBeVisible();
 
     // both default to checked when alert_pref is undefined
     const checkboxes = screen.getByRole("checkbox").all();

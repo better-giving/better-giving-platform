@@ -13,16 +13,16 @@ describe("Slider", () => {
           min={5}
           max={20}
           step={5}
-          onValueChange={() => {}}
+          on_change={() => {}}
         />
         <Slider
           label="Processing fee"
-          hideLabel
+          hide_label
           value={0.02}
           min={0}
           max={0.1}
           step={0.001}
-          onValueChange={() => {}}
+          on_change={() => {}}
         />
       </>
     );
@@ -43,7 +43,7 @@ describe("Slider", () => {
         min={5}
         max={20}
         step={5}
-        onValueChange={(n) => seen.push(n)}
+        on_change={(n) => seen.push(n)}
       />
     );
     (
