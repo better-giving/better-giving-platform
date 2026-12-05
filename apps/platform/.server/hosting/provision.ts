@@ -1,5 +1,6 @@
+import { randomBytes } from "node:crypto";
 import { asc, eq, sql } from "drizzle-orm";
-import { mint_key, revoke_key } from "../partner/keys";
+import { mint_key, revoke_key, seal } from "../partner/keys";
 import { send_test } from "../partner/webhook-deliveries";
 import {
   create_endpoint,
@@ -182,12 +183,18 @@ export async function provision_site(
       });
     }
     const minted = await mint_key(tx, { npo_id: npo.id, minted_by: args.by });
-    const row = await update_site(tx, npo.id, { partner_key_id: minted.id });
-    return { row, key: minted.key };
+    // the site's format: 32 random bytes, base64url. kept sealed, to be the
+    // bearer of forwarded connector requests; replaced with every attempt
+    const connector_key = randomBytes(32).toString("base64url");
+    const row = await update_site(tx, npo.id, {
+      partner_key_id: minted.id,
+      connector_key_sealed: seal(connector_key),
+    });
+    return { row, key: minted.key, connector_key };
   });
   if (!claimed) return settle(args, (await get_site(db, npo.id))!);
   site = claimed.row;
-  const { key } = claimed;
+  const { key, connector_key } = claimed;
 
   try {
     const { tenant: made } = await hosting.put_tenant(
@@ -205,6 +212,7 @@ export async function provision_site(
           role: "admin" as const,
         })),
         partner_key: key,
+        connector_key,
       },
       // stable per attempt, though nothing here resends it: after a timeout a
       // later run either adopts the tenant or, past the lease, replaces the

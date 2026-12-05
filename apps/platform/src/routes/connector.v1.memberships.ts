@@ -6,7 +6,7 @@ import { db } from "$/pg/db";
 
 export const loader = connector_route(
   async ({ request, url }: LoaderFunctionArgs) => {
-    const live = await open_key(db, request);
+    const live = await open_key(db, request, { local: true });
     if (live instanceof Response) return live;
     return list_nonprofits(db, live, url);
   }

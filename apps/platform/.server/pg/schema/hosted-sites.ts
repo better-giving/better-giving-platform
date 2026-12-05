@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   check,
+  index,
   integer,
   pgTable,
   text,
@@ -40,6 +41,9 @@ export const hosted_sites = pgTable(
     release_id: text("release_id"),
     // the id of the partner key minted for the site, never the key
     partner_key_id: text("partner_key_id"),
+    // the site's connector key, sealed under APP_API_ENCRYPTION_KEY; the
+    // bearer Platform forwards a hosted nonprofit's connector requests with
+    connector_key_sealed: text("connector_key_sealed"),
     last_error: text("last_error"),
     requested_at: timestamptz_now("requested_at"),
     // set once the site's event endpoint passed its signed test
@@ -58,5 +62,36 @@ export const hosted_sites = pgTable(
       "hosted_sites_state",
       sql`${t.state} in ('requested', 'creating', 'live', 'paused', 'failed')`
     ),
+  ]
+);
+
+/** a single-use photo link Platform hands the connector for a hosted
+ * nonprofit's campaign. the site's own link token stays here, sealed; the
+ * connector only ever holds the Platform token, whose hash is the key */
+export const hosted_photo_links = pgTable(
+  "hosted_photo_links",
+  {
+    id: text("id").primaryKey(),
+    token_hash: text("token_hash").notNull().unique(),
+    npo_id: integer("npo_id")
+      .notNull()
+      .references(() => npos.id, { onDelete: "cascade" }),
+    site_token_sealed: text("site_token_sealed").notNull(),
+    created_at: timestamptz_now("created_at"),
+    expires_at: timestamptz("expires_at").notNull(),
+    used_at: timestamptz("used_at"),
+    // set once the site took the photo
+    saved_at: timestamptz("saved_at"),
+    // the campaign's name as the site gave it when the link was made; null
+    // when that lookup failed, and the page then names the nonprofit
+    campaign_name: text("campaign_name"),
+  },
+  (t) => [
+    check(
+      "hosted_photo_links_token_hash_hex",
+      sql`${t.token_hash} ~ '^[0-9a-f]{64}$'`
+    ),
+    // the lookup a nonprofit's delete cascades through
+    index("hosted_photo_links_npo_id_idx").on(t.npo_id),
   ]
 );

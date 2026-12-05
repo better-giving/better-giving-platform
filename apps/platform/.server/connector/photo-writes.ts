@@ -56,7 +56,7 @@ export async function create_photo_upload_link(
   request: Request
 ): Promise<Response> {
   if (request.method !== "POST") return problem(404, "unknown_action");
-  const live = await open_key(db, request);
+  const live = await open_key(db, request, { photo_link: true });
   if (live instanceof Response) return live;
   const parsed = await read_body(request);
   if (!parsed.ok) return parsed.response;

@@ -1,7 +1,7 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { connector_route, open_key } from "$/connector/http";
-import { problem } from "$/connector/problem";
 import { list_donations } from "$/connector/reads";
+import { answer_unserved } from "$/connector/unserved";
 import { db } from "$/pg/db";
 
 export const loader = connector_route(
@@ -12,6 +12,7 @@ export const loader = connector_route(
   }
 );
 
-export function action(_args: ActionFunctionArgs) {
-  return problem(404, "unknown_action");
-}
+// record_donation is a hosted site's action, not Platform's
+export const action = connector_route(({ request }: ActionFunctionArgs) =>
+  answer_unserved(db, request)
+);

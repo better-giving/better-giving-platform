@@ -78,6 +78,19 @@ describe("requests", () => {
     expect(seen[0].headers["idempotency-key"]).toBe("site-1-k1");
   });
 
+  test("a refusal that echoes the connector key is cleaned of it", async () => {
+    const connector_key = "Qw3rTy9uIoP1aSdF5gHjK7lZxC2vBn4MqWeRtYuIoPa";
+    const { c } = client(() =>
+      problem(400, `bad connector_key ${connector_key}`)
+    );
+    const err = await c
+      .put_tenant("hope", { ...BODY, connector_key }, "k1")
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(HostingError);
+    expect((err as HostingError).message).not.toContain(connector_key);
+    expect((err as HostingError).message).toContain("[redacted]");
+  });
+
   test("a 200 answer to put_tenant is a repeat, not a creation", async () => {
     const { c } = client(() => json(TENANT, 200));
     expect((await c.put_tenant("hope", BODY, "k1")).created).toBe(false);

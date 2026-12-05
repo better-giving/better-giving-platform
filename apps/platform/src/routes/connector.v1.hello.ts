@@ -1,5 +1,5 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-import { CONNECTOR_ACTIONS } from "$/connector/actions";
+import { CONNECTOR_ACTIONS, HOSTED_SITE_ACTIONS } from "$/connector/actions";
 import { reserve_ip } from "$/connector/gate";
 import { connector_route } from "$/connector/http";
 import { problem } from "$/connector/problem";
@@ -15,7 +15,7 @@ export const loader = connector_route(({ request }: LoaderFunctionArgs) => {
       contract: 1,
       release: sha || "dev",
       name: "Better Giving",
-      actions: CONNECTOR_ACTIONS,
+      actions: [...CONNECTOR_ACTIONS, ...HOSTED_SITE_ACTIONS],
     },
     { headers: NO_STORE }
   );

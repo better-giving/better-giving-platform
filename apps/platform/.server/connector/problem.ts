@@ -14,6 +14,8 @@ export const PROBLEM_CODES = [
   "already_published",
   "confirm_required",
   "stale_read",
+  "site_unavailable",
+  "site_disconnected",
 ] as const;
 
 export type ProblemCode = (typeof PROBLEM_CODES)[number];
@@ -40,6 +42,9 @@ const DEFAULT_MESSAGE: Record<ProblemCode, string> = {
   already_published: "This campaign is already published.",
   confirm_required: "This change needs confirmation before it is made.",
   stale_read: "This resource changed after it was read. Read it again.",
+  site_unavailable: "This nonprofit's site is not available.",
+  site_disconnected:
+    "The connection to this nonprofit's site was turned off. Better Giving staff must reconnect it.",
 };
 
 /**
