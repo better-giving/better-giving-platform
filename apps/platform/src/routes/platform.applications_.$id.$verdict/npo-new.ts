@@ -56,7 +56,8 @@ interface IApprovedRow {
  * call's, or an earlier one's. inside qstash's dedupe window the repeat
  * carries the same keys (npo id; id+status+updated_at), so it reaches the
  * queue only if the first enqueue never did. past the window it enqueues
- * nothing, since the same keys would mail again. anything but an approved row
+ * nothing, since the same keys would mail again. with hosting on it also
+ * schedules the nonprofit's site provision, under the same rule. anything but an approved row
  * is a conflicting state. */
 export async function announce_approval(row: IApprovedRow | null) {
   const npo_id = row?.status === "03" ? row.status_approved_npo_id : null;
@@ -69,8 +70,15 @@ export async function announce_approval(row: IApprovedRow | null) {
     );
     // hosting off: nothing to provision, approval is as it was. scheduled, not
     // enqueued: a site failing on its retries must not hold the notice lane
-    if (hosting_client())
-      await schedule(msg("hosted-site-provision", { npo_id }));
+    if (hosting_client()) {
+      try {
+        await schedule(msg("hosted-site-provision", { npo_id }));
+      } catch (err) {
+        // the approval and its mails are done, and the stripe sync after this
+        // runs once only: staff provision the site by hand
+        report_error(err, { npo_id, during: "hosted site schedule" });
+      }
+    }
   }
   return npo_id;
 }
