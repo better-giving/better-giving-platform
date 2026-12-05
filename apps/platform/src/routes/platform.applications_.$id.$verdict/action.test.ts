@@ -22,6 +22,7 @@ const test_db = vi.hoisted(() => ({
   before_update: () => {},
 }));
 const enqueued = vi.hoisted(() => [] as IMsg[]);
+const scheduled = vi.hoisted(() => [] as IMsg[]);
 const send_email = vi.hoisted(() =>
   vi.fn(async (_: { subject: string; to: string[] }) => ({ data: null }))
 );
@@ -46,6 +47,16 @@ vi.mock("$/kit/queue", async (orig) => ({
   enqueue: vi.fn(async (...msgs: IMsg[]) => {
     enqueued.push(...msgs);
   }),
+  schedule: vi.fn(async (...msgs: IMsg[]) => {
+    scheduled.push(...msgs);
+  }),
+}));
+
+// hosting is off unless a test turns it on
+const hosting = vi.hoisted(() => ({ on: false }));
+vi.mock("$/hosting/client", async (orig) => ({
+  ...(await orig<typeof import("$/hosting/client")>()),
+  hosting_client: () => (hosting.on ? ({} as never) : null),
 }));
 
 vi.mock("$/kit/wise", () => ({
@@ -99,7 +110,7 @@ import type { ReactNode } from "react";
 import { render } from "react-email";
 import Stripe from "stripe";
 import { handle_reg_updated } from "#/routes/api.q-handler.$event/handle-reg";
-import { DEDUPE_WINDOW_MS, enqueue } from "$/kit/queue";
+import { DEDUPE_WINDOW_MS, enqueue, schedule } from "$/kit/queue";
 import { wise } from "$/kit/wise";
 import { reg_get } from "$/pg/queries/registration";
 import { create_test_db } from "$/pg/test-utils/pglite";
@@ -146,6 +157,8 @@ afterAll(async () => {
 beforeEach(async () => {
   test_db.before_update = () => {};
   routing.on = true;
+  hosting.on = false;
+  scheduled.length = 0;
   const db = test_db.current!.db;
   await db.delete(user_npo_memberships);
   await db.delete(banking_apps);
@@ -421,6 +434,63 @@ describe("approve", () => {
 
       expect(res.status).toBe(302);
       expect(reg_updates()).toHaveLength(1);
+    });
+  });
+
+  describe("hosted site", () => {
+    // scheduled, never enqueued: a failing site must not sit on the notice lane
+    const provisions = () =>
+      scheduled.filter((m) => m.id === "hosted-site-provision");
+
+    test("hosting on: approval enqueues one provision for the new npo", async () => {
+      hosting.on = true;
+      await verdict("approved");
+
+      const npo_id = (await reg_get(RID))?.status_approved_npo_id;
+      expect(provisions().map((m) => [m.payload, m.dedupe])).toEqual([
+        [{ npo_id }, `hosted-site.provision_${npo_id}`],
+      ]);
+      expect(
+        enqueued.filter((m) => m.id === "hosted-site-provision")
+      ).toHaveLength(0);
+    });
+
+    test("a schedule that throws is reported and approval still succeeds", async () => {
+      hosting.on = true;
+      vi.mocked(schedule).mockRejectedValueOnce(new Error("qstash down"));
+
+      const res = await verdict("approved");
+
+      expect(res.status).toBe(302);
+      expect(report_error).toHaveBeenCalledOnce();
+    });
+
+    test("hosting off: approval enqueues no provision", async () => {
+      await verdict("approved");
+
+      expect(reg_updates()).toHaveLength(1);
+      expect(provisions()).toHaveLength(0);
+    });
+
+    test("a repeat inside the dedupe window re-sends the same key", async () => {
+      hosting.on = true;
+      await verdict("approved");
+      await verdict("approved");
+
+      expect(provisions()).toHaveLength(2);
+      expect(new Set(provisions().map((m) => m.dedupe)).size).toBe(1);
+    });
+
+    test("a repeat after the dedupe window enqueues nothing new", async () => {
+      hosting.on = true;
+      await verdict("approved");
+      await age_past_dedupe();
+      enqueued.length = 0;
+      scheduled.length = 0;
+
+      await verdict("approved");
+
+      expect(provisions()).toHaveLength(0);
     });
   });
 

@@ -54,6 +54,8 @@ vi.mock("$/kit/queue", () => {
         );
       }
     }),
+    // hosting is off here, so the provision is never scheduled
+    schedule: vi.fn(),
     don_dist: vi.fn(),
     verify_qstash: vi.fn(),
     // every write here is fresh, so every repeat is still inside the window

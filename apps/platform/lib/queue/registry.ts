@@ -111,6 +111,11 @@ export interface IFundMemberRemovedPayload {
   removed_npo_ids?: number[];
 }
 
+/** the approved nonprofit; the handler reads everything else when it runs */
+export interface IHostedSiteProvisionPayload {
+  npo_id: number;
+}
+
 export interface IInviteEmailPayload {
   invitee: string;
   invitee_first_name: string;
@@ -217,6 +222,7 @@ export type Payloads = {
   "don-sttl-receipt": IDonation;
   "fiat-notice": IFiatNoticePayload;
   "fund-member-removed": IFundMemberRemovedPayload;
+  "hosted-site-provision": IHostedSiteProvisionPayload;
   "invite-email": IInviteEmailPayload;
   "lock-tx-created": ILockTxCreatedPayload;
   "owed-notice": IOwedNoticePayload;
@@ -273,6 +279,7 @@ const dedupe: { [K in Kind]: (p: Payloads[K]) => string } = {
   "fiat-notice": (p) => `fiat.notice_${p.id}`,
   "fund-member-removed": (p) =>
     `fund.removed_${p.fund_id}_${p.creator_id}_${p.npo_id}`,
+  "hosted-site-provision": (p) => `hosted-site.provision_${p.npo_id}`,
   // one per send: a re-invite is its own mail (it refreshes a pending invite's
   // expiry), and so is a second nonprofit's invite to the same person
   "invite-email": (p) =>
@@ -336,6 +343,15 @@ const delivery: Partial<{ [K in Kind]: IDelivery }> = {
   // done. `send_alert` throws on a refused post, as `send_email_or_throw` does.
   "fiat-notice": { retries: 3 },
   "fund-member-removed": { retries: 3 },
+  // a retryable hosting failure answers with a throw and the queue tries
+  // again; provision is idempotent per attempt, so a redelivery after hosting
+  // already acted adopts the tenant instead of creating a second one. a retry
+  // inside the attempt's 2 min lease (the default backoff's first, ~12s) finds
+  // the attempt in flight, makes no call and throws again, so the fourth is
+  // what covers an outage that outlasts the first three. sent through
+  // `schedule` right after the approval, so a site that keeps failing on its
+  // backoff never holds the notice lane's mail behind it
+  "hosted-site-provision": { retries: 4, delay_s: 0 },
   "invite-email": { retries: 3 },
   "lock-tx-created": { retries: 3 },
   // the handler acks a notice already sent or held under another's lease; a
@@ -414,6 +430,8 @@ const lanes: { [K in Kind]: Lane } = {
   "don-sttl-receipt": "notice",
   "fiat-notice": "notice",
   "fund-member-removed": "notice",
+  // no funds move; sent through `schedule`, so a failing site never holds a lane
+  "hosted-site-provision": "notice",
   "invite-email": "notice",
   "lock-tx-created": "notice",
   "owed-notice": "notice",

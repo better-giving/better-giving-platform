@@ -1,0 +1,62 @@
+import { report_error } from "#/errors/report";
+import type { IAttempt, IHostedSiteProvisionPayload } from "@/queue";
+import { hosting_client, type IHostingClient } from "$/hosting/client";
+import { ProvisionError, provision_site } from "$/hosting/provision";
+import type { DbOrTx } from "$/pg/queries/helpers";
+
+/**
+ * stands up the approved nonprofit's hosted site. every answer is the queue's
+ * to read: a return acks, a throw retries.
+ *
+ * - hosting off by delivery time: acked, nothing written.
+ * - no such nonprofit, or no member to hand the site to: reported once and
+ *   acked; a retry would find the same thing.
+ * - a final hosting refusal: provision has left the row `failed` with its
+ *   `last_error`; reported and acked.
+ * - a retryable hosting failure, or a live site whose event endpoint is not
+ *   ready yet: thrown, so the queue retries on its backoff. provision is
+ *   idempotent per attempt, so the retry adopts what hosting already made.
+ *   the last attempt reports instead of throwing, so the failure is seen
+ *   rather than parked in the dead-letter queue.
+ * - a tenant hosting still reports `creating`: thrown like a retryable
+ *   answer, since hosting sends Platform no callback when creation finishes.
+ *   the retries run on the queue's backoff (about 12 s, 2.5 min, 30 min and
+ *   6 h, roughly 6.7 h in all); the last attempt reports it with the npo id.
+ */
+export async function handle_hosted_site_provision(
+  db: DbOrTx,
+  p: IHostedSiteProvisionPayload,
+  attempt: IAttempt = { last: false },
+  hosting: IHostingClient | null = hosting_client()
+) {
+  if (!hosting) return;
+
+  let result: Awaited<ReturnType<typeof provision_site>>;
+  try {
+    result = await provision_site({ db, hosting, npo_id: p.npo_id, by: null });
+  } catch (err) {
+    if (err instanceof ProvisionError) {
+      report_error(err, { npo_id: p.npo_id, during: "hosted site provision" });
+      return;
+    }
+    throw err;
+  }
+
+  const { site, ready } = result;
+  if (ready) return;
+  const ctx = { npo_id: p.npo_id, during: "hosted site provision" };
+  if (site.state === "failed") {
+    report_error(new Error(`hosted site ${site.label} failed`), {
+      ...ctx,
+      last_error: site.last_error,
+    });
+    return;
+  }
+  if (site.last_error || site.state === "live" || site.state === "creating") {
+    const why = `hosted site ${site.label} not ready: ${site.last_error ?? (site.state === "creating" ? "tenant still creating" : "event endpoint pending")}`;
+    // any non-2xx is a qstash retry, and a thrown Response is not reported:
+    // only the last attempt reaches error reporting
+    if (!attempt.last) throw new Response(why, { status: 503 });
+    report_error(new Error(why), ctx);
+  }
+}

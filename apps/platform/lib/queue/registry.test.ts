@@ -37,6 +37,7 @@ describe("msg() — dedupe keys are wire-format and must not drift", () => {
       { fund_id: "f1", creator_id: "u1", npo_id: 7 },
       "fund.removed_f1_u1_7",
     ],
+    ["hosted-site-provision", { npo_id: 7 }, "hosted-site.provision_7"],
     [
       "invite-email",
       { invitee: "x@y.z", npo_id: 7, sent_at: "2026-10-02T12:30:45.678Z" },
@@ -310,6 +311,12 @@ describe("msg() — delivery is wire-format too", () => {
           "dedupe": "fund.removed_f1_u1_7",
           "id": "fund-member-removed",
           "retries": 3,
+        },
+        "hosted-site-provision": {
+          "dedupe": "hosted-site.provision_7",
+          "delay_s": 0,
+          "id": "hosted-site-provision",
+          "retries": 4,
         },
         "invite-email": {
           "dedupe": "invite_x@y.z_7_2026-10-02T123045.678Z",
