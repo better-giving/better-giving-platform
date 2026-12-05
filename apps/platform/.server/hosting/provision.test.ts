@@ -10,7 +10,7 @@ import {
   vi,
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
-import { find_live_key } from "../partner/keys";
+import { find_live_key, unseal } from "../partner/keys";
 import { create_endpoint } from "../partner/webhook-endpoints";
 import type { ISendResult } from "../partner/webhook-send";
 import type { DbOrTx } from "../pg/queries/helpers";
@@ -1008,5 +1008,59 @@ describe("secrets", () => {
     expect(seen).not.toContain(key);
     expect(seen).not.toContain(secret);
     expect(r1.site.last_error).toBe("boom");
+  });
+});
+
+describe("connector key", () => {
+  const sealed_of = async (npo_id: number) =>
+    (await get_site(as_db(t.db), npo_id))!.connector_key_sealed;
+
+  test("is minted in the site's format, sent with the partner key and stored sealed", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+
+    const r = await run(hosting, npo.id);
+
+    const sent = hosting.stored_connector_keys.get("hope-water")!;
+    expect(sent).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const sealed = await sealed_of(npo.id);
+    expect(sealed).not.toBeNull();
+    expect(sealed).not.toContain(sent);
+    expect(unseal(sealed!)).toBe(sent);
+    // never in the row's answer, the partner key's table or the console
+    expect(JSON.stringify([r.site.last_error, out])).not.toContain(sent);
+    const body = hosting.calls.find((c) => c.op === "put_tenant")!.body as {
+      partner_key: string;
+      connector_key: string;
+    };
+    expect(body.connector_key).toBe(sent);
+    expect(body.connector_key).not.toBe(body.partner_key);
+  });
+
+  test("a repeat of the same attempt sends nothing and keeps the stored key", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    const before = await sealed_of(npo.id);
+
+    await run(hosting, npo.id);
+
+    expect(hosting.count("put_tenant")).toBe(1);
+    expect(await sealed_of(npo.id)).toBe(before);
+  });
+
+  test("a new attempt mints and sends a replacement", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    const first = hosting.stored_connector_keys.get("hope-water")!;
+
+    hosting.lose_tenant("hope-water");
+    await refresh_site(as_db(t.db), hosting, npo.id);
+    await run(hosting, npo.id);
+
+    const second = hosting.stored_connector_keys.get("hope-water")!;
+    expect(second).not.toBe(first);
+    expect(unseal((await sealed_of(npo.id))!)).toBe(second);
   });
 });

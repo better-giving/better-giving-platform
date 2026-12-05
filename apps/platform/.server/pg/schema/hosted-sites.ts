@@ -40,6 +40,9 @@ export const hosted_sites = pgTable(
     release_id: text("release_id"),
     // the id of the partner key minted for the site, never the key
     partner_key_id: text("partner_key_id"),
+    // the site's connector key, sealed under APP_API_ENCRYPTION_KEY; the
+    // bearer Platform forwards a hosted nonprofit's connector requests with
+    connector_key_sealed: text("connector_key_sealed"),
     last_error: text("last_error"),
     requested_at: timestamptz_now("requested_at"),
     // set once the site's event endpoint passed its signed test

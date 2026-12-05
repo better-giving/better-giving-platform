@@ -1,6 +1,7 @@
 import { report_error } from "#/errors/report";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { decode_list_cursor, type ListCursor } from "./cursor";
+import { forward_if_hosted } from "./forward";
 import { require_live_key, reserve_keyed } from "./gate";
 import { type FieldError, invalid, problem } from "./problem";
 
@@ -43,6 +44,10 @@ export async function open_key(
   const live = await require_live_key(db, request);
   if (live instanceof Response) return live;
   if (!reserve_keyed(live.id)) return problem(429, "rate_limited");
+  // a hosted nonprofit's request is answered by its site, so every caller
+  // that returns a Response from here never reads or writes Platform's data
+  const forwarded = await forward_if_hosted(db, request, live.npo_id);
+  if (forwarded) return forwarded;
   return live;
 }
 

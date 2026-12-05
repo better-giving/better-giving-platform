@@ -26,6 +26,9 @@ export interface IPutTenant {
   members: Array<{ email: string; role: "admin" }>;
   /** only on a call that minted one; the answer never holds it */
   partner_key?: string;
+  /** minted beside `partner_key` and sent only with it; the answer never
+   * holds it */
+  connector_key?: string;
 }
 
 export interface IPutEvents {
