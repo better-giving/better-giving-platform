@@ -47,7 +47,7 @@ export type PhotoView =
       /** bytes */
       total: number;
     }
-  | { state: "saved"; campaign: string; photo: string };
+  | { state: "saved"; campaign: string; photo: string | null };
 
 export interface IPhotoUploadPage {
   view: PhotoView;
@@ -174,13 +174,16 @@ export function PhotoUploadPage({
               </>
             }
           >
-            <figure className="rounded overflow-hidden bg-gray-3 aspect-video">
-              <img
-                src={view.photo}
-                alt={`The new banner for ${view.campaign}`}
-                className="size-full object-cover"
-              />
-            </figure>
+            {/* a hosted site keeps its photo: it answers the upload, not a url */}
+            {view.photo ? (
+              <figure className="rounded overflow-hidden bg-gray-3 aspect-video">
+                <img
+                  src={view.photo}
+                  alt={`The new banner for ${view.campaign}`}
+                  className="size-full object-cover"
+                />
+              </figure>
+            ) : null}
             {/* not a second status: the shell's region already announces the save */}
             <p className="flex items-start gap-2.5 rounded px-4 py-3 bg-success-subtle text-success-subtle-fg text-sm font-semibold">
               <Check className="icon-md mt-px" aria-hidden />

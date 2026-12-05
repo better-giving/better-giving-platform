@@ -206,22 +206,6 @@ describe("a hosted, ready nonprofit", () => {
     expect(report_error.mock.calls[0][1]).toMatchObject({ npo_id: npo.id });
     expect(JSON.stringify(report_error.mock.calls)).not.toContain(key);
   });
-
-  test("a photo upload link stays off the site", async () => {
-    await hosted_npo();
-
-    const res = (await open_key(
-      as_db(t.db),
-      req("/connector/v1/photos/upload-link", {
-        method: "POST",
-        body: "{}",
-        headers: { authorization: "Bearer cnk_platform_key" },
-      })
-    )) as Response;
-
-    expect(res.status).toBe(404);
-    expect(fetch_mock).not.toHaveBeenCalled();
-  });
 });
 
 describe("a hosted nonprofit whose site is not ready", () => {

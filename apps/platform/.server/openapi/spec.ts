@@ -2,7 +2,7 @@ import type { JsonSchema } from "@valibot/to-json-schema";
 import type { ObjectEntries, ObjectSchema } from "valibot";
 import { API_ERROR_STATUS } from "@/helpers/api-error";
 import { ein_ref, npo_ref, npos_search } from "@/npo/schema";
-import { CONNECTOR_ACTIONS } from "../connector/actions";
+import { CONNECTOR_ACTIONS, HOSTED_SITE_ACTIONS } from "../connector/actions";
 import {
   BODY_KEYS,
   type BodyKey,
@@ -565,7 +565,10 @@ const connector_ops = (): IOperation[] => [
             name: { type: "string" },
             actions: {
               type: "array",
-              items: { type: "string", enum: [...CONNECTOR_ACTIONS] },
+              items: {
+                type: "string",
+                enum: [...CONNECTOR_ACTIONS, ...HOSTED_SITE_ACTIONS],
+              },
             },
           },
         }),

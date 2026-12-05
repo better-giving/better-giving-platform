@@ -1,18 +1,17 @@
 import { and, eq, not } from "drizzle-orm";
 import { report_error } from "#/errors/report";
-import { photo_too_large, upload_limits } from "@/constants/upload";
 import {
   basename,
   discard_upload,
   IMAGE_TYPES,
-  sniff,
   store_upload,
-  type_of,
 } from "../blob-upload";
 import { campaign_get, next_updated_at } from "../pg/queries/campaign";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { campaigns } from "../pg/schema/campaign";
 import { reserve_ip } from "./gate";
+import { read_hosted_photo_page, save_hosted_photo } from "./hosted-photo";
+import { read_upload } from "./photo-file";
 import {
   claimed_photo_link,
   consume_photo_link,
@@ -34,16 +33,13 @@ export type PhotoPage =
   | { state: "gone" }
   | { state: "limited" }
   | { state: "ready"; campaign: string; error?: string }
-  | { state: "saved"; campaign: string; photo: string }
+  | { state: "saved"; campaign: string; photo: string | null }
   | { state: "failed"; campaign: string }
   | { state: "unknown"; campaign: string };
 
 export type PhotoResult = { page: PhotoPage; status: number };
 
 const GONE: PhotoResult = { page: { state: "gone" }, status: 404 };
-
-/** a multipart body's framing beside the file itself */
-const MULTIPART_SLACK = 64 * 1024;
 
 /** the live link and its campaign's name, or null when the campaign is gone or ended */
 async function open_link(db: DbOrTx, token: string) {
@@ -110,6 +106,8 @@ export async function read_photo_page(
   db: DbOrTx,
   token: string
 ): Promise<PhotoResult> {
+  const hosted = await read_hosted_photo_page(db, token);
+  if (hosted) return hosted;
   const live = await open_link(db, token);
   if (!live) return spent_page(db, token);
   return { page: { state: "ready", campaign: live.name }, status: 200 };
@@ -134,6 +132,8 @@ export async function save_photo(
   if (!reserve_ip("photo_upload", request)) {
     return { page: { state: "limited" }, status: 429 };
   }
+  const hosted = await save_hosted_photo(db, request, token);
+  if (hosted) return hosted;
   const live = await open_link(db, token);
   // a spent link takes no second photo; one that saved shows what it saved
   if (!live) return spent_page(db, token);
@@ -142,31 +142,9 @@ export async function save_photo(
     status,
   });
 
-  // without js, or before hydration, a body over Vercel's 4.5 MB request cap
-  // is refused by the platform before this function runs: the limit shown
-  // beside the file input is the only defence there
-  const declared = Number(request.headers.get("content-length"));
-  if (declared > upload_limits.max_bytes + MULTIPART_SLACK) {
-    return refuse(413, photo_too_large);
-  }
-  let file: FormDataEntryValue | null;
-  try {
-    file = (await request.formData()).get("photo");
-  } catch {
-    return refuse(400, "Choose a photo to upload.");
-  }
-  if (!(file instanceof File) || file.size === 0) {
-    return refuse(400, "Choose a photo to upload.");
-  }
-  const type = type_of(file, basename(file.name), IMAGE_TYPES);
-  if (!type) return refuse(415, "Choose a JPEG, PNG or WebP photo.");
-  if (file.size > upload_limits.max_bytes) return refuse(413, photo_too_large);
-  if ((await sniff(file)) !== type) {
-    return refuse(
-      415,
-      "That file's contents don't match its type. Choose a JPEG, PNG or WebP photo."
-    );
-  }
+  const upload = await read_upload(request);
+  if (!upload.ok) return refuse(upload.status, upload.error);
+  const { file, type } = upload;
 
   const claim = await consume_photo_link(db, token);
   if (!claim) return spent_page(db, token);

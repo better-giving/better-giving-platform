@@ -1,0 +1,323 @@
+import { createHash } from "node:crypto";
+import { eq } from "drizzle-orm";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
+import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { FakeHosting } from "../hosting/fake";
+import { provision_site } from "../hosting/provision";
+import type { DbOrTx } from "../pg/queries/helpers";
+import { user } from "../pg/schema/auth";
+import { hosted_photo_links, hosted_sites } from "../pg/schema/hosted-sites";
+import { npos } from "../pg/schema/npo";
+import {
+  partner_keys,
+  partner_tenants,
+  partner_webhook_endpoints,
+} from "../pg/schema/partner";
+import { user_npo_memberships } from "../pg/schema/user";
+import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
+
+const report_error = vi.hoisted(() => vi.fn());
+vi.mock("#/errors/report", () => ({ report_error }));
+
+const gate = vi.hoisted(() => ({ npo_id: 0 }));
+vi.mock("./gate", async (actual) => ({
+  ...(await actual<typeof import("./gate")>()),
+  require_live_key: async () => ({
+    id: "k1",
+    npo_id: gate.npo_id,
+    allowed_by: "u1",
+  }),
+  reserve_keyed: () => ({}),
+}));
+
+const { open_key } = await import("./http");
+const { read_photo_page, save_photo } = await import("./photo-page");
+
+let t: TestDb;
+const as_db = (x: unknown) => x as DbOrTx;
+
+beforeAll(async () => {
+  t = await create_test_db();
+}, 30_000);
+
+afterAll(async () => {
+  await t?.client.close();
+});
+
+const fetch_mock = vi.fn();
+const SITE_TOKEN = "S".repeat(43);
+const SITE_LINK = `https://hope-water.better.giving/photo/${SITE_TOKEN}`;
+const minutes = (n: number) => new Date(Date.now() + n * 60_000).toISOString();
+
+beforeEach(async () => {
+  await t.db.delete(hosted_photo_links);
+  await t.db.delete(hosted_sites);
+  await t.db.delete(partner_webhook_endpoints);
+  await t.db.delete(partner_keys);
+  await t.db.delete(partner_tenants);
+  await t.db.delete(user_npo_memberships);
+  await t.db.delete(npos);
+  await t.db.delete(user);
+  report_error.mockClear();
+  fetch_mock.mockReset();
+  vi.stubGlobal("fetch", fetch_mock);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+let n = 0;
+async function hosted_npo() {
+  const npo = (await seed_npo(t.db, {
+    slug: "hope-water",
+    name: "Hope Water",
+    registration_number: `EIN-HP${++n}`,
+  }))!;
+  const u = (await seed_user(t.db, `admin-${n}@hope.test`))!;
+  await t.db
+    .insert(user_npo_memberships)
+    .values({ user_id: u.id, npo_id: npo.id });
+  await provision_site({
+    db: as_db(t.db),
+    hosting: new FakeHosting(),
+    npo_id: npo.id,
+    by: null,
+    send: {
+      transport: async () => ({ status: 204, reason: null, excerpt: "" }),
+    } as never,
+  });
+  gate.npo_id = npo.id;
+  return npo;
+}
+
+/** the link Platform hands the connector, for a site that answered `site_link` */
+async function make_link(site_answer: Record<string, unknown> = {}) {
+  fetch_mock.mockResolvedValueOnce(
+    Response.json(
+      { url: SITE_LINK, expires_at: minutes(30), ...site_answer },
+      { status: 201 }
+    )
+  );
+  const res = (await open_key(
+    as_db(t.db),
+    new Request("https://bg.test/connector/v1/photos/upload-link", {
+      method: "POST",
+      body: JSON.stringify({ target: { kind: "campaign", id: "c1" } }),
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer cnk_platform_key",
+      },
+    })
+  )) as Response;
+  return res;
+}
+
+const token_of = (url: string) => url.split("/photo-upload/")[1];
+
+const PNG = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4,
+]);
+const upload = (token: string) => {
+  const form = new FormData();
+  form.set("photo", new File([PNG], "banner.png", { type: "image/png" }));
+  return save_photo(
+    as_db(t.db),
+    new Request(`https://bg.test/photo-upload/${token}`, {
+      method: "POST",
+      body: form,
+      headers: { "x-forwarded-for": "198.51.100.7" },
+    }),
+    token
+  );
+};
+
+describe("the link the connector is given", () => {
+  test("is a Platform page, never the site's origin or token", async () => {
+    const npo = await hosted_npo();
+
+    const res = await make_link();
+
+    expect(res.status).toBe(201);
+    const text = await res.text();
+    const body = JSON.parse(text);
+    expect(body.url).toMatch(/\/photo-upload\/[A-Za-z0-9_-]{43}$/);
+    expect(new URL(body.url).host).not.toContain("better.giving");
+    expect(text).not.toContain("hope-water");
+    expect(text).not.toContain(SITE_TOKEN);
+    // the site token is stored sealed, keyed by the hash of Platform's token
+    const [row] = await t.db.select().from(hosted_photo_links);
+    expect(row.npo_id).toBe(npo.id);
+    expect(row.site_token_sealed).not.toContain(SITE_TOKEN);
+    expect(row.token_hash).toBe(
+      createHash("sha256").update(token_of(body.url)).digest("hex")
+    );
+  });
+
+  test("lasts no longer than the site's link or Platform's window", async () => {
+    await hosted_npo();
+    const short = JSON.parse(
+      await (await make_link({ expires_at: minutes(10) })).text()
+    );
+    expect(Date.parse(short.expires_at) - Date.now()).toBeLessThanOrEqual(
+      10 * 60_000
+    );
+    const long = JSON.parse(
+      await (await make_link({ expires_at: minutes(600) })).text()
+    );
+    expect(Date.parse(long.expires_at) - Date.now()).toBeLessThanOrEqual(
+      30 * 60_000
+    );
+  });
+
+  test("an answer naming another host is not handed on", async () => {
+    await hosted_npo();
+
+    const res = await make_link({
+      url: `https://evil.example/photo/${SITE_TOKEN}`,
+    });
+
+    expect(res.status).toBe(502);
+    expect(await t.db.select().from(hosted_photo_links)).toHaveLength(0);
+  });
+
+  test("the site's refusal comes back as it was sent", async () => {
+    await hosted_npo();
+    fetch_mock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: "not_found", status: 404 }), {
+        status: 404,
+        headers: { "content-type": "application/problem+json" },
+      })
+    );
+
+    const res = (await open_key(
+      as_db(t.db),
+      new Request("https://bg.test/connector/v1/photos/upload-link", {
+        method: "POST",
+        body: "{}",
+        headers: { authorization: "Bearer cnk_platform_key" },
+      })
+    )) as Response;
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ code: "not_found", status: 404 });
+  });
+});
+
+describe("the upload page", () => {
+  test("shows the page ready for a live link", async () => {
+    await hosted_npo();
+    const { url } = await (await make_link()).json();
+
+    const page = await read_photo_page(as_db(t.db), token_of(url));
+
+    expect(page.status).toBe(200);
+    expect(page.page).toMatchObject({ state: "ready", campaign: "Hope Water" });
+  });
+
+  test("passes one upload to the site with the site's token, then refuses a second", async () => {
+    await hosted_npo();
+    const { url } = await (await make_link()).json();
+    const token = token_of(url);
+    fetch_mock.mockClear();
+    fetch_mock.mockResolvedValueOnce(new Response("ok", { status: 200 }));
+
+    const first = await upload(token);
+
+    expect(first.status).toBe(200);
+    expect(first.page).toMatchObject({ state: "saved", photo: null });
+    const [site_url, init] = fetch_mock.mock.calls[0];
+    expect(site_url).toBe(SITE_LINK);
+    expect(init.method).toBe("POST");
+    expect((init.body as FormData).get("file")).toBeInstanceOf(File);
+
+    const second = await upload(token);
+    expect(fetch_mock).toHaveBeenCalledOnce();
+    expect(second.page.state).toBe("saved");
+    const [row] = await t.db.select().from(hosted_photo_links);
+    expect(row.saved_at).not.toBeNull();
+  });
+
+  test("an expired link is refused and nothing is sent", async () => {
+    await hosted_npo();
+    const { url } = await (await make_link()).json();
+    const token = token_of(url);
+    await t.db
+      .update(hosted_photo_links)
+      .set({ expires_at: minutes(-1) })
+      .where(eq(hosted_photo_links.npo_id, gate.npo_id));
+    fetch_mock.mockClear();
+
+    const res = await upload(token);
+
+    expect(res.status).toBe(404);
+    expect(res.page.state).toBe("gone");
+    expect(fetch_mock).not.toHaveBeenCalled();
+  });
+
+  test("a file that is not a photo is refused before the link is used", async () => {
+    await hosted_npo();
+    const { url } = await (await make_link()).json();
+    const token = token_of(url);
+    fetch_mock.mockClear();
+    const form = new FormData();
+    form.set(
+      "photo",
+      new File(["not an image"], "x.png", { type: "image/png" })
+    );
+
+    const res = await save_photo(
+      as_db(t.db),
+      new Request(`https://bg.test/photo-upload/${token}`, {
+        method: "POST",
+        body: form,
+        headers: { "x-forwarded-for": "198.51.100.8" },
+      }),
+      token
+    );
+
+    expect(res.status).toBe(415);
+    expect(fetch_mock).not.toHaveBeenCalled();
+    expect((await read_photo_page(as_db(t.db), token)).page.state).toBe(
+      "ready"
+    );
+  });
+
+  test("a site that spent its link shows the link gone", async () => {
+    await hosted_npo();
+    const { url } = await (await make_link()).json();
+    fetch_mock.mockClear();
+    fetch_mock.mockResolvedValueOnce(new Response("gone", { status: 410 }));
+
+    const res = await upload(token_of(url));
+
+    expect(res.status).toBe(404);
+    expect(res.page.state).toBe("gone");
+  });
+
+  test("a site that failed leaves the link usable for another try", async () => {
+    await hosted_npo();
+    const { url } = await (await make_link()).json();
+    const token = token_of(url);
+    fetch_mock.mockClear();
+    fetch_mock.mockResolvedValueOnce(new Response("down", { status: 503 }));
+
+    const failed = await upload(token);
+    expect(failed.status).toBe(500);
+    expect(failed.page.state).toBe("failed");
+    expect(report_error).toHaveBeenCalled();
+
+    fetch_mock.mockResolvedValueOnce(new Response("ok", { status: 200 }));
+    const retried = await upload(token);
+    expect(retried.page.state).toBe("saved");
+  });
+});

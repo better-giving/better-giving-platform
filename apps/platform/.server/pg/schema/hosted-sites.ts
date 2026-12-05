@@ -63,3 +63,29 @@ export const hosted_sites = pgTable(
     ),
   ]
 );
+
+/** a single-use photo link Platform hands the connector for a hosted
+ * nonprofit's campaign. the site's own link token stays here, sealed; the
+ * connector only ever holds the Platform token, whose hash is the key */
+export const hosted_photo_links = pgTable(
+  "hosted_photo_links",
+  {
+    id: text("id").primaryKey(),
+    token_hash: text("token_hash").notNull().unique(),
+    npo_id: integer("npo_id")
+      .notNull()
+      .references(() => npos.id, { onDelete: "cascade" }),
+    site_token_sealed: text("site_token_sealed").notNull(),
+    created_at: timestamptz_now("created_at"),
+    expires_at: timestamptz("expires_at").notNull(),
+    used_at: timestamptz("used_at"),
+    // set once the site took the photo
+    saved_at: timestamptz("saved_at"),
+  },
+  (t) => [
+    check(
+      "hosted_photo_links_token_hash_hex",
+      sql`${t.token_hash} ~ '^[0-9a-f]{64}$'`
+    ),
+  ]
+);

@@ -1,5 +1,5 @@
 {
-  "id": "cea8c173-201c-4c4a-bb81-75f721733587",
+  "id": "bd457925-9409-4809-addc-1516d132c181",
   "prevId": "ba73a26f-2858-4361-b3c2-1cb2e6fe9cc1",
   "version": "7",
   "dialect": "postgresql",
@@ -3748,6 +3748,95 @@
         "target_xor": {
           "name": "target_xor",
           "value": "num_nonnulls(\"funds\".\"target_number\", \"funds\".\"target_smart\") <= 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.hosted_photo_links": {
+      "name": "hosted_photo_links",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "npo_id": {
+          "name": "npo_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "site_token_sealed": {
+          "name": "site_token_sealed",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamptz",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamptz",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "used_at": {
+          "name": "used_at",
+          "type": "timestamptz",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "saved_at": {
+          "name": "saved_at",
+          "type": "timestamptz",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "hosted_photo_links_npo_id_npos_id_fk": {
+          "name": "hosted_photo_links_npo_id_npos_id_fk",
+          "tableFrom": "hosted_photo_links",
+          "tableTo": "npos",
+          "columnsFrom": [
+            "npo_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "hosted_photo_links_token_hash_unique": {
+          "name": "hosted_photo_links_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "hosted_photo_links_token_hash_hex": {
+          "name": "hosted_photo_links_token_hash_hex",
+          "value": "\"hosted_photo_links\".\"token_hash\" ~ '^[0-9a-f]{64}$'"
         }
       },
       "isRLSEnabled": false

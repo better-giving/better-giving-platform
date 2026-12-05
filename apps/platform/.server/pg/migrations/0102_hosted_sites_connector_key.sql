@@ -1,1 +1,0 @@
-ALTER TABLE "hosted_sites" ADD COLUMN "connector_key_sealed" text;
