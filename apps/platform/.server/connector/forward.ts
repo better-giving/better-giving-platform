@@ -7,7 +7,8 @@ import { issue_hosted_link, site_token_of } from "./hosted-photo";
 import { absolute } from "./money";
 import { problem } from "./problem";
 
-const PHOTO_LINK_PATH = "/connector/v1/photos/upload-link";
+// the router matches this path with a trailing slash and in any case
+const PHOTO_LINK_PATH = /^\/connector\/v1\/photos\/upload-link\/?$/i;
 const SITE_TIMEOUT_MS = 25_000;
 
 /** request headers the site is sent, besides the bearer it is given */
@@ -136,7 +137,7 @@ export async function forward_if_hosted(
   }
   const keyed = { ...site, connector_key_sealed: site.connector_key_sealed };
 
-  if (new URL(request.url).pathname === PHOTO_LINK_PATH) {
+  if (PHOTO_LINK_PATH.test(new URL(request.url).pathname)) {
     return forward_photo_link(db, keyed, request);
   }
   const has_body = request.method !== "GET" && request.method !== "HEAD";

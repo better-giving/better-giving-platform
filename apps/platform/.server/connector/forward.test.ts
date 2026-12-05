@@ -122,6 +122,9 @@ describe("a hosted, ready nonprofit", () => {
     expect(init.method).toBe("GET");
     expect(init.headers.get("authorization")).toBe(`Bearer ${key}`);
     expect(init.body).toBeUndefined();
+    // the bearer is never sent where the site points next, and never waits long
+    expect(init.redirect).toBe("error");
+    expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
   test("a write carries its method, body and idempotency key, and the site's problem comes back as sent", async () => {

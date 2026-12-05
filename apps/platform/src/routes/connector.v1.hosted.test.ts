@@ -103,7 +103,7 @@ const seed = async (hosted: boolean) => {
 };
 
 const call = (method: string, path: string) =>
-  splat.action({
+  (method === "GET" ? splat.loader : splat.action)({
     request: new Request(`https://bg.test${path}`, {
       method,
       body: method === "GET" ? undefined : "{}",
@@ -172,6 +172,18 @@ describe("an action Platform does not serve", () => {
     expect(body.code).toBe("invalid");
     expect(body.detail).toContain("update_campaign_blocks");
     expect(fetch_mock).not.toHaveBeenCalled();
+  });
+
+  test("a read of an action Platform does not serve reaches the site's own answer", async () => {
+    await seed(true);
+    fetch_mock.mockResolvedValueOnce(
+      Response.json({ code: "unknown_action" }, { status: 404 })
+    );
+
+    const res = await call("GET", "/connector/v1/content/catalog");
+
+    expect(res.status).toBe(404);
+    expect(fetch_mock.mock.calls[0][1].method).toBe("GET");
   });
 
   test("a classic nonprofit's other unknown path is still unknown_action", async () => {

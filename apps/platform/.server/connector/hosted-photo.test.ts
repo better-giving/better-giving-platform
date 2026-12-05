@@ -179,6 +179,31 @@ describe("the link the connector is given", () => {
     );
   });
 
+  test("a trailing slash or other case still gets a Platform link", async () => {
+    await hosted_npo();
+    for (const path of [
+      "/connector/v1/photos/upload-link/",
+      "/connector/v1/Photos/Upload-Link",
+    ]) {
+      fetch_mock.mockResolvedValueOnce(
+        Response.json(
+          { url: SITE_LINK, expires_at: minutes(30) },
+          { status: 201 }
+        )
+      );
+      const res = (await open_key(
+        as_db(t.db),
+        new Request(`https://bg.test${path}`, {
+          method: "POST",
+          body: "{}",
+          headers: { authorization: "Bearer cnk_platform_key" },
+        })
+      )) as Response;
+      expect(res.status).toBe(201);
+      expect((await res.json()).url).toContain("/photo-upload/");
+    }
+  });
+
   test("an answer naming another host is not handed on", async () => {
     await hosted_npo();
 
