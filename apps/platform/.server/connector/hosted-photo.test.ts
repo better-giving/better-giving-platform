@@ -502,6 +502,17 @@ describe("the upload page", () => {
     }
   );
 
+  test("a 5xx is reported on every answer, and does not use up the standing-refusal report", async () => {
+    await hosted_npo();
+    for (const status of [503, 503, 403]) {
+      const { url } = await (await make_link()).json();
+      fetch_mock.mockClear();
+      fetch_mock.mockResolvedValueOnce(new Response("x", { status }));
+      await upload(token_of(url));
+    }
+    expect(report_error).toHaveBeenCalledTimes(3);
+  });
+
   test("a 429 is reported on every refusal", async () => {
     await hosted_npo();
     for (let i = 0; i < 2; i++) {
