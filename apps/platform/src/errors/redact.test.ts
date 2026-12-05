@@ -20,6 +20,12 @@ describe("redact", () => {
         `https://hope.better.giving/photo/${TOKEN}`,
         "https://hope.better.giving/photo/[redacted]",
       ],
+      // a source path or asset url is not a credential
+      [
+        "at x (/app/src/components/photo/avatar.tsx:12:3)",
+        "at x (/app/src/components/photo/avatar.tsx:12:3)",
+      ],
+      ["GET /assets/photo/hero.jpg 404", "GET /assets/photo/hero.jpg 404"],
       ["/campaigns/abc", "/campaigns/abc"],
     ]) {
       expect(redact_text(raw!)).toBe(out);
