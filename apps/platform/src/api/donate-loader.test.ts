@@ -270,6 +270,7 @@ describe("donate page for a hosted nonprofit", () => {
     expect(res.headers.get("location")).toBe(
       "https://hosted-one.better.giving"
     );
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
   });
 
   it("keeps a gift to a program on Platform's page, with the program", async () => {

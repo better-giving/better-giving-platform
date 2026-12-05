@@ -53,7 +53,13 @@ const donate_data = async (
     } catch (err) {
       report_error(err, { endow_id: id });
     }
-    if (site) throw redirect(site.url, 302);
+    // never cached: a site that is paused or failed must stop getting donors at once
+    if (site) {
+      throw redirect(site.url, {
+        status: 302,
+        headers: { "cache-control": "private, no-store" },
+      });
+    }
   }
 
   const { user } = await get_session(request);
