@@ -9,7 +9,7 @@ import { msg } from "@/queue";
 import type { Progress, TStatus } from "@/reg";
 import { org_slug } from "@/schemas";
 import { hosting_client } from "$/hosting/client";
-import { enqueue, in_dedupe_window } from "$/kit/queue";
+import { enqueue, in_dedupe_window, schedule } from "$/kit/queue";
 import { wise } from "$/kit/wise";
 import { db } from "$/pg/db";
 import { is_unique_violation } from "$/pg/errors";
@@ -65,10 +65,12 @@ export async function announce_approval(row: IApprovedRow | null) {
   if (in_dedupe_window(row.updated_at)) {
     await enqueue(
       ...(row.o_bank_id ? [msg("banking-new", { npo_id })] : []),
-      msg("reg-updated", row),
-      // hosting off: nothing to provision, approval is as it was
-      ...(hosting_client() ? [msg("hosted-site-provision", { npo_id })] : [])
+      msg("reg-updated", row)
     );
+    // hosting off: nothing to provision, approval is as it was. scheduled, not
+    // enqueued: a site failing on its retries must not hold the notice lane
+    if (hosting_client())
+      await schedule(msg("hosted-site-provision", { npo_id }));
   }
   return npo_id;
 }

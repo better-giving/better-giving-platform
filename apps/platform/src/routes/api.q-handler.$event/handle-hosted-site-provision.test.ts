@@ -40,6 +40,7 @@ vi.mock("$/partner/webhook-deliveries", async (orig) => ({
   send_test: vi.fn(async () => ({ status: 204, reason: null, excerpt: "" })),
 }));
 
+import { send_test } from "$/partner/webhook-deliveries";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { handle_hosted_site_provision } from "./handle-hosted-site-provision";
 import { action } from "./route";
@@ -70,6 +71,8 @@ beforeEach(async () => {
 afterEach(() => {
   vi.restoreAllMocks();
 });
+
+const NOT_LAST = { last: false };
 
 let n = 0;
 async function approved_npo(with_member = true) {
@@ -109,7 +112,7 @@ describe("handle_hosted_site_provision", () => {
     const npo_id = await approved_npo();
     const hosting = new FakeHosting();
 
-    await handle_hosted_site_provision(db(), { npo_id }, hosting);
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
 
     const site = (await get_site(db(), npo_id))!;
     expect(site.state).toBe("live");
@@ -121,8 +124,8 @@ describe("handle_hosted_site_provision", () => {
     const npo_id = await approved_npo();
     const hosting = new FakeHosting();
 
-    await handle_hosted_site_provision(db(), { npo_id }, hosting);
-    await handle_hosted_site_provision(db(), { npo_id }, hosting);
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
 
     expect(hosting.tenants.size).toBe(1);
     expect(hosting.count("put_tenant")).toBe(1);
@@ -134,8 +137,8 @@ describe("handle_hosted_site_provision", () => {
     hosting.fail_next_on("put_tenant", retryable);
 
     await expect(
-      handle_hosted_site_provision(db(), { npo_id }, hosting)
-    ).rejects.toThrow(/hosting unavailable/);
+      handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting)
+    ).rejects.toThrow(/not ready: hosting unavailable/);
     expect((await get_site(db(), npo_id))!.state).toBe("creating");
 
     // the queue's backoff outlasts the attempt's lease
@@ -143,7 +146,7 @@ describe("handle_hosted_site_provision", () => {
       .current!.db.update(hosted_sites)
       .set({ updated_at: sql`now() - interval '10 minutes'` })
       .where(eq(hosted_sites.npo_id, npo_id));
-    await handle_hosted_site_provision(db(), { npo_id }, hosting);
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
     expect(hosting.tenants.size).toBe(1);
   });
 
@@ -152,17 +155,61 @@ describe("handle_hosted_site_provision", () => {
     const hosting = new FakeHosting();
     hosting.fail_next_on("put_tenant", final);
 
-    await handle_hosted_site_provision(db(), { npo_id }, hosting);
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
 
     const site = (await get_site(db(), npo_id))!;
     expect(site.state).toBe("failed");
     expect(site.last_error).toMatch(/reserved/);
+    expect(report_error).toHaveBeenCalledOnce();
+  });
+
+  test("the last attempt of a retryable failure reports instead of throwing", async () => {
+    const npo_id = await approved_npo();
+    const hosting = new FakeHosting();
+    hosting.fail_next_on("put_tenant", retryable);
+
+    await handle_hosted_site_provision(
+      db(),
+      { npo_id },
+      { last: true },
+      hosting
+    );
+
+    expect(report_error).toHaveBeenCalledOnce();
+    expect(report_error.mock.calls[0][0].message).toMatch(
+      /hosting unavailable/
+    );
+  });
+
+  test("a tenant still creating with no error acks without a retry", async () => {
+    const npo_id = await approved_npo();
+    const hosting = new FakeHosting();
+    hosting.create_state = "creating";
+
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
+
+    expect((await get_site(db(), npo_id))!.state).toBe("creating");
+    expect(report_error).not.toHaveBeenCalled();
+  });
+
+  test("a live site whose event endpoint is not ready throws for a retry", async () => {
+    const npo_id = await approved_npo();
+    const hosting = new FakeHosting();
+    vi.mocked(send_test).mockResolvedValueOnce({
+      status: 500,
+      reason: null,
+      excerpt: "",
+    } as never);
+
+    await expect(
+      handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting)
+    ).rejects.toThrow(/event endpoint test was not answered 204/);
   });
 
   test("hosting off at delivery acks and writes nothing", async () => {
     const npo_id = await approved_npo();
 
-    await handle_hosted_site_provision(db(), { npo_id }, null);
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, null);
 
     expect(await get_site(db(), npo_id)).toBeNull();
     expect(await test_db.current!.db.select().from(partner_keys)).toEqual([]);
@@ -172,7 +219,7 @@ describe("handle_hosted_site_provision", () => {
     const npo_id = await approved_npo(false);
     const hosting = new FakeHosting();
 
-    await handle_hosted_site_provision(db(), { npo_id }, hosting);
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
 
     expect(report_error).toHaveBeenCalledOnce();
     expect(await get_site(db(), npo_id)).toBeNull();
@@ -182,7 +229,12 @@ describe("handle_hosted_site_provision", () => {
   test("a nonprofit that no longer exists is reported once and acked", async () => {
     const hosting = new FakeHosting();
 
-    await handle_hosted_site_provision(db(), { npo_id: 987654 }, hosting);
+    await handle_hosted_site_provision(
+      db(),
+      { npo_id: 987654 },
+      NOT_LAST,
+      hosting
+    );
 
     expect(report_error).toHaveBeenCalledOnce();
     expect(

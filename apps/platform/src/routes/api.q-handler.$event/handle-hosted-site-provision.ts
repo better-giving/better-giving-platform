@@ -1,10 +1,6 @@
 import { report_error } from "#/errors/report";
-import type { IHostedSiteProvisionPayload } from "@/queue";
-import {
-  HostingOffError,
-  hosting_client,
-  type IHostingClient,
-} from "$/hosting/client";
+import type { IAttempt, IHostedSiteProvisionPayload } from "@/queue";
+import { hosting_client, type IHostingClient } from "$/hosting/client";
 import { ProvisionError, provision_site } from "$/hosting/provision";
 import type { DbOrTx } from "$/pg/queries/helpers";
 
@@ -16,16 +12,19 @@ import type { DbOrTx } from "$/pg/queries/helpers";
  * - no such nonprofit, or no member to hand the site to: reported once and
  *   acked; a retry would find the same thing.
  * - a final hosting refusal: provision has left the row `failed` with its
- *   `last_error`; acked.
+ *   `last_error`; reported and acked.
  * - a retryable hosting failure, or a live site whose event endpoint is not
  *   ready yet: thrown, so the queue retries on its backoff. provision is
  *   idempotent per attempt, so the retry adopts what hosting already made.
- * - a tenant hosting still reports `creating`: acked; staff's refresh picks it
- *   up, nothing polls.
+ *   the last attempt reports instead of throwing, so the failure is seen
+ *   rather than parked in the dead-letter queue.
+ * - a tenant hosting still reports `creating`: acked, nothing polls. staff's
+ *   provision on the hosted-sites route finishes it.
  */
 export async function handle_hosted_site_provision(
   db: DbOrTx,
   p: IHostedSiteProvisionPayload,
+  attempt: IAttempt = { last: false },
   hosting: IHostingClient | null = hosting_client()
 ) {
   if (!hosting) return;
@@ -34,7 +33,6 @@ export async function handle_hosted_site_provision(
   try {
     result = await provision_site({ db, hosting, npo_id: p.npo_id, by: null });
   } catch (err) {
-    if (err instanceof HostingOffError) return;
     if (err instanceof ProvisionError) {
       report_error(err, { npo_id: p.npo_id, during: "hosted site provision" });
       return;
@@ -43,10 +41,20 @@ export async function handle_hosted_site_provision(
   }
 
   const { site, ready } = result;
-  if (ready || site.state === "failed") return;
+  if (ready) return;
+  const ctx = { npo_id: p.npo_id, during: "hosted site provision" };
+  if (site.state === "failed") {
+    report_error(new Error(`hosted site ${site.label} failed`), {
+      ...ctx,
+      last_error: site.last_error,
+    });
+    return;
+  }
   if (site.last_error || site.state === "live") {
-    throw new Error(
+    const err = new Error(
       `hosted site ${site.label} not ready: ${site.last_error ?? "event endpoint pending"}`
     );
+    if (!attempt.last) throw err;
+    report_error(err, ctx);
   }
 }

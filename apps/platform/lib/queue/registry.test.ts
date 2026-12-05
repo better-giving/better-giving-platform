@@ -314,6 +314,7 @@ describe("msg() — delivery is wire-format too", () => {
         },
         "hosted-site-provision": {
           "dedupe": "hosted-site.provision_7",
+          "delay_s": 0,
           "id": "hosted-site-provision",
           "retries": 4,
         },

@@ -348,8 +348,10 @@ const delivery: Partial<{ [K in Kind]: IDelivery }> = {
   // already acted adopts the tenant instead of creating a second one. a retry
   // inside the attempt's 2 min lease (the default backoff's first, ~12s) finds
   // the attempt in flight, makes no call and throws again, so the fourth is
-  // what covers an outage that outlasts the first three
-  "hosted-site-provision": { retries: 4 },
+  // what covers an outage that outlasts the first three. sent through
+  // `schedule` right after the approval, so a site that keeps failing on its
+  // backoff never holds the notice lane's mail behind it
+  "hosted-site-provision": { retries: 4, delay_s: 0 },
   "invite-email": { retries: 3 },
   "lock-tx-created": { retries: 3 },
   // the handler acks a notice already sent or held under another's lease; a
@@ -428,7 +430,7 @@ const lanes: { [K in Kind]: Lane } = {
   "don-sttl-receipt": "notice",
   "fiat-notice": "notice",
   "fund-member-removed": "notice",
-  // no funds move: it only stands a site up for a nonprofit already approved
+  // no funds move; sent through `schedule`, so a failing site never holds a lane
   "hosted-site-provision": "notice",
   "invite-email": "notice",
   "lock-tx-created": "notice",

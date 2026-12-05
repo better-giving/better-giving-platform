@@ -46,7 +46,7 @@ const handlers: Handlers = {
   "don-sttl-receipt": handle_don_receipt,
   "fiat-notice": handle_fiat_notice,
   "fund-member-removed": handle_fund_member_removed,
-  "hosted-site-provision": (p) => handle_hosted_site_provision(db, p),
+  "hosted-site-provision": (p, a) => handle_hosted_site_provision(db, p, a),
   "invite-email": handle_invite,
   "lock-tx-created": handle_lock_tx_created,
   "owed-notice": (p) => handle_owed_notice(db, p),

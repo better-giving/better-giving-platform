@@ -46,6 +46,9 @@ vi.mock("$/kit/queue", async (orig) => ({
   enqueue: vi.fn(async (...msgs: IMsg[]) => {
     enqueued.push(...msgs);
   }),
+  schedule: vi.fn(async (...msgs: IMsg[]) => {
+    enqueued.push(...msgs);
+  }),
 }));
 
 // hosting is off unless a test turns it on
@@ -458,7 +461,7 @@ describe("approve", () => {
       await verdict("approved");
       await verdict("approved");
 
-      expect(provisions().length).toBeGreaterThan(0);
+      expect(provisions()).toHaveLength(2);
       expect(new Set(provisions().map((m) => m.dedupe)).size).toBe(1);
     });
 
