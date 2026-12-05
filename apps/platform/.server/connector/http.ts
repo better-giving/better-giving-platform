@@ -40,13 +40,16 @@ export type LiveKey = { id: string; npo_id: number; allowed_by: string };
 export async function open_key(
   db: DbOrTx,
   request: Request,
-  opts: { photo_link?: boolean } = {}
+  opts: { photo_link?: boolean; local?: boolean } = {}
 ): Promise<LiveKey | Response> {
   const live = await require_live_key(db, request);
   if (live instanceof Response) return live;
   if (!reserve_keyed(live.id)) return problem(429, "rate_limited");
   // a hosted nonprofit's request is answered by its site, so every caller
   // that returns a Response from here never reads or writes Platform's data
+  // `local`: the answer is built from Platform's own records of the person, so
+  // a site could not give it
+  if (opts.local) return live;
   const forwarded = await forward_if_hosted(db, request, live.npo_id, opts);
   if (forwarded) return forwarded;
   return live;

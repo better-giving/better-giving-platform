@@ -211,6 +211,58 @@ describe("a hosted, ready nonprofit", () => {
   });
 });
 
+describe("a site that is down", () => {
+  const ask = (npo_id: number) =>
+    forward_if_hosted(
+      as_db(t.db),
+      req("/connector/v1/campaigns"),
+      npo_id
+    ) as Promise<Response>;
+
+  test("a 5xx is reported once with the nonprofit id and the status; the caller's answer stays the site's", async () => {
+    const { npo } = await hosted_npo();
+    fetch_mock.mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ code: "internal_error" }), {
+          status: 503,
+          headers: { "content-type": "application/problem+json" },
+        })
+    );
+
+    expect((await ask(npo.id)).status).toBe(503);
+    expect((await ask(npo.id)).status).toBe(503);
+
+    expect(report_error).toHaveBeenCalledOnce();
+    expect(report_error.mock.calls[0][1]).toMatchObject({
+      npo_id: npo.id,
+      status: 503,
+    });
+  });
+
+  test("a timeout or unreachable site is reported once, and still answered with the plain 502", async () => {
+    const { npo } = await hosted_npo();
+    fetch_mock.mockRejectedValue(new DOMException("t", "TimeoutError"));
+
+    for (let i = 0; i < 2; i++) {
+      const res = await ask(npo.id);
+      expect(res.status).toBe(502);
+      expect((await res.json()).code).toBe("site_unavailable");
+    }
+
+    expect(report_error).toHaveBeenCalledOnce();
+    expect(report_error.mock.calls[0][1]).toMatchObject({
+      npo_id: npo.id,
+      status: null,
+    });
+  });
+
+  test("a healthy answer reports nothing", async () => {
+    const { npo } = await hosted_npo();
+    expect((await ask(npo.id)).status).toBe(200);
+    expect(report_error).not.toHaveBeenCalled();
+  });
+});
+
 describe("what comes back from the site", () => {
   test("keeps its status, content type and retry-after, and drops its cookies and cache headers", async () => {
     const { npo } = await hosted_npo();

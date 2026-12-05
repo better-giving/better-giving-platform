@@ -20,6 +20,21 @@ const RETURNED = ["content-type", "retry-after"] as const;
  * (a new key) */
 const reported = new Map<number, string>();
 
+/** nonprofits whose site fault was reported in this server instance */
+const faulted = new Set<number>();
+
+/** an unreachable, slow or failing site, once per nonprofit per instance; the
+ * caller's answer is the plain one either way */
+function report_fault(npo_id: number, status: number | null) {
+  if (faulted.has(npo_id)) return;
+  faulted.add(npo_id);
+  report_error(new Error("hosted site did not serve a connector request"), {
+    where: "connector-forward",
+    npo_id,
+    status,
+  });
+}
+
 const unavailable = (detail: string) =>
   problem(503, "site_unavailable", { detail });
 
@@ -51,10 +66,12 @@ async function ask_site(
       }
     );
   } catch {
+    report_fault(site.npo_id, null);
     return problem(502, "site_unavailable", {
       detail: "This nonprofit's site did not answer. Try again in a moment.",
     });
   }
+  if (res.status >= 500) report_fault(site.npo_id, res.status);
   if (res.status !== 401) return res;
   await res.body?.cancel().catch(() => {});
   if (reported.get(site.npo_id) !== site.connector_key_sealed) {

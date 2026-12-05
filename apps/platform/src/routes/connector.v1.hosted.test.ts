@@ -35,8 +35,10 @@ vi.mock("$/pg/db", () => ({
     { get: (_, key) => (held.db as Record<PropertyKey, unknown>)[key] }
   ),
 }));
-vi.mock("$/connector/gate", async (actual) => ({
-  ...(await actual<typeof import("$/connector/gate")>()),
+// no spread of the real module: loading it pulls `http` in through `reads`,
+// which would then bind the real key check instead of this one
+vi.mock("$/connector/gate", () => ({
+  reserve_ip: () => ({}),
   require_live_key: async () =>
     held.refuse
       ? new Response("{}", { status: 401 })
@@ -47,6 +49,7 @@ vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
 
 const hello = await import("./connector.v1.hello");
 const splat = await import("./connector.v1.$");
+const memberships = await import("./connector.v1.memberships");
 const { CONNECTOR_ACTIONS, HOSTED_SITE_ACTIONS } = await import(
   "$/connector/actions"
 );
@@ -180,6 +183,25 @@ describe("an action Platform does not serve", () => {
     const refused = await call("PATCH", "/connector/v1/campaigns/c1/content");
     // a refused key on a hosted action is told to reconnect, not that it is unknown
     expect(refused.status).toBe(401);
+    expect(fetch_mock).not.toHaveBeenCalled();
+  });
+
+  test("a hosted nonprofit's memberships are Platform's own answer and reach no site", async () => {
+    await seed(true);
+    fetch_mock.mockClear();
+
+    const res = (await memberships.loader({
+      request: new Request("https://bg.test/connector/v1/memberships", {
+        headers: { authorization: "Bearer cnk_platform_key" },
+      }),
+      url: new URL("https://bg.test/connector/v1/memberships"),
+      params: {},
+      context: {},
+    } as never)) as Response;
+
+    const body = await res.json();
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    expect(body).toHaveProperty("data");
     expect(fetch_mock).not.toHaveBeenCalled();
   });
 

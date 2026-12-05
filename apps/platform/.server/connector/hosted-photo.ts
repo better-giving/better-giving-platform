@@ -211,36 +211,32 @@ export async function save_hosted_photo(
       status: 200,
     };
   }
-  // the site refused before it took its link: the photo can be sent again
+  // the site's words are never relayed: each refusal reads as the classic
+  // page's message for it, and only a used or expired link reads as expired
   if (res.status === 413) {
     await reopen(db, link.id);
     return ready(413, photo_too_large);
   }
-  if (res.status === 400) {
+  if (res.status === 400 || res.status === 415 || res.status === 422) {
     await reopen(db, link.id);
-    return ready(400, "The site did not accept that photo. Choose another.");
+    return ready(415, "Choose a JPEG, PNG or WebP photo.");
   }
-  if (res.status >= 500) {
-    report_error(new Error(`hosted site answered ${res.status} to a photo`), {
-      where: "hosted photo upload",
-      link: link.id,
-    });
-    await reopen(db, link.id);
-    return failed;
+  if (res.status === 404 || res.status === 410) {
+    // a definite answer: a reload must not read it as a save in flight
+    await db
+      .update(hosted_photo_links)
+      .set({ expires_at: new Date().toISOString() })
+      .where(eq(hosted_photo_links.id, link.id))
+      .catch(() => undefined);
+    return GONE;
   }
-  // any other refusal (its link spent or expired, its key turned off, a
-  // conflict) leaves the site's link unusable, so this one is too
-  if (res.status !== 404 && res.status !== 410) {
-    report_error(new Error(`hosted site answered ${res.status} to a photo`), {
-      where: "hosted photo upload",
-      link: link.id,
-    });
-  }
-  // a refusal is a definite answer: a reload must not read it as a save in flight
-  await db
-    .update(hosted_photo_links)
-    .set({ expires_at: new Date().toISOString() })
-    .where(eq(hosted_photo_links.id, link.id))
-    .catch(() => undefined);
-  return GONE;
+  // a server error, or a refusal that says nothing about the photo or the link
+  // (key turned off, conflict, rate limit): reported, and the link stays usable
+  report_error(new Error(`hosted site answered ${res.status} to a photo`), {
+    where: "hosted photo upload",
+    link: link.id,
+    status: res.status,
+  });
+  await reopen(db, link.id);
+  return failed;
 }

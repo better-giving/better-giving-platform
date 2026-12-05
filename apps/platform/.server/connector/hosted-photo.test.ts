@@ -11,6 +11,7 @@ import {
   vi,
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { photo_too_large } from "@/constants/upload";
 import { FakeHosting } from "../hosting/fake";
 import { provision_site } from "../hosting/provision";
 import type { DbOrTx } from "../pg/queries/helpers";
@@ -334,21 +335,66 @@ describe("the upload page", () => {
     expect(res.page.state).toBe("gone");
   });
 
-  test("a site that refuses its own link is reported and the link reads gone", async () => {
-    await hosted_npo();
-    const { url } = await (await make_link()).json();
-    fetch_mock.mockClear();
-    fetch_mock.mockResolvedValueOnce(new Response("no", { status: 403 }));
+  test.each([404, 410])(
+    "a site answering %s reads as a used or expired link, on reload too",
+    async (status) => {
+      await hosted_npo();
+      const { url } = await (await make_link()).json();
+      fetch_mock.mockClear();
+      fetch_mock.mockResolvedValueOnce(new Response("x", { status }));
 
-    const res = await upload(token_of(url));
+      const res = await upload(token_of(url));
 
-    expect(res.status).toBe(404);
-    expect(res.page.state).toBe("gone");
-    expect(report_error).toHaveBeenCalledOnce();
-    // a reload straight after is a refusal, not a save in flight
-    const reload = await read_photo_page(as_db(t.db), token_of(url));
-    expect(reload.page.state).toBe("gone");
-  });
+      expect(res.status).toBe(404);
+      expect(res.page.state).toBe("gone");
+      expect(report_error).not.toHaveBeenCalled();
+      const reload = await read_photo_page(as_db(t.db), token_of(url));
+      expect(reload.page.state).toBe("gone");
+    }
+  );
+
+  test.each([400, 415, 422])(
+    "a site answering %s reads as the classic file type message and the link stays usable",
+    async (status) => {
+      await hosted_npo();
+      const { url } = await (await make_link()).json();
+      const token = token_of(url);
+      fetch_mock.mockClear();
+      fetch_mock.mockResolvedValueOnce(
+        new Response("site words that are not relayed", { status })
+      );
+
+      const res = await upload(token);
+
+      expect(res.status).toBe(415);
+      expect(res.page).toEqual({
+        state: "ready",
+        campaign: "Hope Water",
+        error: "Choose a JPEG, PNG or WebP photo.",
+      });
+      fetch_mock.mockResolvedValueOnce(new Response("ok", { status: 200 }));
+      expect((await upload(token)).page.state).toBe("saved");
+    }
+  );
+
+  test.each([401, 403, 409, 429])(
+    "a site answering %s is reported, never reads as expired, and the link stays usable",
+    async (status) => {
+      await hosted_npo();
+      const { url } = await (await make_link()).json();
+      const token = token_of(url);
+      fetch_mock.mockClear();
+      fetch_mock.mockResolvedValueOnce(new Response("no", { status }));
+
+      const res = await upload(token);
+
+      expect(res.page.state).toBe("failed");
+      expect(report_error).toHaveBeenCalledOnce();
+      expect(report_error.mock.calls[0][1]).toMatchObject({ status });
+      const reload = await read_photo_page(as_db(t.db), token);
+      expect(reload.page.state).toBe("ready");
+    }
+  );
 
   test("a site that is too slow may have saved: the link is not released", async () => {
     await hosted_npo();
@@ -377,7 +423,10 @@ describe("the upload page", () => {
 
     const refused = await upload(token);
     expect(refused.status).toBe(413);
-    expect(refused.page.state).toBe("ready");
+    expect(refused.page).toMatchObject({
+      state: "ready",
+      error: photo_too_large,
+    });
 
     fetch_mock.mockResolvedValueOnce(new Response("ok", { status: 200 }));
     expect((await upload(token)).page.state).toBe("saved");

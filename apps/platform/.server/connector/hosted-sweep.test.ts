@@ -1,0 +1,98 @@
+import { eq } from "drizzle-orm";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "vitest";
+import { seed_npo } from "#/__tests__/fixtures/funds";
+import { seal, unseal } from "../partner/keys";
+import type { DbOrTx } from "../pg/queries/helpers";
+import { hosted_photo_links, hosted_sites } from "../pg/schema/hosted-sites";
+import { npos } from "../pg/schema/npo";
+import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
+import { sweep } from "./keys";
+
+const as_db = (x: unknown) => x as DbOrTx;
+const NOW = new Date("2026-12-05T12:00:00.000Z");
+const HOUR = 60 * 60 * 1000;
+const hex = (c: string) => c.repeat(64);
+
+let t: TestDb;
+
+beforeAll(async () => {
+  t = await create_test_db();
+}, 30_000);
+
+afterAll(async () => {
+  await t?.client.close();
+});
+
+beforeEach(async () => {
+  await t.db.delete(hosted_photo_links);
+  await t.db.delete(hosted_sites);
+  await t.db.delete(npos);
+});
+
+const seed_site = async () => {
+  const npo = (await seed_npo(t.db, {
+    slug: "hope-water",
+    name: "Hope Water",
+    registration_number: "EIN-SW1",
+  }))!;
+  await t.db.insert(hosted_sites).values({
+    npo_id: npo.id,
+    label: "hope-water",
+    state: "live",
+    ready_at: NOW.toISOString(),
+    connector_key_sealed: seal("site-connector-key"),
+  });
+  return npo;
+};
+
+const link = (npo_id: number, c: string, expires: Date) => ({
+  id: `link-${c}`,
+  token_hash: hex(c),
+  npo_id,
+  site_token_sealed: seal("site-token"),
+  expires_at: expires.toISOString(),
+});
+
+describe("the connector sweep and a hosted site", () => {
+  test("deletes hosted photo links past their expiry and keeps live ones", async () => {
+    const npo = await seed_site();
+    await t.db
+      .insert(hosted_photo_links)
+      .values([
+        link(npo.id, "a", new Date(NOW.getTime() - HOUR)),
+        link(npo.id, "b", new Date(NOW.getTime() + HOUR)),
+      ]);
+
+    const swept = await sweep(as_db(t.db), NOW);
+
+    expect(swept.photo_links_deleted).toBe(1);
+    const left = await t.db.select().from(hosted_photo_links);
+    expect(left.map((l) => l.id)).toEqual(["link-b"]);
+  });
+
+  test("leaves a hosted site's connector key unchanged", async () => {
+    const npo = await seed_site();
+    const [before] = await t.db
+      .select()
+      .from(hosted_sites)
+      .where(eq(hosted_sites.npo_id, npo.id));
+
+    // far past every window the sweep applies to a key
+    await sweep(as_db(t.db), new Date(NOW.getTime() + 400 * 24 * HOUR));
+
+    const [after] = await t.db
+      .select()
+      .from(hosted_sites)
+      .where(eq(hosted_sites.npo_id, npo.id));
+    expect(after.connector_key_sealed).toBe(before.connector_key_sealed);
+    expect(unseal(after.connector_key_sealed!)).toBe("site-connector-key");
+    expect(after.state).toBe("live");
+  });
+});

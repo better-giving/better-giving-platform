@@ -8,6 +8,7 @@ import {
   connector_keys,
   connector_photo_links,
 } from "../pg/schema/connector";
+import { hosted_photo_links } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
 import { user_npo_memberships } from "../pg/schema/user";
 import { PHOTO_LINK_KEEP_MS } from "./photo-links";
@@ -307,11 +308,16 @@ export async function sweep(
       )
     )
     .returning({ id: connector_photo_links.id });
+  // a hosted link's site token is sealed on its row, so it goes at expiry
+  const hosted_links = await db
+    .delete(hosted_photo_links)
+    .where(lt(hosted_photo_links.expires_at, now_iso))
+    .returning({ id: hosted_photo_links.id });
   return {
     keys_deleted: deleted.length,
     keys_revoked: revoked.length,
     codes_deleted: codes.length,
     idempotency_deleted: idem.length,
-    photo_links_deleted: photo_links.length,
+    photo_links_deleted: photo_links.length + hosted_links.length,
   };
 }
