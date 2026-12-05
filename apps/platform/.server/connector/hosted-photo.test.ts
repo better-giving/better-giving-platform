@@ -25,6 +25,7 @@ import {
 } from "../pg/schema/partner";
 import { user_npo_memberships } from "../pg/schema/user";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
+import { PHOTO_TYPE_REFUSED } from "./photo-file";
 
 const report_error = vi.hoisted(() => vi.fn());
 vi.mock("#/errors/report", () => ({ report_error }));
@@ -432,20 +433,34 @@ describe("the upload page", () => {
     expect((await upload(token)).page.state).toBe("saved");
   });
 
-  test("a site that failed leaves the link usable for another try", async () => {
+  test.each([500, 502, 503, 504])(
+    "a site answering %s may have saved: reported, the link stays claimed and reads as unknown",
+    async (status) => {
+      await hosted_npo();
+      const { url } = await (await make_link()).json();
+      const token = token_of(url);
+      fetch_mock.mockClear();
+      fetch_mock.mockResolvedValueOnce(new Response("down", { status }));
+
+      const res = await upload(token);
+
+      expect(res.status).toBe(500);
+      expect(res.page.state).toBe("unknown");
+      expect(report_error).toHaveBeenCalledOnce();
+      expect(report_error.mock.calls[0][1]).toMatchObject({ status });
+      // a second post meanwhile is not sent on
+      expect((await upload(token)).status).toBe(409);
+      expect(fetch_mock).toHaveBeenCalledOnce();
+    }
+  );
+
+  test("the file type message is the classic page's own", async () => {
     await hosted_npo();
     const { url } = await (await make_link()).json();
-    const token = token_of(url);
     fetch_mock.mockClear();
-    fetch_mock.mockResolvedValueOnce(new Response("down", { status: 503 }));
-
-    const failed = await upload(token);
-    expect(failed.status).toBe(500);
-    expect(failed.page.state).toBe("failed");
-    expect(report_error).toHaveBeenCalled();
-
-    fetch_mock.mockResolvedValueOnce(new Response("ok", { status: 200 }));
-    const retried = await upload(token);
-    expect(retried.page.state).toBe("saved");
+    fetch_mock.mockResolvedValueOnce(new Response("x", { status: 415 }));
+    const res = await upload(token_of(url));
+    // the constant the classic page's own refusal is built from
+    expect(res.page).toMatchObject({ error: PHOTO_TYPE_REFUSED });
   });
 });

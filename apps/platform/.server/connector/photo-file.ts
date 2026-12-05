@@ -4,6 +4,8 @@ import { basename, IMAGE_TYPES, sniff, type_of } from "../blob-upload";
 /** a multipart body's framing beside the file itself */
 const MULTIPART_SLACK = 64 * 1024;
 
+export const PHOTO_TYPE_REFUSED = "Choose a JPEG, PNG or WebP photo.";
+
 export type UploadRead =
   | { ok: true; file: File; type: string }
   | { ok: false; status: number; error: string };
@@ -33,7 +35,7 @@ export async function read_upload(request: Request): Promise<UploadRead> {
     return refuse(400, "Choose a photo to upload.");
   }
   const type = type_of(file, basename(file.name), IMAGE_TYPES);
-  if (!type) return refuse(415, "Choose a JPEG, PNG or WebP photo.");
+  if (!type) return refuse(415, PHOTO_TYPE_REFUSED);
   if (file.size > upload_limits.max_bytes) return refuse(413, photo_too_large);
   if ((await sniff(file)) !== type) {
     return refuse(

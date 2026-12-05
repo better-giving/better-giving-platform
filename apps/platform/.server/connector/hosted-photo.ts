@@ -8,7 +8,7 @@ import { seal, unseal } from "../partner/keys";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_photo_links } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
-import { read_upload } from "./photo-file";
+import { PHOTO_TYPE_REFUSED, read_upload } from "./photo-file";
 import { PHOTO_CLAIM_PENDING_MS, PHOTO_LINK_TTL_MS } from "./photo-links";
 import type { PhotoResult } from "./photo-page";
 
@@ -219,7 +219,7 @@ export async function save_hosted_photo(
   }
   if (res.status === 400 || res.status === 415 || res.status === 422) {
     await reopen(db, link.id);
-    return ready(415, "Choose a JPEG, PNG or WebP photo.");
+    return ready(415, PHOTO_TYPE_REFUSED);
   }
   if (res.status === 404 || res.status === 410) {
     // a definite answer: a reload must not read it as a save in flight
@@ -230,13 +230,18 @@ export async function save_hosted_photo(
       .catch(() => undefined);
     return GONE;
   }
-  // a server error, or a refusal that says nothing about the photo or the link
-  // (key turned off, conflict, rate limit): reported, and the link stays usable
   report_error(new Error(`hosted site answered ${res.status} to a photo`), {
     where: "hosted photo upload",
     link: link.id,
     status: res.status,
   });
+  if (res.status >= 500) {
+    // a gateway can fail after the site stored the photo and spent its link, so
+    // this reads as the timeout does: claimed, and the photo may have landed
+    return { page: { state: "unknown", campaign: link.name }, status: 500 };
+  }
+  // a refusal that says nothing about the photo or the link (key turned off,
+  // conflict, rate limit): the link stays usable
   await reopen(db, link.id);
   return failed;
 }
