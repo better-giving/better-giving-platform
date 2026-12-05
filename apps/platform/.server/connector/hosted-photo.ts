@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { report_error } from "#/errors/report";
 import { photo_too_large } from "@/constants/upload";
 import { site_host } from "../hosting/label";
@@ -20,6 +20,10 @@ const SITE_TIMEOUT_MS = 25_000;
 const sha256_hex = (value: string) =>
   createHash("sha256").update(value, "utf8").digest("hex");
 
+/** nonprofits whose site's standing refusal (401, 403, 409) of a photo was
+ * reported in this server instance; a saved photo clears the entry */
+const refused = new Set<number>();
+
 const GONE: PhotoResult = { page: { state: "gone" }, status: 404 };
 
 /** the site's link token out of the url its answer named, or null when the
@@ -39,6 +43,8 @@ export async function issue_hosted_link(
     npo_id: number;
     site_token: string;
     site_expires_at: string;
+    /** the campaign's name from the site, or null when it could not be read */
+    campaign_name?: string | null;
     now?: Date;
   }
 ): Promise<{ token: string; expires_at: string } | null> {
@@ -55,6 +61,7 @@ export async function issue_hosted_link(
     token_hash: sha256_hex(token),
     npo_id: args.npo_id,
     site_token_sealed: seal(args.site_token),
+    campaign_name: args.campaign_name || null,
     expires_at: expires_at.toISOString(),
   });
   return { token, expires_at: expires_at.toISOString() };
@@ -66,7 +73,7 @@ async function find_link(db: DbOrTx, token: string) {
     .select({
       id: hosted_photo_links.id,
       npo_id: hosted_photo_links.npo_id,
-      name: npos.name,
+      name: sql<string>`coalesce(${hosted_photo_links.campaign_name}, ${npos.name})`,
       site_token_sealed: hosted_photo_links.site_token_sealed,
       expires_at: hosted_photo_links.expires_at,
       used_at: hosted_photo_links.used_at,
@@ -200,6 +207,7 @@ export async function save_hosted_photo(
   await res.body?.cancel().catch(() => undefined);
 
   if (res.ok) {
+    refused.delete(link.npo_id);
     await db
       .update(hosted_photo_links)
       .set({ saved_at: new Date().toISOString() })
@@ -230,11 +238,19 @@ export async function save_hosted_photo(
       .catch(() => undefined);
     return GONE;
   }
-  report_error(new Error(`hosted site answered ${res.status} to a photo`), {
-    where: "hosted photo upload",
-    link: link.id,
-    status: res.status,
-  });
+  // a site that keeps turning photos away for its own reasons is reported once
+  // per instance per nonprofit, not on every retry
+  const standing =
+    res.status === 401 || res.status === 403 || res.status === 409;
+  if (!standing || !refused.has(link.npo_id)) {
+    if (standing) refused.add(link.npo_id);
+    report_error(new Error(`hosted site answered ${res.status} to a photo`), {
+      where: "hosted photo upload",
+      link: link.id,
+      npo_id: link.npo_id,
+      status: res.status,
+    });
+  }
   if (res.status >= 500) {
     // a gateway can fail after the site stored the photo and spent its link, so
     // this reads as the timeout does: claimed, and the photo may have landed

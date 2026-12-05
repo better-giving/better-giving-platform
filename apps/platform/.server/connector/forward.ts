@@ -72,6 +72,8 @@ async function ask_site(
     });
   }
   if (res.status >= 500) report_fault(site.npo_id, res.status);
+  // a healthy answer re-arms the report for the next outage
+  else faulted.delete(site.npo_id);
   if (res.status !== 401) return res;
   await res.body?.cancel().catch(() => {});
   if (reported.get(site.npo_id) !== site.connector_key_sealed) {
@@ -104,6 +106,39 @@ const passed_on = (res: Response) => {
   return new Response(res.body, { status: res.status, headers: out });
 };
 
+const NAME_MAX = 200;
+
+/** the campaign's name from the site's own `get_campaign`, through the same
+ * client, key and timeout; null on any failure, which never stops a link */
+async function campaign_name_of(
+  site: SiteRow & { connector_key_sealed: string },
+  request: Request,
+  body: ArrayBuffer
+): Promise<string | null> {
+  try {
+    const sent = JSON.parse(new TextDecoder().decode(body)) as {
+      target?: { id?: unknown };
+    };
+    const id = sent?.target?.id;
+    if (typeof id !== "string" || id === "") return null;
+    const read = new Request(
+      new URL(`/connector/v1/campaigns/${encodeURIComponent(id)}`, request.url),
+      { method: "GET", headers: { accept: "application/json" } }
+    );
+    const res = await ask_site(site, read, undefined);
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      return null;
+    }
+    const title = ((await res.json()) as { title?: unknown })?.title;
+    const name =
+      typeof title === "string" ? title.trim().slice(0, NAME_MAX) : "";
+    return name || null;
+  } catch {
+    return null;
+  }
+}
+
 /** the site's upload link, swapped for one on Platform: the connector posts
  * only to its own origin, so it is given a Platform page whose upload is
  * passed to the site, and the site's token stays here */
@@ -112,7 +147,8 @@ async function forward_photo_link(
   site: SiteRow & { connector_key_sealed: string },
   request: Request
 ): Promise<Response> {
-  const res = await ask_site(site, request, await request.arrayBuffer());
+  const sent = await request.arrayBuffer();
+  const res = await ask_site(site, request, sent);
   if (!res.ok) return passed_on(res);
   const made = (await res.json().catch(() => null)) as {
     url?: unknown;
@@ -125,6 +161,7 @@ async function forward_photo_link(
           npo_id: site.npo_id,
           site_token,
           site_expires_at: made.expires_at,
+          campaign_name: await campaign_name_of(site, request, sent),
         })
       : null;
   if (!issued) {

@@ -10,6 +10,7 @@ import {
   test,
   vi,
 } from "vitest";
+import { reset_rate_limits } from "#/.server/auth/rate-limit";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { photo_too_large } from "@/constants/upload";
 import { FakeHosting } from "../hosting/fake";
@@ -74,6 +75,8 @@ beforeEach(async () => {
   await t.db.delete(npos);
   await t.db.delete(user);
   report_error.mockClear();
+  // the page's per-address upload quota is shared by every test here
+  reset_rate_limits();
   fetch_mock.mockReset();
   vi.stubGlobal("fetch", fetch_mock);
 });
@@ -107,13 +110,18 @@ async function hosted_npo() {
 }
 
 /** the link Platform hands the connector, for a site that answered `site_link` */
-async function make_link(site_answer: Record<string, unknown> = {}) {
+async function make_link(
+  site_answer: Record<string, unknown> = {},
+  // what the site answers to the campaign read; by default it has no such campaign
+  campaign: Response = Response.json({ code: "not_found" }, { status: 404 })
+) {
   fetch_mock.mockResolvedValueOnce(
     Response.json(
       { url: SITE_LINK, expires_at: minutes(30), ...site_answer },
       { status: 201 }
     )
   );
+  fetch_mock.mockResolvedValueOnce(campaign);
   const res = (await link_key(
     new Request("https://bg.test/connector/v1/photos/upload-link", {
       method: "POST",
@@ -238,6 +246,95 @@ describe("the link the connector is given", () => {
 
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ code: "not_found", status: 404 });
+  });
+});
+
+describe("the campaign the page names", () => {
+  test("is read from the site with its key, stored on the link, and shown", async () => {
+    const npo = await hosted_npo();
+
+    const res = await make_link(
+      {},
+      Response.json({ id: "c1", title: "  Wells for Hope " })
+    );
+    const { url } = await res.json();
+
+    const [, read_init] = fetch_mock.mock.calls[1];
+    expect(fetch_mock.mock.calls[1][0]).toBe(
+      "https://hope-water.better.giving/connector/v1/campaigns/c1"
+    );
+    expect(read_init.method).toBe("GET");
+    expect(read_init.headers.get("authorization")).toMatch(/^Bearer \S+$/);
+    const [row] = await t.db.select().from(hosted_photo_links);
+    expect(row.npo_id).toBe(npo.id);
+    expect(row.campaign_name).toBe("Wells for Hope");
+    const page = await read_photo_page(as_db(t.db), token_of(url));
+    expect(page.page).toMatchObject({
+      state: "ready",
+      campaign: "Wells for Hope",
+    });
+  });
+
+  test.each([
+    [
+      "the site does not know the campaign",
+      () => Response.json({}, { status: 404 }),
+    ],
+    ["the site is down", () => Response.json({}, { status: 503 })],
+    ["the answer has no title", () => Response.json({ id: "c1" })],
+    ["the answer is not json", () => new Response("<html>", { status: 200 })],
+  ])(
+    "the link is still made and names the nonprofit when %s",
+    async (_, answer) => {
+      await hosted_npo();
+
+      const res = await make_link({}, answer());
+
+      expect(res.status).toBe(201);
+      const { url } = await res.json();
+      const [row] = await t.db.select().from(hosted_photo_links);
+      expect(row.campaign_name).toBeNull();
+      expect(
+        (await read_photo_page(as_db(t.db), token_of(url))).page
+      ).toMatchObject({ campaign: "Hope Water" });
+    }
+  );
+
+  test("the link is still made when the read throws", async () => {
+    await hosted_npo();
+    fetch_mock.mockResolvedValueOnce(
+      Response.json(
+        { url: SITE_LINK, expires_at: minutes(30) },
+        { status: 201 }
+      )
+    );
+    fetch_mock.mockRejectedValueOnce(new TypeError("fetch failed"));
+
+    const res = (await link_key(
+      new Request("https://bg.test/connector/v1/photos/upload-link", {
+        method: "POST",
+        body: JSON.stringify({ target: { kind: "campaign", id: "c1" } }),
+        headers: { authorization: "Bearer cnk_platform_key" },
+      })
+    )) as Response;
+
+    expect(res.status).toBe(201);
+  });
+
+  test("a saved page and an upload answer carry the campaign name too", async () => {
+    await hosted_npo();
+    const { url } = await (
+      await make_link({}, Response.json({ title: "Wells for Hope" }))
+    ).json();
+    fetch_mock.mockClear();
+    fetch_mock.mockResolvedValueOnce(new Response("ok", { status: 200 }));
+
+    const saved = await upload(token_of(url));
+
+    expect(saved.page).toMatchObject({
+      state: "saved",
+      campaign: "Wells for Hope",
+    });
   });
 });
 
@@ -377,6 +474,44 @@ describe("the upload page", () => {
       expect((await upload(token)).page.state).toBe("saved");
     }
   );
+
+  test.each([401, 403, 409])(
+    "repeated %s refusals are reported once for the nonprofit, and a saved photo re-arms it",
+    async (status) => {
+      await hosted_npo();
+      const refuse = async () => {
+        const { url } = await (await make_link()).json();
+        fetch_mock.mockClear();
+        fetch_mock.mockResolvedValueOnce(new Response("no", { status }));
+        const res = await upload(token_of(url));
+        expect(res.page.state).toBe("failed");
+        return token_of(url);
+      };
+
+      await refuse();
+      await refuse();
+      expect(report_error).toHaveBeenCalledOnce();
+      expect(report_error.mock.calls[0][1]).toMatchObject({ status });
+
+      // the site takes a photo again: a later refusal is news once more
+      const { url } = await (await make_link()).json();
+      fetch_mock.mockResolvedValueOnce(new Response("ok", { status: 200 }));
+      expect((await upload(token_of(url))).page.state).toBe("saved");
+      await refuse();
+      expect(report_error).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  test("a 429 is reported on every refusal", async () => {
+    await hosted_npo();
+    for (let i = 0; i < 2; i++) {
+      const { url } = await (await make_link()).json();
+      fetch_mock.mockClear();
+      fetch_mock.mockResolvedValueOnce(new Response("slow", { status: 429 }));
+      await upload(token_of(url));
+    }
+    expect(report_error).toHaveBeenCalledTimes(2);
+  });
 
   test.each([401, 403, 409, 429])(
     "a site answering %s is reported, never reads as expired, and the link stays usable",

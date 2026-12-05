@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   check,
+  index,
   integer,
   pgTable,
   text,
@@ -81,11 +82,16 @@ export const hosted_photo_links = pgTable(
     used_at: timestamptz("used_at"),
     // set once the site took the photo
     saved_at: timestamptz("saved_at"),
+    // the campaign's name as the site gave it when the link was made; null
+    // when that lookup failed, and the page then names the nonprofit
+    campaign_name: text("campaign_name"),
   },
   (t) => [
     check(
       "hosted_photo_links_token_hash_hex",
       sql`${t.token_hash} ~ '^[0-9a-f]{64}$'`
     ),
+    // the lookup a nonprofit's delete cascades through
+    index("hosted_photo_links_npo_id_idx").on(t.npo_id),
   ]
 );

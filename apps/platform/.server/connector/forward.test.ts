@@ -256,6 +256,31 @@ describe("a site that is down", () => {
     });
   });
 
+  test("a healthy answer re-arms the report for the next outage", async () => {
+    const { npo } = await hosted_npo();
+    const down = () =>
+      new Response(JSON.stringify({ code: "internal_error" }), {
+        status: 503,
+        headers: { "content-type": "application/problem+json" },
+      });
+
+    fetch_mock.mockResolvedValueOnce(down());
+    await ask(npo.id);
+    fetch_mock.mockResolvedValueOnce(down());
+    await ask(npo.id);
+    expect(report_error).toHaveBeenCalledOnce();
+
+    expect((await ask(npo.id)).status).toBe(200);
+    fetch_mock.mockResolvedValueOnce(down());
+    await ask(npo.id);
+
+    expect(report_error).toHaveBeenCalledTimes(2);
+    expect(report_error.mock.calls[1][1]).toMatchObject({
+      npo_id: npo.id,
+      status: 503,
+    });
+  });
+
   test("a healthy answer reports nothing", async () => {
     const { npo } = await hosted_npo();
     expect((await ask(npo.id)).status).toBe(200);

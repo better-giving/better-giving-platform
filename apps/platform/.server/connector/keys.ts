@@ -308,10 +308,16 @@ export async function sweep(
       )
     )
     .returning({ id: connector_photo_links.id });
-  // a hosted link's site token is sealed on its row, so it goes at expiry
+  // a hosted link's site token is sealed on its row, so it goes at expiry. As
+  // with a classic link, one that saved a photo stays: its page reads "saved"
   const hosted_links = await db
     .delete(hosted_photo_links)
-    .where(lt(hosted_photo_links.expires_at, now_iso))
+    .where(
+      and(
+        lt(hosted_photo_links.expires_at, now_iso),
+        isNull(hosted_photo_links.saved_at)
+      )
+    )
     .returning({ id: hosted_photo_links.id });
   return {
     keys_deleted: deleted.length,

@@ -1,4 +1,5 @@
-import { eq } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -13,6 +14,7 @@ import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_photo_links, hosted_sites } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
+import { read_hosted_photo_page } from "./hosted-photo";
 import { sweep } from "./keys";
 
 const as_db = (x: unknown) => x as DbOrTx;
@@ -75,6 +77,44 @@ describe("the connector sweep and a hosted site", () => {
     expect(swept.photo_links_deleted).toBe(1);
     const left = await t.db.select().from(hosted_photo_links);
     expect(left.map((l) => l.id)).toEqual(["link-b"]);
+  });
+
+  test("keeps a link that saved a photo, as the classic sweep does, and it still reads saved", async () => {
+    const npo = await seed_site();
+    const token = "T".repeat(43);
+    await t.db.insert(hosted_photo_links).values([
+      {
+        ...link(npo.id, "a", new Date(NOW.getTime() - 400 * 24 * HOUR)),
+        token_hash: createHash("sha256").update(token).digest("hex"),
+        used_at: new Date(NOW.getTime() - 401 * 24 * HOUR).toISOString(),
+        saved_at: new Date(NOW.getTime() - 401 * 24 * HOUR).toISOString(),
+        campaign_name: "Wells for Hope",
+      },
+      link(npo.id, "b", new Date(NOW.getTime() - 400 * 24 * HOUR)),
+    ]);
+
+    const swept = await sweep(as_db(t.db), NOW);
+
+    expect(swept.photo_links_deleted).toBe(1);
+    const left = await t.db.select().from(hosted_photo_links);
+    expect(left.map((l) => l.id)).toEqual(["link-a"]);
+    const page = await read_hosted_photo_page(as_db(t.db), token);
+    expect(page?.page).toEqual({
+      state: "saved",
+      campaign: "Wells for Hope",
+      photo: null,
+    });
+  });
+
+  test("hosted_photo_links.npo_id is indexed, so a nonprofit's delete does not scan it", async () => {
+    const rows = await t.db.execute(
+      sql`select indexdef from pg_indexes where tablename = 'hosted_photo_links' and indexname = 'hosted_photo_links_npo_id_idx'`
+    );
+    const found = Array.isArray(rows)
+      ? rows
+      : (rows as { rows: unknown[] }).rows;
+    expect(found).toHaveLength(1);
+    expect(JSON.stringify(found[0])).toContain("(npo_id)");
   });
 
   test("leaves a hosted site's connector key unchanged", async () => {

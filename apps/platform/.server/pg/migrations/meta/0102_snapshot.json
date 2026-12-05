@@ -1,5 +1,5 @@
 {
-  "id": "bd457925-9409-4809-addc-1516d132c181",
+  "id": "7fed580d-c3af-41df-9774-7a556b3c56a7",
   "prevId": "ba73a26f-2858-4361-b3c2-1cb2e6fe9cc1",
   "version": "7",
   "dialect": "postgresql",
@@ -3804,9 +3804,31 @@
           "type": "timestamptz",
           "primaryKey": false,
           "notNull": false
+        },
+        "campaign_name": {
+          "name": "campaign_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "hosted_photo_links_npo_id_idx": {
+          "name": "hosted_photo_links_npo_id_idx",
+          "columns": [
+            {
+              "expression": "npo_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "hosted_photo_links_npo_id_npos_id_fk": {
           "name": "hosted_photo_links_npo_id_npos_id_fk",
