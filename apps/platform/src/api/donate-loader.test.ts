@@ -10,6 +10,7 @@ import {
 } from "vitest";
 import { doc_args } from "#/__tests__/fixtures/route-args";
 import { NPO_PUBLIC_KEYS } from "$/pg/queries/npo";
+import { hosted_sites } from "$/pg/schema/hosted-sites";
 import { npos } from "$/pg/schema/npo";
 import { programs } from "$/pg/schema/program";
 import type { TestDb } from "$/pg/test-utils/pglite";
@@ -35,7 +36,21 @@ vi.mock("#/.server/auth", async () =>
   })
 );
 
-const { loader } = await import("./donate-loader");
+const lookup = vi.hoisted(() => ({ fail: false }));
+vi.mock("$/hosting/public", async (orig) => {
+  const real = await orig<typeof import("$/hosting/public")>();
+  return {
+    ...real,
+    hosted_site_of: (...a: Parameters<typeof real.hosted_site_of>) => {
+      if (lookup.fail) throw new Error("lookup down");
+      return real.hosted_site_of(...a);
+    },
+  };
+});
+const report_error = vi.hoisted(() => vi.fn());
+vi.mock("#/errors/report", () => ({ report_error }));
+
+const { loader, site_loader } = await import("./donate-loader");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 
 let counter = 0;
@@ -90,6 +105,9 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  lookup.fail = false;
+  report_error.mockClear();
+  await test_db.current!.db.delete(hosted_sites);
   await test_db.current!.db.delete(programs);
   await test_db.current!.db.delete(npos);
 });
@@ -226,5 +244,75 @@ describe("donate loader inactive npo", () => {
 
     expect(res).toBeInstanceOf(Response);
     expect((res as Response).status).toBe(404);
+  });
+});
+
+describe("donate page for a hosted nonprofit", () => {
+  const visit = (id: string) =>
+    site_loader({
+      ...doc_args(new Request(`https://x/donate/${id}`)),
+      params: { id },
+    } as any) as Promise<any>;
+
+  it("redirects to the site once it is hosted and ready", async () => {
+    const npo = await seed_npo("Hosted");
+    await test_db.current!.db.insert(hosted_sites).values({
+      npo_id: npo.id,
+      label: "hosted-one",
+      state: "live",
+      ready_at: new Date().toISOString(),
+    });
+
+    const res = await visit(String(npo.id)).catch((r) => r);
+
+    expect(res).toBeInstanceOf(Response);
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(
+      "https://hosted-one.better.giving"
+    );
+  });
+
+  it.each([
+    ["not ready", { state: "live" }],
+    ["failed", { state: "failed" }],
+    ["paused", { state: "paused", ready_at: new Date().toISOString() }],
+  ] as const)(
+    "renders Platform's page when the site is %s",
+    async (_c, patch) => {
+      const npo = await seed_npo("Pending");
+      await test_db
+        .current!.db.insert(hosted_sites)
+        .values({ npo_id: npo.id, label: "pending-one", ...patch });
+
+      const res = await visit(String(npo.id));
+
+      expect(res.data.endow.id).toBe(npo.id);
+    }
+  );
+
+  it("renders Platform's page for a nonprofit with no site", async () => {
+    const npo = await seed_npo("Plain");
+
+    expect((await visit(String(npo.id))).data.endow.id).toBe(npo.id);
+  });
+
+  it("renders Platform's page, and reports, when the lookup fails", async () => {
+    const npo = await seed_npo("Lookup");
+    lookup.fail = true;
+
+    expect((await visit(String(npo.id))).data.endow.id).toBe(npo.id);
+    expect(report_error).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the embedded widget's loader on Platform", async () => {
+    const npo = await seed_npo("Widget");
+    await test_db.current!.db.insert(hosted_sites).values({
+      npo_id: npo.id,
+      label: "widget-one",
+      state: "live",
+      ready_at: new Date().toISOString(),
+    });
+
+    expect((await load(npo.id)).endow.id).toBe(npo.id);
   });
 });

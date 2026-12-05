@@ -1,10 +1,13 @@
-import { data, type LoaderFunctionArgs } from "react-router";
+import { data, type LoaderFunctionArgs, redirect } from "react-router";
 import * as v from "valibot";
 import { type AuthUser, get_session } from "#/.server/auth";
+import { report_error } from "#/errors/report";
 import { npo_id } from "#/pages/marketplace/npo-id";
 import { resp, search } from "@/helpers/https";
 import type { IProgram } from "@/npo";
 import { program_id } from "@/npo/schema";
+import { hosted_site_of } from "$/hosting/public";
+import { db } from "$/pg/db";
 import {
   type INpoPublic,
   npo_by_slug,
@@ -24,7 +27,10 @@ export interface DonateData {
   arrived: string;
 }
 
-export const loader = async ({ params, request, url }: LoaderFunctionArgs) => {
+const donate_data = async (
+  { params, request, url }: LoaderFunctionArgs,
+  to_site: boolean
+) => {
   const { programId } = search(url);
   const p1 = v.safeParse(v.optional(program_id), programId);
   if (p1.issues) throw resp.status(400, p1.issues[0].message);
@@ -38,6 +44,16 @@ export const loader = async ({ params, request, url }: LoaderFunctionArgs) => {
     throw new Response(null, { status: 404 });
   }
   const id = endow.id;
+  if (to_site) {
+    // a failed lookup serves the page, as the org loader does
+    let site = null;
+    try {
+      site = await hosted_site_of(db, id);
+    } catch (err) {
+      report_error(err, { endow_id: id });
+    }
+    if (site) throw redirect(site.url, 302);
+  }
 
   const { user } = await get_session(request);
   // another npo's program is dropped, not refused: the link still reaches this npo
@@ -55,3 +71,9 @@ export const loader = async ({ params, request, url }: LoaderFunctionArgs) => {
     arrived: params.id ?? String(id),
   } satisfies DonateData);
 };
+
+export const loader = (args: LoaderFunctionArgs) => donate_data(args, false);
+
+/** `loader`, but a nonprofit with a hosted, ready site sends the donor there */
+export const site_loader = (args: LoaderFunctionArgs) =>
+  donate_data(args, true);
