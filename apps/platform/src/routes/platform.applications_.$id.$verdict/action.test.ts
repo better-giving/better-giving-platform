@@ -48,6 +48,13 @@ vi.mock("$/kit/queue", async (orig) => ({
   }),
 }));
 
+// hosting is off unless a test turns it on
+const hosting = vi.hoisted(() => ({ on: false }));
+vi.mock("$/hosting/client", async (orig) => ({
+  ...(await orig<typeof import("$/hosting/client")>()),
+  hosting_client: () => (hosting.on ? ({} as never) : null),
+}));
+
 vi.mock("$/kit/wise", () => ({
   wise: {
     v2_account: vi.fn(async () => ({
@@ -146,6 +153,7 @@ afterAll(async () => {
 beforeEach(async () => {
   test_db.before_update = () => {};
   routing.on = true;
+  hosting.on = false;
   const db = test_db.current!.db;
   await db.delete(user_npo_memberships);
   await db.delete(banking_apps);
@@ -421,6 +429,48 @@ describe("approve", () => {
 
       expect(res.status).toBe(302);
       expect(reg_updates()).toHaveLength(1);
+    });
+  });
+
+  describe("hosted site", () => {
+    const provisions = () =>
+      enqueued.filter((m) => m.id === "hosted-site-provision");
+
+    test("hosting on: approval enqueues one provision for the new npo", async () => {
+      hosting.on = true;
+      await verdict("approved");
+
+      const npo_id = (await reg_get(RID))?.status_approved_npo_id;
+      expect(provisions().map((m) => [m.payload, m.dedupe])).toEqual([
+        [{ npo_id }, `hosted-site.provision_${npo_id}`],
+      ]);
+    });
+
+    test("hosting off: approval enqueues no provision", async () => {
+      await verdict("approved");
+
+      expect(reg_updates()).toHaveLength(1);
+      expect(provisions()).toHaveLength(0);
+    });
+
+    test("a repeat inside the dedupe window re-sends the same key", async () => {
+      hosting.on = true;
+      await verdict("approved");
+      await verdict("approved");
+
+      expect(provisions().length).toBeGreaterThan(0);
+      expect(new Set(provisions().map((m) => m.dedupe)).size).toBe(1);
+    });
+
+    test("a repeat after the dedupe window enqueues nothing new", async () => {
+      hosting.on = true;
+      await verdict("approved");
+      await age_past_dedupe();
+      enqueued.length = 0;
+
+      await verdict("approved");
+
+      expect(provisions()).toHaveLength(0);
     });
   });
 

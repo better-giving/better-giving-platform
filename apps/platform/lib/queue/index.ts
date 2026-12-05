@@ -9,6 +9,7 @@ export {
   type IDonMatchPayload,
   type IFiatNoticePayload,
   type IFundMemberRemovedPayload,
+  type IHostedSiteProvisionPayload,
   type IInviteEmailPayload,
   type ILockTxCreatedPayload,
   type IOwedNoticePayload,

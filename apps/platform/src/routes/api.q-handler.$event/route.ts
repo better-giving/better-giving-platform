@@ -21,6 +21,7 @@ import {
 import { handle_don_sttl_dist } from "./handle-don-sttl-dist";
 import { handle_fiat_notice } from "./handle-fiat-notice";
 import { handle_fund_member_removed } from "./handle-fund";
+import { handle_hosted_site_provision } from "./handle-hosted-site-provision";
 import { handle_invite } from "./handle-invite";
 import { handle_owed_notice } from "./handle-owed-notice";
 import { handle_paypal_order_capture } from "./handle-paypal-order";
@@ -45,6 +46,7 @@ const handlers: Handlers = {
   "don-sttl-receipt": handle_don_receipt,
   "fiat-notice": handle_fiat_notice,
   "fund-member-removed": handle_fund_member_removed,
+  "hosted-site-provision": (p) => handle_hosted_site_provision(db, p),
   "invite-email": handle_invite,
   "lock-tx-created": handle_lock_tx_created,
   "owed-notice": (p) => handle_owed_notice(db, p),

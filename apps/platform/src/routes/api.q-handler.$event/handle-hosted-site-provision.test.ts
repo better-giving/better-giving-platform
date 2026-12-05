@@ -1,0 +1,222 @@
+import { eq, sql } from "drizzle-orm";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
+import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { HostingError } from "$/hosting/client";
+import { FakeHosting } from "$/hosting/fake";
+import { get_site } from "$/hosting/registry";
+import { user } from "$/pg/schema/auth";
+import { hosted_sites } from "$/pg/schema/hosted-sites";
+import { npos } from "$/pg/schema/npo";
+import {
+  partner_keys,
+  partner_tenants,
+  partner_webhook_endpoints,
+} from "$/pg/schema/partner";
+import { user_npo_memberships } from "$/pg/schema/user";
+import type { TestDb } from "$/pg/test-utils/pglite";
+
+const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
+vi.mock("$/pg/db", () => ({
+  db: new Proxy({} as any, {
+    get(_, prop) {
+      return (test_db.current!.db as any)[prop];
+    },
+  }),
+}));
+const report_error = vi.hoisted(() => vi.fn());
+vi.mock("#/errors/report", () => ({ report_error }));
+// the signed test of the site's event endpoint is answered 204
+vi.mock("$/partner/webhook-deliveries", async (orig) => ({
+  ...(await orig<typeof import("$/partner/webhook-deliveries")>()),
+  send_test: vi.fn(async () => ({ status: 204, reason: null, excerpt: "" })),
+}));
+
+import { create_test_db } from "$/pg/test-utils/pglite";
+import { handle_hosted_site_provision } from "./handle-hosted-site-provision";
+import { action } from "./route";
+
+beforeAll(async () => {
+  test_db.current = await create_test_db();
+}, 30_000);
+
+afterAll(async () => {
+  await test_db.current?.client.close();
+});
+
+const db = () => test_db.current!.db as never;
+
+beforeEach(async () => {
+  const d = test_db.current!.db;
+  await d.delete(hosted_sites);
+  await d.delete(partner_webhook_endpoints);
+  await d.delete(partner_keys);
+  await d.delete(partner_tenants);
+  await d.delete(user_npo_memberships);
+  await d.delete(npos);
+  await d.delete(user);
+  report_error.mockClear();
+  vi.spyOn(console, "info").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+let n = 0;
+async function approved_npo(with_member = true) {
+  const d = test_db.current!.db;
+  const npo = (await seed_npo(d, {
+    slug: `hope-water-${++n}`,
+    name: "Hope Water",
+    registration_number: `EIN-QH${n}`,
+    url: "https://hope.example",
+  }))!;
+  if (with_member) {
+    const u = (await seed_user(d, `admin-${n}@hope.test`))!;
+    await d
+      .insert(user_npo_memberships)
+      .values({ user_id: u.id, npo_id: npo.id });
+  }
+  return Number(npo.id);
+}
+
+const retryable = () =>
+  new HostingError({
+    status: 503,
+    retryable: true,
+    code: "unavailable",
+    message: "hosting unavailable",
+  });
+const final = () =>
+  new HostingError({
+    status: 422,
+    retryable: false,
+    code: "label_reserved",
+    message: "that label is reserved",
+  });
+
+describe("handle_hosted_site_provision", () => {
+  test("success: one tenant created and the site live and ready", async () => {
+    const npo_id = await approved_npo();
+    const hosting = new FakeHosting();
+
+    await handle_hosted_site_provision(db(), { npo_id }, hosting);
+
+    const site = (await get_site(db(), npo_id))!;
+    expect(site.state).toBe("live");
+    expect(site.ready_at).not.toBeNull();
+    expect(hosting.tenants.size).toBe(1);
+  });
+
+  test("a duplicate delivery creates one tenant", async () => {
+    const npo_id = await approved_npo();
+    const hosting = new FakeHosting();
+
+    await handle_hosted_site_provision(db(), { npo_id }, hosting);
+    await handle_hosted_site_provision(db(), { npo_id }, hosting);
+
+    expect(hosting.tenants.size).toBe(1);
+    expect(hosting.count("put_tenant")).toBe(1);
+  });
+
+  test("a retryable hosting failure throws so the queue retries, then the retry completes", async () => {
+    const npo_id = await approved_npo();
+    const hosting = new FakeHosting();
+    hosting.fail_next_on("put_tenant", retryable);
+
+    await expect(
+      handle_hosted_site_provision(db(), { npo_id }, hosting)
+    ).rejects.toThrow(/hosting unavailable/);
+    expect((await get_site(db(), npo_id))!.state).toBe("creating");
+
+    // the queue's backoff outlasts the attempt's lease
+    await test_db
+      .current!.db.update(hosted_sites)
+      .set({ updated_at: sql`now() - interval '10 minutes'` })
+      .where(eq(hosted_sites.npo_id, npo_id));
+    await handle_hosted_site_provision(db(), { npo_id }, hosting);
+    expect(hosting.tenants.size).toBe(1);
+  });
+
+  test("a final failure leaves the row failed with its error and acks", async () => {
+    const npo_id = await approved_npo();
+    const hosting = new FakeHosting();
+    hosting.fail_next_on("put_tenant", final);
+
+    await handle_hosted_site_provision(db(), { npo_id }, hosting);
+
+    const site = (await get_site(db(), npo_id))!;
+    expect(site.state).toBe("failed");
+    expect(site.last_error).toMatch(/reserved/);
+  });
+
+  test("hosting off at delivery acks and writes nothing", async () => {
+    const npo_id = await approved_npo();
+
+    await handle_hosted_site_provision(db(), { npo_id }, null);
+
+    expect(await get_site(db(), npo_id)).toBeNull();
+    expect(await test_db.current!.db.select().from(partner_keys)).toEqual([]);
+  });
+
+  test("a nonprofit with no members is reported once, acked, and records nothing", async () => {
+    const npo_id = await approved_npo(false);
+    const hosting = new FakeHosting();
+
+    await handle_hosted_site_provision(db(), { npo_id }, hosting);
+
+    expect(report_error).toHaveBeenCalledOnce();
+    expect(await get_site(db(), npo_id)).toBeNull();
+    expect(hosting.calls).toEqual([]);
+  });
+
+  test("a nonprofit that no longer exists is reported once and acked", async () => {
+    const hosting = new FakeHosting();
+
+    await handle_hosted_site_provision(db(), { npo_id: 987654 }, hosting);
+
+    expect(report_error).toHaveBeenCalledOnce();
+    expect(
+      await test_db
+        .current!.db.select()
+        .from(hosted_sites)
+        .where(eq(hosted_sites.npo_id, 987654))
+    ).toEqual([]);
+  });
+});
+
+describe("the queue route", () => {
+  const post = (headers: Record<string, string>): Promise<Response> =>
+    (action as (a: never) => Promise<Response>)({
+      request: new Request(
+        "http://localhost/api/q-handler/hosted-site-provision",
+        { method: "POST", body: JSON.stringify({ npo_id: 1 }), headers }
+      ),
+      params: { event: "hosted-site-provision" },
+      context: {},
+    } as never);
+
+  test("a missing signature is refused with 401", async () => {
+    const res = await post({}).catch((r) => r);
+    expect(res).toBeInstanceOf(Response);
+    expect(res.status).toBe(401);
+  });
+
+  test("a bad signature is refused with 401 and provisions nothing", async () => {
+    const res = await post({ "upstash-signature": "not.a.jwt" }).catch(
+      (r) => r
+    );
+    expect(res).toBeInstanceOf(Response);
+    expect(res.status).toBe(401);
+    expect(await test_db.current!.db.select().from(hosted_sites)).toEqual([]);
+  });
+});
