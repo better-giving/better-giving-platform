@@ -236,7 +236,10 @@ describe("check_env", () => {
       const restore = snapshot_env();
       local_layer.value = { HOSTING_URL: url, HOSTING_TOKEN: "tok" };
       try {
-        expect(() => check_env("test", true)).toThrow(/HOSTING_URL/);
+        // the half-set error also names HOSTING_URL, so match the https one
+        expect(() => check_env("test", true)).toThrow(
+          `HOSTING_URL=${url} is not an https url`
+        );
       } finally {
         restore();
       }

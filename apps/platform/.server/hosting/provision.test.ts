@@ -11,6 +11,7 @@ import {
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { find_live_key } from "../partner/keys";
+import { create_endpoint } from "../partner/webhook-endpoints";
 import type { ISendResult } from "../partner/webhook-send";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { user } from "../pg/schema/auth";
@@ -887,6 +888,35 @@ describe("failures", () => {
 });
 
 describe("event endpoint", () => {
+  test("a nonprofit already at its endpoint limit ends live, not ready, with the reason on the row", async () => {
+    const npo = await seed_site_npo("hope-water");
+    for (const n of [1, 2, 3]) {
+      const made = await create_endpoint(as_db(t.db), {
+        npo_id: npo.id,
+        url: `https://partner-${n}.example.com/hook`,
+      });
+      expect(made.ok).toBe(true);
+    }
+    const hosting = new FakeHosting();
+
+    const r = await run(hosting, npo.id);
+
+    expect(r.ready).toBe(false);
+    expect(r.site.state).toBe("live");
+    expect(r.site.ready_at).toBeNull();
+    expect(r.site.last_error).toBe(
+      "event endpoint was not registered: endpoint_limit"
+    );
+    // no event setup reached hosting, and no endpoint was added
+    expect(hosting.count("put_events")).toBe(0);
+    expect(await endpoints(npo.id)).toHaveLength(3);
+    // a rerun answers the same, and the stored row carries the reason
+    expect((await run(hosting, npo.id)).ready).toBe(false);
+    expect((await get_site(as_db(t.db), npo.id))?.last_error).toContain(
+      "endpoint_limit"
+    );
+  });
+
   test("is one endpoint after two provisions, and ready only when its test is answered 204", async () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
