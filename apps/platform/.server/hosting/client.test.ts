@@ -70,25 +70,29 @@ const BODY = {
 describe("requests", () => {
   test("sends the bearer token and a site idempotency key on put_tenant", async () => {
     const { c, seen } = client(() => json(TENANT, 201));
-    const r = await c.put_tenant("hope", { ...BODY, partner_key: KEY });
+    const r = await c.put_tenant("hope", { ...BODY, partner_key: KEY }, "k1");
     expect(r.created).toBe(true);
     expect(seen[0].url).toBe("https://hosting.test/v1/tenants/hope");
     expect(seen[0].headers.authorization).toBe(`Bearer ${TOKEN}`);
-    expect(seen[0].headers["idempotency-key"]).toBe("site-1");
+    expect(seen[0].headers["idempotency-key"]).toBe("site-1-k1");
   });
 
   test("a 200 answer to put_tenant is a repeat, not a creation", async () => {
     const { c } = client(() => json(TENANT, 200));
-    expect((await c.put_tenant("hope", BODY)).created).toBe(false);
+    expect((await c.put_tenant("hope", BODY, "k1")).created).toBe(false);
   });
 
   test("put_events and stop_release carry their idempotency keys", async () => {
     const { c, seen } = client((s) =>
       s.url.endsWith("/events") ? new Response(null, { status: 204 }) : json({})
     );
-    await c.put_events("hope", { npo_id: 9, url: "https://x", secret: "s" });
+    await c.put_events(
+      "hope",
+      { npo_id: 9, url: "https://x", secret: "s" },
+      "ep1"
+    );
     await c.stop_release("rel-1");
-    expect(seen[0].headers["idempotency-key"]).toBe("events-9");
+    expect(seen[0].headers["idempotency-key"]).toBe("events-9-ep1");
     expect(seen[1].headers["idempotency-key"]).toBe("stop-rel-1");
     expect(seen[1].method).toBe("POST");
   });
@@ -126,7 +130,7 @@ describe("errors", () => {
 
   test.each([400, 409, 422])("%i is final", async (status) => {
     const { c } = client(() => problem(status, "no"));
-    const err = await c.put_tenant("hope", BODY).catch((e) => e);
+    const err = await c.put_tenant("hope", BODY, "k1").catch((e) => e);
     expect(err.retryable).toBe(false);
     expect(err.status).toBe(status);
     expect(err.message).toContain("no");
@@ -157,7 +161,7 @@ describe("errors", () => {
       problem(422, `bad ${KEY} with Bearer ${TOKEN} and whsec_abc123+/=`)
     );
     const err = await c
-      .put_tenant("hope", { ...BODY, partner_key: KEY })
+      .put_tenant("hope", { ...BODY, partner_key: KEY }, "k1")
       .catch((e) => e);
     const text = `${err.message} ${err.code} ${err.stack}`;
     expect(text).not.toContain(TOKEN);
@@ -167,7 +171,7 @@ describe("errors", () => {
 
   test("a long problem detail is cut to 500 characters", async () => {
     const { c } = client(() => problem(422, "x".repeat(2000)));
-    const err = await c.put_tenant("hope", BODY).catch((e) => e);
+    const err = await c.put_tenant("hope", BODY, "k1").catch((e) => e);
     expect(err.message).toHaveLength(500);
   });
 

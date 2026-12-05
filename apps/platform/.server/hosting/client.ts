@@ -54,7 +54,8 @@ export interface IHostingClient {
   /** `created` is true on a 201, false on the 200 of a repeat */
   put_tenant(
     label: string,
-    body: IPutTenant
+    body: IPutTenant,
+    attempt: string
   ): Promise<{ tenant: ITenant; created: boolean }>;
   /** null on 404 */
   get_tenant(label: string): Promise<ITenant | null>;
@@ -62,7 +63,7 @@ export interface IHostingClient {
     cursor?: string;
     limit?: number;
   }): Promise<ITenantPage>;
-  put_events(label: string, body: IPutEvents): Promise<void>;
+  put_events(label: string, body: IPutEvents, attempt: string): Promise<void>;
   /** null on 404 */
   get_release(id: string): Promise<IRelease | null>;
   list_releases(limit?: number): Promise<IRelease[]>;
@@ -173,10 +174,10 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
   const seg = encodeURIComponent;
 
   return {
-    async put_tenant(label, body) {
+    async put_tenant(label, body, attempt) {
       const res = await call("PUT", `/v1/tenants/${seg(label)}`, {
         body,
-        idempotency_key: `site-${body.npo_id}`,
+        idempotency_key: `site-${body.npo_id}-${attempt}`,
       });
       return {
         tenant: await read<ITenant>(res),
@@ -194,10 +195,10 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
       const res = await call("GET", `/v1/tenants?${q}`);
       return await read<ITenantPage>(res);
     },
-    async put_events(label, body) {
+    async put_events(label, body, attempt) {
       await call("PUT", `/v1/tenants/${seg(label)}/events`, {
         body: { url: body.url, secret: body.secret },
-        idempotency_key: `events-${body.npo_id}`,
+        idempotency_key: `events-${body.npo_id}-${attempt}`,
       });
     },
     async get_release(id) {

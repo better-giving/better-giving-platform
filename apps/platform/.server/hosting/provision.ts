@@ -191,17 +191,26 @@ export async function provision_site(
   const { key } = claimed;
 
   try {
-    const { tenant: made } = await hosting.put_tenant(site.label, {
-      npo_id: npo.id,
-      org: {
-        name: npo.name,
-        ein: npo.ein || null,
-        website: npo.website || null,
-        country: npo.country || null,
+    const { tenant: made } = await hosting.put_tenant(
+      site.label,
+      {
+        npo_id: npo.id,
+        org: {
+          name: npo.name,
+          ein: npo.ein || null,
+          website: npo.website || null,
+          country: npo.country || null,
+        },
+        members: members.map((m) => ({
+          email: m.email,
+          role: "admin" as const,
+        })),
+        partner_key: key,
       },
-      members: members.map((m) => ({ email: m.email, role: "admin" as const })),
-      partner_key: key,
-    });
+      // a retry of this attempt replays; a replacement mints a new key id, so
+      // hosting sees a new request and receives the new key
+      claimed.row.partner_key_id!
+    );
     site = await write_unless_moved(db, site, from_tenant(made));
   } catch (err) {
     return fail(err);
@@ -253,11 +262,13 @@ async function finish_endpoint(
   const { id, secret } = found;
 
   try {
-    await hosting.put_events(site.label, {
-      npo_id: site.npo_id,
-      url,
-      secret,
-    });
+    await hosting.put_events(
+      site.label,
+      { npo_id: site.npo_id, url, secret },
+      // the endpoint and the site's current key id: a replacement tenant reuses
+      // the endpoint, and must still be sent its secret as a new request
+      [id, site.partner_key_id].filter(Boolean).join("-")
+    );
   } catch (err) {
     if (!(err instanceof HostingError)) throw err;
     return keep(err.message);

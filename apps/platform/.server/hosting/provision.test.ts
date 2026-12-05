@@ -270,10 +270,10 @@ describe("overlapping provisions", () => {
     const hosting = new FakeHosting();
     const real = hosting.put_tenant.bind(hosting);
     let second: Awaited<ReturnType<typeof run>> | undefined;
-    hosting.put_tenant = async (label, body) => {
+    hosting.put_tenant = async (label, body, attempt) => {
       // a second request arrives while the first's hosting call is out
       second = await run(hosting, npo.id);
-      return real(label, body);
+      return real(label, body, attempt);
     };
 
     const first = await run(hosting, npo.id);
@@ -337,6 +337,92 @@ describe("replacement site", () => {
     expect(done.ready).toBe(true);
     expect(done.site.ready_at).not.toBeNull();
     expect(hosting.count("put_events")).toBe(events_before + 2);
+  });
+});
+
+describe("attempt-scoped idempotency keys", () => {
+  const put_keys = (h: FakeHosting, op: "put_tenant" | "put_events") =>
+    h.calls.filter((c) => c.op === op).map((c) => c.idempotency_key);
+
+  test("a re-provisioned site hosting lost is a new request that receives the new key and ends ready", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    const first_key = hosting.stored_keys.get("hope-water")!;
+
+    hosting.lose_tenant("hope-water");
+    expect((await refresh_site(as_db(t.db), hosting, npo.id))?.state).toBe(
+      "failed"
+    );
+    const r = await run(hosting, npo.id);
+
+    expect(r.ready).toBe(true);
+    expect(r.site.state).toBe("live");
+    // hosting holds a tenant again, made with a key it had not seen
+    expect(hosting.tenants.has("hope-water")).toBe(true);
+    const sent = hosting.stored_keys.get("hope-water")!;
+    expect(sent).not.toBe(first_key);
+    const [a, b] = put_keys(hosting, "put_tenant");
+    expect(a).not.toBe(b);
+    // and that key is the one live key, the old one revoked
+    const live = (await keys(npo.id)).filter((k) => k.revoked_at === null);
+    expect(live).toHaveLength(1);
+    expect((await find_live_key(as_db(t.db), sent))?.id).toBe(live[0].id);
+    expect(await find_live_key(as_db(t.db), first_key)).toBeNull();
+  });
+
+  test("a retry carrying the same attempt's key replays and creates nothing twice", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    const body = {
+      npo_id: npo.id,
+      org: { name: "n", ein: null, website: null, country: null },
+      members: [],
+      partner_key: "spk_one",
+    };
+
+    const first = await hosting.put_tenant("hope-water", body, "key-1");
+    const again = await hosting.put_tenant(
+      "hope-water",
+      { ...body, partner_key: "spk_two" },
+      "key-1"
+    );
+
+    expect(first.created).toBe(true);
+    expect(again.created).toBe(false);
+    expect(hosting.tenants.size).toBe(1);
+    expect(hosting.stored_keys.get("hope-water")).toBe("spk_one");
+
+    // after hosting loses the tenant, the same key still replays and creates
+    // nothing; only a new attempt's key is a new request
+    hosting.lose_tenant("hope-water");
+    const replay = await hosting.put_tenant("hope-water", body, "key-1");
+    expect(replay.created).toBe(false);
+    expect(hosting.tenants.size).toBe(0);
+    const fresh = await hosting.put_tenant(
+      "hope-water",
+      { ...body, partner_key: "spk_three" },
+      "key-2"
+    );
+    expect(fresh.created).toBe(true);
+    expect(hosting.stored_keys.get("hope-water")).toBe("spk_three");
+  });
+
+  test("replacement event setup sends the secret to hosting as a new request", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+
+    hosting.lose_tenant("hope-water");
+    expect(hosting.stored_events.has("hope-water")).toBe(false);
+    await refresh_site(as_db(t.db), hosting, npo.id);
+    await run(hosting, npo.id);
+
+    const [a, b] = put_keys(hosting, "put_events");
+    expect(a).not.toBe(b);
+    const sent = hosting.stored_events.get("hope-water")!;
+    expect(sent.url).toBe(events_url("hope-water"));
+    expect(sent.secret).toMatch(/^whsec_/);
   });
 });
 
@@ -543,8 +629,8 @@ describe("failures", () => {
     // hosting made the tenant but the answer timed out, and a refresh wrote
     // live before the failure was recorded
     const put = hosting.put_tenant.bind(hosting);
-    hosting.put_tenant = async (label, body) => {
-      await put(label, body);
+    hosting.put_tenant = async (label, body, attempt) => {
+      await put(label, body, attempt);
       await t.db
         .update(hosted_sites)
         .set({ state: "live", updated_at: sql`now()` })

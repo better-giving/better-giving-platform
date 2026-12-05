@@ -26,6 +26,7 @@ export class FakeHosting implements IHostingClient {
   /** the `partner_key` each tenant was created with, as the site stores it */
   stored_keys = new Map<string, string>();
   stored_events = new Map<string, IPutEvents>();
+  private seen_event_keys = new Set<string>();
   /** state a new tenant answers with; `creating` models a slow creation */
   create_state: ITenant["state"] = "live";
   /** a tenant that exists but that `get_tenant` answers 404 for, as a read
@@ -46,12 +47,11 @@ export class FakeHosting implements IHostingClient {
     this.lost_put_answers.push(make);
   }
 
-  /** hosting loses the tenant and the memory of its create call */
+  /** hosting loses the tenant; what it remembers of earlier requests stays, so
+   * a request repeating an old idempotency key still replays its old answer */
   lose_tenant(label: string): void {
-    const t = this.tenants.get(label);
     this.tenants.delete(label);
     this.stored_events.delete(label);
-    if (t) this.answers.delete(`site-${t.npo_id}`);
   }
 
   count(op: keyof IHostingClient): number {
@@ -64,8 +64,8 @@ export class FakeHosting implements IHostingClient {
     if (i >= 0) throw this.failures.splice(i, 1)[0].make();
   }
 
-  async put_tenant(label: string, body: IPutTenant) {
-    const idempotency_key = `site-${body.npo_id}`;
+  async put_tenant(label: string, body: IPutTenant, attempt: string) {
+    const idempotency_key = `site-${body.npo_id}-${attempt}`;
     this.enter({ op: "put_tenant", label, body, idempotency_key });
     const first = this.answers.get(idempotency_key);
     if (first) return { tenant: first.tenant, created: false };
@@ -122,11 +122,11 @@ export class FakeHosting implements IHostingClient {
     };
   }
 
-  async put_events(label: string, body: IPutEvents) {
+  async put_events(label: string, body: IPutEvents, attempt: string) {
     this.enter({
       op: "put_events",
       label,
-      idempotency_key: `events-${body.npo_id}`,
+      idempotency_key: `events-${body.npo_id}-${attempt}`,
     });
     if (!this.tenants.has(label)) {
       throw new HostingError({
@@ -136,7 +136,11 @@ export class FakeHosting implements IHostingClient {
         message: "no such tenant",
       });
     }
-    if (!this.stored_events.has(label)) this.stored_events.set(label, body);
+    // a repeat of a key changes nothing; a new key replaces what the site holds
+    const key = `${label}/events-${body.npo_id}-${attempt}`;
+    if (this.seen_event_keys.has(key)) return;
+    this.seen_event_keys.add(key);
+    this.stored_events.set(label, body);
   }
 
   async get_release(id: string) {
