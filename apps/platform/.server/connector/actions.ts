@@ -49,8 +49,8 @@ export const HOSTED_SITE_ACTIONS = [
  * its path is a Platform route whose POST has always been `unknown_action`,
  * which a classic nonprofit still gets */
 export const HOSTED_SITE_PATHS: readonly RegExp[] = [
-  /^\/connector\/v1\/campaigns\/[^/]+\/content$/,
-  /^\/connector\/v1\/donation-page\/content$/,
-  /^\/connector\/v1\/donation-page\/reset$/,
-  /^\/connector\/v1\/content\/catalog$/,
+  /^\/connector\/v1\/campaigns\/[^/]+\/content\/?$/i,
+  /^\/connector\/v1\/donation-page\/content\/?$/i,
+  /^\/connector\/v1\/donation-page\/reset\/?$/i,
+  /^\/connector\/v1\/content\/catalog\/?$/i,
 ];

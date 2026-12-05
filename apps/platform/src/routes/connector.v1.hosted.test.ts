@@ -23,7 +23,12 @@ import {
 import { user_npo_memberships } from "$/pg/schema/user";
 import { create_test_db, type TestDb } from "$/pg/test-utils/pglite";
 
-const held = vi.hoisted(() => ({ db: null as unknown, npo_id: 0 }));
+const held = vi.hoisted(() => ({
+  db: null as unknown,
+  npo_id: 0,
+  refuse: false,
+  limited: false,
+}));
 vi.mock("$/pg/db", () => ({
   db: new Proxy(
     {},
@@ -32,12 +37,11 @@ vi.mock("$/pg/db", () => ({
 }));
 vi.mock("$/connector/gate", async (actual) => ({
   ...(await actual<typeof import("$/connector/gate")>()),
-  require_live_key: async () => ({
-    id: "k1",
-    npo_id: held.npo_id,
-    allowed_by: "u1",
-  }),
-  reserve_keyed: () => ({}),
+  require_live_key: async () =>
+    held.refuse
+      ? new Response("{}", { status: 401 })
+      : { id: "k1", npo_id: held.npo_id, allowed_by: "u1" },
+  reserve_keyed: () => (held.limited ? null : {}),
 }));
 vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
 
@@ -61,6 +65,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   reset_rate_limits();
+  held.refuse = false;
+  held.limited = false;
   await t.db.delete(hosted_sites);
   await t.db.delete(partner_webhook_endpoints);
   await t.db.delete(partner_keys);
@@ -160,6 +166,21 @@ describe("an action Platform does not serve", () => {
       "https://hope-2.better.giving/connector/v1/donations"
     );
     expect(fetch_mock.mock.calls[0][1].method).toBe("POST");
+  });
+
+  test("nothing is sent before the key check or past the rate limit", async () => {
+    await seed(true);
+
+    held.limited = true;
+    const limited = await call("PATCH", "/connector/v1/campaigns/c1/content");
+    expect(limited.status).toBe(429);
+
+    held.limited = false;
+    held.refuse = true;
+    const refused = await call("PATCH", "/connector/v1/campaigns/c1/content");
+    // a refused key on a hosted action is told to reconnect, not that it is unknown
+    expect(refused.status).toBe(401);
+    expect(fetch_mock).not.toHaveBeenCalled();
   });
 
   test("tells a classic nonprofit which actions its pages use", async () => {
