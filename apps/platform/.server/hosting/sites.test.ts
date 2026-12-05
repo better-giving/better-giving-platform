@@ -1,3 +1,4 @@
+import { eq, sql } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -18,7 +19,12 @@ import {
   type ITenant,
 } from "./client";
 import { FakeHosting } from "./fake";
-import { get_site, reserve_site, update_site } from "./registry";
+import {
+  get_site,
+  reserve_site,
+  update_site,
+  update_site_if_unchanged,
+} from "./registry";
 import { read_release, refresh_all, refresh_site, stop_release } from "./sites";
 
 let t: TestDb;
@@ -66,6 +72,20 @@ async function seed_site(slug: string, n: number, state: "live" | "creating") {
   return { npo, site };
 }
 
+/** a creation attempt whose key is out to hosting, written just now */
+async function seed_attempt(slug: string, n: number) {
+  const seeded = await seed_site(slug, n, "creating");
+  await update_site(db(), seeded.npo.id, { partner_key_id: `key-${n}` });
+  return seeded;
+}
+
+/** the attempt's last write is older than its lease */
+const age_attempt = (npo_id: number) =>
+  t.db
+    .update(hosted_sites)
+    .set({ updated_at: sql`now() - interval '10 minutes'` })
+    .where(eq(hosted_sites.npo_id, npo_id));
+
 describe("refresh_site", () => {
   test("updates version, migration, state and release id", async () => {
     const { npo } = await seed_site("hope-water", 1, "creating");
@@ -98,6 +118,57 @@ describe("refresh_site", () => {
     expect(row?.state).toBe("failed");
     expect(row?.last_error).toContain("not_found");
     expect(await get_site(db(), npo.id)).not.toBeNull();
+  });
+
+  test("a creation in flight that hosting does not report yet is left alone until its lease ends", async () => {
+    const { npo } = await seed_attempt("in-flight", 14);
+    const before = await get_site(db(), npo.id);
+    const hosting = new FakeHosting();
+
+    expect(await refresh_site(db(), hosting, npo.id)).toEqual(before);
+    hosting.fail_next_on(
+      "get_tenant",
+      () =>
+        new HostingError({
+          status: 403,
+          retryable: false,
+          code: "forbidden",
+          message: "hosting refused the token",
+        })
+    );
+    expect(await refresh_site(db(), hosting, npo.id)).toEqual(before);
+    expect(await get_site(db(), npo.id)).toEqual(before);
+
+    await age_attempt(npo.id);
+    const stale = await refresh_site(db(), hosting, npo.id);
+    expect(stale?.state).toBe("failed");
+    expect(stale?.last_error).toContain("not_found");
+  });
+
+  test("an answer that changes nothing records the refresh and leaves a writer's read current", async () => {
+    const { npo } = await seed_site("same-site", 18, "live");
+    await update_site(db(), npo.id, { version: "1.0.0", migration: "0001" });
+    const read = (await get_site(db(), npo.id))!;
+    const hosting = new FakeHosting();
+    hosting.tenants.set("same-site", tenant("same-site", npo.id));
+
+    const row = await refresh_site(db(), hosting, npo.id);
+
+    expect(row?.refreshed_at).not.toBeNull();
+    expect(row?.updated_at).toBe(read.updated_at);
+    expect(
+      await update_site_if_unchanged(db(), read, { last_error: "kept" })
+    ).toMatchObject({ last_error: "kept" });
+  });
+
+  test("a creation in flight that hosting reports is written", async () => {
+    const { npo } = await seed_attempt("in-flight", 15);
+    const hosting = new FakeHosting();
+    hosting.tenants.set("in-flight", tenant("in-flight", npo.id));
+
+    const row = await refresh_site(db(), hosting, npo.id);
+
+    expect(row).toMatchObject({ state: "live", version: "1.0.0" });
   });
 
   test("a provision write landing while hosting answers is not overwritten", async () => {
@@ -208,6 +279,38 @@ describe("refresh_all", () => {
     expect(r).toEqual({ updated: 1, missing: 1 });
     expect((await get_site(db(), a.npo.id))?.version).toBe("3.1.0");
     expect((await get_site(db(), b.npo.id))?.state).toBe("failed");
+  });
+
+  test("a creation in flight is left alone when unlisted and written when listed", async () => {
+    const out = await seed_attempt("site-a", 16);
+    const listed = await seed_attempt("site-b", 17);
+    const before = await get_site(db(), out.npo.id);
+    const hosting = new FakeHosting();
+    hosting.tenants.set("site-b", tenant("site-b", listed.npo.id));
+
+    const r = await refresh_all(db(), hosting);
+
+    expect(r).toEqual({ updated: 1, missing: 0 });
+    expect(await get_site(db(), out.npo.id)).toEqual(before);
+    expect((await get_site(db(), listed.npo.id))?.state).toBe("live");
+  });
+
+  test("a listing that changes nothing records the refresh and leaves a writer's read current", async () => {
+    const { npo } = await seed_site("same-site", 19, "live");
+    await update_site(db(), npo.id, { version: "1.0.0", migration: "0001" });
+    const read = (await get_site(db(), npo.id))!;
+    const hosting = new FakeHosting();
+    hosting.tenants.set("same-site", tenant("same-site", npo.id));
+
+    expect(await refresh_all(db(), hosting)).toEqual({
+      updated: 1,
+      missing: 0,
+    });
+
+    expect((await get_site(db(), npo.id))?.refreshed_at).not.toBeNull();
+    expect(
+      await update_site_if_unchanged(db(), read, { last_error: "kept" })
+    ).toMatchObject({ last_error: "kept" });
   });
 
   test("a label hosting holds for another nonprofit is failed as label_taken", async () => {

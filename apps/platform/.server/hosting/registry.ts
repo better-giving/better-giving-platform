@@ -81,6 +81,42 @@ export async function update_site_if_unchanged(
   return row ?? null;
 }
 
+/** hosting's answer, as `patch`, written over `read` unless a write landed
+ * since (null then). `refreshed_at` is always stamped, but `updated_at` moves
+ * only when a column the answer carries changed, so an answer that changes
+ * nothing leaves every other writer's read of the row current */
+export async function record_answer(
+  db: DbOrTx,
+  read: SiteRow,
+  patch: SitePatch
+): Promise<SiteRow | null> {
+  const changed = sql.join(
+    Object.entries(patch)
+      .filter(([col]) => col !== "refreshed_at")
+      .map(
+        ([col, value]) =>
+          // set expressions read the row as it was before this update
+          sql`${hosted_sites[col as keyof SitePatch]} is distinct from ${value}`
+      ),
+    sql` or `
+  );
+  const [row] = await db
+    .update(hosted_sites)
+    .set({
+      ...patch,
+      refreshed_at: sql`now()`,
+      updated_at: sql`case when ${changed} then now() else ${hosted_sites.updated_at} end`,
+    })
+    .where(
+      and(
+        eq(hosted_sites.npo_id, read.npo_id),
+        eq(hosted_sites.updated_at, read.updated_at)
+      )
+    )
+    .returning();
+  return row ?? null;
+}
+
 /** how long a `creating` row's last write keeps its creation attempt owned.
  * the attempt's hosting call times out well inside it */
 export const ATTEMPT_LEASE_SECONDS = 120;

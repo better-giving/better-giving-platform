@@ -32,11 +32,18 @@ export class FakeHosting implements IHostingClient {
    * racing a creation would */
   hide_from_get = false;
   private failures: Array<{ op: keyof IHostingClient; make: () => Error }> = [];
+  private lost_put_answers: Array<() => Error> = [];
   private answers = new Map<string, { tenant: ITenant; created: boolean }>();
 
   /** the next call of `op` fails with what `make` returns, then it clears */
   fail_next_on(op: keyof IHostingClient, make: () => Error): void {
     this.failures.push({ op, make });
+  }
+
+  /** the next put_tenant is carried out, then its answer is lost: the caller
+   * gets what `make` returns, as a timeout after hosting acted would give */
+  lose_next_put_answer(make: () => Error): void {
+    this.lost_put_answers.push(make);
   }
 
   /** hosting loses the tenant and the memory of its create call */
@@ -88,6 +95,8 @@ export class FakeHosting implements IHostingClient {
     if (body.partner_key) this.stored_keys.set(label, body.partner_key);
     const answer = { tenant, created: !held };
     this.answers.set(idempotency_key, answer);
+    const lost = this.lost_put_answers.shift();
+    if (lost) throw lost();
     return answer;
   }
 

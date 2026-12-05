@@ -28,6 +28,7 @@ import {
   update_site,
   update_site_if_unchanged,
 } from "./registry";
+import { answer_patch, from_tenant } from "./sites";
 
 /** the domain hosted sites live under */
 export const SITE_DOMAIN = "better.giving";
@@ -78,15 +79,6 @@ const settle = (args: IProvisionArgs, site: SiteRow) =>
   site.state === "live"
     ? finish_endpoint(args, site)
     : Promise.resolve({ site, ready: false });
-
-const state_patch = (t: ITenant) => ({
-  state: t.state,
-  version: t.version,
-  migration: t.migration,
-  release_id: t.release_id,
-  last_error: t.error ? scrub(`${t.error.code}: ${t.error.message}`) : null,
-  refreshed_at: sql`now()`,
-});
 
 /** safe to run again at any point. a live site that is ready is answered with
  * no call; hosting already holding the tenant is adopted with no key; only a
@@ -139,12 +131,18 @@ export async function provision_site(
   });
   if (site.state === "live") return finish_endpoint(args, site);
 
+  // a retryable error may come after hosting acted on the call, so the state
+  // stands: a creating row keeps its attempt's key in flight, and writing the
+  // error restarts that attempt's lease
   const fail = async (err: unknown): Promise<IProvisionResult> => {
     if (!(err instanceof HostingError)) throw err;
-    site = await write_unless_moved(db, site, {
-      state: "failed",
-      last_error: err.message,
-    });
+    site = await write_unless_moved(
+      db,
+      site,
+      err.retryable
+        ? { last_error: err.message }
+        : { state: "failed", last_error: err.message }
+    );
     return { site, ready: false };
   };
 
@@ -156,17 +154,9 @@ export async function provision_site(
   }
 
   if (tenant) {
-    if (tenant.npo_id !== npo.id) {
-      site = await write_unless_moved(db, site, {
-        state: "failed",
-        last_error:
-          "label_taken: hosting holds that label for another nonprofit",
-      });
-      return { site, ready: false };
-    }
     return settle(
       args,
-      await write_unless_moved(db, site, state_patch(tenant))
+      await write_unless_moved(db, site, answer_patch(site, tenant))
     );
   }
 
@@ -212,7 +202,7 @@ export async function provision_site(
       members: members.map((m) => ({ email: m.email, role: "admin" as const })),
       partner_key: key,
     });
-    site = await write_unless_moved(db, site, state_patch(made));
+    site = await write_unless_moved(db, site, from_tenant(made));
   } catch (err) {
     return fail(err);
   }

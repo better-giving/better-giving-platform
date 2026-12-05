@@ -120,12 +120,16 @@ const handler = createStaticHandler([
 ]);
 
 const URL_ = "https://bg.test/platform/hosted-sites";
+const SAME_ORIGIN_JSON = {
+  "content-type": "application/json",
+  "sec-fetch-site": "same-origin",
+};
 
 const hit = async (method: string, body?: unknown): Promise<Response> => {
   const request = new Request(URL_, {
     method,
     body: body === undefined ? undefined : JSON.stringify(body),
-    headers: { "content-type": "application/json" },
+    headers: SAME_ORIGIN_JSON,
   });
   const res = await handler.queryRoute(request, {
     requestContext: new RouterContextProvider(),
@@ -135,12 +139,11 @@ const hit = async (method: string, body?: unknown): Promise<Response> => {
   return res;
 };
 
-const post_raw = async (raw: string): Promise<Response> => {
-  const request = new Request(URL_, {
-    method: "POST",
-    body: raw,
-    headers: { "content-type": "application/json" },
-  });
+const post_raw = async (
+  raw: string,
+  headers: Record<string, string> = SAME_ORIGIN_JSON
+): Promise<Response> => {
+  const request = new Request(URL_, { method: "POST", body: raw, headers });
   const res = await handler.queryRoute(request, {
     requestContext: new RouterContextProvider(),
     generateMiddlewareResponse: (query) => query(request),
@@ -389,9 +392,11 @@ describe("hosting fails", () => {
       message: "hosting refused the tenant",
     });
 
-  test("provision with hosting unreachable is 503, retryable, and the site is recorded failed", async () => {
+  // hosting may have acted on a create that errored retryably, so the row stays
+  // creating for the next provision to pick up
+  test("provision with hosting unreachable on create is 503, retryable, and the site stays creating with the error kept", async () => {
     const npo = await seed_member_npo();
-    fake.current!.fail_next_on("get_tenant", down);
+    fake.current!.fail_next_on("put_tenant", down);
 
     const res = await hit("POST", { op: "provision", npo_id: npo.id });
 
@@ -399,11 +404,11 @@ describe("hosting fails", () => {
     expect(await res.json()).toMatchObject({
       error: "hosting could not be reached",
       retryable: true,
-      site: { npo_id: npo.id, state: "failed" },
+      site: { npo_id: npo.id, state: "creating" },
     });
     const [row] = await test_db.current!.db.select().from(hosted_sites);
     expect(row).toMatchObject({
-      state: "failed",
+      state: "creating",
       last_error: "hosting could not be reached",
     });
   });
@@ -491,6 +496,22 @@ describe("hosting fails", () => {
         state: "failed",
         last_error: "migrate_failed: the first migration failed",
       },
+    });
+  });
+
+  test("provision of a tenant hosting reports failed with no error is 409 with a message, never a null error", async () => {
+    const npo = await seed_member_npo();
+    fake.current!.tenants.set("hope-water", {
+      ...tenant({ npo_id: npo.id, state: "failed" }),
+      error: null,
+    });
+
+    const res = await hit("POST", { op: "provision", npo_id: npo.id });
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({
+      error: "hosting reports the site failed",
+      site: { state: "failed", last_error: null },
     });
   });
 
@@ -597,6 +618,50 @@ describe("request shape", () => {
 
     expect(res.status).toBe(400);
     expect(fake.current!.calls).toHaveLength(0);
+  });
+
+  // the two types a page on another origin can post with no preflight
+  test.each([
+    ["text/plain;charset=UTF-8", JSON.stringify({ op: "refresh_all" })],
+    ["application/x-www-form-urlencoded", "op=refresh_all"],
+  ])("a %s POST is 415 with no hosting call", async (type, raw) => {
+    const res = await post_raw(raw, {
+      "content-type": type,
+      "sec-fetch-site": "same-origin",
+    });
+
+    expect(res.status).toBe(415);
+    expect(fake.current!.calls).toHaveLength(0);
+  });
+
+  // a tenant page at <label>.better.giving is same-site, so its Lax session
+  // cookie rides along; only the origin tells it apart
+  test.each([
+    ["Sec-Fetch-Site same-site", { "sec-fetch-site": "same-site" }],
+    ["Sec-Fetch-Site cross-site", { "sec-fetch-site": "cross-site" }],
+    [
+      "no Sec-Fetch-Site and a tenant Origin",
+      { origin: "https://hope-water.bg.test" },
+    ],
+    ["no Sec-Fetch-Site and no Origin", {}],
+  ])("a JSON POST with %s is 403 with no hosting call", async (_, h) => {
+    const res = await post_raw(JSON.stringify({ op: "refresh_all" }), {
+      "content-type": "application/json",
+      ...h,
+    });
+
+    expect(res.status).toBe(403);
+    expect(fake.current!.calls).toHaveLength(0);
+  });
+
+  test("a JSON POST with no Sec-Fetch-Site and this origin is let through", async () => {
+    const res = await post_raw(JSON.stringify({ op: "refresh_all" }), {
+      "content-type": "application/json",
+      origin: "https://bg.test",
+    });
+
+    expect(res.status).toBe(200);
+    expect(fake.current!.count("list_tenants")).toBe(1);
   });
 
   test("a 200-character release_id is past validation", async () => {

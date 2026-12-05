@@ -9,11 +9,12 @@ import {
   scrub,
 } from "./client";
 import {
+  attempt_in_flight,
   get_site,
   list_sites,
+  record_answer,
   type SitePatch,
   type SiteRow,
-  update_site_if_unchanged,
 } from "./registry";
 
 const need = (hosting: IHostingClient | null): IHostingClient => {
@@ -21,7 +22,8 @@ const need = (hosting: IHostingClient | null): IHostingClient => {
   return hosting;
 };
 
-const from_tenant = (t: ITenant) => ({
+/** what hosting's report of a tenant writes onto its row */
+export const from_tenant = (t: ITenant) => ({
   state: t.state,
   version: t.version,
   migration: t.migration,
@@ -32,10 +34,11 @@ const from_tenant = (t: ITenant) => ({
 
 /** hosting's answer, written over the row. a site hosting no longer knows, or
  * whose label hosting holds for another nonprofit, is marked failed with that
- * error and kept. a write that landed on the row while hosting was asked is
- * newer than the answer and stands; the row is returned as it now is. null
- * when the nonprofit has no site; a retryable hosting error is thrown and
- * leaves the row as it was */
+ * error and kept; a creation attempt inside its lease is left as it is unless
+ * hosting reports its tenant. a write that landed on the row while hosting was
+ * asked is newer than the answer and stands; the row is returned as it now
+ * is. null when the nonprofit has no site; a retryable hosting error is thrown
+ * and leaves the row as it was */
 export async function refresh_site(
   db: DbOrTx,
   hosting: IHostingClient | null,
@@ -46,21 +49,33 @@ export async function refresh_site(
   if (!site) return null;
   // a site not yet asked for has nothing at hosting to read
   if (site.state === "requested") return site;
+  let tenant: ITenant | null = null;
   let patch: SitePatch;
   try {
-    patch = answer_patch(site, await client.get_tenant(site.label));
+    tenant = await client.get_tenant(site.label);
+    patch = answer_patch(site, tenant);
   } catch (err) {
     if (!(err instanceof HostingError) || err.retryable) throw err;
     patch = { last_error: err.message, refreshed_at: sql`now()` };
   }
-  return (
-    (await update_site_if_unchanged(db, site, patch)) ??
-    (await get_site(db, npo_id))
-  );
+  if (await unreported_attempt(db, site, tenant)) return site;
+  return (await record_answer(db, site, patch)) ?? (await get_site(db, npo_id));
 }
 
+/** a creation attempt inside its lease that hosting did not report: its
+ * put_tenant may still be out, and writing the row would end the lease and let
+ * the next provision revoke the key in flight */
+const unreported_attempt = async (
+  db: DbOrTx,
+  site: SiteRow,
+  tenant: ITenant | null
+) => !tenant && site.state === "creating" && attempt_in_flight(db, site);
+
 /** what hosting's answer for `site` writes onto its row */
-const answer_patch = (site: SiteRow, tenant: ITenant | null): SitePatch => {
+export const answer_patch = (
+  site: SiteRow,
+  tenant: ITenant | null
+): SitePatch => {
   if (!tenant) return failed("not_found: hosting does not know this site");
   if (tenant.npo_id !== site.npo_id) {
     return failed(
@@ -87,9 +102,11 @@ export interface IRefreshAll {
 
 /** pages through every tenant hosting lists and writes each one's answer onto
  * its row. a row with no tenant in the listing is marked failed, never
- * deleted; a tenant with no row is left alone. rows are read before the
- * listing, so a row written since (a provision going live mid-listing) is
- * newer than the listing, is left as it is, and counts in neither total */
+ * deleted, unless it is a creation attempt inside its lease, which is left as
+ * it is and counts in neither total; a tenant with no row is left alone. rows
+ * are read before the listing, so a row written since (a provision going live
+ * mid-listing) is newer than the listing, is left as it is, and counts in
+ * neither total */
 export async function refresh_all(
   db: DbOrTx,
   hosting: IHostingClient | null
@@ -107,8 +124,10 @@ export async function refresh_all(
   const out: IRefreshAll = { updated: 0, missing: 0 };
   for (const site of sites) {
     if (site.state === "requested") continue;
-    const patch = answer_patch(site, seen.get(site.label) ?? null);
-    if (!(await update_site_if_unchanged(db, site, patch))) continue;
+    const tenant = seen.get(site.label) ?? null;
+    if (await unreported_attempt(db, site, tenant)) continue;
+    const patch = answer_patch(site, tenant);
+    if (!(await record_answer(db, site, patch))) continue;
     if (patch.state === "failed") out.missing += 1;
     else out.updated += 1;
   }

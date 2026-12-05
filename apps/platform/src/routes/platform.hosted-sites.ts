@@ -33,6 +33,22 @@ const Body = v.variant("op", [
 const refuse = (status: number, message: string) =>
   resp.json({ error: message }, status, NO_STORE);
 
+/** react-router's action origin check skips resource routes, and the session
+ * cookie is SameSite=Lax, so a tenant page on a sibling subdomain can post here
+ * with staff's session. a JSON body forces a CORS preflight, which gets no
+ * allow; the origin check refuses what a preflight would not stop */
+function cross_origin_refusal(request: Request): Response | null {
+  const type = request.headers.get("content-type") ?? "";
+  if (type.split(";")[0].trim().toLowerCase() !== "application/json") {
+    return refuse(415, "send the body as application/json");
+  }
+  const site = request.headers.get("sec-fetch-site");
+  const same_origin = site
+    ? site === "same-origin"
+    : request.headers.get("origin") === new URL(request.url).origin;
+  return same_origin ? null : refuse(403, "only this site may post here");
+}
+
 const view = (s: SiteRow) => ({
   npo_id: s.npo_id,
   label: s.label,
@@ -95,6 +111,8 @@ export const action = async ({ request, context }: Route.ActionArgs) => {
       headers: { allow: "GET, POST", ...NO_STORE },
     });
   }
+  const foreign = cross_origin_refusal(request);
+  if (foreign) return foreign;
   const staff = context.get(user_ctx);
 
   const raw = await request.json().catch(() => undefined);
@@ -121,7 +139,10 @@ export const action = async ({ request, context }: Route.ActionArgs) => {
         // nonprofit, or hosting itself reports the tenant failed
         if (r.site.state === "failed") {
           return resp.json(
-            { error: r.site.last_error, site: view(r.site) },
+            {
+              error: r.site.last_error ?? "hosting reports the site failed",
+              site: view(r.site),
+            },
             409,
             NO_STORE
           );

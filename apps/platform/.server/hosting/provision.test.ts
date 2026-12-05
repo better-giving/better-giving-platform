@@ -469,8 +469,44 @@ describe("concurrent runs", () => {
   });
 });
 
+const timed_out = () =>
+  new HostingError({
+    status: null,
+    retryable: true,
+    code: "timeout",
+    message: "hosting timed out",
+  });
+
 describe("failures", () => {
-  test("a 5xx leaves failed with the error, and a rerun finishes it", async () => {
+  test("a timed-out create hosting carried out keeps its key through a retry inside the lease", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    hosting.lose_next_put_answer(timed_out);
+    // hosting is still finishing the create, so its reads miss the tenant
+    hosting.hide_from_get = true;
+
+    const first = await run(hosting, npo.id);
+    expect(first.site.state).toBe("creating");
+    expect(first.site.last_error).toBe("hosting timed out");
+    const sent = hosting.stored_keys.get("hope-water")!;
+    const in_flight = (await find_live_key(as_db(t.db), sent))!.id;
+    expect(first.site.partner_key_id).toBe(in_flight);
+
+    const retry = await run(hosting, npo.id);
+    expect(retry.site.state).toBe("creating");
+    expect(retry.site.partner_key_id).toBe(in_flight);
+    expect(hosting.count("put_tenant")).toBe(1);
+
+    hosting.hide_from_get = false;
+    const settled = await run(hosting, npo.id);
+    expect(settled.site.state).toBe("live");
+    expect(settled.ready).toBe(true);
+    const live = (await keys(npo.id)).filter((k) => k.revoked_at === null);
+    expect(live.map((k) => k.id)).toEqual([in_flight]);
+    expect(settled.site.partner_key_id).toBe(in_flight);
+  });
+
+  test("a 5xx keeps the attempt with the error, and a rerun after its lease finishes it", async () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
     hosting.fail_next_on(
@@ -485,9 +521,14 @@ describe("failures", () => {
     );
 
     const first = await run(hosting, npo.id);
-    expect(first.site.state).toBe("failed");
+    expect(first.site.state).toBe("creating");
     expect(first.site.last_error).toBe("hosting is busy");
 
+    const held = await run(hosting, npo.id);
+    expect(held.site.state).toBe("creating");
+    expect(hosting.count("put_tenant")).toBe(1);
+
+    await age_attempt(npo.id);
     const second = await run(hosting, npo.id);
     expect(second.site.state).toBe("live");
     expect(second.site.last_error).toBeNull();
@@ -594,6 +635,26 @@ describe("failures", () => {
     expect(await endpoints(npo.id)).toHaveLength(0);
   });
 
+  test("a ready site whose label hosting now holds for another nonprofit is label_taken and no longer ready", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const other = await seed_site_npo("other-org");
+    const hosting = new FakeHosting();
+    expect((await run(hosting, npo.id)).ready).toBe(true);
+    hosting.tenants.get("hope-water")!.state = "paused";
+    const paused = await refresh_site(as_db(t.db), hosting, npo.id);
+    expect(paused?.ready_at).not.toBeNull();
+    hosting.tenants.set("hope-water", {
+      ...hosting.tenants.get("hope-water")!,
+      npo_id: other.id,
+    });
+
+    const r = await run(hosting, npo.id);
+
+    expect(r.site.state).toBe("failed");
+    expect(r.site.last_error).toContain("label_taken");
+    expect(r.site.ready_at).toBeNull();
+  });
+
   test("hosting off creates nothing", async () => {
     const npo = await seed_site_npo("hope-water");
 
@@ -685,6 +746,7 @@ describe("secrets", () => {
         })
     );
     const r1 = await run(hosting, npo.id);
+    await age_attempt(npo.id);
     const r2 = await run(hosting, npo.id);
 
     const key = hosting.stored_keys.get("hope-water")!;
