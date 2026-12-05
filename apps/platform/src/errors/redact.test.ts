@@ -16,6 +16,10 @@ describe("redact", () => {
         "GET /photo-upload/[redacted]#top 404",
       ],
       ["/photo-upload/", "/photo-upload/"],
+      [
+        `https://hope.better.giving/photo/${TOKEN}`,
+        "https://hope.better.giving/photo/[redacted]",
+      ],
       ["/campaigns/abc", "/campaigns/abc"],
     ]) {
       expect(redact_text(raw!)).toBe(out);

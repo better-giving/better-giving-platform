@@ -1,7 +1,9 @@
 // a photo upload link's token is its whole credential (`/photo-upload/:token`
 // needs no sign-in), so no log line or error report of ours may carry it.
 // Vercel's own request log records the path before any of this code runs.
-const PHOTO_TOKEN = /(\/photo-upload\/)[^/?#\s"'<>\\]+/g;
+// A hosted site's own link (`/photo/:token`) is the same credential, and
+// Platform's fetch to it is recorded by the error reporter's fetch breadcrumbs.
+const PHOTO_TOKEN = /(\/photo(?:-upload)?\/)[^/?#\s"'<>\\]+/g;
 
 export const redact_text = (text: string): string =>
   text.replace(PHOTO_TOKEN, "$1[redacted]");
