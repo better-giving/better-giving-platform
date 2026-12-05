@@ -27,7 +27,7 @@ export async function answer_unserved(
   if (live instanceof Response) {
     // a hosted site's actions are advertised by hello, so a refused key on one
     // is told to reconnect; anything else keeps the plain unknown answer
-    // (a request with no key at all stays unknown, as before)
+    // (a request with no key at all stays unknown)
     return request.headers.has("authorization") && names_hosted_action(request)
       ? live
       : unknown;

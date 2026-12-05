@@ -46,8 +46,8 @@ export const HOSTED_SITE_ACTIONS = [
 
 /** the paths of those actions Platform has no route for, where a classic
  * nonprofit is pointed at the block actions. `record_donation` is left out:
- * its path is a Platform route whose POST has always been `unknown_action`,
- * which a classic nonprofit still gets */
+ * its path is a Platform route whose POST is `unknown_action`, which a
+ * classic nonprofit gets */
 export const HOSTED_SITE_PATHS: readonly RegExp[] = [
   /^\/connector\/v1\/campaigns\/[^/]+\/content\/?$/i,
   /^\/connector\/v1\/donation-page\/content\/?$/i,
