@@ -9,7 +9,7 @@ import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_photo_links } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
 import { read_upload } from "./photo-file";
-import { PHOTO_LINK_TTL_MS } from "./photo-links";
+import { PHOTO_CLAIM_PENDING_MS, PHOTO_LINK_TTL_MS } from "./photo-links";
 import type { PhotoResult } from "./photo-page";
 
 /** the site's own link: `/photo/<token>` on its origin, single use */
@@ -83,14 +83,21 @@ type Link = NonNullable<Awaited<ReturnType<typeof find_link>>>;
 const is_live = (link: Link, now = new Date()) =>
   link.used_at === null && new Date(link.expires_at) > now;
 
-/** a link that is not live: the save it made, else the one shape of gone */
-const spent = (link: Link): PhotoResult =>
-  link.saved_at
-    ? {
-        page: { state: "saved", campaign: link.name, photo: null },
-        status: 200,
-      }
-    : GONE;
+/** a link that is not live: the save it made, a save another post still has
+ * in flight, else the one shape of gone */
+const spent = (link: Link, now = new Date()): PhotoResult => {
+  if (link.saved_at) {
+    return {
+      page: { state: "saved", campaign: link.name, photo: null },
+      status: 200,
+    };
+  }
+  const claimed = link.used_at ? new Date(link.used_at).getTime() : null;
+  if (claimed !== null && now.getTime() - claimed < PHOTO_CLAIM_PENDING_MS) {
+    return { page: { state: "unknown", campaign: link.name }, status: 409 };
+  }
+  return GONE;
+};
 
 /** what the page shows for a hosted link; null when `token` is not one */
 export async function read_hosted_photo_page(
@@ -174,8 +181,12 @@ export async function save_hosted_photo(
   } catch (err) {
     // the link id, never the token: the token is the credential
     report_error(err, { where: "hosted photo upload", link: link.id });
-    await reopen(db, link.id);
-    return failed;
+    // the site may have taken the photo and spent its link before the answer
+    // was lost, so the link stays claimed and the page says it may have landed
+    return {
+      page: { state: "unknown", campaign: link.name },
+      status: 500,
+    };
   }
   await res.body?.cancel().catch(() => undefined);
 
@@ -183,7 +194,9 @@ export async function save_hosted_photo(
     await db
       .update(hosted_photo_links)
       .set({ saved_at: new Date().toISOString() })
-      .where(eq(hosted_photo_links.id, link.id));
+      .where(eq(hosted_photo_links.id, link.id))
+      // the site has the photo whether or not this record lands
+      .catch(() => undefined);
     return {
       page: { state: "saved", campaign: link.name, photo: null },
       status: 200,
@@ -206,8 +219,13 @@ export async function save_hosted_photo(
     await reopen(db, link.id);
     return failed;
   }
-  // the site's own link is spent, expired or disconnected: this one is too
-  return res.status === 404 || res.status === 410
-    ? GONE
-    : { ...failed, status: res.status };
+  // any other refusal (its link spent or expired, its key turned off, a
+  // conflict) leaves the site's link unusable, so this one is too
+  if (res.status !== 404 && res.status !== 410) {
+    report_error(new Error(`hosted site answered ${res.status} to a photo`), {
+      where: "hosted photo upload",
+      link: link.id,
+    });
+  }
+  return GONE;
 }

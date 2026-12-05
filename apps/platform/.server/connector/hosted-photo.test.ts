@@ -39,6 +39,7 @@ vi.mock("./gate", async (actual) => ({
   reserve_keyed: () => ({}),
 }));
 
+const { PHOTO_LINK_TTL_MS } = await import("./photo-links");
 const { open_key } = await import("./http");
 const { read_photo_page, save_photo } = await import("./photo-page");
 
@@ -175,7 +176,7 @@ describe("the link the connector is given", () => {
       await (await make_link({ expires_at: minutes(600) })).text()
     );
     expect(Date.parse(long.expires_at) - Date.now()).toBeLessThanOrEqual(
-      30 * 60_000
+      PHOTO_LINK_TTL_MS
     );
   });
 
@@ -327,6 +328,52 @@ describe("the upload page", () => {
 
     expect(res.status).toBe(404);
     expect(res.page.state).toBe("gone");
+  });
+
+  test("a site that refuses its own link is reported and the link reads gone", async () => {
+    await hosted_npo();
+    const { url } = await (await make_link()).json();
+    fetch_mock.mockClear();
+    fetch_mock.mockResolvedValueOnce(new Response("no", { status: 403 }));
+
+    const res = await upload(token_of(url));
+
+    expect(res.status).toBe(404);
+    expect(res.page.state).toBe("gone");
+    expect(report_error).toHaveBeenCalledOnce();
+  });
+
+  test("a site that is too slow may have saved: the link is not released", async () => {
+    await hosted_npo();
+    const { url } = await (await make_link()).json();
+    const token = token_of(url);
+    fetch_mock.mockClear();
+    fetch_mock.mockRejectedValueOnce(new DOMException("t", "TimeoutError"));
+
+    const res = await upload(token);
+
+    expect(res.status).toBe(500);
+    expect(res.page.state).toBe("unknown");
+    // another post meanwhile sees a save in flight, not a free link
+    const again = await upload(token);
+    expect(again.status).toBe(409);
+    expect(again.page.state).toBe("unknown");
+    expect(fetch_mock).toHaveBeenCalledOnce();
+  });
+
+  test("a photo the site finds too large is refused and the link stays usable", async () => {
+    await hosted_npo();
+    const { url } = await (await make_link()).json();
+    const token = token_of(url);
+    fetch_mock.mockClear();
+    fetch_mock.mockResolvedValueOnce(new Response("big", { status: 413 }));
+
+    const refused = await upload(token);
+    expect(refused.status).toBe(413);
+    expect(refused.page.state).toBe("ready");
+
+    fetch_mock.mockResolvedValueOnce(new Response("ok", { status: 200 }));
+    expect((await upload(token)).page.state).toBe("saved");
   });
 
   test("a site that failed leaves the link usable for another try", async () => {
