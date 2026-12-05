@@ -170,7 +170,12 @@ export async function save_hosted_photo(
   }
 
   const form = new FormData();
-  form.set("file", upload.file, upload.file.name);
+  // sent as the type its bytes were checked to be: a browser may leave it blank
+  form.set(
+    "file",
+    new File([upload.file], upload.file.name, { type: upload.type }),
+    upload.file.name
+  );
   let res: Response;
   try {
     res = await fetch(

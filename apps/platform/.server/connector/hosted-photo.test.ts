@@ -264,7 +264,11 @@ describe("the upload page", () => {
     const [site_url, init] = fetch_mock.mock.calls[0];
     expect(site_url).toBe(SITE_LINK);
     expect(init.method).toBe("POST");
-    expect((init.body as FormData).get("file")).toBeInstanceOf(File);
+    const sent = (init.body as FormData).get("file") as File;
+    expect(sent).toBeInstanceOf(File);
+    expect(sent.type).toBe("image/png");
+    expect(sent.name).toBe("banner.png");
+    expect(sent.size).toBe(PNG.length);
 
     const second = await upload(token);
     expect(fetch_mock).toHaveBeenCalledOnce();
