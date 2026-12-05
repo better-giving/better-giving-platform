@@ -50,6 +50,11 @@ export const RESERVED_LABELS: readonly string[] = [
 
 const RESERVED = new Set(RESERVED_LABELS);
 
+/** the domain hosted sites live under */
+export const SITE_DOMAIN = "better.giving";
+
+export const site_host = (label: string) => `${label}.${SITE_DOMAIN}`;
+
 export const LABEL_MIN = 3;
 export const LABEL_MAX = 30;
 

@@ -12,7 +12,7 @@ import type { Route } from "./+types/route";
 import { FAQ } from "./faq";
 import { OrgCard } from "./org-card";
 
-export { loader } from "#/api/donate-loader";
+export { site_loader as loader } from "#/api/donate-loader";
 export const clientLoader = createClientLoaderCache<Route.ClientLoaderArgs>();
 
 export const meta: Route.MetaFunction = ({ loaderData: d }) => {

@@ -18,6 +18,7 @@ import { bal_txs } from "../pg/schema/bal-tx";
 import { dists } from "../pg/schema/dist";
 import { donation_donors, donations } from "../pg/schema/donation";
 import { donation_messages } from "../pg/schema/donation-message";
+import { hosted_sites } from "../pg/schema/hosted-sites";
 import { nav_logs } from "../pg/schema/nav";
 import { npos } from "../pg/schema/npo";
 import { payouts } from "../pg/schema/payout";
@@ -206,6 +207,7 @@ describe("settle_npo on a card donation to a connected npo", () => {
     await db().delete(donation_donors);
     await db().delete(donations);
     await db().delete(programs);
+    await db().delete(hosted_sites);
     await db().delete(npos);
   });
 
@@ -266,6 +268,59 @@ describe("settle_npo on a card donation to a connected npo", () => {
     expect((await dist_of()).stripe_routed_to).toBeNull();
     const [payout] = await db().select().from(payouts);
     expect(payout?.amount).toBe(100);
+  });
+
+  test("a fundraiser gift settles a hosted nonprofit's share as it does any other member's", async () => {
+    const fund_input = (npo_id: number, don_id: string): IInput => {
+      const base = make_input(npo_id, "daf", don_id);
+      return {
+        ...base,
+        prnt: { ...base.prnt, type: "fund", to_id: "fund-1" },
+      } as IInput;
+    };
+    const plain = await seed_npo(db(), {
+      ...ROUTABLE,
+      registration_number: "EIN-FUND-PLAIN",
+      allocation: { cash: 100, liq: 0, lock: 0 },
+    });
+    const hosted = await seed_npo(db(), {
+      ...ROUTABLE,
+      registration_number: "EIN-FUND-HOSTED",
+      stripe_account_id: "acct_fund_hosted",
+      allocation: { cash: 100, liq: 0, lock: 0 },
+    });
+    await db().insert(hosted_sites).values({
+      npo_id: hosted!.id,
+      label: "fund-hosted",
+      state: "live",
+      ready_at: new Date().toISOString(),
+    });
+    await seed_donation("daf", "don-fund-plain");
+    await seed_donation("daf", "don-fund-hosted");
+
+    await settle(fund_input(plain!.id, "don-fund-plain"));
+    await settle(fund_input(hosted!.id, "don-fund-hosted"));
+
+    const share = async (don_id: string, npo_id: number) => {
+      const [d] = await db()
+        .select()
+        .from(dists)
+        .where(eq(dists.donation_id, don_id));
+      const [p] = await db()
+        .select()
+        .from(payouts)
+        .where(eq(payouts.npo_id, npo_id));
+      return {
+        net: d!.net,
+        alloc: d!.alloc,
+        routed: d!.stripe_routed_to,
+        paid: p?.amount,
+      };
+    };
+    expect(await share("don-fund-hosted", hosted!.id)).toEqual(
+      await share("don-fund-plain", plain!.id)
+    );
+    expect((await share("don-fund-hosted", hosted!.id)).paid).toBe(100);
   });
 
   // the order `dists_locked` in refund/share.ts documents: a refund-failed

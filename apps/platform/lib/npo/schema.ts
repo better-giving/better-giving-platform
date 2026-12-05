@@ -281,6 +281,7 @@ const npo_item_field = v.picklist([
   "target",
   "contributions_total",
   "contributions_count",
+  "donate_url",
 ]);
 
 export const npos_search = v.object({

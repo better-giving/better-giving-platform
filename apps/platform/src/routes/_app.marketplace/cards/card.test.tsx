@@ -22,6 +22,7 @@ const org: EndowmentCard = {
   logo: "https://example.com/logo.png",
   image: "https://example.com/banner.png",
   card_img: "https://example.com/card.png",
+  donate_url: "https://www.better.giving/donate/7",
 };
 
 /** in a grid, as `Cards` lays it out: the card's rows are its parent's subgrid */
@@ -38,6 +39,21 @@ const banner = (c: HTMLElement) =>
   c.querySelector<HTMLImageElement>("[data-banner] img:not([width])");
 const logo = (c: HTMLElement) =>
   c.querySelector<HTMLImageElement>("[data-banner] img[width]");
+
+describe("marketplace card donate link", () => {
+  it("opens a hosted nonprofit's own site, and Platform's page for any other", async () => {
+    let screen = await card({ donate_url: "https://riverbend.better.giving" });
+    await expect
+      .element(screen.getByRole("link", { name: "Donate", exact: true }))
+      .toHaveAttribute("href", "https://riverbend.better.giving");
+
+    await cleanup();
+    screen = await card({ donate_url: "https://www.better.giving/donate/7" });
+    await expect
+      .element(screen.getByRole("link", { name: "Donate", exact: true }))
+      .toHaveAttribute("href", "/donate/7");
+  });
+});
 
 describe("marketplace card banner", () => {
   it("shows the org's banner, then its card image, then a plain fill", async () => {

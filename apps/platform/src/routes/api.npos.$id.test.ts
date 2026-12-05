@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NPO_PUBLIC_KEYS } from "$/pg/queries/npo";
+import { hosted_sites } from "$/pg/schema/hosted-sites";
 import { npos } from "$/pg/schema/npo";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -54,11 +55,50 @@ describe("GET /api/npos/:id", () => {
 
       expect(res.status).toBe(200);
       expect(body).toMatchObject({ id: npo.id, name: "Public Name" });
-      expect(Object.keys(body).sort()).toEqual([...NPO_PUBLIC_KEYS].sort());
+      expect(Object.keys(body).sort()).toEqual(
+        [...NPO_PUBLIC_KEYS, "donate_url"].sort()
+      );
       expect(res.headers.get("cache-control")).toBe(
         "public, s-maxage=60, stale-while-revalidate=300"
       );
     }
+  });
+
+  it("points a hosted, ready nonprofit's donate_url at its site, and a not-ready one at Platform", async () => {
+    const db = test_db.current!.db;
+    const mk = async (n: number) =>
+      (
+        await db
+          .insert(npos)
+          .values({
+            registration_number: `EIN-H${n}`,
+            name: `Hosted ${n}`,
+            endow_designation: "Charity",
+            overview_pt: "[]",
+            hq_country: "United States",
+          })
+          .returning()
+      )[0];
+    const ready = await mk(1);
+    const pending = await mk(2);
+    await db.insert(hosted_sites).values([
+      {
+        npo_id: ready.id,
+        label: "ready-one",
+        state: "live",
+        ready_at: new Date().toISOString(),
+      },
+      { npo_id: pending.id, label: "pending-two", state: "live" },
+    ]);
+
+    const url = async (id: number) =>
+      ((await (await get(String(id))).json()) as { donate_url: string })
+        .donate_url;
+
+    expect(await url(ready.id)).toBe("https://ready-one.better.giving");
+    expect(await url(pending.id)).toBe(
+      `http://localhost:4200/donate/${pending.id}`
+    );
   });
 
   const get = (id: string) =>

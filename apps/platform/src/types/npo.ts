@@ -4,7 +4,7 @@ import type { INpo } from "$/pg/queries/npo";
 
 export interface EndowCardsPage
   extends INposPage<
-    "id" | "logo" | "image" | "card_img" | "name" | "tagline"
+    "id" | "logo" | "image" | "card_img" | "name" | "tagline" | "donate_url"
   > {}
 export interface EndowOptionsPage
   extends INposPage<"id" | "name" | "registration_number"> {}

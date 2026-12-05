@@ -19,6 +19,7 @@ import {
   type ITenant,
   scrub,
 } from "./client";
+import { site_host } from "./label";
 import {
   attempt_in_flight,
   get_site,
@@ -31,11 +32,8 @@ import {
 } from "./registry";
 import { answer_patch, from_tenant } from "./sites";
 
-/** the domain hosted sites live under */
-export const SITE_DOMAIN = "better.giving";
 const MEMBERS_SENT = 5;
 
-export const site_host = (label: string) => `${label}.${SITE_DOMAIN}`;
 export const events_url = (label: string) =>
   `https://${site_host(label)}/api/sponsor/events`;
 

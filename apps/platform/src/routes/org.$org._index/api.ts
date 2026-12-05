@@ -7,7 +7,9 @@ import { moved } from "#/helpers/moved";
 import { org_href } from "#/helpers/org-href";
 import { npo_id } from "#/pages/marketplace/npo-id";
 import type { IOrgShape } from "@/org-shape";
+import { hosted_site_of } from "$/hosting/public";
 import { pick_layout } from "$/org-layout";
+import { db } from "$/pg/db";
 import {
   campaign_donor_counts,
   campaign_live_for_npo,
@@ -74,6 +76,8 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
       return null;
     });
 
+  // started with the other reads; the page serves without it
+  const site = or_null(hosted_site_of(db, npo.id));
   const funds = reported(get_funds_npo_memberof(npo.id, { published: true }));
   const media = reported(
     npo_media_list(npo.id, {
@@ -168,6 +172,8 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
   return data(
     {
       npo: npo_public(npo),
+      /** the nonprofit's own site once hosted and ready; absent otherwise */
+      donate_url: (await site)?.url,
       url: new URL(org_href(npo), url).toString(),
       donors,
       /** an approved 501(c)(3) registration's ein */
