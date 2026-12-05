@@ -78,6 +78,8 @@ export const SERVER_KEYS = [
   "OWED_DEDUCTIONS",
   "CONNECTOR_RETURN_URL",
   "CONNECTOR_ORIGINS",
+  "HOSTING_URL",
+  "HOSTING_TOKEN",
 ] as const;
 
 export const CLIENT_KEYS = [
@@ -132,6 +134,10 @@ export const OPTIONAL_KEYS = [
   "ASSETS_S3_BUCKET",
   "ASSETS_S3_ACCESS_KEY_ID",
   "ASSETS_S3_SECRET_ACCESS_KEY",
+  // hosted sites: both unset is hosting off; check_env refuses one without the
+  // other and a non-https url
+  "HOSTING_URL",
+  "HOSTING_TOKEN",
 ] as const satisfies readonly ServerKey[];
 
 // optional keys check_env still requires when STAGE is production

@@ -106,3 +106,33 @@ describe("env: stripe connect routing", () => {
     expect(env.stripe.connect_routing).toBe(false);
   });
 });
+
+describe("env: HOSTING_URL", () => {
+  it.each(["hosting.better.giving", "http://hosting.better.giving", "ftp://h"])(
+    "%j refuses to boot: the bearer token rides only on https",
+    async (url) => {
+      await expect(load({ HOSTING_URL: url })).rejects.toThrow(/HOSTING_URL/);
+    }
+  );
+
+  it("an https url is read trimmed", async () => {
+    const env = await load({ HOSTING_URL: " https://hosting.better.giving " });
+    expect(env.hosting.url).toBe("https://hosting.better.giving");
+  });
+
+  it("the url and the token are both read", async () => {
+    const env = await load({
+      HOSTING_URL: "https://hosting.better.giving",
+      HOSTING_TOKEN: "tok",
+    });
+    expect(env.hosting).toEqual({
+      url: "https://hosting.better.giving",
+      token: "tok",
+    });
+  });
+
+  it("blank leaves hosting off", async () => {
+    const env = await load({ HOSTING_URL: " " });
+    expect(env.hosting.url).toBeUndefined();
+  });
+});

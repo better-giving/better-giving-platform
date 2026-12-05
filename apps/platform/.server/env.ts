@@ -81,6 +81,19 @@ export const chariot = {
   signing_key: process.env.CHARIOT_SIGNING_KEY,
 } as const;
 
+// optional. either unset (or blank) turns hosted-site calls off: the hosting
+// client reports "hosting is off" and creates nothing
+const hosting_url = process.env.HOSTING_URL?.trim() || undefined;
+// the token rides on every call as a bearer, so plain http never carries it
+if (hosting_url && URL.parse(hosting_url)?.protocol !== "https:") {
+  throw new Error("HOSTING_URL is not an https url");
+}
+
+export const hosting = {
+  url: hosting_url,
+  token: process.env.HOSTING_TOKEN,
+} as const;
+
 export const coingecko = {
   api_key: process.env.COINGECKO_API_KEY,
 } as const;
