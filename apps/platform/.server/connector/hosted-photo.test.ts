@@ -341,6 +341,9 @@ describe("the upload page", () => {
     expect(res.status).toBe(404);
     expect(res.page.state).toBe("gone");
     expect(report_error).toHaveBeenCalledOnce();
+    // a reload straight after is a refusal, not a save in flight
+    const reload = await read_photo_page(as_db(t.db), token_of(url));
+    expect(reload.page.state).toBe("gone");
   });
 
   test("a site that is too slow may have saved: the link is not released", async () => {

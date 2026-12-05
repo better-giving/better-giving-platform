@@ -93,7 +93,11 @@ const spent = (link: Link, now = new Date()): PhotoResult => {
     };
   }
   const claimed = link.used_at ? new Date(link.used_at).getTime() : null;
-  if (claimed !== null && now.getTime() - claimed < PHOTO_CLAIM_PENDING_MS) {
+  if (
+    claimed !== null &&
+    now.getTime() - claimed < PHOTO_CLAIM_PENDING_MS &&
+    new Date(link.expires_at) > now
+  ) {
     return { page: { state: "unknown", campaign: link.name }, status: 409 };
   }
   return GONE;
@@ -227,5 +231,11 @@ export async function save_hosted_photo(
       link: link.id,
     });
   }
+  // a refusal is a definite answer: a reload must not read it as a save in flight
+  await db
+    .update(hosted_photo_links)
+    .set({ expires_at: new Date().toISOString() })
+    .where(eq(hosted_photo_links.id, link.id))
+    .catch(() => undefined);
   return GONE;
 }
