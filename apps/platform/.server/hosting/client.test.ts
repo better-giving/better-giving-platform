@@ -6,6 +6,7 @@ import {
   hosting_off_reason,
   scrub,
 } from "./client";
+import { FakeHosting } from "./fake";
 
 const TOKEN = "tok_hosting_secret_value";
 const KEY = `spk_${"A".repeat(43)}`;
@@ -95,6 +96,57 @@ describe("requests", () => {
     expect(seen[0].headers["idempotency-key"]).toBe("events-9-ep1");
     expect(seen[1].headers["idempotency-key"]).toBe("stop-rel-1");
     expect(seen[1].method).toBe("POST");
+  });
+
+  // an unread body holds its connection until GC (undici)
+  test("put_events releases the body of the answer it does not read", async () => {
+    let cancelled = false;
+    const { c } = client(
+      () =>
+        new Response(
+          new ReadableStream({
+            cancel() {
+              cancelled = true;
+            },
+          }),
+          { status: 200 }
+        )
+    );
+    await c.put_events(
+      "hope",
+      { npo_id: 9, url: "https://x", secret: "s" },
+      "ep1"
+    );
+    expect(cancelled).toBe(true);
+  });
+
+  // tests asserting a key against the fake prove the client only while the two agree
+  test("the fake records the idempotency key the client sends, on every keyed call", async () => {
+    const { c, seen } = client((s) =>
+      s.url.endsWith("/events")
+        ? new Response(null, { status: 204 })
+        : json(TENANT)
+    );
+    const fake = new FakeHosting();
+    fake.releases.set("rel-1", {
+      id: "rel-1",
+      version: "1",
+      state: "running",
+      total: 1,
+      done: 0,
+      failed: 0,
+      started_at: null,
+      stopped_at: null,
+    });
+    const events = { npo_id: 1, url: "https://x", secret: "s" };
+    for (const h of [c, fake]) {
+      await h.put_tenant("hope", BODY, "k1");
+      await h.put_events("hope", events, "ep1");
+      await h.stop_release("rel-1");
+    }
+    expect(fake.calls.map((f) => f.idempotency_key)).toEqual(
+      seen.map((s) => s.headers["idempotency-key"])
+    );
   });
 
   // a followed redirect would carry the bearer token to wherever it points

@@ -26,6 +26,7 @@ import {
   type SitePatch,
   type SiteRow,
   update_site,
+  update_site_if_same_live,
   update_site_if_unchanged,
 } from "./registry";
 import { answer_patch, from_tenant } from "./sites";
@@ -207,8 +208,9 @@ export async function provision_site(
         })),
         partner_key: key,
       },
-      // a retry of this attempt replays; a replacement mints a new key id, so
-      // hosting sees a new request and receives the new key
+      // stable per attempt, though nothing here resends it: after a timeout a
+      // later run either adopts the tenant or, past the lease, replaces the
+      // attempt with a new key id, which hosting sees as a new request
       claimed.row.partner_key_id!
     );
     site = await write_unless_moved(db, site, from_tenant(made));
@@ -276,12 +278,13 @@ async function finish_endpoint(
 
   const tested = await send_test(db, site.npo_id, id, args.send);
   if (tested?.status === 204) {
-    // a write that landed during the send (a refresh recording that hosting
-    // reports the site failed) is newer than this answer and stands
-    const done = await write_unless_moved(db, site, {
-      ready_at: sql`now()`,
-      last_error: null,
-    });
+    // the test vouches for this tenant on this key only: a refresh recording a
+    // failure, or a new attempt's key, refuses it; a version bump does not
+    const done =
+      (await update_site_if_same_live(db, site, {
+        ready_at: sql`now()`,
+        last_error: null,
+      })) ?? (await get_site(db, site.npo_id))!;
     return { site: done, ready: done.ready_at !== null };
   }
   const got = tested?.status ?? tested?.reason ?? "no answer";

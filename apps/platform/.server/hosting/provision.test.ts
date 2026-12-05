@@ -312,6 +312,66 @@ describe("overlapping provisions", () => {
     const revoked = (await keys(npo.id)).find((k) => k.id === dead);
     expect(revoked?.revoked_at).not.toBeNull();
   });
+
+  describe("a stale attempt answering after a replacement claimed the row", () => {
+    const unavailable = (message: string, retryable: boolean) =>
+      new HostingError({
+        status: retryable ? 503 : 400,
+        retryable,
+        code: retryable ? "unavailable" : "bad_request",
+        message,
+      });
+
+    /** run A's put_tenant is out; its lease ages and run B replaces the attempt
+     * with a new key id, B's own create failing so the row is left creating on
+     * B's key with B's error. `answer_a` then decides what A hears. */
+    async function a_answers_late(answer_a: (h: FakeHosting) => void) {
+      const npo = await seed_site_npo("hope-water");
+      const hosting = new FakeHosting();
+      const real = hosting.put_tenant.bind(hosting);
+      let b_site: Awaited<ReturnType<typeof get_site>> = null;
+      hosting.put_tenant = async (label, body, attempt) => {
+        hosting.put_tenant = real;
+        await age_attempt(npo.id);
+        hosting.fail_next_on("put_tenant", () =>
+          unavailable("B is busy", true)
+        );
+        const b = await run(hosting, npo.id);
+        expect(b.site.state).toBe("creating");
+        b_site = await get_site(as_db(t.db), npo.id);
+        answer_a(hosting);
+        return real(label, body, attempt);
+      };
+
+      const a = await run(hosting, npo.id);
+      return { npo, hosting, a, b_site: b_site! };
+    }
+
+    test("A's success does not mark the row live or clear B's error", async () => {
+      const { npo, a, b_site } = await a_answers_late(() => {});
+
+      expect(b_site.last_error).toBe("B is busy");
+      const row = await get_site(as_db(t.db), npo.id);
+      expect(row).toEqual(b_site);
+      expect(a.site).toEqual(b_site);
+      expect(a.ready).toBe(false);
+    });
+
+    test.each([
+      ["retryable", true],
+      ["final", false],
+    ])("A's %s error does not overwrite B's row", async (_, retryable) => {
+      const { npo, a, b_site } = await a_answers_late((h) =>
+        h.fail_next_on("put_tenant", () => unavailable("A failed", retryable))
+      );
+
+      expect(b_site.last_error).toBe("B is busy");
+      const row = await get_site(as_db(t.db), npo.id);
+      expect(row).toEqual(b_site);
+      expect(a.site).toEqual(b_site);
+      expect(a.ready).toBe(false);
+    });
+  });
 });
 
 describe("replacement site", () => {
@@ -371,41 +431,38 @@ describe("attempt-scoped idempotency keys", () => {
     expect(await find_live_key(as_db(t.db), first_key)).toBeNull();
   });
 
-  test("a retry carrying the same attempt's key replays and creates nothing twice", async () => {
+  test("a rerun inside the lease sends nothing; past it, a new request carrying the replacement key", async () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
-    const body = {
-      npo_id: npo.id,
-      org: { name: "n", ein: null, website: null, country: null },
-      members: [],
-      partner_key: "spk_one",
-    };
-
-    const first = await hosting.put_tenant("hope-water", body, "key-1");
-    const again = await hosting.put_tenant(
-      "hope-water",
-      { ...body, partner_key: "spk_two" },
-      "key-1"
+    // hosting carried the create out but its answer was lost and its reads
+    // still miss the tenant
+    hosting.lose_next_put_answer(
+      () =>
+        new HostingError({
+          status: 504,
+          retryable: true,
+          code: "timeout",
+          message: "hosting timed out",
+        })
     );
+    hosting.hide_from_get = true;
+    await run(hosting, npo.id);
+    const first_key = hosting.stored_keys.get("hope-water")!;
 
-    expect(first.created).toBe(true);
-    expect(again.created).toBe(false);
-    expect(hosting.tenants.size).toBe(1);
-    expect(hosting.stored_keys.get("hope-water")).toBe("spk_one");
+    await run(hosting, npo.id);
+    expect(put_keys(hosting, "put_tenant")).toHaveLength(1);
 
-    // after hosting loses the tenant, the same key still replays and creates
-    // nothing; only a new attempt's key is a new request
-    hosting.lose_tenant("hope-water");
-    const replay = await hosting.put_tenant("hope-water", body, "key-1");
-    expect(replay.created).toBe(false);
-    expect(hosting.tenants.size).toBe(0);
-    const fresh = await hosting.put_tenant(
-      "hope-water",
-      { ...body, partner_key: "spk_three" },
-      "key-2"
-    );
-    expect(fresh.created).toBe(true);
-    expect(hosting.stored_keys.get("hope-water")).toBe("spk_three");
+    await age_attempt(npo.id);
+    await run(hosting, npo.id);
+
+    const [a, b] = put_keys(hosting, "put_tenant");
+    expect(put_keys(hosting, "put_tenant")).toHaveLength(2);
+    expect(b).not.toBe(a);
+    const sent = hosting.stored_keys.get("hope-water")!;
+    expect(sent).not.toBe(first_key);
+    const live = (await keys(npo.id)).filter((k) => k.revoked_at === null);
+    expect(live).toHaveLength(1);
+    expect((await find_live_key(as_db(t.db), sent))?.id).toBe(live[0].id);
   });
 
   test("replacement event setup sends the secret to hosting as a new request", async () => {
@@ -447,6 +504,46 @@ describe("a write during the signed test", () => {
     expect(r.ready).toBe(false);
     expect(r.site.state).toBe("failed");
     expect(r.site.last_error).toContain("build_failed");
+    expect(r.site.ready_at).toBeNull();
+  });
+
+  test("a version change recorded while the test is out still ends ready", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+
+    const r = await run(hosting, npo.id, {
+      transport: async () => {
+        // a rollout moves the site on and a refresh records it
+        hosting.tenants.get("hope-water")!.version = "1.1.0";
+        await refresh_site(as_db(t.db), hosting, npo.id);
+        return { status: 204, reason: null, excerpt: "" };
+      },
+    });
+
+    expect(r.ready).toBe(true);
+    expect(r.site.ready_at).not.toBeNull();
+    expect(r.site.version).toBe("1.1.0");
+  });
+
+  test("a replaced attempt's passed test does not count the replacement ready", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    let replacement: Awaited<ReturnType<typeof run>> | undefined;
+
+    const r = await run(hosting, npo.id, {
+      transport: async () => {
+        // hosting loses the tenant and a new attempt recreates it with its own
+        // key, its own test failing, before this test's answer comes back
+        hosting.lose_tenant("hope-water");
+        await refresh_site(as_db(t.db), hosting, npo.id);
+        replacement = await run(hosting, npo.id, { transport: answer(500) });
+        return { status: 204, reason: null, excerpt: "" };
+      },
+    });
+
+    expect(replacement?.site.state).toBe("live");
+    expect(r.ready).toBe(false);
+    expect(r.site.partner_key_id).toBe(replacement?.site.partner_key_id);
     expect(r.site.ready_at).toBeNull();
   });
 });
@@ -621,6 +718,43 @@ describe("failures", () => {
     expect(hosting.tenants.size).toBe(1);
     const live = (await keys(npo.id)).filter((k) => k.revoked_at === null);
     expect(live).toHaveLength(1);
+  });
+
+  test("a retryable error written after a slow put_tenant restarts the attempt's lease", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const npo = await seed_site_npo("hope-water");
+      const hosting = new FakeHosting();
+      const real = hosting.put_tenant.bind(hosting);
+      hosting.put_tenant = async () => {
+        // the call outlasts the lease before it fails
+        vi.setSystemTime(Date.now() + 10 * 60_000);
+        throw new HostingError({
+          status: 503,
+          retryable: true,
+          code: "unavailable",
+          message: "hosting is busy",
+        });
+      };
+
+      const first = await run(hosting, npo.id);
+      expect(first.site.last_error).toBe("hosting is busy");
+      hosting.put_tenant = real;
+
+      const held = await run(hosting, npo.id);
+      expect(held.site.state).toBe("creating");
+      expect(held.site.partner_key_id).toBe(first.site.partner_key_id);
+      expect(hosting.count("put_tenant")).toBe(0);
+      expect((await keys(npo.id)).filter((k) => !k.revoked_at)).toHaveLength(1);
+
+      // the restarted lease runs out like any other
+      vi.setSystemTime(Date.now() + 10 * 60_000);
+      const after = await run(hosting, npo.id);
+      expect(after.site.state).toBe("live");
+      expect(hosting.count("put_tenant")).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("a hosting error does not overwrite a write that landed while hosting was asked", async () => {

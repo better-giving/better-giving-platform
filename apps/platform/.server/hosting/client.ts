@@ -99,6 +99,15 @@ export class HostingOffError extends Error {
   }
 }
 
+/** the idempotency-key header of each keyed call; the fake builds its keys
+ * here too, so a test asserting a key holds the client to it */
+export const idempotency_key = {
+  put_tenant: (npo_id: number, attempt: string) => `site-${npo_id}-${attempt}`,
+  put_events: (npo_id: number, attempt: string) =>
+    `events-${npo_id}-${attempt}`,
+  stop_release: (release_id: string) => `stop-${release_id}`,
+};
+
 const SECRET_SHAPES = /(spk_|whsec_)[A-Za-z0-9+/_=-]+/g;
 
 /** text that may come from the far side or from a caller, with the bearer
@@ -177,7 +186,7 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
     async put_tenant(label, body, attempt) {
       const res = await call("PUT", `/v1/tenants/${seg(label)}`, {
         body,
-        idempotency_key: `site-${body.npo_id}-${attempt}`,
+        idempotency_key: idempotency_key.put_tenant(body.npo_id, attempt),
       });
       return {
         tenant: await read<ITenant>(res),
@@ -196,10 +205,13 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
       return await read<ITenantPage>(res);
     },
     async put_events(label, body, attempt) {
-      await call("PUT", `/v1/tenants/${seg(label)}/events`, {
+      const res = await call("PUT", `/v1/tenants/${seg(label)}/events`, {
         body: { url: body.url, secret: body.secret },
-        idempotency_key: `events-${body.npo_id}-${attempt}`,
+        idempotency_key: idempotency_key.put_events(body.npo_id, attempt),
       });
+      // unread, the body holds its connection until GC. the put has
+      // succeeded, so a body that errors mid-stream is no failure of it
+      await res.body?.cancel().catch(() => {});
     },
     async get_release(id) {
       const res = await call_or_404("GET", `/v1/releases/${seg(id)}`);
@@ -212,7 +224,7 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
     },
     async stop_release(id) {
       const res = await call("POST", `/v1/releases/${seg(id)}/stop`, {
-        idempotency_key: `stop-${id}`,
+        idempotency_key: idempotency_key.stop_release(id),
       });
       return await read<IRelease>(res);
     },

@@ -89,15 +89,25 @@ function watched(client: IHostingClient) {
   return { client: proxy, seen };
 }
 
+/** a retryable failure is 503, worth trying again. a final one passes
+ * through the refusals about the request we sent — 409 a conflict (the label
+ * taken), 422 the nonprofit's data refused — and is 502 otherwise: hosting
+ * rejecting our token or not knowing what it should is hosting's fault */
+function hosting_status(err: HostingError): number {
+  if (err.retryable) return 503;
+  if (err.status === 409) return 409;
+  if (err.status === 400 || err.status === 422) return 422;
+  return 502;
+}
+
 function failure(err: unknown, extra: Record<string, unknown> = {}): Response {
   if (err instanceof ProvisionError) {
     return refuse(err.code === "no_members" ? 409 : 404, err.message);
   }
   if (err instanceof HostingError) {
-    // a retryable failure is worth trying again; a final one is not
     return resp.json(
       { error: err.message, retryable: err.retryable, ...extra },
-      err.retryable ? 503 : 502,
+      hosting_status(err),
       NO_STORE
     );
   }
@@ -135,8 +145,9 @@ export const action = async ({ request, context }: Route.ActionArgs) => {
         if (seen.caught && !r.ready) {
           return failure(seen.caught, { site: view(r.site) });
         }
-        // failed with nothing thrown: hosting holds the label for another
-        // nonprofit, or hosting itself reports the tenant failed
+        // failed with nothing thrown: get_tenant found the label held for
+        // another nonprofit, or hosting itself reports the tenant failed. the
+        // label taken only at put_tenant is a thrown 409, answered above
         if (r.site.state === "failed") {
           return resp.json(
             {

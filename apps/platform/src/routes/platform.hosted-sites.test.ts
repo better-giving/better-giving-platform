@@ -384,13 +384,6 @@ describe("hosting fails", () => {
       code: "unreachable",
       message: "hosting could not be reached",
     });
-  const refused = () =>
-    new HostingError({
-      status: 422,
-      retryable: false,
-      code: "invalid",
-      message: "hosting refused the tenant",
-    });
 
   // hosting may have acted on a create that errored retryably, so the row stays
   // creating for the next provision to pick up
@@ -413,19 +406,38 @@ describe("hosting fails", () => {
     });
   });
 
-  test("provision that hosting refuses for good is 502, not retryable, and the site is recorded failed", async () => {
-    const npo = await seed_member_npo();
-    fake.current!.fail_next_on("put_tenant", refused);
+  // 400/422 is the nonprofit's data refused; 401/403/404 is hosting failing us
+  test.each([
+    [422, 422],
+    [400, 422],
+    [401, 502],
+    [403, 502],
+    [404, 502],
+  ])(
+    "provision that hosting refuses for good with %i is %i, not retryable, and the site is recorded failed",
+    async (from_hosting, answered) => {
+      const npo = await seed_member_npo();
+      fake.current!.fail_next_on(
+        "put_tenant",
+        () =>
+          new HostingError({
+            status: from_hosting,
+            retryable: false,
+            code: `http_${from_hosting}`,
+            message: "hosting refused the tenant",
+          })
+      );
 
-    const res = await hit("POST", { op: "provision", npo_id: npo.id });
+      const res = await hit("POST", { op: "provision", npo_id: npo.id });
 
-    expect(res.status).toBe(502);
-    expect(await res.json()).toMatchObject({
-      error: "hosting refused the tenant",
-      retryable: false,
-      site: { state: "failed", last_error: "hosting refused the tenant" },
-    });
-  });
+      expect(res.status).toBe(answered);
+      expect(await res.json()).toMatchObject({
+        error: "hosting refused the tenant",
+        retryable: false,
+        site: { state: "failed", last_error: "hosting refused the tenant" },
+      });
+    }
+  );
 
   test("provision whose event registration hosting fails is 503, with the site as hosting reported it", async () => {
     const npo = await seed_member_npo();
@@ -478,6 +490,26 @@ describe("hosting fails", () => {
       site: { npo_id: npo.id, state: "failed", ready: false },
     });
     expect(body).not.toHaveProperty("retryable");
+  });
+
+  // the label taken between get_tenant and put_tenant: hosting's own 409
+  test("provision whose label hosting refuses at the create as taken is 409 too, not retryable, with the site recorded failed", async () => {
+    const npo = await seed_member_npo();
+    fake.current!.tenants.set(
+      "hope-water",
+      tenant({ npo_id: npo.id + 1, state: "live" })
+    );
+    fake.current!.hide_from_get = true;
+
+    const res = await hit("POST", { op: "provision", npo_id: npo.id });
+
+    expect(fake.current!.count("put_tenant")).toBe(1);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({
+      error: "that label belongs to another nonprofit",
+      retryable: false,
+      site: { npo_id: npo.id, state: "failed", ready: false },
+    });
   });
 
   test("provision of a tenant hosting reports failed is 409, carrying hosting's error", async () => {

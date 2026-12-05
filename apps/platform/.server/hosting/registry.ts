@@ -81,6 +81,29 @@ export async function update_site_if_unchanged(
   return row ?? null;
 }
 
+/** `patch` written only while the row is still live on the partner key `read`
+ * holds; null once it failed or a new attempt replaced the key. other writes
+ * since (a refresh recording a new version) do not stand in its way */
+export async function update_site_if_same_live(
+  db: DbOrTx,
+  read: SiteRow,
+  patch: SitePatch
+): Promise<SiteRow | null> {
+  const [row] = await db
+    .update(hosted_sites)
+    .set({ ...patch, updated_at: sql`now()` })
+    .where(
+      and(
+        eq(hosted_sites.npo_id, read.npo_id),
+        eq(hosted_sites.state, "live"),
+        // an adopted tenant's row may hold no key
+        sql`${hosted_sites.partner_key_id} is not distinct from ${read.partner_key_id}`
+      )
+    )
+    .returning();
+  return row ?? null;
+}
+
 /** hosting's answer, as `patch`, written over `read` unless a write landed
  * since (null then). `refreshed_at` is always stamped, but `updated_at` moves
  * only when a column the answer carries changed, so an answer that changes

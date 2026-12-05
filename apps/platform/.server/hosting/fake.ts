@@ -5,6 +5,7 @@ import {
   type IPutTenant,
   type IRelease,
   type ITenant,
+  idempotency_key,
 } from "./client";
 
 export interface IFakeCall {
@@ -65,9 +66,9 @@ export class FakeHosting implements IHostingClient {
   }
 
   async put_tenant(label: string, body: IPutTenant, attempt: string) {
-    const idempotency_key = `site-${body.npo_id}-${attempt}`;
-    this.enter({ op: "put_tenant", label, body, idempotency_key });
-    const first = this.answers.get(idempotency_key);
+    const key = idempotency_key.put_tenant(body.npo_id, attempt);
+    this.enter({ op: "put_tenant", label, body, idempotency_key: key });
+    const first = this.answers.get(key);
     if (first) return { tenant: first.tenant, created: false };
     const held = this.tenants.get(label);
     if (held && held.npo_id !== body.npo_id) {
@@ -94,7 +95,7 @@ export class FakeHosting implements IHostingClient {
     this.tenants.set(label, tenant);
     if (body.partner_key) this.stored_keys.set(label, body.partner_key);
     const answer = { tenant, created: !held };
-    this.answers.set(idempotency_key, answer);
+    this.answers.set(key, answer);
     const lost = this.lost_put_answers.shift();
     if (lost) throw lost();
     return answer;
@@ -123,11 +124,8 @@ export class FakeHosting implements IHostingClient {
   }
 
   async put_events(label: string, body: IPutEvents, attempt: string) {
-    this.enter({
-      op: "put_events",
-      label,
-      idempotency_key: `events-${body.npo_id}-${attempt}`,
-    });
+    const key = idempotency_key.put_events(body.npo_id, attempt);
+    this.enter({ op: "put_events", label, idempotency_key: key });
     if (!this.tenants.has(label)) {
       throw new HostingError({
         status: 404,
@@ -137,9 +135,9 @@ export class FakeHosting implements IHostingClient {
       });
     }
     // a repeat of a key changes nothing; a new key replaces what the site holds
-    const key = `${label}/events-${body.npo_id}-${attempt}`;
-    if (this.seen_event_keys.has(key)) return;
-    this.seen_event_keys.add(key);
+    const seen = `${label}/${key}`;
+    if (this.seen_event_keys.has(seen)) return;
+    this.seen_event_keys.add(seen);
     this.stored_events.set(label, body);
   }
 
@@ -154,7 +152,11 @@ export class FakeHosting implements IHostingClient {
   }
 
   async stop_release(id: string) {
-    this.enter({ op: "stop_release", id, idempotency_key: `stop-${id}` });
+    this.enter({
+      op: "stop_release",
+      id,
+      idempotency_key: idempotency_key.stop_release(id),
+    });
     const r = this.releases.get(id);
     if (!r) {
       throw new HostingError({
