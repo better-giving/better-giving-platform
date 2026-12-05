@@ -18,8 +18,10 @@ import type { DbOrTx } from "$/pg/queries/helpers";
  *   idempotent per attempt, so the retry adopts what hosting already made.
  *   the last attempt reports instead of throwing, so the failure is seen
  *   rather than parked in the dead-letter queue.
- * - a tenant hosting still reports `creating`: acked, nothing polls. staff's
- *   provision on the hosted-sites route finishes it.
+ * - a tenant hosting still reports `creating`: thrown like a retryable
+ *   answer, since hosting sends Platform no callback when creation finishes.
+ *   the retries run on the queue's backoff (about 12 s, 2.5 min, 30 min and
+ *   6 h, roughly 6.7 h in all); the last attempt reports it with the npo id.
  */
 export async function handle_hosted_site_provision(
   db: DbOrTx,
@@ -50,9 +52,9 @@ export async function handle_hosted_site_provision(
     });
     return;
   }
-  if (site.last_error || site.state === "live") {
+  if (site.last_error || site.state === "live" || site.state === "creating") {
     const err = new Error(
-      `hosted site ${site.label} not ready: ${site.last_error ?? "event endpoint pending"}`
+      `hosted site ${site.label} not ready: ${site.last_error ?? (site.state === "creating" ? "tenant still creating" : "event endpoint pending")}`
     );
     if (!attempt.last) throw err;
     report_error(err, ctx);

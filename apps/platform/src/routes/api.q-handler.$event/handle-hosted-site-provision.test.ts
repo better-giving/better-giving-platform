@@ -181,15 +181,40 @@ describe("handle_hosted_site_provision", () => {
     );
   });
 
-  test("a tenant still creating with no error acks without a retry", async () => {
+  test("a tenant still creating throws for a retry, and the retry finds it live", async () => {
     const npo_id = await approved_npo();
     const hosting = new FakeHosting();
     hosting.create_state = "creating";
 
+    await expect(
+      handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting)
+    ).rejects.toThrow(/tenant still creating/);
+    expect(report_error).not.toHaveBeenCalled();
+
+    for (const t of hosting.tenants.values()) t.state = "live";
     await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
 
-    expect((await get_site(db(), npo_id))!.state).toBe("creating");
-    expect(report_error).not.toHaveBeenCalled();
+    const site = (await get_site(db(), npo_id))!;
+    expect(site.state).toBe("live");
+    expect(site.ready_at).not.toBeNull();
+    expect(hosting.tenants.size).toBe(1);
+  });
+
+  test("the last attempt of a tenant still creating reports it with the npo id", async () => {
+    const npo_id = await approved_npo();
+    const hosting = new FakeHosting();
+    hosting.create_state = "creating";
+
+    await handle_hosted_site_provision(
+      db(),
+      { npo_id },
+      { last: true },
+      hosting
+    );
+
+    expect(report_error).toHaveBeenCalledOnce();
+    expect(report_error.mock.calls[0][0].message).toMatch(/still creating/);
+    expect(report_error.mock.calls[0][1]).toMatchObject({ npo_id });
   });
 
   test("a live site whose event endpoint is not ready throws for a retry", async () => {
