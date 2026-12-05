@@ -73,6 +73,14 @@ async function ask_site(
 }
 
 const passed_on = (res: Response) => {
+  // a host's own error page (html from an edge in front of a site that is
+  // down) is not the contract's problem JSON
+  if (res.status >= 500 && !res.headers.get("content-type")?.includes("json")) {
+    void res.body?.cancel().catch(() => {});
+    return problem(502, "site_unavailable", {
+      detail: "This nonprofit's site did not answer. Try again in a moment.",
+    });
+  }
   const out = new Headers({ "cache-control": "no-store" });
   for (const name of RETURNED) {
     const value = res.headers.get(name);

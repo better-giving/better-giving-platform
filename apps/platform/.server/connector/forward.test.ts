@@ -207,7 +207,7 @@ describe("a hosted, ready nonprofit", () => {
     }
     expect(report_error).toHaveBeenCalledOnce();
     expect(report_error.mock.calls[0][1]).toMatchObject({ npo_id: npo.id });
-    expect(JSON.stringify(report_error.mock.calls)).not.toContain(key);
+    expect(report_error.mock.calls[0][0].message).not.toContain(key);
   });
 });
 
@@ -237,6 +237,37 @@ describe("what comes back from the site", () => {
     expect(res.headers.get("content-type")).toBe("application/problem+json");
     expect(res.headers.get("set-cookie")).toBeNull();
     expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  test("a host's html error page is a plain 502, a json 5xx passes as sent", async () => {
+    const { npo } = await hosted_npo();
+    fetch_mock.mockResolvedValueOnce(
+      new Response("<html>bad gateway</html>", {
+        status: 502,
+        headers: { "content-type": "text/html" },
+      })
+    );
+    const html = (await forward_if_hosted(
+      as_db(t.db),
+      req("/connector/v1/campaigns"),
+      npo.id
+    )) as Response;
+    expect(html.status).toBe(502);
+    expect((await html.json()).code).toBe("site_unavailable");
+
+    fetch_mock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: "internal_error" }), {
+        status: 500,
+        headers: { "content-type": "application/problem+json" },
+      })
+    );
+    const json = (await forward_if_hosted(
+      as_db(t.db),
+      req("/connector/v1/campaigns"),
+      npo.id
+    )) as Response;
+    expect(json.status).toBe(500);
+    expect((await json.json()).code).toBe("internal_error");
   });
 
   test("a site that cannot be reached is a plain 502", async () => {
