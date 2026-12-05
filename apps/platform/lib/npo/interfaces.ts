@@ -31,6 +31,8 @@ export interface INpoItem {
   // from v_contributions view JOIN
   contributions_total: number;
   contributions_count: number;
+  /** where a donor gives: the nonprofit's own site when it is hosted */
+  donate_url: string;
 }
 
 export interface INpoWithRegNum {

@@ -15,6 +15,11 @@ import type { INposPage, INpoWithRegNum } from "@/npo/interfaces";
 import type { INposSearchObj } from "@/npo/schema";
 import type { IIncrement } from "@/schemas";
 import type { IBalanceDeltas } from "@/types/donation";
+import {
+  donate_url_of,
+  hosted_sites_of,
+  not_awaiting_site,
+} from "../../hosting/public";
 import { db } from "../db";
 import { finite } from "../schema/columns";
 import { npos } from "../schema/npo";
@@ -548,7 +553,8 @@ export async function npo_search(
 ): Promise<INposPage> {
   const { query: q, page = 1, ...p } = params;
 
-  const conditions: SQL[] = [eq(npos.active, true)];
+  // a nonprofit whose site is not ready yet is not public yet
+  const conditions: SQL[] = [eq(npos.active, true), not_awaiting_site()];
 
   if (p.published?.length)
     conditions.push(inArray(npos.published, p.published));
@@ -626,11 +632,19 @@ export async function npo_search(
     .offset((page - 1) * HITS_PER_PAGE);
 
   const total = rows[0]?.total ?? 0;
+  const sites = await hosted_sites_of(
+    db,
+    rows.map((r) => r.id)
+  );
 
   return {
     items: rows.map((r) => {
       const { target_number, target_smart, total: _, ...rest } = r;
-      return { ...rest, target: to_target(target_number, target_smart) };
+      return {
+        ...rest,
+        target: to_target(target_number, target_smart),
+        donate_url: donate_url_of(r.id, sites.get(r.id)),
+      };
     }),
     page,
     pages: Math.max(1, Math.ceil(total / HITS_PER_PAGE)),

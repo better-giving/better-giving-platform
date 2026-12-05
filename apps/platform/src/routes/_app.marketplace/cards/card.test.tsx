@@ -1,6 +1,7 @@
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
+import { base_url } from "#/constants/env";
 import type { EndowmentCard } from "#/types/npo";
 import { Card } from "./card";
 
@@ -38,6 +39,21 @@ const banner = (c: HTMLElement) =>
   c.querySelector<HTMLImageElement>("[data-banner] img:not([width])");
 const logo = (c: HTMLElement) =>
   c.querySelector<HTMLImageElement>("[data-banner] img[width]");
+
+describe("marketplace card donate link", () => {
+  it("opens a hosted nonprofit's own site, and Platform's page for any other", async () => {
+    let screen = await card({ donate_url: "https://riverbend.better.giving" });
+    await expect
+      .element(screen.getByRole("link", { name: "Donate", exact: true }))
+      .toHaveAttribute("href", "https://riverbend.better.giving");
+
+    await cleanup();
+    screen = await card({ donate_url: `${base_url}/donate/7` });
+    await expect
+      .element(screen.getByRole("link", { name: "Donate", exact: true }))
+      .toHaveAttribute("href", "/donate/7");
+  });
+});
 
 describe("marketplace card banner", () => {
   it("shows the org's banner, then its card image, then a plain fill", async () => {

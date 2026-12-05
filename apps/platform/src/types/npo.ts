@@ -13,7 +13,10 @@ export interface EndowFundMembersOptionsPage
     "id" | "name" | "logo" | "card_img" | "registration_number"
   > {}
 
-export type EndowmentCard = EndowCardsPage["items"][number];
+/** `donate_url` is the nonprofit's own site when it is hosted */
+export type EndowmentCard = EndowCardsPage["items"][number] & {
+  donate_url?: string;
+};
 export type EndowmentOption = EndowOptionsPage["items"][number];
 export type EndowmentSettingsAttributes = keyof Pick<
   INpo,
