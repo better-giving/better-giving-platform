@@ -39,14 +39,15 @@ export type LiveKey = { id: string; npo_id: number; allowed_by: string };
 /** A live key, charged against its own 120/min bucket. */
 export async function open_key(
   db: DbOrTx,
-  request: Request
+  request: Request,
+  opts: { photo_link?: boolean } = {}
 ): Promise<LiveKey | Response> {
   const live = await require_live_key(db, request);
   if (live instanceof Response) return live;
   if (!reserve_keyed(live.id)) return problem(429, "rate_limited");
   // a hosted nonprofit's request is answered by its site, so every caller
   // that returns a Response from here never reads or writes Platform's data
-  const forwarded = await forward_if_hosted(db, request, live.npo_id);
+  const forwarded = await forward_if_hosted(db, request, live.npo_id, opts);
   if (forwarded) return forwarded;
   return live;
 }

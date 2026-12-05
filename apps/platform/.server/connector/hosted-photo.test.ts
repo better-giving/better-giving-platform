@@ -41,6 +41,9 @@ vi.mock("./gate", async (actual) => ({
 
 const { PHOTO_LINK_TTL_MS } = await import("./photo-links");
 const { open_key } = await import("./http");
+// the photo route asks for the link swap itself
+const link_key = (request: Request) =>
+  open_key(as_db(t.db), request, { photo_link: true });
 const { read_photo_page, save_photo } = await import("./photo-page");
 
 let t: TestDb;
@@ -109,8 +112,7 @@ async function make_link(site_answer: Record<string, unknown> = {}) {
       { status: 201 }
     )
   );
-  const res = (await open_key(
-    as_db(t.db),
+  const res = (await link_key(
     new Request("https://bg.test/connector/v1/photos/upload-link", {
       method: "POST",
       body: JSON.stringify({ target: { kind: "campaign", id: "c1" } }),
@@ -192,8 +194,7 @@ describe("the link the connector is given", () => {
           { status: 201 }
         )
       );
-      const res = (await open_key(
-        as_db(t.db),
+      const res = (await link_key(
         new Request(`https://bg.test${path}`, {
           method: "POST",
           body: "{}",
@@ -225,8 +226,7 @@ describe("the link the connector is given", () => {
       })
     );
 
-    const res = (await open_key(
-      as_db(t.db),
+    const res = (await link_key(
       new Request("https://bg.test/connector/v1/photos/upload-link", {
         method: "POST",
         body: "{}",
