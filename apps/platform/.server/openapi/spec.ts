@@ -96,6 +96,8 @@ const STATUS_TEXT: Record<number, string> = {
   422: "The request failed validation; `errors` names each field.",
   429: "Too many requests. Wait, then retry.",
   500: "Better Giving hit an error.",
+  502: "The nonprofit's own site did not answer, or refused its connection.",
+  503: "The nonprofit's own site is not available yet.",
 };
 
 /** an error response carrying `schema` as `media`, inline so a reader of one
@@ -119,11 +121,14 @@ const problems = (...statuses: number[]) =>
   );
 
 /** a keyed action's error responses: the key check (401, 429), input
- * validation (422) and connector_route's 500, plus the action's own
+ * validation (422), connector_route's 500 and a hosted nonprofit's site being
+ * unreachable (502) or not ready (503), plus the action's own
  * `refuses` */
 const keyed_problems = (refuses: number[]) =>
   problems(
-    ...[...new Set([401, 422, 429, 500, ...refuses])].sort((a, b) => a - b)
+    ...[...new Set([401, 422, 429, 500, 502, 503, ...refuses])].sort(
+      (a, b) => a - b
+    )
   );
 
 const ok = (description: string, schema: Json = { type: "object" }) => ({

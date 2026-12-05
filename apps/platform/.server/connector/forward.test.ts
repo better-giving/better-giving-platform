@@ -208,6 +208,49 @@ describe("a hosted, ready nonprofit", () => {
   });
 });
 
+describe("what comes back from the site", () => {
+  test("keeps its status, content type and retry-after, and drops its cookies and cache headers", async () => {
+    const { npo } = await hosted_npo();
+    fetch_mock.mockResolvedValueOnce(
+      new Response("{}", {
+        status: 429,
+        headers: {
+          "content-type": "application/problem+json",
+          "retry-after": "7",
+          "set-cookie": "sid=1",
+          "cache-control": "public, max-age=60",
+        },
+      })
+    );
+
+    const res = (await forward_if_hosted(
+      as_db(t.db),
+      req("/connector/v1/campaigns"),
+      npo.id
+    )) as Response;
+
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("7");
+    expect(res.headers.get("content-type")).toBe("application/problem+json");
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  test("a site that cannot be reached is a plain 502", async () => {
+    const { npo } = await hosted_npo();
+    fetch_mock.mockRejectedValueOnce(new TypeError("fetch failed"));
+
+    const res = (await forward_if_hosted(
+      as_db(t.db),
+      req("/connector/v1/campaigns"),
+      npo.id
+    )) as Response;
+
+    expect(res.status).toBe(502);
+    expect((await res.json()).code).toBe("site_unavailable");
+  });
+});
+
 describe("a hosted nonprofit whose site is not ready", () => {
   test.each(["requested", "creating", "paused", "failed"] as const)(
     "%s is answered plainly and nothing is sent",

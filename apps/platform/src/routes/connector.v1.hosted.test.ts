@@ -141,6 +141,27 @@ describe("an action Platform does not serve", () => {
     expect(fetch_mock.mock.calls[0][1].method).toBe("PATCH");
   });
 
+  test("a gift recorded through Platform's donations route reaches the site", async () => {
+    await seed(true);
+
+    const donations = await import("./connector.v1.donations");
+    const res = (await donations.action({
+      request: new Request("https://bg.test/connector/v1/donations", {
+        method: "POST",
+        body: "{}",
+        headers: { authorization: "Bearer cnk_platform_key" },
+      }),
+      params: {},
+      context: {},
+    } as never)) as Response;
+
+    expect(res.status).toBe(200);
+    expect(fetch_mock.mock.calls[0][0]).toBe(
+      "https://hope-2.better.giving/connector/v1/donations"
+    );
+    expect(fetch_mock.mock.calls[0][1].method).toBe("POST");
+  });
+
   test("tells a classic nonprofit which actions its pages use", async () => {
     await seed(false);
 

@@ -1027,7 +1027,7 @@ describe("connector key", () => {
     expect(sealed).not.toBeNull();
     expect(sealed).not.toContain(sent);
     expect(unseal(sealed!)).toBe(sent);
-    // never in the row's answer, the partner key's table or the console
+    // never in the row's answer or the console
     expect(JSON.stringify([r.site.last_error, out])).not.toContain(sent);
     const body = hosting.calls.find((c) => c.op === "put_tenant")!.body as {
       partner_key: string;
