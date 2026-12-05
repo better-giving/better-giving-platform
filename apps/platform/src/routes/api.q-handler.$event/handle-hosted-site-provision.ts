@@ -53,10 +53,10 @@ export async function handle_hosted_site_provision(
     return;
   }
   if (site.last_error || site.state === "live" || site.state === "creating") {
-    const err = new Error(
-      `hosted site ${site.label} not ready: ${site.last_error ?? (site.state === "creating" ? "tenant still creating" : "event endpoint pending")}`
-    );
-    if (!attempt.last) throw err;
-    report_error(err, ctx);
+    const why = `hosted site ${site.label} not ready: ${site.last_error ?? (site.state === "creating" ? "tenant still creating" : "event endpoint pending")}`;
+    // any non-2xx is a qstash retry, and a thrown Response is not reported:
+    // only the last attempt reaches error reporting
+    if (!attempt.last) throw new Response(why, { status: 503 });
+    report_error(new Error(why), ctx);
   }
 }

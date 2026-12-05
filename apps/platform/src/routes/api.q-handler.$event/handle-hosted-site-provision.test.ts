@@ -91,6 +91,18 @@ afterEach(() => {
 
 const NOT_LAST = { last: false };
 
+/** the queue's retry answer: a thrown Response, which error reporting skips */
+const retried = async (run: Promise<unknown>) => {
+  const thrown = await run.then(
+    () => null,
+    (e: unknown) => e
+  );
+  expect(thrown).toBeInstanceOf(Response);
+  const res = thrown as Response;
+  expect(res.status).toBe(503);
+  return { text: await res.text() };
+};
+
 let n = 0;
 async function approved_npo(with_member = true) {
   const d = test_db.current!.db;
@@ -153,9 +165,11 @@ describe("handle_hosted_site_provision", () => {
     const hosting = new FakeHosting();
     hosting.fail_next_on("put_tenant", retryable);
 
-    await expect(
+    const out = await retried(
       handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting)
-    ).rejects.toThrow(/not ready: hosting unavailable/);
+    );
+    expect(out.text).toMatch(/not ready: hosting unavailable/);
+    expect(report_error).not.toHaveBeenCalled();
     expect((await get_site(db(), npo_id))!.state).toBe("creating");
 
     // the queue's backoff outlasts the attempt's lease
@@ -203,9 +217,10 @@ describe("handle_hosted_site_provision", () => {
     const hosting = new FakeHosting();
     hosting.create_state = "creating";
 
-    await expect(
+    const out = await retried(
       handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting)
-    ).rejects.toThrow(/tenant still creating/);
+    );
+    expect(out.text).toMatch(/tenant still creating/);
     expect(report_error).not.toHaveBeenCalled();
 
     for (const t of hosting.tenants.values()) t.state = "live";
@@ -243,9 +258,34 @@ describe("handle_hosted_site_provision", () => {
       excerpt: "",
     } as never);
 
-    await expect(
+    const out = await retried(
       handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting)
-    ).rejects.toThrow(/event endpoint test was not answered 204/);
+    );
+    expect(out.text).toMatch(/event endpoint test was not answered 204/);
+    expect(report_error).not.toHaveBeenCalled();
+  });
+
+  test("the last attempt of a live site whose event endpoint is pending reports once and acks", async () => {
+    const npo_id = await approved_npo();
+    const hosting = new FakeHosting();
+    vi.mocked(send_test).mockResolvedValueOnce({
+      status: 500,
+      reason: null,
+      excerpt: "",
+    } as never);
+
+    await handle_hosted_site_provision(
+      db(),
+      { npo_id },
+      { last: true },
+      hosting
+    );
+
+    expect(report_error).toHaveBeenCalledOnce();
+    expect(report_error.mock.calls[0][0].message).toMatch(
+      /event endpoint test was not answered 204/
+    );
+    expect(report_error.mock.calls[0][1]).toMatchObject({ npo_id });
   });
 
   test("an error that is not hosting's is thrown, not reported or acked", async () => {
@@ -362,9 +402,8 @@ describe("the queue route", () => {
     signed.ok = true;
     hosting.fail_next_on("put_tenant", retryable);
 
-    await expect(post({ "upstash-retried": "3" }, npo_id)).rejects.toThrow(
-      /not ready/
-    );
+    const out = await retried(post({ "upstash-retried": "3" }, npo_id));
+    expect(out.text).toMatch(/not ready/);
     expect(report_error).not.toHaveBeenCalled();
 
     await test_db
