@@ -19,7 +19,7 @@ import {
   type ITenant,
   scrub,
 } from "./client";
-import { SITE_DOMAIN, site_host } from "./label";
+import { site_host } from "./label";
 import {
   attempt_in_flight,
   get_site,
@@ -31,8 +31,6 @@ import {
   update_site_if_unchanged,
 } from "./registry";
 import { answer_patch, from_tenant } from "./sites";
-
-export { SITE_DOMAIN, site_host };
 
 const MEMBERS_SENT = 5;
 

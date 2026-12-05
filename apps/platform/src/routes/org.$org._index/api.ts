@@ -76,6 +76,8 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
       return null;
     });
 
+  // started with the other reads; the page serves without it
+  const site = or_null(hosted_site_of(db, npo.id));
   const funds = reported(get_funds_npo_memberof(npo.id, { published: true }));
   const media = reported(
     npo_media_list(npo.id, {
@@ -171,7 +173,7 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
     {
       npo: npo_public(npo),
       /** the nonprofit's own site once hosted and ready; absent otherwise */
-      donate_url: (await hosted_site_of(db, npo.id))?.url,
+      donate_url: (await site)?.url,
       url: new URL(org_href(npo), url).toString(),
       donors,
       /** an approved 501(c)(3) registration's ein */

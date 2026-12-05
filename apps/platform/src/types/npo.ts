@@ -4,7 +4,7 @@ import type { INpo } from "$/pg/queries/npo";
 
 export interface EndowCardsPage
   extends INposPage<
-    "id" | "logo" | "image" | "card_img" | "name" | "tagline"
+    "id" | "logo" | "image" | "card_img" | "name" | "tagline" | "donate_url"
   > {}
 export interface EndowOptionsPage
   extends INposPage<"id" | "name" | "registration_number"> {}
@@ -13,10 +13,7 @@ export interface EndowFundMembersOptionsPage
     "id" | "name" | "logo" | "card_img" | "registration_number"
   > {}
 
-/** `donate_url` is the nonprofit's own site when it is hosted */
-export type EndowmentCard = EndowCardsPage["items"][number] & {
-  donate_url?: string;
-};
+export type EndowmentCard = EndowCardsPage["items"][number];
 export type EndowmentOption = EndowOptionsPage["items"][number];
 export type EndowmentSettingsAttributes = keyof Pick<
   INpo,

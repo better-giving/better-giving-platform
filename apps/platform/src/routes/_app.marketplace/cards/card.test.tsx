@@ -1,7 +1,6 @@
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
-import { base_url } from "#/constants/env";
 import type { EndowmentCard } from "#/types/npo";
 import { Card } from "./card";
 
@@ -23,6 +22,7 @@ const org: EndowmentCard = {
   logo: "https://example.com/logo.png",
   image: "https://example.com/banner.png",
   card_img: "https://example.com/card.png",
+  donate_url: "https://www.better.giving/donate/7",
 };
 
 /** in a grid, as `Cards` lays it out: the card's rows are its parent's subgrid */
@@ -48,7 +48,7 @@ describe("marketplace card donate link", () => {
       .toHaveAttribute("href", "https://riverbend.better.giving");
 
     await cleanup();
-    screen = await card({ donate_url: `${base_url}/donate/7` });
+    screen = await card({ donate_url: "https://www.better.giving/donate/7" });
     await expect
       .element(screen.getByRole("link", { name: "Donate", exact: true }))
       .toHaveAttribute("href", "/donate/7");

@@ -527,6 +527,7 @@ export async function npo_name_search(query: string): Promise<INpoNameHit[]> {
     .where(
       and(
         eq(npos.active, true),
+        not_awaiting_site(),
         or(exact, all_words, sql`${sim} >= ${NAME_MATCH_MIN}`)
       )
     )

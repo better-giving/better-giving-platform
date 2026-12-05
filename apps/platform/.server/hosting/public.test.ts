@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -30,7 +31,7 @@ vi.mock("../pg/db", () => ({
 }));
 
 import { fund_members_get } from "../pg/queries/fund";
-import { npo_search } from "../pg/queries/npo";
+import { npo_name_search, npo_search } from "../pg/queries/npo";
 import { create_test_db } from "../pg/test-utils/pglite";
 import { hosted_site_of, hosted_sites_of } from "./public";
 
@@ -150,17 +151,24 @@ describe("the directory and search", () => {
   });
 
   test("a name search leaves them out too", async () => {
-    const { setting_up, failed } = await seed();
+    const { setting_up, failed, hosted } = await seed();
 
     const ids = async (query: string) =>
       (await npo_search({ query })).items.map((i) => i.id);
     expect(await ids("Setting Up Org")).not.toContain(setting_up.id);
     expect(await ids("Failed Org")).not.toContain(failed.id);
+    const named = async (q: string) =>
+      (await npo_name_search(q)).map((h) => h.id);
+    expect(await named("Setting Up Org")).not.toContain(setting_up.id);
+    expect(await named("Hosted Org")).toContain(hosted.id);
   });
 
   test("a nonprofit is listed once its site turns ready", async () => {
     const { setting_up } = await seed();
-    await db().update(hosted_sites).set(ready);
+    await db()
+      .update(hosted_sites)
+      .set(ready)
+      .where(eq(hosted_sites.npo_id, setting_up.id));
 
     const { items } = await npo_search({ query: "Setting Up Org" });
 
