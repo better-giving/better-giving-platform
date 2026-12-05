@@ -5,6 +5,7 @@ import type { IInput, IParts, ISource, ISttlmnt } from "@/types/donation-dist";
 import { form_get } from "$/pg/queries/form";
 import { nav_ltd } from "$/pg/queries/nav";
 import { npo_get, npos_batch_get } from "$/pg/queries/npo";
+import { partner_contribution_row } from "$/pg/queries/partner-payment";
 
 export const partition_destinations = async (b: IDonationSettled) => {
   const {
@@ -84,6 +85,7 @@ export const partition_destinations = async (b: IDonationSettled) => {
     if (npo && npo.active === false) {
       console.warn(`npo:${parent_to_id} inactive, skipping settlement`);
     } else {
+      const contribution_row = await partner_contribution_row(parent_id);
       const i: IInput = {
         id: +parent_to_id,
         ps,
@@ -93,6 +95,7 @@ export const partition_destinations = async (b: IDonationSettled) => {
         source,
         program,
         nav_price,
+        ...(contribution_row !== null && { contribution_row }),
       };
       destinations.push(i);
     }

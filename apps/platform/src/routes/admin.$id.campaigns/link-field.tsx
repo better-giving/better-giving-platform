@@ -119,7 +119,7 @@ export function PublicLinkField({
           aria-describedby={described || undefined}
           autoComplete="off"
           spellCheck={false}
-          className="min-w-32 flex-1 bg-transparent py-3.5 px-4 outline-none"
+          className="min-w-32 flex-1 bg-transparent px-2.5 py-2.5 outline-none"
         />
       </div>
       <p id={error_id} className="field-err mt-1 text-start empty:hidden">

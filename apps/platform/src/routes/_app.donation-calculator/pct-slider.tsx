@@ -11,6 +11,8 @@ interface ProcessingFeeSliderProps {
   tooltip?: string;
 }
 
+const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
+
 export function PctSlider({ classes = "", ...p }: ProcessingFeeSliderProps) {
   return (
     <div className={`w-full max-w-md ${classes}`}>
@@ -33,16 +35,18 @@ export function PctSlider({ classes = "", ...p }: ProcessingFeeSliderProps) {
         <div className="flex-1">
           <Slider
             label={p.label}
-            hideLabel
+            hide_label
             value={p.value}
             max={p.range[1]}
             min={p.range[0]}
             step={0.001}
-            onValueChange={p.onChange}
+            format={pct}
+            on_change={p.onChange}
           />
         </div>
-        <div className="text-right font-semibold">
-          {(p.value * 100).toFixed(1)}%
+        {/* the thumb announces this through `format` */}
+        <div aria-hidden="true" className="text-right font-semibold">
+          {pct(p.value)}
         </div>
       </div>
     </div>

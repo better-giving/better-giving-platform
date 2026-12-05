@@ -1,15 +1,17 @@
 /* the height of a form control, declared once so it is reachable.
    `.field-input` composes to exactly this out of padding + line-height +
-   border (14 + 20 + 14 + 2) — arithmetic nothing else can match without
+   border (10 + 20 + 10 + 2) — arithmetic nothing else can match without
    copying the number. `btn-field` in styles/utilities.css reads the same var,
    so a button sitting beside a field cannot drift from it.
    `.field-input` pins itself to it below, which is a no-op today and the point:
    change this and the field follows, instead of the arithmetic silently
-   disagreeing. it is the field's own sum, not a multiple of the base: 14px
-   padding twice, the 20px line and the 1px edge twice, so it stays the
-   input's height when --spacing is not 4px. */
+   disagreeing. it matches the field's own sum (10px padding twice, the 20px
+   line and the 1px edge twice) only at a 4px --spacing: it is --spacing x 10
+   + 2px, while the 20px line does not scale. under a larger --spacing the
+   field takes this size; under a smaller one the field's min-block-size is
+   below its own sum, so it keeps the taller sum. */
 :root {
-  --field-size: calc(var(--spacing) * 12 + 2px) /* 50px */;
+  --field-size: calc(var(--spacing) * 10 + 2px) /* 42px */;
 }
 
 @layer components {
@@ -462,7 +464,7 @@
       var(--text-sm--line-height) /* calc(1.25 / 0.875) ≈ 1.4286 */
     );
     background-color: var(--surface);
-    padding: calc(var(--spacing) * 3.5) calc(var(--spacing) * 4);
+    padding: calc(var(--spacing) * 2.5) /* 10px, every side */;
     min-block-size: var(--field-size);
     /* --input, radix's interactive-border step 7 (under the APCA ledger's Lc 30
        for a non-text part, an accepted miss recorded in

@@ -1,4 +1,4 @@
-import { RadioGroup } from "@better-giving/ui";
+import { RadioTiles } from "@better-giving/ui";
 import type { IAllocation } from "@/donations";
 import { alloc_opts, to_alloc, to_alloc_opt_value } from "./common";
 
@@ -8,8 +8,7 @@ interface Props {
 }
 export function AllocationOptions(props: Props) {
   return (
-    <RadioGroup
-      variant="tile"
+    <RadioTiles
       label="Allocation"
       hideLabel
       value={to_alloc_opt_value(props.value)}

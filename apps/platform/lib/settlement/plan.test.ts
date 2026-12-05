@@ -525,3 +525,139 @@ describe("shared_parts", () => {
     expect(out.sttl_fee.base).toBe(1);
   });
 });
+
+describe("a partner payment's contribution row", () => {
+  // a $100 gift and an $8 contribution, as `to_checkout_amount` splits them
+  const gift_and_contribution = () =>
+    make_input({
+      ps: parts({
+        amnt: amt(100, 8),
+        amnt_usd: amt(100, 8),
+        sttl: amt(100, 8),
+      }),
+    });
+
+  test("row on: no base fee, the contribution books as a tip", () => {
+    const plan = calc_settlement_plan(
+      gift_and_contribution(),
+      // the nonprofit's own setting says charge; the payment's row wins
+      make_ctx({ hide_bg_tip: true, contribution_row: true }),
+      null
+    );
+    expect(plan.dist.fees.base).toBe(0);
+    expect(plan.dist.net).toBe(100);
+    expect(plan.revenue_logs.map((l) => l.type)).toEqual(["tip"]);
+    expect(plan.revenue_logs[0]?.gross).toBe(8);
+  });
+
+  test("row off: 1.5% on the gift alone, the contribution stays Better Giving's", () => {
+    const plan = calc_settlement_plan(
+      gift_and_contribution(),
+      // the nonprofit's setting says no fee; the payment's row wins
+      make_ctx({ hide_bg_tip: false, contribution_row: false }),
+      null
+    );
+    expect(plan.dist.fees.base).toBeCloseTo(1.5);
+    expect(plan.dist.net).toBeCloseTo(98.5);
+    expect(plan.revenue_logs.map((l) => l.type)).toEqual(["tip", "base-fee"]);
+    expect(plan.revenue_logs.find((l) => l.type === "tip")?.gross).toBe(8);
+    expect(
+      plan.revenue_logs.find((l) => l.type === "base-fee")?.gross
+    ).toBeCloseTo(1.5);
+  });
+
+  // base fee and the tip row's allowance are one rule: due only when the
+  // row is off, whatever the nonprofit's own hide_bg_tip says
+  test.each([
+    { row: true, hide: true, base_fee: 0, tip_allowed: false },
+    { row: true, hide: false, base_fee: 0, tip_allowed: false },
+    { row: false, hide: true, base_fee: 1.5, tip_allowed: true },
+    { row: false, hide: false, base_fee: 1.5, tip_allowed: true },
+  ])(
+    "row $row with hide_bg_tip $hide: base fee $base_fee, to_tip_allowed $tip_allowed",
+    ({ row, hide, base_fee, tip_allowed }) => {
+      const plan = calc_settlement_plan(
+        gift_and_contribution(),
+        make_ctx({ hide_bg_tip: hide, contribution_row: row }),
+        null
+      );
+      expect(plan.dist.fees.base).toBeCloseTo(base_fee);
+      expect(plan.don.to_tip_allowed).toBe(tip_allowed);
+    }
+  );
+
+  // the contribution is 0 when the donor declines it. the row flag is the
+  // form's record, not a tip's presence, so it still decides the fee
+  test("row off with no contribution: the base fee alone", () => {
+    const plan = calc_settlement_plan(
+      make_input(),
+      make_ctx({ hide_bg_tip: false, contribution_row: false }),
+      null
+    );
+    expect(plan.dist.fees.base).toBeCloseTo(1.5);
+    expect(plan.dist.net).toBeCloseTo(98.5);
+    expect(plan.revenue_logs.map((l) => l.type)).toEqual(["base-fee"]);
+  });
+
+  test("row on with no contribution: no fee and no revenue", () => {
+    const plan = calc_settlement_plan(
+      make_input(),
+      make_ctx({ hide_bg_tip: true, contribution_row: true }),
+      null
+    );
+    expect(plan.dist.fees.base).toBe(0);
+    expect(plan.dist.net).toBe(100);
+    expect(plan.revenue_logs).toHaveLength(0);
+  });
+
+  // hide_bg_tip is held fixed and only the row flag varies, so the row flag
+  // itself is what is shown to leave the sponsor fee alone
+  test.each([true, false])(
+    "the row flag moves only the base fee: the sponsor fee and referral commission keep their own rules (hide_bg_tip %s)",
+    (hide) => {
+      const ctx = (row: boolean) =>
+        make_ctx({
+          hide_bg_tip: hide,
+          contribution_row: row,
+          fiscal_sponsored: true,
+          referrer_user: "ref-1",
+          referrer_expiry: "2999-01-01T00:00:00.000Z",
+        });
+
+      const on = calc_settlement_plan(gift_and_contribution(), ctx(true), null);
+      const off = calc_settlement_plan(
+        gift_and_contribution(),
+        ctx(false),
+        null
+      );
+
+      // 2.9% sponsor fee either way
+      expect(on.dist.fees.fsa).toBeCloseTo(2.9);
+      expect(off.dist.fees.fsa).toBeCloseTo(2.9);
+      expect(on.dist.fees.base).toBe(0);
+      expect(off.dist.fees.base).toBeCloseTo(1.5);
+      // the referrer's cut of the base fee exists only when it was charged;
+      // the sponsor fee's cut is the same in both. the rate is written out as
+      // 0.3 so a rate of 0 can't pass
+      expect(on.dist.referrer?.cf_from_fee).toBeCloseTo(2.9 * 0.3);
+      expect(off.dist.referrer?.cf_from_fee).toBeCloseTo((2.9 + 1.5) * 0.3);
+    }
+  );
+
+  test("an ordinary donation (no row flag) still follows hide_bg_tip", () => {
+    for (const absent of [undefined, null]) {
+      const hidden = calc_settlement_plan(
+        gift_and_contribution(),
+        make_ctx({ hide_bg_tip: true, contribution_row: absent }),
+        null
+      );
+      const shown = calc_settlement_plan(
+        gift_and_contribution(),
+        make_ctx({ hide_bg_tip: false, contribution_row: absent }),
+        null
+      );
+      expect(hidden.dist.fees.base).toBeCloseTo(1.5);
+      expect(shown.dist.fees.base).toBe(0);
+    }
+  });
+});

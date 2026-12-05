@@ -176,15 +176,10 @@ export function Sections({ fund, init_slug = "", base_url }: Props) {
       <Frm onSubmit={goal.save} busy={goal.busy}>
         <Group title="Goal and amounts">
           <Fieldset disabled={goal.busy} busy={false} className="contents">
-            <div className="grid gap-2">
-              <p className="label" data-required>
-                Goal
-              </p>
-              <GoalSelector
-                value={goal.target_type.value}
-                onChange={goal.target_type.onChange}
-              />
-            </div>
+            <GoalSelector
+              value={goal.target_type.value}
+              onChange={goal.target_type.onChange}
+            />
             {goal.target_type.value === "fixed" && (
               <MoneyField
                 control={goal.control}

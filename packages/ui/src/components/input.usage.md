@@ -12,7 +12,7 @@ Registry item `input` (files: `components/form/input.tsx`, `field.tsx`, `label.t
   - `type="textarea"` renders the control as a block, so the field ends at the textarea's bottom edge and the message sits 4px under it, as under an input. The rule is `.field-input` in the `tokens` item (2.3.0 and later).
   - `type="email" | "url" | "tel"` render as text with `inputMode`, so the browser does not block submit in its own bubble.
   - `autoComplete` defaults to `"off"`; pass a token to opt in.
-- `Input`: the bare control with an optional `icon` and `error`, for custom layouts.
+- `Input`: the bare control with an optional `icon` and `error`, for custom layouts. The icon is 20px, 10px from the start edge, and the text starts 38px in (10px, the glyph and an 8px gap).
 - `Label`: `required` true draws a marker, false draws "(optional)", undefined draws nothing.
 - `useDone({ done_ms = 2000 })` (`./components/form/field`): `[done, mark]` for a button's done state. Call `mark()` once the work succeeded; `done` is true for `done_ms`, then false again. A second `mark()` inside the window starts it over. `mark` keeps its identity across renders.
 - `classes` is a string (container) or `{ input, container, label, error }`. `error` styles the error only, never the warning.
@@ -74,7 +74,7 @@ A field with a button beside it takes the button as `action`. Inside the field t
 
 ## A prefix or a suffix
 
-`prefix` puts a sign or unit before the value inside the control's edge (`"$"`), `suffix` after it (`"days"`, `"%"`); both at once is fine (`"$"` and `"USD"`). The control becomes a `.field-input-container` row, at least `--field-size` tall, with the affix 16px in from the edge in gray-11, and the input's inset on the affix's side drops from 16px to 4px. The edge, the fill, hover, the house ring, the destructive edge of `error`, and the read-only and disabled looks all move to the container; the input inside draws none of them. `classes.input` goes on the container.
+`prefix` puts a sign or unit before the value inside the control's edge (`"$"`), `suffix` after it (`"days"`, `"%"`); both at once is fine (`"$"` and `"USD"`). The control becomes a `.field-input-container` row, at least `--field-size` tall, with the affix 10px in from the edge in gray-11, and the input's inset on the affix's side drops from 10px to 4px. The edge, the fill, hover, the house ring, the destructive edge of `error`, and the read-only and disabled looks all move to the container; the input inside draws none of them. `classes.input` goes on the container.
 
 The affix is `aria-hidden` and not selectable, so a copied value has no sign in it. A press on it focuses the input, as a press on the label does. Say the unit in the label or the hint, where it is read: "Goal (US dollars)", "End in (days)". Single-line controls only: a textarea ignores both props.
 

@@ -299,10 +299,16 @@
    sits BESIDE a form control and has to match it — the show/copy buttons next
    to an api-key field. --field-size is declared in styles/components.css and is
    what `.field-input` pins itself to, so this tracks the field by construction
-   rather than by a copied number. everything else mirrors btn-md. */
+   rather than by a copied number. it mirrors btn-md except the vertical
+   padding, which is the field's 10px plus the 1px edge, less the button's own
+   edge. */
 @utility btn-field {
   --btn-size: var(--field-size);
-  padding-block: calc(var(--spacing) * 2 - var(--btn-edge)) /* 8px - edge */;
+  padding-block: calc(
+    var(--spacing) *
+    2.75 -
+    var(--btn-edge)
+  ) /* 11px - edge: the field's 10px and its 1px edge */;
   padding-inline: calc(var(--spacing) * 6) /* 24px */;
   font-size: var(--text-sm) /* 0.875rem = 14px */;
   line-height: var(--tw-leading, var(--text-sm--line-height) /* 20px */);

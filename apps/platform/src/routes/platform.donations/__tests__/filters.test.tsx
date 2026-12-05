@@ -134,9 +134,7 @@ describe("header filters at 1440", () => {
       .element(screen.getByRole("button", { name: "Clear filters" }))
       .not.toBeInTheDocument();
     expect(chip_texts()).toEqual([]);
-    expect(
-      status_btn(screen).element().className.includes("text-primary")
-    ).toBe(false);
+    expect(status_btn(screen).element().dataset.active).toBeUndefined();
   });
 
   it("orders the columns, with the funnels on Status and Method", async () => {
@@ -281,9 +279,9 @@ describe("header filters at 1440", () => {
     );
     const s = status_btn(screen, "Status filter: Awaiting funds, Failed");
     await expect.element(s).toBeVisible();
-    expect(s.element().className).toContain("text-primary");
+    expect(s.element().dataset.active).toBe("true");
     const m = method_btn(screen, "Method filter: Crypto");
-    expect(m.element().className).toContain("text-primary");
+    expect(m.element().dataset.active).toBe("true");
   });
 
   it("counts three or more", async () => {

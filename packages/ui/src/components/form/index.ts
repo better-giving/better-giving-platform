@@ -1,5 +1,4 @@
 export { Actions } from "./actions";
-export { CheckField } from "./check-field";
 export { Field } from "./field";
 export { Fieldset, Form, RmxForm, useRmxForm } from "./form";
 export { toYYYMMDD } from "./helpers";

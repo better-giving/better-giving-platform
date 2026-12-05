@@ -1,5 +1,5 @@
 {
-  "id": "dc09ac25-9231-4271-88f7-f8d4bee896f0",
+  "id": "df5f98a5-546e-4f40-a99f-30a50a9a8b62",
   "prevId": "7ffb0398-cc12-4152-9ce3-3a869e7e880c",
   "version": "7",
   "dialect": "postgresql",
@@ -3752,140 +3752,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.hosted_sites": {
-      "name": "hosted_sites",
-      "schema": "",
-      "columns": {
-        "npo_id": {
-          "name": "npo_id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "label": {
-          "name": "label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'requested'"
-        },
-        "version": {
-          "name": "version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "migration": {
-          "name": "migration",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "release_id": {
-          "name": "release_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "partner_key_id": {
-          "name": "partner_key_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_error": {
-          "name": "last_error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "requested_at": {
-          "name": "requested_at",
-          "type": "timestamptz",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "ready_at": {
-          "name": "ready_at",
-          "type": "timestamptz",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "refreshed_at": {
-          "name": "refreshed_at",
-          "type": "timestamptz",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamptz",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamptz",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "hosted_sites_label_key": {
-          "name": "hosted_sites_label_key",
-          "columns": [
-            {
-              "expression": "label",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "hosted_sites_npo_id_npos_id_fk": {
-          "name": "hosted_sites_npo_id_npos_id_fk",
-          "tableFrom": "hosted_sites",
-          "tableTo": "npos",
-          "columnsFrom": [
-            "npo_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "hosted_sites_label_shape": {
-          "name": "hosted_sites_label_shape",
-          "value": "\"hosted_sites\".\"label\" ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and char_length(\"hosted_sites\".\"label\") between 3 and 30 and \"hosted_sites\".\"label\" !~ '^[0-9]+$' and \"hosted_sites\".\"label\" !~ '^xn--'"
-        },
-        "hosted_sites_state": {
-          "name": "hosted_sites_state",
-          "value": "\"hosted_sites\".\"state\" in ('requested', 'creating', 'live', 'paused', 'failed')"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.bal_log_entries": {
       "name": "bal_log_entries",
       "schema": "",
@@ -6431,6 +6297,12 @@
         "capture_alert_order_id": {
           "name": "capture_alert_order_id",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "contribution_row": {
+          "name": "contribution_row",
+          "type": "boolean",
           "primaryKey": false,
           "notNull": false
         }

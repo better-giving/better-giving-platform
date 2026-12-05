@@ -94,7 +94,7 @@ export function MultiCombo<T>({ ref, ...p }: Props<T>) {
           ref={ctrl_ref}
           aria-invalid={!!p.error}
           aria-disabled={p.disabled}
-          className={`${p.classes?.control ?? ""} selector-btn field-input min-h-12 relative flex-wrap gap-2 focus-within:outline-2 outline-ring aria-invalid:border-destructive p-1 pr-10`}
+          className={`${p.classes?.control ?? ""} selector-btn field-input min-h-(--field-size) relative flex-wrap gap-2 focus-within:outline-2 outline-ring aria-invalid:border-destructive p-1 pr-10`}
         >
           <div className="flex flex-wrap gap-2 h-full">
             {p.values.map((v) => (

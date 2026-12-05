@@ -158,8 +158,8 @@ export function Combo<T>({ ref, ...p }: Props<T>) {
 
   const input_cls =
     p.classes?.input ??
-    `field-input w-full h-full ${p.lead ? "pl-12" : ""} ${
-      end_lanes === 2 ? "pr-24" : end_lanes === 1 ? "pr-12" : ""
+    `field-input w-full h-full ${p.lead ? "ps-10" : ""} ${
+      end_lanes === 2 ? "pr-20" : end_lanes === 1 ? "pe-10" : ""
     }`;
 
   return (
@@ -247,7 +247,8 @@ export function Combo<T>({ ref, ...p }: Props<T>) {
                 >
                   {/* the fill is the glyph's, not the lane's: a full-height
                       lane painted on hover would cover the field's edge. -m-1
-                      keeps the lane 16px wide, so the inboard lane still abuts */}
+                      keeps the glyph box 16px, so the lane still ends where
+                      the inboard lane's end-10 begins */}
                   <span className="flex -m-1 p-1 rounded group-hover:bg-gray-4 group-active:bg-gray-5">
                     <X className="icon-md" />
                   </span>

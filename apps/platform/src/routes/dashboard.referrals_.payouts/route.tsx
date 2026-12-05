@@ -1,6 +1,6 @@
-import { Breadcrumb } from "@better-giving/ui";
 import { href, useSearchParams } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
+import { NestedHeader } from "#/components/nested-header";
 import { use_table } from "#/hooks/use-table";
 import { OwedHistory } from "#/routes/_helpers/owed-history";
 import type { Route } from "./+types/route";
@@ -25,12 +25,10 @@ function Page({ loaderData }: Route.ComponentProps) {
 
   return (
     <div className="px-4 py-4 md:px-10 md:py-8">
-      <Breadcrumb
+      <NestedHeader
+        parents={[{ label: "My referrals", to: href("/dashboard/referrals") }]}
+        title="Payouts"
         classes="mb-2"
-        items={[
-          { label: "My referrals", to: href("/dashboard/referrals") },
-          { label: "Payouts" },
-        ]}
       />
       {node}
       <OwedHistory

@@ -185,13 +185,13 @@ Three pairings land under their threshold and are **accepted**, not defects:
 **Borders and rings have no contrast target — PM rule (2026-11-02): follow
 Radix.** Radix sets no Lc (or WCAG) figure for steps 6–8; it assigns the job
 (6 non-interactive edge, 7 interactive edge, 8 stronger edge and focus ring) and
-that assignment is the spec. So the button, field and switch edge (`gray-7`,
+that assignment is the spec. So the button and field edge (`gray-7`,
 hovered `gray-8`) and the focus ring (`accent-8`) are on spec, not misses. The
 figures, for reference only (an outside WCAG audit may ask):
 
 | edge | APCA on `--card` / `gray-1` / `--panel` | WCAG 2 on `--card` / `gray-1` / `--panel` |
 | --- | --- | --- |
-| `gray-7` (`--input`, button, switch ring) | Lc 21.8 / 23.8 / 16.9 | 1.48:1 / 1.52:1 / 1.37:1 |
+| `gray-7` (`--input`, button, hand-rolled switch ring) | Lc 21.8 / 23.8 / 16.9 | 1.48:1 / 1.52:1 / 1.37:1 |
 | `gray-8` (`--input-hover`, button hover) | Lc 32.4 / 34.3 / 27.5 | 1.80:1 / 1.85:1 / 1.67:1 |
 | `accent-8` (`--ring`) on `--card` | Lc 42.7 | 2.24:1 |
 
@@ -314,10 +314,12 @@ to an interactive edge and step 8 to its hovered, stronger edge; the PM chose
 Radix over the WCAG 2 figure, accepting the miss on every ground. The field is
 not identified by its edge alone: its label and placeholder name it, and its
 step-1 fill reads against the step-2 card. Do not move it to step 9 without a
-new PM call. `.btn-secondary` draws the same 7 / 8, and so does a **switch's**
-off-state ring (`gray-7`): its off state reads by the ring alone, so this miss
-carries state — accepted all the same (PM, 2026-11-01: "stay true to radix");
-`contrast.test.ts` pins the step.
+new PM call. `.btn-secondary` draws the same 7 / 8, and so do the donation form's two
+hand-rolled switches (`cpf-toggle.tsx`, `tip-field.tsx`), whose off state reads
+by that `gray-7` ring alone (PM, 2026-11-01: "stay true to radix");
+`contrast.test.ts` pins the step. The registry `Switch` has no ring: its off
+state is a `gray-9` track fill (Lc 56.3 on the card), see "Which states each
+control carries".
 
 **Radix is the authority — PM rule (2026-11-01).** Where a Radix step role and
 a measurement (APCA) or a house convention disagree, the Radix role
@@ -821,7 +823,7 @@ The set is closed and small. `--shadow-*` and `--inset-shadow-*` are reset to
 | `floating` | hovers over content, transient, no scrim: menu, dropdown, combobox and select popup, tooltip, hovercard, toast, and pinned page chrome once it is stuck. `bg-popover` + `rounded-card` + a 1px `border-hairline` edge | `shadow-floating` | `z-floating` for a popup; pinned chrome keeps `z-sticky` / `z-subbar` |
 | `modal` | covers the page behind a scrim: dialog, drawer, route-modal. `bg-popover` + `rounded-card` (the drawer is square: it is pinned to the edge) | `shadow-floating`, from `modal_box`; see below | `z-scrim` on the backdrop, `z-modal` on the panel |
 | recessed track | a track a control sits *in*: slider track, progress bar, switch control | `inset-shadow-track` | none |
-| recessed fill | the fill that rides raised inside that track | `shadow-track-fill` | none |
+| recessed fill | the fill that rides raised inside that track: the progress and goal bars' fill. The registry `Slider` puts it on its **thumb**, not its range (the range carries no shadow); `theme.css` gives a handle `--shadow-handle`, which the switch thumb takes | `shadow-track-fill` | none |
 
 Two names sit outside that table on purpose and are described below: the
 **marketing lift** (`shadow-lift-media`), a treatment held
@@ -1157,15 +1159,20 @@ Recorded so they are not "fixed" by someone reading them as oversights.
   "subtle borders on components which are not interactive … cards", and the
   edge (Lc 17.4 on the page) is what finds a step-2 card. `shadow-card` is
   deleted; the elevation sweep fails the name.
-- **A field's edge is under 3:1 in WCAG 2 terms.** `--input` is `gray-7`,
-  Radix's interactive border, 1.48:1 on the card against the 3:1 1.4.11 asks
-  of an input's boundary (Lc 21.8). Radix sets no contrast target for edges,
-  so this is on spec, not a miss (PM rule, 2026-11-02). The label, placeholder and the step-1 fill on the
-  step-2 card identify the field with it. Measured under "Resting surfaces";
-  a button draws the same step. **Every switch** (the shared `Toggle` and the
-  donation form's two hand-rolled ones) draws its off-state ring in `gray-7`,
-  Radix's interactive border (1.48:1 on the card): on spec by the same rule,
-  though that ring alone carries the state.
+- **A field's edge is Radix's interactive border, Lc 21.8 on the card.**
+  `--input` is `gray-7`. Radix sets no contrast target for edges, so this is on
+  spec, not a miss (PM rule, 2026-11-02). The label, placeholder and the step-1
+  fill on the step-2 card identify the field with it. Measured under "Resting
+  surfaces"; a button draws the same step, and so do the donation form's two
+  hand-rolled switches, whose off state that `gray-7` ring alone carries.
+- **The registry `Switch` carries its state in the track fill, not an edge.**
+  Off is a `gray-9` track under `--inset-shadow-track` (Lc 56.3 on the card,
+  Lc 58.3 on `--surface`), stepping to `gray-10` on hover (Lc 61.6 on the card);
+  on is `--primary` (Lc 73.2 on the card) with `--primary-hover` on hover
+  (Lc 78.8 on the card). The thumb is `--primary-fg` (Lc 65.6 on the `gray-9`
+  off track) with `--shadow-handle` in both states, so the fill and
+  the thumb's side, not its colour, say which state it is in
+  (`packages/ui/src/components/switch.usage.md`).
 - **The focus ring is Radix's step 8.** `--ring` (`accent-8`) is
   Lc 42.7 on the card, clear of APCA's Lc 30. On spec:
   Radix's step 8 is the focus ring and it sets no contrast target (PM rule, 2026-11-02). It is not compensated for by
@@ -1279,9 +1286,12 @@ and the components beside them. `n/a` means the state does not apply to that con
 | `.field-input` (input, textarea) | ✓ | ✓¹⁰ | ✓² | n/a | ✓ | | ✓ | ✓³ |
 | `.field-input-container` (composite field) | ✓ | ✓¹⁰ | ✓² | n/a | ✓ | | ✓ | ✓³ |
 | `DateInput.Segment` (date field) | ✓ | ✓¹⁰ | ✓⁸ | n/a | | | n/a⁸ | n/a |
-| `checkbox` / `check-field` | ✓ | ✓ | ✓ | | ✓ | | ⁴ | n/a |
-| `radio` | ✓ | ✓ | ✓ | | ✓ | | ⁴ | n/a |
-| `Toggle` (switch) | ✓⁵ | | ✓ | n/a | ✓ | | ⁴ | n/a |
+| `Checkbox` (`checkbox`) | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | n/a |
+| `Radio` (`radio`) | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | n/a |
+| `Switch` (`switch`) | ✓⁵ | ✓ | ✓ | ✓ | ✓ | | ⁴ | n/a |
+| `Slider` (thumb) | ✓ | ✓¹¹ | ✓ | ✓¹¹ | ✓ | | n/a¹¹ | n/a |
+| `RadioCard` (card) | ✓⁵ | ✓¹² | ✓ | ✓¹² | ✓ | | ✓¹² | n/a |
+| `RadioTiles` (tile, local) | ✓⁵ | ✓¹³ | ✓ | | ✓ | | ¹³ | n/a |
 | `Select` / `Combo` trigger | ✓ | ✓¹⁰ | ✓⁶ | n/a | ✓ | | ✓ | n/a |
 | `.selector-opt` (option row) | ✓ | ✓⁷ | n/a | ✓⁷ | | n/a | n/a | n/a |
 | badge / chip | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
@@ -1295,10 +1305,11 @@ and the components beside them. `n/a` means the state does not apply to that con
    are indistinguishable to a reader. Deliberate today (the product has no
    read-only field that is meant to look reachable) and worth knowing before
    the first one appears.
-4. The control itself does not change; the error surfaces as `.field-err` text
-   beside it. Ark sets `data-invalid` on the parts, so painting the box is a
-   class away, not a mechanism away.
-5. Rest here is a pair, not one state: unchecked and `data-[state=checked]`.
+4. The registry `Switch` takes no `error`: a switch is a setting, not an answer
+   a form refuses, so it has no invalid paint. The checkbox and radio paint
+   `aria-invalid` with the `--destructive` edge and say the predicate under the
+   row (or once under a radio group).
+5. Rest here is a pair, not one state: off and `:checked`.
 6. Plus `data-[state=open]`, which the other controls have no equivalent of.
 7. `data-highlighted` is the keyboard equivalent of `:hover` and both are
    painted; `data-[state=checked]` is the selected rung. A **disabled option has
@@ -1321,6 +1332,23 @@ and the components beside them. `n/a` means the state does not apply to that con
     skip it while disabled, read-only or invalid, so the destructive edge is
     never repainted; the date field's segment group and the `Select` / `Combo`
     trigger (a `.field-input`) draw the same pair.
+11. The states land on the thumb (`packages/ui/src/components/slider.tsx`,
+    `slider.usage.md` "States"): hover turns it `--primary-hover`; active is
+    `data-dragging`, the same `--primary-hover` plus a 4px
+    `--secondary-active` halo and a grabbing cursor. Disabled paints thumb and
+    range `gray-9`. The slider takes no `error`, so it has no invalid paint.
+12. `packages/ui/src/components/radio-card.tsx`: hover firms an unchecked,
+    enabled, valid card's edge from gray-7 to gray-8; active is a
+    `motion-safe` press scale. Checked is a `--primary` edge plus a 1px
+    `--primary` ring and the check badge. The group's `error` gives every
+    unchecked card the `--destructive` edge, which hover does not repaint; a
+    checked card keeps its checked edge.
+13. `RadioTiles` is local (`packages/ui/src/components/radio-tiles.tsx`), not a
+    registry item: the registry `RadioCard` needs a cover. Hover turns an
+    enabled tile's edge `--primary`, checked or not; checked adds the
+    `--secondary-active` fill and the `--primary` check. It has no press
+    paint and takes no `error`, so the invalid cell is blank: a state a
+    screen would have to invent.
 
 **One focus trigger: `focus-visible`, never `focus`.** Applied at every control
 in the table. Browsers withhold `:focus-visible` from a pointer press on
@@ -1332,10 +1360,18 @@ observable.
 
 Two things the table shows and no single component would:
 
-- **Every control acknowledges the pointer but the switch.** The button, the
-  link and the option row change fill or ink; every field, checkbox and radio
-  firms its edge (`--input` to `--input-hover`). A switch is a pointer target
-  that gives no acknowledgement until it is pressed.
+- **Every control acknowledges the pointer but the donation form's two
+  hand-rolled switches.** The button, the link and the option row change fill
+  or ink; every field, and every unchecked checkbox and every radio, firms
+  its edge (`--input` to `--input-hover`); a checked or indeterminate
+  checkbox instead steps fill and edge to `--primary-hover`, on a fine
+  pointer only. An invalid field, checkbox or radio withholds the edge firm
+  and keeps its `--destructive` edge, and a disabled one withholds it too;
+  the checked checkbox's fill step is gated on disabled alone, so it still
+  runs on an invalid checked box. The registry `Switch`
+  steps its track (`gray-10` off, `--primary-hover` on), the `Slider` its
+  thumb (`--primary-hover`). The hand-rolled switches give no acknowledgement until
+  they are pressed.
 - **`pending` reaches the button alone.** A form whose submit is in flight has
   one control that says so; its fields do not.
 
@@ -1711,7 +1747,6 @@ nothing refuses a new one there. Widening it is its own slice.
 | `size-4.5` / `sm:size-6` | 5 prompt close `X`es; plus `donor/donation-form-info.tsx`'s star, whose second box is `@6xl:size-5` |
 | `size-16` / `sm:size-20` | 2: the `signup.success` and `login_.reset/success` checks |
 | `size-10` | 3 `giving-tuesday` feature marks |
-| `size-full` | 1: `user-avatar.tsx`'s fallback, which fills its frame |
 | `size-4`, `size-5` | 5, through `Copier`'s `classes.icon` |
 
 A responsive pair is two boxes and a step is one, so those have no step to move

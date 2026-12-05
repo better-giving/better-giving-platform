@@ -1,19 +1,16 @@
+import { Button, PageState } from "@better-giving/ui";
 import {
   href,
   isRouteErrorResponse,
-  NavLink,
+  useLocation,
   useMatches,
   useRevalidator,
   useRouteError,
 } from "react-router";
-import laira_pointing from "#/assets/laira/laira-pointing.webp";
-import laira_sitting from "#/assets/laira/laira-sitting.webp";
-import laira_standing from "#/assets/laira/laira-standing-front.webp";
-import laira_yellow from "#/assets/laira/laira-yellow.webp";
 import { GENERIC_ERROR_MESSAGE } from "@/constants/common";
 
 interface IStatusConfig {
-  mascot: string;
+  kind: "403" | "404" | "500";
   title: string;
   description: string;
   action: "back" | "retry";
@@ -21,19 +18,19 @@ interface IStatusConfig {
 
 const STATUS_CONFIG: Record<number, IStatusConfig> = {
   403: {
-    mascot: laira_standing,
+    kind: "403",
     title: "Access denied",
     description: "You don't have permission to access this resource.",
     action: "back",
   },
   404: {
-    mascot: laira_pointing,
+    kind: "404",
     title: "Page not found",
     description: "We couldn't find what you're looking for.",
     action: "back",
   },
   500: {
-    mascot: laira_sitting,
+    kind: "500",
     title: "Something went wrong",
     description: "Something went wrong on our end. Please try again.",
     action: "retry",
@@ -62,72 +59,70 @@ export function ErrorElement() {
   const error = useRouteError();
   const revalidator = useRevalidator();
   const back_path = use_back_path();
+  // "default" is the location the document loaded on: a dead link opened
+  // directly starts at the top of the page, not on the title
+  const arrived_by_navigation = useLocation().key !== "default";
 
   if (isRouteErrorResponse(error)) {
     const config = STATUS_CONFIG[error.status];
     if (config) {
+      const retrying = revalidator.state !== "idle";
       return (
-        <div className="grid place-items-center content-center px-5 py-14 min-h-[60vh]">
-          <img src={config.mascot} alt="" width={120} height={120} />
-          <p className="font-gochi text-6xl text-primary mt-4">
-            {error.status}
-          </p>
-          <h1 className="text-xl font-bold text-center mt-2">{config.title}</h1>
-          <p className="text-gray-11 text-center text-balance max-w-md mt-2">
-            {config.description}
-          </p>
-          {/* not `Actions`: this page is a centred column, and the shared row is
-              a form's — it spans the full width and hugs the right edge, which
-              would leave the buttons alone at the far side of the viewport. */}
-          <div className="flex gap-3 mt-8">
-            {config.action === "back" ? (
-              <NavLink to={back_path} className="btn btn-primary">
+        <PageState
+          kind={config.kind}
+          title={config.title}
+          body={config.description}
+          busy={config.action === "retry" ? retrying : undefined}
+          focusOnMount={arrived_by_navigation}
+          actions={
+            config.action === "back" ? (
+              <Button variant="primary" to={back_path}>
                 Go back
-              </NavLink>
+              </Button>
             ) : (
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                is_loading={retrying}
+                loading_text="Trying again…"
                 onClick={() => revalidator.revalidate()}
-                className="btn btn-primary"
               >
                 Try again
-              </button>
-            )}
-          </div>
-        </div>
+              </Button>
+            )
+          }
+        />
       );
     }
   }
 
   // unknown / unexpected errors
   return (
-    <div className="grid place-items-center content-center px-5 py-14 min-h-[60vh]">
-      <img src={laira_yellow} alt="" width={120} height={120} />
-      <h1 className="text-xl font-bold text-center mt-6">
-        Oops, something went wrong
-      </h1>
-      <p className="text-gray-11 text-center text-balance max-w-md mt-2">
-        {GENERIC_ERROR_MESSAGE}
-      </p>
+    <>
+      <PageState
+        kind="500"
+        title="Oops, something went wrong"
+        body={GENERIC_ERROR_MESSAGE}
+        focusOnMount={arrived_by_navigation}
+        actions={
+          <>
+            <Button variant="primary" onClick={() => window.location.reload()}>
+              Reload
+            </Button>
+            <Button variant="secondary" to={back_path}>
+              Go back
+            </Button>
+          </>
+        }
+      />
+      {/* beside PageState, not in its body: the body renders inside a <p>,
+          and a <pre> there breaks hydration */}
       {import.meta.env.DEV && error instanceof Error && (
-        <pre className="bg-gray-3 p-4 rounded text-xs text-gray-11 mt-4 max-w-2xl overflow-auto scrollbars">
+        <pre className="bg-gray-3 p-4 rounded text-xs text-gray-11 mx-auto mbe-14 max-w-2xl overflow-auto scrollbars text-left">
           {error.message}
           {"\n"}
           {error.stack}
         </pre>
       )}
-      <div className="flex gap-3 mt-8">
-        <NavLink to={back_path} className="btn btn-secondary">
-          Go back
-        </NavLink>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="btn btn-primary"
-        >
-          Reload
-        </button>
-      </div>
-    </div>
+    </>
   );
 }

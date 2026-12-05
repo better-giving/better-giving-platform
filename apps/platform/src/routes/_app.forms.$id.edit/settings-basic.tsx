@@ -147,8 +147,11 @@ export function SettingsBasic({
       />
 
       <div>
-        <p className="label mb-3">Donation goal</p>
-        <GoalSelector value={target.value} onChange={target.onChange} />
+        <GoalSelector
+          legend="Donation goal"
+          value={target.value}
+          onChange={target.onChange}
+        />
         {target.value === "fixed" && (
           <MoneyField
             control={control}

@@ -12,7 +12,7 @@ import {
   MultiCombo,
   Prompt,
   Select,
-  Toggle,
+  Switch,
   UrlInput,
 } from "@better-giving/ui";
 import { SquareArrowOutUpRight } from "lucide-react";
@@ -214,14 +214,14 @@ export function Form({ init, profile, id, base_url, videos }: IProps) {
                 Hidden from the marketplace
               </Info>
             )}
-            <Toggle
-              value={published}
-              onChange={publish}
+            <Switch
+              size="sm"
+              checked={published}
+              onChange={(e) => publish(e.target.checked)}
               disabled={publishing}
-              classes={{ container: "text-sm" }}
             >
               Published
-            </Toggle>
+            </Switch>
           </div>
         </div>
         <Fieldset disabled={page.busy} className="contents">

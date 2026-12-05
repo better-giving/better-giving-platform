@@ -19,13 +19,13 @@ export function Input(props: Props) {
     <div className={style.container}>
       <div className="relative">
         {props.icon && (
-          <props.icon className="icon-xl text-gray-11 absolute top-1/2 -translate-y-1/2 start-4" />
+          <props.icon className="icon-xl text-gray-11 absolute top-1/2 -translate-y-1/2 start-2.5" />
         )}
         <input
           {...rest}
           ref={ref}
           type="text"
-          className={`field-input block-full ${props.icon ? "ps-12" : ""} ${style.input}`}
+          className={`field-input block-full ${props.icon ? "ps-9.5" : ""} ${style.input}`}
           aria-invalid={!!error}
         />
       </div>

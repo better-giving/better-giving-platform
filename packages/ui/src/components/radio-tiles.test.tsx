@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { RadioGroup } from "./radio-group";
+import { RadioTiles } from "./radio-tiles";
 
 const items = [
   { value: "savings", label: "Savings account" },
@@ -9,11 +9,11 @@ const items = [
   { value: "grant", label: "Grant", disabled: true },
 ];
 
-describe("RadioGroup", () => {
-  test("clicking an item checks it and hands its value", async () => {
+describe("RadioTiles", () => {
+  test("clicking a tile checks it and hands its value", async () => {
     const on_change = vi.fn();
     const screen = await render(
-      <RadioGroup
+      <RadioTiles
         label="Deposit to"
         items={items}
         defaultValue="savings"
@@ -32,11 +32,10 @@ describe("RadioGroup", () => {
     expect(on_change).toHaveBeenCalledWith("investments");
   });
 
-  test("arrow keys move the checked item", async () => {
+  test("arrow keys move the checked tile", async () => {
     const screen = await render(
-      <RadioGroup
+      <RadioTiles
         label="Deposit to"
-        variant="tile"
         items={items.slice(0, 2)}
         defaultValue="savings"
       />
@@ -54,10 +53,10 @@ describe("RadioGroup", () => {
       .toBeChecked();
   });
 
-  test("a disabled item can't be checked", async () => {
+  test("a disabled tile can't be checked", async () => {
     const on_change = vi.fn();
     const screen = await render(
-      <RadioGroup
+      <RadioTiles
         label="Deposit to"
         items={items}
         defaultValue="savings"
@@ -78,9 +77,8 @@ describe("RadioGroup", () => {
 
   test("a tile's description is announced with its option", async () => {
     const screen = await render(
-      <RadioGroup
+      <RadioTiles
         label="Allocation"
-        variant="tile"
         items={[
           {
             value: "000-050-050",

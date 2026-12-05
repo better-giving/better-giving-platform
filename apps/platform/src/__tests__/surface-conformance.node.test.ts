@@ -76,6 +76,9 @@ import {
 
 const sources = sources_of(import.meta.url);
 
+/** the registry's radio card (`bg-design.json`): a card-shaped control */
+const RADIO_CARD = "packages/ui/src/components/radio-card.tsx";
+
 const line_of = (text: string, i: number) =>
   text.slice(0, i).split("\n").length;
 
@@ -269,6 +272,10 @@ describe("the surface model", () => {
     expect(offenders).toEqual([]);
   });
 
+  test("the radio card exemption still names a file", () => {
+    expect(sources.some(({ file }) => file === RADIO_CARD)).toBe(true);
+  });
+
   test("a container's edge is the hairline", () => {
     // a container fill beside a full edge and a corner is a card, and a
     // card's edge is step 6, `border-hairline` — the edge of something you
@@ -289,6 +296,8 @@ describe("the surface model", () => {
       "apps/platform/src/routes/dashboard.subscriptions/route.tsx",
       // a subscription chip, whose dashed edge marks it cancelled
       "apps/platform/src/routes/admin.$id.donors_.$email/route.tsx",
+      // registry-owned: a radio card is a control, so its edge is step 7
+      RADIO_CARD,
     ];
     const offenders = literals.flatMap(({ file, n, t }) => {
       if (exempt.includes(file)) return [];
@@ -309,6 +318,8 @@ describe("the surface model", () => {
     // dropped by the predicate; a floating layer or a dialog is `bg-popover`
     // and never meets it.
     const offenders = literals.flatMap(({ file, n, t }) => {
+      // registry-owned: a radio card is a control, its edge step 7 not 6
+      if (file === RADIO_CARD) return [];
       if (!t.includes("bg-card") || !t.includes("rounded-card")) return [];
       if (t.includes("shadow-lift-media")) return [];
       const edged = t.includes("border") && t.includes("border-hairline");

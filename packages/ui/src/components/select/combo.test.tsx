@@ -134,7 +134,11 @@ describe("Combo", () => {
     const lead_box = flag.element().getBoundingClientRect();
     const input_box = input.element().getBoundingClientRect();
     expect(lead_box.left).toBeLessThan(input_box.left + input_box.width / 2);
-    expect(getComputedStyle(input.element()).paddingLeft).toBe("48px");
+    // the text starts clear of the lead, not under it
+    const text_left =
+      input_box.left +
+      Number.parseFloat(getComputedStyle(input.element()).paddingLeft);
+    expect(text_left).toBeGreaterThanOrEqual(lead_box.right);
     // force: the lead takes no pointer events, so the press lands on the input
     await flag.click({ force: true });
     await expect.element(screen.getByRole("listbox")).toBeVisible();
@@ -390,7 +394,7 @@ describe("Combo chrome", () => {
     );
     const combo = screen.getByRole("combobox");
     expect(classes(combo.element())).toEqual(
-      ["field-input", "w-full", "h-full", "pr-12"].sort()
+      ["field-input", "w-full", "h-full", "pe-10"].sort()
     );
 
     await screen.rerender(

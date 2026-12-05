@@ -1,0 +1,74 @@
+import { eq } from "drizzle-orm";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
+import { seed_npo } from "#/__tests__/fixtures/funds";
+import { seed_partner_recurring } from "#/__tests__/fixtures/partner";
+import type { DbOrTx } from "../pg/queries/helpers";
+import type { TestDb } from "../pg/test-utils/pglite";
+
+vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("../kit/slack", () => ({ fiat_monitor: { send_alert: vi.fn() } }));
+vi.mock("../kit/stripe", () => ({ stripe: {} }));
+vi.mock("../kit/paypal", () => ({ paypal: {} }));
+vi.mock("../kit/queue", () => ({ schedule: vi.fn(async () => {}) }));
+
+const { create_test_db } = await import("../pg/test-utils/pglite");
+const { npos } = await import("../pg/schema/npo");
+const { partner_recurring, partner_payments, partner_tenants, partner_keys } =
+  await import("../pg/schema/partner");
+const { recurring_charged } = await import("./recurring");
+
+let t: TestDb;
+const db = () => t.db;
+const pg = () => t.db as unknown as DbOrTx;
+
+beforeAll(async () => {
+  t = await create_test_db();
+}, 30_000);
+afterAll(async () => {
+  await t.client.close();
+});
+
+beforeEach(async () => {
+  await db().delete(partner_recurring);
+  await db().delete(partner_payments);
+  await db().delete(partner_keys);
+  await db().delete(partner_tenants);
+  await db().delete(npos);
+});
+
+describe("a later collection of a partner's recurring gift", () => {
+  test.each([true, false, null])(
+    "carries the plan's contribution row (%s), null included, to its own payment",
+    async (row) => {
+      const npo = (await seed_npo(db(), { registration_number: "EIN-RC" }))!;
+      await seed_partner_recurring(db(), {
+        npo_id: npo.id,
+        donation_id: "don-1",
+      });
+      // the seed leaves the plan's row null; set it so each case is told apart
+      await db()
+        .update(partner_payments)
+        .set({ contribution_row: row })
+        .where(eq(partner_payments.donation_id, "don-1"));
+
+      await recurring_charged(pg(), {
+        order_id: "don-1",
+        donation_id: "don-2",
+      });
+
+      const [charge] = await db()
+        .select({ row: partner_payments.contribution_row })
+        .from(partner_payments)
+        .where(eq(partner_payments.donation_id, "don-2"));
+      expect(charge).toEqual({ row });
+    }
+  );
+});

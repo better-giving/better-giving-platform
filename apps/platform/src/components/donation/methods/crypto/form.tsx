@@ -85,7 +85,8 @@ export function Form(props: TMethodState<"crypto">) {
         // field-input-container it shares with the amount input, and the focus
         // ring is that container's too (`:has(input:focus)`) — a field box here
         // would draw a second one inside it.
-        input: "w-full text-sm bg-transparent px-4 py-3.5 focus:outline-hidden",
+        input:
+          "w-full text-sm bg-transparent py-2.5 px-2.5 focus:outline-hidden",
       }}
       disabled={token_state === "loading"}
       // the state the seam offers is the search's. `token_state` is the

@@ -278,9 +278,9 @@ fallback.
   don't remove it (it's there for determinism).
 
 - **`.field-err` is `text-align: right`** (`packages/ui/src/styles/components.css`). On a
-  component whose root has no intrinsic width (`Toggle` is `grid grid-cols-[auto_1fr]`) the
-  error message flies to the far edge, detached from its control. Previews constrain the width
-  (`classes={{ container: "w-80" }}`). Controls that stretch are unaffected.
+  component whose root has no intrinsic width the error message flies to the far edge, detached
+  from its control. Previews constrain the width (`classes={{ container: "w-80" }}`). Controls
+  that stretch are unaffected.
 
 - **Components with no intrinsic size render invisible** unless the preview gives them one:
   `ContentLoader`, `LoaderRing`, `ImagePlaceholder`. Always wrap with explicit height/width.

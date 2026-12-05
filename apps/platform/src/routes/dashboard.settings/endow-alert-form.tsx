@@ -1,4 +1,4 @@
-import { Actions, CheckField, EmptyState, Form } from "@better-giving/ui";
+import { Actions, Checkbox, EmptyState, Form } from "@better-giving/ui";
 import { type SubmitHandler, useFieldArray, useForm } from "react-hook-form";
 import { useFetcher } from "react-router";
 import type { IUserNpo2 } from "#/types/user";
@@ -68,18 +68,22 @@ export function EndowAlertForm({ classes = "", user_npos }: Props) {
           className="grid grid-cols-subgrid col-span-3 divide-x divide-hairline"
         >
           <div className="p-3">{field.name ?? `Endowment: ${field.id}`}</div>
-          {
-            <CheckField
-              classes="px-4"
-              {...register(`items.${idx}.alert_pref.donation`)}
-            />
-          }
-          {
-            <CheckField
-              classes="px-4"
-              {...register(`items.${idx}.alert_pref.banking`)}
-            />
-          }
+          <Checkbox
+            classes="px-4"
+            {...register(`items.${idx}.alert_pref.donation`)}
+          >
+            <span className="sr-only">
+              New donations for {field.name ?? `Endowment: ${field.id}`}
+            </span>
+          </Checkbox>
+          <Checkbox
+            classes="px-4"
+            {...register(`items.${idx}.alert_pref.banking`)}
+          >
+            <span className="sr-only">
+              Banking changes for {field.name ?? `Endowment: ${field.id}`}
+            </span>
+          </Checkbox>
         </div>
       ))}
 

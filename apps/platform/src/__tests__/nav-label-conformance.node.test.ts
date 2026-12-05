@@ -46,10 +46,12 @@ const TITLE_LITERALS = [
   /<h1\b[^>]*>\s*([^<{]+?)\s*<\/h1>/g,
   /\bmetas\(\{\s*title:\s*"([^"]+)"/g,
   /\badmin_page_meta\(\s*"([^"]+)"/g,
+  // a nested page's trail head; `=>` inside an earlier prop must not end the tag
+  /<(?:Nested|Page)Header\b(?:[^>]|=>)*?\btitle="([^"]+)"/g,
 ];
 
 describe("page titles are sentence case", () => {
-  it("h1 and meta title literals under dashboard, admin and platform routes", () => {
+  it("h1, meta and NestedHeader title literals under dashboard, admin and platform routes", () => {
     const offenders = sources_of(import.meta.url)
       .filter((s) => PAGE_DIRS.test(s.file) && !s.file.includes(".test."))
       .flatMap((s) =>
@@ -65,8 +67,12 @@ describe("page titles are sentence case", () => {
   });
 });
 
-// the active sidebar row already names a dashboard page, so its h1 is sr-only;
-// a nested page's h1 is the last item of `Breadcrumb`, which lives in ui
+// the active sidebar row already names a dashboard page, so its h1 is sr-only.
+// the scan reads only a literal `<h1` in these files: a title drawn through
+// `PageHeader` has its h1 in ui, which this scan cannot see, so a sidebar page
+// that draws its hidden h1 that way (no `parents`) is unguarded here
+// (page-header.test.tsx holds that `PageHeader` without `parents` renders a
+// hidden h1)
 const DASHBOARD_DIRS =
   /^apps\/platform\/src\/(routes\/(dashboard|admin\.\$id|platform)[._/]|pages\/(admin|platform-admin|user-dashboard)\/)/;
 // the donor home's profile header (avatar + name) is content, not a title

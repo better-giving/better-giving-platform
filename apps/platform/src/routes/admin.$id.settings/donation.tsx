@@ -1,4 +1,4 @@
-import { Actions, CheckField, Form as F, Field } from "@better-giving/ui";
+import { Actions, Checkbox, Form as F, Field } from "@better-giving/ui";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { useForm } from "react-hook-form";
 import { useFetcher } from "react-router";
@@ -99,9 +99,9 @@ export function DonationTab({
       </div>
 
       <div className="grid gap-2">
-        <CheckField {...register("hide_bg_tip")} classes="font-medium">
+        <Checkbox {...register("hide_bg_tip")} classes="font-medium">
           Opt out of support contribution model
-        </CheckField>
+        </Checkbox>
         <span className="text-sm text-gray-11">
           In the donation form, there is a section in which users can choose to
           support Better Giving by contributing any amount they desire alongside
@@ -113,12 +113,9 @@ export function DonationTab({
       </div>
 
       <div className="grid gap-2">
-        <CheckField
-          {...register("donor_address_required")}
-          classes="font-medium"
-        >
+        <Checkbox {...register("donor_address_required")} classes="font-medium">
           Require donor address
-        </CheckField>
+        </Checkbox>
         <span className="text-sm text-gray-11">
           Collecting the donor address is not required and adds an additional
           step for donors before completing their gifts, so we do not normally
