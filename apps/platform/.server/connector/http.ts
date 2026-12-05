@@ -46,9 +46,9 @@ export async function open_key(
   if (live instanceof Response) return live;
   if (!reserve_keyed(live.id)) return problem(429, "rate_limited");
   // a hosted nonprofit's request is answered by its site, so every caller
-  // that returns a Response from here never reads or writes Platform's data
-  // `local`: the answer is built from Platform's own records of the person, so
-  // a site could not give it
+  // that returns a Response from here never reads or writes Platform's data.
+  // `local` skips that: the answer comes from Platform's own records of the
+  // person, which a site does not have
   if (opts.local) return live;
   const forwarded = await forward_if_hosted(db, request, live.npo_id, opts);
   if (forwarded) return forwarded;
