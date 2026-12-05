@@ -44,7 +44,8 @@ const donate_data = async (
     throw new Response(null, { status: 404 });
   }
   const id = endow.id;
-  if (to_site) {
+  // a gift to a program stays on Platform: the site has no program to credit
+  if (to_site && !pid) {
     // a failed lookup serves the page, as the org loader does
     let site = null;
     try {

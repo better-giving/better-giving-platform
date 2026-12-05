@@ -272,6 +272,36 @@ describe("donate page for a hosted nonprofit", () => {
     );
   });
 
+  it("keeps a gift to a program on Platform's page, with the program", async () => {
+    const npo = await seed_npo("Hosted Program");
+    await test_db.current!.db.insert(hosted_sites).values({
+      npo_id: npo.id,
+      label: "hosted-prog",
+      state: "live",
+      ready_at: new Date().toISOString(),
+    });
+    const prog = await seed_program(npo.id, "Own Program");
+
+    const res = await site_loader({
+      ...doc_args(new Request(`https://x/donate/${npo.id}?programId=${prog}`)),
+      params: { id: String(npo.id) },
+    } as any);
+
+    expect((res as any).data.program).toMatchObject({ id: prog });
+  });
+
+  it("serves a plain nonprofit's program as it did", async () => {
+    const npo = await seed_npo("Plain Program");
+    const prog = await seed_program(npo.id, "Own Program");
+
+    const res: any = await site_loader({
+      ...doc_args(new Request(`https://x/donate/${npo.id}?programId=${prog}`)),
+      params: { id: String(npo.id) },
+    } as any);
+
+    expect(res.data.program).toMatchObject({ id: prog });
+  });
+
   it.each([
     ["not ready", { state: "live" }],
     ["failed", { state: "failed" }],
