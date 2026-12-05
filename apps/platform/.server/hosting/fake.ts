@@ -39,6 +39,14 @@ export class FakeHosting implements IHostingClient {
     this.failures.push({ op, make });
   }
 
+  /** hosting loses the tenant and the memory of its create call */
+  lose_tenant(label: string): void {
+    const t = this.tenants.get(label);
+    this.tenants.delete(label);
+    this.stored_events.delete(label);
+    if (t) this.answers.delete(`site-${t.npo_id}`);
+  }
+
   count(op: keyof IHostingClient): number {
     return this.calls.filter((c) => c.op === op).length;
   }

@@ -20,6 +20,7 @@ import {
   scrub,
 } from "./client";
 import {
+  attempt_in_flight,
   get_site,
   reserve_site,
   type SitePatch,
@@ -174,9 +175,14 @@ export async function provision_site(
   // first: a concurrent run that claimed it since has its own key in flight,
   // and this run answers the row instead of revoking that key
   const claimed = await db.transaction(async (tx) => {
+    // a creation attempt that wrote within the lease is still in flight; only
+    // a stale one, a crashed run's, has its key replaced
+    if (await attempt_in_flight(tx, site)) return null;
     const own = await update_site_if_unchanged(tx, site, {
       state: "creating",
       last_error: null,
+      // a replacement tenant must finish its own endpoint setup
+      ready_at: null,
     });
     if (!own) return null;
     if (own.partner_key_id) {
@@ -269,13 +275,13 @@ async function finish_endpoint(
 
   const tested = await send_test(db, site.npo_id, id, args.send);
   if (tested?.status === 204) {
-    return {
-      site: await update_site(db, site.npo_id, {
-        ready_at: sql`now()`,
-        last_error: null,
-      }),
-      ready: true,
-    };
+    // a write that landed during the send (a refresh recording that hosting
+    // reports the site failed) is newer than this answer and stands
+    const done = await write_unless_moved(db, site, {
+      ready_at: sql`now()`,
+      last_error: null,
+    });
+    return { site: done, ready: done.ready_at !== null };
   }
   const got = tested?.status ?? tested?.reason ?? "no answer";
   return keep(`event endpoint test was not answered 204 (${got})`);

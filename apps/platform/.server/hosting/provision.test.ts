@@ -27,6 +27,7 @@ import { HostingError, HostingOffError } from "./client";
 import { FakeHosting } from "./fake";
 import { events_url, provision_site } from "./provision";
 import { get_site, reserve_site } from "./registry";
+import { refresh_site } from "./sites";
 
 let t: TestDb;
 const as_db = (x: unknown) => x as DbOrTx;
@@ -256,6 +257,114 @@ describe("first provision", () => {
   });
 });
 
+/** the attempt's last write is older than its lease, as a crashed run's is */
+const age_attempt = (npo_id: number) =>
+  t.db
+    .update(hosted_sites)
+    .set({ updated_at: sql`now() - interval '10 minutes'` })
+    .where(eq(hosted_sites.npo_id, npo_id));
+
+describe("overlapping provisions", () => {
+  test("a provision beside one whose creation is in flight keeps that run's key", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    const real = hosting.put_tenant.bind(hosting);
+    let second: Awaited<ReturnType<typeof run>> | undefined;
+    hosting.put_tenant = async (label, body) => {
+      // a second request arrives while the first's hosting call is out
+      second = await run(hosting, npo.id);
+      return real(label, body);
+    };
+
+    const first = await run(hosting, npo.id);
+
+    expect(second?.site.state).toBe("creating");
+    expect(second?.ready).toBe(false);
+    expect(first.site.state).toBe("live");
+    expect(hosting.count("put_tenant")).toBe(1);
+    const all = await keys(npo.id);
+    expect(all).toHaveLength(1);
+    expect(all[0].revoked_at).toBeNull();
+    const sent = hosting.stored_keys.get("hope-water")!;
+    expect((await find_live_key(as_db(t.db), sent))?.id).toBe(all[0].id);
+  });
+
+  test("an attempt older than its lease is replaced and its key revoked", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    const real = hosting.put_tenant.bind(hosting);
+    hosting.put_tenant = async () => {
+      throw new Error("process died");
+    };
+    await expect(run(hosting, npo.id)).rejects.toThrow("process died");
+    const dead = (await get_site(as_db(t.db), npo.id))!.partner_key_id;
+    hosting.put_tenant = real;
+
+    // inside the lease the abandoned attempt still looks owned
+    expect((await run(hosting, npo.id)).site.state).toBe("creating");
+    expect(hosting.count("get_tenant")).toBe(2);
+    expect((await keys(npo.id)).filter((k) => !k.revoked_at)).toHaveLength(1);
+
+    await age_attempt(npo.id);
+    const r = await run(hosting, npo.id);
+
+    expect(r.site.state).toBe("live");
+    const revoked = (await keys(npo.id)).find((k) => k.id === dead);
+    expect(revoked?.revoked_at).not.toBeNull();
+  });
+});
+
+describe("replacement site", () => {
+  test("a ready site hosting lost needs endpoint setup again, ready only on a 204 test", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    expect((await run(hosting, npo.id)).ready).toBe(true);
+    const events_before = hosting.count("put_events");
+
+    hosting.lose_tenant("hope-water");
+    const lost = await refresh_site(as_db(t.db), hosting, npo.id);
+    expect(lost?.state).toBe("failed");
+    expect(lost?.ready_at).toBeNull();
+
+    const failed_test = await run(hosting, npo.id, { transport: answer(500) });
+    expect(failed_test.site.state).toBe("live");
+    expect(failed_test.ready).toBe(false);
+    expect(failed_test.site.ready_at).toBeNull();
+    expect(hosting.count("put_events")).toBe(events_before + 1);
+    expect(hosting.count("put_tenant")).toBe(2);
+
+    const done = await run(hosting, npo.id);
+    expect(done.ready).toBe(true);
+    expect(done.site.ready_at).not.toBeNull();
+    expect(hosting.count("put_events")).toBe(events_before + 2);
+  });
+});
+
+describe("a write during the signed test", () => {
+  test("a failure recorded while the test is out is not erased and the site is not ready", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+
+    const r = await run(hosting, npo.id, {
+      transport: async () => {
+        // a refresh lands while the test request is out
+        hosting.tenants.get("hope-water")!.state = "failed";
+        hosting.tenants.get("hope-water")!.error = {
+          code: "build_failed",
+          message: "starter form did not render",
+        };
+        await refresh_site(as_db(t.db), hosting, npo.id);
+        return { status: 204, reason: null, excerpt: "" };
+      },
+    });
+
+    expect(r.ready).toBe(false);
+    expect(r.site.state).toBe("failed");
+    expect(r.site.last_error).toContain("build_failed");
+    expect(r.site.ready_at).toBeNull();
+  });
+});
+
 describe("rerun", () => {
   test("on a live ready site makes no call and mints no key", async () => {
     const npo = await seed_site_npo("hope-water");
@@ -284,6 +393,7 @@ describe("rerun", () => {
     expect(mid?.state).toBe("creating");
     expect(mid?.partner_key_id).toBeTruthy();
     hosting.put_tenant = real;
+    await age_attempt(npo.id);
 
     const r = await run(hosting, npo.id);
 

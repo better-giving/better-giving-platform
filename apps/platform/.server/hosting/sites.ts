@@ -73,6 +73,8 @@ const answer_patch = (site: SiteRow, tenant: ITenant | null): SitePatch => {
 const failed = (last_error: string): SitePatch => ({
   state: "failed",
   last_error,
+  // a replacement tenant must finish endpoint setup again
+  ready_at: null,
   refreshed_at: sql`now()`,
 });
 

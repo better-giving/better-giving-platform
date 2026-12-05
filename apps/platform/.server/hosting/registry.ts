@@ -1,4 +1,4 @@
-import { and, asc, eq, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_sites } from "../pg/schema/hosted-sites";
 import { type ILabelSource, label_base, label_candidates } from "./label";
@@ -79,4 +79,32 @@ export async function update_site_if_unchanged(
     )
     .returning();
   return row ?? null;
+}
+
+/** how long a `creating` row's last write keeps its creation attempt owned.
+ * the attempt's hosting call times out well inside it */
+export const ATTEMPT_LEASE_SECONDS = 120;
+
+/** true while the row, as `read` it, is a creation attempt that wrote within
+ * the lease: its key is in flight and must not be revoked. the database's
+ * clock decides, as it stamped the write */
+export async function attempt_in_flight(
+  db: DbOrTx,
+  read: SiteRow
+): Promise<boolean> {
+  const [row] = await db
+    .select({ held: sql<boolean>`true` })
+    .from(hosted_sites)
+    .where(
+      and(
+        eq(hosted_sites.npo_id, read.npo_id),
+        eq(hosted_sites.state, "creating"),
+        isNotNull(hosted_sites.partner_key_id),
+        gt(
+          hosted_sites.updated_at,
+          sql`now() - make_interval(secs => ${ATTEMPT_LEASE_SECONDS})`
+        )
+      )
+    );
+  return Boolean(row);
 }
