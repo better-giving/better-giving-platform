@@ -1492,6 +1492,47 @@ describe("a live site without a connector key", () => {
     expect(row.repair_key_ids).toEqual([]);
   });
 
+  test("releasing a key that is not the newest says so and leaves updated_at alone; the newest says owned and moves it", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    await lose_key(npo.id);
+    for (let i = 0; i < 2; i++) {
+      hosting.lose_next_put_answer(timed_out);
+      await run(hosting, npo.id);
+      await end_lease(npo.id);
+      await refresh_site(as_db(t.db), hosting, npo.id);
+    }
+    const before = (await get_site(as_db(t.db), npo.id))!;
+    const [older, newest] = before.repair_key_ids;
+
+    const stale = await release_repair_key(as_db(t.db), {
+      npo_id: npo.id,
+      key_id: older,
+      by: null,
+    });
+    expect(stale.owned).toBe(false);
+    expect(stale.row!.repair_key_ids).toEqual([newest]);
+    expect(stale.row!.updated_at).toBe(before.updated_at);
+
+    const unlisted = await release_repair_key(as_db(t.db), {
+      npo_id: npo.id,
+      key_id: older,
+      by: null,
+    });
+    expect(unlisted.owned).toBe(false);
+    expect(unlisted.row!.updated_at).toBe(before.updated_at);
+
+    const own = await release_repair_key(as_db(t.db), {
+      npo_id: npo.id,
+      key_id: newest,
+      by: null,
+    });
+    expect(own.owned).toBe(true);
+    expect(own.row!.repair_key_ids).toEqual([]);
+    expect(own.row!.updated_at).not.toBe(before.updated_at);
+  });
+
   test("a refusal's revoke and its removal from the list are one transaction", async () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
