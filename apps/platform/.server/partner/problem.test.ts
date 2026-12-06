@@ -18,6 +18,7 @@ describe("problem", () => {
   test.each([
     ["key_invalid", 401],
     ["invalid_request", 400],
+    ["unprocessable", 422],
     ["not_found", 404],
     ["idempotency_conflict", 409],
     ["fee_not_ready", 409],

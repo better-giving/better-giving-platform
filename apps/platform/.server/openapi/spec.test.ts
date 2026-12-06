@@ -39,6 +39,7 @@ import {
   rate_limited,
 } from "../partner/problem";
 import { RAIL_STATES, RAILS, readiness } from "../partner/readiness";
+import type { PayoutBlocked } from "../payouts/balances";
 import { donations } from "../pg/schema/donation";
 import {
   partner_events,
@@ -1365,5 +1366,87 @@ describe("the partner event push", () => {
       description: string;
     };
     expect(gone.description).toContain("past the newest event");
+  });
+});
+
+describe("balance body against the published schema", () => {
+  const balance_body = async (
+    tag: string,
+    npo_over: Parameters<typeof seed_npo>[1]
+  ) => {
+    const { db } = test_db.current!;
+    const staff = (await seed_user(db, `${tag}@test.com`))!;
+    const npo = (await seed_npo(db, {
+      registration_number: `EIN-${tag}`,
+      ...npo_over,
+    }))!;
+    const key = await mint_key(as_db(db), {
+      npo_id: npo.id,
+      minted_by: staff.id,
+    });
+    const mod = await route_module("api.partner.v1.balance");
+    if (!mod.loader) throw new Error("balance loader");
+    const res = await mod.loader({
+      request: new Request("https://bg.test/api/partner/v1/balance", {
+        headers: { authorization: `Bearer ${key.key}` },
+      }),
+      params: {},
+      context: {},
+    });
+    expect(res.status).toBe(200);
+    return res.json();
+  };
+  const schema = () => doc.components.schemas.PartnerBalance as Json;
+
+  test("a blocked body and a due body validate, and the validator refuses a renamed field or an unknown reason", async () => {
+    // no default bank: blocked, nothing dated
+    const blocked = await balance_body("bal-blocked", {
+      cash: 120.5,
+      liq: 33.25,
+      lock_units: 12.34,
+      payout_minimum: 100,
+    });
+    expect(blocked).toMatchObject({
+      payout_blocked: "no_payout_method",
+      next_payout: null,
+      investments_minor: 1234,
+    });
+    expect(schema_errors(schema(), blocked)).toEqual([]);
+
+    // a wire paid by hand is due with a date
+    const due = await balance_body("bal-due", {
+      cash: 120.5,
+      payout_minimum: 100,
+      payout_method: "manual_wire",
+    });
+    expect(due.next_payout).toEqual({
+      date: expect.any(String),
+      amount_minor: 12050,
+    });
+    expect(schema_errors(schema(), due)).toEqual([]);
+
+    // proves the check is live
+    const { savings_minor, ...renamed } = blocked;
+    expect(
+      schema_errors(schema(), { ...renamed, savings: savings_minor })
+    ).toEqual(["$.savings_minor: missing", "$.savings: not in schema"]);
+    expect(
+      schema_errors(schema(), { ...blocked, payout_blocked: "paused" })
+    ).toEqual(['$.payout_blocked: "paused" not in enum']);
+  });
+
+  test("payout_blocked's enum is the reasons the code gives, and null", () => {
+    // a reason added to PayoutBlocked fails typecheck here until it is listed
+    const reasons: Record<PayoutBlocked, true> = {
+      inactive: true,
+      no_payout_method: true,
+      on_hold: true,
+    };
+    const props = (
+      schema() as { properties: Record<string, { enum: unknown[] }> }
+    ).properties;
+    expect([...props.payout_blocked.enum].sort()).toEqual(
+      [...Object.keys(reasons), null].sort()
+    );
   });
 });

@@ -38,6 +38,7 @@ const { banking_apps } = await import("$/pg/schema/banking");
 const { payouts, settlements } = await import("$/pg/schema/payout");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { mint_key, revoke_key } = await import("$/partner/keys");
+const npo_queries = await import("$/pg/queries/npo");
 const { loader } = await import("./api.partner.v1.balance");
 const { loader: dashboard_loader } = await import("./admin.$id.dashboard/api");
 const { admin_ctx } = await import("#/.server/auth");
@@ -69,6 +70,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -83,6 +85,46 @@ const seed_bank = async (
     status: "default",
     date_created: updated_at,
     updated_at,
+  });
+};
+
+// a returned transfer to bank `recipient`, which stays on file (as `status`)
+// unless `bank` is false. the hold's date logic keys on the settlement date
+const seed_returned_transfer = async (
+  npo_id: number,
+  recipient: string,
+  bank_updated_at: string,
+  o: { status?: "default" | "rejected"; bank?: boolean } = {}
+) => {
+  if (o.bank !== false)
+    await db()
+      .insert(banking_apps)
+      .values({
+        id: recipient,
+        npo_id,
+        status: o.status ?? "default",
+        date_created: "2026-06-01T00:00:00.000Z",
+        updated_at: bank_updated_at,
+      });
+  await db().insert(settlements).values({
+    id: "sttl-1",
+    other_id: "ref-1",
+    npo_id,
+    date: "2026-11-01T00:00:00.000Z",
+    amount: 100,
+    status: "returned",
+    recipient_id: recipient,
+  });
+  await db().insert(payouts).values({
+    id: "p-1",
+    source_id: "dist-p-1",
+    npo_id,
+    source: "donation",
+    date: "2026-10-01T00:00:00.000Z",
+    amount: 100,
+    type: "returned",
+    settled_id: "sttl-1",
+    settled_date: "2026-11-01T00:00:00.000Z",
   });
 };
 
@@ -139,6 +181,7 @@ describe("GET /api/partner/v1/balance", () => {
     const { npo, key } = await seed({
       cash: 120.5,
       liq: 33.25,
+      lock_units: 12.34,
       payout_minimum: 100,
     });
     const res = await get(key.key);
@@ -149,17 +192,17 @@ describe("GET /api/partner/v1/balance", () => {
     expect(body).toEqual({
       currency: "USD",
       as_of: "2026-11-25T10:00:20.000Z",
-      available_minor: Math.round(d.bal_cash * 100),
+      available_minor: 12050,
       pending_minor: 0,
-      savings_minor: Math.round(d.bal_liq * 100),
-      investments_minor: Math.round(d.bal_lock * 100),
+      savings_minor: 3325,
+      // no nav history: a unit is priced at 1
+      investments_minor: 1234,
       next_payout: { date: d.next_payout, amount_minor: 12050 },
       payout_blocked: null,
       payout_minimum_minor: 10000,
       manage_url: `http://localhost:4200/admin/${npo.id}/dashboard/payouts`,
     });
-    expect(body.available_minor).toBe(12050);
-    expect(body.savings_minor).toBe(3325);
+    expect(d.bal_lock).toBeCloseTo(12.34);
   });
 
   test("a due payout lands on the next grants run, a literal date", async () => {
@@ -264,33 +307,7 @@ describe("GET /api/partner/v1/balance", () => {
       false
     );
     // the default account is the one the transfer bounced from
-    await db().insert(banking_apps).values({
-      id: "old",
-      npo_id: npo.id,
-      status: "default",
-      date_created: "2026-06-01T00:00:00.000Z",
-      updated_at: "2026-11-10T00:00:00.000Z",
-    });
-    await db().insert(settlements).values({
-      id: "sttl-1",
-      other_id: "ref-1",
-      npo_id: npo.id,
-      date: "2026-11-01T00:00:00.000Z",
-      amount: 100,
-      status: "returned",
-      recipient_id: "old",
-    });
-    await db().insert(payouts).values({
-      id: "p-1",
-      source_id: "dist-p-1",
-      npo_id: npo.id,
-      source: "donation",
-      date: "2026-10-01T00:00:00.000Z",
-      amount: 100,
-      type: "returned",
-      settled_id: "sttl-1",
-      settled_date: "2026-11-01T00:00:00.000Z",
-    });
+    await seed_returned_transfer(npo.id, "old", "2026-11-10T00:00:00.000Z");
     const body = await (await get(key.key)).json();
     expect(body).toMatchObject({
       available_minor: 12050,
@@ -299,7 +316,30 @@ describe("GET /api/partner/v1/balance", () => {
     });
   });
 
-  test("an inactive nonprofit: no date, reason inactive, ahead of any other", async () => {
+  test("the hold lifts once a different default bank is approved after the return", async () => {
+    const { npo, key } = await seed(
+      { cash: 120.5, payout_minimum: 100 },
+      false
+    );
+    await seed_returned_transfer(npo.id, "old", "2026-11-10T00:00:00.000Z", {
+      status: "rejected",
+    });
+    await db().insert(banking_apps).values({
+      id: "new",
+      npo_id: npo.id,
+      status: "default",
+      date_created: "2026-11-20T00:00:00.000Z",
+      updated_at: "2026-11-20T00:00:00.000Z",
+    });
+    const body = await (await get(key.key)).json();
+    expect(body.payout_blocked).toBeNull();
+    expect(body.next_payout).toEqual({
+      date: "2026-11-26T00:00:00.000Z",
+      amount_minor: 12050,
+    });
+  });
+
+  test("an inactive nonprofit: no date, reason inactive", async () => {
     const { key } = await seed({
       cash: 120.5,
       payout_minimum: 100,
@@ -313,6 +353,35 @@ describe("GET /api/partner/v1/balance", () => {
     });
   });
 
+  test("inactive outranks a missing bank and a return hold", async () => {
+    const { npo, key } = await seed(
+      { cash: 120.5, payout_minimum: 100, active: false },
+      false
+    );
+    // no bank, and a returned transfer from a bank no longer on file
+    await seed_returned_transfer(npo.id, "gone", "2026-11-10T00:00:00.000Z", {
+      bank: false,
+    });
+    const body = await (await get(key.key)).json();
+    expect(body.payout_blocked).toBe("inactive");
+    expect(body.next_payout).toBeNull();
+  });
+
+  test("inactive outranks a manual wire", async () => {
+    const { key } = await seed(
+      {
+        cash: 120.5,
+        payout_minimum: 100,
+        payout_method: "manual_wire",
+        active: false,
+      },
+      false
+    );
+    const body = await (await get(key.key)).json();
+    expect(body.payout_blocked).toBe("inactive");
+    expect(body.next_payout).toBeNull();
+  });
+
   test("a manual-wire nonprofit at the minimum keeps its date, unblocked", async () => {
     const { key } = await seed(
       { cash: 120.5, payout_minimum: 100, payout_method: "manual_wire" },
@@ -323,6 +392,48 @@ describe("GET /api/partner/v1/balance", () => {
     expect(body.next_payout).toEqual({
       date: expect.any(String),
       amount_minor: 12050,
+    });
+  });
+
+  test("a manual-wire nonprofit is not held by a returned transfer", async () => {
+    const { npo, key } = await seed(
+      { cash: 120.5, payout_minimum: 100, payout_method: "manual_wire" },
+      false
+    );
+    await seed_returned_transfer(npo.id, "old", "2026-11-10T00:00:00.000Z");
+    const body = await (await get(key.key)).json();
+    expect(body.payout_blocked).toBeNull();
+    expect(body.next_payout).toEqual({
+      date: expect.any(String),
+      amount_minor: 12050,
+    });
+  });
+
+  test("blocked below the minimum: the reason shows, the balance stays pending, no date", async () => {
+    const { key } = await seed({ cash: 20 }, false);
+    const body = await (await get(key.key)).json();
+    expect(body).toMatchObject({
+      available_minor: 0,
+      pending_minor: 2000,
+      next_payout: null,
+      payout_blocked: "no_payout_method",
+    });
+  });
+
+  test("a nonprofit gone after the key check: zeros, the default minimum, nothing blocked", async () => {
+    const { key } = await seed({ cash: 120.5, liq: 33.25 });
+    // only a delete racing the read reaches this; the key check already passed
+    vi.spyOn(npo_queries, "npo_get").mockResolvedValueOnce(undefined);
+    const res = await get(key.key);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      available_minor: 0,
+      pending_minor: 0,
+      savings_minor: 0,
+      investments_minor: 0,
+      next_payout: null,
+      payout_blocked: null,
+      payout_minimum_minor: 5000,
     });
   });
 
