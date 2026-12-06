@@ -4,11 +4,12 @@ import * as v from "valibot";
 import { get_session, to_auth } from "#/.server/auth";
 import { dataWithSuccess } from "#/.server/toast";
 import { to_freqs } from "@/helpers/donation";
+import { fund_has_sponsored } from "@/helpers/fund";
 import { resp } from "@/helpers/https";
 import { db } from "$/pg/db";
 import { type FormRow, form_get, form_update } from "$/pg/queries/form";
 import { fund_get } from "$/pg/queries/fund";
-import { npo_get } from "$/pg/queries/npo";
+import { npo_get, npos_batch_get } from "$/pg/queries/npo";
 import { user_npo_memberships } from "$/pg/schema/user";
 import type { Route } from "./+types/route";
 import { schema } from "./types";
@@ -18,7 +19,7 @@ export interface IRecipient {
   members: string[];
   program?: { id: string; title: string };
   hide_bg_tip?: boolean;
-  fiscal_sponsored?: boolean;
+  fiscal_sponsored: boolean;
 }
 
 export interface ILoader extends FormRow {
@@ -34,9 +35,11 @@ const recipient_fn = async (
   if (fund_id) {
     const x = await fund_get(fund_id);
     if (!x) return;
+    const members = await npos_batch_get(x.members);
     return {
       name: x.name,
       members: x.members.map((x) => x.toString()),
+      fiscal_sponsored: fund_has_sponsored(members),
     };
   }
 

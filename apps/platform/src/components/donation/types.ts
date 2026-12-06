@@ -29,7 +29,7 @@ const donation_recipient = v.object({
   hide_bg_tip: v.optional(v.boolean()),
   /** a fiscally sponsored nonprofit pays the fiscal sponsorship fee on every
    * gift, so the tip line can't say Better Giving charges no platform fees */
-  fiscal_sponsored: v.optional(v.boolean()),
+  fiscal_sponsored: v.boolean(),
   donor_address_required: v.union([v.boolean(), v.undefined()]),
 });
 
@@ -45,6 +45,7 @@ export const donation_recipient_init = (
     id: "1",
     name: "Better Giving",
     members: [],
+    fiscal_sponsored: false,
     donor_address_required: false,
     ...overrides,
   };

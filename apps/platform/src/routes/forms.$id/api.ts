@@ -11,7 +11,7 @@ export interface IRecipient {
   name: string;
   hide_bg_tip?: boolean;
   donor_address_required?: boolean;
-  fiscal_sponsored?: boolean;
+  fiscal_sponsored: boolean;
 }
 
 // the anonymous, cdn-cached payload: only what the donation widget renders

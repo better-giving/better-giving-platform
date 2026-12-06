@@ -22,6 +22,7 @@ export const get_fund = async (id: string): Promise<IFund | undefined> => {
       name: m.name,
       logo: m.logo || m.card_img || undefined,
       banner: m.image ?? undefined,
+      fiscal_sponsored: m.fiscal_sponsored,
     })),
   };
 };

@@ -6,6 +6,7 @@ export interface IFundMember {
   name: string;
   logo: string | undefined;
   banner: string | undefined;
+  fiscal_sponsored: boolean;
 }
 export interface IFund extends Omit<IFundRow, "members"> {
   members: IFundMember[];

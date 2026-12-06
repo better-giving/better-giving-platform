@@ -34,6 +34,7 @@ describe("Crypto form: initial load", () => {
         id: "0",
         name: "",
         members: [],
+        fiscal_sponsored: false,
         donor_address_required: false,
       },
       mode: "live",
