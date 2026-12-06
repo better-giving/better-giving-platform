@@ -1,4 +1,5 @@
 import { and, asc, eq, gt, isNotNull, or, type SQL, sql } from "drizzle-orm";
+import { revoke_key } from "../partner/keys";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_sites } from "../pg/schema/hosted-sites";
 import { partner_keys } from "../pg/schema/partner";
@@ -168,34 +169,79 @@ export async function attempt_in_flight(
             isNotNull(hosted_sites.partner_key_id),
             gt(hosted_sites.updated_at, lease)
           ),
-          sql`exists (select 1 from ${partner_keys} where ${partner_keys.id} = ${hosted_sites.repair_key_id} and ${partner_keys.created_at} > ${lease})`
+          // the newest pending repair key is the one whose lease counts
+          sql`exists (select 1 from ${partner_keys} where ${partner_keys.id} = (${hosted_sites.repair_key_ids})[cardinality(${hosted_sites.repair_key_ids})] and ${partner_keys.created_at} > ${lease})`
         )
       )
     );
   return Boolean(row);
 }
 
-/** `patch` written only while `repair_key_id` is still the pending repair on
- * the row, clearing it in the same write (compare and set). null when another
- * attempt owns the row by now */
-export async function update_site_if_repair_owned(
+/** a repair's hosting call succeeded. when its key is still the newest pending
+ * one on the row (compare and set, the row locked), writes `patch`, empties the
+ * list and revokes `revoke` and every other pending key, all in one
+ * transaction. null, with nothing written or revoked, when another attempt
+ * owns the row by now */
+export async function settle_repair(
   db: DbOrTx,
-  npo_id: number,
-  repair_key_id: string,
-  patch: SitePatch,
-  /** the pending repair left in its place: an earlier lost repair's key that
-   * this one took over and has not yet been able to revoke */
-  next_pending: string | null = null
+  args: {
+    npo_id: number;
+    key_id: string;
+    patch: SitePatch;
+    /** the partner key this repair replaces */
+    revoke: string | null;
+    by: string | null;
+  }
 ): Promise<SiteRow | null> {
-  const [row] = await db
-    .update(hosted_sites)
-    .set({ ...patch, repair_key_id: next_pending, updated_at: sql`now()` })
-    .where(
-      and(
-        eq(hosted_sites.npo_id, npo_id),
-        eq(hosted_sites.repair_key_id, repair_key_id)
-      )
-    )
-    .returning();
-  return row ?? null;
+  return db.transaction(async (tx) => {
+    const [cur] = await tx
+      .select({ ids: hosted_sites.repair_key_ids })
+      .from(hosted_sites)
+      .where(eq(hosted_sites.npo_id, args.npo_id))
+      .for("update");
+    const ids = cur?.ids ?? [];
+    if (ids.at(-1) !== args.key_id) return null;
+    const [row] = await tx
+      .update(hosted_sites)
+      .set({ ...args.patch, repair_key_ids: [], updated_at: sql`now()` })
+      .where(eq(hosted_sites.npo_id, args.npo_id))
+      .returning();
+    const others = ids.filter((id) => id !== args.key_id);
+    for (const id of [args.revoke, ...others]) {
+      if (id) {
+        await revoke_key(tx, {
+          id,
+          npo_id: args.npo_id,
+          revoked_by: args.by,
+        });
+      }
+    }
+    return row ?? null;
+  });
+}
+
+/** a repair's own key is dropped (hosting refused it, or its reply came after
+ * another attempt owns the row): revoked and removed from the list in one
+ * transaction, whenever it arrives. no other id and no working key is
+ * touched. the row as it now is, or null when it is gone */
+export async function release_repair_key(
+  db: DbOrTx,
+  args: { npo_id: number; key_id: string; by: string | null }
+): Promise<SiteRow | null> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(hosted_sites)
+      .set({
+        repair_key_ids: sql`array_remove(${hosted_sites.repair_key_ids}, ${args.key_id})`,
+        updated_at: sql`now()`,
+      })
+      .where(eq(hosted_sites.npo_id, args.npo_id))
+      .returning();
+    await revoke_key(tx, {
+      id: args.key_id,
+      npo_id: args.npo_id,
+      revoked_by: args.by,
+    });
+    return row ?? null;
+  });
 }

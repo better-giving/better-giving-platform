@@ -41,10 +41,15 @@ export const hosted_sites = pgTable(
     release_id: text("release_id"),
     // the id of the partner key minted for the site, never the key
     partner_key_id: text("partner_key_id"),
-    // the partner key a repair of a live site without a connector key has
-    // minted and not yet had hosting take: the repair owns the row while it is
-    // within the lease, and writes its keys only if this is still its own id
-    repair_key_id: text("repair_key_id"),
+    // the partner keys repairs of a live site without a connector key have
+    // minted and not yet settled, oldest first. the newest is the repair that
+    // owns the row while it is within the lease, and it writes its keys only
+    // while that is still its own id; a success revokes the rest, a refusal
+    // only its own
+    repair_key_ids: text("repair_key_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     // the site's connector key, sealed under APP_API_ENCRYPTION_KEY; the
     // bearer Platform forwards a hosted nonprofit's connector requests with
     connector_key_sealed: text("connector_key_sealed"),

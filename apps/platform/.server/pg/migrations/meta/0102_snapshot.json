@@ -1,5 +1,5 @@
 {
-  "id": "bc97700f-4c75-4ccd-aa45-ff709bc32cc6",
+  "id": "d94481f1-8ad5-4b9b-a003-a8a75e33852b",
   "prevId": "ba73a26f-2858-4361-b3c2-1cb2e6fe9cc1",
   "version": "7",
   "dialect": "postgresql",
@@ -3910,11 +3910,12 @@
           "primaryKey": false,
           "notNull": false
         },
-        "repair_key_id": {
-          "name": "repair_key_id",
-          "type": "text",
+        "repair_key_ids": {
+          "name": "repair_key_ids",
+          "type": "text[]",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "'{}'::text[]"
         },
         "connector_key_sealed": {
           "name": "connector_key_sealed",
