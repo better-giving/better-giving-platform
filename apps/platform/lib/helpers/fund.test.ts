@@ -15,4 +15,13 @@ describe("fund_has_sponsored", () => {
     expect(fund_has_sponsored([{ fiscal_sponsored: false }])).toBe(false);
     expect(fund_has_sponsored([])).toBe(false);
   });
+
+  test("an inactive sponsored member takes no share, so it does not count", () => {
+    expect(
+      fund_has_sponsored([
+        { fiscal_sponsored: false, active: true },
+        { fiscal_sponsored: true, active: false },
+      ])
+    ).toBe(false);
+  });
 });

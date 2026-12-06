@@ -9,7 +9,6 @@ import { INTERCOM_HELP, PRIVACY_POLICY } from "#/constants/urls";
 import { metas } from "#/helpers/seo";
 import { use_now } from "#/hooks/use-now";
 import { fund_closes_at, fund_is_open } from "@/campaign/is-open";
-import { fund_has_sponsored } from "@/helpers/fund";
 import type { Route } from "./+types/route";
 import FAQ from "./faq";
 import { FundCard } from "./fund-card";
@@ -72,7 +71,7 @@ function Page({
               id: fund.id,
               name: fund.name,
               hide_bg_tip: fund.hide_bg_tip,
-              fiscal_sponsored: fund_has_sponsored(fund.members),
+              fiscal_sponsored: fund.fiscal_sponsored,
               members: fund.members.map((x) => x.id.toString()),
               donor_address_required: false,
             }}

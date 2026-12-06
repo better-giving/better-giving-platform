@@ -10,4 +10,6 @@ export interface IFundMember {
 }
 export interface IFund extends Omit<IFundRow, "members"> {
   members: IFundMember[];
+  /** whether a gift pays the fiscal sponsorship fee on some funded member's share */
+  fiscal_sponsored: boolean;
 }

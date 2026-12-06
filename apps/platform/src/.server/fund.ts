@@ -1,4 +1,5 @@
 import type { IFund } from "#/types/fund";
+import { fund_has_sponsored } from "@/helpers/fund";
 import { fund_get_or_slug } from "$/pg/queries/fund";
 import { npos_batch_get } from "$/pg/queries/npo";
 
@@ -8,13 +9,14 @@ export const get_fund = async (id: string): Promise<IFund | undefined> => {
   if (!fund) return;
 
   if (fund.members.length === 0) {
-    return { ...fund, members: [] };
+    return { ...fund, members: [], fiscal_sponsored: false };
   }
 
   const npos = await npos_batch_get(fund.members);
 
   return {
     ...fund,
+    fiscal_sponsored: fund_has_sponsored(npos),
     members: npos.map((m) => ({
       id: m.id,
       // fund pages are publicly cached; an unpublished org's slug stays out
