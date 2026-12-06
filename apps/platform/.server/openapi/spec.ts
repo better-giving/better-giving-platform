@@ -1013,13 +1013,14 @@ const PARTNER_BALANCE = {
         date: { type: "string", format: "date-time" },
         amount_minor: { type: "integer" },
       },
-      description: "Null when nothing is due, or when `payout_blocked` is set.",
+      description:
+        "Null when nothing is due, or when `payout_blocked` is set. A nonprofit paid by manual wire keeps its date: Better Giving marks that payout pending on the date and staff send the wire by hand.",
     },
     payout_blocked: {
       type: ["string", "null"],
-      enum: ["no_payout_method", "on_hold", null],
+      enum: ["inactive", "no_payout_method", "on_hold", null],
       description:
-        "Why a payout would not be sent: the nonprofit has no approved bank account, or its payouts are on hold after a transfer came back (returned, bounced, charged back or awaiting repair). Null when payouts can go out. The grant balance keeps its `available` or `pending` status either way. Ignore a value you don't recognize: more may be added.",
+        "Why a payout would not be sent: the nonprofit is inactive, has no approved bank account, or its payouts are on hold after a transfer came back (returned, bounced, charged back or awaiting repair). Null when payouts can go out. The grant balance keeps its `available` or `pending` status either way. Ignore a value you don't recognize: more may be added.",
     },
     payout_minimum_minor: { type: "integer" },
     manage_url: {

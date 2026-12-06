@@ -299,6 +299,33 @@ describe("GET /api/partner/v1/balance", () => {
     });
   });
 
+  test("an inactive nonprofit: no date, reason inactive, ahead of any other", async () => {
+    const { key } = await seed({
+      cash: 120.5,
+      payout_minimum: 100,
+      active: false,
+    });
+    const body = await (await get(key.key)).json();
+    expect(body).toMatchObject({
+      available_minor: 12050,
+      next_payout: null,
+      payout_blocked: "inactive",
+    });
+  });
+
+  test("a manual-wire nonprofit at the minimum keeps its date, unblocked", async () => {
+    const { key } = await seed(
+      { cash: 120.5, payout_minimum: 100, payout_method: "manual_wire" },
+      false
+    );
+    const body = await (await get(key.key)).json();
+    expect(body.payout_blocked).toBeNull();
+    expect(body.next_payout).toEqual({
+      date: expect.any(String),
+      amount_minor: 12050,
+    });
+  });
+
   test("a bad or revoked key is 401", async () => {
     const { key, npo, staff } = await seed();
     expect((await get("nope")).status).toBe(401);

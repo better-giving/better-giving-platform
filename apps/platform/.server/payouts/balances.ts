@@ -38,15 +38,18 @@ export async function npo_balances(id: number) {
   };
 }
 
-export type PayoutBlocked = "no_payout_method" | "on_hold";
+export type PayoutBlocked = "inactive" | "no_payout_method" | "on_hold";
 
 /** why the grants run would not send this nonprofit's payout, by the checks
  * `grant_eligibility` (api.cron.grants/eligibility.ts) makes in the same order:
- * a returned transfer holds it, and with no default bank there is nowhere to
- * send. one paid by a wire sent by hand is not blocked here */
+ * an inactive nonprofit is skipped first, a returned transfer holds it, and
+ * with no default bank there is nowhere to send. one paid by a wire sent by
+ * hand is not blocked here: the run marks its payout pending on the date and
+ * staff send the wire */
 export async function payout_blocked(
   id: number
 ): Promise<PayoutBlocked | null> {
+  if ((await npo_get(id))?.active === false) return "inactive";
   if ((await npos_manual_wire([id])).has(id)) return null;
   if (await npo_return_hold(id)) return "on_hold";
   if (!(await npo_default_bapp(id))) return "no_payout_method";
