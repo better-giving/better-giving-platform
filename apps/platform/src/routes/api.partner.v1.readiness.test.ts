@@ -206,6 +206,7 @@ describe("GET /api/partner/v1/readiness", () => {
       },
       contribution: { options: [0.1, 0.15, 0.2], starts_at: null },
       wallet_hosts: [],
+      fiscal_sponsorship: null,
     });
   });
 
