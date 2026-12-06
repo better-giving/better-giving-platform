@@ -189,7 +189,8 @@ export async function provision_site(
       ready_at: null,
     });
     if (!own) return null;
-    if (own.partner_key_id) {
+    // a repair keeps the working partner key until hosting has the new one
+    if (own.partner_key_id && !repairing) {
       await revoke_key(tx, {
         id: own.partner_key_id,
         npo_id: npo.id,
@@ -200,15 +201,23 @@ export async function provision_site(
     // the site's format: 32 random bytes, base64url, sealed to be the bearer of
     // forwarded connector requests. a creation stores it here, since hosting
     // may act on the call and lose its answer, and a later run adopting that
-    // tenant must hold the key. a repair stores it only once hosting has taken
-    // it (below): the tenant already exists, so a refused repair that left the
-    // new key would have a rerun adopt the old tenant under a key it lacks
+    // tenant must hold the key. a repair changes neither key on the row until
+    // hosting has taken both (below): the tenant already exists, so a refused
+    // repair must leave the keys the site is working with
     const connector_key = randomBytes(32).toString("base64url");
-    const row = await update_site(tx, npo.id, {
-      partner_key_id: minted.id,
-      ...(repairing ? {} : { connector_key_sealed: seal(connector_key) }),
-    });
-    return { row, key: minted.key, connector_key };
+    const row = repairing
+      ? own
+      : await update_site(tx, npo.id, {
+          partner_key_id: minted.id,
+          connector_key_sealed: seal(connector_key),
+        });
+    return {
+      row,
+      key: minted.key,
+      key_id: minted.id,
+      connector_key,
+      old_key_id: own.partner_key_id,
+    };
   });
   if (!claimed) return settle(args, (await get_site(db, npo.id))!);
   site = claimed.row;
@@ -235,14 +244,26 @@ export async function provision_site(
       // stable per attempt, though nothing here resends it: after a timeout a
       // later run either adopts the tenant or, past the lease, replaces the
       // attempt with a new key id, which hosting sees as a new request
-      claimed.row.partner_key_id!
+      claimed.key_id
     );
-    // the bearer of forwarded connector requests, replaced with every attempt.
-    // a write that landed since is another attempt's and stands
-    site = await write_unless_moved(db, site, {
-      ...from_tenant(made),
-      connector_key_sealed: seal(connector_key),
-    });
+    if (repairing) {
+      // hosting has both keys: they replace the old ones whatever a refresh
+      // wrote meanwhile, as hosting's answer is as current as its write
+      site = await update_site(db, npo.id, {
+        ...from_tenant(made),
+        partner_key_id: claimed.key_id,
+        connector_key_sealed: seal(connector_key),
+      });
+      if (claimed.old_key_id) {
+        await revoke_key(db, {
+          id: claimed.old_key_id,
+          npo_id: npo.id,
+          revoked_by: args.by,
+        });
+      }
+    } else {
+      site = await write_unless_moved(db, site, from_tenant(made));
+    }
   } catch (err) {
     return fail(err);
   }

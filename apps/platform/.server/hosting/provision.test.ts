@@ -688,6 +688,11 @@ describe("failures", () => {
     const live = (await keys(npo.id)).filter((k) => k.revoked_at === null);
     expect(live.map((k) => k.id)).toEqual([in_flight]);
     expect(settled.site.partner_key_id).toBe(in_flight);
+    // a creation stored its connector key at the claim, so adopting the tenant
+    // it carried out leaves the key hosting holds
+    expect(unseal(settled.site.connector_key_sealed!)).toBe(
+      hosting.stored_connector_keys.get("hope-water")
+    );
   });
 
   test("a 5xx keeps the attempt with the error, and a rerun after its lease finishes it", async () => {
@@ -1140,6 +1145,7 @@ describe("a live site without a connector key", () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
     await run(hosting, npo.id);
+    const first_partner = hosting.stored_keys.get("hope-water")!;
     await lose_key(npo.id);
     hosting.fail_next_on(
       "put_tenant",
@@ -1155,6 +1161,10 @@ describe("a live site without a connector key", () => {
     const failed = await run(hosting, npo.id);
     expect(failed.site.state).toBe("failed");
     expect(await sealed_of(npo.id)).toBeNull();
+    // the partner key the site is working with is not revoked by a refusal
+    expect((await find_live_key(as_db(t.db), first_partner))?.id).toBe(
+      failed.site.partner_key_id
+    );
 
     // hosting still holds the old tenant: the rerun adopts it, keyless
     const adopted = await run(hosting, npo.id);
@@ -1164,6 +1174,32 @@ describe("a live site without a connector key", () => {
     // so the key forwarded with is never one the site was not given
     const repaired = await run(hosting, npo.id);
     expect(repaired.site.state).toBe("live");
+    expect(unseal((await sealed_of(npo.id))!)).toBe(
+      hosting.stored_connector_keys.get("hope-water")
+    );
+    // only once hosting holds the new partner key is the old one revoked
+    expect(await find_live_key(as_db(t.db), first_partner)).toBeNull();
+    expect(
+      (await find_live_key(as_db(t.db), hosting.stored_keys.get("hope-water")!))
+        ?.id
+    ).toBe(repaired.site.partner_key_id);
+  });
+
+  test("a refresh landing while the repair is out does not drop the new key", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    await lose_key(npo.id);
+    const put = hosting.put_tenant.bind(hosting);
+    hosting.put_tenant = async (...args) => {
+      // staff refresh the site while hosting is still answering the repair
+      await refresh_site(as_db(t.db), hosting, npo.id);
+      return put(...args);
+    };
+
+    const r = await run(hosting, npo.id);
+
+    expect(r.site.state).toBe("live");
     expect(unseal((await sealed_of(npo.id))!)).toBe(
       hosting.stored_connector_keys.get("hope-water")
     );
