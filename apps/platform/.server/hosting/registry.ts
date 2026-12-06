@@ -223,11 +223,11 @@ export async function settle_repair(
 /** a repair's own key is dropped (hosting refused it, or its reply came after
  * another attempt owns the row): revoked and removed from the list in one
  * transaction, whenever it arrives. no other id and no working key is
- * touched. `owned` says whether the repair was still the newest on the row:
- * only then is the row's `updated_at` moved, so another attempt's compare and
- * set on the row is not missed by a repair that lost it, and only then may the
- * caller apply the repair's failure to the row. `row` is the row as it now is,
- * or null when it is gone */
+ * touched. `owned` says whether the repair was still the newest on the row.
+ * only an owner moves the row's `updated_at` (a repair that lost it must not
+ * break another attempt's compare-and-set on the row) and only an owner's
+ * failure may be written to the row. `row` is the row as it now is, or null
+ * when it is gone */
 export async function release_repair_key(
   db: DbOrTx,
   args: { npo_id: number; key_id: string; by: string | null }
