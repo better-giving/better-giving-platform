@@ -36,7 +36,7 @@ export async function put_members(
   version: number,
   emails: string[]
 ): Promise<void> {
-  // here, not only in MembersBody: members_of's access check compares lower-cased
+  // here, not only in MembersBody: a reader of members_of compares lower-cased
   const unique = [...new Set(emails.map((e) => e.trim().toLowerCase()))];
   await db
     .insert(partner_members)
@@ -48,7 +48,7 @@ export async function put_members(
     });
 }
 
-/** the emails the site last listed for a nonprofit; part B's access check */
+/** the emails the site last listed for a nonprofit, lower-cased; none if it never listed any */
 export async function members_of(
   db: DbOrTx,
   npo_id: number
