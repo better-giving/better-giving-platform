@@ -13,6 +13,7 @@ import {
 } from "../connector/inputs";
 import { PROBLEM_CODES } from "../connector/problem";
 import { EVENT_TYPES, type EventType } from "../partner/event-types";
+import { MAX_MEMBERS } from "../partner/members";
 import {
   INTERVALS,
   payment_request,
@@ -976,6 +977,59 @@ const PARTNER_READINESS = {
   },
 };
 
+const PARTNER_BALANCE = {
+  type: "object",
+  required: [
+    "currency",
+    "as_of",
+    "available_minor",
+    "pending_minor",
+    "savings_minor",
+    "investments_minor",
+    "next_payout",
+    "payout_blocked",
+    "payout_minimum_minor",
+    "manage_url",
+  ],
+  properties: {
+    currency: { type: "string", enum: ["USD"] },
+    as_of: { type: "string", format: "date-time" },
+    available_minor: {
+      type: "integer",
+      description:
+        "The part of the grant balance the next grants run will pay out, before anything the nonprofit owes is taken off, once the net of what it owes reaches `payout_minimum_minor`; else 0. What the run sends is `next_payout.amount_minor`.",
+    },
+    pending_minor: {
+      type: "integer",
+      description:
+        "The rest of the grant balance: all of it while the next grants run will not pay out (the net of what the nonprofit owes is under `payout_minimum_minor`, or all taken by what is owed), and any part the run does not pay, such as a returned transfer's credit.",
+    },
+    savings_minor: { type: "integer" },
+    investments_minor: { type: "integer" },
+    next_payout: {
+      type: ["object", "null"],
+      required: ["date", "amount_minor"],
+      properties: {
+        date: { type: "string", format: "date-time" },
+        amount_minor: { type: "integer" },
+      },
+      description:
+        "What the next grants run sends: `amount_minor` is `available_minor` less what the nonprofit owes, never under `payout_minimum_minor`. Null when nothing will be sent (under the minimum, or all taken by what is owed), or when `payout_blocked` is set. A nonprofit paid by manual wire keeps its date: Better Giving marks that payout pending on the date and staff send the wire by hand.",
+    },
+    payout_blocked: {
+      type: ["string", "null"],
+      enum: ["inactive", "no_payout_method", "on_hold", null],
+      description:
+        "Why a payout would not be sent: the nonprofit is inactive, has no approved bank account, or its payouts are on hold after a transfer came back (returned, bounced, charged back or awaiting repair). Null when payouts can go out, and when no transfer is due to need a bank. The grant balance keeps its `available` or `pending` status either way. Ignore a value you don't recognize: more may be added.",
+    },
+    payout_minimum_minor: { type: "integer" },
+    manage_url: {
+      type: "string",
+      description: "The nonprofit's payouts page on better.giving.",
+    },
+  },
+};
+
 const PARTNER_WALLET_HOSTS = {
   type: "object",
   required: ["hosts"],
@@ -1020,7 +1074,7 @@ const PARTNER_STATUS_TEXT: Record<number, string> = {
   404: "Nothing matches this request.",
   409: "The `gift_id` was already used with a different amount, currency, method, donor, authorization or contribution choice (`contribution_offered`).",
   410: "The DAF authorization has expired (`authorization_expired`), or the events cursor is older than the 90 days events are kept or past the newest event (`cursor_expired`, whose `detail` names the newest `seq`).",
-  422: "The nonprofit or amount can't take this: `unsupported`, `below_minimum` (with `minimum_minor`) or `above_maximum`.",
+  422: "The nonprofit or amount can't take this: `unsupported`, `unprocessable`, `below_minimum` (with `minimum_minor`) or `above_maximum`.",
   429: "Too many requests. Wait for `Retry-After`, then retry.",
   500: "Better Giving hit an error.",
   502: "A payment provider (Stripe, PayPal, the DAF provider or the crypto processor) refused this request, and Better Giving has been told. The `gift_id` is free. The refusal is usually Better Giving's to fix (its provider credentials or settings), so repeating the same request can succeed once it has, but not before.",
@@ -1732,6 +1786,84 @@ const partner_ops = (): IOperation[] => [
     },
   },
   {
+    route: "api.partner.v1.balance",
+    path: "/api/partner/v1/balance",
+    method: "get",
+    op: {
+      operationId: "get_balance",
+      summary: "Get the nonprofit's Better Giving balance and next payout",
+      description:
+        "The figures the nonprofit's dashboard on better.giving shows, in integer minor units of USD. Read-only: money moves only on better.giving, at `manage_url`.",
+      security: [{ partnerKey: [] }],
+      responses: {
+        200: {
+          ...ok("The nonprofit's balance.", ref("PartnerBalance")),
+          headers: NO_STORE,
+        },
+        ...partner_problems(401, 429, 500),
+      },
+    },
+  },
+  {
+    route: "api.partner.v1.members",
+    path: "/api/partner/v1/members",
+    method: "put",
+    op: {
+      operationId: "put_members",
+      summary: "Replace the people on the nonprofit's team",
+      description: `The site's whole list. The highest \`version\` is kept: an older or equal one changes nothing and still answers 200. Emails are lower-cased and de-duplicated. The answer carries no email. A body that is not JSON, an unknown key, a missing or non-integer \`version\`, a malformed email or more than ${MAX_MEMBERS} members is 422 \`unprocessable\`.`,
+      security: [{ partnerKey: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            // MembersBody by hand: wire_schema throws on its to_lower_case
+            schema: {
+              type: "object",
+              required: ["version", "members"],
+              properties: {
+                version: { type: "integer", minimum: 0, maximum: 2 ** 31 - 1 },
+                members: {
+                  type: "array",
+                  maxItems: MAX_MEMBERS,
+                  items: {
+                    type: "object",
+                    required: ["email"],
+                    properties: {
+                      email: {
+                        type: "string",
+                        maxLength: 254,
+                        format: "email",
+                      },
+                    },
+                    additionalProperties: false,
+                  },
+                },
+              },
+              additionalProperties: false,
+            },
+          },
+        },
+      },
+      responses: {
+        200: {
+          description: "The list is stored, or a higher version already was.",
+          headers: NO_STORE,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["ok"],
+                properties: { ok: { type: "boolean", enum: [true] } },
+              },
+            },
+          },
+        },
+        ...partner_problems(401, 422, 429, 500),
+      },
+    },
+  },
+  {
     route: "api.partner.v1.payments",
     path: "/api/partner/v1/payments",
     method: "post",
@@ -2369,6 +2501,7 @@ export function openapi_doc(origin: string) {
         ConnectorProblem: CONNECTOR_PROBLEM,
         PartnerProblem: PARTNER_PROBLEM,
         PartnerReadiness: PARTNER_READINESS,
+        PartnerBalance: PARTNER_BALANCE,
         PartnerWalletHosts: PARTNER_WALLET_HOSTS,
         PartnerPayment: PARTNER_PAYMENT,
         PartnerPaymentEvent: PARTNER_PAYMENT_EVENT,

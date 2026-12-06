@@ -1,19 +1,16 @@
-import { CronExpressionParser } from "cron-parser";
 import { admin_ctx } from "#/.server/auth";
 import { endowUpdate } from "#/pages/admin/endow-update-action";
 import type { IBapp } from "@/banking";
-import { GRANTS_CRON, GRANTS_EXEC_DELAY_DAYS } from "@/constants/grants";
 import type { IComposition } from "@/nav/interfaces";
 import type { IPayout } from "@/payouts";
 import { payout_to, type TPayoutTo } from "@/payouts/payout-to";
 import { CHARGED_BACK } from "@/payouts/wise-path";
 import type { IPageKeyed } from "@/types/api";
 import { stripe as stripe_env } from "$/env";
+import { next_payout_at, npo_balances } from "$/payouts/balances";
 import { npo_return_hold } from "$/payouts/resend-returned";
 import { npo_bapp_in_review, npo_default_bapp } from "$/pg/queries/banking";
 import { campaign_count, campaign_live_count } from "$/pg/queries/campaign";
-import { nav_ltd } from "$/pg/queries/nav";
-import { npo_get } from "$/pg/queries/npo";
 import type { GrantRow, IReturnedPayouts } from "$/pg/queries/payout";
 import {
   npo_bounced_payouts,
@@ -59,20 +56,10 @@ export const endowUpdateAction = endowUpdate({ redirect: "." });
 export const loader = async (x: Route.LoaderArgs) => {
   const id = x.context.get(admin_ctx);
 
-  const interval = CronExpressionParser.parse(GRANTS_CRON);
-  const prev = interval.prev().toDate();
-  const ms_delay = GRANTS_EXEC_DELAY_DAYS * 24 * 60 * 60 * 1000;
-  const exec_from_prev = new Date(prev.getTime() + ms_delay);
-
-  // if prev trigger's execution hasn't happened yet, that's the next payout
-  const next =
-    exec_from_prev > new Date()
-      ? exec_from_prev
-      : new Date(interval.next().toDate().getTime() + ms_delay);
+  const next = next_payout_at();
 
   const [
-    ltd,
-    npo,
+    { ltd, npo, bal_liq, bal_lock, bal_cash },
     recent_payouts,
     recent_settlements,
     pm,
@@ -83,8 +70,7 @@ export const loader = async (x: Route.LoaderArgs) => {
     bounced,
     hold,
   ] = await Promise.all([
-    nav_ltd(),
-    npo_get(id),
+    npo_balances(id),
     npo_payouts(id, { limit: 3 }),
     npo_settlements(id, { limit: 3 }),
     npo_default_bapp(id),
@@ -98,9 +84,9 @@ export const loader = async (x: Route.LoaderArgs) => {
 
   return {
     id,
-    bal_liq: npo?.liq ?? 0,
-    bal_lock: (npo?.lock_units ?? 0) * ltd.price,
-    bal_cash: npo?.cash ?? 0,
+    bal_liq,
+    bal_lock,
+    bal_cash,
     recent_payouts,
     recent_settlements,
     next_payout: next.toISOString(),

@@ -914,9 +914,10 @@ export function outstanding_for_npo(
  * rows of the npo behind an `NPO-` referral id */
 export async function outstanding_for_party(
   tx: DbOrTx,
-  party: OwedParty
+  party: OwedParty,
+  opts: { lock?: boolean } = {}
 ): Promise<IOwed[]> {
-  return tx
+  const rows = tx
     .select(getTableColumns(owed_amounts))
     .from(owed_amounts)
     .innerJoin(donations, eq(donations.id, owed_amounts.donation_id))
@@ -932,7 +933,17 @@ export async function outstanding_for_party(
       )
     )
     .orderBy(asc(donations.created_at), asc(owed_amounts.id))
-    .for("update", { of: owed_amounts });
+    .$dynamic();
+  return (opts.lock ?? true) ? rows.for("update", { of: owed_amounts }) : rows;
+}
+
+/** `outstanding_for_npo` as a plain read: no row lock, for a figure shown
+ * and not acted on */
+export function outstanding_for_npo_read(
+  pg: DbOrTx,
+  npo_id: number
+): Promise<IOwed[]> {
+  return outstanding_for_party(pg, { npo_id }, { lock: false });
 }
 
 export async function owed_for_donation(

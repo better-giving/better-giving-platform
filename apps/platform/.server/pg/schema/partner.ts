@@ -518,3 +518,15 @@ export const partner_webhook_deliveries = pgTable(
     ),
   ]
 );
+
+/** the people a hosted site says are on its nonprofit's team: the site's
+ * whole list as of its highest `version`, emails lower-cased and de-duplicated.
+ * the site owns the version; an older or equal one writes nothing */
+export const partner_members = pgTable("partner_members", {
+  npo_id: integer("npo_id")
+    .primaryKey()
+    .references(() => npos.id, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+  emails: text("emails").array().notNull(),
+  updated_at: timestamptz_now("updated_at"),
+});

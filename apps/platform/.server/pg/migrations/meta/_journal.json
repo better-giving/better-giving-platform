@@ -722,6 +722,13 @@
       "when": 1796526469753,
       "tag": "0102_hosted_sites_connector",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1796545067349,
+      "tag": "0103_partner_members",
+      "breakpoints": true
     }
   ]
 }

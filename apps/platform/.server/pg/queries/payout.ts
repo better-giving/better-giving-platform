@@ -107,6 +107,19 @@ export async function pending_payouts(): Promise<IPayout[]> {
   return rows.map((r) => to_payout(r));
 }
 
+/** the usd amounts of one npo's pending payouts, as a grants run would claim
+ * them: a plain read, no lock */
+export async function npo_pending_amounts(
+  pg: DbOrTx,
+  npo_id: number
+): Promise<number[]> {
+  const rows = await pg
+    .select({ amount: payouts.amount })
+    .from(payouts)
+    .where(and(eq(payouts.npo_id, npo_id), eq(payouts.type, "pending")));
+  return rows.map((r) => r.amount);
+}
+
 /** claimed by a grants run that has not funded or released them yet: a funded
  * one is on its way and names its transfer in `settled_id` */
 export async function processing_payouts(): Promise<

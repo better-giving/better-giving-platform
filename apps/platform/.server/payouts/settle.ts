@@ -21,15 +21,10 @@ import {
   settlement_put,
 } from "../pg/queries/payout";
 import { reverse_unfunded_payout_loss } from "../refund/unfunded";
-import { net_owed } from "./net-owed";
 import { deduct, lock_run, owed_netting_on, undo_deductions } from "./owed-run";
+import { payout_plan } from "./payout-plan";
 import { type IReturnHold, npo_return_hold } from "./resend-returned";
-import {
-  NotFundedError,
-  payout_total,
-  recovered_run_ref,
-  transfer_ref,
-} from "./transfer";
+import { NotFundedError, recovered_run_ref, transfer_ref } from "./transfer";
 
 /**
  * wires the money: returns the transfer id once funding was accepted. throws
@@ -156,9 +151,13 @@ export async function settle_npo_payouts(
     // a refund locks payout, then npo, then owed row; the claim does too
     if (nets) await npo_get_locked(tx, npo.id);
     // wise moves cents: the minimum, quote and cash debit all start from this one figure
-    const gross = payout_total(locked.map((p) => p.amount));
     const owed = nets ? await outstanding_for_npo(tx, npo.id) : [];
-    const plan = net_owed(gross, owed, npo.payout_minimum);
+    const plan = payout_plan(
+      locked.map((p) => p.amount),
+      owed,
+      npo.payout_minimum
+    );
+    const { gross } = plan;
     if (plan.status === "under_minimum") {
       const { net: total, minimum } = plan;
       return { status: "under_minimum", total, minimum } as const;

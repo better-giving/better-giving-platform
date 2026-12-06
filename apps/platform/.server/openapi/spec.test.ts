@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { toJsonSchema } from "@valibot/to-json-schema";
 import { eq } from "drizzle-orm";
 import {
   afterAll,
@@ -26,6 +27,7 @@ import { BODY_KEYS, EXPECTED_VERSION, QUERY_PARAMS } from "../connector/inputs";
 import { PROBLEM_CODES } from "../connector/problem";
 import { EVENT_TYPES } from "../partner/event-types";
 import { mint_key } from "../partner/keys";
+import { MembersBody } from "../partner/members";
 import {
   emit_payment_event,
   emit_payout_returned,
@@ -37,6 +39,7 @@ import {
   rate_limited,
 } from "../partner/problem";
 import { RAIL_STATES, RAILS, readiness } from "../partner/readiness";
+import type { PayoutBlocked } from "../payouts/balances";
 import { donations } from "../pg/schema/donation";
 import {
   partner_events,
@@ -44,6 +47,7 @@ import {
   WEBHOOK_RESULTS,
   WEBHOOK_STATES,
 } from "../pg/schema/partner";
+import { payouts } from "../pg/schema/payout";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
 import { read_only } from "../public-api";
 import { EXCLUDED, type IOperation, openapi_doc, operations } from "./spec";
@@ -620,6 +624,32 @@ describe("openapi drift", () => {
         "post /webhook-endpoints/{id}/deliveries/{event_id}/resend",
       ].sort()
     );
+  });
+
+  test("no schema uses 3.0's nullable: 3.1 ignores it", () => {
+    const nullable: string[] = [];
+    const walk = (node: unknown, at: string) => {
+      if (!node || typeof node !== "object") return;
+      for (const [k, v] of Object.entries(node)) {
+        if (k === "nullable") nullable.push(at);
+        walk(v, `${at}/${k}`);
+      }
+    };
+    walk(doc, "#");
+    expect(nullable).toEqual([]);
+  });
+
+  test("put_members' body is the JSON Schema of the body its route parses", () => {
+    // wire_schema throws on to_lower_case; a transform narrows no input
+    const { $schema, ...parsed } = toJsonSchema(MembersBody, {
+      target: "draft-2020-12",
+      typeMode: "input",
+      errorMode: "throw",
+      ignoreActions: ["trim", "to_lower_case"],
+    });
+    expect(
+      op_of("put_members").requestBody?.content["application/json"].schema
+    ).toEqual(parsed);
   });
 
   test("every $ref resolves inside the document", () => {
@@ -1337,5 +1367,99 @@ describe("the partner event push", () => {
       description: string;
     };
     expect(gone.description).toContain("past the newest event");
+  });
+});
+
+describe("balance body against the published schema", () => {
+  const balance_body = async (
+    tag: string,
+    npo_over: Parameters<typeof seed_npo>[1]
+  ) => {
+    const { db } = test_db.current!;
+    const staff = (await seed_user(db, `${tag}@test.com`))!;
+    const npo = (await seed_npo(db, {
+      registration_number: `EIN-${tag}`,
+      ...npo_over,
+    }))!;
+    const key = await mint_key(as_db(db), {
+      npo_id: npo.id,
+      minted_by: staff.id,
+    });
+    // the grants run pays from pending payout rows: one of the npo's cash
+    if (npo_over?.cash) {
+      await db.insert(payouts).values({
+        id: `pend-${tag}`,
+        source_id: `dist-${tag}`,
+        npo_id: npo.id,
+        source: "donation",
+        date: "2026-11-01T00:00:00.000Z",
+        amount: npo_over.cash,
+        type: "pending",
+      });
+    }
+    const mod = await route_module("api.partner.v1.balance");
+    if (!mod.loader) throw new Error("balance loader");
+    const res = await mod.loader({
+      request: new Request("https://bg.test/api/partner/v1/balance", {
+        headers: { authorization: `Bearer ${key.key}` },
+      }),
+      params: {},
+      context: {},
+    });
+    expect(res.status).toBe(200);
+    return res.json();
+  };
+  const schema = () => doc.components.schemas.PartnerBalance as Json;
+
+  test("a blocked body and a due body validate, and the validator refuses a renamed field or an unknown reason", async () => {
+    // no default bank: blocked, nothing dated
+    const blocked = await balance_body("bal-blocked", {
+      cash: 120.5,
+      liq: 33.25,
+      lock_units: 12.34,
+      payout_minimum: 100,
+    });
+    expect(blocked).toMatchObject({
+      payout_blocked: "no_payout_method",
+      next_payout: null,
+      investments_minor: 1234,
+    });
+    expect(schema_errors(schema(), blocked)).toEqual([]);
+
+    // a wire paid by hand is due with a date
+    const due = await balance_body("bal-due", {
+      cash: 120.5,
+      payout_minimum: 100,
+      payout_method: "manual_wire",
+    });
+    expect(due.next_payout).toEqual({
+      date: expect.any(String),
+      amount_minor: 12050,
+    });
+    expect(schema_errors(schema(), due)).toEqual([]);
+
+    // proves the check is live
+    const { savings_minor, ...renamed } = blocked;
+    expect(
+      schema_errors(schema(), { ...renamed, savings: savings_minor })
+    ).toEqual(["$.savings_minor: missing", "$.savings: not in schema"]);
+    expect(
+      schema_errors(schema(), { ...blocked, payout_blocked: "paused" })
+    ).toEqual(['$.payout_blocked: "paused" not in enum']);
+  });
+
+  test("payout_blocked's enum is the reasons the code gives, and null", () => {
+    // a reason added to PayoutBlocked fails typecheck here until it is listed
+    const reasons: Record<PayoutBlocked, true> = {
+      inactive: true,
+      no_payout_method: true,
+      on_hold: true,
+    };
+    const props = (
+      schema() as { properties: Record<string, { enum: unknown[] }> }
+    ).properties;
+    expect([...props.payout_blocked.enum].sort()).toEqual(
+      [...Object.keys(reasons), null].sort()
+    );
   });
 });
