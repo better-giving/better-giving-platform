@@ -105,6 +105,28 @@ describe("the connector sweep and a hosted site", () => {
     expect(await t.db.select().from(hosted_photo_links)).toHaveLength(0);
   });
 
+  test("keeps a claimed link that has not expired, and an unclaimed one one second inside the window", async () => {
+    const npo = await seed_site();
+    const claimed_at = new Date(NOW.getTime() - HOSTED_UPLOAD_WINDOW_MS - 1000);
+    await t.db.insert(hosted_photo_links).values([
+      // claimed longer ago than the window, but the link is still unexpired
+      {
+        ...link(npo.id, "e", new Date(NOW.getTime() + HOUR)),
+        used_at: claimed_at.toISOString(),
+      },
+      link(
+        npo.id,
+        "f",
+        new Date(NOW.getTime() - HOSTED_UPLOAD_WINDOW_MS + 1000)
+      ),
+    ]);
+
+    const swept = await sweep(as_db(t.db), NOW);
+
+    expect(swept.photo_links_deleted).toBe(0);
+    expect(await t.db.select().from(hosted_photo_links)).toHaveLength(2);
+  });
+
   test("keeps a link that saved a photo, as the classic sweep does, and it still reads saved", async () => {
     const npo = await seed_site();
     const token = "T".repeat(43);
