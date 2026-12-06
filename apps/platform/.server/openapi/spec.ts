@@ -1014,7 +1014,7 @@ const PARTNER_BALANCE = {
         amount_minor: { type: "integer" },
       },
       description:
-        "What the next grants run sends: `amount_minor` is the grant balance less what the nonprofit owes, never under `payout_minimum_minor`. Null when nothing will be sent (under the minimum, or all taken by what is owed), or when `payout_blocked` is set. A nonprofit paid by manual wire keeps its date: Better Giving marks that payout pending on the date and staff send the wire by hand.",
+        "What the next grants run sends: `amount_minor` is `available_minor` less what the nonprofit owes, never under `payout_minimum_minor`. Null when nothing will be sent (under the minimum, or all taken by what is owed), or when `payout_blocked` is set. A nonprofit paid by manual wire keeps its date: Better Giving marks that payout pending on the date and staff send the wire by hand.",
     },
     payout_blocked: {
       type: ["string", "null"],

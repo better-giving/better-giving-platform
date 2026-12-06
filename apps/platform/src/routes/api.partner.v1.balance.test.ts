@@ -417,6 +417,17 @@ describe("GET /api/partner/v1/balance", () => {
     expect(body.next_payout.amount_minor).toBe(12000);
   });
 
+  test("pending rows beyond the cash are capped at the cash, so available and pending add up to the balance", async () => {
+    const { npo, key } = await seed({ cash: 100, payout_minimum: 100 });
+    await db()
+      .delete(payouts)
+      .where(eq(payouts.id, `pend-${npo.id}`));
+    await seed_pending(npo.id, 130);
+    const body = await (await get(key.key)).json();
+    expect(body.available_minor).toBe(10000);
+    expect(body.pending_minor).toBe(0);
+  });
+
   test("the hold lifts once a different default bank is approved after the return", async () => {
     const { npo, key } = await seed(
       { cash: 120.5, payout_minimum: 100 },
