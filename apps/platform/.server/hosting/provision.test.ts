@@ -1316,6 +1316,68 @@ describe("a live site without a connector key", () => {
     );
   });
 
+  test("a repair that takes over a lost one and is refused keeps the lost one's key pending, and the next repair revokes it", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    await lose_key(npo.id);
+    hosting.lose_next_put_answer(timed_out);
+    const lost = await run(hosting, npo.id);
+    const lost_key = lost.site.repair_key_id!;
+    await end_lease(npo.id);
+    await refresh_site(as_db(t.db), hosting, npo.id);
+    hosting.fail_next_on(
+      "put_tenant",
+      () =>
+        new HostingError({
+          status: 422,
+          retryable: false,
+          code: "invalid",
+          message: "hosting refused the tenant",
+        })
+    );
+
+    const refused = await run(hosting, npo.id);
+
+    expect(refused.site.repair_key_id).toBe(lost_key);
+    // the old key and the lost repair's key are active; the refused one's is not
+    expect(await live_keys(npo.id)).toHaveLength(2);
+
+    await run(hosting, npo.id);
+    const later = await run(hosting, npo.id);
+
+    expect(later.site.repair_key_id).toBeNull();
+    expect(await live_keys(npo.id)).toHaveLength(1);
+    expect(unseal((await sealed_of(npo.id))!)).toBe(
+      hosting.stored_connector_keys.get("hope-water")
+    );
+  });
+
+  test("a creation that replaces a site with a lost repair pending revokes that key and clears it", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    await lose_key(npo.id);
+    hosting.lose_next_put_answer(timed_out);
+    const lost = await run(hosting, npo.id);
+    const lost_key = lost.site.repair_key_id!;
+    // hosting loses the tenant: the next run is a creation, not a repair
+    await end_lease(npo.id);
+    await age_attempt(npo.id);
+    hosting.lose_tenant("hope-water");
+    await refresh_site(as_db(t.db), hosting, npo.id);
+
+    const made = await run(hosting, npo.id);
+
+    expect(made.site.repair_key_id).toBeNull();
+    const live = await live_keys(npo.id);
+    expect(live.map((k) => k.id)).not.toContain(lost_key);
+    expect(live).toHaveLength(1);
+    expect(unseal((await sealed_of(npo.id))!)).toBe(
+      hosting.stored_connector_keys.get("hope-water")
+    );
+  });
+
   test("two repairs at once send one new attempt", async () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();

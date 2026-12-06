@@ -213,6 +213,9 @@ export async function provision_site(
       : await update_site(tx, npo.id, {
           partner_key_id: minted.id,
           connector_key_sealed: seal(connector_key),
+          // the pending repair key is revoked below: a late reply from that
+          // repair must no longer match the row
+          repair_key_id: null,
         });
     // a pending key an earlier repair left (its answer was lost, or it was
     // retryable) ends with this attempt: past the lease it is taken over, and
@@ -298,20 +301,22 @@ export async function provision_site(
     // keys the site is working with stay. a retryable error keeps the pending
     // key, as hosting may be using it
     if (repairing && err instanceof HostingError && !err.retryable) {
+      // the pending key an earlier lost repair left stays pending, for the
+      // next repair to take over. a newer attempt that owns the row by now
+      // keeps it; this attempt's key is revoked either way
       const released = await update_site_if_repair_owned(
         db,
         npo.id,
         claimed.key_id,
-        {}
+        {},
+        claimed.stale_key_id
       );
-      if (released) {
-        await revoke_key(db, {
-          id: claimed.key_id,
-          npo_id: npo.id,
-          revoked_by: args.by,
-        });
-        site = released;
-      }
+      await revoke_key(db, {
+        id: claimed.key_id,
+        npo_id: npo.id,
+        revoked_by: args.by,
+      });
+      if (released) site = released;
     }
     return fail(err);
   }

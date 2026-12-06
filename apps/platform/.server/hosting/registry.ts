@@ -182,11 +182,14 @@ export async function update_site_if_repair_owned(
   db: DbOrTx,
   npo_id: number,
   repair_key_id: string,
-  patch: SitePatch
+  patch: SitePatch,
+  /** the pending repair left in its place: an earlier lost repair's key that
+   * this one took over and has not yet been able to revoke */
+  next_pending: string | null = null
 ): Promise<SiteRow | null> {
   const [row] = await db
     .update(hosted_sites)
-    .set({ ...patch, repair_key_id: null, updated_at: sql`now()` })
+    .set({ ...patch, repair_key_id: next_pending, updated_at: sql`now()` })
     .where(
       and(
         eq(hosted_sites.npo_id, npo_id),
