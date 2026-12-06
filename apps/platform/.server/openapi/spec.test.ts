@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { toJsonSchema } from "@valibot/to-json-schema";
 import { eq } from "drizzle-orm";
 import {
   afterAll,
@@ -26,6 +27,7 @@ import { BODY_KEYS, EXPECTED_VERSION, QUERY_PARAMS } from "../connector/inputs";
 import { PROBLEM_CODES } from "../connector/problem";
 import { EVENT_TYPES } from "../partner/event-types";
 import { mint_key } from "../partner/keys";
+import { MembersBody } from "../partner/members";
 import {
   emit_payment_event,
   emit_payout_returned,
@@ -620,6 +622,32 @@ describe("openapi drift", () => {
         "post /webhook-endpoints/{id}/deliveries/{event_id}/resend",
       ].sort()
     );
+  });
+
+  test("no schema uses 3.0's nullable: 3.1 ignores it", () => {
+    const nullable: string[] = [];
+    const walk = (node: unknown, at: string) => {
+      if (!node || typeof node !== "object") return;
+      for (const [k, v] of Object.entries(node)) {
+        if (k === "nullable") nullable.push(at);
+        walk(v, `${at}/${k}`);
+      }
+    };
+    walk(doc, "#");
+    expect(nullable).toEqual([]);
+  });
+
+  test("put_members' body is the JSON Schema of the body its route parses", () => {
+    // wire_schema throws on to_lower_case; a transform narrows no input
+    const { $schema, ...parsed } = toJsonSchema(MembersBody, {
+      target: "draft-2020-12",
+      typeMode: "input",
+      errorMode: "throw",
+      ignoreActions: ["trim", "to_lower_case"],
+    });
+    expect(
+      op_of("put_members").requestBody?.content["application/json"].schema
+    ).toEqual(parsed);
   });
 
   test("every $ref resolves inside the document", () => {

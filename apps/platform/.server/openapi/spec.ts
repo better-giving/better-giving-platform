@@ -13,6 +13,7 @@ import {
 } from "../connector/inputs";
 import { PROBLEM_CODES } from "../connector/problem";
 import { EVENT_TYPES, type EventType } from "../partner/event-types";
+import { MAX_MEMBERS } from "../partner/members";
 import {
   INTERVALS,
   payment_request,
@@ -1005,8 +1006,7 @@ const PARTNER_BALANCE = {
     savings_minor: { type: "integer" },
     investments_minor: { type: "integer" },
     next_payout: {
-      nullable: true,
-      type: "object",
+      type: ["object", "null"],
       required: ["date", "amount_minor"],
       properties: {
         date: { type: "string", format: "date-time" },
@@ -1810,21 +1810,30 @@ const partner_ops = (): IOperation[] => [
         required: true,
         content: {
           "application/json": {
+            // MembersBody by hand: wire_schema throws on its to_lower_case
             schema: {
               type: "object",
               required: ["version", "members"],
               properties: {
-                version: { type: "integer", minimum: 0 },
+                version: { type: "integer", minimum: 0, maximum: 2 ** 31 - 1 },
                 members: {
                   type: "array",
-                  maxItems: 500,
+                  maxItems: MAX_MEMBERS,
                   items: {
                     type: "object",
                     required: ["email"],
-                    properties: { email: { type: "string" } },
+                    properties: {
+                      email: {
+                        type: "string",
+                        maxLength: 254,
+                        format: "email",
+                      },
+                    },
+                    additionalProperties: false,
                   },
                 },
               },
+              additionalProperties: false,
             },
           },
         },

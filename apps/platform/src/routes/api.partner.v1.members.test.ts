@@ -39,7 +39,7 @@ const { partner_keys, partner_tenants, partner_members } = await import(
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { mint_key, revoke_key } = await import("$/partner/keys");
 const { action } = await import("./api.partner.v1.members");
-const { members_of } = await import("$/partner/members");
+const { members_of, put_members } = await import("$/partner/members");
 
 type Db = Parameters<typeof mint_key>[0];
 const as_db = (x: unknown) => x as Db;
@@ -95,6 +95,33 @@ const put = (token: string | null, body: unknown) =>
     context: {},
   } as never);
 
+const seed_second = async () => {
+  const staff = (await seed_user(db(), "bo@test.com"))!;
+  const npo = (await seed_npo(db(), {
+    registration_number: "EIN-OTHER",
+    name: "Other NPO",
+  }))!;
+  const key = await mint_key(as_db(db()), {
+    npo_id: npo.id,
+    minted_by: staff.id,
+  });
+  return { npo, key };
+};
+
+const put_raw = (token: string, body: string) =>
+  action({
+    request: new Request("https://app.test/api/partner/v1/members", {
+      method: "PUT",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${token}`,
+      },
+      body,
+    }),
+    params: {},
+    context: {},
+  } as never);
+
 const list = (id: number) => members_of(as_db(db()), id);
 
 describe("PUT /api/partner/v1/members", () => {
@@ -111,6 +138,16 @@ describe("PUT /api/partner/v1/members", () => {
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(text).not.toContain("@");
+    expect(await list(npo.id)).toEqual(["ada@test.com", "bo@test.com"]);
+  });
+
+  test("a direct caller's mixed-case duplicates are stored lower-cased and once", async () => {
+    const { npo } = await seed();
+    await put_members(as_db(db()), npo.id, 1, [
+      " Ada@Test.com ",
+      "ADA@test.com",
+      "bo@test.com",
+    ]);
     expect(await list(npo.id)).toEqual(["ada@test.com", "bo@test.com"]);
   });
 
@@ -153,6 +190,57 @@ describe("PUT /api/partner/v1/members", () => {
       expect(res.status).toBe(422);
       expect(await res.text()).not.toContain("not-an-email");
     }
+  });
+
+  test("each key writes only its own nonprofit's list", async () => {
+    const a = await seed();
+    const b = await seed_second();
+    await put(a.key.key, { version: 1, members: [{ email: "a@test.com" }] });
+    expect(await list(a.npo.id)).toEqual(["a@test.com"]);
+    expect(await list(b.npo.id)).toEqual([]);
+
+    await put(b.key.key, { version: 1, members: [{ email: "b@test.com" }] });
+    expect(await list(a.npo.id)).toEqual(["a@test.com"]);
+    expect(await list(b.npo.id)).toEqual(["b@test.com"]);
+  });
+
+  test("an empty list clears an existing one", async () => {
+    const { npo, key } = await seed();
+    await put(key.key, { version: 1, members: [{ email: "a@test.com" }] });
+    expect(await list(npo.id)).toEqual(["a@test.com"]);
+    const res = await put(key.key, { version: 2, members: [] });
+    expect(res.status).toBe(200);
+    expect(await list(npo.id)).toEqual([]);
+  });
+
+  test("version 0 is accepted as a first write", async () => {
+    const { npo, key } = await seed();
+    const res = await put(key.key, {
+      version: 0,
+      members: [{ email: "a@test.com" }],
+    });
+    expect(res.status).toBe(200);
+    expect(await list(npo.id)).toEqual(["a@test.com"]);
+  });
+
+  test("a rejected body writes nothing and leaves a stored list alone", async () => {
+    const { npo, key } = await seed();
+    const unrejected = { version: 1, members: [{ email: "a@test.com" }] };
+    const bad = [
+      { version: 2, members: [{ email: "b@test.com" }], extra: true },
+      { version: 2, members: [{ email: "b@test.com", name: "Bo" }] },
+    ];
+    // nothing stored yet: a rejected body must not create a row
+    for (const b of bad) await put(key.key, b);
+    expect(await db().select().from(partner_members)).toEqual([]);
+
+    await put(key.key, unrejected);
+    for (const b of bad) await put(key.key, b);
+    expect((await put_raw(key.key, "not json")).ok).toBe(false);
+    expect((await put_raw(key.key, "")).ok).toBe(false);
+    expect(await list(npo.id)).toEqual(["a@test.com"]);
+    const [row] = await db().select().from(partner_members);
+    expect(row?.version).toBe(1);
   });
 
   test("a bad key is 401", async () => {

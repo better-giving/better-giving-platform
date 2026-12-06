@@ -80,6 +80,21 @@ const seed = async (over: Parameters<typeof seed_npo>[1] = {}) => {
   return { staff, npo, key };
 };
 
+// a second nonprofit, with its own staff user and key
+const seed_second = async (over: Parameters<typeof seed_npo>[1] = {}) => {
+  const staff = (await seed_user(db(), "bo@test.com"))!;
+  const npo = (await seed_npo(db(), {
+    registration_number: "EIN-OTHER",
+    name: "Other NPO",
+    ...over,
+  }))!;
+  const key = await mint_key(as_db(db()), {
+    npo_id: npo.id,
+    minted_by: staff.id,
+  });
+  return { staff, npo, key };
+};
+
 const get = (token: string | null) =>
   loader({
     request: new Request("https://app.test/api/partner/v1/balance", {
@@ -121,6 +136,82 @@ describe("GET /api/partner/v1/balance", () => {
     });
     expect(body.available_minor).toBe(12050);
     expect(body.savings_minor).toBe(3325);
+  });
+
+  test("a due payout lands on the next grants run, a literal date", async () => {
+    const { key } = await seed({ cash: 120.5, payout_minimum: 100 });
+    const body = await (await get(key.key)).json();
+    // trigger 2026-11-25T00:00Z already fired; its run follows a day later
+    expect(body.next_payout).toEqual({
+      date: "2026-11-26T00:00:00.000Z",
+      amount_minor: 12050,
+    });
+  });
+
+  test("once that run has passed, the next payout is the following trigger's", async () => {
+    vi.setSystemTime(new Date("2026-11-26T00:00:01.000Z"));
+    const { key } = await seed({ cash: 120.5, payout_minimum: 100 });
+    const body = await (await get(key.key)).json();
+    expect(body.next_payout.date).toBe("2026-11-29T00:00:00.000Z");
+  });
+
+  test("cash exactly at the minimum is due", async () => {
+    const { key } = await seed({ cash: 50 });
+    const body = await (await get(key.key)).json();
+    expect(body.available_minor).toBe(5000);
+    expect(body.pending_minor).toBe(0);
+    expect(body.next_payout).toEqual({
+      date: "2026-11-26T00:00:00.000Z",
+      amount_minor: 5000,
+    });
+  });
+
+  test("one cent below the minimum is pending, not due", async () => {
+    const { key } = await seed({ cash: 49.99 });
+    const body = await (await get(key.key)).json();
+    expect(body.available_minor).toBe(0);
+    expect(body.pending_minor).toBe(4999);
+    expect(body.next_payout).toBeNull();
+  });
+
+  test("a custom minimum moves the threshold both ways", async () => {
+    const { key } = await seed({ cash: 120, payout_minimum: 150 });
+    const body = await (await get(key.key)).json();
+    expect(body.payout_minimum_minor).toBe(15000);
+    expect(body.available_minor).toBe(0);
+    expect(body.pending_minor).toBe(12000);
+    expect(body.next_payout).toBeNull();
+
+    const low = await seed_second({ cash: 20, payout_minimum: 10 });
+    const low_body = await (await get(low.key.key)).json();
+    expect(low_body.payout_minimum_minor).toBe(1000);
+    expect(low_body.available_minor).toBe(2000);
+    expect(low_body.next_payout?.amount_minor).toBe(2000);
+  });
+
+  test("each key reads only its own nonprofit's figures", async () => {
+    const a = await seed({ cash: 120.5, liq: 33.25, payout_minimum: 100 });
+    const b = await seed_second({ cash: 7, liq: 9.5, payout_minimum: 20 });
+    expect(a.npo.id).not.toBe(b.npo.id);
+
+    const body_a = await (await get(a.key.key)).json();
+    expect(body_a).toMatchObject({
+      available_minor: 12050,
+      pending_minor: 0,
+      savings_minor: 3325,
+      payout_minimum_minor: 10000,
+      manage_url: `http://localhost:4200/admin/${a.npo.id}/dashboard/payouts`,
+    });
+
+    const body_b = await (await get(b.key.key)).json();
+    expect(body_b).toMatchObject({
+      available_minor: 0,
+      pending_minor: 700,
+      savings_minor: 950,
+      payout_minimum_minor: 2000,
+      next_payout: null,
+      manage_url: `http://localhost:4200/admin/${b.npo.id}/dashboard/payouts`,
+    });
   });
 
   test("below the minimum the grant balance is pending and nothing is due", async () => {

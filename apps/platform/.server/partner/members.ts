@@ -27,15 +27,17 @@ export const MembersBody = v.strictObject({
   ),
 });
 
-/** stores the list when `version` is higher than the one kept; an older or
- * equal one changes nothing. one statement, so two racing puts keep the higher */
+/** stores the list, trimmed, lower-cased and de-duplicated, when `version` is
+ * higher than the one kept; an older or equal one changes nothing. one
+ * statement, so two racing puts keep the higher */
 export async function put_members(
   db: DbOrTx,
   npo_id: number,
   version: number,
   emails: string[]
 ): Promise<void> {
-  const unique = [...new Set(emails)];
+  // here, not only in MembersBody: members_of's access check compares lower-cased
+  const unique = [...new Set(emails.map((e) => e.trim().toLowerCase()))];
   await db
     .insert(partner_members)
     .values({ npo_id, version, emails: unique })
