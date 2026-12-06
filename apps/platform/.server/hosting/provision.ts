@@ -86,9 +86,11 @@ const needs_key = (site: SiteRow) => !site.connector_key_sealed;
 
 /** safe to run again at any point. a live site that is ready and holds its
  * connector key is answered with no call; a live one without a key starts a
- * new attempt, which mints and sends both keys; hosting already holding the tenant is adopted with no key; only a
- * tenant hosting does not know mints a key and is created. nothing already
- * made (payments, events, endpoints) is rolled back or touched */
+ * new attempt, which mints and sends both keys; a tenant hosting already holds
+ * on a row that is not live is adopted with no new key (a later run gives a
+ * live one its key); only a tenant hosting does not know mints a key and is
+ * created. nothing already made (payments, events, endpoints) is rolled back
+ * or touched */
 export async function provision_site(
   args: IProvisionArgs
 ): Promise<IProvisionResult> {
@@ -195,11 +197,17 @@ export async function provision_site(
       });
     }
     const minted = await mint_key(tx, { npo_id: npo.id, minted_by: args.by });
-    // the site's format: 32 random bytes, base64url. it is stored once hosting
-    // has taken it (below), so a failed attempt never leaves a key the site
-    // does not hold for a later run to forward with
+    // the site's format: 32 random bytes, base64url, sealed to be the bearer of
+    // forwarded connector requests. a creation stores it here, since hosting
+    // may act on the call and lose its answer, and a later run adopting that
+    // tenant must hold the key. a repair stores it only once hosting has taken
+    // it (below): the tenant already exists, so a refused repair that left the
+    // new key would have a rerun adopt the old tenant under a key it lacks
     const connector_key = randomBytes(32).toString("base64url");
-    const row = await update_site(tx, npo.id, { partner_key_id: minted.id });
+    const row = await update_site(tx, npo.id, {
+      partner_key_id: minted.id,
+      ...(repairing ? {} : { connector_key_sealed: seal(connector_key) }),
+    });
     return { row, key: minted.key, connector_key };
   });
   if (!claimed) return settle(args, (await get_site(db, npo.id))!);
