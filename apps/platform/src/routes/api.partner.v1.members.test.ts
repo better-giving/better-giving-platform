@@ -141,6 +141,24 @@ describe("PUT /api/partner/v1/members", () => {
     expect(await list(npo.id)).toEqual(["ada@test.com", "bo@test.com"]);
   });
 
+  test("an apostrophe, plus tag and ampersand address are valid members", async () => {
+    const { npo, key } = await seed();
+    const res = await put(key.key, {
+      version: 1,
+      members: [
+        { email: "O'Brien@example.org" },
+        { email: "ada+team@test.com" },
+        { email: "a&b@test.com" },
+      ],
+    });
+    expect(res.status).toBe(200);
+    expect(await list(npo.id)).toEqual([
+      "o'brien@example.org",
+      "ada+team@test.com",
+      "a&b@test.com",
+    ]);
+  });
+
   test("a direct caller's mixed-case duplicates are stored lower-cased and once", async () => {
     const { npo } = await seed();
     await put_members(as_db(db()), npo.id, 1, [

@@ -28,11 +28,14 @@ export const loader = partner_route(async ({ request }: Route.LoaderArgs) => {
   // the minimum nothing goes
   const gross = payout_cents([b.bal_cash]);
   const pays = plan?.status === "pay";
+  // what the run pays is the plan's pending rows; cash the plan doesn't pay
+  // (a returned transfer's credit, rows mid-claim) stays pending
+  const available = pays ? Math.min(usd_minor(plan.gross), gross) : 0;
   const body = {
     currency: "USD",
     as_of: new Date().toISOString(),
-    available_minor: pays ? gross : 0,
-    pending_minor: pays ? 0 : gross,
+    available_minor: available,
+    pending_minor: Math.max(gross - available, 0),
     savings_minor: usd_minor(b.bal_liq),
     investments_minor: usd_minor(b.bal_lock),
     next_payout:

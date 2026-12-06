@@ -11,7 +11,7 @@ const Email = v.pipe(
   v.trim(),
   v.toLowerCase(),
   v.maxLength(254),
-  v.email()
+  v.rfcEmail()
 );
 
 export const MembersBody = v.strictObject({

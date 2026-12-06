@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import {
   afterAll,
   afterEach,
@@ -401,6 +402,19 @@ describe("GET /api/partner/v1/balance", () => {
       next_payout: null,
       payout_blocked: "on_hold",
     });
+  });
+
+  test("cash beyond the pending rows stays pending, and only the plan's rows are available", async () => {
+    // a returned transfer's credit sits in cash while its row is not pending
+    const { npo, key } = await seed({ cash: 150, payout_minimum: 100 });
+    await db()
+      .delete(payouts)
+      .where(eq(payouts.id, `pend-${npo.id}`));
+    await seed_pending(npo.id, 120);
+    const body = await (await get(key.key)).json();
+    expect(body.available_minor).toBe(12000);
+    expect(body.pending_minor).toBe(3000);
+    expect(body.next_payout.amount_minor).toBe(12000);
   });
 
   test("the hold lifts once a different default bank is approved after the return", async () => {

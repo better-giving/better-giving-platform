@@ -997,12 +997,12 @@ const PARTNER_BALANCE = {
     available_minor: {
       type: "integer",
       description:
-        "The whole grant balance, before anything the nonprofit owes is taken off, once the next grants run will pay out (the net of what it owes reaches `payout_minimum_minor`); else 0. What the run pays is `next_payout.amount_minor`.",
+        "The part of the grant balance the next grants run will pay out, before anything the nonprofit owes is taken off, once the net of what it owes reaches `payout_minimum_minor`; else 0. What the run sends is `next_payout.amount_minor`.",
     },
     pending_minor: {
       type: "integer",
       description:
-        "The whole grant balance while the next grants run will not pay out: the net of what the nonprofit owes is under `payout_minimum_minor`, or it is all taken by what is owed. 0 when `available_minor` holds it.",
+        "The rest of the grant balance: all of it while the next grants run will not pay out (the net of what the nonprofit owes is under `payout_minimum_minor`, or all taken by what is owed), and any part the run does not pay, such as a returned transfer's credit.",
     },
     savings_minor: { type: "integer" },
     investments_minor: { type: "integer" },
@@ -1811,8 +1811,7 @@ const partner_ops = (): IOperation[] => [
     op: {
       operationId: "put_members",
       summary: "Replace the people on the nonprofit's team",
-      description:
-        "The site's whole list. The highest `version` is kept: an older or equal one changes nothing and still answers 200. Emails are lower-cased and de-duplicated. The answer carries no email. A missing or non-integer `version`, a malformed email or more than 500 members is 422 `unprocessable`.",
+      description: `The site's whole list. The highest \`version\` is kept: an older or equal one changes nothing and still answers 200. Emails are lower-cased and de-duplicated. The answer carries no email. A body that is not JSON, an unknown key, a missing or non-integer \`version\`, a malformed email or more than ${MAX_MEMBERS} members is 422 \`unprocessable\`.`,
       security: [{ partnerKey: [] }],
       requestBody: {
         required: true,
