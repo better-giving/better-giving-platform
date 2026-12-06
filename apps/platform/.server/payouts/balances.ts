@@ -1,8 +1,11 @@
 import { CronExpressionParser } from "cron-parser";
 import { GRANTS_CRON, GRANTS_EXEC_DELAY_DAYS } from "@/constants/grants";
 import { min_payout_amount } from "@/npo/schema";
+import { npo_default_bapp } from "../pg/queries/banking";
+import { npos_manual_wire } from "../pg/queries/manual-wire";
 import { nav_ltd } from "../pg/queries/nav";
 import { npo_get } from "../pg/queries/npo";
+import { npo_return_hold } from "./resend-returned";
 
 /** when the grants run next pays out. a trigger whose execution hasn't happened
  * yet is the next payout, else the next trigger's. the dashboard and the
@@ -33,4 +36,19 @@ export async function npo_balances(id: number) {
     ltd,
     npo,
   };
+}
+
+export type PayoutBlocked = "no_payout_method" | "on_hold";
+
+/** why the grants run would not send this nonprofit's payout, by the checks
+ * `grant_eligibility` (api.cron.grants/eligibility.ts) makes in the same order:
+ * a returned transfer holds it, and with no default bank there is nowhere to
+ * send. one paid by a wire sent by hand is not blocked here */
+export async function payout_blocked(
+  id: number
+): Promise<PayoutBlocked | null> {
+  if ((await npos_manual_wire([id])).has(id)) return null;
+  if (await npo_return_hold(id)) return "on_hold";
+  if (!(await npo_default_bapp(id))) return "no_payout_method";
+  return null;
 }

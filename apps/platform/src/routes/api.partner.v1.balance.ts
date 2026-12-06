@@ -3,7 +3,11 @@ import { resp } from "@/helpers/https";
 import { absolute, usd_minor } from "$/connector/money";
 import { open_key, partner_route } from "$/partner/gate";
 import { problem } from "$/partner/problem";
-import { next_payout_at, npo_balances } from "$/payouts/balances";
+import {
+  next_payout_at,
+  npo_balances,
+  payout_blocked,
+} from "$/payouts/balances";
 import { db } from "$/pg/db";
 import type { Route } from "./+types/api.partner.v1.balance";
 
@@ -11,7 +15,10 @@ export const loader = partner_route(async ({ request }: Route.LoaderArgs) => {
   const live = await open_key(db, request, "read");
   if (live instanceof Response) return live;
   const id = live.npo_id;
-  const b = await npo_balances(id);
+  const [b, blocked] = await Promise.all([
+    npo_balances(id),
+    payout_blocked(id),
+  ]);
   // the dashboard's own rule: the grant balance pays out once it reaches the
   // nonprofit's minimum; below it the money is pending, not due
   const due = b.bal_cash >= b.payout_min;
@@ -22,12 +29,14 @@ export const loader = partner_route(async ({ request }: Route.LoaderArgs) => {
     pending_minor: due ? 0 : usd_minor(b.bal_cash),
     savings_minor: usd_minor(b.bal_liq),
     investments_minor: usd_minor(b.bal_lock),
-    next_payout: due
-      ? {
-          date: next_payout_at().toISOString(),
-          amount_minor: usd_minor(b.bal_cash),
-        }
-      : null,
+    next_payout:
+      due && !blocked
+        ? {
+            date: next_payout_at().toISOString(),
+            amount_minor: usd_minor(b.bal_cash),
+          }
+        : null,
+    payout_blocked: blocked,
     payout_minimum_minor: usd_minor(b.payout_min),
     manage_url: absolute(href("/admin/:id/dashboard/payouts", { id: `${id}` })),
   };

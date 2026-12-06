@@ -34,6 +34,8 @@ const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { user } = await import("$/pg/schema/auth");
 const { npos } = await import("$/pg/schema/npo");
 const { partner_keys, partner_tenants } = await import("$/pg/schema/partner");
+const { banking_apps } = await import("$/pg/schema/banking");
+const { payouts, settlements } = await import("$/pg/schema/payout");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { mint_key, revoke_key } = await import("$/partner/keys");
 const { loader } = await import("./api.partner.v1.balance");
@@ -59,6 +61,9 @@ beforeEach(async () => {
   await db().delete(rate_limit_windows);
   await db().delete(partner_keys);
   await db().delete(partner_tenants);
+  await db().delete(payouts);
+  await db().delete(settlements);
+  await db().delete(banking_apps);
   await db().delete(npos);
   await db().delete(user);
 });
@@ -67,7 +72,21 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const seed = async (over: Parameters<typeof seed_npo>[1] = {}) => {
+// a default bank on file, since a payout needs somewhere to go
+const seed_bank = async (
+  npo_id: number,
+  updated_at = "2026-06-01T00:00:00.000Z"
+) => {
+  await db().insert(banking_apps).values({
+    id: "bank-1",
+    npo_id,
+    status: "default",
+    date_created: updated_at,
+    updated_at,
+  });
+};
+
+const seed = async (over: Parameters<typeof seed_npo>[1] = {}, bank = true) => {
   const staff = (await seed_user(db(), "ada@test.com"))!;
   const npo = (await seed_npo(db(), {
     registration_number: "EIN-MINE",
@@ -77,6 +96,7 @@ const seed = async (over: Parameters<typeof seed_npo>[1] = {}) => {
     npo_id: npo.id,
     minted_by: staff.id,
   });
+  if (bank) await seed_bank(npo.id);
   return { staff, npo, key };
 };
 
@@ -92,6 +112,9 @@ const seed_second = async (over: Parameters<typeof seed_npo>[1] = {}) => {
     npo_id: npo.id,
     minted_by: staff.id,
   });
+  await db()
+    .insert(banking_apps)
+    .values({ id: "bank-2", npo_id: npo.id, status: "default" });
   return { staff, npo, key };
 };
 
@@ -131,6 +154,7 @@ describe("GET /api/partner/v1/balance", () => {
       savings_minor: Math.round(d.bal_liq * 100),
       investments_minor: Math.round(d.bal_lock * 100),
       next_payout: { date: d.next_payout, amount_minor: 12050 },
+      payout_blocked: null,
       payout_minimum_minor: 10000,
       manage_url: `http://localhost:4200/admin/${npo.id}/dashboard/payouts`,
     });
@@ -221,6 +245,58 @@ describe("GET /api/partner/v1/balance", () => {
     expect(body.available_minor).toBe(0);
     expect(body.pending_minor).toBe(2000);
     expect(body.payout_minimum_minor).toBe(5000);
+  });
+
+  test("no payout method: no date, the balance keeps its status", async () => {
+    const { key } = await seed({ cash: 120.5, payout_minimum: 100 }, false);
+    const body = await (await get(key.key)).json();
+    expect(body).toMatchObject({
+      available_minor: 12050,
+      pending_minor: 0,
+      next_payout: null,
+      payout_blocked: "no_payout_method",
+    });
+  });
+
+  test("a payout on hold after a returned transfer: no date, reason on_hold", async () => {
+    const { npo, key } = await seed(
+      { cash: 120.5, payout_minimum: 100 },
+      false
+    );
+    // the default account is the one the transfer bounced from
+    await db().insert(banking_apps).values({
+      id: "old",
+      npo_id: npo.id,
+      status: "default",
+      date_created: "2026-06-01T00:00:00.000Z",
+      updated_at: "2026-11-10T00:00:00.000Z",
+    });
+    await db().insert(settlements).values({
+      id: "sttl-1",
+      other_id: "ref-1",
+      npo_id: npo.id,
+      date: "2026-11-01T00:00:00.000Z",
+      amount: 100,
+      status: "returned",
+      recipient_id: "old",
+    });
+    await db().insert(payouts).values({
+      id: "p-1",
+      source_id: "dist-p-1",
+      npo_id: npo.id,
+      source: "donation",
+      date: "2026-10-01T00:00:00.000Z",
+      amount: 100,
+      type: "returned",
+      settled_id: "sttl-1",
+      settled_date: "2026-11-01T00:00:00.000Z",
+    });
+    const body = await (await get(key.key)).json();
+    expect(body).toMatchObject({
+      available_minor: 12050,
+      next_payout: null,
+      payout_blocked: "on_hold",
+    });
   });
 
   test("a bad or revoked key is 401", async () => {

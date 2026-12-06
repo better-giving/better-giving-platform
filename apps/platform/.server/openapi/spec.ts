@@ -987,6 +987,7 @@ const PARTNER_BALANCE = {
     "savings_minor",
     "investments_minor",
     "next_payout",
+    "payout_blocked",
     "payout_minimum_minor",
     "manage_url",
   ],
@@ -1012,7 +1013,13 @@ const PARTNER_BALANCE = {
         date: { type: "string", format: "date-time" },
         amount_minor: { type: "integer" },
       },
-      description: "Null when nothing is due.",
+      description: "Null when nothing is due, or when `payout_blocked` is set.",
+    },
+    payout_blocked: {
+      type: ["string", "null"],
+      enum: ["no_payout_method", "on_hold", null],
+      description:
+        "Why a payout would not be sent: the nonprofit has no payout method on file, or its payouts are on hold after a returned transfer. Null when payouts can go out. The grant balance keeps its `available` or `pending` status either way.",
     },
     payout_minimum_minor: { type: "integer" },
     manage_url: {
