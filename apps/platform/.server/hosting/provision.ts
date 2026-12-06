@@ -199,11 +199,11 @@ export async function provision_site(
     }
     const minted = await mint_key(tx, { npo_id: npo.id, minted_by: args.by });
     // the site's format: 32 random bytes, base64url, sealed to be the bearer of
-    // forwarded connector requests. a creation stores it here, since hosting
+    // forwarded connector requests. a creation stores it here because hosting
     // may act on the call and lose its answer, and a later run adopting that
-    // tenant must hold the key. a repair changes neither key on the row until
-    // hosting has taken both (below): the tenant already exists, so a refused
-    // repair must leave the keys the site is working with
+    // tenant must hold the key. a repair leaves both keys on the row until
+    // hosting has taken them (below), so a refused repair keeps the keys the
+    // site is working with
     const connector_key = randomBytes(32).toString("base64url");
     const row = repairing
       ? own
