@@ -15,10 +15,9 @@ export const loader = partner_route(async ({ request }: Route.LoaderArgs) => {
   const live = await open_key(db, request, "read");
   if (live instanceof Response) return live;
   const id = live.npo_id;
-  const [b, blocked] = await Promise.all([
-    npo_balances(id),
-    payout_blocked(id),
-  ]);
+  const b = await npo_balances(id);
+  // no row only if the npo was deleted after the key check: no balance, no payout to block
+  const blocked = b.npo ? await payout_blocked(b.npo) : null;
   // the dashboard's own rule: the grant balance pays out once it reaches the
   // nonprofit's minimum; below it the money is pending, not due
   const due = b.bal_cash >= b.payout_min;
