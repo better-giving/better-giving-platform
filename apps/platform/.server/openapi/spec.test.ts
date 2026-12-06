@@ -47,6 +47,7 @@ import {
   WEBHOOK_RESULTS,
   WEBHOOK_STATES,
 } from "../pg/schema/partner";
+import { payouts } from "../pg/schema/payout";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
 import { read_only } from "../public-api";
 import { EXCLUDED, type IOperation, openapi_doc, operations } from "./spec";
@@ -1384,6 +1385,18 @@ describe("balance body against the published schema", () => {
       npo_id: npo.id,
       minted_by: staff.id,
     });
+    // the grants run pays from pending payout rows: one of the npo's cash
+    if (npo_over?.cash) {
+      await db.insert(payouts).values({
+        id: `pend-${tag}`,
+        source_id: `dist-${tag}`,
+        npo_id: npo.id,
+        source: "donation",
+        date: "2026-11-01T00:00:00.000Z",
+        amount: npo_over.cash,
+        type: "pending",
+      });
+    }
     const mod = await route_module("api.partner.v1.balance");
     if (!mod.loader) throw new Error("balance loader");
     const res = await mod.loader({

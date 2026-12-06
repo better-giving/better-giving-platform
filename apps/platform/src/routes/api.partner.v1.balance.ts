@@ -3,11 +3,14 @@ import { resp } from "@/helpers/https";
 import { absolute, usd_minor } from "$/connector/money";
 import { open_key, partner_route } from "$/partner/gate";
 import { problem } from "$/partner/problem";
+import { payout_cents } from "$/payouts/amount";
 import {
   next_payout_at,
   npo_balances,
   payout_blocked,
 } from "$/payouts/balances";
+import { owed_netting_on } from "$/payouts/owed-run";
+import { npo_payout_plan } from "$/payouts/payout-plan";
 import { db } from "$/pg/db";
 import type { Route } from "./+types/api.partner.v1.balance";
 
@@ -17,22 +20,26 @@ export const loader = partner_route(async ({ request }: Route.LoaderArgs) => {
   const id = live.npo_id;
   const b = await npo_balances(id);
   // no row only if the npo was deleted after the key check: no balance, no payout to block
-  const blocked = b.npo ? await payout_blocked(b.npo) : null;
-  // the dashboard's own rule: the grant balance pays out once it reaches the
-  // nonprofit's minimum; below it the money is pending, not due
-  const due = b.bal_cash >= b.payout_min;
+  const nets = await owed_netting_on();
+  const plan = b.npo ? await npo_payout_plan(db, id, b.payout_min, nets) : null;
+  const blocked = b.npo ? await payout_blocked(b.npo, plan, nets) : null;
+  // the grant balance is the dashboard's figure in the run's own cents. what
+  // the run pays of it is the run's plan: what is owed comes off, and under
+  // the minimum nothing goes
+  const gross = payout_cents([b.bal_cash]);
+  const pays = plan?.status === "pay";
   const body = {
     currency: "USD",
     as_of: new Date().toISOString(),
-    available_minor: due ? usd_minor(b.bal_cash) : 0,
-    pending_minor: due ? 0 : usd_minor(b.bal_cash),
+    available_minor: pays ? gross : 0,
+    pending_minor: pays ? 0 : gross,
     savings_minor: usd_minor(b.bal_liq),
     investments_minor: usd_minor(b.bal_lock),
     next_payout:
-      due && !blocked
+      plan?.status === "pay" && !blocked
         ? {
             date: next_payout_at().toISOString(),
-            amount_minor: usd_minor(b.bal_cash),
+            amount_minor: usd_minor(plan.net),
           }
         : null,
     payout_blocked: blocked,

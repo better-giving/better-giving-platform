@@ -27,6 +27,19 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 vi.mock("#/errors/report", () => ({ report_error }));
+const deductions = vi.hoisted(() => ({ on: false }));
+vi.mock("$/env", async (io) => ({
+  ...(await io<typeof import("$/env")>()),
+  get owed_deductions() {
+    return deductions.on;
+  },
+}));
+// before every gift here, so a row a run may net once its notice is sent
+vi.mock("@/terms", async (io) => ({
+  ...(await io<typeof import("@/terms")>()),
+  TERMS_RECOVERY_FROM: "2026-01-01",
+  TERMS_POSTED: "",
+}));
 // the first read writes `availability.changed` and pushes it
 vi.mock("$/kit/queue", () => ({ schedule: vi.fn(async () => {}) }));
 
@@ -37,6 +50,8 @@ const { partner_keys, partner_tenants } = await import("$/pg/schema/partner");
 const { banking_apps } = await import("$/pg/schema/banking");
 const { payouts, settlements } = await import("$/pg/schema/payout");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
+const { donations } = await import("$/pg/schema/donation");
+const { owed_amounts, owed_notices } = await import("$/pg/schema/owed");
 const { mint_key, revoke_key } = await import("$/partner/keys");
 const npo_queries = await import("$/pg/queries/npo");
 const { loader } = await import("./api.partner.v1.balance");
@@ -59,9 +74,13 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-25T10:00:20.000Z"));
   report_error.mockReset();
+  deductions.on = false;
   await db().delete(rate_limit_windows);
   await db().delete(partner_keys);
   await db().delete(partner_tenants);
+  await db().delete(owed_notices);
+  await db().delete(owed_amounts);
+  await db().delete(donations);
   await db().delete(payouts);
   await db().delete(settlements);
   await db().delete(banking_apps);
@@ -128,6 +147,57 @@ const seed_returned_transfer = async (
   });
 };
 
+// the grants run pays from pending payout rows: one of the npo's cash
+const seed_pending = async (npo_id: number, amount: number) => {
+  await db()
+    .insert(payouts)
+    .values({
+      id: `pend-${npo_id}`,
+      source_id: `dist-pend-${npo_id}`,
+      npo_id,
+      source: "donation",
+      date: "2026-11-01T00:00:00.000Z",
+      amount,
+      type: "pending",
+    });
+};
+
+// a gift refunded after its grant went out, the npo owing `usd` on it
+const seed_owed = async (npo_id: number, usd: number) => {
+  await db()
+    .insert(donations)
+    .values({
+      id: `don-owed-${npo_id}`,
+      created_at: "2026-08-01T00:00:00.000Z",
+      upusd: 1,
+      status: "refunded_loss",
+      amount_base: usd,
+      amount_tip: 0,
+      amount_fee_allowance: 0,
+      currency: "USD",
+      frequency: "one-time",
+      source: "bg-marketplace",
+      via: "stripe:card",
+    });
+  const [owed] = await db()
+    .insert(owed_amounts)
+    .values({
+      donation_id: `don-owed-${npo_id}`,
+      npo_id,
+      source: "refund",
+      source_ref: `re_${npo_id}`,
+      recorded_at: "2026-09-15T00:00:00.000Z",
+      received_usd: usd,
+    })
+    .returning({ id: owed_amounts.id });
+  await db().insert(owed_notices).values({
+    owed_id: owed!.id,
+    kind: "recorded",
+    created_at: "2026-09-15T00:00:00.000Z",
+    sent_at: "2026-09-15T00:00:00.000Z",
+  });
+};
+
 const seed = async (over: Parameters<typeof seed_npo>[1] = {}, bank = true) => {
   const staff = (await seed_user(db(), "ada@test.com"))!;
   const npo = (await seed_npo(db(), {
@@ -139,6 +209,7 @@ const seed = async (over: Parameters<typeof seed_npo>[1] = {}, bank = true) => {
     minted_by: staff.id,
   });
   if (bank) await seed_bank(npo.id);
+  if (over.cash) await seed_pending(npo.id, over.cash);
   return { staff, npo, key };
 };
 
@@ -157,6 +228,7 @@ const seed_second = async (over: Parameters<typeof seed_npo>[1] = {}) => {
   await db()
     .insert(banking_apps)
     .values({ id: "bank-2", npo_id: npo.id, status: "default" });
+  if (over.cash) await seed_pending(npo.id, over.cash);
   return { staff, npo, key };
 };
 
@@ -449,6 +521,85 @@ describe("GET /api/partner/v1/balance", () => {
       next_payout: null,
       payout_blocked: null,
       payout_minimum_minor: 5000,
+    });
+  });
+
+  test("netting off: $150 pending against $93.20 owed is a dated $150 payout", async () => {
+    const { npo, key } = await seed({ cash: 150, payout_minimum: 100 });
+    await seed_owed(npo.id, 93.2);
+    const body = await (await get(key.key)).json();
+    expect(body).toMatchObject({
+      available_minor: 15000,
+      pending_minor: 0,
+      next_payout: { amount_minor: 15000 },
+      payout_blocked: null,
+    });
+  });
+
+  test("netting on: the same $93.20 owed leaves $56.80, under the $100 minimum, so no payout and the balance stays whole", async () => {
+    deductions.on = true;
+    const { npo, key } = await seed({ cash: 150, payout_minimum: 100 });
+    await seed_owed(npo.id, 93.2);
+    const body = await (await get(key.key)).json();
+    expect(body).toMatchObject({
+      available_minor: 0,
+      pending_minor: 15000,
+      next_payout: null,
+      payout_blocked: null,
+    });
+  });
+
+  test("netting on: a payout over the minimum is sent net of what is owed", async () => {
+    deductions.on = true;
+    const { npo, key } = await seed({ cash: 250, payout_minimum: 100 });
+    await seed_owed(npo.id, 93.2);
+    const body = await (await get(key.key)).json();
+    expect(body).toMatchObject({
+      available_minor: 25000,
+      pending_minor: 0,
+      next_payout: { amount_minor: 15680 },
+    });
+  });
+
+  test("netting on: owing all of it sends no transfer, so no date and no bank is needed", async () => {
+    deductions.on = true;
+    const { npo, key } = await seed({ cash: 80, payout_minimum: 50 }, false);
+    await seed_owed(npo.id, 93.2);
+    const body = await (await get(key.key)).json();
+    expect(body).toMatchObject({
+      available_minor: 0,
+      pending_minor: 8000,
+      next_payout: null,
+      payout_blocked: null,
+    });
+  });
+
+  test("netting on: no bank is still blocked when a transfer would go", async () => {
+    deductions.on = true;
+    const { key } = await seed({ cash: 250, payout_minimum: 100 }, false);
+    const body = await (await get(key.key)).json();
+    expect(body).toMatchObject({
+      next_payout: null,
+      payout_blocked: "no_payout_method",
+    });
+  });
+
+  test("$49.999 against a $50 minimum rounds to the run's cents and pays $50.00", async () => {
+    const { key } = await seed({ cash: 49.999, payout_minimum: 50 });
+    const body = await (await get(key.key)).json();
+    expect(body).toMatchObject({
+      available_minor: 5000,
+      next_payout: { amount_minor: 5000 },
+    });
+  });
+
+  test("$49.994 rounds to $49.99 and stays under the $50 minimum", async () => {
+    const { key } = await seed({ cash: 49.994, payout_minimum: 50 });
+    const body = await (await get(key.key)).json();
+    expect(body).toMatchObject({
+      available_minor: 0,
+      pending_minor: 4999,
+      next_payout: null,
     });
   });
 

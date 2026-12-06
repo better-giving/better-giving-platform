@@ -997,12 +997,12 @@ const PARTNER_BALANCE = {
     available_minor: {
       type: "integer",
       description:
-        "The grant balance, once it has reached `payout_minimum_minor` and is due for payout; else 0.",
+        "The whole grant balance, before anything the nonprofit owes is taken off, once the next grants run will pay out (the net of what it owes reaches `payout_minimum_minor`); else 0. What the run pays is `next_payout.amount_minor`.",
     },
     pending_minor: {
       type: "integer",
       description:
-        "The grant balance while it is below `payout_minimum_minor`; else 0.",
+        "The whole grant balance while the next grants run will not pay out: the net of what the nonprofit owes is under `payout_minimum_minor`, or it is all taken by what is owed. 0 when `available_minor` holds it.",
     },
     savings_minor: { type: "integer" },
     investments_minor: { type: "integer" },
@@ -1014,13 +1014,13 @@ const PARTNER_BALANCE = {
         amount_minor: { type: "integer" },
       },
       description:
-        "Null when nothing is due, or when `payout_blocked` is set. A nonprofit paid by manual wire keeps its date: Better Giving marks that payout pending on the date and staff send the wire by hand.",
+        "What the next grants run sends: `amount_minor` is the grant balance less what the nonprofit owes, never under `payout_minimum_minor`. Null when nothing will be sent (under the minimum, or all taken by what is owed), or when `payout_blocked` is set. A nonprofit paid by manual wire keeps its date: Better Giving marks that payout pending on the date and staff send the wire by hand.",
     },
     payout_blocked: {
       type: ["string", "null"],
       enum: ["inactive", "no_payout_method", "on_hold", null],
       description:
-        "Why a payout would not be sent: the nonprofit is inactive, has no approved bank account, or its payouts are on hold after a transfer came back (returned, bounced, charged back or awaiting repair). Null when payouts can go out. The grant balance keeps its `available` or `pending` status either way. Ignore a value you don't recognize: more may be added.",
+        "Why a payout would not be sent: the nonprofit is inactive, has no approved bank account, or its payouts are on hold after a transfer came back (returned, bounced, charged back or awaiting repair). Null when payouts can go out, and when no transfer is due to need a bank. The grant balance keeps its `available` or `pending` status either way. Ignore a value you don't recognize: more may be added.",
     },
     payout_minimum_minor: { type: "integer" },
     manage_url: {

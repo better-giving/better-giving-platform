@@ -4,6 +4,7 @@ import { min_payout_amount } from "@/npo/schema";
 import { npo_default_bapp } from "../pg/queries/banking";
 import { nav_ltd } from "../pg/queries/nav";
 import { type INpo, npo_get } from "../pg/queries/npo";
+import type { NetPlan } from "./net-owed";
 import { npo_return_hold } from "./resend-returned";
 
 /** when the grants run next pays out. a trigger whose execution hasn't happened
@@ -42,13 +43,20 @@ export type PayoutBlocked = "inactive" | "no_payout_method" | "on_hold";
 /** why the grants run would not send this nonprofit's payout, by the checks
  * `grant_eligibility` (api.cron.grants/eligibility.ts) makes in the same order:
  * an inactive nonprofit is skipped first, a returned transfer holds it, and
- * with no default bank there is nowhere to send. one paid by a wire sent by
- * hand is not blocked here: the run marks its payout pending on the date and
- * staff send the wire. takes the row `npo_balances` already read */
-export async function payout_blocked(npo: INpo): Promise<PayoutBlocked | null> {
+ * with no default bank there is nowhere to send. a run that nets what the
+ * nonprofit owes needs a bank only when `plan` pays out: under the minimum or
+ * taken whole by what is owed, it sends no transfer. one paid by a wire sent
+ * by hand is not blocked here: the run marks its payout pending on the date
+ * and staff send the wire. takes the row `npo_balances` already read */
+export async function payout_blocked(
+  npo: INpo,
+  plan: NetPlan | null,
+  nets: boolean
+): Promise<PayoutBlocked | null> {
   if (npo.active === false) return "inactive";
   if (npo.payout_method === "manual_wire") return null;
   if (await npo_return_hold(npo.id)) return "on_hold";
+  if (nets && plan?.status !== "pay") return null;
   if (!(await npo_default_bapp(npo.id))) return "no_payout_method";
   return null;
 }
