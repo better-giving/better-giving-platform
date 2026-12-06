@@ -24,8 +24,8 @@ export const loader = partner_route(async ({ request }: Route.LoaderArgs) => {
   const plan = b.npo ? await npo_payout_plan(db, id, b.payout_min, nets) : null;
   const blocked = b.npo ? await payout_blocked(b.npo, plan, nets) : null;
   // the grant balance is the dashboard's figure in the run's own cents. what
-  // the run pays of it is the run's plan: what is owed comes off, and under
-  // the minimum nothing goes
+  // the run pays of it is the run's plan: gross before what is owed comes off,
+  // and nothing unless the net reaches the minimum
   const gross = payout_cents([b.bal_cash]);
   const pays = plan?.status === "pay";
   // what the run pays is the plan's pending rows; cash the plan doesn't pay
