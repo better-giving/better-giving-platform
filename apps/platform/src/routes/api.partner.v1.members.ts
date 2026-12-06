@@ -7,6 +7,7 @@ import { db } from "$/pg/db";
 import type { Route } from "./+types/api.partner.v1.members";
 
 const NO_STORE = { "cache-control": "no-store" };
+const NOT_JSON = Symbol("not json");
 
 export const loader = partner_route(async () => problem("not_found"));
 
@@ -16,7 +17,10 @@ export const action = partner_route(async ({ request }: Route.ActionArgs) => {
   const live = await open_key(db, request, "list_write");
   if (live instanceof Response) return live;
 
-  const raw = await request.json().catch(() => undefined);
+  const raw: unknown = await request.json().catch(() => NOT_JSON);
+  if (raw === NOT_JSON) {
+    return problem("unprocessable", { detail: "The body is not JSON." });
+  }
   const parsed = v.safeParse(MembersBody, raw);
   if (!parsed.success) {
     // paths only: an issue's message can quote the offending value

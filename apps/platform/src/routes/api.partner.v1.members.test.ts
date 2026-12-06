@@ -171,25 +171,72 @@ describe("PUT /api/partner/v1/members", () => {
     expect(row?.version).toBe(3);
   });
 
-  test("a malformed body is 422 and never echoes a value", async () => {
+  test("a malformed body is 422 unprocessable, names the field by path and never echoes a value", async () => {
     const { key } = await seed();
-    const bad = [
-      { members: [] },
-      { version: 1.5, members: [] },
-      { version: "1", members: [] },
-      { version: 1, members: [{ email: "not-an-email" }] },
-      {
-        version: 1,
-        members: Array.from({ length: 501 }, (_, i) => ({
-          email: `u${i}@test.com`,
-        })),
-      },
+    const too_many = Array.from({ length: 501 }, (_, i) => ({
+      email: `u${i}@test.com`,
+    }));
+    const bad: [unknown, string][] = [
+      [{ members: [] }, "version"],
+      [{ version: 1.5, members: [] }, "version"],
+      [{ version: "1", members: [] }, "version"],
+      [{ version: 1, members: [{ email: "not-an-email" }] }, "members.0.email"],
+      [{ version: 1, members: too_many }, "members"],
     ];
-    for (const b of bad) {
+    for (const [b, path] of bad) {
       const res = await put(key.key, b);
       expect(res.status).toBe(422);
-      expect(await res.text()).not.toContain("not-an-email");
+      const text = await res.text();
+      expect(text).not.toContain("not-an-email");
+      const body = JSON.parse(text);
+      expect(body.code).toBe("unprocessable");
+      expect(body.status).toBe(422);
+      expect(body.errors).toEqual([{ path, message: "is not valid" }]);
     }
+  });
+
+  test("the list ceiling is 500 members, counted before de-duplication", async () => {
+    const { npo, key } = await seed();
+    const emails = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ email: `u${i}@test.com` }));
+
+    const full = await put(key.key, { version: 1, members: emails(500) });
+    expect(full.status).toBe(200);
+    expect(await list(npo.id)).toHaveLength(500);
+
+    const same = await put(key.key, {
+      version: 2,
+      members: Array.from({ length: 500 }, () => ({ email: "a@test.com" })),
+    });
+    expect(same.status).toBe(200);
+    expect(await list(npo.id)).toEqual(["a@test.com"]);
+
+    // 500 distinct + 1 duplicate is still over: the cap is on the body
+    const over = await put(key.key, {
+      version: 3,
+      members: [...emails(500), { email: "u0@test.com" }],
+    });
+    expect(over.status).toBe(422);
+    expect(await list(npo.id)).toEqual(["a@test.com"]);
+  });
+
+  test("version is accepted up to the int4 ceiling and rejected past it or below zero", async () => {
+    const { npo, key } = await seed();
+    const members = [{ email: "a@test.com" }];
+    for (const version of [2 ** 31, -1]) {
+      const res = await put(key.key, { version, members });
+      expect(res.status).toBe(422);
+      expect((await res.json()).errors).toEqual([
+        { path: "version", message: "is not valid" },
+      ]);
+    }
+    expect(await db().select().from(partner_members)).toEqual([]);
+
+    const res = await put(key.key, { version: 2 ** 31 - 1, members });
+    expect(res.status).toBe(200);
+    expect(await list(npo.id)).toEqual(["a@test.com"]);
+    const [row] = await db().select().from(partner_members);
+    expect(row?.version).toBe(2 ** 31 - 1);
   });
 
   test("each key writes only its own nonprofit's list", async () => {
@@ -231,20 +278,37 @@ describe("PUT /api/partner/v1/members", () => {
       { version: 2, members: [{ email: "b@test.com", name: "Bo" }] },
     ];
     // nothing stored yet: a rejected body must not create a row
-    for (const b of bad) await put(key.key, b);
+    for (const b of bad) expect((await put(key.key, b)).status).toBe(422);
     expect(await db().select().from(partner_members)).toEqual([]);
 
     await put(key.key, unrejected);
-    for (const b of bad) await put(key.key, b);
-    expect((await put_raw(key.key, "not json")).ok).toBe(false);
-    expect((await put_raw(key.key, "")).ok).toBe(false);
+    for (const b of bad) expect((await put(key.key, b)).status).toBe(422);
+    for (const raw of ["not json", ""]) {
+      const res = await put_raw(key.key, raw);
+      expect(res.status).toBe(422);
+      const body = await res.json();
+      expect(body.code).toBe("unprocessable");
+      expect(body.detail).toBe("The body is not JSON.");
+    }
     expect(await list(npo.id)).toEqual(["a@test.com"]);
     const [row] = await db().select().from(partner_members);
     expect(row?.version).toBe(1);
   });
 
-  test("a bad key is 401", async () => {
-    await seed();
-    expect((await put("nope", { version: 1, members: [] })).status).toBe(401);
+  test("a missing, unknown or invalid-body-with-bad-key request is 401 key_invalid, never 422", async () => {
+    const { npo } = await seed();
+    const valid = { version: 1, members: [{ email: "a@test.com" }] };
+    const cases: [string | null, unknown][] = [
+      [null, valid],
+      ["nope", valid],
+      ["nope", { version: "x" }],
+      [null, { version: "x" }],
+    ];
+    for (const [token, body] of cases) {
+      const res = await put(token, body);
+      expect(res.status).toBe(401);
+      expect((await res.json()).code).toBe("key_invalid");
+    }
+    expect(await list(npo.id)).toEqual([]);
   });
 });

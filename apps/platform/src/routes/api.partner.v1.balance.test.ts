@@ -316,6 +316,21 @@ describe("GET /api/partner/v1/balance", () => {
     });
   });
 
+  test("a hold with no default bank on file reads on_hold, not no_payout_method", async () => {
+    const { npo, key } = await seed(
+      { cash: 120.5, payout_minimum: 100 },
+      false
+    );
+    await seed_returned_transfer(npo.id, "old", "2026-11-10T00:00:00.000Z", {
+      bank: false,
+    });
+    const body = await (await get(key.key)).json();
+    expect(body).toMatchObject({
+      next_payout: null,
+      payout_blocked: "on_hold",
+    });
+  });
+
   test("the hold lifts once a different default bank is approved after the return", async () => {
     const { npo, key } = await seed(
       { cash: 120.5, payout_minimum: 100 },
