@@ -1,9 +1,13 @@
-import { problem } from "$/connector/problem";
+import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
+import { connector_route } from "$/connector/http";
+import { answer_unserved } from "$/connector/unserved";
+import { db } from "$/pg/db";
 
-export function loader() {
-  return problem(404, "unknown_action");
-}
+// no action of Platform's lives here: see `answer_unserved`
+const unserved = connector_route(({ request }: LoaderFunctionArgs) =>
+  answer_unserved(db, request)
+);
 
-export function action() {
-  return problem(404, "unknown_action");
-}
+export const loader = unserved;
+
+export const action = (args: ActionFunctionArgs) => unserved(args);

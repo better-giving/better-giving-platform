@@ -1,5 +1,6 @@
+import { randomBytes } from "node:crypto";
 import { asc, eq, sql } from "drizzle-orm";
-import { mint_key, revoke_key } from "../partner/keys";
+import { mint_key, revoke_key, seal } from "../partner/keys";
 import { send_test } from "../partner/webhook-deliveries";
 import {
   create_endpoint,
@@ -10,6 +11,7 @@ import {
 import type { IPostOpts } from "../partner/webhook-send";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { user } from "../pg/schema/auth";
+import { hosted_sites } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
 import { user_npo_memberships } from "../pg/schema/user";
 import {
@@ -23,9 +25,11 @@ import { site_host } from "./label";
 import {
   attempt_in_flight,
   get_site,
+  release_repair_key,
   reserve_site,
   type SitePatch,
   type SiteRow,
+  settle_repair,
   update_site,
   update_site_if_same_live,
   update_site_if_unchanged,
@@ -79,10 +83,17 @@ const settle = (args: IProvisionArgs, site: SiteRow) =>
     ? finish_endpoint(args, site)
     : Promise.resolve({ site, ready: false });
 
-/** safe to run again at any point. a live site that is ready is answered with
- * no call; hosting already holding the tenant is adopted with no key; only a
- * tenant hosting does not know mints a key and is created. nothing already
- * made (payments, events, endpoints) is rolled back or touched */
+/** a live site that has no connector key (it went live before the key existed,
+ * or lost it) cannot forward connector requests until a new attempt mints one */
+const needs_key = (site: SiteRow) => !site.connector_key_sealed;
+
+/** safe to run again at any point. a live site that is ready and holds its
+ * connector key is answered with no call; a live one without a key starts a
+ * new attempt, which mints and sends both keys; a tenant hosting already holds
+ * on a row that is not live is adopted with no new key (a later run gives a
+ * live one its key); only a tenant hosting does not know mints a key and is
+ * created. nothing already made (payments, events, endpoints) is rolled back
+ * or touched */
 export async function provision_site(
   args: IProvisionArgs
 ): Promise<IProvisionResult> {
@@ -90,7 +101,9 @@ export async function provision_site(
   if (!hosting) throw new HostingOffError();
 
   const early = await get_site(db, args.npo_id);
-  if (early?.state === "live") return finish_endpoint(args, early);
+  if (early?.state === "live" && !needs_key(early)) {
+    return finish_endpoint(args, early);
+  }
 
   const [npo] = await db
     .select({
@@ -128,7 +141,10 @@ export async function provision_site(
     slug: npo.slug,
     name: npo.name,
   });
-  if (site.state === "live") return finish_endpoint(args, site);
+  if (site.state === "live" && !needs_key(site)) {
+    return finish_endpoint(args, site);
+  }
+  const repairing = site.state === "live";
 
   // a retryable error may come after hosting acted on the call, so the state
   // stands: a creating row keeps its attempt's key in flight, and writing the
@@ -152,7 +168,9 @@ export async function provision_site(
     return fail(err);
   }
 
-  if (tenant) {
+  // a live site without a connector key is a tenant hosting already holds, so
+  // adopting it would leave it keyless: it gets a new attempt instead
+  if (tenant && !repairing) {
     return settle(
       args,
       await write_unless_moved(db, site, answer_patch(site, tenant))
@@ -174,7 +192,8 @@ export async function provision_site(
       ready_at: null,
     });
     if (!own) return null;
-    if (own.partner_key_id) {
+    // a repair keeps the working partner key until hosting has the new one
+    if (own.partner_key_id && !repairing) {
       await revoke_key(tx, {
         id: own.partner_key_id,
         npo_id: npo.id,
@@ -182,12 +201,45 @@ export async function provision_site(
       });
     }
     const minted = await mint_key(tx, { npo_id: npo.id, minted_by: args.by });
-    const row = await update_site(tx, npo.id, { partner_key_id: minted.id });
-    return { row, key: minted.key };
+    // the site's format: 32 random bytes, base64url, sealed to be the bearer of
+    // forwarded connector requests. a creation stores it here because hosting
+    // may act on the call and lose its answer, and a later run adopting that
+    // tenant must hold the key. a repair leaves both keys on the row until
+    // hosting has taken them (below), so a refused repair keeps the keys the
+    // site is working with
+    const connector_key = randomBytes(32).toString("base64url");
+    // a repair appends its key to the pending list: it owns the row, refresh
+    // or not, until its keys are written or hosting refuses it. an earlier
+    // repair's unconfirmed key stays listed, as hosting may be using it, and is
+    // revoked with the old key once this repair succeeds
+    const row = repairing
+      ? await update_site(tx, npo.id, {
+          repair_key_ids: sql`array_append(${hosted_sites.repair_key_ids}, ${minted.id})`,
+        })
+      : await update_site(tx, npo.id, {
+          partner_key_id: minted.id,
+          connector_key_sealed: seal(connector_key),
+          // the pending repair keys are revoked below: a late reply from one
+          // of those repairs must no longer match the row
+          repair_key_ids: [],
+        });
+    // a creation has nothing to wait for and revokes every pending key now
+    if (!repairing) {
+      for (const id of own.repair_key_ids) {
+        await revoke_key(tx, { id, npo_id: npo.id, revoked_by: args.by });
+      }
+    }
+    return {
+      row,
+      key: minted.key,
+      key_id: minted.id,
+      connector_key,
+      old_key_id: own.partner_key_id,
+    };
   });
   if (!claimed) return settle(args, (await get_site(db, npo.id))!);
   site = claimed.row;
-  const { key } = claimed;
+  const { key, connector_key } = claimed;
 
   try {
     const { tenant: made } = await hosting.put_tenant(
@@ -205,14 +257,64 @@ export async function provision_site(
           role: "admin" as const,
         })),
         partner_key: key,
+        connector_key,
       },
       // stable per attempt, though nothing here resends it: after a timeout a
       // later run either adopts the tenant or, past the lease, replaces the
       // attempt with a new key id, which hosting sees as a new request
-      claimed.row.partner_key_id!
+      claimed.key_id
     );
-    site = await write_unless_moved(db, site, from_tenant(made));
+    if (repairing) {
+      // hosting has both keys. they are written only if this repair still
+      // owns the row (compare and set on its pending key), and the old
+      // partner key and every other pending key are revoked in the same
+      // transaction, so an older reply never replaces a newer attempt's keys
+      const owned = await settle_repair(db, {
+        npo_id: npo.id,
+        key_id: claimed.key_id,
+        patch: {
+          ...from_tenant(made),
+          partner_key_id: claimed.key_id,
+          connector_key_sealed: seal(connector_key),
+        },
+        revoke: claimed.old_key_id,
+        by: args.by,
+      });
+      if (!owned) {
+        // a newer attempt owns the row: only this repair's key goes
+        const { row } = await release_repair_key(db, {
+          npo_id: npo.id,
+          key_id: claimed.key_id,
+          by: args.by,
+        });
+        const current = row ?? (await get_site(db, npo.id))!;
+        return { site: current, ready: current.ready_at !== null };
+      }
+      site = owned;
+    } else {
+      site = await write_unless_moved(db, site, from_tenant(made));
+    }
   } catch (err) {
+    // hosting refused the repair: nothing holds its key, so it goes, and the
+    // keys the site is working with stay. a retryable error keeps the pending
+    // key, as hosting may be using it
+    if (repairing && err instanceof HostingError && !err.retryable) {
+      // only this repair's own key is revoked and delisted, in one
+      // transaction, whether the refusal comes inside its lease or past it;
+      // other attempts' keys stay listed
+      const { row, owned } = await release_repair_key(db, {
+        npo_id: npo.id,
+        key_id: claimed.key_id,
+        by: args.by,
+      });
+      // a repair that no longer owns the row (a newer one has claimed or
+      // finished it) must not write its failure over that attempt's row
+      if (!owned) {
+        const current = row ?? (await get_site(db, npo.id))!;
+        return { site: current, ready: current.ready_at !== null };
+      }
+      if (row) site = row;
+    }
     return fail(err);
   }
   return settle(args, site);

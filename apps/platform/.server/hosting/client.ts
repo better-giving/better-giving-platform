@@ -26,6 +26,9 @@ export interface IPutTenant {
   members: Array<{ email: string; role: "admin" }>;
   /** only on a call that minted one; the answer never holds it */
   partner_key?: string;
+  /** minted beside `partner_key` and sent only with it; the answer never
+   * holds it */
+  connector_key?: string;
 }
 
 export interface IPutEvents {
@@ -112,9 +115,14 @@ const SECRET_SHAPES = /(spk_|whsec_)[A-Za-z0-9+/_=-]+/g;
 
 /** text that may come from the far side or from a caller, with the bearer
  * token and anything shaped like a partner key or event secret removed */
-export function scrub(text: string, token?: string): string {
+export function scrub(
+  text: string,
+  ...tokens: Array<string | undefined>
+): string {
   let out = text.replace(SECRET_SHAPES, "[redacted]");
-  if (token) out = out.split(token).join("[redacted]");
+  for (const token of tokens) {
+    if (token) out = out.split(token).join("[redacted]");
+  }
   return out.slice(0, 500);
 }
 
@@ -135,7 +143,7 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
   async function call(
     method: string,
     path: string,
-    init: { body?: unknown; idempotency_key?: string } = {}
+    init: { body?: unknown; idempotency_key?: string; secret?: string } = {}
   ): Promise<Response> {
     const headers: Record<string, string> = {
       authorization: `Bearer ${opts.token}`,
@@ -165,7 +173,7 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
       });
     }
     if (res.ok) return res;
-    throw await problem_of(res, opts.token);
+    throw await problem_of(res, opts.token, init.secret);
   }
 
   /** a 404 is an answer the caller reads, any other failure throws */
@@ -187,6 +195,9 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
       const res = await call("PUT", `/v1/tenants/${seg(label)}`, {
         body,
         idempotency_key: idempotency_key.put_tenant(body.npo_id, attempt),
+        // the connector key has no prefix to recognise: an error that echoes
+        // the request is cleaned of it by value
+        secret: body.connector_key,
       });
       return {
         tenant: await read<ITenant>(res),
@@ -246,7 +257,11 @@ async function read<T>(res: Response): Promise<T> {
   }
 }
 
-async function problem_of(res: Response, token: string): Promise<HostingError> {
+async function problem_of(
+  res: Response,
+  token: string,
+  secret?: string
+): Promise<HostingError> {
   const retryable = res.status >= 500 || res.status === 429;
   let title = "";
   let detail = "";
@@ -263,8 +278,8 @@ async function problem_of(res: Response, token: string): Promise<HostingError> {
   return new HostingError({
     status: res.status,
     retryable,
-    code: scrub(type || `http_${res.status}`, token),
-    message: scrub(text || `hosting answered ${res.status}`, token),
+    code: scrub(type || `http_${res.status}`, token, secret),
+    message: scrub(text || `hosting answered ${res.status}`, token, secret),
   });
 }
 

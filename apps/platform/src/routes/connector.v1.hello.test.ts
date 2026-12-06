@@ -73,6 +73,12 @@ describe("GET /connector/v1/hello", () => {
         "get_donor",
         "list_recurring_gifts",
         "create_photo_upload_link",
+        // what only a hosted nonprofit's site serves
+        "update_campaign_content",
+        "update_donation_page_content",
+        "reset_donation_page",
+        "get_content_catalog",
+        "record_donation",
       ],
     });
   });

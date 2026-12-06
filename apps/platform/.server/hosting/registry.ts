@@ -1,6 +1,8 @@
-import { and, asc, eq, gt, isNotNull, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, or, type SQL, sql } from "drizzle-orm";
+import { revoke_key } from "../partner/keys";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_sites } from "../pg/schema/hosted-sites";
+import { partner_keys } from "../pg/schema/partner";
 import { type ILabelSource, label_base, label_candidates } from "./label";
 
 export type SiteRow = typeof hosted_sites.$inferSelect;
@@ -145,25 +147,117 @@ export async function record_answer(
 export const ATTEMPT_LEASE_SECONDS = 120;
 
 /** true while the row, as `read` it, is a creation attempt that wrote within
- * the lease: its key is in flight and must not be revoked. the database's
- * clock decides, as it stamped the write */
+ * the lease, or has a repair pending whose key was minted within it, whatever
+ * its state: that attempt's key is in flight and must not be revoked. a
+ * refresh moves the state and `updated_at` but never the pending repair, so
+ * the repair's lease runs from its key's own mint time. the database's clock
+ * decides, as it stamped the write */
 export async function attempt_in_flight(
   db: DbOrTx,
   read: SiteRow
 ): Promise<boolean> {
+  const lease = sql`now() - make_interval(secs => ${ATTEMPT_LEASE_SECONDS})`;
   const [row] = await db
     .select({ held: sql<boolean>`true` })
     .from(hosted_sites)
     .where(
       and(
         eq(hosted_sites.npo_id, read.npo_id),
-        eq(hosted_sites.state, "creating"),
-        isNotNull(hosted_sites.partner_key_id),
-        gt(
-          hosted_sites.updated_at,
-          sql`now() - make_interval(secs => ${ATTEMPT_LEASE_SECONDS})`
+        or(
+          and(
+            eq(hosted_sites.state, "creating"),
+            isNotNull(hosted_sites.partner_key_id),
+            gt(hosted_sites.updated_at, lease)
+          ),
+          // the newest pending repair key is the one whose lease counts
+          sql`exists (select 1 from ${partner_keys} where ${partner_keys.id} = (${hosted_sites.repair_key_ids})[cardinality(${hosted_sites.repair_key_ids})] and ${partner_keys.created_at} > ${lease})`
         )
       )
     );
   return Boolean(row);
+}
+
+/** a repair's hosting call succeeded. when its key is still the newest pending
+ * one on the row (compare and set, the row locked), writes `patch`, empties the
+ * list and revokes `revoke` and every other pending key, all in one
+ * transaction. null, with nothing written or revoked, when another attempt
+ * owns the row by now */
+export async function settle_repair(
+  db: DbOrTx,
+  args: {
+    npo_id: number;
+    key_id: string;
+    patch: SitePatch;
+    /** the partner key this repair replaces */
+    revoke: string | null;
+    by: string | null;
+  }
+): Promise<SiteRow | null> {
+  return db.transaction(async (tx) => {
+    const [cur] = await tx
+      .select({ ids: hosted_sites.repair_key_ids })
+      .from(hosted_sites)
+      .where(eq(hosted_sites.npo_id, args.npo_id))
+      .for("update");
+    const ids = cur?.ids ?? [];
+    if (ids.at(-1) !== args.key_id) return null;
+    const [row] = await tx
+      .update(hosted_sites)
+      .set({ ...args.patch, repair_key_ids: [], updated_at: sql`now()` })
+      .where(eq(hosted_sites.npo_id, args.npo_id))
+      .returning();
+    const others = ids.filter((id) => id !== args.key_id);
+    for (const id of [args.revoke, ...others]) {
+      if (id) {
+        await revoke_key(tx, {
+          id,
+          npo_id: args.npo_id,
+          revoked_by: args.by,
+        });
+      }
+    }
+    return row ?? null;
+  });
+}
+
+/** a repair's own key is dropped (hosting refused it, or its reply came after
+ * another attempt owns the row): revoked and removed from the list in one
+ * transaction, whenever it arrives. no other id and no working key is
+ * touched. `owned` says whether the repair was still the newest on the row.
+ * only an owner moves the row's `updated_at` (a repair that lost it must not
+ * break another attempt's compare-and-set on the row) and only an owner's
+ * failure may be written to the row. `row` is the row as it now is, or null
+ * when it is gone */
+export async function release_repair_key(
+  db: DbOrTx,
+  args: { npo_id: number; key_id: string; by: string | null }
+): Promise<{ row: SiteRow | null; owned: boolean }> {
+  return db.transaction(async (tx) => {
+    const [cur] = await tx
+      .select({ ids: hosted_sites.repair_key_ids })
+      .from(hosted_sites)
+      .where(eq(hosted_sites.npo_id, args.npo_id))
+      .for("update");
+    const ids = cur?.ids ?? [];
+    const owned = ids.at(-1) === args.key_id;
+    let row: SiteRow | null = null;
+    if (ids.includes(args.key_id)) {
+      [row] = await tx
+        .update(hosted_sites)
+        .set({
+          repair_key_ids: sql`array_remove(${hosted_sites.repair_key_ids}, ${args.key_id})`,
+          ...(owned ? { updated_at: sql`now()` } : {}),
+        })
+        .where(eq(hosted_sites.npo_id, args.npo_id))
+        .returning();
+    } else if (cur) {
+      row = (await get_site(tx, args.npo_id)) ?? null;
+    }
+    await revoke_key(tx, {
+      id: args.key_id,
+      npo_id: args.npo_id,
+      revoked_by: args.by,
+    });
+    return { row: row ?? null, owned };
+  });
 }
