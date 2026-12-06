@@ -976,6 +976,52 @@ const PARTNER_READINESS = {
   },
 };
 
+const PARTNER_BALANCE = {
+  type: "object",
+  required: [
+    "currency",
+    "as_of",
+    "available_minor",
+    "pending_minor",
+    "savings_minor",
+    "investments_minor",
+    "next_payout",
+    "payout_minimum_minor",
+    "manage_url",
+  ],
+  properties: {
+    currency: { type: "string", enum: ["USD"] },
+    as_of: { type: "string", format: "date-time" },
+    available_minor: {
+      type: "integer",
+      description:
+        "The grant balance, once it has reached `payout_minimum_minor` and is due for payout; else 0.",
+    },
+    pending_minor: {
+      type: "integer",
+      description:
+        "The grant balance while it is below `payout_minimum_minor`; else 0.",
+    },
+    savings_minor: { type: "integer" },
+    investments_minor: { type: "integer" },
+    next_payout: {
+      nullable: true,
+      type: "object",
+      required: ["date", "amount_minor"],
+      properties: {
+        date: { type: "string", format: "date-time" },
+        amount_minor: { type: "integer" },
+      },
+      description: "Null when nothing is due.",
+    },
+    payout_minimum_minor: { type: "integer" },
+    manage_url: {
+      type: "string",
+      description: "The nonprofit's payouts page on better.giving.",
+    },
+  },
+};
+
 const PARTNER_WALLET_HOSTS = {
   type: "object",
   required: ["hosts"],
@@ -1020,7 +1066,7 @@ const PARTNER_STATUS_TEXT: Record<number, string> = {
   404: "Nothing matches this request.",
   409: "The `gift_id` was already used with a different amount, currency, method, donor, authorization or contribution choice (`contribution_offered`).",
   410: "The DAF authorization has expired (`authorization_expired`), or the events cursor is older than the 90 days events are kept or past the newest event (`cursor_expired`, whose `detail` names the newest `seq`).",
-  422: "The nonprofit or amount can't take this: `unsupported`, `below_minimum` (with `minimum_minor`) or `above_maximum`.",
+  422: "The nonprofit or amount can't take this: `unsupported`, `unprocessable`, `below_minimum` (with `minimum_minor`) or `above_maximum`.",
   429: "Too many requests. Wait for `Retry-After`, then retry.",
   500: "Better Giving hit an error.",
   502: "A payment provider (Stripe, PayPal, the DAF provider or the crypto processor) refused this request, and Better Giving has been told. The `gift_id` is free. The refusal is usually Better Giving's to fix (its provider credentials or settings), so repeating the same request can succeed once it has, but not before.",
@@ -1732,6 +1778,76 @@ const partner_ops = (): IOperation[] => [
     },
   },
   {
+    route: "api.partner.v1.balance",
+    path: "/api/partner/v1/balance",
+    method: "get",
+    op: {
+      operationId: "get_balance",
+      summary: "Get the nonprofit's Better Giving balance and next payout",
+      description:
+        "The figures the nonprofit's dashboard on better.giving shows, in integer minor units of USD. Read-only: money moves only on better.giving, at `manage_url`.",
+      security: [{ partnerKey: [] }],
+      responses: {
+        200: {
+          ...ok("The nonprofit's balance.", ref("PartnerBalance")),
+          headers: NO_STORE,
+        },
+        ...partner_problems(401, 429, 500),
+      },
+    },
+  },
+  {
+    route: "api.partner.v1.members",
+    path: "/api/partner/v1/members",
+    method: "put",
+    op: {
+      operationId: "put_members",
+      summary: "Replace the people on the nonprofit's team",
+      description:
+        "The site's whole list. The highest `version` is kept: an older or equal one changes nothing and still answers 200. Emails are lower-cased and de-duplicated. The answer carries no email. A missing or non-integer `version`, a malformed email or more than 500 members is 422 `unprocessable`.",
+      security: [{ partnerKey: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: {
+              type: "object",
+              required: ["version", "members"],
+              properties: {
+                version: { type: "integer", minimum: 0 },
+                members: {
+                  type: "array",
+                  maxItems: 500,
+                  items: {
+                    type: "object",
+                    required: ["email"],
+                    properties: { email: { type: "string" } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        200: {
+          description: "The list is stored, or a higher version already was.",
+          headers: NO_STORE,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["ok"],
+                properties: { ok: { type: "boolean", enum: [true] } },
+              },
+            },
+          },
+        },
+        ...partner_problems(401, 422, 429, 500),
+      },
+    },
+  },
+  {
     route: "api.partner.v1.payments",
     path: "/api/partner/v1/payments",
     method: "post",
@@ -2369,6 +2485,7 @@ export function openapi_doc(origin: string) {
         ConnectorProblem: CONNECTOR_PROBLEM,
         PartnerProblem: PARTNER_PROBLEM,
         PartnerReadiness: PARTNER_READINESS,
+        PartnerBalance: PARTNER_BALANCE,
         PartnerWalletHosts: PARTNER_WALLET_HOSTS,
         PartnerPayment: PARTNER_PAYMENT,
         PartnerPaymentEvent: PARTNER_PAYMENT_EVENT,

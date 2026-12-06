@@ -1,6 +1,7 @@
 export const PROBLEM_CODES = [
   "key_invalid",
   "invalid_request",
+  "unprocessable",
   "not_found",
   "idempotency_conflict",
   "fee_not_ready",
@@ -32,6 +33,7 @@ export type FieldError = { path: string; message: string };
 const STATUS: Record<PlainCode, number> = {
   key_invalid: 401,
   invalid_request: 400,
+  unprocessable: 422,
   not_found: 404,
   idempotency_conflict: 409,
   fee_not_ready: 409,
@@ -50,6 +52,7 @@ const STATUS: Record<PlainCode, number> = {
 const DEFAULT_MESSAGE: Record<ProblemCode, string> = {
   key_invalid: "The API key is missing, malformed or revoked.",
   invalid_request: "The request is invalid. Fix the listed fields and retry.",
+  unprocessable: "The body is well formed but a value in it is not valid.",
   not_found: "The requested resource was not found.",
   idempotency_conflict:
     "This Idempotency-Key was already used with a different request.",

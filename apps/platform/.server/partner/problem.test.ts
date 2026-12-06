@@ -157,6 +157,7 @@ describe("problem", () => {
         "retention_expired",
         "delivery_in_flight",
         "rotation_in_flight",
+        "unprocessable",
         "unsupported",
         "endpoint_limit",
         "coin_not_accepted",
