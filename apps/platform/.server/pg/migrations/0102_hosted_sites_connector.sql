@@ -12,6 +12,7 @@ CREATE TABLE "hosted_photo_links" (
 	CONSTRAINT "hosted_photo_links_token_hash_hex" CHECK ("hosted_photo_links"."token_hash" ~ '^[0-9a-f]{64}$')
 );
 --> statement-breakpoint
+ALTER TABLE "hosted_sites" ADD COLUMN "repair_key_id" text;--> statement-breakpoint
 ALTER TABLE "hosted_sites" ADD COLUMN "connector_key_sealed" text;--> statement-breakpoint
 ALTER TABLE "hosted_photo_links" ADD CONSTRAINT "hosted_photo_links_npo_id_npos_id_fk" FOREIGN KEY ("npo_id") REFERENCES "public"."npos"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "hosted_photo_links_npo_id_idx" ON "hosted_photo_links" USING btree ("npo_id");

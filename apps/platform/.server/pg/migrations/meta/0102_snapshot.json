@@ -1,5 +1,5 @@
 {
-  "id": "7fed580d-c3af-41df-9774-7a556b3c56a7",
+  "id": "bc97700f-4c75-4ccd-aa45-ff709bc32cc6",
   "prevId": "ba73a26f-2858-4361-b3c2-1cb2e6fe9cc1",
   "version": "7",
   "dialect": "postgresql",
@@ -3906,6 +3906,12 @@
         },
         "partner_key_id": {
           "name": "partner_key_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "repair_key_id": {
+          "name": "repair_key_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false

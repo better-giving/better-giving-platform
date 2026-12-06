@@ -1165,6 +1165,11 @@ describe("a live site without a connector key", () => {
     expect((await find_live_key(as_db(t.db), first_partner))?.id).toBe(
       failed.site.partner_key_id
     );
+    // the refused repair's own key is revoked and nothing is left pending
+    expect(failed.site.repair_key_id).toBeNull();
+    expect(
+      (await keys(npo.id)).filter((k) => k.revoked_at === null)
+    ).toHaveLength(1);
 
     // hosting still holds the old tenant: the rerun adopts it, keyless
     const adopted = await run(hosting, npo.id);
@@ -1200,6 +1205,112 @@ describe("a live site without a connector key", () => {
     const r = await run(hosting, npo.id);
 
     expect(r.site.state).toBe("live");
+    expect(unseal((await sealed_of(npo.id))!)).toBe(
+      hosting.stored_connector_keys.get("hope-water")
+    );
+  });
+
+  /** ends the pending repair's lease, as time passing would */
+  const end_lease = async (npo_id: number) => {
+    const pending = (await get_site(as_db(t.db), npo_id))!.repair_key_id!;
+    await t.db
+      .update(partner_keys)
+      .set({ created_at: sql`now() - interval '10 minutes'` })
+      .where(eq(partner_keys.id, pending));
+  };
+  const live_keys = async (npo_id: number) =>
+    (await keys(npo_id)).filter((k) => k.revoked_at === null);
+
+  test("a second repair cannot start while the first holds its lease, even after a refresh marks the row live", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    await lose_key(npo.id);
+    const puts = hosting.count("put_tenant");
+    const put = hosting.put_tenant.bind(hosting);
+    let second: Awaited<ReturnType<typeof run>> | null = null;
+    hosting.put_tenant = async (...args) => {
+      await refresh_site(as_db(t.db), hosting, npo.id);
+      expect((await get_site(as_db(t.db), npo.id))!.state).toBe("live");
+      second = await run(hosting, npo.id);
+      return put(...args);
+    };
+
+    const first = await run(hosting, npo.id);
+
+    expect(second).not.toBeNull();
+    // only the first repair reached hosting
+    expect(hosting.count("put_tenant")).toBe(puts + 1);
+    expect(first.site.repair_key_id).toBeNull();
+    expect(unseal(first.site.connector_key_sealed!)).toBe(
+      hosting.stored_connector_keys.get("hope-water")
+    );
+    expect(await live_keys(npo.id)).toHaveLength(1);
+  });
+
+  test("a late reply after a newer repair owns the row writes nothing and revokes its own key", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    await lose_key(npo.id);
+    const put = hosting.put_tenant.bind(hosting);
+    let a_partner = "";
+    let a_first = true;
+    hosting.put_tenant = async (...args) => {
+      if (!a_first) return put(...args);
+      a_first = false;
+      a_partner = args[1].partner_key!;
+      // hosting answers A, but the reply is slow: A's lease ends, a refresh
+      // marks the row live, and repair B runs to the end first
+      const answer = await put(...args);
+      await end_lease(npo.id);
+      await refresh_site(as_db(t.db), hosting, npo.id);
+      await run(hosting, npo.id);
+      return answer;
+    };
+
+    const a = await run(hosting, npo.id);
+
+    // B's keys are what hosting holds last and what Platform stores
+    const b_partner = hosting.stored_keys.get("hope-water")!;
+    expect(b_partner).not.toBe(a_partner);
+    expect(unseal((await sealed_of(npo.id))!)).toBe(
+      hosting.stored_connector_keys.get("hope-water")
+    );
+    expect(a.site.connector_key_sealed).toBe(await sealed_of(npo.id));
+    // A's key is revoked, and only B's is active
+    expect(await find_live_key(as_db(t.db), a_partner)).toBeNull();
+    const live = await live_keys(npo.id);
+    expect(live).toHaveLength(1);
+    expect((await find_live_key(as_db(t.db), b_partner))?.id).toBe(live[0].id);
+    expect((await get_site(as_db(t.db), npo.id))!.repair_key_id).toBeNull();
+  });
+
+  test("a repair whose reply was lost keeps its pending key, and a later repair ends with only the newest partner key and connector key", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    await lose_key(npo.id);
+    hosting.lose_next_put_answer(timed_out);
+
+    const lost = await run(hosting, npo.id);
+
+    // hosting may be using the pending key, so it stays beside the old one
+    expect(lost.site.repair_key_id).not.toBeNull();
+    expect(await live_keys(npo.id)).toHaveLength(2);
+    expect(await sealed_of(npo.id)).toBeNull();
+
+    // past the lease, once a refresh has marked the site live again
+    await end_lease(npo.id);
+    await refresh_site(as_db(t.db), hosting, npo.id);
+    const later = await run(hosting, npo.id);
+
+    expect(later.site.state).toBe("live");
+    expect(later.site.repair_key_id).toBeNull();
+    const newest = hosting.stored_keys.get("hope-water")!;
+    const live = await live_keys(npo.id);
+    expect(live).toHaveLength(1);
+    expect((await find_live_key(as_db(t.db), newest))?.id).toBe(live[0].id);
     expect(unseal((await sealed_of(npo.id))!)).toBe(
       hosting.stored_connector_keys.get("hope-water")
     );

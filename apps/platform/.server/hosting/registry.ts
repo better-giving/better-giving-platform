@@ -1,6 +1,7 @@
-import { and, asc, eq, gt, isNotNull, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, or, type SQL, sql } from "drizzle-orm";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_sites } from "../pg/schema/hosted-sites";
+import { partner_keys } from "../pg/schema/partner";
 import { type ILabelSource, label_base, label_candidates } from "./label";
 
 export type SiteRow = typeof hosted_sites.$inferSelect;
@@ -145,25 +146,53 @@ export async function record_answer(
 export const ATTEMPT_LEASE_SECONDS = 120;
 
 /** true while the row, as `read` it, is a creation attempt that wrote within
- * the lease: its key is in flight and must not be revoked. the database's
- * clock decides, as it stamped the write */
+ * the lease, or has a repair pending whose key was minted within it, whatever
+ * its state: that attempt's key is in flight and must not be revoked. a
+ * refresh moves the state and `updated_at` but never the pending repair, so
+ * the repair's lease runs from its key's own mint time. the database's clock
+ * decides, as it stamped the write */
 export async function attempt_in_flight(
   db: DbOrTx,
   read: SiteRow
 ): Promise<boolean> {
+  const lease = sql`now() - make_interval(secs => ${ATTEMPT_LEASE_SECONDS})`;
   const [row] = await db
     .select({ held: sql<boolean>`true` })
     .from(hosted_sites)
     .where(
       and(
         eq(hosted_sites.npo_id, read.npo_id),
-        eq(hosted_sites.state, "creating"),
-        isNotNull(hosted_sites.partner_key_id),
-        gt(
-          hosted_sites.updated_at,
-          sql`now() - make_interval(secs => ${ATTEMPT_LEASE_SECONDS})`
+        or(
+          and(
+            eq(hosted_sites.state, "creating"),
+            isNotNull(hosted_sites.partner_key_id),
+            gt(hosted_sites.updated_at, lease)
+          ),
+          sql`exists (select 1 from ${partner_keys} where ${partner_keys.id} = ${hosted_sites.repair_key_id} and ${partner_keys.created_at} > ${lease})`
         )
       )
     );
   return Boolean(row);
+}
+
+/** `patch` written only while `repair_key_id` is still the pending repair on
+ * the row, clearing it in the same write (compare and set). null when another
+ * attempt owns the row by now */
+export async function update_site_if_repair_owned(
+  db: DbOrTx,
+  npo_id: number,
+  repair_key_id: string,
+  patch: SitePatch
+): Promise<SiteRow | null> {
+  const [row] = await db
+    .update(hosted_sites)
+    .set({ ...patch, repair_key_id: null, updated_at: sql`now()` })
+    .where(
+      and(
+        eq(hosted_sites.npo_id, npo_id),
+        eq(hosted_sites.repair_key_id, repair_key_id)
+      )
+    )
+    .returning();
+  return row ?? null;
 }
