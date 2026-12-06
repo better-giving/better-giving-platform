@@ -231,6 +231,7 @@ export default function Page({ loaderData, params }: Route.ComponentProps) {
               id: String(npo.id),
               name: npo.name,
               hide_bg_tip: npo.hide_bg_tip,
+              fiscal_sponsored: npo.fiscal_sponsored,
               members: [String(npo.id)],
               donor_address_required: npo.donor_address_required,
             }}

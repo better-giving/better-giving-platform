@@ -123,13 +123,7 @@ export function TipField({ classes = "", ...p }: Props) {
           <RadioGroup.ItemHiddenInput />
         </RadioGroup.Item>
       </RadioGroup.Root>
-      {p.tip_format === "none" && (
-        <p className="text-gray-11 text-sm w-full">
-          <BgTxtLogoLink /> is a nonprofit and charges no platform fees. A small
-          optional contribution, separate from any payment processing fee, helps
-          keep this free for every nonprofit.
-        </p>
-      )}
+      {p.tip_format === "none" && <NoTipLine />}
       {p.tip_format !== "none" && (
         <p className="text-sm w-full">
           Your contribution to <BgTxtLogoLink /> is separate from payment
@@ -139,6 +133,23 @@ export function TipField({ classes = "", ...p }: Props) {
       )}
       {p.custom_tip}
     </div>
+  );
+}
+
+// a fiscally sponsored nonprofit pays the fiscal sponsorship fee on every gift,
+// so the "charges no platform fees" sentence is left off for it
+export function NoTipLine() {
+  const { don } = use_donation();
+  return (
+    <p className="text-gray-11 text-sm w-full">
+      {!don.recipient.fiscal_sponsored && (
+        <>
+          <BgTxtLogoLink /> is a nonprofit and charges no platform fees.{" "}
+        </>
+      )}
+      A small optional contribution, separate from any payment processing fee,
+      helps keep this free for every nonprofit.
+    </p>
   );
 }
 

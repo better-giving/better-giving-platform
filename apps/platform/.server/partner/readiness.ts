@@ -19,6 +19,7 @@ import {
   stripe_pk,
 } from "#/constants/env";
 import { PRIVACY_POLICY, TERMS_OF_USE_DONOR } from "#/constants/urls";
+import { fees } from "@/constants";
 import { DEDUCTIBILITY_STATEMENT, logo_url } from "@/constants/common";
 import { to_units } from "@/helpers/decimal";
 import type { IMsg } from "@/queue/types";
@@ -195,6 +196,7 @@ const clients = () => [
 
 interface INpoCheckout {
   active: boolean;
+  fiscal_sponsored: boolean;
   donate_methods: DonateMethodId[] | null;
   donate_frequencies: TFrequency[] | null;
   stripe_account_id: string | null;
@@ -268,6 +270,11 @@ function body_of(npo: INpoCheckout, wallet_hosts: IWalletHostRow[]) {
       starts_at: null,
     },
     wallet_hosts,
+    // the rate settlement takes as the `fsa` share, on every gift whether the
+    // contribution row is on or off; null for a plain nonprofit
+    fiscal_sponsorship: npo.fiscal_sponsored
+      ? { rate: fees.fiscal_sponsor }
+      : null,
   };
 }
 
@@ -304,6 +311,7 @@ async function checkout_of(db: DbOrTx, npo_id: number): Promise<INpoCheckout> {
   const [npo] = await db
     .select({
       active: npos.active,
+      fiscal_sponsored: npos.fiscal_sponsored,
       donate_methods: npos.donate_methods,
       donate_frequencies: npos.donate_frequencies,
       stripe_account_id: npos.stripe_account_id,

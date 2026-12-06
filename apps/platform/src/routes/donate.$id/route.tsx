@@ -64,6 +64,7 @@ function Page({ loaderData }: Route.ComponentProps) {
             id: endow.id.toString(),
             name: endow.name,
             hide_bg_tip: endow.hide_bg_tip,
+            fiscal_sponsored: endow.fiscal_sponsored,
             members: [],
             donor_address_required: endow.donor_address_required,
           }}
