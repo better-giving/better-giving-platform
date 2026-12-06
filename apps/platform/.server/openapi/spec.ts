@@ -977,7 +977,7 @@ const PARTNER_READINESS = {
     fiscal_sponsorship: {
       type: ["object", "null"],
       description:
-        "The fiscal sponsorship fee, for a nonprofit Better Giving fiscally sponsors: settlement takes `rate` of every gift, whether or not the donor adds a contribution. Null for a nonprofit that is not fiscally sponsored.",
+        "The fiscal sponsorship fee, for a nonprofit Better Giving fiscally sponsors: settlement takes `rate` of every gift (its processing fee included, any contribution excluded), whether or not the donor adds a contribution. Null for a nonprofit that is not fiscally sponsored.",
       required: ["rate"],
       properties: {
         rate: { type: "number", minimum: 0, maximum: 1 },

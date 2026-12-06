@@ -71,6 +71,32 @@ describe("public form loader", () => {
     });
   });
 
+  it("sends fiscal_sponsored false for a nonprofit that is not sponsored", async () => {
+    const [npo] = await test_db
+      .current!.db.insert(npos)
+      .values({
+        registration_number: "EIN-FORM-PLAIN",
+        name: "Plain",
+        endow_designation: "Charity",
+        overview_pt: "[]",
+        hq_country: "United States",
+      })
+      .returning();
+    await test_db.current!.db.insert(forms).values({
+      id: "form-plain",
+      name: "Plain drive",
+      owner_npo_id: npo.id,
+      recipient_npo_id: npo.id,
+    });
+
+    const d = await loader({
+      ...doc_args(new Request("https://x/forms/form-plain")),
+      params: { id: "form-plain" },
+    } as any);
+
+    expect(d.recipient_details.fiscal_sponsored).toBe(false);
+  });
+
   it("sends only the form fields the donation widget renders", async () => {
     const [npo] = await test_db
       .current!.db.insert(npos)

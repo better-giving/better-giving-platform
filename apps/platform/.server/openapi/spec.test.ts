@@ -746,13 +746,14 @@ describe("wallet host rows against the published schema", () => {
 
 describe("readiness body against the published schema", () => {
   let bodies = 0;
-  const real_body = async () => {
+  const real_body = async (fiscal_sponsored = false) => {
     const { db } = test_db.current!;
     bodies += 1;
     const staff = (await seed_user(db, `body-${bodies}@test.com`))!;
     const npo = (await seed_npo(db, {
       donate_methods: null,
       registration_number: `EIN-B${bodies}`,
+      fiscal_sponsored,
     }))!;
     await mint_key(as_db(db), { npo_id: npo.id, minted_by: staff.id });
     return readiness(as_db(db), npo.id);
@@ -781,6 +782,17 @@ describe("readiness body against the published schema", () => {
         rails: { ...body.rails, card: { state: "paused", offered: false } },
       })
     ).toEqual(['$.rails.card.state: "paused" not in enum']);
+  });
+
+  test("a fiscally sponsored body validates, and an out-of-range rate does not", async () => {
+    const schema = doc.components.schemas.PartnerReadiness as Json;
+    const body = await real_body(true);
+    expect(body.fiscal_sponsorship).toEqual({ rate: 0.029 });
+
+    expect(schema_errors(schema, body)).toEqual([]);
+    expect(
+      schema_errors(schema, { ...body, fiscal_sponsorship: { rate: 2 } })
+    ).not.toEqual([]);
   });
 
   test("the per-method maps are open, with every named method required, and the description says unknown keys and values are ignored", () => {

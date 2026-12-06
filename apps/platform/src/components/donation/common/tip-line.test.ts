@@ -21,8 +21,9 @@ describe("the nothing-picked tip line", () => {
   test("a plain nonprofit sees the no-platform-fees sentence first", () => {
     ctx.fiscal_sponsored = false;
     const html = text();
-    expect(html).toContain("charges no platform fees.");
-    expect(html).toContain("A small optional contribution");
+    expect(html).toContain(
+      "charges no platform fees. A small optional contribution"
+    );
   });
 
   test("a fiscally sponsored nonprofit's line starts at the optional contribution", () => {
