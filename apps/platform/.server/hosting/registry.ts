@@ -223,25 +223,41 @@ export async function settle_repair(
 /** a repair's own key is dropped (hosting refused it, or its reply came after
  * another attempt owns the row): revoked and removed from the list in one
  * transaction, whenever it arrives. no other id and no working key is
- * touched. the row as it now is, or null when it is gone */
+ * touched. `owned` says whether the repair was still the newest on the row:
+ * only then is the row's `updated_at` moved, so another attempt's compare and
+ * set on the row is not missed by a repair that lost it, and only then may the
+ * caller apply the repair's failure to the row. `row` is the row as it now is,
+ * or null when it is gone */
 export async function release_repair_key(
   db: DbOrTx,
   args: { npo_id: number; key_id: string; by: string | null }
-): Promise<SiteRow | null> {
+): Promise<{ row: SiteRow | null; owned: boolean }> {
   return db.transaction(async (tx) => {
-    const [row] = await tx
-      .update(hosted_sites)
-      .set({
-        repair_key_ids: sql`array_remove(${hosted_sites.repair_key_ids}, ${args.key_id})`,
-        updated_at: sql`now()`,
-      })
+    const [cur] = await tx
+      .select({ ids: hosted_sites.repair_key_ids })
+      .from(hosted_sites)
       .where(eq(hosted_sites.npo_id, args.npo_id))
-      .returning();
+      .for("update");
+    const ids = cur?.ids ?? [];
+    const owned = ids.at(-1) === args.key_id;
+    let row: SiteRow | null = null;
+    if (ids.includes(args.key_id)) {
+      [row] = await tx
+        .update(hosted_sites)
+        .set({
+          repair_key_ids: sql`array_remove(${hosted_sites.repair_key_ids}, ${args.key_id})`,
+          ...(owned ? { updated_at: sql`now()` } : {}),
+        })
+        .where(eq(hosted_sites.npo_id, args.npo_id))
+        .returning();
+    } else if (cur) {
+      row = (await get_site(tx, args.npo_id)) ?? null;
+    }
     await revoke_key(tx, {
       id: args.key_id,
       npo_id: args.npo_id,
       revoked_by: args.by,
     });
-    return row ?? null;
+    return { row: row ?? null, owned };
   });
 }

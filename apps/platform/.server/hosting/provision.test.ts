@@ -1438,10 +1438,58 @@ describe("a live site without a connector key", () => {
     await run(hosting, npo.id);
 
     const row = (await get_site(as_db(t.db), npo.id))!;
+    // A's refusal says nothing about B's attempt
+    expect(row.state).not.toBe("failed");
     // only B's key is still listed, and A's is revoked
     expect(row.repair_key_ids).toHaveLength(1);
     const live = (await live_keys(npo.id)).map((k) => k.id).sort();
     expect(live).toEqual([working, row.repair_key_ids[0]].sort());
+  });
+
+  test("a refusal that arrives after a newer repair has succeeded leaves the site live with that repair's keys", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    await lose_key(npo.id);
+    const put = hosting.put_tenant.bind(hosting);
+    let a_first = true;
+    let a_partner = "";
+    hosting.put_tenant = async (...args) => {
+      if (!a_first) return put(...args);
+      a_first = false;
+      a_partner = args[1].partner_key!;
+      // A's refusal is slow: its lease ends, a refresh marks the row live and
+      // repair B runs to the end
+      await end_lease(npo.id);
+      await refresh_site(as_db(t.db), hosting, npo.id);
+      await run(hosting, npo.id);
+      throw new HostingError({
+        status: 422,
+        retryable: false,
+        code: "invalid",
+        message: "hosting refused the tenant",
+      });
+    };
+
+    const a = await run(hosting, npo.id);
+
+    const row = (await get_site(as_db(t.db), npo.id))!;
+    expect(row.state).toBe("live");
+    expect(row.last_error).toBeNull();
+    expect(a.site.state).toBe("live");
+    expect(a.site.last_error).toBeNull();
+    expect(unseal(row.connector_key_sealed!)).toBe(
+      hosting.stored_connector_keys.get("hope-water")
+    );
+    // A's key is revoked and B's partner key is the only active one
+    expect(await find_live_key(as_db(t.db), a_partner)).toBeNull();
+    const live = await live_keys(npo.id);
+    expect(live).toHaveLength(1);
+    expect(
+      (await find_live_key(as_db(t.db), hosting.stored_keys.get("hope-water")!))
+        ?.id
+    ).toBe(live[0].id);
+    expect(row.repair_key_ids).toEqual([]);
   });
 
   test("a refusal's revoke and its removal from the list are one transaction", async () => {

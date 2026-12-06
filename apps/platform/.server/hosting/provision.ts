@@ -282,12 +282,12 @@ export async function provision_site(
       });
       if (!owned) {
         // a newer attempt owns the row: only this repair's key goes
-        const current =
-          (await release_repair_key(db, {
-            npo_id: npo.id,
-            key_id: claimed.key_id,
-            by: args.by,
-          })) ?? (await get_site(db, npo.id))!;
+        const { row } = await release_repair_key(db, {
+          npo_id: npo.id,
+          key_id: claimed.key_id,
+          by: args.by,
+        });
+        const current = row ?? (await get_site(db, npo.id))!;
         return { site: current, ready: current.ready_at !== null };
       }
       site = owned;
@@ -302,12 +302,18 @@ export async function provision_site(
       // only this repair's own key is revoked and delisted, in one
       // transaction, whether the refusal comes inside its lease or past it;
       // other attempts' keys stay listed
-      const released = await release_repair_key(db, {
+      const { row, owned } = await release_repair_key(db, {
         npo_id: npo.id,
         key_id: claimed.key_id,
         by: args.by,
       });
-      if (released) site = released;
+      // a repair that no longer owns the row (a newer one has claimed or
+      // finished it) must not write its failure over that attempt's row
+      if (!owned) {
+        const current = row ?? (await get_site(db, npo.id))!;
+        return { site: current, ready: current.ready_at !== null };
+      }
+      if (row) site = row;
     }
     return fail(err);
   }
