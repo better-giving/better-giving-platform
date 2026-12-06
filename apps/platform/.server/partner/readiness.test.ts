@@ -516,13 +516,9 @@ describe("readiness", () => {
   });
 
   test("fiscal_sponsorship names the sponsorship fee for a sponsored nonprofit and is null for a plain one", async () => {
-    const { fees } = await import("@/constants");
     const sponsored = await seed_tenant({ fiscal_sponsored: true });
     const plain = await seed_tenant({ fiscal_sponsored: false });
 
-    expect((await read(sponsored)).fiscal_sponsorship).toEqual({
-      rate: fees.fiscal_sponsor,
-    });
     expect((await read(sponsored)).fiscal_sponsorship).toEqual({ rate: 0.029 });
     expect((await read(plain)).fiscal_sponsorship).toBeNull();
   });
@@ -530,7 +526,7 @@ describe("readiness", () => {
   test("flipping the sponsored flag changes the fingerprint and bumps the revision once", async () => {
     const id = await seed_tenant({ fiscal_sponsored: false });
     const before = await read(id);
-    expect(await read(id)).toMatchObject({ revision: before.revision });
+    expect(await read(id)).toEqual(before);
 
     await t.db
       .update(npos)
@@ -543,7 +539,7 @@ describe("readiness", () => {
     expect(fingerprint_of(after_body)).not.toBe(fingerprint_of(before_body));
     expect(after.fiscal_sponsorship).toEqual({ rate: 0.029 });
     expect(after.revision).toBe(before.revision + 1);
-    expect((await read(id)).revision).toBe(after.revision);
+    expect(await read(id)).toEqual(after);
   });
 });
 

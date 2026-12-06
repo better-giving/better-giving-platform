@@ -853,6 +853,7 @@ const PARTNER_READINESS = {
     "coins",
     "contribution",
     "wallet_hosts",
+    "fiscal_sponsorship",
   ],
   properties: {
     revision: {
@@ -972,6 +973,15 @@ const PARTNER_READINESS = {
       type: "array",
       description: "The rows `GET /wallet-hosts` answers.",
       items: PARTNER_WALLET_HOST,
+    },
+    fiscal_sponsorship: {
+      type: ["object", "null"],
+      description:
+        "The fiscal sponsorship fee, for a nonprofit Better Giving fiscally sponsors: settlement takes `rate` of every gift, whether or not the donor adds a contribution. Null for a nonprofit that is not fiscally sponsored.",
+      required: ["rate"],
+      properties: {
+        rate: { type: "number", minimum: 0, maximum: 1 },
+      },
     },
   },
 };

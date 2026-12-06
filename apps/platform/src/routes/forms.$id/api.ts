@@ -11,6 +11,7 @@ export interface IRecipient {
   name: string;
   hide_bg_tip?: boolean;
   donor_address_required?: boolean;
+  fiscal_sponsored?: boolean;
 }
 
 // the anonymous, cdn-cached payload: only what the donation widget renders
@@ -63,6 +64,7 @@ export const loader = async ({ params, url }: Route.LoaderArgs) => {
       name: x.name,
       hide_bg_tip: x.hide_bg_tip,
       donor_address_required: x.donor_address_required,
+      fiscal_sponsored: x.fiscal_sponsored,
     },
     base_url: url.origin,
   } satisfies ILoader;

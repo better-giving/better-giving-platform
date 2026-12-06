@@ -28,6 +28,7 @@ export default function Page({ loaderData, params }: Route.ComponentProps) {
       hide_bg_tip: rd.hide_bg_tip,
       members: [],
       donor_address_required: rd.donor_address_required,
+      fiscal_sponsored: rd.fiscal_sponsored,
     },
     config: {
       id: d.id,

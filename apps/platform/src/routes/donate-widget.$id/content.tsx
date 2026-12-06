@@ -32,6 +32,7 @@ export function Content({
     hide_bg_tip: npo.hide_bg_tip,
     members: [],
     donor_address_required: npo.donor_address_required,
+    fiscal_sponsored: npo.fiscal_sponsored,
   };
 
   const ms: any = config.methods ?? all_method_ids;

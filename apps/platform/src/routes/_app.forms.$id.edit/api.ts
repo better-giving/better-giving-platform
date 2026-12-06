@@ -18,6 +18,7 @@ export interface IRecipient {
   members: string[];
   program?: { id: string; title: string };
   hide_bg_tip?: boolean;
+  fiscal_sponsored?: boolean;
 }
 
 export interface ILoader extends FormRow {
@@ -42,7 +43,12 @@ const recipient_fn = async (
   if (npo_id) {
     const x = await npo_get(npo_id);
     if (!x) return;
-    return { name: x.name, members: [], hide_bg_tip: x.hide_bg_tip };
+    return {
+      name: x.name,
+      members: [],
+      hide_bg_tip: x.hide_bg_tip,
+      fiscal_sponsored: x.fiscal_sponsored,
+    };
   }
 };
 

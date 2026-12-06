@@ -29,6 +29,7 @@ export function Preview({
       hide_bg_tip: rd.hide_bg_tip,
       members: rd.members,
       donor_address_required: false,
+      fiscal_sponsored: rd.fiscal_sponsored,
     },
     donor: donor_fv_blank,
     config: {

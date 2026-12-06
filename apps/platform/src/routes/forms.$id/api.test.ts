@@ -42,6 +42,7 @@ describe("public form loader", () => {
         hq_country: "United States",
         hide_bg_tip: true,
         donor_address_required: true,
+        fiscal_sponsored: true,
         liq: 1234,
         cash: 567,
         lock_units: 89,
@@ -66,6 +67,7 @@ describe("public form loader", () => {
       name: "Recipient",
       hide_bg_tip: true,
       donor_address_required: true,
+      fiscal_sponsored: true,
     });
   });
 
