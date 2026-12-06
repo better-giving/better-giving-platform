@@ -15,9 +15,8 @@ const SENT = ["content-type", "accept", "idempotency-key"] as const;
 const RETURNED = ["content-type", "retry-after"] as const;
 
 /** the key a refusal was last reported for, per nonprofit, in this server
- * instance: a caller retrying
- * against a turned-off connection does not report again until staff reconnect
- * (a new key) */
+ * instance: a caller retrying against a turned-off connection does not report
+ * again until staff reconnect (a new key) */
 const reported = new Map<number, string>();
 
 /** nonprofits whose site fault was reported in this server instance */

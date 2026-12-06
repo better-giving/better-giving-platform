@@ -311,8 +311,8 @@ export async function sweep(
   // a hosted link's site token is sealed on its row, so it goes once expired.
   // As with a classic link, one that saved a photo stays: its page reads
   // "saved". An upload claimed just before expiry can still be finishing, so
-  // an unsaved link is kept until a window past its expiry, or, when it was
-  // claimed, past its claim, whichever ends later
+  // an unsaved link is kept until a window past its expiry; a claimed one, until
+  // a window past its claim and its expiry has passed, whichever is later
   const upload_over = new Date(
     now.getTime() - HOSTED_UPLOAD_WINDOW_MS
   ).toISOString();
