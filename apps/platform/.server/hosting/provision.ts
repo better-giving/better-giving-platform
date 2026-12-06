@@ -195,13 +195,11 @@ export async function provision_site(
       });
     }
     const minted = await mint_key(tx, { npo_id: npo.id, minted_by: args.by });
-    // the site's format: 32 random bytes, base64url. kept sealed, to be the
-    // bearer of forwarded connector requests; replaced with every attempt
+    // the site's format: 32 random bytes, base64url. it is stored once hosting
+    // has taken it (below), so a failed attempt never leaves a key the site
+    // does not hold for a later run to forward with
     const connector_key = randomBytes(32).toString("base64url");
-    const row = await update_site(tx, npo.id, {
-      partner_key_id: minted.id,
-      connector_key_sealed: seal(connector_key),
-    });
+    const row = await update_site(tx, npo.id, { partner_key_id: minted.id });
     return { row, key: minted.key, connector_key };
   });
   if (!claimed) return settle(args, (await get_site(db, npo.id))!);
@@ -231,7 +229,12 @@ export async function provision_site(
       // attempt with a new key id, which hosting sees as a new request
       claimed.row.partner_key_id!
     );
-    site = await write_unless_moved(db, site, from_tenant(made));
+    // the bearer of forwarded connector requests, replaced with every attempt.
+    // a write that landed since is another attempt's and stands
+    site = await write_unless_moved(db, site, {
+      ...from_tenant(made),
+      connector_key_sealed: seal(connector_key),
+    });
   } catch (err) {
     return fail(err);
   }

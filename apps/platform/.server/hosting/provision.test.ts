@@ -1136,6 +1136,39 @@ describe("a live site without a connector key", () => {
     ).toHaveLength(1);
   });
 
+  test("a repair hosting refused leaves no key the site does not hold, and the next provision repairs it", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    await lose_key(npo.id);
+    hosting.fail_next_on(
+      "put_tenant",
+      () =>
+        new HostingError({
+          status: 422,
+          retryable: false,
+          code: "invalid",
+          message: "hosting refused the tenant",
+        })
+    );
+
+    const failed = await run(hosting, npo.id);
+    expect(failed.site.state).toBe("failed");
+    expect(await sealed_of(npo.id)).toBeNull();
+
+    // hosting still holds the old tenant: the rerun adopts it, keyless
+    const adopted = await run(hosting, npo.id);
+    expect(adopted.site.state).toBe("live");
+    expect(await sealed_of(npo.id)).toBeNull();
+
+    // so the key forwarded with is never one the site was not given
+    const repaired = await run(hosting, npo.id);
+    expect(repaired.site.state).toBe("live");
+    expect(unseal((await sealed_of(npo.id))!)).toBe(
+      hosting.stored_connector_keys.get("hope-water")
+    );
+  });
+
   test("two repairs at once send one new attempt", async () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
