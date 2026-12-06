@@ -362,6 +362,25 @@ describe("what comes back from the site", () => {
   });
 });
 
+describe("a live site without a connector key", () => {
+  test("is answered plainly, the detail tells staff to refresh the site, and nothing is sent", async () => {
+    const { npo } = await hosted_npo();
+    await update_site(as_db(t.db), npo.id, { connector_key_sealed: null });
+
+    const res = (await forward_if_hosted(
+      as_db(t.db),
+      req("/connector/v1/campaigns"),
+      npo.id
+    )) as Response;
+
+    expect(res.status).toBe(503);
+    const body = await res.json();
+    expect(body.code).toBe("site_unavailable");
+    expect(body.detail).toContain("Better Giving staff must refresh the site");
+    expect(fetch_mock).not.toHaveBeenCalled();
+  });
+});
+
 describe("a hosted nonprofit whose site is not ready", () => {
   test.each(["requested", "creating", "paused", "failed"] as const)(
     "%s is answered plainly and nothing is sent",

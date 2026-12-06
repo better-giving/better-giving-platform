@@ -16,6 +16,7 @@ import { npos } from "../pg/schema/npo";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
 import { read_hosted_photo_page } from "./hosted-photo";
 import { sweep } from "./keys";
+import { HOSTED_UPLOAD_WINDOW_MS } from "./photo-links";
 
 const as_db = (x: unknown) => x as DbOrTx;
 const NOW = new Date("2026-12-05T12:00:00.000Z");
@@ -77,6 +78,31 @@ describe("the connector sweep and a hosted site", () => {
     expect(swept.photo_links_deleted).toBe(1);
     const left = await t.db.select().from(hosted_photo_links);
     expect(left.map((l) => l.id)).toEqual(["link-b"]);
+  });
+
+  test("keeps a link whose upload can still finish, and deletes it once the window has passed", async () => {
+    const npo = await seed_site();
+    const expired = new Date(NOW.getTime() - 30_000);
+    await t.db.insert(hosted_photo_links).values([
+      // claimed one second before it expired: its upload is still with the site
+      {
+        ...link(npo.id, "c", expired),
+        used_at: new Date(expired.getTime() - 1000).toISOString(),
+      },
+      // expired and never claimed: inside the window it is still kept
+      link(npo.id, "d", expired),
+    ]);
+
+    const inside = await sweep(as_db(t.db), NOW);
+
+    expect(inside.photo_links_deleted).toBe(0);
+    expect(await t.db.select().from(hosted_photo_links)).toHaveLength(2);
+
+    const after = new Date(expired.getTime() + HOSTED_UPLOAD_WINDOW_MS + 1000);
+    const outside = await sweep(as_db(t.db), after);
+
+    expect(outside.photo_links_deleted).toBe(2);
+    expect(await t.db.select().from(hosted_photo_links)).toHaveLength(0);
   });
 
   test("keeps a link that saved a photo, as the classic sweep does, and it still reads saved", async () => {

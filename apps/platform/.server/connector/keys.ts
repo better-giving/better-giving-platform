@@ -11,7 +11,7 @@ import {
 import { hosted_photo_links } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
 import { user_npo_memberships } from "../pg/schema/user";
-import { PHOTO_LINK_KEEP_MS } from "./photo-links";
+import { HOSTED_UPLOAD_WINDOW_MS, PHOTO_LINK_KEEP_MS } from "./photo-links";
 
 class MembershipGone extends Error {
   constructor() {
@@ -308,14 +308,29 @@ export async function sweep(
       )
     )
     .returning({ id: connector_photo_links.id });
-  // a hosted link's site token is sealed on its row, so it goes at expiry. As
-  // with a classic link, one that saved a photo stays: its page reads "saved"
+  // a hosted link's site token is sealed on its row, so it goes once expired.
+  // As with a classic link, one that saved a photo stays: its page reads
+  // "saved". An upload claimed just before expiry can still be finishing, so
+  // an unsaved link is kept until a window past its expiry, or, when it was
+  // claimed, past its claim, whichever ends later
+  const upload_over = new Date(
+    now.getTime() - HOSTED_UPLOAD_WINDOW_MS
+  ).toISOString();
   const hosted_links = await db
     .delete(hosted_photo_links)
     .where(
       and(
-        lt(hosted_photo_links.expires_at, now_iso),
-        isNull(hosted_photo_links.saved_at)
+        isNull(hosted_photo_links.saved_at),
+        or(
+          and(
+            isNull(hosted_photo_links.used_at),
+            lt(hosted_photo_links.expires_at, upload_over)
+          ),
+          and(
+            lt(hosted_photo_links.used_at, upload_over),
+            lt(hosted_photo_links.expires_at, now_iso)
+          )
+        )
       )
     )
     .returning({ id: hosted_photo_links.id });

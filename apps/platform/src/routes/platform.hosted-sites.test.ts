@@ -17,6 +17,7 @@ import {
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import type { FakeHosting } from "$/hosting/fake";
+import { seal } from "$/partner/keys";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 // the staff action under its real parent, as in platform.partner-keys.test.ts:
@@ -195,6 +196,8 @@ const seed_site = async (
     label: "hope-water",
     state,
     ready_at: ready ? new Date().toISOString() : null,
+    // a live site holds its connector key; one without it is repaired
+    connector_key_sealed: seal("site-connector-key"),
   });
   return npo;
 };

@@ -9,13 +9,16 @@ import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_photo_links } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
 import { PHOTO_TYPE_REFUSED, read_upload } from "./photo-file";
-import { PHOTO_CLAIM_PENDING_MS, PHOTO_LINK_TTL_MS } from "./photo-links";
+import {
+  HOSTED_UPLOAD_TIMEOUT_MS,
+  PHOTO_CLAIM_PENDING_MS,
+  PHOTO_LINK_TTL_MS,
+} from "./photo-links";
 import type { PhotoResult } from "./photo-page";
 
 /** the site's own link: `/photo/<token>` on its origin, single use */
 const SITE_LINK_RE = /^\/photo\/([A-Za-z0-9_-]{16,128})$/;
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
-const SITE_TIMEOUT_MS = 25_000;
 
 const sha256_hex = (value: string) =>
   createHash("sha256").update(value, "utf8").digest("hex");
@@ -191,7 +194,7 @@ export async function save_hosted_photo(
         method: "POST",
         body: form,
         redirect: "error",
-        signal: AbortSignal.timeout(SITE_TIMEOUT_MS),
+        signal: AbortSignal.timeout(HOSTED_UPLOAD_TIMEOUT_MS),
       }
     );
   } catch (err) {

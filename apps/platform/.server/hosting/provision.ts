@@ -80,8 +80,13 @@ const settle = (args: IProvisionArgs, site: SiteRow) =>
     ? finish_endpoint(args, site)
     : Promise.resolve({ site, ready: false });
 
-/** safe to run again at any point. a live site that is ready is answered with
- * no call; hosting already holding the tenant is adopted with no key; only a
+/** a live site that has no connector key (it went live before the key existed,
+ * or lost it) cannot forward connector requests until a new attempt mints one */
+const needs_key = (site: SiteRow) => !site.connector_key_sealed;
+
+/** safe to run again at any point. a live site that is ready and holds its
+ * connector key is answered with no call; a live one without a key starts a
+ * new attempt, which mints and sends both keys; hosting already holding the tenant is adopted with no key; only a
  * tenant hosting does not know mints a key and is created. nothing already
  * made (payments, events, endpoints) is rolled back or touched */
 export async function provision_site(
@@ -91,7 +96,9 @@ export async function provision_site(
   if (!hosting) throw new HostingOffError();
 
   const early = await get_site(db, args.npo_id);
-  if (early?.state === "live") return finish_endpoint(args, early);
+  if (early?.state === "live" && !needs_key(early)) {
+    return finish_endpoint(args, early);
+  }
 
   const [npo] = await db
     .select({
@@ -129,7 +136,10 @@ export async function provision_site(
     slug: npo.slug,
     name: npo.name,
   });
-  if (site.state === "live") return finish_endpoint(args, site);
+  if (site.state === "live" && !needs_key(site)) {
+    return finish_endpoint(args, site);
+  }
+  const repairing = site.state === "live";
 
   // a retryable error may come after hosting acted on the call, so the state
   // stands: a creating row keeps its attempt's key in flight, and writing the
@@ -153,7 +163,9 @@ export async function provision_site(
     return fail(err);
   }
 
-  if (tenant) {
+  // a live site without a connector key is a tenant hosting already holds, so
+  // adopting it would leave it keyless: it gets a new attempt instead
+  if (tenant && !repairing) {
     return settle(
       args,
       await write_unless_moved(db, site, answer_patch(site, tenant))

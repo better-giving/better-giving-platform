@@ -1064,3 +1064,88 @@ describe("connector key", () => {
     expect(unseal((await sealed_of(npo.id))!)).toBe(second);
   });
 });
+
+describe("a live site without a connector key", () => {
+  const sealed_of = async (npo_id: number) =>
+    (await get_site(as_db(t.db), npo_id))!.connector_key_sealed;
+  const lose_key = (npo_id: number) =>
+    t.db
+      .update(hosted_sites)
+      .set({ connector_key_sealed: null })
+      .where(eq(hosted_sites.npo_id, npo_id));
+
+  test("gets a new attempt that sends both keys and ends with a sealed key", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    const first_partner = hosting.stored_keys.get("hope-water")!;
+    const first_connector = hosting.stored_connector_keys.get("hope-water")!;
+    await lose_key(npo.id);
+
+    const r = await run(hosting, npo.id);
+
+    expect(hosting.count("put_tenant")).toBe(2);
+    const [a, b] = hosting.calls
+      .filter((c) => c.op === "put_tenant")
+      .map((c) => c.idempotency_key);
+    expect(b).not.toBe(a);
+    const partner = hosting.stored_keys.get("hope-water")!;
+    const connector = hosting.stored_connector_keys.get("hope-water")!;
+    expect(partner).not.toBe(first_partner);
+    expect(connector).not.toBe(first_connector);
+    expect(r.site.state).toBe("live");
+    expect(r.ready).toBe(true);
+    expect(unseal((await sealed_of(npo.id))!)).toBe(connector);
+    // the old partner key is revoked and the new one is the live key
+    const live = (await keys(npo.id)).filter((k) => k.revoked_at === null);
+    expect(live).toHaveLength(1);
+    expect((await find_live_key(as_db(t.db), partner))?.id).toBe(live[0].id);
+    expect(await find_live_key(as_db(t.db), first_partner)).toBeNull();
+  });
+
+  test("a live site that has its key makes no hosting call", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    const before = await sealed_of(npo.id);
+    hosting.calls.length = 0;
+
+    const r = await run(hosting, npo.id);
+
+    expect(hosting.calls).toHaveLength(0);
+    expect(r.ready).toBe(true);
+    expect(await sealed_of(npo.id)).toBe(before);
+  });
+
+  test("a repeat of the repair is safe: nothing more is sent and the key stays", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    await lose_key(npo.id);
+    await run(hosting, npo.id);
+    const repaired = await sealed_of(npo.id);
+    const puts = hosting.count("put_tenant");
+
+    await run(hosting, npo.id);
+    await run(hosting, npo.id);
+
+    expect(hosting.count("put_tenant")).toBe(puts);
+    expect(await sealed_of(npo.id)).toBe(repaired);
+    expect(
+      (await keys(npo.id)).filter((k) => k.revoked_at === null)
+    ).toHaveLength(1);
+  });
+
+  test("two repairs at once send one new attempt", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    await lose_key(npo.id);
+    const puts = hosting.count("put_tenant");
+
+    await Promise.all([run(hosting, npo.id), run(hosting, npo.id)]);
+
+    expect(hosting.count("put_tenant")).toBe(puts + 1);
+    expect(await sealed_of(npo.id)).not.toBeNull();
+  });
+});

@@ -11,6 +11,13 @@ export const PHOTO_LINK_TTL_MS = photo_link_ttl_ms;
  * saved photo until then, and the sweep deletes a row that saved nothing
  * after it */
 export const PHOTO_LINK_KEEP_MS = 24 * 60 * 60 * 1000;
+/** how long Platform waits on a hosted site's photo endpoint */
+export const HOSTED_UPLOAD_TIMEOUT_MS = 25_000;
+/** how long past its expiry a hosted link's upload can still be finishing: a
+ * link claimed just before expiry is answered within the upload timeout, plus
+ * a margin for the write that records it. the sweep keeps an unsaved hosted
+ * link at least this long past `expires_at` */
+export const HOSTED_UPLOAD_WINDOW_MS = HOSTED_UPLOAD_TIMEOUT_MS + 60_000;
 /** how long after its claim a link that recorded no photo still reads as a
  * save in flight; past it, the claiming request is taken to have died */
 export const PHOTO_CLAIM_PENDING_MS = 5 * 60 * 1000;
