@@ -363,7 +363,7 @@ describe("what comes back from the site", () => {
 });
 
 describe("a live site without a connector key", () => {
-  test("is answered plainly, the detail tells staff to refresh the site, and nothing is sent", async () => {
+  test("is answered plainly, the detail tells staff to provision the site again, and nothing is sent", async () => {
     const { npo } = await hosted_npo();
     await update_site(as_db(t.db), npo.id, { connector_key_sealed: null });
 
@@ -376,7 +376,9 @@ describe("a live site without a connector key", () => {
     expect(res.status).toBe(503);
     const body = await res.json();
     expect(body.code).toBe("site_unavailable");
-    expect(body.detail).toContain("Better Giving staff must refresh the site");
+    expect(body.detail).toContain(
+      "Better Giving staff must provision the site again"
+    );
     expect(fetch_mock).not.toHaveBeenCalled();
   });
 });

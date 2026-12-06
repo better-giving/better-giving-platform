@@ -195,7 +195,7 @@ export async function forward_if_hosted(
   const ready = site.state === "live" && site.ready_at !== null;
   if (!ready || !site.connector_key_sealed) {
     return unavailable(
-      "This nonprofit's site is not available yet. Better Giving staff must refresh the site."
+      "This nonprofit's site is not available yet. Better Giving staff must provision the site again."
     );
   }
   const keyed = { ...site, connector_key_sealed: site.connector_key_sealed };

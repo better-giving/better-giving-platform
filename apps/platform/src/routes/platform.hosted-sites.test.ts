@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { RouteConfigEntry } from "@react-router/dev/routes";
+import { eq } from "drizzle-orm";
 import {
   createStaticHandler,
   type RouteObject,
@@ -17,7 +18,7 @@ import {
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import type { FakeHosting } from "$/hosting/fake";
-import { seal } from "$/partner/keys";
+import { seal, unseal } from "$/partner/keys";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 // the staff action under its real parent, as in platform.partner-keys.test.ts:
@@ -297,6 +298,30 @@ describe("ops", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ state: "live", ready: true });
     expect(fake.current!.calls).toHaveLength(0);
+  });
+
+  test("provision on a live site that lost its connector key sends a new attempt and stores a key", async () => {
+    const npo = await seed_member_npo();
+    const { db } = test_db.current!;
+    await hit("POST", { op: "provision", npo_id: npo.id });
+    await db
+      .update(hosted_sites)
+      .set({ connector_key_sealed: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
+    const puts = fake.current!.count("put_tenant");
+
+    const res = await hit("POST", { op: "provision", npo_id: npo.id });
+
+    expect(res.status).toBe(200);
+    expect(fake.current!.count("put_tenant")).toBe(puts + 1);
+    const [row] = await db
+      .select()
+      .from(hosted_sites)
+      .where(eq(hosted_sites.npo_id, npo.id));
+    expect(row.connector_key_sealed).not.toBeNull();
+    expect(unseal(row.connector_key_sealed!)).toBe(
+      fake.current!.stored_connector_keys.get("hope-water")
+    );
   });
 
   test("provision for a nonprofit with no member is 409", async () => {
