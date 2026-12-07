@@ -1,5 +1,5 @@
 import { ExtLink } from "@better-giving/ui";
-import { href, Link } from "react-router";
+import { href, Link, useLocation } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import flying_character from "#/assets/images/flying-character.webp";
 import { Steps } from "#/components/donation";
@@ -7,13 +7,32 @@ import { DappLogo } from "#/components/image";
 import { app_name, base_url } from "#/constants/env";
 import { INTERCOM_HELP, PRIVACY_POLICY } from "#/constants/urls";
 import { metas } from "#/helpers/seo";
+import { focus_without_ring } from "#/hooks/use-route-focus";
 import type { DonateMethodId, TFrequency } from "@/schemas";
 import type { Route } from "./+types/route";
 import { FAQ } from "./faq";
 import { OrgCard } from "./org-card";
 
 export { site_loader as loader } from "#/api/donate-loader";
-export const clientLoader = createClientLoaderCache<Route.ClientLoaderArgs>();
+
+const cached_loader = createClientLoaderCache<Route.ClientLoaderArgs>();
+/** a visit without a program always reaches the server: a nonprofit with a hosted site is redirected there, and a cached page would hide that */
+export const clientLoader = Object.assign(
+  async (args: Route.ClientLoaderArgs) => {
+    if (new URL(args.request.url).searchParams.has("programId")) {
+      return cached_loader(args);
+    }
+    const data = await args.serverLoader();
+    // the shape `CacheRoute` reads, with nothing to refresh or store
+    return {
+      ...data,
+      serverData: data,
+      deferredServerData: undefined,
+      key: "",
+    };
+  },
+  { hydrate: true as const }
+);
 
 export const meta: Route.MetaFunction = ({ loaderData: d }) => {
   if (!d) return [];
@@ -29,6 +48,7 @@ export const meta: Route.MetaFunction = ({ loaderData: d }) => {
 export default CacheRoute(Page);
 function Page({ loaderData }: Route.ComponentProps) {
   const { endow, program, user, base_url } = loaderData;
+  const { search } = useLocation();
   return (
     <div className="w-full">
       <h1 className="sr-only">Donate to {endow.name}</h1>
@@ -88,7 +108,17 @@ function Page({ loaderData }: Route.ComponentProps) {
         <p className="mb-4 max-md:col-start-1 text-sm leading-normal text-left text-gray-11">
           <span className="block mb-0.5">
             Need help? See{" "}
-            <Link to="./#faqs" className="link font-medium">
+            {/* path and search kept so this is a hash-only change, which never re-runs the loader. `use_route_focus` skips it (same pathname), so focus moves here */}
+            <Link
+              to={{ search, hash: "faqs" }}
+              onClick={(e) => {
+                // a modified click is a new tab or a download, as for the router's own link handling; this tab stays put
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                const faqs = document.getElementById("faqs");
+                if (faqs) focus_without_ring(faqs);
+              }}
+              className="link font-medium"
+            >
               FAQs
             </Link>{" "}
             or contact us at our <A href={INTERCOM_HELP}>Help Center</A>.
