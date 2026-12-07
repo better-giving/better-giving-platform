@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "src",
-  "registryVersion": "6.0.0",
+  "registryVersion": "6.4.0",
   "items": {
     "app-shell": {
       "version": "2.1.0",
@@ -39,10 +39,10 @@
       }
     },
     "button": {
-      "version": "1.4.0",
+      "version": "1.4.1",
       "files": {
         "components/button.tsx": "0a38c9dff151835428def0805c7c6cbfc6eda9eba4b344ba54eac3e9d779a46c",
-        "components/button.usage.md": "936e9bdf60c05140036876e5c5adf77726585c5324b957e41071c90fbe6d676b",
+        "components/button.usage.md": "8b795c09b0c808a7aa5b70a17867a4b30a8460db8d2a4224c8322efe28daa553",
         "components/load-text.tsx": "4d6788e40c932612c321c138f6344c6d44bf89ec0cc63b4eae65c026199b9f49"
       }
     },
@@ -135,10 +135,10 @@
       }
     },
     "menu": {
-      "version": "1.2.0",
+      "version": "1.2.1",
       "files": {
-        "components/menu.tsx": "bf3c44e73dfdb833c5bac97e5e68497e7bdee70f19e83bb16b84884285a88539",
-        "components/menu.usage.md": "69edfb202e9873b1b33d72ad36952307abf2d479154ab8d0a0492cbfbe65fb35",
+        "components/menu.tsx": "20e925195ce6a976388d3ec1c11d3d68e8798d6e1037e1b1a9c4a11c4f0d77c9",
+        "components/menu.usage.md": "fa452a34a2843457125e52cdbae7a84c6f227ce4bbc007fe438abfb411d63cf2",
         "helpers/theme-host.ts": "5a534ff0ee45f29b1dfef3f2865119e191bd76718aafd9815dbc62778a94211b"
       }
     },
@@ -185,6 +185,13 @@
         "components/slider.usage.md": "4b84fc01d626f794621ac1baa88e9d3c16c81ebcb2ee7a1488cf17bee626cbf7"
       }
     },
+    "sort-header": {
+      "version": "1.1.0",
+      "files": {
+        "components/sort-header.tsx": "184278ac49baaf52315616d0d91d0564b156530ed3a6647aadfc06845d37cdce",
+        "components/sort-header.usage.md": "62d88ba9d9a0abc7e489975e87f88576df5bb292534388ac968d2e57b178158d"
+      }
+    },
     "spinner": {
       "version": "1.0.1",
       "files": {
@@ -207,13 +214,13 @@
       }
     },
     "tokens": {
-      "version": "2.6.0",
+      "version": "2.6.1",
       "files": {
         "styles/base.css": "a9c6e90c3985cfef299d95891c1cce3cfbf16b7d7933cf59fbb1231275aeba92",
-        "styles/components.css": "316c633bb9e8d18807a8bed72ddaf53c2888910a164321b266750b75256ed0c1",
+        "styles/components.css": "60f6879c5740decc041456fc2775862aece73b11ae9d10689dcb0a493eb79b51",
         "styles/index.css": "f450924c19f01fc7b32b86af2e693aeb7e27ee1fc7e5b88da3782ef961813b93",
         "styles/theme.css": "ebb9eb1d017ffea4a9bab1e7eb4a722bf8090062a79c6fabdef098f3a10986f7",
-        "styles/tokens.usage.md": "b55375ade0a6c958009dabf54acaa03f9bfd0ef883e71efa4be03f4b49bff1b4",
+        "styles/tokens.usage.md": "8f70318f9948d00f70c30a16dfc4a976432d017379e7205a309ff44229afa831",
         "styles/utilities.css": "426301c91462b205afb255f55cac906fcf830fd229924fe4d49eeb5cc24cb2d0"
       }
     },

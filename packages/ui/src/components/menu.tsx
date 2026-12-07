@@ -152,6 +152,10 @@ export function Menu({
       // fixed: a theme scope may clip with overflow, where body never did
       positioning={{ placement, gutter: 4, strategy: "fixed" }}
       closeOnSelect={close_on_select}
+      // Enter on a link row. zag's own default dispatches a click that does
+      // not bubble, so React never sees it, the router's `Link` does not
+      // intercept it and the browser loads the page. click() bubbles
+      navigate={({ node }) => node.click()}
       lazyMount
       unmountOnExit
     >

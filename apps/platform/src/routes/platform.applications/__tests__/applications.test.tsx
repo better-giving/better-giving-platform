@@ -440,6 +440,240 @@ describe("applications — sort", () => {
   });
 });
 
+describe("applications — sort header", () => {
+  async function render_with_search(search = "") {
+    const Stub = createRoutesStub([
+      {
+        path: "/platform/applications",
+        Component: (props: any) => (
+          <>
+            <Applications {...props} />
+            <p data-testid="search">{useLocation().search}</p>
+          </>
+        ),
+        HydrateFallback: () => null,
+        loader,
+      },
+    ]);
+    return await render(
+      <Stub initialEntries={[`/platform/applications${search}`]} />
+    );
+  }
+
+  const names = (container: Element) =>
+    [...container.querySelectorAll("tbody tr td:first-child")]
+      .map((td) => td.textContent)
+      .filter(Boolean);
+  const sorted_ths = (container: Element) =>
+    [...container.querySelectorAll("th[aria-sort]")].map((th) => [
+      th.querySelector("button")?.textContent,
+      th.getAttribute("aria-sort"),
+    ]);
+
+  it("with no sort in the URL, Last updated shows as sorted, newest first", async () => {
+    const screen = await render_with_search();
+    await expect
+      .element(
+        screen.getByRole("columnheader", { name: "Last updated", exact: true })
+      )
+      .toHaveAttribute("aria-sort", "descending");
+    expect(sorted_ths(screen.container)).toEqual([
+      ["Last updated", "descending"],
+    ]);
+    await expect.element(screen.getByTestId("search")).toBeEmptyDOMElement();
+    await expect
+      .poll(() => names(screen.container))
+      .toEqual([
+        "Approved Org",
+        "Rejected Org",
+        "Pending Org",
+        "Incomplete Org",
+      ]);
+  });
+
+  it("a press alternates the direction and never clears the sort params", async () => {
+    const screen = await render_with_search();
+    const header = screen.getByRole("button", {
+      name: "Nonprofit name",
+      exact: true,
+    });
+    const search = screen.getByTestId("search");
+    await expect.element(screen.getByText("Pending Org")).toBeVisible();
+
+    await header.click();
+    await expect
+      .element(search)
+      .toHaveTextContent("?sort_key=o_name&sort_dir=desc");
+    await expect
+      .poll(() => names(screen.container))
+      .toEqual([
+        "Rejected Org",
+        "Pending Org",
+        "Incomplete Org",
+        "Approved Org",
+      ]);
+    expect(sorted_ths(screen.container)).toEqual([
+      ["Nonprofit name", "descending"],
+    ]);
+
+    await header.click();
+    await expect
+      .element(search)
+      .toHaveTextContent("?sort_key=o_name&sort_dir=asc");
+    await expect
+      .poll(() => names(screen.container))
+      .toEqual([
+        "Approved Org",
+        "Incomplete Org",
+        "Pending Org",
+        "Rejected Org",
+      ]);
+    expect(sorted_ths(screen.container)).toEqual([
+      ["Nonprofit name", "ascending"],
+    ]);
+
+    await header.click();
+    await expect
+      .element(search)
+      .toHaveTextContent("?sort_key=o_name&sort_dir=desc");
+    expect(screen.container.textContent).not.toContain("Sort cleared");
+  });
+
+  it("the first press on Last updated from the default goes ascending", async () => {
+    const screen = await render_with_search();
+    await expect.element(screen.getByText("Pending Org")).toBeVisible();
+
+    await screen
+      .getByRole("button", { name: "Last updated", exact: true })
+      .click();
+
+    await expect
+      .element(screen.getByTestId("search"))
+      .toHaveTextContent("?sort_key=updated_at&sort_dir=asc");
+    // oldest first
+    await expect
+      .poll(() => names(screen.container))
+      .toEqual([
+        "Incomplete Org",
+        "Pending Org",
+        "Rejected Org",
+        "Approved Org",
+      ]);
+    expect(sorted_ths(screen.container)).toEqual([
+      ["Last updated", "ascending"],
+    ]);
+  });
+
+  it("another column takes the sort alone", async () => {
+    const screen = await render_with_search("?sort_key=o_name&sort_dir=asc");
+    await expect.element(screen.getByText("Pending Org")).toBeVisible();
+    expect(sorted_ths(screen.container)).toEqual([
+      ["Nonprofit name", "ascending"],
+    ]);
+
+    await screen
+      .getByRole("button", { name: "HQ country", exact: true })
+      .click();
+    await expect
+      .element(screen.getByTestId("search"))
+      .toHaveTextContent("?sort_key=o_hq_country&sort_dir=desc");
+    expect(sorted_ths(screen.container)).toEqual([
+      ["HQ country", "descending"],
+    ]);
+  });
+
+  it("a press keeps the filters and drops the pages View more loaded", async () => {
+    await test_db.current!.db.insert(registrations).values(
+      Array.from({ length: 20 }, (_, i) => ({
+        id: `reg-many-${String(i).padStart(2, "0")}`,
+        r_id: `user-many-${i}`,
+        status: "03" as const,
+        o_name: `Many Org ${String(i).padStart(2, "0")}`,
+        o_hq_country: "Kenya",
+        created_at: days_ago(10),
+        updated_at: days_ago(10),
+      }))
+    );
+    const screen = await render_with_search("?status=03");
+    await expect.element(screen.getByText("Many Org 19")).toBeVisible();
+    const first_page = names(screen.container).length;
+
+    await screen.getByRole("button", { name: /view more/i }).click();
+    await expect
+      .poll(() => names(screen.container).length)
+      .toBeGreaterThan(first_page);
+
+    await screen
+      .getByRole("button", { name: "Last updated", exact: true })
+      .click();
+
+    const search = screen.getByTestId("search");
+    await expect
+      .element(search)
+      .toHaveTextContent("?status=03&sort_key=updated_at&sort_dir=asc");
+    expect(search.element().textContent).not.toContain("next=");
+    await expect.poll(() => names(screen.container).length).toBe(first_page);
+  });
+
+  it("headers are disabled while a navigation is in flight", async () => {
+    let release = () => {};
+    let hold = false;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const Stub = createRoutesStub([
+      {
+        path: "/platform/applications",
+        Component: (props: any) => (
+          <>
+            <Applications {...props} />
+            <p data-testid="search">{useLocation().search}</p>
+          </>
+        ),
+        HydrateFallback: () => null,
+        loader: async (args: any) => {
+          if (hold) await gate;
+          return loader(args);
+        },
+      },
+    ]);
+    const screen = await render(
+      <Stub initialEntries={["/platform/applications"]} />
+    );
+    await expect.element(screen.getByText("Pending Org")).toBeVisible();
+
+    hold = true;
+    await screen
+      .getByRole("button", { name: "Nonprofit name", exact: true })
+      .click();
+    const other = screen.getByRole("button", {
+      name: "HQ country",
+      exact: true,
+    });
+    await expect.element(other).toHaveAttribute("aria-disabled", "true");
+    // playwright will not click an aria-disabled button, so press it in the dom
+    other
+      .element()
+      .dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true })
+      );
+
+    release();
+    await expect
+      .element(screen.getByTestId("search"))
+      .toHaveTextContent("?sort_key=o_name&sort_dir=desc");
+    await expect.element(other).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("Details has no sort button", async () => {
+    const screen = await render_with_search();
+    await expect
+      .element(screen.getByRole("columnheader", { name: "Details" }))
+      .toBeVisible();
+    expect(screen.getByRole("button", { name: "Details" }).query()).toBeNull();
+  });
+});
+
 describe("applications — date range filter", () => {
   it("DateRangeField narrows table to matching applications", async () => {
     // seed two extra status=02 rows so 3 are in scope: -365d, -180d, -3d (SEEDS)
