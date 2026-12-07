@@ -121,7 +121,7 @@ describe("checking a code", () => {
     for (let i = 1; i < MAX_WRONG; i++) await verify(wrong_of(sent[0]));
     expect(await verify(wrong_of(sent[0]))).toEqual({ state: "too_many" });
     expect(await verify(sent[0])).toEqual({ state: "too_many" });
-    expect(await is_unlocked(as_db(t.db), sid)).toBe(false);
+    expect(await is_unlocked(as_db(t.db), sid, at(1000))).toBe(false);
     expect((await step_of(as_db(t.db), sid, at(1000))).state).toBe("too_many");
     // a new code, once the wait is over, starts clean
     await send(at(RESEND_MS));
@@ -186,15 +186,15 @@ describe("one change per code", () => {
     await send();
     await verify(sent[0]);
     const results = await Promise.all([
-      consume_unlock(as_db(t.db), sid),
-      consume_unlock(as_db(t.db), sid),
+      consume_unlock(as_db(t.db), sid, at(1000)),
+      consume_unlock(as_db(t.db), sid, at(1000)),
     ]);
     expect(results.filter(Boolean)).toHaveLength(1);
   });
 
   test("with no verified code, nothing is spent", async () => {
     await send();
-    expect(await consume_unlock(as_db(t.db), sid)).toBe(false);
+    expect(await consume_unlock(as_db(t.db), sid, at(1000))).toBe(false);
   });
 
   test("an unspent open form closes after thirty minutes", async () => {
