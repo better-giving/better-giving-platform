@@ -3,6 +3,7 @@ import type { ActionFunction, LoaderFunction } from "react-router";
 import * as v from "valibot";
 import { admin_ctx, site_ctx, user_ctx } from "#/.server/auth";
 import { redirectWithSuccess } from "#/.server/toast";
+import { report_error } from "#/errors/report";
 import { routes } from "#/pages/admin/routes";
 import { new_bank as schema } from "@/banking/schema";
 import { resp } from "@/helpers/https";
@@ -104,7 +105,7 @@ export const loader: LoaderFunction = async ({ context }) => {
     await send_code(db, {
       session_id: site.id,
       mail: mail_code(site.email),
-    }).catch(() => undefined);
+    }).catch((err) => report_error(err, { where: "bank code send" }));
     step = await step_of(db, site.id);
   }
   return { step: { ...step, email: site.email } };
@@ -132,8 +133,13 @@ const code_action: ActionFunction = async ({ request, context }) => {
     const sent = await send_code(db, {
       session_id: site.id,
       mail: mail_code(site.email),
+    }).catch((err) => {
+      report_error(err, { where: "bank code resend" });
+      return null;
     });
-    return { ...verified, wait_s: sent.wait_s };
+    return sent
+      ? { ...verified, wait_s: sent.wait_s }
+      : { ...verified, failed: true, wait_s: 0 };
   }
   return verified;
 };

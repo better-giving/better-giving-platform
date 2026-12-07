@@ -111,7 +111,15 @@ export async function verify_code(
   if (!row) return { state: "none" };
   const matches = same(hash_of(row.id, args.code.trim()), row.code_hash);
   // a code that already opened the form answers only to itself
-  if (row.verified_at) return matches ? { state: "ok" } : { state: "none" };
+  if (row.verified_at) {
+    if (!matches) return { state: "none" };
+    // a code already used, or opened long ago, is spent: say so and a new one
+    // goes out, as for an expired code
+    const open =
+      !row.spent_at &&
+      new Date(row.verified_at).getTime() > now.getTime() - UNLOCK_MS;
+    return open ? { state: "ok" } : { state: "expired" };
+  }
   if (new Date(row.expires_at) <= now) return { state: "expired" };
   if (row.wrong_tries >= MAX_WRONG) return { state: "too_many" };
 
@@ -219,7 +227,8 @@ export async function step_of(
   const live = new Date(row.expires_at) > now;
   return {
     state: live && row.wrong_tries >= MAX_WRONG ? "too_many" : "ask",
-    live,
+    // a code that has opened the form is not one in hand
+    live: live && !row.verified_at,
     wait_s: Math.max(0, wait),
   };
 }

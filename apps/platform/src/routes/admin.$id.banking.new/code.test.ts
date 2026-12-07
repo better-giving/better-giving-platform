@@ -171,6 +171,20 @@ describe("the bank page for a site session", () => {
     expect(mails).toHaveLength(1);
   });
 
+  it("an expired code whose replacement cannot be emailed says so instead of failing the page", async () => {
+    await (loader as any)({ context: ctx(true) });
+    const code = await code_of();
+    await db()
+      .update(site_bank_codes)
+      .set({
+        sent_at: new Date(Date.now() - 11 * 60_000).toISOString(),
+        expires_at: new Date(Date.now() - 60_000).toISOString(),
+      });
+    fail.mail = true;
+    const res: any = await act({ intent: "verify", code });
+    expect(res).toMatchObject({ state: "expired", failed: true });
+  });
+
   it("a wrong entry after the wait reruns the page without emailing a new code over the one in hand", async () => {
     await (loader as any)({ context: ctx(true) });
     await db()

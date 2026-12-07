@@ -163,6 +163,14 @@ describe("checking a code", () => {
     });
   });
 
+  test("a code that was used is spent: it is not in hand, and typing it asks for a new one", async () => {
+    await send();
+    await verify(sent[0]);
+    await consume_unlock(as_db(t.db), sid, at(1000));
+    expect((await step_of(as_db(t.db), sid, at(2000))).live).toBe(false);
+    expect(await verify(sent[0], at(2000))).toEqual({ state: "expired" });
+  });
+
   test("the stored hash is keyed: the same id and code do not hash to a bare sha-256", async () => {
     await send();
     const [row] = await t.db.select().from(site_bank_codes);

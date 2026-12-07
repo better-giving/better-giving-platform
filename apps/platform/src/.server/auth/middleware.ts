@@ -81,8 +81,7 @@ const site_user = (s: ISiteSession): AuthUser =>
 
 /** the one check of the `admin.$id` layout. a Better Giving account or a
  * session through the nonprofit's site gets in by its own rule; and a hosted
- * nonprofit's admin is only its allow-listed pages (`../../.server/site-auth/
- * paths`): any other admin URL, Members included, goes to the landing. a site
+ * nonprofit's admin is only its allow-listed pages (`@/site-pages`): any other admin URL, Members included, goes to the landing. a site
  * session reaches only its own nonprofit and never anything outside the list */
 export const admin_layout_mdlwr: MiddlewareFunction = async (args, next) => {
   const { request, context, params, url } = args;
