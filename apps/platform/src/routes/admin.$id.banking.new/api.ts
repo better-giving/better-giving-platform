@@ -122,7 +122,10 @@ const code_action: ActionFunction = async ({ request, context }) => {
     return send_code(db, {
       session_id: site.id,
       mail: mail_code(site.email),
-    }).catch(() => ({ sent: false, failed: true, wait_s: 0 }));
+    }).catch((err) => {
+      report_error(err, { where: "bank code send" });
+      return { sent: false, failed: true, wait_s: 0 };
+    });
   }
   const verified = await verify_code(db, {
     session_id: site.id,
