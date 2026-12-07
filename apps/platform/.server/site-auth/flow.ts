@@ -72,7 +72,7 @@ export async function site_exists(
 ): Promise<string | null> {
   const clean = label.trim().toLowerCase();
   const site = await site_by_label(db, clean);
-  return site?.platform_client_id ? clean : null;
+  return site && client_of(site) ? clean : null;
 }
 
 async function discover(label: string, f: typeof fetch): Promise<IDiscovery> {
@@ -82,7 +82,7 @@ async function discover(label: string, f: typeof fetch): Promise<IDiscovery> {
     redirect: "error",
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (!res.ok) throw new Refused("discovery");
+  if (!res.ok) throw new Refused(`discovery answered ${res.status}`);
   const doc = (await res.json()) as Record<string, unknown>;
   // the issuer is the site itself, and every endpoint stays on its host: a
   // document that points elsewhere is not this site's
@@ -252,16 +252,16 @@ export async function finish_sign_in(
       redirect: "error",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (!res.ok) return failed;
+    if (!res.ok) throw new Refused(`token endpoint answered ${res.status}`);
     const tokens = (await res.json()) as { id_token?: unknown };
-    if (typeof tokens.id_token !== "string") return failed;
+    if (typeof tokens.id_token !== "string") throw new Refused("no id_token");
 
     const jwks_res = await f(disc.jwks_uri, {
       headers: { accept: "application/json" },
       redirect: "error",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (!jwks_res.ok) return failed;
+    if (!jwks_res.ok) throw new Refused(`jwks answered ${jwks_res.status}`);
     const jwks = jose.createLocalJWKSet(
       (await jwks_res.json()) as jose.JSONWebKeySet
     );
@@ -274,10 +274,13 @@ export async function finish_sign_in(
       currentDate: now,
     });
     if (typeof payload.nonce !== "string" || !same(payload.nonce, flow.nonce)) {
-      return failed;
+      throw new Refused("nonce");
     }
-    if (payload.email_verified !== true) return failed;
-    if (typeof payload.email !== "string" || !payload.email) return failed;
+    if (payload.email_verified !== true)
+      throw new Refused("email not verified");
+    if (typeof payload.email !== "string" || !payload.email) {
+      throw new Refused("no email");
+    }
     email = payload.email.trim().toLowerCase();
   } catch (err) {
     why(flow.label, err);

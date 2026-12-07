@@ -265,7 +265,7 @@ export async function npo_admins(npo_id: number): Promise<INpoAdmin[]> {
     from partner_members pm
     join hosted_sites hs on hs.npo_id = pm.npo_id
     cross join lateral jsonb_array_elements(pm.members) mem
-    left join "user" u on lower(u.email) = lower(mem->>'email')
+    left join "user" u on lower(u.email) = lower(mem->>'email') and u.email_verified
     where pm.npo_id = ${npo_id}
       and mem->'permissions' @> '["money"]'::jsonb`);
 

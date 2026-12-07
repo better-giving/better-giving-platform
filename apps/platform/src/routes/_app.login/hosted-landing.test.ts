@@ -83,6 +83,30 @@ const verified = async (email: string) => {
   return { id: u.id, role: "user" };
 };
 
+describe("an account signed in when the site sends them back", () => {
+  const load = async (query: string) => {
+    session.user = { id: "u-1", role: "user" };
+    return loader(
+      doc_args(new Request(`https://app.test/login${query}`)) as never
+    );
+  };
+
+  it("sees the notice instead of being sent on", async () => {
+    for (const q of [
+      "?site_denied=no_money&site=lantern-street",
+      "?site_error=failed",
+    ]) {
+      const res = await load(q);
+      expect(typeof res).toBe("string");
+    }
+  });
+
+  it("is still sent on when nothing was said", async () => {
+    const res = (await load("")) as unknown;
+    expect(res).toBeInstanceOf(Response);
+  });
+});
+
 describe("where sign-in lands a person of a hosted nonprofit", () => {
   it("a listed person with no membership row goes to its dashboard", async () => {
     const npo = await hosted_npo();

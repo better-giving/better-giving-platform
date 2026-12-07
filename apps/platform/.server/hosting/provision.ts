@@ -23,7 +23,11 @@ import {
   scrub,
 } from "./client";
 import { site_host } from "./label";
-import { mint_platform_client, stored_client } from "./platform-client";
+import {
+  client_of,
+  mint_platform_client,
+  stored_client,
+} from "./platform-client";
 import {
   attempt_in_flight,
   get_site,
@@ -87,7 +91,7 @@ const settle = (args: IProvisionArgs, site: SiteRow) =>
  * or lost it) cannot forward connector requests until a new attempt mints one;
  * one with no platform client cannot be signed in to through the site */
 const needs_key = (site: SiteRow) =>
-  !site.connector_key_sealed || !site.platform_client_id;
+  !site.connector_key_sealed || !client_of(site);
 
 /** safe to run again at any point. a live site that is ready and holds its
  * connector key is answered with no call; a live one without a key starts a

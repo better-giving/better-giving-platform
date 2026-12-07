@@ -362,6 +362,19 @@ describe("ownership by registration number", () => {
     expect((await owned(npo))?.id).toBe(npo.id);
   });
 
+  it("a list with nobody holding money access owns nothing; one with somebody does", async () => {
+    const npo = await nonprofit(true);
+    await put_members(db(), npo.id, 1, [
+      { email: "a@hope.test", money: false },
+    ]);
+    expect(await owned(npo)).toBeUndefined();
+    await put_members(db(), npo.id, 2, [
+      { email: "a@hope.test", money: false },
+      { email: "b@hope.test", money: true },
+    ]);
+    expect((await owned(npo))?.id).toBe(npo.id);
+  });
+
   it("an empty list, or a list for a nonprofit with no site, owns nothing", async () => {
     const hosted = await nonprofit(true);
     const plain = await nonprofit(false);

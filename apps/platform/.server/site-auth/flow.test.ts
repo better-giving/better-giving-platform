@@ -238,6 +238,24 @@ describe("the way out to the site", () => {
     ).toBe("failed");
   });
 
+  test("a client secret that cannot be opened is no client: no site to sign in to", async () => {
+    await t.db
+      .update(hosted_sites)
+      .set({ platform_client_secret_sealed: "not-a-sealed-secret" })
+      .where(eq(hosted_sites.npo_id, npo_id));
+    const p = await provider();
+    expect(await site_exists(as_db(t.db), LABEL)).toBeNull();
+    expect(
+      (
+        await begin_sign_in(deps(p), {
+          label: LABEL,
+          next: null,
+          url: new URL(BASE),
+        })
+      ).kind
+    ).toBe("no_site");
+  });
+
   test("a site that does not do S256, claims another issuer, or points its endpoints elsewhere is refused", async () => {
     for (const discovery of [
       { code_challenge_methods_supported: ["plain"] },
@@ -310,7 +328,7 @@ describe("the way back", () => {
     expect((await go(p, { cookie: `bg_site_flow=garbage` })).done.kind).toBe(
       "failed"
     );
-    const late = new Date(Date.now() + 11 * 60_000);
+    const late = new Date(Date.now() + 605_000);
     const begun = await begin_sign_in(deps(p), {
       label: LABEL,
       next: null,

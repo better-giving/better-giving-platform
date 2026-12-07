@@ -205,7 +205,11 @@ async function post_auth_destination(user: {
 export const loader = async ({ request, url }: Route.LoaderArgs) => {
   const { user } = await get_session(request);
   const to = safe_redirect(search(url).redirect, null);
-  if (user) return redirect(to ?? (await post_auth_destination(user)));
+  // a person back from their site with something to be told (not admitted, or
+  // it did not finish) stays on the page even with an account signed in
+  const told =
+    url.searchParams.has("site_denied") || url.searchParams.has("site_error");
+  if (user && !told) return redirect(to ?? (await post_auth_destination(user)));
   return to || href("/marketplace");
 };
 

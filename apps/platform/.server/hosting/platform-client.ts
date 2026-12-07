@@ -34,7 +34,11 @@ export const client_of = (site: {
       client_secret: unseal(site.platform_client_secret_sealed),
     };
   } catch {
-    // a secret sealed under a key that has since changed is no client at all
+    // a secret that cannot be opened (sealed under a key that has since
+    // changed, or damaged) is no client: the site is repaired, not signed in to
+    console.warn(
+      `platform client ${site.platform_client_id}: secret cannot be opened`
+    );
     return null;
   }
 };
