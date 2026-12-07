@@ -96,7 +96,7 @@ export async function exchange_code(
           )
         )
         .for("share");
-      // then the rule: a row, or for a hosted nonprofit its site's list.
+      // then the rule: a row, or for a hosted nonprofit its site's list
       // throw, not { ok: false }: the claim below must not commit without a member
       if (!(await user_reaches_npo(tx, pending.allowed_by, pending.npo_id))) {
         throw new MembershipGone();

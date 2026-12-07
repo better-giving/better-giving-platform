@@ -8,7 +8,6 @@ import { connector_return_url } from "$/connector/return-url";
 import { db } from "$/pg/db";
 import { reachable_npos, user_reaches_npo } from "$/pg/queries/npo-access";
 import { npos } from "$/pg/schema/npo";
-
 import type { Route } from "./+types/route";
 
 const STATE_RE = /^[A-Za-z0-9._~-]{1,512}$/;

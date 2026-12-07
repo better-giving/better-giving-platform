@@ -13,7 +13,6 @@ import { user_reaches_npo } from "../pg/queries/npo-access";
 import { reg_get, reg_update_from } from "../pg/queries/registration";
 import { npos } from "../pg/schema/npo";
 import { registrations } from "../pg/schema/registration";
-
 import type { TConnectTarget } from "./state";
 import { account_status_live } from "./sync";
 

@@ -66,8 +66,8 @@ interface IAuthorizeQuery {
  * anywhere, what the plugin leaves loose: the redirect URI is one the client
  * holds, character for character, and is never redirected to otherwise; `state`
  * and PKCE S256 are required; only the three scopes are asked for; and no
- * prompt but `none` is allowed, as no other screen exists. a person who is not signed in
- * goes to today's sign-in page and comes back to this same request. */
+ * prompt but `none` is allowed, as no other screen exists. a person who is not
+ * signed in goes to the sign-in page and comes back to this same request. */
 export const hosted_authorize_gate = () =>
   ({
     id: "hosted-authorize-gate",
