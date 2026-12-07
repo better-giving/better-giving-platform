@@ -8,6 +8,7 @@ import { cleanup, render } from "vitest-browser-react";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { ImgEditor } from "#/components/img-editor";
 import { NestedHeader } from "#/components/nested-header";
+import { BankCodeStep } from "#/routes/admin.$id.banking.new/code-step";
 import { DashboardFrame } from "./frame";
 import type { LinkGroup } from "./links";
 
@@ -544,5 +545,48 @@ describe("dashboard frame's nested page trail", () => {
     await expect.element(h1).toBeVisible();
     // the bar's 64px row, then the 16px gutter and half the 20px line
     expect(middle(h1.element())).toBeCloseTo(64 + 16 + 10, 0);
+  });
+});
+
+describe("the bank code step", () => {
+  test("the fifth wrong code clears the field and locks it, leaving only Send a new code", async () => {
+    await page.viewport(1440, 900);
+    const Stub = createRoutesStub([
+      {
+        path: "/",
+        Component: () => (
+          <BankCodeStep
+            step={{
+              state: "ask",
+              wait_s: 0,
+              email: "marisol@lanternstreet.org",
+            }}
+          />
+        ),
+        action: async () => ({ state: "too_many" }),
+      },
+    ]);
+    const screen = await render(<Stub initialEntries={["/"]} />);
+    await expect
+      .element(screen.getByText("Enter the code we emailed you"))
+      .toBeVisible();
+
+    const code = screen.getByLabelText("Code");
+    await code.fill("482913");
+    await screen.getByRole("button", { name: "Continue" }).click();
+
+    await expect.element(code).toBeDisabled();
+    await expect.element(code).toHaveValue("");
+    await expect
+      .element(
+        screen.getByText("Too many wrong codes. Send a new code to try again.")
+      )
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Continue" }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "Send a new code" }))
+      .toBeVisible();
   });
 });

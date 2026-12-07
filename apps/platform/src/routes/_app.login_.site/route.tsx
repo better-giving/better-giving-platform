@@ -49,7 +49,7 @@ export default function Page({ actionData }: Route.ComponentProps) {
           <br />
           your hosted site
         </h1>
-        <p className="text-center max-sm:text-sm mt-2">
+        <p className="text-center text-balance max-sm:text-sm mt-2">
           Enter your site's address and we'll take you to its sign-in page.
         </p>
         <Field

@@ -88,7 +88,7 @@ const titles = (groups: typeof linkGroups) =>
 describe("a hosted nonprofit's menu", () => {
   test("shows only the pages the layout lets through", () => {
     expect(titles(site_link_groups)).toEqual([
-      "Dashboard",
+      "Payouts",
       "Savings",
       "Investments",
       "Banking",
@@ -97,9 +97,11 @@ describe("a hosted nonprofit's menu", () => {
   });
 
   test("every row of it is an allow-listed page, and every other row is not", () => {
-    const shown = new Set(site_link_groups.flatMap((g) => g.links));
+    const shown = new Set(
+      site_link_groups.flatMap((g) => g.links.map((l) => l.to))
+    );
     for (const link of linkGroups.flatMap((g) => g.links)) {
-      expect(is_site_page(7, `/admin/7/${link.to}`)).toBe(shown.has(link));
+      expect(is_site_page(7, `/admin/7/${link.to}`)).toBe(shown.has(link.to));
     }
   });
 

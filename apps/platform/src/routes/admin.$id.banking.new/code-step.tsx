@@ -76,6 +76,8 @@ export function BankCodeStep({ step }: { step: ICodeStep }) {
           inputMode="numeric"
           autoComplete="one-time-code"
           maxLength={6}
+          // locked, the field starts over empty: nothing typed is kept
+          key={locked ? "locked" : "open"}
           disabled={locked}
           error={error}
           classes="mt-5"
