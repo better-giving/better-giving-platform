@@ -481,6 +481,14 @@ describe("applications — sort header", () => {
       ["Last updated", "descending"],
     ]);
     await expect.element(screen.getByTestId("search")).toBeEmptyDOMElement();
+    await expect
+      .poll(() => names(screen.container))
+      .toEqual([
+        "Approved Org",
+        "Rejected Org",
+        "Pending Org",
+        "Incomplete Org",
+      ]);
   });
 
   it("a press alternates the direction and never clears the sort params", async () => {
@@ -605,6 +613,56 @@ describe("applications — sort header", () => {
       .toHaveTextContent("?status=03&sort_key=updated_at&sort_dir=asc");
     expect(search.element().textContent).not.toContain("next=");
     await expect.poll(() => names(screen.container).length).toBe(first_page);
+  });
+
+  it("headers are disabled while a navigation is in flight", async () => {
+    let release = () => {};
+    let hold = false;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const Stub = createRoutesStub([
+      {
+        path: "/platform/applications",
+        Component: (props: any) => (
+          <>
+            <Applications {...props} />
+            <p data-testid="search">{useLocation().search}</p>
+          </>
+        ),
+        HydrateFallback: () => null,
+        loader: async (args: any) => {
+          if (hold) await gate;
+          return loader(args);
+        },
+      },
+    ]);
+    const screen = await render(
+      <Stub initialEntries={["/platform/applications"]} />
+    );
+    await expect.element(screen.getByText("Pending Org")).toBeVisible();
+
+    hold = true;
+    await screen
+      .getByRole("button", { name: "Nonprofit name", exact: true })
+      .click();
+    const other = screen.getByRole("button", {
+      name: "HQ country",
+      exact: true,
+    });
+    await expect.element(other).toHaveAttribute("aria-disabled", "true");
+    // playwright will not click an aria-disabled button, so press it in the dom
+    other
+      .element()
+      .dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true })
+      );
+
+    release();
+    await expect
+      .element(screen.getByTestId("search"))
+      .toHaveTextContent("?sort_key=o_name&sort_dir=desc");
+    await expect.element(other).not.toHaveAttribute("aria-disabled");
   });
 
   it("Details has no sort button", async () => {

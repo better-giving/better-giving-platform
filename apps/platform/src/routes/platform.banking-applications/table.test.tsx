@@ -89,6 +89,11 @@ describe("banking applications — sort", () => {
   it("another column takes the sort alone, Z–A first", async () => {
     const screen = await render_table();
     await screen.getByRole("button", { name: "Status", exact: true }).click();
+    await expect
+      .element(
+        screen.getByRole("columnheader", { name: "Status", exact: true })
+      )
+      .toHaveAttribute("aria-sort", "descending");
     // status descending: under-review, rejected, approved
     expect(accounts(screen.container)).toEqual(["Bank A", "Bank C", "Bank B"]);
     expect(sorted_headers(screen.container)).toEqual([
@@ -96,6 +101,11 @@ describe("banking applications — sort", () => {
     ]);
 
     await screen.getByRole("button", { name: "Status", exact: true }).click();
+    await expect
+      .element(
+        screen.getByRole("columnheader", { name: "Status", exact: true })
+      )
+      .toHaveAttribute("aria-sort", "ascending");
     expect(accounts(screen.container)).toEqual(["Bank B", "Bank C", "Bank A"]);
     expect(sorted_headers(screen.container)).toEqual([["Status", "ascending"]]);
   });
