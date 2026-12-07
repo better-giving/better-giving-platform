@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import type { DbOrTx } from "../pg/queries/helpers";
+import { user_reaches_npo } from "../pg/queries/npo-access";
 import { user } from "../pg/schema/auth";
 import {
   connector_codes,
@@ -83,8 +84,9 @@ export async function exchange_code(
         );
       if (!pending) return { ok: false };
       // membership before the code claim, same order as member removal
-      // (delete the membership, then revoke keys and unused codes)
-      const [member] = await tx
+      // (delete the membership, then revoke keys and unused codes): the row,
+      // when there is one, is locked first
+      await tx
         .select({ user_id: user_npo_memberships.user_id })
         .from(user_npo_memberships)
         .where(
@@ -94,8 +96,11 @@ export async function exchange_code(
           )
         )
         .for("share");
+      // then the rule: a row, or for a hosted nonprofit its site's list.
       // throw, not { ok: false }: the claim below must not commit without a member
-      if (!member) throw new MembershipGone();
+      if (!(await user_reaches_npo(tx, pending.allowed_by, pending.npo_id))) {
+        throw new MembershipGone();
+      }
       if (hold) await hold(tx);
       const [claimed] = await tx
         .update(connector_codes)

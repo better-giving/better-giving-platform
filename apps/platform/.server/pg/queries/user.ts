@@ -16,7 +16,7 @@ import {
   user_npo_memberships,
 } from "../schema/user";
 import type { DbOrTx } from "./helpers";
-import { reachable_npos, user_reaches_npo } from "./npo-access";
+import { reachable_npos, user_opens, user_reaches_npo } from "./npo-access";
 
 /**
  * this feeds dashboard loaders, whose return value reaches the browser, so
@@ -227,9 +227,10 @@ export async function npo_admins(npo_id: number): Promise<INpoAdmin[]> {
       last_name: sql<string | null>`${user.last_name}`.as("last_name"),
       pending: sql<boolean>`false`.as("pending"),
     })
-    .from(user_npo_memberships)
-    .innerJoin(user, eq(user_npo_memberships.user_id, user.id))
-    .where(eq(user_npo_memberships.npo_id, npo_id));
+    .from(user)
+    // the people who can open this admin: membership rows, or a hosted
+    // nonprofit's list (`./npo-access`). they get its donation and banking mail
+    .where(user_opens(npo_id));
 
   // pending invites whose invitee hasn't signed up yet — existing-user invites
   // already produced a membership row in npo_admin_tx, so left-join filters them out.

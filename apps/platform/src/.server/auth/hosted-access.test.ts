@@ -27,7 +27,8 @@ import { eq } from "drizzle-orm";
 import { RouterContextProvider } from "react-router";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { put_members } from "$/partner/members";
-import { npo_admin_member, user_npos } from "$/pg/queries/user";
+import { is_npo_member } from "$/pg/queries/doc-holders";
+import { npo_admin_member, npo_admins, user_npos } from "$/pg/queries/user";
 import { user as user_table } from "$/pg/schema/auth";
 import { hosted_sites } from "$/pg/schema/hosted-sites";
 import { npos } from "$/pg/schema/npo";
@@ -106,6 +107,8 @@ async function checks(npo_id: number) {
     params: { id: String(npo_id) },
     url: new URL("https://app.test/api/x"),
   } as never).catch((e) => e);
+  // anything but a response is a failure of the test, not an answer
+  if (res instanceof Error) throw res;
   return res instanceof Response ? res.status : 200;
 }
 
@@ -248,5 +251,51 @@ describe("the org switcher and the landing agree with the middleware", () => {
     }
     expect(listed).toEqual(opened.sort());
     expect(listed).toEqual([hosted.id, plain.id].sort());
+  });
+});
+
+describe("the people a hosted nonprofit's mail and members page reach", () => {
+  it("are the list's verified people, not the membership rows", async () => {
+    const npo = await nonprofit(true);
+    const kept = await person("kept@hope.test");
+    const dropped = await person("dropped@hope.test");
+    await person("added@hope.test");
+    const unverified = await person("unverified@hope.test", false);
+    await hold(kept.id, npo.id);
+    await hold(dropped.id, npo.id);
+    await put_members(db(), npo.id, 1, [
+      "kept@hope.test",
+      "added@hope.test",
+      "unverified@hope.test",
+    ]);
+
+    const emails = (await npo_admins(npo.id)).map((a) => a.email).sort();
+
+    expect(emails).toEqual(["added@hope.test", "kept@hope.test"]);
+    expect(unverified).toBeTruthy();
+  });
+
+  it("are the membership rows while no list is stored", async () => {
+    const npo = await nonprofit(true);
+    const member = await person("member@hope.test");
+    await hold(member.id, npo.id);
+    expect((await npo_admins(npo.id)).map((a) => a.email)).toEqual([
+      "member@hope.test",
+    ]);
+  });
+});
+
+describe("the other places that ask whether a person may act for a nonprofit", () => {
+  it("is_npo_member follows the list", async () => {
+    const hosted = await nonprofit(true);
+    const plain = await nonprofit(false);
+    const jane = await person("jane@hope.test");
+    await hold(jane.id, plain.id);
+    await put_members(db(), hosted.id, 1, ["jane@hope.test"]);
+
+    expect(await is_npo_member(jane.id, [hosted.id])).toBe(true);
+    expect(await is_npo_member(jane.id, [plain.id])).toBe(true);
+    await put_members(db(), hosted.id, 2, []);
+    expect(await is_npo_member(jane.id, [hosted.id])).toBe(false);
   });
 });

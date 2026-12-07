@@ -16,7 +16,9 @@ import {
   connector_idempotency,
   connector_keys,
 } from "../pg/schema/connector";
+import { hosted_sites } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
+import { partner_members } from "../pg/schema/partner";
 import { user_npo_memberships } from "../pg/schema/user";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
 import {
@@ -49,6 +51,8 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  await t.db.delete(partner_members);
+  await t.db.delete(hosted_sites);
   await t.db.delete(connector_idempotency);
   await t.db.delete(connector_keys);
   await t.db.delete(connector_codes);
@@ -816,5 +820,47 @@ describe("connector_idempotency response", () => {
       "pending-ok",
       "stored-ok",
     ]);
+  });
+});
+
+describe("exchange_code for a hosted nonprofit", () => {
+  const issue = async (npo_id: number, allowed_by: string) =>
+    issue_code(as_db(t.db), {
+      npo_id,
+      allowed_by,
+      iss: "https://zap.example",
+      now: NOW,
+    });
+  const host = async (npo_id: number, emails: string[]) => {
+    await t.db
+      .insert(hosted_sites)
+      .values({ npo_id, label: "red-bird", state: "live" });
+    await t.db.insert(partner_members).values({ npo_id, version: 1, emails });
+  };
+
+  test("a person on the site's list, with no membership row, gets a key", async () => {
+    const { npo, owner } = await seed_pair();
+    await t.db
+      .update(user)
+      .set({ emailVerified: true })
+      .where(eq(user.id, owner.id));
+    await host(npo.id, ["ada@test.com"]);
+    const issued = await issue(npo.id, owner.id);
+
+    expect(await exchange_code(as_db(t.db), issued.code, NOW)).toMatchObject({
+      ok: true,
+    });
+  });
+
+  test("a person the list dropped gets none, whatever row they hold", async () => {
+    const { npo, owner } = await seed_pair();
+    await join_npo(npo.id, owner.id);
+    await host(npo.id, ["someone@else.test"]);
+    const issued = await issue(npo.id, owner.id);
+
+    expect(await exchange_code(as_db(t.db), issued.code, NOW)).toEqual({
+      ok: false,
+    });
+    expect(await t.db.select().from(connector_keys)).toHaveLength(0);
   });
 });

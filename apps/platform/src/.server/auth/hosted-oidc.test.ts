@@ -208,43 +208,71 @@ describe("discovery", () => {
 });
 
 describe("authorize requests", () => {
-  const refused = async (url: string) => {
+  /** a 400 answer that names why, and redirects nowhere */
+  const refused = async (url: string, error: string) => {
     const res = await handle(url);
     expect(res.status).toBe(400);
-    // an error page, never a redirect to anywhere the request named
     expect(res.headers.get("location")).toBeNull();
+    expect((await res.json()).error).toBe(error);
   };
 
+  it("lets a well-formed request through to sign-in, as a control", async () => {
+    const res = await handle(authorize_url());
+    expect(res.status).toBe(302);
+  });
+
   it("refuses a redirect uri that is not the registered one, exactly", async () => {
-    await refused(authorize_url({ redirect_uri: "https://evil.example/cb" }));
-    await refused(authorize_url({ redirect_uri: `${REDIRECT}/` }));
-    await refused(authorize_url({ redirect_uri: `${REDIRECT}?x=1` }));
+    await refused(
+      authorize_url({ redirect_uri: "https://evil.example/cb" }),
+      "invalid_request"
+    );
+    await refused(
+      authorize_url({ redirect_uri: `${REDIRECT}/` }),
+      "invalid_request"
+    );
+    await refused(
+      authorize_url({ redirect_uri: `${REDIRECT}?x=1` }),
+      "invalid_request"
+    );
     await refused(
       authorize_url({
         redirect_uri:
           "https://hope.better.giving.evil.example/auth/better-giving/callback",
-      })
+      }),
+      "invalid_request"
     );
-    await refused(authorize_url({ redirect_uri: null }));
+    await refused(authorize_url({ redirect_uri: null }), "invalid_request");
   });
 
   it("refuses a request without PKCE S256", async () => {
-    await refused(authorize_url({ code_challenge: null }));
-    await refused(authorize_url({ code_challenge_method: null }));
-    await refused(authorize_url({ code_challenge_method: "plain" }));
+    await refused(authorize_url({ code_challenge: null }), "invalid_request");
+    await refused(
+      authorize_url({ code_challenge_method: null }),
+      "invalid_request"
+    );
+    await refused(
+      authorize_url({ code_challenge_method: "plain" }),
+      "invalid_request"
+    );
   });
 
   it("refuses a request without state", async () => {
-    await refused(authorize_url({ state: null }));
-    await refused(authorize_url({ state: "" }));
+    await refused(authorize_url({ state: null }), "invalid_request");
+    await refused(authorize_url({ state: "" }), "invalid_request");
   });
 
   it("refuses an unknown client, other scopes, other prompts and other response types", async () => {
-    await refused(authorize_url({ client_id: "nobody" }));
-    await refused(authorize_url({ scope: "openid email offline_access" }));
-    await refused(authorize_url({ scope: "email" }));
-    await refused(authorize_url({ prompt: "consent" }));
-    await refused(authorize_url({ response_type: "token" }));
+    await refused(authorize_url({ client_id: "nobody" }), "invalid_client");
+    await refused(
+      authorize_url({ scope: "openid email offline_access" }),
+      "invalid_scope"
+    );
+    await refused(authorize_url({ scope: "email" }), "invalid_scope");
+    await refused(authorize_url({ prompt: "consent" }), "invalid_request");
+    await refused(
+      authorize_url({ response_type: "token" }),
+      "unsupported_response_type"
+    );
   });
 
   it("sends a signed-out person to today's sign-in page, back to the same request", async () => {
@@ -258,6 +286,50 @@ describe("authorize requests", () => {
     expect(safe_redirect(back, null)).toBe(back);
     const here = new URL(url);
     expect(back).toBe(here.pathname + here.search);
+  });
+});
+
+describe("what the provider does not offer", () => {
+  it("lets no signed-in person create a client of their own", async () => {
+    const { cookie } = await signed_in();
+    const before = await test_db.current!.db.select().from(oauthClient);
+
+    const res = await handle(`${ISSUER}/oauth2/create-client`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ redirect_uris: ["https://evil.example/cb"] }),
+    });
+
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(await test_db.current!.db.select().from(oauthClient)).toHaveLength(
+      before.length
+    );
+  });
+
+  it("does not serve the jwt plugin's session-to-token route", async () => {
+    const { cookie } = await signed_in();
+    const res = await handle(`${ISSUER}/token`, { headers: { cookie } });
+    expect(res.status).toBe(404);
+  });
+
+  it("refuses a client no partner key stands behind", async () => {
+    const db = test_db.current!.db;
+    await db.insert(oauthClient).values({
+      id: crypto.randomUUID(),
+      clientId: "bgc_orphan",
+      clientSecret: "x",
+      redirectUris: ["https://evil.example/cb"],
+      skipConsent: true,
+    });
+    await handle(
+      authorize_url({
+        client_id: "bgc_orphan",
+        redirect_uri: "https://evil.example/cb",
+      })
+    ).then(async (res) => {
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe("invalid_client");
+    });
   });
 });
 

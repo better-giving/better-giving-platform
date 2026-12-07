@@ -34,9 +34,12 @@ export const hosted_oauth_provider = () =>
     scopes: SITE_SCOPES,
     grantTypes: ["authorization_code"],
     storeClientSecret: { hash: hash_client_secret },
-    // a client is created at provisioning, never by itself
+    // a client is created at provisioning, never by itself: not by
+    // registration, and not by a signed-in person through the plugin's own
+    // client endpoints, which `clientPrivileges` closes for everyone
     allowDynamicClientRegistration: false,
     allowUnauthenticatedClientRegistration: false,
+    clientPrivileges: () => false,
     accessTokenExpiresIn: 60 * 10,
     idTokenExpiresIn: 60 * 10,
     codeExpiresIn: 60,
@@ -78,11 +81,13 @@ export const hosted_authorize_gate = () =>
             const client = await ctx.context.adapter.findOne<{
               disabled: boolean | null;
               redirectUris: string[];
+              referenceId: string | null;
             }>({
               model: "oauthClient",
               where: [{ field: "clientId", value: q.client_id! }],
             });
-            if (!client || client.disabled) {
+            // only a site's client, which carries its partner key's id
+            if (!client || client.disabled || !client.referenceId) {
               return refuse("invalid_client", "unknown client");
             }
             if (

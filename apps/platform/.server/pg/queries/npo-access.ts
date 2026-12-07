@@ -1,4 +1,4 @@
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { type AnyColumn, and, eq, or, type SQL, sql } from "drizzle-orm";
 import { user } from "../schema/auth";
 import { hosted_sites } from "../schema/hosted-sites";
 import { partner_members } from "../schema/partner";
@@ -10,41 +10,42 @@ import type { DbOrTx } from "./helpers";
  *
  * - a nonprofit with no hosted site, or a hosted one whose site has not yet
  *   sent its member list: a membership row decides.
- * - a hosted nonprofit once its list is stored: the list alone decides. the
- *   person's email, read from their user row on every call so a removal takes
- *   effect on the next request, must be on it, and must be verified; a
- *   membership row counts for nothing there.
+ * - a hosted nonprofit once its list is stored: the list alone decides, even
+ *   an empty one. the person's email, read from their user row on every call
+ *   so a removal takes effect on the next request, must be on it, and must be
+ *   verified; a membership row counts for nothing there.
  *
  * the list belongs to a site Platform provisioned, so a list for a nonprofit
- * with no `hosted_sites` row (a partner's key can put one) is never read. */
+ * with no `hosted_sites` row (a partner's key can put one) is never read.
+ *
+ * everything below is built from `user_opens`, so a caller that asks in SQL
+ * (who the admins of a nonprofit are) and one that asks per person agree. */
 
-interface IMembership {
+/** true when the row of `user` this runs against can open nonprofit `npo_id`
+ * (a number, or a column of the surrounding query). the subqueries carry
+ * their own aliases, so `npo_id` may be a column of `partner_members` or
+ * `user_npo_memberships` in the query it sits in */
+export const user_opens = (npo_id: SQL | AnyColumn | number) =>
+  sql<boolean>`(case
+    when exists (
+      select 1 from partner_members pm_a
+      join hosted_sites hs_a on hs_a.npo_id = pm_a.npo_id
+      where pm_a.npo_id = ${npo_id}
+    )
+    then (${user.emailVerified} and exists (
+      select 1 from partner_members pm_b
+      where pm_b.npo_id = ${npo_id} and lower(${user.email}) = any(pm_b.emails)
+    ))
+    else exists (
+      select 1 from user_npo_memberships m_a
+      where m_a.user_id = ${user.id} and m_a.npo_id = ${npo_id}
+    )
+  end)`;
+
+interface IReachable {
   npo_id: number;
   alert_banking: boolean;
   alert_donation: boolean;
-}
-
-/** per nonprofit the person has a membership row for or is listed on, whose
- * hosted site has a stored list: whether the list names them */
-async function listed_on(
-  db: DbOrTx,
-  user_id: string,
-  npo_ids: number[],
-  /** also those the person is listed on though they hold no row */
-  elsewhere = true
-): Promise<Map<number, boolean>> {
-  const on_list = sql<boolean>`${user.emailVerified} and lower(${user.email}) = any(${partner_members.emails})`;
-  const rows = await db
-    .select({ npo_id: partner_members.npo_id, listed: on_list })
-    .from(partner_members)
-    .innerJoin(hosted_sites, eq(hosted_sites.npo_id, partner_members.npo_id))
-    .innerJoin(user, eq(user.id, user_id))
-    .where(
-      elsewhere
-        ? or(on_list, inArray(partner_members.npo_id, npo_ids))
-        : inArray(partner_members.npo_id, npo_ids)
-    );
-  return new Map(rows.map((r) => [r.npo_id, r.listed]));
 }
 
 /** every nonprofit the person can open, with the alert choices of their
@@ -52,28 +53,43 @@ async function listed_on(
 export async function reachable_npos(
   db: DbOrTx,
   user_id: string
-): Promise<IMembership[]> {
-  const rows: IMembership[] = await db
+): Promise<IReachable[]> {
+  const held = await db
     .select({
       npo_id: user_npo_memberships.npo_id,
       alert_banking: user_npo_memberships.alert_banking,
       alert_donation: user_npo_memberships.alert_donation,
     })
     .from(user_npo_memberships)
-    .where(eq(user_npo_memberships.user_id, user_id));
-  const ruled = await listed_on(
-    db,
-    user_id,
-    rows.map((r) => r.npo_id)
-  );
-  const out = rows.filter((r) => ruled.get(r.npo_id) ?? !ruled.has(r.npo_id));
-  const held = new Set(rows.map((r) => r.npo_id));
-  for (const [npo_id, listed] of ruled) {
-    if (listed && !held.has(npo_id)) {
-      out.push({ npo_id, alert_banking: false, alert_donation: false });
-    }
-  }
-  return out;
+    .innerJoin(user, eq(user.id, user_npo_memberships.user_id))
+    .where(
+      and(
+        eq(user_npo_memberships.user_id, user_id),
+        user_opens(user_npo_memberships.npo_id)
+      )
+    );
+  const listed = await db
+    .select({ npo_id: partner_members.npo_id })
+    .from(partner_members)
+    .innerJoin(hosted_sites, eq(hosted_sites.npo_id, partner_members.npo_id))
+    .innerJoin(user, eq(user.id, user_id))
+    .where(
+      and(
+        user_opens(partner_members.npo_id),
+        sql`not exists (
+          select 1 from user_npo_memberships m_b
+          where m_b.user_id = ${user.id} and m_b.npo_id = ${partner_members.npo_id}
+        )`
+      )
+    );
+  return [
+    ...held,
+    ...listed.map((r) => ({
+      npo_id: r.npo_id,
+      alert_banking: false,
+      alert_donation: false,
+    })),
+  ];
 }
 
 /** whether the person can open the nonprofit's admin */
@@ -92,16 +108,10 @@ export async function user_reaches_any(
   npo_ids: number[]
 ): Promise<boolean> {
   if (npo_ids.length === 0) return false;
-  const held = await db
-    .select({ npo_id: user_npo_memberships.npo_id })
-    .from(user_npo_memberships)
-    .where(
-      and(
-        eq(user_npo_memberships.user_id, user_id),
-        inArray(user_npo_memberships.npo_id, npo_ids)
-      )
-    );
-  const ruled = await listed_on(db, user_id, npo_ids, false);
-  for (const listed of ruled.values()) if (listed) return true;
-  return held.some((r) => !ruled.has(r.npo_id));
+  const [row] = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(and(eq(user.id, user_id), or(...npo_ids.map(user_opens))))
+    .limit(1);
+  return row !== undefined;
 }

@@ -150,7 +150,12 @@ export const auth_options = (deps: AuthOptionDeps) => ({
    * `request_login_link`, whose per-email quotas the router's per-ip limiter
    * has no equivalent of. `/magic-link/verify` stays open: the mailed link
    * lands there. */
-  disabledPaths: ["/request-password-reset", "/sign-in/magic-link"],
+  disabledPaths: [
+    "/request-password-reset",
+    "/sign-in/magic-link",
+    // the jwt plugin's session-to-jwt route, signed with the ID-token key
+    "/token",
+  ],
 
   /** covers the public `/api/auth/*` surface only — better-auth runs this from
    * its router's `onRequest`, which a server-side `auth.api.*` call never

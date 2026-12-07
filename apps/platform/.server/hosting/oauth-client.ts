@@ -29,7 +29,7 @@ export async function mint_site_client(
   db: DbOrTx,
   args: { key_id: string; label: string; name: string }
 ): Promise<ISiteClient> {
-  const client_id = `bgc_${randomBytes(16).toString("base64url")}`;
+  const client_id = `site_${randomBytes(16).toString("base64url")}`;
   const client_secret = `bgcs_${randomBytes(32).toString("base64url")}`;
   const now = new Date();
   await db.insert(oauthClient).values({
