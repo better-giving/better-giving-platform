@@ -49,7 +49,6 @@
     "Separator": "../../packages/ui/src/components/separator.tsx",
     "GoalBar": "../../packages/ui/src/components/goal-bar.tsx",
     "Group": "../../packages/ui/src/components/group.tsx",
-    "HeaderButton": "../../packages/ui/src/components/header-button.tsx",
     "EmptyState": "../../packages/ui/src/components/empty-state.tsx",
     "EmptyRow": "../../packages/ui/src/components/empty-state.tsx",
     "ExtLink": "../../packages/ui/src/components/ext-link.tsx",
@@ -108,7 +107,6 @@
     "Separator": "  classes?: string;\n  /** ...plus the standard props inherited from @types/react */",
     "GoalBar": "  raised: number;\n  goal: number;\n  /** the bar's accessible name */\n  label?: string;\n  classes?: string;",
     "Group": "  title?: string;\n  description?: string;\n  className?: string;\n  /** ...plus the standard props inherited from @types/react */",
-    "HeaderButton": "  /** which way the table is ordered right now. */\n  _sortDirection: \"asc\" | \"desc\";\n  /** the key THIS head sorts by. */\n  _sortKey: string;\n  /** the key the table is sorted by \u2014 equal to `_sortKey` on the one active head. */\n  _activeSortKey: string;\n  className?: string;\n  children?: React.ReactNode;\n  /** ...plus the standard props of <button>. generic over the row type in source: `<HeaderButton<Row> \u2026>`. */",
     "ExtLink": "  /** ...plus the standard props inherited from @types/react */",
     "Copier": "  text: string;\n  classes?: unknown;\n  size?: number | { copy?: number; check?: number; };\n  children?: React.ReactNode;\n  /** the trigger's accessible name. name what is being copied wherever a row holds more than one control, so \"Copy\" alone doesn't have to carry it. omit it when `children` supply a visible label \u2014 those name the button themselves. */\n  label?: string;",
     "VerifiedIcon": "  size: number;\n  classes?: string;",
@@ -190,9 +188,6 @@
       "cardMode": "column"
     },
     "EmptyState": {
-      "cardMode": "column"
-    },
-    "HeaderButton": {
       "cardMode": "column"
     },
     "LoadMoreRow": {

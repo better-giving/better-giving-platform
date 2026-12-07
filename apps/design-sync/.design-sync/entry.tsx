@@ -60,9 +60,6 @@ export { PasswordInput } from "../../../packages/ui/src/components/form/password
 export { UrlInput } from "../../../packages/ui/src/components/form/url-input";
 export { GoalBar } from "../../../packages/ui/src/components/goal-bar";
 export { Group } from "../../../packages/ui/src/components/group";
-// the sortable column head: label, then the caret that says which key the
-// table is ordered by and in which direction.
-export { HeaderButton } from "../../../packages/ui/src/components/header-button";
 export {
   Content as HoverCardContent,
   HoverCard,

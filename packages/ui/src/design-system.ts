@@ -33,7 +33,6 @@ export { PasswordInput } from "./components/form/password-input";
 export { UrlInput } from "./components/form/url-input";
 export { GoalBar } from "./components/goal-bar";
 export { Group } from "./components/group";
-export { HeaderButton } from "./components/header-button";
 export { HoverCard } from "./components/hover-card";
 export { DrawerIcon } from "./components/icon/drawer-icon";
 export { Image } from "./components/image/image";

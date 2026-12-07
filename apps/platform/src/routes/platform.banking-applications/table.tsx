@@ -1,4 +1,9 @@
-import { EmptyRow, HeaderButton, LoadMoreRow } from "@better-giving/ui";
+import {
+  aria_sort,
+  EmptyRow,
+  LoadMoreRow,
+  SortHeader,
+} from "@better-giving/ui";
 import { Folder } from "lucide-react";
 import { href, NavLink } from "react-router";
 import { use_sort } from "#/hooks/use-sort";
@@ -23,39 +28,36 @@ export function Table({
   load_next,
   empty_msg = "No banking applications found",
 }: Props) {
-  const { handleHeaderClick, sorted, sortDirection, sortKey } = use_sort(
-    items,
-    "updated_at"
-  );
+  const { sorted, direction_of, on_sort } = use_sort(items, "updated_at");
 
   return (
     <div className={`${classes} table-scroll`}>
       <table className="table">
         <thead>
           <tr className="whitespace-nowrap">
-            <th>
-              <HeaderButton
-                onClick={handleHeaderClick("updated_at")}
-                _activeSortKey={sortKey}
-                _sortKey="updated_at"
-                _sortDirection={sortDirection}
+            <th scope="col" aria-sort={aria_sort(direction_of("updated_at"))}>
+              <SortHeader
+                direction={direction_of("updated_at")}
+                on_sort={on_sort("updated_at")}
+                first_direction="desc"
+                cycle="two"
               >
                 Last updated
-              </HeaderButton>
+              </SortHeader>
             </th>
-            <th>Endowment</th>
-            <th>Account</th>
-            <th>
-              <HeaderButton
-                onClick={handleHeaderClick("status")}
-                _activeSortKey={sortKey}
-                _sortKey="status"
-                _sortDirection={sortDirection}
+            <th scope="col">Endowment</th>
+            <th scope="col">Account</th>
+            <th scope="col" aria-sort={aria_sort(direction_of("status"))}>
+              <SortHeader
+                direction={direction_of("status")}
+                on_sort={on_sort("status")}
+                first_direction="desc"
+                cycle="two"
               >
                 Status
-              </HeaderButton>
+              </SortHeader>
             </th>
-            <th>
+            <th scope="col">
               <span className="flex justify-center">Details</span>
             </th>
           </tr>

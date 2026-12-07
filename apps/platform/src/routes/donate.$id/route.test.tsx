@@ -1,4 +1,4 @@
-import { createRoutesStub } from "react-router";
+import { createRoutesStub, Outlet, useLocation } from "react-router";
 import {
   afterAll,
   afterEach,
@@ -30,9 +30,10 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 
+const cached_loader = vi.hoisted(() => vi.fn());
 vi.mock("remix-client-cache", () => ({
   CacheRoute: (Component: any) => Component,
-  createClientLoaderCache: () => undefined,
+  createClientLoaderCache: () => cached_loader,
 }));
 
 vi.mock("#/.server/auth", () => ({
@@ -45,7 +46,7 @@ vi.mock("#/components/donation", () => ({
 }));
 
 import { create_test_db } from "$/pg/test-utils/pglite";
-import Page, { loader } from "./route";
+import Page, { clientLoader, loader } from "./route";
 
 beforeAll(async () => {
   test_db.current = await create_test_db();
@@ -103,3 +104,118 @@ describe("donate page", () => {
     expect(screen.container).not.toMatchTextContent(/8,000|3,322/);
   });
 });
+
+describe("donate page help line", () => {
+  test("FAQs jumps within the page, keeping the program and the loaded data", async () => {
+    const org = await seed_npo(test_db.current!.db, {
+      registration_number: "EIN-DONATE-FAQ",
+      name: "Harbor Arts",
+      published: true,
+    });
+    const search = "?programId=6f1c2b0e-3b0a-4a39-9d36-1d7a3d4b8e11";
+    const counted_loader = vi.fn(loader);
+
+    const Stub = createRoutesStub([
+      {
+        Component: () => (
+          <>
+            <Outlet />
+            <CurrentLocation />
+          </>
+        ),
+        children: [
+          {
+            path: "/donate/:id",
+            Component: Page,
+            HydrateFallback: () => null,
+            loader: counted_loader,
+          },
+        ],
+      },
+    ]);
+    const screen = await render(
+      <Stub initialEntries={[`/donate/${org.id}${search}`]} />
+    );
+
+    await screen.getByRole("link", { name: "FAQs", exact: true }).click();
+
+    await expect
+      .element(screen.getByTestId("location"))
+      .toHaveTextContent(`/donate/${org.id}${search}#faqs`);
+    expect(counted_loader).toHaveBeenCalledTimes(1);
+    expect(document.activeElement?.id).toBe("faqs");
+  });
+
+  // Control only: the browser's default for a Shift, Meta or Alt click (a window, a download) navigates the test frame
+  test("a Control-click on FAQs leaves this tab's focus alone", async () => {
+    const org = await seed_npo(test_db.current!.db, {
+      registration_number: `EIN-DONATE-FAQ-CTRL`,
+      name: "Harbor Arts",
+      published: true,
+    });
+    const Stub = createRoutesStub([
+      {
+        path: "/donate/:id",
+        Component: Page,
+        HydrateFallback: () => null,
+        loader,
+      },
+    ]);
+    const screen = await render(
+      <Stub initialEntries={[`/donate/${org.id}`]} />
+    );
+
+    await screen
+      .getByRole("link", { name: "FAQs", exact: true })
+      .click({ modifiers: ["Control"] });
+
+    expect(document.activeElement?.id).not.toBe("faqs");
+  });
+});
+
+describe("donate page client loader", () => {
+  const args = (search: string) =>
+    ({
+      request: new Request(`https://better.giving/donate/7${search}`),
+      serverLoader: vi.fn(async () => ({ id: 7 })),
+    }) as any;
+
+  beforeEach(() => cached_loader.mockClear());
+
+  test("a repeat visit without a program reaches the server each time", async () => {
+    const first = args("");
+    const second = args("");
+
+    await clientLoader(first);
+    const again = await clientLoader(second);
+
+    expect(first.serverLoader).toHaveBeenCalledTimes(1);
+    expect(second.serverLoader).toHaveBeenCalledTimes(1);
+    expect(again).toMatchObject({ id: 7, serverData: { id: 7 } });
+    expect(cached_loader).not.toHaveBeenCalled();
+  });
+
+  test("an unrelated query on a visit still reaches the server", async () => {
+    const a = args("?utm_source=mail");
+
+    await clientLoader(a);
+
+    expect(a.serverLoader).toHaveBeenCalledTimes(1);
+    expect(cached_loader).not.toHaveBeenCalled();
+    expect(clientLoader.hydrate).toBe(true);
+  });
+
+  test("a program visit still uses the client cache", async () => {
+    const a = args("?programId=6f1c2b0e-3b0a-4a39-9d36-1d7a3d4b8e11");
+
+    await clientLoader(a);
+
+    expect(cached_loader).toHaveBeenCalledWith(a);
+    expect(a.serverLoader).not.toHaveBeenCalled();
+  });
+});
+
+function CurrentLocation() {
+  const { pathname, search, hash } = useLocation();
+  return <output data-testid="location">{pathname + search + hash}</output>;
+}

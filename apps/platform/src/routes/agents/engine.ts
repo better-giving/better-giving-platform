@@ -700,7 +700,8 @@ async function open_checkout(don: IDonation, idempotency_key?: string) {
       cancel_path:
         don.to_type === "fund"
           ? href("/donate-fund/:fund_id", { fund_id: don.to_id })
-          : href("/donate/:id", { id: don.to_id }),
+          : // a program gift cancels back to the program's page, not a hosted site
+            `${href("/donate/:id", { id: don.to_id })}${don.program ? `?programId=${don.program.id}` : ""}`,
       descriptor_suffix,
       idempotency_key,
     });

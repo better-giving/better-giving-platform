@@ -1145,11 +1145,6 @@ Recorded so they are not "fixed" by someone reading them as oversights.
   proportion at the very bottom of the bar for a first gift being seen. Nothing
   raised is no fill. A goal of 0 is met by anything raised (full bar) and has no
   0/0 width.
-- **An unsorted column head has no sort glyph at rest on a desktop.**
-  `HeaderButton` shows the muted double chevron on hover or keyboard focus of
-  that head (its own `group/sort`, so a `.group` row around it does not
-  trigger it) and **always** on a coarse pointer, which has no hover to reveal
-  it. Only the sorted column paints its caret at rest.
 - **`--background`, `--surface` and `--popover` are all `gray-1`, and that is
   three jobs, not one value named thrice.** The page; the field's fill; the
   floating layer's fill. They share Radix's step-1 role, and collapsing them

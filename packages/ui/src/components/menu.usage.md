@@ -59,8 +59,8 @@ A dropdown of actions: a row's "more", an account button's menu, and a list of c
 - `value` (required): unique in the menu.
 - `children`: the label. It wraps; the icon stays on the label's first line (the `tokens` item's `lead-1lh` box).
 - `icon`: a lucide glyph element, drawn 16px in `--gray-11`.
-- `onSelect`: what the row does. The menu closes after it. Inside a surface that closes behind a chosen row (the `app-shell` drawer provides `MenuAfterClose`), a row that is no link runs it once that surface has closed.
-- `to` (react-router `Link`, needs a router above it) or `href` (a plain `<a>`): the row is the link itself, so it gets the menu's keyboard handling and a middle click opens a tab.
+- `onSelect`: what the row does. The menu closes after it. Inside a surface that closes behind a chosen row (the `app-shell` drawer provides `MenuAfterClose`), a row that is no link runs it once that surface has closed. On a `to` or `href` row it runs on a click and on Enter or Space alike, right away rather than after that surface has closed.
+- `to` (react-router `Link`, needs a router above it) or `href` (a plain `<a>`): the row is the link itself, so it gets the menu's keyboard handling and a middle click opens a tab. Enter (and Space) on a highlighted `to` row navigates through the router like a click, with no page load; an `href` row loads the page.
 - `destructive`: a delete or a removal, in `--destructive-subtle-fg` (the glyph too), highlighted on `--destructive-subtle`. Put it last, after a separator, and let it open a confirm step.
 - `disabled`: opacity .6, a not-allowed cursor; the arrow keys and typeahead skip it and a click does nothing. It keeps its place, so the menu does not reshuffle when an action becomes available.
 - `classes`: appended last.
