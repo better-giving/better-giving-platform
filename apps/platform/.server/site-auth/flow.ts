@@ -77,8 +77,29 @@ export async function site_exists(
   return site && client_of(site) ? clean : null;
 }
 
+/** where a site lives. only for a test site that has no hosting layer, so it
+ * sits at its own origin: `HOSTED_SITE_ORIGIN_OVERRIDES` is `label=https://host`
+ * pairs, comma separated. production never reads it, whatever it holds, and a
+ * pair that is not a label and an https origin is skipped */
+export function origin_of(label: string): string {
+  const raw = process.env.HOSTED_SITE_ORIGIN_OVERRIDES;
+  if (raw && process.env.STAGE !== "production") {
+    for (const pair of raw.split(",")) {
+      const at = pair.indexOf("=");
+      if (at < 1 || pair.slice(0, at).trim() !== label) continue;
+      try {
+        const url = new URL(pair.slice(at + 1).trim());
+        if (url.protocol === "https:") return url.origin;
+      } catch {
+        // not a url: the label keeps its own address
+      }
+    }
+  }
+  return `https://${site_host(label)}`;
+}
+
 async function discover(label: string, f: typeof fetch): Promise<IDiscovery> {
-  const origin = `https://${site_host(label)}`;
+  const origin = origin_of(label);
   const res = await f(`${origin}/.well-known/openid-configuration`, {
     headers: { accept: "application/json" },
     redirect: "error",

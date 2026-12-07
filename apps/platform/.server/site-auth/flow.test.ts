@@ -3,11 +3,13 @@ import { eq } from "drizzle-orm";
 import * as jose from "jose";
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
   expect,
   test,
+  vi,
 } from "vitest";
 import { seed_npo } from "#/__tests__/fixtures/funds";
 import { is_site_page, landing_of, next_of } from "@/site-pages";
@@ -647,5 +649,71 @@ describe("the session", () => {
     const cookie = cookie_of((await go(p)).done);
     await t.db.delete(hosted_sites).where(eq(hosted_sites.npo_id, npo_id));
     expect(await read(cookie)).toBeNull();
+  });
+});
+
+describe("a test site at its own origin", () => {
+  const OVER = "https://demo.example.test";
+  /** the site answers discovery at OVER only; asking ORIGIN is a failure */
+  const site_at_over = (asked: string[]) =>
+    (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      asked.push(url);
+      if (url !== `${OVER}/.well-known/openid-configuration`) {
+        return new Response("", { status: 404 });
+      }
+      return Response.json({
+        issuer: OVER,
+        authorization_endpoint: `${OVER}/oauth/authorize`,
+        token_endpoint: `${OVER}/oauth/token`,
+        jwks_uri: `${OVER}/oauth/jwks`,
+        code_challenge_methods_supported: ["S256"],
+      });
+    }) as typeof fetch;
+  const begin = (f: typeof fetch) =>
+    begin_sign_in(
+      { db: as_db(t.db), base_url: BASE, fetch: f },
+      {
+        label: LABEL,
+        next: null,
+        url: new URL(`${BASE}/auth/site/${LABEL}`),
+      }
+    );
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  test("outside production the override is the site's origin, for discovery and its endpoints", async () => {
+    vi.stubEnv("STAGE", "staging");
+    vi.stubEnv(
+      "HOSTED_SITE_ORIGIN_OVERRIDES",
+      `other=https://x.test,${LABEL}=${OVER}`
+    );
+    const asked: string[] = [];
+    const begun = await begin(site_at_over(asked));
+    expect(asked).toEqual([`${OVER}/.well-known/openid-configuration`]);
+    if (begun.kind !== "redirect") throw new Error(begun.kind);
+    expect(new URL(begun.to).origin).toBe(OVER);
+  });
+
+  test("production ignores it, whatever it holds", async () => {
+    vi.stubEnv("STAGE", "production");
+    vi.stubEnv("HOSTED_SITE_ORIGIN_OVERRIDES", `${LABEL}=${OVER}`);
+    const asked: string[] = [];
+    const begun = await begin(site_at_over(asked));
+    expect(asked).toEqual([`${ORIGIN}/.well-known/openid-configuration`]);
+    expect(begun.kind).toBe("failed");
+  });
+
+  test.each([
+    "garbage",
+    `${LABEL}=not a url`,
+    `${LABEL}=http://plain.test`,
+    `=${OVER}`,
+  ])("a malformed value (%s) is ignored", async (value) => {
+    vi.stubEnv("STAGE", "staging");
+    vi.stubEnv("HOSTED_SITE_ORIGIN_OVERRIDES", value);
+    const asked: string[] = [];
+    await begin(site_at_over(asked));
+    expect(asked).toEqual([`${ORIGIN}/.well-known/openid-configuration`]);
   });
 });

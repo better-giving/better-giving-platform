@@ -144,6 +144,16 @@ describe("first provision", () => {
     expect((await find_live_key(as_db(t.db), sent))?.id).toBe(live[0].id);
   });
 
+  test("the connector key put_tenant carries is in the site's format", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    const body = hosting.calls.find((c) => c.op === "put_tenant")!.body as {
+      connector_key: string;
+    };
+    expect(body.connector_key).toMatch(/^bgc_[A-Za-z0-9_-]{43}$/);
+  });
+
   test("sends the nonprofit's name, ein, website and members", async () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
@@ -1033,7 +1043,7 @@ describe("connector key", () => {
     const r = await run(hosting, npo.id);
 
     const sent = hosting.stored_connector_keys.get("hope-water")!;
-    expect(sent).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(sent).toMatch(/^bgc_[A-Za-z0-9_-]{43}$/);
     const sealed = await sealed_of(npo.id);
     expect(sealed).not.toBeNull();
     expect(sealed).not.toContain(sent);
