@@ -47,7 +47,9 @@ class Refused extends Error {}
  * address, never a token, code or secret */
 const why = (label: string, err: unknown) =>
   console.warn(
-    `site sign-in refused for ${label}: ${err instanceof Error ? err.message : "unknown"}`
+    // only our own reasons carry their text: a parser or transport error can
+    // quote what the site sent
+    `site sign-in refused for ${label}: ${err instanceof Refused ? err.message : err instanceof Error ? err.name : "unknown"}`
   );
 
 const b64url = (b: Buffer) => b.toString("base64url");
