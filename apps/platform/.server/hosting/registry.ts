@@ -2,7 +2,7 @@ import { and, asc, eq, gt, isNotNull, or, type SQL, sql } from "drizzle-orm";
 import { revoke_key } from "../partner/keys";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_sites } from "../pg/schema/hosted-sites";
-import { partner_keys } from "../pg/schema/partner";
+import { partner_keys, partner_members } from "../pg/schema/partner";
 import { type ILabelSource, label_base, label_candidates } from "./label";
 
 export type SiteRow = typeof hosted_sites.$inferSelect;
@@ -39,11 +39,22 @@ export async function reserve_site(
   for (const label of label_candidates(label_base(src))) {
     const existing = await get_site(db, src.npo_id);
     if (existing) return existing;
-    const [row] = await db
-      .insert(hosted_sites)
-      .values({ npo_id: src.npo_id, label })
-      .onConflictDoNothing()
-      .returning();
+    // a list stored before the site existed is stale: the site's first list
+    // sets it whatever its version. a repeat attempt returned the row above and
+    // never reaches this, so a stored list is kept
+    const row = await db.transaction(async (tx) => {
+      const [made] = await tx
+        .insert(hosted_sites)
+        .values({ npo_id: src.npo_id, label })
+        .onConflictDoNothing()
+        .returning();
+      if (made) {
+        await tx
+          .delete(partner_members)
+          .where(eq(partner_members.npo_id, src.npo_id));
+      }
+      return made;
+    });
     if (row) return row;
   }
   throw new Error("unreachable: candidates never end");

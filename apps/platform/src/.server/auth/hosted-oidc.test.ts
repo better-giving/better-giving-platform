@@ -333,6 +333,73 @@ describe("what the provider does not offer", () => {
   });
 });
 
+describe("the gate cannot silently stop guarding", () => {
+  const client_row = (over: Record<string, unknown>) =>
+    test_db.current!.db.insert(oauthClient).values({
+      id: crypto.randomUUID(),
+      clientSecret: "x",
+      redirectUris: ["https://evil.example/cb"],
+      skipConsent: true,
+      ...over,
+    } as never);
+
+  it("refuses every kind of client that is not a hosted site's, with no code and no redirect", async () => {
+    // no partner key behind it, and one disabled, each with a signed-in person
+    await client_row({ clientId: "plain-client" });
+    await client_row({
+      clientId: "off-client",
+      referenceId: "k9",
+      disabled: true,
+    });
+    const { cookie } = await signed_in();
+    for (const client_id of ["plain-client", "off-client", "missing"]) {
+      const res = await handle(
+        authorize_url({ client_id, redirect_uri: "https://evil.example/cb" }),
+        { headers: { cookie } }
+      );
+      expect(res.status).toBe(400);
+      expect(res.headers.get("location")).toBeNull();
+    }
+  });
+
+  it("never answers a bad request with a redirect, whatever path variant carries it", async () => {
+    const { cookie } = await signed_in();
+    const bad = authorize_url({ redirect_uri: "https://evil.example/cb" });
+    const variants = [
+      bad,
+      bad.replace("/oauth2/authorize", "/oauth2/authorize/"),
+      bad.replace("/oauth2/authorize", "//oauth2/authorize"),
+      bad.replace("/oauth2/authorize", "/oauth2/../oauth2/authorize"),
+      bad.replace("/oauth2/authorize", "/OAuth2/authorize"),
+      bad.replace("/oauth2/authorize", "/oauth2/%61uthorize"),
+    ];
+    for (const url of variants) {
+      for (const headers of [{}, { cookie }]) {
+        const res = await handle(url, { headers });
+        // refused by the gate, or not routed at all; never sent anywhere
+        expect([400, 404]).toContain(res.status);
+        expect(res.headers.get("location")).toBeNull();
+      }
+    }
+  });
+
+  it("does not let the continue route start a flow around the gate", async () => {
+    const { cookie } = await signed_in();
+    const res = await handle(`${ISSUER}/oauth2/continue`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        postLogin: true,
+        oauth_query: authorize_url({
+          redirect_uri: "https://evil.example/cb",
+        }).split("?")[1],
+      }),
+    });
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(res.headers.get("location")).toBeNull();
+  });
+});
+
 describe("the code flow", () => {
   it("gives a signed-in person's ID token, with who they are and nothing about nonprofits", async () => {
     const { cookie } = await signed_in();

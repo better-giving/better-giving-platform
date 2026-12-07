@@ -11,6 +11,7 @@ import {
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { find_live_key, unseal } from "../partner/keys";
+import { put_members } from "../partner/members";
 import { create_endpoint } from "../partner/webhook-endpoints";
 import type { ISendResult } from "../partner/webhook-send";
 import type { DbOrTx } from "../pg/queries/helpers";
@@ -20,6 +21,7 @@ import { npos } from "../pg/schema/npo";
 import { oauthClient } from "../pg/schema/oauth";
 import {
   partner_keys,
+  partner_members,
   partner_tenants,
   partner_webhook_endpoints,
 } from "../pg/schema/partner";
@@ -47,6 +49,7 @@ let out: string[];
 
 beforeEach(async () => {
   await t.db.delete(oauthClient);
+  await t.db.delete(partner_members);
   await t.db.delete(hosted_sites);
   await t.db.delete(partner_webhook_endpoints);
   await t.db.delete(partner_keys);
@@ -1688,5 +1691,42 @@ describe("sign-in client", () => {
     });
 
     expect(await clients()).toHaveLength(0);
+  });
+});
+
+describe("a stored member list and a new site", () => {
+  const lists = (npo_id: number) =>
+    t.db
+      .select()
+      .from(partner_members)
+      .where(eq(partner_members.npo_id, npo_id));
+
+  test("a list stored before the site existed is removed when the site is first made", async () => {
+    const npo = await seed_site_npo("hope-water");
+    await put_members(as_db(t.db), npo.id, 99, ["old@hope.test"]);
+
+    await run(new FakeHosting(), npo.id);
+
+    expect(await lists(npo.id)).toEqual([]);
+    // the site's first list sets it, whatever its version
+    await put_members(as_db(t.db), npo.id, 1, ["site@hope.test"]);
+    expect((await lists(npo.id))[0].emails).toEqual(["site@hope.test"]);
+  });
+
+  test("a repeat attempt on the existing site keeps the stored list", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    await put_members(as_db(t.db), npo.id, 3, ["site@hope.test"]);
+    await t.db
+      .update(hosted_sites)
+      .set({ connector_key_sealed: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
+
+    await run(hosting, npo.id);
+
+    expect(hosting.count("put_tenant")).toBe(2);
+    const [list] = await lists(npo.id);
+    expect(list).toMatchObject({ version: 3, emails: ["site@hope.test"] });
   });
 });

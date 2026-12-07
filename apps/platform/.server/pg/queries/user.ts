@@ -357,18 +357,30 @@ export async function userxnpo_update(
   user_id: string,
   update: IUserXNpoUpdate
 ) {
-  await db
-    .update(user_npo_memberships)
-    .set({
-      alert_banking: update.alert_pref?.banking,
-      alert_donation: update.alert_pref?.donation,
-    })
-    .where(
-      and(
-        eq(user_npo_memberships.user_id, user_id),
-        eq(user_npo_memberships.npo_id, npo_id)
-      )
-    );
+  // someone who reaches a hosted nonprofit only by its site's list has no row
+  // to hold their choices, so saving makes one. it grants nothing: once a list
+  // is stored rows do not count, and a person who cannot reach the nonprofit
+  // gets no row from this
+  if (!(await user_reaches_npo(db, user_id, npo_id))) return;
+  const set = {
+    ...(update.alert_pref?.banking !== undefined && {
+      alert_banking: update.alert_pref.banking,
+    }),
+    ...(update.alert_pref?.donation !== undefined && {
+      alert_donation: update.alert_pref.donation,
+    }),
+  };
+  const insert = db.insert(user_npo_memberships).values({
+    user_id,
+    npo_id,
+    ...set,
+  });
+  await (Object.keys(set).length > 0
+    ? insert.onConflictDoUpdate({
+        target: [user_npo_memberships.user_id, user_npo_memberships.npo_id],
+        set,
+      })
+    : insert.onConflictDoNothing());
 }
 
 export async function userxfund_put(
