@@ -146,34 +146,31 @@ describe("donate page help line", () => {
     expect(document.activeElement?.id).toBe("faqs");
   });
 
-  // only Control: the browser's own default for Shift, Meta and Alt clicks (a window, a download) navigates the test frame
-  test.each(["Control"] as const)(
-    "a %s-click on FAQs leaves this tab's focus alone",
-    async (key) => {
-      const org = await seed_npo(test_db.current!.db, {
-        registration_number: `EIN-DONATE-FAQ-${key}`,
-        name: "Harbor Arts",
-        published: true,
-      });
-      const Stub = createRoutesStub([
-        {
-          path: "/donate/:id",
-          Component: Page,
-          HydrateFallback: () => null,
-          loader,
-        },
-      ]);
-      const screen = await render(
-        <Stub initialEntries={[`/donate/${org.id}`]} />
-      );
+  // Control only: the browser's default for a Shift, Meta or Alt click (a window, a download) navigates the test frame
+  test("a Control-click on FAQs leaves this tab's focus alone", async () => {
+    const org = await seed_npo(test_db.current!.db, {
+      registration_number: `EIN-DONATE-FAQ-CTRL`,
+      name: "Harbor Arts",
+      published: true,
+    });
+    const Stub = createRoutesStub([
+      {
+        path: "/donate/:id",
+        Component: Page,
+        HydrateFallback: () => null,
+        loader,
+      },
+    ]);
+    const screen = await render(
+      <Stub initialEntries={[`/donate/${org.id}`]} />
+    );
 
-      await screen
-        .getByRole("link", { name: "FAQs", exact: true })
-        .click({ modifiers: [key] });
+    await screen
+      .getByRole("link", { name: "FAQs", exact: true })
+      .click({ modifiers: ["Control"] });
 
-      expect(document.activeElement?.id).not.toBe("faqs");
-    }
-  );
+    expect(document.activeElement?.id).not.toBe("faqs");
+  });
 });
 
 describe("donate page client loader", () => {

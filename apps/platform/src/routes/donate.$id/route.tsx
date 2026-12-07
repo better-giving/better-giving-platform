@@ -108,7 +108,7 @@ function Page({ loaderData }: Route.ComponentProps) {
         <p className="mb-4 max-md:col-start-1 text-sm leading-normal text-left text-gray-11">
           <span className="block mb-0.5">
             Need help? See{" "}
-            {/* path and search kept: a hash-only change, which never re-runs the loader. `use_route_focus` skips it (same pathname), so focus moves here */}
+            {/* path and search kept so this is a hash-only change, which never re-runs the loader. `use_route_focus` skips it (same pathname), so focus moves here */}
             <Link
               to={{ search, hash: "faqs" }}
               onClick={(e) => {
