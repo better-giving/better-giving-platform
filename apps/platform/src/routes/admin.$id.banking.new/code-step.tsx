@@ -27,7 +27,7 @@ const ERRORS = {
 } as const;
 
 /** the emailed code a person signed in through their site enters before the
- * bank form opens. four states as drawn: ask, wrong, expired, too many tries.
+ * bank form opens. four states: ask, wrong, expired, too many tries.
  * the server decides all of them; this only shows what it answered */
 export function BankCodeStep({ step }: { step: ICodeStep }) {
   const fetcher = useFetcher<IAnswer>();
