@@ -30,9 +30,10 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 
+const cached_loader = vi.hoisted(() => vi.fn());
 vi.mock("remix-client-cache", () => ({
   CacheRoute: (Component: any) => Component,
-  createClientLoaderCache: () => undefined,
+  createClientLoaderCache: () => cached_loader,
 }));
 
 vi.mock("#/.server/auth", () => ({
@@ -45,7 +46,7 @@ vi.mock("#/components/donation", () => ({
 }));
 
 import { create_test_db } from "$/pg/test-utils/pglite";
-import Page, { loader } from "./route";
+import Page, { clientLoader, loader } from "./route";
 
 beforeAll(async () => {
   test_db.current = await create_test_db();
@@ -101,5 +102,37 @@ describe("donate page", () => {
       )
     ).toEqual([]);
     expect(screen.container).not.toMatchTextContent(/8,000|3,322/);
+  });
+});
+
+describe("donate page client loader", () => {
+  const args = (search: string) =>
+    ({
+      request: new Request(`https://better.giving/donate/7${search}`),
+      serverLoader: vi.fn(async () => ({ id: 7 })),
+    }) as any;
+
+  beforeEach(() => cached_loader.mockClear());
+
+  test("a repeat visit without a program reaches the server each time", async () => {
+    const first = args("");
+    const second = args("");
+
+    await clientLoader(first);
+    const again = await clientLoader(second);
+
+    expect(first.serverLoader).toHaveBeenCalledTimes(1);
+    expect(second.serverLoader).toHaveBeenCalledTimes(1);
+    expect(again).toMatchObject({ id: 7, serverData: { id: 7 } });
+    expect(cached_loader).not.toHaveBeenCalled();
+  });
+
+  test("a program visit still uses the client cache", async () => {
+    const a = args("?programId=6f1c2b0e-3b0a-4a39-9d36-1d7a3d4b8e11");
+
+    await clientLoader(a);
+
+    expect(cached_loader).toHaveBeenCalledWith(a);
+    expect(a.serverLoader).not.toHaveBeenCalled();
   });
 });

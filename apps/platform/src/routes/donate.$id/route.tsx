@@ -13,7 +13,25 @@ import { FAQ } from "./faq";
 import { OrgCard } from "./org-card";
 
 export { site_loader as loader } from "#/api/donate-loader";
-export const clientLoader = createClientLoaderCache<Route.ClientLoaderArgs>();
+
+const cached_loader = createClientLoaderCache<Route.ClientLoaderArgs>();
+/** a visit without a program always reaches the server: a nonprofit with a hosted site is redirected there, and a cached page would hide that */
+export const clientLoader = Object.assign(
+  async (args: Route.ClientLoaderArgs) => {
+    if (new URL(args.request.url).searchParams.has("programId")) {
+      return cached_loader(args);
+    }
+    const data = await args.serverLoader();
+    // the shape `CacheRoute` reads, with nothing to refresh or store
+    return {
+      ...data,
+      serverData: data,
+      deferredServerData: undefined,
+      key: "",
+    };
+  },
+  { hydrate: true as const }
+);
 
 export const meta: Route.MetaFunction = ({ loaderData: d }) => {
   if (!d) return [];
