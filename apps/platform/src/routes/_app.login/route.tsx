@@ -248,7 +248,10 @@ function SiteNotice({ params }: { params: URLSearchParams }) {
       className="mt-4 rounded bg-warning-subtle text-warning-subtle-fg px-4 py-3 max-sm:text-sm"
     >
       You're signed in to{" "}
-      <strong className="font-semibold">{site}.better.giving</strong>, but{" "}
+      <strong className="font-semibold whitespace-nowrap">
+        {site}.better.giving
+      </strong>
+      , but{" "}
       {denied === "not_on_team"
         ? "you're not on its team on better.giving. Ask the site's admin to add you."
         : "your Money access is set to No access, so better.giving's money pages are closed to you. A teammate who has Money access can turn it on for you in Members on the site."}
@@ -335,7 +338,7 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
           to={href("/login/site")}
           className="btn btn-secondary btn-field gap-2 mt-3"
         >
-          <Globe size={16} aria-hidden />
+          <Globe className="icon-sm" aria-hidden />
           <span className="font-semibold">Sign in with your hosted site</span>
         </Link>
         <Separator classes="my-4 before:mr-3.5 after:ml-3.5 before:bg-gray-6 after:bg-gray-6 font-medium text-xs text-gray-11">

@@ -245,6 +245,36 @@ describe("dashboard frame account menu", () => {
   });
 });
 
+describe("dashboard frame account menu for a person signed in through a site", () => {
+  test("no donor Dashboard item, and Log out is still there", async () => {
+    await page.viewport(1440, 900);
+    const Stub = createRoutesStub([
+      {
+        path: "/admin/:id",
+        Component: () => (
+          <DashboardFrame
+            linkGroups={link_groups}
+            rootRoute="/admin/:id/"
+            account={account}
+            rail={false}
+            site_session
+          />
+        ),
+        children: [{ path: "banking", Component: () => <h1>Banking</h1> }],
+      },
+    ]);
+    const screen = await render(<Stub initialEntries={["/admin/1/banking"]} />);
+
+    await screen.getByRole("button", { name: /Amara Lindqvist/ }).click();
+    await expect
+      .element(screen.getByRole("menuitem", { name: "Log out" }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("menuitem", { name: "Dashboard" }))
+      .not.toBeInTheDocument();
+  });
+});
+
 describe("dashboard frame on a phone: a nested page", () => {
   test("the bar names the section of an `end` link, which the sidebar does not mark", async () => {
     await page.viewport(390, 844);

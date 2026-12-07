@@ -2,12 +2,15 @@ import {
   account_of,
   admin_ctx,
   admin_layout_mdlwr,
+  site_ctx,
   user_ctx,
 } from "#/.server/auth";
 import { DashboardFrame, rail_from } from "#/components/dashboard-frame";
+import { hosted_site_of } from "$/hosting/public";
+import { db } from "$/pg/db";
 import { npo_get } from "$/pg/queries/npo";
 import type { Route } from "./+types/route";
-import { linkGroups } from "./constants";
+import { linkGroups, site_link_groups } from "./constants";
 import { OrgSwitcher } from "./org-switcher";
 import { admin_title } from "./page-meta";
 import type { LoaderData } from "./types";
@@ -22,6 +25,7 @@ export const middleware = [admin_layout_mdlwr];
 export const loader = async ({ context, request }: Route.LoaderArgs) => {
   const user = context.get(user_ctx);
   const id = context.get(admin_ctx);
+  const site = context.get(site_ctx);
 
   const npo = await npo_get(id);
   if (!npo) throw new Response("Not found", { status: 404 });
@@ -31,6 +35,11 @@ export const loader = async ({ context, request }: Route.LoaderArgs) => {
     account: await account_of(user),
     id,
     rail: rail_from(request),
+    // the layout sends every other url of a hosted nonprofit to its landing,
+    // staff aside, so the menu shows the same pages and no more
+    site_menu:
+      !!site || (user.role !== "admin" && !!(await hosted_site_of(db, id))),
+    site_session: !!site,
     endow: {
       logo: npo.logo,
       name: npo.name,
@@ -46,7 +55,8 @@ export default function AdminLayout({
   return (
     <DashboardFrame
       rootRoute="/admin/:id/"
-      linkGroups={linkGroups}
+      linkGroups={data.site_menu ? site_link_groups : linkGroups}
+      site_session={data.site_session}
       rail={data.rail}
       account={{ ...data.account, org: data.endow.name }}
       brand={<OrgSwitcher {...data.endow} />}

@@ -1,15 +1,4 @@
-/** the one allow-list of a hosted nonprofit's admin pages that a person signed
- * in through the site may open: the landing and what sits under it (payouts,
- * grant items, deposit and transfer), savings, investments, banking and
- * referrals. it draws the menu and gates the layout, and `next` after sign-in
- * is held to it */
-export const SITE_PAGES = [
-  "dashboard",
-  "savings",
-  "investments",
-  "banking",
-  "referrals",
-] as const;
+import { SITE_PAGES } from "@/site-pages";
 
 export const landing_of = (npo_id: number) => `/admin/${npo_id}/dashboard`;
 

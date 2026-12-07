@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import type { LinkGroup } from "#/components/dashboard-frame";
 import { routes } from "#/pages/admin/routes";
+import { SITE_PAGES } from "@/site-pages";
 
 const { program_editor, ...sidebar_routes } = routes;
 
@@ -146,3 +147,15 @@ const group3: LinkGroup = {
 };
 
 export const linkGroups: LinkGroup[] = [group1, group2, group3];
+
+/** a hosted nonprofit's menu: only the pages its layout lets through
+ * (`SITE_PAGES`, the same list the layout check reads), so nothing is shown
+ * only to send the person back to the landing */
+export const site_link_groups: LinkGroup[] = linkGroups
+  .map((g) => ({
+    ...g,
+    links: g.links.filter((l) =>
+      (SITE_PAGES as readonly string[]).includes(l.to.split("/")[0])
+    ),
+  }))
+  .filter((g) => g.links.length > 0);
