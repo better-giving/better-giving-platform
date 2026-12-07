@@ -1,5 +1,5 @@
 import { ExtLink } from "@better-giving/ui";
-import { href, Link } from "react-router";
+import { href, Link, useLocation } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import flying_character from "#/assets/images/flying-character.webp";
 import { Steps } from "#/components/donation";
@@ -47,6 +47,7 @@ export const meta: Route.MetaFunction = ({ loaderData: d }) => {
 export default CacheRoute(Page);
 function Page({ loaderData }: Route.ComponentProps) {
   const { endow, program, user, base_url } = loaderData;
+  const { search } = useLocation();
   return (
     <div className="w-full">
       <h1 className="sr-only">Donate to {endow.name}</h1>
@@ -106,7 +107,8 @@ function Page({ loaderData }: Route.ComponentProps) {
         <p className="mb-4 max-md:col-start-1 text-sm leading-normal text-left text-gray-11">
           <span className="block mb-0.5">
             Need help? See{" "}
-            <Link to="./#faqs" className="link font-medium">
+            {/* path and search kept: a hash-only change, which never re-runs the loader */}
+            <Link to={{ search, hash: "faqs" }} className="link font-medium">
               FAQs
             </Link>{" "}
             or contact us at our <A href={INTERCOM_HELP}>Help Center</A>.

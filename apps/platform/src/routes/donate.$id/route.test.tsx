@@ -1,4 +1,4 @@
-import { createRoutesStub } from "react-router";
+import { createRoutesStub, Outlet, useLocation } from "react-router";
 import {
   afterAll,
   afterEach,
@@ -105,6 +105,47 @@ describe("donate page", () => {
   });
 });
 
+describe("donate page help line", () => {
+  test("FAQs jumps within the page, keeping the program and the loaded data", async () => {
+    const org = await seed_npo(test_db.current!.db, {
+      registration_number: "EIN-DONATE-FAQ",
+      name: "Harbor Arts",
+      published: true,
+    });
+    const search = "?programId=6f1c2b0e-3b0a-4a39-9d36-1d7a3d4b8e11";
+    const counted_loader = vi.fn(loader);
+
+    const Stub = createRoutesStub([
+      {
+        Component: () => (
+          <>
+            <Outlet />
+            <CurrentLocation />
+          </>
+        ),
+        children: [
+          {
+            path: "/donate/:id",
+            Component: Page,
+            HydrateFallback: () => null,
+            loader: counted_loader,
+          },
+        ],
+      },
+    ]);
+    const screen = await render(
+      <Stub initialEntries={[`/donate/${org.id}${search}`]} />
+    );
+
+    await screen.getByRole("link", { name: "FAQs", exact: true }).click();
+
+    await expect
+      .element(screen.getByTestId("location"))
+      .toHaveTextContent(`/donate/${org.id}${search}#faqs`);
+    expect(counted_loader).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("donate page client loader", () => {
   const args = (search: string) =>
     ({
@@ -136,3 +177,8 @@ describe("donate page client loader", () => {
     expect(a.serverLoader).not.toHaveBeenCalled();
   });
 });
+
+function CurrentLocation() {
+  const { pathname, search, hash } = useLocation();
+  return <output data-testid="location">{pathname + search + hash}</output>;
+}
