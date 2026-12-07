@@ -45,8 +45,8 @@ export async function require_live_key(
   if (!live) return problem(401, "key_refused");
   // the key is the allowing person's: it stops with their access, which a
   // hosted nonprofit's site can end by dropping them from its list, with no
-  // member removal here to revoke it
-  // and ends for good, as a removed member's keys do
+  // member removal here to revoke it. it is revoked, not suspended, as a
+  // removed member's keys are
   if (!(await user_reaches_npo(db, live.allowed_by, live.npo_id))) {
     await revoke_key(db, {
       id: live.id,
