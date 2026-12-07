@@ -1,13 +1,13 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { eq } from "drizzle-orm";
 import * as jose from "jose";
+import { next_of } from "@/site-pages";
 import { site_host } from "../hosting/label";
 import { client_of } from "../hosting/platform-client";
 import { seal, unseal } from "../partner/keys";
 import { member_list } from "../partner/members";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_sites } from "../pg/schema/hosted-sites";
-import { next_of } from "./paths";
 import { create_site_session, session_cookie } from "./session";
 
 /** Platform is an OpenID Connect client of each hosted site: authorization

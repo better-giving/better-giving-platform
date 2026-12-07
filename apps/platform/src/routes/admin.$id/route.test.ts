@@ -13,8 +13,7 @@ vi.mock("#/.server/auth", async () =>
 );
 
 import { admin_ctx, site_ctx, user_ctx } from "#/.server/auth";
-import { SITE_PAGES } from "@/site-pages";
-import { is_site_page } from "$/site-auth/paths";
+import { is_site_page, SITE_PAGES } from "@/site-pages";
 import { linkGroups, site_link_groups } from "./constants";
 import { loader } from "./route";
 

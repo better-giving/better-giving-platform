@@ -7,6 +7,7 @@ import { routes } from "#/pages/admin/routes";
 import { new_bank as schema } from "@/banking/schema";
 import { resp } from "@/helpers/https";
 import { msg } from "@/queue";
+import { is_form } from "@/site-pages";
 import { FOREIGN_DOC, may_store_doc } from "$/doc-access";
 import { send_email } from "$/email";
 import { enqueue } from "$/kit/queue";
@@ -19,7 +20,6 @@ import {
   step_of,
   verify_code,
 } from "$/site-auth/bank-code";
-import { is_form } from "$/site-auth/paths";
 
 const bank_action: ActionFunction = async (args) => {
   const payload = await args.request.json();

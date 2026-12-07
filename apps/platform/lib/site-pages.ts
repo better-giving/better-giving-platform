@@ -9,3 +9,59 @@ export const SITE_PAGES = [
   "banking",
   "referrals",
 ] as const;
+
+export const landing_of = (npo_id: number) => `/admin/${npo_id}/dashboard`;
+
+/** whether `pathname` is one of the nonprofit's allow-listed pages: exactly
+ * `/admin/<id>/<page>` or something under it. a different id, a trailing
+ * traversal and a prefix that only looks alike (`/admin/1/dashboardx`) are not */
+export function is_site_page(npo_id: number, pathname: string): boolean {
+  const segments = pathname.split("/");
+  // ["", "admin", id, page, ...rest]
+  if (segments.length < 4) return false;
+  if (segments[0] !== "" || segments[1] !== "admin") return false;
+  if (segments[2] !== String(npo_id)) return false;
+  if (!SITE_PAGES.includes(segments[3] as (typeof SITE_PAGES)[number])) {
+    return false;
+  }
+  return !segments.some((s) => s === ".." || s === ".");
+}
+
+/** `next` as a path inside the nonprofit's allowed pages, else its landing.
+ * a path only: anything that parses with a host, a scheme or a second leading
+ * slash is dropped before it is looked at */
+export function next_of(npo_id: number, next: string | null): string {
+  if (typeof next !== "string" || !next.startsWith("/")) {
+    return landing_of(npo_id);
+  }
+  if (next.startsWith("//") || next.includes("\\") || /[\r\n\t]/.test(next)) {
+    return landing_of(npo_id);
+  }
+  let url: URL;
+  try {
+    url = new URL(next, "http://self.invalid");
+  } catch {
+    return landing_of(npo_id);
+  }
+  if (url.origin !== "http://self.invalid") return landing_of(npo_id);
+  if (!is_site_page(npo_id, url.pathname)) return landing_of(npo_id);
+  return url.pathname + url.search;
+}
+
+/** whether the request is a plain form post, as the bank code step sends */
+export const is_form = (request: Request): boolean => {
+  const type = request.headers.get("content-type") ?? "";
+  return (
+    type.startsWith("application/x-www-form-urlencoded") ||
+    type.startsWith("multipart/form-data")
+  );
+};
+
+/** the one page that takes the code step's form posts */
+export const is_bank_code_page = (npo_id: number, pathname: string) =>
+  pathname === `/admin/${npo_id}/banking/new`;
+
+/** whether `pathname` is under the nonprofit's banking pages */
+export const is_banking_page = (npo_id: number, pathname: string) =>
+  pathname === `/admin/${npo_id}/banking` ||
+  pathname.startsWith(`/admin/${npo_id}/banking/`);

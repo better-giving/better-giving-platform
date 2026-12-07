@@ -2,17 +2,17 @@ import { createContext, type MiddlewareFunction, redirect } from "react-router";
 import { safeParse } from "valibot";
 import { resp } from "@/helpers/https";
 import { $int_gte1 } from "@/npo/schema";
-import { hosted_site_of } from "$/hosting/public";
-import { db } from "$/pg/db";
-import { user_reaches_npo } from "$/pg/queries/npo-access";
-import { consume_unlock } from "$/site-auth/bank-code";
 import {
   is_bank_code_page,
   is_banking_page,
   is_form,
   is_site_page,
   landing_of,
-} from "$/site-auth/paths";
+} from "@/site-pages";
+import { hosted_site_of } from "$/hosting/public";
+import { db } from "$/pg/db";
+import { user_reaches_npo } from "$/pg/queries/npo-access";
+import { consume_unlock } from "$/site-auth/bank-code";
 import { type ISiteSession, read_site_session } from "$/site-auth/session";
 import { auth } from "./auth";
 import { to_auth } from "./to-auth";

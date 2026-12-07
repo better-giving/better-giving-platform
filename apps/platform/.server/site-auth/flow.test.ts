@@ -10,6 +10,7 @@ import {
   test,
 } from "vitest";
 import { seed_npo } from "#/__tests__/fixtures/funds";
+import { is_site_page, landing_of, next_of } from "@/site-pages";
 import { stored_client } from "../hosting/platform-client";
 import { put_members } from "../partner/members";
 import type { DbOrTx } from "../pg/queries/helpers";
@@ -18,7 +19,6 @@ import { npos } from "../pg/schema/npo";
 import { partner_members } from "../pg/schema/partner";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
 import { begin_sign_in, finish_sign_in, site_exists } from "./flow";
-import { is_site_page, landing_of, next_of } from "./paths";
 import {
   read_site_session,
   SITE_SESSION_COOKIE,
