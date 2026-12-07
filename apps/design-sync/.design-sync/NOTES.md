@@ -845,3 +845,11 @@ preview page is white, so a gray-2 card now shows by fill even before its edge l
   ancestor `.group` does not trigger it) and always on a coarse pointer. A preview is
   neither, so only the sorted column's caret paints: that is the component at rest, not
   a missing icon. Hover a head in the preview to see it.
+
+## 2026-12-07: HeaderButton retired
+
+`HeaderButton` is gone (its export, `entry.tsx` line, `config.json` entries and preview), replaced on the two
+staff tables by the registry's `SortHeader`. Earlier entries above that name it describe a component that no
+longer exists. `[DOCS_UNMAPPED]` now lists four names: `Actions`, `EmptyRow`, `LoadMoreRow`, `LoadMoreTr`.
+`SortHeader` is exported from `@better-giving/ui` but not yet from `entry.tsx`, so design-sync does not publish a
+sortable header until it is added there.
