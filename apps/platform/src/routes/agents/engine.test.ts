@@ -694,6 +694,30 @@ describe("agent donate", () => {
     );
   });
 
+  test("a new program gift's cancel link keeps the program too", async () => {
+    const program_id = "6f1c2b0e-3b0a-4a39-9d36-1d7a3d4b8e11";
+    mocks.npo_program_get.mockResolvedValue({ id: program_id, title: "Wells" });
+    const quoted = await create_quote({
+      recipient_id: 7,
+      amount: 10,
+      tip_percent: "none",
+      cover_processing_fee: false,
+      program_id,
+    });
+
+    await donate(
+      { quote_token: quoted.quote_token, donor },
+      new Request("https://better.giving/agents")
+    );
+
+    expect(mocks.reserve).toHaveBeenCalled();
+    expect(mocks.checkout_session).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cancel_path: `/donate/7?programId=${program_id}`,
+      })
+    );
+  });
+
   test("a different donor cannot take over a reserved quote", async () => {
     const quoted = await quote();
     mocks.donation_get.mockResolvedValue(saved(quoted.quote_id));

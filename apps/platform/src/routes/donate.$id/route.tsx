@@ -112,10 +112,8 @@ function Page({ loaderData }: Route.ComponentProps) {
             <Link
               to={{ search, hash: "faqs" }}
               onClick={(e) => {
-                // a modified click opens a new tab; this one stays put
-                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) {
-                  return;
-                }
+                // a modified click is a new tab or a download, as for the router's own link handling; this tab stays put
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                 const faqs = document.getElementById("faqs");
                 if (faqs) focus_without_ring(faqs);
               }}
