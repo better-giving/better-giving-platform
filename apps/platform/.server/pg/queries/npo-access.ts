@@ -102,7 +102,8 @@ export async function user_reaches_any(
   return row !== undefined;
 }
 
-/** whether a hosted nonprofit's stored list names `email` with money access:
+/** whether a hosted nonprofit's site is live and its stored list names `email`
+ * with money access:
  * the one question a person signed in through the site is asked on every
  * request. their email was proven verified by the site at sign-in */
 export async function site_list_admits(
@@ -117,6 +118,8 @@ export async function site_list_admits(
     .where(
       and(
         eq(partner_members.npo_id, npo_id),
+        // a site that is paused, failed or still being made has no sessions
+        eq(hosted_sites.state, "live"),
         sql`exists (
           select 1 from jsonb_array_elements(${partner_members.members}) mem_c
           where lower(mem_c->>'email') = ${email.toLowerCase()}

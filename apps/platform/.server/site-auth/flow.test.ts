@@ -611,6 +611,22 @@ describe("the session", () => {
     expect(rows[0].id).toBe(createHash("sha256").update(token).digest("hex"));
   });
 
+  test("a site that is paused or failed ends it, and live again does not bring it back", async () => {
+    const p = await provider();
+    const cookie = cookie_of((await go(p)).done);
+    expect(await read(cookie)).not.toBeNull();
+    await t.db
+      .update(hosted_sites)
+      .set({ state: "paused" })
+      .where(eq(hosted_sites.npo_id, npo_id));
+    expect(await read(cookie)).toBeNull();
+    await t.db
+      .update(hosted_sites)
+      .set({ state: "live" })
+      .where(eq(hosted_sites.npo_id, npo_id));
+    expect(await read(cookie)).toBeNull();
+  });
+
   test("a site that is no longer hosted ends it", async () => {
     const p = await provider();
     const cookie = cookie_of((await go(p)).done);

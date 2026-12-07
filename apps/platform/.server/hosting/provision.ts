@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { asc, eq, sql } from "drizzle-orm";
 import { mint_key, revoke_key, seal } from "../partner/keys";
-import { MAX_MEMBERS } from "../partner/members";
+import { MAX_MEMBERS, member_list } from "../partner/members";
 import { send_test } from "../partner/webhook-deliveries";
 import {
   create_endpoint,
@@ -128,15 +128,25 @@ export async function provision_site(
       `nonprofit ${args.npo_id} not found`
     );
   }
-  const members = await db
-    .select({ email: user.email })
-    .from(user_npo_memberships)
-    .innerJoin(user, eq(user.id, user_npo_memberships.user_id))
-    .where(eq(user_npo_memberships.npo_id, npo.id))
-    .orderBy(asc(user.createdAt), asc(user.id))
-    // every member: this is the site's first list, and the one it sends back
-    // is what decides who may open the nonprofit's admin
-    .limit(MAX_MEMBERS);
+  // what the site is told its team is. a list the site has already sent is its
+  // own: it goes back as stored, each person with the money access it holds,
+  // so a repair never raises anyone's access. only a site that has sent none
+  // is given the Platform team as its first snapshot, everyone with money
+  // (a list stored before the site existed is stale and is cleared when the
+  // site is first made, so it is not read here)
+  const stored = early ? await member_list(db, npo.id) : null;
+  const rows = stored
+    ? []
+    : await db
+        .select({ email: user.email })
+        .from(user_npo_memberships)
+        .innerJoin(user, eq(user.id, user_npo_memberships.user_id))
+        .where(eq(user_npo_memberships.npo_id, npo.id))
+        .orderBy(asc(user.createdAt), asc(user.id))
+        // every member, up to the list's own ceiling
+        .limit(MAX_MEMBERS);
+  const members: Array<{ email: string; money: boolean }> =
+    stored ?? rows.map((m) => ({ email: m.email, money: true }));
   if (members.length === 0) {
     throw new ProvisionError(
       "no_members",
@@ -265,8 +275,7 @@ export async function provision_site(
           website: npo.website || null,
           country: npo.country || null,
         },
-        // everyone on the team starts with money access
-        members: members.map((m) => ({ email: m.email, money: true })),
+        members,
         partner_key: key,
         connector_key,
         platform_client,

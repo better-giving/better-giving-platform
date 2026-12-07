@@ -1695,6 +1695,62 @@ describe("platform client", () => {
   });
 });
 
+describe("members sent on a repair", () => {
+  const sent_members = (hosting: FakeHosting) =>
+    (
+      hosting.calls.filter((c) => c.op === "put_tenant").at(-1)!.body as {
+        members: Array<{ email: string; money: boolean }>;
+      }
+    ).members;
+
+  test("a repair sends the stored list with each person's own money value, never forcing true", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    expect(sent_members(hosting).every((m) => m.money)).toBe(true);
+    await put_members(as_db(t.db), npo.id, 5, [
+      { email: "a@hope.test", money: true },
+      { email: "b@hope.test", money: false },
+    ]);
+    await t.db
+      .update(hosted_sites)
+      .set({ connector_key_sealed: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
+
+    await run(hosting, npo.id);
+
+    expect(sent_members(hosting)).toEqual([
+      { email: "a@hope.test", money: true },
+      { email: "b@hope.test", money: false },
+    ]);
+  });
+
+  test("a site that has sent no list is given Platform's team, everyone with money", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    await t.db
+      .update(hosted_sites)
+      .set({ connector_key_sealed: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
+
+    await run(hosting, npo.id);
+
+    const members = sent_members(hosting);
+    expect(members).toHaveLength(1);
+    expect(members[0].money).toBe(true);
+  });
+
+  test("a nonprofit with no team and no stored list is refused, as before", async () => {
+    const npo = await seed_site_npo("hope-water", false);
+    await t.db.delete(user_npo_memberships);
+    const hosting = new FakeHosting();
+    await expect(run(hosting, npo.id)).rejects.toMatchObject({
+      code: "no_members",
+    });
+  });
+});
+
 describe("a stored member list and a new site", () => {
   const lists = (npo_id: number) =>
     t.db
