@@ -9,7 +9,9 @@ export const npo_alert_pref_update = v.object({
 
 export const alert_prefs = v.pipe(
   v.array(npo_alert_pref_update),
-  v.minLength(1)
+  v.minLength(1),
+  // one entry per nonprofit a person can reach; each is a query or three
+  v.maxLength(100)
 );
 
 export interface INpoAlertPrefUpdate

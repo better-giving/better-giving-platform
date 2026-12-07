@@ -903,5 +903,16 @@ describe("a key after its person leaves a hosted nonprofit's list", () => {
     const refused = await require_live_key(as_db(t.db), request());
     expect(refused).toBeInstanceOf(Response);
     expect((refused as Response).status).toBe(401);
+
+    // the key is revoked, not suspended: listing them again does not revive it
+    const [row] = await t.db.select().from(connector_keys);
+    expect(row.revoked_at).not.toBeNull();
+    await t.db
+      .update(partner_members)
+      .set({ emails: ["ada@test.com"], version: 3 })
+      .where(eq(partner_members.npo_id, npo.id));
+    expect(await require_live_key(as_db(t.db), request())).toBeInstanceOf(
+      Response
+    );
   });
 });
