@@ -32,6 +32,7 @@ const ERRORS = {
 export function BankCodeStep({ step }: { step: ICodeStep }) {
   const fetcher = useFetcher<IAnswer>();
   const answer = fetcher.data;
+  const busy = fetcher.state !== "idle";
   const [counter, set_counter] = useState(step.wait_s);
   // an expired code is dead and a new one is on its way: the field starts over.
   // reset in place, not a remount, so the focused input keeps focus
@@ -41,12 +42,20 @@ export function BankCodeStep({ step }: { step: ICodeStep }) {
   useLayoutEffect(() => {
     if (answer?.state === "expired") verify_form.current?.reset();
   }, [answer]);
-  // the fifth wrong code removes Continue, the focused button: focus moves to
-  // the one action left rather than dropping to the page body
+  // the fifth wrong code removes Continue, which had focus: focus moves to the
+  // one action left rather than the page body. Send is disabled while the
+  // answer's reload runs and during a resend wait, so the move waits for both
+  // and happens once, and only if focus is still lost
   const send_btn = useRef<HTMLButtonElement>(null);
+  const focus_pending = useRef(false);
   useEffect(() => {
-    if (answer?.state === "too_many") send_btn.current?.focus();
+    if (answer?.state === "too_many") focus_pending.current = true;
   }, [answer]);
+  useEffect(() => {
+    if (!focus_pending.current || busy || counter > 0) return;
+    focus_pending.current = false;
+    if (document.activeElement === document.body) send_btn.current?.focus();
+  }, [busy, counter]);
   // a new answer carries a new wait; the count restarts from it
   useEffect(() => {
     if (answer?.wait_s) set_counter(answer.wait_s);
@@ -69,7 +78,6 @@ export function BankCodeStep({ step }: { step: ICodeStep }) {
       : step.state === "too_many" && !answer
         ? ERRORS.too_many
         : undefined;
-  const busy = fetcher.state !== "idle";
 
   return (
     <section className="card grid max-w-md gap-0 text-sm text-gray-11">

@@ -557,9 +557,16 @@ type CodeAnswer = {
 
 /** `answer` returns the verify answer; a "send" intent always answers sent */
 const mount_code_step = async (answer: () => CodeAnswer) => {
+  let loads = 0;
   const Stub = createRoutesStub([
     {
       path: "/",
+      // the real route reloads its loader after every post; a slow reload keeps
+      // the fetcher busy after its answer has arrived
+      loader: async () => {
+        if (loads++ > 0) await new Promise((r) => setTimeout(r, 400));
+        return null;
+      },
       Component: () => (
         <BankCodeStep
           step={{ state: "ask", wait_s: 0, email: "marisol@lanternstreet.org" }}
