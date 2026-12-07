@@ -604,6 +604,19 @@ describe("the bank code step", () => {
       .toBeVisible();
   });
 
+  test("focus is on Send a new code after the fifth wrong code", async () => {
+    await page.viewport(1440, 900);
+    const { screen, code } = await mount_code_step(() => ({
+      state: "too_many",
+    }));
+    await code.fill("482913");
+    await screen.getByRole("button", { name: "Continue" }).click();
+
+    await expect
+      .element(screen.getByRole("button", { name: "Send a new code" }))
+      .toHaveFocus();
+  });
+
   test("Send a new code unlocks a locked field: enabled, empty, Continue back", async () => {
     await page.viewport(1440, 900);
     const { screen, code } = await mount_code_step(() => ({

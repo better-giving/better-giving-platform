@@ -39,6 +39,12 @@ export function BankCodeStep({ step }: { step: ICodeStep }) {
   useEffect(() => {
     if (answer?.state === "expired") verify_form.current?.reset();
   }, [answer]);
+  // the fifth wrong code removes Continue, the focused button: focus moves to
+  // the one action left rather than dropping to the page body
+  const send_btn = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (answer?.state === "too_many") send_btn.current?.focus();
+  }, [answer]);
   // a new answer carries a new wait; the count restarts from it
   useEffect(() => {
     if (answer?.wait_s) set_counter(answer.wait_s);
@@ -103,6 +109,7 @@ export function BankCodeStep({ step }: { step: ICodeStep }) {
       </fetcher.Form>
       <fetcher.Form method="POST" className="contents">
         <button
+          ref={send_btn}
           type="submit"
           name="intent"
           value="send"

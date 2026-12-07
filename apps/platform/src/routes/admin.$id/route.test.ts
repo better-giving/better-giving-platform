@@ -88,7 +88,7 @@ const titles = (groups: typeof linkGroups) =>
 describe("a hosted nonprofit's menu", () => {
   test("shows only the pages the layout lets through", () => {
     expect(titles(site_link_groups)).toEqual([
-      "Payouts",
+      "Dashboard",
       "Savings",
       "Investments",
       "Banking",
@@ -97,11 +97,9 @@ describe("a hosted nonprofit's menu", () => {
   });
 
   test("every row of it is an allow-listed page, and every other row is not", () => {
-    const shown = new Set(
-      site_link_groups.flatMap((g) => g.links.map((l) => l.to))
-    );
+    const shown = new Set(site_link_groups.flatMap((g) => g.links));
     for (const link of linkGroups.flatMap((g) => g.links)) {
-      expect(is_site_page(7, `/admin/7/${link.to}`)).toBe(shown.has(link.to));
+      expect(is_site_page(7, `/admin/7/${link.to}`)).toBe(shown.has(link));
     }
   });
 
@@ -116,11 +114,6 @@ describe("a hosted nonprofit's menu", () => {
     ]) {
       expect(titles(site_link_groups)).not.toContain(gone);
     }
-  });
-
-  test("leaves the full menu's landing titled Dashboard", () => {
-    expect(titles(linkGroups)).toContain("Dashboard");
-    expect(titles(linkGroups)).not.toContain("Payouts");
   });
 
   test("draws from the one allow-list", () => {

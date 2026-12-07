@@ -3,7 +3,6 @@ import {
   BoxIcon,
   Building2,
   CircleDollarSign,
-  HandCoins,
   HandshakeIcon,
   Heart,
   LayoutDashboard,
@@ -155,16 +154,8 @@ export const linkGroups: LinkGroup[] = [group1, group2, group3];
 export const site_link_groups: LinkGroup[] = linkGroups
   .map((g) => ({
     ...g,
-    links: g.links
-      .filter((l) =>
-        (SITE_PAGES as readonly string[]).includes(l.to.split("/")[0])
-      )
-      // the landing of a hosted nonprofit is its payouts: balances, grant
-      // items and the payout history, so its menu row says so
-      .map((l) =>
-        l.to === sidebar_routes.dashboard
-          ? { ...l, title: "Payouts", icon: { fn: HandCoins } }
-          : l
-      ),
+    links: g.links.filter((l) =>
+      (SITE_PAGES as readonly string[]).includes(l.to.split("/")[0])
+    ),
   }))
   .filter((g) => g.links.length > 0);
