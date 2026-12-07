@@ -1,12 +1,7 @@
 import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { report_error } from "#/errors/report";
 import type { INpoAdmin, IUserBookmark, IUserNpo } from "@/users/interfaces";
-import type {
-  IInviteNew,
-  IUserDb,
-  IUserRow,
-  IUserXNpoUpdate,
-} from "@/users/schema";
+import type { IInviteNew, IUserDb, IUserRow } from "@/users/schema";
 import { db } from "../db";
 import { user } from "../schema/auth";
 import {
@@ -16,12 +11,7 @@ import {
   user_npo_memberships,
 } from "../schema/user";
 import type { DbOrTx } from "./helpers";
-import {
-  reachable_npos,
-  user_listed_on,
-  user_opens,
-  user_reaches_npo,
-} from "./npo-access";
+import { reachable_npos, user_opens, user_reaches_npo } from "./npo-access";
 
 /**
  * this feeds dashboard loaders, whose return value reaches the browser, so
@@ -356,50 +346,6 @@ export async function userxnpo_put(
     .onConflictDoNothing();
 }
 
-export async function userxnpo_update(
-  db: DbOrTx,
-  npo_id: number,
-  user_id: string,
-  update: IUserXNpoUpdate
-) {
-  const set = {
-    ...(update.alert_pref?.banking !== undefined && {
-      alert_banking: update.alert_pref.banking,
-    }),
-    ...(update.alert_pref?.donation !== undefined && {
-      alert_donation: update.alert_pref.donation,
-    }),
-  };
-  const held = Object.keys(set).length
-    ? await db
-        .update(user_npo_memberships)
-        .set(set)
-        .where(
-          and(
-            eq(user_npo_memberships.user_id, user_id),
-            eq(user_npo_memberships.npo_id, npo_id)
-          )
-        )
-        .returning({ npo_id: user_npo_memberships.npo_id })
-    : [];
-  if (held.length > 0) return;
-  // someone who reaches a hosted nonprofit only by its site's list has no row
-  // to hold their choices, so saving makes one, and only for them: a row made
-  // for anyone else would be a membership, and a removed member must not be
-  // able to make themselves one. it grants nothing while a list is stored,
-  // which is the only time this makes it
-  if (!(await user_listed_on(db, user_id, npo_id))) return;
-  const insert = db
-    .insert(user_npo_memberships)
-    .values({ user_id, npo_id, ...set });
-  await (Object.keys(set).length > 0
-    ? insert.onConflictDoUpdate({
-        target: [user_npo_memberships.user_id, user_npo_memberships.npo_id],
-        set,
-      })
-    : insert.onConflictDoNothing());
-}
-
 export async function userxfund_put(
   db: DbOrTx,
   fund_id: string,
@@ -413,10 +359,7 @@ export async function userxfund_put(
 
 export async function user_npos(user_id: string): Promise<IUserNpo[]> {
   const rows = await reachable_npos(db, user_id);
-  return rows.map((r) => ({
-    id: Number(r.npo_id),
-    alert_pref: { banking: r.alert_banking, donation: r.alert_donation },
-  }));
+  return rows.map((r) => ({ id: Number(r.npo_id) }));
 }
 
 export async function user_funds(user_id: string): Promise<string[]> {

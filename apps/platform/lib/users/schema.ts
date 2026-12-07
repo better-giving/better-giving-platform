@@ -9,13 +9,6 @@ const user_update = v.object({
   pay_min: v.optional(v.pipe(v.number(), v.minValue(50))),
 });
 
-export const alert_pref = v.object({
-  banking: v.optional(v.boolean()),
-  donation: v.optional(v.boolean()),
-});
-
-export interface IAlertPref extends v.InferOutput<typeof alert_pref> {}
-
 export interface IUserUpdate extends v.InferOutput<typeof user_update> {}
 export interface IUser extends Required<IUserUpdate> {}
 export interface IUserDb extends IUser {
@@ -68,15 +61,6 @@ export interface IUserRow {
   w_form: string | null;
 }
 
-const userxnpo_update = v.object({
-  /** for particular endow-id
-   *  if no preference, send alert */
-  alert_pref: v.optional(alert_pref),
-});
-
-export interface IUserXNpoUpdate
-  extends v.InferOutput<typeof userxnpo_update> {}
-
 const email = v.pipe($, v.toLowerCase(), v.email());
 
 const invite = v.object({
@@ -87,12 +71,6 @@ const invite = v.object({
 });
 
 export interface IInviteNew extends v.InferOutput<typeof invite> {}
-
-export interface IUserXNpo extends IUserXNpoUpdate {
-  npo: number;
-  /** user email */
-  user: string;
-}
 
 export interface IUserXFund {
   fund_id: string;

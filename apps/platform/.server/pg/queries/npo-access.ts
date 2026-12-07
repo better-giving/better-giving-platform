@@ -42,23 +42,14 @@ export const user_opens = (npo_id: SQL | AnyColumn | number) =>
     )
   end)`;
 
-interface IReachable {
-  npo_id: number;
-  alert_banking: boolean;
-  alert_donation: boolean;
-}
-
-/** every nonprofit the person can open, with the alert choices of their
- * membership row (a person reaching one only by its list has made none) */
+/** every nonprofit the person can open */
 export async function reachable_npos(
   db: DbOrTx,
   user_id: string
-): Promise<IReachable[]> {
+): Promise<{ npo_id: number }[]> {
   const held = await db
     .select({
       npo_id: user_npo_memberships.npo_id,
-      alert_banking: user_npo_memberships.alert_banking,
-      alert_donation: user_npo_memberships.alert_donation,
     })
     .from(user_npo_memberships)
     .innerJoin(user, eq(user.id, user_npo_memberships.user_id))
@@ -82,14 +73,7 @@ export async function reachable_npos(
         )`
       )
     );
-  return [
-    ...held,
-    ...listed.map((r) => ({
-      npo_id: r.npo_id,
-      alert_banking: false,
-      alert_donation: false,
-    })),
-  ];
+  return [...held, ...listed];
 }
 
 /** whether the person can open the nonprofit's admin */
@@ -112,23 +96,6 @@ export async function user_reaches_any(
     .select({ id: user.id })
     .from(user)
     .where(and(eq(user.id, user_id), or(...npo_ids.map(user_opens))))
-    .limit(1);
-  return row !== undefined;
-}
-
-/** whether the person is on the stored list of a hosted nonprofit's site, the
- * only way a row they hold can mean nothing and their access still stand */
-export async function user_listed_on(
-  db: DbOrTx,
-  user_id: string,
-  npo_id: number
-): Promise<boolean> {
-  const [row] = await db
-    .select({ id: user.id })
-    .from(user)
-    .innerJoin(partner_members, eq(partner_members.npo_id, npo_id))
-    .innerJoin(hosted_sites, eq(hosted_sites.npo_id, npo_id))
-    .where(and(eq(user.id, user_id), user_opens(npo_id)))
     .limit(1);
   return row !== undefined;
 }

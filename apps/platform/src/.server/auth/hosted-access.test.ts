@@ -29,12 +29,7 @@ import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { put_members } from "$/partner/members";
 import { is_npo_member } from "$/pg/queries/doc-holders";
 import { npo_owned_by_regnum } from "$/pg/queries/npo";
-import {
-  npo_admin_member,
-  npo_admins,
-  user_npos,
-  userxnpo_update,
-} from "$/pg/queries/user";
+import { npo_admin_member, npo_admins, user_npos } from "$/pg/queries/user";
 import { user as user_table } from "$/pg/schema/auth";
 import { hosted_sites } from "$/pg/schema/hosted-sites";
 import { npos } from "$/pg/schema/npo";
@@ -205,17 +200,13 @@ describe("a hosted nonprofit's member list", () => {
     expect(await mdlwr(member, npo.id)).toBe(403);
   });
 
-  it("keeps a listed person's alert choices from their membership row", async () => {
+  it("a listed person who also holds a row is one nonprofit, not two", async () => {
     const npo = await nonprofit(true);
     const jane = await person("jane@hope.test");
-    await db()
-      .insert(user_npo_memberships)
-      .values({ user_id: jane.id, npo_id: npo.id, alert_banking: true });
+    await hold(jane.id, npo.id);
     await put_members(db(), npo.id, 1, ["jane@hope.test"]);
 
-    expect(await user_npos(jane.id)).toEqual([
-      { id: npo.id, alert_pref: { banking: true, donation: false } },
-    ]);
+    expect(await user_npos(jane.id)).toEqual([{ id: npo.id }]);
   });
 });
 
@@ -303,118 +294,6 @@ describe("the other places that ask whether a person may act for a nonprofit", (
     expect(await is_npo_member(jane.id, [plain.id])).toBe(true);
     await put_members(db(), hosted.id, 2, []);
     expect(await is_npo_member(jane.id, [hosted.id])).toBe(false);
-  });
-});
-
-describe("alert choices of a person who reaches a nonprofit by its list", () => {
-  const rows = (user_id: string) =>
-    db()
-      .select()
-      .from(user_npo_memberships)
-      .where(eq(user_npo_memberships.user_id, user_id));
-
-  it("saving makes their row, and the choices read back", async () => {
-    const npo = await nonprofit(true);
-    const jane = await person("jane@hope.test");
-    await put_members(db(), npo.id, 1, ["jane@hope.test"]);
-
-    await userxnpo_update(db() as never, npo.id, jane.id, {
-      alert_pref: { banking: true, donation: false },
-    });
-
-    expect(await user_npos(jane.id)).toEqual([
-      { id: npo.id, alert_pref: { banking: true, donation: false } },
-    ]);
-    await userxnpo_update(db() as never, npo.id, jane.id, {
-      alert_pref: { banking: false, donation: true },
-    });
-    expect(await rows(jane.id)).toHaveLength(1);
-    expect((await user_npos(jane.id))[0].alert_pref).toEqual({
-      banking: false,
-      donation: true,
-    });
-  });
-
-  it("the row grants nothing: once the list drops them they have no access and no row counts", async () => {
-    const npo = await nonprofit(true);
-    const jane = await person("jane@hope.test");
-    await put_members(db(), npo.id, 1, ["jane@hope.test"]);
-    await userxnpo_update(db() as never, npo.id, jane.id, {
-      alert_pref: { banking: true, donation: true },
-    });
-
-    await put_members(db(), npo.id, 2, ["someone@hope.test"]);
-
-    expect(await mdlwr(jane, npo.id)).toBe(403);
-    expect(await user_npos(jane.id)).toEqual([]);
-    expect((await npo_admins(npo.id)).map((a) => a.email)).toEqual([]);
-  });
-
-  it("a person who cannot reach the nonprofit gets no row from saving", async () => {
-    const hosted = await nonprofit(true);
-    const plain = await nonprofit(false);
-    const stranger = await person("stranger@x.test");
-    await put_members(db(), hosted.id, 1, ["jane@hope.test"]);
-
-    for (const id of [hosted.id, plain.id]) {
-      await userxnpo_update(db() as never, id, stranger.id, {
-        alert_pref: { banking: true, donation: true },
-      });
-    }
-
-    expect(await rows(stranger.id)).toEqual([]);
-  });
-
-  it("a member who was removed cannot make themselves a row by saving", async () => {
-    const plain = await nonprofit(false);
-    const hosted = await nonprofit(true);
-    const gone = await person("gone@x.test");
-    await hold(gone.id, plain.id);
-    await hold(gone.id, hosted.id);
-    await db()
-      .delete(user_npo_memberships)
-      .where(eq(user_npo_memberships.user_id, gone.id));
-
-    for (const id of [plain.id, hosted.id]) {
-      await userxnpo_update(db() as never, id, gone.id, {
-        alert_pref: { banking: true, donation: true },
-      });
-    }
-
-    expect(await rows(gone.id)).toEqual([]);
-    expect(await mdlwr(gone, plain.id)).toBe(403);
-  });
-
-  it("changes one choice and leaves the other, or nothing at all", async () => {
-    const npo = await nonprofit(true);
-    const jane = await person("jane@hope.test");
-    await put_members(db(), npo.id, 1, ["jane@hope.test"]);
-    await userxnpo_update(db() as never, npo.id, jane.id, {
-      alert_pref: { banking: true, donation: true },
-    });
-
-    await userxnpo_update(db() as never, npo.id, jane.id, {
-      alert_pref: { banking: false } as never,
-    });
-    await userxnpo_update(db() as never, npo.id, jane.id, {});
-
-    expect((await rows(jane.id))[0]).toMatchObject({
-      alert_banking: false,
-      alert_donation: true,
-    });
-  });
-
-  it("an ordinary member's update still lands on their row", async () => {
-    const npo = await nonprofit(false);
-    const member = await person("member@plain.test");
-    await hold(member.id, npo.id);
-    await userxnpo_update(db() as never, npo.id, member.id, {
-      alert_pref: { banking: true, donation: false },
-    });
-    expect((await rows(member.id))[0]).toMatchObject({
-      alert_banking: true,
-      alert_donation: false,
-    });
   });
 });
 
