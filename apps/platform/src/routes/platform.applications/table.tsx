@@ -1,4 +1,9 @@
-import { EmptyRow, HeaderButton, LoadMoreRow } from "@better-giving/ui";
+import {
+  aria_sort,
+  EmptyRow,
+  LoadMoreRow,
+  SortHeader,
+} from "@better-giving/ui";
 import { Folder } from "lucide-react";
 import { href, NavLink, useSearchParams } from "react-router";
 import type { IPaginator } from "#/types/components";
@@ -25,20 +30,25 @@ export function Table({
   connect_routing,
 }: Props) {
   const [params, setParams] = useSearchParams();
-  const sort_key = (params.get("sort_key") ?? "updated_at") as TRegsSortKey;
-  const sort_dir = (params.get("sort_dir") ?? "desc") as "asc" | "desc";
+  // no sort_key param is the loader's default order (updated_at, newest first):
+  // no column holds the sort then, and a cleared sort returns there
+  const sort_key = params.get("sort_key") as TRegsSortKey | null;
+  const sort_dir = params.get("sort_dir") === "asc" ? "asc" : "desc";
+  const direction_of = (key: TRegsSortKey) =>
+    sort_key === key ? sort_dir : null;
   // the detail page takes the list's view, so its Back returns to it
   const view_params = new URLSearchParams(params);
   view_params.delete("next");
   const view = view_params.size ? `?${view_params}` : "";
 
-  const handle_sort = (key: TRegsSortKey) => () => {
+  const on_sort = (key: TRegsSortKey) => (next: "asc" | "desc" | null) => {
     const copy = new URLSearchParams(params);
-    if (key === sort_key) {
-      copy.set("sort_dir", sort_dir === "asc" ? "desc" : "asc");
+    if (next === null) {
+      copy.delete("sort_key");
+      copy.delete("sort_dir");
     } else {
       copy.set("sort_key", key);
-      copy.set("sort_dir", "desc");
+      copy.set("sort_dir", next);
     }
     copy.delete("next");
     setParams(copy);
@@ -49,47 +59,43 @@ export function Table({
       <table className="table">
         <thead>
           <tr className="whitespace-nowrap">
-            <th>
-              <HeaderButton
-                onClick={handle_sort("o_name")}
-                _activeSortKey={sort_key}
-                _sortKey={"o_name" as any}
-                _sortDirection={sort_dir}
+            <th scope="col" aria-sort={aria_sort(direction_of("o_name"))}>
+              <SortHeader
+                direction={direction_of("o_name")}
+                on_sort={on_sort("o_name")}
+                first_direction="desc"
               >
                 Nonprofit name
-              </HeaderButton>
+              </SortHeader>
             </th>
-            <th>
-              <HeaderButton
-                onClick={handle_sort("updated_at")}
-                _activeSortKey={sort_key}
-                _sortKey={"updated_at" as any}
-                _sortDirection={sort_dir}
+            <th scope="col" aria-sort={aria_sort(direction_of("updated_at"))}>
+              <SortHeader
+                direction={direction_of("updated_at")}
+                on_sort={on_sort("updated_at")}
+                first_direction="desc"
               >
                 Last updated
-              </HeaderButton>
+              </SortHeader>
             </th>
-            <th>
-              <HeaderButton
-                onClick={handle_sort("o_hq_country")}
-                _activeSortKey={sort_key}
-                _sortKey={"o_hq_country" as any}
-                _sortDirection={sort_dir}
+            <th scope="col" aria-sort={aria_sort(direction_of("o_hq_country"))}>
+              <SortHeader
+                direction={direction_of("o_hq_country")}
+                on_sort={on_sort("o_hq_country")}
+                first_direction="desc"
               >
                 HQ country
-              </HeaderButton>
+              </SortHeader>
             </th>
-            <th>
-              <HeaderButton
-                onClick={handle_sort("status")}
-                _activeSortKey={sort_key}
-                _sortKey={"status" as any}
-                _sortDirection={sort_dir}
+            <th scope="col" aria-sort={aria_sort(direction_of("status"))}>
+              <SortHeader
+                direction={direction_of("status")}
+                on_sort={on_sort("status")}
+                first_direction="desc"
               >
                 Registration status
-              </HeaderButton>
+              </SortHeader>
             </th>
-            <th>
+            <th scope="col">
               <span className="flex justify-center">Details</span>
             </th>
           </tr>

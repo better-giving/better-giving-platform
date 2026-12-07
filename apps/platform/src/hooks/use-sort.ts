@@ -1,37 +1,35 @@
 import { useMemo, useState } from "react";
 
 type SortDirection = "asc" | "desc";
-type SortKey<T> = keyof T;
+
+interface ISort<T> {
+  key: keyof T;
+  dir: SortDirection;
+}
 
 //todo: remove custom sorter and pass sort params to the server instead
-export function use_sort<T>(donations: T[], defaultSortKey: keyof T) {
-  const [sortKey, setSortKey] = useState<SortKey<T>>(defaultSortKey);
-  const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
+/** `default_key` descending is the order while no column holds the sort */
+export function use_sort<T>(items: T[], default_key: keyof T) {
+  const [sort, set_sort] = useState<ISort<T> | null>(null);
 
-  //if key is already set, just toggle direction
-  const handleHeaderClick = (headerKey: SortKey<T>) => () => {
-    if (headerKey === sortKey) {
-      setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
-    } else {
-      setSortKey(headerKey);
-    }
-  };
+  /** a column's direction, `null` while another column or none holds the sort */
+  const direction_of = (key: keyof T): SortDirection | null =>
+    sort?.key === key ? sort.dir : null;
+
+  /** `next` null is a cleared sort: back to the default order */
+  const on_sort = (key: keyof T) => (next: SortDirection | null) =>
+    set_sort(next === null ? null : { key, dir: next });
 
   const sorted = useMemo(() => {
-    const txs = [...donations];
-    const gtSortVal = sortDirection === "asc" ? 1 : -1;
-    const ltSortVal = sortDirection === "asc" ? -1 : 1;
-    txs.sort((prev, next) => {
-      if (prev[sortKey]! > next[sortKey]!) {
-        return gtSortVal;
-      }
-      if (prev[sortKey]! < next[sortKey]!) {
-        return ltSortVal;
-      }
+    const { key, dir } = sort ?? { key: default_key, dir: "desc" as const };
+    const gt = dir === "asc" ? 1 : -1;
+    const lt = dir === "asc" ? -1 : 1;
+    return [...items].sort((prev, next) => {
+      if (prev[key]! > next[key]!) return gt;
+      if (prev[key]! < next[key]!) return lt;
       return 0;
     });
-    return txs;
-  }, [donations, sortKey, sortDirection]);
+  }, [items, sort, default_key]);
 
-  return { sorted, handleHeaderClick, sortDirection, sortKey };
+  return { sorted, direction_of, on_sort };
 }

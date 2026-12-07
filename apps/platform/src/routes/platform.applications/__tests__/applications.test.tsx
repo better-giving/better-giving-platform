@@ -440,6 +440,117 @@ describe("applications — sort", () => {
   });
 });
 
+describe("applications — sort header", () => {
+  async function render_with_search(search = "") {
+    const Stub = createRoutesStub([
+      {
+        path: "/platform/applications",
+        Component: (props: any) => (
+          <>
+            <Applications {...props} />
+            <p data-testid="search">{useLocation().search}</p>
+          </>
+        ),
+        HydrateFallback: () => null,
+        loader,
+      },
+    ]);
+    return await render(
+      <Stub initialEntries={[`/platform/applications${search}`]} />
+    );
+  }
+
+  const names = (container: Element) =>
+    [...container.querySelectorAll("tbody tr td:first-child")].map(
+      (td) => td.textContent
+    );
+  const sorted_ths = (container: Element) =>
+    [...container.querySelectorAll("th[aria-sort]")].map((th) => [
+      th.querySelector("button")?.textContent,
+      th.getAttribute("aria-sort"),
+    ]);
+
+  it("a press writes the key and newest first, then the opposite, then clears both", async () => {
+    const screen = await render_with_search();
+    const header = screen.getByRole("button", {
+      name: "Nonprofit name",
+      exact: true,
+    });
+    const search = screen.getByTestId("search");
+    await expect.element(screen.getByText("Pending Org")).toBeVisible();
+    expect(sorted_ths(screen.container)).toEqual([]);
+
+    await header.click();
+    await expect
+      .element(search)
+      .toHaveTextContent("?sort_key=o_name&sort_dir=desc");
+    await expect
+      .poll(() => names(screen.container))
+      .toEqual([
+        "Rejected Org",
+        "Pending Org",
+        "Incomplete Org",
+        "Approved Org",
+      ]);
+    expect(sorted_ths(screen.container)).toEqual([
+      ["Nonprofit name", "descending"],
+    ]);
+
+    await header.click();
+    await expect
+      .element(search)
+      .toHaveTextContent("?sort_key=o_name&sort_dir=asc");
+    await expect
+      .poll(() => names(screen.container))
+      .toEqual([
+        "Approved Org",
+        "Incomplete Org",
+        "Pending Org",
+        "Rejected Org",
+      ]);
+    expect(sorted_ths(screen.container)).toEqual([
+      ["Nonprofit name", "ascending"],
+    ]);
+
+    await header.click();
+    await expect.element(search).toBeEmptyDOMElement();
+    // default order: last updated, newest first
+    await expect
+      .poll(() => names(screen.container))
+      .toEqual([
+        "Approved Org",
+        "Rejected Org",
+        "Pending Org",
+        "Incomplete Org",
+      ]);
+    expect(sorted_ths(screen.container)).toEqual([]);
+  });
+
+  it("another column takes the sort alone", async () => {
+    const screen = await render_with_search("?sort_key=o_name&sort_dir=asc");
+    await expect.element(screen.getByText("Pending Org")).toBeVisible();
+    expect(sorted_ths(screen.container)).toEqual([
+      ["Nonprofit name", "ascending"],
+    ]);
+
+    await screen
+      .getByRole("button", { name: "HQ country", exact: true })
+      .click();
+    await expect
+      .element(screen.getByTestId("search"))
+      .toHaveTextContent("?sort_key=o_hq_country&sort_dir=desc");
+    expect(sorted_ths(screen.container)).toEqual([
+      ["HQ country", "descending"],
+    ]);
+  });
+
+  it("Details has no sort button", async () => {
+    const screen = await render_with_search();
+    await expect.element(screen.getByText("Pending Org")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Details" }).query()).toBeNull();
+  });
+});
+
 describe("applications — date range filter", () => {
   it("DateRangeField narrows table to matching applications", async () => {
     // seed two extra status=02 rows so 3 are in scope: -365d, -180d, -3d (SEEDS)

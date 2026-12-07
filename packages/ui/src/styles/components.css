@@ -48,6 +48,11 @@
        tier: a caller's `absolute` (utilities layer) has to win it, and is a
        containing block all the same. */
     position: relative;
+    /* a label never wraps, and a row short of room shrinks what sits beside
+       the button, never the button below its label (btn-sm's min-inline-size
+       pin replaces the min-content floor) */
+    white-space: nowrap;
+    flex-shrink: 0;
     transition-property: color, background-color, border-color;
     transition-duration: var(--duration-fast);
     transition-timing-function: var(--ease-out);

@@ -96,6 +96,13 @@ export type {
   StaticSource,
   SyncSource,
 } from "./components/select/types";
+// not in the published set yet: the registry's sort header, new to the
+// design-sync entry.
+export {
+  aria_sort,
+  type SortDirection,
+  SortHeader,
+} from "./components/sort-header";
 export type { StatusProps } from "./components/status/types";
 // not in the published set: parts of `Tabs`, not cards of their own.
 export { Tab, TabList, TabPanel } from "./components/tabs";
