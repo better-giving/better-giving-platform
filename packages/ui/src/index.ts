@@ -96,8 +96,8 @@ export type {
   StaticSource,
   SyncSource,
 } from "./components/select/types";
-// not in the published set: the registry's sort header, until `entry.tsx`
-// exports it.
+// not in the published set: the registry's sort header, until design-sync
+// adds it (`entry.tsx` and `config.json`).
 export {
   aria_sort,
   type SortDirection,

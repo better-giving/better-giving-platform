@@ -851,5 +851,5 @@ preview page is white, so a gray-2 card now shows by fill even before its edge l
 `HeaderButton` is gone (its export, `entry.tsx` line, `config.json` entries and preview), replaced on the two
 staff tables by the registry's `SortHeader`. Earlier entries above that name it describe a component that no
 longer exists. `[DOCS_UNMAPPED]` now lists four names: `Actions`, `EmptyRow`, `LoadMoreRow`, `LoadMoreTr`.
-`SortHeader` is exported from `@better-giving/ui` but not yet from `entry.tsx`, so design-sync does not publish a
-sortable header until it is added there.
+`SortHeader` is exported from `@better-giving/ui` but is not in design-sync's `entry.tsx` or `config.json` yet, so
+design-sync does not publish a sortable header until it is added to both.
