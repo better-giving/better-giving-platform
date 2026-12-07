@@ -3,7 +3,7 @@ import { ListCheck, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { ImgEditor } from "#/components/img-editor";
@@ -548,40 +548,54 @@ describe("dashboard frame's nested page trail", () => {
   });
 });
 
+type CodeAnswer = {
+  state?: "ok" | "wrong" | "expired" | "too_many" | "none";
+  sent?: boolean;
+  failed?: boolean;
+  wait_s?: number;
+};
+
+/** `answer` returns the verify answer; a "send" intent always answers sent */
+const mount_code_step = async (answer: () => CodeAnswer) => {
+  const Stub = createRoutesStub([
+    {
+      path: "/",
+      Component: () => (
+        <BankCodeStep
+          step={{ state: "ask", wait_s: 0, email: "marisol@lanternstreet.org" }}
+        />
+      ),
+      action: async ({ request }) => {
+        const form = await request.formData();
+        return form.get("intent") === "send"
+          ? { sent: true, wait_s: 30 }
+          : answer();
+      },
+    },
+  ]);
+  const screen = await render(<Stub initialEntries={["/"]} />);
+  return { screen, code: screen.getByLabelText("Code") };
+};
+
+const EXPIRED = "That code has expired. We emailed you a new one.";
+const TOO_MANY = "Too many wrong codes. Send a new code to try again.";
+
 describe("the bank code step", () => {
   test("the fifth wrong code clears the field and locks it, leaving only Send a new code", async () => {
     await page.viewport(1440, 900);
-    const Stub = createRoutesStub([
-      {
-        path: "/",
-        Component: () => (
-          <BankCodeStep
-            step={{
-              state: "ask",
-              wait_s: 0,
-              email: "marisol@lanternstreet.org",
-            }}
-          />
-        ),
-        action: async () => ({ state: "too_many" }),
-      },
-    ]);
-    const screen = await render(<Stub initialEntries={["/"]} />);
+    const { screen, code } = await mount_code_step(() => ({
+      state: "too_many",
+    }));
     await expect
       .element(screen.getByText("Enter the code we emailed you"))
       .toBeVisible();
 
-    const code = screen.getByLabelText("Code");
     await code.fill("482913");
     await screen.getByRole("button", { name: "Continue" }).click();
 
     await expect.element(code).toBeDisabled();
     await expect.element(code).toHaveValue("");
-    await expect
-      .element(
-        screen.getByText("Too many wrong codes. Send a new code to try again.")
-      )
-      .toBeVisible();
+    await expect.element(screen.getByText(TOO_MANY)).toBeVisible();
     await expect
       .element(screen.getByRole("button", { name: "Continue" }))
       .not.toBeInTheDocument();
@@ -590,26 +604,29 @@ describe("the bank code step", () => {
       .toBeVisible();
   });
 
-  test("an expired code clears the field and says a new one was emailed; a wrong one keeps what was typed", async () => {
+  test("Send a new code unlocks a locked field: enabled, empty, Continue back", async () => {
     await page.viewport(1440, 900);
-    let answer: { state: string } = { state: "wrong" };
-    const Stub = createRoutesStub([
-      {
-        path: "/",
-        Component: () => (
-          <BankCodeStep
-            step={{
-              state: "ask",
-              wait_s: 0,
-              email: "marisol@lanternstreet.org",
-            }}
-          />
-        ),
-        action: async () => answer,
-      },
-    ]);
-    const screen = await render(<Stub initialEntries={["/"]} />);
-    const code = screen.getByLabelText("Code");
+    const { screen, code } = await mount_code_step(() => ({
+      state: "too_many",
+    }));
+    await code.fill("482913");
+    await screen.getByRole("button", { name: "Continue" }).click();
+    await expect.element(code).toBeDisabled();
+
+    await screen.getByRole("button", { name: "Send a new code" }).click();
+
+    await expect.element(code).toBeEnabled();
+    await expect.element(code).toHaveValue("");
+    await expect
+      .element(screen.getByRole("button", { name: "Continue" }))
+      .toBeVisible();
+    await expect.element(screen.getByText(TOO_MANY)).not.toBeInTheDocument();
+  });
+
+  test("a wrong code keeps what was typed; an expired one clears it and starts the wait", async () => {
+    await page.viewport(1440, 900);
+    let answer: CodeAnswer = { state: "wrong" };
+    const { screen, code } = await mount_code_step(() => answer);
 
     await code.fill("482913");
     await screen.getByRole("button", { name: "Continue" }).click();
@@ -618,13 +635,48 @@ describe("the bank code step", () => {
       .toBeVisible();
     await expect.element(code).toHaveValue("482913");
 
-    answer = { state: "expired" };
+    answer = { state: "expired", wait_s: 30 };
     await screen.getByRole("button", { name: "Continue" }).click();
+    await expect.element(screen.getByText(EXPIRED)).toBeVisible();
+    await expect.element(code).toHaveValue("");
+    // the real action answers an expired code with the new send's wait
     await expect
-      .element(
-        screen.getByText("That code has expired. We emailed you a new one.")
-      )
+      .element(screen.getByText(/Available again in 00:(30|29)/))
       .toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Send a new code" }))
+      .toBeDisabled();
+  });
+
+  test("an expired code clears the field while the input keeps focus", async () => {
+    await page.viewport(1440, 900);
+    const { screen, code } = await mount_code_step(() => ({
+      state: "expired",
+      wait_s: 30,
+    }));
+
+    await userEvent.type(code, "482913{Enter}");
+
+    await expect.element(screen.getByText(EXPIRED)).toBeVisible();
+    await expect.element(code).toHaveValue("");
+    await expect.element(code).toHaveFocus();
+  });
+
+  test("two expired answers in a row each clear the field", async () => {
+    await page.viewport(1440, 900);
+    const { screen, code } = await mount_code_step(() => ({
+      state: "expired",
+      wait_s: 30,
+    }));
+
+    await code.fill("111111");
+    await screen.getByRole("button", { name: "Continue" }).click();
+    await expect.element(screen.getByText(EXPIRED)).toBeVisible();
+    await expect.element(code).toHaveValue("");
+
+    await code.fill("222222");
+    await expect.element(code).toHaveValue("222222");
+    await screen.getByRole("button", { name: "Continue" }).click();
     await expect.element(code).toHaveValue("");
   });
 });

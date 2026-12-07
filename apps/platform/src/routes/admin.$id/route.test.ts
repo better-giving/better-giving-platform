@@ -118,6 +118,11 @@ describe("a hosted nonprofit's menu", () => {
     }
   });
 
+  test("leaves the full menu's landing titled Dashboard", () => {
+    expect(titles(linkGroups)).toContain("Dashboard");
+    expect(titles(linkGroups)).not.toContain("Payouts");
+  });
+
   test("draws from the one allow-list", () => {
     expect(SITE_PAGES).toEqual([
       "dashboard",

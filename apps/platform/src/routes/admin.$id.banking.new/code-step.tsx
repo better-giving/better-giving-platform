@@ -1,5 +1,5 @@
 import { Field } from "@better-giving/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 
 export interface ICodeStep {
@@ -33,10 +33,11 @@ export function BankCodeStep({ step }: { step: ICodeStep }) {
   const fetcher = useFetcher<IAnswer>();
   const answer = fetcher.data;
   const [counter, set_counter] = useState(step.wait_s);
-  // an expired code is dead and a new one is on its way: the field starts over
-  const [epoch, set_epoch] = useState(0);
+  // an expired code is dead and a new one is on its way: the field starts over.
+  // reset in place, not a remount, so the focused input keeps focus
+  const verify_form = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    if (answer?.state === "expired") set_epoch((n) => n + 1);
+    if (answer?.state === "expired") verify_form.current?.reset();
   }, [answer]);
   // a new answer carries a new wait; the count restarts from it
   useEffect(() => {
@@ -72,7 +73,7 @@ export function BankCodeStep({ step }: { step: ICodeStep }) {
         <b className="font-semibold text-gray-12">{step.email}</b>. A bank
         account can be added only with it.
       </p>
-      <fetcher.Form method="POST" className="contents">
+      <fetcher.Form ref={verify_form} method="POST" className="contents">
         <Field
           label="Code"
           name="code"
@@ -81,9 +82,9 @@ export function BankCodeStep({ step }: { step: ICodeStep }) {
           inputMode="numeric"
           autoComplete="one-time-code"
           maxLength={6}
-          // locked, or after an expired code, the field starts over empty;
-          // after a wrong one the typed code stays to be corrected
-          key={locked ? "locked" : `open-${epoch}`}
+          // locked, the field starts over empty; after a wrong code the typed
+          // one stays to be corrected
+          key={locked ? "locked" : "open"}
           disabled={locked}
           error={error}
           classes="mt-5"
