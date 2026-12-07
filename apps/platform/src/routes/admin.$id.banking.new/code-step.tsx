@@ -1,5 +1,5 @@
 import { Field } from "@better-giving/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 
 export interface ICodeStep {
@@ -36,7 +36,9 @@ export function BankCodeStep({ step }: { step: ICodeStep }) {
   // an expired code is dead and a new one is on its way: the field starts over.
   // reset in place, not a remount, so the focused input keeps focus
   const verify_form = useRef<HTMLFormElement>(null);
-  useEffect(() => {
+  // a layout effect: a passive one can run after the paint, showing the dead
+  // code for a frame beside "expired"
+  useLayoutEffect(() => {
     if (answer?.state === "expired") verify_form.current?.reset();
   }, [answer]);
   // the fifth wrong code removes Continue, the focused button: focus moves to
