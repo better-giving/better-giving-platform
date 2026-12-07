@@ -154,6 +154,24 @@ describe("checking a code", () => {
     expect(await is_unlocked(as_db(t.db), sid, at(CODE_TTL_MS))).toBe(false);
   });
 
+  test("once a code has opened the form it answers only to itself", async () => {
+    await send();
+    await verify(sent[0]);
+    expect(await verify(sent[0], at(1000))).toEqual({ state: "ok" });
+    expect(await verify(wrong_of(sent[0]), at(1000))).toEqual({
+      state: "none",
+    });
+  });
+
+  test("the stored hash is keyed: the same id and code do not hash to a bare sha-256", async () => {
+    await send();
+    const [row] = await t.db.select().from(site_bank_codes);
+    const bare = createHash("sha256")
+      .update(`${row.id}:${sent[0]}`)
+      .digest("hex");
+    expect(row.code_hash).not.toBe(bare);
+  });
+
   test("no code sent yet", async () => {
     expect(await verify("123456")).toEqual({ state: "none" });
   });
@@ -222,11 +240,13 @@ describe("what the page shows", () => {
   test("a fresh session asks; a recent send shows the wait", async () => {
     expect(await step_of(as_db(t.db), sid, T0)).toEqual({
       state: "ask",
+      live: false,
       wait_s: 0,
     });
     await send();
     expect(await step_of(as_db(t.db), sid, at(6000))).toEqual({
       state: "ask",
+      live: true,
       wait_s: 24,
     });
   });

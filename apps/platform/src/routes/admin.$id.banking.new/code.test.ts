@@ -156,6 +156,18 @@ describe("the bank page for a site session", () => {
     expect(await code_of()).not.toBe(code);
   });
 
+  it("a wrong entry after the wait reruns the page without emailing a new code over the one in hand", async () => {
+    await (loader as any)({ context: ctx(true) });
+    await db()
+      .update(site_bank_codes)
+      .set({
+        sent_at: new Date(Date.now() - 40_000).toISOString(),
+      });
+    await act({ intent: "verify", code: "000000" });
+    await (loader as any)({ context: ctx(true) });
+    expect(mails).toHaveLength(1);
+  });
+
   it("asking for another code inside thirty seconds is turned down", async () => {
     await (loader as any)({ context: ctx(true) });
     const res: any = await act({ intent: "send" });
@@ -180,7 +192,7 @@ describe("the bank page for a site session", () => {
       request: form({ intent: "send" }),
       context: ctx(false),
     });
-    expect(res.status ?? res.data?.status ?? 403).toBeGreaterThanOrEqual(400);
+    expect(res.init?.status ?? res.status).toBeGreaterThanOrEqual(400);
     expect(mails).toHaveLength(0);
   });
 });

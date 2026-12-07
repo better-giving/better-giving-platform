@@ -97,7 +97,9 @@ export const loader: LoaderFunction = async ({ context }) => {
   if (!site) return { step: null };
   if (await is_unlocked(db, site.id)) return { step: null };
   let step = await step_of(db, site.id);
-  if (step.state === "ask" && step.wait_s === 0) {
+  // only a person with no good code in hand is sent one: a wrong entry that
+  // reruns this loader must not email a new code over the one they hold
+  if (step.state === "ask" && !step.live) {
     await send_code(db, { session_id: site.id, mail: mail_code(site.email) });
     step = await step_of(db, site.id);
   }

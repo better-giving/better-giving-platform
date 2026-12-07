@@ -1,5 +1,6 @@
-import { createHash, randomInt } from "node:crypto";
+import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { app } from "../env";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { site_bank_codes } from "../pg/schema/hosted-sites";
 
@@ -15,8 +16,17 @@ export const MAX_WRONG = 5;
 /** how long a verified code keeps the form open before it is spent */
 export const UNLOCK_MS = 30 * 60_000;
 
+/** keyed, so a copy of the table cannot be run against all million codes */
 const hash_of = (id: string, code: string) =>
-  createHash("sha256").update(`${id}:${code}`).digest("hex");
+  createHmac("sha256", app.api_encryption_key)
+    .update(`${id}:${code}`)
+    .digest("hex");
+
+const same = (a: string, b: string) => {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+};
 
 const iso = (d: Date) => d.toISOString();
 
@@ -39,17 +49,22 @@ export async function send_code(
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const id = crypto.randomUUID();
   const cut = iso(new Date(now.getTime() - RESEND_MS));
-  // one statement: the row goes in only if no code of this session was sent
-  // inside the wait, so two sends at once make one code
-  const made = await db.execute(sql`
-    insert into site_bank_codes (id, session_id, code_hash, sent_at, expires_at)
-    select ${id}, ${args.session_id}, ${hash_of(id, code)}, ${iso(now)}::timestamptz,
-           ${iso(new Date(now.getTime() + CODE_TTL_MS))}::timestamptz
-    where not exists (
-      select 1 from site_bank_codes
-      where session_id = ${args.session_id} and sent_at > ${cut}::timestamptz
-    )
-    returning id`);
+  // the check and the insert run under one lock per session, so two sends at
+  // once (two tabs, a reload over a press) make one code
+  const made = await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext('site_bank_code'), hashtext(${args.session_id}))`
+    );
+    return tx.execute(sql`
+      insert into site_bank_codes (id, session_id, code_hash, sent_at, expires_at)
+      select ${id}, ${args.session_id}, ${hash_of(id, code)}, ${iso(now)}::timestamptz,
+             ${iso(new Date(now.getTime() + CODE_TTL_MS))}::timestamptz
+      where not exists (
+        select 1 from site_bank_codes
+        where session_id = ${args.session_id} and sent_at > ${cut}::timestamptz
+      )
+      returning id`);
+  });
   if (made.rows.length === 0) {
     const [last] = await db
       .select({ sent_at: site_bank_codes.sent_at })
@@ -87,7 +102,9 @@ export async function verify_code(
     .orderBy(desc(site_bank_codes.sent_at))
     .limit(1);
   if (!row) return { state: "none" };
-  if (row.verified_at) return { state: "ok" };
+  const matches = same(hash_of(row.id, args.code.trim()), row.code_hash);
+  // a code that already opened the form answers only to itself
+  if (row.verified_at) return matches ? { state: "ok" } : { state: "none" };
   if (new Date(row.expires_at) <= now) return { state: "expired" };
   if (row.wrong_tries >= MAX_WRONG) return { state: "too_many" };
 
@@ -97,7 +114,7 @@ export async function verify_code(
     gt(site_bank_codes.expires_at, iso(now)),
     lt(site_bank_codes.wrong_tries, MAX_WRONG)
   );
-  if (hash_of(row.id, args.code.trim()) === row.code_hash) {
+  if (matches) {
     const [won] = await db
       .update(site_bank_codes)
       .set({ verified_at: iso(now) })
@@ -170,6 +187,8 @@ export async function consume_unlock(
 
 export interface ICodeStep {
   state: "ask" | "too_many";
+  /** a code was sent and is still good: nothing needs sending */
+  live: boolean;
   /** seconds until another code may be sent; 0 when one may */
   wait_s: number;
 }
@@ -186,13 +205,14 @@ export async function step_of(
     .where(eq(site_bank_codes.session_id, session_id))
     .orderBy(desc(site_bank_codes.sent_at))
     .limit(1);
-  if (!row) return { state: "ask", wait_s: 0 };
+  if (!row) return { state: "ask", live: false, wait_s: 0 };
   const wait = Math.ceil(
     (RESEND_MS - (now.getTime() - new Date(row.sent_at).getTime())) / 1000
   );
   const live = new Date(row.expires_at) > now;
   return {
     state: live && row.wrong_tries >= MAX_WRONG ? "too_many" : "ask",
+    live,
     wait_s: Math.max(0, wait),
   };
 }

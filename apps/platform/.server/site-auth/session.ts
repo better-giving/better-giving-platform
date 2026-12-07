@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import type { DbOrTx } from "../pg/queries/helpers";
-import { site_list_admits } from "../pg/queries/npo-access";
+import { site_standing } from "../pg/queries/npo-access";
 import { site_sessions } from "../pg/schema/hosted-sites";
 
 /** how long a person stays signed in through a site */
@@ -45,9 +45,9 @@ export const token_of = (request: Request): string | null => {
 };
 
 /** the person signed in through a site, or null. valid only while the row is
- * unexpired and the site's stored list still names the email with money
- * access: a person the site drops, or whose money access it turns off, loses
- * the session on their next request, and the row goes */
+ * unexpired, the site is live and its stored list still names the email with
+ * money access: a person the site drops, or whose money access it turns off,
+ * loses the session on their next request, and the row goes */
 export async function read_site_session(
   db: DbOrTx,
   request: Request,
@@ -66,10 +66,15 @@ export async function read_site_session(
       )
     );
   if (!row) return null;
-  if (!(await site_list_admits(db, row.npo_id, row.email))) {
+  const standing = await site_standing(db, row.npo_id, row.email);
+  // a person the list drops, or whose money access is off, is out for good
+  if (!standing.listed) {
     await db.delete(site_sessions).where(eq(site_sessions.id, id));
     return null;
   }
+  // a site that is not live (paused, failed, or being repaired) shuts the door
+  // only while it is not: the session is kept for when it is live again
+  if (!standing.live) return null;
   return { id, npo_id: row.npo_id, email: row.email };
 }
 

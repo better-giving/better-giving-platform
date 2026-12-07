@@ -611,19 +611,34 @@ describe("the session", () => {
     expect(rows[0].id).toBe(createHash("sha256").update(token).digest("hex"));
   });
 
-  test("a site that is paused or failed ends it, and live again does not bring it back", async () => {
+  test("a site that is paused, failed or being repaired shuts the door only while it is not live", async () => {
     const p = await provider();
     const cookie = cookie_of((await go(p)).done);
     expect(await read(cookie)).not.toBeNull();
-    await t.db
-      .update(hosted_sites)
-      .set({ state: "paused" })
-      .where(eq(hosted_sites.npo_id, npo_id));
-    expect(await read(cookie)).toBeNull();
+    for (const state of ["paused", "failed", "creating"] as const) {
+      await t.db
+        .update(hosted_sites)
+        .set({ state })
+        .where(eq(hosted_sites.npo_id, npo_id));
+      expect(await read(cookie), state).toBeNull();
+    }
     await t.db
       .update(hosted_sites)
       .set({ state: "live" })
       .where(eq(hosted_sites.npo_id, npo_id));
+    expect(await read(cookie)).not.toBeNull();
+  });
+
+  test("a person the list drops stays out when the site is live again", async () => {
+    const p = await provider();
+    const cookie = cookie_of((await go(p)).done);
+    await put_members(as_db(t.db), npo_id, 2, [
+      { email: "x@else.test", money: true },
+    ]);
+    expect(await read(cookie)).toBeNull();
+    await put_members(as_db(t.db), npo_id, 3, [
+      { email: "ada@lantern.test", money: true },
+    ]);
     expect(await read(cookie)).toBeNull();
   });
 

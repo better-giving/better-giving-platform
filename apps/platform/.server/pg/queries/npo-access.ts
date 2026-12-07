@@ -102,31 +102,29 @@ export async function user_reaches_any(
   return row !== undefined;
 }
 
-/** whether a hosted nonprofit's site is live and its stored list names `email`
- * with money access:
- * the one question a person signed in through the site is asked on every
- * request. their email was proven verified by the site at sign-in */
-export async function site_list_admits(
+/** where a person signed in through a hosted nonprofit's site stands against
+ * its stored list: `listed` when it names `email` with money access, and
+ * `live` when the site is live. a person the list does not name has no access
+ * for good; a site that is not live (paused, failed, or being repaired) only
+ * closes the door while it is not. their email was proven verified by the site
+ * at sign-in */
+export async function site_standing(
   db: DbOrTx,
   npo_id: number,
   email: string
-): Promise<boolean> {
+): Promise<{ listed: boolean; live: boolean }> {
   const [row] = await db
-    .select({ npo_id: partner_members.npo_id })
+    .select({
+      live: sql<boolean>`${hosted_sites.state} = 'live'`,
+      listed: sql<boolean>`exists (
+        select 1 from jsonb_array_elements(${partner_members.members}) mem_c
+        where lower(mem_c->>'email') = ${email.toLowerCase()}
+          and mem_c->'permissions' @> '["money"]'::jsonb
+      )`,
+    })
     .from(partner_members)
     .innerJoin(hosted_sites, eq(hosted_sites.npo_id, partner_members.npo_id))
-    .where(
-      and(
-        eq(partner_members.npo_id, npo_id),
-        // a site that is paused, failed or still being made has no sessions
-        eq(hosted_sites.state, "live"),
-        sql`exists (
-          select 1 from jsonb_array_elements(${partner_members.members}) mem_c
-          where lower(mem_c->>'email') = ${email.toLowerCase()}
-            and mem_c->'permissions' @> '["money"]'::jsonb
-        )`
-      )
-    )
+    .where(eq(partner_members.npo_id, npo_id))
     .limit(1);
-  return row !== undefined;
+  return row ?? { listed: false, live: false };
 }
