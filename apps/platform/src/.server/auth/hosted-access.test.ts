@@ -1,0 +1,252 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { TestDb } from "$/pg/test-utils/pglite";
+
+const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
+/** who the admin api checks see signed in */
+const current = vi.hoisted(() => ({ user: null as any }));
+
+vi.mock("$/pg/db", () => ({
+  db: new Proxy(
+    {},
+    {
+      get(_, prop) {
+        const real = test_db.current?.db;
+        if (!real) throw new Error("test_db not initialized");
+        return (real as any)[prop];
+      },
+    }
+  ),
+}));
+vi.mock("#/.server/auth", () => ({
+  get_session: vi.fn(async () => ({ user: current.user })),
+  to_auth: vi.fn(),
+}));
+vi.mock("./auth", () => ({ auth: { api: { getSession: vi.fn() } } }));
+
+import { eq } from "drizzle-orm";
+import { RouterContextProvider } from "react-router";
+import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { put_members } from "$/partner/members";
+import { npo_admin_member, user_npos } from "$/pg/queries/user";
+import { user as user_table } from "$/pg/schema/auth";
+import { hosted_sites } from "$/pg/schema/hosted-sites";
+import { npos } from "$/pg/schema/npo";
+import { partner_members } from "$/pg/schema/partner";
+import { user_npo_memberships } from "$/pg/schema/user";
+import { create_test_db } from "$/pg/test-utils/pglite";
+import { admin_checks } from "../utils";
+import { npo_admin_mdlwr, user_ctx } from "./middleware";
+
+beforeAll(async () => {
+  test_db.current = await create_test_db();
+}, 30_000);
+
+beforeEach(async () => {
+  const db = test_db.current!.db;
+  await db.delete(partner_members);
+  await db.delete(hosted_sites);
+  await db.delete(user_npo_memberships);
+  await db.delete(npos);
+  await db.delete(user_table);
+});
+
+let n = 0;
+const db = () => test_db.current!.db;
+
+/** a nonprofit, hosted when `site` is true */
+async function nonprofit(site: boolean) {
+  const npo = await seed_npo(db(), {
+    slug: `hope-${++n}`,
+    registration_number: `EIN-HA${n}`,
+  });
+  if (site) {
+    await db()
+      .insert(hosted_sites)
+      .values({ npo_id: npo.id, label: `hope-${n}`, state: "live" });
+  }
+  return npo;
+}
+
+async function person(email: string, verified = true, role = "user") {
+  const u = await seed_user(db(), email);
+  await db()
+    .update(user_table)
+    .set({ emailVerified: verified, role })
+    .where(eq(user_table.id, u.id));
+  return (
+    await db().select().from(user_table).where(eq(user_table.id, u.id))
+  )[0];
+}
+
+const hold = (user_id: string, npo_id: number) =>
+  db().insert(user_npo_memberships).values({ user_id, npo_id });
+
+/** the nonprofit admin middleware's answer: the status it throws, or 200 */
+async function mdlwr(
+  user: { id: string; role?: string | null },
+  npo_id: number
+) {
+  const context = new RouterContextProvider();
+  context.set(user_ctx, user as never);
+  try {
+    await npo_admin_mdlwr(
+      { params: { id: String(npo_id) }, context } as never,
+      async () => undefined as never
+    );
+    return 200;
+  } catch (e) {
+    return (e as Response).status;
+  }
+}
+
+/** the same rule through the admin api checks */
+async function checks(npo_id: number) {
+  const res = await admin_checks({
+    request: new Request("https://app.test/api/x"),
+    params: { id: String(npo_id) },
+    url: new URL("https://app.test/api/x"),
+  } as never).catch((e) => e);
+  return res instanceof Response ? res.status : 200;
+}
+
+describe("a hosted nonprofit's member list", () => {
+  it("lets a listed person with a verified email in", async () => {
+    const npo = await nonprofit(true);
+    const jane = await person("jane@hope.test");
+    await put_members(db(), npo.id, 1, ["jane@hope.test"]);
+
+    expect(await mdlwr(jane, npo.id)).toBe(200);
+    expect(await npo_admin_member(jane.id, npo.id)).toBe(true);
+    current.user = jane;
+    expect(await checks(npo.id)).toBe(200);
+  });
+
+  it("matches the email whatever its case", async () => {
+    const npo = await nonprofit(true);
+    const jane = await person("Jane@Hope.test");
+    await put_members(db(), npo.id, 1, ["jane@hope.test"]);
+    expect(await mdlwr(jane, npo.id)).toBe(200);
+  });
+
+  it("refuses the same email when it is not verified", async () => {
+    const npo = await nonprofit(true);
+    const jane = await person("jane@hope.test", false);
+    await put_members(db(), npo.id, 1, ["jane@hope.test"]);
+
+    expect(await mdlwr(jane, npo.id)).toBe(403);
+    expect(await npo_admin_member(jane.id, npo.id)).toBe(false);
+    expect(await user_npos(jane.id)).toEqual([]);
+    current.user = jane;
+    expect(await checks(npo.id)).toBe(403);
+  });
+
+  it("loses access on the next request once the list drops them", async () => {
+    const npo = await nonprofit(true);
+    const jane = await person("jane@hope.test");
+    await put_members(db(), npo.id, 1, ["jane@hope.test"]);
+    expect(await mdlwr(jane, npo.id)).toBe(200);
+
+    await put_members(db(), npo.id, 2, ["someone@hope.test"]);
+
+    expect(await mdlwr(jane, npo.id)).toBe(403);
+    expect(await user_npos(jane.id)).toEqual([]);
+  });
+
+  it("is judged by the email the person has now", async () => {
+    const npo = await nonprofit(true);
+    const jane = await person("jane@hope.test");
+    await put_members(db(), npo.id, 1, ["jane@hope.test"]);
+    await db()
+      .update(user_table)
+      .set({ email: "jane@elsewhere.test" })
+      .where(eq(user_table.id, jane.id));
+    // the session's copy still says the old address
+    expect(await mdlwr(jane, npo.id)).toBe(403);
+  });
+
+  it("before any list arrives, a membership row decides", async () => {
+    const npo = await nonprofit(true);
+    const member = await person("member@hope.test");
+    const other = await person("other@hope.test");
+    await hold(member.id, npo.id);
+
+    expect(await mdlwr(member, npo.id)).toBe(200);
+    expect(await mdlwr(other, npo.id)).toBe(403);
+    expect((await user_npos(member.id)).map((x) => x.id)).toEqual([npo.id]);
+  });
+
+  it("once a list is stored, a membership row alone gets 403", async () => {
+    const npo = await nonprofit(true);
+    const member = await person("member@hope.test");
+    await hold(member.id, npo.id);
+    await put_members(db(), npo.id, 1, ["jane@hope.test"]);
+
+    expect(await mdlwr(member, npo.id)).toBe(403);
+    expect(await npo_admin_member(member.id, npo.id)).toBe(false);
+    expect(await user_npos(member.id)).toEqual([]);
+    current.user = member;
+    expect(await checks(npo.id)).toBe(403);
+  });
+
+  it("an empty stored list is still the list: nobody gets in on a row", async () => {
+    const npo = await nonprofit(true);
+    const member = await person("member@hope.test");
+    await hold(member.id, npo.id);
+    await put_members(db(), npo.id, 1, []);
+    expect(await mdlwr(member, npo.id)).toBe(403);
+  });
+
+  it("keeps a listed person's alert choices from their membership row", async () => {
+    const npo = await nonprofit(true);
+    const jane = await person("jane@hope.test");
+    await db()
+      .insert(user_npo_memberships)
+      .values({ user_id: jane.id, npo_id: npo.id, alert_banking: true });
+    await put_members(db(), npo.id, 1, ["jane@hope.test"]);
+
+    expect(await user_npos(jane.id)).toEqual([
+      { id: npo.id, alert_pref: { banking: true, donation: false } },
+    ]);
+  });
+});
+
+describe("what the list does not change", () => {
+  it("a nonprofit with no site keeps going by membership rows, whatever a partner's list says", async () => {
+    const npo = await nonprofit(false);
+    const member = await person("member@plain.test");
+    const listed = await person("listed@plain.test");
+    await hold(member.id, npo.id);
+    await put_members(db(), npo.id, 1, ["listed@plain.test"]);
+
+    expect(await mdlwr(member, npo.id)).toBe(200);
+    expect(await mdlwr(listed, npo.id)).toBe(403);
+  });
+
+  it("platform staff get in anywhere", async () => {
+    const npo = await nonprofit(true);
+    const staff = await person("staff@bg.test", true, "admin");
+    await put_members(db(), npo.id, 1, ["jane@hope.test"]);
+    expect(await mdlwr(staff, npo.id)).toBe(200);
+  });
+});
+
+describe("the org switcher and the landing agree with the middleware", () => {
+  it("a listed person's nonprofits are those the middleware lets them open", async () => {
+    const hosted = await nonprofit(true);
+    const hosted_removed = await nonprofit(true);
+    const plain = await nonprofit(false);
+    const jane = await person("jane@hope.test");
+    await hold(jane.id, hosted_removed.id);
+    await hold(jane.id, plain.id);
+    await put_members(db(), hosted.id, 1, ["jane@hope.test"]);
+    await put_members(db(), hosted_removed.id, 1, ["other@hope.test"]);
+
+    const listed = (await user_npos(jane.id)).map((x) => x.id).sort();
+    const opened: number[] = [];
+    for (const id of [hosted.id, hosted_removed.id, plain.id]) {
+      if ((await mdlwr(jane, id)) === 200) opened.push(id);
+    }
+    expect(listed).toEqual(opened.sort());
+    expect(listed).toEqual([hosted.id, plain.id].sort());
+  });
+});

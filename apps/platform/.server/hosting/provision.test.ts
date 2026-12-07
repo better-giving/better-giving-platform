@@ -17,6 +17,7 @@ import type { DbOrTx } from "../pg/queries/helpers";
 import { user } from "../pg/schema/auth";
 import { hosted_sites } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
+import { oauthClient } from "../pg/schema/oauth";
 import {
   partner_keys,
   partner_tenants,
@@ -26,6 +27,7 @@ import { user_npo_memberships } from "../pg/schema/user";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
 import { HostingError, HostingOffError } from "./client";
 import { FakeHosting } from "./fake";
+import { hash_client_secret } from "./oauth-client";
 import { events_url, provision_site } from "./provision";
 import { get_site, release_repair_key, reserve_site } from "./registry";
 import { refresh_site } from "./sites";
@@ -44,6 +46,7 @@ afterAll(async () => {
 let out: string[];
 
 beforeEach(async () => {
+  await t.db.delete(oauthClient);
   await t.db.delete(hosted_sites);
   await t.db.delete(partner_webhook_endpoints);
   await t.db.delete(partner_keys);
@@ -192,10 +195,10 @@ describe("first provision", () => {
     expect(hosting.calls).toHaveLength(0);
   });
 
-  test("sends only the five oldest members, oldest first", async () => {
+  test("sends every member, oldest first, not only the first five", async () => {
     const npo = await seed_site_npo("hope-water", false);
     // inserted newest first so insertion order is not the answer
-    for (const i of [6, 5, 4, 3, 2, 1]) {
+    for (const i of [8, 7, 6, 5, 4, 3, 2, 1]) {
       const u = (await seed_user(t.db, `m${i}@hope.test`))!;
       await t.db
         .update(user)
@@ -213,7 +216,10 @@ describe("first provision", () => {
       members: unknown;
     };
     expect(body.members).toEqual(
-      [1, 2, 3, 4, 5].map((i) => ({ email: `m${i}@hope.test`, role: "admin" }))
+      [1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({
+        email: `m${i}@hope.test`,
+        role: "admin",
+      }))
     );
   });
 
@@ -1576,5 +1582,112 @@ describe("a live site without a connector key", () => {
 
     expect(hosting.count("put_tenant")).toBe(puts + 1);
     expect(await sealed_of(npo.id)).not.toBeNull();
+  });
+});
+
+describe("sign-in client", () => {
+  const clients = () => t.db.select().from(oauthClient);
+
+  test("an attempt that mints a partner key sends a client for the site, stored as a hash", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+
+    const r = await run(hosting, npo.id);
+
+    const sent = hosting.stored_oauth_clients.get("hope-water")!;
+    const body = hosting.calls.find((c) => c.op === "put_tenant")!.body as {
+      oauth_client: unknown;
+    };
+    expect(body.oauth_client).toEqual(sent);
+    const [row] = await clients();
+    expect(row.clientId).toBe(sent.client_id);
+    expect(row.clientSecret).toBe(hash_client_secret(sent.client_secret));
+    expect(row.clientSecret).not.toBe(sent.client_secret);
+    expect(row.redirectUris).toEqual([
+      "https://hope-water.better.giving/auth/better-giving/callback",
+    ]);
+    expect(row.skipConsent).toBe(true);
+    // it lives with the partner key minted beside it
+    expect(row.referenceId).toBe(r.site.partner_key_id);
+    // the secret is in no row, log line or result
+    expect(JSON.stringify([out, r, await clients()])).not.toContain(
+      sent.client_secret
+    );
+  });
+
+  test("a new attempt replaces the client: the old one is gone, the new one is sent", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    const first = hosting.stored_oauth_clients.get("hope-water")!;
+    await t.db
+      .update(hosted_sites)
+      .set({ connector_key_sealed: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
+
+    await run(hosting, npo.id);
+
+    const second = hosting.stored_oauth_clients.get("hope-water")!;
+    expect(second.client_id).not.toBe(first.client_id);
+    expect(second.client_secret).not.toBe(first.client_secret);
+    const rows = await clients();
+    expect(rows.map((c) => c.clientId)).toEqual([second.client_id]);
+  });
+
+  test("a repeat that mints no key sends no client and leaves the one there", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    const before = await clients();
+    hosting.calls.length = 0;
+
+    await run(hosting, npo.id);
+
+    expect(hosting.count("put_tenant")).toBe(0);
+    expect((await clients()).map((c) => c.clientId)).toEqual(
+      before.map((c) => c.clientId)
+    );
+  });
+
+  test("a refused repair removes only its own client; the site keeps the one it works with", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    const working = hosting.stored_oauth_clients.get("hope-water")!;
+    await t.db
+      .update(hosted_sites)
+      .set({ connector_key_sealed: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
+    hosting.fail_next_on(
+      "put_tenant",
+      () =>
+        new HostingError({
+          status: 422,
+          retryable: false,
+          code: "nope",
+          message: "nope",
+        })
+    );
+
+    await run(hosting, npo.id);
+
+    expect((await clients()).map((c) => c.clientId)).toEqual([
+      working.client_id,
+    ]);
+  });
+
+  test("a revoked partner key takes its client with it", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const r = await run(new FakeHosting(), npo.id);
+    expect(await clients()).toHaveLength(1);
+
+    const { revoke_key } = await import("../partner/keys");
+    await revoke_key(as_db(t.db), {
+      id: r.site.partner_key_id!,
+      npo_id: npo.id,
+      revoked_by: null,
+    });
+
+    expect(await clients()).toHaveLength(0);
   });
 });

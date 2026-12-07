@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { data, redirect } from "react-router";
 import { user_ctx } from "#/.server/auth";
 import { type ClientId, parse_client } from "#/components/connector/clients";
@@ -6,8 +6,9 @@ import { issue_code } from "$/connector/keys";
 import { origin_allowed } from "$/connector/origins";
 import { connector_return_url } from "$/connector/return-url";
 import { db } from "$/pg/db";
+import { reachable_npos, user_reaches_npo } from "$/pg/queries/npo-access";
 import { npos } from "$/pg/schema/npo";
-import { user_npo_memberships } from "$/pg/schema/user";
+
 import type { Route } from "./+types/route";
 
 const STATE_RE = /^[A-Za-z0-9._~-]{1,512}$/;
@@ -49,13 +50,15 @@ const npo_id_of = (raw: string) => {
   return Number(raw);
 };
 
-const memberships_of = (user_id: string) =>
-  db
+const memberships_of = async (user_id: string) => {
+  const ids = (await reachable_npos(db, user_id)).map((r) => r.npo_id);
+  if (ids.length === 0) return [];
+  return db
     .select({ id: npos.id, name: npos.name })
-    .from(user_npo_memberships)
-    .innerJoin(npos, eq(npos.id, user_npo_memberships.npo_id))
-    .where(eq(user_npo_memberships.user_id, user_id))
+    .from(npos)
+    .where(inArray(npos.id, ids))
     .orderBy(npos.name);
+};
 
 const see_other = (href: string, query: Record<string, string>) => {
   const url = new URL(href);
@@ -97,17 +100,7 @@ export const action = async ({ request, context, url }: Route.ActionArgs) => {
   if (npo_id === null)
     return data({ error: "Choose a nonprofit" }, { status: 400 });
   const user = context.get(user_ctx);
-  const [member] = await db
-    .select({ npo_id: user_npo_memberships.npo_id })
-    .from(user_npo_memberships)
-    .where(
-      and(
-        eq(user_npo_memberships.user_id, user.id),
-        eq(user_npo_memberships.npo_id, npo_id)
-      )
-    )
-    .limit(1);
-  if (!member) return refused();
+  if (!(await user_reaches_npo(db, user.id, npo_id))) return refused();
 
   const { code } = await issue_code(db, {
     npo_id,

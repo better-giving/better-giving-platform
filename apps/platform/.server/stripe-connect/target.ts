@@ -9,10 +9,11 @@ import {
 } from "@/stripe-connect/return";
 import { db } from "../pg/db";
 import type { DbOrTx } from "../pg/queries/helpers";
+import { user_reaches_npo } from "../pg/queries/npo-access";
 import { reg_get, reg_update_from } from "../pg/queries/registration";
 import { npos } from "../pg/schema/npo";
 import { registrations } from "../pg/schema/registration";
-import { user_npo_memberships } from "../pg/schema/user";
+
 import type { TConnectTarget } from "./state";
 import { account_status_live } from "./sync";
 
@@ -84,16 +85,7 @@ export async function target_access(
   } as const;
   if (is_admin) return granted;
 
-  const [member] = await db
-    .select({ npo_id: user_npo_memberships.npo_id })
-    .from(user_npo_memberships)
-    .where(
-      and(
-        eq(user_npo_memberships.user_id, actor.id),
-        eq(user_npo_memberships.npo_id, t.npo_id)
-      )
-    )
-    .limit(1);
+  const member = await user_reaches_npo(db, actor.id, t.npo_id);
   return member ? granted : { ok: false, status: 403 };
 }
 

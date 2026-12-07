@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { asc, eq, sql } from "drizzle-orm";
 import { mint_key, revoke_key, seal } from "../partner/keys";
+import { MAX_MEMBERS } from "../partner/members";
 import { send_test } from "../partner/webhook-deliveries";
 import {
   create_endpoint,
@@ -22,6 +23,7 @@ import {
   scrub,
 } from "./client";
 import { site_host } from "./label";
+import { mint_site_client } from "./oauth-client";
 import {
   attempt_in_flight,
   get_site,
@@ -35,8 +37,6 @@ import {
   update_site_if_unchanged,
 } from "./registry";
 import { answer_patch, from_tenant } from "./sites";
-
-const MEMBERS_SENT = 5;
 
 export const events_url = (label: string) =>
   `https://${site_host(label)}/api/sponsor/events`;
@@ -128,7 +128,9 @@ export async function provision_site(
     .innerJoin(user, eq(user.id, user_npo_memberships.user_id))
     .where(eq(user_npo_memberships.npo_id, npo.id))
     .orderBy(asc(user.createdAt), asc(user.id))
-    .limit(MEMBERS_SENT);
+    // every member: this is the site's first list, and the one it sends back
+    // is what decides who may open the nonprofit's admin
+    .limit(MAX_MEMBERS);
   if (members.length === 0) {
     throw new ProvisionError(
       "no_members",
@@ -201,6 +203,13 @@ export async function provision_site(
       });
     }
     const minted = await mint_key(tx, { npo_id: npo.id, minted_by: args.by });
+    // the site's sign-in client lives and dies with this key: a revoked key
+    // (here, on a settled repair, on a refused one) takes its client along
+    const oauth_client = await mint_site_client(tx, {
+      key_id: minted.id,
+      label: site.label,
+      name: npo.name,
+    });
     // the site's format: 32 random bytes, base64url, sealed to be the bearer of
     // forwarded connector requests. a creation stores it here because hosting
     // may act on the call and lose its answer, and a later run adopting that
@@ -234,12 +243,13 @@ export async function provision_site(
       key: minted.key,
       key_id: minted.id,
       connector_key,
+      oauth_client,
       old_key_id: own.partner_key_id,
     };
   });
   if (!claimed) return settle(args, (await get_site(db, npo.id))!);
   site = claimed.row;
-  const { key, connector_key } = claimed;
+  const { key, connector_key, oauth_client } = claimed;
 
   try {
     const { tenant: made } = await hosting.put_tenant(
@@ -258,6 +268,7 @@ export async function provision_site(
         })),
         partner_key: key,
         connector_key,
+        oauth_client,
       },
       // stable per attempt, though nothing here resends it: after a timeout a
       // later run either adopts the tenant or, past the lease, replaces the

@@ -36,6 +36,7 @@
     "@anvilco/anvil": "3.3.2",
     "@ark-ui/react": "5.37.2",
     "@better-auth/infra": "0.3.2",
+    "@better-auth/oauth-provider": "1.6.22",
     "@better-giving/brand": "workspace:*",
     "@better-giving/chariot": "workspace:*",
     "@better-giving/crypto": "workspace:*",

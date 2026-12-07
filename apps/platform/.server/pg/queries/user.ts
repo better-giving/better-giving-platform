@@ -16,6 +16,7 @@ import {
   user_npo_memberships,
 } from "../schema/user";
 import type { DbOrTx } from "./helpers";
+import { reachable_npos, user_reaches_npo } from "./npo-access";
 
 /**
  * this feeds dashboard loaders, whose return value reaches the browser, so
@@ -254,22 +255,13 @@ export async function npo_admins(npo_id: number): Promise<INpoAdmin[]> {
   return rows as unknown as INpoAdmin[];
 }
 
-/** holds a membership in this org. a platform admin is the caller's check */
+/** may open this org's admin: the membership rule, or for a hosted nonprofit
+ * the site's list (`./npo-access`). a platform admin is the caller's check */
 export async function npo_admin_member(
   user_id: string,
   npo_id: number
 ): Promise<boolean> {
-  const [row] = await db
-    .select({ npo_id: user_npo_memberships.npo_id })
-    .from(user_npo_memberships)
-    .where(
-      and(
-        eq(user_npo_memberships.user_id, user_id),
-        eq(user_npo_memberships.npo_id, npo_id)
-      )
-    )
-    .limit(1);
-  return row != null;
+  return user_reaches_npo(db, user_id, npo_id);
 }
 
 export async function npo_admin_tx(
@@ -390,16 +382,9 @@ export async function userxfund_put(
 }
 
 export async function user_npos(user_id: string): Promise<IUserNpo[]> {
-  const rows = await db
-    .select({
-      id: user_npo_memberships.npo_id,
-      alert_banking: user_npo_memberships.alert_banking,
-      alert_donation: user_npo_memberships.alert_donation,
-    })
-    .from(user_npo_memberships)
-    .where(eq(user_npo_memberships.user_id, user_id));
+  const rows = await reachable_npos(db, user_id);
   return rows.map((r) => ({
-    id: Number(r.id),
+    id: Number(r.npo_id),
     alert_pref: { banking: r.alert_banking, donation: r.alert_donation },
   }));
 }

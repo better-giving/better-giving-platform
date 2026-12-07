@@ -1,10 +1,9 @@
-import { and, eq } from "drizzle-orm";
 import { createContext, type MiddlewareFunction } from "react-router";
 import { safeParse } from "valibot";
 import { resp } from "@/helpers/https";
 import { $int_gte1 } from "@/npo/schema";
 import { db } from "$/pg/db";
-import { user_npo_memberships } from "$/pg/schema/user";
+import { user_reaches_npo } from "$/pg/queries/npo-access";
 import { auth } from "./auth";
 import { to_auth } from "./to-auth";
 
@@ -42,19 +41,8 @@ export const npo_admin_mdlwr: MiddlewareFunction = async (
   const id = p.output;
 
   if (user.role !== "admin") {
-    // check npo membership directly (user_email until FK migration to user_id)
-    const [membership] = await db
-      .select({ npo_id: user_npo_memberships.npo_id })
-      .from(user_npo_memberships)
-      .where(
-        and(
-          eq(user_npo_memberships.user_id, user.id),
-          eq(user_npo_memberships.npo_id, id)
-        )
-      )
-      .limit(1);
-
-    if (!membership) throw resp.status(403);
+    // a membership row, or for a hosted nonprofit its site's member list
+    if (!(await user_reaches_npo(db, user.id, id))) throw resp.status(403);
   }
 
   context.set(admin_ctx, id);
