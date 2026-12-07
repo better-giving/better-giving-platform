@@ -23,7 +23,7 @@ export interface IPutTenant {
     website: string | null;
     country: string | null;
   };
-  members: Array<{ email: string; role: "admin" }>;
+  members: Array<{ email: string }>;
   /** only on a call that minted one; the answer never holds it */
   partner_key?: string;
   /** minted beside `partner_key` and sent only with it; the answer never

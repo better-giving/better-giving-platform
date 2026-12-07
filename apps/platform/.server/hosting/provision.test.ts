@@ -157,7 +157,7 @@ describe("first provision", () => {
       website: "https://hope.example",
     });
     expect(body.members).toEqual([
-      { email: expect.stringContaining("@hope.test"), role: "admin" },
+      { email: expect.stringContaining("@hope.test") },
     ]);
   });
 
@@ -218,7 +218,6 @@ describe("first provision", () => {
     expect(body.members).toEqual(
       [1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({
         email: `m${i}@hope.test`,
-        role: "admin",
       }))
     );
   });

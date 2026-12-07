@@ -262,10 +262,7 @@ export async function provision_site(
           website: npo.website || null,
           country: npo.country || null,
         },
-        members: members.map((m) => ({
-          email: m.email,
-          role: "admin" as const,
-        })),
+        members: members.map((m) => ({ email: m.email })),
         partner_key: key,
         connector_key,
         oauth_client,
