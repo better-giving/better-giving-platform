@@ -7,6 +7,7 @@ import { DappLogo } from "#/components/image";
 import { app_name, base_url } from "#/constants/env";
 import { INTERCOM_HELP, PRIVACY_POLICY } from "#/constants/urls";
 import { metas } from "#/helpers/seo";
+import { focus_without_ring } from "#/hooks/use-route-focus";
 import type { DonateMethodId, TFrequency } from "@/schemas";
 import type { Route } from "./+types/route";
 import { FAQ } from "./faq";
@@ -107,8 +108,15 @@ function Page({ loaderData }: Route.ComponentProps) {
         <p className="mb-4 max-md:col-start-1 text-sm leading-normal text-left text-gray-11">
           <span className="block mb-0.5">
             Need help? See{" "}
-            {/* path and search kept: a hash-only change, which never re-runs the loader */}
-            <Link to={{ search, hash: "faqs" }} className="link font-medium">
+            {/* path and search kept: a hash-only change, which never re-runs the loader. `use_route_focus` skips it (same pathname), so focus moves here */}
+            <Link
+              to={{ search, hash: "faqs" }}
+              onClick={() => {
+                const faqs = document.getElementById("faqs");
+                if (faqs) focus_without_ring(faqs);
+              }}
+              className="link font-medium"
+            >
               FAQs
             </Link>{" "}
             or contact us at our <A href={INTERCOM_HELP}>Help Center</A>.

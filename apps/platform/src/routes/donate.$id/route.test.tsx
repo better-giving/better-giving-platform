@@ -143,6 +143,7 @@ describe("donate page help line", () => {
       .element(screen.getByTestId("location"))
       .toHaveTextContent(`/donate/${org.id}${search}#faqs`);
     expect(counted_loader).toHaveBeenCalledTimes(1);
+    expect(document.activeElement?.id).toBe("faqs");
   });
 });
 
