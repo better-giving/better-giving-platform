@@ -16,7 +16,12 @@ import {
   user_npo_memberships,
 } from "../schema/user";
 import type { DbOrTx } from "./helpers";
-import { reachable_npos, user_opens, user_reaches_npo } from "./npo-access";
+import {
+  reachable_npos,
+  user_listed_on,
+  user_opens,
+  user_reaches_npo,
+} from "./npo-access";
 
 /**
  * this feeds dashboard loaders, whose return value reaches the browser, so
@@ -357,11 +362,6 @@ export async function userxnpo_update(
   user_id: string,
   update: IUserXNpoUpdate
 ) {
-  // someone who reaches a hosted nonprofit only by its site's list has no row
-  // to hold their choices, so saving makes one. it grants nothing: once a list
-  // is stored rows do not count, and a person who cannot reach the nonprofit
-  // gets no row from this
-  if (!(await user_reaches_npo(db, user_id, npo_id))) return;
   const set = {
     ...(update.alert_pref?.banking !== undefined && {
       alert_banking: update.alert_pref.banking,
@@ -370,11 +370,28 @@ export async function userxnpo_update(
       alert_donation: update.alert_pref.donation,
     }),
   };
-  const insert = db.insert(user_npo_memberships).values({
-    user_id,
-    npo_id,
-    ...set,
-  });
+  const held = Object.keys(set).length
+    ? await db
+        .update(user_npo_memberships)
+        .set(set)
+        .where(
+          and(
+            eq(user_npo_memberships.user_id, user_id),
+            eq(user_npo_memberships.npo_id, npo_id)
+          )
+        )
+        .returning({ npo_id: user_npo_memberships.npo_id })
+    : [];
+  if (held.length > 0) return;
+  // someone who reaches a hosted nonprofit only by its site's list has no row
+  // to hold their choices, so saving makes one, and only for them: a row made
+  // for anyone else would be a membership, and a removed member must not be
+  // able to make themselves one. it grants nothing while a list is stored,
+  // which is the only time this makes it
+  if (!(await user_listed_on(db, user_id, npo_id))) return;
+  const insert = db
+    .insert(user_npo_memberships)
+    .values({ user_id, npo_id, ...set });
   await (Object.keys(set).length > 0
     ? insert.onConflictDoUpdate({
         target: [user_npo_memberships.user_id, user_npo_memberships.npo_id],

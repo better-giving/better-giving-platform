@@ -115,3 +115,20 @@ export async function user_reaches_any(
     .limit(1);
   return row !== undefined;
 }
+
+/** whether the person is on the stored list of a hosted nonprofit's site, the
+ * only way a row they hold can mean nothing and their access still stand */
+export async function user_listed_on(
+  db: DbOrTx,
+  user_id: string,
+  npo_id: number
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: user.id })
+    .from(user)
+    .innerJoin(partner_members, eq(partner_members.npo_id, npo_id))
+    .innerJoin(hosted_sites, eq(hosted_sites.npo_id, npo_id))
+    .where(and(eq(user.id, user_id), user_opens(npo_id)))
+    .limit(1);
+  return row !== undefined;
+}

@@ -421,3 +421,63 @@ describe("a hosted site's sign-in client", () => {
     expect(await t.db.select().from(oauthClient)).toHaveLength(0);
   });
 });
+
+describe("a sign-in client only goes with its own key", () => {
+  test("a revoke that matches nothing removes no client", async () => {
+    const { npo, staff } = await seed_pair();
+    const other = (await seed_npo(t.db, { registration_number: "EIN-OT2" }))!;
+    const mine = await mint_key(as_db(t.db), {
+      npo_id: npo.id,
+      minted_by: staff.id,
+    });
+    await mint_site_client(as_db(t.db), {
+      key_id: mine.id,
+      label: "hope-water",
+      name: "H",
+    });
+
+    // another nonprofit's id, then an already revoked key
+    expect(
+      await revoke_key(as_db(t.db), {
+        id: mine.id,
+        npo_id: other.id,
+        revoked_by: null,
+      })
+    ).toBe(false);
+    expect(await t.db.select().from(oauthClient)).toHaveLength(1);
+    await revoke_key(as_db(t.db), {
+      id: mine.id,
+      npo_id: npo.id,
+      revoked_by: null,
+    });
+    expect(await t.db.select().from(oauthClient)).toHaveLength(0);
+  });
+
+  test("a rotation touches only that nonprofit's clients", async () => {
+    const { npo, staff } = await seed_pair();
+    const other = (await seed_npo(t.db, { registration_number: "EIN-OT3" }))!;
+    const mine = await mint_key(as_db(t.db), {
+      npo_id: npo.id,
+      minted_by: staff.id,
+    });
+    const theirs = await mint_key(as_db(t.db), {
+      npo_id: other.id,
+      minted_by: staff.id,
+    });
+    await mint_site_client(as_db(t.db), {
+      key_id: mine.id,
+      label: "hope-water",
+      name: "H",
+    });
+    await mint_site_client(as_db(t.db), {
+      key_id: theirs.id,
+      label: "other-site",
+      name: "O",
+    });
+
+    await rotate_key(as_db(t.db), { npo_id: npo.id, rotated_by: staff.id });
+
+    const left = await t.db.select().from(oauthClient);
+    expect(left.map((c) => c.referenceId)).toEqual([theirs.id]);
+  });
+});

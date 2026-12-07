@@ -21,6 +21,7 @@ import { npos } from "../pg/schema/npo";
 import { partner_members } from "../pg/schema/partner";
 import { user_npo_memberships } from "../pg/schema/user";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
+import { require_live_key } from "./gate";
 import {
   exchange_code,
   find_live_key,
@@ -862,5 +863,45 @@ describe("exchange_code for a hosted nonprofit", () => {
       ok: false,
     });
     expect(await t.db.select().from(connector_keys)).toHaveLength(0);
+  });
+});
+
+describe("a key after its person leaves a hosted nonprofit's list", () => {
+  test("works while they are listed and is refused once the list drops them", async () => {
+    const { npo, owner } = await seed_pair();
+    await t.db
+      .update(user)
+      .set({ emailVerified: true })
+      .where(eq(user.id, owner.id));
+    await t.db
+      .insert(hosted_sites)
+      .values({ npo_id: npo.id, label: "red-bird", state: "live" });
+    await t.db
+      .insert(partner_members)
+      .values({ npo_id: npo.id, version: 1, emails: ["ada@test.com"] });
+    const issued = await issue_code(as_db(t.db), {
+      npo_id: npo.id,
+      allowed_by: owner.id,
+      iss: "https://zap.example",
+      now: NOW,
+    });
+    const exchanged = await exchange_code(as_db(t.db), issued.code, NOW);
+    if (!exchanged.ok) throw new Error("did not exchange");
+    const request = () =>
+      new Request("https://app.test/connector/v1/x", {
+        headers: { authorization: `Bearer ${exchanged.key}` },
+      });
+
+    const live = await require_live_key(as_db(t.db), request());
+    expect(live).not.toBeInstanceOf(Response);
+
+    await t.db
+      .update(partner_members)
+      .set({ emails: ["someone@else.test"], version: 2 })
+      .where(eq(partner_members.npo_id, npo.id));
+
+    const refused = await require_live_key(as_db(t.db), request());
+    expect(refused).toBeInstanceOf(Response);
+    expect((refused as Response).status).toBe(401);
   });
 });
