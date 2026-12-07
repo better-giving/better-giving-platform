@@ -10,17 +10,9 @@ import { resp } from "@/helpers/https";
 import { msg } from "@/queue";
 import { is_form } from "@/site-pages";
 import { FOREIGN_DOC, may_store_doc } from "$/doc-access";
-import { send_email_or_throw } from "$/email";
 import { enqueue } from "$/kit/queue";
 import { db } from "$/pg/db";
 import { bapp_get, bapp_put, npo_bapp_count } from "$/pg/queries/banking";
-import {
-  CODE_TTL_MS,
-  is_unlocked,
-  send_code,
-  step_of,
-  verify_code,
-} from "$/site-auth/bank-code";
 
 const bank_action: ActionFunction = async (args) => {
   const payload = await args.request.json();
@@ -81,11 +73,18 @@ const bank_action: ActionFunction = async (args) => {
   );
 };
 
+// the code step's server half loads when it is used, not with the module: it
+// holds node-only code (node:crypto, the mailer), and this file is also
+// imported by browser-mode route tests that never reach it
+const codes = () => import("$/site-auth/bank-code");
+
 const mail_code = (to: string) => async (code: string) => {
+  const { CODE_TTL_MS } = await codes();
   const { node, subject } = bank_code.template({
     code,
     expires_in: `${CODE_TTL_MS / 60_000} minutes`,
   });
+  const { send_email_or_throw } = await import("$/email");
   await send_email_or_throw({ node, to: [to], subject });
 };
 
@@ -96,6 +95,7 @@ const mail_code = (to: string) => async (code: string) => {
 export const loader: LoaderFunction = async ({ context }) => {
   const site = context.get(site_ctx);
   if (!site) return { step: null };
+  const { is_unlocked, send_code, step_of } = await codes();
   if (await is_unlocked(db, site.id)) return { step: null };
   let step = await step_of(db, site.id);
   // only a person with no good code in hand is sent one: a wrong entry that
@@ -118,6 +118,7 @@ const code_action: ActionFunction = async ({ request, context }) => {
   const site = context.get(site_ctx);
   if (!site) return resp.fail(403, "A code is only for a site sign-in");
   const form = await request.formData();
+  const { send_code, verify_code } = await codes();
   if (form.get("intent") === "send") {
     return send_code(db, {
       session_id: site.id,
