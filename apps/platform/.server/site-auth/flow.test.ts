@@ -319,11 +319,48 @@ describe("the way back", () => {
     if (begun.kind !== "redirect") throw new Error("begin");
     p.seen.authorize = new URL(begun.to);
     const cb = new URL(`${BASE}/auth/site/callback?code=the-code`);
-    const done = await finish_sign_in(
-      deps(p, late),
-      new Request(cb, { headers: { cookie: begun.cookie.split(";")[0] } })
+    cb.searchParams.set("state", p.seen.authorize.searchParams.get("state")!);
+    const request = () =>
+      new Request(cb, { headers: { cookie: begun.cookie.split(";")[0] } });
+    // control: the same callback inside the ten minutes signs in
+    expect((await finish_sign_in(deps(p), request())).kind).toBe("signed_in");
+    expect((await finish_sign_in(deps(p, late), request())).kind).toBe(
+      "failed"
     );
-    expect(done.kind).toBe("failed");
+  });
+
+  test("a token without exp, iat or sub is refused", async () => {
+    const { publicKey, privateKey } = await jose.generateKeyPair("ES256");
+    const jwk = {
+      ...(await jose.exportJWK(publicKey)),
+      kid: "k1",
+      alg: "ES256",
+    };
+    for (const omit of ["exp", "iat", "sub"] as const) {
+      const p = await provider();
+      const base = p.fetch;
+      p.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === `${ORIGIN}/oauth/jwks`)
+          return Response.json({ keys: [jwk] });
+        if (url === `${ORIGIN}/oauth/token`) {
+          const jwt = new jose.SignJWT({
+            email: "ada@lantern.test",
+            email_verified: true,
+            nonce: p.seen.authorize!.searchParams.get("nonce"),
+          })
+            .setProtectedHeader({ alg: "ES256", kid: "k1" })
+            .setIssuer(ORIGIN)
+            .setAudience(CLIENT.client_id);
+          if (omit !== "sub") jwt.setSubject("u-1");
+          if (omit !== "iat") jwt.setIssuedAt();
+          if (omit !== "exp") jwt.setExpirationTime("10m");
+          return Response.json({ id_token: await jwt.sign(privateKey) });
+        }
+        return base(input, init);
+      }) as typeof fetch;
+      expect((await go(p)).done.kind, omit).toBe("failed");
+    }
   });
 
   test("the site answering with an error is refused", async () => {
@@ -526,6 +563,16 @@ describe("the session", () => {
       { email: "ada@lantern.test", money: true },
     ]);
     expect(await read(cookie)).toBeNull();
+  });
+
+  test("ends on the next request once the list drops the person", async () => {
+    const p = await provider();
+    const cookie = cookie_of((await go(p)).done);
+    await put_members(as_db(t.db), npo_id, 2, [
+      { email: "someone@else.test", money: true },
+    ]);
+    expect(await read(cookie)).toBeNull();
+    expect(await t.db.select().from(site_sessions)).toHaveLength(0);
   });
 
   test("a made-up cookie, and the row's own id, are no session", async () => {

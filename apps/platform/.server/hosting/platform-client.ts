@@ -24,10 +24,17 @@ export const stored_client = (c: IPlatformClient) => ({
 export const client_of = (site: {
   platform_client_id: string | null;
   platform_client_secret_sealed: string | null;
-}): IPlatformClient | null =>
-  site.platform_client_id && site.platform_client_secret_sealed
-    ? {
-        client_id: site.platform_client_id,
-        client_secret: unseal(site.platform_client_secret_sealed),
-      }
-    : null;
+}): IPlatformClient | null => {
+  if (!site.platform_client_id || !site.platform_client_secret_sealed) {
+    return null;
+  }
+  try {
+    return {
+      client_id: site.platform_client_id,
+      client_secret: unseal(site.platform_client_secret_sealed),
+    };
+  } catch {
+    // a secret sealed under a key that has since changed is no client at all
+    return null;
+  }
+};

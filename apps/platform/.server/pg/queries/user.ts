@@ -11,7 +11,7 @@ import {
   user_npo_memberships,
 } from "../schema/user";
 import type { DbOrTx } from "./helpers";
-import { reachable_npos, user_opens, user_reaches_npo } from "./npo-access";
+import { reachable_npos, user_reaches_npo } from "./npo-access";
 
 /**
  * this feeds dashboard loaders, whose return value reaches the browser, so
@@ -214,6 +214,7 @@ export async function user_update(
 
 // members joined with users in one query
 export async function npo_admins(npo_id: number): Promise<INpoAdmin[]> {
+  // a nonprofit whose site has not sent a list: its membership rows
   const members = db
     .select({
       id: sql<string | null>`${user.id}`.as("id"),
@@ -222,10 +223,18 @@ export async function npo_admins(npo_id: number): Promise<INpoAdmin[]> {
       last_name: sql<string | null>`${user.last_name}`.as("last_name"),
       pending: sql<boolean>`false`.as("pending"),
     })
-    .from(user)
-    // the people who can open this admin: membership rows, or a hosted
-    // nonprofit's list (`./npo-access`). they get its donation and banking mail
-    .where(user_opens(npo_id));
+    .from(user_npo_memberships)
+    .innerJoin(user, eq(user.id, user_npo_memberships.user_id))
+    .where(
+      and(
+        eq(user_npo_memberships.npo_id, npo_id),
+        sql`not exists (
+          select 1 from partner_members pm_n
+          join hosted_sites hs_n on hs_n.npo_id = pm_n.npo_id
+          where pm_n.npo_id = ${npo_id}
+        )`
+      )
+    );
 
   // pending invites whose invitee hasn't signed up yet — existing-user invites
   // already produced a membership row in npo_admin_tx, so left-join filters them out.
@@ -247,8 +256,27 @@ export async function npo_admins(npo_id: number): Promise<INpoAdmin[]> {
       )
     );
 
+  // a hosted nonprofit once its site has sent a list: the people on it with
+  // money access, whether or not they have a Better Giving account. they get
+  // the nonprofit's donation and banking mail at the address the site holds
+  const listed = await db.execute(sql`
+    select u.id as id, lower(mem->>'email') as email,
+           u.first_name as first_name, u.last_name as last_name
+    from partner_members pm
+    join hosted_sites hs on hs.npo_id = pm.npo_id
+    cross join lateral jsonb_array_elements(pm.members) mem
+    left join "user" u on lower(u.email) = lower(mem->>'email')
+    where pm.npo_id = ${npo_id}
+      and mem->'permissions' @> '["money"]'::jsonb`);
+
   const rows = await members.union(pending);
-  return rows as unknown as INpoAdmin[];
+  return [
+    ...(rows as unknown as INpoAdmin[]),
+    ...(listed.rows as Array<Omit<INpoAdmin, "pending">>).map((r) => ({
+      ...r,
+      pending: false,
+    })),
+  ];
 }
 
 /** may open this org's admin: the membership rule, or for a hosted nonprofit

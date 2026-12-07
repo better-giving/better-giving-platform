@@ -43,6 +43,13 @@ interface IDiscovery {
 
 class Refused extends Error {}
 
+/** why a sign-in did not finish, for whoever runs the site: the reason and the
+ * address, never a token, code or secret */
+const why = (label: string, err: unknown) =>
+  console.warn(
+    `site sign-in refused for ${label}: ${err instanceof Error ? err.message : "unknown"}`
+  );
+
 const b64url = (b: Buffer) => b.toString("base64url");
 const same = (a: string, b: string) => {
   const x = Buffer.from(a);
@@ -175,8 +182,9 @@ export async function begin_sign_in(
       to: to.toString(),
       cookie: flow_cookie(seal(JSON.stringify(flow)), args.url, FLOW_TTL_S),
     };
-  } catch {
+  } catch (err) {
     // an unreachable site, or one whose discovery is not its own
+    why(label, err);
     return { kind: "failed" };
   }
 }
@@ -261,6 +269,7 @@ export async function finish_sign_in(
       issuer: disc.issuer,
       audience: client.client_id,
       algorithms: ALGS,
+      requiredClaims: ["exp", "iat", "sub"],
       clockTolerance: 30,
       currentDate: now,
     });
@@ -270,7 +279,8 @@ export async function finish_sign_in(
     if (payload.email_verified !== true) return failed;
     if (typeof payload.email !== "string" || !payload.email) return failed;
     email = payload.email.trim().toLowerCase();
-  } catch {
+  } catch (err) {
+    why(flow.label, err);
     return failed;
   }
 

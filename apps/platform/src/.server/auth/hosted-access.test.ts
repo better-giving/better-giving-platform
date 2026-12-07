@@ -293,24 +293,27 @@ describe("the org switcher and the landing agree with the middleware", () => {
 });
 
 describe("the people a hosted nonprofit's mail and members page reach", () => {
-  it("are the list's verified people, not the membership rows", async () => {
+  it("are the list's people with money access, with or without an account, not the membership rows", async () => {
     const npo = await nonprofit(true);
     const kept = await person("kept@hope.test");
     const dropped = await person("dropped@hope.test");
     await person("added@hope.test");
-    const unverified = await person("unverified@hope.test", false);
     await hold(kept.id, npo.id);
     await hold(dropped.id, npo.id);
     await put_members(db(), npo.id, 1, [
       { email: "kept@hope.test", money: true },
       { email: "added@hope.test", money: true },
-      { email: "unverified@hope.test", money: true },
+      { email: "noaccount@hope.test", money: true },
+      { email: "nomoney@hope.test", money: false },
     ]);
 
     const emails = (await npo_admins(npo.id)).map((a) => a.email).sort();
 
-    expect(emails).toEqual(["added@hope.test", "kept@hope.test"]);
-    expect(unverified).toBeTruthy();
+    expect(emails).toEqual([
+      "added@hope.test",
+      "kept@hope.test",
+      "noaccount@hope.test",
+    ]);
   });
 
   it("are the membership rows while no list is stored", async () => {

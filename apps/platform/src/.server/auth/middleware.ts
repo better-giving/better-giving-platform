@@ -84,12 +84,12 @@ export const admin_layout_mdlwr: MiddlewareFunction = async (args, next) => {
   const id = p.output;
 
   const session = await auth.api.getSession({ headers: request.headers });
-  if (session) {
+  const staff = session?.user.role === "admin";
+  // an account that reaches this nonprofit goes in as itself. one that does
+  // not (a donor's account, signed in beside a site session) falls through to
+  // the site session instead of shutting it out
+  if (session && (staff || (await user_reaches_npo(db, session.user.id, id)))) {
     context.set(user_ctx, session.user);
-    const staff = session.user.role === "admin";
-    if (!staff && !(await user_reaches_npo(db, session.user.id, id))) {
-      throw resp.status(403);
-    }
     context.set(admin_ctx, id);
     if (
       !staff &&
@@ -102,7 +102,10 @@ export const admin_layout_mdlwr: MiddlewareFunction = async (args, next) => {
   }
 
   const site = await read_site_session(db, request);
-  if (!site) throw to_auth(url);
+  if (!site) {
+    if (session) throw resp.status(403);
+    throw to_auth(url);
+  }
   if (site.npo_id !== id) throw resp.status(403);
   if (!is_site_page(id, url.pathname)) throw redirect(landing_of(id));
   context.set(site_ctx, site);

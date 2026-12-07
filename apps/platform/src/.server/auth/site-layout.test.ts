@@ -171,6 +171,35 @@ describe("a person signed in through the site", () => {
     expect(r.ok).toBe(false);
   });
 
+  it("is not shut out by a Better Giving account signed in beside it that cannot reach the nonprofit", async () => {
+    const donor = await seed_user(db(), "donor@else.test");
+    account.session = {
+      user: { id: donor.id, role: "user", email: "donor@else.test" },
+    };
+    const cookie = await site_cookie();
+
+    const r = await layout(`/admin/${hosted.id}/dashboard`, hosted.id, cookie);
+    expect(r.ok).toBe(true);
+    if (r.ok)
+      expect(r.context.get(user_ctx)).toMatchObject({
+        email: "ada@lantern.test",
+      });
+    // and the other nonprofit stays closed to both
+    expect(
+      await layout(`/admin/${other.id}/dashboard`, other.id, cookie)
+    ).toMatchObject({
+      ok: false,
+      status: 403,
+    });
+    // a donor with no site session is refused, not sent to sign in again
+    expect(
+      await layout(`/admin/${hosted.id}/dashboard`, hosted.id)
+    ).toMatchObject({
+      ok: false,
+      status: 403,
+    });
+  });
+
   it("with no cookie, or a made-up one, goes to sign in", async () => {
     for (const c of [undefined, `${SITE_SESSION_COOKIE}=nope`]) {
       const r = await layout(`/admin/${hosted.id}/dashboard`, hosted.id, c);

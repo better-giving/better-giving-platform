@@ -346,8 +346,8 @@ export async function npo_owned_by_regnum(
               .from(user_npo_memberships)
               .where(eq(user_npo_memberships.npo_id, npos.id))
           ),
-          // a hosted nonprofit whose site has sent people: someone can be
-          // invited in even when no membership row exists
+          // a hosted nonprofit whose site has sent someone with money access:
+          // they can open its admin even with no membership row
           exists(
             db
               .select({ x: sql`1` })
@@ -359,7 +359,7 @@ export async function npo_owned_by_regnum(
               .where(
                 and(
                   eq(partner_members.npo_id, npos.id),
-                  sql`cardinality(${partner_members.emails}) > 0`
+                  sql`exists (select 1 from jsonb_array_elements(${partner_members.members}) mem_o where mem_o->'permissions' @> '["money"]'::jsonb)`
                 )
               )
           )
