@@ -42,10 +42,10 @@ export function BankCodeStep({ step }: { step: ICodeStep }) {
   useLayoutEffect(() => {
     if (answer?.state === "expired") verify_form.current?.reset();
   }, [answer]);
-  // the fifth wrong code removes Continue, which had focus: focus moves to the
-  // one action left rather than the page body. Send is disabled while the
-  // answer's reload runs and during a resend wait, so the move waits for both
-  // and happens once, and only if focus is still lost
+  // the fifth wrong code locks the field and removes Continue, so focus would
+  // drop to the page body: it moves to the one action left. Send is disabled
+  // while the answer's reload runs and during a resend wait, so the move waits
+  // for both and happens once, and only if focus is still lost
   const send_btn = useRef<HTMLButtonElement>(null);
   const focus_pending = useRef(false);
   useEffect(() => {
