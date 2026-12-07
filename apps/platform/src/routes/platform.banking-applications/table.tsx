@@ -40,6 +40,7 @@ export function Table({
                 direction={direction_of("updated_at")}
                 on_sort={on_sort("updated_at")}
                 first_direction="desc"
+                cycle="two"
               >
                 Last updated
               </SortHeader>
@@ -51,6 +52,7 @@ export function Table({
                 direction={direction_of("status")}
                 on_sort={on_sort("status")}
                 first_direction="desc"
+                cycle="two"
               >
                 Status
               </SortHeader>

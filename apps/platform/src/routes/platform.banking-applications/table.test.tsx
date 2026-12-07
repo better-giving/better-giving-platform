@@ -45,18 +45,20 @@ const sorted_headers = (container: Element) =>
   ]);
 
 describe("banking applications — sort", () => {
-  it("starts in the default order with no column sorted", async () => {
+  it("starts sorted by Last updated, newest first", async () => {
     const screen = await render_table();
     await expect
       .element(
-        screen.getByRole("button", { name: "Last updated", exact: true })
+        screen.getByRole("columnheader", { name: "Last updated", exact: true })
       )
-      .toBeVisible();
+      .toHaveAttribute("aria-sort", "descending");
     expect(accounts(screen.container)).toEqual(["Bank B", "Bank C", "Bank A"]);
-    expect(sorted_headers(screen.container)).toEqual([]);
+    expect(sorted_headers(screen.container)).toEqual([
+      ["Last updated", "descending"],
+    ]);
   });
 
-  it("a press cycles newest first, the opposite, then cleared", async () => {
+  it("a press alternates the direction and never clears the sort", async () => {
     const screen = await render_table();
     const header = screen.getByRole("button", {
       name: "Last updated",
@@ -66,6 +68,11 @@ describe("banking applications — sort", () => {
       name: "Last updated",
       exact: true,
     });
+    const status = screen.getByRole("status").first();
+
+    await header.click();
+    await expect.element(th).toHaveAttribute("aria-sort", "ascending");
+    expect(accounts(screen.container)).toEqual(["Bank A", "Bank C", "Bank B"]);
 
     await header.click();
     await expect.element(th).toHaveAttribute("aria-sort", "descending");
@@ -73,15 +80,13 @@ describe("banking applications — sort", () => {
 
     await header.click();
     await expect.element(th).toHaveAttribute("aria-sort", "ascending");
-    expect(accounts(screen.container)).toEqual(["Bank A", "Bank C", "Bank B"]);
-
-    await header.click();
-    await expect.element(th).not.toHaveAttribute("aria-sort");
-    expect(accounts(screen.container)).toEqual(["Bank B", "Bank C", "Bank A"]);
-    expect(sorted_headers(screen.container)).toEqual([]);
+    expect(screen.container.textContent).not.toContain("Sort cleared");
+    await expect
+      .element(status)
+      .toHaveTextContent("Sorted by Last updated, ascending");
   });
 
-  it("only the sorted header carries aria-sort", async () => {
+  it("another column takes the sort alone, Z–A first", async () => {
     const screen = await render_table();
     await screen.getByRole("button", { name: "Status", exact: true }).click();
     // status descending: under-review, rejected, approved
@@ -90,16 +95,16 @@ describe("banking applications — sort", () => {
       ["Status", "descending"],
     ]);
 
-    await screen
-      .getByRole("button", { name: "Last updated", exact: true })
-      .click();
-    expect(sorted_headers(screen.container)).toEqual([
-      ["Last updated", "descending"],
-    ]);
+    await screen.getByRole("button", { name: "Status", exact: true }).click();
+    expect(accounts(screen.container)).toEqual(["Bank B", "Bank C", "Bank A"]);
+    expect(sorted_headers(screen.container)).toEqual([["Status", "ascending"]]);
   });
 
   it("Endowment and Account have no sort button", async () => {
     const screen = await render_table();
+    await expect
+      .element(screen.getByRole("columnheader", { name: "Endowment" }))
+      .toBeVisible();
     expect(
       screen.getByRole("button", { name: "Endowment" }).query()
     ).toBeNull();

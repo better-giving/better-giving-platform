@@ -5,7 +5,7 @@ import {
   SortHeader,
 } from "@better-giving/ui";
 import { Folder } from "lucide-react";
-import { href, NavLink, useSearchParams } from "react-router";
+import { href, NavLink, useNavigation, useSearchParams } from "react-router";
 import type { IPaginator } from "#/types/components";
 import { toPP } from "@/helpers/date";
 import type { IReg, TStatus } from "@/reg";
@@ -30,9 +30,10 @@ export function Table({
   connect_routing,
 }: Props) {
   const [params, setParams] = useSearchParams();
-  // no sort_key param is the loader's default order (updated_at, newest first):
-  // no column holds the sort then, and a cleared sort returns there
-  const sort_key = params.get("sort_key") as TRegsSortKey | null;
+  const navigating = useNavigation().state !== "idle";
+  // no sort params is the loader's default order: updated_at, newest first.
+  // the table is always sorted, so that column shows as the sorted one
+  const sort_key = (params.get("sort_key") ?? "updated_at") as TRegsSortKey;
   const sort_dir = params.get("sort_dir") === "asc" ? "asc" : "desc";
   const direction_of = (key: TRegsSortKey) =>
     sort_key === key ? sort_dir : null;
@@ -42,14 +43,11 @@ export function Table({
   const view = view_params.size ? `?${view_params}` : "";
 
   const on_sort = (key: TRegsSortKey) => (next: "asc" | "desc" | null) => {
+    // cycle="two" never asks for null
+    if (next === null) return;
     const copy = new URLSearchParams(params);
-    if (next === null) {
-      copy.delete("sort_key");
-      copy.delete("sort_dir");
-    } else {
-      copy.set("sort_key", key);
-      copy.set("sort_dir", next);
-    }
+    copy.set("sort_key", key);
+    copy.set("sort_dir", next);
     copy.delete("next");
     setParams(copy);
   };
@@ -64,6 +62,8 @@ export function Table({
                 direction={direction_of("o_name")}
                 on_sort={on_sort("o_name")}
                 first_direction="desc"
+                cycle="two"
+                disabled={navigating}
               >
                 Nonprofit name
               </SortHeader>
@@ -73,6 +73,8 @@ export function Table({
                 direction={direction_of("updated_at")}
                 on_sort={on_sort("updated_at")}
                 first_direction="desc"
+                cycle="two"
+                disabled={navigating}
               >
                 Last updated
               </SortHeader>
@@ -82,6 +84,8 @@ export function Table({
                 direction={direction_of("o_hq_country")}
                 on_sort={on_sort("o_hq_country")}
                 first_direction="desc"
+                cycle="two"
+                disabled={navigating}
               >
                 HQ country
               </SortHeader>
@@ -91,6 +95,8 @@ export function Table({
                 direction={direction_of("status")}
                 on_sort={on_sort("status")}
                 first_direction="desc"
+                cycle="two"
+                disabled={navigating}
               >
                 Registration status
               </SortHeader>

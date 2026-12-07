@@ -461,16 +461,29 @@ describe("applications — sort header", () => {
   }
 
   const names = (container: Element) =>
-    [...container.querySelectorAll("tbody tr td:first-child")].map(
-      (td) => td.textContent
-    );
+    [...container.querySelectorAll("tbody tr td:first-child")]
+      .map((td) => td.textContent)
+      .filter(Boolean);
   const sorted_ths = (container: Element) =>
     [...container.querySelectorAll("th[aria-sort]")].map((th) => [
       th.querySelector("button")?.textContent,
       th.getAttribute("aria-sort"),
     ]);
 
-  it("a press writes the key and newest first, then the opposite, then clears both", async () => {
+  it("with no sort in the URL, Last updated shows as sorted, newest first", async () => {
+    const screen = await render_with_search();
+    await expect
+      .element(
+        screen.getByRole("columnheader", { name: "Last updated", exact: true })
+      )
+      .toHaveAttribute("aria-sort", "descending");
+    expect(sorted_ths(screen.container)).toEqual([
+      ["Last updated", "descending"],
+    ]);
+    await expect.element(screen.getByTestId("search")).toBeEmptyDOMElement();
+  });
+
+  it("a press alternates the direction and never clears the sort params", async () => {
     const screen = await render_with_search();
     const header = screen.getByRole("button", {
       name: "Nonprofit name",
@@ -478,7 +491,6 @@ describe("applications — sort header", () => {
     });
     const search = screen.getByTestId("search");
     await expect.element(screen.getByText("Pending Org")).toBeVisible();
-    expect(sorted_ths(screen.container)).toEqual([]);
 
     await header.click();
     await expect
@@ -513,17 +525,35 @@ describe("applications — sort header", () => {
     ]);
 
     await header.click();
-    await expect.element(search).toBeEmptyDOMElement();
-    // default order: last updated, newest first
+    await expect
+      .element(search)
+      .toHaveTextContent("?sort_key=o_name&sort_dir=desc");
+    expect(screen.container.textContent).not.toContain("Sort cleared");
+  });
+
+  it("the first press on Last updated from the default goes ascending", async () => {
+    const screen = await render_with_search();
+    await expect.element(screen.getByText("Pending Org")).toBeVisible();
+
+    await screen
+      .getByRole("button", { name: "Last updated", exact: true })
+      .click();
+
+    await expect
+      .element(screen.getByTestId("search"))
+      .toHaveTextContent("?sort_key=updated_at&sort_dir=asc");
+    // oldest first
     await expect
       .poll(() => names(screen.container))
       .toEqual([
-        "Approved Org",
-        "Rejected Org",
-        "Pending Org",
         "Incomplete Org",
+        "Pending Org",
+        "Rejected Org",
+        "Approved Org",
       ]);
-    expect(sorted_ths(screen.container)).toEqual([]);
+    expect(sorted_ths(screen.container)).toEqual([
+      ["Last updated", "ascending"],
+    ]);
   });
 
   it("another column takes the sort alone", async () => {
@@ -544,9 +574,44 @@ describe("applications — sort header", () => {
     ]);
   });
 
+  it("a press keeps the filters and drops the pages View more loaded", async () => {
+    await test_db.current!.db.insert(registrations).values(
+      Array.from({ length: 20 }, (_, i) => ({
+        id: `reg-many-${String(i).padStart(2, "0")}`,
+        r_id: `user-many-${i}`,
+        status: "03" as const,
+        o_name: `Many Org ${String(i).padStart(2, "0")}`,
+        o_hq_country: "Kenya",
+        created_at: days_ago(10),
+        updated_at: days_ago(10),
+      }))
+    );
+    const screen = await render_with_search("?status=03");
+    await expect.element(screen.getByText("Many Org 19")).toBeVisible();
+    const first_page = names(screen.container).length;
+
+    await screen.getByRole("button", { name: /view more/i }).click();
+    await expect
+      .poll(() => names(screen.container).length)
+      .toBeGreaterThan(first_page);
+
+    await screen
+      .getByRole("button", { name: "Last updated", exact: true })
+      .click();
+
+    const search = screen.getByTestId("search");
+    await expect
+      .element(search)
+      .toHaveTextContent("?status=03&sort_key=updated_at&sort_dir=asc");
+    expect(search.element().textContent).not.toContain("next=");
+    await expect.poll(() => names(screen.container).length).toBe(first_page);
+  });
+
   it("Details has no sort button", async () => {
     const screen = await render_with_search();
-    await expect.element(screen.getByText("Pending Org")).toBeVisible();
+    await expect
+      .element(screen.getByRole("columnheader", { name: "Details" }))
+      .toBeVisible();
     expect(screen.getByRole("button", { name: "Details" }).query()).toBeNull();
   });
 });

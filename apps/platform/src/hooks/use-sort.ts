@@ -8,20 +8,24 @@ interface ISort<T> {
 }
 
 //todo: remove custom sorter and pass sort params to the server instead
-/** `default_key` descending is the order while no column holds the sort */
+/** always sorted: `default_key` descending until a header is pressed */
 export function use_sort<T>(items: T[], default_key: keyof T) {
-  const [sort, set_sort] = useState<ISort<T> | null>(null);
+  const [sort, set_sort] = useState<ISort<T>>({
+    key: default_key,
+    dir: "desc",
+  });
 
-  /** a column's direction, `null` while another column or none holds the sort */
+  /** a column's direction, `null` while another column holds the sort */
   const direction_of = (key: keyof T): SortDirection | null =>
-    sort?.key === key ? sort.dir : null;
+    sort.key === key ? sort.dir : null;
 
-  /** `next` null is a cleared sort: back to the default order */
-  const on_sort = (key: keyof T) => (next: SortDirection | null) =>
-    set_sort(next === null ? null : { key, dir: next });
+  /** for a `SortHeader` with `cycle="two"`, which never asks for `null` */
+  const on_sort = (key: keyof T) => (next: SortDirection | null) => {
+    if (next !== null) set_sort({ key, dir: next });
+  };
 
   const sorted = useMemo(() => {
-    const { key, dir } = sort ?? { key: default_key, dir: "desc" as const };
+    const { key, dir } = sort;
     const gt = dir === "asc" ? 1 : -1;
     const lt = dir === "asc" ? -1 : 1;
     return [...items].sort((prev, next) => {
@@ -29,7 +33,7 @@ export function use_sort<T>(items: T[], default_key: keyof T) {
       if (prev[key]! < next[key]!) return lt;
       return 0;
     });
-  }, [items, sort, default_key]);
+  }, [items, sort]);
 
   return { sorted, direction_of, on_sort };
 }
