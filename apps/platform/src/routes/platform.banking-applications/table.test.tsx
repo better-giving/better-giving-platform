@@ -84,7 +84,7 @@ describe("banking applications — sort", () => {
   it("only the sorted header carries aria-sort", async () => {
     const screen = await render_table();
     await screen.getByRole("button", { name: "Status", exact: true }).click();
-    // status, last first: under-review, rejected, approved
+    // status descending: under-review, rejected, approved
     expect(accounts(screen.container)).toEqual(["Bank A", "Bank C", "Bank B"]);
     expect(sorted_headers(screen.container)).toEqual([
       ["Status", "descending"],
