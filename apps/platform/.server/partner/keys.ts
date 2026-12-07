@@ -5,10 +5,9 @@ import {
   createHash,
   randomBytes,
 } from "node:crypto";
-import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { app } from "../env";
 import type { DbOrTx } from "../pg/queries/helpers";
-import { oauthClient } from "../pg/schema/oauth";
 import { partner_keys, partner_tenants } from "../pg/schema/partner";
 
 const KEY_RE = /^spk_[A-Za-z0-9_-]{43}$/;
@@ -120,21 +119,9 @@ export async function rotate_key(
         )
       )
       .returning({ id: partner_keys.id });
-    await drop_clients(
-      tx,
-      revoked.map((r) => r.id)
-    );
     const minted = await insert_key(tx, args.npo_id, args.rotated_by);
     return { ...minted, revoked: revoked.length };
   });
-}
-
-/** a hosted site's sign-in client is tied to the partner key minted with it
- * (`oauthClient.referenceId`), so a key that stops working takes its client,
- * and every token the client issued, with it */
-async function drop_clients(db: DbOrTx, key_ids: string[]): Promise<void> {
-  if (key_ids.length === 0) return;
-  await db.delete(oauthClient).where(inArray(oauthClient.referenceId, key_ids));
 }
 
 /** false when no live key of that nonprofit has that id */
@@ -153,7 +140,6 @@ export async function revoke_key(
       )
     )
     .returning({ id: partner_keys.id });
-  if (rows.length === 1) await drop_clients(db, [args.id]);
   return rows.length === 1;
 }
 

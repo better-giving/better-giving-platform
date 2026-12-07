@@ -1,9 +1,12 @@
-import { createContext, type MiddlewareFunction } from "react-router";
+import { createContext, type MiddlewareFunction, redirect } from "react-router";
 import { safeParse } from "valibot";
 import { resp } from "@/helpers/https";
 import { $int_gte1 } from "@/npo/schema";
+import { hosted_site_of } from "$/hosting/public";
 import { db } from "$/pg/db";
 import { user_reaches_npo } from "$/pg/queries/npo-access";
+import { is_site_page, landing_of } from "$/site-auth/paths";
+import { type ISiteSession, read_site_session } from "$/site-auth/session";
 import { auth } from "./auth";
 import { to_auth } from "./to-auth";
 
@@ -45,6 +48,65 @@ export const npo_admin_mdlwr: MiddlewareFunction = async (
     if (!(await user_reaches_npo(db, user.id, id))) throw resp.status(403);
   }
 
+  context.set(admin_ctx, id);
+  return next();
+};
+
+/** the person signed in through a hosted site, when that is how they came in */
+export const site_ctx = createContext<ISiteSession | null>(null);
+
+/** a stand-in user for a site session: no Better Giving account, so no id of
+ * its own and no donor data behind it. pages that read `user_ctx` get the
+ * email and a name; nothing that reads a user's own records finds any */
+const site_user = (s: ISiteSession): AuthUser =>
+  ({
+    id: `site:${s.id.slice(0, 16)}`,
+    email: s.email,
+    emailVerified: true,
+    name: s.email,
+    first_name: "",
+    last_name: "",
+    role: "user",
+    image: null,
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+  }) as unknown as AuthUser;
+
+/** the one check of the `admin.$id` layout. a Better Giving account or a
+ * session through the nonprofit's site gets in by its own rule; and a hosted
+ * nonprofit's admin is only its allow-listed pages (`../../.server/site-auth/
+ * paths`): any other admin URL, Members included, goes to the landing. a site
+ * session reaches only its own nonprofit and never anything outside the list */
+export const admin_layout_mdlwr: MiddlewareFunction = async (args, next) => {
+  const { request, context, params, url } = args;
+  const p = safeParse($int_gte1, params.id);
+  if (p.issues) throw resp.status(400, p.issues[0].message);
+  const id = p.output;
+
+  const session = await auth.api.getSession({ headers: request.headers });
+  if (session) {
+    context.set(user_ctx, session.user);
+    const staff = session.user.role === "admin";
+    if (!staff && !(await user_reaches_npo(db, session.user.id, id))) {
+      throw resp.status(403);
+    }
+    context.set(admin_ctx, id);
+    if (
+      !staff &&
+      !is_site_page(id, url.pathname) &&
+      (await hosted_site_of(db, id))
+    ) {
+      throw redirect(landing_of(id));
+    }
+    return next();
+  }
+
+  const site = await read_site_session(db, request);
+  if (!site) throw to_auth(url);
+  if (site.npo_id !== id) throw resp.status(403);
+  if (!is_site_page(id, url.pathname)) throw redirect(landing_of(id));
+  context.set(site_ctx, site);
+  context.set(user_ctx, site_user(site));
   context.set(admin_ctx, id);
   return next();
 };

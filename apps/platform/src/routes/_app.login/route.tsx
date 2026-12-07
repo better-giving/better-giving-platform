@@ -8,7 +8,7 @@ import {
 } from "@better-giving/ui";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { eq } from "drizzle-orm";
-import { Mail } from "lucide-react";
+import { Globe, Mail } from "lucide-react";
 import {
   href,
   Link,
@@ -214,6 +214,44 @@ export const meta: Route.MetaFunction = () => [
   { name: "robots", content: "noindex" },
 ];
 
+const SITE_LABEL = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** what the site's sign-in said when it sent the person back: they proved who
+ * they are but are not admitted here (`site_denied`), or it did not finish
+ * (`site_error`). the address is shown only when it has a site's shape */
+function SiteNotice({ params }: { params: URLSearchParams }) {
+  const denied = params.get("site_denied");
+  const site = params.get("site") ?? "";
+  if (params.get("site_error")) {
+    return (
+      <p
+        role="alert"
+        className="mt-4 rounded bg-destructive-subtle text-destructive-subtle-fg px-4 py-3 max-sm:text-sm"
+      >
+        Signing in with your hosted site didn't finish. Please try again.
+      </p>
+    );
+  }
+  if (
+    (denied !== "not_on_team" && denied !== "no_money") ||
+    !SITE_LABEL.test(site)
+  ) {
+    return null;
+  }
+  return (
+    <p
+      role="status"
+      className="mt-4 rounded bg-warning-subtle text-warning-subtle-fg px-4 py-3 max-sm:text-sm"
+    >
+      You're signed in to{" "}
+      <strong className="font-semibold">{site}.better.giving</strong>, but{" "}
+      {denied === "not_on_team"
+        ? "you're not on its team on better.giving. Ask the site's admin to add you."
+        : "your Money access is set to No access, so better.giving's money pages are closed to you. A teammate who has Money access can turn it on for you in Members on the site."}
+    </p>
+  );
+}
+
 interface IOAuthError {
   /** better-auth's `error` code on a failed google sign-in */
   code: string;
@@ -263,6 +301,7 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
         <p className="text-center max-sm:text-sm mt-2">
           Log in to support great causes or register and manage your nonprofit.
         </p>
+        <SiteNotice params={params} />
         {oauth_error && (
           <p
             role="alert"
@@ -288,6 +327,13 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
             <span className="font-semibold">Continue with Google</span>
           </button>
         </RmxForm>
+        <Link
+          to={href("/login/site")}
+          className="btn btn-secondary btn-field gap-2 mt-3"
+        >
+          <Globe size={16} aria-hidden />
+          <span className="font-semibold">Sign in with your hosted site</span>
+        </Link>
         <Separator classes="my-4 before:mr-3.5 after:ml-3.5 before:bg-gray-6 after:bg-gray-6 font-medium text-xs text-gray-11">
           OR
         </Separator>

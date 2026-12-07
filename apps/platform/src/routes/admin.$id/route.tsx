@@ -1,8 +1,7 @@
 import {
   account_of,
   admin_ctx,
-  auth_mdlwr,
-  npo_admin_mdlwr,
+  admin_layout_mdlwr,
   user_ctx,
 } from "#/.server/auth";
 import { DashboardFrame, rail_from } from "#/components/dashboard-frame";
@@ -18,7 +17,7 @@ export { ErrorBoundary } from "#/components/error";
 export const meta: Route.MetaFunction = ({ loaderData: d }) =>
   admin_title("Dashboard", d?.endow.name);
 
-export const middleware = [auth_mdlwr, npo_admin_mdlwr];
+export const middleware = [admin_layout_mdlwr];
 
 export const loader = async ({ context, request }: Route.LoaderArgs) => {
   const user = context.get(user_ctx);

@@ -23,7 +23,7 @@ import {
   scrub,
 } from "./client";
 import { site_host } from "./label";
-import { mint_site_client } from "./oauth-client";
+import { mint_platform_client, stored_client } from "./platform-client";
 import {
   attempt_in_flight,
   get_site,
@@ -84,8 +84,10 @@ const settle = (args: IProvisionArgs, site: SiteRow) =>
     : Promise.resolve({ site, ready: false });
 
 /** a live site that has no connector key (it went live before the key existed,
- * or lost it) cannot forward connector requests until a new attempt mints one */
-const needs_key = (site: SiteRow) => !site.connector_key_sealed;
+ * or lost it) cannot forward connector requests until a new attempt mints one;
+ * one with no platform client cannot be signed in to through the site */
+const needs_key = (site: SiteRow) =>
+  !site.connector_key_sealed || !site.platform_client_id;
 
 /** safe to run again at any point. a live site that is ready and holds its
  * connector key is answered with no call; a live one without a key starts a
@@ -203,13 +205,9 @@ export async function provision_site(
       });
     }
     const minted = await mint_key(tx, { npo_id: npo.id, minted_by: args.by });
-    // the site's sign-in client lives and dies with this key: a revoked key
-    // (here, on a settled repair, on a refused one) takes its client along
-    const oauth_client = await mint_site_client(tx, {
-      key_id: minted.id,
-      label: site.label,
-      name: npo.name,
-    });
+    // Platform's client at the site's sign-in, sent beside the keys. it is
+    // stored like the connector key: now for a creation, on success for a repair
+    const platform_client = mint_platform_client();
     // the site's format: 32 random bytes, base64url, sealed to be the bearer of
     // forwarded connector requests. a creation stores it here because hosting
     // may act on the call and lose its answer, and a later run adopting that
@@ -228,6 +226,7 @@ export async function provision_site(
       : await update_site(tx, npo.id, {
           partner_key_id: minted.id,
           connector_key_sealed: seal(connector_key),
+          ...stored_client(platform_client),
           // the pending repair keys are revoked below: a late reply from one
           // of those repairs must no longer match the row
           repair_key_ids: [],
@@ -243,13 +242,13 @@ export async function provision_site(
       key: minted.key,
       key_id: minted.id,
       connector_key,
-      oauth_client,
+      platform_client,
       old_key_id: own.partner_key_id,
     };
   });
   if (!claimed) return settle(args, (await get_site(db, npo.id))!);
   site = claimed.row;
-  const { key, connector_key, oauth_client } = claimed;
+  const { key, connector_key, platform_client } = claimed;
 
   try {
     const { tenant: made } = await hosting.put_tenant(
@@ -262,10 +261,11 @@ export async function provision_site(
           website: npo.website || null,
           country: npo.country || null,
         },
-        members: members.map((m) => ({ email: m.email })),
+        // everyone on the team starts with money access
+        members: members.map((m) => ({ email: m.email, money: true })),
         partner_key: key,
         connector_key,
-        oauth_client,
+        platform_client,
       },
       // stable per attempt, though nothing here resends it: after a timeout a
       // later run either adopts the tenant or, past the lease, replaces the
@@ -284,6 +284,7 @@ export async function provision_site(
           ...from_tenant(made),
           partner_key_id: claimed.key_id,
           connector_key_sealed: seal(connector_key),
+          ...stored_client(platform_client),
         },
         revoke: claimed.old_key_id,
         by: args.by,

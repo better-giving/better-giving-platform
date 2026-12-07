@@ -23,15 +23,15 @@ export interface IPutTenant {
     website: string | null;
     country: string | null;
   };
-  members: Array<{ email: string }>;
+  members: Array<{ email: string; money: boolean }>;
   /** only on a call that minted one; the answer never holds it */
   partner_key?: string;
   /** minted beside `partner_key` and sent only with it; the answer never
    * holds it */
   connector_key?: string;
-  /** the tenant's sign-in client for Better Giving, minted beside
+  /** Platform's client at the site's sign-in, minted beside
    * `partner_key` and sent only with it; the answer never holds it */
-  oauth_client?: { client_id: string; client_secret: string };
+  platform_client?: { client_id: string; client_secret: string };
 }
 
 export interface IPutEvents {

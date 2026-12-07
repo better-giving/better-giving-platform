@@ -88,7 +88,7 @@ describe("where sign-in lands a person of a hosted nonprofit", () => {
     const npo = await hosted_npo();
     const jane = await verified("jane@hope.test");
     await put_members(test_db.current!.db as never, npo.id, 1, [
-      "jane@hope.test",
+      { email: "jane@hope.test", money: true },
     ]);
 
     expect(await landing(jane)).toBe(`/admin/${npo.id}/dashboard`);
@@ -101,7 +101,9 @@ describe("where sign-in lands a person of a hosted nonprofit", () => {
     await db
       .insert(user_npo_memberships)
       .values({ user_id: jane.id, npo_id: npo.id });
-    await put_members(db as never, npo.id, 1, ["someone@hope.test"]);
+    await put_members(db as never, npo.id, 1, [
+      { email: "someone@hope.test", money: true },
+    ]);
 
     expect(await landing(jane)).toBe("/marketplace");
   });

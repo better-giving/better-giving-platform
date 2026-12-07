@@ -9,11 +9,6 @@ import { app, base_url, better_auth, google } from "$/env";
 import { db } from "$/pg/db";
 import * as schema from "$/pg/schema";
 import {
-  hosted_authorize_gate,
-  hosted_jwt,
-  hosted_oauth_provider,
-} from "./hosted-oidc";
-import {
   auth_options,
   LOGIN_LINK_TTL_COPY,
   login_link_plugin,
@@ -79,9 +74,6 @@ export const auth = betterAuth({
   plugins: [
     login_link_plugin(deps),
     admin(),
-    hosted_jwt(`${base_url}/api/auth`),
-    hosted_oauth_provider(),
-    hosted_authorize_gate(),
     dash({ apiKey: better_auth.api_key }),
     revoke_sessions_on_set_password(),
   ],

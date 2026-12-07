@@ -12,8 +12,8 @@ import type { DbOrTx } from "./helpers";
  *   sent its member list: a membership row decides.
  * - a hosted nonprofit once its list is stored: the list alone decides, even
  *   an empty one. the person's email, read from their user row on every call
- *   so a removal takes effect on the next request, must be on it, and must be
- *   verified; a membership row counts for nothing there.
+ *   so a removal takes effect on the next request, must be on it with money
+ *   access, and must be verified; a membership row counts for nothing there.
  *
  * the list belongs to a site Platform provisioned, so a list for a nonprofit
  * with no `hosted_sites` row (a partner's key can put one) is never read.
@@ -33,8 +33,10 @@ export const user_opens = (npo_id: SQL | AnyColumn | number) =>
       where pm_a.npo_id = ${npo_id}
     )
     then (${user.emailVerified} and exists (
-      select 1 from partner_members pm_b
-      where pm_b.npo_id = ${npo_id} and lower(${user.email}) = any(pm_b.emails)
+      select 1 from partner_members pm_b, jsonb_array_elements(pm_b.members) mem_b
+      where pm_b.npo_id = ${npo_id}
+        and lower(mem_b->>'email') = lower(${user.email})
+        and mem_b->'permissions' @> '["money"]'::jsonb
     ))
     else exists (
       select 1 from user_npo_memberships m_a
@@ -96,6 +98,32 @@ export async function user_reaches_any(
     .select({ id: user.id })
     .from(user)
     .where(and(eq(user.id, user_id), or(...npo_ids.map(user_opens))))
+    .limit(1);
+  return row !== undefined;
+}
+
+/** whether a hosted nonprofit's stored list names `email` with money access:
+ * the one question a person signed in through the site is asked on every
+ * request. their email was proven verified by the site at sign-in */
+export async function site_list_admits(
+  db: DbOrTx,
+  npo_id: number,
+  email: string
+): Promise<boolean> {
+  const [row] = await db
+    .select({ npo_id: partner_members.npo_id })
+    .from(partner_members)
+    .innerJoin(hosted_sites, eq(hosted_sites.npo_id, partner_members.npo_id))
+    .where(
+      and(
+        eq(partner_members.npo_id, npo_id),
+        sql`exists (
+          select 1 from jsonb_array_elements(${partner_members.members}) mem_c
+          where lower(mem_c->>'email') = ${email.toLowerCase()}
+            and mem_c->'permissions' @> '["money"]'::jsonb
+        )`
+      )
+    )
     .limit(1);
   return row !== undefined;
 }

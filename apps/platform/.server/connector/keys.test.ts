@@ -9,6 +9,7 @@ import {
   test,
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { put_members } from "../partner/members";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { user } from "../pg/schema/auth";
 import {
@@ -836,7 +837,12 @@ describe("exchange_code for a hosted nonprofit", () => {
     await t.db
       .insert(hosted_sites)
       .values({ npo_id, label: "red-bird", state: "live" });
-    await t.db.insert(partner_members).values({ npo_id, version: 1, emails });
+    await put_members(
+      as_db(t.db),
+      npo_id,
+      1,
+      emails.map((email) => ({ email, money: true }))
+    );
   };
 
   test("a person on the site's list, with no membership row, gets a key", async () => {
@@ -876,9 +882,9 @@ describe("a key after its person leaves a hosted nonprofit's list", () => {
     await t.db
       .insert(hosted_sites)
       .values({ npo_id: npo.id, label: "red-bird", state: "live" });
-    await t.db
-      .insert(partner_members)
-      .values({ npo_id: npo.id, version: 1, emails: ["ada@test.com"] });
+    await put_members(as_db(t.db), npo.id, 1, [
+      { email: "ada@test.com", money: true },
+    ]);
     const issued = await issue_code(as_db(t.db), {
       npo_id: npo.id,
       allowed_by: owner.id,
@@ -895,10 +901,9 @@ describe("a key after its person leaves a hosted nonprofit's list", () => {
     const live = await require_live_key(as_db(t.db), request());
     expect(live).not.toBeInstanceOf(Response);
 
-    await t.db
-      .update(partner_members)
-      .set({ emails: ["someone@else.test"], version: 2 })
-      .where(eq(partner_members.npo_id, npo.id));
+    await put_members(as_db(t.db), npo.id, 2, [
+      { email: "someone@else.test", money: true },
+    ]);
 
     const refused = await require_live_key(as_db(t.db), request());
     expect(refused).toBeInstanceOf(Response);
@@ -907,10 +912,9 @@ describe("a key after its person leaves a hosted nonprofit's list", () => {
     // the key is revoked, not suspended: listing them again does not revive it
     const [row] = await t.db.select().from(connector_keys);
     expect(row.revoked_at).not.toBeNull();
-    await t.db
-      .update(partner_members)
-      .set({ emails: ["ada@test.com"], version: 3 })
-      .where(eq(partner_members.npo_id, npo.id));
+    await put_members(as_db(t.db), npo.id, 3, [
+      { email: "ada@test.com", money: true },
+    ]);
     expect(await require_live_key(as_db(t.db), request())).toBeInstanceOf(
       Response
     );

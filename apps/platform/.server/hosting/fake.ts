@@ -28,10 +28,10 @@ export class FakeHosting implements IHostingClient {
   stored_keys = new Map<string, string>();
   /** the `connector_key` each tenant was created with */
   stored_connector_keys = new Map<string, string>();
-  /** the `oauth_client` each tenant was last sent */
-  stored_oauth_clients = new Map<
+  /** the `platform_client` each tenant was last sent */
+  stored_platform_clients = new Map<
     string,
-    NonNullable<IPutTenant["oauth_client"]>
+    NonNullable<IPutTenant["platform_client"]>
   >();
   stored_events = new Map<string, IPutEvents>();
   private seen_event_keys = new Set<string>();
@@ -103,8 +103,8 @@ export class FakeHosting implements IHostingClient {
     if (body.partner_key) this.stored_keys.set(label, body.partner_key);
     if (body.connector_key)
       this.stored_connector_keys.set(label, body.connector_key);
-    if (body.oauth_client) {
-      this.stored_oauth_clients.set(label, body.oauth_client);
+    if (body.platform_client) {
+      this.stored_platform_clients.set(label, body.platform_client);
     }
     const answer = { tenant, created: !held };
     this.answers.set(key, answer);

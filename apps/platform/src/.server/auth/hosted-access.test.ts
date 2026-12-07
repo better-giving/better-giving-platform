@@ -117,7 +117,9 @@ describe("a hosted nonprofit's member list", () => {
   it("lets a listed person with a verified email in", async () => {
     const npo = await nonprofit(true);
     const jane = await person("jane@hope.test");
-    await put_members(db(), npo.id, 1, ["jane@hope.test"]);
+    await put_members(db(), npo.id, 1, [
+      { email: "jane@hope.test", money: true },
+    ]);
 
     expect(await mdlwr(jane, npo.id)).toBe(200);
     expect(await npo_admin_member(jane.id, npo.id)).toBe(true);
@@ -125,17 +127,38 @@ describe("a hosted nonprofit's member list", () => {
     expect(await checks(npo.id)).toBe(200);
   });
 
+  it("keeps out a listed person whose money access is off, and lets them in when it is on", async () => {
+    const npo = await nonprofit(true);
+    const jane = await person("jane@hope.test");
+    await put_members(db(), npo.id, 1, [
+      { email: "jane@hope.test", money: false },
+    ]);
+
+    expect(await mdlwr(jane, npo.id)).toBe(403);
+    expect(await user_npos(jane.id)).toEqual([]);
+    expect((await npo_admins(npo.id)).map((a) => a.email)).toEqual([]);
+
+    await put_members(db(), npo.id, 2, [
+      { email: "jane@hope.test", money: true },
+    ]);
+    expect(await mdlwr(jane, npo.id)).toBe(200);
+  });
+
   it("matches the email whatever its case", async () => {
     const npo = await nonprofit(true);
     const jane = await person("Jane@Hope.test");
-    await put_members(db(), npo.id, 1, ["jane@hope.test"]);
+    await put_members(db(), npo.id, 1, [
+      { email: "jane@hope.test", money: true },
+    ]);
     expect(await mdlwr(jane, npo.id)).toBe(200);
   });
 
   it("refuses the same email when it is not verified", async () => {
     const npo = await nonprofit(true);
     const jane = await person("jane@hope.test", false);
-    await put_members(db(), npo.id, 1, ["jane@hope.test"]);
+    await put_members(db(), npo.id, 1, [
+      { email: "jane@hope.test", money: true },
+    ]);
 
     expect(await mdlwr(jane, npo.id)).toBe(403);
     expect(await npo_admin_member(jane.id, npo.id)).toBe(false);
@@ -147,10 +170,14 @@ describe("a hosted nonprofit's member list", () => {
   it("loses access on the next request once the list drops them", async () => {
     const npo = await nonprofit(true);
     const jane = await person("jane@hope.test");
-    await put_members(db(), npo.id, 1, ["jane@hope.test"]);
+    await put_members(db(), npo.id, 1, [
+      { email: "jane@hope.test", money: true },
+    ]);
     expect(await mdlwr(jane, npo.id)).toBe(200);
 
-    await put_members(db(), npo.id, 2, ["someone@hope.test"]);
+    await put_members(db(), npo.id, 2, [
+      { email: "someone@hope.test", money: true },
+    ]);
 
     expect(await mdlwr(jane, npo.id)).toBe(403);
     expect(await user_npos(jane.id)).toEqual([]);
@@ -159,7 +186,9 @@ describe("a hosted nonprofit's member list", () => {
   it("is judged by the email the person has now", async () => {
     const npo = await nonprofit(true);
     const jane = await person("jane@hope.test");
-    await put_members(db(), npo.id, 1, ["jane@hope.test"]);
+    await put_members(db(), npo.id, 1, [
+      { email: "jane@hope.test", money: true },
+    ]);
     await db()
       .update(user_table)
       .set({ email: "jane@elsewhere.test" })
@@ -183,7 +212,9 @@ describe("a hosted nonprofit's member list", () => {
     const npo = await nonprofit(true);
     const member = await person("member@hope.test");
     await hold(member.id, npo.id);
-    await put_members(db(), npo.id, 1, ["jane@hope.test"]);
+    await put_members(db(), npo.id, 1, [
+      { email: "jane@hope.test", money: true },
+    ]);
 
     expect(await mdlwr(member, npo.id)).toBe(403);
     expect(await npo_admin_member(member.id, npo.id)).toBe(false);
@@ -204,7 +235,9 @@ describe("a hosted nonprofit's member list", () => {
     const npo = await nonprofit(true);
     const jane = await person("jane@hope.test");
     await hold(jane.id, npo.id);
-    await put_members(db(), npo.id, 1, ["jane@hope.test"]);
+    await put_members(db(), npo.id, 1, [
+      { email: "jane@hope.test", money: true },
+    ]);
 
     expect(await user_npos(jane.id)).toEqual([{ id: npo.id }]);
   });
@@ -216,7 +249,9 @@ describe("what the list does not change", () => {
     const member = await person("member@plain.test");
     const listed = await person("listed@plain.test");
     await hold(member.id, npo.id);
-    await put_members(db(), npo.id, 1, ["listed@plain.test"]);
+    await put_members(db(), npo.id, 1, [
+      { email: "listed@plain.test", money: true },
+    ]);
 
     expect(await mdlwr(member, npo.id)).toBe(200);
     expect(await mdlwr(listed, npo.id)).toBe(403);
@@ -225,7 +260,9 @@ describe("what the list does not change", () => {
   it("platform staff get in anywhere", async () => {
     const npo = await nonprofit(true);
     const staff = await person("staff@bg.test", true, "admin");
-    await put_members(db(), npo.id, 1, ["jane@hope.test"]);
+    await put_members(db(), npo.id, 1, [
+      { email: "jane@hope.test", money: true },
+    ]);
     expect(await mdlwr(staff, npo.id)).toBe(200);
   });
 });
@@ -238,8 +275,12 @@ describe("the org switcher and the landing agree with the middleware", () => {
     const jane = await person("jane@hope.test");
     await hold(jane.id, hosted_removed.id);
     await hold(jane.id, plain.id);
-    await put_members(db(), hosted.id, 1, ["jane@hope.test"]);
-    await put_members(db(), hosted_removed.id, 1, ["other@hope.test"]);
+    await put_members(db(), hosted.id, 1, [
+      { email: "jane@hope.test", money: true },
+    ]);
+    await put_members(db(), hosted_removed.id, 1, [
+      { email: "other@hope.test", money: true },
+    ]);
 
     const listed = (await user_npos(jane.id)).map((x) => x.id).sort();
     const opened: number[] = [];
@@ -261,9 +302,9 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
     await hold(kept.id, npo.id);
     await hold(dropped.id, npo.id);
     await put_members(db(), npo.id, 1, [
-      "kept@hope.test",
-      "added@hope.test",
-      "unverified@hope.test",
+      { email: "kept@hope.test", money: true },
+      { email: "added@hope.test", money: true },
+      { email: "unverified@hope.test", money: true },
     ]);
 
     const emails = (await npo_admins(npo.id)).map((a) => a.email).sort();
@@ -288,7 +329,9 @@ describe("the other places that ask whether a person may act for a nonprofit", (
     const plain = await nonprofit(false);
     const jane = await person("jane@hope.test");
     await hold(jane.id, plain.id);
-    await put_members(db(), hosted.id, 1, ["jane@hope.test"]);
+    await put_members(db(), hosted.id, 1, [
+      { email: "jane@hope.test", money: true },
+    ]);
 
     expect(await is_npo_member(jane.id, [hosted.id])).toBe(true);
     expect(await is_npo_member(jane.id, [plain.id])).toBe(true);
@@ -310,7 +353,9 @@ describe("ownership by registration number", () => {
   it("a hosted nonprofit with a non-empty stored list is owned, with no rows at all", async () => {
     const npo = await nonprofit(true);
     expect(await owned(npo)).toBeUndefined();
-    await put_members(db(), npo.id, 1, ["jane@hope.test"]);
+    await put_members(db(), npo.id, 1, [
+      { email: "jane@hope.test", money: true },
+    ]);
     expect((await owned(npo))?.id).toBe(npo.id);
   });
 
@@ -318,7 +363,9 @@ describe("ownership by registration number", () => {
     const hosted = await nonprofit(true);
     const plain = await nonprofit(false);
     await put_members(db(), hosted.id, 1, []);
-    await put_members(db(), plain.id, 1, ["jane@x.test"]);
+    await put_members(db(), plain.id, 1, [
+      { email: "jane@x.test", money: true },
+    ]);
     expect(await owned(hosted)).toBeUndefined();
     expect(await owned(plain)).toBeUndefined();
   });

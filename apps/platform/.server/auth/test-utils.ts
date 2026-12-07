@@ -42,6 +42,7 @@ export function make_auth_mock(opts: AuthMockOpts = {}) {
     mock.auth_mdlwr = vi.fn();
     mock.admin_mdlwr = vi.fn();
     mock.npo_admin_mdlwr = vi.fn();
+    mock.admin_layout_mdlwr = vi.fn();
   }
 
   return mock;
