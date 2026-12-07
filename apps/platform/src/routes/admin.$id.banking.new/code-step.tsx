@@ -33,6 +33,11 @@ export function BankCodeStep({ step }: { step: ICodeStep }) {
   const fetcher = useFetcher<IAnswer>();
   const answer = fetcher.data;
   const [counter, set_counter] = useState(step.wait_s);
+  // an expired code is dead and a new one is on its way: the field starts over
+  const [epoch, set_epoch] = useState(0);
+  useEffect(() => {
+    if (answer?.state === "expired") set_epoch((n) => n + 1);
+  }, [answer]);
   // a new answer carries a new wait; the count restarts from it
   useEffect(() => {
     if (answer?.wait_s) set_counter(answer.wait_s);
@@ -76,8 +81,9 @@ export function BankCodeStep({ step }: { step: ICodeStep }) {
           inputMode="numeric"
           autoComplete="one-time-code"
           maxLength={6}
-          // locked, the field starts over empty: nothing typed is kept
-          key={locked ? "locked" : "open"}
+          // locked, or after an expired code, the field starts over empty;
+          // after a wrong one the typed code stays to be corrected
+          key={locked ? "locked" : `open-${epoch}`}
           disabled={locked}
           error={error}
           classes="mt-5"

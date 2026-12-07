@@ -44,7 +44,7 @@ export default function Page({ actionData }: Route.ComponentProps) {
   return (
     <div className="grid justify-items-center gap-3.5 px-4 py-14 text-gray-11">
       <Form method="POST" className="solo-card">
-        <h1 className="text-center text-3xl font-bold text-gray-12">
+        <h1 className="text-center text-2xl sm:text-3xl font-bold text-gray-12">
           Sign in with
           <br />
           your hosted site

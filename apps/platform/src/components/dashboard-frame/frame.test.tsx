@@ -589,4 +589,42 @@ describe("the bank code step", () => {
       .element(screen.getByRole("button", { name: "Send a new code" }))
       .toBeVisible();
   });
+
+  test("an expired code clears the field and says a new one was emailed; a wrong one keeps what was typed", async () => {
+    await page.viewport(1440, 900);
+    let answer: { state: string } = { state: "wrong" };
+    const Stub = createRoutesStub([
+      {
+        path: "/",
+        Component: () => (
+          <BankCodeStep
+            step={{
+              state: "ask",
+              wait_s: 0,
+              email: "marisol@lanternstreet.org",
+            }}
+          />
+        ),
+        action: async () => answer,
+      },
+    ]);
+    const screen = await render(<Stub initialEntries={["/"]} />);
+    const code = screen.getByLabelText("Code");
+
+    await code.fill("482913");
+    await screen.getByRole("button", { name: "Continue" }).click();
+    await expect
+      .element(screen.getByText("That code is wrong. Check it and try again."))
+      .toBeVisible();
+    await expect.element(code).toHaveValue("482913");
+
+    answer = { state: "expired" };
+    await screen.getByRole("button", { name: "Continue" }).click();
+    await expect
+      .element(
+        screen.getByText("That code has expired. We emailed you a new one.")
+      )
+      .toBeVisible();
+    await expect.element(code).toHaveValue("");
+  });
 });

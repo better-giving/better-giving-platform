@@ -330,7 +330,7 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
             type="submit"
             className="btn btn-secondary btn-field gap-2 mt-6"
           >
-            <Image src={googleIcon} height={18} width={18} />
+            <Image src={googleIcon} height={14} width={14} />
             <span className="font-semibold">Continue with Google</span>
           </button>
         </RmxForm>
