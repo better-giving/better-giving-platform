@@ -145,6 +145,31 @@ describe("donate page help line", () => {
     expect(counted_loader).toHaveBeenCalledTimes(1);
     expect(document.activeElement?.id).toBe("faqs");
   });
+
+  test("a modified click on FAQs leaves this tab's focus alone", async () => {
+    const org = await seed_npo(test_db.current!.db, {
+      registration_number: "EIN-DONATE-FAQ-MOD",
+      name: "Harbor Arts",
+      published: true,
+    });
+    const Stub = createRoutesStub([
+      {
+        path: "/donate/:id",
+        Component: Page,
+        HydrateFallback: () => null,
+        loader,
+      },
+    ]);
+    const screen = await render(
+      <Stub initialEntries={[`/donate/${org.id}`]} />
+    );
+
+    await screen
+      .getByRole("link", { name: "FAQs", exact: true })
+      .click({ modifiers: ["Control"] });
+
+    expect(document.activeElement?.id).not.toBe("faqs");
+  });
 });
 
 describe("donate page client loader", () => {
@@ -167,6 +192,16 @@ describe("donate page client loader", () => {
     expect(second.serverLoader).toHaveBeenCalledTimes(1);
     expect(again).toMatchObject({ id: 7, serverData: { id: 7 } });
     expect(cached_loader).not.toHaveBeenCalled();
+  });
+
+  test("an unrelated query on a visit still reaches the server", async () => {
+    const a = args("?utm_source=mail");
+
+    await clientLoader(a);
+
+    expect(a.serverLoader).toHaveBeenCalledTimes(1);
+    expect(cached_loader).not.toHaveBeenCalled();
+    expect(clientLoader.hydrate).toBe(true);
   });
 
   test("a program visit still uses the client cache", async () => {

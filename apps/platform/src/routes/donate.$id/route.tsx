@@ -111,7 +111,11 @@ function Page({ loaderData }: Route.ComponentProps) {
             {/* path and search kept: a hash-only change, which never re-runs the loader. `use_route_focus` skips it (same pathname), so focus moves here */}
             <Link
               to={{ search, hash: "faqs" }}
-              onClick={() => {
+              onClick={(e) => {
+                // a modified click opens a new tab; this one stays put
+                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) {
+                  return;
+                }
                 const faqs = document.getElementById("faqs");
                 if (faqs) focus_without_ring(faqs);
               }}
