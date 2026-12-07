@@ -1,0 +1,198 @@
+import { createHash, randomInt } from "node:crypto";
+import { and, desc, eq, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import type { DbOrTx } from "../pg/queries/helpers";
+import { site_bank_codes } from "../pg/schema/hosted-sites";
+
+/** the second check before a bank-detail change, for a person signed in
+ * through a site: a 6-digit code emailed to them, good for ten minutes, and
+ * for one change. five wrong tries kill that code, and a new one cannot be
+ * sent for thirty seconds after the last. every rule lives in one statement
+ * on the row, so two requests at once cannot get past a limit */
+
+export const CODE_TTL_MS = 10 * 60_000;
+export const RESEND_MS = 30_000;
+export const MAX_WRONG = 5;
+/** how long a verified code keeps the form open before it is spent */
+export const UNLOCK_MS = 30 * 60_000;
+
+const hash_of = (id: string, code: string) =>
+  createHash("sha256").update(`${id}:${code}`).digest("hex");
+
+const iso = (d: Date) => d.toISOString();
+
+export type Sent =
+  | { sent: true; wait_s: number }
+  /** a code went out less than thirty seconds ago; this many seconds to go */
+  | { sent: false; wait_s: number };
+
+/** emails a new code, unless one went out in the last thirty seconds. `mail`
+ * is handed the code and nothing else records it */
+export async function send_code(
+  db: DbOrTx,
+  args: {
+    session_id: string;
+    mail: (code: string) => Promise<void>;
+    now?: Date;
+  }
+): Promise<Sent> {
+  const now = args.now ?? new Date();
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  const id = crypto.randomUUID();
+  const cut = iso(new Date(now.getTime() - RESEND_MS));
+  // one statement: the row goes in only if no code of this session was sent
+  // inside the wait, so two sends at once make one code
+  const made = await db.execute(sql`
+    insert into site_bank_codes (id, session_id, code_hash, sent_at, expires_at)
+    select ${id}, ${args.session_id}, ${hash_of(id, code)}, ${iso(now)}::timestamptz,
+           ${iso(new Date(now.getTime() + CODE_TTL_MS))}::timestamptz
+    where not exists (
+      select 1 from site_bank_codes
+      where session_id = ${args.session_id} and sent_at > ${cut}::timestamptz
+    )
+    returning id`);
+  if (made.rows.length === 0) {
+    const [last] = await db
+      .select({ sent_at: site_bank_codes.sent_at })
+      .from(site_bank_codes)
+      .where(eq(site_bank_codes.session_id, args.session_id))
+      .orderBy(desc(site_bank_codes.sent_at))
+      .limit(1);
+    const elapsed = last ? now.getTime() - new Date(last.sent_at).getTime() : 0;
+    return {
+      sent: false,
+      wait_s: Math.max(1, Math.ceil((RESEND_MS - elapsed) / 1000)),
+    };
+  }
+  await args.mail(code);
+  return { sent: true, wait_s: RESEND_MS / 1000 };
+}
+
+export type Verified =
+  | { state: "ok" }
+  | { state: "wrong"; tries_left: number }
+  | { state: "expired" }
+  | { state: "too_many" }
+  | { state: "none" };
+
+/** checks a submitted code against the session's newest one */
+export async function verify_code(
+  db: DbOrTx,
+  args: { session_id: string; code: string; now?: Date }
+): Promise<Verified> {
+  const now = args.now ?? new Date();
+  const [row] = await db
+    .select()
+    .from(site_bank_codes)
+    .where(eq(site_bank_codes.session_id, args.session_id))
+    .orderBy(desc(site_bank_codes.sent_at))
+    .limit(1);
+  if (!row) return { state: "none" };
+  if (row.verified_at) return { state: "ok" };
+  if (new Date(row.expires_at) <= now) return { state: "expired" };
+  if (row.wrong_tries >= MAX_WRONG) return { state: "too_many" };
+
+  const live = and(
+    eq(site_bank_codes.id, row.id),
+    isNull(site_bank_codes.verified_at),
+    gt(site_bank_codes.expires_at, iso(now)),
+    lt(site_bank_codes.wrong_tries, MAX_WRONG)
+  );
+  if (hash_of(row.id, args.code.trim()) === row.code_hash) {
+    const [won] = await db
+      .update(site_bank_codes)
+      .set({ verified_at: iso(now) })
+      .where(live)
+      .returning({ id: site_bank_codes.id });
+    if (won) return { state: "ok" };
+  } else {
+    const [lost] = await db
+      .update(site_bank_codes)
+      .set({ wrong_tries: sql`${site_bank_codes.wrong_tries} + 1` })
+      .where(live)
+      .returning({ tries: site_bank_codes.wrong_tries });
+    if (lost) {
+      return lost.tries >= MAX_WRONG
+        ? { state: "too_many" }
+        : { state: "wrong", tries_left: MAX_WRONG - lost.tries };
+    }
+  }
+  // the row changed under this request (expired, locked or opened by another)
+  return verify_code(db, args);
+}
+
+/** whether a verified, unspent code is holding the form open */
+export async function is_unlocked(
+  db: DbOrTx,
+  session_id: string,
+  now = new Date()
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: site_bank_codes.id })
+    .from(site_bank_codes)
+    .where(
+      and(
+        eq(site_bank_codes.session_id, session_id),
+        isNotNull(site_bank_codes.verified_at),
+        isNull(site_bank_codes.spent_at),
+        gt(
+          site_bank_codes.verified_at,
+          iso(new Date(now.getTime() - UNLOCK_MS))
+        )
+      )
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
+/** spends the open code for one change. true once, then false */
+export async function consume_unlock(
+  db: DbOrTx,
+  session_id: string,
+  now = new Date()
+): Promise<boolean> {
+  const spent = await db
+    .update(site_bank_codes)
+    .set({ spent_at: iso(now) })
+    .where(
+      and(
+        eq(site_bank_codes.session_id, session_id),
+        isNotNull(site_bank_codes.verified_at),
+        isNull(site_bank_codes.spent_at),
+        gt(
+          site_bank_codes.verified_at,
+          iso(new Date(now.getTime() - UNLOCK_MS))
+        )
+      )
+    )
+    .returning({ id: site_bank_codes.id });
+  return spent.length > 0;
+}
+
+export interface ICodeStep {
+  state: "ask" | "too_many";
+  /** seconds until another code may be sent; 0 when one may */
+  wait_s: number;
+}
+
+/** what the code step shows a session that is not unlocked */
+export async function step_of(
+  db: DbOrTx,
+  session_id: string,
+  now = new Date()
+): Promise<ICodeStep> {
+  const [row] = await db
+    .select()
+    .from(site_bank_codes)
+    .where(eq(site_bank_codes.session_id, session_id))
+    .orderBy(desc(site_bank_codes.sent_at))
+    .limit(1);
+  if (!row) return { state: "ask", wait_s: 0 };
+  const wait = Math.ceil(
+    (RESEND_MS - (now.getTime() - new Date(row.sent_at).getTime())) / 1000
+  );
+  const live = new Date(row.expires_at) > now;
+  return {
+    state: live && row.wrong_tries >= MAX_WRONG ? "too_many" : "ask",
+    wait_s: Math.max(0, wait),
+  };
+}

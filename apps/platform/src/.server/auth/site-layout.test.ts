@@ -292,3 +292,112 @@ describe("a Better Giving account on a hosted nonprofit", () => {
     );
   });
 });
+
+describe("the bank code on a site session", () => {
+  const post = (
+    path: string,
+    id: number,
+    cookie: string,
+    kind: "json" | "form"
+  ) => {
+    const context = new RouterContextProvider();
+    const url = new URL(`https://app.test${path}`);
+    const request = new Request(url, {
+      method: "POST",
+      headers: {
+        cookie,
+        "content-type":
+          kind === "json"
+            ? "application/json"
+            : "application/x-www-form-urlencoded",
+      },
+      body: kind === "json" ? "{}" : "intent=send",
+    });
+    return admin_layout_mdlwr(
+      { request, params: { id: String(id) }, context, url } as never,
+      async () => undefined as never
+    )
+      .then(() => 200)
+      .catch((e: Response) => e.status);
+  };
+
+  const unlock = async (cookie: string) => {
+    const { token_of } = await import("$/site-auth/session");
+    const { createHash } = await import("node:crypto");
+    const session_id = createHash("sha256")
+      .update(token_of(new Request("https://x", { headers: { cookie } }))!)
+      .digest("hex");
+    const { send_code, verify_code } = await import("$/site-auth/bank-code");
+    let code = "";
+    await send_code(db() as never, {
+      session_id,
+      mail: async (c) => {
+        code = c;
+      },
+    });
+    await verify_code(db() as never, { session_id, code });
+    return session_id;
+  };
+
+  it("refuses a bank change with no code, and every banking post but the code step's own", async () => {
+    const cookie = await site_cookie();
+    expect(
+      await post(`/admin/${hosted.id}/banking/new`, hosted.id, cookie, "json")
+    ).toBe(403);
+    expect(
+      await post(
+        `/admin/${hosted.id}/banking/abc/delete`,
+        hosted.id,
+        cookie,
+        "form"
+      )
+    ).toBe(403);
+    expect(
+      await post(`/admin/${hosted.id}/banking/abc`, hosted.id, cookie, "json")
+    ).toBe(403);
+    // the code step's own form post goes through
+    expect(
+      await post(`/admin/${hosted.id}/banking/new`, hosted.id, cookie, "form")
+    ).toBe(200);
+  });
+
+  it("lets exactly one change through after the code is entered", async () => {
+    const cookie = await site_cookie();
+    await unlock(cookie);
+    expect(
+      await post(`/admin/${hosted.id}/banking/new`, hosted.id, cookie, "json")
+    ).toBe(200);
+    expect(
+      await post(`/admin/${hosted.id}/banking/new`, hosted.id, cookie, "json")
+    ).toBe(403);
+  });
+
+  it("does not gate reading the banking pages or any other post", async () => {
+    const cookie = await site_cookie();
+    expect(
+      (await layout(`/admin/${hosted.id}/banking`, hosted.id, cookie)).ok
+    ).toBe(true);
+    expect(
+      await post(
+        `/admin/${hosted.id}/savings/deposit`,
+        hosted.id,
+        cookie,
+        "json"
+      )
+    ).toBe(200);
+  });
+
+  it("does not ask a Better Giving account for a code", async () => {
+    const u = await seed_user(db(), "ada@lantern.test");
+    await db()
+      .update(user_table)
+      .set({ emailVerified: true })
+      .where(eq(user_table.id, u.id));
+    account.session = {
+      user: { id: u.id, role: "user", email: "ada@lantern.test" },
+    };
+    expect(
+      await post(`/admin/${hosted.id}/banking/new`, hosted.id, "", "json")
+    ).toBe(200);
+  });
+});

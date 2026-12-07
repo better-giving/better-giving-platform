@@ -128,3 +128,25 @@ export const site_sessions = pgTable(
   },
   (t) => [index("site_sessions_npo_id_idx").on(t.npo_id)]
 );
+
+/** the emailed code a site session needs before a bank-detail change. one row
+ * per code sent; the newest of a session is the current one. `code_hash` is a
+ * hash of the row id and the code, so the table holds no code. `wrong_tries`
+ * only ever counts up, and a row stops working at five. `verified_at` opens
+ * the form, `spent_at` closes it again after the one change */
+export const site_bank_codes = pgTable(
+  "site_bank_codes",
+  {
+    id: text("id").primaryKey(),
+    session_id: text("session_id")
+      .notNull()
+      .references(() => site_sessions.id, { onDelete: "cascade" }),
+    code_hash: text("code_hash").notNull(),
+    sent_at: timestamptz_now("sent_at"),
+    expires_at: timestamptz("expires_at").notNull(),
+    wrong_tries: integer("wrong_tries").notNull().default(0),
+    verified_at: timestamptz("verified_at"),
+    spent_at: timestamptz("spent_at"),
+  },
+  (t) => [index("site_bank_codes_session_id_idx").on(t.session_id)]
+);

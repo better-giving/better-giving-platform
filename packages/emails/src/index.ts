@@ -1,6 +1,8 @@
 export { APP_NAME } from "./constants";
 // admin
 export * as admin_endow_admin_new from "./templates/admin-endow-admin-new";
+// auth
+export * as bank_code from "./templates/bank-code";
 // banking
 export * as banking from "./templates/banking";
 export * as cognito_admin_create_user from "./templates/cognito-admin-create-user";
@@ -27,7 +29,6 @@ export * as fnd_mgmt_lock_tx from "./templates/fnd-mgmt-lock-tx";
 export * as fund_opt_out_notif from "./templates/fund-opt-out-notif";
 // grants
 export * as grants_schedule from "./templates/grants-schedule";
-// auth
 export * as login_link from "./templates/login-link";
 // terms
 export * as npo_terms_notice from "./templates/npo-terms-notice";

@@ -13,11 +13,13 @@ export interface AuthMockOpts {
 // module-level singletons — fresh per test file (vitest isolates modules)
 const _admin_ctx = createContext<number>();
 const _user_ctx = createContext<any>();
+const _site_ctx = createContext<any>(null);
 
 export function make_auth_mock(opts: AuthMockOpts = {}) {
   const mock: Record<string, unknown> = {
     to_auth: vi.fn(() => new Response(null, { status: 401 })),
     admin_ctx: _admin_ctx,
+    site_ctx: _site_ctx,
     // the registration data layer imports these alongside `get_session`; a
     // module mock has to carry every named export its subject imports or the
     // import itself fails. no grant and no mail by default — a suite that

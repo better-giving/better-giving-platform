@@ -1,17 +1,27 @@
-import type { ActionFunction } from "react-router";
+import { bank_code } from "emails";
+import type { ActionFunction, LoaderFunction } from "react-router";
 import * as v from "valibot";
-import { admin_ctx, user_ctx } from "#/.server/auth";
+import { admin_ctx, site_ctx, user_ctx } from "#/.server/auth";
 import { redirectWithSuccess } from "#/.server/toast";
 import { routes } from "#/pages/admin/routes";
 import { new_bank as schema } from "@/banking/schema";
 import { resp } from "@/helpers/https";
 import { msg } from "@/queue";
 import { FOREIGN_DOC, may_store_doc } from "$/doc-access";
+import { send_email } from "$/email";
 import { enqueue } from "$/kit/queue";
 import { db } from "$/pg/db";
 import { bapp_get, bapp_put, npo_bapp_count } from "$/pg/queries/banking";
+import {
+  CODE_TTL_MS,
+  is_unlocked,
+  send_code,
+  step_of,
+  verify_code,
+} from "$/site-auth/bank-code";
+import { is_form } from "$/site-auth/paths";
 
-export const action: ActionFunction = async (args) => {
+const bank_action: ActionFunction = async (args) => {
   const payload = await args.request.json();
   const p = v.safeParse(schema, payload);
   if (p.issues) return resp.fail(400, p.issues[0].message);
@@ -69,3 +79,55 @@ export const action: ActionFunction = async (args) => {
     "Banking application submitted"
   );
 };
+
+const mail_code = (to: string) => async (code: string) => {
+  const { node, subject } = bank_code.template({
+    code,
+    expires_in: `${CODE_TTL_MS / 60_000} minutes`,
+  });
+  await send_email({ node, to: [to], subject });
+};
+
+/** what the page shows a person signed in through a site before the form: the
+ * emailed code step, until a code has been entered. a person with a Better
+ * Giving account never gets it. a first visit, or one after the last code
+ * expired, sends a code on the spot (the thirty-second wait still applies) */
+export const loader: LoaderFunction = async ({ context }) => {
+  const site = context.get(site_ctx);
+  if (!site) return { step: null };
+  if (await is_unlocked(db, site.id)) return { step: null };
+  let step = await step_of(db, site.id);
+  if (step.state === "ask" && step.wait_s === 0) {
+    await send_code(db, { session_id: site.id, mail: mail_code(site.email) });
+    step = await step_of(db, site.id);
+  }
+  return { step: { ...step, email: site.email } };
+};
+
+/** the code step's two actions, posted as a form to this same page: send a
+ * new code, or check one. the bank submit itself is JSON and is refused by the
+ * layout unless a code was just verified */
+const code_action: ActionFunction = async ({ request, context }) => {
+  const site = context.get(site_ctx);
+  if (!site) return resp.fail(403, "A code is only for a site sign-in");
+  const form = await request.formData();
+  if (form.get("intent") === "send") {
+    return send_code(db, { session_id: site.id, mail: mail_code(site.email) });
+  }
+  const verified = await verify_code(db, {
+    session_id: site.id,
+    code: String(form.get("code") ?? ""),
+  });
+  // an expired code is replaced at once, as the page says
+  if (verified.state === "expired") {
+    const sent = await send_code(db, {
+      session_id: site.id,
+      mail: mail_code(site.email),
+    });
+    return { ...verified, wait_s: sent.wait_s };
+  }
+  return verified;
+};
+
+export const action: ActionFunction = (args) =>
+  is_form(args.request) ? code_action(args) : bank_action(args);

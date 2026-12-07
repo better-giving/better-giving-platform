@@ -48,3 +48,21 @@ export function next_of(npo_id: number, next: string | null): string {
   if (!is_site_page(npo_id, url.pathname)) return landing_of(npo_id);
   return url.pathname + url.search;
 }
+
+/** whether the request is a plain form post, as the bank code step sends */
+export const is_form = (request: Request): boolean => {
+  const type = request.headers.get("content-type") ?? "";
+  return (
+    type.startsWith("application/x-www-form-urlencoded") ||
+    type.startsWith("multipart/form-data")
+  );
+};
+
+/** the one page that takes the code step's form posts */
+export const is_bank_code_page = (npo_id: number, pathname: string) =>
+  pathname === `/admin/${npo_id}/banking/new`;
+
+/** whether `pathname` is under the nonprofit's banking pages */
+export const is_banking_page = (npo_id: number, pathname: string) =>
+  pathname === `/admin/${npo_id}/banking` ||
+  pathname.startsWith(`/admin/${npo_id}/banking/`);

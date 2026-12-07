@@ -1,0 +1,186 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { TestDb } from "$/pg/test-utils/pglite";
+
+const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
+const mails = vi.hoisted(
+  () => [] as Array<{ to: string[]; subject: string; node: unknown }>
+);
+
+vi.mock("$/pg/db", () => ({
+  db: new Proxy(
+    {},
+    {
+      get(_, prop) {
+        const real = test_db.current?.db;
+        if (!real) throw new Error("test_db not initialized");
+        return (real as any)[prop];
+      },
+    }
+  ),
+}));
+vi.mock("$/email", () => ({
+  send_email: vi.fn(async (m: never) => void mails.push(m)),
+  sender: "t <t@t.com>",
+}));
+vi.mock("$/kit/queue", () => ({
+  receiver: {},
+  client: {},
+  enqueue: vi.fn(async () => {}),
+  don_dist: vi.fn(),
+  verify_qstash: vi.fn(),
+}));
+vi.mock("#/.server/auth", async () =>
+  (await import("$/auth/test-utils")).make_auth_mock({ user_ctx: true })
+);
+
+import { createHash } from "node:crypto";
+import { render } from "react-email";
+import { RouterContextProvider } from "react-router";
+import { site_ctx } from "#/.server/auth";
+import { seed_npo } from "#/__tests__/fixtures/funds";
+import {
+  hosted_sites,
+  site_bank_codes,
+  site_sessions,
+} from "$/pg/schema/hosted-sites";
+import { npos } from "$/pg/schema/npo";
+import { create_test_db } from "$/pg/test-utils/pglite";
+import { is_unlocked } from "$/site-auth/bank-code";
+import { action, loader } from "./api";
+
+beforeAll(async () => {
+  test_db.current = await create_test_db();
+}, 30_000);
+
+const db = () => test_db.current!.db;
+const sid = createHash("sha256").update("tok").digest("hex");
+const site = { id: sid, npo_id: 0, email: "marisol@lanternstreet.org" };
+
+beforeEach(async () => {
+  mails.length = 0;
+  await db().delete(site_bank_codes);
+  await db().delete(site_sessions);
+  await db().delete(hosted_sites);
+  await db().delete(npos);
+  const npo = await seed_npo(db(), { slug: "l", registration_number: "EIN-Z" });
+  site.npo_id = npo.id;
+  await db()
+    .insert(site_sessions)
+    .values({
+      id: sid,
+      npo_id: npo.id,
+      email: site.email,
+      expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+    });
+});
+
+const ctx = (as_site: boolean) => {
+  const context = new RouterContextProvider();
+  if (as_site) context.set(site_ctx, site as never);
+  return context;
+};
+const code_of = async () => {
+  const html = await render(mails.at(-1)!.node as never);
+  return html.match(/>(\d{6})</)![1];
+};
+const form = (fields: Record<string, string>) =>
+  new Request("https://app.test/admin/1/banking/new", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(fields),
+  });
+const act = (fields: Record<string, string>) =>
+  (action as any)({ request: form(fields), context: ctx(true) });
+
+describe("the bank page for a site session", () => {
+  it("emails a code to the person's address on arrival, and shows the step", async () => {
+    const res: any = await (loader as any)({ context: ctx(true) });
+    expect(mails).toHaveLength(1);
+    expect(mails[0].to).toEqual([site.email]);
+    expect(mails[0].subject).toContain("bank account code");
+    expect(res.step).toMatchObject({ state: "ask", email: site.email });
+    expect(res.step.wait_s).toBeGreaterThan(0);
+    // a reload inside the wait sends nothing more
+    await (loader as any)({ context: ctx(true) });
+    expect(mails).toHaveLength(1);
+  });
+
+  it("a person with a Better Giving account (no site session) gets no step and no mail", async () => {
+    const res: any = await (loader as any)({ context: ctx(false) });
+    expect(res).toEqual({ step: null });
+    expect(mails).toHaveLength(0);
+  });
+
+  it("a wrong code, then the right one, opens the form and the step is gone", async () => {
+    await (loader as any)({ context: ctx(true) });
+    const code = await code_of();
+    const wrong: any = await act({
+      intent: "verify",
+      code: code === "000000" ? "111111" : "000000",
+    });
+    expect(wrong).toMatchObject({ state: "wrong", tries_left: 4 });
+    expect(await act({ intent: "verify", code })).toEqual({ state: "ok" });
+    expect(await is_unlocked(db() as never, sid)).toBe(true);
+    expect(
+      ((await (loader as any)({ context: ctx(true) })) as any).step
+    ).toBeNull();
+  });
+
+  it("five wrong codes lock it, and the page then shows only Send a new code", async () => {
+    await (loader as any)({ context: ctx(true) });
+    const code = await code_of();
+    const bad = code === "000000" ? "111111" : "000000";
+    let last: any;
+    for (let i = 0; i < 5; i++)
+      last = await act({ intent: "verify", code: bad });
+    expect(last).toEqual({ state: "too_many" });
+    expect(await act({ intent: "verify", code })).toEqual({
+      state: "too_many",
+    });
+    const page: any = await (loader as any)({ context: ctx(true) });
+    expect(page.step.state).toBe("too_many");
+  });
+
+  it("an expired code is answered as expired and a new one is emailed", async () => {
+    await (loader as any)({ context: ctx(true) });
+    const code = await code_of();
+    await db()
+      .update(site_bank_codes)
+      .set({
+        sent_at: new Date(Date.now() - 11 * 60_000).toISOString(),
+        expires_at: new Date(Date.now() - 60_000).toISOString(),
+      });
+    const res: any = await act({ intent: "verify", code });
+    expect(res.state).toBe("expired");
+    expect(mails).toHaveLength(2);
+    expect(await code_of()).not.toBe(code);
+  });
+
+  it("asking for another code inside thirty seconds is turned down", async () => {
+    await (loader as any)({ context: ctx(true) });
+    const res: any = await act({ intent: "send" });
+    expect(res.sent).toBe(false);
+    expect(res.wait_s).toBeGreaterThan(0);
+    expect(mails).toHaveLength(1);
+  });
+
+  it("the code is in the mail and nowhere in an answer", async () => {
+    const page: any = await (loader as any)({ context: ctx(true) });
+    const code = await code_of();
+    const answers = [
+      page,
+      await act({ intent: "send" }),
+      await act({ intent: "verify", code: "999999" }),
+    ];
+    expect(JSON.stringify(answers)).not.toContain(code);
+  });
+
+  it("a form post with no site session is refused", async () => {
+    const res: any = await (action as any)({
+      request: form({ intent: "send" }),
+      context: ctx(false),
+    });
+    expect(res.status ?? res.data?.status ?? 403).toBeGreaterThanOrEqual(400);
+    expect(mails).toHaveLength(0);
+  });
+});

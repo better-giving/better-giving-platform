@@ -1,0 +1,110 @@
+import { Field } from "@better-giving/ui";
+import { useEffect, useState } from "react";
+import { useFetcher } from "react-router";
+
+export interface ICodeStep {
+  state: "ask" | "too_many";
+  /** seconds until another code may be sent */
+  wait_s: number;
+  email: string;
+}
+
+interface IAnswer {
+  state?: "ok" | "wrong" | "expired" | "too_many" | "none";
+  sent?: boolean;
+  wait_s?: number;
+}
+
+const clock = (s: number) =>
+  `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+
+const ERRORS = {
+  wrong: "That code is wrong. Check it and try again.",
+  expired: "That code has expired. We emailed you a new one.",
+  too_many: "Too many wrong codes. Send a new code to try again.",
+} as const;
+
+/** the emailed code a person signed in through their site enters before the
+ * bank form opens. four states as drawn: ask, wrong, expired, too many tries.
+ * the server decides all of them; this only shows what it answered */
+export function BankCodeStep({ step }: { step: ICodeStep }) {
+  const fetcher = useFetcher<IAnswer>();
+  const answer = fetcher.data;
+  const [counter, set_counter] = useState(step.wait_s);
+  // a new answer carries a new wait; the count restarts from it
+  useEffect(() => {
+    if (answer?.wait_s) set_counter(answer.wait_s);
+  }, [answer]);
+  useEffect(() => {
+    if (counter <= 0) return;
+    const t = window.setTimeout(() => set_counter(counter - 1), 1000);
+    return () => window.clearTimeout(t);
+  }, [counter]);
+
+  const locked =
+    answer?.state === "too_many" ||
+    (step.state === "too_many" && answer?.sent !== true);
+  const error =
+    answer?.state === "wrong" ||
+    answer?.state === "expired" ||
+    answer?.state === "too_many"
+      ? ERRORS[answer.state]
+      : step.state === "too_many" && !answer
+        ? ERRORS.too_many
+        : undefined;
+  const busy = fetcher.state !== "idle";
+
+  return (
+    <section className="card grid max-w-md gap-0 text-sm text-gray-11">
+      <h2 className="text-lg font-bold text-gray-12">
+        Enter the code we emailed you
+      </h2>
+      <p className="mt-1">
+        We sent a 6-digit code to{" "}
+        <b className="font-semibold text-gray-12">{step.email}</b>. A bank
+        account can be added only with it.
+      </p>
+      <fetcher.Form method="POST" className="contents">
+        <Field
+          label="Code"
+          name="code"
+          id="bank-code"
+          placeholder="6-digit code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={6}
+          disabled={locked}
+          error={error}
+          classes="mt-5"
+        />
+        {!locked && (
+          <button
+            type="submit"
+            name="intent"
+            value="verify"
+            disabled={busy}
+            className="btn btn-field btn-primary mt-5"
+          >
+            Continue
+          </button>
+        )}
+      </fetcher.Form>
+      <fetcher.Form method="POST" className="contents">
+        <button
+          type="submit"
+          name="intent"
+          value="send"
+          disabled={busy || counter > 0}
+          className={`btn btn-field ${locked ? "btn-primary mt-5" : "btn-secondary mt-3"}`}
+        >
+          Send a new code
+        </button>
+      </fetcher.Form>
+      {!locked && counter > 0 && (
+        <p className="mt-3 text-center text-xs">
+          Available again in {clock(counter)}
+        </p>
+      )}
+    </section>
+  );
+}

@@ -5,7 +5,14 @@ import { $int_gte1 } from "@/npo/schema";
 import { hosted_site_of } from "$/hosting/public";
 import { db } from "$/pg/db";
 import { user_reaches_npo } from "$/pg/queries/npo-access";
-import { is_site_page, landing_of } from "$/site-auth/paths";
+import { consume_unlock } from "$/site-auth/bank-code";
+import {
+  is_bank_code_page,
+  is_banking_page,
+  is_form,
+  is_site_page,
+  landing_of,
+} from "$/site-auth/paths";
 import { type ISiteSession, read_site_session } from "$/site-auth/session";
 import { auth } from "./auth";
 import { to_auth } from "./to-auth";
@@ -108,6 +115,16 @@ export const admin_layout_mdlwr: MiddlewareFunction = async (args, next) => {
   }
   if (site.npo_id !== id) throw resp.status(403);
   if (!is_site_page(id, url.pathname)) throw redirect(landing_of(id));
+  // a change to the nonprofit's bank details needs the emailed code, checked
+  // here for every banking post so no page has to remember to. the one form
+  // post that is let through unspent is the code step's own, on its own page
+  const changes = request.method !== "GET" && request.method !== "HEAD";
+  if (changes && is_banking_page(id, url.pathname)) {
+    const code_step = is_bank_code_page(id, url.pathname) && is_form(request);
+    if (!code_step && !(await consume_unlock(db, site.id))) {
+      throw resp.status(403, "Enter the code we emailed you first");
+    }
+  }
   context.set(site_ctx, site);
   context.set(user_ctx, site_user(site));
   context.set(admin_ctx, id);

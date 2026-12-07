@@ -6,15 +6,20 @@ import { BankDetails, type OnSubmit } from "#/components/bank-details";
 import { NestedHeader } from "#/components/nested-header";
 import { submit_error_prompt } from "#/helpers/error-prompt";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
+import { BankCodeStep, type ICodeStep } from "./code-step";
 import { FormButtons } from "./form-buttons";
 
 export { ErrorBoundary } from "#/components/error";
-export { action } from "./api";
+export { action, loader } from "./api";
 
 export const meta: MetaFunction = ({ matches }) =>
   admin_page_meta("Bank account details", matches);
 
-export default function Banking() {
+export default function Banking({
+  loaderData,
+}: {
+  loaderData?: { step: ICodeStep | null };
+}) {
   const { id: endowIdParam = "" } = useParams();
   const fetcher = useFetcher();
   const ask_prompt = use_ask_prompt();
@@ -52,6 +57,25 @@ export default function Banking() {
       { key: "banking-submit-error" }
     );
   }, [fetcher.state, fetcher.data, ask_prompt]);
+
+  // a person signed in through their site enters the emailed code first
+  if (loaderData?.step) {
+    return (
+      <div className="px-4 py-4 md:px-10 md:py-8">
+        <NestedHeader
+          parents={[
+            {
+              label: "Banking",
+              to: href("/admin/:id/banking", { id: endowIdParam }),
+            },
+          ]}
+          title="Bank account details"
+          classes="mb-6"
+        />
+        <BankCodeStep step={loaderData.step} />
+      </div>
+    );
+  }
 
   return (
     <div className="px-4 py-4 md:px-10 md:py-8">
