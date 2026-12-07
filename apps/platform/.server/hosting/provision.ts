@@ -224,11 +224,10 @@ export async function provision_site(
     const platform_client = mint_platform_client();
     // the site's format, `bgc_` and 32 random bytes as base64url (the site
     // refuses any other), sealed to be the bearer of forwarded connector
-    // requests. a creation stores it here because hosting
-    // may act on the call and lose its answer, and a later run adopting that
-    // tenant must hold the key. a repair leaves both keys on the row until
-    // hosting has taken them (below), so a refused repair keeps the keys the
-    // site is working with
+    // requests. a creation stores it here because hosting may act on the call
+    // and lose its answer, and a later run adopting that tenant must hold the
+    // key. a repair leaves both keys on the row until hosting has taken them
+    // (below), so a refused repair keeps the keys the site is working with
     const connector_key = `bgc_${randomBytes(32).toString("base64url")}`;
     // a repair appends its key to the pending list: it owns the row, refresh
     // or not, until its keys are written or hosting refuses it. an earlier
