@@ -2,6 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
+const fail = vi.hoisted(() => ({ mail: false }));
 const mails = vi.hoisted(
   () => [] as Array<{ to: string[]; subject: string; node: unknown }>
 );
@@ -19,7 +20,10 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 vi.mock("$/email", () => ({
-  send_email: vi.fn(async (m: never) => void mails.push(m)),
+  send_email_or_throw: vi.fn(async (m: never) => {
+    if (fail.mail) throw new Error("smtp down");
+    mails.push(m);
+  }),
   sender: "t <t@t.com>",
 }));
 vi.mock("$/kit/queue", () => ({
@@ -58,6 +62,7 @@ const site = { id: sid, npo_id: 0, email: "marisol@lanternstreet.org" };
 
 beforeEach(async () => {
   mails.length = 0;
+  fail.mail = false;
   await db().delete(site_bank_codes);
   await db().delete(site_sessions);
   await db().delete(hosted_sites);
@@ -154,6 +159,16 @@ describe("the bank page for a site session", () => {
     expect(res.state).toBe("expired");
     expect(mails).toHaveLength(2);
     expect(await code_of()).not.toBe(code);
+  });
+
+  it("a code that could not be emailed is not a code: no wait starts and the next press sends", async () => {
+    fail.mail = true;
+    const failed: any = await act({ intent: "send" });
+    expect(failed).toMatchObject({ sent: false, failed: true });
+    expect(await db().select().from(site_bank_codes)).toHaveLength(0);
+    fail.mail = false;
+    expect(await act({ intent: "send" })).toMatchObject({ sent: true });
+    expect(mails).toHaveLength(1);
   });
 
   it("a wrong entry after the wait reruns the page without emailing a new code over the one in hand", async () => {

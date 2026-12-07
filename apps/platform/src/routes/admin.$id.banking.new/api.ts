@@ -9,7 +9,7 @@ import { resp } from "@/helpers/https";
 import { msg } from "@/queue";
 import { is_form } from "@/site-pages";
 import { FOREIGN_DOC, may_store_doc } from "$/doc-access";
-import { send_email } from "$/email";
+import { send_email_or_throw } from "$/email";
 import { enqueue } from "$/kit/queue";
 import { db } from "$/pg/db";
 import { bapp_get, bapp_put, npo_bapp_count } from "$/pg/queries/banking";
@@ -85,7 +85,7 @@ const mail_code = (to: string) => async (code: string) => {
     code,
     expires_in: `${CODE_TTL_MS / 60_000} minutes`,
   });
-  await send_email({ node, to: [to], subject });
+  await send_email_or_throw({ node, to: [to], subject });
 };
 
 /** what the page shows a person signed in through a site before the form: the
@@ -100,7 +100,11 @@ export const loader: LoaderFunction = async ({ context }) => {
   // only a person with no good code in hand is sent one: a wrong entry that
   // reruns this loader must not email a new code over the one they hold
   if (step.state === "ask" && !step.live) {
-    await send_code(db, { session_id: site.id, mail: mail_code(site.email) });
+    // a failed send leaves the page up with "Send a new code" to press
+    await send_code(db, {
+      session_id: site.id,
+      mail: mail_code(site.email),
+    }).catch(() => undefined);
     step = await step_of(db, site.id);
   }
   return { step: { ...step, email: site.email } };
@@ -114,7 +118,10 @@ const code_action: ActionFunction = async ({ request, context }) => {
   if (!site) return resp.fail(403, "A code is only for a site sign-in");
   const form = await request.formData();
   if (form.get("intent") === "send") {
-    return send_code(db, { session_id: site.id, mail: mail_code(site.email) });
+    return send_code(db, {
+      session_id: site.id,
+      mail: mail_code(site.email),
+    }).catch(() => ({ sent: false, failed: true, wait_s: 0 }));
   }
   const verified = await verify_code(db, {
     session_id: site.id,

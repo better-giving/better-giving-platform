@@ -78,7 +78,14 @@ export async function send_code(
       wait_s: Math.max(1, Math.ceil((RESEND_MS - elapsed) / 1000)),
     };
   }
-  await args.mail(code);
+  try {
+    await args.mail(code);
+  } catch (err) {
+    // a code that never went out is not one: it must not start the wait or
+    // count as the newest
+    await db.delete(site_bank_codes).where(eq(site_bank_codes.id, id));
+    throw err;
+  }
   return { sent: true, wait_s: RESEND_MS / 1000 };
 }
 

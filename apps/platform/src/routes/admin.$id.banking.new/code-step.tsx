@@ -12,6 +12,8 @@ export interface ICodeStep {
 interface IAnswer {
   state?: "ok" | "wrong" | "expired" | "too_many" | "none";
   sent?: boolean;
+  /** the email could not be sent */
+  failed?: boolean;
   wait_s?: number;
 }
 
@@ -44,10 +46,11 @@ export function BankCodeStep({ step }: { step: ICodeStep }) {
   const locked =
     answer?.state === "too_many" ||
     (step.state === "too_many" && answer?.sent !== true);
-  const error =
-    answer?.state === "wrong" ||
-    answer?.state === "expired" ||
-    answer?.state === "too_many"
+  const error = answer?.failed
+    ? "We couldn't send the code. Try again."
+    : answer?.state === "wrong" ||
+        answer?.state === "expired" ||
+        answer?.state === "too_many"
       ? ERRORS[answer.state]
       : step.state === "too_many" && !answer
         ? ERRORS.too_many
