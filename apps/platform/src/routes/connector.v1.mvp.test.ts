@@ -641,6 +641,42 @@ describe("forms", () => {
 });
 
 describe("donations, donors, results, recurring", () => {
+  const insert_dist = (donation_id: string, to_id: number) =>
+    db()
+      .insert(dists)
+      .values({
+        id: `dist-${donation_id}-${to_id}`,
+        donation_id,
+        status: "settled",
+        date_created: "2024-03-01T12:00:00.000Z",
+        to_id,
+        amount_denom: "USD",
+        amount: 5,
+        amount_usd: 5,
+        net: 5,
+      });
+
+  const list_notes = async (key: string) => {
+    const res = await get(donations_loader, "/connector/v1/donations", key);
+    const body = (await res.json()) as {
+      data: { id: string; note: string | null }[];
+    };
+    return body.data.map((g) => [g.id, g.note]);
+  };
+
+  const detail_notes = async (key: string, email: string) => {
+    const res = await get(
+      donor_loader,
+      `/connector/v1/donors/${encodeURIComponent(email)}`,
+      key,
+      { id: email }
+    );
+    const body = (await res.json()) as {
+      gifts: { data: { id: string; note: string | null }[] };
+    };
+    return body.gifts.data.map((g) => [g.id, g.note]);
+  };
+
   test("a note goes only to the gift's direct recipient", async () => {
     const a = await pair("Alpha", "EIN-A", "a@test.com");
     const b = await pair("Beta", "EIN-B", "b@test.com");
@@ -666,30 +702,92 @@ describe("donations, donors, results, recurring", () => {
       private_msg: "For Beta",
       created_at: "2024-03-01T12:00:00.000Z",
     });
-    await db().insert(dists).values({
-      id: "dist-split-a",
-      donation_id: "g-split",
-      status: "settled",
-      date_created: "2024-03-01T12:00:00.000Z",
-      to_id: a.npo.id,
-      amount_denom: "USD",
-      amount: 5,
-      amount_usd: 5,
-      net: 5,
-    });
+    await insert_dist("g-split", a.npo.id);
 
-    const notes = async (key: string) => {
-      const res = await get(donations_loader, "/connector/v1/donations", key);
-      const body = (await res.json()) as {
-        data: { id: string; note: string | null }[];
-      };
-      return body.data.map((g) => [g.id, g.note]);
-    };
-    expect(await notes(a.key)).toEqual([
+    expect(await list_notes(a.key)).toEqual([
       ["g-fund", null],
       ["g-split", null],
     ]);
-    expect(await notes(b.key)).toEqual([["g-split", "For Beta"]]);
+    expect(await list_notes(b.key)).toEqual([["g-split", "For Beta"]]);
+    expect(await detail_notes(a.key, "ada@example.com")).toEqual([
+      ["g-fund", null],
+      ["g-split", null],
+    ]);
+    expect(await detail_notes(b.key, "ada@example.com")).toEqual([
+      ["g-split", "For Beta"],
+    ]);
+  });
+
+  test("a gift paid to Alpha and distributed to Beta gives the note to Alpha only", async () => {
+    const a = await pair("Alpha", "EIN-A", "a@test.com");
+    const b = await pair("Beta", "EIN-B", "b@test.com");
+    await insert_gift({
+      id: "g-mirror",
+      npo_id: a.npo.id,
+      email: "ada@example.com",
+      amount: 10,
+      private_msg: "For Alpha",
+      created_at: "2024-03-01T12:00:00.000Z",
+    });
+    await insert_dist("g-mirror", b.npo.id);
+
+    expect(await list_notes(a.key)).toEqual([["g-mirror", "For Alpha"]]);
+    expect(await detail_notes(a.key, "ada@example.com")).toEqual([
+      ["g-mirror", "For Alpha"],
+    ]);
+    expect(await list_notes(b.key)).toEqual([["g-mirror", null]]);
+    expect(await detail_notes(b.key, "ada@example.com")).toEqual([
+      ["g-mirror", null],
+    ]);
+  });
+
+  test("a gift reachable only through a distribution has no note", async () => {
+    const a = await pair("Alpha", "EIN-A", "a@test.com");
+    await insert_gift({
+      id: "g-dist-only",
+      npo_id: a.npo.id,
+      email: "ada@example.com",
+      amount: 10,
+      private_msg: "Nobody's to read",
+      created_at: "2024-03-01T12:00:00.000Z",
+    });
+    await db()
+      .delete(donation_recipients)
+      .where(eq(donation_recipients.donation_id, "g-dist-only"));
+    await insert_dist("g-dist-only", a.npo.id);
+
+    expect(await list_notes(a.key)).toEqual([["g-dist-only", null]]);
+    expect(await detail_notes(a.key, "ada@example.com")).toEqual([
+      ["g-dist-only", null],
+    ]);
+  });
+
+  test("the public message text appears nowhere in the gift responses", async () => {
+    const a = await pair("Alpha", "EIN-A", "a@test.com");
+    await insert_gift({
+      id: "g-both",
+      npo_id: a.npo.id,
+      email: "ada@example.com",
+      amount: 10,
+      private_msg: "Private words",
+      public_msg: "Shown on the page",
+      created_at: "2024-03-01T12:00:00.000Z",
+    });
+
+    const list = await get(donations_loader, "/connector/v1/donations", a.key);
+    const list_text = await list.text();
+    const donor = await get(
+      donor_loader,
+      "/connector/v1/donors/ada%40example.com",
+      a.key,
+      { id: "ada@example.com" }
+    );
+    const detail_text = await donor.text();
+    // the read is live: the private message is in both bodies
+    expect(list_text).toContain("Private words");
+    expect(detail_text).toContain("Private words");
+    expect(list_text).not.toContain("Shown on the page");
+    expect(detail_text).not.toContain("Shown on the page");
   });
 
   test("a gift's note is the donor's private message, trimmed, else null", async () => {
