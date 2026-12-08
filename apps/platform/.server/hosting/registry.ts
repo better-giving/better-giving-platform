@@ -13,6 +13,14 @@ type Insertable = Omit<
 /** a value, or `sql\`now()\`` for a time column */
 export type SitePatch = { [K in keyof Insertable]?: Insertable[K] | SQL };
 
+/** the value every write to a row stamps `updated_at` with: the clock, but
+ * never at or behind the row's own last stamp. a write guarded on `updated_at`
+ * compares it with what it read, so a later write that landed in the same clock
+ * tick (the clock's resolution is a millisecond in the test database) must
+ * still move it, or the guard passes and overwrites the newer write. a set
+ * expression reads the row as it was before the update */
+const next_stamp = sql`greatest(now(), ${hosted_sites.updated_at} + interval '1 millisecond')`;
+
 export async function get_site(
   db: DbOrTx,
   npo_id: number
@@ -67,7 +75,7 @@ export async function update_site(
 ): Promise<SiteRow> {
   const [row] = await db
     .update(hosted_sites)
-    .set({ ...patch, updated_at: sql`now()` })
+    .set({ ...patch, updated_at: next_stamp })
     .where(eq(hosted_sites.npo_id, npo_id))
     .returning();
   if (!row) throw new Error(`no hosted site for nonprofit ${npo_id}`);
@@ -83,7 +91,7 @@ export async function update_site_if_unchanged(
 ): Promise<SiteRow | null> {
   const [row] = await db
     .update(hosted_sites)
-    .set({ ...patch, updated_at: sql`now()` })
+    .set({ ...patch, updated_at: next_stamp })
     .where(
       and(
         eq(hosted_sites.npo_id, read.npo_id),
@@ -104,7 +112,7 @@ export async function update_site_if_same_live(
 ): Promise<SiteRow | null> {
   const [row] = await db
     .update(hosted_sites)
-    .set({ ...patch, updated_at: sql`now()` })
+    .set({ ...patch, updated_at: next_stamp })
     .where(
       and(
         eq(hosted_sites.npo_id, read.npo_id),
@@ -141,7 +149,7 @@ export async function record_answer(
     .set({
       ...patch,
       refreshed_at: sql`now()`,
-      updated_at: sql`case when ${changed} then now() else ${hosted_sites.updated_at} end`,
+      updated_at: sql`case when ${changed} then ${next_stamp} else ${hosted_sites.updated_at} end`,
     })
     .where(
       and(
@@ -214,7 +222,7 @@ export async function settle_repair(
     if (ids.at(-1) !== args.key_id) return null;
     const [row] = await tx
       .update(hosted_sites)
-      .set({ ...args.patch, repair_key_ids: [], updated_at: sql`now()` })
+      .set({ ...args.patch, repair_key_ids: [], updated_at: next_stamp })
       .where(eq(hosted_sites.npo_id, args.npo_id))
       .returning();
     const others = ids.filter((id) => id !== args.key_id);
@@ -257,7 +265,7 @@ export async function release_repair_key(
         .update(hosted_sites)
         .set({
           repair_key_ids: sql`array_remove(${hosted_sites.repair_key_ids}, ${args.key_id})`,
-          ...(owned ? { updated_at: sql`now()` } : {}),
+          ...(owned ? { updated_at: next_stamp } : {}),
         })
         .where(eq(hosted_sites.npo_id, args.npo_id))
         .returning();
