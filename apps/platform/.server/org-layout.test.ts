@@ -41,6 +41,31 @@ describe("pick_layout", () => {
     });
   });
 
+  it.each([
+    ["poster", "cover"],
+    ["letter", "article"],
+    ["feature", "hub"],
+    ["card", "intro"],
+  ])(
+    "maps a retired %s answer to %s, fresh and kept",
+    async (old, now_layout) => {
+      jev_choice.mockResolvedValueOnce(old);
+      const empty = { ...shape, story_chars: 0, campaigns: 0, programs: 0 };
+      const sized = old === "card" ? empty : shape;
+
+      expect(await pick_layout(sized)).toEqual({
+        layout: now_layout,
+        by: "jev",
+      });
+      // the second render is the kept answer: no second question
+      expect(await pick_layout(sized)).toEqual({
+        layout: now_layout,
+        by: "jev",
+      });
+      expect(jev_choice).toHaveBeenCalledOnce();
+    }
+  );
+
   it("takes intro from Jev for an org with no story and no items", async () => {
     jev_choice.mockResolvedValueOnce("intro");
     const empty = { ...shape, story_chars: 0, campaigns: 0, programs: 0 };
