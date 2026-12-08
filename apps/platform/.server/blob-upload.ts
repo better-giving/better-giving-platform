@@ -1,6 +1,5 @@
-import { del, get, put } from "@vercel/blob";
 import { upload_limits, upload_signatures } from "@/constants/upload";
-import { blob as blob_env, blob_private } from "./env";
+import { del_public, get_private, put_private, put_public } from "$/blob-store";
 
 /** extensions per accepted type, the shape of `upload_limits.types` */
 export type UploadTypes = Record<string, readonly string[]>;
@@ -93,19 +92,10 @@ export const sniff = async (file: Blob): Promise<string | undefined> => {
   return opens_svg(text) ? "image/svg+xml" : undefined;
 };
 
-/** stores a checked file under `u/`; `type` is what `sniff` confirmed */
+/** stores a checked file under `u/`; `type` is what `sniff` confirmed. the
+ * backend (`blob-store`) picks its own unique name from the one given. */
 export const store_upload = (name: string, file: Blob, type: string) =>
-  put(`${PREFIX}${name}`, file, {
-    access: "public",
-    // otherwise put derives it from the name's extension; `type` is what the
-    // bytes were checked to be
-    contentType: type,
-    // the two together are what stop one upload from overwriting another's —
-    // the caller's filename is not unique and is not ours to trust
-    addRandomSuffix: true,
-    allowOverwrite: false,
-    token: blob_env.read_write_token,
-  });
+  put_public(`${PREFIX}${name}`, file, type);
 
 /** where documents live in the private store, one folder per uploader so the
  * uploader can open their own file before any record points at it */
@@ -119,19 +109,10 @@ export const store_doc = (
   name: string,
   file: Blob,
   type: string
-) =>
-  put(`${DOC_PREFIX}${user_id}/${name}`, file, {
-    access: "private",
-    contentType: type,
-    addRandomSuffix: true,
-    allowOverwrite: false,
-    token: blob_private.read_write_token,
-  });
+) => put_private(`${DOC_PREFIX}${user_id}/${name}`, file, type);
 
 /** a document's bytes from the private store, or null when it is gone */
-export const read_doc = (url: string) =>
-  get(url, { access: "private", token: blob_private.read_write_token });
+export const read_doc = (url: string) => get_private(url);
 
 /** removes a stored upload nothing ended up pointing at */
-export const discard_upload = (url: string) =>
-  del(url, { token: blob_env.read_write_token });
+export const discard_upload = (url: string) => del_public(url);

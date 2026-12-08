@@ -43,6 +43,12 @@
   // also bounds a request; a cron's wall time is 15 min, over the jobs' 800 s
   // vercel maxDuration (developers.cloudflare.com/workers/platform/limits/)
   "limits": { "cpu_ms": 300000 },
+  // uploads and private documents (.server/blob-store.workers.ts). the key of a
+  // copied file is the pathname of its vercel blob url, so a later copy job can
+  // fill the bucket and reads stop falling back to vercel. placeholder name.
+  "r2_buckets": [
+    { "binding": "BLOB_BUCKET", "bucket_name": "better-giving-staging-blob" }
+  ],
   // non-secret configuration. "placeholder" marks a value this repo does not
   // hold; set the stage's real one before a deploy, since `wrangler deploy`
   // overwrites dashboard vars with these.
@@ -56,6 +62,8 @@
     // call this worker leaves a job off, or it runs twice
     "CRON_JOBS": "",
     "STAGE": "staging",
+    // public origin of the bucket's `u/` uploads; private documents never get one
+    "UPLOADS_PUBLIC_URL": "placeholder",
     "BASE_URL": "placeholder",
     "APP_SLUG": "placeholder",
     "APP_NPO_ID": "placeholder",

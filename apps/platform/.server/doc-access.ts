@@ -1,4 +1,5 @@
 import { BLOB_STORE_HOST } from "#/constants/urls";
+import { owns_ref } from "$/blob-store";
 import { DOC_PREFIX } from "./blob-upload";
 import { blob, blob_private } from "./env";
 import { doc_holders, is_npo_member } from "./pg/queries/doc-holders";
@@ -31,12 +32,21 @@ export const doc_source = (
   } catch {
     return undefined;
   }
-  if (u.protocol !== "https:" && u.protocol !== "http:") return undefined;
+  // `owns_ref`: a reference only the cloudflare build's bucket writes (`r2:`)
+  const own = owns_ref(u);
+  if (!own && u.protocol !== "https:" && u.protocol !== "http:") {
+    return undefined;
+  }
   // records hold the bare url, and holders are matched on the exact string: a
   // query or fragment would pass the folder check below with no holder found
   if (u.search || u.hash) return undefined;
   // an encoded dot segment decodes past the url parser's own normalising
   if (path.split("/").some((s) => s === "." || s === "..")) return undefined;
+  if (own) {
+    return path.startsWith(DOC_PREFIX)
+      ? { source: "private", path }
+      : undefined;
+  }
   // the local blob emulator the verification stub runs stands in for the store
   const emulator = process.env.VERCEL_BLOB_API_URL;
   const private_host =
