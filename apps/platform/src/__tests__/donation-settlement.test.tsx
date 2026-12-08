@@ -522,7 +522,7 @@ describe("payment_intent.succeeded → settlement → UI", () => {
       .toBeInTheDocument();
   });
 
-  it("profile page shows no org-wide total or goal after settlement", async () => {
+  it("org page shows no org-wide total or goal after settlement, only the program's own goal in its card", async () => {
     await fire_webhook();
 
     // targets live in campaigns and programs only, so the settled $100 shows
@@ -558,7 +558,8 @@ describe("payment_intent.succeeded → settlement → UI", () => {
     const card = goals[0].closest("article");
     expect(card).not.toBeNull();
     expect(card?.textContent).toMatch(/Test Program/);
-    expect(goals[0].textContent).toMatch(/of \$500 goal/);
+    // the program's own raised figure (NET, about $86), not the settled $100
+    expect(goals[0].textContent).toMatch(/^\$86 of \$500 goal$/);
   });
 
   it("increments form ltd and program total_donations after settlement", async () => {
