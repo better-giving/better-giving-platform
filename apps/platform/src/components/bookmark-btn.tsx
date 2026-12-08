@@ -3,6 +3,7 @@ import { Arrow, Content, Tooltip } from "@better-giving/ui/tooltip";
 import { Heart } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
+import { report_error } from "#/errors/report";
 import { login_url } from "#/helpers/login-url";
 import { use_user } from "#/hooks/use-user";
 import type { INpoBookmark } from "#/types/user";
@@ -118,7 +119,7 @@ export function BareBookmarkBtn({ npo }: IBareBookmarkBtn) {
   if (user === "loading") {
     return (
       <BareIconButton
-        aria-label="Add to favorites"
+        aria-label={`Favorite ${npo.name}`}
         aria-disabled
         icon={<Heart />}
         size="sm"
@@ -151,6 +152,10 @@ export function BareBookmarkBtn({ npo }: IBareBookmarkBtn) {
         set_pending(true);
         try {
           await toggle_bookmark(npo, user);
+        } catch (err) {
+          // the button comes back, and the failure is reported, not thrown
+          // from a click handler
+          report_error(err);
         } finally {
           set_pending(false);
         }

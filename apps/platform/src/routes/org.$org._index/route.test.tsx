@@ -3,6 +3,7 @@ import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 import type { IOrgLayout } from "#/components/org-page/layouts/types";
+import { retired_name, type TOrgLayout } from "@/org-shape";
 
 vi.mock("remix-client-cache", () => ({
   CacheRoute: (Component: ComponentType) => Component,
@@ -113,10 +114,23 @@ const mount_with = (over: Record<string, unknown>) => {
 const mount = (layout: string) => mount_with({ layout });
 
 describe("public org page", () => {
-  test.each(["intro", "cover", "article", "hub"])(
-    "renders the %s layout when the loader picks it",
+  // sizes whose rule picks a different layout than the one the loader names,
+  // so only reading the loader's pair can pass
+  const shape_for_other = (layout: TOrgLayout) => {
+    const base = loader_data("x").shape;
+    return layout === "hub"
+      ? { ...base, story_chars: 0, campaigns: 0 }
+      : { ...base, campaigns: 5 };
+  };
+
+  test.each(["intro", "cover", "article", "hub"] as const)(
+    "renders the %s layout from the loader's page_layout and old-name layout pair",
     async (layout) => {
-      const screen = await mount(layout);
+      const screen = await mount_with({
+        layout: retired_name(layout),
+        page_layout: layout,
+        shape: shape_for_other(layout),
+      });
       await expect
         .element(screen.getByText(`${layout} layout`))
         .toBeInTheDocument();
@@ -131,7 +145,10 @@ describe("public org page", () => {
   ])(
     "a cached payload naming the retired %s layout renders its successor, %s",
     async (retired, successor) => {
-      const screen = await mount(retired);
+      const screen = await mount_with({
+        layout: retired,
+        shape: shape_for_other(successor as TOrgLayout),
+      });
       await expect
         .element(screen.getByText(`${successor} layout`))
         .toBeInTheDocument();

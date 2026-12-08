@@ -58,14 +58,16 @@ const SUCCESSOR: Record<string, TOrgLayout> = {
 /** the name a build from before the four layouts knows each by. the loader
  * keeps sending it as `layout` beside `page_layout`, so a tab still running
  * that build keeps rendering (loader contracts are additive-only) */
-const RETIRED_NAME: Record<TOrgLayout, string> = {
+type TRetiredName = "card" | "poster" | "letter" | "hub" | "feature";
+
+export const RETIRED_NAME: Record<TOrgLayout, TRetiredName> = {
   intro: "card",
   cover: "poster",
   article: "letter",
   hub: "hub",
 };
 
-export const retired_name = (layout: TOrgLayout): string =>
+export const retired_name = (layout: TOrgLayout): TRetiredName =>
   RETIRED_NAME[layout];
 
 const LAYOUTS: readonly string[] = ["intro", "cover", "article", "hub"];

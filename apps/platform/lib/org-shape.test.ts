@@ -5,6 +5,7 @@ import {
   kinds_total,
   normalize_layout,
   ROW_MAX,
+  retired_name,
   STORY_SHORT_MAX,
   threshold_layout,
 } from "./org-shape";
@@ -122,6 +123,22 @@ describe("kinds_total", () => {
       3
     );
   });
+});
+
+describe("retired_name", () => {
+  test.each([
+    ["intro", "card"],
+    ["cover", "poster"],
+    ["article", "letter"],
+    ["hub", "hub"],
+  ] as const)(
+    "%s goes to a build from before the four layouts as %s",
+    (layout, old) => {
+      expect(retired_name(layout)).toBe(old);
+      // and the old name comes back to the same layout
+      expect(normalize_layout(retired_name(layout))).toBe(layout);
+    }
+  );
 });
 
 describe("normalize_layout", () => {

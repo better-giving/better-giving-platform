@@ -137,6 +137,70 @@ describe("org header", () => {
       .toHaveAttribute("aria-pressed", "true");
   });
 
+  it.each([1280, 375])(
+    "keeps the icons' 44px touch targets off the name and Donate at %i",
+    async (w) => {
+      await page.viewport(w, 800);
+      const screen = await render(header("Acme"));
+      const share = screen.getByRole("button", { name: "Share", exact: true });
+      await expect.element(share).toBeVisible();
+      const glyph = (el: Element) =>
+        (el.querySelector("svg") as SVGElement).getBoundingClientRect();
+      const reach = (44 - 16) / 2;
+      const name = screen
+        .getByRole("link", { name: "Acme", exact: true })
+        .element()
+        .getBoundingClientRect();
+      const donate = screen
+        .getByRole("link", { name: "Donate" })
+        .element()
+        .getBoundingClientRect();
+      const fav = screen
+        .getByRole("button", { name: "Log in to save your favorites" })
+        .element();
+      expect(glyph(share.element()).left - name.right).toBeGreaterThanOrEqual(
+        reach
+      );
+      // Donate is later in the DOM, so a 2px meeting still gives it the tap
+      expect(donate.left - glyph(fav).right).toBeGreaterThanOrEqual(reach - 2);
+    }
+  );
+
+  it("holds the favorite while a save is in flight, and frees it after a failure", async () => {
+    user_mock.current = { bookmarks: [] };
+    let fail!: (e: Error) => void;
+    toggle_bookmark.mockImplementationOnce(
+      () => new Promise((_, reject) => (fail = reject))
+    );
+    const screen = await render(header());
+    const fav = screen.getByRole("button", {
+      name: "Favorite Acme Relief",
+      exact: true,
+    });
+
+    await fav.click();
+    await expect.element(fav).toHaveAttribute("aria-busy", "true");
+    // a second press while it waits asks for nothing more
+    await fav.click({ force: true });
+    expect(toggle_bookmark).toHaveBeenCalledOnce();
+
+    fail(new Error("offline"));
+    await expect.element(fav).not.toHaveAttribute("aria-busy", "true");
+  });
+
+  it("names the favorite while the viewer is still loading, and holds it", async () => {
+    user_mock.current = "loading";
+    const screen = await render(header());
+    await expect
+      .element(
+        screen.getByRole("button", {
+          name: "Favorite Acme Relief",
+          exact: true,
+        })
+      )
+      .toHaveAttribute("aria-disabled", "true");
+  });
+
   it("draws no icon group when the page has neither Share nor Favorite", async () => {
     await page.viewport(1280, 800);
     const screen = await render(

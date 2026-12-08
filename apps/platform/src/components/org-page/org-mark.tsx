@@ -9,6 +9,13 @@ const BOX: Record<TOrgMarkSize, { box: string; px: number; letter: string }> = {
   lg: { box: "size-20 md:size-26", px: 104, letter: "text-3xl md:text-4_5xl" },
 };
 
+/** a ring thickens with the mark, as it always has */
+const RING_WIDTH: Record<TOrgMarkSize, string> = {
+  sm: "border",
+  md: "border-2",
+  lg: "border-4",
+};
+
 interface IOrgMark {
   name: string;
   logo?: string | null;
@@ -29,7 +36,7 @@ export function OrgMark({
   classes = "",
 }: IOrgMark) {
   const { box, px, letter } = BOX[size];
-  const edge = ring ? "border-4 border-background" : "";
+  const edge = ring ? `${RING_WIDTH[size]} border-background` : "";
   const shape = `${box} shrink-0 rounded ${classes}`;
 
   if (logo) {
