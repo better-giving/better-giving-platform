@@ -26,11 +26,11 @@ import {
 } from "$/stripe-connect/target";
 import type { Route } from "./+types/route";
 
-/** stripe's oauth redirect. the code is never logged and the tokens it buys
- * are never kept: only the account id is. */
 /** thrown inside the claim to undo it: no unspent code was left */
 class NoCode extends Error {}
 
+/** stripe's oauth redirect. the code is never logged and the tokens it buys
+ * are never kept: only the account id is. */
 export async function loader({ request, url }: Route.LoaderArgs) {
   if (!stripe_env.connect_routing) return resp.status(404);
   const read = read_state(url.searchParams.get("state"));
