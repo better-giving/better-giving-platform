@@ -1,27 +1,23 @@
 import { EMAILS } from "@better-giving/brand";
-import nodemailer from "nodemailer";
 import type { ReactElement } from "react";
 import { render } from "react-email";
 import { report_error } from "#/errors/report";
-import { smtp, stage } from "./env";
+import {
+  can_send,
+  cannot_send_reason,
+  is_credential_refusal,
+  refusal_reason,
+  send_mail,
+} from "$/email-transport";
+import { stage } from "./env";
 
-// zeptomail; swapping providers means editing these three + the SMTP_PASSWORD
-// secret. only the password is secret, so it's the only part kept in env.
-const host = "smtp.zeptomail.com";
-const port = 587; // starttls; 465 would need `secure: true`
-const user = "emailapikey"; // zeptomail's fixed username — the token is the password
-
-// no pooling: every invocation is a fresh serverless process, so a pool never
-// gets reused and only risks holding the connection open past the response
-const transport = nodemailer.createTransport({
-  host,
-  port,
-  secure: false,
-  auth: { user, pass: smtp.password },
-});
+// how a mail leaves (zeptomail smtp, or the send_email binding on the
+// cloudflare build) is `email-transport`; this module renders, decides what a
+// failure means, and reports it.
 
 const emoji = stage === "production" ? "😇" : "🧪";
-export const sender = `Better Giving ${emoji} <${EMAILS.hi}>`;
+const sender_name = `Better Giving ${emoji}`;
+export const sender = `${sender_name} <${EMAILS.hi}>`;
 
 // @react-email/render 2.1+ ships this selector; platform's react-email resolves
 // an older render without it, so a marked data table would flatten to one run
@@ -40,18 +36,11 @@ interface IInput {
   subject: string;
 }
 
-/** a refused login: zeptomail answers a bad token with smtp 535, and nodemailer
- * tags the failure EAUTH */
-const is_credential_refusal = (err: unknown) =>
-  typeof err === "object" &&
-  err !== null &&
-  ((err as { code?: unknown }).code === "EAUTH" ||
-    (err as { responseCode?: unknown }).responseCode === 535);
-
 /**
  * off production a mail the credential can't send is not a failure: a preview
- * with a missing or stale SMTP_PASSWORD would otherwise fail every queued send
- * and retry it on backoff. production keeps every refusal.
+ * with a missing or stale SMTP_PASSWORD (or, on the cloudflare build, a sending
+ * domain not yet verified) would otherwise fail every queued send and retry it
+ * on backoff. production keeps every refusal.
  */
 const skipped = (reason: string, subject: string) => {
   console.warn(`mail not sent (${reason}): ${subject}`);
@@ -62,8 +51,8 @@ const skipped = (reason: string, subject: string) => {
 };
 
 export async function send_email(i: IInput) {
-  if (stage !== "production" && !smtp.password) {
-    return skipped("SMTP_PASSWORD not set", i.subject);
+  if (stage !== "production" && !can_send()) {
+    return skipped(cannot_send_reason, i.subject);
   }
   const [html, text] = await Promise.all([
     render(i.node),
@@ -74,8 +63,8 @@ export async function send_email(i: IInput) {
   // don't catch — keep failures non-fatal so a bounced receipt can't fail the
   // donation/auth flow that triggered it
   try {
-    const info = await transport.sendMail({
-      from: sender,
+    const sent = await send_mail({
+      from: { name: sender_name, email: EMAILS.hi },
       to: i.to,
       bcc: i.bcc,
       subject: i.subject,
@@ -84,13 +73,10 @@ export async function send_email(i: IInput) {
     });
     // own shape rather than the provider's, so callers logging `data.id` survive
     // the next provider swap. `id` is the Message-ID header.
-    return {
-      data: { id: info.messageId, response: info.response },
-      error: null,
-    };
+    return { data: { id: sent.id, response: sent.response }, error: null };
   } catch (err) {
     if (stage !== "production" && is_credential_refusal(err)) {
-      return skipped("credential refused", i.subject);
+      return skipped(refusal_reason, i.subject);
     }
     // reported here rather than at each call site: a swallowed refusal is
     // invisible everywhere else, and vercel's logs are not read until a donor
