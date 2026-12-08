@@ -690,6 +690,7 @@ const gift_cols = {
   status: donations.status,
   donor_email: donation_donors.email,
   donor_name: donation_donors.name,
+  private_msg: donation_donors.private_msg,
   campaign_id: donations.campaign_id,
   campaign_owner: campaigns.owner_npo_id,
   created_at: donations.created_at,
@@ -718,12 +719,20 @@ type GiftRow = {
   status: string;
   donor_email: string;
   donor_name: string | null;
+  private_msg: string | null;
   campaign_id: string | null;
   campaign_owner: number | null;
   created_at: string;
   updated_at: string;
   dispute_open: boolean;
 };
+
+// The donor's message to the nonprofit is `private_msg` (the "Send a private
+// message" form); `public_msg` is the one shown on the nonprofit's page.
+// Trimmed, and an empty one reads back as null, as the contract says.
+function gift_note(msg: string | null): string | null {
+  return msg?.trim() || null;
+}
 
 function gift_of(row: GiftRow, npo_id: number) {
   const usd_gift = row.currency === "USD";
@@ -753,6 +762,7 @@ function gift_of(row: GiftRow, npo_id: number) {
     donor_id: who.id,
     donor_name: row.donor_name ?? "",
     donor_email: who.email,
+    note: gift_note(row.private_msg),
     coin: null,
     coin_amount: null,
     status: stand.status,

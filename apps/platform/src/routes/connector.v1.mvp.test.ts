@@ -230,6 +230,8 @@ async function insert_gift(vals: {
   via?: string;
   created_at: string;
   frequency?: string;
+  private_msg?: string;
+  public_msg?: string;
 }) {
   await db()
     .insert(donations)
@@ -263,6 +265,8 @@ async function insert_gift(vals: {
       donation_id: vals.id,
       email: vals.email,
       name: vals.name ?? "Donor",
+      private_msg: vals.private_msg ?? null,
+      public_msg: vals.public_msg ?? null,
     });
 }
 
@@ -637,6 +641,60 @@ describe("forms", () => {
 });
 
 describe("donations, donors, results, recurring", () => {
+  test("a gift's note is the donor's private message, trimmed, else null", async () => {
+    const a = await pair("Alpha", "EIN-A", "a@test.com");
+    await insert_gift({
+      id: "g-note",
+      npo_id: a.npo.id,
+      email: "ada@example.com",
+      amount: 10,
+      private_msg: "  Keep up the work  ",
+      public_msg: "Shown on the page",
+      created_at: "2024-03-03T12:00:00.000Z",
+    });
+    await insert_gift({
+      id: "g-blank",
+      npo_id: a.npo.id,
+      email: "ada@example.com",
+      amount: 10,
+      private_msg: "   ",
+      public_msg: "Only public",
+      created_at: "2024-03-02T12:00:00.000Z",
+    });
+    await insert_gift({
+      id: "g-none",
+      npo_id: a.npo.id,
+      email: "ada@example.com",
+      amount: 10,
+      created_at: "2024-03-01T12:00:00.000Z",
+    });
+
+    const list = await get(donations_loader, "/connector/v1/donations", a.key);
+    const body = (await list.json()) as {
+      data: { id: string; note: string | null }[];
+    };
+    expect(body.data.map((g) => [g.id, g.note])).toEqual([
+      ["g-note", "Keep up the work"],
+      ["g-blank", null],
+      ["g-none", null],
+    ]);
+
+    const donor = await get(
+      donor_loader,
+      "/connector/v1/donors/ada%40example.com",
+      a.key,
+      { id: "ada@example.com" }
+    );
+    const detail = (await donor.json()) as {
+      gifts: { data: { id: string; note: string | null }[] };
+    };
+    expect(detail.gifts.data.map((g) => g.note)).toEqual([
+      "Keep up the work",
+      null,
+      null,
+    ]);
+  });
+
   test("pages gifts and hides the other nonprofit", async () => {
     const a = await pair("Alpha", "EIN-A", "a@test.com");
     const b = await pair("Beta", "EIN-B", "b@test.com");
