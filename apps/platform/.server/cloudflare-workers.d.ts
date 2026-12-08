@@ -5,5 +5,6 @@
 declare module "cloudflare:workers" {
   export const env: {
     BLOB_BUCKET: import("./r2-store").IR2Bucket;
+    EMAIL: import("./email-binding").IEmailBinding;
   };
 }

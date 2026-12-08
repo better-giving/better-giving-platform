@@ -49,6 +49,11 @@
   "r2_buckets": [
     { "binding": "BLOB_BUCKET", "bucket_name": "better-giving-staging-blob" }
   ],
+  // mail (.server/email-transport.workers.ts), sent through Cloudflare Email
+  // Service. until the sending domain (the one in packages/brand EMAILS.hi) is
+  // onboarded and verified there, every send fails with E_SENDER_DOMAIN_NOT_*
+  // and is logged; off production it is skipped, as a missing SMTP password is.
+  "send_email": [{ "name": "EMAIL" }],
   // non-secret configuration. "placeholder" marks a value this repo does not
   // hold; set the stage's real one before a deploy, since `wrangler deploy`
   // overwrites dashboard vars with these.
