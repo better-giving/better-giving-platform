@@ -3,7 +3,7 @@ import { get_session } from "#/.server/auth";
 import { sign_recipient } from "#/.server/wise-grant";
 import { report_error } from "#/errors/report";
 import { resp } from "@/helpers/https";
-import { site_user_id } from "@/site-pages";
+import { has_site_cookie } from "@/site-pages";
 import { wise } from "$/env";
 
 /** what the bank-details form is allowed to ask Wise, and nothing else.
@@ -58,17 +58,22 @@ async function handle_request(
   // that files the account spends it
   const { user } = await get_session(request);
   let user_id = user?.id;
-  if (!user_id) {
-    // loaded only here: an account request never touches the site code
-    const [{ db }, { site_caller }] = await Promise.all([
-      import("$/pg/db"),
-      import("$/site-auth/bank-code"),
-    ]);
-    const caller = await site_caller(db, request);
-    if (caller && !caller.unlocked) {
-      return resp.fail(403, "Enter the code we emailed you first");
+  try {
+    // an account with no site cookie never touches the site code
+    if (!user || has_site_cookie(request)) {
+      const [{ db }, { bank_form_caller }] = await Promise.all([
+        import("$/pg/db"),
+        import("$/site-auth/bank-code"),
+      ]);
+      const caller = await bank_form_caller(db, request, user);
+      if (caller?.who === "site" && !caller.unlocked) {
+        return resp.fail(403, "Enter the code we emailed you first");
+      }
+      user_id = caller?.id;
     }
-    if (caller) user_id = site_user_id(caller.site);
+  } catch (err: any) {
+    report_error(err, { path: params["*"] });
+    return resp.status(500);
   }
   if (!user_id) return resp.fail(401, "Sign in to continue");
 

@@ -66,8 +66,16 @@ export const is_banking_page = (npo_id: number, pathname: string) =>
   pathname === `/admin/${npo_id}/banking` ||
   pathname.startsWith(`/admin/${npo_id}/banking/`);
 
+/** the cookie a person signed in through a hosted site carries */
+export const SITE_SESSION_COOKIE = "bg_site_session";
+
+/** whether the request carries that cookie, which is all a caller needs to know
+ * before it loads the session code */
+export const has_site_cookie = (request: Request): boolean =>
+  (request.headers.get("cookie") ?? "").includes(`${SITE_SESSION_COOKIE}=`);
+
 /** the id a site session answers to where a user id is asked for (the layout's
  * stand-in user, the folder an upload lands in, a recipient's grant): the same
  * for every request of one session, and no account's. here, not with the
  * session code, because the middleware reads it and must not load node:crypto */
-export const site_user_id = (s: { id: string }) => `site:${s.id.slice(0, 16)}`;
+export const site_user_id = (s: { id: string }) => `site-${s.id.slice(0, 16)}`;

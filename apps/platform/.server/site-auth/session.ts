@@ -1,12 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
+import { SITE_SESSION_COOKIE } from "@/site-pages";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { site_standing } from "../pg/queries/npo-access";
 import { site_sessions } from "../pg/schema/hosted-sites";
 
 /** how long a person stays signed in through a site */
 export const SITE_SESSION_HOURS = 12;
-export const SITE_SESSION_COOKIE = "bg_site_session";
+export { SITE_SESSION_COOKIE };
 
 const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
 

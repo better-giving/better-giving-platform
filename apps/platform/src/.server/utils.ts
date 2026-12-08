@@ -7,7 +7,7 @@ import { safeParse } from "valibot";
 import { get_session, to_auth } from "#/.server/auth";
 import { resp } from "@/helpers/https";
 import { $int_gte1 } from "@/npo/schema";
-import { site_user_id } from "@/site-pages";
+import { has_site_cookie, site_user_id } from "@/site-pages";
 import { db } from "$/pg/db";
 import { user_reaches_npo } from "$/pg/queries/npo-access";
 
@@ -33,12 +33,17 @@ export const admin_checks = async (
   if (p.issues) throw resp.status(400, p.issues[0].message);
   const id = p.output;
   const { user } = await get_session(request);
-  if (!user && opts.site) {
+  // the admin layout's rule: an account that reaches the nonprofit goes as
+  // itself, and otherwise a live site session does
+  if (opts.site && (!user || has_site_cookie(request))) {
     // loaded here: the session code uses node:crypto, and a browser-mode test
     // that imports this module must not pull it in
     const { read_site_session } = await import("$/site-auth/session");
     const site = await read_site_session(db, request);
-    if (site) {
+    const as_account =
+      user &&
+      (user.role === "admin" || (await user_reaches_npo(db, user.id, id)));
+    if (site && !as_account) {
       if (site.npo_id !== id) return resp.status(403);
       return {
         req: request,

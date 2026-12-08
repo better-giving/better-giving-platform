@@ -1,9 +1,11 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { site_user_id } from "@/site-pages";
 import { app } from "../env";
 import type { DbOrTx } from "../pg/queries/helpers";
+import { user_reaches_npo } from "../pg/queries/npo-access";
 import { site_bank_codes } from "../pg/schema/hosted-sites";
-import { type ISiteSession, read_site_session } from "./session";
+import { read_site_session } from "./session";
 
 /** the second check before a bank-detail change, for a person signed in
  * through a site: a 6-digit code emailed to them, good for ten minutes, and
@@ -177,19 +179,39 @@ export async function is_unlocked(
   return row !== undefined;
 }
 
-/** the person a hosted site's session stands for, when a route outside the
- * admin layout is called from one of the site's pages, and whether their
- * emailed code is verified. reading it spends nothing: the unlock stays for the
- * banking post that spends it. null with no live session for a listed person
- * with money access (`read_site_session`'s rule) */
-export async function site_caller(
+/** who a route outside the admin layout answers to when the bank form calls
+ * it (the Wise lookups, the statement upload). the layout's rule, so the form
+ * and the banking post agree on who is acting: an account that reaches the
+ * site's nonprofit goes as itself, and otherwise a live site session does, as
+ * the stand-in user it is there. a site caller also says whether its emailed
+ * code is verified. reading that spends nothing: the banking post that files
+ * the account spends it. null when neither is there */
+export async function bank_form_caller(
   db: DbOrTx,
   request: Request,
+  user: { id: string; role?: string | null } | undefined,
   now = new Date()
-): Promise<{ site: ISiteSession; unlocked: boolean } | null> {
+): Promise<
+  | { who: "account"; id: string }
+  | { who: "site"; id: string; unlocked: boolean }
+  | null
+> {
+  // null with no site cookie, and no query then
   const site = await read_site_session(db, request, now);
+  if (
+    user &&
+    (!site ||
+      user.role === "admin" ||
+      (await user_reaches_npo(db, user.id, site.npo_id)))
+  ) {
+    return { who: "account", id: user.id };
+  }
   if (!site) return null;
-  return { site, unlocked: await is_unlocked(db, site.id, now) };
+  return {
+    who: "site",
+    id: site_user_id(site),
+    unlocked: await is_unlocked(db, site.id, now),
+  };
 }
 
 /** spends the open code for one change. true once, then false */

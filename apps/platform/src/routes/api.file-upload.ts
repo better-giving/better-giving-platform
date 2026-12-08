@@ -3,7 +3,7 @@ import { nonEmpty, picklist, pipe, safeParse, string } from "valibot";
 import { get_session } from "#/.server/auth";
 import { upload_limits } from "@/constants/upload";
 import { resp, search } from "@/helpers/https";
-import { site_user_id } from "@/site-pages";
+import { has_site_cookie } from "@/site-pages";
 import {
   basename,
   DOC_TYPES,
@@ -28,20 +28,18 @@ export const action: ActionFunction = async ({ request, url }) => {
   const { user } = await get_session(request);
   let uploader = user?.id;
   let by_site = false;
-  if (!uploader) {
-    // loaded only here: an account request never touches the site code
-    const [{ db }, { site_caller }] = await Promise.all([
+  // an account with no site cookie never touches the site code
+  if (!user || has_site_cookie(request)) {
+    const [{ db }, { bank_form_caller }] = await Promise.all([
       import("$/pg/db"),
       import("$/site-auth/bank-code"),
     ]);
-    const caller = await site_caller(db, request);
-    if (caller && !caller.unlocked) {
+    const caller = await bank_form_caller(db, request, user);
+    if (caller?.who === "site" && !caller.unlocked) {
       return resp.fail(403, "Enter the code we emailed you first");
     }
-    if (caller) {
-      uploader = site_user_id(caller.site);
-      by_site = true;
-    }
+    uploader = caller?.id;
+    by_site = caller?.who === "site";
   }
   if (!uploader) return resp.fail(401, "Sign in to continue");
 

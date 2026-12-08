@@ -30,7 +30,7 @@ vi.mock("#/.server/auth", () => ({
   auth: { api: {} },
   get_session: vi.fn(async () => ({ user: current.user })),
   request_password_reset: vi.fn(),
-  to_auth: vi.fn(),
+  to_auth: vi.fn(() => new Response(null, { status: 302 })),
 }));
 // the sign-in page's loader, for where it lands a person
 // the upload route's store; nothing leaves the machine
@@ -66,7 +66,12 @@ import { npos } from "$/pg/schema/npo";
 import { partner_members } from "$/pg/schema/partner";
 import { user_npo_memberships } from "$/pg/schema/user";
 import { create_test_db } from "$/pg/test-utils/pglite";
-import { is_unlocked, send_code, verify_code } from "$/site-auth/bank-code";
+import {
+  consume_unlock,
+  is_unlocked,
+  send_code,
+  verify_code,
+} from "$/site-auth/bank-code";
 import { create_site_session, SITE_SESSION_COOKIE } from "$/site-auth/session";
 import { admin_checks } from "../utils";
 import { npo_admin_mdlwr, user_ctx } from "./middleware";
@@ -76,6 +81,7 @@ beforeAll(async () => {
 }, 30_000);
 
 beforeEach(async () => {
+  current.user = null;
   const db = test_db.current!.db;
   await db.delete(partner_members);
   await db.delete(hosted_sites);
@@ -531,8 +537,6 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
     (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls;
 
   beforeEach(() => {
-    // no account is signed in unless a test says so
-    current.user = null;
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => Response.json({ id: 4242, answered: true }))
@@ -561,6 +565,7 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
 
       expect(res.status).toBe(200);
       expect(wise_calls()).toHaveLength(1);
+      expect(String(wise_calls()[0][0])).toMatch(/\/v1\/currencies$/);
       // the banking post is what spends it
       expect(await is_unlocked(db() as never, m.id)).toBe(true);
     });
@@ -629,6 +634,47 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
       );
     });
 
+    it("refuses a site session whose code has been spent by the banking post", async () => {
+      const m = await member();
+      await verify(m.id);
+      expect(await consume_unlock(db() as never, m.id)).toBe(true);
+
+      expect((await wise("v1/currencies", { cookie: m.cookie })).status).toBe(
+        403
+      );
+      expect(wise_calls()).toHaveLength(0);
+    });
+
+    it("goes by the site session when an account that does not reach the nonprofit is signed in beside it", async () => {
+      const m = await member();
+      current.user = { id: "u-donor", email: "donor@x.test", role: "user" };
+
+      // the layout reads this person as the site session, so the form does too
+      expect((await wise("v1/currencies", { cookie: m.cookie })).status).toBe(
+        403
+      );
+      await verify(m.id);
+      expect((await wise("v1/currencies", { cookie: m.cookie })).status).toBe(
+        200
+      );
+    });
+
+    it("goes by the account when it reaches the nonprofit, whatever site cookie it carries", async () => {
+      const m = await member();
+      // a hosted nonprofit is reached by its stored list, so the account is on it
+      const admin = await person("boss@hope.test");
+      await put_members(db() as never, m.npo.id, 2, [
+        { email: "ada@hope.test", money: true },
+        { email: "boss@hope.test", money: true },
+      ]);
+      current.user = admin;
+
+      // no code verified, and still answered: the account is acting
+      expect((await wise("v1/currencies", { cookie: m.cookie })).status).toBe(
+        200
+      );
+    });
+
     it("leaves an account session as it was: no code, no site lookup", async () => {
       current.user = { id: "u-acct", email: "acct@hope.test", role: "user" };
       const res = await wise("v1/currencies");
@@ -683,6 +729,17 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
       const [path] = blob_put.mock.calls[0];
       expect(path.startsWith(`docs/${site_user_id({ id: m.id })}/`)).toBe(true);
       expect(await is_unlocked(db() as never, m.id)).toBe(true);
+    });
+
+    it("files under the site session when an account that does not reach the nonprofit is signed in beside it", async () => {
+      const m = await member();
+      await verify(m.id);
+      current.user = { id: "u-donor", email: "donor@x.test", role: "user" };
+
+      expect(status_of(await upload(m.cookie))).toBe(200);
+
+      const [path] = blob_put.mock.calls[0];
+      expect(path.startsWith(`docs/${site_user_id({ id: m.id })}/`)).toBe(true);
     });
 
     it("gives a site session no way into the public image store", async () => {
@@ -748,14 +805,20 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
 
     it("refuses a member whose Money access is off, and a route that did not opt in", async () => {
       const m = await member();
-      expect(await check(m.cookie, m.npo.id, false)).not.toMatchObject({
-        id: m.npo.id,
-      });
+      // sent to sign in, as any route that did not opt in always did
+      expect(await check(m.cookie, m.npo.id, false)).toBe(302);
       await put_members(db() as never, m.npo.id, 2, [
         { email: "ada@hope.test", money: false },
       ]);
-      expect(await check(m.cookie, m.npo.id)).not.toMatchObject({
+      expect(await check(m.cookie, m.npo.id)).toBe(302);
+    });
+
+    it("reads an account beside it as the site session when the account does not reach the nonprofit", async () => {
+      const m = await member();
+      current.user = { id: "u-donor", email: "donor@x.test", role: "user" };
+      expect(await check(m.cookie, m.npo.id)).toMatchObject({
         id: m.npo.id,
+        email: "ada@hope.test",
       });
     });
   });
