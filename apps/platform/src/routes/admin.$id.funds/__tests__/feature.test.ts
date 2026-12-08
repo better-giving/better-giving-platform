@@ -115,7 +115,7 @@ async function setup() {
 /** the args a route action gets; the context carries the signed-in user */
 function args_for(
   npo_id: number,
-  who: { id: string; role?: string },
+  who: { id: string; role?: string | null },
   body: Record<string, string>
 ) {
   const context = new RouterContextProvider();
@@ -133,17 +133,18 @@ function args_for(
 }
 
 /** the route as the router runs it: the access check, then the action */
-const post = (
+const post = async (
   npo_id: number,
-  who: { id: string; role?: string },
+  who: { id: string; role?: string | null },
   body: Record<string, string>
 ) => {
   const args = args_for(npo_id, who, body);
-  let result: unknown;
-  return npo_admin_mdlwr(args, async () => {
-    result = await action({ ...args, context: args.context });
-    return result as any;
-  }).then(() => result as any);
+  let result: any;
+  await npo_admin_mdlwr(args, async () => {
+    result = await action(args);
+    return result;
+  });
+  return result;
 };
 
 const featured_of = async (npo_id: number) =>
