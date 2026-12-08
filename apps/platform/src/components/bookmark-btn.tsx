@@ -103,9 +103,10 @@ export function BookmarkBtn({
   );
 }
 
-/** the glyph in the brand primary, as the page header's frames draw it. set on
- * the svg, so the registry button's hover and pressed inks don't fight it */
-const BARE_INK = "[&>svg]:text-primary";
+/** the glyph in the brand primary, as the page header's frames draw it, and
+ * its hover step. set on the svg, so the registry button's own gray inks don't
+ * fight it. a registry gap: the bare icon button has no brand-ink variant */
+export const BARE_INK = "[&>svg]:text-primary hover:[&>svg]:text-primary-hover";
 
 interface IBareBookmarkBtn {
   npo: INpoBookmark;
@@ -113,7 +114,7 @@ interface IBareBookmarkBtn {
 
 /** the favorite as the registry's bare 16px glyph, for a bar whose text is
  * 16px. signed out it takes the viewer to log in; saved, it is the pressed
- * toggle the registry draws (accent ink, filled) */
+ * toggle the registry draws (filled glyph), both states in the brand primary */
 export function BareBookmarkBtn({ npo }: IBareBookmarkBtn) {
   const { user, toggle_bookmark } = use_user();
   const [pending, set_pending] = useState(false);

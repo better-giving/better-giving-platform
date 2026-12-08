@@ -43,7 +43,8 @@ const ANCHOR: Record<TKind, string> = {
 const STORY_FIELD = "flex max-w-3xl flex-col gap-4 leading-relaxed md:text-lg";
 
 /** 4+ items: a map of the page. identity and Donate first, the mark beside
- * them from md, the story cut to three lines past STORY_SHORT_MAX; then a
+ * them from md, the story cut to three lines (four on a phone) past
+ * STORY_SHORT_MAX; then a
  * jump bar when there are 3 kinds of item (a kind whose read failed counts:
  * its section shows), a section per kind with the first 3 and "See all N",
  * and the donors' words */
@@ -142,12 +143,13 @@ function JumpBar({ entries }: IJumpBar) {
     nav
   );
   return (
-    // pinned under the page header (52px on a phone, 60px from sm), so the
-    // current section is always visible to read
+    // pinned under the page header, whose foot is 51px down on a phone and 59px
+    // from sm (it sticks 1px above the top edge), so the current section is
+    // always visible to read and no strip shows between them
     <nav
       ref={nav}
       aria-label="On this page"
-      className="sticky top-13 z-subbar mt-8 border-b border-hairline bg-background sm:top-15 md:mt-10"
+      className="sticky top-[calc(--spacing(13)-1px)] z-subbar mt-8 border-b border-hairline bg-background sm:top-[calc(--spacing(15)-1px)] md:mt-10"
     >
       <div className="page">
         <ul className="flex gap-6 overflow-x-auto [scrollbar-width:none] md:gap-8 [&::-webkit-scrollbar]:hidden">
@@ -158,7 +160,7 @@ function JumpBar({ entries }: IJumpBar) {
                 <SectionLink
                   id={e.id}
                   aria-current={on ? "location" : undefined}
-                  classes={`flex min-h-11 items-center gap-1.5 border-b-2 font-semibold focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 ${on ? "border-primary text-gray-12" : "border-transparent text-gray-11"}`}
+                  classes={`flex min-h-11 items-center gap-1.5 border-b-2 font-semibold focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 ${on ? "border-primary text-gray-12" : "border-transparent text-gray-11 hover:text-gray-12"}`}
                 >
                   {e.label}
                   {e.count != null && (
@@ -221,7 +223,7 @@ interface IKindSection {
   children: ReactNode;
 }
 
-/** clears the pinned header and jump bar (60px and 46px) when an anchor lands
+/** clears the pinned header and jump bar (about 105px) when an anchor lands
  * on it */
 function KindSection({ id, heading, children }: IKindSection) {
   const heading_id = useId();

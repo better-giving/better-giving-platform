@@ -5,6 +5,7 @@ import facebook from "#/assets/icons/social/facebook.webp";
 import linkedin from "#/assets/icons/social/linkedin.webp";
 import telegram from "#/assets/icons/social/telegram.webp";
 import x from "#/assets/icons/social/x.webp";
+import { BARE_INK } from "#/components/bookmark-btn";
 import { app_name } from "#/constants/env";
 
 interface SocialMedia {
@@ -74,7 +75,7 @@ export function Share(props: ShareProps) {
             size="sm"
             onClick={() => set_chooser(true)}
             // the glyph in the brand primary, as the page header's frames draw it
-            classes={`[&>svg]:text-primary ${props.classes ?? ""}`}
+            classes={`${BARE_INK} ${props.classes ?? ""}`}
           />
         )}
         <Modal

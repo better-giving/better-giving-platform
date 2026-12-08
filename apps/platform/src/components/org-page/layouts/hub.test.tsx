@@ -26,6 +26,7 @@ vi.mock("#/hooks/use-user", () => ({
 
 afterEach(async () => {
   await cleanup();
+  window.scrollTo(0, 0);
   await reset_viewport();
 });
 
@@ -111,30 +112,35 @@ describe("Hub", () => {
     }
   );
 
-  test("the current entry follows the section being read, with the bar pinned in view", async () => {
-    await page.viewport(1440, 900);
-    const screen = await mount();
-    const bar = screen.getByRole("navigation", { name: "On this page" });
-    const links = bar.getByRole("link").elements();
-    const current = () =>
-      links
-        .filter((a) => a.getAttribute("aria-current") === "location")
-        .map((a) => a.textContent);
-    await expect.poll(current).toEqual(["Campaigns9"]);
+  test.each([1440, 375])(
+    "at %i the current entry follows the section being read, with the bar pinned flush under the page header",
+    async (width) => {
+      await page.viewport(width, 900);
+      const screen = await mount();
+      const bar = screen.getByRole("navigation", { name: "On this page" });
+      const links = bar.getByRole("link").elements();
+      const current = () =>
+        links
+          .filter((a) => a.getAttribute("aria-current") === "location")
+          .map((a) => a.textContent);
+      await expect.poll(current).toEqual(["Campaigns9"]);
 
-    document.getElementById("programs")?.scrollIntoView();
-    await expect.poll(current).toEqual(["Programs3"]);
-    // pinned: still on screen, under the page header
-    const top = bar.element().getBoundingClientRect().top;
-    expect(top).toBeGreaterThan(0);
-    expect(top).toBeLessThan(80);
+      document.getElementById("programs")?.scrollIntoView();
+      await expect.poll(current).toEqual(["Programs3"]);
+      // pinned: its top is the page header's foot, with no strip between them
+      const header = document.querySelector("header") as HTMLElement;
+      expect(bar.element().getBoundingClientRect().top).toBeCloseTo(
+        header.getBoundingClientRect().bottom,
+        0
+      );
 
-    document.getElementById("videos")?.scrollIntoView();
-    await expect.poll(current).toEqual(["Videos2"]);
+      document.getElementById("videos")?.scrollIntoView();
+      await expect.poll(current).toEqual(["Videos2"]);
 
-    window.scrollTo(0, 0);
-    await expect.poll(current).toEqual(["Campaigns9"]);
-  });
+      window.scrollTo(0, 0);
+      await expect.poll(current).toEqual(["Campaigns9"]);
+    }
+  );
 
   test("two kinds have no jump bar", async () => {
     const screen = await mount({ videos: [] });
@@ -199,7 +205,8 @@ describe("Hub", () => {
       // line-clamp: an ellipsis and no fade
       expect(style.webkitLineClamp).toBe(String(lines));
       expect(style.overflow).toBe("hidden");
-      expect(box.querySelector("[aria-hidden]")).toBeNull();
+      // no fade over the cut, beside the text or in it
+      expect(box.parentElement?.querySelector("[aria-hidden]")).toBeNull();
       await more.click();
       // the rich text opens whole: its last paragraph stands alone
       await expect
