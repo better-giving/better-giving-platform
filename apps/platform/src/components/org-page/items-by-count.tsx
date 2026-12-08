@@ -92,7 +92,7 @@ function ByCount({ items, now, stack }: IByCount) {
   const n = items.length;
   if (n > FIRST) {
     const noun = items[0]?.kind === "program" ? "programs" : "campaigns";
-    return <RevealGrid items={items} now={now} noun={noun} />;
+    return <RevealGrid items={items} now={now} noun={noun} stack={stack} />;
   }
   return (
     <ul data-count={n} className={`grid gap-4 ${stack ? "" : count_grid(n)}`}>
@@ -129,6 +129,8 @@ interface IRevealGrid {
   now: number;
   /** what the list holds, so two "See all" buttons in one section are told apart */
   noun: string;
+  /** one card per row, as `ItemsByCount`'s `stack` */
+  stack?: boolean;
 }
 
 /** the first 3 in thirds and "See all N" under them. the rest are in the dom
@@ -136,7 +138,7 @@ interface IRevealGrid {
  * viewport. the reveal is one way: its button goes, and focus moves to the
  * first item it brought in. the rise plays once, so the entrance classes go
  * once the last item has settled */
-function RevealGrid({ items, now, noun }: IRevealGrid) {
+function RevealGrid({ items, now, noun, stack }: IRevealGrid) {
   const [open, set_open] = useState(false);
   const [rising, set_rising] = useState(false);
   const list = useRef<HTMLUListElement>(null);
@@ -163,7 +165,7 @@ function RevealGrid({ items, now, noun }: IRevealGrid) {
       <ul
         ref={list}
         data-count={items.length}
-        className="grid gap-4 md:grid-cols-3"
+        className={`grid gap-4 ${stack ? "" : "md:grid-cols-3"}`}
         onTransitionEnd={settle}
         onTransitionCancel={settle}
       >

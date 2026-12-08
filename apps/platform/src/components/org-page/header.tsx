@@ -27,7 +27,7 @@ interface IDonateDialog {
 type IOrgHeader = (IDonateLink | IDonateDialog) & {
   name: string;
   logo?: string | null;
-  /** the org's profile */
+  /** the org's Better Giving page */
   to: string;
   bookmark?: INpoBookmark;
   /** a Share icon button for this target, when given */

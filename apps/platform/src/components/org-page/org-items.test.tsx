@@ -547,6 +547,22 @@ describe("stack", () => {
     expect(lefts.size).toBe(1);
   });
 
+  test("a stacked list of five keeps its first 3 in one column at 1440, before and after 'See all'", async () => {
+    await page.viewport(1440, 900);
+    const screen = await mount(
+      <ItemsByCount items={gives(5)} now={NOW} stack />
+    );
+    const lefts = () =>
+      new Set(
+        Array.from(screen.container.querySelectorAll("ul[data-count='5'] > li"))
+          .filter((li) => li.checkVisibility())
+          .map((li) => Math.round(li.getBoundingClientRect().left))
+      );
+    expect(lefts().size).toBe(1);
+    await screen.getByRole("button", { name: "See all 5 campaigns" }).click();
+    expect(lefts().size).toBe(1);
+  });
+
   test("untitled videos name the whole set, even before 'See all' shows the rest", async () => {
     await page.viewport(1440, 900);
     const screen = await mount(
