@@ -1,3 +1,4 @@
+import type { AsyncLocalStorage } from "node:async_hooks";
 import { and, count, desc, eq, exists, inArray, not, sql } from "drizzle-orm";
 import { alias, type PgColumn } from "drizzle-orm/pg-core";
 import type { IBappsOpts } from "@/banking";
@@ -6,6 +7,26 @@ import { db } from "../db";
 import { banking_apps } from "../schema/banking";
 import type { DbOrTx, IPage } from "./helpers";
 import { decode_date_cursor, encode_date_cursor } from "./helpers";
+
+/** the request a Set Default or a delete runs in, when its layout wants to know
+ * whether the write landed: the write says so the moment it commits, so the
+ * layout never has to read the account back and guess */
+type TWriteBox = { landed: boolean };
+// read off the runtime, not imported: browser-mode route tests load this file
+// for real and cannot resolve a node builtin
+const write_box: AsyncLocalStorage<TWriteBox> | null =
+  typeof process !== "undefined" && process.getBuiltinModule
+    ? new (process.getBuiltinModule("node:async_hooks").AsyncLocalStorage)()
+    : null;
+
+/** runs `fn` and records into `box` whether a Set Default or a delete wrote */
+export const track_bank_write = <T>(box: TWriteBox, fn: () => T): T =>
+  write_box ? write_box.run(box, fn) : fn();
+
+const note_bank_write = () => {
+  const box = write_box?.getStore();
+  if (box) box.landed = true;
+};
 
 type Bapp = typeof banking_apps.$inferSelect;
 type BappInsert = typeof banking_apps.$inferInsert;
@@ -220,7 +241,7 @@ export async function bapp_set_default(
   npo_id: number
 ): Promise<boolean> {
   const now = new Date().toISOString();
-  return db.transaction(async (tx) => {
+  const promoted = await db.transaction(async (tx) => {
     // lock the npo's rows first: concurrent promotions queue here instead of
     // deadlocking, and the demote below sees the winner's committed default
     await tx
@@ -230,7 +251,7 @@ export async function bapp_set_default(
       .orderBy(banking_apps.id)
       .for("update");
 
-    const promoted = await tx
+    const row = await tx
       .update(banking_apps)
       .set({ status: "default", updated_at: now })
       .where(
@@ -241,7 +262,7 @@ export async function bapp_set_default(
         )
       )
       .returning({ id: banking_apps.id });
-    if (promoted.length === 0) return false;
+    if (row.length === 0) return false;
 
     await tx
       .update(banking_apps)
@@ -255,6 +276,8 @@ export async function bapp_set_default(
       );
     return true;
   });
+  if (promoted) note_bank_write();
+  return promoted;
 }
 
 /**
@@ -338,7 +361,7 @@ export async function bapp_delete_guarded(
   npo_id: number
 ): Promise<BappDeleteResult> {
   const sibling = alias(banking_apps, "sibling");
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const locked = await tx
       .select({ id: banking_apps.id })
       .from(banking_apps)
@@ -374,4 +397,6 @@ export async function bapp_delete_guarded(
       .returning({ id: banking_apps.id });
     return deleted.length > 0 ? "deleted" : "refused";
   });
+  if (result === "deleted") note_bank_write();
+  return result;
 }

@@ -26,6 +26,7 @@ import { RouterContextProvider } from "react-router";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { stored_client } from "$/hosting/platform-client";
 import { put_members } from "$/partner/members";
+import { bapp_delete_guarded, bapp_set_default } from "$/pg/queries/banking";
 import { user as user_table } from "$/pg/schema/auth";
 import { banking_apps } from "$/pg/schema/banking";
 import { hosted_sites, site_sessions } from "$/pg/schema/hosted-sites";
@@ -488,7 +489,7 @@ describe("the bank code on a site session", () => {
       // it lands
       await set_status("approved");
       const r = await send("default", cookie, async () => {
-        await set_status("default");
+        await bapp_set_default(BANK, hosted.id);
         return new Response("done");
       });
       expect(r.ok).toBe(true);
@@ -513,7 +514,7 @@ describe("the bank code on a site session", () => {
       expect(await unlocked(sid)).toBe(true);
 
       await send("delete", cookie, async () => {
-        await db().delete(banking_apps).where(eq(banking_apps.id, BANK));
+        await bapp_delete_guarded(BANK, hosted.id);
         return new Response("gone");
       });
       expect(await unlocked(sid)).toBe(false);
@@ -525,13 +526,33 @@ describe("the bank code on a site session", () => {
       await db().insert(banking_apps).values(bank_row(hosted.id, "approved"));
 
       const r = await send("default", cookie, async () => {
-        await db()
-          .update(banking_apps)
-          .set({ status: "default" })
-          .where(eq(banking_apps.id, BANK));
+        await bapp_set_default(BANK, hosted.id);
         throw new Error("notice failed");
       });
       expect(r.ok).toBe(false);
+      expect(await unlocked(sid)).toBe(false);
+    });
+
+    it("a Set Default that lands keeps the code spent even when a teammate changes the default while it waits", async () => {
+      const cookie = await site_cookie();
+      const sid = await unlock(cookie);
+      await db().insert(banking_apps).values(bank_row(hosted.id, "approved"));
+      await db()
+        .insert(banking_apps)
+        .values({ ...bank_row(hosted.id, "approved"), id: "30000002" });
+
+      await send("default", cookie, async () => {
+        await bapp_set_default(BANK, hosted.id);
+        // the notice is still being queued when the other account takes over
+        await bapp_set_default("30000002", hosted.id);
+        return new Response("done");
+      });
+
+      const [first] = await db()
+        .select()
+        .from(banking_apps)
+        .where(eq(banking_apps.id, BANK));
+      expect(first.status).toBe("approved");
       expect(await unlocked(sid)).toBe(false);
     });
 
@@ -541,7 +562,8 @@ describe("the bank code on a site session", () => {
       await db().insert(banking_apps).values(bank_row(other.id, "approved"));
 
       await send("default", cookie, async () => {
-        await set_status("default");
+        // the action is scoped to the page's nonprofit, so it finds nothing
+        await bapp_set_default(BANK, hosted.id);
         return new Response("done");
       });
 

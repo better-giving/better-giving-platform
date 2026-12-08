@@ -86,8 +86,8 @@ export function BankCodeStep({ step }: { step: ICodeStep }) {
       </h2>
       <p className="mt-1">
         We sent a 6-digit code to{" "}
-        <b className="font-semibold text-gray-12">{step.email}</b>. A bank
-        account can be added only with it.
+        <b className="font-semibold text-gray-12">{step.email}</b>. You need it
+        to add or change a bank account.
       </p>
       <fetcher.Form ref={verify_form} method="POST" className="contents">
         <Field

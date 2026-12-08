@@ -4,7 +4,6 @@ import { site_user_id } from "@/site-pages";
 import { app } from "../env";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { user_reaches_npo } from "../pg/queries/npo-access";
-import { banking_apps } from "../pg/schema/banking";
 import { site_bank_codes } from "../pg/schema/hosted-sites";
 import { read_site_session } from "./session";
 
@@ -233,12 +232,19 @@ export async function bank_form_caller(
   };
 }
 
-/** spends the open code for one change. true once, then false */
+/** the one code a request spent, and the stamp it spent it with */
+export interface IClaim {
+  id: string;
+  at: string;
+}
+
+/** spends the open code for one change and says which one it was: the claim
+ * once, then null */
 export async function consume_unlock(
   db: DbOrTx,
   session_id: string,
   now = new Date()
-): Promise<boolean> {
+): Promise<IClaim | null> {
   const spent = await db
     .update(site_bank_codes)
     .set({ spent_at: iso(now) })
@@ -254,38 +260,31 @@ export async function consume_unlock(
       )
     )
     .returning({ id: site_bank_codes.id });
-  return spent.length > 0;
+  return spent[0] ? { id: spent[0].id, at: iso(now) } : null;
 }
 
-/** gives back the code `consume_unlock` just spent, for a change that did not
- * happen, so a refused or no-op post costs the member nothing */
+/** gives back the code a request claimed, for a change that did not happen, so
+ * a refused or no-op post costs the member nothing. only that row, and only
+ * while it still carries that claim's stamp and its window is open: a code
+ * another request has since spent, claimed again or let expire stays as it is */
 export async function release_unlock(
   db: DbOrTx,
-  session_id: string,
+  claim: IClaim,
   now = new Date()
 ): Promise<boolean> {
-  const [row] = await db
-    .select({ id: site_bank_codes.id })
-    .from(site_bank_codes)
+  const back = await db
+    .update(site_bank_codes)
+    .set({ spent_at: null })
     .where(
       and(
-        eq(site_bank_codes.session_id, session_id),
-        isNotNull(site_bank_codes.spent_at),
+        eq(site_bank_codes.id, claim.id),
+        eq(site_bank_codes.spent_at, claim.at),
         isNotNull(site_bank_codes.verified_at),
         gt(
           site_bank_codes.verified_at,
           iso(new Date(now.getTime() - UNLOCK_MS))
         )
       )
-    )
-    .orderBy(desc(site_bank_codes.spent_at))
-    .limit(1);
-  if (!row) return false;
-  const back = await db
-    .update(site_bank_codes)
-    .set({ spent_at: null })
-    .where(
-      and(eq(site_bank_codes.id, row.id), isNotNull(site_bank_codes.spent_at))
     )
     .returning({ id: site_bank_codes.id });
   return back.length > 0;
@@ -302,21 +301,6 @@ export function bank_post_of(
     new RegExp(`^/admin/${npo_id}/banking/(\\d{1,18})(/delete)?/?$`)
   );
   return m ? { kind: m[2] ? "delete" : "default", bank_id: m[1] } : null;
-}
-
-/** the status of the nonprofit's own bank application, null when there is none
- * (or it is another nonprofit's): a Set Default or a Delete is judged to have
- * happened by this status changing */
-export async function bank_status(
-  db: DbOrTx,
-  npo_id: number,
-  bank_id: string
-): Promise<string | null> {
-  const [row] = await db
-    .select({ npo_id: banking_apps.npo_id, status: banking_apps.status })
-    .from(banking_apps)
-    .where(eq(banking_apps.id, bank_id));
-  return row && row.npo_id === npo_id ? row.status : null;
 }
 
 /** what a person was doing when the code step stopped them, so the page can

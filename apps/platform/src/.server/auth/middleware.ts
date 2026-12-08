@@ -13,6 +13,7 @@ import {
 import { hosted_site_of } from "$/hosting/public";
 import { db } from "$/pg/db";
 import { user_reaches_npo } from "$/pg/queries/npo-access";
+import type { IClaim } from "$/site-auth/bank-code";
 import type { ISiteSession } from "$/site-auth/session";
 import { auth } from "./auth";
 import { to_auth } from "./to-auth";
@@ -130,11 +131,7 @@ export const admin_layout_mdlwr: MiddlewareFunction = async (args, next) => {
   // with no code verified, the person goes through the code step and is sent
   // back to finish it. any other banking post spends it here
   const changes = request.method !== "GET" && request.method !== "HEAD";
-  let claimed: {
-    kind: "default" | "delete";
-    bank_id: string;
-    before: string | null;
-  } | null = null;
+  let claimed: IClaim | null = null;
   if (changes && is_banking_page(id, url.pathname)) {
     const on_code_page = is_bank_code_page(id, url.pathname);
     const code_step = on_code_page && is_form(request);
@@ -146,16 +143,13 @@ export const admin_layout_mdlwr: MiddlewareFunction = async (args, next) => {
           throw resp.status(403, "Enter the code we emailed you first");
         }
       } else if (post) {
-        if (!(await m.consume_unlock(db, site.id))) {
+        claimed = await m.consume_unlock(db, site.id);
+        if (!claimed) {
           const finish = m.sign_finish(site.id, `${post.kind}:${post.bank_id}`);
           throw redirect(
             `/admin/${id}/banking/new?finish=${encodeURIComponent(finish)}`
           );
         }
-        claimed = {
-          ...post,
-          before: await m.bank_status(db, id, post.bank_id),
-        };
       } else if (!(await m.consume_unlock(db, site.id))) {
         throw resp.status(403, "Enter the code we emailed you first");
       }
@@ -166,23 +160,24 @@ export const admin_layout_mdlwr: MiddlewareFunction = async (args, next) => {
   context.set(admin_ctx, id);
   if (!claimed) return next();
 
-  const { bank_status, release_unlock } = await import("$/site-auth/bank-code");
+  const [{ release_unlock }, { track_bank_write }] = await Promise.all([
+    import("$/site-auth/bank-code"),
+    import("$/pg/queries/banking"),
+  ]);
+  const wrote = { landed: false };
   let res: Awaited<ReturnType<typeof next>> | undefined;
   let failure: { err: unknown } | undefined;
   try {
-    res = await next();
+    res = await track_bank_write(wrote, next);
   } catch (err) {
     failure = { err };
   }
-  // what the code pays for is judged by what the account now is, not by how the
-  // post ended: a change that landed before a later step failed (the notice to
-  // the team) is a spent code, and one that did not land gives it back
-  const after = await bank_status(db, id, claimed.bank_id);
-  const changed =
-    claimed.kind === "delete"
-      ? claimed.before !== null && after === null
-      : claimed.before !== "default" && after === "default";
-  if (!changed) await release_unlock(db, site.id);
+  // the action records the moment its write lands, so what the code pays for
+  // is that and nothing read back afterwards: a write that landed keeps the
+  // code spent even if a later step (the notice to the team) failed or another
+  // request has since changed the account, and a post that wrote nothing gives
+  // back the one code it claimed
+  if (!wrote.landed) await release_unlock(db, claimed);
   if (failure) throw failure.err;
   return res as Awaited<ReturnType<typeof next>>;
 };
