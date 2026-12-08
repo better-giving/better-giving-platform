@@ -3,7 +3,7 @@ import { get_session } from "#/.server/auth";
 import { sign_recipient } from "#/.server/wise-grant";
 import { report_error } from "#/errors/report";
 import { resp } from "@/helpers/https";
-import { has_site_cookie } from "@/site-pages";
+import { has_site_cookie, page_npo_of } from "@/site-pages";
 import { wise } from "$/env";
 
 /** what the bank-details form is allowed to ask Wise, and nothing else.
@@ -65,7 +65,12 @@ async function handle_request(
         import("$/pg/db"),
         import("$/site-auth/bank-code"),
       ]);
-      const caller = await bank_form_caller(db, request, user);
+      const caller = await bank_form_caller(
+        db,
+        request,
+        user,
+        page_npo_of(request)
+      );
       if (caller?.who === "site" && !caller.unlocked) {
         return resp.fail(403, "Enter the code we emailed you first");
       }

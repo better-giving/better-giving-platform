@@ -3,7 +3,7 @@ import { nonEmpty, picklist, pipe, safeParse, string } from "valibot";
 import { get_session } from "#/.server/auth";
 import { upload_limits } from "@/constants/upload";
 import { resp, search } from "@/helpers/https";
-import { has_site_cookie } from "@/site-pages";
+import { has_site_cookie, page_npo_of } from "@/site-pages";
 import {
   basename,
   DOC_TYPES,
@@ -34,7 +34,12 @@ export const action: ActionFunction = async ({ request, url }) => {
       import("$/pg/db"),
       import("$/site-auth/bank-code"),
     ]);
-    const caller = await bank_form_caller(db, request, user);
+    const caller = await bank_form_caller(
+      db,
+      request,
+      user,
+      page_npo_of(request)
+    );
     if (caller?.who === "site" && !caller.unlocked) {
       return resp.fail(403, "Enter the code we emailed you first");
     }

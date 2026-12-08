@@ -74,6 +74,23 @@ export const SITE_SESSION_COOKIE = "bg_site_session";
 export const has_site_cookie = (request: Request): boolean =>
   (request.headers.get("cookie") ?? "").includes(`${SITE_SESSION_COOKIE}=`);
 
+/** the nonprofit of the admin page a same-origin call was made from, read off
+ * its `Referer`, or null. a hint only, for a route that has no nonprofit in its
+ * own path: it picks which of the caller's own identities acts, and each keeps
+ * its own rights, so a made-up one raises nothing */
+export const page_npo_of = (request: Request): number | null => {
+  const from = request.headers.get("referer");
+  if (!from) return null;
+  try {
+    const url = new URL(from);
+    if (url.origin !== new URL(request.url).origin) return null;
+    const id = url.pathname.match(/^\/admin\/(\d+)(?:\/|$)/)?.[1];
+    return id ? Number(id) : null;
+  } catch {
+    return null;
+  }
+};
+
 /** the id a site session answers to where a user id is asked for (the layout's
  * stand-in user, the folder an upload lands in, a recipient's grant): the same
  * for every request of one session, and no account's. here, not with the

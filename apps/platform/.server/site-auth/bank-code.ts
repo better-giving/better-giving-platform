@@ -182,14 +182,17 @@ export async function is_unlocked(
 /** who a route outside the admin layout answers to when the bank form calls
  * it (the Wise lookups, the statement upload). the layout's rule, so the form
  * and the banking post agree on who is acting: an account that reaches the
- * site's nonprofit goes as itself, and otherwise a live site session does, as
- * the stand-in user it is there. a site caller also says whether its emailed
+ * page's nonprofit goes as itself, and otherwise a live site session for that
+ * nonprofit does, as the stand-in user it is there. `page_npo` is the page the
+ * call came from (`page_npo_of`); without it the site's own nonprofit stands
+ * in for it. a site caller also says whether its emailed
  * code is verified. reading that spends nothing: the banking post that files
  * the account spends it. null when neither is there */
 export async function bank_form_caller(
   db: DbOrTx,
   request: Request,
   user: { id: string; role?: string | null } | undefined,
+  page_npo: number | null,
   now = new Date()
 ): Promise<
   | { who: "account"; id: string }
@@ -198,15 +201,17 @@ export async function bank_form_caller(
 > {
   // null with no site cookie, and no query then
   const site = await read_site_session(db, request, now);
+  if (!site) return user ? { who: "account", id: user.id } : null;
+  const target = page_npo ?? site.npo_id;
   if (
     user &&
-    (!site ||
-      user.role === "admin" ||
-      (await user_reaches_npo(db, user.id, site.npo_id)))
+    (user.role === "admin" ||
+      // a site session for another nonprofit is no use on this page
+      site.npo_id !== target ||
+      (await user_reaches_npo(db, user.id, target)))
   ) {
     return { who: "account", id: user.id };
   }
-  if (!site) return null;
   return {
     who: "site",
     id: site_user_id(site),

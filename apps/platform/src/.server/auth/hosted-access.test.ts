@@ -515,11 +515,20 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
 
   const wise = (
     path: string,
-    init: { cookie?: string; method?: string; body?: string } = {}
+    init: {
+      cookie?: string;
+      method?: string;
+      body?: string;
+      /** the admin page the call is made from */
+      referer?: string;
+    } = {}
   ) => {
     const request = new Request(`https://app.test/api/wise/${path}`, {
       method: init.method ?? "GET",
-      headers: init.cookie ? { cookie: init.cookie } : {},
+      headers: {
+        ...(init.cookie ? { cookie: init.cookie } : {}),
+        ...(init.referer ? { referer: init.referer } : {}),
+      },
       body: init.body,
     });
     const args = {
@@ -673,6 +682,56 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
       expect((await wise("v1/currencies", { cookie: m.cookie })).status).toBe(
         200
       );
+    });
+
+    it("goes by the account on a page of a nonprofit it reaches, though the site cookie is for another", async () => {
+      const m = await member();
+      const other = await nonprofit(true);
+      const boss = await person("boss@other.test");
+      await put_members(db() as never, other.id, 1, [
+        { email: "boss@other.test", money: true },
+      ]);
+      current.user = boss;
+      const page = `https://app.test/admin/${other.id}/banking/new`;
+
+      // the page is the other nonprofit's, and the account reaches it
+      expect(
+        (await wise("v1/currencies", { cookie: m.cookie, referer: page }))
+          .status
+      ).toBe(200);
+      // from the site's own page the site session is who is acting
+      expect(
+        (
+          await wise("v1/currencies", {
+            cookie: m.cookie,
+            referer: `https://app.test/admin/${m.npo.id}/banking/new`,
+          })
+        ).status
+      ).toBe(403);
+    });
+
+    it("goes by the account for staff, whatever site cookie it carries", async () => {
+      const m = await member();
+      current.user = { id: "u-staff", email: "s@x.test", role: "admin" };
+      expect((await wise("v1/currencies", { cookie: m.cookie })).status).toBe(
+        200
+      );
+    });
+
+    it("ignores a referer from another site", async () => {
+      const m = await member();
+      const other = await nonprofit(true);
+      const boss = await person("boss@other.test");
+      await put_members(db() as never, other.id, 1, [
+        { email: "boss@other.test", money: true },
+      ]);
+      current.user = boss;
+      const res = await wise("v1/currencies", {
+        cookie: m.cookie,
+        referer: `https://elsewhere.test/admin/${other.id}/banking/new`,
+      });
+      // no page to go by: the site session's own nonprofit stands in
+      expect(res.status).toBe(403);
     });
 
     it("leaves an account session as it was: no code, no site lookup", async () => {
