@@ -6,7 +6,7 @@ vi.mock("./jev", () => ({ jev_choice }));
 
 const { make_layout_picker } = await import("./org-layout");
 
-/** short story, one row: the thresholds say poster */
+/** short story, one row: the thresholds say cover */
 const shape: IOrgShape = {
   story_chars: 120,
   tagline_chars: 40,
@@ -27,38 +27,48 @@ describe("pick_layout", () => {
   });
 
   it("takes Jev's layout over the thresholds", async () => {
-    jev_choice.mockResolvedValueOnce("feature");
+    jev_choice.mockResolvedValueOnce("hub");
 
-    expect(await pick_layout(shape)).toEqual({ layout: "feature", by: "jev" });
+    expect(await pick_layout(shape)).toEqual({ layout: "hub", by: "jev" });
   });
 
   it("falls back to the thresholds when Jev has no answer", async () => {
     jev_choice.mockResolvedValueOnce(null);
 
     expect(await pick_layout(shape)).toEqual({
-      layout: "poster",
+      layout: "cover",
       by: "threshold",
     });
   });
 
-  it("takes card from Jev for an org with no story", async () => {
-    jev_choice.mockResolvedValueOnce("card");
-    const storyless = { ...shape, story_chars: 0 };
+  it("takes intro from Jev for an org with no story and no items", async () => {
+    jev_choice.mockResolvedValueOnce("intro");
+    const empty = { ...shape, story_chars: 0, campaigns: 0, programs: 0 };
 
-    expect(await pick_layout(storyless)).toEqual({ layout: "card", by: "jev" });
+    expect(await pick_layout(empty)).toEqual({ layout: "intro", by: "jev" });
   });
 
-  it("refuses card for an org with a story, which card has no room for, and keeps nothing", async () => {
-    jev_choice.mockResolvedValueOnce("card").mockResolvedValueOnce("letter");
+  it("refuses intro for an org with a story, which intro has no room for, and keeps nothing", async () => {
+    jev_choice.mockResolvedValueOnce("intro").mockResolvedValueOnce("article");
 
     expect(await pick_layout(shape)).toEqual({
-      layout: "poster",
+      layout: "cover",
       by: "threshold",
     });
-    expect(await pick_layout(shape)).toEqual({ layout: "letter", by: "jev" });
+    expect(await pick_layout(shape)).toEqual({ layout: "article", by: "jev" });
   });
 
-  it("sends Jev the measures alone, asking for one of the five layouts", async () => {
+  it("refuses intro for an org with items but no story", async () => {
+    jev_choice.mockResolvedValueOnce("intro");
+    const items_only = { ...shape, story_chars: 0 };
+
+    expect(await pick_layout(items_only)).toEqual({
+      layout: "cover",
+      by: "threshold",
+    });
+  });
+
+  it("sends Jev the measures alone, asking for one of the four layouts", async () => {
     jev_choice.mockResolvedValueOnce(null);
 
     await pick_layout(shape);
@@ -66,11 +76,10 @@ describe("pick_layout", () => {
     const [state, question] = jev_choice.mock.calls[0]!;
     expect(state).toEqual({ ...shape });
     expect(Object.keys(question.criteria).sort()).toEqual([
-      "card",
-      "feature",
+      "article",
+      "cover",
       "hub",
-      "letter",
-      "poster",
+      "intro",
     ]);
   });
 });
@@ -80,15 +89,15 @@ describe("pick_layout memo", () => {
 
   it("asks Jev once per shape, whatever its key order, and keeps the answer", async () => {
     const pick_layout = make_layout_picker();
-    jev_choice.mockResolvedValueOnce("feature");
+    jev_choice.mockResolvedValueOnce("hub");
 
     const reordered = Object.fromEntries(
       Object.entries(shape).reverse()
     ) as unknown as IOrgShape;
 
-    expect(await pick_layout(shape)).toEqual({ layout: "feature", by: "jev" });
+    expect(await pick_layout(shape)).toEqual({ layout: "hub", by: "jev" });
     expect(await pick_layout(reordered)).toEqual({
-      layout: "feature",
+      layout: "hub",
       by: "jev",
     });
     expect(jev_choice).toHaveBeenCalledOnce();
@@ -99,7 +108,7 @@ describe("pick_layout memo", () => {
     let answer!: (v: string) => void;
     jev_choice
       .mockReturnValueOnce(new Promise((r) => (answer = r)))
-      .mockResolvedValueOnce("letter");
+      .mockResolvedValueOnce("article");
 
     const first = pick_layout(shape);
     const second = pick_layout(shape);
@@ -115,7 +124,7 @@ describe("pick_layout memo", () => {
     jev_choice.mockResolvedValueOnce(null).mockResolvedValueOnce("hub");
 
     expect(await pick_layout(shape)).toEqual({
-      layout: "poster",
+      layout: "cover",
       by: "threshold",
     });
     expect(await pick_layout(shape)).toEqual({ layout: "hub", by: "jev" });
@@ -126,13 +135,13 @@ describe("pick_layout memo", () => {
   it("asks Jev again once a kept answer is past its ttl", async () => {
     let t = 0;
     const pick_layout = make_layout_picker({ ttl_ms: 1000, now: () => t });
-    jev_choice.mockResolvedValueOnce("hub").mockResolvedValueOnce("letter");
+    jev_choice.mockResolvedValueOnce("hub").mockResolvedValueOnce("article");
 
     await pick_layout(shape);
     t = 999;
     expect((await pick_layout(shape)).layout).toBe("hub");
     t = 1000;
-    expect((await pick_layout(shape)).layout).toBe("letter");
+    expect((await pick_layout(shape)).layout).toBe("article");
     expect(jev_choice).toHaveBeenCalledTimes(2);
   });
 

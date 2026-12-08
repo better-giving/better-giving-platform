@@ -1,4 +1,5 @@
 import { AskHost } from "@better-giving/ui";
+import { eq } from "drizzle-orm";
 import { createRoutesStub, useLocation } from "react-router";
 import {
   afterAll,
@@ -876,5 +877,75 @@ describe("funds — stale opt out", () => {
     expect(res).toEqual({
       error: "You're no longer part of this campaign.",
     });
+  });
+});
+
+describe("funds — feature star", () => {
+  const seed_drives = async () => {
+    const npo = await seed_npo();
+    const other = await seed_npo({
+      registration_number: "EIN-STAR",
+      name: "Star Owner NPO",
+    });
+    const creator = await seed_user("star@test.com", "Star", "Maker");
+    const seed = (n: number, name: string, vals: object = {}) =>
+      seed_fund({
+        id: `eeeeeeee-000${n}-000${n}-000${n}-00000000000${n}`,
+        name,
+        npo_owner: other.id,
+        creator_id: creator.id,
+        members: [npo.id, other.id],
+        published: true,
+        expiration: "2099-03-04T00:00:00.000Z",
+        ...vals,
+      });
+    return { npo, seed };
+  };
+
+  it("gives each row a Feature button named for it, with the help line under the tabs", async () => {
+    const { npo, seed } = await seed_drives();
+    await seed(1, "Spring drive");
+
+    const screen = await render_funds(npo.id);
+
+    await expect
+      .element(
+        screen.getByText(
+          "Feature one to show it first on your Better Giving page.",
+          { exact: true }
+        )
+      )
+      .toBeVisible();
+    await expect
+      .element(
+        screen.getByRole("button", {
+          name: "Feature Spring drive",
+          exact: true,
+        })
+      )
+      .toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("marks the featured row pressed and an ended row aria-disabled", async () => {
+    const { npo, seed } = await seed_drives();
+    const live = await seed(1, "Live drive");
+    await seed(2, "Old drive", { expiration: "2020-01-02T00:00:00.000Z" });
+    await test_db
+      .current!.db.update(npos)
+      .set({ featured_fund_id: live.id })
+      .where(eq(npos.id, npo.id));
+
+    const screen = await render_funds(npo.id);
+
+    await expect
+      .element(
+        screen.getByRole("button", { name: "Feature Live drive", exact: true })
+      )
+      .toHaveAttribute("aria-pressed", "true");
+    await expect
+      .element(
+        screen.getByRole("button", { name: "Feature Old drive", exact: true })
+      )
+      .toHaveAttribute("aria-disabled", "true");
   });
 });

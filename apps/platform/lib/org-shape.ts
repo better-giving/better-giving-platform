@@ -63,5 +63,5 @@ const LAYOUTS: readonly string[] = ["intro", "cover", "article", "hub"];
 export function normalize_layout(value: unknown): TOrgLayout | null {
   if (typeof value !== "string") return null;
   if (LAYOUTS.includes(value)) return value as TOrgLayout;
-  return SUCCESSOR[value] ?? null;
+  return Object.hasOwn(SUCCESSOR, value) ? SUCCESSOR[value] : null;
 }

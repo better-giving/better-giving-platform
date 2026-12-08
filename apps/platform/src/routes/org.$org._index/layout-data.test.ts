@@ -330,3 +330,65 @@ describe("layout lists", () => {
     });
   });
 });
+
+describe("the Campaigns list order", () => {
+  const ok = <T>(value: T) => ({ status: "fulfilled" as const, value });
+  const NOW = new Date("2026-10-23T09:00:00Z");
+  const own = (id: string) => ({
+    id,
+    name: `Own ${id}`,
+    to: `/org/acme/${id}`,
+    banner: null,
+    raised: 0,
+    with_org: null,
+    ends_at: null,
+    excerpt: "",
+  });
+  const supporter = (id: string, o: Partial<IFundItem> = {}) =>
+    fund({ id, name: `Supporter ${id}`, npo_owner: 99, ...o });
+  const ids = (featured_fund_id: string | null, funds: IFundItem[]) =>
+    layout_lists({
+      npo: { id: NPO_ID, slug: "acme", featured_fund_id },
+      campaigns: [own("c1"), own("c2")],
+      funds: ok(funds),
+      programs: ok([]),
+      media: ok([]),
+      now: NOW,
+    }).give.map((g) => g.id);
+
+  it("lists the nonprofit's own campaigns, then the supporter campaigns, with none featured", () => {
+    expect(ids(null, [supporter("s1"), supporter("s2")])).toEqual([
+      "c1",
+      "c2",
+      "s1",
+      "s2",
+    ]);
+  });
+
+  it("puts the featured supporter campaign first and leaves the rest in order", () => {
+    expect(
+      ids("s2", [supporter("s1"), supporter("s2"), supporter("s3")])
+    ).toEqual(["s2", "c1", "c2", "s1", "s3"]);
+  });
+
+  it("drops a featured campaign that has ended, keeping today's order", () => {
+    const ended = supporter("s2", { expiration: 1577836800 });
+    expect(ids("s2", [supporter("s1"), ended])).toEqual(["c1", "c2", "s1"]);
+  });
+
+  it("ignores a featured id that is not among the open supporter campaigns", () => {
+    expect(ids("gone", [supporter("s1")])).toEqual(["c1", "c2", "s1"]);
+  });
+
+  it("shows a supporter campaign by its creator alone, with no kind label", () => {
+    const lists = layout_lists({
+      npo: { id: NPO_ID, featured_fund_id: "s1" },
+      campaigns: [],
+      funds: ok([supporter("s1", { creator_name: "Jane Doe" })]),
+      programs: ok([]),
+      media: ok([]),
+      now: NOW,
+    });
+    expect(lists.give[0]?.byline).toBe("by Jane Doe");
+  });
+});
