@@ -36,6 +36,10 @@
   // hold; set the stage's real one before a deploy, since `wrangler deploy`
   // overwrites dashboard vars with these.
   "vars": {
+    // placeholder: the deploy sets the commit sha with
+    // `wrangler deploy --var RELEASE:<sha>`. empty, connector hello reports
+    // release "dev" and sentry events carry none
+    "RELEASE": "",
     "STAGE": "staging",
     "BASE_URL": "placeholder",
     "APP_SLUG": "placeholder",

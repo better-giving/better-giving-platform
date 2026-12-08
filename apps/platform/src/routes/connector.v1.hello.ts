@@ -3,17 +3,17 @@ import { CONNECTOR_ACTIONS, HOSTED_SITE_ACTIONS } from "$/connector/actions";
 import { reserve_ip } from "$/connector/gate";
 import { connector_route } from "$/connector/http";
 import { problem } from "$/connector/problem";
+import { release } from "$/env";
 
 const NO_STORE = { "cache-control": "no-store" };
 
 export const loader = connector_route(({ request }: LoaderFunctionArgs) => {
   if (!reserve_ip("hello", request)) return problem(429, "rate_limited");
-  const sha = process.env.VERCEL_GIT_COMMIT_SHA?.trim();
   return Response.json(
     {
       service: "better-giving",
       contract: 1,
-      release: sha || "dev",
+      release: release() ?? "dev",
       name: "Better Giving",
       actions: [...CONNECTOR_ACTIONS, ...HOSTED_SITE_ACTIONS],
     },

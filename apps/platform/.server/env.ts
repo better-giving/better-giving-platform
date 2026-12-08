@@ -185,6 +185,14 @@ export const sentry = {
   dsn: process.env.SENTRY_DSN,
 } as const;
 
+/** the running build's release: RELEASE where the deploy sets it (the worker,
+ * `wrangler deploy --var RELEASE:<sha>`), else vercel's own commit sha. read
+ * per call, not at import */
+export const release = (): string | undefined =>
+  process.env.RELEASE?.trim() ||
+  process.env.VERCEL_GIT_COMMIT_SHA?.trim() ||
+  undefined;
+
 export const smtp = {
   password: process.env.SMTP_PASSWORD,
 } as const;

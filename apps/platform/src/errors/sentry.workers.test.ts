@@ -48,9 +48,11 @@ describe("withSentry's options", () => {
     expect(sdk.sentry_options()).toEqual({ enabled: false });
   });
 
-  test("are what init was given", () => {
+  test("are what init was given, under the deploy's release", () => {
+    vi.stubEnv("RELEASE", " 0123abc ");
     const options = { dsn: "https://k@bugsink.example/1", environment: "x" };
     sdk.init(options);
-    expect(sdk.sentry_options()).toBe(options);
+    expect(sdk.sentry_options()).toEqual({ ...options, release: "0123abc" });
+    vi.unstubAllEnvs();
   });
 });
