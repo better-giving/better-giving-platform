@@ -49,9 +49,10 @@ export const FundItem = (props: Props) => {
   // a click flips the star at once; the reload that follows confirms it
   const featured =
     feature_fetcher.state === "idle" ? !!props.featured : !props.featured;
-  // a campaign that can't show on the page (ended, closed, a draft) can't be
-  // starred; one already featured stays starrable, so it can be unstarred
-  const over = status !== STATUS_WORD.live && !props.featured;
+  // a campaign that can't show on the page (ended, closed, a draft) or that
+  // the nonprofit runs itself can't be starred; one already featured stays
+  // starrable, so it can be unstarred
+  const over = (status !== STATUS_WORD.live || props.isSelf) && !props.featured;
   const toggle_feature = () => {
     if (over || feature_fetcher.state !== "idle") return;
     feature_fetcher.submit(
