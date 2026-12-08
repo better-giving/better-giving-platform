@@ -691,6 +691,7 @@ const gift_cols = {
   donor_email: donation_donors.email,
   donor_name: donation_donors.name,
   private_msg: donation_donors.private_msg,
+  recipient_npo: donation_recipients.npo_id,
   campaign_id: donations.campaign_id,
   campaign_owner: campaigns.owner_npo_id,
   created_at: donations.created_at,
@@ -720,6 +721,7 @@ type GiftRow = {
   donor_email: string;
   donor_name: string | null;
   private_msg: string | null;
+  recipient_npo: number | null;
   campaign_id: string | null;
   campaign_owner: number | null;
   created_at: string;
@@ -728,9 +730,12 @@ type GiftRow = {
 };
 
 // The note is `private_msg`, the donor's message to the nonprofit;
-// `public_msg` is the one shown on the nonprofit's page.
-function gift_note(msg: string | null): string | null {
-  return msg?.trim() || null;
+// `public_msg` is the one shown on the nonprofit's page. It is written for the
+// gift's direct recipient, so a nonprofit that sees the gift only through a
+// distribution or a fund it owns gets null.
+function gift_note(row: GiftRow, npo_id: number): string | null {
+  if (row.recipient_npo !== npo_id) return null;
+  return row.private_msg?.trim() || null;
 }
 
 function gift_of(row: GiftRow, npo_id: number) {
@@ -761,7 +766,7 @@ function gift_of(row: GiftRow, npo_id: number) {
     donor_id: who.id,
     donor_name: row.donor_name ?? "",
     donor_email: who.email,
-    note: gift_note(row.private_msg),
+    note: gift_note(row, npo_id),
     coin: null,
     coin_amount: null,
     status: stand.status,

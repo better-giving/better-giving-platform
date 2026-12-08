@@ -641,6 +641,57 @@ describe("forms", () => {
 });
 
 describe("donations, donors, results, recurring", () => {
+  test("a note goes only to the gift's direct recipient", async () => {
+    const a = await pair("Alpha", "EIN-A", "a@test.com");
+    const b = await pair("Beta", "EIN-B", "b@test.com");
+    await seed_fund(db(), {
+      id: "fund-a",
+      npo_owner: a.npo.id,
+      creator_id: a.owner.id,
+      active: true,
+    });
+    await insert_gift({
+      id: "g-fund",
+      fund_id: "fund-a",
+      email: "ada@example.com",
+      amount: 10,
+      private_msg: "To the fund",
+      created_at: "2024-03-02T12:00:00.000Z",
+    });
+    await insert_gift({
+      id: "g-split",
+      npo_id: b.npo.id,
+      email: "ada@example.com",
+      amount: 10,
+      private_msg: "For Beta",
+      created_at: "2024-03-01T12:00:00.000Z",
+    });
+    await db().insert(dists).values({
+      id: "dist-split-a",
+      donation_id: "g-split",
+      status: "settled",
+      date_created: "2024-03-01T12:00:00.000Z",
+      to_id: a.npo.id,
+      amount_denom: "USD",
+      amount: 5,
+      amount_usd: 5,
+      net: 5,
+    });
+
+    const notes = async (key: string) => {
+      const res = await get(donations_loader, "/connector/v1/donations", key);
+      const body = (await res.json()) as {
+        data: { id: string; note: string | null }[];
+      };
+      return body.data.map((g) => [g.id, g.note]);
+    };
+    expect(await notes(a.key)).toEqual([
+      ["g-fund", null],
+      ["g-split", null],
+    ]);
+    expect(await notes(b.key)).toEqual([["g-split", "For Beta"]]);
+  });
+
   test("a gift's note is the donor's private message, trimmed, else null", async () => {
     const a = await pair("Alpha", "EIN-A", "a@test.com");
     const b = await pair("Beta", "EIN-B", "b@test.com");
