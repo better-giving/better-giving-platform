@@ -531,6 +531,37 @@ describe("ItemsByCount", () => {
   });
 });
 
+describe("stack", () => {
+  test("a stacked list keeps three campaigns in one column at 1440, for a narrow reading column", async () => {
+    await page.viewport(1440, 900);
+    const screen = await mount(
+      <ItemsByCount items={gives(3)} now={NOW} stack />
+    );
+    const cards = Array.from(
+      screen.container.querySelectorAll("ul[data-count='3'] > li")
+    );
+    expect(cards).toHaveLength(3);
+    const lefts = new Set(
+      cards.map((c) => Math.round(c.getBoundingClientRect().left))
+    );
+    expect(lefts.size).toBe(1);
+  });
+
+  test("untitled videos name the whole set, even before 'See all' shows the rest", async () => {
+    await page.viewport(1440, 900);
+    const screen = await mount(
+      <ItemsByCount
+        items={[video(1), video(2), video(3), video(4)]}
+        now={NOW}
+      />
+    );
+    const titles = Array.from(screen.container.querySelectorAll("iframe")).map(
+      (f) => f.title
+    );
+    expect(titles).toEqual(["Video 1 of 4", "Video 2 of 4", "Video 3 of 4"]);
+  });
+});
+
 describe("See all", () => {
   test("four videos show the first 3 and 'See all 4 videos', which brings in the fourth", async () => {
     await page.viewport(1440, 900);

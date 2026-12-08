@@ -65,6 +65,7 @@ export function Article(props: IOrgLayout) {
             videos={props.videos}
             failed={props.failed}
             now={props.now}
+            stack
           />
           <DonorWords
             messages={props.messages}

@@ -32,12 +32,16 @@ export function has_ways_to_help({ failed, ...lists }: TLists): boolean {
   return KINDS.some((k) => failed[k] || lists[k].length > 0);
 }
 
-interface IWaysToHelp extends TLists, Pick<IOrgLayout, "now"> {}
+interface IWaysToHelp extends TLists, Pick<IOrgLayout, "now"> {
+  /** one card per row at every width, for a column too narrow for halves or
+   * thirds (the Article's 720px reading column) */
+  stack?: boolean;
+}
 
 /** every way to give past the hero, laid out by count, with a failed list's
  * line under the rest. nothing to show and nothing failed leaves the section
  * out */
-export function WaysToHelp({ failed, now, ...lists }: IWaysToHelp) {
+export function WaysToHelp({ failed, now, stack, ...lists }: IWaysToHelp) {
   const heading_id = useId();
   if (!has_ways_to_help({ failed, ...lists })) return null;
   const items = KINDS.flatMap<TOrgItem>((k) => lists[k]);
@@ -48,7 +52,7 @@ export function WaysToHelp({ failed, now, ...lists }: IWaysToHelp) {
       <h2 id={heading_id} className={SECTION_HEADING}>
         Ways to help
       </h2>
-      <ItemsByCount items={items} now={now} />
+      <ItemsByCount items={items} now={now} stack={stack} />
       {failures.map((k) => (
         <FailedLine key={k} kind={k} />
       ))}

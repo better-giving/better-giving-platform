@@ -9,6 +9,9 @@ export interface IItemsByCount {
   items: TOrgItem[];
   /** epoch ms, see `GiveCard` */
   now: number;
+  /** one card per row at every width, for a column too narrow for halves or
+   * thirds; a lone card is still the feature card */
+  stack?: boolean;
 }
 
 /** how many of a kind show before "See all N" */
@@ -20,7 +23,7 @@ const FIRST = 3;
  * own count, and videos follow their own, so a mixed list renders campaigns,
  * then programs, then videos. on a phone every count is a single stack.
  * nothing for no items */
-export function ItemsByCount({ items, now }: IItemsByCount) {
+export function ItemsByCount({ items, now, stack }: IItemsByCount) {
   if (items.length === 0) return null;
   const give = items.filter(
     (x): x is IGiveItem => x.kind === "campaign" || x.kind === "supporter"
@@ -29,8 +32,10 @@ export function ItemsByCount({ items, now }: IItemsByCount) {
   const videos = items.filter((x): x is IVideoItem => x.kind === "video");
   return (
     <div className="flex flex-col gap-4">
-      {give.length > 0 && <ByCount items={give} now={now} />}
-      {programs.length > 0 && <ByCount items={programs} now={now} />}
+      {give.length > 0 && <ByCount items={give} now={now} stack={stack} />}
+      {programs.length > 0 && (
+        <ByCount items={programs} now={now} stack={stack} />
+      )}
       <VideoReveal videos={videos} />
     </div>
   );
@@ -44,10 +49,23 @@ interface IVideoReveal {
  * are not rendered until asked for, since each is a player */
 function VideoReveal({ videos }: IVideoReveal) {
   const [open, set_open] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
   const more = videos.length > FIRST && !open;
+
+  // the button goes when pressed: focus moves to the first video it brought in
+  useEffect(() => {
+    if (!open) return;
+    wrap.current?.querySelectorAll("iframe")[FIRST]?.focus();
+  }, [open]);
+
   return (
     <>
-      <VideoSet videos={more ? videos.slice(0, FIRST) : videos} />
+      <div ref={wrap} className="contents">
+        <VideoSet
+          videos={more ? videos.slice(0, FIRST) : videos}
+          total={videos.length}
+        />
+      </div>
       {more && (
         <button
           type="button"
@@ -67,16 +85,17 @@ type TCardItem = IGiveItem | IProgramItem;
 interface IByCount {
   items: TCardItem[];
   now: number;
+  stack?: boolean;
 }
 
-function ByCount({ items, now }: IByCount) {
+function ByCount({ items, now, stack }: IByCount) {
   const n = items.length;
   if (n > FIRST) {
     const noun = items[0]?.kind === "program" ? "programs" : "campaigns";
     return <RevealGrid items={items} now={now} noun={noun} />;
   }
   return (
-    <ul data-count={n} className={`grid gap-4 ${count_grid(n)}`}>
+    <ul data-count={n} className={`grid gap-4 ${stack ? "" : count_grid(n)}`}>
       {items.map((x) => (
         <li key={x.id}>
           <ItemCard item={x} now={now} feature={n === 1} />
