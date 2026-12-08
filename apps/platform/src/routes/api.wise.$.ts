@@ -59,8 +59,9 @@ async function handle_request(
   const { user } = await get_session(request);
   let user_id = user?.id;
   try {
-    // an account with no site cookie never touches the site code
-    if (!user || has_site_cookie(request)) {
+    // no site cookie, no site code: an account is judged as it always was and
+    // no session at all is the 401 below, with no database touched
+    if (has_site_cookie(request)) {
       const [{ db }, { bank_form_caller }] = await Promise.all([
         import("$/pg/db"),
         import("$/site-auth/bank-code"),

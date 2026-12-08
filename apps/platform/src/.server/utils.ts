@@ -35,7 +35,7 @@ export const admin_checks = async (
   const { user } = await get_session(request);
   // the admin layout's rule: an account that reaches the nonprofit goes as
   // itself, and otherwise a live site session does
-  if (opts.site && (!user || has_site_cookie(request))) {
+  if (opts.site && has_site_cookie(request)) {
     // loaded here: the session code uses node:crypto, and a browser-mode test
     // that imports this module must not pull it in
     const { read_site_session } = await import("$/site-auth/session");
