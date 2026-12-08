@@ -31,7 +31,8 @@ export const action: ActionFunction = async ({ request, url }) => {
   }
 
   const session = await auth.api.getSession({ headers: request.headers });
-  // already signed out (another tab): same destination, no cookie to clear
+  // already signed out (another tab): same destination, no account cookie to
+  // clear (a site clear above still goes out)
   // not to_auth: its sign-in returns to /logout, which has no loader
   if (!session) return redirect(to, { headers });
 

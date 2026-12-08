@@ -107,9 +107,9 @@ export const admin_layout_mdlwr: MiddlewareFunction = async (args, next) => {
     return next();
   }
 
-  // the site-session code uses node:crypto: loaded when a request has no
-  // account of its own, so a browser-mode test that builds its auth mock from
-  // this module never pulls it in
+  // the site-session code uses node:crypto: loaded only off the account path
+  // (no account, or one that can't reach this nonprofit), so a browser-mode
+  // test that builds its auth mock from this module never pulls it in
   const { read_site_session } = await import("$/site-auth/session");
   const site = await read_site_session(db, request);
   if (!site) {
