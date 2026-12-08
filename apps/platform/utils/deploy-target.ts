@@ -7,8 +7,8 @@
 // read from the shell at import, before check_env merges any `.env*` file, so
 // a `.env` can't flip the target.
 //
-// any other value throws, so a typo can't fall through to a vercel build that
-// then deploys as a worker.
+// any other value throws, so a typo fails the build instead of quietly
+// building for vercel.
 export const is_cloudflare = ((v: string | undefined) => {
   if (!v?.trim()) return false;
   if (v === "cloudflare") return true;
