@@ -3,7 +3,11 @@ import { auth } from "#/.server/auth";
 import { login_url } from "#/helpers/login-url";
 import { safe_redirect } from "@/helpers/safe-redirect";
 import { db } from "$/pg/db";
-import { clear_session_cookie, delete_site_session } from "$/site-auth/session";
+import {
+  clear_session_cookie,
+  delete_site_session,
+  token_of,
+} from "$/site-auth/session";
 
 /** `redirect` from the form, else the query: where to sign back in to */
 const asked_return = async (request: Request, url: URL) => {
@@ -18,10 +22,13 @@ export const action: ActionFunction = async ({ request, url }) => {
   const to = back ? login_url(back) : href("/marketplace");
 
   // a session through a hosted site goes with the rest: its row is deleted and
-  // its cookie cleared, whether or not there is an account session too
-  await delete_site_session(db, request);
+  // its cookie cleared, whether or not there is an account session too. a
+  // request that carries no site cookie has none to clear
   const headers = new Headers();
-  headers.append("set-cookie", clear_session_cookie(url));
+  if (token_of(request)) {
+    await delete_site_session(db, request);
+    headers.append("set-cookie", clear_session_cookie(url));
+  }
 
   const session = await auth.api.getSession({ headers: request.headers });
   // already signed out (another tab): same destination, no cookie to clear
