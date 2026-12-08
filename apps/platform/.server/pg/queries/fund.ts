@@ -364,6 +364,12 @@ export async function fund_member_remove(
 
   // one transaction: leaving never keeps a star on the campaign it left
   await db.transaction(async (tx) => {
+    // the nonprofit's row first, always: a star racing this leave waits on it
+    await tx
+      .select({ id: npos.id })
+      .from(npos)
+      .where(eq(npos.id, npo_id))
+      .for("update");
     await tx
       .delete(fund_members)
       .where(
@@ -401,16 +407,38 @@ export async function npo_set_featured_fund(
   fund_id: string,
   on: boolean
 ): Promise<string | null> {
-  const [row] = await db
-    .update(npos)
-    .set({
-      featured_fund_id: on
-        ? sql`CASE WHEN EXISTS (SELECT 1 FROM ${fund_members} WHERE ${fund_members.fund_id} = ${fund_id}::text AND ${fund_members.npo_id} = ${npo_id}) THEN ${fund_id}::text ELSE ${npos.featured_fund_id} END`
-        : sql`CASE WHEN ${npos.featured_fund_id} IS NOT DISTINCT FROM ${fund_id}::text THEN NULL ELSE ${npos.featured_fund_id} END`,
-    })
-    .where(eq(npos.id, npo_id))
-    .returning({ featured: npos.featured_fund_id });
-  return row?.featured ?? null;
+  // the nonprofit's row is locked first, as a leave locks it, so a star racing
+  // a leave reads the membership after the leave has committed
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ featured: npos.featured_fund_id })
+      .from(npos)
+      .where(eq(npos.id, npo_id))
+      .for("update");
+    if (!row) return null;
+    let next = row.featured;
+    if (on) {
+      const [member] = await tx
+        .select({ npo_id: fund_members.npo_id })
+        .from(fund_members)
+        .where(
+          and(
+            eq(fund_members.fund_id, fund_id),
+            eq(fund_members.npo_id, npo_id)
+          )
+        );
+      if (member) next = fund_id;
+    } else if (row.featured === fund_id) {
+      next = null;
+    }
+    if (next !== row.featured) {
+      await tx
+        .update(npos)
+        .set({ featured_fund_id: next })
+        .where(eq(npos.id, npo_id));
+    }
+    return next;
+  });
 }
 
 /** get member npo_ids for a fund */

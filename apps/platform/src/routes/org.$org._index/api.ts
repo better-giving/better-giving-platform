@@ -182,7 +182,7 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
       messages_next,
       campaigns,
       // the old name, for a tab still on the build before the four layouts
-      layout: retired_name(layout),
+      layout: retired_name(layout, shape.story_chars),
       page_layout: layout,
       layout_by: by,
       shape,

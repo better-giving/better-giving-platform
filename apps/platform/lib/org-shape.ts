@@ -67,8 +67,15 @@ export const RETIRED_NAME: Record<TOrgLayout, TRetiredName> = {
   hub: "hub",
 };
 
-export const retired_name = (layout: TOrgLayout): TRetiredName =>
-  RETIRED_NAME[layout];
+/** a hub with a long story is what the old build called feature (story beside
+ * a give panel), so that build renders it as it did */
+export const retired_name = (
+  layout: TOrgLayout,
+  story_chars = 0
+): TRetiredName =>
+  layout === "hub" && story_chars > STORY_SHORT_MAX
+    ? "feature"
+    : RETIRED_NAME[layout];
 
 const LAYOUTS: readonly string[] = ["intro", "cover", "article", "hub"];
 

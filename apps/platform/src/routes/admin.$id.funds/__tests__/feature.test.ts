@@ -121,7 +121,14 @@ function args_for(
   const context = new RouterContextProvider();
   context.set(user_ctx, who as any);
   const form = new FormData();
-  for (const [k, v] of Object.entries(body)) form.set(k, v);
+  for (const [k, v] of Object.entries(body)) {
+    // a test's `intent: "feature"` posts the star's own field, as the row does
+    if (k === "intent") continue;
+    form.set(
+      k === "fund_id" && body.intent === "feature" ? "feature_fund_id" : k,
+      v
+    );
+  }
   return {
     request: new Request(`http://x/admin/${npo_id}/funds`, {
       method: "POST",
@@ -207,7 +214,7 @@ describe("featuring a supporter campaign", () => {
   it("lands the same on a repeated post, never flipping", async () => {
     const { npo, admin, supporter } = await setup();
     const fund = await supporter(1);
-    const on = { fund_id: fund.id, intent: "feature", featured: "true" };
+    const on = { feature_fund_id: fund.id, featured: "true" };
 
     await post(npo.id, admin, on);
     await post(npo.id, admin, on);
@@ -274,13 +281,23 @@ describe("featuring a supporter campaign", () => {
     expect(await featured_of(npo.id)).toBeNull();
   });
 
-  it("answers 400 to an intent it doesn't know, leaving the membership alone", async () => {
+  it("answers 400 to a star with no true/false state, changing nothing and not leaving", async () => {
     const { npo, admin, supporter } = await setup();
     const fund = await supporter(1);
+    await post(npo.id, admin, {
+      fund_id: fund.id,
+      intent: "feature",
+      featured: "true",
+    });
 
     await expect(
-      post(npo.id, admin, { fund_id: fund.id, intent: "remove" })
+      post(npo.id, admin, { feature_fund_id: fund.id })
     ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      post(npo.id, admin, { feature_fund_id: fund.id, featured: "maybe" })
+    ).rejects.toMatchObject({ status: 400 });
+
+    expect(await featured_of(npo.id)).toBe(fund.id);
     const [kept] = await db()
       .select()
       .from(fund_members)
@@ -296,7 +313,7 @@ describe("featuring a supporter campaign", () => {
       post(
         npo.id,
         { id: outsider.id, role: "user" },
-        { fund_id: fund.id, intent: "feature", featured: "true" }
+        { feature_fund_id: fund.id, featured: "true" }
       )
     ).rejects.toMatchObject({ status: 403 });
     expect(await featured_of(npo.id)).toBeNull();
@@ -314,7 +331,7 @@ describe("featuring a supporter campaign", () => {
       post(
         npo.id,
         { id: rival.id, role: "user" },
-        { fund_id: fund.id, intent: "feature", featured: "true" }
+        { feature_fund_id: fund.id, featured: "true" }
       )
     ).rejects.toMatchObject({ status: 403 });
     expect(await featured_of(npo.id)).toBeNull();

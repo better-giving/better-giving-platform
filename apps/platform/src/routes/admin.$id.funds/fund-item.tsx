@@ -56,8 +56,8 @@ export const FundItem = (props: Props) => {
     if (over || feature_fetcher.state !== "idle") return;
     feature_fetcher.submit(
       {
-        fund_id: props.id,
-        intent: "feature",
+        // not `fund_id`: that field is the leave's (see the funds action)
+        feature_fund_id: props.id,
         // the state asked for, so a repeated post lands the same
         featured: String(!props.featured),
       },

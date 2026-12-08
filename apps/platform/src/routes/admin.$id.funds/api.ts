@@ -1,5 +1,5 @@
 import { href, redirect } from "react-router";
-import { literal, optional, safeParse, union } from "valibot";
+import { picklist, safeParse } from "valibot";
 import { admin_ctx } from "#/.server/auth";
 import { dataWithError, dataWithSuccess } from "#/.server/toast";
 import { fund_is_open } from "@/campaign/is-open";
@@ -29,15 +29,16 @@ export const action = async (x: Route.ActionArgs) => {
   const id = x.context.get(admin_ctx);
 
   const fv = await x.request.formData();
-  const p = safeParse(fund_id, fv.get("fund_id"));
+  // featuring posts `feature_fund_id`, never `fund_id`: a build from before
+  // featuring that answers it finds no `fund_id` and refuses, rather than
+  // reading the star as a leave
+  const feature_raw = fv.get("feature_fund_id");
+  const featuring = feature_raw !== null;
+  const p = safeParse(fund_id, featuring ? feature_raw : fv.get("fund_id"));
   if (p.issues) throw resp.status(400, p.issues[0].message);
   const fid = p.output;
-  // anything but "feature" or no intent is no request this route knows
-  const intent = safeParse(
-    optional(union([literal("feature"), literal("leave")])),
-    fv.get("intent") ?? undefined
-  );
-  if (intent.issues) throw resp.status(400, "Unknown request");
+  const on = safeParse(picklist(["true", "false"]), fv.get("featured"));
+  if (featuring && on.issues) throw resp.status(400, "Unknown request");
 
   const fund = await fund_get_or_slug(fid);
   if (!fund) return dataWithError(null, "Campaign not found");
@@ -47,9 +48,7 @@ export const action = async (x: Route.ActionArgs) => {
     return dataWithError(null, "You're no longer part of this campaign.");
   }
 
-  if (intent.output === "feature") {
-    return feature(id, fund, fv.get("featured") === "true");
-  }
+  if (featuring) return feature(id, fund, on.output === "true");
 
   const members = await fund_members_get(fund.id);
   const removed = await fund_member_remove(fund.id, id, members.length === 1);
@@ -85,6 +84,10 @@ async function feature(npo: number, fund: IFeatureFund, on: boolean) {
     return dataWithError(null, "A draft campaign can't be featured.");
   }
   const now = await npo_set_featured_fund(npo, fund.id, on);
+  // the request didn't take (the nonprofit left the campaign meanwhile)
+  if (on && now !== fund.id) {
+    return dataWithError(null, "You're no longer part of this campaign.");
+  }
   return dataWithSuccess(
     null,
     now === fund.id

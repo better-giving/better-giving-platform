@@ -126,6 +126,12 @@ describe("kinds_total", () => {
 });
 
 describe("retired_name", () => {
+  test("a hub with a long story is the old feature, a short one the old hub", () => {
+    expect(retired_name("hub", STORY_SHORT_MAX + 1)).toBe("feature");
+    expect(retired_name("hub", STORY_SHORT_MAX)).toBe("hub");
+    expect(normalize_layout(retired_name("hub", 900))).toBe("hub");
+  });
+
   test.each([
     ["intro", "card"],
     ["cover", "poster"],
