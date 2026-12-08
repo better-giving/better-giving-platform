@@ -2,7 +2,6 @@ import {
   type IOrgShape,
   items_total,
   JUMP_BAR_MIN_KINDS,
-  normalize_layout,
   ROW_MAX,
   STORY_CLAMP,
   STORY_SHORT_MAX,
@@ -67,10 +66,8 @@ export function make_layout_picker({
   return async function pick_layout(shape: IOrgShape): Promise<TPick> {
     const key = shape_key(shape);
     const kept = answers.get(key);
-    // a kept answer is read back through the four, so an old name still lands
-    const kept_layout = normalize_layout(kept?.layout);
-    if (kept && kept_layout && now() - kept.at < ttl_ms) {
-      return { layout: kept_layout, by: "jev" };
+    if (kept && now() - kept.at < ttl_ms) {
+      return { layout: kept.layout, by: "jev" };
     }
     answers.delete(key);
 

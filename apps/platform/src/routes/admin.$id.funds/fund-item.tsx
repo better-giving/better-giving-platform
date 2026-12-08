@@ -49,12 +49,18 @@ export const FundItem = (props: Props) => {
   // a click flips the star at once; the reload that follows confirms it
   const featured =
     feature_fetcher.state === "idle" ? !!props.featured : !props.featured;
-  // a campaign that stopped taking gifts can't be shown first
-  const over = status === STATUS_WORD.ended || status === STATUS_WORD.closed;
+  // a campaign that can't show on the page (ended, closed, a draft) can't be
+  // starred; one already featured stays starrable, so it can be unstarred
+  const over = status !== STATUS_WORD.live && !props.featured;
   const toggle_feature = () => {
     if (over || feature_fetcher.state !== "idle") return;
     feature_fetcher.submit(
-      { fund_id: props.id, intent: "feature" },
+      {
+        fund_id: props.id,
+        intent: "feature",
+        // the state asked for, so a repeated post lands the same
+        featured: String(!props.featured),
+      },
       leave_action
         ? { method: "POST", action: leave_action }
         : { method: "POST" }

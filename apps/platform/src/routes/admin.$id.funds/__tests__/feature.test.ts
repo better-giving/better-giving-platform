@@ -57,7 +57,7 @@ import { npo_admin_mdlwr, user_ctx } from "#/.server/auth";
 import { seed_fund, seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { user } from "$/pg/schema/auth";
 import { campaigns } from "$/pg/schema/campaign";
-import { funds } from "$/pg/schema/fund";
+import { fund_members, funds } from "$/pg/schema/fund";
 import { npos } from "$/pg/schema/npo";
 import { user_npo_memberships } from "$/pg/schema/user";
 import { create_test_db } from "$/pg/test-utils/pglite";
@@ -159,6 +159,7 @@ describe("featuring a supporter campaign", () => {
     const res = await post(npo.id, admin, {
       fund_id: fund.id,
       intent: "feature",
+      featured: "true",
     });
 
     expect(res.toast).toMatch(/Featured/);
@@ -170,8 +171,16 @@ describe("featuring a supporter campaign", () => {
     const a = await supporter(1);
     const b = await supporter(2);
 
-    await post(npo.id, admin, { fund_id: a.id, intent: "feature" });
-    await post(npo.id, admin, { fund_id: b.id, intent: "feature" });
+    await post(npo.id, admin, {
+      fund_id: a.id,
+      intent: "feature",
+      featured: "true",
+    });
+    await post(npo.id, admin, {
+      fund_id: b.id,
+      intent: "feature",
+      featured: "true",
+    });
 
     expect(await featured_of(npo.id)).toBe(b.id);
   });
@@ -180,14 +189,103 @@ describe("featuring a supporter campaign", () => {
     const { npo, admin, supporter } = await setup();
     const fund = await supporter(1);
 
-    await post(npo.id, admin, { fund_id: fund.id, intent: "feature" });
+    await post(npo.id, admin, {
+      fund_id: fund.id,
+      intent: "feature",
+      featured: "true",
+    });
     const res = await post(npo.id, admin, {
       fund_id: fund.id,
       intent: "feature",
+      featured: "false",
     });
 
     expect(res.toast).toMatch(/No longer featured/);
     expect(await featured_of(npo.id)).toBeNull();
+  });
+
+  it("lands the same on a repeated post, never flipping", async () => {
+    const { npo, admin, supporter } = await setup();
+    const fund = await supporter(1);
+    const on = { fund_id: fund.id, intent: "feature", featured: "true" };
+
+    await post(npo.id, admin, on);
+    await post(npo.id, admin, on);
+    expect(await featured_of(npo.id)).toBe(fund.id);
+
+    const off = { ...on, featured: "false" };
+    await post(npo.id, admin, off);
+    await post(npo.id, admin, off);
+    expect(await featured_of(npo.id)).toBeNull();
+  });
+
+  it("unfeaturing one that is not featured leaves the featured one alone", async () => {
+    const { npo, admin, supporter } = await setup();
+    const a = await supporter(1);
+    const b = await supporter(2);
+    await post(npo.id, admin, {
+      fund_id: a.id,
+      intent: "feature",
+      featured: "true",
+    });
+
+    await post(npo.id, admin, {
+      fund_id: b.id,
+      intent: "feature",
+      featured: "false",
+    });
+
+    expect(await featured_of(npo.id)).toBe(a.id);
+  });
+
+  it("lets a featured campaign that has since ended be unfeatured", async () => {
+    const { npo, admin, supporter } = await setup();
+    const fund = await supporter(1);
+    await post(npo.id, admin, {
+      fund_id: fund.id,
+      intent: "feature",
+      featured: "true",
+    });
+    await db()
+      .update(funds)
+      .set({ expiration: PAST as any })
+      .where(eq(funds.id, fund.id));
+
+    await post(npo.id, admin, {
+      fund_id: fund.id,
+      intent: "feature",
+      featured: "false",
+    });
+
+    expect(await featured_of(npo.id)).toBeNull();
+  });
+
+  it("refuses a draft campaign", async () => {
+    const { npo, admin, supporter } = await setup();
+    const draft = await supporter(1, { published: false });
+
+    const res = await post(npo.id, admin, {
+      fund_id: draft.id,
+      intent: "feature",
+      featured: "true",
+    });
+
+    expect(res.error).toMatch(/draft/);
+    expect(await featured_of(npo.id)).toBeNull();
+  });
+
+  it("answers 400 to an intent it doesn't know, leaving the membership alone", async () => {
+    const { npo, admin, supporter } = await setup();
+    const fund = await supporter(1);
+
+    await expect(
+      post(npo.id, admin, { fund_id: fund.id, intent: "remove" })
+    ).rejects.toMatchObject({ status: 400 });
+    const [kept] = await db()
+      .select()
+      .from(fund_members)
+      .where(eq(fund_members.fund_id, fund.id));
+    expect(kept).toBeDefined();
   });
 
   it("refuses a user who is not an admin of the nonprofit, changing nothing", async () => {
@@ -198,7 +296,7 @@ describe("featuring a supporter campaign", () => {
       post(
         npo.id,
         { id: outsider.id, role: "user" },
-        { fund_id: fund.id, intent: "feature" }
+        { fund_id: fund.id, intent: "feature", featured: "true" }
       )
     ).rejects.toMatchObject({ status: 403 });
     expect(await featured_of(npo.id)).toBeNull();
@@ -216,7 +314,7 @@ describe("featuring a supporter campaign", () => {
       post(
         npo.id,
         { id: rival.id, role: "user" },
-        { fund_id: fund.id, intent: "feature" }
+        { fund_id: fund.id, intent: "feature", featured: "true" }
       )
     ).rejects.toMatchObject({ status: 403 });
     expect(await featured_of(npo.id)).toBeNull();
@@ -229,6 +327,7 @@ describe("featuring a supporter campaign", () => {
     const res = await post(npo.id, admin, {
       fund_id: ended.id,
       intent: "feature",
+      featured: "true",
     });
 
     expect(res.error).toMatch(/ended/);
@@ -248,6 +347,7 @@ describe("featuring a supporter campaign", () => {
     const res = await post(npo.id, admin, {
       fund_id: elsewhere.id,
       intent: "feature",
+      featured: "true",
     });
 
     expect(res.error).toMatch(/no longer part/);
@@ -267,6 +367,7 @@ describe("featuring a supporter campaign", () => {
     const res = await post(npo.id, admin, {
       fund_id: ours.id,
       intent: "feature",
+      featured: "true",
     });
 
     expect(res.error).toMatch(/supporter campaigns/);
@@ -282,7 +383,11 @@ describe("clearing the featured campaign", () => {
       .update(npos)
       .set({ featured_fund_id: fund.id })
       .where(eq(npos.id, other.id));
-    await post(npo.id, admin, { fund_id: fund.id, intent: "feature" });
+    await post(npo.id, admin, {
+      fund_id: fund.id,
+      intent: "feature",
+      featured: "true",
+    });
     expect(await featured_of(npo.id)).toBe(fund.id);
 
     // no intent: the leave action
@@ -296,7 +401,11 @@ describe("clearing the featured campaign", () => {
     const { npo, admin, supporter } = await setup();
     const a = await supporter(1);
     const b = await supporter(2);
-    await post(npo.id, admin, { fund_id: a.id, intent: "feature" });
+    await post(npo.id, admin, {
+      fund_id: a.id,
+      intent: "feature",
+      featured: "true",
+    });
 
     await post(npo.id, admin, { fund_id: b.id });
 
@@ -306,7 +415,11 @@ describe("clearing the featured campaign", () => {
   it("clears it when the campaign is removed", async () => {
     const { npo, admin, supporter } = await setup();
     const fund = await supporter(1);
-    await post(npo.id, admin, { fund_id: fund.id, intent: "feature" });
+    await post(npo.id, admin, {
+      fund_id: fund.id,
+      intent: "feature",
+      featured: "true",
+    });
 
     await db().delete(funds).where(eq(funds.id, fund.id));
 

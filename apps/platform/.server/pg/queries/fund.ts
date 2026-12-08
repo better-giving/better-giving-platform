@@ -362,21 +362,24 @@ export async function fund_member_remove(
   const [fund] = await db.select().from(funds).where(eq(funds.id, fund_id));
   if (!fund) return;
 
-  await db
-    .delete(fund_members)
-    .where(
-      and(eq(fund_members.fund_id, fund_id), eq(fund_members.npo_id, npo_id))
-    );
-
-  // a nonprofit that left no longer features it
-  await db
-    .update(npos)
-    .set({ featured_fund_id: null })
-    .where(and(eq(npos.id, npo_id), eq(npos.featured_fund_id, fund_id)));
-
-  if (is_last) {
-    await db.update(funds).set({ active: false }).where(eq(funds.id, fund_id));
-  }
+  // one transaction: leaving never keeps a star on the campaign it left
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(fund_members)
+      .where(
+        and(eq(fund_members.fund_id, fund_id), eq(fund_members.npo_id, npo_id))
+      );
+    await tx
+      .update(npos)
+      .set({ featured_fund_id: null })
+      .where(and(eq(npos.id, npo_id), eq(npos.featured_fund_id, fund_id)));
+    if (is_last) {
+      await tx
+        .update(funds)
+        .set({ active: false })
+        .where(eq(funds.id, fund_id));
+    }
+  });
 
   return {
     fund_id,
@@ -387,19 +390,23 @@ export async function fund_member_remove(
 }
 
 /**
- * features `fund_id` on the nonprofit's page, or unfeatures it when it is the
- * one already featured: one featured campaign per nonprofit, so starring
- * another moves the star. one statement, so two clicks can't both read the old
- * value. returns the featured fund after the change, null when none
+ * sets the nonprofit's featured campaign: `on` features `fund_id` (only while
+ * the nonprofit is a member of it), moving the star off any other, so there is
+ * one per nonprofit; off clears it when it is `fund_id`. the state is the
+ * request's, never a flip, so a repeated post lands the same. returns the
+ * featured fund after the change, null when none
  */
-export async function npo_toggle_featured_fund(
+export async function npo_set_featured_fund(
   npo_id: number,
-  fund_id: string
+  fund_id: string,
+  on: boolean
 ): Promise<string | null> {
   const [row] = await db
     .update(npos)
     .set({
-      featured_fund_id: sql`CASE WHEN ${npos.featured_fund_id} IS NOT DISTINCT FROM ${fund_id}::text THEN NULL ELSE ${fund_id}::text END`,
+      featured_fund_id: on
+        ? sql`CASE WHEN EXISTS (SELECT 1 FROM ${fund_members} WHERE ${fund_members.fund_id} = ${fund_id}::text AND ${fund_members.npo_id} = ${npo_id}) THEN ${fund_id}::text ELSE ${npos.featured_fund_id} END`
+        : sql`CASE WHEN ${npos.featured_fund_id} IS NOT DISTINCT FROM ${fund_id}::text THEN NULL ELSE ${npos.featured_fund_id} END`,
     })
     .where(eq(npos.id, npo_id))
     .returning({ featured: npos.featured_fund_id });
