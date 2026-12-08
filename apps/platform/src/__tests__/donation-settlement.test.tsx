@@ -550,15 +550,13 @@ describe("payment_intent.succeeded → settlement → UI", () => {
     expect(screen.getByText("$100", { exact: true }).elements()).toHaveLength(
       0
     );
-    // a goal reads only inside an item's own card: here the program's own
-    // "$raised of $500 goal". outside the cards the page has none, and that
-    // card's figures are the program's, never the settled $100 org-wide
+    // the only goal on the page is the program's own, inside its card
     const goals = screen.getByText(/goal/).elements();
     expect(goals).toHaveLength(1);
     const card = goals[0].closest("article");
     expect(card).not.toBeNull();
     expect(card?.textContent).toMatch(/Test Program/);
-    // the program's own raised figure (NET, about $86), not the settled $100
+    // the program's own raised figure (net, about $86), not the settled $100 org-wide
     expect(goals[0].textContent).toMatch(/^\$86 of \$500 goal$/);
   });
 
