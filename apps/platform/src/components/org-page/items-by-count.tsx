@@ -98,7 +98,9 @@ function ByCount({ items, now, stack }: IByCount) {
     <ul data-count={n} className={`grid gap-4 ${stack ? "" : count_grid(n)}`}>
       {items.map((x) => (
         <li key={x.id}>
-          <ItemCard item={x} now={now} feature={n === 1} />
+          {/* a lone card is the feature card, unless the column is too narrow
+              for image beside text */}
+          <ItemCard item={x} now={now} feature={n === 1 && !stack} />
         </li>
       ))}
     </ul>

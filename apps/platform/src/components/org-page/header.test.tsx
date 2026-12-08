@@ -199,14 +199,14 @@ describe("org header", () => {
   it("names the favorite while the viewer is still loading, and holds it", async () => {
     user_mock.current = "loading";
     const screen = await render(header());
-    await expect
-      .element(
-        screen.getByRole("button", {
-          name: "Favorite Acme Relief",
-          exact: true,
-        })
-      )
-      .toHaveAttribute("aria-disabled", "true");
+    const fav = screen.getByRole("button", {
+      name: "Favorite Acme Relief",
+      exact: true,
+    });
+    await expect.element(fav).toHaveAttribute("aria-disabled", "true");
+    // a press while the viewer loads saves nothing
+    await fav.click({ force: true });
+    expect(toggle_bookmark).not.toHaveBeenCalled();
   });
 
   it("draws no icon group when the page has neither Share nor Favorite", async () => {
