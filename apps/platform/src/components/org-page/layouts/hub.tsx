@@ -1,4 +1,11 @@
-import { type ReactNode, useEffect, useId, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { JUMP_BAR_MIN_KINDS, STORY_SHORT_MAX } from "@/org-shape";
 import { DonateButton } from "../donate";
 import { DonorWords } from "../donor-words";
@@ -129,11 +136,18 @@ interface IJumpBar {
  * is current before any scroll. the row fits three kinds on a phone, and if
  * more ever overflow it scrolls with its scrollbar hidden */
 function JumpBar({ entries }: IJumpBar) {
-  const active = use_section_in_view(entries.map((e) => e.id));
+  const nav = useRef<HTMLElement>(null);
+  const active = use_section_in_view(
+    entries.map((e) => e.id),
+    nav
+  );
   return (
+    // pinned under the page header (52px on a phone, 60px from sm), so the
+    // current section is always visible to read
     <nav
+      ref={nav}
       aria-label="On this page"
-      className="mt-8 border-b border-hairline md:mt-10"
+      className="sticky top-13 z-subbar mt-8 border-b border-hairline bg-background sm:top-15 md:mt-10"
     >
       <div className="page">
         <ul className="flex gap-6 overflow-x-auto [scrollbar-width:none] md:gap-8 [&::-webkit-scrollbar]:hidden">
@@ -160,23 +174,34 @@ function JumpBar({ entries }: IJumpBar) {
   );
 }
 
-/** the first section whose top is above the sticky header's foot and whose
- * bottom is still below it; the first section before any scroll */
-const HEADER_FOOT = 96;
+/** a section counts as reached this far (px) before its top meets the bar's
+ * foot: a jump lands it a little below the bar (`scroll-mt-28`), and it must
+ * count as current there */
+const LEAD = 24;
 
-function use_section_in_view(ids: string[]): string | undefined {
+/** the last section whose top has reached the pinned jump bar's foot, so it is
+ * the one being read; the first section before any scroll */
+function use_section_in_view(
+  ids: string[],
+  bar: RefObject<HTMLElement | null>
+): string | undefined {
   const [active, set_active] = useState<string | undefined>(ids[0]);
   const key = ids.join(",");
   useEffect(() => {
     const ids = key.split(",");
     const pick = () => {
+      const foot = bar.current?.getBoundingClientRect().bottom ?? 0;
       let current = ids[0];
       for (const id of ids) {
         const el = document.getElementById(id);
-        if (el && el.getBoundingClientRect().top <= HEADER_FOOT + 1) {
-          current = id;
-        }
+        if (el && el.getBoundingClientRect().top <= foot + LEAD) current = id;
       }
+      // the last section is short of the bar when the page ends under it
+      const at_end =
+        window.scrollY > 0 &&
+        window.innerHeight + window.scrollY >=
+          document.documentElement.scrollHeight - 2;
+      if (at_end) current = ids[ids.length - 1];
       set_active(current);
     };
     pick();
@@ -186,7 +211,7 @@ function use_section_in_view(ids: string[]): string | undefined {
       window.removeEventListener("scroll", pick);
       window.removeEventListener("resize", pick);
     };
-  }, [key]);
+  }, [key, bar]);
   return active;
 }
 
@@ -196,14 +221,15 @@ interface IKindSection {
   children: ReactNode;
 }
 
-/** clears the sticky header when an anchor lands on it */
+/** clears the pinned header and jump bar (60px and 46px) when an anchor lands
+ * on it */
 function KindSection({ id, heading, children }: IKindSection) {
   const heading_id = useId();
   return (
     <section
       id={id}
       aria-labelledby={heading_id}
-      className="flex scroll-mt-20 flex-col gap-4"
+      className="flex scroll-mt-28 flex-col gap-4"
     >
       <h2 id={heading_id} className={SECTION_HEADING}>
         {heading}

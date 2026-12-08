@@ -29,6 +29,19 @@ afterEach(async () => {
   await reset_viewport();
 });
 
+/** a closing paragraph that only the open story shows on its own */
+const LAST_PARAGRAPH = "The last paragraph of the story, said plainly.";
+
+/** a design token's computed colour, read off a probe */
+function token(name: string): string {
+  const probe = document.createElement("span");
+  probe.style.color = `var(${name})`;
+  document.body.append(probe);
+  const color = getComputedStyle(probe).color;
+  probe.remove();
+  return color;
+}
+
 /** 9 campaigns (a featured supporter campaign first), 3 programs and 2
  * videos, unless told otherwise */
 const LISTS: Partial<IOrgLayout> = {
@@ -76,21 +89,52 @@ describe("Hub", () => {
       await expect
         .poll(() => first.getAttribute("aria-current"))
         .toBe("location");
-      const ink = (el: Element) => getComputedStyle(el).color;
       const css = (el: Element) => getComputedStyle(el);
-      // the current one is darker and underlined by 2px; the rest are neutral
-      expect(css(first).borderBottomWidth).toBe("2px");
-      for (const a of rest) {
-        expect(a.getAttribute("aria-current")).toBeNull();
-        expect(css(a).borderBottomColor).toBe("rgba(0, 0, 0, 0)");
-        expect(ink(a)).not.toBe(ink(first));
+      // the current one is gray-12 with a 2px primary underline; the rest are
+      // gray-11 with a 2px clear one, so nothing shifts when the current moves
+      expect(css(first).color).toBe(token("--gray-12"));
+      expect(css(first).borderBottomColor).toBe(token("--primary"));
+      for (const a of [first, ...rest]) {
+        expect(css(a).borderBottomWidth).toBe("2px");
         expect(css(a).fontSize).toBe(css(first).fontSize);
       }
-      // three kinds fit: nothing to scroll
+      for (const a of rest) {
+        expect(a.getAttribute("aria-current")).toBeNull();
+        expect(css(a).color).toBe(token("--gray-11"));
+        expect(css(a).borderBottomColor).toBe("rgba(0, 0, 0, 0)");
+      }
+      // three kinds fit: nothing to scroll, and the scrollbar stays hidden if
+      // more ever overflow
       const row = first.closest("ul") as HTMLElement;
       expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+      expect(css(row).scrollbarWidth).toBe("none");
     }
   );
+
+  test("the current entry follows the section being read, with the bar pinned in view", async () => {
+    await page.viewport(1440, 900);
+    const screen = await mount();
+    const bar = screen.getByRole("navigation", { name: "On this page" });
+    const links = bar.getByRole("link").elements();
+    const current = () =>
+      links
+        .filter((a) => a.getAttribute("aria-current") === "location")
+        .map((a) => a.textContent);
+    await expect.poll(current).toEqual(["Campaigns9"]);
+
+    document.getElementById("programs")?.scrollIntoView();
+    await expect.poll(current).toEqual(["Programs3"]);
+    // pinned: still on screen, under the page header
+    const top = bar.element().getBoundingClientRect().top;
+    expect(top).toBeGreaterThan(0);
+    expect(top).toBeLessThan(80);
+
+    document.getElementById("videos")?.scrollIntoView();
+    await expect.poll(current).toEqual(["Videos2"]);
+
+    window.scrollTo(0, 0);
+    await expect.poll(current).toEqual(["Campaigns9"]);
+  });
 
   test("two kinds have no jump bar", async () => {
     const screen = await mount({ videos: [] });
@@ -145,7 +189,7 @@ describe("Hub", () => {
       await page.viewport(width, 900);
       const screen = await mount(
         {},
-        { overview_pt: story(prose(STORY_SHORT_MAX + 400)) }
+        { overview_pt: story(prose(STORY_SHORT_MAX + 400), LAST_PARAGRAPH) }
       );
       const { more, box, line } = await teaser(screen);
       await expect
@@ -157,11 +201,14 @@ describe("Hub", () => {
       expect(style.overflow).toBe("hidden");
       expect(box.querySelector("[aria-hidden]")).toBeNull();
       await more.click();
+      // the rich text opens whole: its last paragraph stands alone
       await expect
-        .poll(() => document.querySelectorAll("p").length)
-        .toBeGreaterThan(0);
+        .element(screen.getByText(LAST_PARAGRAPH, { exact: true }))
+        .toBeVisible();
+      expect(box.isConnected).toBe(false);
+      await screen.getByRole("button", { name: "Show less" }).click();
       await expect
-        .element(screen.getByRole("button", { name: "Show less" }))
+        .element(screen.getByRole("button", { name: "Read the full story" }))
         .toBeVisible();
     }
   );
