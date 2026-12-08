@@ -304,8 +304,9 @@ export function bank_post_of(
   return m ? { kind: m[2] ? "delete" : "default", bank_id: m[1] } : null;
 }
 
-/** the status of the nonprofit's own bank application, null when there is none:
- * what a Set Default or a Delete is judged to have done by */
+/** the status of the nonprofit's own bank application, null when there is none
+ * (or it is another nonprofit's): a Set Default or a Delete is judged to have
+ * happened by this status changing */
 export async function bank_status(
   db: DbOrTx,
   npo_id: number,
