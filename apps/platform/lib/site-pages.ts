@@ -75,19 +75,21 @@ export const has_site_cookie = (request: Request): boolean =>
   (request.headers.get("cookie") ?? "").includes(`${SITE_SESSION_COOKIE}=`);
 
 /** the nonprofit of the admin page a same-origin call was made from, read off
- * its `Referer`, or null. a hint only, for a route that has no nonprofit in its
+ * its `Referer`: a number for an admin page, null for any other page of the
+ * app (the referral payout, registration), undefined when there is nothing to
+ * go by (no referer, another origin). a hint only, for a route that has no nonprofit in its
  * own path: it picks which of the caller's own identities acts, and each keeps
  * its own rights, so a made-up one raises nothing */
-export const page_npo_of = (request: Request): number | null => {
+export const page_npo_of = (request: Request): number | null | undefined => {
   const from = request.headers.get("referer");
-  if (!from) return null;
+  if (!from) return undefined;
   try {
     const url = new URL(from);
-    if (url.origin !== new URL(request.url).origin) return null;
+    if (url.origin !== new URL(request.url).origin) return undefined;
     const id = url.pathname.match(/^\/admin\/(\d+)(?:\/|$)/)?.[1];
     return id ? Number(id) : null;
   } catch {
-    return null;
+    return undefined;
   }
 };
 

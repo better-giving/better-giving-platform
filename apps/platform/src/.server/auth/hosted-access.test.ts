@@ -718,6 +718,22 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
       );
     });
 
+    it("goes by the account on a page that is not an admin page, such as the referral payout", async () => {
+      const m = await member();
+      const donor = { id: "u-donor", email: "donor@x.test", role: "user" };
+      current.user = donor;
+
+      // no code verified, and answered: the site has no part in that page
+      expect(
+        (
+          await wise("v1/currencies", {
+            cookie: m.cookie,
+            referer: "https://app.test/dashboard/referrals/payout",
+          })
+        ).status
+      ).toBe(200);
+    });
+
     it("ignores a referer from another site", async () => {
       const m = await member();
       const other = await nonprofit(true);

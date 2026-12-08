@@ -52,10 +52,10 @@ async function handle_request(
   // this route has no parent layout, so nothing else guards it. every screen
   // that mounts `BankDetails` is session-only — registration step 4 passes
   // `allow_grant: false`, the other two sit behind `auth_mdlwr`. an account
-  // goes first and is judged as it always was; a person signed in through a
-  // hosted site is the bank form's other caller, and only once the code
-  // emailed to them is verified. reading that spends nothing: the banking post
-  // that files the account spends it
+  // that reaches the page's nonprofit goes as itself, as in the admin layout.
+  // a person signed in through a hosted site is the bank form's other caller,
+  // and only once the code emailed to them is verified. reading that spends
+  // nothing: the banking post that files the account spends it
   const { user } = await get_session(request);
   let user_id = user?.id;
   try {

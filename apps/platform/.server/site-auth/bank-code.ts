@@ -184,15 +184,16 @@ export async function is_unlocked(
  * and the banking post agree on who is acting: an account that reaches the
  * page's nonprofit goes as itself, and otherwise a live site session for that
  * nonprofit does, as the stand-in user it is there. `page_npo` is the page the
- * call came from (`page_npo_of`); without it the site's own nonprofit stands
- * in for it. a site caller also says whether its emailed
+ * call came from (`page_npo_of`): a page that is not an admin page is no page of
+ * the site's, so an account acts there, and with nothing to go by the site's
+ * own nonprofit stands in for it. a site caller also says whether its emailed
  * code is verified. reading that spends nothing: the banking post that files
  * the account spends it. null when neither is there */
 export async function bank_form_caller(
   db: DbOrTx,
   request: Request,
   user: { id: string; role?: string | null } | undefined,
-  page_npo: number | null,
+  page_npo: number | null | undefined,
   now = new Date()
 ): Promise<
   | { who: "account"; id: string }
@@ -202,6 +203,7 @@ export async function bank_form_caller(
   // null with no site cookie, and no query then
   const site = await read_site_session(db, request, now);
   if (!site) return user ? { who: "account", id: user.id } : null;
+  if (user && page_npo === null) return { who: "account", id: user.id };
   const target = page_npo ?? site.npo_id;
   if (
     user &&
