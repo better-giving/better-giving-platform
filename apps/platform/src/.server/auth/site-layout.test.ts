@@ -364,12 +364,27 @@ describe("the bank code on a site session", () => {
   it("lets exactly one change through after the code is entered", async () => {
     const cookie = await site_cookie();
     await unlock(cookie);
+    // every banking post but the one that files a new account spends the code
+    // here
     expect(
-      await post(`/admin/${hosted.id}/banking/new`, hosted.id, cookie, "json")
+      await post(`/admin/${hosted.id}/banking/abc`, hosted.id, cookie, "json")
     ).toBe(200);
     expect(
-      await post(`/admin/${hosted.id}/banking/new`, hosted.id, cookie, "json")
+      await post(`/admin/${hosted.id}/banking/abc`, hosted.id, cookie, "json")
     ).toBe(403);
+  });
+
+  it("lets the post that files a new account through on a verified code and leaves it unspent: the save spends it", async () => {
+    const cookie = await site_cookie();
+    const session_id = await unlock(cookie);
+    const { is_unlocked } = await import("$/site-auth/bank-code");
+
+    for (let i = 0; i < 2; i++) {
+      expect(
+        await post(`/admin/${hosted.id}/banking/new`, hosted.id, cookie, "json")
+      ).toBe(200);
+    }
+    expect(await is_unlocked(db() as never, session_id)).toBe(true);
   });
 
   it("does not gate reading the banking pages or any other post", async () => {

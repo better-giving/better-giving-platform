@@ -36,12 +36,19 @@ vi.mock("$/kit/queue", () => ({
 vi.mock("#/.server/auth", async () =>
   (await import("$/auth/test-utils")).make_auth_mock({ user_ctx: true })
 );
+vi.mock("#/.server/toast", async () => {
+  const { redirect } = await import("react-router");
+  return { redirectWithSuccess: vi.fn((url: string) => redirect(url)) };
+});
 
 import { createHash } from "node:crypto";
 import { render } from "react-email";
 import { RouterContextProvider } from "react-router";
-import { site_ctx } from "#/.server/auth";
+import { admin_ctx, site_ctx, user_ctx } from "#/.server/auth";
 import { seed_npo } from "#/__tests__/fixtures/funds";
+import { site_user_id } from "@/site-pages";
+import { bapp_get, bapp_put } from "$/pg/queries/banking";
+import { banking_apps } from "$/pg/schema/banking";
 import {
   hosted_sites,
   site_bank_codes,
@@ -49,7 +56,7 @@ import {
 } from "$/pg/schema/hosted-sites";
 import { npos } from "$/pg/schema/npo";
 import { create_test_db } from "$/pg/test-utils/pglite";
-import { is_unlocked } from "$/site-auth/bank-code";
+import { is_unlocked, send_code, verify_code } from "$/site-auth/bank-code";
 import { action, loader } from "./api";
 
 beforeAll(async () => {
@@ -223,5 +230,114 @@ describe("the bank page for a site session", () => {
     });
     expect(res.init?.status ?? res.status).toBeGreaterThanOrEqual(400);
     expect(mails).toHaveLength(0);
+  });
+});
+
+describe("filing a bank account as a site session", () => {
+  /** the private store `.env.test`'s token names */
+  const STORE = "https://testprivate.private.blob.vercel-storage.com";
+  const mine = () => `${STORE}/docs/${site_user_id(site)}/statement-abc.pdf`;
+
+  /** the emailed code, sent and entered right */
+  const unlock = async () => {
+    let code = "";
+    await send_code(db() as never, {
+      session_id: sid,
+      mail: async (c) => {
+        code = c;
+      },
+    });
+    expect(await verify_code(db() as never, { session_id: sid, code })).toEqual(
+      { state: "ok" }
+    );
+  };
+  /** the post that files a new account, as the layout leaves the request */
+  const file = (recipient: string, statement = mine()) => {
+    const context = ctx(true);
+    context.set(admin_ctx, site.npo_id);
+    context.set(user_ctx, { id: site_user_id(site) } as never);
+    return (action as any)({
+      request: new Request(
+        `https://app.test/admin/${site.npo_id}/banking/new`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            wiseRecipientID: recipient,
+            endowmentID: site.npo_id,
+            bankSummary: "USD account ending in 1234",
+            bankStatementFile: { name: "s.pdf", publicUrl: statement },
+          }),
+        }
+      ),
+      params: { id: String(site.npo_id) },
+      context,
+    }) as Promise<Response>;
+  };
+  const status_of = (r: Response | any) => r.init?.status ?? r.status;
+  const row = (id: string) => ({
+    id,
+    bank_summary: "USD account ending in 1234",
+    bank_statement_url: "https://x/y.pdf",
+    rejection_reason: "",
+    status: "under-review" as const,
+    date_created: new Date().toISOString(),
+  });
+
+  beforeEach(async () => {
+    await db().delete(banking_apps);
+    await unlock();
+  });
+
+  it("a post refused on the way leaves the code valid: a statement that is not the member's own", async () => {
+    const res = await file("40000001", `${STORE}/docs/someone-else/s.pdf`);
+    expect(status_of(res)).toBe(400);
+    expect(await is_unlocked(db() as never, sid)).toBe(true);
+  });
+
+  it("... a recipient already on file for another nonprofit", async () => {
+    const other = await seed_npo(db(), {
+      slug: "o",
+      registration_number: "EIN-O",
+    });
+    await bapp_put(db() as never, { ...row("40000001"), npo_id: other.id });
+
+    expect(status_of(await file("40000001"))).toBe(409);
+    expect(await is_unlocked(db() as never, sid)).toBe(true);
+  });
+
+  it("... the ten-account cap", async () => {
+    for (let i = 0; i < 10; i++) {
+      await bapp_put(db() as never, {
+        ...row(`3000000${i}`),
+        npo_id: site.npo_id,
+      });
+    }
+    expect(status_of(await file("40000001"))).toBe(400);
+    expect(await is_unlocked(db() as never, sid)).toBe(true);
+  });
+
+  it("a post that files the account spends the code, and the next post is refused", async () => {
+    expect(status_of(await file("40000001"))).toBe(302);
+    expect((await bapp_get("40000001"))?.npo_id).toBe(site.npo_id);
+    expect(await is_unlocked(db() as never, sid)).toBe(false);
+
+    expect(status_of(await file("40000002"))).toBe(403);
+    expect(await bapp_get("40000002")).toBeFalsy();
+  });
+
+  it("two posts racing for one code file one account", async () => {
+    const both = await Promise.all([file("40000001"), file("40000002")]);
+
+    expect(both.map(status_of).sort()).toEqual([302, 403]);
+    const filed = (await bapp_get("40000001")) ? 1 : 0;
+    expect(filed + ((await bapp_get("40000002")) ? 1 : 0)).toBe(1);
+  });
+
+  it("a retried submit of an account already on file succeeds and gives the code back", async () => {
+    await bapp_put(db() as never, { ...row("40000001"), npo_id: site.npo_id });
+
+    expect(status_of(await file("40000001"))).toBe(302);
+    expect(await is_unlocked(db() as never, sid)).toBe(true);
   });
 });

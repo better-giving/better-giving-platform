@@ -121,13 +121,23 @@ export const admin_layout_mdlwr: MiddlewareFunction = async (args, next) => {
   if (!is_site_page(id, url.pathname)) throw redirect(landing_of(id));
   // a change to the nonprofit's bank details needs the emailed code, checked
   // here for every banking post so no page has to remember to. the one form
-  // post that is let through unspent is the code step's own, on its own page
+  // post that is let through unspent is the code step's own, on its own page.
+  // the post that files a new account is let through on a verified code and
+  // leaves it unspent: its action spends the code with the save, so a post
+  // refused on the way (a taken recipient, the cap) costs the member nothing.
+  // every other banking post spends it here
   const changes = request.method !== "GET" && request.method !== "HEAD";
   if (changes && is_banking_page(id, url.pathname)) {
-    const code_step = is_bank_code_page(id, url.pathname) && is_form(request);
-    const { consume_unlock } = await import("$/site-auth/bank-code");
-    if (!code_step && !(await consume_unlock(db, site.id))) {
-      throw resp.status(403, "Enter the code we emailed you first");
+    const on_code_page = is_bank_code_page(id, url.pathname);
+    const code_step = on_code_page && is_form(request);
+    if (!code_step) {
+      const { consume_unlock, is_unlocked } = await import(
+        "$/site-auth/bank-code"
+      );
+      const open = on_code_page
+        ? await is_unlocked(db, site.id)
+        : await consume_unlock(db, site.id);
+      if (!open) throw resp.status(403, "Enter the code we emailed you first");
     }
   }
   context.set(site_ctx, site);

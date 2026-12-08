@@ -14,6 +14,12 @@ import { enqueue } from "$/kit/queue";
 import { db } from "$/pg/db";
 import { bapp_get, bapp_put, npo_bapp_count } from "$/pg/queries/banking";
 
+/** thrown inside the filing transaction to undo it: no unspent code was left */
+class NoCode extends Error {}
+/** ... and when the row was already on file, which saves nothing and so must
+ * not spend the code */
+class NotFiled extends Error {}
+
 const bank_action: ActionFunction = async (args) => {
   const payload = await args.request.json();
   const p = v.safeParse(schema, payload);
@@ -33,17 +39,37 @@ const bank_action: ActionFunction = async (args) => {
   }
 
   const count = await npo_bapp_count(npo_id);
-  const filed =
-    count < 10 &&
-    (await bapp_put(db, {
-      id: x.wiseRecipientID,
-      npo_id,
-      bank_summary: x.bankSummary,
-      bank_statement_url: statement,
-      rejection_reason: "",
-      status: "under-review",
-      date_created: new Date().toISOString(),
-    }));
+  const row = {
+    id: x.wiseRecipientID,
+    npo_id,
+    bank_summary: x.bankSummary,
+    bank_statement_url: statement,
+    rejection_reason: "",
+    status: "under-review" as const,
+    date_created: new Date().toISOString(),
+  };
+  const site = args.context.get(site_ctx);
+  let filed = false;
+  if (count < 10 && !site) filed = await bapp_put(db, row);
+  if (count < 10 && site) {
+    // a site session's code is spent with the save, in one transaction, and
+    // never before it: a post refused on the way leaves the code valid, and
+    // two posts racing for one code file one (the second finds it spent)
+    const { consume_unlock } = await codes();
+    try {
+      filed = await db.transaction(async (tx) => {
+        if (!(await consume_unlock(tx, site.id))) throw new NoCode();
+        // a row already there is not a save: the code is given back
+        if (!(await bapp_put(tx, row))) throw new NotFiled();
+        return true;
+      });
+    } catch (err) {
+      if (err instanceof NoCode) {
+        return resp.fail(403, "Enter the code we emailed you first");
+      }
+      if (!(err instanceof NotFiled)) throw err;
+    }
+  }
   if (!filed) {
     const existing = await bapp_get(x.wiseRecipientID);
     if (!existing) return resp.fail(400, "Max 10 payout methods allowed");
