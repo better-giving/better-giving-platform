@@ -8,9 +8,8 @@ import { banking_apps } from "../schema/banking";
 import type { DbOrTx, IPage } from "./helpers";
 import { decode_date_cursor, encode_date_cursor } from "./helpers";
 
-/** the request a Set Default or a delete runs in, when its layout wants to know
- * whether the write landed: the write says so the moment it commits, so the
- * layout never has to read the account back and guess */
+/** set by a Set Default or a delete the moment its write commits, so the layout
+ * that tracks the request never has to read the account back and guess */
 type TWriteBox = { landed: boolean };
 // read off the runtime, not imported: browser-mode route tests load this file
 // for real and cannot resolve a node builtin
