@@ -107,16 +107,16 @@ describe("org hero", () => {
     expect(long).toHaveLength(70);
     const screen = await render(
       <>
-        <OrgName name={fits} scale="lg" />
-        <OrgName name={long} scale="lg" />
+        <OrgName name={fits} />
+        <OrgName name={long} />
       </>
     );
     const [short_h1, long_h1] = screen
       .getByRole("heading", { level: 1 })
       .elements();
-    expect(short_h1).toHaveClass("hero-heading");
-    expect(long_h1).toHaveClass("text-2xl", "md:text-3xl", "lg:text-5xl");
-    expect(long_h1).not.toHaveClass("hero-heading");
+    expect(short_h1).toHaveClass("text-3xl", "md:text-5xl");
+    expect(long_h1).toHaveClass("text-2xl", "md:text-4_5xl/tight");
+    expect(long_h1).not.toHaveClass("text-3xl");
 
     const s = getComputedStyle(long_h1);
     expect(s.webkitLineClamp).toBe("none");

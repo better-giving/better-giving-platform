@@ -1,12 +1,6 @@
 import { type TransitionEvent, useEffect, useRef, useState } from "react";
 import { GiveCard } from "./give-card";
-import {
-  type IGiveItem,
-  type IProgramItem,
-  type IVideoItem,
-  names_kind,
-  type TOrgItem,
-} from "./items";
+import type { IGiveItem, IProgramItem, IVideoItem, TOrgItem } from "./items";
 import { ProgramCard } from "./program-card";
 import { REVEAL_IN, reveal_delay } from "./reveal";
 import { VideoSet } from "./video-set";
@@ -15,25 +9,18 @@ export interface IItemsByCount {
   items: TOrgItem[];
   /** epoch ms, see `GiveCard` */
   now: number;
-  /** one card per line whatever the count: a reading column's list */
-  rows?: boolean;
-  /** each card names its kind; by default when `items` mixes kinds. a caller
-   * that lays out part of a list elsewhere passes the whole list's answer */
-  show_kind?: boolean;
 }
 
+/** how many of a kind show before "See all N" */
+const FIRST = 3;
+
 /** a list laid out by its own count, never leaving an empty slot: 1 is a
- * feature card, 2 halves, 3 thirds, 4+ the first 3 and "See all N". programs
- * take the same grid by their own count, all shown, and videos follow their
- * own rule, so a mixed list renders campaigns and supporter campaigns, then
- * programs, then videos. on a phone every count is a single stack. nothing
- * for no items */
-export function ItemsByCount({
-  items,
-  now,
-  rows = false,
-  show_kind = names_kind(items),
-}: IItemsByCount) {
+ * feature card, 2 halves, 3 thirds, 4+ the first 3 and "See all N". campaigns
+ * (supporter campaigns among them) and programs each take that rule by their
+ * own count, and videos follow their own, so a mixed list renders campaigns,
+ * then programs, then videos. on a phone every count is a single stack.
+ * nothing for no items */
+export function ItemsByCount({ items, now }: IItemsByCount) {
   if (items.length === 0) return null;
   const give = items.filter(
     (x): x is IGiveItem => x.kind === "campaign" || x.kind === "supporter"
@@ -42,71 +29,45 @@ export function ItemsByCount({
   const videos = items.filter((x): x is IVideoItem => x.kind === "video");
   return (
     <div className="flex flex-col gap-4">
-      {give.length > 0 &&
-        (rows ? (
-          <ul data-count={give.length} className="grid gap-4">
-            {give.map((x) => (
-              <li key={x.id}>
-                <GiveCard item={x} now={now} show_kind={show_kind} />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <GiveByCount items={give} now={now} show_kind={show_kind} />
-        ))}
-      {programs.length > 0 && (
-        <ul
-          data-count={programs.length}
-          className={`grid gap-4 ${rows ? "" : count_grid(programs.length)}`}
-        >
-          {programs.map((p) => (
-            <li key={p.id}>
-              <ProgramCard
-                item={p}
-                feature={programs.length === 1 && !rows}
-                show_kind={show_kind}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
+      {give.length > 0 && <ByCount items={give} now={now} />}
+      {programs.length > 0 && <ByCount items={programs} now={now} />}
       <VideoSet videos={videos} />
     </div>
   );
 }
 
-interface IGiveByCount {
-  items: IGiveItem[];
+type TCardItem = IGiveItem | IProgramItem;
+
+interface IByCount {
+  items: TCardItem[];
   now: number;
-  show_kind: boolean;
 }
 
-function GiveByCount({ items, now, show_kind }: IGiveByCount) {
+function ByCount({ items, now }: IByCount) {
   const n = items.length;
-  if (n > 3) {
-    return (
-      <RevealGrid
-        items={items}
-        now={now}
-        show_kind={show_kind}
-        first={{ phone: 3, wide: 3 }}
-        label={(_, total) => `See all ${total}`}
-      />
-    );
-  }
+  if (n > FIRST) return <RevealGrid items={items} now={now} />;
   return (
     <ul data-count={n} className={`grid gap-4 ${count_grid(n)}`}>
       {items.map((x) => (
         <li key={x.id}>
-          <GiveCard
-            item={x}
-            feature={n === 1}
-            now={now}
-            show_kind={show_kind}
-          />
+          <ItemCard item={x} now={now} feature={n === 1} />
         </li>
       ))}
     </ul>
+  );
+}
+
+interface IItemCard {
+  item: TCardItem;
+  now: number;
+  feature?: boolean;
+}
+
+function ItemCard({ item, now, feature }: IItemCard) {
+  return item.kind === "program" ? (
+    <ProgramCard item={item} feature={feature} />
+  ) : (
+    <GiveCard item={item} now={now} feature={feature} />
   );
 }
 
@@ -115,73 +76,34 @@ function count_grid(n: number): string {
   return n === 1 ? "" : n === 2 ? "md:grid-cols-2" : "md:grid-cols-3";
 }
 
-export interface IShowMoreGrid {
-  /** a tab's items */
-  items: (IGiveItem | IProgramItem)[];
-  /** epoch ms, see `GiveCard` */
-  now: number;
-}
-
-/** a tab's content: the first 6 in three columns (3 on a phone), and "Show N
- * more" for the rest */
-export function ShowMoreGrid({ items, now }: IShowMoreGrid) {
-  return (
-    <RevealGrid
-      items={items}
-      now={now}
-      show_kind={names_kind(items)}
-      first={{ phone: 3, wide: 6 }}
-      label={(hidden) => `Show ${hidden} more`}
-    />
-  );
-}
-
-/** matches tailwind's `md`, the width the grid turns to three columns */
-const WIDE = "(width >= 48rem)";
-
 interface IRevealGrid {
-  items: (IGiveItem | IProgramItem)[];
+  items: TCardItem[];
   now: number;
-  show_kind: boolean;
-  /** how many show before the reveal, under and from `md` */
-  first: { phone: number; wide: number };
-  label: (hidden: number, total: number) => string;
 }
 
-/** the rest are in the dom from the start, hidden by css alone, so the server
- * render needs no viewport. the reveal is one way: its button goes, and focus
- * moves to the first item it brought in. the rise plays once: a tab panel
- * hidden and shown again would replay `@starting-style`, so the entrance
- * classes go once the last item has settled */
-function RevealGrid({ items, now, show_kind, first, label }: IRevealGrid) {
-  const [revealed_from, set_revealed_from] = useState<number | null>(null);
+/** the first 3 in thirds and "See all N" under them. the rest are in the dom
+ * from the start, hidden by css alone, so the server render needs no
+ * viewport. the reveal is one way: its button goes, and focus moves to the
+ * first item it brought in. the rise plays once, so the entrance classes go
+ * once the last item has settled */
+function RevealGrid({ items, now }: IRevealGrid) {
+  const [open, set_open] = useState(false);
   const [rising, set_rising] = useState(false);
   const list = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
-    if (revealed_from == null) return;
-    list.current?.children[revealed_from]?.querySelector("a")?.focus();
-  }, [revealed_from]);
+    if (!open) return;
+    list.current?.children[FIRST]?.querySelector("a")?.focus();
+  }, [open]);
 
-  const n = items.length;
-  const open = revealed_from != null;
-  const hidden_phone = Math.max(0, n - first.phone);
-  const hidden_wide = Math.max(0, n - first.wide);
-
-  const rises = (i: number) =>
-    rising && revealed_from != null && i >= revealed_from;
   function held(i: number): string {
-    if (revealed_from != null) return rises(i) ? REVEAL_IN : "";
-    if (i >= first.wide) return "hidden";
-    if (i >= first.phone) return "max-md:hidden";
-    return "";
+    if (i < FIRST) return "";
+    if (!open) return "hidden";
+    return rising ? REVEAL_IN : "";
   }
   const delay = (i: number) =>
-    revealed_from != null && rises(i)
-      ? reveal_delay(i - revealed_from)
-      : undefined;
-  // the last item has the longest delay, so it settles last; a panel hidden
-  // mid-rise cancels it
+    open && rising && i >= FIRST ? reveal_delay(i - FIRST) : undefined;
+  // the last item has the longest delay, so it settles last
   function settle(e: TransitionEvent<HTMLUListElement>) {
     if (e.target === e.currentTarget.lastElementChild) set_rising(false);
   }
@@ -190,40 +112,27 @@ function RevealGrid({ items, now, show_kind, first, label }: IRevealGrid) {
     <div className="flex flex-col gap-4">
       <ul
         ref={list}
-        data-count={n}
+        data-count={items.length}
         className="grid gap-4 md:grid-cols-3"
         onTransitionEnd={settle}
         onTransitionCancel={settle}
       >
         {items.map((x, i) => (
           <li key={x.id} className={held(i)} style={delay(i)}>
-            {x.kind === "program" ? (
-              <ProgramCard item={x} show_kind={show_kind} />
-            ) : (
-              <GiveCard item={x} now={now} show_kind={show_kind} />
-            )}
+            <ItemCard item={x} now={now} />
           </li>
         ))}
       </ul>
-      {!open && hidden_phone > 0 && (
+      {!open && (
         <button
           type="button"
           onClick={() => {
             set_rising(true);
-            set_revealed_from(
-              window.matchMedia(WIDE).matches ? first.wide : first.phone
-            );
+            set_open(true);
           }}
-          className={`btn btn-secondary self-center ${hidden_wide === 0 ? "md:hidden" : ""}`}
+          className="btn btn-secondary self-center"
         >
-          {hidden_phone === hidden_wide ? (
-            label(hidden_wide, n)
-          ) : (
-            <>
-              <span className="md:hidden">{label(hidden_phone, n)}</span>
-              <span className="max-md:hidden">{label(hidden_wide, n)}</span>
-            </>
-          )}
+          See all {items.length}
         </button>
       )}
     </div>

@@ -8,7 +8,7 @@ import type {
   IVideoItem,
 } from "../items";
 
-/** what every layout (Poster, Letter, Hub, Feature, Card) renders from; the route maps loader data into it */
+/** what every layout (Intro, Cover, Article, Hub) renders from; the route maps loader data into it */
 export interface IOrgLayout {
   npo: INpoPublic;
   shape: IOrgShape;
@@ -17,7 +17,8 @@ export interface IOrgLayout {
   share: { recipientName: string; url: string };
   /** epoch ms the page was rendered at; cards count "Ends in N days" from it */
   now: number;
-  /** campaigns, then open supporter campaigns */
+  /** one Campaigns list, in the order it shows: the featured supporter
+   * campaign, the org's own campaigns, then the other supporter campaigns */
   give: IGiveItem[];
   programs: IProgramItem[];
   videos: IVideoItem[];

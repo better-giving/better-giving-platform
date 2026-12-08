@@ -33,52 +33,52 @@ const header = (name = "Acme Relief") => (
 );
 
 describe("org header", () => {
-  it("makes Favorite a 44px target in Share's ink, signed in or not", async () => {
+  it("draws Share and Favorite as bare glyphs no taller than the name, in one ink, signed in or not", async () => {
     await page.viewport(1280, 900);
-    // signed out it is a link to log in, signed in a toggle button
-    for (const [user, role] of [
-      [{ bookmarks: [] }, "button"],
-      [null, "link"],
+    // signed out it takes the viewer to log in, signed in it toggles
+    for (const [user, name] of [
+      [{ bookmarks: [] }, "Add to favorites"],
+      [null, "Log in to save your favorites"],
     ] as const) {
       user_mock.current = user;
       const screen = await render(header());
-      const fav = screen.getByRole(role, {
-        name: "Add to favorites",
-        exact: true,
-      });
+      const fav = screen.getByRole("button", { name, exact: true });
       await expect.element(fav).toBeVisible();
-      const box = fav.element().getBoundingClientRect();
-      expect(box.width).toBeGreaterThanOrEqual(44);
-      expect(box.height).toBeGreaterThanOrEqual(44);
-      const ink = (el: Element) =>
-        getComputedStyle(el.querySelector("svg") as SVGElement).color;
       const share = screen.getByRole("button", { name: "Share", exact: true });
-      expect(ink(fav.element())).toBe(ink(share.element()));
+      const glyph = (el: Element) => el.querySelector("svg") as SVGElement;
+      const name_size = Number.parseFloat(
+        getComputedStyle(
+          screen.getByText("Acme Relief", { exact: true }).element()
+        ).fontSize
+      );
+      for (const el of [share.element(), fav.element()]) {
+        const box = glyph(el).getBoundingClientRect();
+        expect(box.height).toBeLessThanOrEqual(name_size);
+        expect(box.width).toBeLessThanOrEqual(name_size);
+        // the bare glyph: no fill behind it
+        expect(getComputedStyle(el).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+      }
+      expect(getComputedStyle(glyph(fav.element())).color).toBe(
+        getComputedStyle(glyph(share.element())).color
+      );
       await cleanup();
     }
   });
 
   it.each([1280, 375])(
-    "sets Share and Favorite's glyphs 20px apart, overlapping Share's target by no more than 4px, at %i",
+    "keeps Share and Favorite's 16px glyphs 28px apart, so their touch targets don't meet, at %i",
     async (w) => {
       await page.viewport(w, 800);
       const screen = await render(header());
       const share = screen.getByRole("button", { name: "Share", exact: true });
-      const fav = screen.getByRole("link", { name: "Add to favorites" });
+      const fav = screen.getByRole("button", {
+        name: "Log in to save your favorites",
+      });
       await expect.element(fav).toBeVisible();
-      for (const el of [share.element(), fav.element()]) {
-        const r = el.getBoundingClientRect();
-        expect(r.width).toBeGreaterThanOrEqual(44);
-        expect(r.height).toBeGreaterThanOrEqual(44);
-      }
       const glyph = (el: Element) =>
         (el.querySelector("svg") as SVGElement).getBoundingClientRect();
       const gap = glyph(fav.element()).left - glyph(share.element()).right;
-      expect(gap).toBeCloseTo(20, 0);
-      const overlap =
-        share.element().getBoundingClientRect().right -
-        fav.element().getBoundingClientRect().left;
-      expect(overlap).toBeLessThanOrEqual(4);
+      expect(gap).toBeCloseTo(28, 0);
     }
   );
 

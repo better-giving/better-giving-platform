@@ -1,22 +1,14 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { BookmarkBtn } from "#/components/bookmark-btn";
+import { BareBookmarkBtn } from "#/components/bookmark-btn";
 import { Share } from "#/routes/_app.campaigns.$fund_id/share";
 import type { INpoBookmark } from "#/types/user";
 import { DonateButton } from "./donate";
 import { OrgMark } from "./org-mark";
-import { SectionLink } from "./section-link";
 
 interface IShareTarget {
   recipientName: string;
   url: string;
-}
-
-/** a section of the page the header links to */
-export interface IHeaderSection {
-  /** the section's element id */
-  id: string;
-  label: string;
 }
 
 /** one Donate per header: a link or a dialog's trigger, never both */
@@ -50,9 +42,6 @@ type IOrgHeader = (IDonateLink | IDonateDialog) & {
    * but stay out of sight until it is out of view; null while it mounts.
    * omitted, they always show */
   identity_after?: Element | null;
-  /** in-page links to these sections, from lg; narrower screens get none
-   * here, so a page that passes them carries its own strip there */
-  sections?: IHeaderSection[];
 };
 
 /** a Donate that waits rises in once the hero's are gone, and sinks out as
@@ -80,7 +69,6 @@ export function OrgHeader({
   donate_from_lg = false,
   donate_after,
   identity_after,
-  sections = [],
 }: IOrgHeader) {
   const bar = useRef<HTMLDivElement>(null);
   const donate_in = use_shown_after(donate_after, bar);
@@ -112,33 +100,14 @@ export function OrgHeader({
           <OrgMark name={name} logo={logo} size="sm" />
           <span className="truncate">{name}</span>
         </Link>
-        {sections.length > 0 && (
-          <nav aria-label="Sections" className="shrink-0 max-lg:hidden">
-            <ul className="flex items-center">
-              {sections.map((s) => (
-                <li key={s.id}>
-                  <SectionLink
-                    id={s.id}
-                    classes="link inline-flex min-h-11 items-center px-3 font-semibold"
-                  >
-                    {s.label}
-                  </SectionLink>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        )}
-        <div className="flex shrink-0 items-center">
+        {/* the glyphs are the name's 16px; 28px apart, and 16px clear of
+            Donate, so their 44px touch targets meet nothing (registry
+            bare-icon-button) */}
+        <div className="flex shrink-0 items-center gap-7 pr-2">
           {share && <Share trigger="icon" {...share} />}
-          {bookmark && (
-            <BookmarkBtn
-              npo={bookmark}
-              // overlaps Share's 44px target by 4px, so the glyphs sit 20px
-              // apart; Favorite, later in the dom, takes those 4px
-              classes={`size-11 text-primary hover:bg-secondary-hover ${share ? "-ml-1" : ""}`}
-              idle_ink="text-primary"
-            />
-          )}
+          {bookmark && <BareBookmarkBtn npo={bookmark} />}
+        </div>
+        <div className="flex shrink-0 items-center">
           {donate_to ? (
             <DonateButton to={donate_to} classes={donate_classes} />
           ) : on_donate ? (

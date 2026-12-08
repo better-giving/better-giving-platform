@@ -1,6 +1,7 @@
 import { days_left } from "#/routes/org.$org.$campaign/format";
 
-/** a campaign or supporter campaign the org page links to */
+/** a campaign or supporter campaign the org page links to. the kind is
+ * never shown: a supporter campaign is told apart by its byline alone */
 export interface IGiveItem {
   kind: "campaign" | "supporter";
   id: string;
@@ -55,10 +56,4 @@ export function ends_label(ends_at: string | null, now: number): string | null {
   if (days === null) return null;
   if (days === 1) return "Ends today";
   return `Ends in ${days} days`;
-}
-
-/** a card names its kind only in a mixed list; a single-kind list's heading
- * already does. videos carry no kind line but still count as a kind */
-export function names_kind(items: TOrgItem[]): boolean {
-  return new Set(items.map((x) => x.kind)).size > 1;
 }

@@ -22,20 +22,17 @@ const rendered = vi.hoisted(() => ({
     return <p>{name} layout</p>;
   },
 }));
-vi.mock("#/components/org-page/layouts/card", () => ({
-  Card: rendered.stub("card"),
+vi.mock("#/components/org-page/layouts/intro", () => ({
+  Intro: rendered.stub("intro"),
 }));
-vi.mock("#/components/org-page/layouts/poster", () => ({
-  Poster: rendered.stub("poster"),
+vi.mock("#/components/org-page/layouts/cover", () => ({
+  Cover: rendered.stub("cover"),
 }));
-vi.mock("#/components/org-page/layouts/letter", () => ({
-  Letter: rendered.stub("letter"),
+vi.mock("#/components/org-page/layouts/article", () => ({
+  Article: rendered.stub("article"),
 }));
 vi.mock("#/components/org-page/layouts/hub", () => ({
   Hub: rendered.stub("hub"),
-}));
-vi.mock("#/components/org-page/layouts/feature", () => ({
-  Feature: rendered.stub("feature"),
 }));
 
 import Page from "./route";
@@ -77,7 +74,18 @@ const loader_data = (layout: string) => ({
   campaigns: [],
   layout,
   layout_by: "threshold",
-  shape: { campaigns: 1 },
+  // a short story and one campaign: the size rules give cover
+  shape: {
+    story_chars: 40,
+    tagline_chars: 0,
+    name_chars: 11,
+    has_banner: false,
+    has_logo: false,
+    campaigns: 1,
+    supporters: 0,
+    programs: 0,
+    videos: 0,
+  },
   lists: {
     give: [give],
     programs: [],
@@ -98,7 +106,7 @@ const mount = (layout: string) => {
 };
 
 describe("public org page", () => {
-  test.each(["card", "poster", "letter", "hub", "feature"])(
+  test.each(["intro", "cover", "article", "hub"])(
     "renders the %s layout when the loader picks it",
     async (layout) => {
       const screen = await mount(layout);
@@ -107,6 +115,26 @@ describe("public org page", () => {
         .toBeInTheDocument();
     }
   );
+
+  test.each([
+    ["card", "intro"],
+    ["poster", "cover"],
+    ["letter", "article"],
+    ["feature", "hub"],
+  ])(
+    "a cached payload naming the retired %s layout renders its successor, %s",
+    async (retired, successor) => {
+      const screen = await mount(retired);
+      await expect
+        .element(screen.getByText(`${successor} layout`))
+        .toBeInTheDocument();
+    }
+  );
+
+  test("a layout name this build doesn't know falls back to the size rules", async () => {
+    const screen = await mount("billboard");
+    await expect.element(screen.getByText("cover layout")).toBeInTheDocument();
+  });
 
   test("hands the layout the org's lists, links and details", async () => {
     const screen = await mount("hub");

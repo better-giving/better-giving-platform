@@ -1,7 +1,8 @@
+import { BareIconButton } from "@better-giving/ui";
 import { Arrow, Content, Tooltip } from "@better-giving/ui/tooltip";
 import { Heart } from "lucide-react";
 import { useState } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { login_url } from "#/helpers/login-url";
 import { use_user } from "#/hooks/use-user";
 import type { INpoBookmark } from "#/types/user";
@@ -98,5 +99,58 @@ export function BookmarkBtn({
         />
       </button>
     </Tooltip>
+  );
+}
+
+interface IBareBookmarkBtn {
+  npo: INpoBookmark;
+}
+
+/** the favorite as the registry's bare 16px glyph, for a bar whose text is
+ * 16px. signed out it takes the viewer to log in; saved, it is the pressed
+ * toggle the registry draws (accent ink, filled) */
+export function BareBookmarkBtn({ npo }: IBareBookmarkBtn) {
+  const { user, toggle_bookmark } = use_user();
+  const [pending, set_pending] = useState(false);
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+
+  if (user === "loading") {
+    return (
+      <BareIconButton
+        aria-label="Add to favorites"
+        aria-disabled
+        icon={<Heart />}
+        size="sm"
+        tip={false}
+      />
+    );
+  }
+
+  if (!user) {
+    return (
+      <BareIconButton
+        aria-label="Log in to save your favorites"
+        icon={<Heart />}
+        size="sm"
+        onClick={() => navigate(login_url(pathname + search))}
+      />
+    );
+  }
+
+  const is_bookmarked = user.bookmarks.some((b) => b.id === npo.id);
+  return (
+    <BareIconButton
+      aria-label="Add to favorites"
+      aria-pressed={is_bookmarked}
+      icon={<Heart />}
+      size="sm"
+      is_loading={pending}
+      onClick={async () => {
+        set_pending(true);
+        await toggle_bookmark(npo, user);
+        set_pending(false);
+      }}
+    />
   );
 }

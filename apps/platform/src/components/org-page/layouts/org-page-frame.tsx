@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { org_href } from "#/helpers/org-href";
 import { OrgFooter } from "../footer";
-import { type IHeaderSection, OrgHeader } from "../header";
+import { OrgHeader } from "../header";
 import type { IOrgLayout } from "./types";
 
 interface IOrgPageFrame {
@@ -11,7 +11,6 @@ interface IOrgPageFrame {
   /** the hero's name: the header's mark and name wait until it has scrolled
    * away */
   hero_name: HTMLElement | null;
-  sections?: IHeaderSection[];
   /** the page's main content, hero first */
   children: ReactNode;
 }
@@ -21,7 +20,6 @@ export function OrgPageFrame({
   page,
   hero_donate,
   hero_name,
-  sections,
   children,
 }: IOrgPageFrame) {
   const { npo } = page;
@@ -36,7 +34,6 @@ export function OrgPageFrame({
         donate_to={page.donate_to}
         donate_after={hero_donate}
         identity_after={hero_name}
-        sections={sections}
       />
       <main className="flex flex-1 flex-col">{children}</main>
       <OrgFooter

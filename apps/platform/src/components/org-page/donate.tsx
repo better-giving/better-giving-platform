@@ -1,6 +1,5 @@
 import type { Ref } from "react";
 import { Link } from "react-router";
-import { is_brand_ground, use_ground } from "./brand-band";
 
 interface IDonateLink {
   /** the donate route; the caller's, never built here */
@@ -23,15 +22,13 @@ type IDonateButton = (IDonateLink | IDonateAction) & {
   classes?: string;
 };
 
-/** the filled Donate. on a brand fill it inverts (`btn-inverse`), since
- * --primary on --primary-deep is no button at all */
+/** the filled Donate */
 export function DonateButton({
   size = "md",
   classes = "",
   ...target
 }: IDonateButton) {
-  const fill = is_brand_ground(use_ground()) ? "btn-inverse" : "btn-primary";
-  const className = `btn ${fill} ${size === "lg" ? "btn-lg" : ""} ${classes}`;
+  const className = `btn btn-primary ${size === "lg" ? "btn-lg" : ""} ${classes}`;
   if (target.on_click) {
     return (
       <button

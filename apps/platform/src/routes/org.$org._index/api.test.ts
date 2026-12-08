@@ -874,24 +874,24 @@ describe("profile shape", () => {
     expect(d.now).toBeLessThanOrEqual(Date.now());
   });
 
-  it("gives an org with no story and nothing listed the card, with no word from Jev", async () => {
+  it("gives an org with no story and nothing listed the intro, with no word from Jev", async () => {
     const npo = await seed_npo({ tagline: "Water first" });
 
     const d = await load(npo.slug!);
     await Promise.all([d.funds, d.media, d.programs]);
 
-    expect([d.layout, d.layout_by]).toEqual(["card", "threshold"]);
+    expect([d.layout, d.layout_by]).toEqual(["intro", "threshold"]);
   });
 
   it("takes the layout Jev picks from the measures", async () => {
-    // no story and no items: the thresholds would say card
+    // no story and no items: the thresholds would say intro
     const npo = await seed_npo();
-    jev_choice.mockClear().mockResolvedValueOnce("letter");
+    jev_choice.mockClear().mockResolvedValueOnce("article");
 
     const d = await load(npo.slug!);
     await Promise.all([d.funds, d.media, d.programs]);
 
-    expect([d.layout, d.layout_by]).toEqual(["letter", "jev"]);
+    expect([d.layout, d.layout_by]).toEqual(["article", "jev"]);
     expect(jev_choice).toHaveBeenCalledWith(d.shape, expect.anything());
   });
 });

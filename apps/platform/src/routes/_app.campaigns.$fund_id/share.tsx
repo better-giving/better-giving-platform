@@ -1,4 +1,4 @@
-import { ExtLink, Modal } from "@better-giving/ui";
+import { BareIconButton, ExtLink, Modal } from "@better-giving/ui";
 import { LucideShare, X, XIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 import facebook from "#/assets/icons/social/facebook.webp";
@@ -43,7 +43,7 @@ type ShareProps = {
   /**
    * omitted: the heading and the icon row.
    * `"button"`: one Share button that opens the same four networks.
-   * `"icon"`: the same, as a 44px share glyph named by `label`.
+   * `"icon"`: the same, as the bare 16px share glyph named by `label`.
    * neither trigger appends the invested line unless `line` is set.
    */
   trigger?: "button" | "icon";
@@ -68,14 +68,13 @@ export function Share(props: ShareProps) {
             Share
           </button>
         ) : (
-          <button
-            type="button"
+          <BareIconButton
             aria-label={props.label ?? "Share"}
+            icon={<LucideShare />}
+            size="sm"
             onClick={() => set_chooser(true)}
-            className={`glyph-btn size-11 text-primary hover:bg-secondary-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${props.classes ?? ""}`}
-          >
-            <LucideShare aria-hidden className="icon-xl" />
-          </button>
+            classes={props.classes}
+          />
         )}
         <Modal
           open={chooser}
