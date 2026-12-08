@@ -141,15 +141,19 @@ export function BareBookmarkBtn({ npo }: IBareBookmarkBtn) {
   const is_bookmarked = user.bookmarks.some((b) => b.id === npo.id);
   return (
     <BareIconButton
-      aria-label="Add to favorites"
+      // one name true in both states: aria-pressed says whether it is saved
+      aria-label={`Favorite ${npo.name}`}
       aria-pressed={is_bookmarked}
       icon={<Heart />}
       size="sm"
       is_loading={pending}
       onClick={async () => {
         set_pending(true);
-        await toggle_bookmark(npo, user);
-        set_pending(false);
+        try {
+          await toggle_bookmark(npo, user);
+        } finally {
+          set_pending(false);
+        }
       }}
     />
   );

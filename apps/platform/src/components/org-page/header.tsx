@@ -100,13 +100,16 @@ export function OrgHeader({
           <OrgMark name={name} logo={logo} size="sm" />
           <span className="truncate">{name}</span>
         </Link>
-        {/* the glyphs are the name's 16px; 28px apart, and 16px clear of
-            Donate, so their 44px touch targets meet nothing (registry
-            bare-icon-button) */}
-        <div className="flex shrink-0 items-center gap-7 pr-2">
-          {share && <Share trigger="icon" {...share} />}
-          {bookmark && <BareBookmarkBtn npo={bookmark} />}
-        </div>
+        {/* the glyphs are the name's 16px; 28px apart, and padded so their 44px
+            touch targets (14px past a glyph) reach neither the name nor Donate
+            (registry bare-icon-button). a page with neither icon draws no group,
+            so Donate keeps the bar's edge */}
+        {(share || bookmark) && (
+          <div className="flex shrink-0 items-center gap-7 max-sm:pl-3 pr-3 sm:pr-2">
+            {share && <Share trigger="icon" {...share} />}
+            {bookmark && <BareBookmarkBtn npo={bookmark} />}
+          </div>
+        )}
         <div className="flex shrink-0 items-center">
           {donate_to ? (
             <DonateButton to={donate_to} classes={donate_classes} />
