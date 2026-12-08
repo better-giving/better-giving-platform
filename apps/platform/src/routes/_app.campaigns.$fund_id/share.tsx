@@ -1,5 +1,5 @@
 import { BareIconButton, ExtLink, Modal } from "@better-giving/ui";
-import { LucideShare, X, XIcon } from "lucide-react";
+import { Share2, X, XIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 import facebook from "#/assets/icons/social/facebook.webp";
 import linkedin from "#/assets/icons/social/linkedin.webp";
@@ -70,10 +70,11 @@ export function Share(props: ShareProps) {
         ) : (
           <BareIconButton
             aria-label={props.label ?? "Share"}
-            icon={<LucideShare />}
+            icon={<Share2 />}
             size="sm"
             onClick={() => set_chooser(true)}
-            classes={props.classes}
+            // the glyph in the brand primary, as the page header's frames draw it
+            classes={`[&>svg]:text-primary ${props.classes ?? ""}`}
           />
         )}
         <Modal

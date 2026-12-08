@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { RichText } from "#/components/rich-text";
+import { RichText, to_text } from "#/components/rich-text";
 
-/** how far a cut story shows before "Read the full story": `box` is a tall
- * reading block (max-h-120), `lines` its first three lines */
-export type TStoryCut = "box" | "lines";
+/** how far a cut story shows before "Read the full story": a tall reading
+ * block (max-h-120) */
+export type TStoryCut = "box";
 
 interface IStory {
   /** portable text */
@@ -15,16 +15,101 @@ interface IStory {
 }
 
 /** the server render's cap, before the box is measured */
-const CAP: Record<TStoryCut, string> = {
-  box: "max-h-120",
-  lines: "max-h-24",
-};
+const CAP: Record<TStoryCut, string> = { box: "max-h-120" };
 
-/** the fade over the cut: a tall block's, and a three-line teaser's */
-const FADE: Record<TStoryCut, string> = {
-  box: "h-24",
-  lines: "h-8",
-};
+/** the fade over the cut */
+const FADE: Record<TStoryCut, string> = { box: "h-24" };
+
+interface IStoryButton {
+  open: boolean;
+  controls: string;
+  on_click: () => void;
+}
+
+/** "Read the full story" / "Show less", an underlined link under the story.
+ * closing snaps the story back to its cut, which leaves the button far above
+ * the viewport: it scrolls back into view, so the reader isn't stranded */
+function StoryButton({ open, controls, on_click }: IStoryButton) {
+  const button = useRef<HTMLButtonElement>(null);
+  const was_open = useRef(false);
+  useEffect(() => {
+    if (was_open.current && !open) {
+      button.current?.scrollIntoView({ block: "nearest" });
+    }
+    was_open.current = open;
+  }, [open]);
+  return (
+    <button
+      ref={button}
+      type="button"
+      aria-expanded={open}
+      aria-controls={controls}
+      onClick={on_click}
+      className="link min-h-11 self-start font-semibold underline underline-offset-4"
+    >
+      {open ? "Show less" : "Read the full story"}
+    </button>
+  );
+}
+
+interface ILineStory {
+  /** portable text */
+  json: string;
+  /** the open story's type, as `Story`'s `field` */
+  field: string;
+  /** the teaser's type: size, measure and leading */
+  teaser: string;
+}
+
+/** the story cut to its first lines, 4 on a phone and 3 from md, ending in an
+ * ellipsis. the teaser is the story's text as one paragraph, so the lines are
+ * counted across paragraph breaks and a gap between paragraphs costs none.
+ * "Read the full story" shows the rich text whole, links and all; it is not
+ * offered when the text already fits */
+export function LineStory({ json, field, teaser }: ILineStory) {
+  const body_id = useId();
+  const [open, set_open] = useState(false);
+  // the server assumes the text runs past the cut; what the box measures decides
+  const [overflows, set_overflows] = useState(true);
+  const text = to_text(json).replace(/\s+/g, " ").trim();
+  const p = useRef<HTMLParagraphElement>(null);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new story's text re-measures whether it still runs past the cut
+  useEffect(() => {
+    const el = p.current;
+    if (open || !el) return;
+    const sync = () => set_overflows(el.scrollHeight > el.clientHeight + 1);
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [open, text]);
+
+  return (
+    <div className="flex min-w-0 flex-col">
+      {open ? (
+        <div id={body_id}>
+          <RichText readOnly content={{ value: json }} classes={{ field }} />
+        </div>
+      ) : (
+        <p
+          id={body_id}
+          ref={p}
+          className={`line-clamp-4 md:line-clamp-3 ${teaser}`}
+        >
+          {text}
+        </p>
+      )}
+      {(open || overflows) && (
+        <StoryButton
+          open={open}
+          controls={body_id}
+          on_click={() => set_open((x) => !x)}
+        />
+      )}
+    </div>
+  );
+}
 
 /** the org's story. cut short, it ends on its last whole line under a fade,
  * with "Read the full story" under it */
@@ -37,17 +122,6 @@ export function Story({ json, cut, field }: IStory) {
   const clamped = !!cut && !open;
   const body = useRef<HTMLDivElement>(null);
   const fade = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const was_open = useRef(false);
-
-  // closing snaps the box back to its cut, which leaves the button far above
-  // the viewport: bring it back into view, so the reader isn't stranded
-  useEffect(() => {
-    if (was_open.current && !open) {
-      button.current?.scrollIntoView({ block: "nearest" });
-    }
-    was_open.current = open;
-  }, [open]);
 
   // overflow hides the rest from the eye alone: a link under the fade or past
   // it would still take focus, and scroll the box rather than open it
@@ -65,8 +139,7 @@ export function Story({ json, cut, field }: IStory) {
       // the cut moves up to the last whole line under the cap, so the fade
       // never ends through a line's glyphs
       box.style.maxHeight = "";
-      const cap = cut === "lines" ? three_lines(box) : box.clientHeight;
-      box.style.maxHeight = `${last_line_bottom(box, cap)}px`;
+      box.style.maxHeight = `${last_line_bottom(box, box.clientHeight)}px`;
       set_overflows(box.scrollHeight > box.clientHeight);
       const limit = fade.current
         ? fade.current.getBoundingClientRect().top
@@ -99,16 +172,11 @@ export function Story({ json, cut, field }: IStory) {
         )}
       </div>
       {cut && (open || overflows) && (
-        <button
-          ref={button}
-          type="button"
-          aria-expanded={open}
-          aria-controls={body_id}
-          onClick={() => set_open((x) => !x)}
-          className="link min-h-11 self-start font-bold"
-        >
-          {open ? "Show less" : "Read the full story"}
-        </button>
+        <StoryButton
+          open={open}
+          controls={body_id}
+          on_click={() => set_open((x) => !x)}
+        />
       )}
     </div>
   );
@@ -122,13 +190,6 @@ function story_box(open: boolean, cap: string): string {
   return open
     ? "relative max-h-max overflow-y-clip transition-[max-height] duration-slow ease-out [interpolate-size:allow-keywords]"
     : `relative overflow-hidden ${cap}`;
-}
-
-/** three of the first text block's lines, plus half a pixel for rounding */
-function three_lines(box: HTMLElement): number {
-  const first = box.querySelector("p, li, h2, h3, h4") ?? box;
-  const line = Number.parseFloat(getComputedStyle(first).lineHeight);
-  return Number.isNaN(line) ? box.clientHeight : line * 3 + 0.5;
 }
 
 /** the bottom of the last whole line that ends within `cap` of `box`'s top,

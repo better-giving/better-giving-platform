@@ -68,6 +68,14 @@ describe("org header", () => {
       expect(getComputedStyle(glyph(fav.element())).color).toBe(
         getComputedStyle(glyph(share.element())).color
       );
+      // the frames' brand primary, read off a token probe, and the three-node share
+      const probe = document.createElement("span");
+      probe.style.color = "var(--primary)";
+      document.body.append(probe);
+      const primary = getComputedStyle(probe).color;
+      probe.remove();
+      expect(getComputedStyle(glyph(share.element())).color).toBe(primary);
+      expect(glyph(share.element()).querySelectorAll("circle")).toHaveLength(3);
       await cleanup();
     }
   });

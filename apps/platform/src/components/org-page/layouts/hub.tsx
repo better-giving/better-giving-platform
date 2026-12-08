@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { JUMP_BAR_MIN_KINDS, STORY_SHORT_MAX } from "@/org-shape";
 import { DonateButton } from "../donate";
 import { DonorWords } from "../donor-words";
@@ -9,7 +9,7 @@ import { OrgMeta } from "../org-meta";
 import { OrgName } from "../org-name";
 import { SECTION_HEADING } from "../section-heading";
 import { SectionLink } from "../section-link";
-import { Story } from "../story";
+import { LineStory, Story } from "../story";
 import { OrgPageFrame } from "./org-page-frame";
 import type { IOrgLayout } from "./types";
 import { FailedLine } from "./ways-to-help";
@@ -32,6 +32,8 @@ const ANCHOR: Record<TKind, string> = {
   programs: "programs",
   videos: "videos",
 };
+
+const STORY_FIELD = "flex max-w-3xl flex-col gap-4 leading-relaxed md:text-lg";
 
 /** 4+ items: a map of the page. identity and Donate first, the mark beside
  * them from md, the story cut to three lines past STORY_SHORT_MAX; then a
@@ -69,13 +71,18 @@ export function Hub(props: IOrgLayout) {
           />
           {shape.story_chars > 0 && (
             <div className="pt-2">
-              <Story
-                json={npo.overview_pt}
-                // the rule frame cuts only a story past STORY_SHORT_MAX; a
-                // shorter one shows whole
-                cut={shape.story_chars > STORY_SHORT_MAX ? "lines" : undefined}
-                field="flex max-w-3xl flex-col gap-4 leading-relaxed md:text-lg"
-              />
+              {/* the rule frame cuts only a story past STORY_SHORT_MAX to
+                  3 lines (4 on a phone) and an ellipsis; a shorter one shows
+                  whole */}
+              {shape.story_chars > STORY_SHORT_MAX ? (
+                <LineStory
+                  json={npo.overview_pt}
+                  field={STORY_FIELD}
+                  teaser="max-w-3xl leading-relaxed md:text-lg"
+                />
+              ) : (
+                <Story json={npo.overview_pt} field={STORY_FIELD} />
+              )}
             </div>
           )}
         </div>
@@ -117,35 +124,70 @@ interface IJumpBar {
   entries: IJumpEntry[];
 }
 
-/** a link to each section with its count in the quieter ink, on a rule
- * across the page; a row wider than a phone scrolls sideways */
+/** a link to each section with its count, on a rule across the page. the
+ * section in view is dark with a 2px underline, the others neutral; the first
+ * is current before any scroll. the row fits three kinds on a phone, and if
+ * more ever overflow it scrolls with its scrollbar hidden */
 function JumpBar({ entries }: IJumpBar) {
+  const active = use_section_in_view(entries.map((e) => e.id));
   return (
     <nav
       aria-label="On this page"
       className="mt-8 border-b border-hairline md:mt-10"
     >
       <div className="page">
-        {/* the first label's text, not its target, on the page's edge. the
-            scroller's padding keeps a link's focus ring inside its clip */}
-        <ul className="-ml-3.5 flex gap-2 overflow-x-auto px-1 py-1 md:gap-4">
-          {entries.map((e) => (
-            <li key={e.id} className="shrink-0">
-              <SectionLink
-                id={e.id}
-                classes="link flex min-h-11 items-center gap-1.5 px-2.5 font-semibold"
-              >
-                {e.label}
-                {e.count != null && (
-                  <span className="font-normal text-gray-11">{e.count}</span>
-                )}
-              </SectionLink>
-            </li>
-          ))}
+        <ul className="flex gap-6 overflow-x-auto [scrollbar-width:none] md:gap-8 [&::-webkit-scrollbar]:hidden">
+          {entries.map((e) => {
+            const on = e.id === active;
+            return (
+              <li key={e.id} className="shrink-0">
+                <SectionLink
+                  id={e.id}
+                  aria-current={on ? "location" : undefined}
+                  classes={`flex min-h-11 items-center gap-1.5 border-b-2 font-semibold focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 ${on ? "border-primary text-gray-12" : "border-transparent text-gray-11"}`}
+                >
+                  {e.label}
+                  {e.count != null && (
+                    <span className="font-medium">{e.count}</span>
+                  )}
+                </SectionLink>
+              </li>
+            );
+          })}
         </ul>
       </div>
     </nav>
   );
+}
+
+/** the first section whose top is above the sticky header's foot and whose
+ * bottom is still below it; the first section before any scroll */
+const HEADER_FOOT = 96;
+
+function use_section_in_view(ids: string[]): string | undefined {
+  const [active, set_active] = useState<string | undefined>(ids[0]);
+  const key = ids.join(",");
+  useEffect(() => {
+    const ids = key.split(",");
+    const pick = () => {
+      let current = ids[0];
+      for (const id of ids) {
+        const el = document.getElementById(id);
+        if (el && el.getBoundingClientRect().top <= HEADER_FOOT + 1) {
+          current = id;
+        }
+      }
+      set_active(current);
+    };
+    pick();
+    window.addEventListener("scroll", pick, { passive: true });
+    window.addEventListener("resize", pick);
+    return () => {
+      window.removeEventListener("scroll", pick);
+      window.removeEventListener("resize", pick);
+    };
+  }, [key]);
+  return active;
 }
 
 interface IKindSection {

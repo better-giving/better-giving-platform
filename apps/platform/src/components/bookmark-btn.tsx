@@ -103,6 +103,10 @@ export function BookmarkBtn({
   );
 }
 
+/** the glyph in the brand primary, as the page header's frames draw it. set on
+ * the svg, so the registry button's hover and pressed inks don't fight it */
+const BARE_INK = "[&>svg]:text-primary";
+
 interface IBareBookmarkBtn {
   npo: INpoBookmark;
 }
@@ -124,6 +128,7 @@ export function BareBookmarkBtn({ npo }: IBareBookmarkBtn) {
         icon={<Heart />}
         size="sm"
         tip={false}
+        classes={BARE_INK}
       />
     );
   }
@@ -134,6 +139,7 @@ export function BareBookmarkBtn({ npo }: IBareBookmarkBtn) {
         aria-label="Log in to save your favorites"
         icon={<Heart />}
         size="sm"
+        classes={BARE_INK}
         onClick={() => navigate(login_url(pathname + search))}
       />
     );
@@ -147,6 +153,7 @@ export function BareBookmarkBtn({ npo }: IBareBookmarkBtn) {
       aria-pressed={is_bookmarked}
       icon={<Heart />}
       size="sm"
+      classes={BARE_INK}
       is_loading={pending}
       onClick={async () => {
         set_pending(true);

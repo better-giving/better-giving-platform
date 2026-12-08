@@ -65,6 +65,33 @@ describe("Hub", () => {
     }
   });
 
+  test.each([1440, 375])(
+    "the jump bar marks the first kind current, the others neutral and regular-size, and fits at %i with no scrollbar",
+    async (width) => {
+      await page.viewport(width, 900);
+      const screen = await mount();
+      const bar = screen.getByRole("navigation", { name: "On this page" });
+      await expect.element(bar).toBeVisible();
+      const [first, ...rest] = bar.getByRole("link").elements();
+      await expect
+        .poll(() => first.getAttribute("aria-current"))
+        .toBe("location");
+      const ink = (el: Element) => getComputedStyle(el).color;
+      const css = (el: Element) => getComputedStyle(el);
+      // the current one is darker and underlined by 2px; the rest are neutral
+      expect(css(first).borderBottomWidth).toBe("2px");
+      for (const a of rest) {
+        expect(a.getAttribute("aria-current")).toBeNull();
+        expect(css(a).borderBottomColor).toBe("rgba(0, 0, 0, 0)");
+        expect(ink(a)).not.toBe(ink(first));
+        expect(css(a).fontSize).toBe(css(first).fontSize);
+      }
+      // three kinds fit: nothing to scroll
+      const row = first.closest("ul") as HTMLElement;
+      expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+    }
+  );
+
   test("two kinds have no jump bar", async () => {
     const screen = await mount({ videos: [] });
     await expect
@@ -98,27 +125,71 @@ describe("Hub", () => {
     expect(programs.getByRole("button").query()).toBeNull();
   });
 
-  test('a story past the short length shows three lines and "Read the full story"', async () => {
-    await page.viewport(1440, 900);
-    const screen = await mount(
-      {},
-      { overview_pt: story(prose(STORY_SHORT_MAX + 400)) }
-    );
+  /** the cut's box while closed, and the line height its lines are counted in */
+  async function teaser(screen: Awaited<ReturnType<typeof mount>>) {
     const more = screen.getByRole("button", { name: "Read the full story" });
     await expect.element(more).toHaveAttribute("aria-expanded", "false");
     const box = document.getElementById(
       more.element().getAttribute("aria-controls") as string
     ) as HTMLElement;
-    const p = box.querySelector("p") as HTMLElement;
-    const line = Number.parseFloat(getComputedStyle(p).lineHeight);
-    await expect
-      .poll(() => Math.round(box.getBoundingClientRect().height / line))
-      .toBe(3);
-    await more.click();
-    await expect
-      .poll(() => box.getBoundingClientRect().height)
-      .toBeGreaterThan(line * 4);
-  });
+    const line = Number.parseFloat(getComputedStyle(box).lineHeight);
+    return { more, box, line };
+  }
+
+  test.each([
+    [1440, 3],
+    [375, 4],
+  ])(
+    'a story past the short length shows exactly the first lines at %i (%i), ending in an ellipsis, with "Read the full story"',
+    async (width, lines) => {
+      await page.viewport(width, 900);
+      const screen = await mount(
+        {},
+        { overview_pt: story(prose(STORY_SHORT_MAX + 400)) }
+      );
+      const { more, box, line } = await teaser(screen);
+      await expect
+        .poll(() => Math.round(box.getBoundingClientRect().height / line))
+        .toBe(lines);
+      const style = getComputedStyle(box);
+      // line-clamp: an ellipsis and no fade
+      expect(style.webkitLineClamp).toBe(String(lines));
+      expect(style.overflow).toBe("hidden");
+      expect(box.querySelector("[aria-hidden]")).toBeNull();
+      await more.click();
+      await expect
+        .poll(() => document.querySelectorAll("p").length)
+        .toBeGreaterThan(0);
+      await expect
+        .element(screen.getByRole("button", { name: "Show less" }))
+        .toBeVisible();
+    }
+  );
+
+  test.each([
+    [1440, 3],
+    [375, 4],
+  ])(
+    "a short first paragraph still fills the %i-wide cut: the gap between paragraphs eats no line",
+    async (width, lines) => {
+      await page.viewport(width, 900);
+      // each paragraph alone is shorter than the cut, together they are past it
+      const screen = await mount(
+        {},
+        {
+          overview_pt: story(
+            "Open Doors started in 2011 with one folding table.",
+            prose(STORY_SHORT_MAX + 200),
+            prose(200)
+          ),
+        }
+      );
+      const { box, line } = await teaser(screen);
+      await expect
+        .poll(() => Math.round(box.getBoundingClientRect().height / line))
+        .toBe(lines);
+    }
+  );
 
   test("a short story shows whole, with no button", async () => {
     const screen = await mount(
