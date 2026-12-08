@@ -9,7 +9,7 @@ const BOX: Record<TOrgMarkSize, { box: string; px: number; letter: string }> = {
   lg: { box: "size-20 md:size-26", px: 104, letter: "text-3xl md:text-4_5xl" },
 };
 
-/** a ring thickens with the mark, as it always has */
+/** a ring thickens with the mark */
 const RING_WIDTH: Record<TOrgMarkSize, string> = {
   sm: "border",
   md: "border-2",

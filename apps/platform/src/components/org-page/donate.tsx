@@ -22,7 +22,7 @@ type IDonateButton = (IDonateLink | IDonateAction) & {
   classes?: string;
 };
 
-/** the filled Donate */
+/** the Donate button, filled */
 export function DonateButton({
   size = "md",
   classes = "",

@@ -74,7 +74,7 @@ export function Share(props: ShareProps) {
             icon={<Share2 />}
             size="sm"
             onClick={() => set_chooser(true)}
-            // the glyph in the brand primary, as the page header's frames draw it
+            // the glyph in the brand primary
             classes={`${BARE_INK} ${props.classes ?? ""}`}
           />
         )}

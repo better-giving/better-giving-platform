@@ -15,8 +15,8 @@ import { WaysToHelp } from "./ways-to-help";
  * heading or a list keeps its own setting */
 const LEAD = "[&>p:first-child]:text-xl md:[&>p:first-child]:text-2xl";
 
-/** a long story, and 0-3 items: one reading column, centred. the mark, the
- * name, the tagline and the details row, Donate under them, the banner when
+/** a long story, and 0-3 items: one reading column, centered. in order: the
+ * mark, the name, the tagline and the details row, Donate, the banner when
  * there is one, the story with its lead (cut past STORY_CLAMP), whatever
  * there is to give to, then the donors' words. a phone reads the same order */
 export function Article(props: IOrgLayout) {

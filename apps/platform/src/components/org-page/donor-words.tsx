@@ -23,8 +23,9 @@ export function DonorWords({ messages, on_more, columns }: IDonorWords) {
   const [waiting_at, set_waiting_at] = useState<number | null>(null);
   const n = messages.length;
 
-  // a page arrived: its first message. the last page came back empty and the
-  // button went with it: the last message, so focus isn't left on nothing
+  // focus goes to the first message of the page that arrived. if the last page
+  // came back empty and the button went with it, focus goes to the last
+  // message, so it isn't left on nothing
   const ended = !on_more;
   useEffect(() => {
     if (waiting_at == null) return;

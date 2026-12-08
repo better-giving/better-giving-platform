@@ -103,8 +103,7 @@ export function BookmarkBtn({
   );
 }
 
-/** the glyph in the brand primary, as the page header's frames draw it, and
- * its hover step. set on the svg, so the registry button's own gray inks don't
+/** the glyph in the brand primary, and its hover step. set on the svg, so the registry button's own gray inks don't
  * fight it. a registry gap: the bare icon button has no brand-ink variant */
 export const BARE_INK = "[&>svg]:text-primary hover:[&>svg]:text-primary-hover";
 
