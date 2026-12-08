@@ -103,7 +103,10 @@ function OrgPage({ d }: IOrgPage) {
   // a cached loader payload can carry a retired name, or one this build
   // doesn't know: never a blank page
   const Layout =
-    LAYOUTS[normalize_layout(d.layout) ?? threshold_layout(d.shape)];
+    LAYOUTS[
+      // a payload cached before `page_layout` existed has only `layout`
+      normalize_layout(d.page_layout ?? d.layout) ?? threshold_layout(d.shape)
+    ];
   return (
     <Layout
       npo={npo}

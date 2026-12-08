@@ -98,12 +98,19 @@ const loader_data = (layout: string) => ({
   programs: Promise.resolve([]),
 });
 
-const mount = (layout: string) => {
+const mount_with = (over: Record<string, unknown>) => {
   const Stub = createRoutesStub([
-    { path: "/org/:org", Component: Page, loader: () => loader_data(layout) },
+    {
+      path: "/org/:org",
+      Component: Page,
+      loader: () => ({ ...loader_data("cover"), ...over }),
+    },
   ]);
   return render(<Stub initialEntries={["/org/acme"]} />);
 };
+
+/** a payload cached before `page_layout` existed: `layout` alone */
+const mount = (layout: string) => mount_with({ layout });
 
 describe("public org page", () => {
   test.each(["intro", "cover", "article", "hub"])(
@@ -131,9 +138,25 @@ describe("public org page", () => {
     }
   );
 
+  test("a payload with a page_layout reads it over the old-name layout", async () => {
+    const screen = await mount_with({
+      layout: "poster",
+      page_layout: "article",
+    });
+    await expect
+      .element(screen.getByText("article layout"))
+      .toBeInTheDocument();
+  });
+
   test("a layout name this build doesn't know falls back to the size rules", async () => {
     const screen = await mount("billboard");
     await expect.element(screen.getByText("cover layout")).toBeInTheDocument();
+  });
+
+  test("an unknown layout name with items past one row falls back to the hub", async () => {
+    const shape = { ...loader_data("x").shape, campaigns: 5 };
+    const screen = await mount_with({ layout: "billboard", shape });
+    await expect.element(screen.getByText("hub layout")).toBeInTheDocument();
   });
 
   test("hands the layout the org's lists, links and details", async () => {

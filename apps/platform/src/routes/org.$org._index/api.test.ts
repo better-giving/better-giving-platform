@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { seed_fund } from "#/__tests__/fixtures/funds";
 import { doc_args } from "#/__tests__/fixtures/route-args";
@@ -801,7 +802,7 @@ describe("profile shape", () => {
       videos: 2,
     });
     // a short story and six items, with no word from Jev
-    expect([d.layout, d.layout_by]).toEqual(["hub", "threshold"]);
+    expect([d.page_layout, d.layout_by]).toEqual(["hub", "threshold"]);
   });
 
   it("counts no programs when their read fails, and still serves the page with the failure for its section", async () => {
@@ -874,13 +875,50 @@ describe("profile shape", () => {
     expect(d.now).toBeLessThanOrEqual(Date.now());
   });
 
+  it("lists the featured supporter campaign first, then the org's own campaigns", async () => {
+    const npo = await seed_npo();
+    const owner = await seed_npo({
+      registration_number: "EIN-FEATURED-OWNER",
+      name: "Owner NPO",
+    });
+    await seed_campaign(npo.id, "order-cmp", ["Coats for all."], {
+      created_at: hours_ago(1),
+    });
+    const creator = await seed_creator();
+    const supporter = (id: string) =>
+      seed_fund(db(), {
+        id,
+        npo_owner: owner.id,
+        creator_id: creator.id,
+        published: true,
+        members: [npo.id, owner.id],
+      });
+    await supporter("order-fund-a");
+    await supporter("order-fund-b");
+    await db()
+      .update(npos)
+      .set({ featured_fund_id: "order-fund-b" })
+      .where(eq(npos.id, npo.id));
+
+    const d = await load(npo.slug!);
+    await Promise.allSettled([d.funds, d.media, d.programs]);
+
+    expect(d.lists.give.map((g) => g.id)).toEqual([
+      "order-fund-b",
+      "order-cmp",
+      "order-fund-a",
+    ]);
+  });
+
   it("gives an org with no story and nothing listed the intro, with no word from Jev", async () => {
     const npo = await seed_npo({ tagline: "Water first" });
 
     const d = await load(npo.slug!);
     await Promise.all([d.funds, d.media, d.programs]);
 
-    expect([d.layout, d.layout_by]).toEqual(["intro", "threshold"]);
+    expect([d.page_layout, d.layout_by]).toEqual(["intro", "threshold"]);
+    // a tab still on the build before the four layouts reads `layout`, by its old name
+    expect(d.layout).toBe("card");
   });
 
   it("takes the layout Jev picks from the measures", async () => {
@@ -891,7 +929,11 @@ describe("profile shape", () => {
     const d = await load(npo.slug!);
     await Promise.all([d.funds, d.media, d.programs]);
 
-    expect([d.layout, d.layout_by]).toEqual(["article", "jev"]);
+    expect([d.page_layout, d.layout, d.layout_by]).toEqual([
+      "article",
+      "letter",
+      "jev",
+    ]);
     expect(jev_choice).toHaveBeenCalledWith(d.shape, expect.anything());
   });
 });

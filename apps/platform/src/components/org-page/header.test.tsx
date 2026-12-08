@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
@@ -8,11 +8,18 @@ import { DonateButton } from "./donate";
 import { OrgHeader } from "./header";
 
 const user_mock = vi.hoisted(() => ({ current: null as unknown }));
+const toggle_bookmark = vi.hoisted(() => vi.fn());
 vi.mock("#/hooks/use-user", () => ({
-  use_user: () => ({ user: user_mock.current, toggle_bookmark: vi.fn() }),
+  use_user: () => ({ user: user_mock.current, toggle_bookmark }),
 }));
 
+function Where() {
+  const { pathname, search } = useLocation();
+  return <output data-testid="where">{pathname + search}</output>;
+}
+
 afterEach(async () => {
+  toggle_bookmark.mockReset();
   await cleanup();
   vi.unstubAllGlobals();
   user_mock.current = null;
@@ -37,7 +44,7 @@ describe("org header", () => {
     await page.viewport(1280, 900);
     // signed out it takes the viewer to log in, signed in it toggles
     for (const [user, name] of [
-      [{ bookmarks: [] }, "Add to favorites"],
+      [{ bookmarks: [] }, "Favorite Acme Relief"],
       [null, "Log in to save your favorites"],
     ] as const) {
       user_mock.current = user;
@@ -81,6 +88,69 @@ describe("org header", () => {
       expect(gap).toBeCloseTo(28, 0);
     }
   );
+
+  it("sends a signed-out viewer to log in, then back to the page", async () => {
+    const screen = await render(
+      <MemoryRouter initialEntries={["/org/acme?x=1"]}>
+        <OrgHeader
+          name="Acme Relief"
+          to="/org/acme"
+          bookmark={{ id: 7, name: "Acme Relief" }}
+          donate_to="/donate/7"
+        />
+        <Where />
+      </MemoryRouter>
+    );
+
+    await screen
+      .getByRole("button", {
+        name: "Log in to save your favorites",
+        exact: true,
+      })
+      .click();
+
+    await expect
+      .element(screen.getByTestId("where"))
+      .toHaveTextContent("/login?redirect=%2Forg%2Facme%3Fx%3D1");
+    expect(toggle_bookmark).not.toHaveBeenCalled();
+  });
+
+  it("toggles the favorite for a signed-in viewer, naming the org in both states", async () => {
+    user_mock.current = { bookmarks: [] };
+    const screen = await render(header());
+
+    await screen
+      .getByRole("button", { name: "Favorite Acme Relief", exact: true })
+      .click();
+
+    expect(toggle_bookmark).toHaveBeenCalledWith(
+      { id: 7, name: "Acme Relief" },
+      { bookmarks: [] }
+    );
+    await cleanup();
+    user_mock.current = { bookmarks: [{ id: 7 }] };
+    const saved = await render(header());
+    await expect
+      .element(
+        saved.getByRole("button", { name: "Favorite Acme Relief", exact: true })
+      )
+      .toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("draws no icon group when the page has neither Share nor Favorite", async () => {
+    await page.viewport(1280, 800);
+    const screen = await render(
+      <MemoryRouter>
+        <OrgHeader name="Acme Relief" to="/org/acme" donate_to="/donate/7" />
+      </MemoryRouter>
+    );
+    const donate = screen.getByRole("link", { name: "Donate" });
+    await expect.element(donate).toBeVisible();
+    expect(screen.getByRole("button", { name: "Share" }).query()).toBeNull();
+    // Donate keeps the bar's edge: only the name and Donate's box are in it
+    const bar = donate.element().closest(".page") as HTMLElement;
+    expect(bar.children).toHaveLength(2);
+  });
 
   it("leads with the monogram when the org has no logo", async () => {
     const screen = await render(header());
