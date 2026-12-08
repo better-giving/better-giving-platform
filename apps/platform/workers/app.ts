@@ -9,6 +9,7 @@ import {
   type IWorkerEnv,
 } from "$/cloudflare";
 import { with_db_scope } from "$/pg/db";
+import { run_scheduled } from "./scheduled";
 
 const server_build = () => import("virtual:react-router/server-build");
 const handler = createRequestHandler(server_build, import.meta.env.MODE);
@@ -22,13 +23,25 @@ const app = withSentry(sentry_options, {
     // a pool of its own: workerd hangs a request that reuses another's socket
     return with_db_scope(ctx, () => handler(request, context));
   },
+  scheduled(controller: { cron: string }, _env: IWorkerEnv, ctx: IWorkerCtx) {
+    return run_scheduled(controller.cron, ctx);
+  },
 });
 
 export default {
   async fetch(request: Request, env: IWorkerEnv, ctx: IWorkerCtx) {
     // entry.server's Sentry.init, which runs when the build is first imported,
     // is what sentry_options reads, and withSentry reads it before the handler
+    // (the scheduled handler below too)
     await server_build();
     return app.fetch(request, env, ctx);
+  },
+  async scheduled(
+    controller: { cron: string },
+    env: IWorkerEnv,
+    ctx: IWorkerCtx
+  ) {
+    await server_build();
+    return app.scheduled(controller, env, ctx);
   },
 };
