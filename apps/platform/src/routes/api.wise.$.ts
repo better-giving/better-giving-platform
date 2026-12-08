@@ -59,7 +59,7 @@ async function handle_request(
   const { user } = await get_session(request);
   let user_id = user?.id;
   try {
-    // no site cookie, no site code: an account is judged as it always was and
+    // no site cookie, no site code: an account is judged on its own and
     // no session at all is the 401 below, with no database touched
     if (has_site_cookie(request)) {
       const [{ db }, { bank_form_caller }] = await Promise.all([

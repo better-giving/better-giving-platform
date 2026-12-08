@@ -14,10 +14,11 @@ import { enqueue } from "$/kit/queue";
 import { db } from "$/pg/db";
 import { bapp_get, bapp_put, npo_bapp_count } from "$/pg/queries/banking";
 
-/** thrown inside the filing transaction to undo it: no unspent code was left */
+/** thrown inside the filing transaction to undo it: the code was not verified
+ * or was already spent */
 class NoCode extends Error {}
-/** ... and when the row was already on file, which saves nothing and so must
- * not spend the code */
+/** thrown inside the filing transaction to undo it: the row was already on
+ * file, which saves nothing and so must not spend the code */
 class NotFiled extends Error {}
 
 const bank_action: ActionFunction = async (args) => {

@@ -29,7 +29,7 @@ export const action: ActionFunction = async ({ request, url }) => {
   const { user } = await get_session(request);
   let uploader = user?.id;
   let by_site = false;
-  // no site cookie, no site code: an account is judged as it always was and
+  // no site cookie, no site code: an account is judged on its own and
   // no session at all is the 401 below, with no database touched
   if (has_site_cookie(request)) {
     const [{ db }, { bank_form_caller }] = await Promise.all([
