@@ -190,7 +190,7 @@ describe("Hub", () => {
     [1440, 3],
     [375, 4],
   ])(
-    'a story past the short length shows exactly the first lines at %i (%i), ending in an ellipsis, with "Read the full story"',
+    'at %i wide a story past the short length shows %i lines, ending in an ellipsis, with "Read the full story"',
     async (width, lines) => {
       await page.viewport(width, 900);
       const screen = await mount(
@@ -202,7 +202,7 @@ describe("Hub", () => {
         .poll(() => Math.round(box.getBoundingClientRect().height / line))
         .toBe(lines);
       const style = getComputedStyle(box);
-      // line-clamp: an ellipsis and no fade
+      // line-clamp: the cut ends in an ellipsis
       expect(style.webkitLineClamp).toBe(String(lines));
       expect(style.overflow).toBe("hidden");
       // no fade over the cut, beside the text or in it
