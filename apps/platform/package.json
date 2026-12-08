@@ -55,6 +55,7 @@
     "@react-router/node": "7.18.5",
     "@sanity/client": "7.22.1",
     "@sanity/image-url": "2.1.1",
+    "@sentry/cloudflare": "10.53.1",
     "@sentry/react-router": "10.53.1",
     "@stripe/react-stripe-js": "6.3.0",
     "@stripe/stripe-js": "9.4.0",

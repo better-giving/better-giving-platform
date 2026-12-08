@@ -437,6 +437,9 @@ importers:
       '@sanity/image-url':
         specifier: 2.1.1
         version: 2.1.1
+      '@sentry/cloudflare':
+        specifier: 10.53.1
+        version: 10.53.1
       '@sentry/react-router':
         specifier: 10.53.1
         version: 10.53.1(@react-router/node@7.18.5(react-router@7.18.5(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(typescript@5.9.3))(encoding@0.1.13)(react-router@7.18.5(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)(rollup@4.60.2)(supports-color@9.4.0)
@@ -5115,6 +5118,15 @@ packages:
     resolution: {integrity: sha512-tavJ7yGUZV+z3Ct2/ZB6mg339i08sAk6HDkgqmSRuQEu2iLS5sl9HIvuXfM6xjv8fwlgFOSy++WNABNAcGHUbg==}
     engines: {node: '>= 10'}
     hasBin: true
+
+  '@sentry/cloudflare@10.53.1':
+    resolution: {integrity: sha512-iSohVibGRAKg7zLUflfA2ePG69Uw6bqm6iCQLM18hoG2gT4DGigaKcjJmZLTfAtW1DInMCb0DYc/mltCznxMrQ==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      '@cloudflare/workers-types': ^4.x
+    peerDependenciesMeta:
+      '@cloudflare/workers-types':
+        optional: true
 
   '@sentry/core@10.53.1':
     resolution: {integrity: sha512-XG4ezlkyuAPjBC5+9kXC94rXXuqYTw9NRhfaDHssbTFaGnqBR8vQX2UUgZfY7ucbeelRDGfBu1sywoU+mB04uA==}
@@ -14912,6 +14924,11 @@ snapshots:
     transitivePeerDependencies:
       - encoding
       - supports-color
+
+  '@sentry/cloudflare@10.53.1':
+    dependencies:
+      '@opentelemetry/api': 1.9.1
+      '@sentry/core': 10.53.1
 
   '@sentry/core@10.53.1': {}
 
