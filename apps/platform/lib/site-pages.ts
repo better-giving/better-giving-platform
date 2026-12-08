@@ -65,3 +65,9 @@ export const is_bank_code_page = (npo_id: number, pathname: string) =>
 export const is_banking_page = (npo_id: number, pathname: string) =>
   pathname === `/admin/${npo_id}/banking` ||
   pathname.startsWith(`/admin/${npo_id}/banking/`);
+
+/** the id a site session answers to where a user id is asked for (the layout's
+ * stand-in user, the folder an upload lands in, a recipient's grant): the same
+ * for every request of one session, and no account's. here, not with the
+ * session code, because the middleware reads it and must not load node:crypto */
+export const site_user_id = (s: { id: string }) => `site:${s.id.slice(0, 16)}`;

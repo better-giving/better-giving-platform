@@ -3,6 +3,7 @@ import { and, desc, eq, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { app } from "../env";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { site_bank_codes } from "../pg/schema/hosted-sites";
+import { type ISiteSession, read_site_session } from "./session";
 
 /** the second check before a bank-detail change, for a person signed in
  * through a site: a 6-digit code emailed to them, good for ten minutes, and
@@ -174,6 +175,21 @@ export async function is_unlocked(
     )
     .limit(1);
   return row !== undefined;
+}
+
+/** the person a hosted site's session stands for, when a route outside the
+ * admin layout is called from one of the site's pages, and whether their
+ * emailed code is verified. reading it spends nothing: the unlock stays for the
+ * banking post that spends it. null with no live session for a listed person
+ * with money access (`read_site_session`'s rule) */
+export async function site_caller(
+  db: DbOrTx,
+  request: Request,
+  now = new Date()
+): Promise<{ site: ISiteSession; unlocked: boolean } | null> {
+  const site = await read_site_session(db, request, now);
+  if (!site) return null;
+  return { site, unlocked: await is_unlocked(db, site.id, now) };
 }
 
 /** spends the open code for one change. true once, then false */

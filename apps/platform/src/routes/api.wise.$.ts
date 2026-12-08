@@ -3,6 +3,7 @@ import { get_session } from "#/.server/auth";
 import { sign_recipient } from "#/.server/wise-grant";
 import { report_error } from "#/errors/report";
 import { resp } from "@/helpers/https";
+import { site_user_id } from "@/site-pages";
 import { wise } from "$/env";
 
 /** what the bank-details form is allowed to ask Wise, and nothing else.
@@ -50,9 +51,26 @@ async function handle_request(
 
   // this route has no parent layout, so nothing else guards it. every screen
   // that mounts `BankDetails` is session-only — registration step 4 passes
-  // `allow_grant: false`, the other two sit behind `auth_mdlwr`.
+  // `allow_grant: false`, the other two sit behind `auth_mdlwr`. an account
+  // goes first and is judged as it always was; a person signed in through a
+  // hosted site is the bank form's other caller, and only once the code
+  // emailed to them is verified. reading that spends nothing: the banking post
+  // that files the account spends it
   const { user } = await get_session(request);
-  if (!user) return resp.fail(401, "Sign in to continue");
+  let user_id = user?.id;
+  if (!user_id) {
+    // loaded only here: an account request never touches the site code
+    const [{ db }, { site_caller }] = await Promise.all([
+      import("$/pg/db"),
+      import("$/site-auth/bank-code"),
+    ]);
+    const caller = await site_caller(db, request);
+    if (caller && !caller.unlocked) {
+      return resp.fail(403, "Enter the code we emailed you first");
+    }
+    if (caller) user_id = site_user_id(caller.site);
+  }
+  if (!user_id) return resp.fail(401, "Sign in to continue");
 
   const path = params["*"]?.replace(/{{profileId}}/g, wise.profile_id) ?? "";
   if (!ALLOWED.some((a) => a.method === METHOD && a.path.test(path))) {
@@ -81,7 +99,7 @@ async function handle_request(
     // additive, so a browser running older js just ignores the extra key.
     if (res.ok && path === "v1/accounts" && typeof json?.id === "number") {
       return resp.json(
-        { ...json, bg_grant: await sign_recipient(user.id, json.id) },
+        { ...json, bg_grant: await sign_recipient(user_id, json.id) },
         res.status
       );
     }

@@ -1,4 +1,13 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
@@ -18,14 +27,35 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 vi.mock("#/.server/auth", () => ({
+  auth: { api: {} },
   get_session: vi.fn(async () => ({ user: current.user })),
+  request_password_reset: vi.fn(),
   to_auth: vi.fn(),
 }));
+// the sign-in page's loader, for where it lands a person
+// the upload route's store; nothing leaves the machine
+const blob_put = vi.hoisted(() => vi.fn());
+vi.mock("@vercel/blob", () => ({ put: blob_put }));
+vi.mock("#/.server/auth/login-link", () => ({
+  check_email_url: vi.fn(() => "/check-email"),
+  request_login_link: vi.fn(),
+}));
+vi.mock("#/.server/toast", () => ({ dataWithError: vi.fn() }));
+vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
 vi.mock("./auth", () => ({ auth: { api: { getSession: vi.fn() } } }));
 
 import { eq } from "drizzle-orm";
 import { RouterContextProvider } from "react-router";
+import { verify_recipient } from "#/.server/wise-grant";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { doc_args } from "#/__tests__/fixtures/route-args";
+import { loader as login_loader } from "#/routes/_app.login/route";
+import { action as upload_action } from "#/routes/api.file-upload";
+import {
+  action as wise_action,
+  loader as wise_loader,
+} from "#/routes/api.wise.$";
+import { site_user_id } from "@/site-pages";
 import { put_members } from "$/partner/members";
 import { is_npo_member } from "$/pg/queries/doc-holders";
 import { npo_owned_by_regnum } from "$/pg/queries/npo";
@@ -36,6 +66,8 @@ import { npos } from "$/pg/schema/npo";
 import { partner_members } from "$/pg/schema/partner";
 import { user_npo_memberships } from "$/pg/schema/user";
 import { create_test_db } from "$/pg/test-utils/pglite";
+import { is_unlocked, send_code, verify_code } from "$/site-auth/bank-code";
+import { create_site_session, SITE_SESSION_COOKIE } from "$/site-auth/session";
 import { admin_checks } from "../utils";
 import { npo_admin_mdlwr, user_ctx } from "./middleware";
 
@@ -384,5 +416,347 @@ describe("ownership by registration number", () => {
     ]);
     expect(await owned(hosted)).toBeUndefined();
     expect(await owned(plain)).toBeUndefined();
+  });
+});
+
+/** where the sign-in page sends a signed-in person */
+const landing = async (user: object) => {
+  current.user = user;
+  const res = (await login_loader(
+    doc_args(new Request("https://app.test/login")) as never
+  ).catch((e: unknown) => e)) as Response;
+  return res.headers.get("location");
+};
+
+describe("an account signed in when the site sends them back", () => {
+  const load = async (query: string) => {
+    current.user = { id: "u-1", role: "user" };
+    return login_loader(
+      doc_args(new Request(`https://app.test/login${query}`)) as never
+    );
+  };
+
+  it("sees the notice instead of being sent on", async () => {
+    for (const q of [
+      "?site_denied=no_money&site=lantern-street",
+      "?site_error=failed",
+    ]) {
+      const res = await load(q);
+      expect(typeof res).toBe("string");
+    }
+  });
+
+  it("is still sent on when nothing was said", async () => {
+    const res = (await load("")) as unknown;
+    expect(res).toBeInstanceOf(Response);
+  });
+});
+
+describe("where sign-in lands a person of a hosted nonprofit", () => {
+  it("a listed person with no membership row goes to its dashboard", async () => {
+    const npo = await nonprofit(true);
+    const jane = await person("jane@hope.test");
+    await put_members(db() as never, npo.id, 1, [
+      { email: "jane@hope.test", money: true },
+    ]);
+
+    expect(await landing(jane)).toBe(`/admin/${npo.id}/dashboard`);
+  });
+
+  it("a person the list dropped goes to the marketplace, whatever row they hold", async () => {
+    const npo = await nonprofit(true);
+    const jane = await person("jane@hope.test");
+    await hold(jane.id, npo.id);
+    await put_members(db() as never, npo.id, 1, [
+      { email: "someone@hope.test", money: true },
+    ]);
+
+    expect(await landing(jane)).toBe("/marketplace");
+  });
+});
+
+describe("the routes a hosted site's pages call outside the admin layout", () => {
+  const site_row = (token: string) =>
+    createHash("sha256").update(token).digest("hex");
+
+  /** a hosted nonprofit with one listed person signed in through it */
+  async function member(money = true, email = "ada@hope.test") {
+    const npo = await nonprofit(true);
+    await put_members(db() as never, npo.id, 1, [{ email, money }]);
+    const { token } = await create_site_session(db() as never, {
+      npo_id: npo.id,
+      email,
+    });
+    return {
+      npo,
+      cookie: `${SITE_SESSION_COOKIE}=${token}`,
+      id: site_row(token),
+    };
+  }
+  /** the emailed code, sent and then entered right */
+  async function verify(session_id: string) {
+    let code = "";
+    await send_code(db() as never, {
+      session_id,
+      mail: async (c) => {
+        code = c;
+      },
+    });
+    expect(await verify_code(db() as never, { session_id, code })).toEqual({
+      state: "ok",
+    });
+  }
+
+  const wise = (
+    path: string,
+    init: { cookie?: string; method?: string; body?: string } = {}
+  ) => {
+    const request = new Request(`https://app.test/api/wise/${path}`, {
+      method: init.method ?? "GET",
+      headers: init.cookie ? { cookie: init.cookie } : {},
+      body: init.body,
+    });
+    const args = {
+      request,
+      url: new URL(request.url),
+      params: { "*": path },
+    } as never;
+    return (
+      init.method && init.method !== "GET"
+        ? wise_action(args)
+        : wise_loader(args)
+    ) as Promise<Response>;
+  };
+  const wise_calls = () =>
+    (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls;
+
+  beforeEach(() => {
+    // no account is signed in unless a test says so
+    current.user = null;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ id: 4242, answered: true }))
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  describe("the Wise proxy behind the bank form", () => {
+    it("refuses a caller with no session at all, as it always did", async () => {
+      expect((await wise("v1/currencies")).status).toBe(401);
+      expect(wise_calls()).toHaveLength(0);
+    });
+
+    it("refuses a site session until its emailed code is verified", async () => {
+      const m = await member();
+      const res = await wise("v1/currencies", { cookie: m.cookie });
+      expect(res.status).toBe(403);
+      expect(wise_calls()).toHaveLength(0);
+    });
+
+    it("answers a site session once its code is verified, and leaves the code unspent", async () => {
+      const m = await member();
+      await verify(m.id);
+
+      const res = await wise("v1/currencies", { cookie: m.cookie });
+
+      expect(res.status).toBe(200);
+      expect(wise_calls()).toHaveLength(1);
+      // the banking post is what spends it
+      expect(await is_unlocked(db() as never, m.id)).toBe(true);
+    });
+
+    it("keeps its own list of what it forwards for a site session too", async () => {
+      const m = await member();
+      await verify(m.id);
+      const res = await wise("v1/profiles", { cookie: m.cookie });
+      expect(res.status).toBe(403);
+      expect(wise_calls()).toHaveLength(0);
+    });
+
+    it("hands a created recipient a grant that is the site session's own", async () => {
+      const m = await member();
+      await verify(m.id);
+
+      const res = await wise("v1/accounts", {
+        cookie: m.cookie,
+        method: "POST",
+        body: "{}",
+      });
+
+      const json = await res.json();
+      const as_site = site_user_id({ id: m.id });
+      expect(await verify_recipient(as_site, 4242, json.bg_grant)).toBe(true);
+      expect(await verify_recipient("someone-else", 4242, json.bg_grant)).toBe(
+        false
+      );
+    });
+
+    it("refuses a member whose Money access is off, even with a verified code", async () => {
+      const m = await member();
+      await verify(m.id);
+      await put_members(db() as never, m.npo.id, 2, [
+        { email: "ada@hope.test", money: false },
+      ]);
+
+      const res = await wise("v1/currencies", { cookie: m.cookie });
+
+      expect(res.status).toBe(401);
+      expect(wise_calls()).toHaveLength(0);
+    });
+
+    it("refuses another session of the same person whose own code is not verified", async () => {
+      const first = await member();
+      await verify(first.id);
+      // the same email, signed in through another hosted nonprofit
+      const other = await member(true, "ada@hope.test");
+
+      const res = await wise("v1/currencies", { cookie: other.cookie });
+
+      expect(res.status).toBe(403);
+      expect(wise_calls()).toHaveLength(0);
+    });
+
+    it("refuses a site session once its site is no longer live", async () => {
+      const m = await member();
+      await verify(m.id);
+      await db()
+        .update(hosted_sites)
+        .set({ state: "paused" })
+        .where(eq(hosted_sites.npo_id, m.npo.id));
+
+      expect((await wise("v1/currencies", { cookie: m.cookie })).status).toBe(
+        401
+      );
+    });
+
+    it("leaves an account session as it was: no code, no site lookup", async () => {
+      current.user = { id: "u-acct", email: "acct@hope.test", role: "user" };
+      const res = await wise("v1/currencies");
+      expect(res.status).toBe(200);
+      expect(wise_calls()).toHaveLength(1);
+    });
+  });
+
+  describe("the bank statement upload", () => {
+    const pdf = () => new Blob(["%PDF-1.7\n"], { type: "application/pdf" });
+    const upload = (cookie: string | undefined, kind = "document") => {
+      const request = new Request(
+        `https://app.test/api/file-upload?kind=${kind}&filename=statement.pdf`,
+        {
+          method: "POST",
+          headers: cookie ? { cookie } : {},
+          body: pdf(),
+        }
+      );
+      return upload_action({
+        request,
+        url: new URL(request.url),
+        params: {},
+      } as never) as Promise<Response | { data: { url: string } }>;
+    };
+    const status_of = (r: unknown) => (r instanceof Response ? r.status : 200);
+
+    beforeEach(() => {
+      blob_put.mockReset();
+      blob_put.mockResolvedValue({
+        url: "https://blob.test/docs/x/statement.pdf",
+      });
+    });
+
+    it("refuses a caller with no session", async () => {
+      expect(status_of(await upload(undefined))).toBe(401);
+      expect(blob_put).not.toHaveBeenCalled();
+    });
+
+    it("refuses a site session until its code is verified", async () => {
+      const m = await member();
+      expect(status_of(await upload(m.cookie))).toBe(403);
+      expect(blob_put).not.toHaveBeenCalled();
+    });
+
+    it("files a verified site session's document in its own folder, so its bank post can name it", async () => {
+      const m = await member();
+      await verify(m.id);
+
+      expect(status_of(await upload(m.cookie))).toBe(200);
+
+      const [path] = blob_put.mock.calls[0];
+      expect(path.startsWith(`docs/${site_user_id({ id: m.id })}/`)).toBe(true);
+      expect(await is_unlocked(db() as never, m.id)).toBe(true);
+    });
+
+    it("gives a site session no way into the public image store", async () => {
+      const m = await member();
+      await verify(m.id);
+      expect(status_of(await upload(m.cookie, "image"))).toBe(403);
+      expect(blob_put).not.toHaveBeenCalled();
+    });
+
+    it("refuses a member whose Money access is off", async () => {
+      const m = await member();
+      await verify(m.id);
+      await put_members(db() as never, m.npo.id, 2, [
+        { email: "ada@hope.test", money: false },
+      ]);
+      expect(status_of(await upload(m.cookie))).toBe(401);
+    });
+
+    it("leaves an account session as it was", async () => {
+      current.user = { id: "u-acct", email: "acct@hope.test", role: "user" };
+      expect(status_of(await upload(undefined))).toBe(200);
+      expect(blob_put.mock.calls[0][0].startsWith("docs/u-acct/")).toBe(true);
+    });
+  });
+
+  describe("the investments chart's data", () => {
+    const check = async (
+      cookie: string | undefined,
+      npo_id: number,
+      site = true
+    ) => {
+      const request = new Request(
+        `https://app.test/api/npo/${npo_id}/sf-metrics`,
+        {
+          headers: cookie ? { cookie } : {},
+        }
+      );
+      const res = await admin_checks(
+        {
+          request,
+          params: { id: String(npo_id) },
+          url: new URL(request.url),
+        } as never,
+        site ? { site: true } : undefined
+      );
+      return res instanceof Response ? res.status : (res as { id: number });
+    };
+
+    it("lets a site session read its own nonprofit's", async () => {
+      const m = await member();
+      expect(await check(m.cookie, m.npo.id)).toMatchObject({
+        id: m.npo.id,
+        is_admin: false,
+        email: "ada@hope.test",
+      });
+    });
+
+    it("refuses it another nonprofit's", async () => {
+      const m = await member();
+      const other = await nonprofit(true);
+      expect(await check(m.cookie, other.id)).toBe(403);
+    });
+
+    it("refuses a member whose Money access is off, and a route that did not opt in", async () => {
+      const m = await member();
+      expect(await check(m.cookie, m.npo.id, false)).not.toMatchObject({
+        id: m.npo.id,
+      });
+      await put_members(db() as never, m.npo.id, 2, [
+        { email: "ada@hope.test", money: false },
+      ]);
+      expect(await check(m.cookie, m.npo.id)).not.toMatchObject({
+        id: m.npo.id,
+      });
+    });
   });
 });

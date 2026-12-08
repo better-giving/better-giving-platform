@@ -8,6 +8,7 @@ import {
   is_form,
   is_site_page,
   landing_of,
+  site_user_id,
 } from "@/site-pages";
 import { hosted_site_of } from "$/hosting/public";
 import { db } from "$/pg/db";
@@ -66,7 +67,7 @@ export const site_ctx = createContext<ISiteSession | null>(null);
  * email and a name; nothing that reads a user's own records finds any */
 const site_user = (s: ISiteSession): AuthUser =>
   ({
-    id: `site:${s.id.slice(0, 16)}`,
+    id: site_user_id(s),
     email: s.email,
     emailVerified: true,
     name: s.email,

@@ -3,6 +3,7 @@ import { nonEmpty, picklist, pipe, safeParse, string } from "valibot";
 import { get_session } from "#/.server/auth";
 import { upload_limits } from "@/constants/upload";
 import { resp, search } from "@/helpers/https";
+import { site_user_id } from "@/site-pages";
 import {
   basename,
   DOC_TYPES,
@@ -21,15 +22,35 @@ const kinds = ["document", "image"] as const;
 export const action: ActionFunction = async ({ request, url }) => {
   // every surface that uploads is signed in — the img editor, the bank
   // statement field, and the fsa step. nothing else guards this route: it has
-  // no parent layout.
+  // no parent layout. an account is judged as it always was. a person signed
+  // in through a hosted site uploads only the bank statement: a document, once
+  // the code emailed to them is verified (reading that spends nothing)
   const { user } = await get_session(request);
-  if (!user) return resp.fail(401, "Sign in to continue");
+  let uploader = user?.id;
+  let by_site = false;
+  if (!uploader) {
+    // loaded only here: an account request never touches the site code
+    const [{ db }, { site_caller }] = await Promise.all([
+      import("$/pg/db"),
+      import("$/site-auth/bank-code"),
+    ]);
+    const caller = await site_caller(db, request);
+    if (caller && !caller.unlocked) {
+      return resp.fail(403, "Enter the code we emailed you first");
+    }
+    if (caller) {
+      uploader = site_user_id(caller.site);
+      by_site = true;
+    }
+  }
+  if (!uploader) return resp.fail(401, "Sign in to continue");
 
   const { filename, kind } = search(url);
   // no default: a page from before kinds existed can't say what it is
   // uploading, and guessing public could put a document there
   const k = safeParse(picklist(kinds), kind);
   if (k.issues) return resp.status(400, "unknown upload kind");
+  if (by_site && k.output !== "document") return resp.fail(403, "Not allowed");
 
   const p = safeParse(pipe(string(), nonEmpty()), filename);
   if (p.issues) return resp.status(400, p.issues[0].message);
@@ -50,7 +71,7 @@ export const action: ActionFunction = async ({ request, url }) => {
 
   const blob =
     k.output === "document"
-      ? await store_doc(user.id, name, file, type)
+      ? await store_doc(uploader, name, file, type)
       : await store_upload(name, file, type);
 
   return data({ url: blob.url });

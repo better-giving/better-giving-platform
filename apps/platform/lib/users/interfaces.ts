@@ -1,4 +1,4 @@
-import type { IInviteNew } from "./schema";
+import type { IAlertPref, IInviteNew } from "./schema";
 
 export interface IInvite extends IInviteNew {
   expire_at: number;
@@ -20,4 +20,5 @@ export interface INpoAdmin {
 
 export interface IUserNpo {
   id: number;
+  alert_pref?: IAlertPref;
 }
