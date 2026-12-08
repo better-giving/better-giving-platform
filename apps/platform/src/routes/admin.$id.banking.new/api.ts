@@ -119,11 +119,18 @@ const mail_code = (to: string) => async (code: string) => {
  * emailed code step, until a code has been entered. a person with a Better
  * Giving account never gets it. a first visit, or one after the last code
  * expired, sends a code on the spot (the thirty-second wait still applies) */
-export const loader: LoaderFunction = async ({ context }) => {
+export const loader: LoaderFunction = async ({ context, request }) => {
   const site = context.get(site_ctx);
   if (!site) return { step: null };
-  const { is_unlocked, send_code, step_of } = await codes();
-  if (await is_unlocked(db, site.id)) return { step: null };
+  const { is_unlocked, read_finish, send_code, step_of } = await codes();
+  // what the person was doing when a Set Default, a Delete or connecting Stripe
+  // sent them here for the code: signed for this session, so only a post of
+  // their own can have put it there. the page finishes it once the code is in
+  const finish = read_finish(
+    site.id,
+    request ? new URL(request.url).searchParams.get("finish") : null
+  );
+  if (await is_unlocked(db, site.id)) return { step: null, finish };
   let step = await step_of(db, site.id);
   // only a person with no good code in hand is sent one: a wrong entry that
   // reruns this loader must not email a new code over the one they hold
@@ -135,7 +142,7 @@ export const loader: LoaderFunction = async ({ context }) => {
     }).catch((err) => report_error(err, { where: "bank code send" }));
     step = await step_of(db, site.id);
   }
-  return { step: { ...step, email: site.email } };
+  return { step: { ...step, email: site.email }, finish };
 };
 
 /** the code step's two actions, posted as a form to this same page: send a

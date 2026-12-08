@@ -125,23 +125,60 @@ export const admin_layout_mdlwr: MiddlewareFunction = async (args, next) => {
   // the post that files a new account is let through on a verified code and
   // leaves it unspent: its action spends the code with the save, so a post
   // refused on the way (a taken recipient, the cap) costs the member nothing.
-  // every other banking post spends it here
+  // a bank account's own Set Default or Delete claims the code here, so two
+  // posts cannot both use it, and gives it back when the post changed nothing;
+  // with no code verified, the person goes through the code step and is sent
+  // back to finish it. any other banking post spends it here
   const changes = request.method !== "GET" && request.method !== "HEAD";
+  let claimed: {
+    kind: "default" | "delete";
+    bank_id: string;
+    before: string | null;
+  } | null = null;
   if (changes && is_banking_page(id, url.pathname)) {
     const on_code_page = is_bank_code_page(id, url.pathname);
     const code_step = on_code_page && is_form(request);
     if (!code_step) {
-      const { consume_unlock, is_unlocked } = await import(
-        "$/site-auth/bank-code"
-      );
-      const open = on_code_page
-        ? await is_unlocked(db, site.id)
-        : await consume_unlock(db, site.id);
-      if (!open) throw resp.status(403, "Enter the code we emailed you first");
+      const m = await import("$/site-auth/bank-code");
+      const post = on_code_page ? null : m.bank_post_of(id, url.pathname);
+      if (on_code_page) {
+        if (!(await m.is_unlocked(db, site.id))) {
+          throw resp.status(403, "Enter the code we emailed you first");
+        }
+      } else if (post) {
+        if (!(await m.consume_unlock(db, site.id))) {
+          const finish = m.sign_finish(site.id, `${post.kind}:${post.bank_id}`);
+          throw redirect(
+            `/admin/${id}/banking/new?finish=${encodeURIComponent(finish)}`
+          );
+        }
+        claimed = {
+          ...post,
+          before: await m.bank_status(db, id, post.bank_id),
+        };
+      } else if (!(await m.consume_unlock(db, site.id))) {
+        throw resp.status(403, "Enter the code we emailed you first");
+      }
     }
   }
   context.set(site_ctx, site);
   context.set(user_ctx, site_user(site));
   context.set(admin_ctx, id);
-  return next();
+  if (!claimed) return next();
+
+  const { bank_status, release_unlock } = await import("$/site-auth/bank-code");
+  let res: Awaited<ReturnType<typeof next>>;
+  try {
+    res = await next();
+  } catch (err) {
+    await release_unlock(db, site.id);
+    throw err;
+  }
+  const after = await bank_status(db, id, claimed.bank_id);
+  const changed =
+    claimed.kind === "delete"
+      ? claimed.before !== null && after === null
+      : claimed.before !== "default" && after === "default";
+  if (!changed) await release_unlock(db, site.id);
+  return res;
 };

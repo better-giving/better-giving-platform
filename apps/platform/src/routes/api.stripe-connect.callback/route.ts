@@ -5,6 +5,7 @@ import { consume, get_session } from "#/.server/auth";
 import { report_error } from "#/errors/report";
 import { resp } from "@/helpers/https";
 import { EDITABLE } from "@/reg/schema";
+import { has_site_cookie } from "@/site-pages";
 import type { TConnectErrorReason } from "@/stripe-connect/return";
 import { stripe as stripe_env } from "$/env";
 import { stripe } from "$/kit/stripe";
@@ -17,6 +18,7 @@ import { read_state, STATE_TTL_S } from "$/stripe-connect/state";
 import { mirror_unset, sync_npo_account } from "$/stripe-connect/sync";
 import {
   held_elsewhere,
+  type IConnectActor,
   lock_acct,
   release_rejected,
   return_path,
@@ -26,6 +28,9 @@ import type { Route } from "./+types/route";
 
 /** stripe's oauth redirect. the code is never logged and the tokens it buys
  * are never kept: only the account id is. */
+/** thrown inside the claim to undo it: no unspent code was left */
+class NoCode extends Error {}
+
 export async function loader({ request, url }: Route.LoaderArgs) {
   if (!stripe_env.connect_routing) return resp.status(404);
   const read = read_state(url.searchParams.get("state"));
@@ -42,8 +47,31 @@ export async function loader({ request, url }: Route.LoaderArgs) {
   if (read.status === "expired") return fail("expired");
 
   const { user } = await get_session(request);
-  if (!user || user.id !== uid) return fail("forbidden");
-  const access = await target_access(user, t);
+  // a person signed in through a hosted site finishes what they started for
+  // their own nonprofit, on the code they verified before it (see the start)
+  let actor: IConnectActor | undefined = user;
+  let site_session: string | null = null;
+  if (t.kind === "npo" && has_site_cookie(request)) {
+    const [{ db }, { bank_form_caller }] = await Promise.all([
+      import("$/pg/db"),
+      import("$/site-auth/bank-code"),
+    ]);
+    const caller = await bank_form_caller(db, request, user, t.npo_id);
+    if (caller?.who === "site") {
+      if (caller.npo_id !== t.npo_id || !caller.unlocked) {
+        return fail("forbidden");
+      }
+      actor = {
+        id: caller.id,
+        email: caller.email,
+        role: null,
+        site_npo: caller.npo_id,
+      };
+      site_session = caller.session_id;
+    }
+  }
+  if (!actor || actor.id !== uid) return fail("forbidden");
+  const access = await target_access(actor, t);
   if (!access.ok) return fail("forbidden");
   if (access.replaces && !replace) return fail("replace_unconfirmed");
 
@@ -113,9 +141,16 @@ export async function loader({ request, url }: Route.LoaderArgs) {
       );
       if (!written) return "replace_unconfirmed";
       await release_rejected(acct, t, tx);
+      // the code is spent with the connect, in this transaction: a connect
+      // that does not land leaves it valid, and one code connects once
+      if (site_session) {
+        const { consume_unlock } = await import("$/site-auth/bank-code");
+        if (!(await consume_unlock(tx, site_session))) throw new NoCode();
+      }
       return "connected";
     });
   } catch (err) {
+    if (err instanceof NoCode) return fail("forbidden");
     // a duplicate written before claims took the lock, now held by an npo
     if (is_unique_violation(err, "npos_stripe_account_id_unique")) {
       return fail("already_linked");

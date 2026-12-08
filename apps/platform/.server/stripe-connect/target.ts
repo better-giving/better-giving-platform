@@ -20,6 +20,10 @@ export interface IConnectActor {
   id: string;
   email: string;
   role?: string | null;
+  /** a person signed in through a hosted site, whose live session for this
+   * nonprofit the caller has already read: they act for that nonprofit and no
+   * other, with no account of their own */
+  site_npo?: number;
 }
 
 export type TTargetAccess =
@@ -83,6 +87,7 @@ export async function target_access(
     replaces: npo.acct !== null && npo.deauthorized_at === null,
   } as const;
   if (is_admin) return granted;
+  if (actor.site_npo === t.npo_id) return granted;
 
   const member = await user_reaches_npo(db, actor.id, t.npo_id);
   return member ? granted : { ok: false, status: 403 };

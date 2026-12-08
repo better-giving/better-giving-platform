@@ -238,6 +238,8 @@ export async function npo_admins(npo_id: number): Promise<INpoAdmin[]> {
 
   // pending invites whose invitee hasn't signed up yet — existing-user invites
   // already produced a membership row in npo_admin_tx, so left-join filters them out.
+  // a hosted nonprofit with a list is decided by the list alone, invites
+  // included: someone it omits, or sets to no money access, gets no mail
   const pending = db
     .select({
       id: sql<string | null>`null`.as("id"),
@@ -252,7 +254,12 @@ export async function npo_admins(npo_id: number): Promise<INpoAdmin[]> {
       and(
         eq(user_invites.npo_id, npo_id),
         gt(user_invites.expire_at, new Date().toISOString()),
-        sql`${user.id} is null`
+        sql`${user.id} is null`,
+        sql`not exists (
+          select 1 from partner_members pm_n
+          join hosted_sites hs_n on hs_n.npo_id = pm_n.npo_id
+          where pm_n.npo_id = ${npo_id}
+        )`
       )
     );
 

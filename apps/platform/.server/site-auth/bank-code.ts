@@ -4,6 +4,7 @@ import { site_user_id } from "@/site-pages";
 import { app } from "../env";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { user_reaches_npo } from "../pg/queries/npo-access";
+import { banking_apps } from "../pg/schema/banking";
 import { site_bank_codes } from "../pg/schema/hosted-sites";
 import { read_site_session } from "./session";
 
@@ -197,7 +198,15 @@ export async function bank_form_caller(
   now = new Date()
 ): Promise<
   | { who: "account"; id: string }
-  | { who: "site"; id: string; unlocked: boolean }
+  | {
+      who: "site";
+      id: string;
+      unlocked: boolean;
+      /** the session's row, which the code is spent against */
+      session_id: string;
+      npo_id: number;
+      email: string;
+    }
   | null
 > {
   // null with no site cookie, and no query then
@@ -218,6 +227,9 @@ export async function bank_form_caller(
     who: "site",
     id: site_user_id(site),
     unlocked: await is_unlocked(db, site.id, now),
+    session_id: site.id,
+    npo_id: site.npo_id,
+    email: site.email,
   };
 }
 
@@ -243,6 +255,99 @@ export async function consume_unlock(
     )
     .returning({ id: site_bank_codes.id });
   return spent.length > 0;
+}
+
+/** gives back the code `consume_unlock` just spent, for a change that did not
+ * happen, so a refused or no-op post costs the member nothing */
+export async function release_unlock(
+  db: DbOrTx,
+  session_id: string,
+  now = new Date()
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: site_bank_codes.id })
+    .from(site_bank_codes)
+    .where(
+      and(
+        eq(site_bank_codes.session_id, session_id),
+        isNotNull(site_bank_codes.spent_at),
+        isNotNull(site_bank_codes.verified_at),
+        gt(
+          site_bank_codes.verified_at,
+          iso(new Date(now.getTime() - UNLOCK_MS))
+        )
+      )
+    )
+    .orderBy(desc(site_bank_codes.spent_at))
+    .limit(1);
+  if (!row) return false;
+  const back = await db
+    .update(site_bank_codes)
+    .set({ spent_at: null })
+    .where(
+      and(eq(site_bank_codes.id, row.id), isNotNull(site_bank_codes.spent_at))
+    )
+    .returning({ id: site_bank_codes.id });
+  return back.length > 0;
+}
+
+/** the two banking posts a bank account's own pages make: Set Default is a post
+ * to the account's page, Delete a delete to its `/delete`. anything else under
+ * banking is not one of them */
+export function bank_post_of(
+  npo_id: number,
+  pathname: string
+): { kind: "default" | "delete"; bank_id: string } | null {
+  const m = pathname.match(
+    new RegExp(`^/admin/${npo_id}/banking/(\\d{1,18})(/delete)?/?$`)
+  );
+  return m ? { kind: m[2] ? "delete" : "default", bank_id: m[1] } : null;
+}
+
+/** the status of the nonprofit's own bank application, null when there is none:
+ * what a Set Default or a Delete is judged to have done by */
+export async function bank_status(
+  db: DbOrTx,
+  npo_id: number,
+  bank_id: string
+): Promise<string | null> {
+  const [row] = await db
+    .select({ npo_id: banking_apps.npo_id, status: banking_apps.status })
+    .from(banking_apps)
+    .where(eq(banking_apps.id, bank_id));
+  return row && row.npo_id === npo_id ? row.status : null;
+}
+
+/** what a person was doing when the code step stopped them, so the page can
+ * finish it once the code is in: a Set Default or Delete of one bank account,
+ * or connecting Stripe. signed for this session and good while its code could
+ * be, so a link made up by someone else finishes nothing */
+const FINISH_RE = /^(?:(?:default|delete):\d{1,18}|stripe|stripe-replace)$/;
+const finish_mac = (session_id: string, intent: string, exp: number) =>
+  createHmac("sha256", app.api_encryption_key)
+    .update(`finish:${session_id}:${intent}:${exp}`)
+    .digest("base64url");
+
+export function sign_finish(
+  session_id: string,
+  intent: string,
+  now = new Date()
+): string {
+  const exp = now.getTime() + UNLOCK_MS;
+  return `${intent}~${exp}~${finish_mac(session_id, intent, exp)}`;
+}
+
+export function read_finish(
+  session_id: string,
+  token: string | null,
+  now = new Date()
+): string | null {
+  const [intent, exp_raw, mac] = (token ?? "").split("~");
+  const exp = Number(exp_raw);
+  if (!intent || !mac || !FINISH_RE.test(intent) || !(exp > now.getTime())) {
+    return null;
+  }
+  return same(mac, finish_mac(session_id, intent, exp)) ? intent : null;
 }
 
 export interface ICodeStep {

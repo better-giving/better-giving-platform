@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import {
+  afterAll,
   afterEach,
   beforeAll,
   beforeEach,
   describe,
   expect,
   it,
+  test,
   vi,
 } from "vitest";
 import type { TestDb } from "$/pg/test-utils/pglite";
@@ -26,53 +28,139 @@ vi.mock("$/pg/db", () => ({
     }
   ),
 }));
-vi.mock("#/.server/auth", () => ({
+vi.mock("#/.server/auth", async () => ({
+  ...(await import("$/auth/test-utils")).make_auth_mock({ user_ctx: true }),
   auth: { api: {} },
   get_session: vi.fn(async () => ({ user: current.user })),
   request_password_reset: vi.fn(),
+  consume: (await import("#/.server/auth/rate-limit")).consume,
   to_auth: vi.fn(() => new Response(null, { status: 302 })),
+}));
+// the bank page's code mail and its queue
+const fail = vi.hoisted(() => ({ mail: false }));
+const mails = vi.hoisted(
+  () => [] as Array<{ to: string[]; subject: string; node: unknown }>
+);
+vi.mock("$/email", () => ({
+  send_email_or_throw: vi.fn(async (m: never) => {
+    if (fail.mail) throw new Error("smtp down");
+    mails.push(m);
+  }),
+  sender: "t <t@t.com>",
+}));
+vi.mock("$/kit/queue", () => ({
+  receiver: {},
+  client: {},
+  enqueue: vi.fn(async () => {}),
+  don_dist: vi.fn(),
+  verify_qstash: vi.fn(),
 }));
 // the sign-in page's loader, for where it lands a person
 // the upload route's store; nothing leaves the machine
 const blob_put = vi.hoisted(() => vi.fn());
-vi.mock("@vercel/blob", () => ({ put: blob_put }));
+const blob_get = vi.hoisted(() => vi.fn());
+vi.mock("@vercel/blob", () => ({ put: blob_put, get: blob_get }));
+// stripe connect: the authorize url and the code exchange are faked, the rest is real
+const stripe_token = vi.hoisted(() => vi.fn());
+vi.mock("$/kit/stripe", () => ({
+  stripe: {
+    oauth: {
+      authorizeUrl: vi.fn(
+        (o: { state: string }) =>
+          `https://connect.stripe.test/oauth?state=${encodeURIComponent(o.state)}`
+      ),
+      token: stripe_token,
+    },
+  },
+}));
+vi.mock("$/stripe-connect/sync", async (orig) => ({
+  ...(await orig<typeof import("$/stripe-connect/sync")>()),
+  sync_npo_account: vi.fn(async () => {}),
+}));
+vi.mock("$/env", async (orig) => {
+  const env = await orig<typeof import("$/env")>();
+  return {
+    ...env,
+    stripe: {
+      ...env.stripe,
+      connect_routing: true,
+      connect_client_id: "ca_Test",
+    },
+  };
+});
 vi.mock("#/.server/auth/login-link", () => ({
   check_email_url: vi.fn(() => "/check-email"),
   request_login_link: vi.fn(),
 }));
-vi.mock("#/.server/toast", () => ({ dataWithError: vi.fn() }));
+vi.mock("#/.server/toast", async () => {
+  const { redirect } = await import("react-router");
+  return {
+    dataWithError: vi.fn(),
+    redirectWithSuccess: vi.fn((url: string) => redirect(url)),
+  };
+});
 vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
 vi.mock("./auth", () => ({ auth: { api: { getSession: vi.fn() } } }));
 
 import { eq } from "drizzle-orm";
+import { render } from "react-email";
 import { RouterContextProvider } from "react-router";
+import { admin_ctx, user_ctx as mock_user_ctx, site_ctx } from "#/.server/auth";
 import { verify_recipient } from "#/.server/wise-grant";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { doc_args } from "#/__tests__/fixtures/route-args";
 import { loader as login_loader } from "#/routes/_app.login/route";
+import { action as slug_action } from "#/routes/_app.login_.site/route";
+import {
+  loader as bank_page,
+  action as bank_post,
+} from "#/routes/admin.$id.banking.new/api";
+import { loader as docs_loader } from "#/routes/api.docs";
 import { action as upload_action } from "#/routes/api.file-upload";
+import { loader as stripe_callback } from "#/routes/api.stripe-connect.callback/route";
+import { loader as stripe_start } from "#/routes/api.stripe-connect.start/route";
 import {
   action as wise_action,
   loader as wise_loader,
 } from "#/routes/api.wise.$";
+import { loader as site_start } from "#/routes/auth.site.$label";
+import { loader as site_callback } from "#/routes/auth.site.callback";
 import { site_user_id } from "@/site-pages";
+import { stored_client } from "$/hosting/platform-client";
 import { put_members } from "$/partner/members";
+import { bapp_get, bapp_put } from "$/pg/queries/banking";
 import { is_npo_member } from "$/pg/queries/doc-holders";
+import type { DbOrTx } from "$/pg/queries/helpers";
 import { npo_owned_by_regnum } from "$/pg/queries/npo";
 import { npo_admin_member, npo_admins, user_npos } from "$/pg/queries/user";
 import { user as user_table } from "$/pg/schema/auth";
-import { hosted_sites } from "$/pg/schema/hosted-sites";
+import { banking_apps } from "$/pg/schema/banking";
+import {
+  hosted_sites,
+  site_bank_codes,
+  site_sessions,
+} from "$/pg/schema/hosted-sites";
 import { npos } from "$/pg/schema/npo";
 import { partner_members } from "$/pg/schema/partner";
-import { user_npo_memberships } from "$/pg/schema/user";
+import { user_invites, user_npo_memberships } from "$/pg/schema/user";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import {
+  bank_post_of,
+  CODE_TTL_MS,
   consume_unlock,
   is_unlocked,
+  MAX_WRONG,
+  RESEND_MS,
+  read_finish,
+  release_unlock,
   send_code,
+  sign_finish,
+  step_of,
+  UNLOCK_MS,
   verify_code,
 } from "$/site-auth/bank-code";
 import { create_site_session, SITE_SESSION_COOKIE } from "$/site-auth/session";
+import { read_state, sign_state } from "$/stripe-connect/state";
 import { admin_checks } from "../utils";
 import { npo_admin_mdlwr, user_ctx } from "./middleware";
 
@@ -361,6 +449,51 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
     expect((await npo_admins(npo.id)).map((a) => a.email)).toEqual([
       "member@hope.test",
     ]);
+  });
+
+  /** a pending invite to `npo`, from someone who is already a user */
+  const invite = async (email: string, npo: { id: number; name: string }) => {
+    const inviter = await person(`inviter-${++n}@hope.test`);
+    await db()
+      .insert(user_invites)
+      .values({
+        invitee: email,
+        invitee_first: "Pat",
+        invitor_id: inviter.id,
+        npo_name: npo.name,
+        npo_id: npo.id,
+        expire_at: new Date(Date.now() + 86_400_000).toISOString(),
+      });
+  };
+
+  it("a hosted nonprofit's list decides, invites included: a pending invite the list omits or sets to no money gets no mail, one with money does", async () => {
+    const npo = await nonprofit(true);
+    await put_members(db(), npo.id, 1, [
+      { email: "money@hope.test", money: true },
+      { email: "nomoney@hope.test", money: false },
+    ]);
+    await invite("money@hope.test", npo);
+    await invite("nomoney@hope.test", npo);
+    await invite("omitted@hope.test", npo);
+
+    const admins = await npo_admins(npo.id);
+
+    expect(admins.map((a) => a.email).sort()).toEqual(["money@hope.test"]);
+    expect(admins.some((a) => a.pending)).toBe(false);
+  });
+
+  it("a nonprofit with no site keeps its pending invites, and so does a hosted one before any list arrives", async () => {
+    const plain = await nonprofit(false);
+    const hosted = await nonprofit(true);
+    await invite("pending-a@x.test", plain);
+    await invite("pending-b@x.test", hosted);
+
+    expect(
+      (await npo_admins(plain.id)).map((a) => [a.email, a.pending])
+    ).toEqual([["pending-a@x.test", true]]);
+    expect(
+      (await npo_admins(hosted.id)).map((a) => [a.email, a.pending])
+    ).toEqual([["pending-b@x.test", true]]);
   });
 });
 
@@ -895,6 +1028,955 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
         id: m.npo.id,
         email: "ada@hope.test",
       });
+    });
+  });
+});
+
+describe("the site sign-in routes", () => {
+  beforeEach(async () => {
+    vi.unstubAllGlobals();
+    const npo = await seed_npo(db(), {
+      slug: "lantern",
+      registration_number: "EIN-R",
+    });
+    await db()
+      .insert(hosted_sites)
+      .values({
+        npo_id: npo.id,
+        label: "lantern-street",
+        state: "live",
+        ...stored_client({ client_id: "bgp_x", client_secret: "bgcs_y" }),
+      });
+    await put_members(db(), npo.id, 1, [{ email: "a@l.test", money: true }]);
+  });
+
+  const site_call = (fn: any, url: string, init?: RequestInit) =>
+    fn({
+      ...doc_args(new Request(url, init)),
+      params: { label: "lantern-street" },
+    });
+
+  it("the site-address step sends a live site's address on and says so for none", async () => {
+    const body = (site: string) => {
+      const f = new FormData();
+      f.set("site", site);
+      return site_call(slug_action, "https://app.test/login/site", {
+        method: "POST",
+        body: f,
+      });
+    };
+    for (const typed of [
+      "lantern-street",
+      " Lantern-Street.better.giving ",
+      "https://lantern-street.better.giving/",
+    ]) {
+      const res = (await body(typed)) as Response;
+      expect(res.headers.get("location")).toBe("/auth/site/lantern-street");
+    }
+    for (const typed of [
+      "lantern-stret",
+      "",
+      "a b",
+      "../x",
+      "lantern-street.evil.example",
+    ]) {
+      const res: any = await body(typed);
+      expect(res.error).toBe(
+        "No hosted site has that address. Check it and try again."
+      );
+      expect(res.site).toBe(typed);
+    }
+  });
+
+  it("the way in sends the person to the site, and an unknown address back to sign in", async () => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        issuer: "https://lantern-street.better.giving",
+        authorization_endpoint:
+          "https://lantern-street.better.giving/authorize",
+        token_endpoint: "https://lantern-street.better.giving/token",
+        jwks_uri: "https://lantern-street.better.giving/jwks",
+      })
+    );
+    const res = (await site_call(
+      site_start,
+      "https://app.test/auth/site/lantern-street?next=/admin/1/dashboard"
+    )) as Response;
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toMatch(
+      /^https:\/\/lantern-street\.better\.giving\/authorize\?/
+    );
+    expect(res.headers.get("set-cookie")).toContain("bg_site_flow=");
+
+    const none = (await site_start({
+      ...doc_args(new Request("https://app.test/auth/site/nope-site")),
+      params: { label: "nope-site" },
+    } as never)) as Response;
+    expect(none.headers.get("location")).toBe(
+      "https://app.test/login?site_error=no_site"
+    );
+  });
+
+  it("a callback with no flow goes back to sign in with what to say, and clears the flow cookie", async () => {
+    const res = (await site_call(
+      site_callback,
+      "https://app.test/auth/site/callback?code=c&state=s"
+    )) as Response;
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(
+      "https://app.test/login?site_error=failed"
+    );
+    expect(res.headers.get("set-cookie")).toContain("bg_site_flow=;");
+  });
+});
+
+describe("the emailed bank code", () => {
+  const as_db = (x: unknown) => x as DbOrTx;
+  let t: TestDb;
+  let sid: string;
+  let sent: string[];
+  const T0 = new Date("2026-12-07T12:00:00Z");
+  const at = (ms: number) => new Date(T0.getTime() + ms);
+
+  beforeAll(async () => {
+    t = await create_test_db();
+  }, 30_000);
+  afterAll(async () => {
+    await t?.client.close();
+  });
+
+  beforeEach(async () => {
+    await t.db.delete(site_bank_codes);
+    await t.db.delete(site_sessions);
+    await t.db.delete(hosted_sites);
+    await t.db.delete(npos);
+    const npo = await seed_npo(t.db, {
+      slug: "l",
+      registration_number: "EIN-C",
+    });
+    sid = createHash("sha256").update("tok").digest("hex");
+    await t.db.insert(site_sessions).values({
+      id: sid,
+      npo_id: npo.id,
+      email: "ada@l.test",
+      expires_at: at(12 * 3_600_000).toISOString(),
+    });
+    sent = [];
+  });
+
+  const send = (now = T0) =>
+    send_code(as_db(t.db), {
+      session_id: sid,
+      now,
+      mail: async (code) => {
+        sent.push(code);
+      },
+    });
+  const verify = (code: string, now = T0) =>
+    verify_code(as_db(t.db), { session_id: sid, code, now });
+  const wrong_of = (code: string) => (code === "000000" ? "111111" : "000000");
+
+  describe("sending a code", () => {
+    test("emails six digits and stores no code", async () => {
+      expect(await send()).toEqual({ sent: true, wait_s: 30 });
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatch(/^\d{6}$/);
+      const rows = await t.db.select().from(site_bank_codes);
+      expect(JSON.stringify(rows)).not.toContain(sent[0]);
+    });
+
+    test("a second code inside thirty seconds is refused with the seconds left; at thirty it goes", async () => {
+      await send();
+      expect(await send(at(10_000))).toEqual({ sent: false, wait_s: 20 });
+      expect(await send(at(RESEND_MS - 1))).toMatchObject({ sent: false });
+      expect(sent).toHaveLength(1);
+      expect(await send(at(RESEND_MS))).toMatchObject({ sent: true });
+      expect(sent).toHaveLength(2);
+    });
+
+    test("two sends at once make one code", async () => {
+      const [a, b] = await Promise.all([send(), send()]);
+      expect([a.sent, b.sent].sort()).toEqual([false, true]);
+      expect(sent).toHaveLength(1);
+    });
+  });
+
+  describe("checking a code", () => {
+    test("the right code opens the form", async () => {
+      await send();
+      expect(await verify(sent[0], at(1000))).toEqual({ state: "ok" });
+      expect(await is_unlocked(as_db(t.db), sid, at(2000))).toBe(true);
+    });
+
+    test("a wrong code says so and counts down the tries", async () => {
+      await send();
+      expect(await verify(wrong_of(sent[0]))).toEqual({
+        state: "wrong",
+        tries_left: 4,
+      });
+      expect(await verify(wrong_of(sent[0]))).toEqual({
+        state: "wrong",
+        tries_left: 3,
+      });
+      expect(await is_unlocked(as_db(t.db), sid)).toBe(false);
+    });
+
+    test("the fifth wrong code kills that code: the right one no longer works", async () => {
+      await send();
+      for (let i = 1; i < MAX_WRONG; i++) await verify(wrong_of(sent[0]));
+      expect(await verify(wrong_of(sent[0]))).toEqual({ state: "too_many" });
+      expect(await verify(sent[0])).toEqual({ state: "too_many" });
+      expect(await is_unlocked(as_db(t.db), sid, at(1000))).toBe(false);
+      expect((await step_of(as_db(t.db), sid, at(1000))).state).toBe(
+        "too_many"
+      );
+      // a new code, once the wait is over, starts clean
+      await send(at(RESEND_MS));
+      expect(await verify(sent[1], at(RESEND_MS + 1000))).toEqual({
+        state: "ok",
+      });
+    });
+
+    test("many wrong codes at once count to five and no further, and the right code loses", async () => {
+      await send();
+      const wrongs = Array.from({ length: 12 }, () =>
+        verify(wrong_of(sent[0]))
+      );
+      const right = verify(sent[0]);
+      await Promise.all([...wrongs, right]);
+      const [row] = await t.db.select().from(site_bank_codes);
+      expect(row.wrong_tries).toBeLessThanOrEqual(MAX_WRONG);
+      // however the race fell, never five wrong tries and an open form together
+      if (row.wrong_tries >= MAX_WRONG) expect(row.verified_at).toBeNull();
+    });
+
+    test("a code is good for ten minutes and not a second more; an expired one is no use", async () => {
+      await send();
+      expect(await verify(sent[0], at(CODE_TTL_MS - 1000))).toEqual({
+        state: "ok",
+      });
+      await t.db.delete(site_bank_codes);
+      await send();
+      expect(await verify(sent[0], at(CODE_TTL_MS))).toEqual({
+        state: "expired",
+      });
+      expect(await is_unlocked(as_db(t.db), sid, at(CODE_TTL_MS))).toBe(false);
+    });
+
+    test("once a code has opened the form it answers only to itself", async () => {
+      await send();
+      await verify(sent[0]);
+      expect(await verify(sent[0], at(1000))).toEqual({ state: "ok" });
+      expect(await verify(wrong_of(sent[0]), at(1000))).toEqual({
+        state: "none",
+      });
+    });
+
+    test("a code that was used is spent: it is not in hand, and typing it asks for a new one", async () => {
+      await send();
+      await verify(sent[0]);
+      await consume_unlock(as_db(t.db), sid, at(1000));
+      expect((await step_of(as_db(t.db), sid, at(2000))).live).toBe(false);
+      expect(await verify(sent[0], at(2000))).toEqual({ state: "expired" });
+    });
+
+    test("the stored hash is keyed: the same id and code do not hash to a bare sha-256", async () => {
+      await send();
+      const [row] = await t.db.select().from(site_bank_codes);
+      const bare = createHash("sha256")
+        .update(`${row.id}:${sent[0]}`)
+        .digest("hex");
+      expect(row.code_hash).not.toBe(bare);
+    });
+
+    test("no code sent yet", async () => {
+      expect(await verify("123456")).toEqual({ state: "none" });
+    });
+
+    test("only the session's own code counts", async () => {
+      await send();
+      const other = createHash("sha256").update("other").digest("hex");
+      const [s] = await t.db.select().from(site_sessions);
+      await t.db.insert(site_sessions).values({ ...s, id: other });
+      expect(
+        await verify_code(as_db(t.db), {
+          session_id: other,
+          code: sent[0],
+          now: T0,
+        })
+      ).toEqual({ state: "none" });
+    });
+  });
+
+  describe("one change per code", () => {
+    test("the open form is spent once, and a second change needs a new code", async () => {
+      await send();
+      await verify(sent[0]);
+      expect(await consume_unlock(as_db(t.db), sid, at(1000))).toBe(true);
+      expect(await consume_unlock(as_db(t.db), sid, at(1000))).toBe(false);
+      expect(await is_unlocked(as_db(t.db), sid, at(1000))).toBe(false);
+    });
+
+    test("two changes at once spend it once", async () => {
+      await send();
+      await verify(sent[0]);
+      const results = await Promise.all([
+        consume_unlock(as_db(t.db), sid, at(1000)),
+        consume_unlock(as_db(t.db), sid, at(1000)),
+      ]);
+      expect(results.filter(Boolean)).toHaveLength(1);
+    });
+
+    test("with no verified code, nothing is spent", async () => {
+      await send();
+      expect(await consume_unlock(as_db(t.db), sid, at(1000))).toBe(false);
+    });
+
+    test("an unspent open form closes after thirty minutes", async () => {
+      await send();
+      await verify(sent[0]);
+      expect(await is_unlocked(as_db(t.db), sid, at(UNLOCK_MS - 1000))).toBe(
+        true
+      );
+      expect(await is_unlocked(as_db(t.db), sid, at(UNLOCK_MS + 1000))).toBe(
+        false
+      );
+      expect(await consume_unlock(as_db(t.db), sid, at(UNLOCK_MS + 1000))).toBe(
+        false
+      );
+    });
+
+    test("the codes go with the session", async () => {
+      await send();
+      await t.db.delete(site_sessions).where(eq(site_sessions.id, sid));
+      expect(await t.db.select().from(site_bank_codes)).toHaveLength(0);
+    });
+  });
+
+  describe("what the page shows", () => {
+    test("a fresh session asks; a recent send shows the wait", async () => {
+      expect(await step_of(as_db(t.db), sid, T0)).toEqual({
+        state: "ask",
+        live: false,
+        wait_s: 0,
+      });
+      await send();
+      expect(await step_of(as_db(t.db), sid, at(6000))).toEqual({
+        state: "ask",
+        live: true,
+        wait_s: 24,
+      });
+    });
+  });
+});
+
+describe("the bank page and its posts for a site session", () => {
+  const action = bank_post;
+  const loader = bank_page;
+
+  const sid = createHash("sha256").update("tok").digest("hex");
+  const site = { id: sid, npo_id: 0, email: "marisol@lanternstreet.org" };
+
+  beforeEach(async () => {
+    mails.length = 0;
+    fail.mail = false;
+    await db().delete(site_bank_codes);
+    await db().delete(site_sessions);
+    await db().delete(hosted_sites);
+    await db().delete(npos);
+    const npo = await seed_npo(db(), {
+      slug: "l",
+      registration_number: "EIN-Z",
+    });
+    site.npo_id = npo.id;
+    await db()
+      .insert(site_sessions)
+      .values({
+        id: sid,
+        npo_id: npo.id,
+        email: site.email,
+        expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+      });
+  });
+
+  const ctx = (as_site: boolean) => {
+    const context = new RouterContextProvider();
+    if (as_site) context.set(site_ctx, site as never);
+    return context;
+  };
+  const code_of = async () => {
+    const html = await render(mails.at(-1)!.node as never);
+    return html.match(/>(\d{6})</)![1];
+  };
+  const form = (fields: Record<string, string>) =>
+    new Request("https://app.test/admin/1/banking/new", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(fields),
+    });
+  const act = (fields: Record<string, string>) =>
+    (action as any)({ request: form(fields), context: ctx(true) });
+
+  describe("the bank page for a site session", () => {
+    it("emails a code to the person's address on arrival, and shows the step", async () => {
+      const res: any = await (loader as any)({ context: ctx(true) });
+      expect(mails).toHaveLength(1);
+      expect(mails[0].to).toEqual([site.email]);
+      expect(mails[0].subject).toContain("bank account code");
+      expect(res.step).toMatchObject({ state: "ask", email: site.email });
+      expect(res.step.wait_s).toBeGreaterThan(0);
+      // a reload inside the wait sends nothing more
+      await (loader as any)({ context: ctx(true) });
+      expect(mails).toHaveLength(1);
+    });
+
+    it("hands the page what a Set Default, a Delete or Stripe was doing, only when it is signed for this session", async () => {
+      const page = (token: string) =>
+        (loader as any)({
+          context: ctx(true),
+          request: new Request(
+            `https://app.test/admin/1/banking/new?finish=${encodeURIComponent(token)}`
+          ),
+        });
+
+      const asked: any = await page(sign_finish(sid, "delete:30000001"));
+      expect(asked.finish).toBe("delete:30000001");
+      expect(asked.step).toMatchObject({ state: "ask" });
+      // a link made up, or signed for another session, finishes nothing
+      expect(
+        (await page(sign_finish("another", "delete:30000001"))).finish
+      ).toBeNull();
+      expect((await page("delete:30000001")).finish).toBeNull();
+
+      // once the code is in, the step is gone and the intent is still there to run
+      await (loader as any)({ context: ctx(true) });
+      const code = await code_of();
+      expect(await act({ intent: "verify", code })).toEqual({ state: "ok" });
+      const done: any = await page(sign_finish(sid, "default:30000001"));
+      expect(done).toEqual({ step: null, finish: "default:30000001" });
+    });
+
+    it("a person with a Better Giving account (no site session) gets no step and no mail", async () => {
+      const res: any = await (loader as any)({ context: ctx(false) });
+      expect(res).toEqual({ step: null });
+      expect(mails).toHaveLength(0);
+    });
+
+    it("a wrong code, then the right one, opens the form and the step is gone", async () => {
+      await (loader as any)({ context: ctx(true) });
+      const code = await code_of();
+      const wrong: any = await act({
+        intent: "verify",
+        code: code === "000000" ? "111111" : "000000",
+      });
+      expect(wrong).toMatchObject({ state: "wrong", tries_left: 4 });
+      expect(await act({ intent: "verify", code })).toEqual({ state: "ok" });
+      expect(await is_unlocked(db() as never, sid)).toBe(true);
+      expect(
+        ((await (loader as any)({ context: ctx(true) })) as any).step
+      ).toBeNull();
+    });
+
+    it("five wrong codes lock it, and the page then shows only Send a new code", async () => {
+      await (loader as any)({ context: ctx(true) });
+      const code = await code_of();
+      const bad = code === "000000" ? "111111" : "000000";
+      let last: any;
+      for (let i = 0; i < 5; i++)
+        last = await act({ intent: "verify", code: bad });
+      expect(last).toEqual({ state: "too_many" });
+      expect(await act({ intent: "verify", code })).toEqual({
+        state: "too_many",
+      });
+      const page: any = await (loader as any)({ context: ctx(true) });
+      expect(page.step.state).toBe("too_many");
+    });
+
+    it("an expired code is answered as expired and a new one is emailed", async () => {
+      await (loader as any)({ context: ctx(true) });
+      const code = await code_of();
+      await db()
+        .update(site_bank_codes)
+        .set({
+          sent_at: new Date(Date.now() - 11 * 60_000).toISOString(),
+          expires_at: new Date(Date.now() - 60_000).toISOString(),
+        });
+      const res: any = await act({ intent: "verify", code });
+      expect(res.state).toBe("expired");
+      expect(mails).toHaveLength(2);
+      expect(await code_of()).not.toBe(code);
+    });
+
+    it("a code that could not be emailed is not a code: no wait starts and the next press sends", async () => {
+      fail.mail = true;
+      const failed: any = await act({ intent: "send" });
+      expect(failed).toMatchObject({ sent: false, failed: true });
+      expect(await db().select().from(site_bank_codes)).toHaveLength(0);
+      fail.mail = false;
+      expect(await act({ intent: "send" })).toMatchObject({ sent: true });
+      expect(mails).toHaveLength(1);
+    });
+
+    it("an expired code whose replacement cannot be emailed says so instead of failing the page", async () => {
+      await (loader as any)({ context: ctx(true) });
+      const code = await code_of();
+      await db()
+        .update(site_bank_codes)
+        .set({
+          sent_at: new Date(Date.now() - 11 * 60_000).toISOString(),
+          expires_at: new Date(Date.now() - 60_000).toISOString(),
+        });
+      fail.mail = true;
+      const res: any = await act({ intent: "verify", code });
+      expect(res).toMatchObject({ state: "expired", failed: true });
+    });
+
+    it("a wrong entry after the wait reruns the page without emailing a new code over the one in hand", async () => {
+      await (loader as any)({ context: ctx(true) });
+      await db()
+        .update(site_bank_codes)
+        .set({
+          sent_at: new Date(Date.now() - 40_000).toISOString(),
+        });
+      await act({ intent: "verify", code: "000000" });
+      await (loader as any)({ context: ctx(true) });
+      expect(mails).toHaveLength(1);
+    });
+
+    it("asking for another code inside thirty seconds is turned down", async () => {
+      await (loader as any)({ context: ctx(true) });
+      const res: any = await act({ intent: "send" });
+      expect(res.sent).toBe(false);
+      expect(res.wait_s).toBeGreaterThan(0);
+      expect(mails).toHaveLength(1);
+    });
+
+    it("the code is in the mail and nowhere in an answer", async () => {
+      const page: any = await (loader as any)({ context: ctx(true) });
+      const code = await code_of();
+      const answers = [
+        page,
+        await act({ intent: "send" }),
+        await act({ intent: "verify", code: "999999" }),
+      ];
+      expect(JSON.stringify(answers)).not.toContain(code);
+    });
+
+    it("a form post with no site session is refused", async () => {
+      const res: any = await (action as any)({
+        request: form({ intent: "send" }),
+        context: ctx(false),
+      });
+      expect(res.init?.status ?? res.status).toBeGreaterThanOrEqual(400);
+      expect(mails).toHaveLength(0);
+    });
+  });
+
+  describe("filing a bank account as a site session", () => {
+    /** the private store `.env.test`'s token names */
+    const STORE = "https://testprivate.private.blob.vercel-storage.com";
+    const mine = () => `${STORE}/docs/${site_user_id(site)}/statement-abc.pdf`;
+
+    /** the emailed code, sent and entered right */
+    const unlock = async () => {
+      let code = "";
+      await send_code(db() as never, {
+        session_id: sid,
+        mail: async (c) => {
+          code = c;
+        },
+      });
+      expect(
+        await verify_code(db() as never, { session_id: sid, code })
+      ).toEqual({ state: "ok" });
+    };
+    /** the post that files a new account, as the layout leaves the request */
+    const file = (recipient: string, statement = mine()) => {
+      const context = ctx(true);
+      context.set(admin_ctx, site.npo_id);
+      context.set(mock_user_ctx, { id: site_user_id(site) } as never);
+      return (action as any)({
+        request: new Request(
+          `https://app.test/admin/${site.npo_id}/banking/new`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              wiseRecipientID: recipient,
+              endowmentID: site.npo_id,
+              bankSummary: "USD account ending in 1234",
+              bankStatementFile: { name: "s.pdf", publicUrl: statement },
+            }),
+          }
+        ),
+        params: { id: String(site.npo_id) },
+        context,
+      }) as Promise<Response>;
+    };
+    const status_of = (r: Response | any) => r.init?.status ?? r.status;
+    const row = (id: string) => ({
+      id,
+      bank_summary: "USD account ending in 1234",
+      bank_statement_url: "https://x/y.pdf",
+      rejection_reason: "",
+      status: "under-review" as const,
+      date_created: new Date().toISOString(),
+    });
+
+    beforeEach(async () => {
+      await db().delete(banking_apps);
+      await unlock();
+    });
+
+    it("a post refused on the way leaves the code valid: a statement that is not the member's own", async () => {
+      const res = await file("40000001", `${STORE}/docs/someone-else/s.pdf`);
+      expect(status_of(res)).toBe(400);
+      expect(await is_unlocked(db() as never, sid)).toBe(true);
+    });
+
+    it("... a recipient already on file for another nonprofit", async () => {
+      const other = await seed_npo(db(), {
+        slug: "o",
+        registration_number: "EIN-O",
+      });
+      await bapp_put(db() as never, { ...row("40000001"), npo_id: other.id });
+
+      expect(status_of(await file("40000001"))).toBe(409);
+      expect(await is_unlocked(db() as never, sid)).toBe(true);
+    });
+
+    it("... the ten-account cap", async () => {
+      for (let i = 0; i < 10; i++) {
+        await bapp_put(db() as never, {
+          ...row(`3000000${i}`),
+          npo_id: site.npo_id,
+        });
+      }
+      expect(status_of(await file("40000001"))).toBe(400);
+      expect(await is_unlocked(db() as never, sid)).toBe(true);
+    });
+
+    it("a post that files the account spends the code, and the next post is refused", async () => {
+      expect(status_of(await file("40000001"))).toBe(302);
+      expect((await bapp_get("40000001"))?.npo_id).toBe(site.npo_id);
+      expect(await is_unlocked(db() as never, sid)).toBe(false);
+
+      expect(status_of(await file("40000002"))).toBe(403);
+      expect(await bapp_get("40000002")).toBeFalsy();
+    });
+
+    it("two posts racing for one code file one account", async () => {
+      const both = await Promise.all([file("40000001"), file("40000002")]);
+
+      expect(both.map(status_of).sort()).toEqual([302, 403]);
+      const filed = (await bapp_get("40000001")) ? 1 : 0;
+      expect(filed + ((await bapp_get("40000002")) ? 1 : 0)).toBe(1);
+    });
+
+    it("a retried submit of an account already on file succeeds and gives the code back", async () => {
+      await bapp_put(db() as never, {
+        ...row("40000001"),
+        npo_id: site.npo_id,
+      });
+
+      expect(status_of(await file("40000001"))).toBe(302);
+      expect(await is_unlocked(db() as never, sid)).toBe(true);
+    });
+  });
+});
+
+describe("connecting Stripe and opening a statement from a site session", () => {
+  /** a hosted nonprofit with one listed person signed in through it */
+  async function listed(money = true) {
+    const npo = await nonprofit(true);
+    await put_members(db(), npo.id, 1, [{ email: "ada@hope.test", money }]);
+    const { token } = await create_site_session(db() as never, {
+      npo_id: npo.id,
+      email: "ada@hope.test",
+    });
+    return {
+      npo,
+      cookie: `${SITE_SESSION_COOKIE}=${token}`,
+      id: createHash("sha256").update(token).digest("hex"),
+    };
+  }
+  const verify_code_for = async (session_id: string) => {
+    let code = "";
+    await send_code(db() as never, {
+      session_id,
+      mail: async (c) => {
+        code = c;
+      },
+    });
+    await verify_code(db() as never, { session_id, code });
+  };
+  const get = (route: any, url: string, cookie?: string) =>
+    route({
+      ...doc_args(new Request(url, { headers: cookie ? { cookie } : {} })),
+      params: {},
+      context: {},
+    }).catch((e: unknown) => e) as Promise<Response>;
+  const location = (res: Response) =>
+    new URL(res.headers.get("location") ?? "/", "https://app.test");
+
+  beforeEach(() => {
+    current.user = null;
+    stripe_token.mockReset();
+    stripe_token.mockResolvedValue({ stripe_user_id: "acct_site_1" });
+  });
+
+  describe("the start", () => {
+    const start = (npo_id: number, cookie?: string) =>
+      get(
+        stripe_start,
+        `https://app.test/api/stripe-connect/start?kind=npo&npo_id=${npo_id}`,
+        cookie
+      );
+
+    it("sends a site session with no code through the code step, carrying that it was connecting Stripe", async () => {
+      const m = await listed();
+      const res = await start(m.npo.id, m.cookie);
+      expect(res.status).toBe(302);
+      expect(location(res).pathname).toBe(`/admin/${m.npo.id}/banking/new`);
+      expect(read_finish(m.id, location(res).searchParams.get("finish"))).toBe(
+        "stripe"
+      );
+    });
+
+    it("sends it on to Stripe once the code is verified, as its own stand-in user", async () => {
+      const m = await listed();
+      await verify_code_for(m.id);
+      const res = await start(m.npo.id, m.cookie);
+      expect(location(res).origin).toBe("https://connect.stripe.test");
+      const read = read_state(location(res).searchParams.get("state"));
+      expect(read.status).toBe("valid");
+      if (read.status === "invalid") return;
+      expect(read.state.uid).toBe(site_user_id({ id: m.id }));
+      expect(read.state.t).toEqual({ kind: "npo", npo_id: m.npo.id });
+    });
+
+    it("refuses another nonprofit, a member with no money access, and no session", async () => {
+      const m = await listed();
+      await verify_code_for(m.id);
+      const other = await nonprofit(true);
+      expect((await start(other.id, m.cookie)).status).toBe(403);
+
+      const no_money = await listed(false);
+      expect(
+        location(await start(no_money.npo.id, no_money.cookie)).origin
+      ).not.toBe("https://connect.stripe.test");
+      expect(location(await start(m.npo.id)).origin).not.toBe(
+        "https://connect.stripe.test"
+      );
+    });
+
+    it("leaves an account as it was: staff go straight on, with no code", async () => {
+      const npo = await nonprofit(true);
+      current.user = { id: "u-staff", email: "s@x.test", role: "admin" };
+      expect(location(await start(npo.id)).origin).toBe(
+        "https://connect.stripe.test"
+      );
+    });
+  });
+
+  describe("the callback", () => {
+    const state_for = (npo_id: number, uid: string) =>
+      sign_state({ t: { kind: "npo", npo_id }, uid, replace: false });
+    const call_back = (state: string, cookie?: string) =>
+      get(
+        stripe_callback,
+        `https://app.test/api/stripe-connect/callback?code=c&state=${encodeURIComponent(state)}`,
+        cookie
+      );
+    const held = async (npo_id: number) =>
+      (await db().select().from(npos).where(eq(npos.id, npo_id)))[0]
+        .stripe_account_id;
+
+    it("connects for a site session whose code is verified, and spends the code with the connect", async () => {
+      const m = await listed();
+      await verify_code_for(m.id);
+
+      const res = await call_back(
+        state_for(m.npo.id, site_user_id({ id: m.id })),
+        m.cookie
+      );
+
+      expect(location(res).searchParams.get("stripe_connect")).toBe(
+        "connected"
+      );
+      expect(await held(m.npo.id)).toBe("acct_site_1");
+      expect(await is_unlocked(db() as never, m.id)).toBe(false);
+    });
+
+    it("connects nothing with no code verified", async () => {
+      const m = await listed();
+      const res = await call_back(
+        state_for(m.npo.id, site_user_id({ id: m.id })),
+        m.cookie
+      );
+      expect(location(res).searchParams.get("stripe_connect_reason")).toBe(
+        "forbidden"
+      );
+      expect(await held(m.npo.id)).toBeNull();
+    });
+
+    it("a connect that does not land leaves the code valid", async () => {
+      const m = await listed();
+      await verify_code_for(m.id);
+      // the account is already another nonprofit's
+      await db()
+        .update(npos)
+        .set({ stripe_account_id: "acct_site_1" })
+        .where(eq(npos.id, (await nonprofit(false)).id));
+
+      const res = await call_back(
+        state_for(m.npo.id, site_user_id({ id: m.id })),
+        m.cookie
+      );
+
+      expect(location(res).searchParams.get("stripe_connect_reason")).toBe(
+        "already_linked"
+      );
+      expect(await held(m.npo.id)).toBeNull();
+      expect(await is_unlocked(db() as never, m.id)).toBe(true);
+    });
+
+    it("refuses a state someone else started, and another nonprofit's", async () => {
+      const m = await listed();
+      await verify_code_for(m.id);
+      const other = await nonprofit(true);
+
+      const foreign = await call_back(
+        state_for(m.npo.id, "someone-else"),
+        m.cookie
+      );
+      expect(location(foreign).searchParams.get("stripe_connect_reason")).toBe(
+        "forbidden"
+      );
+      const elsewhere = await call_back(
+        state_for(other.id, site_user_id({ id: m.id })),
+        m.cookie
+      );
+      expect(
+        location(elsewhere).searchParams.get("stripe_connect_reason")
+      ).toBe("forbidden");
+      expect(await held(other.id)).toBeNull();
+      expect(await is_unlocked(db() as never, m.id)).toBe(true);
+    });
+
+    it("leaves an account as it was: staff connect with no code", async () => {
+      const npo = await nonprofit(true);
+      current.user = { id: "u-staff", email: "s@x.test", role: "admin" };
+      const res = await call_back(state_for(npo.id, "u-staff"));
+      expect(location(res).searchParams.get("stripe_connect")).toBe(
+        "connected"
+      );
+      expect(await held(npo.id)).toBe("acct_site_1");
+    });
+  });
+
+  describe("opening a saved statement", () => {
+    const STORE = "https://testprivate.private.blob.vercel-storage.com";
+    const statement = (tag: string) => `${STORE}/docs/x/${tag}.pdf`;
+    const file = async (npo_id: number, url: string) =>
+      bapp_put(db() as never, {
+        id: String(40_000_000 + npo_id),
+        npo_id,
+        bank_summary: "USD account ending in 1234",
+        bank_statement_url: url,
+        rejection_reason: "",
+        status: "under-review",
+        date_created: new Date().toISOString(),
+      });
+    const open = (url: string, cookie?: string) =>
+      get(
+        docs_loader,
+        `https://app.test/api/docs?ref=${encodeURIComponent(url)}`,
+        cookie
+      );
+
+    beforeEach(() => {
+      blob_get.mockReset();
+      blob_get.mockImplementation(async () => ({
+        statusCode: 200,
+        stream: new Response("%PDF-1.7").body,
+        blob: { contentType: "application/pdf" },
+      }));
+    });
+
+    it("lets a site session open its own nonprofit's statement, and not another's or one nobody holds", async () => {
+      const m = await listed();
+      const other = await nonprofit(true);
+      await file(m.npo.id, statement("mine"));
+      await file(other.id, statement("theirs"));
+
+      const mine = await open(statement("mine"), m.cookie);
+      expect(mine.status).toBe(200);
+      expect(mine.headers.get("content-type")).toBe("application/pdf");
+      expect((await open(statement("theirs"), m.cookie)).status).toBe(404);
+      expect((await open(statement("nobody"), m.cookie)).status).toBe(404);
+    });
+
+    it("sends no session, and a member whose money access is off, to sign in", async () => {
+      const m = await listed(false);
+      await file(m.npo.id, statement("mine"));
+      expect((await open(statement("mine"))).status).toBe(302);
+      expect((await open(statement("mine"), m.cookie)).status).toBe(302);
+    });
+
+    it("judges an account as it always was: not a member, not found", async () => {
+      const npo = await nonprofit(true);
+      await file(npo.id, statement("held"));
+      current.user = { id: "u-donor", email: "d@x.test", role: "user" };
+      expect((await open(statement("held"))).status).toBe(404);
+    });
+  });
+
+  describe("what the code step hands the page, and the pieces behind it", () => {
+    it("a spent code can be given back, once, and only if one was spent", async () => {
+      const m = await listed();
+      await verify_code_for(m.id);
+      expect(await release_unlock(db() as never, m.id)).toBe(false);
+      expect(await consume_unlock(db() as never, m.id)).toBe(true);
+      expect(await is_unlocked(db() as never, m.id)).toBe(false);
+      expect(await release_unlock(db() as never, m.id)).toBe(true);
+      expect(await is_unlocked(db() as never, m.id)).toBe(true);
+      expect(await release_unlock(db() as never, m.id)).toBe(false);
+    });
+
+    it("names the two posts of a bank account's own pages and nothing else under banking", () => {
+      expect(bank_post_of(7, "/admin/7/banking/30000001")).toEqual({
+        kind: "default",
+        bank_id: "30000001",
+      });
+      expect(bank_post_of(7, "/admin/7/banking/30000001/delete")).toEqual({
+        kind: "delete",
+        bank_id: "30000001",
+      });
+      for (const other of [
+        "/admin/7/banking/new",
+        "/admin/7/banking",
+        "/admin/8/banking/30000001",
+        "/admin/7/banking/30000001/more",
+        "/admin/7/banking/abc",
+      ]) {
+        expect(bank_post_of(7, other), other).toBeNull();
+      }
+    });
+
+    it("a signed intent is good for its own session until it runs out, and for nothing else", () => {
+      const now = new Date("2026-12-07T12:00:00Z");
+      const token = sign_finish("s1", "delete:30000001", now);
+      expect(read_finish("s1", token, now)).toBe("delete:30000001");
+      expect(read_finish("s2", token, now)).toBeNull();
+      expect(
+        read_finish("s1", token, new Date(now.getTime() + UNLOCK_MS + 1))
+      ).toBeNull();
+      expect(read_finish("s1", "delete:30000001", now)).toBeNull();
+      expect(
+        read_finish("s1", sign_finish("s1", "nuke:1", now), now)
+      ).toBeNull();
+      expect(read_finish("s1", null, now)).toBeNull();
     });
   });
 });

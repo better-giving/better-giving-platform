@@ -1,7 +1,7 @@
 import { FileDropzone } from "@better-giving/ui";
 import { ListCheck, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
-import { createRoutesStub } from "react-router";
+import { createRoutesStub, redirect } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
@@ -9,9 +9,15 @@ import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { ImgEditor } from "#/components/img-editor";
 import { NestedHeader } from "#/components/nested-header";
 import { BankCodeStep } from "#/routes/admin.$id.banking.new/code-step";
+import Banking from "#/routes/admin.$id.banking.new/route";
 import { DashboardFrame } from "./frame";
 import type { LinkGroup } from "./links";
 
+// the bank page's server half pulls in the database; its component is what runs here
+vi.mock("#/routes/admin.$id.banking.new/api", () => ({
+  action: vi.fn(),
+  loader: vi.fn(),
+}));
 vi.mock("#/hooks/use-session", () => ({
   use_session: () => ({
     session: undefined,
@@ -698,5 +704,67 @@ describe("the bank code step", () => {
     await expect.element(code).toHaveValue("222222");
     await screen.getByRole("button", { name: "Continue" }).click();
     await expect.element(code).toHaveValue("");
+  });
+});
+
+describe("finishing what the code step interrupted", () => {
+  const sent: string[] = [];
+  const mount = (loaderData: {
+    step: { state: "ask"; wait_s: number; email: string } | null;
+    finish?: string | null;
+  }) => {
+    sent.length = 0;
+    const Stub = createRoutesStub([
+      {
+        path: "/admin/:id/banking/new",
+        Component: () => <Banking loaderData={loaderData} />,
+      },
+      {
+        path: "/admin/:id/banking/:bank_id",
+        action: async ({ request }) => {
+          sent.push(`${request.method} default`);
+          return null;
+        },
+      },
+      {
+        path: "/admin/:id/banking/:bank_id/delete",
+        action: async ({ request }) => {
+          sent.push(`${request.method} delete`);
+          return redirect("/admin/1/banking");
+        },
+      },
+      { path: "/admin/:id/banking", Component: () => <p>the banking page</p> },
+    ]);
+    return render(<Stub initialEntries={["/admin/1/banking/new"]} />);
+  };
+  const asked = { state: "ask" as const, wait_s: 0, email: "m@l.org" };
+
+  test("a Delete is sent once the code is in, and the person lands on the banking page", async () => {
+    const screen = await mount({ step: null, finish: "delete:30000001" });
+    await expect.element(screen.getByText("the banking page")).toBeVisible();
+    expect(sent).toEqual(["DELETE delete"]);
+  });
+
+  test("a Set Default likewise, and only once", async () => {
+    const screen = await mount({ step: null, finish: "default:30000001" });
+    await expect.element(screen.getByText("the banking page")).toBeVisible();
+    expect(sent).toEqual(["POST default"]);
+  });
+
+  test("while the code step is still showing, nothing is sent", async () => {
+    const screen = await mount({ step: asked, finish: "delete:30000001" });
+    await expect
+      .element(screen.getByText("Enter the code we emailed you"))
+      .toBeVisible();
+    await new Promise((r) => setTimeout(r, 400));
+    expect(sent).toEqual([]);
+  });
+
+  test("with nothing to finish, the add-account form shows as before", async () => {
+    const screen = await mount({ step: null, finish: null });
+    await expect
+      .element(screen.getByText("Add bank account").first())
+      .toBeVisible();
+    expect(sent).toEqual([]);
   });
 });

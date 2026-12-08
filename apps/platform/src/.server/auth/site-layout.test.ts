@@ -27,6 +27,7 @@ import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { stored_client } from "$/hosting/platform-client";
 import { put_members } from "$/partner/members";
 import { user as user_table } from "$/pg/schema/auth";
+import { banking_apps } from "$/pg/schema/banking";
 import { hosted_sites, site_sessions } from "$/pg/schema/hosted-sites";
 import { npos } from "$/pg/schema/npo";
 import { partner_members } from "$/pg/schema/partner";
@@ -385,6 +386,151 @@ describe("the bank code on a site session", () => {
       ).toBe(200);
     }
     expect(await is_unlocked(db() as never, session_id)).toBe(true);
+  });
+
+  describe("a bank account's own Set Default and Delete", () => {
+    const BANK = "30000001";
+    const sid_of = async (cookie: string) => {
+      const { createHash } = await import("node:crypto");
+      return createHash("sha256")
+        .update(cookie.slice(cookie.indexOf("=") + 1))
+        .digest("hex");
+    };
+    const bank_row = (npo_id: number, status: string) => ({
+      id: BANK,
+      npo_id,
+      bank_summary: "USD account ending in 1234",
+      bank_statement_url: "https://x/y.pdf",
+      rejection_reason: "",
+      status: status as "approved",
+      date_created: new Date().toISOString(),
+    });
+    const set_status = (status: string) =>
+      db()
+        .update(banking_apps)
+        .set({ status: status as "default" })
+        .where(eq(banking_apps.id, BANK));
+    /** the layout on one of the two posts, with what the action does as `next` */
+    const send = async (
+      kind: "default" | "delete",
+      cookie: string,
+      next: () => Promise<Response>
+    ) => {
+      const context = new RouterContextProvider();
+      const path =
+        kind === "delete"
+          ? `/admin/${hosted.id}/banking/${BANK}/delete`
+          : `/admin/${hosted.id}/banking/${BANK}`;
+      const url = new URL(`https://app.test${path}`);
+      const request = new Request(url, {
+        method: kind === "delete" ? "DELETE" : "POST",
+        headers: { cookie },
+      });
+      const next_fn = vi.fn(next);
+      try {
+        const res = await admin_layout_mdlwr(
+          { request, params: { id: String(hosted.id) }, context, url } as never,
+          next_fn as never
+        );
+        return { ok: true as const, res, calls: next_fn.mock.calls.length };
+      } catch (e) {
+        const res = e as Response;
+        return {
+          ok: false as const,
+          status: res.status,
+          location: res.headers?.get("location"),
+          calls: next_fn.mock.calls.length,
+        };
+      }
+    };
+    const unlocked = async (session_id: string) =>
+      (await import("$/site-auth/bank-code")).is_unlocked(
+        db() as never,
+        session_id
+      );
+
+    it("with no code verified, sends the person through the code step carrying what they were doing, and runs nothing", async () => {
+      const cookie = await site_cookie();
+      const sid = await sid_of(cookie);
+      await db().insert(banking_apps).values(bank_row(hosted.id, "approved"));
+      const { read_finish } = await import("$/site-auth/bank-code");
+
+      for (const kind of ["default", "delete"] as const) {
+        const r = await send(kind, cookie, async () => new Response("ok"));
+        if (r.ok) throw new Error("it ran");
+        expect(r.status).toBe(302);
+        expect(r.calls).toBe(0);
+        const finish = new URL(r.location!, "https://app.test").searchParams;
+        expect(r.location).toContain(`/admin/${hosted.id}/banking/new?finish=`);
+        expect(read_finish(sid, finish.get("finish"))).toBe(`${kind}:${BANK}`);
+        // another session's, or a made-up one, finishes nothing
+        expect(read_finish("someone-else", finish.get("finish"))).toBeNull();
+      }
+    });
+
+    it("with the code, a Set Default that changes the account spends it; one that is refused, or changes nothing, gives it back", async () => {
+      const cookie = await site_cookie();
+      const sid = await unlock(cookie);
+      await db().insert(banking_apps).values(bank_row(hosted.id, "approved"));
+
+      // refused: the account is not approved, so nothing changes
+      await set_status("under-review");
+      expect(
+        (await send("default", cookie, async () => new Response("no"))).ok
+      ).toBe(true);
+      expect(await unlocked(sid)).toBe(true);
+
+      // already the default: a no-op costs nothing
+      await set_status("default");
+      await send("default", cookie, async () => new Response("same"));
+      expect(await unlocked(sid)).toBe(true);
+
+      // it lands
+      await set_status("approved");
+      const r = await send("default", cookie, async () => {
+        await set_status("default");
+        return new Response("done");
+      });
+      expect(r.ok).toBe(true);
+      expect(await unlocked(sid)).toBe(false);
+      // and the next one is sent to the code step again
+      const again = await send("default", cookie, async () => new Response());
+      expect(again.ok).toBe(false);
+    });
+
+    it("a Delete that removes the account spends it; one that does not gives it back; one that throws gives it back and fails", async () => {
+      const cookie = await site_cookie();
+      const sid = await unlock(cookie);
+      await db().insert(banking_apps).values(bank_row(hosted.id, "approved"));
+
+      await send("delete", cookie, async () => new Response("kept"));
+      expect(await unlocked(sid)).toBe(true);
+
+      const r = await send("delete", cookie, async () => {
+        throw new Error("boom");
+      });
+      expect(r.ok).toBe(false);
+      expect(await unlocked(sid)).toBe(true);
+
+      await send("delete", cookie, async () => {
+        await db().delete(banking_apps).where(eq(banking_apps.id, BANK));
+        return new Response("gone");
+      });
+      expect(await unlocked(sid)).toBe(false);
+    });
+
+    it("never counts a change to another nonprofit's account: the code comes back", async () => {
+      const cookie = await site_cookie();
+      const sid = await unlock(cookie);
+      await db().insert(banking_apps).values(bank_row(other.id, "approved"));
+
+      await send("default", cookie, async () => {
+        await set_status("default");
+        return new Response("done");
+      });
+
+      expect(await unlocked(sid)).toBe(true);
+    });
   });
 
   it("does not gate reading the banking pages or any other post", async () => {
