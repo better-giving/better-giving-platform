@@ -15,10 +15,11 @@ export type SitePatch = { [K in keyof Insertable]?: Insertable[K] | SQL };
 
 /** the value every write to a row stamps `updated_at` with: the clock, but
  * never at or behind the row's own last stamp. a write guarded on `updated_at`
- * compares it with what it read, so a later write that landed in the same clock
- * tick (the clock's resolution is a millisecond in the test database) must
- * still move it, or the guard passes and overwrites the newer write. a set
- * expression reads the row as it was before the update */
+ * compares it with what it read, so a later write must always move it, or the
+ * guard passes and overwrites the newer write. `now()` alone does not: it is
+ * fixed for a whole transaction, so two writes inside one stamp the same value,
+ * and a coarse clock (a millisecond in the test database) does the same across
+ * transactions. a set expression reads the row as it was before the update */
 const next_stamp = sql`greatest(now(), ${hosted_sites.updated_at} + interval '1 millisecond')`;
 
 export async function get_site(
