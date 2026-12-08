@@ -15,7 +15,11 @@ import { is_cloudflare } from "./utils/deploy-target";
 // keeps node-only code (node:stream, @react-router/node, ws) out of the worker
 // bundle. an alias matches the specifier, not the resolved file, so every
 // import of one is spelled exactly this way.
-const WORKERS_SWAPS = ["#/.server/render-html", "$/pg/db-pool"];
+const WORKERS_SWAPS = [
+  "#/.server/render-html",
+  "$/pg/db-pool",
+  "$/partner/webhook-transport",
+];
 
 export default defineConfig((config) => {
   // vitest sets VITEST in the process before this config is loaded.
