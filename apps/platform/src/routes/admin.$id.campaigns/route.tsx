@@ -175,6 +175,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
             <FundsList
               funds={loaderData.funds}
               endow_id={endow.id}
+              featured_id={endow.featured_fund_id}
               platform_admin={loaderData.user.role === "admin"}
             />
           </TabPanel>

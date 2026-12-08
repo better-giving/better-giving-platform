@@ -1,5 +1,11 @@
-import { Actions, type AskProps, Modal, use_ask } from "@better-giving/ui";
-import { LoaderCircle } from "lucide-react";
+import {
+  Actions,
+  type AskProps,
+  BareIconButton,
+  Modal,
+  use_ask,
+} from "@better-giving/ui";
+import { LoaderCircle, Star } from "lucide-react";
 import { useId, useRef } from "react";
 import {
   href,
@@ -20,9 +26,12 @@ import type { IFundItem } from "@/campaign";
 interface Props extends IFundItem {
   isSelf: boolean;
   isEditor: boolean;
+  /** the one the nonprofit shows first on its Better Giving page */
+  featured?: boolean;
 }
 export const FundItem = (props: Props) => {
   const fetcher = useFetcher({ key: `fund-${props.id}` });
+  const feature_fetcher = useFetcher({ key: `feature-${props.id}` });
   const { pathname } = useLocation();
   const { id: npo_id } = useParams();
   // leave stays on the funds action; this row also renders under /campaigns
@@ -37,6 +46,20 @@ export const FundItem = (props: Props) => {
   const status = fund_row_status(props);
   const editable = status === STATUS_WORD.live || status === STATUS_WORD.draft;
   const busy = fetcher.state !== "idle";
+  // a click flips the star at once; the reload that follows confirms it
+  const featured =
+    feature_fetcher.state === "idle" ? !!props.featured : !props.featured;
+  // a campaign that stopped taking gifts can't be shown first
+  const over = status === STATUS_WORD.ended || status === STATUS_WORD.closed;
+  const toggle_feature = () => {
+    if (over || feature_fetcher.state !== "idle") return;
+    feature_fetcher.submit(
+      { fund_id: props.id, intent: "feature" },
+      leave_action
+        ? { method: "POST", action: leave_action }
+        : { method: "POST" }
+    );
+  };
   const leave = () => {
     void ask(LeaveConfirm, {
       name: props.name,
@@ -72,6 +95,14 @@ export const FundItem = (props: Props) => {
       ends={fund_end(props.expiration, status)}
       actions={(name_id) => (
         <>
+          <BareIconButton
+            aria-label={`Feature ${props.name}`}
+            aria-pressed={featured}
+            aria-disabled={over || undefined}
+            icon={<Star />}
+            size="xs"
+            onClick={toggle_feature}
+          />
           {props.published && (
             <Link
               to={href("/campaigns/:fund_id", { fund_id: props.id })}

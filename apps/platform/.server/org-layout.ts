@@ -1,27 +1,24 @@
 import {
   type IOrgShape,
+  items_total,
+  JUMP_BAR_MIN_KINDS,
+  normalize_layout,
   ROW_MAX,
+  STORY_CLAMP,
   STORY_SHORT_MAX,
   type TOrgLayout,
   threshold_layout,
 } from "@/org-shape";
 import { type IJevChoice, jev_choice } from "./jev";
 
-const SHORT = `story up to about ${STORY_SHORT_MAX} characters (or none)`;
-const LONG = `story longer than about ${STORY_SHORT_MAX} characters`;
-const ONE_ROW = `0–${ROW_MAX} items in total`;
-const MANY = `${ROW_MAX + 1} or more items in total`;
-const POSTER = `a short story (up to about ${STORY_SHORT_MAX} characters) and ${ONE_ROW}, or no story and 1–${ROW_MAX} items`;
-
 const LAYOUT_QUESTION: IJevChoice<TOrgLayout> = {
   instructions:
-    "Which layout should this nonprofit's public profile page use, given how much room its content takes? Story length is plain-text characters. Items are its campaigns, supporter campaigns, programs and videos together. Banner, logo, tagline and name length shape the hero inside any layout, not the choice between them.",
+    "Which layout should this nonprofit's Better Giving page use, given how much room its content takes? Story length is plain-text characters. Items are its campaigns (supporter campaigns included, as one kind), programs and videos together; a kind is one of campaigns, programs, videos. Banner, logo, tagline and name length shape the page inside any layout, not the choice between them. The first matching option wins.",
   criteria: {
-    card: "no story at all and 0 items: a compact centered identity card with Donate",
-    poster: `${POSTER}: hero-led, a single screen with who they are, why, Donate, and up to ${ROW_MAX} ways to help`,
-    letter: `${LONG} and ${ONE_ROW}: editorial, a reading column with a large lead, the ways to help at the end, and a slim give bar that follows the reader`,
-    hub: `${SHORT} and ${MANY}: a compact identity header, then a tab for each kind of item, with counts`,
-    feature: `${LONG} and ${MANY}: the story beside a sticky give panel, then one swipeable row per kind of item`,
+    intro: "no story at all and 0 items: one centred card with Donate",
+    hub: `${ROW_MAX + 1} or more items in total, whatever the story: identity and Donate first, then one section per kind, with a jump bar from ${JUMP_BAR_MIN_KINDS} kinds and a story over ${STORY_SHORT_MAX} characters cut to a few lines`,
+    article: `a story longer than ${STORY_SHORT_MAX} characters and 0–${ROW_MAX} items in total: one centred reading column with a large lead, the story cut behind "Read the full story" past ${STORY_CLAMP} characters`,
+    cover: `everything else, a story up to ${STORY_SHORT_MAX} characters (or none) and 0–${ROW_MAX} items in total (at least one item when there is no story): one column with a banner, who they are, Donate, why, and what to give to`,
   },
 };
 
@@ -53,8 +50,11 @@ export function make_layout_picker({
   const ask = async (key: string, shape: IOrgShape) => {
     // spread: an interface has no index signature, so isn't a Record
     const answer = await jev_choice({ ...shape }, LAYOUT_QUESTION);
-    // card has no story slot: taking it for an org with a story would hide the story
-    const layout = answer === "card" && shape.story_chars > 0 ? null : answer;
+    // intro has no story or item slot: taking it for an org with either would hide them
+    const layout =
+      answer === "intro" && (shape.story_chars > 0 || items_total(shape) > 0)
+        ? null
+        : answer;
     if (!layout) return null;
     if (answers.size >= max) {
       // a Map iterates in insertion order, so the first key is the oldest
@@ -67,8 +67,10 @@ export function make_layout_picker({
   return async function pick_layout(shape: IOrgShape): Promise<TPick> {
     const key = shape_key(shape);
     const kept = answers.get(key);
-    if (kept && now() - kept.at < ttl_ms) {
-      return { layout: kept.layout, by: "jev" };
+    // a kept answer is read back through the four, so an old name still lands
+    const kept_layout = normalize_layout(kept?.layout);
+    if (kept && kept_layout && now() - kept.at < ttl_ms) {
+      return { layout: kept_layout, by: "jev" };
     }
     answers.delete(key);
 

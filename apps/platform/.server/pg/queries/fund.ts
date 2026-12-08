@@ -28,6 +28,7 @@ import { db } from "../db";
 import { user } from "../schema/auth";
 import { campaigns } from "../schema/campaign";
 import { fund_members, funds } from "../schema/fund";
+import { npos } from "../schema/npo";
 import { v_donation_total_usd } from "../schema/views";
 import { from_target, to_target } from "./fmt";
 import { type DbOrTx, decode_date_cursor, encode_date_cursor } from "./helpers";
@@ -367,6 +368,12 @@ export async function fund_member_remove(
       and(eq(fund_members.fund_id, fund_id), eq(fund_members.npo_id, npo_id))
     );
 
+  // a nonprofit that left no longer features it
+  await db
+    .update(npos)
+    .set({ featured_fund_id: null })
+    .where(and(eq(npos.id, npo_id), eq(npos.featured_fund_id, fund_id)));
+
   if (is_last) {
     await db.update(funds).set({ active: false }).where(eq(funds.id, fund_id));
   }
@@ -377,6 +384,26 @@ export async function fund_member_remove(
     creator_name: fund.name,
     npo_id,
   };
+}
+
+/**
+ * features `fund_id` on the nonprofit's page, or unfeatures it when it is the
+ * one already featured: one featured campaign per nonprofit, so starring
+ * another moves the star. one statement, so two clicks can't both read the old
+ * value. returns the featured fund after the change, null when none
+ */
+export async function npo_toggle_featured_fund(
+  npo_id: number,
+  fund_id: string
+): Promise<string | null> {
+  const [row] = await db
+    .update(npos)
+    .set({
+      featured_fund_id: sql`CASE WHEN ${npos.featured_fund_id} IS NOT DISTINCT FROM ${fund_id}::text THEN NULL ELSE ${fund_id}::text END`,
+    })
+    .where(eq(npos.id, npo_id))
+    .returning({ featured: npos.featured_fund_id });
+  return row?.featured ?? null;
 }
 
 /** get member npo_ids for a fund */
