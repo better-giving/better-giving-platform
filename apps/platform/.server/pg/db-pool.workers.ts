@@ -1,0 +1,26 @@
+// the cloudflare (workerd) connection, swapped in for db-pool.ts (WORKERS_SWAPS
+// in vite.config.ts): a pool per request, opened by workers/app.ts.
+import { Client, type ClientConfig, Pool } from "@neondatabase/serverless";
+import { database } from "../env";
+import { create_db_scope } from "./db-scope";
+import { type Db, make_db } from "./drizzle";
+
+// workerd's own WebSocket, set on each client rather than on the shared
+// neonConfig, which every pool in the isolate reads
+class WorkerdClient extends Client {
+  constructor(config?: string | ClientConfig) {
+    super(config);
+    this.neonConfig.webSocketConstructor = WebSocket;
+  }
+}
+
+// neon's Pool assigns its own Client after construction, so the option a
+// plain pg Pool takes would be overwritten
+class WorkerdPool extends Pool {
+  Client = WorkerdClient;
+}
+
+export const { db, with_db_scope } = create_db_scope<Db>(() => {
+  const pool = new WorkerdPool({ connectionString: database.url });
+  return { db: make_db(pool), close: () => pool.end() };
+});

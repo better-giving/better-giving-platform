@@ -6,6 +6,7 @@ import {
   type IWorkerCtx,
   type IWorkerEnv,
 } from "$/cloudflare";
+import { with_db_scope } from "$/pg/db";
 
 const handler = createRequestHandler(
   () => import("virtual:react-router/server-build"),
@@ -18,6 +19,7 @@ export default {
     const context = new RouterContextProvider(
       new Map([[cloudflare_context, { env, ctx }]])
     );
-    return handler(request, context);
+    // a pool of its own: workerd hangs a request that reuses another's socket
+    return with_db_scope(ctx, () => handler(request, context));
   },
 };

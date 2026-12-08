@@ -12,10 +12,10 @@ import { check_env } from "./utils/check-env";
 import { is_cloudflare } from "./utils/deploy-target";
 
 // the cloudflare build resolves each of these to its `.workers` sibling, which
-// keeps node-only code (node:stream, @react-router/node) out of the worker
+// keeps node-only code (node:stream, @react-router/node, ws) out of the worker
 // bundle. an alias matches the specifier, not the resolved file, so every
 // import of one is spelled exactly this way.
-const WORKERS_SWAPS = ["#/.server/render-html"];
+const WORKERS_SWAPS = ["#/.server/render-html", "$/pg/db-pool"];
 
 export default defineConfig((config) => {
   // vitest sets VITEST in the process before this config is loaded.
