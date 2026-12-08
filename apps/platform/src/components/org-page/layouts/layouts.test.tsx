@@ -91,6 +91,14 @@ function mount(
   return render(<Stub initialEntries={["/"]} />);
 }
 
+/** the page has settled: fonts loaded, and two frames drawn so observers have reported */
+async function settled() {
+  await document.fonts.ready;
+  for (let i = 0; i < 2; i++) {
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+  }
+}
+
 const main_of = (c: HTMLElement) => c.querySelector("main") as HTMLElement;
 
 describe.each(LAYOUTS)("%s", (_, Layout, content, org) => {
@@ -107,6 +115,11 @@ describe.each(LAYOUTS)("%s", (_, Layout, content, org) => {
       await expect.poll(() => donates(main).some(above_fold)).toBe(true);
       const credential = screen.getByText(EIN, { exact: true });
       await expect.poll(() => in_view(credential.element())).toBe(true);
+      // a font swap or a late image can reflow the hero after its first good
+      // frame: it must still hold once the page has settled
+      await settled();
+      expect(donates(main).some(above_fold)).toBe(true);
+      expect(in_view(credential.element())).toBe(true);
     }
   );
 
@@ -144,6 +157,8 @@ describe.each(LAYOUTS)("%s", (_, Layout, content, org) => {
         donates(main_of(root)).some((d) => d.checkVisibility() && in_view(d))
       )
       .toBe(true);
+    // the header's observer has reported by now: its Donate is still out
+    await settled();
     expect(header_donate(root)).toBeUndefined();
     // room to scroll past the hero is the test's to provide, not the face's
     const room = document.createElement("div");
@@ -176,10 +191,21 @@ describe.each(LAYOUTS)("%s", (_, Layout, content, org) => {
     await expect
       .element(screen.getByRole("heading", { level: 1 }))
       .toBeVisible();
-    expect(screen.container.textContent).not.toMatch(/supporter campaign/i);
-    for (const p of screen.container.querySelectorAll("article p")) {
-      expect(p.textContent).not.toMatch(/^(Campaign|Program)$/);
+    // no supporter wording anywhere: a heading, a label or a pill
+    expect(screen.container.textContent).not.toMatch(/supporter|fundraiser/i);
+    // the cards are there to be checked, and none names its kind
+    const cards = screen.container.querySelectorAll("article");
+    if (content.give?.length) expect(cards.length).toBeGreaterThan(0);
+    for (const el of screen.container.querySelectorAll("article *")) {
+      if (el.children.length > 0) continue;
+      expect(el.textContent?.trim()).not.toMatch(/^(Campaign|Program|Video)$/);
     }
+    // one Campaigns list: at most one heading names campaigns
+    const headings = screen
+      .getByRole("heading", { level: 2 })
+      .elements()
+      .map((h) => h.textContent ?? "");
+    expect(headings.filter((h) => /campaign/i.test(h)).length).toBeLessThan(2);
   });
 });
 
