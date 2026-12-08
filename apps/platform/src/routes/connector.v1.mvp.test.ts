@@ -643,6 +643,15 @@ describe("forms", () => {
 describe("donations, donors, results, recurring", () => {
   test("a gift's note is the donor's private message, trimmed, else null", async () => {
     const a = await pair("Alpha", "EIN-A", "a@test.com");
+    const b = await pair("Beta", "EIN-B", "b@test.com");
+    await insert_gift({
+      id: "g-other",
+      npo_id: b.npo.id,
+      email: "bea@example.com",
+      amount: 10,
+      private_msg: "For Beta only",
+      created_at: "2024-03-04T12:00:00.000Z",
+    });
     await insert_gift({
       id: "g-note",
       npo_id: a.npo.id,
@@ -688,10 +697,10 @@ describe("donations, donors, results, recurring", () => {
     const detail = (await donor.json()) as {
       gifts: { data: { id: string; note: string | null }[] };
     };
-    expect(detail.gifts.data.map((g) => g.note)).toEqual([
-      "Keep up the work",
-      null,
-      null,
+    expect(detail.gifts.data.map((g) => [g.id, g.note])).toEqual([
+      ["g-note", "Keep up the work"],
+      ["g-blank", null],
+      ["g-none", null],
     ]);
   });
 
