@@ -783,7 +783,7 @@ describe("donations, donors, results, recurring", () => {
       { id: "ada@example.com" }
     );
     const detail_text = await donor.text();
-    // the read is live: the private message is in both bodies
+    // control: the private message does reach both bodies, so the absence checks below can fail
     expect(list_text).toContain("Private words");
     expect(detail_text).toContain("Private words");
     expect(list_text).not.toContain("Shown on the page");
