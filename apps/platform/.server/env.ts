@@ -61,6 +61,9 @@ export const better_auth = {
 
 export const blob = {
   read_write_token: process.env.BLOB_READ_WRITE_TOKEN,
+  // the cloudflare build only: the public origin of the r2 bucket's `u/`
+  // uploads (blob-store.workers.ts). vercel blob returns its own urls.
+  public_base_url: process.env.UPLOADS_PUBLIC_URL,
 } as const;
 
 // the private store holds uploaded documents; a store is private or public

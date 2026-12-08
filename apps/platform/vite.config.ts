@@ -20,6 +20,7 @@ import { is_cloudflare } from "./utils/deploy-target";
 const WORKERS_SWAPS: Record<string, string> = {
   "#/.server/render-html": "#/.server/render-html.workers",
   "$/pg/db-pool": "$/pg/db-pool.workers",
+  "$/blob-store": "$/blob-store.workers",
   "$/partner/webhook-transport": "$/partner/webhook-transport.workers",
   "@sentry/react-router": "#/errors/sentry.workers",
 };
