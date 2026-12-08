@@ -4,6 +4,7 @@
 // on it — entry.server.tsx's init and requestDataIntegration, report.ts's
 // captureException.
 import type { CloudflareOptions } from "@sentry/cloudflare";
+import { release } from "$/env";
 
 export { captureException, requestDataIntegration } from "@sentry/cloudflare";
 
@@ -18,6 +19,7 @@ export function init(given: CloudflareOptions): void {
 
 /** withSentry's options. disabled until init has run: handed nothing, the sdk
  * falls back to the SENTRY_DSN var and would report from every stage, where
- * entry.server reports from production only */
+ * entry.server reports from production only. the release is the deploy's
+ * RELEASE var, where on vercel the sentry vite plugin injects it at build */
 export const sentry_options = (): CloudflareOptions =>
-  options ?? { enabled: false };
+  options ? { ...options, release: release() } : { enabled: false };
