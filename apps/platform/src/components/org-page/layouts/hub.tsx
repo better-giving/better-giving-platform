@@ -34,10 +34,10 @@ const ANCHOR: Record<TKind, string> = {
 };
 
 /** 4+ items: a map of the page. identity and Donate first, the mark beside
- * them from md, the story cut to three lines past STORY_SHORT_MAX; then a jump bar when there are
- * 3 kinds of item (a kind whose read failed counts: its section shows), a
- * section per kind with the
- * first 3 and "See all N", and the donors' words */
+ * them from md, the story cut to three lines past STORY_SHORT_MAX; then a
+ * jump bar when there are 3 kinds of item (a kind whose read failed counts:
+ * its section shows), a section per kind with the first 3 and "See all N",
+ * and the donors' words */
 export function Hub(props: IOrgLayout) {
   const { npo, failed, now, shape } = props;
   const [hero_donate, set_hero_donate] = useState<HTMLElement | null>(null);

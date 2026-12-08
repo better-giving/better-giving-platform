@@ -880,7 +880,7 @@ describe("funds — stale opt out", () => {
   });
 });
 
-describe("funds — feature star", () => {
+describe("funds: feature star", () => {
   const seed_drives = async () => {
     const npo = await seed_npo();
     const other = await seed_npo({
