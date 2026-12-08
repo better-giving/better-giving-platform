@@ -16,7 +16,10 @@
         "ASSETS_S3_ENDPOINT",
         "ASSETS_S3_BUCKET",
         "ASSETS_S3_ACCESS_KEY_ID",
-        "ASSETS_S3_SECRET_ACCESS_KEY"
+        "ASSETS_S3_SECRET_ACCESS_KEY",
+        // vercel or cloudflare (utils/deploy-target.ts): a different server
+        // bundle, so the two must never share a cache entry.
+        "DEPLOY_TARGET"
       ]
     }
   }

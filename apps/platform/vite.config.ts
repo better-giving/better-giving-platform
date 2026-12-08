@@ -9,6 +9,7 @@ import { devtools_json } from "./plugins/devtools-json";
 import { inline_binary } from "./plugins/inline-binary";
 import { BUGSINK_URL } from "./utils/bugsink";
 import { check_env } from "./utils/check-env";
+import { is_cloudflare } from "./utils/deploy-target";
 
 export default defineConfig((config) => {
   // vitest sets VITEST in the process before this config is loaded.
@@ -68,7 +69,24 @@ export default defineConfig((config) => {
       },
       config
     );
-  const plugins = [devtools_json(), inline_binary(), rr7, tailwind(), sentry];
+  // imported only on the cloudflare target, so vitest, typegen and the vercel
+  // build never load wrangler. it runs the server build in workerd as the
+  // `ssr` environment react-router builds into, entry `main` in wrangler.jsonc.
+  const cf =
+    is_cloudflare &&
+    !is_test &&
+    !is_typegen &&
+    import("@cloudflare/vite-plugin").then(({ cloudflare }) =>
+      cloudflare({ viteEnvironment: { name: "ssr" } })
+    );
+  const plugins = [
+    devtools_json(),
+    inline_binary(),
+    cf,
+    rr7,
+    tailwind(),
+    sentry,
+  ];
   return {
     base: asset_base,
     // emission rides the same flag — an emitted map is deleted by the upload
