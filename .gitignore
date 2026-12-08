@@ -34,6 +34,10 @@ dist
 # framework
 .vercel
 .react-router
+# wrangler/miniflare local state, and the per-environment local vars file
+# wrangler reads ahead of .env
+.wrangler
+.dev.vars*
 
 # turborepo
 .turbo

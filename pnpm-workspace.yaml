@@ -16,14 +16,18 @@ allowBuilds:
   lefthook: true
   msw: true
   # pnpm fails the install on a transitive build script with no verdict here,
-  # so every one of them needs a line. these five stay unbuilt: the three
+  # so every one of them needs a line. these six stay unbuilt: the three
   # sqlite/prisma drivers are optional peers of drizzle-orm and better-auth
   # that nothing imports, and the other two ship prebuilt platform binaries as
   # optional deps, so their scripts are only the build-from-source fallback.
+  # workerd (miniflare's runtime, under wrangler) is the same shape: its
+  # lib/main.js finds the binary in the installed platform package, and the
+  # script only re-downloads one that is missing or swaps bin/workerd for it.
   '@parcel/watcher': false
   '@prisma/client': false
   '@sentry/cli': false
   better-sqlite3: false
   sqlite3: false
+  workerd: false
 patchedDependencies:
   remix-client-cache@3.0.0: patches/remix-client-cache@3.0.0.patch

@@ -1,0 +1,106 @@
+// the cloudflare target only: read by @cloudflare/vite-plugin when the build
+// runs with DEPLOY_TARGET=cloudflare (utils/deploy-target.ts). the vercel build
+// never opens it.
+//
+// the server reads its configuration from process.env, which workerd fills
+// from `vars` and secrets under nodejs_compat (nodejs_compat_populate_process_env,
+// on from compatibility date 2025-04-01). the key list is lib/env.ts's
+// SERVER_KEYS plus the optional keys .server/env.ts reads; the VITE_* keys and
+// the build-only ones (ASSET_BASE_URL, ASSETS_S3_*, SENTRY_AUTH_TOKEN,
+// SENTRY_PROJECT) are read by the build from the shell and `.env*` files, never
+// by the worker. DATABASE_URL_UNPOOLED is migrate's alone, and migrations do not
+// run from the worker.
+//
+// local dev and `vite preview` read secrets from `.env` (or `.dev.vars`, both
+// git-ignored): with `secrets.required` set, wrangler loads only the keys
+// listed there plus overrides of keys in `vars`, so an optional secret below is
+// absent locally unless it is added to one of the two lists.
+//
+// optional secrets, set with `wrangler secret put` where a stage wants them
+// (lib/env.ts OPTIONAL_KEYS says what each one's absence does; production
+// requires the first three):
+//   SLACK_BOT_TOKEN, SMTP_PASSWORD, HUBSPOT_ACCESS_TOKEN,
+//   STRIPE_CONNECT_WEBHOOK_SECRET, ALCHEMY_SIGNING_KEY_ETH_MAINNET,
+//   ALCHEMY_SIGNING_KEY_BNB_MAINNET, HOSTING_TOKEN (with HOSTING_URL),
+//   AGENT_DONATION_TOKEN, NONPROFITS_API_KEY, BLOB_PRIVATE_READ_WRITE_TOKEN,
+//   CONNECTOR_CURSOR_SECRET
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "better-giving-platform",
+  "main": "./workers/app.ts",
+  // the newest date the pinned workerd (via wrangler) supports
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  // non-secret configuration. "placeholder" marks a value this repo does not
+  // hold; set the stage's real one before a deploy, since `wrangler deploy`
+  // overwrites dashboard vars with these.
+  "vars": {
+    "STAGE": "staging",
+    "BASE_URL": "placeholder",
+    "APP_SLUG": "placeholder",
+    "APP_NPO_ID": "placeholder",
+    "STRIPE_SUBS_PRODUCT_ID": "placeholder",
+    "STRIPE_CONNECT_CLIENT_ID": "",
+    "STRIPE_CONNECT_ROUTING": "",
+    "PAYPAL_API_URL": "https://api-m.sandbox.paypal.com",
+    "PAYPAL_CLIENT_ID": "placeholder",
+    "PAYPAL_PRODUCT_ID": "placeholder",
+    "PAYPAL_WEBHOOK_ID": "placeholder",
+    "PAYPAL_PLANS_WEEKLY": "placeholder",
+    "PAYPAL_PLANS_MONTHLY": "placeholder",
+    "PAYPAL_PLANS_ANNUAL": "placeholder",
+    "WISE_API_URL": "https://api.wise-sandbox.com",
+    "WISE_PROFILE_ID": "placeholder",
+    "WISE_BALANCE_ID_USD": "placeholder",
+    "ANVIL_FSA_TEMPLATE_ID": "placeholder",
+    "ANVIL_ORG_SLUG": "placeholder",
+    "CHARIOT_API_URL": "placeholder",
+    "NOWPAYMENTS_API_URL": "https://api-sandbox.nowpayments.io/v1",
+    "GOOGLE_CLIENT_ID": "placeholder",
+    "HUBSPOT_FORMS_API": "placeholder",
+    "HUBSPOT_PORTAL_ID": "placeholder",
+    "HUBSPOT_SUBS_FORM_ID": "placeholder",
+    "HUBSPOT_OWNER_ID": "placeholder",
+    "HUBSPOT_DEAL_STAGE_ID": "placeholder",
+    "SENTRY_DSN": "placeholder",
+    "CRYPTO_DEPOSIT_ADDR_ETH": "placeholder",
+    "CRYPTO_DEPOSIT_ADDR_EVM": "placeholder",
+    "CRYPTO_DEPOSIT_ADDR_HBAR": "placeholder",
+    "CRYPTO_DEPOSIT_ADDR_REEF": "placeholder",
+    "OWED_DEDUCTIONS": "",
+    "CONNECTOR_RETURN_URL": "",
+    "CONNECTOR_ORIGINS": "",
+    "HOSTING_URL": ""
+  },
+  // names only; `wrangler deploy` fails while any of these is unset on the
+  // worker. values go in with `wrangler secret put <NAME>`.
+  "secrets": {
+    "required": [
+      "APP_API_ENCRYPTION_KEY",
+      "APP_SESSION_SECRET",
+      "APP_COOKIE_SECRET",
+      "DATABASE_URL",
+      "STRIPE_SECRET_KEY",
+      "STRIPE_WEBHOOK_SECRET",
+      "PAYPAL_CLIENT_SECRET",
+      "WISE_API_TOKEN",
+      "ANVIL_API_KEY",
+      "ANVIL_WEBHOOK_TOKEN",
+      "CHARIOT_API_KEY",
+      "CHARIOT_SIGNING_KEY",
+      "NOWPAYMENTS_API_KEY",
+      "NOWPAYMENTS_IPN_SECRET",
+      "GOOGLE_CLIENT_SECRET",
+      "AI_GATEWAY_API_KEY",
+      "BETTER_AUTH_API_KEY",
+      "COINGECKO_API_KEY",
+      "FINNHUB_API_KEY",
+      "OPENEXCHANGE_APP_ID",
+      "QSTASH_TOKEN",
+      "QSTASH_CURRENT_SIGNING_KEY",
+      "QSTASH_NEXT_SIGNING_KEY",
+      "BLOB_READ_WRITE_TOKEN"
+    ]
+  }
+}
