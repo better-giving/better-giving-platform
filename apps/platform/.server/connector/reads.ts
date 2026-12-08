@@ -727,9 +727,8 @@ type GiftRow = {
   dispute_open: boolean;
 };
 
-// The donor's message to the nonprofit is `private_msg` (the "Send a private
-// message" form); `public_msg` is the one shown on the nonprofit's page.
-// Trimmed, and an empty one reads back as null, as the contract says.
+// The note is `private_msg`, the donor's message to the nonprofit;
+// `public_msg` is the one shown on the nonprofit's page.
 function gift_note(msg: string | null): string | null {
   return msg?.trim() || null;
 }
