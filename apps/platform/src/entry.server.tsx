@@ -2,24 +2,18 @@
 // rr discovers it via convention and calls the default export per request.
 // required exports (names matter, rr looks them up):
 //   - default: (request, status, headers, routerContext, loadContext) => Response | Promise<Response>
-//   - streamTimeout?: number — abort renderToPipeableStream after N ms
+//   - streamTimeout?: number — abort the document render after N ms
 //   - handleError?: (error, { request, params, context }) => void — fires on loader/action throws
-// runs on the vercel node runtime; full process.env is available (no VITE_ prefix needed).
+// runs on the vercel node runtime, or in workerd on the cloudflare target; full
+// process.env is available on both (no VITE_ prefix needed).
 // vercel auto-injects: VERCEL_ENV, VERCEL_DEPLOYMENT_ID, VERCEL_SKEW_PROTECTION_ENABLED, VERCEL_GIT_COMMIT_SHA.
 // docs:
 //   rr entry.server:   https://reactrouter.com/api/framework-conventions/entry.server.tsx
 //   sentry server:     https://docs.sentry.io/platforms/javascript/guides/react-router/
 //   vercel skew prot:  https://vercel.com/docs/skew-protection
 //   vercel system env: https://vercel.com/docs/environment-variables/system-environment-variables
-import { PassThrough } from "node:stream";
-import { createReadableStreamFromReadable } from "@react-router/node";
 import * as Sentry from "@sentry/react-router";
-import { isbot } from "isbot";
-import type { RenderToPipeableStreamOptions } from "react-dom/server";
-import {
-  renderToPipeableStream,
-  renderToReadableStream,
-} from "react-dom/server";
+import { renderToReadableStream } from "react-dom/server";
 import {
   type EntryContext,
   type RouterContextProvider,
@@ -27,6 +21,7 @@ import {
 } from "react-router";
 import { prefers_markdown } from "#/.server/markdown/negotiate";
 import { page_markdown } from "#/.server/markdown/page";
+import { render_html } from "#/.server/render-html";
 import { redact } from "#/errors/redact";
 import { report_error } from "#/errors/report";
 import { scrub_event, scrub_url } from "#/errors/scrub-event";
@@ -101,57 +96,14 @@ export default async function handle_request(
     return render_markdown(request, response_headers, router_context);
   }
 
-  return new Promise((resolve, reject) => {
-    let shell_rendered = false;
-    const user_agent = request.headers.get("user-agent");
-
-    const ready_option: keyof RenderToPipeableStreamOptions =
-      (user_agent && isbot(user_agent)) || router_context.isSpaMode
-        ? "onAllReady"
-        : "onShellReady";
-
-    let timeout_id: ReturnType<typeof setTimeout> | undefined = setTimeout(
-      () => abort(),
-      streamTimeout + 1000
-    );
-
-    const { pipe, abort } = renderToPipeableStream(
-      <ServerRouter context={router_context} url={request.url} />,
-      {
-        [ready_option]() {
-          shell_rendered = true;
-          const body = new PassThrough({
-            final(callback) {
-              clearTimeout(timeout_id);
-              timeout_id = undefined;
-              callback();
-            },
-          });
-          const stream = createReadableStreamFromReadable(body);
-
-          response_headers.set("content-type", "text/html");
-
-          resolve(
-            new Response(stream, {
-              headers: response_headers,
-              status: response_status_code,
-            })
-          );
-
-          pipe(body);
-        },
-        onShellError(error: unknown) {
-          reject(error);
-        },
-        onError(error: unknown) {
-          response_status_code = 500;
-          if (shell_rendered) {
-            report_error(error);
-          }
-        },
-      }
-    );
-  });
+  // node streams on vercel, web streams on workerd (WORKERS_SWAPS in vite.config.ts)
+  return render_html(
+    request,
+    response_status_code,
+    response_headers,
+    router_context,
+    streamTimeout
+  );
 }
 
 const MARKDOWN_TYPE = "text/markdown; charset=utf-8";

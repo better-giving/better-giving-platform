@@ -11,6 +11,12 @@ import { BUGSINK_URL } from "./utils/bugsink";
 import { check_env } from "./utils/check-env";
 import { is_cloudflare } from "./utils/deploy-target";
 
+// the cloudflare build resolves each of these to its `.workers` sibling, which
+// keeps node-only code (node:stream, @react-router/node) out of the worker
+// bundle. an alias matches the specifier, not the resolved file, so every
+// import of one is spelled exactly this way.
+const WORKERS_SWAPS = ["#/.server/render-html"];
+
 export default defineConfig((config) => {
   // vitest sets VITEST in the process before this config is loaded.
   const is_test = !!process.env.VITEST;
@@ -100,7 +106,15 @@ export default defineConfig((config) => {
     // node never tries to import untranspiled tsx at runtime (api/auth email paths).
     ssr: { noExternal: ["emails"] },
     server: { port: 4200, strictPort: true, allowedHosts: [".ngrok-free.app"] },
-    resolve: { tsconfigPaths: true },
+    resolve: {
+      tsconfigPaths: true,
+      ...(is_cloudflare && {
+        alias: WORKERS_SWAPS.map((m) => ({
+          find: m,
+          replacement: `${m}.workers`,
+        })),
+      }),
+    },
     plugins,
     test: {
       // two projects, split by extension, not by directory: `.test.tsx` goes
