@@ -32,6 +32,17 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
+  // the jobs on each cron are SCHEDULE in workers/scheduled.ts, which a test
+  // holds to this list; CRON_JOBS below decides which of them run.
+  // "*/10 * * * *" (partner-events) is a placeholder: qstash's schedule for it
+  // is not in the repo.
+  "triggers": {
+    "crons": ["0 0 2,5,8,11,14,17,20,23,26,29 * *", "*/10 * * * *"]
+  },
+  // the paid plan's ceiling, 5 min of cpu (default 30 s). worker-wide, so it
+  // also bounds a request; a cron's wall time is 15 min, over the jobs' 800 s
+  // vercel maxDuration (developers.cloudflare.com/workers/platform/limits/)
+  "limits": { "cpu_ms": 300000 },
   // non-secret configuration. "placeholder" marks a value this repo does not
   // hold; set the stage's real one before a deploy, since `wrangler deploy`
   // overwrites dashboard vars with these.
@@ -40,6 +51,10 @@
     // `wrangler deploy --var RELEASE:<sha>`. empty, connector hello reports
     // release "dev" and sentry events carry none
     "RELEASE": "",
+    // comma-separated jobs the cron triggers run (grants-execute,
+    // partner-events); empty runs none. a stage whose qstash schedules still
+    // call this worker leaves a job off, or it runs twice
+    "CRON_JOBS": "",
     "STAGE": "staging",
     "BASE_URL": "placeholder",
     "APP_SLUG": "placeholder",

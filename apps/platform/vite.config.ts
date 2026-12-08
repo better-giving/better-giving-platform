@@ -219,6 +219,7 @@ export default defineConfig((config) => {
               "src/**/*.test.ts",
               "lib/**/*.test.ts",
               ".server/**/*.test.ts",
+              "workers/**/*.test.ts",
               "jobs/**/*.node.test.ts",
             ],
             // same env as browser, so `import.meta.env.X` resolves here too —

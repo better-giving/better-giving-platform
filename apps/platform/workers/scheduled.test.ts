@@ -1,0 +1,100 @@
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+
+const grants_execute = vi.hoisted(() => vi.fn());
+const partner_events_tick = vi.hoisted(() => vi.fn());
+const in_scope = vi.hoisted(() => ({ open: false }));
+const with_db_scope = vi.hoisted(() =>
+  vi.fn(async (_ctx: unknown, fn: () => Promise<unknown>) => {
+    in_scope.open = true;
+    try {
+      return await fn();
+    } finally {
+      in_scope.open = false;
+    }
+  })
+);
+vi.mock("#/routes/api.cron.grants/handler", () => ({ index: grants_execute }));
+vi.mock("#/routes/api.cron.partner-events/tick", () => ({
+  partner_events_tick,
+}));
+vi.mock("$/pg/db", () => ({ with_db_scope }));
+
+const { run_scheduled, SCHEDULE } = await import("./scheduled");
+
+const ctx = { waitUntil: vi.fn() };
+const cron_of = (job: string) =>
+  Object.entries(SCHEDULE).find(([, j]) => j === job)?.[0] as string;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.spyOn(console, "info").mockImplementation(() => {});
+  grants_execute.mockImplementation(async () => {
+    expect(in_scope.open).toBe(true);
+    return { statusCode: 200, body: "Done processing grants" };
+  });
+  partner_events_tick.mockImplementation(async () => {
+    expect(in_scope.open).toBe(true);
+    return true;
+  });
+});
+
+describe("run_scheduled", () => {
+  test("a cron runs its job's handler inside a db scope of its own, when CRON_JOBS names it", async () => {
+    await run_scheduled(
+      cron_of("grants-execute"),
+      ctx,
+      "partner-events, grants-execute"
+    );
+    expect(grants_execute).toHaveBeenCalledOnce();
+    expect(with_db_scope).toHaveBeenCalledWith(ctx, expect.any(Function));
+    expect(partner_events_tick).not.toHaveBeenCalled();
+
+    await run_scheduled(cron_of("partner-events"), ctx, "partner-events");
+    expect(partner_events_tick).toHaveBeenCalledOnce();
+  });
+
+  test("a job CRON_JOBS does not name is skipped, opening nothing", async () => {
+    for (const enabled of [undefined, "", "partner-events"]) {
+      await run_scheduled(cron_of("grants-execute"), ctx, enabled);
+    }
+    expect(grants_execute).not.toHaveBeenCalled();
+    expect(with_db_scope).not.toHaveBeenCalled();
+  });
+
+  test("a failed run throws, so the cron event records the failure", async () => {
+    grants_execute.mockResolvedValueOnce({
+      statusCode: 500,
+      body: "Something went wrong",
+    });
+    await expect(
+      run_scheduled(cron_of("grants-execute"), ctx, "grants-execute")
+    ).rejects.toThrow("Something went wrong");
+
+    partner_events_tick.mockResolvedValueOnce(false);
+    await expect(
+      run_scheduled(cron_of("partner-events"), ctx, "partner-events")
+    ).rejects.toThrow("a pass failed");
+  });
+
+  test("a cron no job runs on throws", async () => {
+    await expect(
+      run_scheduled("1 2 3 4 5", ctx, "grants-execute")
+    ).rejects.toThrow(/no job/);
+  });
+});
+
+test("wrangler.jsonc's crons are exactly the scheduled jobs' crons", () => {
+  // whole-line comments are the only jsonc the file carries
+  const text = readFileSync(
+    new URL("../wrangler.jsonc", import.meta.url),
+    "utf8"
+  )
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("//"))
+    .join("\n");
+  const config = JSON.parse(text) as { triggers?: { crons?: string[] } };
+  expect([...(config.triggers?.crons ?? [])].sort()).toEqual(
+    Object.keys(SCHEDULE).sort()
+  );
+});
