@@ -167,18 +167,22 @@ export const admin_layout_mdlwr: MiddlewareFunction = async (args, next) => {
   if (!claimed) return next();
 
   const { bank_status, release_unlock } = await import("$/site-auth/bank-code");
-  let res: Awaited<ReturnType<typeof next>>;
+  let res: Awaited<ReturnType<typeof next>> | undefined;
+  let failure: { err: unknown } | undefined;
   try {
     res = await next();
   } catch (err) {
-    await release_unlock(db, site.id);
-    throw err;
+    failure = { err };
   }
+  // what the code pays for is judged by what the account now is, not by how the
+  // post ended: a change that landed before a later step failed (the notice to
+  // the team) is a spent code, and one that did not land gives it back
   const after = await bank_status(db, id, claimed.bank_id);
   const changed =
     claimed.kind === "delete"
       ? claimed.before !== null && after === null
       : claimed.before !== "default" && after === "default";
   if (!changed) await release_unlock(db, site.id);
-  return res;
+  if (failure) throw failure.err;
+  return res as Awaited<ReturnType<typeof next>>;
 };

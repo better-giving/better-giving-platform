@@ -519,6 +519,22 @@ describe("the bank code on a site session", () => {
       expect(await unlocked(sid)).toBe(false);
     });
 
+    it("a Set Default that lands and then throws (the team notice) keeps the code spent", async () => {
+      const cookie = await site_cookie();
+      const sid = await unlock(cookie);
+      await db().insert(banking_apps).values(bank_row(hosted.id, "approved"));
+
+      const r = await send("default", cookie, async () => {
+        await db()
+          .update(banking_apps)
+          .set({ status: "default" })
+          .where(eq(banking_apps.id, BANK));
+        throw new Error("notice failed");
+      });
+      expect(r.ok).toBe(false);
+      expect(await unlocked(sid)).toBe(false);
+    });
+
     it("never counts a change to another nonprofit's account: the code comes back", async () => {
       const cookie = await site_cookie();
       const sid = await unlock(cookie);
