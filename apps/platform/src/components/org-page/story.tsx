@@ -37,6 +37,17 @@ export function Story({ json, cut, field }: IStory) {
   const clamped = !!cut && !open;
   const body = useRef<HTMLDivElement>(null);
   const fade = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const was_open = useRef(false);
+
+  // closing snaps the box back to its cut, which leaves the button far above
+  // the viewport: bring it back into view, so the reader isn't stranded
+  useEffect(() => {
+    if (was_open.current && !open) {
+      button.current?.scrollIntoView({ block: "nearest" });
+    }
+    was_open.current = open;
+  }, [open]);
 
   // overflow hides the rest from the eye alone: a link under the fade or past
   // it would still take focus, and scroll the box rather than open it
@@ -89,6 +100,7 @@ export function Story({ json, cut, field }: IStory) {
       </div>
       {cut && (open || overflows) && (
         <button
+          ref={button}
           type="button"
           aria-expanded={open}
           aria-controls={body_id}

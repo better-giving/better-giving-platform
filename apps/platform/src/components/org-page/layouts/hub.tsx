@@ -1,5 +1,5 @@
 import { type ReactNode, useId, useState } from "react";
-import { JUMP_BAR_MIN_KINDS, kinds_total, STORY_SHORT_MAX } from "@/org-shape";
+import { JUMP_BAR_MIN_KINDS, STORY_SHORT_MAX } from "@/org-shape";
 import { DonateButton } from "../donate";
 import { DonorWords } from "../donor-words";
 import type { TOrgItem } from "../items";
@@ -34,8 +34,9 @@ const ANCHOR: Record<TKind, string> = {
 };
 
 /** 4+ items: a map of the page. identity and Donate first, the mark beside
- * them from md, the story cut to three lines past STORY_SHORT_MAX; then a
- * jump bar when there are 3 kinds of item, a section per kind with the
+ * them from md, the story cut to three lines past STORY_SHORT_MAX; then a jump bar when there are
+ * 3 kinds of item (a kind whose read failed counts: its section shows), a
+ * section per kind with the
  * first 3 and "See all N", and the donors' words */
 export function Hub(props: IOrgLayout) {
   const { npo, failed, now, shape } = props;
@@ -70,6 +71,8 @@ export function Hub(props: IOrgLayout) {
             <div className="pt-2">
               <Story
                 json={npo.overview_pt}
+                // the rule frame cuts only a story past STORY_SHORT_MAX; a
+                // shorter one shows whole
                 cut={shape.story_chars > STORY_SHORT_MAX ? "lines" : undefined}
                 field="flex max-w-3xl flex-col gap-4 leading-relaxed md:text-lg"
               />
@@ -77,7 +80,7 @@ export function Hub(props: IOrgLayout) {
           )}
         </div>
       </div>
-      {kinds_total(shape) >= JUMP_BAR_MIN_KINDS && (
+      {kinds.length >= JUMP_BAR_MIN_KINDS && (
         <JumpBar
           entries={kinds.map((k) => ({
             id: ANCHOR[k],
@@ -123,8 +126,9 @@ function JumpBar({ entries }: IJumpBar) {
       className="mt-8 border-b border-hairline md:mt-10"
     >
       <div className="page">
-        {/* the first label's text, not its target, on the page's edge */}
-        <ul className="-ml-2.5 flex gap-2 overflow-x-auto md:gap-4">
+        {/* the first label's text, not its target, on the page's edge. the
+            scroller's padding keeps a link's focus ring inside its clip */}
+        <ul className="-ml-3.5 flex gap-2 overflow-x-auto px-1 py-1 md:gap-4">
           {entries.map((e) => (
             <li key={e.id} className="shrink-0">
               <SectionLink

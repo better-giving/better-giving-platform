@@ -31,8 +31,34 @@ export function ItemsByCount({ items, now }: IItemsByCount) {
     <div className="flex flex-col gap-4">
       {give.length > 0 && <ByCount items={give} now={now} />}
       {programs.length > 0 && <ByCount items={programs} now={now} />}
-      <VideoSet videos={videos} />
+      <VideoReveal videos={videos} />
     </div>
+  );
+}
+
+interface IVideoReveal {
+  videos: IVideoItem[];
+}
+
+/** videos take the same rule as cards: the first 3 and "See all N". the rest
+ * are not rendered until asked for, since each is a player */
+function VideoReveal({ videos }: IVideoReveal) {
+  const [open, set_open] = useState(false);
+  const more = videos.length > FIRST && !open;
+  return (
+    <>
+      <VideoSet videos={more ? videos.slice(0, FIRST) : videos} />
+      {more && (
+        <button
+          type="button"
+          onClick={() => set_open(true)}
+          aria-label={`See all ${videos.length} videos`}
+          className="btn btn-secondary self-center"
+        >
+          See all {videos.length}
+        </button>
+      )}
+    </>
   );
 }
 
@@ -45,7 +71,10 @@ interface IByCount {
 
 function ByCount({ items, now }: IByCount) {
   const n = items.length;
-  if (n > FIRST) return <RevealGrid items={items} now={now} />;
+  if (n > FIRST) {
+    const noun = items[0]?.kind === "program" ? "programs" : "campaigns";
+    return <RevealGrid items={items} now={now} noun={noun} />;
+  }
   return (
     <ul data-count={n} className={`grid gap-4 ${count_grid(n)}`}>
       {items.map((x) => (
@@ -79,6 +108,8 @@ function count_grid(n: number): string {
 interface IRevealGrid {
   items: TCardItem[];
   now: number;
+  /** what the list holds, so two "See all" buttons in one section are told apart */
+  noun: string;
 }
 
 /** the first 3 in thirds and "See all N" under them. the rest are in the dom
@@ -86,7 +117,7 @@ interface IRevealGrid {
  * viewport. the reveal is one way: its button goes, and focus moves to the
  * first item it brought in. the rise plays once, so the entrance classes go
  * once the last item has settled */
-function RevealGrid({ items, now }: IRevealGrid) {
+function RevealGrid({ items, now, noun }: IRevealGrid) {
   const [open, set_open] = useState(false);
   const [rising, set_rising] = useState(false);
   const list = useRef<HTMLUListElement>(null);
@@ -130,6 +161,7 @@ function RevealGrid({ items, now }: IRevealGrid) {
             set_rising(true);
             set_open(true);
           }}
+          aria-label={`See all ${items.length} ${noun}`}
           className="btn btn-secondary self-center"
         >
           See all {items.length}

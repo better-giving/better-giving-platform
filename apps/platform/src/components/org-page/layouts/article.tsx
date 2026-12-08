@@ -28,7 +28,7 @@ export function Article(props: IOrgLayout) {
   return (
     <OrgPageFrame page={props} hero_donate={hero_donate} hero_name={hero_name}>
       <div className="page pt-6 pb-10 md:pt-8 md:pb-16">
-        <div className="mx-auto flex max-w-3xl flex-col gap-10 md:gap-14">
+        <div className="mx-auto flex max-w-180 flex-col gap-10 md:gap-14">
           <div className="flex flex-col gap-4">
             <OrgMark name={npo.name} logo={npo.logo} size="md" />
             <OrgName ref={set_hero_name} name={npo.name} />

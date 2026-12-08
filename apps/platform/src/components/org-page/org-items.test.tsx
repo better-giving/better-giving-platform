@@ -531,6 +531,43 @@ describe("ItemsByCount", () => {
   });
 });
 
+describe("See all", () => {
+  test("four videos show the first 3 and 'See all 4 videos', which brings in the fourth", async () => {
+    await page.viewport(1440, 900);
+    const screen = await mount(
+      <ItemsByCount
+        items={[video(1), video(2), video(3), video(4)]}
+        now={NOW}
+      />
+    );
+    const frames = () => screen.container.querySelectorAll("iframe").length;
+    expect(frames()).toBe(3);
+
+    await screen.getByRole("button", { name: "See all 4 videos" }).click();
+
+    expect(frames()).toBe(4);
+    expect(
+      screen.getByRole("button", { name: "See all 4 videos" }).query()
+    ).toBeNull();
+  });
+
+  test("campaigns and programs past 3 each get a button that says which", async () => {
+    await page.viewport(1440, 900);
+    const screen = await mount(
+      <ItemsByCount
+        items={[...gives(5), program(1), program(2), program(3), program(4)]}
+        now={NOW}
+      />
+    );
+    await expect
+      .element(screen.getByRole("button", { name: "See all 5 campaigns" }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "See all 4 programs" }))
+      .toBeVisible();
+  });
+});
+
 describe("no kind label", () => {
   test("a mixed list names no card's kind: a supporter campaign shows its byline alone", async () => {
     await page.viewport(1440, 900);

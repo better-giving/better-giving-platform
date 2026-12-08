@@ -56,7 +56,8 @@ describe("Article", () => {
     await expect.element(h1).toBeVisible();
     const column = h1.element().parentElement?.parentElement as HTMLElement;
     const r = column.getBoundingClientRect();
-    expect(r.width).toBeLessThanOrEqual(768);
+    // the design's 720px reading column, not tailwind's 48rem
+    expect(r.width).toBe(720);
     expect(Math.abs(r.left - (1440 - r.right))).toBeLessThanOrEqual(1);
   });
 
