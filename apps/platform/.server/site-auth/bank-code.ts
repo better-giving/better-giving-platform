@@ -245,22 +245,31 @@ export async function consume_unlock(
   session_id: string,
   now = new Date()
 ): Promise<IClaim | null> {
-  const spent = await db
-    .update(site_bank_codes)
-    .set({ spent_at: iso(now) })
-    .where(
-      and(
-        eq(site_bank_codes.session_id, session_id),
-        isNotNull(site_bank_codes.verified_at),
-        isNull(site_bank_codes.spent_at),
-        gt(
-          site_bank_codes.verified_at,
-          iso(new Date(now.getTime() - UNLOCK_MS))
-        )
-      )
-    )
-    .returning({ id: site_bank_codes.id });
-  return spent[0] ? { id: spent[0].id, at: iso(now) } : null;
+  const open = and(
+    eq(site_bank_codes.session_id, session_id),
+    isNotNull(site_bank_codes.verified_at),
+    isNull(site_bank_codes.spent_at),
+    gt(site_bank_codes.verified_at, iso(new Date(now.getTime() - UNLOCK_MS)))
+  );
+  // exactly one code, so the refund of a claim gives back everything it spent.
+  // the update names the row it picked and still needs it unspent, so of two
+  // requests picking the same one only one wins; the loser picks again
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const [pick] = await db
+      .select({ id: site_bank_codes.id })
+      .from(site_bank_codes)
+      .where(open)
+      .orderBy(site_bank_codes.verified_at, site_bank_codes.id)
+      .limit(1);
+    if (!pick) return null;
+    const [won] = await db
+      .update(site_bank_codes)
+      .set({ spent_at: iso(now) })
+      .where(and(open, eq(site_bank_codes.id, pick.id)))
+      .returning({ id: site_bank_codes.id });
+    if (won) return { id: won.id, at: iso(now) };
+  }
+  return null;
 }
 
 /** gives back the code a request claimed, for a change that did not happen, so

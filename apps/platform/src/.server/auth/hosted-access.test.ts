@@ -1357,6 +1357,25 @@ describe("the emailed bank code", () => {
       ).toBeNull();
     });
 
+    test("with two codes open, a claim spends exactly one, so its refund gives back all it spent", async () => {
+      await send();
+      await verify(sent[0]);
+      // a second verified, unspent code in the same session (a stale tab)
+      const [open_one] = await t.db.select().from(site_bank_codes);
+      await t.db
+        .insert(site_bank_codes)
+        .values({ ...open_one, id: crypto.randomUUID() });
+      const when = at(RESEND_MS + 3000);
+
+      const a = await consume_unlock(as_db(t.db), sid, when);
+      expect(await release_unlock(as_db(t.db), a!, when)).toBe(true);
+      const again = await consume_unlock(as_db(t.db), sid, when);
+      const b = await consume_unlock(as_db(t.db), sid, when);
+      expect([again, b].every(Boolean)).toBe(true);
+      expect(again?.id).not.toBe(b?.id);
+      expect(await consume_unlock(as_db(t.db), sid, when)).toBeNull();
+    });
+
     test("a refund does nothing once its code is claimed again, expired, or already given back", async () => {
       await send();
       await verify(sent[0]);
