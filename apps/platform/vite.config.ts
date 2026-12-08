@@ -3,7 +3,7 @@ import { reactRouter } from "@react-router/dev/vite";
 import { sentryReactRouter } from "@sentry/react-router";
 import tailwind from "@tailwindcss/vite";
 import { playwright } from "@vitest/browser-playwright";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { uploads_sourcemaps } from "./lib/env";
 import { devtools_json } from "./plugins/devtools-json";
 import { inline_binary } from "./plugins/inline-binary";
@@ -11,15 +11,29 @@ import { BUGSINK_URL } from "./utils/bugsink";
 import { check_env } from "./utils/check-env";
 import { is_cloudflare } from "./utils/deploy-target";
 
-// the cloudflare build resolves each of these to its `.workers` sibling, which
-// keeps node-only code (node:stream, @react-router/node, ws) out of the worker
-// bundle. an alias matches the specifier, not the resolved file, so every
-// import of one is spelled exactly this way.
-const WORKERS_SWAPS = [
-  "#/.server/render-html",
-  "$/pg/db-pool",
-  "$/partner/webhook-transport",
-];
+// the cloudflare build's server environment resolves each of these to its
+// `.workers` module, which keeps node-only code (node:stream,
+// @react-router/node, ws, the node sentry sdk) out of the worker bundle. the
+// swap matches the specifier, not the resolved file, so every import of one is
+// spelled exactly this way. the browser build swaps nothing: its
+// `@sentry/react-router` stays the browser sdk.
+const WORKERS_SWAPS: Record<string, string> = {
+  "#/.server/render-html": "#/.server/render-html.workers",
+  "$/pg/db-pool": "$/pg/db-pool.workers",
+  "$/partner/webhook-transport": "$/partner/webhook-transport.workers",
+  "@sentry/react-router": "#/errors/sentry.workers",
+};
+
+const workers_swaps = (): Plugin => ({
+  name: "workers-swaps",
+  enforce: "pre",
+  applyToEnvironment: (environment) => environment.name !== "client",
+  resolveId(source, importer, options) {
+    const swapped = WORKERS_SWAPS[source];
+    if (!swapped) return null;
+    return this.resolve(swapped, importer, { ...options, skipSelf: true });
+  },
+});
 
 export default defineConfig((config) => {
   // vitest sets VITEST in the process before this config is loaded.
@@ -89,9 +103,11 @@ export default defineConfig((config) => {
     import("@cloudflare/vite-plugin").then(({ cloudflare }) =>
       cloudflare({ viteEnvironment: { name: "ssr" } })
     );
+  const swaps: Plugin | false = is_cloudflare && workers_swaps();
   const plugins = [
     devtools_json(),
     inline_binary(),
+    swaps,
     cf,
     rr7,
     tailwind(),
@@ -110,15 +126,7 @@ export default defineConfig((config) => {
     // node never tries to import untranspiled tsx at runtime (api/auth email paths).
     ssr: { noExternal: ["emails"] },
     server: { port: 4200, strictPort: true, allowedHosts: [".ngrok-free.app"] },
-    resolve: {
-      tsconfigPaths: true,
-      ...(is_cloudflare && {
-        alias: WORKERS_SWAPS.map((m) => ({
-          find: m,
-          replacement: `${m}.workers`,
-        })),
-      }),
-    },
+    resolve: { tsconfigPaths: true },
     plugins,
     test: {
       // two projects, split by extension, not by directory: `.test.tsx` goes

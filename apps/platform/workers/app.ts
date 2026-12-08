@@ -1,6 +1,8 @@
 // the cloudflare target's worker entry (`main` in wrangler.jsonc). the vercel
 // target never builds it: vercelPreset supplies that server's handler.
+import { withSentry } from "@sentry/cloudflare";
 import { createRequestHandler, RouterContextProvider } from "react-router";
+import { sentry_options } from "#/errors/sentry.workers";
 import {
   cloudflare_context,
   type IWorkerCtx,
@@ -8,12 +10,10 @@ import {
 } from "$/cloudflare";
 import { with_db_scope } from "$/pg/db";
 
-const handler = createRequestHandler(
-  () => import("virtual:react-router/server-build"),
-  import.meta.env.MODE
-);
+const server_build = () => import("virtual:react-router/server-build");
+const handler = createRequestHandler(server_build, import.meta.env.MODE);
 
-export default {
+const app = withSentry(sentry_options, {
   fetch(request: Request, env: IWorkerEnv, ctx: IWorkerCtx) {
     // v8_middleware makes the load context a RouterContextProvider
     const context = new RouterContextProvider(
@@ -21,5 +21,14 @@ export default {
     );
     // a pool of its own: workerd hangs a request that reuses another's socket
     return with_db_scope(ctx, () => handler(request, context));
+  },
+});
+
+export default {
+  async fetch(request: Request, env: IWorkerEnv, ctx: IWorkerCtx) {
+    // entry.server's Sentry.init, which runs when the build is first imported,
+    // is what sentry_options reads, and withSentry reads it before the handler
+    await server_build();
+    return app.fetch(request, env, ctx);
   },
 };
