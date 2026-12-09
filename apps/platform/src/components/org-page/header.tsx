@@ -45,14 +45,14 @@ type IOrgHeader = (IDonateLink | IDonateDialog) & {
   variant?: "logo" | "name";
 };
 
-/** a Donate that waits rises in once the hero's are gone, and sinks out as
- * one returns; `display` goes last, so the exit is seen */
+/** a Donate that waits rises in once the hero's Donate is out of view, and
+ * sinks out when that one returns; `display` goes last, so the exit is seen */
 const DONATE_IN =
   "transition-[opacity,translate,display] transition-discrete duration-base ease-out starting:translate-y-1 starting:opacity-0";
 const DONATE_OUT =
   "hidden translate-y-1 opacity-0 transition-[opacity,translate,display] transition-discrete duration-base ease-in";
 
-/** the nonprofit's own masthead — its mark, not Better Giving's. it pins to
+/** the nonprofit's own header — its mark, not Better Giving's. it pins to
  * the top, and lifts once stuck */
 export function OrgHeader({
   name,

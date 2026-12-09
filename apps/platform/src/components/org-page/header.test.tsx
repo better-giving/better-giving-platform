@@ -349,7 +349,7 @@ describe("org header", () => {
         home.element().getBoundingClientRect().width
       ).toBeGreaterThanOrEqual(44);
       expect(home.element()).toHaveAttribute("aria-current", "page");
-      // Donate waits: none in the bar once the hero's is reported in view
+      // Donate waits: none in the bar once the hero's Donate is reported in view
       const hero_in = screen.getByRole("main").getByRole("link", {
         name: "Donate",
       });
@@ -386,8 +386,8 @@ describe("org header", () => {
     });
   });
 
-  describe("Donate once the hero's has scrolled away", () => {
-    /** a hero Donate the header watches, with page enough to scroll it off */
+  describe("Donate once the hero's Donate has scrolled away", () => {
+    /** a hero Donate the header watches, with enough page to scroll it off */
     function Page() {
       const [hero_donate, set_hero_donate] = useState<HTMLElement | null>(null);
       return (
@@ -507,7 +507,7 @@ describe("org header", () => {
         .toBeVisible();
     });
 
-    it("keeps a from-lg Donate out below lg, though the hero's is away", async () => {
+    it("keeps a from-lg Donate out below lg, though the hero's Donate is away", async () => {
       await page.viewport(1280, 900);
       const screen = await render(<Hidden from_lg />);
       const in_header = screen

@@ -101,7 +101,7 @@ describe("org hero", () => {
   test("a name past the display length steps down a size and wraps in full", async () => {
     await page.viewport(375, 812);
     const fits = "x".repeat(NAME_DISPLAY_MAX);
-    // 70 characters: three lines and more on a phone
+    // 70 characters: three or more lines on a phone
     const long =
       "The Curtin Child Learning Centre for Literacy and Numeracy (CLICCS) WA";
     expect(long).toHaveLength(70);
