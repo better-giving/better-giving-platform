@@ -32,6 +32,11 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
+  // wrangler keeps the variables configured in the dashboard on deploy, where
+  // by default it replaces them with this file's. top-level only, so it covers
+  // the production environment too
+  // (developers.cloudflare.com/workers/wrangler/configuration/).
+  "keep_vars": true,
   // the jobs on each cron are SCHEDULE in workers/scheduled.ts, which a test
   // holds to this list; CRON_JOBS below decides which of them run.
   // "*/10 * * * *" (partner-events) is a placeholder: qstash's schedule for it
@@ -61,9 +66,10 @@
   // onboarded and verified there, every send fails with E_SENDER_DOMAIN_NOT_*
   // and is logged; off production it is skipped, as a missing SMTP password is.
   "send_email": [{ "name": "EMAIL" }],
-  // non-secret configuration. "placeholder" marks a value this repo does not
-  // hold; set the stage's real one before a deploy, since `wrangler deploy`
-  // overwrites dashboard vars with these.
+  // non-secret configuration, and everything above this line is the staging
+  // worker: a bare `wrangler deploy` can only ever deploy it. "placeholder"
+  // marks a value this repo does not hold: set the stage's real one in the
+  // dashboard (kept on deploy, see `keep_vars`) before the first deploy.
   "vars": {
     // placeholder: the deploy sets the commit sha with
     // `wrangler deploy --var RELEASE:<sha>`. empty, connector hello reports
@@ -142,5 +148,104 @@
       "QSTASH_NEXT_SIGNING_KEY",
       "BLOB_READ_WRITE_TOKEN"
     ]
+  },
+  // production, and only production. the environment is picked when the app is
+  // built, not when it is deployed: `CLOUDFLARE_ENV=production react-router
+  // build` flattens this block into build/server/wrangler.json (the worker
+  // `better-giving-platform-production`), and `wrangler deploy` deploys that
+  // file, ignoring `--env`
+  // (developers.cloudflare.com/workers/vite-plugin/reference/cloudflare-environments/).
+  // a build without CLOUDFLARE_ENV is the staging worker above, so a bare
+  // build and deploy can only ever be staging. wrangler does not inherit vars,
+  // bindings or secrets into an environment
+  // (developers.cloudflare.com/workers/wrangler/environments/), so every one is
+  // restated here with its own names, and nothing below can fall back to a
+  // staging value. main, compatibility, limits, observability and the cron
+  // triggers are inherited. every endpoint stays "placeholder" until it is set:
+  // a production deploy with a sandbox host would take real money against a
+  // sandbox, where a placeholder fails the first call loudly.
+  "env": {
+    "production": {
+      "r2_buckets": [
+        {
+          "binding": "UPLOADS_BUCKET",
+          "bucket_name": "better-giving-production-uploads"
+        },
+        {
+          "binding": "DOCS_BUCKET",
+          "bucket_name": "better-giving-production-docs"
+        }
+      ],
+      "send_email": [{ "name": "EMAIL" }],
+      "vars": {
+        "RELEASE": "",
+        "CRON_JOBS": "",
+        "STAGE": "production",
+        "UPLOADS_PUBLIC_URL": "",
+        "BASE_URL": "placeholder",
+        "APP_SLUG": "placeholder",
+        "APP_NPO_ID": "placeholder",
+        "STRIPE_SUBS_PRODUCT_ID": "placeholder",
+        "STRIPE_CONNECT_CLIENT_ID": "",
+        "STRIPE_CONNECT_ROUTING": "",
+        "PAYPAL_API_URL": "placeholder",
+        "PAYPAL_CLIENT_ID": "placeholder",
+        "PAYPAL_PRODUCT_ID": "placeholder",
+        "PAYPAL_WEBHOOK_ID": "placeholder",
+        "PAYPAL_PLANS_WEEKLY": "placeholder",
+        "PAYPAL_PLANS_MONTHLY": "placeholder",
+        "PAYPAL_PLANS_ANNUAL": "placeholder",
+        "WISE_API_URL": "placeholder",
+        "WISE_PROFILE_ID": "placeholder",
+        "WISE_BALANCE_ID_USD": "placeholder",
+        "ANVIL_FSA_TEMPLATE_ID": "placeholder",
+        "ANVIL_ORG_SLUG": "placeholder",
+        "CHARIOT_API_URL": "placeholder",
+        "NOWPAYMENTS_API_URL": "placeholder",
+        "GOOGLE_CLIENT_ID": "placeholder",
+        "HUBSPOT_FORMS_API": "placeholder",
+        "HUBSPOT_PORTAL_ID": "placeholder",
+        "HUBSPOT_SUBS_FORM_ID": "placeholder",
+        "HUBSPOT_OWNER_ID": "placeholder",
+        "HUBSPOT_DEAL_STAGE_ID": "placeholder",
+        "SENTRY_DSN": "placeholder",
+        "CRYPTO_DEPOSIT_ADDR_ETH": "placeholder",
+        "CRYPTO_DEPOSIT_ADDR_EVM": "placeholder",
+        "CRYPTO_DEPOSIT_ADDR_HBAR": "placeholder",
+        "CRYPTO_DEPOSIT_ADDR_REEF": "placeholder",
+        "OWED_DEDUCTIONS": "",
+        "CONNECTOR_RETURN_URL": "",
+        "CONNECTOR_ORIGINS": "",
+        "HOSTING_URL": ""
+      },
+      "secrets": {
+        "required": [
+          "APP_API_ENCRYPTION_KEY",
+          "APP_SESSION_SECRET",
+          "APP_COOKIE_SECRET",
+          "DATABASE_URL",
+          "STRIPE_SECRET_KEY",
+          "STRIPE_WEBHOOK_SECRET",
+          "PAYPAL_CLIENT_SECRET",
+          "WISE_API_TOKEN",
+          "ANVIL_API_KEY",
+          "ANVIL_WEBHOOK_TOKEN",
+          "CHARIOT_API_KEY",
+          "CHARIOT_SIGNING_KEY",
+          "NOWPAYMENTS_API_KEY",
+          "NOWPAYMENTS_IPN_SECRET",
+          "GOOGLE_CLIENT_SECRET",
+          "AI_GATEWAY_API_KEY",
+          "BETTER_AUTH_API_KEY",
+          "COINGECKO_API_KEY",
+          "FINNHUB_API_KEY",
+          "OPENEXCHANGE_APP_ID",
+          "QSTASH_TOKEN",
+          "QSTASH_CURRENT_SIGNING_KEY",
+          "QSTASH_NEXT_SIGNING_KEY",
+          "BLOB_READ_WRITE_TOKEN"
+        ]
+      }
+    }
   }
 }

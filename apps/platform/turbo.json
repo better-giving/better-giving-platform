@@ -24,7 +24,12 @@
         "ASSETS_S3_SECRET_ACCESS_KEY",
         // vercel or cloudflare (utils/deploy-target.ts): a different server
         // bundle, so the two must never share a cache entry.
-        "DEPLOY_TARGET"
+        "DEPLOY_TARGET",
+        // which wrangler environment the build flattens into
+        // build/server/wrangler.json (wrangler.jsonc `env`): staging when
+        // unset, production when "production". a build for one must never
+        // serve a cache hit for the other.
+        "CLOUDFLARE_ENV"
       ]
     }
   }
