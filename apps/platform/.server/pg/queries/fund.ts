@@ -354,11 +354,7 @@ export async function fund_npo_memberof(
   return rows.map(to_fund_item);
 }
 
-export async function fund_member_remove(
-  fund_id: string,
-  npo_id: number,
-  is_last: boolean
-) {
+export async function fund_member_remove(fund_id: string, npo_id: number) {
   const [fund] = await db.select().from(funds).where(eq(funds.id, fund_id));
   if (!fund) return;
 
@@ -370,6 +366,13 @@ export async function fund_member_remove(
       .from(npos)
       .where(eq(npos.id, npo_id))
       .for("update");
+    // then the fund's, so two members leaving at once take turns and the last
+    // one to go is the one that sees an empty member list
+    await tx
+      .select({ id: funds.id })
+      .from(funds)
+      .where(eq(funds.id, fund_id))
+      .for("update");
     await tx
       .delete(fund_members)
       .where(
@@ -379,7 +382,12 @@ export async function fund_member_remove(
       .update(npos)
       .set({ featured_fund_id: null })
       .where(and(eq(npos.id, npo_id), eq(npos.featured_fund_id, fund_id)));
-    if (is_last) {
+    const left = await tx
+      .select({ npo_id: fund_members.npo_id })
+      .from(fund_members)
+      .where(eq(fund_members.fund_id, fund_id))
+      .limit(1);
+    if (left.length === 0) {
       await tx
         .update(funds)
         .set({ active: false })

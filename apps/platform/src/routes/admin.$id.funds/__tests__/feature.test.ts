@@ -52,7 +52,7 @@ vi.mock("#/.server/toast", () => ({
   dataWithError: vi.fn((_d: unknown, msg: string) => ({ error: msg })),
 }));
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { npo_admin_mdlwr, user_ctx } from "#/.server/auth";
 import { seed_fund, seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { user } from "$/pg/schema/auth";
@@ -301,8 +301,10 @@ describe("featuring a supporter campaign", () => {
     const [kept] = await db()
       .select()
       .from(fund_members)
-      .where(eq(fund_members.fund_id, fund.id));
-    expect(kept).toBeDefined();
+      .where(
+        and(eq(fund_members.fund_id, fund.id), eq(fund_members.npo_id, npo.id))
+      );
+    expect(kept?.npo_id).toBe(npo.id);
   });
 
   it("refuses a user who is not an admin of the nonprofit, changing nothing", async () => {

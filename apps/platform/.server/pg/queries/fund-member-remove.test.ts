@@ -25,6 +25,7 @@ vi.mock("../db", () => ({
 }));
 
 import { seed_fund, seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { eq } from "drizzle-orm";
 import { user } from "../schema/auth";
 import { fund_members, funds } from "../schema/fund";
 import { npos } from "../schema/npo";
@@ -67,7 +68,7 @@ describe("fund_member_remove", () => {
       members: [staying.id, leaving.id],
     });
 
-    const removed = await fund_member_remove("fund-1", leaving.id, false);
+    const removed = await fund_member_remove("fund-1", leaving.id);
 
     expect(removed).toEqual({
       fund_id: "fund-1",
@@ -76,5 +77,27 @@ describe("fund_member_remove", () => {
       npo_id: leaving.id,
     });
     expect(await fund_members_get("fund-1")).toEqual([staying.id]);
+  });
+
+  test("deactivates the fund when the last member leaves, and only then", async () => {
+    const creator = await seed_user(db(), "ada@test.com");
+    const a = await seed_npo(db(), { name: "A", registration_number: "EIN-A" });
+    const b = await seed_npo(db(), { name: "B", registration_number: "EIN-B" });
+    await seed_fund(db(), {
+      id: "fund-2",
+      name: "Reef Fund",
+      npo_owner: null,
+      creator_id: creator.id,
+      members: [a.id, b.id],
+    });
+    const active = async () =>
+      (await db().select().from(funds).where(eq(funds.id, "fund-2")))[0]
+        .active;
+
+    await fund_member_remove("fund-2", a.id);
+    expect(await active()).toBe(true);
+
+    await fund_member_remove("fund-2", b.id);
+    expect(await active()).toBe(false);
   });
 });

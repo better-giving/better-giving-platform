@@ -11,7 +11,6 @@ import {
   fund_get_or_slug,
   fund_has_member,
   fund_member_remove,
-  fund_members_get,
   npo_set_featured_fund,
 } from "$/pg/queries/fund";
 import type { Route } from "./+types/route";
@@ -50,8 +49,7 @@ export const action = async (x: Route.ActionArgs) => {
 
   if (featuring) return feature(id, fund, on.output === "true");
 
-  const members = await fund_members_get(fund.id);
-  const removed = await fund_member_remove(fund.id, id, members.length === 1);
+  const removed = await fund_member_remove(fund.id, id);
   if (removed) await enqueue(msg("fund-member-removed", removed));
 
   return dataWithSuccess(
