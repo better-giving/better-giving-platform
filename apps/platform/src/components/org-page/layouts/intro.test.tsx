@@ -67,10 +67,16 @@ describe("Intro", () => {
     expect(card.right).toBeCloseTo(355, 0);
   });
 
-  test("the mark is the monogram without a logo; the tagline shows only when there is one", async () => {
+  test("the card holds no logo, the header's monogram does; the tagline shows only when there is one", async () => {
     const screen = await mount({}, { name: "Riverside Literacy", logo: null });
-    const mark = card_of(screen.container).querySelector("[data-monogram]");
-    await expect.poll(() => mark?.textContent).toBe("R");
+    const header_mark = screen
+      .getByRole("banner")
+      .element()
+      .querySelector("[data-monogram]");
+    await expect.poll(() => header_mark?.textContent).toBe("R");
+    expect(
+      card_of(screen.container).querySelector("[data-monogram], img")
+    ).toBeNull();
     await expect
       .element(screen.getByText("Every adult a reader."))
       .toBeVisible();

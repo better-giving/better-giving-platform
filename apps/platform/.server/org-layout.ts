@@ -13,12 +13,13 @@ import { type IJevChoice, jev_choice } from "./jev";
 
 const LAYOUT_QUESTION: IJevChoice<TOrgLayout> = {
   instructions:
-    "Which layout should this nonprofit's Better Giving page use, given how much room its content takes? Story length is plain-text characters. Items are its campaigns (supporter campaigns included, as one kind), programs and videos together; a kind is one of campaigns, programs, videos. Banner, logo, tagline and name length shape the page inside any layout, not the choice between them. The first matching option wins.",
+    "Which layout should this nonprofit's Better Giving page use, given how much room its content takes? Story length is plain-text characters. Items are its campaigns (supporter campaigns included, as one kind), programs and videos together; a kind is one of campaigns, programs, videos. The logo lives in the page header in every layout; banner, tagline and name length shape the page inside any layout, not the choice between them. The first matching option wins.",
   criteria: {
-    intro: "no story at all and 0 items: one centered card with Donate",
-    hub: `${ROW_MAX + 1} or more items in total, whatever the story: identity and Donate first, then one section per kind, with a jump bar from ${JUMP_BAR_MIN_KINDS} kinds and a story over ${STORY_SHORT_MAX} characters cut to a few lines`,
-    article: `a story longer than ${STORY_SHORT_MAX} characters and 0–${ROW_MAX} items in total: one centered reading column with a large lead, the story cut behind "Read the full story" past ${STORY_CLAMP} characters`,
-    cover: `everything else, a story up to ${STORY_SHORT_MAX} characters (or none) and 0–${ROW_MAX} items in total (at least one item when there is no story): one column with a banner, who they are, Donate, why, and what to give to`,
+    intro:
+      "no story at all and 0 items: one card with the name, tagline, details and Donate",
+    hub: `${ROW_MAX + 1} or more items in total, whatever the story: name, tagline and Donate first, then one section per kind, with a jump bar from ${JUMP_BAR_MIN_KINDS} kinds and a story over ${STORY_SHORT_MAX} characters cut to a few lines`,
+    article: `a story longer than ${STORY_SHORT_MAX} characters and 0–${ROW_MAX} items in total: one column at the page's full width from the header's left edge, with a large lead and the story text held to a reading measure, the story cut behind "Read the full story" past ${STORY_CLAMP} characters`,
+    cover: `everything else, a story up to ${STORY_SHORT_MAX} characters (or none) and 0–${ROW_MAX} items in total (at least one item when there is no story): a banner across the top (a quiet band when there is none), then one column: who they are, Donate, why, and what to give to`,
   },
 };
 

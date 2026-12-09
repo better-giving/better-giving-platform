@@ -11,7 +11,6 @@ import { DonateButton } from "../donate";
 import { DonorWords } from "../donor-words";
 import type { TOrgItem } from "../items";
 import { ItemsByCount } from "../items-by-count";
-import { OrgMark } from "../org-mark";
 import { OrgMeta } from "../org-meta";
 import { OrgName } from "../org-name";
 import { SECTION_HEADING } from "../section-heading";
@@ -50,7 +49,6 @@ const STORY_FIELD = "flex max-w-3xl flex-col gap-4 leading-relaxed md:text-lg";
 export function Hub(props: IOrgLayout) {
   const { npo, failed, now, shape } = props;
   const [hero_donate, set_hero_donate] = useState<HTMLElement | null>(null);
-  const [hero_name, set_hero_name] = useState<HTMLElement | null>(null);
   const tagline = npo.tagline?.trim();
   const lists: Record<TKind, TOrgItem[]> = {
     give: props.give,
@@ -61,11 +59,10 @@ export function Hub(props: IOrgLayout) {
   const kinds = KINDS.filter((k) => failed[k] || lists[k].length > 0);
 
   return (
-    <OrgPageFrame page={props} hero_donate={hero_donate} hero_name={hero_name}>
-      <div className="page grid gap-4 pt-6 md:grid-cols-[auto_minmax(0,1fr)] md:gap-8 md:pt-10">
-        <OrgMark name={npo.name} logo={npo.logo} size="lg" />
+    <OrgPageFrame page={props} hero_donate={hero_donate}>
+      <div className="page pt-6 md:pt-10">
         <div className="flex min-w-0 flex-col gap-3">
-          <OrgName ref={set_hero_name} name={npo.name} />
+          <OrgName name={npo.name} />
           {tagline && (
             <p className="text-lg text-gray-11 md:text-xl">{tagline}</p>
           )}
@@ -142,13 +139,13 @@ function JumpBar({ entries }: IJumpBar) {
     nav
   );
   return (
-    // pinned under the page header, whose foot is 51px down on a phone and 59px
-    // from sm (it sticks 1px above the top edge), so the current section is
-    // always visible to read and no strip shows between them
+    // pinned under the page header, whose foot is 63px down (a 64px bar that
+    // sticks 1px above the top edge), so the current section is always visible
+    // to read and no strip shows between them
     <nav
       ref={nav}
       aria-label="On this page"
-      className="sticky top-[calc(--spacing(13)-1px)] z-subbar mt-8 border-b border-hairline bg-background sm:top-[calc(--spacing(15)-1px)] md:mt-10"
+      className="sticky top-[calc(--spacing(16)-1px)] z-subbar mt-8 border-b border-hairline bg-background md:mt-10"
     >
       <div className="page">
         <ul className="flex gap-6 overflow-x-auto [scrollbar-width:none] md:gap-8 [&::-webkit-scrollbar]:hidden">

@@ -291,17 +291,31 @@ describe("Hub", () => {
     ).toBeTruthy();
   });
 
-  test("on a phone the mark sits over the name, and Donate spans the page between its gutters", async () => {
+  test.each([1440, 375])(
+    "at %i the hero has no logo and no indent: the name starts at the header logo's left edge",
+    async (width) => {
+      await page.viewport(width, 900);
+      const screen = await mount();
+      const h1 = screen.getByRole("heading", { level: 1 });
+      await expect.element(h1).toBeVisible();
+      expect(screen.container.querySelector("main [data-monogram]")).toBeNull();
+      const logo = screen
+        .getByRole("banner")
+        .getByRole("link", { name: /, home$/ })
+        .element();
+      expect(h1.element().getBoundingClientRect().left).toBeCloseTo(
+        logo.getBoundingClientRect().left,
+        0
+      );
+    }
+  );
+
+  test("on a phone Donate spans the page between its gutters", async () => {
     await page.viewport(375, 812);
     const screen = await mount();
-    const h1 = screen.getByRole("heading", { level: 1 });
-    await expect.element(h1).toBeVisible();
-    const mark = screen.container.querySelector(
-      "main [data-monogram]"
-    ) as HTMLElement;
-    expect(mark.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-      h1.element().getBoundingClientRect().top
-    );
+    await expect
+      .element(screen.getByRole("heading", { level: 1 }))
+      .toBeVisible();
     const donate = screen
       .getByRole("link", { name: "Donate" })
       .elements()

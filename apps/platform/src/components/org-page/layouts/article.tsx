@@ -3,7 +3,6 @@ import { STORY_CLAMP } from "@/org-shape";
 import { DonateButton } from "../donate";
 import { DonorWords } from "../donor-words";
 import { OrgBanner } from "../org-banner";
-import { OrgMark } from "../org-mark";
 import { OrgMeta } from "../org-meta";
 import { OrgName } from "../org-name";
 import { Story } from "../story";
@@ -15,23 +14,25 @@ import { WaysToHelp } from "./ways-to-help";
  * heading or a list keeps its own setting */
 const LEAD = "[&>p:first-child]:text-xl md:[&>p:first-child]:text-2xl";
 
-/** a long story, and 0-3 items: one reading column, centered. in order: the
- * mark, the name, the tagline and the details row, Donate, the banner when
- * there is one, the story with its lead (cut past STORY_CLAMP), whatever
- * there is to give to, then the donors' words. a phone reads the same order */
+/** the story, donor words and details keep a reading measure (720px) */
+const MEASURE = "max-w-180";
+
+/** a long story, and 0-3 items: one column from the page's left edge, where
+ * the header's logo starts. in order: the name, the tagline and the details
+ * row, Donate, the banner when there is one, the story with its lead (cut
+ * past STORY_CLAMP, at a reading measure), whatever there is to give to at the
+ * content's width, then the donors' words. a phone reads the same order */
 export function Article(props: IOrgLayout) {
   const { npo } = props;
   const [hero_donate, set_hero_donate] = useState<HTMLElement | null>(null);
-  const [hero_name, set_hero_name] = useState<HTMLElement | null>(null);
   const tagline = npo.tagline?.trim();
 
   return (
-    <OrgPageFrame page={props} hero_donate={hero_donate} hero_name={hero_name}>
+    <OrgPageFrame page={props} hero_donate={hero_donate}>
       <div className="page pt-6 pb-10 md:pt-8 md:pb-16">
-        <div className="mx-auto flex max-w-180 flex-col gap-10 md:gap-14">
+        <div className="flex flex-col gap-10 md:gap-14">
           <div className="flex flex-col gap-4">
-            <OrgMark name={npo.name} logo={npo.logo} size="md" />
-            <OrgName ref={set_hero_name} name={npo.name} />
+            <OrgName name={npo.name} />
             {tagline && (
               <p className="text-lg text-gray-11 md:text-2xl">{tagline}</p>
             )}
@@ -48,7 +49,7 @@ export function Article(props: IOrgLayout) {
               </figure>
             )}
             {props.shape.story_chars > 0 && (
-              <div className="pt-4 md:pt-6">
+              <div className={`pt-4 md:pt-6 ${MEASURE}`}>
                 <Story
                   json={npo.overview_pt}
                   cut={
@@ -65,12 +66,12 @@ export function Article(props: IOrgLayout) {
             videos={props.videos}
             failed={props.failed}
             now={props.now}
-            stack
           />
           <DonorWords
             messages={props.messages}
             on_more={props.on_more_messages}
             columns={1}
+            classes={MEASURE}
           />
         </div>
       </div>

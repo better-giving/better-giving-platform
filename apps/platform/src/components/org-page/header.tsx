@@ -38,10 +38,11 @@ type IOrgHeader = (IDonateLink | IDonateDialog) & {
    * of view (one with no box never is in view); null while it mounts.
    * omitted, Donate always shows */
   donate_after?: Element | null;
-  /** the hero's own name. given, the header's mark and name keep their place
-   * but stay out of sight until it is out of view; null while it mounts.
-   * omitted, they always show */
-  identity_after?: Element | null;
+  /** `"logo"` (the Better Giving page): a 40px logo, or a monogram, in a 64px
+   * bar, as a link named "<name>, home", and no name anywhere in the bar.
+   * `"name"` (the campaign and program pages): the small mark and the name.
+   * @default "name" */
+  variant?: "logo" | "name";
 };
 
 /** a Donate that waits rises in once the hero's are gone, and sinks out as
@@ -50,11 +51,6 @@ const DONATE_IN =
   "transition-[opacity,translate,display] transition-discrete duration-base ease-out starting:translate-y-1 starting:opacity-0";
 const DONATE_OUT =
   "hidden translate-y-1 opacity-0 transition-[opacity,translate,display] transition-discrete duration-base ease-in";
-
-/** the bar's identity fades in once the hero's name is gone, and out as it
- * returns, keeping its place in the bar either way */
-const IDENTITY_IN = "transition-opacity duration-base ease-out";
-const IDENTITY_OUT = "opacity-0 transition-opacity duration-base ease-in";
 
 /** the nonprofit's own masthead — its mark, not Better Giving's. it pins to
  * the top, and lifts once stuck */
@@ -68,18 +64,12 @@ export function OrgHeader({
   on_donate,
   donate_from_lg = false,
   donate_after,
-  identity_after,
+  variant = "name",
 }: IOrgHeader) {
   const bar = useRef<HTMLDivElement>(null);
   const donate_in = use_shown_after(donate_after, bar);
   const donate_classes = `ml-1 max-sm:px-4 sm:ml-2 ${donate_after !== undefined ? (donate_in ? DONATE_IN : DONATE_OUT) : ""} ${donate_from_lg ? "max-lg:hidden" : ""}`;
-  const identity_in = use_shown_after(identity_after, bar);
-  const identity_classes =
-    identity_after === undefined
-      ? ""
-      : identity_in
-        ? IDENTITY_IN
-        : IDENTITY_OUT;
+  const logo_only = variant === "logo";
 
   return (
     <header
@@ -88,18 +78,28 @@ export function OrgHeader({
     >
       <div
         ref={bar}
-        className="page flex items-center gap-1 py-1 sm:gap-4 sm:py-2"
+        className={`page flex items-center gap-1 sm:gap-4 ${logo_only ? "min-h-16 py-2" : "py-1 sm:py-2"}`}
       >
-        <Link
-          to={to}
-          // out of sight is out of reach too: no tab stop, no name read out
-          aria-hidden={identity_in ? undefined : true}
-          inert={!identity_in}
-          className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 font-bold text-gray-12 sm:gap-3 ${identity_classes}`}
-        >
-          <OrgMark name={name} logo={logo} size="sm" />
-          <span className="truncate">{name}</span>
-        </Link>
+        {logo_only ? (
+          // the logo from first paint, and the way home: no name beside it
+          <span className="flex min-w-0 flex-1 items-center">
+            <Link
+              to={to}
+              aria-label={`${name}, home`}
+              className="rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              <OrgMark name={name} logo={logo} size="hd" />
+            </Link>
+          </span>
+        ) : (
+          <Link
+            to={to}
+            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 font-bold text-gray-12 sm:gap-3"
+          >
+            <OrgMark name={name} logo={logo} size="sm" />
+            <span className="truncate">{name}</span>
+          </Link>
+        )}
         {/* the glyphs are the name's 16px; 28px apart, and padded so their 44px
             touch targets (14px past a glyph) reach neither the name nor Donate
             (registry bare-icon-button). a page with neither icon draws no group,

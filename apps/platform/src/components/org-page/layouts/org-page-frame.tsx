@@ -8,20 +8,12 @@ interface IOrgPageFrame {
   page: IOrgLayout;
   /** the hero's Donate: the header's waits until it has scrolled away */
   hero_donate: HTMLElement | null;
-  /** the hero's name: the header's mark and name wait until it has scrolled
-   * away */
-  hero_name: HTMLElement | null;
   /** the page's main content, hero first */
   children: ReactNode;
 }
 
 /** header, main and footer, main filling the screen's height between them */
-export function OrgPageFrame({
-  page,
-  hero_donate,
-  hero_name,
-  children,
-}: IOrgPageFrame) {
+export function OrgPageFrame({ page, hero_donate, children }: IOrgPageFrame) {
   const { npo } = page;
   return (
     <div className="flex min-h-[100dvh] flex-col text-gray-12">
@@ -33,7 +25,7 @@ export function OrgPageFrame({
         share={page.share}
         donate_to={page.donate_to}
         donate_after={hero_donate}
-        identity_after={hero_name}
+        variant="logo"
       />
       <main className="flex flex-1 flex-col">{children}</main>
       <OrgFooter

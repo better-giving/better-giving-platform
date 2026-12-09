@@ -10,13 +10,20 @@ export interface IDonorWords {
   /** three to a row from md, for a page as wide as the header; one under the
    * other, for a reading column */
   columns: 1 | 3;
+  /** outer placement and measure only */
+  classes?: string;
 }
 
 /** what donors wrote with their gifts, each message over its donor's name;
  * never the amount. "More words from donors" asks for the next page, and
  * focus moves to the first message it brought. nothing when there are no
  * messages */
-export function DonorWords({ messages, on_more, columns }: IDonorWords) {
+export function DonorWords({
+  messages,
+  on_more,
+  columns,
+  classes = "",
+}: IDonorWords) {
   const heading_id = useId();
   const list = useRef<HTMLUListElement>(null);
   // the index the next page's first message takes, while waiting on it
@@ -38,7 +45,10 @@ export function DonorWords({ messages, on_more, columns }: IDonorWords) {
 
   if (n === 0) return null;
   return (
-    <section aria-labelledby={heading_id} className="flex flex-col gap-4">
+    <section
+      aria-labelledby={heading_id}
+      className={`flex flex-col gap-4 ${classes}`}
+    >
       <h2 id={heading_id} className={SECTION_HEADING}>
         Words from donors
       </h2>

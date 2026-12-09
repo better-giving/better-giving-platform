@@ -3,7 +3,6 @@ import { STORY_CLAMP } from "@/org-shape";
 import { DonateButton } from "../donate";
 import { DonorWords } from "../donor-words";
 import { OrgBanner } from "../org-banner";
-import { OrgMark } from "../org-mark";
 import { OrgMeta } from "../org-meta";
 import { OrgName } from "../org-name";
 import { Story } from "../story";
@@ -12,20 +11,17 @@ import type { IOrgLayout } from "./types";
 import { WaysToHelp } from "./ways-to-help";
 
 /** a short story or none, and 0-3 items: the banner across the top (with
- * none, a quiet band), then one column: the mark over the banner's edge, the
- * name, the tagline, the details row, Donate, the story, whatever there is to
+ * none, a quiet band), then one column: the name, the tagline, the details row, Donate, the story, whatever there is to
  * give to in one row, then the donors' words. no side column */
 export function Cover(props: IOrgLayout) {
   const { npo } = props;
   // the hero's Donate, which the header waits on before showing its own
   const [hero_donate, set_hero_donate] = useState<HTMLElement | null>(null);
-  // the hero's name, which the header's mark and name wait on
-  const [hero_name, set_hero_name] = useState<HTMLElement | null>(null);
   const tagline = npo.tagline?.trim();
   const { story_chars } = props.shape;
 
   return (
-    <OrgPageFrame page={props} hero_donate={hero_donate} hero_name={hero_name}>
+    <OrgPageFrame page={props} hero_donate={hero_donate}>
       {npo.image ? (
         // 4:1 as uploaded on a phone; wider, its height stops at 300px and
         // the strip crops to the page's width, so Donate stays on the first
@@ -34,16 +30,9 @@ export function Cover(props: IOrgLayout) {
       ) : (
         <div aria-hidden className="h-16 bg-band md:h-24" />
       )}
-      <div className="page flex flex-col gap-10 pb-10 md:gap-12 md:pb-16">
+      <div className="page flex flex-col gap-10 pt-8 pb-10 md:gap-12 md:pt-10 md:pb-16">
         <div className="flex flex-col gap-4">
-          <OrgMark
-            name={npo.name}
-            logo={npo.logo}
-            size="md"
-            ring
-            classes="relative -mt-6 md:-mt-8"
-          />
-          <OrgName ref={set_hero_name} name={npo.name} />
+          <OrgName name={npo.name} />
           {tagline && (
             <p className="text-lg text-gray-11 md:text-2xl">{tagline}</p>
           )}

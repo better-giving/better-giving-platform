@@ -275,7 +275,7 @@ describe("org header", () => {
     expect(counts).toEqual({ made: 1, disconnected: 1 });
   });
 
-  describe("the bar's identity once the hero's has scrolled away", () => {
+  describe("the Better Giving page's logo bar", () => {
     /** an IntersectionObserver the test reports through by hand */
     function stub_observer() {
       const watched: { cb: IntersectionObserverCallback; el: Element }[] = [];
@@ -311,56 +311,54 @@ describe("org header", () => {
     }
 
     function Profile() {
-      const [hero_name, set_hero_name] = useState<HTMLElement | null>(null);
+      const [hero_donate, set_hero_donate] = useState<HTMLElement | null>(null);
       return (
         <MemoryRouter>
           <OrgHeader
             name="Acme Relief"
             to="/org/acme"
             donate_to="/donate/7"
-            identity_after={hero_name}
+            donate_after={hero_donate}
+            variant="logo"
           />
           <main>
-            <h1 ref={set_hero_name}>Acme Relief</h1>
+            <h1>Acme Relief</h1>
+            <DonateButton to="/donate/7" size="lg" ref={set_hero_donate} />
           </main>
         </MemoryRouter>
       );
     }
 
-    it("hides the bar's mark and name while the hero's name is in view, and shows them once it leaves", async () => {
+    it("shows the logo from first paint, as a link home named for the org, with no name in the bar, scrolled or not", async () => {
       await page.viewport(1280, 900);
       const report = stub_observer();
       const screen = await render(<Profile />);
-      const hero = screen.getByRole("heading", { name: "Acme Relief" });
-      await expect.element(hero).toBeVisible();
-      const home = screen.container.querySelector(
-        'header a[href="/org/acme"]'
-      ) as HTMLElement;
-
-      // before any report, and while in view: kept in place, out of sight
-      // and out of reach
-      expect(home).toHaveClass("opacity-0");
-      expect(home).toHaveAttribute("aria-hidden", "true");
+      const bar = screen.getByRole("banner");
+      const home = bar.getByRole("link", { name: "Acme Relief, home" });
+      // at first paint, before any observer has reported
+      await expect.element(home).toBeVisible();
+      expect(home.element()).toHaveAttribute("href", "/org/acme");
+      expect(home.element().querySelector("[data-monogram]")).not.toBeNull();
+      const mark = home.element().firstElementChild as HTMLElement;
+      expect(mark.getBoundingClientRect().width).toBe(40);
+      expect(bar.element().textContent).not.toContain("Acme Relief");
       expect(
-        screen.getByRole("link", { name: "Acme Relief" }).query()
+        bar.getByRole("heading", { name: "Acme Relief" }).query()
       ).toBeNull();
-      report(hero.element(), true);
-      expect(home).toHaveClass("opacity-0");
 
+      // the hero's Donate leaves the view: the bar gains Donate, never a name
+      const hero = screen.getByRole("main").getByRole("link", {
+        name: "Donate",
+      });
       report(hero.element(), false);
-      const shown = screen
-        .getByRole("banner")
-        .getByRole("link", { name: "Acme Relief" });
-      await expect.element(shown).toBeVisible();
-      expect(home).not.toHaveClass("opacity-0");
-      expect(home).not.toHaveAttribute("aria-hidden");
-
-      report(hero.element(), true);
-      await expect.element(shown).not.toBeInTheDocument();
-      expect(home).toHaveClass("opacity-0");
+      await expect
+        .element(bar.getByRole("link", { name: "Donate" }))
+        .toBeVisible();
+      expect(bar.element().textContent).not.toContain("Acme Relief");
+      await expect.element(home).toBeVisible();
     });
 
-    it("keeps the identity in the bar from the start when the page passes no hero to wait on", async () => {
+    it("keeps the small mark and the name on the campaign and program pages", async () => {
       await page.viewport(1280, 900);
       stub_observer();
       const screen = await render(header());
@@ -368,7 +366,9 @@ describe("org header", () => {
         .getByRole("banner")
         .getByRole("link", { name: "Acme Relief" });
       await expect.element(home).toBeVisible();
-      expect(home.element()).not.toHaveClass("opacity-0");
+      expect(
+        home.element().firstElementChild?.getBoundingClientRect().width
+      ).toBe(28);
     });
   });
 

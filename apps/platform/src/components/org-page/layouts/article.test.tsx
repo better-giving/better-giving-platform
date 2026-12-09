@@ -49,16 +49,37 @@ function mount(o: Partial<IOrgLayout> = {}, n: Partial<INpoPublic> = {}) {
 const size = (el: Element) => Number.parseFloat(getComputedStyle(el).fontSize);
 
 describe("Article", () => {
-  test("at 1440 one reading column, centred, no wider than the reading measure", async () => {
+  test.each([1440, 375])(
+    "at %i the content starts at the page's left edge, where the header's logo starts, not centered",
+    async (width) => {
+      await page.viewport(width, 900);
+      const screen = await mount();
+      const h1 = screen.getByRole("heading", { level: 1 });
+      await expect.element(h1).toBeVisible();
+      const logo = screen
+        .getByRole("banner")
+        .getByRole("link", { name: /, home$/ })
+        .element()
+        .getBoundingClientRect();
+      const left = (el: Element) => el.getBoundingClientRect().left;
+      expect(left(h1.element())).toBeCloseTo(logo.left, 0);
+      const story = screen.getByText(LEAD, { exact: true }).element();
+      expect(left(story)).toBeCloseTo(logo.left, 0);
+    }
+  );
+
+  test("the story keeps a 720px reading measure at 1440, left-aligned", async () => {
     await page.viewport(1440, 900);
     const screen = await mount();
-    const h1 = screen.getByRole("heading", { level: 1 });
-    await expect.element(h1).toBeVisible();
-    const column = h1.element().parentElement?.parentElement as HTMLElement;
-    const r = column.getBoundingClientRect();
-    // the design's 720px reading column, not tailwind's 48rem
-    expect(r.width).toBe(720);
-    expect(Math.abs(r.left - (1440 - r.right))).toBeLessThanOrEqual(1);
+    const story = screen.getByText(LEAD, { exact: true }).element();
+    await expect
+      .poll(() => story.getBoundingClientRect().width)
+      .toBeLessThanOrEqual(720);
+    const h1 = screen.getByRole("heading", { level: 1 }).element();
+    expect(story.getBoundingClientRect().left).toBeCloseTo(
+      h1.getBoundingClientRect().left,
+      0
+    );
   });
 
   test("the story's first paragraph is the lead, a size up from the rest, at the same weight", async () => {

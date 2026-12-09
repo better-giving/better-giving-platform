@@ -123,6 +123,38 @@ describe.each(LAYOUTS)("%s", (_, Layout, content, org) => {
     }
   );
 
+  test.each(SIZES)(
+    "the logo is in the header alone: no mark in the page, the name wraps in full as the one h1, at %i",
+    async (w, h) => {
+      await page.viewport(w, h);
+      const screen = await mount(Layout, content, {
+        ...org,
+        logo: null,
+        name: LONG_NAME,
+      });
+      const main = main_of(screen.container);
+      const h1 = screen.getByRole("heading", { level: 1 });
+      await expect.element(h1).toBeVisible();
+      await expect
+        .element(
+          screen.getByRole("banner").getByRole("link", { name: /, home$/ })
+        )
+        .toBeVisible();
+      // the header's monogram is the only mark on the page
+      expect(screen.container.querySelectorAll("[data-monogram]")).toHaveLength(
+        2 // the header's and the footer's
+      );
+      expect(main.querySelector("[data-monogram]")).toBeNull();
+      expect(screen.getByRole("heading", { level: 1 }).elements()).toHaveLength(
+        1
+      );
+      // wrapped in full, never cut off
+      const box = h1.element();
+      expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth + 1);
+      expect(getComputedStyle(box).textOverflow).not.toBe("ellipsis");
+    }
+  );
+
   test("no middle dot anywhere, and the registration ends the details row", async () => {
     await page.viewport(1440, 900);
     const screen = await mount(Layout, content, org);

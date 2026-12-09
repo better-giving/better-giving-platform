@@ -1,42 +1,27 @@
 import { Image } from "@better-giving/ui";
 
-export type TOrgMarkSize = "sm" | "md" | "lg";
+export type TOrgMarkSize = "sm" | "hd" | "md" | "lg";
 
-/** sm is the header's; md and lg step up a size at the md breakpoint */
+/** sm is the campaign and program header's, hd the Better Giving page header's
+ * (40px in its 64px bar); md and lg step up a size at the md breakpoint */
 const BOX: Record<TOrgMarkSize, { box: string; px: number; letter: string }> = {
   sm: { box: "size-7", px: 28, letter: "text-sm" },
+  hd: { box: "size-10", px: 40, letter: "text-lg" },
   md: { box: "size-12 md:size-16", px: 64, letter: "text-xl md:text-2xl" },
   lg: { box: "size-20 md:size-26", px: 104, letter: "text-3xl md:text-4_5xl" },
-};
-
-/** a ring thickens with the mark */
-const RING_WIDTH: Record<TOrgMarkSize, string> = {
-  sm: "border",
-  md: "border-2",
-  lg: "border-4",
 };
 
 interface IOrgMark {
   name: string;
   logo?: string | null;
   size: TOrgMarkSize;
-  /** a ring in the page's colour, which cuts the mark out of a banner it
-   * overlaps */
-  ring?: boolean;
   classes?: string;
 }
 
 /** the org's logo in a square frame, or the first letter of its name in the
- * same square when it has none. decorative: the name always sits beside it */
-export function OrgMark({
-  name,
-  logo,
-  size,
-  ring = false,
-  classes = "",
-}: IOrgMark) {
+ * same square when it has none. decorative: whatever holds it names it */
+export function OrgMark({ name, logo, size, classes = "" }: IOrgMark) {
   const { box, px, letter } = BOX[size];
-  const edge = ring ? `${RING_WIDTH[size]} border-background` : "";
   const shape = `${box} shrink-0 rounded ${classes}`;
 
   if (logo) {
@@ -48,7 +33,7 @@ export function OrgMark({
         alt=""
         width={px}
         height={px}
-        className={`${shape} bg-surface object-contain ${edge || "border"}`}
+        className={`${shape} bg-surface object-contain border`}
       />
     );
   }
@@ -56,7 +41,7 @@ export function OrgMark({
     <span
       aria-hidden
       data-monogram
-      className={`${shape} grid place-items-center bg-secondary font-bold text-gray-12 ${letter} ${edge}`}
+      className={`${shape} grid place-items-center bg-secondary font-bold text-gray-12 ${letter}`}
     >
       {monogram(name)}
     </span>
