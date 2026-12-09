@@ -33,6 +33,15 @@ describe("client_ip", () => {
     expect(from("198.51.100.1", "x-vercel-forwarded-for")).toBeNull();
   });
 
+  it("ignores cf-connecting-ip: only the cloudflare build reads it", () => {
+    expect(from("198.51.100.1", "cf-connecting-ip")).toBeNull();
+    const both = new Headers({
+      "cf-connecting-ip": "198.51.100.1",
+      "x-forwarded-for": "203.0.113.7",
+    });
+    expect(client_ip(both)).toBe("203.0.113.7");
+  });
+
   /** better-auth refuses a chain without `trustedProxies`, and its leftmost
    * entry is whatever the client sent — an unknown ip, like no header at all */
   it("yields no ip for a forwarding chain", () => {
