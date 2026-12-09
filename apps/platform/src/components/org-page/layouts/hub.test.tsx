@@ -15,7 +15,7 @@ import {
   video,
 } from "#/__tests__/fixtures/org-layout";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
-import { STORY_SHORT_MAX } from "@/org-shape";
+import { STORY_SHORT_MAX, type IOrgShape } from "@/org-shape";
 import type { INpoPublic } from "$/pg/queries/npo";
 import { Hub } from "./hub";
 import type { IOrgLayout } from "./types";
@@ -51,7 +51,12 @@ const LISTS: Partial<IOrgLayout> = {
   videos: many(video, 2),
 };
 
-function mount(o: Partial<IOrgLayout> = {}, n: Partial<INpoPublic> = {}) {
+/** the page's props, with the lists above; a shape given part-way changes
+ * one size and keeps the measure for the rest */
+function mount(
+  o: Partial<Omit<IOrgLayout, "shape">> & { shape?: Partial<IOrgShape> } = {},
+  n: Partial<INpoPublic> = {}
+) {
   const props = org_layout({ ...LISTS, ...o, npo: npo({ image: null, ...n }) });
   const Stub = createRoutesStub([
     { path: "/", Component: () => <Hub {...props} /> },
