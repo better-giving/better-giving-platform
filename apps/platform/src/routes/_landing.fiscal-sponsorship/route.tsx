@@ -15,7 +15,7 @@ export const meta: Route.MetaFunction = () =>
   metas({
     url: `${base_url}${href("/fiscal-sponsorship")}`,
     title: `Fiscal Sponsorship | ${app_name}`,
-    description: `As a U.S. 501(c)(3), ${app_name} accepts tax-deductible gifts and grants on your behalf. Reach U.S. donors and foundations without your own 501(c)(3), for a 2.9% fee.`,
+    description: `Reach U.S. donors and foundations through ${app_name}, a U.S. 501(c)(3) that receives gifts and grants for your project and grants them to you. 2.9% fee.`,
   });
 
 // striped bar mirrors the donut pattern in _landing._index/grow-funds: tokens via css vars
