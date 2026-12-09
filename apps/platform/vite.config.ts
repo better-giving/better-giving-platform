@@ -7,35 +7,10 @@ import { defineConfig, type Plugin } from "vite";
 import { uploads_sourcemaps } from "./lib/env";
 import { devtools_json } from "./plugins/devtools-json";
 import { inline_binary } from "./plugins/inline-binary";
+import { workers_swaps } from "./plugins/workers-swaps";
 import { BUGSINK_URL } from "./utils/bugsink";
 import { check_env } from "./utils/check-env";
 import { is_cloudflare } from "./utils/deploy-target";
-
-// the cloudflare build's server environment resolves each of these to its
-// `.workers` module, which keeps node-only code (node:stream,
-// @react-router/node, ws, the node sentry sdk) out of the worker bundle. the
-// swap matches the specifier, not the resolved file, so every import of one is
-// spelled exactly this way. the browser build swaps nothing: its
-// `@sentry/react-router` stays the browser sdk.
-const WORKERS_SWAPS: Record<string, string> = {
-  "#/.server/render-html": "#/.server/render-html.workers",
-  "$/pg/db-pool": "$/pg/db-pool.workers",
-  "$/blob-store": "$/blob-store.workers",
-  "$/email-transport": "$/email-transport.workers",
-  "$/partner/webhook-transport": "$/partner/webhook-transport.workers",
-  "@sentry/react-router": "#/errors/sentry.workers",
-};
-
-const workers_swaps = (): Plugin => ({
-  name: "workers-swaps",
-  enforce: "pre",
-  applyToEnvironment: (environment) => environment.name !== "client",
-  resolveId(source, importer, options) {
-    const swapped = WORKERS_SWAPS[source];
-    if (!swapped) return null;
-    return this.resolve(swapped, importer, { ...options, skipSelf: true });
-  },
-});
 
 export default defineConfig((config) => {
   // vitest sets VITEST in the process before this config is loaded.
