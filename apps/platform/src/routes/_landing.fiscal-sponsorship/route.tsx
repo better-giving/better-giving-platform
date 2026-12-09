@@ -33,8 +33,8 @@ const audiences = [
     body: "Grassroots and established nonprofits abroad often can't access IRS tax-exempt status, which shuts them out of U.S. donors and foundation grants. We bridge that gap: your U.S. supporters give tax-deductibly, we handle the legal and tax complexity, and grant the funds to you.",
   },
   {
-    title: "U.S. groups without a 501(c)(3)",
-    body: "New projects and community initiatives can start accepting tax-deductible donations right away: no incorporation, no year-long IRS wait. When you're ready to stand on your own, your donors and data go with you.",
+    title: "U.S. nonprofits without their own 501(c)(3)",
+    body: "Incorporated U.S. nonprofits that don't yet have an IRS determination letter can raise tax-deductible gifts to Better Giving for their project, without waiting for their own letter. When you're ready to stand on your own, your donors and data go with you.",
   },
 ] as const;
 
@@ -44,7 +44,7 @@ const steps = [
     body: "Apply online. We review your eligibility.",
   },
   {
-    title: "We receive gifts on your behalf",
+    title: "Donors give to Better Giving for your project",
     body: "Donors give through your branded form (every gift type) with automatic U.S. tax receipts.",
   },
   {
@@ -65,10 +65,10 @@ export default function Page() {
               Unlock U.S. donors, wherever you are
             </h1>
             <p className="text-lg/relaxed text-gray-11 max-w-lg text-pretty">
-              As a U.S. 501(c)(3), Better Giving accepts tax-deductible gifts
-              and grants on your behalf, so organizations abroad, or without
-              their own 501(c)(3), can reach U.S. donors and foundations without
-              incorporating.
+              As a U.S. 501(c)(3), Better Giving receives tax-deductible gifts
+              and grants for your project and grants them to you, so
+              organizations abroad, and U.S. nonprofits without their own
+              501(c)(3), can reach U.S. donors and foundations.
             </p>
             <div className="flex max-sm:flex-col max-sm:w-full sm:flex-wrap sm:items-center gap-3.5 mt-1.5">
               <Link to={href("/register")} className="btn btn-lg btn-primary">
@@ -95,8 +95,7 @@ export default function Page() {
           </h2>
           <p className="mt-3.5 text-gray-11 text-center max-w-xl mx-auto text-pretty">
             Typical fiscal sponsors charge 4-10% (as of 2026). Ours covers the
-            real costs of compliance and granting, and we're working to make it
-            donor-coverable, so you'd keep 100%.
+            real costs of compliance and granting.
           </p>
           <div className="grid gap-4 mt-11">
             <div className="grid sm:grid-cols-[220px_1fr] gap-x-5 gap-y-1.5 items-center">
@@ -169,23 +168,27 @@ export default function Page() {
           <div className="card grid gap-4 mt-11 max-w-3xl mx-auto text-base/relaxed text-gray-12">
             <p>
               A sponsored organization signs a Fiscal Sponsorship and Grant
-              Agreement with {app_name}. That agreement, not the{" "}
+              Agreement with {app_name}. The agreement applies together with
+              our{" "}
               <Link to={href("/terms-of-use-npo")} className="link underline">
                 Nonprofit Terms of Use
               </Link>
-              , governs the sponsorship. It applies to U.S. groups without
-              their own 501(c)(3) as well as to organizations outside the U.S.
+              , and where the two differ, the agreement controls.
             </p>
             <p>
-              We are updating the U.S. version of the agreement, and we will
-              publish it on this page once it is final.
+              We are extending the agreement to U.S. nonprofit corporations that
+              don't yet have their own IRS determination letter, and we will
+              publish that version on this page once it is final.
             </p>
             <p>
-              <span className="font-bold">Fee:</span> 2.9% of each gift made to
-              your sponsored fund, foundation grants included, taken when the
-              gift is credited to your fund. There is no set-up fee and no
-              annual fee. As on every {app_name} account, a 1.5% platform fee
-              applies only if you turn off the optional donor contribution.
+              <span className="font-bold">Fee:</span> {app_name} keeps 2.9% of
+              each gift and grant it receives for your sponsored fund,
+              foundation grants included, taken when the gift is credited to
+              your fund. There is no set-up fee and no annual fee. As on every{" "}
+              {app_name} account, a 1.5% fee applies only if you turn off the
+              optional donor contribution. Card and other payment processing
+              fees come off each gift unless the donor covers them, and banks'
+              transfer and currency conversion costs come off each payout.
             </p>
           </div>
         </div>
