@@ -1,14 +1,12 @@
 import { Image } from "@better-giving/ui";
 
-export type TOrgMarkSize = "sm" | "hd" | "md" | "lg";
+export type TOrgMarkSize = "sm" | "hd";
 
 /** sm is the campaign and program header's, hd the Better Giving page header's
- * (40px in its 64px bar); md and lg step up a size at the md breakpoint */
+ * (40px in its 64px bar) */
 const BOX: Record<TOrgMarkSize, { box: string; px: number; letter: string }> = {
   sm: { box: "size-7", px: 28, letter: "text-sm" },
   hd: { box: "size-10", px: 40, letter: "text-lg" },
-  md: { box: "size-12 md:size-16", px: 64, letter: "text-xl md:text-2xl" },
-  lg: { box: "size-20 md:size-26", px: 104, letter: "text-3xl md:text-4_5xl" },
 };
 
 interface IOrgMark {

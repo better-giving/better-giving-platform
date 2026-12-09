@@ -57,8 +57,8 @@ describe("org hero", () => {
   test("the mark is the logo, or the name's first letter when there is none", async () => {
     const screen = await render(
       <>
-        <OrgMark name="Riverside Literacy" logo={PIXEL} size="md" />
-        <OrgMark name="(cliccs) Curtin Child" logo={null} size="lg" />
+        <OrgMark name="Riverside Literacy" logo={PIXEL} size="hd" />
+        <OrgMark name="(cliccs) Curtin Child" logo={null} size="hd" />
       </>
     );
     const marks = screen.container.children;
@@ -73,8 +73,8 @@ describe("org hero", () => {
   test("a 3:1 logo is fitted whole in the same square frame the monogram takes", async () => {
     const screen = await render(
       <>
-        <OrgMark name="Curtin Child" logo={WIDE_LOGO} size="md" />
-        <OrgMark name="Curtin Child" logo={null} size="md" />
+        <OrgMark name="Curtin Child" logo={WIDE_LOGO} size="hd" />
+        <OrgMark name="Curtin Child" logo={null} size="hd" />
       </>
     );
     const [logo, monogram] = Array.from(screen.container.children);

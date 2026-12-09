@@ -348,7 +348,12 @@ describe("org header", () => {
       expect(
         home.element().getBoundingClientRect().width
       ).toBeGreaterThanOrEqual(44);
-      // Donate waits: none in the bar while the hero's is in view
+      expect(home.element()).toHaveAttribute("aria-current", "page");
+      // Donate waits: none in the bar once the hero's is reported in view
+      const hero_in = screen.getByRole("main").getByRole("link", {
+        name: "Donate",
+      });
+      report(hero_in.element(), true);
       expect(bar.getByRole("link", { name: "Donate" }).query()).toBeNull();
       expect(bar.element().textContent).not.toContain("Acme Relief");
       expect(
