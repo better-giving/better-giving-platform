@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import { mint_key, revoke_key, seal } from "../partner/keys";
 import { send_test } from "../partner/webhook-deliveries";
 import {
@@ -89,7 +89,11 @@ async function org_contact(
     })
     .from(registrations)
     .where(eq(registrations.status_approved_npo_id, npo.id))
-    .orderBy(asc(registrations.id))
+    // the latest edit wins; a missing stamp ranks last, id settles a tie
+    .orderBy(
+      sql`${registrations.updated_at} desc nulls last`,
+      desc(registrations.id)
+    )
     .limit(1);
   const notify_email = held(reg?.email) ?? held(member_email);
   if (!notify_email) {

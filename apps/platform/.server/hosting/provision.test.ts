@@ -390,13 +390,35 @@ describe("the org's address and notification email", () => {
     );
   });
 
+  test("the most recently updated registration is the one read", async () => {
+    const npo = await seed_site_npo("hope-water");
+    await register(npo.id, {
+      o_city: "Old",
+      r_email: "old@hope.test",
+      updated_at: "2024-01-01T00:00:00Z",
+    });
+    await register(npo.id, {
+      o_city: "New",
+      r_email: "new@hope.test",
+      updated_at: "2025-01-01T00:00:00Z",
+    });
+    await register(npo.id, { o_city: "Unstamped", r_email: "u@hope.test" });
+    const hosting = new FakeHosting();
+
+    await run(hosting, npo.id);
+
+    const org = sent_org(hosting, "hope-water");
+    expect(org.address.city).toBe("New");
+    expect(org.notify_email).toBe("new@hope.test");
+  });
+
   test("no registration email and no member fails clearly and sends nothing", async () => {
     const npo = await seed_site_npo("lonely", false);
     await register(npo.id, { r_email: null, o_city: "Austin" });
     const hosting = new FakeHosting();
 
     await expect(run(hosting, npo.id)).rejects.toMatchObject({
-      name: "ProvisionError",
+      code: "no_members",
     });
 
     expect(hosting.count("put_tenant")).toBe(0);
