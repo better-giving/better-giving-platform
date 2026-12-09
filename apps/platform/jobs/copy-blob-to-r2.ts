@@ -311,6 +311,17 @@ const args = (name: string) =>
     a === name ? [process.argv[i + 1] as string] : []
   );
 
+/** `--concurrency`: a whole number from 1 to 16, default 4. anything else is an
+ * error, not a clamp: a NaN would start no workers and report a clean run */
+export function parse_concurrency(raw: string | undefined): number {
+  if (raw === undefined) return 4;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > 16) {
+    throw new Error("--concurrency is a whole number from 1 to 16");
+  }
+  return n;
+}
+
 /** the env names a run needs, for the selected stores */
 export const required_env = (stores: Store[]) => [
   "R2_S3_ENDPOINT",
@@ -333,7 +344,7 @@ if (import.meta.main) {
   if (missing.length) throw new Error(`not set: ${missing.join(", ")}`);
 
   const apply = process.argv.includes("--apply");
-  const concurrency = Math.min(16, Math.max(1, Number(arg("--concurrency") ?? 4)));
+  const concurrency = parse_concurrency(arg("--concurrency"));
   const skips = args("--skip-prefix");
   const log = (l: string) => console.info(l);
 
