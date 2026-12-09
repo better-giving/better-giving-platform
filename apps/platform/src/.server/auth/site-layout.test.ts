@@ -293,6 +293,48 @@ describe("a Better Giving account on a hosted nonprofit", () => {
       true
     );
   });
+
+  it("keeps a listed account to the allow-listed pages whatever state the site is in", async () => {
+    const u = await seed_user(db(), "ada@lantern.test");
+    await db()
+      .update(user_table)
+      .set({ emailVerified: true })
+      .where(eq(user_table.id, u.id));
+    account.session = {
+      user: { id: u.id, role: "user", email: "ada@lantern.test" },
+    };
+    for (const state of ["paused", "failed", "creating"] as const) {
+      await db()
+        .update(hosted_sites)
+        .set({ state, ready_at: null })
+        .where(eq(hosted_sites.npo_id, hosted.id));
+      expect(
+        await layout(`/admin/${hosted.id}/members`, hosted.id),
+        state
+      ).toMatchObject({
+        ok: false,
+        status: 302,
+        location: `/admin/${hosted.id}/dashboard`,
+      });
+      expect((await layout(`/admin/${hosted.id}/savings`, hosted.id)).ok).toBe(
+        true
+      );
+    }
+  });
+
+  it("a hosted nonprofit whose site has sent no list keeps the full admin for a membership account", async () => {
+    await db().delete(partner_members);
+    const u = await seed_user(db(), "m@lantern.test");
+    await db()
+      .insert(user_npo_memberships)
+      .values({ user_id: u.id, npo_id: hosted.id });
+    account.session = {
+      user: { id: u.id, role: "user", email: "m@lantern.test" },
+    };
+    expect((await layout(`/admin/${hosted.id}/members`, hosted.id)).ok).toBe(
+      true
+    );
+  });
 });
 
 describe("the bank code on a site session", () => {

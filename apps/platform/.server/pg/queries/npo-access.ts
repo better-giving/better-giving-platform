@@ -21,17 +21,25 @@ import type { DbOrTx } from "./helpers";
  * everything below is built from `user_opens`, so a caller that asks in SQL
  * (who the admins of a nonprofit are) and one that asks per person agree. */
 
+/** the one condition for "this nonprofit's admin is governed by its site's
+ * stored list": it has a hosted-site row and the site has sent a list,
+ * whatever state the site is in (paused, failed or being repaired included).
+ * `user_opens` branches on it and `is_list_governed` asks it, so the access
+ * check and the page limit cannot disagree */
+const list_governed = (npo_id: SQL | AnyColumn | number) =>
+  sql<boolean>`exists (
+      select 1 from partner_members pm_a
+      join hosted_sites hs_a on hs_a.npo_id = pm_a.npo_id
+      where pm_a.npo_id = ${npo_id}
+    )`;
+
 /** true when the row of `user` this runs against can open nonprofit `npo_id`
  * (a number, or a column of the surrounding query). the subqueries carry
  * their own aliases, so `npo_id` may be a column of `partner_members` or
  * `user_npo_memberships` in the query it sits in */
 export const user_opens = (npo_id: SQL | AnyColumn | number) =>
   sql<boolean>`(case
-    when exists (
-      select 1 from partner_members pm_a
-      join hosted_sites hs_a on hs_a.npo_id = pm_a.npo_id
-      where pm_a.npo_id = ${npo_id}
-    )
+    when ${list_governed(npo_id)}
     then (${user.emailVerified} and exists (
       select 1 from partner_members pm_b, jsonb_array_elements(pm_b.members) mem_b
       where pm_b.npo_id = ${npo_id}
@@ -43,6 +51,20 @@ export const user_opens = (npo_id: SQL | AnyColumn | number) =>
       where m_a.user_id = ${user.id} and m_a.npo_id = ${npo_id}
     )
   end)`;
+
+/** whether the nonprofit's admin is limited to the pages its site's list
+ * governs (see `list_governed`) */
+export async function is_list_governed(
+  db: DbOrTx,
+  npo_id: number
+): Promise<boolean> {
+  const [row] = await db
+    .select({ npo_id: partner_members.npo_id })
+    .from(partner_members)
+    .where(and(eq(partner_members.npo_id, npo_id), list_governed(npo_id)))
+    .limit(1);
+  return row !== undefined;
+}
 
 /** every nonprofit the person can open */
 export async function reachable_npos(

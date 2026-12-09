@@ -10,9 +10,8 @@ import {
   landing_of,
   site_user_id,
 } from "@/site-pages";
-import { hosted_site_of } from "$/hosting/public";
 import { db } from "$/pg/db";
-import { user_reaches_npo } from "$/pg/queries/npo-access";
+import { is_list_governed, user_reaches_npo } from "$/pg/queries/npo-access";
 import type { IClaim } from "$/site-auth/bank-code";
 import type { ISiteSession } from "$/site-auth/session";
 import { auth } from "./auth";
@@ -102,7 +101,7 @@ export const admin_layout_mdlwr: MiddlewareFunction = async (args, next) => {
     if (
       !staff &&
       !is_site_page(id, url.pathname) &&
-      (await hosted_site_of(db, id))
+      (await is_list_governed(db, id))
     ) {
       throw redirect(landing_of(id));
     }
