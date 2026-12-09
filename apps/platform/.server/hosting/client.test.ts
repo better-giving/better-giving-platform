@@ -64,7 +64,14 @@ const problem = (status: number, detail: string) =>
 const TENANT = { label: "hope", npo_id: 1, state: "live" };
 const BODY = {
   npo_id: 1,
-  org: { name: "n", ein: null, website: null, country: null },
+  org: {
+    name: "n",
+    ein: null,
+    website: null,
+    country: null,
+    address: { street: null, city: null, state: null, postal_code: null },
+    notify_email: "a@b.test",
+  },
   members: [],
 };
 

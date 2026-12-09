@@ -28,6 +28,9 @@ export class FakeHosting implements IHostingClient {
   stored_keys = new Map<string, string>();
   /** the `connector_key` each tenant was created with */
   stored_connector_keys = new Map<string, string>();
+  /** the `org` (address and notification email included) each tenant was last
+   * sent */
+  stored_orgs = new Map<string, IPutTenant["org"]>();
   stored_events = new Map<string, IPutEvents>();
   private seen_event_keys = new Set<string>();
   /** state a new tenant answers with; `creating` models a slow creation */
@@ -98,6 +101,7 @@ export class FakeHosting implements IHostingClient {
     if (body.partner_key) this.stored_keys.set(label, body.partner_key);
     if (body.connector_key)
       this.stored_connector_keys.set(label, body.connector_key);
+    this.stored_orgs.set(label, body.org);
     const answer = { tenant, created: !held };
     this.answers.set(key, answer);
     const lost = this.lost_put_answers.shift();

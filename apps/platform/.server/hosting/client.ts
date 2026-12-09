@@ -22,6 +22,13 @@ export interface IPutTenant {
     ein: string | null;
     website: string | null;
     country: string | null;
+    address: {
+      street: string | null;
+      city: string | null;
+      state: string | null;
+      postal_code: string | null;
+    };
+    notify_email: string;
   };
   members: Array<{ email: string; role: "admin" }>;
   /** only on a call that minted one; the answer never holds it */
