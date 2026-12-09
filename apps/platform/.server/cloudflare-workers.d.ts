@@ -4,7 +4,8 @@
 // binding in wrangler.jsonc.
 declare module "cloudflare:workers" {
   export const env: {
-    BLOB_BUCKET: import("./r2-store").IR2Bucket;
+    UPLOADS_BUCKET: import("./r2-store").IR2Bucket;
+    DOCS_BUCKET: import("./r2-store").IR2Bucket;
     EMAIL: import("./email-binding").IEmailBinding;
   };
 }

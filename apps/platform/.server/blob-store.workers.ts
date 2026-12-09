@@ -5,7 +5,8 @@ import { r2_store } from "./r2-store";
 // the cloudflare build's `blob-store` (vite.config.ts WORKERS_SWAPS): uploads
 // and private documents live in the BLOB_BUCKET r2 binding.
 const store = r2_store({
-  bucket: () => env.BLOB_BUCKET,
+  public_bucket: () => env.UPLOADS_BUCKET,
+  private_bucket: () => env.DOCS_BUCKET,
   public_base: () => blob.public_base_url,
   legacy_token: () => blob_private.read_write_token,
 });

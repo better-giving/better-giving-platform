@@ -105,7 +105,8 @@ export default defineConfig((config) => {
     import("@cloudflare/vite-plugin").then(({ cloudflare }) =>
       cloudflare({ viteEnvironment: { name: "ssr" } })
     );
-  const swaps: Plugin | false = is_cloudflare && workers_swaps();
+  const swaps: Plugin | false =
+    is_cloudflare && !is_test && !is_typegen && workers_swaps();
   const plugins = [
     devtools_json(),
     inline_binary(),

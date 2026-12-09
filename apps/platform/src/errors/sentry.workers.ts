@@ -22,4 +22,6 @@ export function init(given: CloudflareOptions): void {
  * entry.server reports from production only. the release is the deploy's
  * RELEASE var, where on vercel the sentry vite plugin injects it at build */
 export const sentry_options = (): CloudflareOptions =>
-  options ? { ...options, release: release() } : { enabled: false };
+  options
+    ? { ...options, release: release() ?? options.release }
+    : { enabled: false };

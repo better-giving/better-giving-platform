@@ -21,6 +21,12 @@ class WorkerdPool extends Pool {
 }
 
 export const { db, with_db_scope } = create_db_scope<Db>(() => {
-  const pool = new WorkerdPool({ connectionString: database.url });
+  // workerd allows 6 open connections per request, and neon's default is 10
+  const pool = new WorkerdPool({ connectionString: database.url, max: 5 });
+  // an idle client whose socket workerd cancelled emits `error`; with no
+  // listener the event is thrown, uncaught, into the request that is running
+  pool.on("error", (err: Error) => {
+    console.warn("pg pool: idle client error", err);
+  });
   return { db: make_db(pool), close: () => pool.end() };
 });
