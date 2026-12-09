@@ -76,6 +76,8 @@ describe("r2 store", () => {
     "placeholder",
     "http://x.test",
     "https://x.test/uploads",
+    "https://x.test/?v=1",
+    "https://u:p@x.test",
   ])(
     "a public upload fails clearly unless the public base is an https origin (%s)",
     async (base) => {
