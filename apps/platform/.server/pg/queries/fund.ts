@@ -359,7 +359,7 @@ export async function fund_member_remove(fund_id: string, npo_id: number) {
   if (!fund) return;
 
   // one transaction: leaving never keeps a star on the campaign it left
-  await db.transaction(async (tx) => {
+  const left_now = await db.transaction(async (tx) => {
     // the nonprofit's row first, always: a star racing this leave waits on it
     await tx
       .select({ id: npos.id })
@@ -373,11 +373,14 @@ export async function fund_member_remove(fund_id: string, npo_id: number) {
       .from(funds)
       .where(eq(funds.id, fund_id))
       .for("update");
-    await tx
+    const removed = await tx
       .delete(fund_members)
       .where(
         and(eq(fund_members.fund_id, fund_id), eq(fund_members.npo_id, npo_id))
-      );
+      )
+      .returning({ npo_id: fund_members.npo_id });
+    // a repeated leave finds nothing to remove: the first one already did it all
+    if (removed.length === 0) return false;
     await tx
       .update(npos)
       .set({ featured_fund_id: null })
@@ -393,7 +396,9 @@ export async function fund_member_remove(fund_id: string, npo_id: number) {
         .set({ active: false })
         .where(eq(funds.id, fund_id));
     }
+    return true;
   });
+  if (!left_now) return;
 
   return {
     fund_id,

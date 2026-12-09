@@ -24,8 +24,8 @@ vi.mock("../db", () => ({
   ),
 }));
 
-import { seed_fund, seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { eq } from "drizzle-orm";
+import { seed_fund, seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { user } from "../schema/auth";
 import { fund_members, funds } from "../schema/fund";
 import { npos } from "../schema/npo";
@@ -91,13 +91,29 @@ describe("fund_member_remove", () => {
       members: [a.id, b.id],
     });
     const active = async () =>
-      (await db().select().from(funds).where(eq(funds.id, "fund-2")))[0]
-        .active;
+      (await db().select().from(funds).where(eq(funds.id, "fund-2")))[0].active;
 
     await fund_member_remove("fund-2", a.id);
     expect(await active()).toBe(true);
 
     await fund_member_remove("fund-2", b.id);
     expect(await active()).toBe(false);
+  });
+
+  test("a repeated leave removes nothing and returns no payload, so nothing is announced twice", async () => {
+    const creator = await seed_user(db(), "ada@test.com");
+    const a = await seed_npo(db(), { name: "A", registration_number: "EIN-A" });
+    const b = await seed_npo(db(), { name: "B", registration_number: "EIN-B" });
+    await seed_fund(db(), {
+      id: "fund-3",
+      name: "Kelp Fund",
+      npo_owner: null,
+      creator_id: creator.id,
+      members: [a.id, b.id],
+    });
+
+    expect(await fund_member_remove("fund-3", a.id)).toBeDefined();
+    expect(await fund_member_remove("fund-3", a.id)).toBeUndefined();
+    expect(await fund_members_get("fund-3")).toEqual([b.id]);
   });
 });
