@@ -39,6 +39,16 @@ export interface IR2Deps {
  * server: the bytes are in the bucket, behind `/api/docs`'s access check. */
 const PRIVATE_REF = "r2://private/";
 
+/** a bare origin: no path, query, hash or credentials to end up in a stored url */
+const is_origin = (base: string) => {
+  try {
+    const u = new URL(base);
+    return u.pathname === "/" && !u.search && !u.hash && !u.username;
+  } catch {
+    return false;
+  }
+};
+
 const key_of = (ref: string) =>
   decodeURIComponent(new URL(ref).pathname.replace(/^\//, ""));
 
@@ -79,7 +89,7 @@ export const r2_store = (deps: IR2Deps) => {
     ): Promise<IStored> => {
       const base = deps.public_base();
       // an origin, not a placeholder or a path: the stored url is base + key
-      if (!base?.startsWith("https://") || new URL(base).pathname !== "/") {
+      if (!base?.startsWith("https://") || !is_origin(base)) {
         throw new Error("UPLOADS_PUBLIC_URL is not set to an https origin");
       }
       const key = suffixed(path);
@@ -116,13 +126,14 @@ export const r2_store = (deps: IR2Deps) => {
         };
       }
       const token = deps.legacy_token();
-      // the token goes only to a vercel blob host, whoever the caller is
+      // the token goes only to a vercel private blob store host, whoever the
+      // caller is. `doc_source` has already pinned the exact store.
       const on_vercel_blob = (() => {
         try {
           const u = new URL(ref);
           return (
             u.protocol === "https:" &&
-            u.hostname.endsWith(".blob.vercel-storage.com")
+            u.hostname.endsWith(".private.blob.vercel-storage.com")
           );
         } catch {
           return false;
