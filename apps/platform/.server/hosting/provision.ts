@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import { mint_key, revoke_key, seal } from "../partner/keys";
 import { MAX_MEMBERS, member_list } from "../partner/members";
 import { send_test } from "../partner/webhook-deliveries";
@@ -14,6 +14,7 @@ import type { DbOrTx } from "../pg/queries/helpers";
 import { user } from "../pg/schema/auth";
 import { hosted_sites } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
+import { registrations } from "../pg/schema/registration";
 import { user_npo_memberships } from "../pg/schema/user";
 import {
   HostingError,
@@ -46,7 +47,7 @@ export const events_url = (label: string) =>
   `https://${site_host(label)}/api/sponsor/events`;
 
 export class ProvisionError extends Error {
-  readonly code: "no_such_nonprofit" | "no_members";
+  readonly code: "no_such_nonprofit" | "no_members" | "no_notify_email";
   constructor(code: ProvisionError["code"], message: string) {
     super(message);
     this.name = "ProvisionError";
@@ -69,6 +70,51 @@ export interface IProvisionResult {
   site: SiteRow;
   /** `ready` once the event endpoint's signed test was answered 204 */
   ready: boolean;
+}
+
+const held = (v: string | null | undefined) => v?.trim() || null;
+
+/** the address and notification email the site is told: from the nonprofit's
+ * approved registration, the street falling back to what the nonprofit holds;
+ * the email falls back to the first member's. read on every attempt, so an
+ * edit reaches the site on the next one */
+async function org_contact(
+  db: DbOrTx,
+  npo: { id: number; street_address: string | null },
+  member_email: string | undefined
+) {
+  const [reg] = await db
+    .select({
+      street: registrations.o_street,
+      city: registrations.o_city,
+      state: registrations.o_state,
+      postal_code: registrations.o_zip,
+      email: registrations.r_email,
+    })
+    .from(registrations)
+    .where(eq(registrations.status_approved_npo_id, npo.id))
+    // the latest edit wins; a missing stamp ranks last, id settles a tie
+    .orderBy(
+      sql`${registrations.updated_at} desc nulls last`,
+      desc(registrations.id)
+    )
+    .limit(1);
+  const notify_email = held(reg?.email) ?? held(member_email);
+  if (!notify_email) {
+    throw new ProvisionError(
+      "no_notify_email",
+      `nonprofit ${npo.id} has no registration email and no member to notify`
+    );
+  }
+  return {
+    address: {
+      street: held(reg?.street) ?? held(npo.street_address),
+      city: held(reg?.city),
+      state: held(reg?.state),
+      postal_code: held(reg?.postal_code),
+    },
+    notify_email,
+  };
 }
 
 /** `patch` over `read` unless a write landed since; then that newer write
@@ -119,6 +165,7 @@ export async function provision_site(
       ein: npos.registration_number,
       website: npos.url,
       country: npos.hq_country,
+      street_address: npos.street_address,
     })
     .from(npos)
     .where(eq(npos.id, args.npo_id));
@@ -153,6 +200,12 @@ export async function provision_site(
       `nonprofit ${npo.id} has no members to hand the site to`
     );
   }
+
+  const { address, notify_email } = await org_contact(
+    db,
+    npo,
+    members[0].email
+  );
 
   let site = await reserve_site(db, {
     npo_id: npo.id,
@@ -274,6 +327,8 @@ export async function provision_site(
           ein: npo.ein || null,
           website: npo.website || null,
           country: npo.country || null,
+          address,
+          notify_email,
         },
         members,
         partner_key: key,

@@ -33,6 +33,9 @@ export class FakeHosting implements IHostingClient {
     string,
     NonNullable<IPutTenant["platform_client"]>
   >();
+  /** the `org` (address and notification email included) each tenant was last
+   * sent */
+  stored_orgs = new Map<string, IPutTenant["org"]>();
   stored_events = new Map<string, IPutEvents>();
   private seen_event_keys = new Set<string>();
   /** state a new tenant answers with; `creating` models a slow creation */
@@ -106,6 +109,7 @@ export class FakeHosting implements IHostingClient {
     if (body.platform_client) {
       this.stored_platform_clients.set(label, body.platform_client);
     }
+    this.stored_orgs.set(label, body.org);
     const answer = { tenant, created: !held };
     this.answers.set(key, answer);
     const lost = this.lost_put_answers.shift();

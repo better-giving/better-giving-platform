@@ -24,6 +24,7 @@ import {
   partner_tenants,
   partner_webhook_endpoints,
 } from "../pg/schema/partner";
+import { registrations } from "../pg/schema/registration";
 import { user_npo_memberships } from "../pg/schema/user";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
 import { HostingError, HostingOffError } from "./client";
@@ -52,6 +53,7 @@ beforeEach(async () => {
   await t.db.delete(partner_keys);
   await t.db.delete(partner_tenants);
   await t.db.delete(user_npo_memberships);
+  await t.db.delete(registrations);
   await t.db.delete(npos);
   await t.db.delete(user);
   out = [];
@@ -257,6 +259,8 @@ describe("first provision", () => {
       ein: null,
       website: null,
       country: null,
+      address: { street: null, city: null, state: null, postal_code: null },
+      notify_email: "bare@hope.test",
     });
   });
 
@@ -271,6 +275,192 @@ describe("first provision", () => {
     expect(await t.db.select().from(hosted_sites)).toHaveLength(0);
     expect(await keys(npo.id)).toHaveLength(0);
     expect(hosting.calls).toHaveLength(0);
+  });
+});
+
+describe("the org's address and notification email", () => {
+  let reg_n = 0;
+  const register = async (
+    npo_id: number,
+    v: Partial<typeof registrations.$inferInsert>
+  ) => {
+    await t.db.insert(registrations).values({
+      id: `reg-${++reg_n}`,
+      r_id: `r-${reg_n}`,
+      status: "03",
+      status_approved_npo_id: npo_id,
+      ...v,
+    });
+  };
+  const sent_org = (hosting: FakeHosting, label: string) =>
+    hosting.stored_orgs.get(label)!;
+
+  test("a full registration supplies all four parts and its email", async () => {
+    const npo = await seed_site_npo("hope-water");
+    await register(npo.id, {
+      o_street: "1 Well Rd",
+      o_city: "Austin",
+      o_state: "TX",
+      o_zip: "78701",
+      r_email: "reg@hope.test",
+    });
+    const hosting = new FakeHosting();
+
+    await run(hosting, npo.id);
+
+    expect(sent_org(hosting, "hope-water")).toMatchObject({
+      address: {
+        street: "1 Well Rd",
+        city: "Austin",
+        state: "TX",
+        postal_code: "78701",
+      },
+      notify_email: "reg@hope.test",
+    });
+  });
+
+  test("no registration: the street from the nonprofit, the rest null, the first member's email", async () => {
+    const npo = await seed_site_npo("hope-water");
+    await t.db
+      .update(npos)
+      .set({ street_address: "9 Npo St" })
+      .where(eq(npos.id, npo.id));
+    const hosting = new FakeHosting();
+
+    await run(hosting, npo.id);
+
+    const org = sent_org(hosting, "hope-water");
+    expect(org.address).toEqual({
+      street: "9 Npo St",
+      city: null,
+      state: null,
+      postal_code: null,
+    });
+    expect(org.notify_email).toMatch(/^admin-\d+@hope\.test$/);
+  });
+
+  test("a registration with no street falls back to the nonprofit's", async () => {
+    const npo = await seed_site_npo("hope-water");
+    await t.db
+      .update(npos)
+      .set({ street_address: "9 Npo St" })
+      .where(eq(npos.id, npo.id));
+    await register(npo.id, { o_city: "Austin", r_email: "reg@hope.test" });
+    const hosting = new FakeHosting();
+
+    await run(hosting, npo.id);
+
+    expect(sent_org(hosting, "hope-water").address).toEqual({
+      street: "9 Npo St",
+      city: "Austin",
+      state: null,
+      postal_code: null,
+    });
+  });
+
+  test("blank parts become null, and a blank email falls back to the member", async () => {
+    const npo = await seed_site_npo("hope-water");
+    await register(npo.id, {
+      o_street: "  ",
+      o_city: "",
+      o_state: " ",
+      o_zip: "",
+      r_email: "",
+    });
+    const hosting = new FakeHosting();
+
+    await run(hosting, npo.id);
+
+    const org = sent_org(hosting, "hope-water");
+    expect(org.address).toEqual({
+      street: null,
+      city: null,
+      state: null,
+      postal_code: null,
+    });
+    expect(org.notify_email).toMatch(/^admin-\d+@hope\.test$/);
+  });
+
+  test("with two members and no registration email, the earliest member's is sent", async () => {
+    const npo = await seed_site_npo("hope-water", false);
+    const early = (await seed_user(t.db, "early@hope.test"))!;
+    const late = (await seed_user(t.db, "late@hope.test"))!;
+    await t.db
+      .update(user)
+      .set({ createdAt: new Date("2020-01-01") })
+      .where(eq(user.id, early.id));
+    await t.db
+      .update(user)
+      .set({ createdAt: new Date("2024-01-01") })
+      .where(eq(user.id, late.id));
+    await t.db.insert(user_npo_memberships).values([
+      { user_id: late.id, npo_id: npo.id },
+      { user_id: early.id, npo_id: npo.id },
+    ]);
+    const hosting = new FakeHosting();
+
+    await run(hosting, npo.id);
+
+    expect(sent_org(hosting, "hope-water").notify_email).toBe(
+      "early@hope.test"
+    );
+  });
+
+  test("the most recently updated registration is the one read", async () => {
+    const npo = await seed_site_npo("hope-water");
+    await register(npo.id, {
+      o_city: "Old",
+      r_email: "old@hope.test",
+      updated_at: "2024-01-01T00:00:00Z",
+    });
+    await register(npo.id, {
+      o_city: "New",
+      r_email: "new@hope.test",
+      updated_at: "2025-01-01T00:00:00Z",
+    });
+    await register(npo.id, { o_city: "Unstamped", r_email: "u@hope.test" });
+    const hosting = new FakeHosting();
+
+    await run(hosting, npo.id);
+
+    const org = sent_org(hosting, "hope-water");
+    expect(org.address.city).toBe("New");
+    expect(org.notify_email).toBe("new@hope.test");
+  });
+
+  test("no registration email and no member fails clearly and sends nothing", async () => {
+    const npo = await seed_site_npo("lonely", false);
+    await register(npo.id, { r_email: null, o_city: "Austin" });
+    const hosting = new FakeHosting();
+
+    await expect(run(hosting, npo.id)).rejects.toMatchObject({
+      code: "no_members",
+    });
+
+    expect(hosting.count("put_tenant")).toBe(0);
+    expect(await t.db.select().from(hosted_sites)).toHaveLength(0);
+  });
+
+  test("a new attempt sends the current values", async () => {
+    const npo = await seed_site_npo("hope-water");
+    await register(npo.id, { o_city: "Austin", r_email: "old@hope.test" });
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    expect(sent_org(hosting, "hope-water").notify_email).toBe("old@hope.test");
+
+    await t.db
+      .update(registrations)
+      .set({ o_city: "Dallas", r_email: "new@hope.test" });
+    await t.db
+      .update(hosted_sites)
+      .set({ connector_key_sealed: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
+    await run(hosting, npo.id);
+
+    expect(hosting.count("put_tenant")).toBe(2);
+    const org = sent_org(hosting, "hope-water");
+    expect(org.address.city).toBe("Dallas");
+    expect(org.notify_email).toBe("new@hope.test");
   });
 });
 
