@@ -6,6 +6,6 @@
  * `x-vercel-forwarded-for` being stripped, so that one is never read.
  *
  * the cloudflare build swaps this module for `ip-headers.workers.ts`
- * (vite.config.ts WORKERS_SWAPS), so every import of it spells
+ * (WORKERS_SWAPS in plugins/workers-swaps.ts), so every import of it spells
  * `#/.server/auth/ip-headers`. */
 export const IP_HEADERS: readonly string[] = ["x-forwarded-for"];

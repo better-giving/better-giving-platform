@@ -3,7 +3,7 @@ import { smtp } from "./env";
 
 // how a rendered mail leaves the app: zeptomail over smtp here, the EMAIL
 // send_email binding in `email-transport.workers.ts`. the cloudflare build
-// swaps this module for that one (vite.config.ts WORKERS_SWAPS), so both
+// swaps this module for that one (plugins/workers-swaps.ts), so both
 // export the same names, and every import of it spells `$/email-transport`.
 
 // zeptomail; swapping providers means editing these three + the SMTP_PASSWORD

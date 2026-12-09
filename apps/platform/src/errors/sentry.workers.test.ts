@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 // what the cloudflare build does to every server import of the react-router sdk
-// (WORKERS_SWAPS in vite.config.ts)
+// (WORKERS_SWAPS in plugins/workers-swaps.ts)
 vi.mock("@sentry/react-router", () => import("./sentry.workers"));
 const capture_exception = vi.fn();
 vi.mock("@sentry/cloudflare", async (orig) => ({

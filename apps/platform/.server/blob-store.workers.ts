@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { blob, blob_private } from "./env";
 import { r2_store } from "./r2-store";
 
-// the cloudflare build's `blob-store` (vite.config.ts WORKERS_SWAPS): uploads
+// the cloudflare build's `blob-store` (plugins/workers-swaps.ts): uploads
 // live in the UPLOADS_BUCKET r2 binding and private documents in DOCS_BUCKET.
 const store = r2_store({
   public_bucket: () => env.UPLOADS_BUCKET,

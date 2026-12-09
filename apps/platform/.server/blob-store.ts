@@ -3,7 +3,7 @@ import { blob as blob_env, blob_private } from "./env";
 
 // the storage backend `blob-upload.ts` writes through: vercel blob here, the
 // r2 binding in `blob-store.workers.ts`. the cloudflare build swaps this
-// module for that one (vite.config.ts WORKERS_SWAPS), so both export the same
+// module for that one (plugins/workers-swaps.ts), so both export the same
 // names, and every import of it spells the specifier `$/blob-store`.
 
 export interface IStored {

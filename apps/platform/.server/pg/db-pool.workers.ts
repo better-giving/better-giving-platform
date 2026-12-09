@@ -1,5 +1,5 @@
 // the cloudflare (workerd) connection, swapped in for db-pool.ts (WORKERS_SWAPS
-// in vite.config.ts): a pool per request, opened by workers/app.ts.
+// in plugins/workers-swaps.ts): a pool per request, opened by workers/app.ts.
 import { Client, type ClientConfig, Pool } from "@neondatabase/serverless";
 import { database } from "../env";
 import { create_db_scope } from "./db-scope";
