@@ -3,6 +3,11 @@
   "extends": ["//"],
   "tasks": {
     "build": {
+      // the cloudflare build's redirect for `wrangler deploy`: it points at
+      // build/server/wrangler.json. a cache hit that drops it makes deploy fall
+      // back to the source entry and fail on the virtual server build.
+      // $TURBO_EXTENDS$ appends to the root list.
+      "outputs": ["$TURBO_EXTENDS$", ".wrangler/deploy/**"],
       // platform alone reads the commit sha (sentry release name, sourcemap
       // upload gate). in the root env it hashes into every member's build and
       // misses the remote cache on each commit. $TURBO_EXTENDS$ appends;
