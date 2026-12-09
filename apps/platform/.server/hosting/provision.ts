@@ -194,7 +194,10 @@ export async function provision_site(
         .limit(MAX_MEMBERS);
   const members: Array<{ email: string; money: boolean }> =
     stored ?? rows.map((m) => ({ email: m.email, money: true }));
-  if (members.length === 0) {
+  // the first handoff needs a team to hand the site to; a list the site has
+  // already sent may be empty (it removed everyone), and a repair sends it back
+  // as it is
+  if (!stored && members.length === 0) {
     throw new ProvisionError(
       "no_members",
       `nonprofit ${npo.id} has no members to hand the site to`
@@ -204,7 +207,7 @@ export async function provision_site(
   const { address, notify_email } = await org_contact(
     db,
     npo,
-    members[0].email
+    members[0]?.email
   );
 
   let site = await reserve_site(db, {

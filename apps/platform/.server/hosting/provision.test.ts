@@ -462,6 +462,32 @@ describe("the org's address and notification email", () => {
     expect(org.address.city).toBe("Dallas");
     expect(org.notify_email).toBe("new@hope.test");
   });
+
+  test("a repair of a site whose stored list is empty proceeds and sends the empty list back", async () => {
+    const npo = await seed_site_npo("hope-water");
+    // an empty list has no first member to fall back on: the registration's
+    // email is the contact
+    await register(npo.id, { o_city: "Austin", r_email: "reg@hope.test" });
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    await put_members(as_db(t.db), npo.id, 5, []);
+    await t.db
+      .update(hosted_sites)
+      .set({ connector_key_sealed: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
+
+    await run(hosting, npo.id);
+
+    expect(hosting.count("put_tenant")).toBe(2);
+    const last = hosting.calls.filter((c) => c.op === "put_tenant").at(-1)!;
+    expect((last.body as { members: unknown[] }).members).toEqual([]);
+    expect(sent_org(hosting, "hope-water").notify_email).toBe("reg@hope.test");
+    const [row] = await t.db
+      .select()
+      .from(hosted_sites)
+      .where(eq(hosted_sites.npo_id, npo.id));
+    expect(row.connector_key_sealed).not.toBeNull();
+  });
 });
 
 /** the attempt's last write is older than its lease, as a crashed run's is */
