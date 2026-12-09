@@ -11,8 +11,9 @@ import type { IOrgLayout } from "./types";
 import { WaysToHelp } from "./ways-to-help";
 
 /** a short story or none, and 0-3 items: the banner across the top (with
- * none, a quiet band), then one column: the name, the tagline, the details row, Donate, the story, whatever there is to
- * give to in one row, then the donors' words. no side column */
+ * none, a quiet band), then one column: the name, the tagline, the details
+ * row, Donate, the story, whatever there is to give to in one row, then the
+ * donors' words. no side column */
 export function Cover(props: IOrgLayout) {
   const { npo } = props;
   // the hero's Donate, which the header waits on before showing its own

@@ -86,7 +86,7 @@ export function OrgHeader({
             <Link
               to={to}
               aria-label={`${name}, home`}
-              className="rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="inline-flex min-h-11 min-w-11 items-center justify-start rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <OrgMark name={name} logo={logo} size="hd" />
             </Link>

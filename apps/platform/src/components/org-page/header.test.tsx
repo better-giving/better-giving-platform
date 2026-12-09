@@ -310,7 +310,7 @@ describe("org header", () => {
       };
     }
 
-    function Profile() {
+    function BgPage() {
       const [hero_donate, set_hero_donate] = useState<HTMLElement | null>(null);
       return (
         <MemoryRouter>
@@ -332,7 +332,7 @@ describe("org header", () => {
     it("shows the logo from first paint, as a link home named for the org, with no name in the bar, scrolled or not", async () => {
       await page.viewport(1280, 900);
       const report = stub_observer();
-      const screen = await render(<Profile />);
+      const screen = await render(<BgPage />);
       const bar = screen.getByRole("banner");
       const home = bar.getByRole("link", { name: "Acme Relief, home" });
       // at first paint, before any observer has reported
@@ -341,6 +341,15 @@ describe("org header", () => {
       expect(home.element().querySelector("[data-monogram]")).not.toBeNull();
       const mark = home.element().firstElementChild as HTMLElement;
       expect(mark.getBoundingClientRect().width).toBe(40);
+      // the link is a 44px target around the 40px mark
+      expect(
+        home.element().getBoundingClientRect().height
+      ).toBeGreaterThanOrEqual(44);
+      expect(
+        home.element().getBoundingClientRect().width
+      ).toBeGreaterThanOrEqual(44);
+      // Donate waits: none in the bar while the hero's is in view
+      expect(bar.getByRole("link", { name: "Donate" }).query()).toBeNull();
       expect(bar.element().textContent).not.toContain("Acme Relief");
       expect(
         bar.getByRole("heading", { name: "Acme Relief" }).query()

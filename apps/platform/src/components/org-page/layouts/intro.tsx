@@ -7,8 +7,8 @@ import { OrgPageFrame } from "./org-page-frame";
 import type { IOrgLayout } from "./types";
 import { WaysToHelp } from "./ways-to-help";
 
-/** no story and nothing to list: one card with the name, the tagline, the details row and Donate across it. from md it is centred on
- * the band, which fills main down to the footer. a list that failed to load
+/** no story and nothing to list: one card with the name, the tagline, the
+ * details row and Donate across it. from md it is centered on the band, which fills main down to the footer. a list that failed to load
  * (so counted as nothing to list) keeps its line under the card, and donors'
  * words, when there are some, follow */
 export function Intro(props: IOrgLayout) {
