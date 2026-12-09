@@ -245,6 +245,69 @@ describe("Hub", () => {
     }
   );
 
+  /** a story with a link in it, as stored portable text */
+  const LINKED = JSON.stringify([
+    {
+      _type: "block",
+      _key: "l1",
+      style: "normal",
+      markDefs: [
+        { _type: "link", _key: "k1", href: "https://example.org/reading" },
+      ],
+      children: [
+        { _type: "span", _key: "s1", text: "Read our ", marks: [] },
+        { _type: "span", _key: "s2", text: "annual report", marks: ["k1"] },
+        { _type: "span", _key: "s3", text: " to see the year.", marks: [] },
+      ],
+    },
+  ]);
+
+  test("text that fits its lines shows as the rich story: its links stay links, and there is no button", async () => {
+    await page.viewport(1440, 900);
+    // the shape says a long story (so Hub offers the cut), the text itself is two lines
+    const screen = await mount(
+      { shape: { story_chars: STORY_SHORT_MAX + 1 } },
+      { overview_pt: LINKED }
+    );
+    const link = screen.getByRole("link", { name: "annual report" });
+    await expect.element(link).toBeVisible();
+    expect(link.element().tagName).toBe("A");
+    expect(link.element()).toHaveAttribute(
+      "href",
+      "https://example.org/reading"
+    );
+    expect(
+      screen.getByRole("button", { name: "Read the full story" }).query()
+    ).toBeNull();
+    // one visible body: the measuring copy is hidden from view and from readers
+    expect(screen.getByText("annual report").elements()).toHaveLength(2);
+    const hidden = screen.container.querySelector("p[aria-hidden='true']");
+    expect(hidden).not.toBeNull();
+    expect(getComputedStyle(hidden as Element).visibility).toBe("hidden");
+  });
+
+  test("text that runs past the cut keeps the teaser and its button, with the link only in the opened story", async () => {
+    await page.viewport(1440, 900);
+    const screen = await mount(
+      {},
+      {
+        overview_pt: JSON.stringify([
+          ...JSON.parse(story(prose(STORY_SHORT_MAX + 400))),
+          ...JSON.parse(LINKED),
+        ]),
+      }
+    );
+    const more = screen.getByRole("button", { name: "Read the full story" });
+    await expect.element(more).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "annual report" }).query()
+    ).toBeNull();
+    await more.click();
+    await expect
+      .element(screen.getByRole("link", { name: "annual report" }))
+      .toBeVisible();
+  });
+
   test("a short story shows whole, with no button", async () => {
     const screen = await mount(
       {},

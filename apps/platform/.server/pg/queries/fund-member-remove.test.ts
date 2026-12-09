@@ -30,7 +30,7 @@ import { user } from "../schema/auth";
 import { fund_members, funds } from "../schema/fund";
 import { npos } from "../schema/npo";
 import { create_test_db } from "../test-utils/pglite";
-import { fund_member_remove, fund_members_get } from "./fund";
+import { fund_delete, fund_member_remove, fund_members_get } from "./fund";
 
 const db = () => test_db.current!.db;
 
@@ -115,5 +115,46 @@ describe("fund_member_remove", () => {
     expect(await fund_member_remove("fund-3", a.id)).toBeDefined();
     expect(await fund_member_remove("fund-3", a.id)).toBeUndefined();
     expect(await fund_members_get("fund-3")).toEqual([b.id]);
+  });
+});
+
+describe("fund_delete", () => {
+  test("removes the campaign and its memberships, clears the star of every nonprofit that featured it, and leaves another campaign's star", async () => {
+    const creator = await seed_user(db(), "ada@test.com");
+    const a = await seed_npo(db(), { name: "A", registration_number: "EIN-A" });
+    const b = await seed_npo(db(), { name: "B", registration_number: "EIN-B" });
+    for (const id of ["fund-4", "fund-5"]) {
+      await seed_fund(db(), {
+        id,
+        name: id,
+        npo_owner: null,
+        creator_id: creator.id,
+        members: [a.id, b.id],
+      });
+    }
+    await db()
+      .update(npos)
+      .set({ featured_fund_id: "fund-4" })
+      .where(eq(npos.id, a.id));
+    await db()
+      .update(npos)
+      .set({ featured_fund_id: "fund-5" })
+      .where(eq(npos.id, b.id));
+
+    await fund_delete("fund-4");
+
+    expect(
+      await db().select().from(funds).where(eq(funds.id, "fund-4"))
+    ).toEqual([]);
+    expect(await fund_members_get("fund-4")).toEqual([]);
+    const star = async (id: number) =>
+      (await db().select().from(npos).where(eq(npos.id, id)))[0]
+        .featured_fund_id;
+    expect(await star(a.id)).toBeNull();
+    expect(await star(b.id)).toBe("fund-5");
+  });
+
+  test("deleting a campaign nobody featured, or one that is gone, is quiet", async () => {
+    await expect(fund_delete("no-such-fund")).resolves.toBeUndefined();
   });
 });

@@ -64,8 +64,8 @@ interface ILineStory {
 /** the story cut to its first lines, 4 on a phone and 3 from md, ending in an
  * ellipsis. the teaser is the story's text as one paragraph, so the lines are
  * counted across paragraph breaks and a gap between paragraphs costs none.
- * "Read the full story" shows the rich text whole, links and all; it is not
- * offered when the text already fits */
+ * "Read the full story" shows the rich text whole, links and all. text that
+ * already fits shows as the rich text at once, with no button */
 export function LineStory({ json, field, teaser }: ILineStory) {
   const body_id = useId();
   const [open, set_open] = useState(false);
@@ -85,17 +85,23 @@ export function LineStory({ json, field, teaser }: ILineStory) {
     return () => observer.disconnect();
   }, [open, text]);
 
+  // text that fits its lines shows as the rich story, so its links stay links;
+  // the clamped paragraph stays mounted, unseen and out of flow, to go on
+  // measuring (a narrower window can push the text past the cut again)
+  const fits = !open && !overflows;
   return (
-    <div className="flex min-w-0 flex-col">
-      {open ? (
+    <div className="relative flex min-w-0 flex-col">
+      {(open || fits) && (
         <div id={body_id}>
           <RichText readOnly content={{ value: json }} classes={{ field }} />
         </div>
-      ) : (
+      )}
+      {!open && (
         <p
-          id={body_id}
+          id={fits ? undefined : body_id}
           ref={p}
-          className={`line-clamp-4 md:line-clamp-3 ${teaser}`}
+          aria-hidden={fits || undefined}
+          className={`line-clamp-4 md:line-clamp-3 ${teaser} ${fits ? "pointer-events-none invisible absolute inset-x-0 top-0" : ""}`}
         >
           {text}
         </p>

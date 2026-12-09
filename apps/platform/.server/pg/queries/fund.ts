@@ -207,7 +207,18 @@ export async function fund_close(id: string) {
 
 // CASCADE handles fund_memberships cleanup
 export async function fund_delete(id: string) {
-  await db.delete(funds).where(eq(funds.id, id));
+  // the same lock order as a leave (`fund_member_remove`): the nonprofits
+  // that feature this campaign first, then the campaign. a bare delete locks
+  // the campaign first and reaches those nonprofits through the featured-fund
+  // key, so one racing a leave would take the two locks the other way round
+  await db.transaction(async (tx) => {
+    await tx
+      .select({ id: npos.id })
+      .from(npos)
+      .where(eq(npos.featured_fund_id, id))
+      .for("update");
+    await tx.delete(funds).where(eq(funds.id, id));
+  });
 }
 
 const HITS_PER_PAGE = 25;
