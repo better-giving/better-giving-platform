@@ -9,7 +9,9 @@ import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { ImgEditor } from "#/components/img-editor";
 import { NestedHeader } from "#/components/nested-header";
 import { BankCodeStep } from "#/routes/admin.$id.banking.new/code-step";
-import Banking from "#/routes/admin.$id.banking.new/route";
+import Banking, {
+  shouldRevalidate,
+} from "#/routes/admin.$id.banking.new/route";
 import { DashboardFrame } from "./frame";
 import type { LinkGroup } from "./links";
 
@@ -704,6 +706,26 @@ describe("the bank code step", () => {
     await expect.element(code).toHaveValue("222222");
     await screen.getByRole("button", { name: "Continue" }).click();
     await expect.element(code).toHaveValue("");
+  });
+});
+
+describe("the code page's loader and what it finishes", () => {
+  const at = (path: string) => new URL(`https://app.test${path}`);
+  const ask = (formAction: string | undefined) =>
+    shouldRevalidate({
+      formAction,
+      currentUrl: at("/admin/7/banking/new?finish=x"),
+      defaultShouldRevalidate: true,
+    } as never);
+
+  test("does not rerun for a Set Default or a Delete it finished: no new code is mailed", () => {
+    expect(ask("/admin/7/banking/30000001")).toBe(false);
+    expect(ask("/admin/7/banking/30000001/delete")).toBe(false);
+  });
+
+  test("reruns for its own code form and bank submit, and for anything else", () => {
+    expect(ask("/admin/7/banking/new")).toBe(true);
+    expect(ask(undefined)).toBe(true);
   });
 });
 

@@ -15,7 +15,8 @@ function Jsx({ code, expires_in }: IData) {
     <PublicLayout>
       <Text>Hello,</Text>
       <Text>
-        Use this code to add a bank account to your nonprofit on {APP_NAME}:
+        Use this code to add or change a bank account for your nonprofit on{" "}
+        {APP_NAME}:
       </Text>
       <Text
         style={{

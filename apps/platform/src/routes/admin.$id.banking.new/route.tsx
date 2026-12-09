@@ -1,6 +1,6 @@
 import { Group, use_ask_prompt } from "@better-giving/ui";
 import { useEffect, useRef } from "react";
-import type { MetaFunction } from "react-router";
+import type { MetaFunction, ShouldRevalidateFunction } from "react-router";
 import { href, useFetcher, useNavigate, useParams } from "react-router";
 import { BankDetails, type OnSubmit } from "#/components/bank-details";
 import { NestedHeader } from "#/components/nested-header";
@@ -11,6 +11,20 @@ import { FormButtons } from "./form-buttons";
 
 export { ErrorBoundary } from "#/components/error";
 export { action, loader } from "./api";
+
+// finishing a Set Default or a Delete posts to that bank account's own action.
+// by then the code is spent, so this page's loader would read "no live code" and
+// mail a new one. only a post to this page itself (the code form, the bank
+// submit) reruns it
+export const shouldRevalidate: ShouldRevalidateFunction = ({
+  formAction,
+  currentUrl,
+  defaultShouldRevalidate,
+}) => {
+  if (!formAction) return defaultShouldRevalidate;
+  const to = new URL(formAction, currentUrl);
+  return to.pathname === currentUrl.pathname && defaultShouldRevalidate;
+};
 
 export const meta: MetaFunction = ({ matches }) =>
   admin_page_meta("Bank account details", matches);
