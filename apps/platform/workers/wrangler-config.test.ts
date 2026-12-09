@@ -37,10 +37,23 @@ describe("wrangler.jsonc stages", () => {
     expect(config.keep_vars).toBe(true);
   });
 
-  test("production restates every var, binding and secret staging has, because none is inherited", () => {
-    expect(Object.keys(production.vars ?? {}).sort()).toEqual(
-      Object.keys(staging.vars ?? {}).sort()
-    );
+  test("vars hold only values the file knows: a placeholder or empty value would overwrite the dashboard's on deploy", () => {
+    for (const stage of [staging, production]) {
+      for (const [key, value] of Object.entries(stage.vars ?? {})) {
+        expect(value, key).not.toBe("");
+        expect(value, key).not.toBe("placeholder");
+      }
+    }
+    expect(Object.keys(staging.vars ?? {}).sort()).toEqual([
+      "NOWPAYMENTS_API_URL",
+      "PAYPAL_API_URL",
+      "STAGE",
+      "WISE_API_URL",
+    ]);
+    expect(Object.keys(production.vars ?? {})).toEqual(["STAGE"]);
+  });
+
+  test("production restates every binding and secret staging has, because none is inherited", () => {
     expect(production.r2_buckets?.map((b) => b.binding).sort()).toEqual(
       staging.r2_buckets?.map((b) => b.binding).sort()
     );

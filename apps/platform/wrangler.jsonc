@@ -67,57 +67,30 @@
   // and is logged; off production it is skipped, as a missing SMTP password is.
   "send_email": [{ "name": "EMAIL" }],
   // non-secret configuration, and everything above this line is the staging
-  // worker: a bare `wrangler deploy` can only ever deploy it. "placeholder"
-  // marks a value this repo does not hold: set the stage's real one in the
-  // dashboard (kept on deploy, see `keep_vars`) before the first deploy.
+  // worker: a bare `wrangler deploy` can only ever deploy it.
+  //
+  // `vars` holds only values this repo knows. wrangler uploads every var listed
+  // here on each deploy, and `keep_vars` only keeps the dashboard variables the
+  // upload does not redefine, so a key listed here with a placeholder would
+  // overwrite the real value set in the dashboard. every other non-secret key
+  // the server reads (lib/env.ts SERVER_KEYS and OPTIONAL_KEYS: BASE_URL, APP_*,
+  // STRIPE_*, PAYPAL_*, WISE_*, ANVIL_*, CHARIOT_API_URL, GOOGLE_CLIENT_ID,
+  // HUBSPOT_*, SENTRY_DSN, CRYPTO_DEPOSIT_ADDR_*, OWED_DEDUCTIONS, CONNECTOR_*,
+  // HOSTING_URL, UPLOADS_PUBLIC_URL, CRON_JOBS) is set in the dashboard for each
+  // stage before its first deploy, and the server refuses to start while a
+  // required one is missing. RELEASE is set by the deploy
+  // (`wrangler deploy --var RELEASE:<sha>`); unset, connector hello reports
+  // release "dev". CRON_JOBS (comma-separated: grants-execute, partner-events)
+  // names the cron jobs that run, none when unset: a stage whose qstash
+  // schedules still call this worker leaves a job off, or it runs twice.
+  // UPLOADS_PUBLIC_URL is an https origin with no path serving UPLOADS_BUCKET;
+  // an upload fails clearly while it is unset.
   "vars": {
-    // placeholder: the deploy sets the commit sha with
-    // `wrangler deploy --var RELEASE:<sha>`. empty, connector hello reports
-    // release "dev" and sentry events carry none
-    "RELEASE": "",
-    // comma-separated jobs the cron triggers run (grants-execute,
-    // partner-events); empty runs none. a stage whose qstash schedules still
-    // call this worker leaves a job off, or it runs twice
-    "CRON_JOBS": "",
     "STAGE": "staging",
-    // https origin (no path) serving UPLOADS_BUCKET; empty until the bucket has
-    // one, and an upload fails clearly while it is
-    "UPLOADS_PUBLIC_URL": "",
-    "BASE_URL": "placeholder",
-    "APP_SLUG": "placeholder",
-    "APP_NPO_ID": "placeholder",
-    "STRIPE_SUBS_PRODUCT_ID": "placeholder",
-    "STRIPE_CONNECT_CLIENT_ID": "",
-    "STRIPE_CONNECT_ROUTING": "",
+    // sandbox hosts: what staging talks to
     "PAYPAL_API_URL": "https://api-m.sandbox.paypal.com",
-    "PAYPAL_CLIENT_ID": "placeholder",
-    "PAYPAL_PRODUCT_ID": "placeholder",
-    "PAYPAL_WEBHOOK_ID": "placeholder",
-    "PAYPAL_PLANS_WEEKLY": "placeholder",
-    "PAYPAL_PLANS_MONTHLY": "placeholder",
-    "PAYPAL_PLANS_ANNUAL": "placeholder",
     "WISE_API_URL": "https://api.wise-sandbox.com",
-    "WISE_PROFILE_ID": "placeholder",
-    "WISE_BALANCE_ID_USD": "placeholder",
-    "ANVIL_FSA_TEMPLATE_ID": "placeholder",
-    "ANVIL_ORG_SLUG": "placeholder",
-    "CHARIOT_API_URL": "placeholder",
-    "NOWPAYMENTS_API_URL": "https://api-sandbox.nowpayments.io/v1",
-    "GOOGLE_CLIENT_ID": "placeholder",
-    "HUBSPOT_FORMS_API": "placeholder",
-    "HUBSPOT_PORTAL_ID": "placeholder",
-    "HUBSPOT_SUBS_FORM_ID": "placeholder",
-    "HUBSPOT_OWNER_ID": "placeholder",
-    "HUBSPOT_DEAL_STAGE_ID": "placeholder",
-    "SENTRY_DSN": "placeholder",
-    "CRYPTO_DEPOSIT_ADDR_ETH": "placeholder",
-    "CRYPTO_DEPOSIT_ADDR_EVM": "placeholder",
-    "CRYPTO_DEPOSIT_ADDR_HBAR": "placeholder",
-    "CRYPTO_DEPOSIT_ADDR_REEF": "placeholder",
-    "OWED_DEDUCTIONS": "",
-    "CONNECTOR_RETURN_URL": "",
-    "CONNECTOR_ORIGINS": "",
-    "HOSTING_URL": ""
+    "NOWPAYMENTS_API_URL": "https://api-sandbox.nowpayments.io/v1"
   },
   // names only; `wrangler deploy` fails while any of these is unset on the
   // worker. values go in with `wrangler secret put <NAME>`.
@@ -161,9 +134,8 @@
   // (developers.cloudflare.com/workers/wrangler/environments/), so every one is
   // restated here with its own names, and nothing below can fall back to a
   // staging value. main, compatibility, limits, observability and the cron
-  // triggers are inherited. every endpoint stays "placeholder" until it is set:
-  // a production deploy with a sandbox host would take real money against a
-  // sandbox, where a placeholder fails the first call loudly.
+  // triggers are inherited. production carries no sandbox host: a production
+  // deploy that fell back to one would take real money against a sandbox.
   "env": {
     "production": {
       "r2_buckets": [
@@ -177,47 +149,9 @@
         }
       ],
       "send_email": [{ "name": "EMAIL" }],
-      "vars": {
-        "RELEASE": "",
-        "CRON_JOBS": "",
-        "STAGE": "production",
-        "UPLOADS_PUBLIC_URL": "",
-        "BASE_URL": "placeholder",
-        "APP_SLUG": "placeholder",
-        "APP_NPO_ID": "placeholder",
-        "STRIPE_SUBS_PRODUCT_ID": "placeholder",
-        "STRIPE_CONNECT_CLIENT_ID": "",
-        "STRIPE_CONNECT_ROUTING": "",
-        "PAYPAL_API_URL": "placeholder",
-        "PAYPAL_CLIENT_ID": "placeholder",
-        "PAYPAL_PRODUCT_ID": "placeholder",
-        "PAYPAL_WEBHOOK_ID": "placeholder",
-        "PAYPAL_PLANS_WEEKLY": "placeholder",
-        "PAYPAL_PLANS_MONTHLY": "placeholder",
-        "PAYPAL_PLANS_ANNUAL": "placeholder",
-        "WISE_API_URL": "placeholder",
-        "WISE_PROFILE_ID": "placeholder",
-        "WISE_BALANCE_ID_USD": "placeholder",
-        "ANVIL_FSA_TEMPLATE_ID": "placeholder",
-        "ANVIL_ORG_SLUG": "placeholder",
-        "CHARIOT_API_URL": "placeholder",
-        "NOWPAYMENTS_API_URL": "placeholder",
-        "GOOGLE_CLIENT_ID": "placeholder",
-        "HUBSPOT_FORMS_API": "placeholder",
-        "HUBSPOT_PORTAL_ID": "placeholder",
-        "HUBSPOT_SUBS_FORM_ID": "placeholder",
-        "HUBSPOT_OWNER_ID": "placeholder",
-        "HUBSPOT_DEAL_STAGE_ID": "placeholder",
-        "SENTRY_DSN": "placeholder",
-        "CRYPTO_DEPOSIT_ADDR_ETH": "placeholder",
-        "CRYPTO_DEPOSIT_ADDR_EVM": "placeholder",
-        "CRYPTO_DEPOSIT_ADDR_HBAR": "placeholder",
-        "CRYPTO_DEPOSIT_ADDR_REEF": "placeholder",
-        "OWED_DEDUCTIONS": "",
-        "CONNECTOR_RETURN_URL": "",
-        "CONNECTOR_ORIGINS": "",
-        "HOSTING_URL": ""
-      },
+      // the stage only: every other non-secret key, sandbox hosts included, is
+      // set in the dashboard for production (see `vars` above)
+      "vars": { "STAGE": "production" },
       "secrets": {
         "required": [
           "APP_API_ENCRYPTION_KEY",
