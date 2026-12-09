@@ -52,8 +52,8 @@
   // reach a document: UPLOADS_BUCKET holds the `u/` uploads and is the one
   // UPLOADS_PUBLIC_URL serves; DOCS_BUCKET holds the private documents, gets no
   // public domain or r2.dev url, and is read only through /api/docs. the key of
-  // a copied file is the pathname of its vercel blob url, so a later copy job
-  // can fill them and reads stop falling back to vercel. placeholder names.
+  // a copied file is the pathname of its vercel blob url, so jobs/copy-blob-to-r2.ts
+  // fills them and reads stop falling back to vercel. placeholder names.
   "r2_buckets": [
     {
       "binding": "UPLOADS_BUCKET",
