@@ -20,9 +20,16 @@ export const workers_swaps = (): Plugin => ({
   name: "workers-swaps",
   enforce: "pre",
   applyToEnvironment: (environment) => environment.name !== "client",
-  resolveId(source, importer, options) {
+  async resolveId(source, importer, options) {
     const swapped = WORKERS_SWAPS[source];
     if (!swapped) return null;
-    return this.resolve(swapped, importer, { ...options, skipSelf: true });
+    const resolved = await this.resolve(swapped, importer, {
+      ...options,
+      skipSelf: true,
+    });
+    // a swap that resolves to nothing would let Vite fall through to the node
+    // module and bundle it into the worker with no error
+    if (!resolved) this.error(`workers swap: ${swapped} does not resolve`);
+    return resolved;
   },
 });

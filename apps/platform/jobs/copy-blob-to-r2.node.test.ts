@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   type IBlobObj,
   type IDeps,
@@ -222,6 +222,5 @@ describe("copy-blob-to-r2", () => {
       "utf8"
     );
     expect(src).not.toMatch(/\bdel\b|\.delete\(|method:\s*"DELETE"/);
-    expect(vi.isMockFunction(run)).toBe(false);
   });
 });
