@@ -43,11 +43,18 @@
   // also bounds a request; a cron's wall time is 15 min, over the jobs' 800 s
   // vercel maxDuration (developers.cloudflare.com/workers/platform/limits/)
   "limits": { "cpu_ms": 300000 },
-  // uploads and private documents (.server/blob-store.workers.ts). the key of a
-  // copied file is the pathname of its vercel blob url, so a later copy job can
-  // fill the bucket and reads stop falling back to vercel. placeholder name.
+  // two buckets (.server/blob-store.workers.ts), so a public domain can never
+  // reach a document: UPLOADS_BUCKET holds the `u/` uploads and is the one
+  // UPLOADS_PUBLIC_URL serves; DOCS_BUCKET holds the private documents, gets no
+  // public domain or r2.dev url, and is read only through /api/docs. the key of
+  // a copied file is the pathname of its vercel blob url, so a later copy job
+  // can fill them and reads stop falling back to vercel. placeholder names.
   "r2_buckets": [
-    { "binding": "BLOB_BUCKET", "bucket_name": "better-giving-staging-blob" }
+    {
+      "binding": "UPLOADS_BUCKET",
+      "bucket_name": "better-giving-staging-uploads"
+    },
+    { "binding": "DOCS_BUCKET", "bucket_name": "better-giving-staging-docs" }
   ],
   // mail (.server/email-transport.workers.ts), sent through Cloudflare Email
   // Service. until the sending domain (the one in packages/brand EMAILS.hi) is
@@ -67,8 +74,9 @@
     // call this worker leaves a job off, or it runs twice
     "CRON_JOBS": "",
     "STAGE": "staging",
-    // public origin of the bucket's `u/` uploads; private documents never get one
-    "UPLOADS_PUBLIC_URL": "placeholder",
+    // https origin (no path) serving UPLOADS_BUCKET; empty until the bucket has
+    // one, and an upload fails clearly while it is
+    "UPLOADS_PUBLIC_URL": "",
     "BASE_URL": "placeholder",
     "APP_SLUG": "placeholder",
     "APP_NPO_ID": "placeholder",

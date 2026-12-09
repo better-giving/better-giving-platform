@@ -31,20 +31,27 @@ const fake_bucket = () => {
 
 const text_of = async (s: ReadableStream<Uint8Array>) => new Response(s).text();
 
-const setup = (over: { token?: string; fetch?: typeof fetch } = {}) => {
-  const { bucket, objects } = fake_bucket();
+const VERCEL_REF =
+  "https://abc.private.blob.vercel-storage.com/docs/u/a-xyz.png";
+
+const setup = (
+  over: { token?: string; fetch?: typeof fetch; base?: string } = {}
+) => {
+  const pub = fake_bucket();
+  const priv = fake_bucket();
   const store = r2_store({
-    bucket: () => bucket,
-    public_base: () => "https://uploads.example.org/",
+    public_bucket: () => pub.bucket,
+    private_bucket: () => priv.bucket,
+    public_base: () => over.base ?? "https://uploads.example.org",
     legacy_token: () => over.token,
     fetch: over.fetch,
   });
-  return { store, objects };
+  return { store, pub: pub.objects, priv: priv.objects };
 };
 
 describe("r2 store", () => {
-  test("a public upload lands under its prefix with a unique name and a public url", async () => {
-    const { store, objects } = setup();
+  test("a public upload lands in the public bucket with a unique name and a public url", async () => {
+    const { store, pub, priv } = setup();
     const a = await store.put_public(
       "u/logo.png",
       new Blob(["a"]),
@@ -59,23 +66,34 @@ describe("r2 store", () => {
       /^https:\/\/uploads\.example\.org\/u\/logo-[0-9a-f]{16}\.png$/
     );
     expect(a.url).not.toBe(b.url);
-    expect(objects.size).toBe(2);
+    expect(pub.size).toBe(2);
+    expect(priv.size).toBe(0);
   });
 
-  test("a public upload fails clearly while no public origin is set", async () => {
-    const { bucket } = fake_bucket();
-    const store = r2_store({
-      bucket: () => bucket,
-      public_base: () => undefined,
-      legacy_token: () => undefined,
-    });
-    await expect(
-      store.put_public("u/a.png", new Blob(["a"]), "image/png")
-    ).rejects.toThrow("UPLOADS_PUBLIC_URL");
-  });
+  test.each([
+    undefined,
+    "",
+    "placeholder",
+    "http://x.test",
+    "https://x.test/uploads",
+  ])(
+    "a public upload fails clearly unless the public base is an https origin (%s)",
+    async (base) => {
+      const { bucket } = fake_bucket();
+      const store = r2_store({
+        public_bucket: () => bucket,
+        private_bucket: () => bucket,
+        public_base: () => base,
+        legacy_token: () => undefined,
+      });
+      await expect(
+        store.put_public("u/a.png", new Blob(["a"]), "image/png")
+      ).rejects.toThrow("UPLOADS_PUBLIC_URL");
+    }
+  );
 
-  test("a private document gets an r2 reference, never an http url, and reads back", async () => {
-    const { store } = setup();
+  test("a private document goes to the private bucket only, with an r2 reference, and reads back", async () => {
+    const { store, pub, priv } = setup();
     const { url } = await store.put_private(
       "docs/user 1/statement.pdf",
       new Blob(["pdf bytes"]),
@@ -84,6 +102,8 @@ describe("r2 store", () => {
     expect(url).toMatch(
       /^r2:\/\/private\/docs\/user%201\/statement-[0-9a-f]{16}\.pdf$/
     );
+    expect(priv.size).toBe(1);
+    expect(pub.size).toBe(0);
     expect(store.owns_ref(new URL(url))).toBe(true);
     expect(
       store.owns_ref(new URL("https://x.private.blob.vercel-storage.com/a"))
@@ -92,6 +112,15 @@ describe("r2 store", () => {
     expect(r?.statusCode).toBe(200);
     expect(r?.blob.contentType).toBe("application/pdf");
     expect(await text_of(r!.stream)).toBe("pdf bytes");
+  });
+
+  test("a document is never read out of the public bucket", async () => {
+    const { store, pub } = setup();
+    pub.set("docs/u/x.pdf", {
+      body: new Blob(["leak"]),
+      type: "application/pdf",
+    });
+    expect(await store.get_private("r2://private/docs/u/x.pdf")).toBeNull();
   });
 
   test("an r2 reference with no object reads as a miss, with no network call", async () => {
@@ -107,29 +136,32 @@ describe("r2 store", () => {
         new Response("old bytes", { headers: { "content-type": "image/png" } })
     );
     const { store } = setup({ token: "tok", fetch: fetch_spy as never });
-    const ref = "https://abc.private.blob.vercel-storage.com/docs/u/a-xyz.png";
-    const r = await store.get_private(ref);
+    const r = await store.get_private(VERCEL_REF);
     expect(await text_of(r!.stream)).toBe("old bytes");
     expect(r?.blob.contentType).toBe("image/png");
-    expect(fetch_spy).toHaveBeenCalledWith(ref, {
+    expect(fetch_spy).toHaveBeenCalledWith(VERCEL_REF, {
       headers: { authorization: "Bearer tok" },
       redirect: "error",
     });
   });
 
+  test("the old store's token goes only to a vercel blob host", async () => {
+    const fetch_spy = vi.fn();
+    const { store } = setup({ token: "tok", fetch: fetch_spy as never });
+    expect(
+      await store.get_private("https://evil.example.com/docs/u/a.png")
+    ).toBeNull();
+    expect(fetch_spy).not.toHaveBeenCalled();
+  });
+
   test("a copied file is read from the bucket by the url's pathname, not the old store", async () => {
     const fetch_spy = vi.fn();
-    const { store, objects } = setup({
-      token: "tok",
-      fetch: fetch_spy as never,
-    });
-    objects.set("docs/u/a-xyz.png", {
+    const { store, priv } = setup({ token: "tok", fetch: fetch_spy as never });
+    priv.set("docs/u/a-xyz.png", {
       body: new Blob(["copied"]),
       type: "image/png",
     });
-    const r = await store.get_private(
-      "https://abc.private.blob.vercel-storage.com/docs/u/a-xyz.png"
-    );
+    const r = await store.get_private(VERCEL_REF);
     expect(await text_of(r!.stream)).toBe("copied");
     expect(fetch_spy).not.toHaveBeenCalled();
   });
@@ -137,27 +169,19 @@ describe("r2 store", () => {
   test("the fallback is a miss when the old store refuses or no token is set", async () => {
     const refused = vi.fn(async () => new Response("no", { status: 404 }));
     const a = setup({ token: "t", fetch: refused as never });
-    expect(
-      await a.store.get_private(
-        "https://abc.private.blob.vercel-storage.com/docs/u/x.pdf"
-      )
-    ).toBeNull();
+    expect(await a.store.get_private(VERCEL_REF)).toBeNull();
     const none = setup();
-    expect(
-      await none.store.get_private(
-        "https://abc.private.blob.vercel-storage.com/docs/u/x.pdf"
-      )
-    ).toBeNull();
+    expect(await none.store.get_private(VERCEL_REF)).toBeNull();
   });
 
   test("discarding removes the public upload by its url", async () => {
-    const { store, objects } = setup();
+    const { store, pub } = setup();
     const { url } = await store.put_public(
       "u/a.png",
       new Blob(["a"]),
       "image/png"
     );
     await store.del_public(url);
-    expect(objects.size).toBe(0);
+    expect(pub.size).toBe(0);
   });
 });

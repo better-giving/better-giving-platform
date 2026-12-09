@@ -22,8 +22,13 @@ export interface IR2Bucket {
 }
 
 export interface IR2Deps {
-  bucket: () => IR2Bucket;
-  /** the public origin objects under `u/` are served from */
+  /** uploads anyone may open by url: the bucket behind `public_base`. never
+   * holds a document, so a public domain on it exposes nothing private. */
+  public_bucket: () => IR2Bucket;
+  /** documents, read only through `/api/docs`'s access check: a bucket with no
+   * public domain */
+  private_bucket: () => IR2Bucket;
+  /** the public origin `public_bucket` is served from, with no path */
   public_base: () => string | undefined;
   /** the private vercel store's token, for documents not yet copied */
   legacy_token: () => string | undefined;
@@ -49,9 +54,14 @@ const suffixed = (path: string) => {
 export const r2_store = (deps: IR2Deps) => {
   const http = deps.fetch ?? fetch;
 
-  const put = async (key: string, file: Blob, type: string) => {
+  const put = async (
+    bucket: IR2Bucket,
+    key: string,
+    file: Blob,
+    type: string
+  ) => {
     // never replace an object: a miss on the condition returns null
-    const stored = await deps.bucket().put(key, file, {
+    const stored = await bucket.put(key, file, {
       httpMetadata: { contentType: type },
       onlyIf: { etagDoesNotMatch: "*" },
     });
@@ -68,9 +78,12 @@ export const r2_store = (deps: IR2Deps) => {
       type: string
     ): Promise<IStored> => {
       const base = deps.public_base();
-      if (!base) throw new Error("UPLOADS_PUBLIC_URL is not set");
+      // an origin, not a placeholder or a path: the stored url is base + key
+      if (!base?.startsWith("https://") || new URL(base).pathname !== "/") {
+        throw new Error("UPLOADS_PUBLIC_URL is not set to an https origin");
+      }
       const key = suffixed(path);
-      await put(key, file, type);
+      await put(deps.public_bucket(), key, file, type);
       const encoded = key.split("/").map(encodeURIComponent).join("/");
       return { url: `${base.replace(/\/$/, "")}/${encoded}` };
     },
@@ -81,7 +94,7 @@ export const r2_store = (deps: IR2Deps) => {
       type: string
     ): Promise<IStored> => {
       const key = suffixed(path);
-      await put(key, file, type);
+      await put(deps.private_bucket(), key, file, type);
       return {
         url: `${PRIVATE_REF}${key.split("/").map(encodeURIComponent).join("/")}`,
       };
@@ -91,7 +104,7 @@ export const r2_store = (deps: IR2Deps) => {
      * from the store it came from. the bucket key of a copied file is the url's
      * pathname, so the same lookup serves both reference shapes. */
     get_private: async (ref: string): Promise<IDocRead | null> => {
-      const hit = await deps.bucket().get(key_of(ref));
+      const hit = await deps.private_bucket().get(key_of(ref));
       if (hit) {
         return {
           statusCode: 200,
@@ -103,7 +116,19 @@ export const r2_store = (deps: IR2Deps) => {
         };
       }
       const token = deps.legacy_token();
-      if (!ref.startsWith("https:") || !token) return null;
+      // the token goes only to a vercel blob host, whoever the caller is
+      const on_vercel_blob = (() => {
+        try {
+          const u = new URL(ref);
+          return (
+            u.protocol === "https:" &&
+            u.hostname.endsWith(".blob.vercel-storage.com")
+          );
+        } catch {
+          return false;
+        }
+      })();
+      if (!on_vercel_blob || !token) return null;
       // `redirect: "error"`: the token goes to the store url and nowhere else
       const r = await http(ref, {
         headers: { authorization: `Bearer ${token}` },
@@ -120,6 +145,6 @@ export const r2_store = (deps: IR2Deps) => {
       };
     },
 
-    del_public: (url: string) => deps.bucket().delete(key_of(url)),
+    del_public: (url: string) => deps.public_bucket().delete(key_of(url)),
   };
 };
