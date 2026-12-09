@@ -9,8 +9,8 @@ import type { DbOrTx } from "$/pg/queries/helpers";
  * to read: a return acks, a throw retries.
  *
  * - hosting off by delivery time: acked, nothing written.
- * - no such nonprofit, or no member to hand the site to: reported once and
- *   acked; a retry would find the same thing.
+ * - no such nonprofit, no member to hand the site to, or no email to notify:
+ *   reported once and acked; a retry would find the same thing.
  * - a final hosting refusal: provision has left the row `failed` with its
  *   `last_error`; reported and acked.
  * - a retryable hosting failure, or a live site whose event endpoint is not

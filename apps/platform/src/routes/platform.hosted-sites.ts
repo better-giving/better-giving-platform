@@ -102,7 +102,7 @@ function hosting_status(err: HostingError): number {
 
 function failure(err: unknown, extra: Record<string, unknown> = {}): Response {
   if (err instanceof ProvisionError) {
-    return refuse(err.code === "no_members" ? 409 : 404, err.message);
+    return refuse(err.code === "no_such_nonprofit" ? 404 : 409, err.message);
   }
   if (err instanceof HostingError) {
     return resp.json(
