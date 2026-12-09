@@ -161,6 +161,36 @@ export default function Page() {
         </div>
       </div>
 
+      <section id="terms" className="pb-24">
+        <div className="page">
+          <h2 className="section-heading text-center max-w-2xl mx-auto text-pretty">
+            Terms and conditions for fiscally sponsored organizations
+          </h2>
+          <div className="card grid gap-4 mt-11 max-w-3xl mx-auto text-base/relaxed text-gray-12">
+            <p>
+              A sponsored organization signs a Fiscal Sponsorship and Grant
+              Agreement with {app_name}. That agreement, not the{" "}
+              <Link to={href("/terms-of-use-npo")} className="link underline">
+                Nonprofit Terms of Use
+              </Link>
+              , governs the sponsorship. It applies to U.S. groups without
+              their own 501(c)(3) as well as to organizations outside the U.S.
+            </p>
+            <p>
+              We are updating the U.S. version of the agreement, and we will
+              publish it on this page once it is final.
+            </p>
+            <p>
+              <span className="font-bold">Fee:</span> 2.9% of each gift made to
+              your sponsored fund, foundation grants included, taken when the
+              gift is credited to your fund. There is no set-up fee and no
+              annual fee. As on every {app_name} account, a 1.5% platform fee
+              applies only if you turn off the optional donor contribution.
+            </p>
+          </div>
+        </div>
+      </section>
+
       <CtaBand
         title="Open the door to U.S. giving"
         subtitle="Raise tax-deductible U.S. donations through Better Giving."
