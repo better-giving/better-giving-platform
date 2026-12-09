@@ -2,7 +2,7 @@
 // vite.config.ts and react-router.config.ts. unset builds for vercel (node);
 // `DEPLOY_TARGET=cloudflare` builds a worker. runtime code never reads it: a
 // module that differs per target is swapped at build time (WORKERS_SWAPS in
-// vite.config.ts).
+// plugins/workers-swaps.ts).
 //
 // read from the shell at import, before check_env merges any `.env*` file, so
 // a `.env` can't flip the target.

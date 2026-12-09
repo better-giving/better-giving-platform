@@ -1,5 +1,5 @@
 // the cloudflare (workerd) document render, swapped in for render-html.tsx
-// (WORKERS_SWAPS in vite.config.ts): web streams, so neither node:stream nor
+// (plugins/workers-swaps.ts): web streams, so neither node:stream nor
 // @react-router/node reaches the worker bundle.
 import { isbot } from "isbot";
 import { renderToReadableStream } from "react-dom/server";

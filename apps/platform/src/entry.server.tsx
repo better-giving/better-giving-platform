@@ -12,7 +12,7 @@
 //   sentry server:     https://docs.sentry.io/platforms/javascript/guides/react-router/
 //   vercel skew prot:  https://vercel.com/docs/skew-protection
 //   vercel system env: https://vercel.com/docs/environment-variables/system-environment-variables
-// @sentry/cloudflare on the cloudflare target (WORKERS_SWAPS in vite.config.ts)
+// @sentry/cloudflare on the cloudflare target (WORKERS_SWAPS in plugins/workers-swaps.ts)
 import * as Sentry from "@sentry/react-router";
 import { renderToReadableStream } from "react-dom/server";
 import {
@@ -97,7 +97,8 @@ export default async function handle_request(
     return render_markdown(request, response_headers, router_context);
   }
 
-  // node streams on vercel, web streams on workerd (WORKERS_SWAPS in vite.config.ts)
+  // node streams on vercel, web streams on workerd (WORKERS_SWAPS in
+  // plugins/workers-swaps.ts)
   return render_html(
     request,
     response_status_code,

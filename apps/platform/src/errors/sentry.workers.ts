@@ -1,7 +1,7 @@
 // the sentry sdk server code reaches on the cloudflare target: the server build
-// resolves `@sentry/react-router` here (WORKERS_SWAPS in vite.config.ts), and
-// the browser build keeps that package. it exports the names server code calls
-// on it — entry.server.tsx's init and requestDataIntegration, report.ts's
+// resolves `@sentry/react-router` here (WORKERS_SWAPS in
+// plugins/workers-swaps.ts), and the browser build keeps that package. it
+// exports the names server code calls on it — entry.server.tsx's init and requestDataIntegration, report.ts's
 // captureException.
 import type { CloudflareOptions } from "@sentry/cloudflare";
 import { release } from "$/env";

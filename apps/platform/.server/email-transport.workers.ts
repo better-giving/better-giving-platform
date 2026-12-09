@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { email_binding_transport } from "./email-binding";
 import type { IMail, IMailSent } from "./email-transport";
 
-// the cloudflare build's `email-transport` (vite.config.ts WORKERS_SWAPS): mail
+// the cloudflare build's `email-transport` (plugins/workers-swaps.ts): mail
 // goes out through the EMAIL send_email binding (Cloudflare Email Service).
 const t = email_binding_transport(() => env.EMAIL);
 

@@ -1,5 +1,5 @@
 // the vercel (node) document render. the cloudflare build resolves this
-// module to render-html.workers.tsx instead (WORKERS_SWAPS in vite.config.ts).
+// module to render-html.workers.tsx instead (plugins/workers-swaps.ts).
 import { PassThrough } from "node:stream";
 import { createReadableStreamFromReadable } from "@react-router/node";
 import { isbot } from "isbot";
