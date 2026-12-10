@@ -75,9 +75,8 @@ export function Hub(props: IOrgLayout) {
           />
           {shape.story_chars > 0 && (
             <div className="pt-2">
-              {/* the rule frame cuts only a story past STORY_SHORT_MAX to
-                  3 lines (4 on a phone) and an ellipsis; a shorter one shows
-                  whole */}
+              {/* only a story past STORY_SHORT_MAX is cut, to 3 lines (4 on a
+                  phone) and an ellipsis; a shorter one shows whole */}
               {shape.story_chars > STORY_SHORT_MAX ? (
                 <LineStory
                   json={npo.overview_pt}
