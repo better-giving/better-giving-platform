@@ -2,7 +2,6 @@ import { flat_colors } from "@better-giving/brand/flat";
 import { Text } from "react-email";
 import { Hr } from "../components/hr";
 import { KeyValue } from "../components/key-value";
-import { Link } from "../components/link";
 import { MailTo } from "../components/mail-to";
 import { PublicLayout } from "../components/public-layout";
 import { EMAILS } from "../constants";
@@ -20,23 +19,7 @@ export interface IData extends IDonation {
 
 function Jsx(d: IData) {
   return (
-    <PublicLayout
-      type="donation"
-      bottom_content={
-        <Text
-          style={{
-            textAlign: "center",
-            fontSize: 12,
-            color: flat_colors.gray_11,
-          }}
-        >
-          Getting too many emails?{" "}
-          <Link href={`${d.base_url}/dashboard/settings`}>
-            Manage your preferences
-          </Link>
-        </Text>
-      }
-    >
+    <PublicLayout type="donation">
       <Text>Hi,</Text>
       <Text>
         {d.to_name} has received a donation via Better Giving. You can also see

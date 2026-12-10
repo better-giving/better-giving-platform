@@ -30,12 +30,15 @@ export interface IPutTenant {
     };
     notify_email: string;
   };
-  members: Array<{ email: string; role: "admin" }>;
+  members: Array<{ email: string; money: boolean }>;
   /** only on a call that minted one; the answer never holds it */
   partner_key?: string;
   /** minted beside `partner_key` and sent only with it; the answer never
    * holds it */
   connector_key?: string;
+  /** Platform's client at the site's sign-in, minted beside
+   * `partner_key` and sent only with it; the answer never holds it */
+  platform_client?: { client_id: string; client_secret: string };
 }
 
 export interface IPutEvents {
@@ -118,7 +121,7 @@ export const idempotency_key = {
   stop_release: (release_id: string) => `stop-${release_id}`,
 };
 
-const SECRET_SHAPES = /(spk_|whsec_)[A-Za-z0-9+/_=-]+/g;
+const SECRET_SHAPES = /(spk_|whsec_|bgcs_)[A-Za-z0-9+/_=-]+/g;
 
 /** text that may come from the far side or from a caller, with the bearer
  * token and anything shaped like a partner key or event secret removed */

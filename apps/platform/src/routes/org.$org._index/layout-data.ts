@@ -89,8 +89,30 @@ export function org_credential({
   return { label, value };
 }
 
+interface IGiveOrder {
+  /** the supporter campaign the nonprofit shows first */
+  featured_id: string | null;
+  /** the nonprofit's own campaigns, in the order they were read */
+  own: IGiveItem[];
+  /** the open supporter campaigns, in the order they were read */
+  supporters: IGiveItem[];
+}
+
+/** the one Campaigns list: the featured supporter campaign when it is live
+ * (it is among `supporters` only while open), then the nonprofit's own, then
+ * the other supporter campaigns */
+export function give_order({
+  featured_id,
+  own,
+  supporters,
+}: IGiveOrder): IGiveItem[] {
+  const featured = supporters.filter((s) => s.id === featured_id);
+  const rest = supporters.filter((s) => s.id !== featured_id);
+  return [...featured, ...own, ...rest];
+}
+
 interface ILayoutListsIn {
-  npo: { id: number; slug?: string | null };
+  npo: { id: number; slug?: string | null; featured_fund_id?: string | null };
   campaigns: ICampaignIn[];
   funds: PromiseSettledResult<IFundItem[]>;
   programs: PromiseSettledResult<IProgramDb[]>;
@@ -115,12 +137,13 @@ export function layout_lists({
     r.status === "fulfilled" ? r.value : [];
   return {
     // campaigns are their own read: a failed fund read flags the list but keeps them
-    give: [
-      ...campaigns.map(campaign_give),
-      ...read(funds)
+    give: give_order({
+      featured_id: npo.featured_fund_id ?? null,
+      own: campaigns.map(campaign_give),
+      supporters: read(funds)
         .filter((f) => fund_item_is_open(f, now))
         .map((f) => fund_give(f, npo.id)),
-    ],
+    }),
     programs: read(programs).map(
       (p): IProgramItem => ({
         kind: "program",

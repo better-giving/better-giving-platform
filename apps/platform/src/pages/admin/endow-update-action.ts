@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { type ActionFunction, data, redirect } from "react-router";
 import { safeParse } from "valibot";
-import { admin_ctx } from "#/.server/auth";
+import { admin_ctx, site_ctx } from "#/.server/auth";
 import { dataWithSuccess } from "#/.server/toast";
 import type { INpoUpdate } from "@/npo";
 import { npo_update } from "@/npo/schema";
@@ -23,6 +23,14 @@ export const endowUpdate =
     const id = args.context.get(admin_ctx);
 
     const update: INpoUpdate = await args.request.json();
+    // a person signed in through the site manages the nonprofit's money, not
+    // its public profile: the payout threshold is the one field they may set
+    if (
+      args.context.get(site_ctx) &&
+      Object.keys(update).some((k) => k !== "payout_minimum")
+    ) {
+      return data({ ok: false, error: "Not allowed" }, { status: 403 });
+    }
     // a repeated stored slug is not a new assignment, so a value that now
     // fails `segment` still lets the other columns through
     if (typeof update.slug === "string") {

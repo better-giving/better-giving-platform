@@ -32,11 +32,6 @@ export const action = partner_route(async ({ request }: Route.ActionArgs) => {
     });
   }
   const { version, members } = parsed.output;
-  await put_members(
-    db,
-    live.npo_id,
-    version,
-    members.map((m) => m.email)
-  );
+  await put_members(db, live.npo_id, version, members);
   return resp.json({ ok: true }, 200, NO_STORE);
 });

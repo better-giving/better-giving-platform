@@ -43,7 +43,7 @@ vi.mock("$/pg/queries/npo", async (importOriginal) => {
   };
 });
 
-import { admin_ctx } from "#/.server/auth";
+import { admin_ctx, site_ctx } from "#/.server/auth";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { endowUpdate } from "./endow-update-action";
 
@@ -130,5 +130,46 @@ describe("endowUpdate slug collision", () => {
       error: "Slug Shared is already taken",
     });
     expect(await stored_slug(other.id)).toBeNull();
+  });
+});
+
+describe("endowUpdate for a person signed in through the site", () => {
+  const as_site = (npo_id: number, body: object) =>
+    (action as any)({
+      request: new Request("http://localhost/admin/1/dashboard", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+      params: { id: String(npo_id) },
+      context: {
+        get: (key: unknown) =>
+          key === admin_ctx
+            ? npo_id
+            : key === site_ctx
+              ? { id: "s" }
+              : undefined,
+      },
+    });
+
+  test("cannot change the public profile", async () => {
+    const npo = await seed("site-a");
+    for (const body of [
+      { tagline: "mine" },
+      { slug: "taken-over" },
+      { published: false },
+      { tagline: "x", payout_minimum: 100 },
+    ]) {
+      const res = await as_site(npo.id, body);
+      expect(res.init?.status ?? res.status).toBe(403);
+    }
+    const [row] = await db().select().from(npos).where(eq(npos.id, npo.id));
+    expect(row.tagline).toBe("before");
+  });
+
+  test("may set the payout threshold", async () => {
+    const npo = await seed("site-b");
+    const res = await as_site(npo.id, { payout_minimum: 100 });
+    expect(res.init?.status ?? res.status ?? 200).not.toBe(403);
   });
 });

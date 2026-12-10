@@ -2,7 +2,7 @@ import { and, asc, eq, gt, isNotNull, or, type SQL, sql } from "drizzle-orm";
 import { revoke_key } from "../partner/keys";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_sites } from "../pg/schema/hosted-sites";
-import { partner_keys } from "../pg/schema/partner";
+import { partner_keys, partner_members } from "../pg/schema/partner";
 import { type ILabelSource, label_base, label_candidates } from "./label";
 
 export type SiteRow = typeof hosted_sites.$inferSelect;
@@ -12,6 +12,15 @@ type Insertable = Omit<
 >;
 /** a value, or `sql\`now()\`` for a time column */
 export type SitePatch = { [K in keyof Insertable]?: Insertable[K] | SQL };
+
+/** the value every write to a row stamps `updated_at` with: the clock, but
+ * never at or behind the row's own last stamp. a write guarded on `updated_at`
+ * compares it with what it read, so a later write must always move it, or the
+ * guard passes and overwrites the newer write. `now()` alone does not: it is
+ * fixed for a whole transaction, so two writes inside one stamp the same value,
+ * and a coarse clock (a millisecond in the test database) does the same across
+ * transactions. a set expression reads the row as it was before the update */
+const next_stamp = sql`greatest(now(), ${hosted_sites.updated_at} + interval '1 millisecond')`;
 
 export async function get_site(
   db: DbOrTx,
@@ -39,11 +48,22 @@ export async function reserve_site(
   for (const label of label_candidates(label_base(src))) {
     const existing = await get_site(db, src.npo_id);
     if (existing) return existing;
-    const [row] = await db
-      .insert(hosted_sites)
-      .values({ npo_id: src.npo_id, label })
-      .onConflictDoNothing()
-      .returning();
+    // a list stored before the site existed is stale: the site's first list
+    // sets it whatever its version. a repeat attempt returned the row above and
+    // never reaches this, so a stored list is kept
+    const row = await db.transaction(async (tx) => {
+      const [made] = await tx
+        .insert(hosted_sites)
+        .values({ npo_id: src.npo_id, label })
+        .onConflictDoNothing()
+        .returning();
+      if (made) {
+        await tx
+          .delete(partner_members)
+          .where(eq(partner_members.npo_id, src.npo_id));
+      }
+      return made;
+    });
     if (row) return row;
   }
   throw new Error("unreachable: candidates never end");
@@ -56,7 +76,7 @@ export async function update_site(
 ): Promise<SiteRow> {
   const [row] = await db
     .update(hosted_sites)
-    .set({ ...patch, updated_at: sql`now()` })
+    .set({ ...patch, updated_at: next_stamp })
     .where(eq(hosted_sites.npo_id, npo_id))
     .returning();
   if (!row) throw new Error(`no hosted site for nonprofit ${npo_id}`);
@@ -72,7 +92,7 @@ export async function update_site_if_unchanged(
 ): Promise<SiteRow | null> {
   const [row] = await db
     .update(hosted_sites)
-    .set({ ...patch, updated_at: sql`now()` })
+    .set({ ...patch, updated_at: next_stamp })
     .where(
       and(
         eq(hosted_sites.npo_id, read.npo_id),
@@ -93,7 +113,7 @@ export async function update_site_if_same_live(
 ): Promise<SiteRow | null> {
   const [row] = await db
     .update(hosted_sites)
-    .set({ ...patch, updated_at: sql`now()` })
+    .set({ ...patch, updated_at: next_stamp })
     .where(
       and(
         eq(hosted_sites.npo_id, read.npo_id),
@@ -130,7 +150,7 @@ export async function record_answer(
     .set({
       ...patch,
       refreshed_at: sql`now()`,
-      updated_at: sql`case when ${changed} then now() else ${hosted_sites.updated_at} end`,
+      updated_at: sql`case when ${changed} then ${next_stamp} else ${hosted_sites.updated_at} end`,
     })
     .where(
       and(
@@ -203,7 +223,7 @@ export async function settle_repair(
     if (ids.at(-1) !== args.key_id) return null;
     const [row] = await tx
       .update(hosted_sites)
-      .set({ ...args.patch, repair_key_ids: [], updated_at: sql`now()` })
+      .set({ ...args.patch, repair_key_ids: [], updated_at: next_stamp })
       .where(eq(hosted_sites.npo_id, args.npo_id))
       .returning();
     const others = ids.filter((id) => id !== args.key_id);
@@ -246,7 +266,7 @@ export async function release_repair_key(
         .update(hosted_sites)
         .set({
           repair_key_ids: sql`array_remove(${hosted_sites.repair_key_ids}, ${args.key_id})`,
-          ...(owned ? { updated_at: sql`now()` } : {}),
+          ...(owned ? { updated_at: next_stamp } : {}),
         })
         .where(eq(hosted_sites.npo_id, args.npo_id))
         .returning();

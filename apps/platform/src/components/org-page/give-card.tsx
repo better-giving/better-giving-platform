@@ -6,19 +6,13 @@ import { ends_label, type IGiveItem } from "./items";
 
 export interface IGiveCard {
   item: IGiveItem;
-  /** a lone item across the whole row: a larger title and its excerpt */
+  /** a lone item across the whole row: from md the image takes the card's
+   * left side, the title steps up and its excerpt shows */
   feature?: boolean;
   /** epoch ms the end date counts down from: the loader's clock, so the
    * server render and hydration agree */
   now: number;
-  /** show the kind line, see `names_kind` */
-  show_kind: boolean;
 }
-
-const KIND: Record<IGiveItem["kind"], string> = {
-  campaign: "Campaign",
-  supporter: "Supporter campaign",
-};
 
 /** a card that is wholly a link: hover firms its step-6 edge to the step-8
  * interactive one, press nudges it like
@@ -26,21 +20,26 @@ const KIND: Record<IGiveItem["kind"], string> = {
 export const CARD_LINK =
   "group/card transition-colors hover:border-gray-8 active:translate-y-px";
 
-/** a campaign or supporter campaign, its 4:1 image across the top at every
- * count and width. the title is the card's one link, stretched over
- * it, so the link's name stays the title. a goal's bar and figures sit on the
- * card's bottom edge, so neighbours in a row align with or without an end
- * date; without a goal the raised line follows the text, so no band is left
- * where a bar would be */
-export function GiveCard({ item, feature = false, now, show_kind }: IGiveCard) {
+/** the media frame both item cards share; a feature card sets its image
+ * beside the text from md */
+export function card_shell(feature: boolean): string {
+  return `${CARD_LINK} relative grid h-full overflow-hidden bg-card rounded-card border border-hairline text-gray-12 has-[h3_a:focus-visible]:outline-2 has-[h3_a:focus-visible]:outline-ring has-[h3_a:focus-visible]:-outline-offset-2 grid-rows-[auto_1fr] ${feature ? "md:grid-cols-[2fr_3fr] md:grid-rows-1" : ""}`;
+}
+
+/** a campaign or supporter campaign. it names no kind: a supporter campaign
+ * shows its byline ("by Jane", "with Acme") and nothing else sets it apart.
+ * the title is the card's one link, stretched over it, so the link's name
+ * stays the title. a goal's bar and figures sit on the card's bottom edge, so
+ * neighbours in a row align with or without an end date; without a goal the
+ * raised line follows the text, so no band is left where a bar would be */
+export function GiveCard({ item, feature = false, now }: IGiveCard) {
   const ends = ends_label(item.ends_at, now);
   return (
-    <article
-      className={`${CARD_LINK} relative grid h-full grid-rows-[auto_1fr] overflow-hidden bg-card rounded-card border border-hairline text-gray-12 has-[h3_a:focus-visible]:outline-2 has-[h3_a:focus-visible]:outline-ring has-[h3_a:focus-visible]:-outline-offset-2`}
-    >
-      <ImageFrame src={item.image} />
-      <div className="flex min-w-0 flex-col gap-2 p-4">
-        {show_kind && <p className="eyebrow text-primary">{KIND[item.kind]}</p>}
+    <article className={card_shell(feature)}>
+      <ImageFrame src={item.image} feature={feature} />
+      <div
+        className={`flex min-w-0 flex-col gap-2 ${feature ? "p-4 md:p-6" : "p-4"}`}
+      >
         <h3 className={`font-bold ${feature ? "md:text-xl" : ""}`}>
           <Link
             to={item.to}
@@ -71,14 +70,20 @@ export function GiveCard({ item, feature = false, now, show_kind }: IGiveCard) {
 
 interface IImageFrame {
   src: string | null;
+  /** from md, a side column the image fills, cropped to it */
+  feature?: boolean;
 }
 
 /** the 4:1 slot, the image as uploaded filling it exactly, so nothing is
  * re-cropped; with no image the fill is the frame. its width is the caller's:
- * a grid cell stretches it to the column. zooms on a `CARD_LINK` hover */
-export function ImageFrame({ src }: IImageFrame) {
+ * a grid cell stretches it to the column. a feature card's side column, from
+ * md, is as tall as the text beside it and crops the image to fill it. zooms
+ * on a `CARD_LINK` hover */
+export function ImageFrame({ src, feature = false }: IImageFrame) {
   return (
-    <div className="aspect-4/1 overflow-hidden bg-gray-3">
+    <div
+      className={`aspect-4/1 overflow-hidden bg-gray-3 ${feature ? "md:aspect-auto md:h-full" : ""}`}
+    >
       {src && (
         <Image
           src={src}
@@ -96,20 +101,22 @@ interface IProgress {
   goal: number | null;
 }
 
-/** the bar and "$raised of $goal" with a goal, pushed to the bottom of a
+/** the bar and "$raised of $goal goal" with a goal, pushed to the bottom of a
  * card's flex column so neighbours in a row align; "$raised raised" without
- * one, following the text */
+ * one, following the text. the amount raised leads by a size and an ink step.
+ * nothing raised yet still reads "$0 of $goal goal" */
 export function Progress({ title, raised, goal }: IProgress) {
+  const amount = (
+    <span className="text-base text-gray-12">{to_usd(raised)}</span>
+  );
   if (goal == null) {
-    return (
-      <p className="figures text-sm text-gray-11">{to_usd(raised)} raised</p>
-    );
+    return <p className="figures text-sm text-gray-11">{amount} raised</p>;
   }
   return (
     <div className="mt-auto flex flex-col gap-2 pt-1">
       <GoalBar raised={raised} goal={goal} label={`${title}: amount raised`} />
       <p className="figures text-sm text-gray-11">
-        {to_usd(raised)} of {to_usd(goal)}
+        {amount} of {to_usd(goal)} goal
       </p>
     </div>
   );

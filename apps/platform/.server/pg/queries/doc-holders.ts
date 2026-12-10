@@ -1,10 +1,10 @@
-import { and, eq, inArray, or } from "drizzle-orm";
+import { eq, inArray, or } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { db } from "../db";
 import { banking_apps } from "../schema/banking";
 import { doc_url_aliases } from "../schema/doc-alias";
 import { registrations } from "../schema/registration";
-import { user_npo_memberships } from "../schema/user";
+import { user_reaches_any } from "./npo-access";
 
 /** who holds an uploaded document: the owners of the registrations that name
  * it, and the nonprofits whose banking applications do. both empty means no
@@ -67,15 +67,5 @@ export async function is_npo_member(
   npo_ids: number[]
 ): Promise<boolean> {
   if (npo_ids.length === 0) return false;
-  const [row] = await db
-    .select({ npo_id: user_npo_memberships.npo_id })
-    .from(user_npo_memberships)
-    .where(
-      and(
-        eq(user_npo_memberships.user_id, user_id),
-        inArray(user_npo_memberships.npo_id, npo_ids)
-      )
-    )
-    .limit(1);
-  return !!row;
+  return user_reaches_any(db, user_id, npo_ids);
 }

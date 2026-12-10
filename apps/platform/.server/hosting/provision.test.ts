@@ -11,6 +11,7 @@ import {
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { find_live_key, unseal } from "../partner/keys";
+import { put_members } from "../partner/members";
 import { create_endpoint } from "../partner/webhook-endpoints";
 import type { ISendResult } from "../partner/webhook-send";
 import type { DbOrTx } from "../pg/queries/helpers";
@@ -19,6 +20,7 @@ import { hosted_sites } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
 import {
   partner_keys,
+  partner_members,
   partner_tenants,
   partner_webhook_endpoints,
 } from "../pg/schema/partner";
@@ -45,6 +47,7 @@ afterAll(async () => {
 let out: string[];
 
 beforeEach(async () => {
+  await t.db.delete(partner_members);
   await t.db.delete(hosted_sites);
   await t.db.delete(partner_webhook_endpoints);
   await t.db.delete(partner_keys);
@@ -143,6 +146,16 @@ describe("first provision", () => {
     expect((await find_live_key(as_db(t.db), sent))?.id).toBe(live[0].id);
   });
 
+  test("the connector key put_tenant carries is in the site's format", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    const body = hosting.calls.find((c) => c.op === "put_tenant")!.body as {
+      connector_key: string;
+    };
+    expect(body.connector_key).toMatch(/^bgc_[A-Za-z0-9_-]{43}$/);
+  });
+
   test("sends the nonprofit's name, ein, website and members", async () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
@@ -156,7 +169,7 @@ describe("first provision", () => {
       website: "https://hope.example",
     });
     expect(body.members).toEqual([
-      { email: expect.stringContaining("@hope.test"), role: "admin" },
+      { email: expect.stringContaining("@hope.test"), money: true },
     ]);
   });
 
@@ -194,10 +207,10 @@ describe("first provision", () => {
     expect(hosting.calls).toHaveLength(0);
   });
 
-  test("sends only the five oldest members, oldest first", async () => {
+  test("sends every member, oldest first, not only the first five", async () => {
     const npo = await seed_site_npo("hope-water", false);
     // inserted newest first so insertion order is not the answer
-    for (const i of [6, 5, 4, 3, 2, 1]) {
+    for (const i of [8, 7, 6, 5, 4, 3, 2, 1]) {
       const u = (await seed_user(t.db, `m${i}@hope.test`))!;
       await t.db
         .update(user)
@@ -215,7 +228,10 @@ describe("first provision", () => {
       members: unknown;
     };
     expect(body.members).toEqual(
-      [1, 2, 3, 4, 5].map((i) => ({ email: `m${i}@hope.test`, role: "admin" }))
+      [1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({
+        email: `m${i}@hope.test`,
+        money: true,
+      }))
     );
   });
 
@@ -445,6 +461,32 @@ describe("the org's address and notification email", () => {
     const org = sent_org(hosting, "hope-water");
     expect(org.address.city).toBe("Dallas");
     expect(org.notify_email).toBe("new@hope.test");
+  });
+
+  test("a repair of a site whose stored list is empty proceeds and sends the empty list back", async () => {
+    const npo = await seed_site_npo("hope-water");
+    // an empty list has no first member to fall back on: the registration's
+    // email is the contact
+    await register(npo.id, { o_city: "Austin", r_email: "reg@hope.test" });
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    await put_members(as_db(t.db), npo.id, 5, []);
+    await t.db
+      .update(hosted_sites)
+      .set({ connector_key_sealed: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
+
+    await run(hosting, npo.id);
+
+    expect(hosting.count("put_tenant")).toBe(2);
+    const last = hosting.calls.filter((c) => c.op === "put_tenant").at(-1)!;
+    expect((last.body as { members: unknown[] }).members).toEqual([]);
+    expect(sent_org(hosting, "hope-water").notify_email).toBe("reg@hope.test");
+    const [row] = await t.db
+      .select()
+      .from(hosted_sites)
+      .where(eq(hosted_sites.npo_id, npo.id));
+    expect(row.connector_key_sealed).not.toBeNull();
   });
 });
 
@@ -1217,7 +1259,7 @@ describe("connector key", () => {
     const r = await run(hosting, npo.id);
 
     const sent = hosting.stored_connector_keys.get("hope-water")!;
-    expect(sent).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(sent).toMatch(/^bgc_[A-Za-z0-9_-]{43}$/);
     const sealed = await sealed_of(npo.id);
     expect(sealed).not.toBeNull();
     expect(sealed).not.toContain(sent);
@@ -1766,5 +1808,214 @@ describe("a live site without a connector key", () => {
 
     expect(hosting.count("put_tenant")).toBe(puts + 1);
     expect(await sealed_of(npo.id)).not.toBeNull();
+  });
+});
+
+describe("platform client", () => {
+  const stored = async (npo_id: number) => {
+    const site = (await get_site(as_db(t.db), npo_id))!;
+    return {
+      id: site.platform_client_id,
+      secret: site.platform_client_secret_sealed
+        ? unseal(site.platform_client_secret_sealed)
+        : null,
+      sealed: site.platform_client_secret_sealed,
+    };
+  };
+
+  test("an attempt that mints a partner key sends Platform's client and every member with money access", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+
+    const r = await run(hosting, npo.id);
+
+    const sent = hosting.stored_platform_clients.get("hope-water")!;
+    const body = hosting.calls.find((c) => c.op === "put_tenant")!.body as {
+      platform_client: unknown;
+      members: Array<{ email: string; money: boolean }>;
+    };
+    expect(body.platform_client).toEqual(sent);
+    expect(body.members.every((m) => m.money === true)).toBe(true);
+    expect(body.members).toHaveLength(1);
+    // the row keeps the id and the secret sealed: not in the clear
+    const kept = await stored(npo.id);
+    expect(kept.id).toBe(sent.client_id);
+    expect(kept.secret).toBe(sent.client_secret);
+    expect(kept.sealed).not.toContain(sent.client_secret);
+    expect(JSON.stringify([out, r])).not.toContain(sent.client_secret);
+  });
+
+  test("a new attempt replaces the client", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    const first = hosting.stored_platform_clients.get("hope-water")!;
+    await t.db
+      .update(hosted_sites)
+      .set({ connector_key_sealed: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
+
+    await run(hosting, npo.id);
+
+    const second = hosting.stored_platform_clients.get("hope-water")!;
+    expect(second.client_id).not.toBe(first.client_id);
+    expect(second.client_secret).not.toBe(first.client_secret);
+    const kept = await stored(npo.id);
+    expect(kept.id).toBe(second.client_id);
+    expect(kept.secret).toBe(second.client_secret);
+  });
+
+  test("a repeat that mints no key sends no client and keeps the one there", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    const before = await stored(npo.id);
+    hosting.calls.length = 0;
+
+    await run(hosting, npo.id);
+
+    expect(hosting.count("put_tenant")).toBe(0);
+    expect((await stored(npo.id)).id).toBe(before.id);
+  });
+
+  test("a refused repair leaves the client the site works with", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    const working = await stored(npo.id);
+    await t.db
+      .update(hosted_sites)
+      .set({ connector_key_sealed: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
+    hosting.fail_next_on(
+      "put_tenant",
+      () =>
+        new HostingError({
+          status: 422,
+          retryable: false,
+          code: "nope",
+          message: "nope",
+        })
+    );
+
+    await run(hosting, npo.id);
+
+    expect((await stored(npo.id)).id).toBe(working.id);
+  });
+
+  test("a live site with no client gets one on a new attempt", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    await t.db
+      .update(hosted_sites)
+      .set({ platform_client_id: null, platform_client_secret_sealed: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
+
+    await run(hosting, npo.id);
+
+    expect(hosting.count("put_tenant")).toBe(2);
+    expect((await stored(npo.id)).id).toBe(
+      hosting.stored_platform_clients.get("hope-water")!.client_id
+    );
+  });
+});
+
+describe("members sent on a repair", () => {
+  const sent_members = (hosting: FakeHosting) =>
+    (
+      hosting.calls.filter((c) => c.op === "put_tenant").at(-1)!.body as {
+        members: Array<{ email: string; money: boolean }>;
+      }
+    ).members;
+
+  test("a repair sends the stored list with each person's own money value, never forcing true", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    expect(sent_members(hosting).every((m) => m.money)).toBe(true);
+    await put_members(as_db(t.db), npo.id, 5, [
+      { email: "a@hope.test", money: true },
+      { email: "b@hope.test", money: false },
+    ]);
+    await t.db
+      .update(hosted_sites)
+      .set({ connector_key_sealed: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
+
+    await run(hosting, npo.id);
+
+    expect(sent_members(hosting)).toEqual([
+      { email: "a@hope.test", money: true },
+      { email: "b@hope.test", money: false },
+    ]);
+  });
+
+  test("a site that has sent no list is given Platform's team, everyone with money", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    await t.db
+      .update(hosted_sites)
+      .set({ connector_key_sealed: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
+
+    await run(hosting, npo.id);
+
+    const members = sent_members(hosting);
+    expect(members).toHaveLength(1);
+    expect(members[0].money).toBe(true);
+  });
+
+  test("a nonprofit with no team and no stored list is refused, as before", async () => {
+    const npo = await seed_site_npo("hope-water", false);
+    await t.db.delete(user_npo_memberships);
+    const hosting = new FakeHosting();
+    await expect(run(hosting, npo.id)).rejects.toMatchObject({
+      code: "no_members",
+    });
+  });
+});
+
+describe("a stored member list and a new site", () => {
+  const lists = (npo_id: number) =>
+    t.db
+      .select()
+      .from(partner_members)
+      .where(eq(partner_members.npo_id, npo_id));
+
+  test("a list stored before the site existed is removed when the site is first made", async () => {
+    const npo = await seed_site_npo("hope-water");
+    await put_members(as_db(t.db), npo.id, 99, [
+      { email: "old@hope.test", money: true },
+    ]);
+
+    await run(new FakeHosting(), npo.id);
+
+    expect(await lists(npo.id)).toEqual([]);
+    // the site's first list sets it, whatever its version
+    await put_members(as_db(t.db), npo.id, 1, [
+      { email: "site@hope.test", money: true },
+    ]);
+    expect((await lists(npo.id))[0].emails).toEqual(["site@hope.test"]);
+  });
+
+  test("a repeat attempt on the existing site keeps the stored list", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    await put_members(as_db(t.db), npo.id, 3, [
+      { email: "site@hope.test", money: true },
+    ]);
+    await t.db
+      .update(hosted_sites)
+      .set({ connector_key_sealed: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
+
+    await run(hosting, npo.id);
+
+    expect(hosting.count("put_tenant")).toBe(2);
+    const [list] = await lists(npo.id);
+    expect(list).toMatchObject({ version: 3, emails: ["site@hope.test"] });
   });
 });

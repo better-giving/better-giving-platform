@@ -28,6 +28,7 @@ import { db } from "../db";
 import { user } from "../schema/auth";
 import { campaigns } from "../schema/campaign";
 import { fund_members, funds } from "../schema/fund";
+import { npos } from "../schema/npo";
 import { v_donation_total_usd } from "../schema/views";
 import { from_target, to_target } from "./fmt";
 import { type DbOrTx, decode_date_cursor, encode_date_cursor } from "./helpers";
@@ -206,7 +207,18 @@ export async function fund_close(id: string) {
 
 // CASCADE handles fund_memberships cleanup
 export async function fund_delete(id: string) {
-  await db.delete(funds).where(eq(funds.id, id));
+  // the same lock order as a leave (`fund_member_remove`): the nonprofits
+  // that feature this campaign first, then the campaign. a bare delete locks
+  // the campaign first and reaches those nonprofits through the featured-fund
+  // key, so one racing a leave would take the two locks the other way round
+  await db.transaction(async (tx) => {
+    await tx
+      .select({ id: npos.id })
+      .from(npos)
+      .where(eq(npos.featured_fund_id, id))
+      .for("no key update");
+    await tx.delete(funds).where(eq(funds.id, id));
+  });
 }
 
 const HITS_PER_PAGE = 25;
@@ -353,23 +365,55 @@ export async function fund_npo_memberof(
   return rows.map(to_fund_item);
 }
 
-export async function fund_member_remove(
-  fund_id: string,
-  npo_id: number,
-  is_last: boolean
-) {
+export async function fund_member_remove(fund_id: string, npo_id: number) {
   const [fund] = await db.select().from(funds).where(eq(funds.id, fund_id));
   if (!fund) return;
 
-  await db
-    .delete(fund_members)
-    .where(
-      and(eq(fund_members.fund_id, fund_id), eq(fund_members.npo_id, npo_id))
-    );
-
-  if (is_last) {
-    await db.update(funds).set({ active: false }).where(eq(funds.id, fund_id));
-  }
+  // one transaction: leaving never keeps a star on the campaign it left
+  const left_now = await db.transaction(async (tx) => {
+    // `no key update`, here and in a star and a delete: these still wait on one
+    // another, but a donation or membership insert's foreign-key check (key
+    // share) does not wait on them. none of the three writes a unique column
+    //
+    // the nonprofit's row first, always: a star racing this leave waits on it
+    await tx
+      .select({ id: npos.id })
+      .from(npos)
+      .where(eq(npos.id, npo_id))
+      .for("no key update");
+    // then the fund's, so two members leaving at once take turns and the last
+    // one to go is the one that sees an empty member list
+    await tx
+      .select({ id: funds.id })
+      .from(funds)
+      .where(eq(funds.id, fund_id))
+      .for("no key update");
+    const removed = await tx
+      .delete(fund_members)
+      .where(
+        and(eq(fund_members.fund_id, fund_id), eq(fund_members.npo_id, npo_id))
+      )
+      .returning({ npo_id: fund_members.npo_id });
+    // a repeated leave finds nothing to remove: the first one already did it all
+    if (removed.length === 0) return false;
+    await tx
+      .update(npos)
+      .set({ featured_fund_id: null })
+      .where(and(eq(npos.id, npo_id), eq(npos.featured_fund_id, fund_id)));
+    const left = await tx
+      .select({ npo_id: fund_members.npo_id })
+      .from(fund_members)
+      .where(eq(fund_members.fund_id, fund_id))
+      .limit(1);
+    if (left.length === 0) {
+      await tx
+        .update(funds)
+        .set({ active: false })
+        .where(eq(funds.id, fund_id));
+    }
+    return true;
+  });
+  if (!left_now) return;
 
   return {
     fund_id,
@@ -377,6 +421,62 @@ export async function fund_member_remove(
     creator_name: fund.name,
     npo_id,
   };
+}
+
+/**
+ * sets the nonprofit's featured campaign: `on` features `fund_id` (only while
+ * the nonprofit is a member of it), moving the star off any other, so there is
+ * one per nonprofit; off clears it when it is `fund_id`. the state is the
+ * request's, never a flip, so a repeated post lands the same. returns the
+ * featured fund after the change, null when none
+ */
+export async function npo_set_featured_fund(
+  npo_id: number,
+  fund_id: string,
+  on: boolean
+): Promise<string | null> {
+  // the nonprofit's row is locked first, as a leave locks it, so a star racing
+  // a leave reads the membership after the leave has committed
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ featured: npos.featured_fund_id })
+      .from(npos)
+      .where(eq(npos.id, npo_id))
+      .for("no key update");
+    if (!row) return null;
+    let next = row.featured;
+    if (on) {
+      // the campaign is locked after the nonprofit, the order a leave and a
+      // delete use, so a delete cannot land between the membership read and
+      // the update; a campaign already gone leaves the stored star as it is
+      const [live] = await tx
+        .select({ id: funds.id })
+        .from(funds)
+        .where(eq(funds.id, fund_id))
+        .for("no key update");
+      const [member] = live
+        ? await tx
+            .select({ npo_id: fund_members.npo_id })
+            .from(fund_members)
+            .where(
+              and(
+                eq(fund_members.fund_id, fund_id),
+                eq(fund_members.npo_id, npo_id)
+              )
+            )
+        : [];
+      if (member) next = fund_id;
+    } else if (row.featured === fund_id) {
+      next = null;
+    }
+    if (next !== row.featured) {
+      await tx
+        .update(npos)
+        .set({ featured_fund_id: next })
+        .where(eq(npos.id, npo_id));
+    }
+    return next;
+  });
 }
 
 /** get member npo_ids for a fund */

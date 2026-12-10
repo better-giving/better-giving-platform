@@ -1,12 +1,7 @@
 import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { report_error } from "#/errors/report";
 import type { INpoAdmin, IUserBookmark, IUserNpo } from "@/users/interfaces";
-import type {
-  IInviteNew,
-  IUserDb,
-  IUserRow,
-  IUserXNpoUpdate,
-} from "@/users/schema";
+import type { IInviteNew, IUserDb, IUserRow } from "@/users/schema";
 import { db } from "../db";
 import { user } from "../schema/auth";
 import {
@@ -16,6 +11,7 @@ import {
   user_npo_memberships,
 } from "../schema/user";
 import type { DbOrTx } from "./helpers";
+import { reachable_npos, user_reaches_npo } from "./npo-access";
 
 /**
  * this feeds dashboard loaders, whose return value reaches the browser, so
@@ -218,6 +214,7 @@ export async function user_update(
 
 // members joined with users in one query
 export async function npo_admins(npo_id: number): Promise<INpoAdmin[]> {
+  // a nonprofit whose site has not sent a list: its membership rows
   const members = db
     .select({
       id: sql<string | null>`${user.id}`.as("id"),
@@ -227,11 +224,22 @@ export async function npo_admins(npo_id: number): Promise<INpoAdmin[]> {
       pending: sql<boolean>`false`.as("pending"),
     })
     .from(user_npo_memberships)
-    .innerJoin(user, eq(user_npo_memberships.user_id, user.id))
-    .where(eq(user_npo_memberships.npo_id, npo_id));
+    .innerJoin(user, eq(user.id, user_npo_memberships.user_id))
+    .where(
+      and(
+        eq(user_npo_memberships.npo_id, npo_id),
+        sql`not exists (
+          select 1 from partner_members pm_n
+          join hosted_sites hs_n on hs_n.npo_id = pm_n.npo_id
+          where pm_n.npo_id = ${npo_id}
+        )`
+      )
+    );
 
   // pending invites whose invitee hasn't signed up yet — existing-user invites
   // already produced a membership row in npo_admin_tx, so left-join filters them out.
+  // a hosted nonprofit with a list is decided by the list alone, invites
+  // included: someone it omits, or sets to no money access, gets no mail
   const pending = db
     .select({
       id: sql<string | null>`null`.as("id"),
@@ -246,30 +254,45 @@ export async function npo_admins(npo_id: number): Promise<INpoAdmin[]> {
       and(
         eq(user_invites.npo_id, npo_id),
         gt(user_invites.expire_at, new Date().toISOString()),
-        sql`${user.id} is null`
+        sql`${user.id} is null`,
+        sql`not exists (
+          select 1 from partner_members pm_n
+          join hosted_sites hs_n on hs_n.npo_id = pm_n.npo_id
+          where pm_n.npo_id = ${npo_id}
+        )`
       )
     );
 
+  // a hosted nonprofit once its site has sent a list: the people on it with
+  // money access, whether or not they have a Better Giving account. they get
+  // the nonprofit's donation and banking mail at the address the site holds
+  const listed = await db.execute(sql`
+    select u.id as id, lower(mem->>'email') as email,
+           u.first_name as first_name, u.last_name as last_name
+    from partner_members pm
+    join hosted_sites hs on hs.npo_id = pm.npo_id
+    cross join lateral jsonb_array_elements(pm.members) mem
+    left join "user" u on lower(u.email) = lower(mem->>'email') and u.email_verified
+    where pm.npo_id = ${npo_id}
+      and mem->'permissions' @> '["money"]'::jsonb`);
+
   const rows = await members.union(pending);
-  return rows as unknown as INpoAdmin[];
+  return [
+    ...(rows as unknown as INpoAdmin[]),
+    ...(listed.rows as Array<Omit<INpoAdmin, "pending">>).map((r) => ({
+      ...r,
+      pending: false,
+    })),
+  ];
 }
 
-/** holds a membership in this org. a platform admin is the caller's check */
+/** may open this org's admin: the membership rule, or for a hosted nonprofit
+ * the site's list (`./npo-access`). a platform admin is the caller's check */
 export async function npo_admin_member(
   user_id: string,
   npo_id: number
 ): Promise<boolean> {
-  const [row] = await db
-    .select({ npo_id: user_npo_memberships.npo_id })
-    .from(user_npo_memberships)
-    .where(
-      and(
-        eq(user_npo_memberships.user_id, user_id),
-        eq(user_npo_memberships.npo_id, npo_id)
-      )
-    )
-    .limit(1);
-  return row != null;
+  return user_reaches_npo(db, user_id, npo_id);
 }
 
 export async function npo_admin_tx(
@@ -358,26 +381,6 @@ export async function userxnpo_put(
     .onConflictDoNothing();
 }
 
-export async function userxnpo_update(
-  db: DbOrTx,
-  npo_id: number,
-  user_id: string,
-  update: IUserXNpoUpdate
-) {
-  await db
-    .update(user_npo_memberships)
-    .set({
-      alert_banking: update.alert_pref?.banking,
-      alert_donation: update.alert_pref?.donation,
-    })
-    .where(
-      and(
-        eq(user_npo_memberships.user_id, user_id),
-        eq(user_npo_memberships.npo_id, npo_id)
-      )
-    );
-}
-
 export async function userxfund_put(
   db: DbOrTx,
   fund_id: string,
@@ -390,18 +393,8 @@ export async function userxfund_put(
 }
 
 export async function user_npos(user_id: string): Promise<IUserNpo[]> {
-  const rows = await db
-    .select({
-      id: user_npo_memberships.npo_id,
-      alert_banking: user_npo_memberships.alert_banking,
-      alert_donation: user_npo_memberships.alert_donation,
-    })
-    .from(user_npo_memberships)
-    .where(eq(user_npo_memberships.user_id, user_id));
-  return rows.map((r) => ({
-    id: Number(r.id),
-    alert_pref: { banking: r.alert_banking, donation: r.alert_donation },
-  }));
+  const rows = await reachable_npos(db, user_id);
+  return rows.map((r) => ({ id: Number(r.npo_id) }));
 }
 
 export async function user_funds(user_id: string): Promise<string[]> {

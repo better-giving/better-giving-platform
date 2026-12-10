@@ -1,5 +1,4 @@
 import { valibotResolver } from "@hookform/resolvers/valibot";
-import { and, eq } from "drizzle-orm";
 import { href } from "react-router";
 import { getValidatedFormData } from "remix-hook-form";
 import { get_session, to_auth } from "#/.server/auth";
@@ -10,12 +9,12 @@ import type { IProgramDb } from "@/npo";
 import { db } from "$/pg/db";
 import { form_put } from "$/pg/queries/form";
 import { npo_get } from "$/pg/queries/npo";
+import { user_reaches_npo } from "$/pg/queries/npo-access";
 import {
   npo_program_get,
   npo_program_owned,
   npo_programs,
 } from "$/pg/queries/program";
-import { user_npo_memberships } from "$/pg/schema/user";
 import type { Route as AdminRoute } from "../../../routes/admin.$id.forms/+types/route";
 import type { Route as UserRoute } from "../../../routes/dashboard.forms/+types/route";
 import { type FV, schema } from "./schema";
@@ -51,17 +50,8 @@ export const loader = async ({
   if ("id" in params) {
     const npo_id = +params.id;
     if (user.role !== "admin") {
-      const [membership] = await db
-        .select({ npo_id: user_npo_memberships.npo_id })
-        .from(user_npo_memberships)
-        .where(
-          and(
-            eq(user_npo_memberships.user_id, user.id),
-            eq(user_npo_memberships.npo_id, npo_id)
-          )
-        )
-        .limit(1);
-      if (!membership) throw resp.status(403);
+      if (!(await user_reaches_npo(db, user.id, npo_id)))
+        throw resp.status(403);
     }
     //load program options
     const progs = await npo_programs(npo_id);
@@ -116,17 +106,7 @@ export const action = async ({
     const x = params.id;
 
     if (user.role !== "admin") {
-      const [membership] = await db
-        .select({ npo_id: user_npo_memberships.npo_id })
-        .from(user_npo_memberships)
-        .where(
-          and(
-            eq(user_npo_memberships.user_id, user.id),
-            eq(user_npo_memberships.npo_id, +x)
-          )
-        )
-        .limit(1);
-      if (!membership) throw resp.status(403);
+      if (!(await user_reaches_npo(db, user.id, +x))) throw resp.status(403);
     }
     actors = { creator: x, recipient: x };
   } else if (y) {

@@ -522,11 +522,11 @@ describe("payment_intent.succeeded → settlement → UI", () => {
       .toBeInTheDocument();
   });
 
-  it("profile page shows no org-wide total or goal after settlement", async () => {
+  it("org page shows no org-wide total or goal after settlement, only the program's own goal in its card", async () => {
     await fire_webhook();
 
     // targets live in campaigns and programs only, so the settled $100 shows
-    // nowhere on the org page while the program keeps its own target
+    // nowhere on the org page while the program's card keeps its own target
     const Stub = createRoutesStub([
       {
         path: "/org/:org",
@@ -550,7 +550,14 @@ describe("payment_intent.succeeded → settlement → UI", () => {
     expect(screen.getByText("$100", { exact: true }).elements()).toHaveLength(
       0
     );
-    expect(screen.getByText(/goal/).elements()).toHaveLength(0);
+    // the only goal on the page is the program's own, inside its card
+    const goals = screen.getByText(/goal/).elements();
+    expect(goals).toHaveLength(1);
+    const card = goals[0].closest("article");
+    expect(card).not.toBeNull();
+    expect(card?.textContent).toMatch(/Test Program/);
+    // the program's own raised figure (net, about $86), not the settled $100 org-wide
+    expect(goals[0].textContent).toMatch(/^\$86 of \$500 goal$/);
   });
 
   it("increments form ltd and program total_donations after settlement", async () => {

@@ -1,7 +1,9 @@
+import { BareIconButton, show_toast } from "@better-giving/ui";
 import { Arrow, Content, Tooltip } from "@better-giving/ui/tooltip";
 import { Heart } from "lucide-react";
 import { useState } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
+import { report_error } from "#/errors/report";
 import { login_url } from "#/helpers/login-url";
 import { use_user } from "#/hooks/use-user";
 import type { INpoBookmark } from "#/types/user";
@@ -98,5 +100,83 @@ export function BookmarkBtn({
         />
       </button>
     </Tooltip>
+  );
+}
+
+/** the glyph in the brand primary, and its hover step. set on the svg, so the
+ * registry button's own gray inks don't fight it. a registry gap: the bare
+ * icon button has no brand-ink variant */
+export const BARE_INK = "[&>svg]:text-primary hover:[&>svg]:text-primary-hover";
+
+interface IBareBookmarkBtn {
+  npo: INpoBookmark;
+}
+
+/** the favorite as the registry's bare 16px glyph, for a bar whose text is
+ * 16px. signed out it takes the viewer to log in; saved, it is the pressed
+ * toggle the registry draws (filled glyph), both states in the brand primary */
+export function BareBookmarkBtn({ npo }: IBareBookmarkBtn) {
+  const { user, toggle_bookmark } = use_user();
+  const [pending, set_pending] = useState(false);
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+
+  if (user === "loading") {
+    return (
+      <BareIconButton
+        aria-label={`Favorite ${npo.name}`}
+        aria-disabled
+        icon={<Heart />}
+        size="sm"
+        tip={false}
+        classes={BARE_INK}
+      />
+    );
+  }
+
+  if (!user) {
+    return (
+      <BareIconButton
+        aria-label="Log in to save your favorites"
+        icon={<Heart />}
+        size="sm"
+        classes={BARE_INK}
+        onClick={() => navigate(login_url(pathname + search))}
+      />
+    );
+  }
+
+  const is_bookmarked = user.bookmarks.some((b) => b.id === npo.id);
+  return (
+    <BareIconButton
+      // one name true in both states: aria-pressed says whether it is saved
+      aria-label={`Favorite ${npo.name}`}
+      aria-pressed={is_bookmarked}
+      icon={<Heart />}
+      size="sm"
+      classes={BARE_INK}
+      is_loading={pending}
+      onClick={async () => {
+        set_pending(true);
+        // the hook has already put the heart back; this says why it moved
+        const failed = () =>
+          show_toast({
+            type: "error",
+            message: is_bookmarked
+              ? `Couldn't remove ${npo.name} from your favorites. Try again.`
+              : `Couldn't save ${npo.name} to your favorites. Try again.`,
+          });
+        try {
+          if (!(await toggle_bookmark(npo, user))) failed();
+        } catch (err) {
+          // the button comes back, and the failure is reported, not thrown
+          // from a click handler
+          report_error(err);
+          failed();
+        } finally {
+          set_pending(false);
+        }
+      }}
+    />
   );
 }

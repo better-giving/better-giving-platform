@@ -5,13 +5,25 @@ interface ISectionLink {
   /** the section's element id */
   id: string;
   classes?: string;
+  /** `"location"` marks the link for the section in view */
+  "aria-current"?: "location";
   children: ReactNode;
 }
 
 /** an in-page link that scrolls smoothly, unless motion is reduced */
-export function SectionLink({ id, classes = "", children }: ISectionLink) {
+export function SectionLink({
+  id,
+  classes = "",
+  children,
+  ...rest
+}: ISectionLink) {
   return (
-    <a href={`#${id}`} onClick={glide} className={classes}>
+    <a
+      href={`#${id}`}
+      onClick={glide}
+      className={classes}
+      aria-current={rest["aria-current"]}
+    >
       {children}
     </a>
   );

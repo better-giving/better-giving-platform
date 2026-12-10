@@ -1,5 +1,11 @@
-import { Actions, type AskProps, Modal, use_ask } from "@better-giving/ui";
-import { LoaderCircle } from "lucide-react";
+import {
+  Actions,
+  type AskProps,
+  BareIconButton,
+  Modal,
+  use_ask,
+} from "@better-giving/ui";
+import { LoaderCircle, Star } from "lucide-react";
 import { useId, useRef } from "react";
 import {
   href,
@@ -20,9 +26,13 @@ import type { IFundItem } from "@/campaign";
 interface Props extends IFundItem {
   isSelf: boolean;
   isEditor: boolean;
+  /** the one the nonprofit shows first on its Better Giving page, as the list
+   * shows it: a star press in flight already counts */
+  featured?: boolean;
 }
 export const FundItem = (props: Props) => {
   const fetcher = useFetcher({ key: `fund-${props.id}` });
+  const feature_fetcher = useFetcher({ key: `feature-${props.id}` });
   const { pathname } = useLocation();
   const { id: npo_id } = useParams();
   // leave stays on the funds action; this row also renders under /campaigns
@@ -37,6 +47,24 @@ export const FundItem = (props: Props) => {
   const status = fund_row_status(props);
   const editable = status === STATUS_WORD.live || status === STATUS_WORD.draft;
   const busy = fetcher.state !== "idle";
+  // a campaign that can't show on the page (ended, closed, a draft) or that
+  // the nonprofit runs itself can't be starred; one already featured stays
+  // starrable, so it can be unstarred
+  const over = (status !== STATUS_WORD.live || props.isSelf) && !props.featured;
+  const toggle_feature = () => {
+    if (over || feature_fetcher.state !== "idle") return;
+    feature_fetcher.submit(
+      {
+        // not `fund_id`: that field is the leave's (see the funds action)
+        feature_fund_id: props.id,
+        // the state asked for, so a repeated post lands the same
+        featured: String(!props.featured),
+      },
+      leave_action
+        ? { method: "POST", action: leave_action }
+        : { method: "POST" }
+    );
+  };
   const leave = () => {
     void ask(LeaveConfirm, {
       name: props.name,
@@ -72,6 +100,14 @@ export const FundItem = (props: Props) => {
       ends={fund_end(props.expiration, status)}
       actions={(name_id) => (
         <>
+          <BareIconButton
+            aria-label={`Feature ${props.name}`}
+            aria-pressed={!!props.featured}
+            aria-disabled={over || undefined}
+            icon={<Star />}
+            size="xs"
+            onClick={toggle_feature}
+          />
           {props.published && (
             <Link
               to={href("/campaigns/:fund_id", { fund_id: props.id })}

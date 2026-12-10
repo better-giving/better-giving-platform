@@ -729,6 +729,27 @@
       "when": 1796545067349,
       "tag": "0103_partner_members",
       "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1796639733032,
+      "tag": "0104_site_sign_in",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1796645565347,
+      "tag": "0105_site_bank_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1796874723253,
+      "tag": "0106_npo_featured_fund",
+      "breakpoints": true
     }
   ]
 }

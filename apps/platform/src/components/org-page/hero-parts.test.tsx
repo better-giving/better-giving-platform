@@ -57,8 +57,8 @@ describe("org hero", () => {
   test("the mark is the logo, or the name's first letter when there is none", async () => {
     const screen = await render(
       <>
-        <OrgMark name="Riverside Literacy" logo={PIXEL} size="md" />
-        <OrgMark name="(cliccs) Curtin Child" logo={null} size="lg" />
+        <OrgMark name="Riverside Literacy" logo={PIXEL} size="hd" />
+        <OrgMark name="(cliccs) Curtin Child" logo={null} size="hd" />
       </>
     );
     const marks = screen.container.children;
@@ -73,8 +73,8 @@ describe("org hero", () => {
   test("a 3:1 logo is fitted whole in the same square frame the monogram takes", async () => {
     const screen = await render(
       <>
-        <OrgMark name="Curtin Child" logo={WIDE_LOGO} size="md" />
-        <OrgMark name="Curtin Child" logo={null} size="md" />
+        <OrgMark name="Curtin Child" logo={WIDE_LOGO} size="hd" />
+        <OrgMark name="Curtin Child" logo={null} size="hd" />
       </>
     );
     const [logo, monogram] = Array.from(screen.container.children);
@@ -101,22 +101,22 @@ describe("org hero", () => {
   test("a name past the display length steps down a size and wraps in full", async () => {
     await page.viewport(375, 812);
     const fits = "x".repeat(NAME_DISPLAY_MAX);
-    // 70 characters: three lines and more on a phone
+    // 70 characters: three or more lines on a phone
     const long =
       "The Curtin Child Learning Centre for Literacy and Numeracy (CLICCS) WA";
     expect(long).toHaveLength(70);
     const screen = await render(
       <>
-        <OrgName name={fits} scale="lg" />
-        <OrgName name={long} scale="lg" />
+        <OrgName name={fits} />
+        <OrgName name={long} />
       </>
     );
     const [short_h1, long_h1] = screen
       .getByRole("heading", { level: 1 })
       .elements();
-    expect(short_h1).toHaveClass("hero-heading");
-    expect(long_h1).toHaveClass("text-2xl", "md:text-3xl", "lg:text-5xl");
-    expect(long_h1).not.toHaveClass("hero-heading");
+    expect(short_h1).toHaveClass("text-3xl", "md:text-5xl");
+    expect(long_h1).toHaveClass("text-2xl", "md:text-4_5xl/tight");
+    expect(long_h1).not.toHaveClass("text-3xl");
 
     const s = getComputedStyle(long_h1);
     expect(s.webkitLineClamp).toBe("none");

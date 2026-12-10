@@ -53,6 +53,11 @@ export const hosted_sites = pgTable(
     // the site's connector key, sealed under APP_API_ENCRYPTION_KEY; the
     // bearer Platform forwards a hosted nonprofit's connector requests with
     connector_key_sealed: text("connector_key_sealed"),
+    // Platform's client at the site's sign-in: its id, and the secret sealed
+    // like the connector key because Platform presents it at the site's token
+    // endpoint. a new attempt replaces both
+    platform_client_id: text("platform_client_id"),
+    platform_client_secret_sealed: text("platform_client_secret_sealed"),
     last_error: text("last_error"),
     requested_at: timestamptz_now("requested_at"),
     // set once the site's event endpoint passed its signed test
@@ -103,4 +108,45 @@ export const hosted_photo_links = pgTable(
     // the lookup a nonprofit's delete cascades through
     index("hosted_photo_links_npo_id_idx").on(t.npo_id),
   ]
+);
+
+/** a person signed in through a hosted site, with no Better Giving account.
+ * the cookie holds a random token; the row's id is its sha-256, so a copy of
+ * the table is no way in. the session reaches only `npo_id`'s allow-listed
+ * pages, and it is valid only while `expires_at` is ahead and the site's
+ * member list still names the email with money access */
+export const site_sessions = pgTable(
+  "site_sessions",
+  {
+    id: text("id").primaryKey(),
+    npo_id: integer("npo_id")
+      .notNull()
+      .references(() => npos.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    created_at: timestamptz_now("created_at"),
+    expires_at: timestamptz("expires_at").notNull(),
+  },
+  (t) => [index("site_sessions_npo_id_idx").on(t.npo_id)]
+);
+
+/** the emailed code a site session needs before a bank-detail change. one row
+ * per code sent; the newest of a session is the current one. `code_hash` is a
+ * hash of the row id and the code, so the table holds no code. `wrong_tries`
+ * only ever counts up, and a row stops working at five. `verified_at` opens
+ * the form, `spent_at` closes it again after the one change */
+export const site_bank_codes = pgTable(
+  "site_bank_codes",
+  {
+    id: text("id").primaryKey(),
+    session_id: text("session_id")
+      .notNull()
+      .references(() => site_sessions.id, { onDelete: "cascade" }),
+    code_hash: text("code_hash").notNull(),
+    sent_at: timestamptz_now("sent_at"),
+    expires_at: timestamptz("expires_at").notNull(),
+    wrong_tries: integer("wrong_tries").notNull().default(0),
+    verified_at: timestamptz("verified_at"),
+    spent_at: timestamptz("spent_at"),
+  },
+  (t) => [index("site_bank_codes_session_id_idx").on(t.session_id)]
 );

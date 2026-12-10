@@ -1,0 +1,2 @@
+ALTER TABLE "npos" ADD COLUMN "featured_fund_id" text;--> statement-breakpoint
+ALTER TABLE "npos" ADD CONSTRAINT "npos_featured_fund_id_funds_id_fk" FOREIGN KEY ("featured_fund_id") REFERENCES "public"."funds"("id") ON DELETE set null ON UPDATE no action;
