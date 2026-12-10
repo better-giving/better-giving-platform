@@ -6,9 +6,9 @@ import {
   user_ctx,
 } from "#/.server/auth";
 import { DashboardFrame, rail_from } from "#/components/dashboard-frame";
-import { hosted_site_of } from "$/hosting/public";
 import { db } from "$/pg/db";
 import { npo_get } from "$/pg/queries/npo";
+import { is_list_governed } from "$/pg/queries/npo-access";
 import type { Route } from "./+types/route";
 import { linkGroups, site_link_groups } from "./constants";
 import { OrgSwitcher } from "./org-switcher";
@@ -35,10 +35,11 @@ export const loader = async ({ context, request }: Route.LoaderArgs) => {
     account: await account_of(user),
     id,
     rail: rail_from(request),
-    // the layout sends every other url of a hosted nonprofit to its landing,
-    // staff aside, so the menu shows the same pages and no more
+    // the layout sends an account's other urls to the landing when the site's
+    // stored list governs the nonprofit (whatever state the site is in), staff
+    // aside, so the menu shows the same pages and no more, by the same test
     site_menu:
-      !!site || (user.role !== "admin" && !!(await hosted_site_of(db, id))),
+      !!site || (user.role !== "admin" && (await is_list_governed(db, id))),
     site_session: !!site,
     endow: {
       logo: npo.logo,

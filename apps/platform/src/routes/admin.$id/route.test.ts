@@ -1,8 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
 
 const npo_get = vi.hoisted(() => vi.fn());
-const hosted_site_of = vi.hoisted(() => vi.fn(async () => null));
-vi.mock("$/hosting/public", () => ({ hosted_site_of }));
+const is_list_governed = vi.hoisted(() => vi.fn(async () => false));
+vi.mock("$/pg/queries/npo-access", () => ({ is_list_governed }));
 vi.mock("$/pg/db", () => ({ db: {} }));
 vi.mock("$/pg/queries/npo", () => ({ npo_get }));
 vi.mock("#/.server/auth", async () =>
@@ -64,10 +64,26 @@ describe("npo admin layout loader", () => {
       allocation: {},
       payout_minimum: 0,
     });
-    hosted_site_of.mockResolvedValue({ label: "lantern" } as never);
+    // the stored list governs, whatever state the site is in: the menu follows
+    // the same test as the layout's page limit
+    is_list_governed.mockResolvedValue(true);
     expect(((await load()) as any).site_menu).toBe(true);
     expect(((await load()) as any).site_session).toBe(false);
     expect(((await load({ role: "admin" })) as any).site_menu).toBe(false);
+  });
+
+  test("a paused site whose list governs the nonprofit still gets the hosted menu: the menu asks the layout's own test, not whether the site is live", async () => {
+    npo_get.mockResolvedValue({
+      name: "Lantern",
+      logo: "",
+      allocation: {},
+      payout_minimum: 0,
+    });
+    // a paused site is not live, so a live-site check would say no here
+    is_list_governed.mockClear();
+    is_list_governed.mockResolvedValue(true);
+    expect(((await load()) as any).site_menu).toBe(true);
+    expect(is_list_governed).toHaveBeenCalledWith(expect.anything(), NPO_ID);
   });
 
   test("a nonprofit that is not hosted keeps its whole menu", async () => {
@@ -77,7 +93,7 @@ describe("npo admin layout loader", () => {
       allocation: {},
       payout_minimum: 0,
     });
-    hosted_site_of.mockResolvedValue(null as never);
+    is_list_governed.mockResolvedValue(false);
     expect(((await load()) as any).site_menu).toBe(false);
   });
 });
