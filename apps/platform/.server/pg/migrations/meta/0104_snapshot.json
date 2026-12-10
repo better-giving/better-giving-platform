@@ -1,5 +1,5 @@
 {
-  "id": "418d8698-c81e-4c3a-8458-985944903b21",
+  "id": "5e54b5f4-592b-4d7d-813c-37912116a2d9",
   "prevId": "d513da18-d698-412e-8269-f987775cf9ba",
   "version": "7",
   "dialect": "postgresql",
@@ -3923,6 +3923,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "platform_client_id": {
+          "name": "platform_client_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "platform_client_secret_sealed": {
+          "name": "platform_client_secret_sealed",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "last_error": {
           "name": "last_error",
           "type": "text",
@@ -4008,6 +4020,80 @@
           "value": "\"hosted_sites\".\"state\" in ('requested', 'creating', 'live', 'paused', 'failed')"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.site_sessions": {
+      "name": "site_sessions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "npo_id": {
+          "name": "npo_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamptz",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamptz",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "site_sessions_npo_id_idx": {
+          "name": "site_sessions_npo_id_idx",
+          "columns": [
+            {
+              "expression": "npo_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "site_sessions_npo_id_npos_id_fk": {
+          "name": "site_sessions_npo_id_npos_id_fk",
+          "tableFrom": "site_sessions",
+          "tableTo": "npos",
+          "columnsFrom": [
+            "npo_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.bal_log_entries": {
@@ -5236,12 +5322,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "featured_fund_id": {
-          "name": "featured_fund_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "w_form": {
           "name": "w_form",
           "type": "text",
@@ -5484,19 +5564,6 @@
             "referral_id"
           ],
           "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "npos_featured_fund_id_funds_id_fk": {
-          "name": "npos_featured_fund_id_funds_id_fk",
-          "tableFrom": "npos",
-          "tableTo": "funds",
-          "columnsFrom": [
-            "featured_fund_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -6471,6 +6538,13 @@
           "type": "text[]",
           "primaryKey": false,
           "notNull": true
+        },
+        "members": {
+          "name": "members",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
         },
         "updated_at": {
           "name": "updated_at",

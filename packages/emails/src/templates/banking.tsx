@@ -1,7 +1,5 @@
-import { flat_colors } from "@better-giving/brand/flat";
 import { Text } from "react-email";
 import { ErrorBand } from "../components/error-band";
-import { Link } from "../components/link";
 import { MailTo } from "../components/mail-to";
 import { PublicLayout } from "../components/public-layout";
 import { APP_NAME, EMAILS } from "../constants";
@@ -30,24 +28,9 @@ const subjects: Record<Action, string> = {
   default: `${APP_NAME}: Banking application received`,
 };
 
-function Jsx({ action, account_summary, rejection_reason, base_url }: IData) {
+function Jsx({ action, account_summary, rejection_reason }: IData) {
   return (
-    <PublicLayout
-      bottom_content={
-        <Text
-          style={{
-            textAlign: "center",
-            fontSize: 12,
-            color: flat_colors.gray_11,
-          }}
-        >
-          Getting too many emails?{" "}
-          <Link href={`${base_url}/dashboard/settings`}>
-            Manage your preferences
-          </Link>
-        </Text>
-      }
-    >
+    <PublicLayout>
       <Text>Hi,</Text>
       <Text style={{ marginBottom: 4 }}>
         Thank you for submitting your bank details.

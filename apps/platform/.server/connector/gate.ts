@@ -6,7 +6,8 @@ import {
 } from "#/.server/auth/rate-limit";
 import { photo_upload_quota } from "@/constants/upload";
 import type { DbOrTx } from "../pg/queries/helpers";
-import { find_live_key } from "./keys";
+import { user_reaches_npo } from "../pg/queries/npo-access";
+import { find_live_key, revoke_key } from "./keys";
 import { problem } from "./problem";
 
 const IP_QUOTA = {
@@ -42,6 +43,18 @@ export async function require_live_key(
   if (!token) return problem(401, "key_refused");
   const live = await find_live_key(db, token);
   if (!live) return problem(401, "key_refused");
+  // the key is the allowing person's: it stops with their access, which a
+  // hosted nonprofit's site can end by dropping them from its list, with no
+  // member removal here to revoke it. it is revoked, not suspended, as a
+  // removed member's keys are
+  if (!(await user_reaches_npo(db, live.allowed_by, live.npo_id))) {
+    await revoke_key(db, {
+      id: live.id,
+      npo_id: live.npo_id,
+      revoked_by: null,
+    });
+    return problem(401, "key_refused");
+  }
   return live;
 }
 

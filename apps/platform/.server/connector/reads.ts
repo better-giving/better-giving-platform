@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import {
   all_method_ids,
   freqs_default,
@@ -8,6 +8,7 @@ import type { TCampaignStatus } from "@/campaign";
 import { fund_closes_at } from "@/campaign/is-open";
 import type { DonateMethodId, IIncrement, TFrequency } from "@/schemas";
 import type { DbOrTx } from "../pg/queries/helpers";
+import { reachable_npos } from "../pg/queries/npo-access";
 import { campaigns } from "../pg/schema/campaign";
 import { pg_text_to_iso } from "../pg/schema/columns";
 import { donation_disputes } from "../pg/schema/dispute";
@@ -22,7 +23,6 @@ import { forms } from "../pg/schema/form";
 import { funds } from "../pg/schema/fund";
 import { npo_media, npos } from "../pg/schema/npo";
 import { subscriptions } from "../pg/schema/subscription";
-import { user_npo_memberships } from "../pg/schema/user";
 import { block_catalog } from "./catalog";
 import { encode_list_cursor, type ListCursor } from "./cursor";
 import {
@@ -271,13 +271,15 @@ export async function list_nonprofits(
   const refused = refuse(issues);
   if (refused) return refused;
 
-  const rows = await db
-    .select({ id: npos.id, name: npos.name, logo: npos.logo })
-    .from(user_npo_memberships)
-    .innerJoin(npos, eq(npos.id, user_npo_memberships.npo_id))
-    .where(eq(user_npo_memberships.user_id, live.allowed_by))
-    // lower(): C / C.UTF-8 collation (pglite, neon) sorts every capital before "a"
-    .orderBy(asc(sql`lower(${npos.name})`), asc(npos.name), asc(npos.id));
+  const ids = (await reachable_npos(db, live.allowed_by)).map((r) => r.npo_id);
+  const rows = ids.length
+    ? await db
+        .select({ id: npos.id, name: npos.name, logo: npos.logo })
+        .from(npos)
+        .where(inArray(npos.id, ids))
+        // lower(): C / C.UTF-8 collation (pglite, neon) sorts every capital before "a"
+        .orderBy(asc(sql`lower(${npos.name})`), asc(npos.name), asc(npos.id))
+    : [];
 
   const items = rows.map((row) => ({
     id: String(row.id),

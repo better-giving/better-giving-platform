@@ -6,7 +6,6 @@ import {
   HomeIcon,
   MegaphoneIcon,
   RefreshCw,
-  Settings,
 } from "lucide-react";
 import type { LinkGroup } from "#/components/dashboard-frame";
 
@@ -15,7 +14,6 @@ export const routes = {
   edit_profile: "edit-profile",
   donations: "donations",
   funds: "funds",
-  settings: "settings",
   referrals: "referrals",
   subscriptions: "subscriptions",
   forms: "forms",
@@ -52,13 +50,6 @@ export const linkGroups: LinkGroup[] = [
         to: routes.edit_profile,
         icon: {
           fn: CircleUserRound,
-        },
-      },
-      {
-        title: "Settings",
-        to: routes.settings,
-        icon: {
-          fn: Settings,
         },
       },
       {

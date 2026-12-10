@@ -4,10 +4,15 @@ import { get_session, to_auth } from "#/.server/auth";
 import { resp } from "@/helpers/https";
 import { $int_gte1 } from "@/npo/schema";
 import { reg_id } from "@/reg/schema";
+import { has_site_cookie } from "@/site-pages";
 import { stripe as stripe_env } from "$/env";
 import { stripe } from "$/kit/stripe";
 import { sign_state } from "$/stripe-connect/state";
-import { return_path, target_access } from "$/stripe-connect/target";
+import {
+  type IConnectActor,
+  return_path,
+  target_access,
+} from "$/stripe-connect/target";
 import type { Route } from "./+types/route";
 
 const target_query = v.variant("kind", [
@@ -18,7 +23,12 @@ const target_query = v.variant("kind", [
 export async function loader({ request, url }: Route.LoaderArgs) {
   if (!stripe_env.connect_routing) return resp.status(404);
   const { user } = await get_session(request);
-  if (!user) return to_auth(url);
+  // a person signed in through a hosted site has no account: their own
+  // nonprofit's Stripe is theirs to connect, once the emailed code is verified
+  // (it is a bank change), so the first click goes through the code step and
+  // comes back here
+  const has_site = has_site_cookie(request);
+  if (!user && !has_site) return to_auth(url);
   const client_id = stripe_env.connect_client_id;
   if (!client_id) return resp.status(503, "stripe connect is not configured");
 
@@ -26,7 +36,36 @@ export async function loader({ request, url }: Route.LoaderArgs) {
   if (!p.success) return resp.status(400, p.issues[0].message);
   const t = p.output;
 
-  const access = await target_access(user, t);
+  let actor: IConnectActor | undefined = user;
+  if (t.kind === "npo" && has_site) {
+    const [{ db }, { bank_form_caller }] = await Promise.all([
+      import("$/pg/db"),
+      import("$/site-auth/bank-code"),
+    ]);
+    const caller = await bank_form_caller(db, request, user, t.npo_id);
+    if (caller?.who === "site") {
+      if (caller.npo_id !== t.npo_id) return resp.status(403);
+      if (!caller.unlocked) {
+        const { sign_finish } = await import("$/site-auth/bank-code");
+        const finish = sign_finish(
+          caller.session_id,
+          url.searchParams.get("replace") === "1" ? "stripe-replace" : "stripe"
+        );
+        return redirect(
+          `/admin/${t.npo_id}/banking/new?finish=${encodeURIComponent(finish)}`
+        );
+      }
+      actor = {
+        id: caller.id,
+        email: caller.email,
+        role: null,
+        site_npo: caller.npo_id,
+      };
+    }
+  }
+  if (!actor) return to_auth(url);
+
+  const access = await target_access(actor, t);
   if (!access.ok) return resp.status(access.status);
 
   // the ui asks before replacing, and says so with replace=1
@@ -40,7 +79,7 @@ export async function loader({ request, url }: Route.LoaderArgs) {
     response_type: "code",
     scope: "read_write",
     redirect_uri: `${url.origin}/api/stripe-connect/callback`,
-    state: sign_state({ t, uid: user.id, replace }),
+    state: sign_state({ t, uid: actor.id, replace }),
   });
   return redirect(to);
 }

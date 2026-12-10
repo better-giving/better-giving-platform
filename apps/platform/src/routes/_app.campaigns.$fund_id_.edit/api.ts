@@ -16,8 +16,9 @@ import {
   fund_close,
   fund_update as fund_update_fn,
 } from "$/pg/queries/fund";
+import { user_reaches_npo } from "$/pg/queries/npo-access";
 import { funds } from "$/pg/schema/fund";
-import { user_fund_memberships, user_npo_memberships } from "$/pg/schema/user";
+import { user_fund_memberships } from "$/pg/schema/user";
 import type { Route } from "./+types/route";
 
 export interface LoaderData {
@@ -44,17 +45,9 @@ const assert_fund_editor = async (
     .limit(1);
 
   if (!fund_mem && fund.npo_owner) {
-    const [npo_mem] = await db
-      .select({ npo_id: user_npo_memberships.npo_id })
-      .from(user_npo_memberships)
-      .where(
-        and(
-          eq(user_npo_memberships.user_id, user.id),
-          eq(user_npo_memberships.npo_id, fund.npo_owner)
-        )
-      )
-      .limit(1);
-    if (!npo_mem) throw resp.status(403);
+    if (!(await user_reaches_npo(db, user.id, fund.npo_owner))) {
+      throw resp.status(403);
+    }
   } else if (!fund_mem) {
     throw resp.status(403);
   }
