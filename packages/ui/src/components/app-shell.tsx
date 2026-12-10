@@ -13,6 +13,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -24,18 +25,27 @@ import { Modal } from "./modal";
 import { type NavGroup, NavList } from "./nav-list";
 import { bar_has_content, TopBar } from "./top-bar";
 
+const useBeforePaint =
+  typeof window === "undefined" ? useEffect : useLayoutEffect;
+
 /** full literal class strings, never composed: tailwind v4 is a jit over
  *  source text. the sizes are the item's own variables: the sidebar 16rem,
- *  3.5rem as a rail, the bar 4rem. the drawer is portaled out of the shell,
+ *  3.5rem as a rail, the bar 4rem, the footer what it measures (one 44px
+ *  line until then, 0 without one). the drawer is portaled out of the shell,
  *  so it declares the bar's height for its own head too. the sidebar's track
  *  is the one layout that animates: it eases between the two widths over
  *  --duration-slow */
 const bar_h = "[--ds-bar-h:--spacing(16)]";
 const shell_class = [
-  "grid min-block-dvh grid-cols-[var(--ds-sidebar-w)_minmax(0,1fr)] grid-rows-[var(--ds-bar-h)_1fr] bg-background text-gray-12 transition-[grid-template-columns] duration-slow ease-in-out max-md:grid-cols-[minmax(0,1fr)]",
-  "md:data-bare:grid-rows-[minmax(0,1fr)]",
+  "grid min-block-dvh grid-cols-[var(--ds-sidebar-w)_minmax(0,1fr)] grid-rows-[var(--ds-bar-h)_minmax(0,1fr)_auto] bg-background text-gray-12 transition-[grid-template-columns] duration-slow ease-in-out max-md:grid-cols-[minmax(0,1fr)]",
+  "md:data-bare:grid-rows-[minmax(0,1fr)_auto]",
   `${bar_h} [--ds-sidebar-w:--spacing(64)] [--ds-sidebar-w-collapsed:--spacing(14)] data-collapsed:[--ds-sidebar-w:var(--ds-sidebar-w-collapsed)]`,
 ].join(" ");
+/** the footer: the page's padding inline, 24px under, a line of 14px
+ *  gray-11 items 20px apart that wraps 4px under itself; its links gray-12
+ *  hovered or pressed, and underlined hovered */
+const footer_class =
+  "flex flex-wrap gap-x-5 gap-y-1 px-5 pbe-6 text-sm/5 text-gray-11 md:px-10 [&_a]:rounded [&_a]:hover:text-gray-12 [&_a]:hover:underline [&_a]:active:text-gray-12 [&_a]:focus-visible:outline-2 [&_a]:focus-visible:outline-offset-2 [&_a]:focus-visible:outline-ring";
 /** the rail: labels, group titles, counts and the account's text leave sight
  *  but stay in the accessible names; rows hold their glyph on the rail's line
  *  by padding, never by centring in a width that is still moving; groups part
@@ -178,6 +188,12 @@ const LABELS: Labels = {
   expand: "Expand sidebar",
 };
 
+/** `Omit` over each member of a union: the bar's props are one, and a plain
+ *  `Omit` flattens it */
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
+  ? Omit<T, K>
+  : never;
+
 type Props = {
   /** the product mark, linking home: the app's own; the registry ships no
    *  logo. the open sidebar's head and the drawer's show it; the rail shows
@@ -201,7 +217,7 @@ type Props = {
    *  then starts at the frame's top edge. `progress` alone does not keep the
    *  bar: in the shell the page passes none and places `RouteProgress` as a
    *  direct child of `children`, which the shell pins. */
-  bar: Omit<
+  bar: DistributiveOmit<
     ComponentProps<typeof TopBar>,
     "brand" | "account" | "signed_out" | "menu_button"
   >;
@@ -211,6 +227,10 @@ type Props = {
   onCollapsedChange: (collapsed: boolean) => void;
   /** the page: rendered in `<main>`. */
   children: ReactNode;
+  /** the app's footer line (a copyright, its links), in `<footer>` after
+   *  `<main>`: at the foot of the view on a short page, after the content on
+   *  a long one. */
+  footer?: ReactNode;
   /** the id of `<main>`, which the skip link moves focus to. @default "main" */
   main_id?: string;
   labels?: Partial<Labels>;
@@ -232,6 +252,7 @@ export function AppShell({
   collapsed,
   onCollapsedChange,
   children,
+  footer,
   main_id = "main",
   labels,
   classes = "",
@@ -283,12 +304,36 @@ export function AppShell({
     return () => wide.removeEventListener("change", close);
   }, [drawer]);
 
+  // --ds-view-h leaves out the footer: its height is measured, as it wraps
+  // on a narrow page, before the first paint, and set on the root that
+  // declares the shell's other heights
+  const shell_ref = useRef<HTMLDivElement>(null);
+  const footer_ref = useRef<HTMLElement>(null);
+  // a falsy slot is an absent one: `footer={signed_in && <Legal />}`
+  const has_footer =
+    footer !== undefined && footer !== null && footer !== false;
+  useBeforePaint(() => {
+    const shell = shell_ref.current;
+    const foot = footer_ref.current;
+    if (!shell || !foot) return;
+    const measure = () =>
+      shell.style.setProperty("--ds-footer-h", `${foot.offsetHeight}px`);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(foot);
+    return () => {
+      watch.disconnect();
+      shell.style.removeProperty("--ds-footer-h");
+    };
+  }, [has_footer]);
+
   const bare = !bar_has_content(bar);
   return (
     <div
+      ref={shell_ref}
       data-collapsed={collapsed || undefined}
       data-bare={bare || undefined}
-      className={`${shell_class} ${classes}`}
+      className={`${shell_class} ${has_footer ? "[--ds-footer-h:--spacing(11)]" : "[--ds-footer-h:0px]"} ${classes}`}
     >
       <a href={`#${main_id}`} className={skip_class}>
         {l.skip}
@@ -348,10 +393,15 @@ export function AppShell({
       <main
         id={main_id}
         tabIndex={-1}
-        className="flex min-inline-0 flex-col gap-5 px-5 py-6 outline-none [--ds-page-min:0px] [--ds-view-h:calc(100dvh_-_var(--ds-bar-h))] md:in-data-bare:[--ds-bar-h:0px] md:in-data-bare:col-start-2 md:in-data-bare:row-start-1 md:px-10 md:py-8 [&>[data-route-progress]]:fixed md:[&>[data-route-progress]]:inset-s-(--ds-sidebar-w)"
+        className="flex min-inline-0 flex-col gap-5 px-5 py-6 outline-none [--ds-page-min:0px] [--ds-view-h:calc(100dvh_-_var(--ds-bar-h)_-_var(--ds-footer-h))] md:in-data-bare:[--ds-bar-h:0px] md:in-data-bare:col-start-2 md:in-data-bare:row-start-1 md:px-10 md:py-8 [&>[data-route-progress]]:fixed md:[&>[data-route-progress]]:inset-s-(--ds-sidebar-w)"
       >
         {children}
       </main>
+      {has_footer && (
+        <footer ref={footer_ref} className={footer_class}>
+          {footer}
+        </footer>
+      )}
       <Modal
         size="none"
         open={drawer}

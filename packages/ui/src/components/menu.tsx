@@ -99,6 +99,10 @@ type Props = {
   /** `false` keeps the panel open after a row is chosen, for a list of
    *  `MenuCheckboxItem`s ticked one after another. @default true */
   close_on_select?: boolean;
+  /** the panel's name, in place of the trigger's: a trigger named for its
+   *  value ("Greenfield Food Bank, switch organization") names its panel for
+   *  the action ("Switch organization"). */
+  label?: string;
   /** appended last, on the panel. */
   classes?: string;
   /** the trigger, as a ref: to move focus to it yourself. */
@@ -116,6 +120,7 @@ export function Menu({
   open,
   onOpenChange,
   close_on_select = true,
+  label,
   classes = "",
   ref,
 }: Props) {
@@ -123,6 +128,7 @@ export function Menu({
   const shown = open ?? is_open;
   const theme = use_theme_host(shown);
   const header_id = useId();
+  const label_id = useId();
   const [described, set_described] = useState(false);
   const [header] = useState<HeaderSlot>(() => ({
     id: header_id,
@@ -169,6 +175,9 @@ export function Menu({
             // the header is no row, so the reader's menu mode skips it: its
             // text reaches the reader as the panel's description
             aria-describedby={described ? header_id : undefined}
+            // zag names the panel by the trigger, and an undefined prop does
+            // not override it
+            aria-labelledby={label ? label_id : undefined}
             onPointerMove={(e) => {
               e.currentTarget.dataset.pointer = "";
             }}
@@ -182,6 +191,11 @@ export function Menu({
               set(false);
             }}
           >
+            {label && (
+              <span id={label_id} hidden>
+                {label}
+              </span>
+            )}
             <HeaderContext value={header}>{children}</HeaderContext>
           </ArkMenu.Content>
         </ArkMenu.Positioner>
