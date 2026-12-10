@@ -1,3 +1,4 @@
+import { Toaster } from "@better-giving/ui";
 import { useState } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -194,6 +195,46 @@ describe("org header", () => {
 
     fail(new Error("offline"));
     await expect.element(fav).not.toHaveAttribute("aria-busy", "true");
+  });
+
+  it("says a favorite didn't save when the server turns it down", async () => {
+    user_mock.current = { bookmarks: [] };
+    // an HTTP error resolves rather than throws: the hook answers false
+    toggle_bookmark.mockResolvedValueOnce(false);
+    const screen = await render(<Toaster>{header()}</Toaster>);
+    const fav = screen.getByRole("button", {
+      name: "Favorite Acme Relief",
+      exact: true,
+    });
+
+    await fav.click();
+    await expect
+      .element(
+        screen.getByText(
+          "Couldn't save Acme Relief to your favorites. Try again.",
+          { exact: true }
+        )
+      )
+      .toBeVisible();
+    await expect.element(fav).not.toHaveAttribute("aria-busy", "true");
+  });
+
+  it("says a favorite didn't come off when the request throws", async () => {
+    user_mock.current = { bookmarks: [{ id: 7, name: "Acme Relief" }] };
+    toggle_bookmark.mockRejectedValueOnce(new Error("offline"));
+    const screen = await render(<Toaster>{header()}</Toaster>);
+
+    await screen
+      .getByRole("button", { name: "Favorite Acme Relief", exact: true })
+      .click();
+    await expect
+      .element(
+        screen.getByText(
+          "Couldn't remove Acme Relief from your favorites. Try again.",
+          { exact: true }
+        )
+      )
+      .toBeVisible();
   });
 
   it("names the favorite while the viewer is still loading, and holds it", async () => {

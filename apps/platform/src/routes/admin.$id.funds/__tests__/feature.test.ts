@@ -353,6 +353,20 @@ describe("featuring a supporter campaign", () => {
     expect(await featured_of(npo.id)).toBeNull();
   });
 
+  it("refuses a campaign that was closed early", async () => {
+    const { npo, admin, supporter } = await setup();
+    const closed = await supporter(1, { active: false });
+
+    const res = await post(npo.id, admin, {
+      fund_id: closed.id,
+      intent: "feature",
+      featured: "true",
+    });
+
+    expect(res.error).toMatch(/ended/);
+    expect(await featured_of(npo.id)).toBeNull();
+  });
+
   it("refuses a campaign the nonprofit is not part of", async () => {
     const { npo, other, admin, outsider } = await setup();
     const elsewhere = await seed_fund(db(), {

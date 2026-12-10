@@ -47,7 +47,7 @@ describe("fund as a give item", () => {
   });
 
   it("ends at noon UTC the day after its expiration date, the hour it closes everywhere", () => {
-    // expiring five days from now
+    // expiring on the 28th
     const expires = Date.parse("2026-10-28T00:00:00Z") / 1000;
     const { ends_at } = fund_give(fund({ expiration: expires }), NPO_ID);
     expect(ends_at).toBe("2026-10-29T12:00:00.000Z");
@@ -374,6 +374,11 @@ describe("the Campaigns list order", () => {
   it("drops a featured campaign that has ended, keeping today's order", () => {
     const ended = supporter("s2", { expiration: 1577836800 });
     expect(ids("s2", [supporter("s1"), ended])).toEqual(["c1", "c2", "s1"]);
+  });
+
+  it("drops a featured campaign that was closed early, keeping today's order", () => {
+    const closed = supporter("s2", { active: false });
+    expect(ids("s2", [supporter("s1"), closed])).toEqual(["c1", "c2", "s1"]);
   });
 
   it("ignores a featured id that is not among the open supporter campaigns", () => {

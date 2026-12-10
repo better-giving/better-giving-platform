@@ -136,8 +136,12 @@ async function render_funds(
   npo_id: number,
   user = MOCK_USER,
   search = "",
-  // holds the route action open so a test can read the in-flight leave
-  hold?: { gate: Promise<void>; posts: { n: number } }
+  // holds the route action open so a test can read the in-flight post
+  hold?: {
+    gate: Promise<void>;
+    posts: { n: number };
+    bodies?: Record<string, FormDataEntryValue>[];
+  }
 ) {
   const mdlwr = [
     async ({ context }: any, next: any) => {
@@ -155,6 +159,9 @@ async function render_funds(
       action: (hold
         ? async (args: any) => {
             hold.posts.n += 1;
+            hold.bodies?.push(
+              Object.fromEntries(await args.request.clone().formData())
+            );
             await hold.gate;
             return action(args);
           }
@@ -947,5 +954,66 @@ describe("funds: feature star", () => {
         screen.getByRole("button", { name: "Feature Old drive", exact: true })
       )
       .toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("moving the star posts the row asked for and shows one starred row while it lands", async () => {
+    const { npo, seed } = await seed_drives();
+    const spring = await seed(1, "Spring drive");
+    const fall = await seed(2, "Fall drive");
+    await test_db
+      .current!.db.update(npos)
+      .set({ featured_fund_id: spring.id })
+      .where(eq(npos.id, npo.id));
+
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const posts = { n: 0 };
+    const bodies: Record<string, FormDataEntryValue>[] = [];
+    const screen = await render_funds(
+      npo.id,
+      { ...MOCK_USER, endowments: [npo.id] },
+      "",
+      { gate, posts, bodies }
+    );
+    const star = (name: string) =>
+      screen.getByRole("button", { name: `Feature ${name}`, exact: true });
+    const starred = () =>
+      screen
+        .getByRole("button", { name: /^Feature / })
+        .elements()
+        .filter((el) => el.getAttribute("aria-pressed") === "true")
+        .map((el) => el.getAttribute("aria-label"));
+
+    try {
+      await expect
+        .element(star("Spring drive"))
+        .toHaveAttribute("aria-pressed", "true");
+      await star("Fall drive").click();
+
+      await vi.waitFor(() =>
+        expect(bodies).toEqual([{ feature_fund_id: fall.id, featured: "true" }])
+      );
+      // in flight: the star has already moved, and only one row holds it
+      await expect
+        .element(star("Fall drive"))
+        .toHaveAttribute("aria-pressed", "true");
+      expect(starred()).toEqual(["Feature Fall drive"]);
+    } finally {
+      release();
+    }
+
+    await vi.waitFor(async () => {
+      const [row] = await test_db
+        .current!.db.select({ featured: npos.featured_fund_id })
+        .from(npos)
+        .where(eq(npos.id, npo.id));
+      expect(row.featured).toBe(fall.id);
+    });
+    await expect
+      .element(star("Spring drive"))
+      .toHaveAttribute("aria-pressed", "false");
+    expect(starred()).toEqual(["Feature Fall drive"]);
   });
 });

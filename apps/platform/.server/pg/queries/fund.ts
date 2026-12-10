@@ -216,7 +216,7 @@ export async function fund_delete(id: string) {
       .select({ id: npos.id })
       .from(npos)
       .where(eq(npos.featured_fund_id, id))
-      .for("update");
+      .for("no key update");
     await tx.delete(funds).where(eq(funds.id, id));
   });
 }
@@ -371,19 +371,23 @@ export async function fund_member_remove(fund_id: string, npo_id: number) {
 
   // one transaction: leaving never keeps a star on the campaign it left
   const left_now = await db.transaction(async (tx) => {
+    // `no key update`, here and in a star and a delete: these still wait on one
+    // another, but a donation or membership insert's foreign-key check (key
+    // share) does not wait on them. none of the three writes a unique column
+    //
     // the nonprofit's row first, always: a star racing this leave waits on it
     await tx
       .select({ id: npos.id })
       .from(npos)
       .where(eq(npos.id, npo_id))
-      .for("update");
+      .for("no key update");
     // then the fund's, so two members leaving at once take turns and the last
     // one to go is the one that sees an empty member list
     await tx
       .select({ id: funds.id })
       .from(funds)
       .where(eq(funds.id, fund_id))
-      .for("update");
+      .for("no key update");
     const removed = await tx
       .delete(fund_members)
       .where(
@@ -438,7 +442,7 @@ export async function npo_set_featured_fund(
       .select({ featured: npos.featured_fund_id })
       .from(npos)
       .where(eq(npos.id, npo_id))
-      .for("update");
+      .for("no key update");
     if (!row) return null;
     let next = row.featured;
     if (on) {
@@ -449,7 +453,7 @@ export async function npo_set_featured_fund(
         .select({ id: funds.id })
         .from(funds)
         .where(eq(funds.id, fund_id))
-        .for("update");
+        .for("no key update");
       const [member] = live
         ? await tx
             .select({ npo_id: fund_members.npo_id })

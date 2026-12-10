@@ -38,7 +38,10 @@ describe("DonorWords", () => {
       "“Keep up the good work, from donor 1.”"
     );
     expect(figures[0].querySelector("figcaption")).toHaveTextContent("Donor 1");
-    expect(region.element().textContent).not.toMatch(/\$|gave/);
+    // nothing but the quote and the name is drawn: any extra field would show here
+    expect(figures[1].textContent).toBe(
+      "“Keep up the good work, from donor 2.”Donor 2"
+    );
     // the last page is in: nothing more to ask for
     expect(region.getByRole("button").query()).toBeNull();
   });

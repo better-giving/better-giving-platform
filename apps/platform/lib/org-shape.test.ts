@@ -4,9 +4,7 @@ import {
   items_total,
   kinds_total,
   normalize_layout,
-  ROW_MAX,
   retired_name,
-  STORY_SHORT_MAX,
   threshold_layout,
 } from "./org-shape";
 
@@ -51,27 +49,21 @@ describe("threshold_layout", () => {
   });
 
   test("a story of 320 characters is short, 321 is long", () => {
-    expect(
-      threshold_layout(shape({ story_chars: STORY_SHORT_MAX, campaigns: 1 }))
-    ).toBe("cover");
-    expect(
-      threshold_layout(
-        shape({ story_chars: STORY_SHORT_MAX + 1, campaigns: 1 })
-      )
-    ).toBe("article");
-    // with no items either, a story is never intro
-    expect(threshold_layout(shape({ story_chars: STORY_SHORT_MAX }))).toBe(
+    expect(threshold_layout(shape({ story_chars: 320, campaigns: 1 }))).toBe(
       "cover"
     );
-    expect(threshold_layout(shape({ story_chars: STORY_SHORT_MAX + 1 }))).toBe(
+    expect(threshold_layout(shape({ story_chars: 321, campaigns: 1 }))).toBe(
       "article"
     );
+    // with no items either, a story is never intro
+    expect(threshold_layout(shape({ story_chars: 320 }))).toBe("cover");
+    expect(threshold_layout(shape({ story_chars: 321 }))).toBe("article");
   });
 
   test("three items fit one row, the fourth makes a hub", () => {
     const at = (n: number) => shape({ story_chars: 900, campaigns: n });
-    expect(threshold_layout(at(ROW_MAX))).toBe("article");
-    expect(threshold_layout(at(ROW_MAX + 1))).toBe("hub");
+    expect(threshold_layout(at(3))).toBe("article");
+    expect(threshold_layout(at(4))).toBe("hub");
   });
 
   test("a tagline alone does not lift an empty page out of intro", () => {
@@ -127,8 +119,8 @@ describe("kinds_total", () => {
 
 describe("retired_name", () => {
   test("a hub with a long story is the old feature, a short one the old hub", () => {
-    expect(retired_name("hub", STORY_SHORT_MAX + 1)).toBe("feature");
-    expect(retired_name("hub", STORY_SHORT_MAX)).toBe("hub");
+    expect(retired_name("hub", 321)).toBe("feature");
+    expect(retired_name("hub", 320)).toBe("hub");
     expect(normalize_layout(retired_name("hub", 900))).toBe("hub");
   });
 

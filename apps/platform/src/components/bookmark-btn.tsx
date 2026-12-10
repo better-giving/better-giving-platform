@@ -1,4 +1,4 @@
-import { BareIconButton } from "@better-giving/ui";
+import { BareIconButton, show_toast } from "@better-giving/ui";
 import { Arrow, Content, Tooltip } from "@better-giving/ui/tooltip";
 import { Heart } from "lucide-react";
 import { useState } from "react";
@@ -158,12 +158,21 @@ export function BareBookmarkBtn({ npo }: IBareBookmarkBtn) {
       is_loading={pending}
       onClick={async () => {
         set_pending(true);
+        // the hook has already put the heart back; this says why it moved
+        const failed = () =>
+          show_toast({
+            type: "error",
+            message: is_bookmarked
+              ? `Couldn't remove ${npo.name} from your favorites. Try again.`
+              : `Couldn't save ${npo.name} to your favorites. Try again.`,
+          });
         try {
-          await toggle_bookmark(npo, user);
+          if (!(await toggle_bookmark(npo, user))) failed();
         } catch (err) {
           // the button comes back, and the failure is reported, not thrown
           // from a click handler
           report_error(err);
+          failed();
         } finally {
           set_pending(false);
         }

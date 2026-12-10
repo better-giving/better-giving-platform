@@ -26,7 +26,8 @@ import type { IFundItem } from "@/campaign";
 interface Props extends IFundItem {
   isSelf: boolean;
   isEditor: boolean;
-  /** the one the nonprofit shows first on its Better Giving page */
+  /** the one the nonprofit shows first on its Better Giving page, as the list
+   * shows it: a star press in flight already counts */
   featured?: boolean;
 }
 export const FundItem = (props: Props) => {
@@ -46,9 +47,6 @@ export const FundItem = (props: Props) => {
   const status = fund_row_status(props);
   const editable = status === STATUS_WORD.live || status === STATUS_WORD.draft;
   const busy = fetcher.state !== "idle";
-  // a click flips the star at once; the reload that follows confirms it
-  const featured =
-    feature_fetcher.state === "idle" ? !!props.featured : !props.featured;
   // a campaign that can't show on the page (ended, closed, a draft) or that
   // the nonprofit runs itself can't be starred; one already featured stays
   // starrable, so it can be unstarred
@@ -104,7 +102,7 @@ export const FundItem = (props: Props) => {
         <>
           <BareIconButton
             aria-label={`Feature ${props.name}`}
-            aria-pressed={featured}
+            aria-pressed={!!props.featured}
             aria-disabled={over || undefined}
             icon={<Star />}
             size="xs"

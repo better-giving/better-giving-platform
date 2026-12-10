@@ -249,10 +249,10 @@ function content_left(root: Element): number {
 }
 
 describe("one page edge", () => {
-  for (const [name, Layout, content, org] of LAYOUTS.filter(([n]) =>
-    ["Cover", "Hub"].includes(n)
-  )) {
-    test.each(SIZES)(
+  // Intro's card is centered on the band from md, so only on a phone does it
+  // start on the header's edge; the desktop case is its own test below
+  for (const [name, Layout, content, org] of LAYOUTS) {
+    test.each(name === "Intro" ? ([[375, 812]] as const) : SIZES)(
       `${name}: the header, the hero and the footer start on one edge at %i`,
       async (w, h) => {
         await page.viewport(w, h);
@@ -269,4 +269,49 @@ describe("one page edge", () => {
       }
     );
   }
+
+  test.each(SIZES)(
+    "Article: the banner spans the page between the header's gutters at %i",
+    async (w, h) => {
+      await page.viewport(w, h);
+      const [, Layout, content, org] = LAYOUTS.find(
+        ([n]) => n === "Article"
+      ) as (typeof LAYOUTS)[number];
+      const screen = await mount(Layout, content, org);
+      const banner = screen.container.querySelector(
+        "main figure img"
+      ) as HTMLElement;
+      await expect
+        .poll(() => banner.getBoundingClientRect().width)
+        .toBeGreaterThan(0);
+      const shape = screen.container.querySelector("header .page") as Element;
+      const r = shape.getBoundingClientRect();
+      const s = getComputedStyle(shape);
+      const img = banner.getBoundingClientRect();
+      expect(
+        Math.abs(img.left - (r.left + Number.parseFloat(s.paddingLeft)))
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(img.right - (r.right - Number.parseFloat(s.paddingRight)))
+      ).toBeLessThanOrEqual(1);
+    }
+  );
+
+  test("Intro: from md the card is centered between the header's gutters", async () => {
+    await page.viewport(1440, 900);
+    const [, Layout, content, org] = LAYOUTS.find(
+      ([n]) => n === "Intro"
+    ) as (typeof LAYOUTS)[number];
+    const screen = await mount(Layout, content, org);
+    const card = screen.getByRole("region", { name: /^Give to/ });
+    await expect.element(card).toBeVisible();
+    const shape = screen.container.querySelector("header .page") as Element;
+    const r = shape.getBoundingClientRect();
+    const s = getComputedStyle(shape);
+    const box = card.element().getBoundingClientRect();
+    const left = box.left - (r.left + Number.parseFloat(s.paddingLeft));
+    const right = r.right - Number.parseFloat(s.paddingRight) - box.right;
+    expect(left).toBeGreaterThan(100);
+    expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
+  });
 });

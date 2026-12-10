@@ -1,4 +1,5 @@
 import { EmptyState } from "@better-giving/ui";
+import { useFetchers } from "react-router";
 import type { IFundItem } from "@/campaign";
 import { FundItem } from "./fund-item";
 
@@ -16,6 +17,7 @@ export function FundsList({
   platform_admin,
   featured_id,
 }: IFundsList) {
+  const shown_featured = use_shown_featured(featured_id ?? null);
   return (
     <>
       <div className="grid gap-1 text-sm text-gray-11">
@@ -37,11 +39,24 @@ export function FundsList({
               {...fund}
               isEditor={platform_admin || fund.npo_owner === endow_id}
               isSelf={fund.npo_owner === endow_id}
-              featured={fund.id === featured_id}
+              featured={fund.id === shown_featured}
             />
           ))}
         </ul>
       )}
     </>
   );
+}
+
+/** the featured id the rows show: the latest star press in flight, until the
+ * reload confirms it, so moving the star never shows two starred rows */
+function use_shown_featured(featured_id: string | null): string | null {
+  const pressed = useFetchers()
+    .map((f) => f.formData)
+    .filter((fd) => fd?.has("feature_fund_id"))
+    .at(-1);
+  if (!pressed) return featured_id;
+  const id = String(pressed.get("feature_fund_id"));
+  if (pressed.get("featured") === "true") return id;
+  return id === featured_id ? null : featured_id;
 }

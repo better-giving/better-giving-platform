@@ -121,6 +121,35 @@ describe("fund_member_remove", () => {
     expect(await fund_member_remove("fund-3", a.id)).toBeUndefined();
     expect(await fund_members_get("fund-3")).toEqual([b.id]);
   });
+
+  test("clears the leaver's star on the campaign it left, and no other nonprofit's", async () => {
+    const creator = await seed_user(db(), "ada@test.com");
+    const a = await seed_npo(db(), { name: "A", registration_number: "EIN-A" });
+    const b = await seed_npo(db(), { name: "B", registration_number: "EIN-B" });
+    await seed_fund(db(), {
+      id: "fund-8",
+      name: "Tide Fund",
+      npo_owner: null,
+      creator_id: creator.id,
+      members: [a.id, b.id],
+    });
+    await db()
+      .update(npos)
+      .set({ featured_fund_id: "fund-8" })
+      .where(eq(npos.id, a.id));
+    await db()
+      .update(npos)
+      .set({ featured_fund_id: "fund-8" })
+      .where(eq(npos.id, b.id));
+    const star = async (id: number) =>
+      (await db().select().from(npos).where(eq(npos.id, id)))[0]
+        .featured_fund_id;
+
+    await fund_member_remove("fund-8", a.id);
+
+    expect(await star(a.id)).toBeNull();
+    expect(await star(b.id)).toBe("fund-8");
+  });
 });
 
 describe("npo_set_featured_fund", () => {
