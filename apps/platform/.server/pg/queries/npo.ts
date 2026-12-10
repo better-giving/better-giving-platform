@@ -22,7 +22,9 @@ import {
 } from "../../hosting/public";
 import { db } from "../db";
 import { finite } from "../schema/columns";
+import { hosted_sites } from "../schema/hosted-sites";
 import { npos } from "../schema/npo";
+import { partner_members } from "../schema/partner";
 import { user_npo_memberships } from "../schema/user";
 import { v_contributions } from "../schema/views";
 import { to_target } from "./fmt";
@@ -318,7 +320,8 @@ export async function npos_by_regnums(
  *
  * deliberately not `npo_by_regnum`: that one matches any imported listing,
  * owned or not. membership is the only thing that means somebody can actually
- * invite the registrant in. the comparison folds case and trims —
+ * invite the registrant in; for a hosted nonprofit a stored, non-empty member
+ * list from its site counts the same. the comparison folds case and trims —
  * registration input is lowercased on the way in while
  * `npos.registration_number` is stored verbatim.
  */
@@ -336,11 +339,30 @@ export async function npo_owned_by_regnum(
           rn.trim().toLowerCase()
         ),
         eq(sql`LOWER(BTRIM(${npos.hq_country}))`, country.trim().toLowerCase()),
-        exists(
-          db
-            .select({ x: sql`1` })
-            .from(user_npo_memberships)
-            .where(eq(user_npo_memberships.npo_id, npos.id))
+        or(
+          exists(
+            db
+              .select({ x: sql`1` })
+              .from(user_npo_memberships)
+              .where(eq(user_npo_memberships.npo_id, npos.id))
+          ),
+          // a hosted nonprofit whose site has sent someone with money access:
+          // they can open its admin even with no membership row
+          exists(
+            db
+              .select({ x: sql`1` })
+              .from(partner_members)
+              .innerJoin(
+                hosted_sites,
+                eq(hosted_sites.npo_id, partner_members.npo_id)
+              )
+              .where(
+                and(
+                  eq(partner_members.npo_id, npos.id),
+                  sql`exists (select 1 from jsonb_array_elements(${partner_members.members}) mem_o where mem_o->'permissions' @> '["money"]'::jsonb)`
+                )
+              )
+          )
         )
       )
     );

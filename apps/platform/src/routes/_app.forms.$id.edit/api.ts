@@ -1,4 +1,3 @@
-import { and, eq } from "drizzle-orm";
 import { href } from "react-router";
 import * as v from "valibot";
 import { get_session, to_auth } from "#/.server/auth";
@@ -9,7 +8,7 @@ import { db } from "$/pg/db";
 import { type FormRow, form_get, form_update } from "$/pg/queries/form";
 import { fund_get } from "$/pg/queries/fund";
 import { npo_get } from "$/pg/queries/npo";
-import { user_npo_memberships } from "$/pg/schema/user";
+import { user_reaches_npo } from "$/pg/queries/npo-access";
 import type { Route } from "./+types/route";
 import { schema } from "./types";
 
@@ -57,17 +56,7 @@ export const loader = async ({ request, params, url }: Route.LoaderArgs) => {
   const is_npo_owner =
     user.role === "admin" ||
     (form.owner_npo_id
-      ? await db
-          .select({ npo_id: user_npo_memberships.npo_id })
-          .from(user_npo_memberships)
-          .where(
-            and(
-              eq(user_npo_memberships.user_id, user.id),
-              eq(user_npo_memberships.npo_id, form.owner_npo_id)
-            )
-          )
-          .limit(1)
-          .then((r) => !!r[0])
+      ? await user_reaches_npo(db, user.id, form.owner_npo_id)
       : false);
   if (!is_email_owner && !is_npo_owner) {
     throw resp.err(403, "forbidden");
@@ -104,17 +93,7 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
   const is_npo_owner =
     user.role === "admin" ||
     (form.owner_npo_id
-      ? await db
-          .select({ npo_id: user_npo_memberships.npo_id })
-          .from(user_npo_memberships)
-          .where(
-            and(
-              eq(user_npo_memberships.user_id, user.id),
-              eq(user_npo_memberships.npo_id, form.owner_npo_id)
-            )
-          )
-          .limit(1)
-          .then((r) => !!r[0])
+      ? await user_reaches_npo(db, user.id, form.owner_npo_id)
       : false);
   if (!is_email_owner && !is_npo_owner) {
     throw resp.err(403, "forbidden");

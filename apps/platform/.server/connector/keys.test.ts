@@ -9,6 +9,7 @@ import {
   test,
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { put_members } from "../partner/members";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { user } from "../pg/schema/auth";
 import {
@@ -16,9 +17,12 @@ import {
   connector_idempotency,
   connector_keys,
 } from "../pg/schema/connector";
+import { hosted_sites } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
+import { partner_members } from "../pg/schema/partner";
 import { user_npo_memberships } from "../pg/schema/user";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
+import { require_live_key } from "./gate";
 import {
   exchange_code,
   find_live_key,
@@ -49,6 +53,8 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  await t.db.delete(partner_members);
+  await t.db.delete(hosted_sites);
   await t.db.delete(connector_idempotency);
   await t.db.delete(connector_keys);
   await t.db.delete(connector_codes);
@@ -816,5 +822,101 @@ describe("connector_idempotency response", () => {
       "pending-ok",
       "stored-ok",
     ]);
+  });
+});
+
+describe("exchange_code for a hosted nonprofit", () => {
+  const issue = async (npo_id: number, allowed_by: string) =>
+    issue_code(as_db(t.db), {
+      npo_id,
+      allowed_by,
+      iss: "https://zap.example",
+      now: NOW,
+    });
+  const host = async (npo_id: number, emails: string[]) => {
+    await t.db
+      .insert(hosted_sites)
+      .values({ npo_id, label: "red-bird", state: "live" });
+    await put_members(
+      as_db(t.db),
+      npo_id,
+      1,
+      emails.map((email) => ({ email, money: true }))
+    );
+  };
+
+  test("a person on the site's list, with no membership row, gets a key", async () => {
+    const { npo, owner } = await seed_pair();
+    await t.db
+      .update(user)
+      .set({ emailVerified: true })
+      .where(eq(user.id, owner.id));
+    await host(npo.id, ["ada@test.com"]);
+    const issued = await issue(npo.id, owner.id);
+
+    expect(await exchange_code(as_db(t.db), issued.code, NOW)).toMatchObject({
+      ok: true,
+    });
+  });
+
+  test("a person the list dropped gets none, whatever row they hold", async () => {
+    const { npo, owner } = await seed_pair();
+    await join_npo(npo.id, owner.id);
+    await host(npo.id, ["someone@else.test"]);
+    const issued = await issue(npo.id, owner.id);
+
+    expect(await exchange_code(as_db(t.db), issued.code, NOW)).toEqual({
+      ok: false,
+    });
+    expect(await t.db.select().from(connector_keys)).toHaveLength(0);
+  });
+});
+
+describe("a key after its person leaves a hosted nonprofit's list", () => {
+  test("works while they are listed and is refused once the list drops them", async () => {
+    const { npo, owner } = await seed_pair();
+    await t.db
+      .update(user)
+      .set({ emailVerified: true })
+      .where(eq(user.id, owner.id));
+    await t.db
+      .insert(hosted_sites)
+      .values({ npo_id: npo.id, label: "red-bird", state: "live" });
+    await put_members(as_db(t.db), npo.id, 1, [
+      { email: "ada@test.com", money: true },
+    ]);
+    const issued = await issue_code(as_db(t.db), {
+      npo_id: npo.id,
+      allowed_by: owner.id,
+      iss: "https://zap.example",
+      now: NOW,
+    });
+    const exchanged = await exchange_code(as_db(t.db), issued.code, NOW);
+    if (!exchanged.ok) throw new Error("did not exchange");
+    const request = () =>
+      new Request("https://app.test/connector/v1/x", {
+        headers: { authorization: `Bearer ${exchanged.key}` },
+      });
+
+    const live = await require_live_key(as_db(t.db), request());
+    expect(live).not.toBeInstanceOf(Response);
+
+    await put_members(as_db(t.db), npo.id, 2, [
+      { email: "someone@else.test", money: true },
+    ]);
+
+    const refused = await require_live_key(as_db(t.db), request());
+    expect(refused).toBeInstanceOf(Response);
+    expect((refused as Response).status).toBe(401);
+
+    // the key is revoked, not suspended: listing them again does not revive it
+    const [row] = await t.db.select().from(connector_keys);
+    expect(row.revoked_at).not.toBeNull();
+    await put_members(as_db(t.db), npo.id, 3, [
+      { email: "ada@test.com", money: true },
+    ]);
+    expect(await require_live_key(as_db(t.db), request())).toBeInstanceOf(
+      Response
+    );
   });
 });

@@ -528,5 +528,12 @@ export const partner_members = pgTable("partner_members", {
     .references(() => npos.id, { onDelete: "cascade" }),
   version: integer("version").notNull(),
   emails: text("emails").array().notNull(),
+  // each person with the permissions the site gave them: `[{ email,
+  // permissions: ["money"] }]`. a permission is a name in that set, so a later
+  // one needs no new column. `emails` stays the plain list of the same people
+  members: jsonb("members")
+    .$type<Array<{ email: string; permissions: string[] }>>()
+    .notNull()
+    .default(sql`'[]'::jsonb`),
   updated_at: timestamptz_now("updated_at"),
 });

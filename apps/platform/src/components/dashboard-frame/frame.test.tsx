@@ -1,16 +1,25 @@
 import { FileDropzone } from "@better-giving/ui";
 import { ListCheck, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
-import { createRoutesStub } from "react-router";
+import { createRoutesStub, redirect } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { ImgEditor } from "#/components/img-editor";
 import { NestedHeader } from "#/components/nested-header";
+import { BankCodeStep } from "#/routes/admin.$id.banking.new/code-step";
+import Banking, {
+  shouldRevalidate,
+} from "#/routes/admin.$id.banking.new/route";
 import { DashboardFrame } from "./frame";
 import type { LinkGroup } from "./links";
 
+// the bank page's server half pulls in the database; its component is what runs here
+vi.mock("#/routes/admin.$id.banking.new/api", () => ({
+  action: vi.fn(),
+  loader: vi.fn(),
+}));
 vi.mock("#/hooks/use-session", () => ({
   use_session: () => ({
     session: undefined,
@@ -242,6 +251,36 @@ describe("dashboard frame account menu", () => {
     const [{ request }] = logout.mock.calls[0];
     expect(request.method).toBe("POST");
     expect(new URL(request.url).pathname).toBe("/logout");
+  });
+});
+
+describe("dashboard frame account menu for a person signed in through a site", () => {
+  test("no donor Dashboard item, and Log out is still there", async () => {
+    await page.viewport(1440, 900);
+    const Stub = createRoutesStub([
+      {
+        path: "/admin/:id",
+        Component: () => (
+          <DashboardFrame
+            linkGroups={link_groups}
+            rootRoute="/admin/:id/"
+            account={account}
+            rail={false}
+            site_session
+          />
+        ),
+        children: [{ path: "banking", Component: () => <h1>Banking</h1> }],
+      },
+    ]);
+    const screen = await render(<Stub initialEntries={["/admin/1/banking"]} />);
+
+    await screen.getByRole("button", { name: /Amara Lindqvist/ }).click();
+    await expect
+      .element(screen.getByRole("menuitem", { name: "Log out" }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("menuitem", { name: "Dashboard" }))
+      .not.toBeInTheDocument();
   });
 });
 
@@ -514,5 +553,240 @@ describe("dashboard frame's nested page trail", () => {
     await expect.element(h1).toBeVisible();
     // the bar's 64px row, then the 16px gutter and half the 20px line
     expect(middle(h1.element())).toBeCloseTo(64 + 16 + 10, 0);
+  });
+});
+
+type CodeAnswer = {
+  state?: "ok" | "wrong" | "expired" | "too_many" | "none";
+  sent?: boolean;
+  failed?: boolean;
+  wait_s?: number;
+};
+
+/** `answer` returns the verify answer; a "send" intent always answers sent */
+const mount_code_step = async (answer: () => CodeAnswer) => {
+  let loads = 0;
+  const Stub = createRoutesStub([
+    {
+      path: "/",
+      // the real route reloads its loader after every post; a slow reload keeps
+      // the fetcher busy after its answer has arrived
+      loader: async () => {
+        if (loads++ > 0) await new Promise((r) => setTimeout(r, 400));
+        return null;
+      },
+      Component: () => (
+        <BankCodeStep
+          step={{ state: "ask", wait_s: 0, email: "marisol@lanternstreet.org" }}
+        />
+      ),
+      action: async ({ request }) => {
+        const form = await request.formData();
+        return form.get("intent") === "send"
+          ? { sent: true, wait_s: 30 }
+          : answer();
+      },
+    },
+  ]);
+  const screen = await render(<Stub initialEntries={["/"]} />);
+  return { screen, code: screen.getByLabelText("Code") };
+};
+
+const EXPIRED = "That code has expired. We emailed you a new one.";
+const TOO_MANY = "Too many wrong codes. Send a new code to try again.";
+
+describe("the bank code step", () => {
+  test("the fifth wrong code clears the field and locks it, leaving only Send a new code", async () => {
+    await page.viewport(1440, 900);
+    const { screen, code } = await mount_code_step(() => ({
+      state: "too_many",
+    }));
+    await expect
+      .element(screen.getByText("Enter the code we emailed you"))
+      .toBeVisible();
+
+    await code.fill("482913");
+    await screen.getByRole("button", { name: "Continue" }).click();
+
+    await expect.element(code).toBeDisabled();
+    await expect.element(code).toHaveValue("");
+    await expect.element(screen.getByText(TOO_MANY)).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Continue" }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "Send a new code" }))
+      .toBeVisible();
+  });
+
+  test("focus is on Send a new code after the fifth wrong code", async () => {
+    await page.viewport(1440, 900);
+    const { screen, code } = await mount_code_step(() => ({
+      state: "too_many",
+    }));
+    await code.fill("482913");
+    await screen.getByRole("button", { name: "Continue" }).click();
+
+    await expect
+      .element(screen.getByRole("button", { name: "Send a new code" }))
+      .toHaveFocus();
+  });
+
+  test("Send a new code unlocks a locked field: enabled, empty, Continue back", async () => {
+    await page.viewport(1440, 900);
+    const { screen, code } = await mount_code_step(() => ({
+      state: "too_many",
+    }));
+    await code.fill("482913");
+    await screen.getByRole("button", { name: "Continue" }).click();
+    await expect.element(code).toBeDisabled();
+
+    await screen.getByRole("button", { name: "Send a new code" }).click();
+
+    await expect.element(code).toBeEnabled();
+    await expect.element(code).toHaveValue("");
+    await expect
+      .element(screen.getByRole("button", { name: "Continue" }))
+      .toBeVisible();
+    await expect.element(screen.getByText(TOO_MANY)).not.toBeInTheDocument();
+  });
+
+  test("a wrong code keeps what was typed; an expired one clears it and starts the wait", async () => {
+    await page.viewport(1440, 900);
+    let answer: CodeAnswer = { state: "wrong" };
+    const { screen, code } = await mount_code_step(() => answer);
+
+    await code.fill("482913");
+    await screen.getByRole("button", { name: "Continue" }).click();
+    await expect
+      .element(screen.getByText("That code is wrong. Check it and try again."))
+      .toBeVisible();
+    await expect.element(code).toHaveValue("482913");
+
+    answer = { state: "expired", wait_s: 30 };
+    await screen.getByRole("button", { name: "Continue" }).click();
+    await expect.element(screen.getByText(EXPIRED)).toBeVisible();
+    await expect.element(code).toHaveValue("");
+    // the real action answers an expired code with the new send's wait
+    await expect
+      .element(screen.getByText(/Available again in 00:(30|29)/))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Send a new code" }))
+      .toBeDisabled();
+  });
+
+  test("an expired code clears the field while the input keeps focus", async () => {
+    await page.viewport(1440, 900);
+    const { screen, code } = await mount_code_step(() => ({
+      state: "expired",
+      wait_s: 30,
+    }));
+
+    await userEvent.type(code, "482913{Enter}");
+
+    await expect.element(screen.getByText(EXPIRED)).toBeVisible();
+    await expect.element(code).toHaveValue("");
+    await expect.element(code).toHaveFocus();
+  });
+
+  test("two expired answers in a row each clear the field", async () => {
+    await page.viewport(1440, 900);
+    const { screen, code } = await mount_code_step(() => ({
+      state: "expired",
+      wait_s: 30,
+    }));
+
+    await code.fill("111111");
+    await screen.getByRole("button", { name: "Continue" }).click();
+    await expect.element(screen.getByText(EXPIRED)).toBeVisible();
+    await expect.element(code).toHaveValue("");
+
+    await code.fill("222222");
+    await expect.element(code).toHaveValue("222222");
+    await screen.getByRole("button", { name: "Continue" }).click();
+    await expect.element(code).toHaveValue("");
+  });
+});
+
+describe("the code page's loader and what it finishes", () => {
+  const at = (path: string) => new URL(`https://app.test${path}`);
+  const ask = (formAction: string | undefined) =>
+    shouldRevalidate({
+      formAction,
+      currentUrl: at("/admin/7/banking/new?finish=x"),
+      defaultShouldRevalidate: true,
+    } as never);
+
+  test("does not rerun for a Set Default or a Delete it finished: no new code is mailed", () => {
+    expect(ask("/admin/7/banking/30000001")).toBe(false);
+    expect(ask("/admin/7/banking/30000001/delete")).toBe(false);
+  });
+
+  test("reruns for its own code form and bank submit, and for anything else", () => {
+    expect(ask("/admin/7/banking/new")).toBe(true);
+    expect(ask(undefined)).toBe(true);
+  });
+});
+
+describe("finishing what the code step interrupted", () => {
+  const sent: string[] = [];
+  const mount = (loaderData: {
+    step: { state: "ask"; wait_s: number; email: string } | null;
+    finish?: string | null;
+  }) => {
+    sent.length = 0;
+    const Stub = createRoutesStub([
+      {
+        path: "/admin/:id/banking/new",
+        Component: () => <Banking loaderData={loaderData} />,
+      },
+      {
+        path: "/admin/:id/banking/:bank_id",
+        action: async ({ request }) => {
+          sent.push(`${request.method} default`);
+          return null;
+        },
+      },
+      {
+        path: "/admin/:id/banking/:bank_id/delete",
+        action: async ({ request }) => {
+          sent.push(`${request.method} delete`);
+          return redirect("/admin/1/banking");
+        },
+      },
+      { path: "/admin/:id/banking", Component: () => <p>the banking page</p> },
+    ]);
+    return render(<Stub initialEntries={["/admin/1/banking/new"]} />);
+  };
+  const asked = { state: "ask" as const, wait_s: 0, email: "m@l.org" };
+
+  test("a Delete is sent once the code is in, and the person lands on the banking page", async () => {
+    const screen = await mount({ step: null, finish: "delete:30000001" });
+    await expect.element(screen.getByText("the banking page")).toBeVisible();
+    expect(sent).toEqual(["DELETE delete"]);
+  });
+
+  test("a Set Default likewise, and only once", async () => {
+    const screen = await mount({ step: null, finish: "default:30000001" });
+    await expect.element(screen.getByText("the banking page")).toBeVisible();
+    expect(sent).toEqual(["POST default"]);
+  });
+
+  test("while the code step is still showing, nothing is sent", async () => {
+    const screen = await mount({ step: asked, finish: "delete:30000001" });
+    await expect
+      .element(screen.getByText("Enter the code we emailed you"))
+      .toBeVisible();
+    await new Promise((r) => setTimeout(r, 400));
+    expect(sent).toEqual([]);
+  });
+
+  test("with nothing to finish, the add-account form shows as before", async () => {
+    const screen = await mount({ step: null, finish: null });
+    await expect
+      .element(screen.getByText("Add bank account").first())
+      .toBeVisible();
+    expect(sent).toEqual([]);
   });
 });

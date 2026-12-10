@@ -18,6 +18,7 @@ import {
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import type { FakeHosting } from "$/hosting/fake";
+import { stored_client } from "$/hosting/platform-client";
 import { seal, unseal } from "$/partner/keys";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -197,8 +198,10 @@ const seed_site = async (
     label: "hope-water",
     state,
     ready_at: ready ? new Date().toISOString() : null,
-    // a live site holds its connector key; one without it is repaired
+    // a live site holds its connector key and Platform's client at its
+    // sign-in; one without either is repaired
     connector_key_sealed: seal("site-connector-key"),
+    ...stored_client({ client_id: "bgp_seed", client_secret: "bgcs_seed" }),
   });
   return npo;
 };

@@ -1,8 +1,9 @@
 import type { LoaderFunction } from "react-router";
 import { get_session, to_auth } from "#/.server/auth";
+import { has_site_cookie } from "@/site-pages";
 import { read_doc } from "$/blob-upload";
 import { can_read_doc, doc_source } from "$/doc-access";
-import { moved_copy } from "$/pg/queries/doc-holders";
+import { doc_holders, moved_copy } from "$/pg/queries/doc-holders";
 
 /** shown in the browser; anything else a stored file turns out to be is only
  * ever downloaded */
@@ -22,12 +23,28 @@ const not_found = () => new Response("not found", { status: 404 });
  * not see it, or a reference that names nothing, gets a 404. */
 export const loader: LoaderFunction = async ({ request, url }) => {
   const { user } = await get_session(request);
-  if (!user) throw to_auth(url);
+  // a person signed in through a hosted site has no account: they open only
+  // what their own nonprofit's banking applications hold, such as the
+  // statement they filed. an account is judged as it always was
+  let site_npo: number | null = null;
+  if (!user && has_site_cookie(request)) {
+    // loaded only here: no site cookie, no site code and no database
+    const [{ db }, { read_site_session }] = await Promise.all([
+      import("$/pg/db"),
+      import("$/site-auth/session"),
+    ]);
+    site_npo = (await read_site_session(db, request))?.npo_id ?? null;
+  }
+  if (!user && site_npo === null) throw to_auth(url);
 
   const ref = url.searchParams.get("ref");
   const src = ref ? doc_source(ref) : undefined;
   if (!ref || !src) return not_found();
-  if (!(await can_read_doc(user, ref, src.path))) return not_found();
+  if (user) {
+    if (!(await can_read_doc(user, ref, src.path))) return not_found();
+  } else if (!(await doc_holders(ref)).npo_ids.includes(site_npo as number)) {
+    return not_found();
+  }
 
   let body: ReadableStream<Uint8Array> | null;
   let type: string | null;

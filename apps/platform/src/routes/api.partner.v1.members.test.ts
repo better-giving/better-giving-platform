@@ -130,9 +130,9 @@ describe("PUT /api/partner/v1/members", () => {
     const res = await put(key.key, {
       version: 1,
       members: [
-        { email: " Ada@Test.com " },
-        { email: "ada@test.com" },
-        { email: "bo@test.com" },
+        { email: " Ada@Test.com ", money: true },
+        { email: "ada@test.com", money: true },
+        { email: "bo@test.com", money: true },
       ],
     });
     expect(res.status).toBe(200);
@@ -141,14 +141,45 @@ describe("PUT /api/partner/v1/members", () => {
     expect(await list(npo.id)).toEqual(["ada@test.com", "bo@test.com"]);
   });
 
+  test("money is stored as a permission, and a member without it is still listed", async () => {
+    const { npo, key } = await seed();
+    const res = await put(key.key, {
+      version: 1,
+      members: [
+        { email: "ada@test.com", money: true },
+        { email: "bo@test.com", money: false },
+      ],
+    });
+    expect(res.status).toBe(200);
+    const [row] = await db().select().from(partner_members);
+    expect(row?.members).toEqual([
+      { email: "ada@test.com", permissions: ["money"] },
+      { email: "bo@test.com", permissions: [] },
+    ]);
+    expect(await list(npo.id)).toEqual(["ada@test.com", "bo@test.com"]);
+  });
+
+  test("money is required and must be a boolean", async () => {
+    const { key } = await seed();
+    for (const member of [
+      { email: "a@test.com" },
+      { email: "a@test.com", money: "yes" },
+      { email: "a@test.com", money: null },
+    ]) {
+      const res = await put(key.key, { version: 1, members: [member] });
+      expect(res.status).toBe(422);
+    }
+    expect(await db().select().from(partner_members)).toEqual([]);
+  });
+
   test("an apostrophe, plus tag and ampersand address are valid members", async () => {
     const { npo, key } = await seed();
     const res = await put(key.key, {
       version: 1,
       members: [
-        { email: "O'Brien@example.org" },
-        { email: "ada+team@test.com" },
-        { email: "a&b@test.com" },
+        { email: "O'Brien@example.org", money: true },
+        { email: "ada+team@test.com", money: true },
+        { email: "a&b@test.com", money: true },
       ],
     });
     expect(res.status).toBe(200);
@@ -162,25 +193,32 @@ describe("PUT /api/partner/v1/members", () => {
   test("a direct caller's mixed-case duplicates are stored lower-cased and once", async () => {
     const { npo } = await seed();
     await put_members(as_db(db()), npo.id, 1, [
-      " Ada@Test.com ",
-      "ADA@test.com",
-      "bo@test.com",
+      { email: " Ada@Test.com ", money: true },
+      { email: "ADA@test.com", money: true },
+      { email: "bo@test.com", money: true },
     ]);
     expect(await list(npo.id)).toEqual(["ada@test.com", "bo@test.com"]);
   });
 
   test("a higher version replaces; an older or equal one changes nothing and answers 200", async () => {
     const { npo, key } = await seed();
-    await put(key.key, { version: 2, members: [{ email: "a@test.com" }] });
+    await put(key.key, {
+      version: 2,
+      members: [{ email: "a@test.com", money: true }],
+    });
     expect(
-      (await put(key.key, { version: 3, members: [{ email: "b@test.com" }] }))
-        .status
+      (
+        await put(key.key, {
+          version: 3,
+          members: [{ email: "b@test.com", money: true }],
+        })
+      ).status
     ).toBe(200);
     expect(await list(npo.id)).toEqual(["b@test.com"]);
     for (const version of [3, 1]) {
       const res = await put(key.key, {
         version,
-        members: [{ email: "c@test.com" }],
+        members: [{ email: "c@test.com", money: true }],
       });
       expect(res.status).toBe(200);
     }
@@ -193,12 +231,16 @@ describe("PUT /api/partner/v1/members", () => {
     const { key } = await seed();
     const too_many = Array.from({ length: 501 }, (_, i) => ({
       email: `u${i}@test.com`,
+      money: true,
     }));
     const bad: [unknown, string][] = [
       [{ members: [] }, "version"],
       [{ version: 1.5, members: [] }, "version"],
       [{ version: "1", members: [] }, "version"],
-      [{ version: 1, members: [{ email: "not-an-email" }] }, "members.0.email"],
+      [
+        { version: 1, members: [{ email: "not-an-email", money: true }] },
+        "members.0.email",
+      ],
       [{ version: 1, members: too_many }, "members"],
     ];
     for (const [b, path] of bad) {
@@ -216,7 +258,10 @@ describe("PUT /api/partner/v1/members", () => {
   test("the list ceiling is 500 members, counted before de-duplication", async () => {
     const { npo, key } = await seed();
     const emails = (n: number) =>
-      Array.from({ length: n }, (_, i) => ({ email: `u${i}@test.com` }));
+      Array.from({ length: n }, (_, i) => ({
+        email: `u${i}@test.com`,
+        money: true,
+      }));
 
     const full = await put(key.key, { version: 1, members: emails(500) });
     expect(full.status).toBe(200);
@@ -224,7 +269,10 @@ describe("PUT /api/partner/v1/members", () => {
 
     const same = await put(key.key, {
       version: 2,
-      members: Array.from({ length: 500 }, () => ({ email: "a@test.com" })),
+      members: Array.from({ length: 500 }, () => ({
+        email: "a@test.com",
+        money: true,
+      })),
     });
     expect(same.status).toBe(200);
     expect(await list(npo.id)).toEqual(["a@test.com"]);
@@ -232,7 +280,7 @@ describe("PUT /api/partner/v1/members", () => {
     // 500 distinct + 1 duplicate is still over: the cap is on the body
     const over = await put(key.key, {
       version: 3,
-      members: [...emails(500), { email: "u0@test.com" }],
+      members: [...emails(500), { email: "u0@test.com", money: true }],
     });
     expect(over.status).toBe(422);
     expect(await list(npo.id)).toEqual(["a@test.com"]);
@@ -240,7 +288,7 @@ describe("PUT /api/partner/v1/members", () => {
 
   test("version is accepted up to the int4 ceiling and rejected past it or below zero", async () => {
     const { npo, key } = await seed();
-    const members = [{ email: "a@test.com" }];
+    const members = [{ email: "a@test.com", money: true }];
     for (const version of [2 ** 31, -1]) {
       const res = await put(key.key, { version, members });
       expect(res.status).toBe(422);
@@ -260,18 +308,27 @@ describe("PUT /api/partner/v1/members", () => {
   test("each key writes only its own nonprofit's list", async () => {
     const a = await seed();
     const b = await seed_second();
-    await put(a.key.key, { version: 1, members: [{ email: "a@test.com" }] });
+    await put(a.key.key, {
+      version: 1,
+      members: [{ email: "a@test.com", money: true }],
+    });
     expect(await list(a.npo.id)).toEqual(["a@test.com"]);
     expect(await list(b.npo.id)).toEqual([]);
 
-    await put(b.key.key, { version: 1, members: [{ email: "b@test.com" }] });
+    await put(b.key.key, {
+      version: 1,
+      members: [{ email: "b@test.com", money: true }],
+    });
     expect(await list(a.npo.id)).toEqual(["a@test.com"]);
     expect(await list(b.npo.id)).toEqual(["b@test.com"]);
   });
 
   test("an empty list clears an existing one", async () => {
     const { npo, key } = await seed();
-    await put(key.key, { version: 1, members: [{ email: "a@test.com" }] });
+    await put(key.key, {
+      version: 1,
+      members: [{ email: "a@test.com", money: true }],
+    });
     expect(await list(npo.id)).toEqual(["a@test.com"]);
     const res = await put(key.key, { version: 2, members: [] });
     expect(res.status).toBe(200);
@@ -282,7 +339,7 @@ describe("PUT /api/partner/v1/members", () => {
     const { npo, key } = await seed();
     const res = await put(key.key, {
       version: 0,
-      members: [{ email: "a@test.com" }],
+      members: [{ email: "a@test.com", money: true }],
     });
     expect(res.status).toBe(200);
     expect(await list(npo.id)).toEqual(["a@test.com"]);
@@ -290,10 +347,20 @@ describe("PUT /api/partner/v1/members", () => {
 
   test("a rejected body writes nothing and leaves a stored list alone", async () => {
     const { npo, key } = await seed();
-    const unrejected = { version: 1, members: [{ email: "a@test.com" }] };
+    const unrejected = {
+      version: 1,
+      members: [{ email: "a@test.com", money: true }],
+    };
     const bad = [
-      { version: 2, members: [{ email: "b@test.com" }], extra: true },
-      { version: 2, members: [{ email: "b@test.com", name: "Bo" }] },
+      {
+        version: 2,
+        members: [{ email: "b@test.com", money: true }],
+        extra: true,
+      },
+      {
+        version: 2,
+        members: [{ email: "b@test.com", money: true, name: "Bo" }],
+      },
     ];
     // nothing stored yet: a rejected body must not create a row
     for (const b of bad) expect((await put(key.key, b)).status).toBe(422);
@@ -315,7 +382,10 @@ describe("PUT /api/partner/v1/members", () => {
 
   test("a missing, unknown or invalid-body-with-bad-key request is 401 key_invalid, never 422", async () => {
     const { npo } = await seed();
-    const valid = { version: 1, members: [{ email: "a@test.com" }] };
+    const valid = {
+      version: 1,
+      members: [{ email: "a@test.com", money: true }],
+    };
     const cases: [string | null, unknown][] = [
       [null, valid],
       ["nope", valid],

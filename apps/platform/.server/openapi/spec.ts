@@ -1811,7 +1811,7 @@ const partner_ops = (): IOperation[] => [
     op: {
       operationId: "put_members",
       summary: "Replace the people on the nonprofit's team",
-      description: `The site's whole list. The highest \`version\` is kept: an older or equal one changes nothing and still answers 200. Emails are lower-cased and de-duplicated. The answer carries no email. A body that is not JSON, an unknown key, a missing or non-integer \`version\`, a malformed email or more than ${MAX_MEMBERS} members is 422 \`unprocessable\`.`,
+      description: `The site's whole list, each person with money: true if they may open the nonprofit's money pages on better.giving, false if they are only on the team. The highest \`version\` is kept: an older or equal one changes nothing and still answers 200. Emails are lower-cased and de-duplicated. The answer carries no email. A body that is not JSON, an unknown key, a missing or non-integer \`version\`, a malformed email, a missing or non-boolean \`money\` or more than ${MAX_MEMBERS} members is 422 \`unprocessable\`.`,
       security: [{ partnerKey: [] }],
       requestBody: {
         required: true,
@@ -1828,13 +1828,14 @@ const partner_ops = (): IOperation[] => [
                   maxItems: MAX_MEMBERS,
                   items: {
                     type: "object",
-                    required: ["email"],
+                    required: ["email", "money"],
                     properties: {
                       email: {
                         type: "string",
                         maxLength: 254,
                         format: "email",
                       },
+                      money: { type: "boolean" },
                     },
                     additionalProperties: false,
                   },
