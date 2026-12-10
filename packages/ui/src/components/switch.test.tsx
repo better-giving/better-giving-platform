@@ -84,6 +84,24 @@ describe("Switch", () => {
     expect(box(el).height).toBeCloseTo(14, 0);
   });
 
+  test("a bare xs switch is 26x14 and an inline layout keeps the switch beside the words", async () => {
+    const screen = await render(
+      <>
+        <Switch size="xs" aria-label="Quiet" />
+        <Switch layout="inline">Inline words</Switch>
+      </>
+    );
+    const xs = screen.getByRole("switch", { name: "Quiet" }).element();
+    expect(box(xs).width).toBeCloseTo(26, 0);
+    expect(box(xs).height).toBeCloseTo(14, 0);
+    const inline = screen.getByRole("switch", { name: "Inline words" });
+    const words = screen.getByText("Inline words").element();
+    await expect.element(inline).toBeVisible();
+    expect(Math.abs(box(inline.element()).top - box(words).top)).toBeLessThan(
+      14
+    );
+  });
+
   test("the switch utility draws the track: md 44x24, sm 36x20, filled when on", async () => {
     const screen = await render(
       <>

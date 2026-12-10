@@ -24,8 +24,8 @@ export const Off = () => {
   );
 };
 
-export const Small = () => (
-  <div className="flex w-80 flex-col divide-y divide-hairline">
+export const List = () => (
+  <div className="flex w-80 flex-col divide-y divide-hairline px-3">
     <Switch name="alert_donation" defaultChecked>
       Gift alerts
     </Switch>
