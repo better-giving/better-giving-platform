@@ -30,7 +30,12 @@ import { user } from "../schema/auth";
 import { fund_members, funds } from "../schema/fund";
 import { npos } from "../schema/npo";
 import { create_test_db } from "../test-utils/pglite";
-import { fund_delete, fund_member_remove, fund_members_get } from "./fund";
+import {
+  fund_delete,
+  fund_member_remove,
+  fund_members_get,
+  npo_set_featured_fund,
+} from "./fund";
 
 const db = () => test_db.current!.db;
 
@@ -115,6 +120,47 @@ describe("fund_member_remove", () => {
     expect(await fund_member_remove("fund-3", a.id)).toBeDefined();
     expect(await fund_member_remove("fund-3", a.id)).toBeUndefined();
     expect(await fund_members_get("fund-3")).toEqual([b.id]);
+  });
+});
+
+describe("npo_set_featured_fund", () => {
+  test("a star on a campaign deleted before the update answers like a star by a non-member, and writes nothing", async () => {
+    const creator = await seed_user(db(), "ada@test.com");
+    const a = await seed_npo(db(), { name: "A", registration_number: "EIN-A" });
+    const outsider = await seed_npo(db(), {
+      name: "Out",
+      registration_number: "EIN-OUT",
+    });
+    await seed_fund(db(), {
+      id: "fund-6",
+      name: "fund-6",
+      npo_owner: null,
+      creator_id: creator.id,
+      members: [a.id],
+    });
+    await seed_fund(db(), {
+      id: "fund-7",
+      name: "fund-7",
+      npo_owner: null,
+      creator_id: creator.id,
+      members: [a.id],
+    });
+    await db()
+      .update(npos)
+      .set({ featured_fund_id: "fund-7" })
+      .where(eq(npos.id, a.id));
+    const star = async (id: number) =>
+      (await db().select().from(npos).where(eq(npos.id, id)))[0]
+        .featured_fund_id;
+
+    const non_member = await npo_set_featured_fund(outsider.id, "fund-6", true);
+    await fund_delete("fund-6");
+    const deleted = await npo_set_featured_fund(a.id, "fund-6", true);
+
+    expect(non_member).toBeNull();
+    expect(deleted).toBe("fund-7");
+    expect(await star(a.id)).toBe("fund-7");
+    expect(await star(outsider.id)).toBeNull();
   });
 });
 

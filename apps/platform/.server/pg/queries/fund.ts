@@ -442,15 +442,25 @@ export async function npo_set_featured_fund(
     if (!row) return null;
     let next = row.featured;
     if (on) {
-      const [member] = await tx
-        .select({ npo_id: fund_members.npo_id })
-        .from(fund_members)
-        .where(
-          and(
-            eq(fund_members.fund_id, fund_id),
-            eq(fund_members.npo_id, npo_id)
-          )
-        );
+      // the campaign is locked after the nonprofit, the order a leave and a
+      // delete use, so a delete cannot land between the membership read and
+      // the update; a campaign already gone leaves the stored star as it is
+      const [live] = await tx
+        .select({ id: funds.id })
+        .from(funds)
+        .where(eq(funds.id, fund_id))
+        .for("update");
+      const [member] = live
+        ? await tx
+            .select({ npo_id: fund_members.npo_id })
+            .from(fund_members)
+            .where(
+              and(
+                eq(fund_members.fund_id, fund_id),
+                eq(fund_members.npo_id, npo_id)
+              )
+            )
+        : [];
       if (member) next = fund_id;
     } else if (row.featured === fund_id) {
       next = null;
