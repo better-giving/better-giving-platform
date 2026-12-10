@@ -44,7 +44,11 @@
   // "*/10 * * * *" (partner-events) is a placeholder: qstash's schedule for it
   // is not in the repo.
   "triggers": {
-    "crons": ["0 0 2,5,8,11,14,17,20,23,26,29 * *", "*/10 * * * *"]
+    "crons": [
+      "0 0 2,5,8,11,14,17,20,23,26,29 * *",
+      "0 0 1 1,2,3,4,6,8,9,11 *",
+      "*/10 * * * *"
+    ]
   },
   // the paid plan's ceiling, 5 min of cpu (default 30 s). worker-wide, so it
   // also bounds a request; a cron's wall time is 15 min, over the jobs' 800 s

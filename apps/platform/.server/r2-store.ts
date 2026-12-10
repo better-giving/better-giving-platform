@@ -49,6 +49,13 @@ const is_origin = (base: string) => {
   }
 };
 
+/** the host of a usable `UPLOADS_PUBLIC_URL` (an https bare origin), or
+ * undefined: what a stored public url's host must equal to be ours */
+export const public_host = (base: string | undefined) =>
+  base?.startsWith("https://") && is_origin(base)
+    ? new URL(base).host
+    : undefined;
+
 const key_of = (ref: string) =>
   decodeURIComponent(new URL(ref).pathname.replace(/^\//, ""));
 

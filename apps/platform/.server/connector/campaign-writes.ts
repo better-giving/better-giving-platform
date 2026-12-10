@@ -2,6 +2,7 @@ import { and, eq, not, sql } from "drizzle-orm";
 import { BLOB_STORE_HOST } from "#/constants/urls";
 import { fund_closes_at } from "@/campaign/is-open";
 import { IMAGE_TYPES } from "../blob-upload";
+import { blob } from "../env";
 import {
   campaign_end,
   campaign_first_publish,
@@ -12,6 +13,7 @@ import {
 import type { DbOrTx } from "../pg/queries/helpers";
 import { npo_program_get } from "../pg/queries/program";
 import { connector_photo_links } from "../pg/schema/connector";
+import { public_host } from "../r2-store";
 import { json, open_key, valid_day } from "./http";
 import { BODY_KEYS, EXPECTED_VERSION } from "./inputs";
 import { AMOUNT, AMOUNT_MSG, usd_amount } from "./money";
@@ -338,12 +340,17 @@ async function uploaded_here(
   return !!row;
 }
 
-const own_image = (value: string) => {
+/** a store link: the vercel blob host, or the r2 uploads host once
+ * UPLOADS_PUBLIC_URL is a usable origin (the cloudflare build's uploads) */
+export const own_image = (
+  value: string,
+  uploads_url = blob.public_base_url
+) => {
   try {
     const url = new URL(value);
     return (
       url.protocol === "https:" &&
-      url.host === BLOB_STORE_HOST &&
+      (url.host === BLOB_STORE_HOST || url.host === public_host(uploads_url)) &&
       UPLOADED_PHOTO.test(url.pathname)
     );
   } catch {

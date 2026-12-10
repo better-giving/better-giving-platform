@@ -66,6 +66,17 @@ export const blob = {
   public_base_url: process.env.UPLOADS_PUBLIC_URL,
 } as const;
 
+// optional, the vercel build only: read-only access to the cloudflare build's
+// private documents bucket over R2's S3 api (blob-store.ts), so a rollback to
+// vercel still opens `r2://private/…` documents the worker stored. unset, those
+// documents read as missing
+export const r2_s3 = {
+  endpoint: process.env.R2_S3_ENDPOINT,
+  access_key_id: process.env.R2_S3_ACCESS_KEY_ID,
+  secret_access_key: process.env.R2_S3_SECRET_ACCESS_KEY,
+  docs_bucket: process.env.R2_DOCS_BUCKET,
+} as const;
+
 // the private store holds uploaded documents; a store is private or public
 // for its whole life, so it is a second store with its own token
 export const blob_private = {

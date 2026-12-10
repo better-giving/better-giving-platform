@@ -1,5 +1,6 @@
 import { del, get, put } from "@vercel/blob";
-import { blob as blob_env, blob_private } from "./env";
+import { AwsClient } from "aws4fetch";
+import { blob as blob_env, blob_private, r2_s3 } from "./env";
 
 // the storage backend `blob-upload.ts` writes through: vercel blob here, the
 // r2 binding in `blob-store.workers.ts`. the cloudflare build swaps this
@@ -17,9 +18,11 @@ export interface IDocRead {
   blob: { contentType: string };
 }
 
-/** whether a stored reference is one this backend wrote itself, beyond the
- * store urls `doc_source` already knows. vercel blob refs are https urls. */
-export const owns_ref = (_ref: URL): boolean => false;
+/** whether a stored reference is one the cloudflare build wrote: an `r2:`
+ * private document. this build only reads it back, so a rollback keeps
+ * documents uploaded while the worker was live. */
+export const owns_ref = (ref: URL): boolean =>
+  ref.protocol === "r2:" && ref.hostname === "private";
 
 /** stores a checked public file; `path` is the full pathname, `type` is what
  * `sniff` confirmed */
@@ -55,8 +58,46 @@ export const put_private = (
     token: blob_private.read_write_token,
   });
 
+/** a document of the cloudflare build's private bucket, read over its S3 api
+ * with R2's own credentials, which go nowhere else. null when any setting is
+ * missing or the object is not there. */
+export const read_r2_private = async (
+  ref: string,
+  cfg: Partial<Record<keyof typeof r2_s3, string>> = r2_s3,
+  http: typeof fetch = fetch
+): Promise<IDocRead | null> => {
+  const { endpoint, access_key_id, secret_access_key, docs_bucket } = cfg;
+  if (!endpoint || !access_key_id || !secret_access_key || !docs_bucket) {
+    return null;
+  }
+  const key = decodeURIComponent(new URL(ref).pathname.replace(/^\//, ""));
+  const url = `${endpoint.replace(/\/+$/, "")}/${docs_bucket}/${key
+    .split("/")
+    .map(encodeURIComponent)
+    .join("/")}`;
+  const client = new AwsClient({
+    accessKeyId: access_key_id,
+    secretAccessKey: secret_access_key,
+    service: "s3",
+    region: "auto",
+  });
+  const signed = await client.sign(url, { method: "GET", redirect: "error" });
+  const r = await http(signed).catch(() => null);
+  if (!r?.ok || !r.body) return null;
+  return {
+    statusCode: 200,
+    stream: r.body,
+    blob: {
+      contentType: r.headers.get("content-type") ?? "application/octet-stream",
+    },
+  };
+};
+
 /** a document's bytes from the private store, or null when it is gone */
 export const get_private = async (ref: string): Promise<IDocRead | null> => {
+  if (ref.startsWith("r2://")) {
+    return owns_ref(new URL(ref)) ? read_r2_private(ref) : null;
+  }
   const r = await get(ref, {
     access: "private",
     token: blob_private.read_write_token,

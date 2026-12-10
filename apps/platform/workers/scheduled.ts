@@ -12,9 +12,12 @@ type Job = "grants-execute" | "partner-events";
 /** the job each cron in wrangler.jsonc `triggers.crons` runs (UTC) */
 export const SCHEDULE: Record<string, Job> = {
   // the day after each grants notice: lib/constants/grants.ts's GRANTS_CRON
-  // (days 1, 4, … 31) plus GRANTS_EXEC_DELAY_DAYS. the notice after the 31st
-  // is paid on the 2nd, so execute never shares the 1st's minute with a notice
+  // (days 1, 4, … 31) plus GRANTS_EXEC_DELAY_DAYS. the 2nd … 29th are one
+  // cron; the 1st is a second, because the 31st's notice (and February 28th's
+  // in a common year, so March too) executes on the 1st of the next month.
+  // in a leap year March 1st finds nothing pending and only logs
   "0 0 2,5,8,11,14,17,20,23,26,29 * *": "grants-execute",
+  "0 0 1 1,2,3,4,6,8,9,11 *": "grants-execute",
   // placeholder: qstash's partner-events schedule is not in the repo
   "*/10 * * * *": "partner-events",
 };

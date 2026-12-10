@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
+import { CronExpressionParser } from "cron-parser";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { GRANTS_CRON, GRANTS_EXEC_DELAY_DAYS } from "../lib/constants/grants";
 
 const grants_execute = vi.hoisted(() => vi.fn());
 const partner_events_tick = vi.hoisted(() => vi.fn());
@@ -82,6 +84,48 @@ describe("run_scheduled", () => {
       run_scheduled("1 2 3 4 5", ctx, "grants-execute")
     ).rejects.toThrow(/no job/);
   });
+});
+
+test("every grants notice's execution day has a grants-execute cron, and no other day does", () => {
+  const day = 24 * 60 * 60 * 1000;
+  for (const year of [2027, 2028]) {
+    const start = Date.UTC(year, 0, 1);
+    const end = Date.UTC(year + 1, 0, 1);
+    const key = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+    const days = (expr: string, from: number, to: number) => {
+      const out: string[] = [];
+      const it = CronExpressionParser.parse(expr, {
+        currentDate: new Date(from - 1),
+        tz: "UTC",
+      });
+      for (
+        let d = it.next().toDate();
+        d.getTime() < to;
+        d = it.next().toDate()
+      ) {
+        out.push(key(d.getTime()));
+      }
+      return out;
+    };
+    // the notice's day plus the delay; a notice late in December lands in
+    // the next year, which the window below keeps
+    const expected = new Set(
+      days(GRANTS_CRON, start - day, end).map((n) =>
+        key(Date.parse(n) + GRANTS_EXEC_DELAY_DAYS * day)
+      )
+    );
+    const actual = new Set(
+      Object.entries(SCHEDULE)
+        .filter(([, job]) => job === "grants-execute")
+        .flatMap(([cron]) => days(cron, start, end))
+    );
+    const inside = (s: string) => Date.parse(s) >= start && Date.parse(s) < end;
+    const want = [...expected].filter(inside);
+    expect(want.filter((d) => !actual.has(d))).toEqual([]);
+    // the one extra day: March 1st in a leap year, whose notice paid on the 29th
+    const extra = [...actual].filter((d) => !expected.has(d));
+    expect(extra).toEqual(year === 2028 ? ["2028-03-01"] : []);
+  }
 });
 
 test("wrangler.jsonc's crons are exactly the scheduled jobs' crons", () => {
