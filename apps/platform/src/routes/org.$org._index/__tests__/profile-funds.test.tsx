@@ -80,7 +80,8 @@ import ProfilePage, { loader } from "../route";
 // --- setup ---
 
 const COULDNT_LOAD = FAILED_LINE.give;
-/** a short story and at most a row of items: the poster layout's give section */
+/** at most a row of items: the give section of the cover layout, or of
+ * intro when the only list failed */
 const WAYS_TO_HELP = { name: "Ways to help" };
 
 const db = () => test_db.current!.db;
@@ -192,7 +193,7 @@ describe("npo profile — funds section", () => {
       .getByRole("region", WAYS_TO_HELP)
       .getByRole("article")
       .filter({ hasText: "Spring Drive" });
-    // the only kind listed, so the card carries no kind line
+    // no card names its kind: a supporter campaign shows its byline alone
     await expect
       .element(card.getByText("Supporter campaign"))
       .not.toBeInTheDocument();

@@ -2,17 +2,20 @@ import type { ComponentType } from "react";
 import { href } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import flying_character from "#/assets/images/flying-character.webp";
-import { Card } from "#/components/org-page/layouts/card";
-import { Feature } from "#/components/org-page/layouts/feature";
+import { Article } from "#/components/org-page/layouts/article";
+import { Cover } from "#/components/org-page/layouts/cover";
 import { Hub } from "#/components/org-page/layouts/hub";
-import { Letter } from "#/components/org-page/layouts/letter";
-import { Poster } from "#/components/org-page/layouts/poster";
+import { Intro } from "#/components/org-page/layouts/intro";
 import type { IOrgLayout } from "#/components/org-page/layouts/types";
 import { richtext_styles } from "#/components/rich-text";
 import { to_excerpt } from "#/components/rich-text/helpers";
 import { app_name, base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
-import type { TOrgLayout } from "@/org-shape";
+import {
+  normalize_layout,
+  type TOrgLayout,
+  threshold_layout,
+} from "@/org-shape";
 import { agents_link, org_jsonld } from "@/structured-data/schema-org";
 import type { Route } from "./+types/route";
 import { use_donor_messages } from "./donor-messages";
@@ -72,11 +75,10 @@ export const meta: Route.MetaFunction = ({ loaderData: d }) => {
 export { ErrorBoundary } from "#/components/error";
 
 const LAYOUTS: Record<TOrgLayout, ComponentType<IOrgLayout>> = {
-  card: Card,
-  poster: Poster,
-  letter: Letter,
+  intro: Intro,
+  cover: Cover,
+  article: Article,
   hub: Hub,
-  feature: Feature,
 };
 
 export const handle = { markdown: true };
@@ -98,7 +100,13 @@ function OrgPage({ d }: IOrgPage) {
     d.messages,
     d.messages_next
   );
-  const Layout = LAYOUTS[d.layout];
+  // a cached loader payload can carry a retired name, or one this build
+  // doesn't know: never a blank page
+  const Layout =
+    LAYOUTS[
+      // a payload cached before `page_layout` existed has only `layout`
+      normalize_layout(d.page_layout ?? d.layout) ?? threshold_layout(d.shape)
+    ];
   return (
     <Layout
       npo={npo}

@@ -9,7 +9,6 @@ import {
 import type { ReactNode } from "react";
 import { website_link } from "#/routes/org.$org.$campaign/format";
 import type { INpoPublic } from "$/pg/queries/npo";
-import { is_brand_ground, use_ground } from "./brand-band";
 import type { IOrgLayout } from "./layouts/types";
 
 type TMetaNpo = Pick<INpoPublic, "endow_designation" | "hq_country" | "url">;
@@ -26,7 +25,6 @@ interface IOrgMeta {
  * behind its glyph, the badge's in its own ink. "Other" is no designation and is left out, as is any
  * fact that is missing */
 export function OrgMeta({ npo, credential, classes = "" }: IOrgMeta) {
-  const brand = is_brand_ground(use_ground());
   const website = website_link(npo.url);
   if (
     npo.endow_designation === "Other" &&
@@ -39,12 +37,10 @@ export function OrgMeta({ npo, credential, classes = "" }: IOrgMeta) {
 
   return (
     <ul
-      className={`flex flex-wrap items-center gap-x-4 gap-y-2 text-sm ${brand ? "" : "text-gray-11"} ${classes}`}
+      className={`flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-11 ${classes}`}
     >
       {npo.endow_designation !== "Other" && (
         <li className="flex">
-          {/* quiet on every ground, the deep fill included: an opaque
-              surface + ink pair, legible whatever is under it */}
           <Badge variant="quiet">
             <Heart aria-hidden className="icon-xs" />
             {npo.endow_designation}
@@ -56,8 +52,7 @@ export function OrgMeta({ npo, credential, classes = "" }: IOrgMeta) {
         <Fact icon={Globe}>
           <ExtLink
             href={website.href}
-            // on a brand fill the ink is the band's and there is no hover rung
-            className={`underline underline-offset-4 ${brand ? "" : "link"}`}
+            className="link underline underline-offset-4"
           >
             {website.label}
           </ExtLink>

@@ -6,7 +6,7 @@ import { report_error } from "#/errors/report";
 import { moved } from "#/helpers/moved";
 import { org_href } from "#/helpers/org-href";
 import { npo_id } from "#/pages/marketplace/npo-id";
-import type { IOrgShape } from "@/org-shape";
+import { type IOrgShape, retired_name } from "@/org-shape";
 import { hosted_site_of } from "$/hosting/public";
 import { pick_layout } from "$/org-layout";
 import { db } from "$/pg/db";
@@ -181,7 +181,9 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
       messages,
       messages_next,
       campaigns,
-      layout,
+      // the old name, for a tab still on the build before the four layouts
+      layout: retired_name(layout, shape.story_chars),
+      page_layout: layout,
       layout_by: by,
       shape,
       lists,

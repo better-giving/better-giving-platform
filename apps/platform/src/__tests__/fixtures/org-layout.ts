@@ -7,6 +7,7 @@ import type {
 } from "#/components/org-page/items";
 import type { IOrgLayout } from "#/components/org-page/layouts/types";
 import { to_text } from "#/components/rich-text/helpers";
+import type { IOrgShape } from "@/org-shape";
 import type { INpoPublic } from "$/pg/queries/npo";
 import { BANNER, header_donate } from "./layout-dom";
 
@@ -202,9 +203,13 @@ export function org_figures(root: Element, org: INpoPublic): string[] {
 }
 
 /** a page's props. the shape is measured from the npo and the lists given,
- * as the loader measures it, unless `shape` says otherwise */
-export function org_layout(o: Partial<IOrgLayout> = {}): IOrgLayout {
-  const p: IOrgLayout = {
+ * as the loader measures it, unless `shape` says otherwise; a shape given
+ * part-way fills the rest from that measure, so a test can change one size */
+export function org_layout(
+  o: Partial<Omit<IOrgLayout, "shape">> & { shape?: Partial<IOrgShape> } = {}
+): IOrgLayout {
+  const { shape: sizes, ...rest } = o;
+  const base: IOrgLayout = {
     npo: npo(),
     shape: {
       story_chars: 0,
@@ -227,21 +232,22 @@ export function org_layout(o: Partial<IOrgLayout> = {}): IOrgLayout {
     messages: [],
     footer: {},
     credential: { label: "EIN", value: EIN },
-    ...o,
   };
-  return {
-    ...p,
-    shape: {
-      story_chars: to_text(p.npo.overview_pt).trim().length,
-      tagline_chars: p.npo.tagline?.trim().length ?? 0,
-      name_chars: p.npo.name.trim().length,
-      has_banner: !!p.npo.image,
-      has_logo: !!p.npo.logo,
-      campaigns: p.give.filter((x) => x.kind === "campaign").length,
-      supporters: p.give.filter((x) => x.kind === "supporter").length,
-      programs: p.programs.length,
-      videos: p.videos.length,
-      ...o.shape,
-    },
+  // assign, not spread: a spread of a partial would put `undefined` back over
+  // every field it doesn't mention
+  const p: IOrgLayout = Object.assign(base, rest);
+  const shape: IOrgShape = {
+    story_chars: sizes?.story_chars ?? to_text(p.npo.overview_pt).trim().length,
+    tagline_chars: sizes?.tagline_chars ?? p.npo.tagline?.trim().length ?? 0,
+    name_chars: sizes?.name_chars ?? p.npo.name.trim().length,
+    has_banner: sizes?.has_banner ?? !!p.npo.image,
+    has_logo: sizes?.has_logo ?? !!p.npo.logo,
+    campaigns:
+      sizes?.campaigns ?? p.give.filter((x) => x.kind === "campaign").length,
+    supporters:
+      sizes?.supporters ?? p.give.filter((x) => x.kind === "supporter").length,
+    programs: sizes?.programs ?? p.programs.length,
+    videos: sizes?.videos ?? p.videos.length,
   };
+  return { ...p, shape };
 }

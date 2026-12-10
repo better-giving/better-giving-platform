@@ -210,15 +210,15 @@ describe("layout review rows", () => {
   });
 
   it("puts the orgs where Jev and the thresholds disagree first, then the rest by name", async () => {
-    // no story and no items: the thresholds say card for all three
+    // no story and no items: the thresholds say intro for all three
     await seed_npo({ name: "Bravo Org" });
     await seed_npo({ name: "Charlie Group" });
     await seed_npo({ name: "Alpha" });
     // Jev sees measures only, so the name's length tells the orgs apart
     const by_name_chars: Record<number, string | null> = {
       5: null,
-      9: "card",
-      13: "letter",
+      9: "intro",
+      13: "cover",
     };
     jev_choice.mockImplementation(
       async (state) => by_name_chars[state.name_chars as number]!
@@ -227,9 +227,9 @@ describe("layout review rows", () => {
     const rows = await review_rows({ origin: ORIGIN, jev: true });
 
     expect(rows).toMatchObject([
-      { name: "Charlie Group", threshold: "card", jev: "letter" },
-      { name: "Alpha", threshold: "card", jev: null },
-      { name: "Bravo Org", threshold: "card", jev: "card" },
+      { name: "Charlie Group", threshold: "intro", jev: "cover" },
+      { name: "Alpha", threshold: "intro", jev: null },
+      { name: "Bravo Org", threshold: "intro", jev: "intro" },
     ]);
   });
 
@@ -242,7 +242,7 @@ describe("layout review rows", () => {
       peak = Math.max(peak, ++in_flight);
       await new Promise((r) => setTimeout(r, 20));
       in_flight--;
-      return "poster";
+      return "cover";
     });
 
     const rows = await review_rows({ origin: ORIGIN, jev: true });
@@ -277,7 +277,7 @@ describe("layout review rows", () => {
       },
       expect.objectContaining({
         name: "Alpha",
-        threshold: "card",
+        threshold: "intro",
         error: null,
       }),
     ]);
@@ -285,7 +285,7 @@ describe("layout review rows", () => {
 
   it("asks Jev nothing when it is disabled", async () => {
     await seed_npo();
-    jev_choice.mockResolvedValue("poster");
+    jev_choice.mockResolvedValue("cover");
 
     const rows = await review_rows({ origin: ORIGIN, jev: false });
 
@@ -321,8 +321,8 @@ describe("layout review csv", () => {
     programs: 2,
     videos: 0,
     items_total: 3,
-    threshold: "letter",
-    jev: "poster",
+    threshold: "article",
+    jev: "cover",
     error: null,
   } as const;
 
@@ -330,16 +330,16 @@ describe("layout review csv", () => {
     const csv = to_csv([
       row,
       { ...row, id: 8, name: "=HYPERLINK(1)", jev: null },
-      { ...row, id: 9, name: "Same", jev: "letter" },
+      { ...row, id: 9, name: "Same", jev: "article" },
     ]);
 
     expect(csv).toBe(
       [
         "id,name,link,story_chars,tagline_chars,name_chars,has_banner,has_logo,campaigns,supporters,programs,videos,items_total,threshold,jev,agree,error",
-        `7,"Wells, ""Water"" & Co",${ORIGIN}/org/wells,400,0,19,false,true,1,0,2,0,3,letter,poster,false,`,
+        `7,"Wells, ""Water"" & Co",${ORIGIN}/org/wells,400,0,19,false,true,1,0,2,0,3,article,cover,false,`,
         // a spreadsheet would run a name that opens like a formula
-        `8,'=HYPERLINK(1),${ORIGIN}/org/wells,400,0,19,false,true,1,0,2,0,3,letter,,,`,
-        `9,Same,${ORIGIN}/org/wells,400,0,19,false,true,1,0,2,0,3,letter,letter,true,`,
+        `8,'=HYPERLINK(1),${ORIGIN}/org/wells,400,0,19,false,true,1,0,2,0,3,article,,,`,
+        `9,Same,${ORIGIN}/org/wells,400,0,19,false,true,1,0,2,0,3,article,article,true,`,
         "",
       ].join("\n")
     );
@@ -362,7 +362,7 @@ describe("layout review csv", () => {
 });
 
 describe("layout review summary", () => {
-  const ok = (jev: "card" | null) =>
+  const ok = (jev: "intro" | null) =>
     ({
       id: 1,
       name: "A",
@@ -377,14 +377,14 @@ describe("layout review summary", () => {
       programs: 0,
       videos: 0,
       items_total: 0,
-      threshold: "card",
+      threshold: "intro",
       jev,
       error: null,
     }) as const;
   const failed = { id: 2, name: "B", link: `${ORIGIN}/org/b`, error: "x" };
 
   it("counts the picks and exits 0 when Jev answered", () => {
-    expect(summarize([ok("card"), ok(null)], true)).toEqual({
+    expect(summarize([ok("intro"), ok(null)], true)).toEqual({
       lines: [
         "layout-review: 2 orgs · 0 disagree · 1 agree · 1 with no answer from Jev",
       ],
@@ -393,7 +393,7 @@ describe("layout review summary", () => {
   });
 
   it("exits 1 with the count when any org failed, the rest still counted", () => {
-    expect(summarize([ok("card"), failed, failed], true)).toEqual({
+    expect(summarize([ok("intro"), failed, failed], true)).toEqual({
       lines: [
         "layout-review: 3 orgs · 0 disagree · 1 agree · 0 with no answer from Jev · 2 failed",
         "layout-review: 2 orgs failed to read; their error column says why",
@@ -541,7 +541,7 @@ plugin({
     stub(b, /\\/org\\.\\$org\\._index\\/api\\.ts$/, "export const MAX_VIDEOS = 3;");
     stub(b, /\\/\\.server\\/org-layout\\.ts$/, \`
       export const pick_layout = async () =>
-        process.env.FAKE_JEV === "answer" ? { layout: "card", by: "jev" } : { layout: "card", by: "threshold" };
+        process.env.FAKE_JEV === "answer" ? { layout: "intro", by: "jev" } : { layout: "intro", by: "threshold" };
     \`);
   },
 });

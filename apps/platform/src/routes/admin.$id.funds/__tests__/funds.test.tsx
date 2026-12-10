@@ -1,4 +1,5 @@
 import { AskHost } from "@better-giving/ui";
+import { eq } from "drizzle-orm";
 import { createRoutesStub, useLocation } from "react-router";
 import {
   afterAll,
@@ -135,8 +136,12 @@ async function render_funds(
   npo_id: number,
   user = MOCK_USER,
   search = "",
-  // holds the route action open so a test can read the in-flight leave
-  hold?: { gate: Promise<void>; posts: { n: number } }
+  // holds the route action open so a test can read the in-flight post
+  hold?: {
+    gate: Promise<void>;
+    posts: { n: number };
+    bodies?: Record<string, FormDataEntryValue>[];
+  }
 ) {
   const mdlwr = [
     async ({ context }: any, next: any) => {
@@ -154,6 +159,9 @@ async function render_funds(
       action: (hold
         ? async (args: any) => {
             hold.posts.n += 1;
+            hold.bodies?.push(
+              Object.fromEntries(await args.request.clone().formData())
+            );
             await hold.gate;
             return action(args);
           }
@@ -876,5 +884,136 @@ describe("funds — stale opt out", () => {
     expect(res).toEqual({
       error: "You're no longer part of this campaign.",
     });
+  });
+});
+
+describe("funds: feature star", () => {
+  const seed_drives = async () => {
+    const npo = await seed_npo();
+    const other = await seed_npo({
+      registration_number: "EIN-STAR",
+      name: "Star Owner NPO",
+    });
+    const creator = await seed_user("star@test.com", "Star", "Maker");
+    const seed = (n: number, name: string, vals: object = {}) =>
+      seed_fund({
+        id: `eeeeeeee-000${n}-000${n}-000${n}-00000000000${n}`,
+        name,
+        npo_owner: other.id,
+        creator_id: creator.id,
+        members: [npo.id, other.id],
+        published: true,
+        expiration: "2099-03-04T00:00:00.000Z",
+        ...vals,
+      });
+    return { npo, seed };
+  };
+
+  it("gives each row a Feature button named for it, with the help line under the tabs", async () => {
+    const { npo, seed } = await seed_drives();
+    await seed(1, "Spring drive");
+
+    const screen = await render_funds(npo.id);
+
+    await expect
+      .element(
+        screen.getByText(
+          "Feature one to show it first on your Better Giving page.",
+          { exact: true }
+        )
+      )
+      .toBeVisible();
+    await expect
+      .element(
+        screen.getByRole("button", {
+          name: "Feature Spring drive",
+          exact: true,
+        })
+      )
+      .toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("marks the featured row pressed and an ended row aria-disabled", async () => {
+    const { npo, seed } = await seed_drives();
+    const live = await seed(1, "Live drive");
+    await seed(2, "Old drive", { expiration: "2020-01-02T00:00:00.000Z" });
+    await test_db
+      .current!.db.update(npos)
+      .set({ featured_fund_id: live.id })
+      .where(eq(npos.id, npo.id));
+
+    const screen = await render_funds(npo.id);
+
+    await expect
+      .element(
+        screen.getByRole("button", { name: "Feature Live drive", exact: true })
+      )
+      .toHaveAttribute("aria-pressed", "true");
+    await expect
+      .element(
+        screen.getByRole("button", { name: "Feature Old drive", exact: true })
+      )
+      .toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("moving the star posts the row asked for and shows one starred row while it lands", async () => {
+    const { npo, seed } = await seed_drives();
+    const spring = await seed(1, "Spring drive");
+    const fall = await seed(2, "Fall drive");
+    await test_db
+      .current!.db.update(npos)
+      .set({ featured_fund_id: spring.id })
+      .where(eq(npos.id, npo.id));
+
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const posts = { n: 0 };
+    const bodies: Record<string, FormDataEntryValue>[] = [];
+    const screen = await render_funds(
+      npo.id,
+      { ...MOCK_USER, endowments: [npo.id] },
+      "",
+      { gate, posts, bodies }
+    );
+    const star = (name: string) =>
+      screen.getByRole("button", { name: `Feature ${name}`, exact: true });
+    const starred = () =>
+      screen
+        .getByRole("button", { name: /^Feature / })
+        .elements()
+        .filter((el) => el.getAttribute("aria-pressed") === "true")
+        .map((el) => el.getAttribute("aria-label"));
+
+    try {
+      await expect
+        .element(star("Spring drive"))
+        .toHaveAttribute("aria-pressed", "true");
+      await star("Fall drive").click();
+
+      await vi.waitFor(() =>
+        expect(bodies).toEqual([{ feature_fund_id: fall.id, featured: "true" }])
+      );
+      // in flight: the star has already moved, and only one row holds it
+      await expect
+        .element(star("Fall drive"))
+        .toHaveAttribute("aria-pressed", "true");
+      expect(starred()).toEqual(["Feature Fall drive"]);
+    } finally {
+      release();
+    }
+
+    await vi.waitFor(async () => {
+      const [row] = await test_db
+        .current!.db.select({ featured: npos.featured_fund_id })
+        .from(npos)
+        .where(eq(npos.id, npo.id));
+      expect(row.featured).toBe(fall.id);
+    });
+    await expect
+      .element(star("Spring drive"))
+      .toHaveAttribute("aria-pressed", "false");
+    expect(starred()).toEqual(["Feature Fall drive"]);
   });
 });

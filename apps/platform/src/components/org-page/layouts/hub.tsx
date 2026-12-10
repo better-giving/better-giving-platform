@@ -1,214 +1,234 @@
-import { Tab, TabList, TabPanel, Tabs } from "@better-giving/ui";
-import { type ReactNode, useId, useState } from "react";
-import { RichText, to_text } from "#/components/rich-text";
-import { BrandBand } from "../brand-band";
-import { GivePanel } from "../give-panel";
-import { names_kind, type TOrgItem } from "../items";
-import { ItemsByCount, ShowMoreGrid } from "../items-by-count";
-import { OrgMark } from "../org-mark";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import { JUMP_BAR_MIN_KINDS, STORY_SHORT_MAX } from "@/org-shape";
+import { DonateButton } from "../donate";
+import { DonorWords } from "../donor-words";
+import type { TOrgItem } from "../items";
+import { ItemsByCount } from "../items-by-count";
 import { OrgMeta } from "../org-meta";
 import { OrgName } from "../org-name";
-import { QuoteStrip } from "../quote-strip";
 import { SECTION_HEADING } from "../section-heading";
-import { VideoSet } from "../video-set";
+import { SectionLink } from "../section-link";
+import { LineStory, Story } from "../story";
 import { OrgPageFrame } from "./org-page-frame";
 import type { IOrgLayout } from "./types";
-import { FailedLine, give_label } from "./ways-to-help";
+import { FailedLine } from "./ways-to-help";
 
 type TKind = keyof IOrgLayout["failed"];
-type TTab = TKind | "messages";
 
 const KINDS: TKind[] = ["give", "programs", "videos"];
 
-const LABEL: Record<Exclude<TTab, "give">, string> = {
+/** each kind's heading, which its jump-bar entry repeats. one Campaigns list
+ * holds the supporter campaigns too */
+const LABEL: Record<TKind, string> = {
+  give: "Campaigns",
   programs: "Programs",
   videos: "Videos",
-  messages: "Messages",
 };
 
-/** short or no story, 4+ items: a compact identity hero, then a tab per kind
- * of item. a kind with one item sits above the tabs as Featured, the kind
- * with the most items is the first tab, and a lone kind gets no tabs at all */
+/** the in-page anchor each section takes */
+const ANCHOR: Record<TKind, string> = {
+  give: "campaigns",
+  programs: "programs",
+  videos: "videos",
+};
+
+const STORY_FIELD = "flex max-w-3xl flex-col gap-4 leading-relaxed md:text-lg";
+
+/** 4+ items: a map of the page. identity and Donate first, the mark beside
+ * them from md, the story cut to three lines (four on a phone) past
+ * STORY_SHORT_MAX; then a jump bar when there are 3 kinds of item (a kind
+ * whose read failed counts: its section shows), a section per kind with the
+ * first 3 and "See all N", and the donors' words */
 export function Hub(props: IOrgLayout) {
-  const { failed, now, messages } = props;
+  const { npo, failed, now, shape } = props;
   const [hero_donate, set_hero_donate] = useState<HTMLElement | null>(null);
-  const [hero_name, set_hero_name] = useState<HTMLElement | null>(null);
-  const lists = {
+  const tagline = npo.tagline?.trim();
+  const lists: Record<TKind, TOrgItem[]> = {
     give: props.give,
     programs: props.programs,
     videos: props.videos,
   };
-
-  const featured = KINDS.filter(
-    (k) => !failed[k] && lists[k].length === 1
-  ).flatMap((k): TOrgItem[] => lists[k]);
-  const featured_cards = featured.filter((x) => x.kind !== "video");
-  const featured_video = featured.filter((x) => x.kind === "video");
-  // a failed kind keeps its tab so its line is seen; sort is stable, so ties
-  // keep campaigns, programs, videos
-  const tabs: TTab[] = KINDS.filter(
-    (k) => failed[k] || lists[k].length > 1
-  ).sort((a, b) => lists[b].length - lists[a].length);
-  if (messages.length > 0) tabs.push("messages");
-
-  const label = (t: TTab) => (t === "give" ? give_label(lists.give) : LABEL[t]);
-
-  /** a tab's label with its item count in muted ink. messages arrive a page
-   * at a time, so they have no count to give */
-  function tab_label(t: TTab): ReactNode {
-    if (t === "messages" || failed[t]) return label(t);
-    return (
-      <>
-        {label(t)} <span className="text-gray-11">{lists[t].length}</span>
-      </>
-    );
-  }
-
-  function content(t: TTab): ReactNode {
-    if (t === "messages") {
-      return (
-        <QuoteStrip
-          messages={messages}
-          tone="light"
-          on_more={props.on_more_messages}
-        />
-      );
-    }
-    // what loaded, then the line for what didn't
-    return (
-      <div className="flex flex-col gap-4">
-        {t === "videos" ? (
-          <VideoSet videos={lists.videos} />
-        ) : (
-          lists[t].length > 0 && <ShowMoreGrid items={lists[t]} now={now} />
-        )}
-        {failed[t] && <FailedLine kind={t} />}
-      </div>
-    );
-  }
+  // a failed kind keeps its section, so its line is seen
+  const kinds = KINDS.filter((k) => failed[k] || lists[k].length > 0);
 
   return (
-    <OrgPageFrame page={props} hero_donate={hero_donate} hero_name={hero_name}>
-      <HubHero
-        page={props}
-        donate_ref={set_hero_donate}
-        name_ref={set_hero_name}
-      />
-      <div className="page flex flex-col gap-8 py-8 md:gap-10 md:py-10">
-        {featured.length > 0 && (
-          <Section heading="Featured">
-            <div className="flex flex-col gap-4">
-              {/* the video beside them is a kind too */}
-              <ItemsByCount
-                items={featured_cards}
-                now={now}
-                show_kind={names_kind(featured)}
-              />
-              {/* a lone video at the content's full width outweighs the
-                  tabs under it, so it takes the reading measure, on the
-                  heading's edge */}
-              <VideoSet videos={featured_video} classes="w-full max-w-3xl" />
+    <OrgPageFrame page={props} hero_donate={hero_donate}>
+      <div className="page pt-6 md:pt-10">
+        <div className="flex min-w-0 flex-col gap-3">
+          <OrgName name={npo.name} />
+          {tagline && (
+            <p className="text-lg text-gray-11 md:text-xl">{tagline}</p>
+          )}
+          <OrgMeta npo={npo} credential={props.credential} />
+          <DonateButton
+            ref={set_hero_donate}
+            to={props.donate_to}
+            size="lg"
+            classes="mt-2 w-full md:w-70"
+          />
+          {shape.story_chars > 0 && (
+            <div className="pt-2">
+              {/* only a story past STORY_SHORT_MAX is cut, to 3 lines (4 on a
+                  phone) and an ellipsis; a shorter one shows whole */}
+              {shape.story_chars > STORY_SHORT_MAX ? (
+                <LineStory
+                  json={npo.overview_pt}
+                  field={STORY_FIELD}
+                  teaser="max-w-3xl leading-relaxed md:text-lg"
+                />
+              ) : (
+                <Story json={npo.overview_pt} field={STORY_FIELD} />
+              )}
             </div>
-          </Section>
-        )}
-        {tabs.length === 1 && (
-          <Section heading={label(tabs[0])}>{content(tabs[0])}</Section>
-        )}
-        {tabs.length > 1 && (
-          <Tabs defaultValue={tabs[0]}>
-            <TabList aria-label="Sections" scroll>
-              {tabs.map((t) => (
-                <Tab key={t} value={t}>
-                  {tab_label(t)}
-                </Tab>
-              ))}
-            </TabList>
-            {tabs.map((t) => (
-              <TabPanel key={t} value={t}>
-                <h2 className="sr-only">{label(t)}</h2>
-                {content(t)}
-              </TabPanel>
-            ))}
-          </Tabs>
-        )}
+          )}
+        </div>
+      </div>
+      {kinds.length >= JUMP_BAR_MIN_KINDS && (
+        <JumpBar
+          entries={kinds.map((k) => ({
+            id: ANCHOR[k],
+            label: LABEL[k],
+            count: failed[k] ? null : lists[k].length,
+          }))}
+        />
+      )}
+      <div className="page flex flex-col gap-10 py-8 md:gap-12 md:py-10">
+        {kinds.map((k) => (
+          <KindSection key={k} id={ANCHOR[k]} heading={LABEL[k]}>
+            <ItemsByCount items={lists[k]} now={now} />
+            {failed[k] && <FailedLine kind={k} />}
+          </KindSection>
+        ))}
+        <DonorWords
+          messages={props.messages}
+          on_more={props.on_more_messages}
+          columns={3}
+        />
       </div>
     </OrgPageFrame>
   );
 }
 
-interface IHubHero {
-  page: IOrgLayout;
-  donate_ref: (el: HTMLElement | null) => void;
-  name_ref: (el: HTMLElement | null) => void;
+interface IJumpEntry {
+  id: string;
+  label: string;
+  /** null for a list that failed to load */
+  count: number | null;
 }
 
-/** the tint band: the mark, the facts over the name, the tagline and story,
- * and the give card. a phone stacks the facts, the mark beside the name, the
- * tagline, the card, then the story, so Donate lands in its first screen.
- * from md the mark and the card are columns either side of the text, whose
- * empty last row takes up a taller column's height */
-function HubHero({ page, donate_ref, name_ref }: IHubHero) {
-  const { npo } = page;
-  const tagline = npo.tagline?.trim();
-  const has_story = !!to_text(npo.overview_pt).trim();
+interface IJumpBar {
+  entries: IJumpEntry[];
+}
+
+/** a link to each section with its count, on a rule across the page. the
+ * section in view is dark with a 2px underline, the others neutral; the first
+ * is current before any scroll. the row fits three kinds on a phone, and if
+ * more ever overflow it scrolls with its scrollbar hidden */
+function JumpBar({ entries }: IJumpBar) {
+  const nav = useRef<HTMLElement>(null);
+  const active = use_section_in_view(
+    entries.map((e) => e.id),
+    nav
+  );
   return (
-    <BrandBand tone="tint" classes="border-b border-hairline py-6 md:py-10">
-      <div className="page grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3.5 md:grid-cols-[auto_minmax(0,1fr)_18rem] md:grid-rows-[auto_auto_auto_auto_1fr] md:items-start md:gap-x-6 md:gap-y-0 lg:grid-cols-[auto_minmax(0,1fr)_24rem] lg:gap-x-8">
-        <OrgMark
-          name={npo.name}
-          logo={npo.logo}
-          size="lg"
-          classes="row-start-2 md:row-span-full md:row-start-1"
-        />
-        <OrgMeta
-          npo={npo}
-          credential={page.credential}
-          classes="col-span-2 row-start-1 md:col-span-1 md:col-start-2"
-        />
-        <OrgName
-          ref={name_ref}
-          name={npo.name}
-          scale="sm"
-          classes="row-start-2 md:col-start-2 md:pt-3"
-        />
-        {tagline && (
-          <p className="col-span-2 max-w-2xl text-lg md:col-span-1 md:col-start-2 md:row-start-3 md:pt-3">
-            {tagline}
-          </p>
-        )}
-        <GivePanel
-          name={npo.name}
-          banner={npo.image}
-          donate_to={page.donate_to}
-          donate_ref={donate_ref}
-          classes="col-span-2 md:col-span-1 md:col-start-3 md:row-span-full md:row-start-1"
-        />
-        {has_story && (
-          <RichText
-            readOnly
-            content={{ value: npo.overview_pt }}
-            classes={{
-              container:
-                "col-span-2 md:col-span-1 md:col-start-2 md:row-start-4 md:pt-3",
-              field: "flex max-w-2xl flex-col gap-2 text-gray-11",
-            }}
-          />
-        )}
+    // pinned under the page header, whose foot is 63px down (a 64px bar that
+    // sticks 1px above the top edge), so the current section is always visible
+    // to read and no strip shows between them
+    <nav
+      ref={nav}
+      aria-label="On this page"
+      className="sticky top-[calc(--spacing(16)-1px)] z-subbar mt-8 border-b border-hairline bg-background md:mt-10"
+    >
+      <div className="page">
+        <ul className="flex gap-6 overflow-x-auto [scrollbar-width:none] md:gap-8 [&::-webkit-scrollbar]:hidden">
+          {entries.map((e) => {
+            const on = e.id === active;
+            return (
+              <li key={e.id} className="shrink-0">
+                <SectionLink
+                  id={e.id}
+                  aria-current={on ? "location" : undefined}
+                  classes={`flex min-h-11 items-center gap-1.5 border-b-2 font-semibold focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 ${on ? "border-primary text-gray-12" : "border-transparent text-gray-11 hover:text-gray-12"}`}
+                >
+                  {e.label}
+                  {e.count != null && (
+                    <span className="font-medium">{e.count}</span>
+                  )}
+                </SectionLink>
+              </li>
+            );
+          })}
+        </ul>
       </div>
-    </BrandBand>
+    </nav>
   );
 }
 
-interface ISection {
+/** a section counts as reached this far (px) before its top meets the bar's
+ * foot: a jump lands it a little below the bar (`scroll-mt-28`), and it must
+ * count as current there */
+const LEAD = 24;
+
+/** the last section whose top has reached the pinned jump bar's foot, so it is
+ * the one being read; the first section before any scroll */
+function use_section_in_view(
+  ids: string[],
+  bar: RefObject<HTMLElement | null>
+): string | undefined {
+  const [active, set_active] = useState<string | undefined>(ids[0]);
+  const key = ids.join(",");
+  useEffect(() => {
+    const ids = key.split(",");
+    const pick = () => {
+      const foot = bar.current?.getBoundingClientRect().bottom ?? 0;
+      let current = ids[0];
+      for (const id of ids) {
+        const el = document.getElementById(id);
+        if (el && el.getBoundingClientRect().top <= foot + LEAD) current = id;
+      }
+      // the last section is short of the bar when the page ends under it
+      const at_end =
+        window.scrollY > 0 &&
+        window.innerHeight + window.scrollY >=
+          document.documentElement.scrollHeight - 2;
+      if (at_end) current = ids[ids.length - 1];
+      set_active(current);
+    };
+    pick();
+    window.addEventListener("scroll", pick, { passive: true });
+    window.addEventListener("resize", pick);
+    return () => {
+      window.removeEventListener("scroll", pick);
+      window.removeEventListener("resize", pick);
+    };
+  }, [key, bar]);
+  return active;
+}
+
+interface IKindSection {
+  id: string;
   heading: string;
   children: ReactNode;
 }
 
-function Section({ heading, children }: ISection) {
-  const id = useId();
+/** clears the pinned header and jump bar (about 105px) when an anchor lands
+ * on it */
+function KindSection({ id, heading, children }: IKindSection) {
+  const heading_id = useId();
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-3 md:gap-4">
-      <h2 id={id} className={SECTION_HEADING}>
+    <section
+      id={id}
+      aria-labelledby={heading_id}
+      className="flex scroll-mt-28 flex-col gap-4"
+    >
+      <h2 id={heading_id} className={SECTION_HEADING}>
         {heading}
       </h2>
       {children}

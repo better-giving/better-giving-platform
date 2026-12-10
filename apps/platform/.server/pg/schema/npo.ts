@@ -22,6 +22,7 @@ import type {
 } from "@/schemas";
 import { user } from "./auth";
 import { numeric_as_number, timestamptz, timestamptz_now } from "./columns";
+import { funds } from "./fund";
 
 export const npos = pgTable(
   "npos",
@@ -83,6 +84,12 @@ export const npos = pgTable(
       (): AnyPgColumn => npos.referral_id
     ),
     referrer_expiry: timestamptz("referrer_expiry"),
+    /** the supporter campaign shown first on the org's Better Giving page; a
+     * removed campaign clears it, and leaving the campaign does too (`fund_member_remove`) */
+    featured_fund_id: text("featured_fund_id").references(
+      (): AnyPgColumn => funds.id,
+      { onDelete: "set null" }
+    ),
     // unreferenced by any code path today. the ownership rule for serving a
     // stored w-9 eid lives in src/routes/api.anvil-doc.$eid/route.ts.
     w_form: text("w_form"),

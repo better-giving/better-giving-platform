@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { IGiveItem, TOrgItem } from "../items";
+import type { TOrgItem } from "../items";
 import { ItemsByCount } from "../items-by-count";
 import { SECTION_HEADING } from "../section-heading";
 import type { IOrgLayout } from "./types";
@@ -13,14 +13,6 @@ export const FAILED_LINE: Record<keyof IOrgLayout["failed"], string> = {
   videos:
     "We couldn't load this nonprofit's videos right now. Please try again later.",
 };
-
-/** the give list's name by what it holds; an empty one, as a list that failed
- * before loading anything is, keeps the name its failure line uses */
-export function give_label(give: IGiveItem[]): string {
-  const only_supporter =
-    give.length > 0 && give.every((x) => x.kind === "supporter");
-  return only_supporter ? "Supporter campaigns" : "Campaigns";
-}
 
 interface IFailedLine {
   kind: keyof IOrgLayout["failed"];
@@ -41,35 +33,26 @@ export function has_ways_to_help({ failed, ...lists }: TLists): boolean {
 }
 
 interface IWaysToHelp extends TLists, Pick<IOrgLayout, "now"> {
-  /** see `ItemsByCount` */
-  rows?: boolean;
-  classes?: string;
+  /** one card per row at every width, for a column too narrow for halves or
+   * thirds (the Article's 720px reading column) */
+  stack?: boolean;
 }
 
 /** every way to give past the hero, laid out by count, with a failed list's
  * line under the rest. nothing to show and nothing failed leaves the section
- * out, and the hero carries the page */
-export function WaysToHelp({
-  classes = "",
-  failed,
-  now,
-  rows,
-  ...lists
-}: IWaysToHelp) {
+ * out */
+export function WaysToHelp({ failed, now, stack, ...lists }: IWaysToHelp) {
   const heading_id = useId();
   if (!has_ways_to_help({ failed, ...lists })) return null;
   const items = KINDS.flatMap<TOrgItem>((k) => lists[k]);
   const failures = KINDS.filter((k) => failed[k]);
 
   return (
-    <section
-      aria-labelledby={heading_id}
-      className={`flex flex-col gap-3 md:gap-4 ${classes}`}
-    >
+    <section aria-labelledby={heading_id} className="flex flex-col gap-4">
       <h2 id={heading_id} className={SECTION_HEADING}>
         Ways to help
       </h2>
-      <ItemsByCount items={items} now={now} rows={rows} />
+      <ItemsByCount items={items} now={now} stack={stack} />
       {failures.map((k) => (
         <FailedLine key={k} kind={k} />
       ))}
