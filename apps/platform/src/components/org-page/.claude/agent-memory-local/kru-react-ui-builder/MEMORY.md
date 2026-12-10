@@ -1,0 +1,1 @@
+- [Platform typecheck heap](platform-typecheck-heap.md) — platform tsc OOMs at the default heap; use --max-old-space-size=6144
