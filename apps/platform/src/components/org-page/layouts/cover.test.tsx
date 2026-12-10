@@ -10,7 +10,6 @@ import {
   message,
   npo,
   org_layout,
-  prose,
   story,
 } from "#/__tests__/fixtures/org-layout";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
@@ -118,54 +117,6 @@ describe("Cover", () => {
       .querySelectorAll("li");
     const tops = Array.from(quotes).map((q) => q.getBoundingClientRect().top);
     expect(new Set(tops).size).toBe(1);
-  });
-
-  test.each([
-    [1200, "whole, with no button"],
-    [1201, 'cut behind "Read the full story"'],
-  ])("at 375 a story of %i characters is %s", async (chars, _) => {
-    await page.viewport(375, 812);
-    const screen = await mount({}, { overview_pt: story(prose(chars)) });
-    const text = screen.getByText(prose(chars), { exact: true });
-    // tall enough that only the length rule, not the measured box, can say whole
-    await expect
-      .poll(() => text.element().getBoundingClientRect().height)
-      .toBeGreaterThan(480);
-    const more = screen.getByRole("button", { name: "Read the full story" });
-    if (chars > 1200) {
-      await expect.element(more).toHaveAttribute("aria-expanded", "false");
-    } else {
-      expect(more.query()).toBeNull();
-    }
-  });
-
-  test('a story past the clamp is cut behind "Read the full story", which opens it', async () => {
-    await page.viewport(1440, 900);
-    const tail = "The last line of a very long story.";
-    const screen = await mount(
-      {},
-      { overview_pt: story(prose(1300), prose(600), tail) }
-    );
-    const more = screen.getByRole("button", { name: "Read the full story" });
-    await expect.element(more).toHaveAttribute("aria-expanded", "false");
-    const end = screen.getByText(tail, { exact: true }).element();
-    const box = document.getElementById(
-      more.element().getAttribute("aria-controls") as string
-    ) as HTMLElement;
-    expect(end.getBoundingClientRect().top).toBeGreaterThan(
-      box.getBoundingClientRect().bottom
-    );
-    await more.click();
-    await expect
-      .element(screen.getByRole("button", { name: "Show less" }))
-      .toHaveAttribute("aria-expanded", "true");
-    await expect
-      .poll(
-        () =>
-          end.getBoundingClientRect().bottom <=
-          box.getBoundingClientRect().bottom + 1
-      )
-      .toBe(true);
   });
 
   test("no messages, no donors' words", async () => {

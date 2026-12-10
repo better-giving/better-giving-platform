@@ -22,7 +22,6 @@ import {
 } from "#/routes/admin.$id.campaigns/copy";
 import { fund_end, Row } from "#/routes/admin.$id.campaigns/row";
 import type { IFundItem } from "@/campaign";
-import { FEATURE_REFUSAL } from "./feature-refusal";
 
 interface Props extends IFundItem {
   isSelf: boolean;
@@ -52,10 +51,8 @@ export const FundItem = (props: Props) => {
   // the nonprofit runs itself can't be starred; one already featured stays
   // starrable, so it can be unstarred
   const over = (status !== STATUS_WORD.live || props.isSelf) && !props.featured;
-  const refusal = over ? feature_refusal(status, props.isSelf) : null;
-  const starring = feature_fetcher.state !== "idle";
   const toggle_feature = () => {
-    if (over || starring) return;
+    if (over || feature_fetcher.state !== "idle") return;
     feature_fetcher.submit(
       {
         // not `fund_id`: that field is the leave's (see the funds action)
@@ -104,11 +101,9 @@ export const FundItem = (props: Props) => {
       actions={(name_id) => (
         <>
           <BareIconButton
-            // the name is the tooltip too, so a star that can't be pressed says why
-            aria-label={`Feature ${props.name}${refusal ? `. ${refusal}` : ""}`}
+            aria-label={`Feature ${props.name}`}
             aria-pressed={!!props.featured}
             aria-disabled={over || undefined}
-            is_loading={starring}
             icon={<Star />}
             size="xs"
             onClick={toggle_feature}
@@ -161,16 +156,6 @@ export const FundItem = (props: Props) => {
     />
   );
 };
-
-function feature_refusal(
-  status: ReturnType<typeof fund_row_status>,
-  is_self: boolean
-) {
-  if (is_self) return FEATURE_REFUSAL.own;
-  if (status === STATUS_WORD.closed) return FEATURE_REFUSAL.closed;
-  if (status === STATUS_WORD.ended) return FEATURE_REFUSAL.ended;
-  return FEATURE_REFUSAL.draft;
-}
 
 interface ILeaveConfirm {
   name: string;

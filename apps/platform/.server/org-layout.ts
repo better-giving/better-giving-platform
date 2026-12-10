@@ -2,6 +2,7 @@ import {
   type IOrgShape,
   items_total,
   JUMP_BAR_MIN_KINDS,
+  normalize_layout,
   ROW_MAX,
   STORY_CLAMP,
   STORY_SHORT_MAX,
@@ -49,7 +50,10 @@ export function make_layout_picker({
 
   const ask = async (key: string, shape: IOrgShape) => {
     // spread: an interface has no index signature, so isn't a Record
-    const answer = await jev_choice({ ...shape }, LAYOUT_QUESTION);
+    // a retired name maps to its successor, so no answer can leave a page blank
+    const answer = normalize_layout(
+      await jev_choice({ ...shape }, LAYOUT_QUESTION)
+    );
     // intro has no story or item slot: taking it for an org with either would hide them
     const layout =
       answer === "intro" && (shape.story_chars > 0 || items_total(shape) > 0)
@@ -67,8 +71,10 @@ export function make_layout_picker({
   return async function pick_layout(shape: IOrgShape): Promise<TPick> {
     const key = shape_key(shape);
     const kept = answers.get(key);
-    if (kept && now() - kept.at < ttl_ms) {
-      return { layout: kept.layout, by: "jev" };
+    // read back through the four: an answer kept under an old name still lands
+    const kept_layout = normalize_layout(kept?.layout);
+    if (kept && kept_layout && now() - kept.at < ttl_ms) {
+      return { layout: kept_layout, by: "jev" };
     }
     answers.delete(key);
 

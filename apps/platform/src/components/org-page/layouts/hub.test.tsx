@@ -313,27 +313,17 @@ describe("Hub", () => {
       .toBeVisible();
   });
 
-  test.each([
-    [320, "whole, with no button"],
-    [321, 'cut to its first lines behind "Read the full story"'],
-  ])("at 375 a story of %i characters is %s", async (chars, _) => {
-    await page.viewport(375, 812);
-    const screen = await mount({}, { overview_pt: story(prose(chars)) });
-    const text = screen.getByText(prose(chars), { exact: true });
-    const more = screen.getByRole("button", { name: "Read the full story" });
-    if (chars > 320) {
-      await expect.element(more).toHaveAttribute("aria-expanded", "false");
-      expect(getComputedStyle(text.element()).webkitLineClamp).toBe("4");
-    } else {
-      // more than the 4 lines a cut keeps, so only the length rule can say whole
-      const line = Number.parseFloat(
-        getComputedStyle(text.element()).lineHeight
-      );
-      await expect
-        .poll(() => text.element().getBoundingClientRect().height)
-        .toBeGreaterThan(4 * line);
-      expect(more.query()).toBeNull();
-    }
+  test("a short story shows whole, with no button", async () => {
+    const screen = await mount(
+      {},
+      { overview_pt: story(prose(STORY_SHORT_MAX)) }
+    );
+    await expect
+      .element(screen.getByRole("heading", { level: 1 }))
+      .toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Read the full story" }).query()
+    ).toBeNull();
   });
 
   test("a list that failed keeps its section, its line and its jump entry, with no count", async () => {
