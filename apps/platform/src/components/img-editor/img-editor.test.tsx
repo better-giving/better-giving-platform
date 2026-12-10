@@ -95,6 +95,41 @@ describe("ImgEditor", () => {
     await expect.element(screen.getByText(/less than 5MB/)).toBeVisible();
   });
 
+  test.each([
+    ["a short 4:1 banner", "w-full aspect-4/1", 390],
+    ["a narrow square logo", "w-28 aspect-square", 390],
+  ])(
+    "the empty prompt stays inside the dropzone: %s",
+    async (_, dropzone, width) => {
+      await page.viewport(width, 844);
+      const screen = await render_editor(
+        make_props({ classes: { dropzone, container: "w-full" } })
+      );
+
+      const box = (
+        screen.container.querySelector("[data-loading]") as HTMLElement
+      ).getBoundingClientRect();
+      const icon = screen.container
+        .querySelector("svg.icon-xl")!
+        .getBoundingClientRect();
+      const label = screen
+        .getByText(/click to browse or drag & drop/i)
+        .element()
+        .getBoundingClientRect();
+
+      for (const r of [icon, label]) {
+        expect(r.top).toBeGreaterThanOrEqual(box.top);
+        expect(r.bottom).toBeLessThanOrEqual(box.bottom);
+        expect(r.left).toBeGreaterThanOrEqual(box.left);
+        expect(r.right).toBeLessThanOrEqual(box.right);
+      }
+      // balanced: the same room above the icon as below the label
+      expect(
+        Math.abs(icon.top - box.top - (box.bottom - label.bottom))
+      ).toBeLessThan(2);
+    }
+  );
+
   test("shows aspect ratio tooltip for known ratios", async () => {
     const props = make_props();
     const screen = await render_editor(props);
