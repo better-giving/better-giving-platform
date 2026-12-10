@@ -6,6 +6,21 @@ vi.mock("@vercel/blob", () => ({
   put: vi.fn(),
   del: vi.fn(),
 }));
+// the shell's own settings must not decide what these tests exercise
+const r2_env = vi.hoisted(
+  () =>
+    ({}) as {
+      endpoint?: string;
+      access_key_id?: string;
+      secret_access_key?: string;
+      docs_bucket?: string;
+    }
+);
+vi.mock("./env", async (actual) => ({
+  ...(await actual<typeof import("./env")>()),
+  blob_private: { read_write_token: "vercel-private-token" },
+  r2_s3: r2_env,
+}));
 
 const { get_private, owns_ref, read_r2_private } = await import("./blob-store");
 const { doc_source } = await import("./doc-access");
@@ -23,6 +38,8 @@ const ok = () =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  for (const k of Object.keys(r2_env)) delete r2_env[k as keyof typeof r2_env];
+  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 describe("r2 documents on the vercel build", () => {
@@ -54,7 +71,9 @@ describe("r2 documents on the vercel build", () => {
     expect(req.redirect).toBe("error");
     const auth = req.headers.get("authorization") ?? "";
     expect(auth).toContain("AWS4-HMAC-SHA256");
-    expect(auth).toContain("AKIDEXAMPLE/");
+    expect(auth).toMatch(
+      /Credential=AKIDEXAMPLE\/\d{8}\/auto\/s3\/aws4_request/
+    );
     expect(auth).not.toContain("r2-secret-example");
   });
 
@@ -74,24 +93,59 @@ describe("r2 documents on the vercel build", () => {
     expect(http).not.toHaveBeenCalled();
   });
 
-  test("a 404, an empty body or a failed request is null", async () => {
+  test("a 404 is a missing document and logs nothing", async () => {
     const miss = vi.fn(async () => new Response("no", { status: 404 }));
     expect(
       await read_r2_private(REF, CFG, miss as unknown as typeof fetch)
     ).toBeNull();
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  test.each([403, 500])(
+    "a %i is null too, but is logged with the key and never the credentials",
+    async (status) => {
+      const bad = vi.fn(async () => new Response("denied", { status }));
+      expect(
+        await read_r2_private(REF, CFG, bad as unknown as typeof fetch)
+      ).toBeNull();
+      const logged = JSON.stringify(vi.mocked(console.error).mock.calls);
+      expect(logged).toContain(`(${status})`);
+      expect(logged).toContain("docs/u/a b.pdf");
+      expect(logged).not.toContain("r2-secret-example");
+      expect(logged).not.toContain("AKIDEXAMPLE");
+    }
+  );
+
+  test("a failed request is null and logged", async () => {
     const boom = vi.fn(async () => {
       throw new TypeError("redirect");
     });
     expect(
       await read_r2_private(REF, CFG, boom as unknown as typeof fetch)
     ).toBeNull();
+    expect(console.error).toHaveBeenCalledOnce();
   });
 
-  test("get_private never asks vercel blob about an r2 reference", async () => {
-    // no r2 settings in the test env, so the read is null and goes nowhere
+  test("get_private reads an r2 reference from r2 and never asks vercel blob", async () => {
+    Object.assign(r2_env, CFG);
+    const http = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => ok());
+    const doc = await get_private(REF);
+    expect(doc?.statusCode).toBe(200);
+    expect(http).toHaveBeenCalledOnce();
+    expect(vercel_get).not.toHaveBeenCalled();
+    http.mockRestore();
+  });
+
+  test("without r2 settings an r2 reference, in any scheme case, is null and goes nowhere", async () => {
+    const http = vi.spyOn(globalThis, "fetch");
     expect(await get_private(REF)).toBeNull();
+    expect(await get_private(REF.replace("r2:", "R2:"))).toBeNull();
     expect(await get_private("r2://other/docs/u/a.pdf")).toBeNull();
     expect(vercel_get).not.toHaveBeenCalled();
+    expect(http).not.toHaveBeenCalled();
+    http.mockRestore();
   });
 
   test("a vercel blob reference is still read through the vercel client, with its own token only", async () => {
@@ -104,9 +158,9 @@ describe("r2 documents on the vercel build", () => {
       "https://abc.private.blob.vercel-storage.com/docs/u/a.pdf"
     );
     expect(doc?.statusCode).toBe(200);
-    expect(vercel_get).toHaveBeenCalledOnce();
-    expect(JSON.stringify(vercel_get.mock.calls[0])).not.toContain(
-      "r2-secret-example"
+    expect(vercel_get).toHaveBeenCalledWith(
+      "https://abc.private.blob.vercel-storage.com/docs/u/a.pdf",
+      { access: "private", token: "vercel-private-token" }
     );
   });
 });

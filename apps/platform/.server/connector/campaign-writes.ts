@@ -342,10 +342,7 @@ async function uploaded_here(
 
 /** a store link: the vercel blob host, or the r2 uploads host once
  * UPLOADS_PUBLIC_URL is a usable origin (the cloudflare build's uploads) */
-export const own_image = (
-  value: string,
-  uploads_url = blob.public_base_url
-) => {
+export const own_image = (value: string, uploads_url: string | undefined) => {
   try {
     const url = new URL(value);
     return (
@@ -445,7 +442,8 @@ function read_blocks(
       } else patch.description_pt = story_pt(v);
     } else if (want === "hero") {
       if (v === null) patch.banner = null;
-      else if (typeof v === "string" && own_image(v)) patch.banner = v;
+      else if (typeof v === "string" && own_image(v, blob.public_base_url))
+        patch.banner = v;
       else {
         issues.push({ path, message: HERO_MSG });
       }

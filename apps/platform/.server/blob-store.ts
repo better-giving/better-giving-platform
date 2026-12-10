@@ -82,8 +82,20 @@ export const read_r2_private = async (
     region: "auto",
   });
   const signed = await client.sign(url, { method: "GET", redirect: "error" });
-  const r = await http(signed).catch(() => null);
-  if (!r?.ok || !r.body) return null;
+  const r = await http(signed).catch((err: unknown) => {
+    console.error(`r2 document read failed: ${key}`, err);
+    return null;
+  });
+  if (!r) return null;
+  if (!r.ok || !r.body) {
+    // only a 404 is a document that is gone; a 403 or 5xx is a settings or
+    // outage problem the log must show, and the body is not held open
+    if (r.status !== 404) {
+      console.error(`r2 document read failed: ${key} (${r.status})`);
+    }
+    await r.body?.cancel();
+    return null;
+  }
   return {
     statusCode: 200,
     stream: r.body,
@@ -95,7 +107,9 @@ export const read_r2_private = async (
 
 /** a document's bytes from the private store, or null when it is gone */
 export const get_private = async (ref: string): Promise<IDocRead | null> => {
-  if (ref.startsWith("r2://")) {
+  // the scheme is case-insensitive: a mixed-case ref must not fall through to
+  // the vercel read, which sends its token to the url
+  if (/^r2:/i.test(ref)) {
     return owns_ref(new URL(ref)) ? read_r2_private(ref) : null;
   }
   const r = await get(ref, {

@@ -61,8 +61,10 @@ export const better_auth = {
 
 export const blob = {
   read_write_token: process.env.BLOB_READ_WRITE_TOKEN,
-  // the cloudflare build only: the public origin of the uploads bucket's `u/`
-  // uploads (blob-store.workers.ts). vercel blob returns its own urls.
+  // the public origin of the uploads bucket's `u/` uploads: the cloudflare
+  // build writes through it (blob-store.workers.ts), and a vercel build sets it
+  // too so connector photo links saved on the worker are still recognised
+  // (connector/campaign-writes.ts). vercel blob returns its own urls.
   public_base_url: process.env.UPLOADS_PUBLIC_URL,
 } as const;
 

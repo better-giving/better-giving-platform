@@ -15,7 +15,8 @@ export const SCHEDULE: Record<string, Job> = {
   // (days 1, 4, … 31) plus GRANTS_EXEC_DELAY_DAYS. the 2nd … 29th are one
   // cron; the 1st is a second, because the 31st's notice (and February 28th's
   // in a common year, so March too) executes on the 1st of the next month.
-  // in a leap year March 1st finds nothing pending and only logs
+  // in a leap year March 1st pays whatever is still pending, or sends the
+  // "no grants to process" notice
   "0 0 2,5,8,11,14,17,20,23,26,29 * *": "grants-execute",
   "0 0 1 1,2,3,4,6,8,9,11 *": "grants-execute",
   // placeholder: qstash's partner-events schedule is not in the repo
