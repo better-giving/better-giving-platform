@@ -37,7 +37,7 @@ export const loader = async ({ context, request }: Route.LoaderArgs) => {
     rail: rail_from(request),
     // the layout sends an account's other urls to the landing when the site's
     // stored list governs the nonprofit (whatever state the site is in), staff
-    // aside, so the menu shows the same pages and no more, by the same test
+    // aside, so the menu shows the same pages and no more
     site_menu:
       !!site || (user.role !== "admin" && (await is_list_governed(db, id))),
     site_session: !!site,

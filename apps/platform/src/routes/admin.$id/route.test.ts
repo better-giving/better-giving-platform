@@ -64,8 +64,8 @@ describe("npo admin layout loader", () => {
       allocation: {},
       payout_minimum: 0,
     });
-    // the menu asks the layout's own test for this nonprofit (whether the stored
-    // list governs it, in any site state: site-layout.test.ts runs that SQL)
+    // the menu asks whether the stored list governs this nonprofit, in any site
+    // state; site-layout.test.ts runs that SQL
     is_list_governed.mockClear();
     is_list_governed.mockResolvedValue(true);
     expect(((await load()) as any).site_menu).toBe(true);
