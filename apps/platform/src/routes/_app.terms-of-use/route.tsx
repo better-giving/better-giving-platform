@@ -67,7 +67,12 @@ export default function TermsDonors() {
       <p>
         We may revise and update these Terms from time to time at our sole
         discretion. A change takes effect seven (7) days after we post it,
-        unless the posting states a later date.
+        unless the posting states a later date. The prior version of these
+        Terms, effective October 23, 2026, remains available at{" "}
+        <Link to={href("/terms-of-use-2026-10")}>
+          Donor Terms of Use (October 2026)
+        </Link>
+        .
       </p>
       <p>
         The headings and subheadings are for reference only and do not limit the
@@ -199,15 +204,16 @@ export default function TermsDonors() {
           <ol className="list-[lower-alpha]">
             <li>
               <b>Donation for Immediate Grant</b> (“Grant”). Donations allocated
-              for Grant are granted to the NPO on a monthly basis at the
-              discretion of Better Giving.
+              for Grant are granted to the NPO at least monthly, on a schedule
+              set by Better Giving, once the NPO’s balance reaches its payout
+              minimum, at the discretion of Better Giving.
             </li>
             <li>
               <b>Money-Market</b> (“Savings”). Donations allocated to Savings
               are maintained in a money-market account to accrue interest until
               the NPO makes a grant request (“Withdrawal”) to Better Giving.
-              Unless a different investment recommendation is made by NPO, all
-              donations are automatically allocated to Savings.
+              Unless the NPO makes a different recommendation, all donations are
+              allocated to Grant.
             </li>
             <li>
               <b>Sustainability Fund</b> (“Investment”). Donations allocated to

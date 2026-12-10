@@ -83,8 +83,13 @@ export default function TermsNonprofits() {
       <p>
         We may revise and update these Terms from time to time in our sole
         discretion. As set out in Section 9(d), a change takes effect seven (7)
-        days after we post it, unless the posting states a later date. The prior
-        version of these Terms, effective October 25, 2024, remains available at{" "}
+        days after we post it, unless the posting states a later date. Prior
+        versions of these Terms remain available: the version effective October
+        23, 2026 at{" "}
+        <Link to={href("/terms-of-use-npo-2026-10")}>
+          Nonprofit Terms of Use (October 2026)
+        </Link>
+        , and the version effective October 25, 2024 at{" "}
         <Link to={href("/terms-of-use-npo-2024")}>
           Nonprofit Terms of Use (October 2024)
         </Link>
@@ -139,8 +144,10 @@ export default function TermsNonprofits() {
                   <U>
                     <i>Immediate Grant (“Grant”)</i>
                   </U>
-                  . Donations allocated for Grant are granted to the NPO on a
-                  monthly basis at the discretion of Better Giving.
+                  . Donations allocated for Grant are granted to the NPO at
+                  least monthly, on a schedule set by Better Giving, once the
+                  NPO’s balance reaches its payout minimum, at the discretion of
+                  Better Giving.
                 </li>
                 <li>
                   <U>
@@ -148,11 +155,10 @@ export default function TermsNonprofits() {
                   </U>
                   . Donations allocated to Savings are maintained in a
                   money-market account to accrue interest until the NPO makes a
-                  grant request (“Withdrawal”) to Better Giving. Unless a
-                  different investment recommendation is made by you, all
-                  donations are automatically allocated to Savings. Any
-                  Withdrawal requests are reviewed and processed on a monthly
-                  basis.
+                  grant request (“Withdrawal”) to Better Giving. Unless you make
+                  a different recommendation, all donations are allocated to
+                  Grant. Any Withdrawal requests are reviewed and processed on a
+                  monthly basis.
                 </li>
                 <li>
                   <U>
