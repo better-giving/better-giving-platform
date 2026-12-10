@@ -1,12 +1,14 @@
+import { Toaster } from "@better-giving/ui";
 import { MemoryRouter } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
-import { BookmarkBtn } from "./bookmark-btn";
+import { BareBookmarkBtn, BookmarkBtn } from "./bookmark-btn";
 
 const user_mock = vi.hoisted(() => ({ current: null as unknown }));
 const toggle_mock = vi.hoisted(() => vi.fn());
 vi.mock("#/hooks/use-user", async () => {
-  // stateful: a toggle really flips the bookmark, as the real hook does
+  // stateful, as the real hook is: the heart flips at once, a refused save
+  // (`toggle_mock` answers false) or a thrown one puts it back
   const { useState } = await import("react");
   return {
     use_user: () => {
@@ -14,7 +16,6 @@ vi.mock("#/hooks/use-user", async () => {
       return {
         user,
         toggle_bookmark: async (n: { id: number }, u: any) => {
-          await toggle_mock(n, u);
           const saved = u.bookmarks.some((b: { id: number }) => b.id === n.id);
           set_user({
             ...u,
@@ -22,10 +23,22 @@ vi.mock("#/hooks/use-user", async () => {
               ? u.bookmarks.filter((b: { id: number }) => b.id !== n.id)
               : [...u.bookmarks, n],
           });
+          try {
+            const ok = await toggle_mock(n, u);
+            if (!ok) set_user(u);
+            return ok;
+          } catch (err) {
+            set_user(u);
+            throw err;
+          }
         },
       };
     },
   };
+});
+
+beforeEach(() => {
+  toggle_mock.mockResolvedValue(true);
 });
 
 afterEach(async () => {
@@ -37,7 +50,9 @@ afterEach(async () => {
 const npo = { id: 7, name: "Acme Relief" };
 const btn = (entry = "/org/acme") => (
   <MemoryRouter initialEntries={[entry]}>
-    <BookmarkBtn npo={npo} />
+    <Toaster>
+      <BookmarkBtn npo={npo} />
+    </Toaster>
   </MemoryRouter>
 );
 
@@ -57,7 +72,6 @@ describe("favorites heart", () => {
   it("announces its saved state under one name, and pressing it toggles", async () => {
     const user = { bookmarks: [] };
     user_mock.current = user;
-    toggle_mock.mockResolvedValue(undefined);
     const screen = await render(btn());
     const fav = screen.getByRole("button", {
       name: "Add to favorites",
@@ -107,5 +121,92 @@ describe("favorites heart", () => {
       );
       expect(heart(screen).getAttribute("class")).not.toContain("starting:");
     });
+  });
+
+  describe("a save that fails", () => {
+    const pressed = (screen: Awaited<ReturnType<typeof render>>) =>
+      screen.getByRole("button", { name: "Add to favorites", exact: true });
+
+    it("puts the heart back and says the save didn't take", async () => {
+      user_mock.current = { bookmarks: [] };
+      toggle_mock.mockResolvedValueOnce(false);
+      const screen = await render(btn());
+
+      await pressed(screen).click();
+      await expect
+        .element(
+          screen.getByText(
+            "Couldn't save Acme Relief to your favorites. Try again.",
+            { exact: true }
+          )
+        )
+        .toBeVisible();
+      await expect
+        .element(pressed(screen))
+        .toHaveAttribute("aria-pressed", "false");
+      await expect.element(pressed(screen)).toBeEnabled();
+    });
+
+    it("puts a removed heart back and says it didn't come off", async () => {
+      user_mock.current = { bookmarks: [npo] };
+      toggle_mock.mockResolvedValueOnce(false);
+      const screen = await render(btn());
+
+      await pressed(screen).click();
+      await expect
+        .element(
+          screen.getByText(
+            "Couldn't remove Acme Relief from your favorites. Try again.",
+            { exact: true }
+          )
+        )
+        .toBeVisible();
+      await expect
+        .element(pressed(screen))
+        .toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("gives the button back when the request throws, and says so", async () => {
+      user_mock.current = { bookmarks: [] };
+      // an unhandled rejection from the click handler fails the run
+      toggle_mock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      const screen = await render(btn());
+
+      await pressed(screen).click();
+      await expect
+        .element(
+          screen.getByText(
+            "Couldn't save Acme Relief to your favorites. Try again.",
+            { exact: true }
+          )
+        )
+        .toBeVisible();
+      await expect.element(pressed(screen)).toBeEnabled();
+      await expect
+        .element(pressed(screen))
+        .toHaveAttribute("aria-pressed", "false");
+    });
+  });
+});
+
+describe("header heart", () => {
+  it("steps its ink on hover", async () => {
+    user_mock.current = { bookmarks: [] };
+    const screen = await render(
+      <MemoryRouter>
+        <BareBookmarkBtn npo={npo} />
+      </MemoryRouter>
+    );
+    const fav = screen.getByRole("button", {
+      name: "Favorite Acme Relief",
+      exact: true,
+    });
+    const ink = () =>
+      getComputedStyle(fav.element().querySelector("svg")!).color;
+    await expect.element(fav).toBeVisible();
+    const rest = ink();
+
+    await fav.hover();
+    await expect.poll(ink).not.toBe(rest);
   });
 });

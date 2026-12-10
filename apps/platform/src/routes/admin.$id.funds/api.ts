@@ -15,6 +15,7 @@ import {
 } from "$/pg/queries/fund";
 import type { Route } from "./+types/route";
 import { fund_creator } from "./creator";
+import { FEATURE_REFUSAL } from "./feature-refusal";
 
 export const loader = ({ context, url }: Route.LoaderArgs) => {
   const id = context.get(admin_ctx);
@@ -73,13 +74,16 @@ interface IFeatureFund {
 async function feature(npo: number, fund: IFeatureFund, on: boolean) {
   // a campaign the nonprofit runs is already first among its own
   if (on && fund.npo_owner === npo) {
-    return dataWithError(null, "Only supporter campaigns can be featured.");
+    return dataWithError(null, FEATURE_REFUSAL.own);
+  }
+  if (on && !fund.active) {
+    return dataWithError(null, FEATURE_REFUSAL.closed);
   }
   if (on && !fund_is_open(fund, new Date())) {
-    return dataWithError(null, "An ended campaign can't be featured.");
+    return dataWithError(null, FEATURE_REFUSAL.ended);
   }
   if (on && !fund.published) {
-    return dataWithError(null, "A draft campaign can't be featured.");
+    return dataWithError(null, FEATURE_REFUSAL.draft);
   }
   const now = await npo_set_featured_fund(npo, fund.id, on);
   // the request didn't take (the nonprofit left the campaign meanwhile)

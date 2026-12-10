@@ -6,6 +6,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { report_error } from "#/errors/report";
 import { login_url } from "#/helpers/login-url";
 import { use_user } from "#/hooks/use-user";
+import type { PublicUser } from "#/types/auth";
 import type { INpoBookmark } from "#/types/user";
 
 interface IBookmarkBtn {
@@ -22,6 +23,30 @@ const POP_IN = "transition-[scale] ease-out starting:scale-75";
 
 const focus_ring =
   "focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2";
+
+/** posts the toggle, and never rejects. the hook has already put the heart back
+ * on a failure; this says why it moved */
+async function toggle_or_say(
+  npo: INpoBookmark,
+  user: PublicUser,
+  was_saved: boolean,
+  toggle: ReturnType<typeof use_user>["toggle_bookmark"]
+) {
+  const failed = () =>
+    show_toast({
+      type: "error",
+      message: was_saved
+        ? `Couldn't remove ${npo.name} from your favorites. Try again.`
+        : `Couldn't save ${npo.name} to your favorites. Try again.`,
+    });
+  try {
+    if (!(await toggle(npo, user))) failed();
+  } catch (err) {
+    // reported, not thrown from a click handler, so the button comes back
+    report_error(err);
+    failed();
+  }
+}
 
 export function BookmarkBtn({
   classes = "",
@@ -86,7 +111,7 @@ export function BookmarkBtn({
         onClick={async () => {
           set_saved_here(!is_bookmarked);
           set_pending(true);
-          await toggle_bookmark(npo, user);
+          await toggle_or_say(npo, user, is_bookmarked, toggle_bookmark);
           set_pending(false);
         }}
       >
@@ -104,9 +129,11 @@ export function BookmarkBtn({
 }
 
 /** the glyph in the brand primary, and its hover step. set on the svg, so the
- * registry button's own gray inks don't fight it. a registry gap: the bare
- * icon button has no brand-ink variant */
-export const BARE_INK = "[&>svg]:text-primary hover:[&>svg]:text-primary-hover";
+ * registry button's own gray inks don't fight it. accent-10 is the step
+ * --primary-hover names: theme.css maps no `--color-primary-hover`, so the
+ * named class draws nothing. a registry gap: the bare icon button has no
+ * brand-ink variant */
+export const BARE_INK = "[&>svg]:text-primary hover:[&>svg]:text-accent-10";
 
 interface IBareBookmarkBtn {
   npo: INpoBookmark;
@@ -158,24 +185,8 @@ export function BareBookmarkBtn({ npo }: IBareBookmarkBtn) {
       is_loading={pending}
       onClick={async () => {
         set_pending(true);
-        // the hook has already put the heart back; this says why it moved
-        const failed = () =>
-          show_toast({
-            type: "error",
-            message: is_bookmarked
-              ? `Couldn't remove ${npo.name} from your favorites. Try again.`
-              : `Couldn't save ${npo.name} to your favorites. Try again.`,
-          });
-        try {
-          if (!(await toggle_bookmark(npo, user))) failed();
-        } catch (err) {
-          // the button comes back, and the failure is reported, not thrown
-          // from a click handler
-          report_error(err);
-          failed();
-        } finally {
-          set_pending(false);
-        }
+        await toggle_or_say(npo, user, is_bookmarked, toggle_bookmark);
+        set_pending(false);
       }}
     />
   );

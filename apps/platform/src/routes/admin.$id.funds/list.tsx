@@ -25,7 +25,9 @@ export function FundsList({
           These are campaigns people started for your nonprofit. You can leave
           any you don't want to receive from.
         </p>
-        <p>Feature one to show it first on your Better Giving page.</p>
+        {funds.length > 0 && (
+          <p>Feature one to show it first on your Better Giving page.</p>
+        )}
       </div>
       {funds.length === 0 ? (
         <EmptyState classes="mt-4" heading="No supporter campaigns yet">

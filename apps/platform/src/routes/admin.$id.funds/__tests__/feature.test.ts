@@ -121,14 +121,7 @@ function args_for(
   const context = new RouterContextProvider();
   context.set(user_ctx, who as any);
   const form = new FormData();
-  for (const [k, v] of Object.entries(body)) {
-    // a test's `intent: "feature"` posts the star's own field, as the row does
-    if (k === "intent") continue;
-    form.set(
-      k === "fund_id" && body.intent === "feature" ? "feature_fund_id" : k,
-      v
-    );
-  }
+  for (const [k, v] of Object.entries(body)) form.set(k, v);
   return {
     request: new Request(`http://x/admin/${npo_id}/funds`, {
       method: "POST",
@@ -164,8 +157,7 @@ describe("featuring a supporter campaign", () => {
     const fund = await supporter(1);
 
     const res = await post(npo.id, admin, {
-      fund_id: fund.id,
-      intent: "feature",
+      feature_fund_id: fund.id,
       featured: "true",
     });
 
@@ -179,13 +171,11 @@ describe("featuring a supporter campaign", () => {
     const b = await supporter(2);
 
     await post(npo.id, admin, {
-      fund_id: a.id,
-      intent: "feature",
+      feature_fund_id: a.id,
       featured: "true",
     });
     await post(npo.id, admin, {
-      fund_id: b.id,
-      intent: "feature",
+      feature_fund_id: b.id,
       featured: "true",
     });
 
@@ -197,13 +187,11 @@ describe("featuring a supporter campaign", () => {
     const fund = await supporter(1);
 
     await post(npo.id, admin, {
-      fund_id: fund.id,
-      intent: "feature",
+      feature_fund_id: fund.id,
       featured: "true",
     });
     const res = await post(npo.id, admin, {
-      fund_id: fund.id,
-      intent: "feature",
+      feature_fund_id: fund.id,
       featured: "false",
     });
 
@@ -231,14 +219,12 @@ describe("featuring a supporter campaign", () => {
     const a = await supporter(1);
     const b = await supporter(2);
     await post(npo.id, admin, {
-      fund_id: a.id,
-      intent: "feature",
+      feature_fund_id: a.id,
       featured: "true",
     });
 
     await post(npo.id, admin, {
-      fund_id: b.id,
-      intent: "feature",
+      feature_fund_id: b.id,
       featured: "false",
     });
 
@@ -249,8 +235,7 @@ describe("featuring a supporter campaign", () => {
     const { npo, admin, supporter } = await setup();
     const fund = await supporter(1);
     await post(npo.id, admin, {
-      fund_id: fund.id,
-      intent: "feature",
+      feature_fund_id: fund.id,
       featured: "true",
     });
     await db()
@@ -259,8 +244,7 @@ describe("featuring a supporter campaign", () => {
       .where(eq(funds.id, fund.id));
 
     await post(npo.id, admin, {
-      fund_id: fund.id,
-      intent: "feature",
+      feature_fund_id: fund.id,
       featured: "false",
     });
 
@@ -272,8 +256,7 @@ describe("featuring a supporter campaign", () => {
     const draft = await supporter(1, { published: false });
 
     const res = await post(npo.id, admin, {
-      fund_id: draft.id,
-      intent: "feature",
+      feature_fund_id: draft.id,
       featured: "true",
     });
 
@@ -285,8 +268,7 @@ describe("featuring a supporter campaign", () => {
     const { npo, admin, supporter } = await setup();
     const fund = await supporter(1);
     await post(npo.id, admin, {
-      fund_id: fund.id,
-      intent: "feature",
+      feature_fund_id: fund.id,
       featured: "true",
     });
 
@@ -344,8 +326,7 @@ describe("featuring a supporter campaign", () => {
     const ended = await supporter(1, { expiration: PAST });
 
     const res = await post(npo.id, admin, {
-      fund_id: ended.id,
-      intent: "feature",
+      feature_fund_id: ended.id,
       featured: "true",
     });
 
@@ -358,12 +339,11 @@ describe("featuring a supporter campaign", () => {
     const closed = await supporter(1, { active: false });
 
     const res = await post(npo.id, admin, {
-      fund_id: closed.id,
-      intent: "feature",
+      feature_fund_id: closed.id,
       featured: "true",
     });
 
-    expect(res.error).toMatch(/ended/);
+    expect(res.error).toMatch(/closed/);
     expect(await featured_of(npo.id)).toBeNull();
   });
 
@@ -378,8 +358,7 @@ describe("featuring a supporter campaign", () => {
     });
 
     const res = await post(npo.id, admin, {
-      fund_id: elsewhere.id,
-      intent: "feature",
+      feature_fund_id: elsewhere.id,
       featured: "true",
     });
 
@@ -398,8 +377,7 @@ describe("featuring a supporter campaign", () => {
     });
 
     const res = await post(npo.id, admin, {
-      fund_id: ours.id,
-      intent: "feature",
+      feature_fund_id: ours.id,
       featured: "true",
     });
 
@@ -417,13 +395,12 @@ describe("clearing the featured campaign", () => {
       .set({ featured_fund_id: fund.id })
       .where(eq(npos.id, other.id));
     await post(npo.id, admin, {
-      fund_id: fund.id,
-      intent: "feature",
+      feature_fund_id: fund.id,
       featured: "true",
     });
     expect(await featured_of(npo.id)).toBe(fund.id);
 
-    // no intent: the leave action
+    // `fund_id`: the leave action
     await post(npo.id, admin, { fund_id: fund.id });
 
     expect(await featured_of(npo.id)).toBeNull();
@@ -435,8 +412,7 @@ describe("clearing the featured campaign", () => {
     const a = await supporter(1);
     const b = await supporter(2);
     await post(npo.id, admin, {
-      fund_id: a.id,
-      intent: "feature",
+      feature_fund_id: a.id,
       featured: "true",
     });
 
@@ -449,8 +425,7 @@ describe("clearing the featured campaign", () => {
     const { npo, admin, supporter } = await setup();
     const fund = await supporter(1);
     await post(npo.id, admin, {
-      fund_id: fund.id,
-      intent: "feature",
+      feature_fund_id: fund.id,
       featured: "true",
     });
 

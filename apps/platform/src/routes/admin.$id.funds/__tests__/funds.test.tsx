@@ -418,6 +418,10 @@ describe("funds — filter and display", () => {
         )
       )
       .toBeInTheDocument();
+    // nothing to feature, so no line offering it
+    expect(
+      screen.getByText("Feature one to show it first", { exact: false }).query()
+    ).toBeNull();
   });
 });
 
@@ -933,7 +937,7 @@ describe("funds: feature star", () => {
       .toHaveAttribute("aria-pressed", "false");
   });
 
-  it("marks the featured row pressed and an ended row aria-disabled", async () => {
+  it("marks the featured row pressed and an ended row aria-disabled, saying why", async () => {
     const { npo, seed } = await seed_drives();
     const live = await seed(1, "Live drive");
     await seed(2, "Old drive", { expiration: "2020-01-02T00:00:00.000Z" });
@@ -951,7 +955,10 @@ describe("funds: feature star", () => {
       .toHaveAttribute("aria-pressed", "true");
     await expect
       .element(
-        screen.getByRole("button", { name: "Feature Old drive", exact: true })
+        screen.getByRole("button", {
+          name: "Feature Old drive. An ended campaign can't be featured.",
+          exact: true,
+        })
       )
       .toHaveAttribute("aria-disabled", "true");
   });
@@ -1000,6 +1007,10 @@ describe("funds: feature star", () => {
         .element(star("Fall drive"))
         .toHaveAttribute("aria-pressed", "true");
       expect(starred()).toEqual(["Feature Fall drive"]);
+      // held until the answer lands, so a second press can't slip past unseen
+      await expect
+        .element(star("Fall drive"))
+        .toHaveAttribute("aria-busy", "true");
     } finally {
       release();
     }
@@ -1015,5 +1026,6 @@ describe("funds: feature star", () => {
       .element(star("Spring drive"))
       .toHaveAttribute("aria-pressed", "false");
     expect(starred()).toEqual(["Feature Fall drive"]);
+    await expect.element(star("Fall drive")).not.toHaveAttribute("aria-busy");
   });
 });

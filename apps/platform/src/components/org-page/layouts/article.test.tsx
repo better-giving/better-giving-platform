@@ -12,7 +12,6 @@ import {
   story,
 } from "#/__tests__/fixtures/org-layout";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
-import { STORY_CLAMP } from "@/org-shape";
 import type { INpoPublic } from "$/pg/queries/npo";
 import { Article } from "./article";
 import type { IOrgLayout } from "./types";
@@ -92,14 +91,23 @@ describe("Article", () => {
     );
   });
 
-  test("a story within the clamp shows whole, with no button", async () => {
-    const screen = await mount();
+  test.each([
+    [1200, "whole, with no button"],
+    [1201, 'cut behind "Read the full story"'],
+  ])("at 375 a story of %i characters is %s", async (chars, _) => {
+    await page.viewport(375, 812);
+    const screen = await mount({}, { overview_pt: story(prose(chars)) });
+    const text = screen.getByText(prose(chars), { exact: true });
+    // tall enough that only the length rule, not the measured box, can say whole
     await expect
-      .element(screen.getByText(BODY[2], { exact: true }))
-      .toBeVisible();
-    expect(
-      screen.getByRole("button", { name: "Read the full story" }).query()
-    ).toBeNull();
+      .poll(() => text.element().getBoundingClientRect().height)
+      .toBeGreaterThan(480);
+    const more = screen.getByRole("button", { name: "Read the full story" });
+    if (chars > 1200) {
+      await expect.element(more).toHaveAttribute("aria-expanded", "false");
+    } else {
+      expect(more.query()).toBeNull();
+    }
   });
 
   test('a story past the clamp is cut behind "Read the full story", which opens it', async () => {
@@ -107,7 +115,7 @@ describe("Article", () => {
     const tail = "The last line of a very long story.";
     const screen = await mount(
       {},
-      { overview_pt: story(prose(STORY_CLAMP), prose(600), tail) }
+      { overview_pt: story(prose(1300), prose(600), tail) }
     );
     const more = screen.getByRole("button", { name: "Read the full story" });
     await expect.element(more).toHaveAttribute("aria-expanded", "false");
