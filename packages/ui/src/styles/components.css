@@ -1105,7 +1105,7 @@
     .radio > input:active:not(:disabled),
     .checkbox:active:not(:disabled),
     .check-field > input:active:not(:disabled),
-    .switch:active:not(:disabled) {
+    .switch:active:not(:disabled, [aria-busy="true"]) {
       scale: 0.95;
     }
     /* the switch eases its scale in its own utility, whose transition list

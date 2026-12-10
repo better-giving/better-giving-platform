@@ -46,11 +46,12 @@ A dropdown of actions: a row's "more", an account button's menu, and a list of c
 
 `Menu`:
 
-- `trigger` (required): one element that opens the menu and spreads the props it is given onto its `<button>`: a `BareIconButton` (the row's 16px "more", from the `bare-icon-button` item), a `Button`, an `Avatar as="button"`. It gets `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`, so a bare icon button or a button draws its held-open look while the menu shows. Name a trigger that repeats per row after its row: "More actions for <name>". The panel is named by the trigger.
+- `trigger` (required): one element that opens the menu and spreads the props it is given onto its `<button>`: a `BareIconButton` (the row's 16px "more", from the `bare-icon-button` item), a `Button`, an `Avatar as="button"`. It gets `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`, so a bare icon button or a button draws its held-open look while the menu shows. Name a trigger that repeats per row after its row: "More actions for <name>". The panel is named by the trigger, unless `label` names it.
 - `children`: `MenuItem`, `MenuCheckboxItem`, `MenuGroup`, `MenuScroller`, `MenuSeparator`, `MenuHeader`.
 - `placement`: `"bottom-end" | "bottom-start" | "top-start" | "top-end"`, default `"bottom-end"`: under a row's trigger, its end on the trigger's end. `top-start` opens above a sidebar's account button. The panel sits 4px from the trigger and flips or shifts to stay in the viewport.
 - `open` and `onOpenChange(open)`: controlled. Without them the menu keeps its own state.
 - `close_on_select`: default `true`, the menu closes after a row is chosen. `false` keeps it open, for a list of `MenuCheckboxItem`s ticked one after another; Escape, Tab and a click outside still close it.
+- `label`: the panel's name in place of the trigger's, for a trigger named for its value: a button named "Greenfield Food Bank, switch organization" opens a panel named "Switch organization".
 - `classes`: appended last, on the panel.
 - `ref`: the trigger's button.
 

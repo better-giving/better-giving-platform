@@ -26,8 +26,12 @@ export type NavLink = {
   icon?: ReactElement;
   /** a count badge at the row's end, on the label's first line; none at 0. */
   count?: number;
-  /** the page being shown: `aria-current="page"`. */
-  current?: boolean;
+  /** `"page"` (or `true`): the page being shown, `aria-current="page"`.
+   *  `"ancestor"`: the page shown is nested under this link's,
+   *  `aria-current="true"`. */
+  current?: boolean | "page" | "ancestor";
+  /** its page is loading after a press: `aria-busy="true"`. */
+  pending?: boolean;
   children?: never;
 } & ({ to: LinkProps["to"]; href?: never } | { href: string; to?: never });
 
@@ -45,6 +49,7 @@ export type NavParent = {
   href?: never;
   count?: never;
   current?: never;
+  pending?: never;
 };
 
 export type NavItem = NavLink | NavParent;
@@ -60,26 +65,40 @@ export type NavGroup = {
  *  outer ring would be cut by a scrolling or clipping container. */
 const ring =
   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
-/** forced colors drop the current row's fill: a Highlight ring 2px inside
- *  marks it there, giving way to the focus ring */
+/** forced colors drop the fills and inks, so shape marks each state there,
+ *  2px inside and giving way to the focus ring: the page a solid Highlight
+ *  ring, the ancestor a dashed one, a pending row a dotted CanvasText one */
 const current_forced =
   "forced-colors:aria-[current=page]:not-focus-visible:outline-2 forced-colors:aria-[current=page]:not-focus-visible:-outline-offset-2 forced-colors:aria-[current=page]:not-focus-visible:outline-[Highlight]";
+const ancestor_forced =
+  "forced-colors:aria-[current=true]:not-aria-busy:not-focus-visible:outline-2 forced-colors:aria-[current=true]:not-aria-busy:not-focus-visible:-outline-offset-2 forced-colors:aria-[current=true]:not-aria-busy:not-focus-visible:outline-dashed forced-colors:aria-[current=true]:not-aria-busy:not-focus-visible:outline-[Highlight]";
+const pending_forced =
+  "forced-colors:aria-busy:not-aria-[current=page]:not-focus-visible:outline-2 forced-colors:aria-busy:not-aria-[current=page]:not-focus-visible:-outline-offset-2 forced-colors:aria-busy:not-aria-[current=page]:not-focus-visible:outline-dotted forced-colors:aria-busy:not-aria-[current=page]:not-focus-visible:outline-[CanvasText]";
+/** the fills: gray-4 hovered, gray-5 pressed or pending, --secondary-active
+ *  on the page, which neither hover nor pending changes */
+const fills =
+  "hover:not-aria-[current=page]:not-aria-busy:bg-gray-4 active:not-aria-[current=page]:not-aria-busy:bg-gray-5 aria-busy:not-aria-[current=page]:bg-gray-5 aria-[current=page]:bg-secondary-active";
+/** the ancestor (`aria-current="true"`): accent-11 at 600, no fill. pending
+ *  is the press held: gray-11 over any ink but the page's, and the progress
+ *  cursor */
+const ancestor_ink =
+  "aria-[current=true]:font-semibold aria-[current=true]:not-aria-busy:text-accent-11";
+const pending_ink =
+  "aria-busy:not-aria-[current=page]:text-gray-11 aria-busy:not-aria-[current=page]:cursor-progress";
+const marks = `${fills} ${ancestor_ink} ${pending_ink} ${current_forced} ${ancestor_forced} ${pending_forced}`;
 /** a row's box, shared by every row: 36px at least, 8px by 12px, the 16px
  *  glyph (an svg, or an img in the same box: contained, on the --radius
  *  corner) centred on the label's first line, 12px before it */
 const row_box =
   "relative flex min-block-9 items-start gap-3 rounded px-3 py-2 text-sm font-medium transition-colors duration-fast [&>:is(svg,img)]:my-[calc(0.5lh-var(--spacing)*2)] [&>:is(svg,img)]:size-4 [&>:is(svg,img)]:shrink-0 [&>img]:rounded [&>img]:object-contain";
-/** a top-level row: glyph and label gray-12 at rest, hovered and current */
-const row_link = `${row_box} text-gray-12 hover:not-aria-[current=page]:bg-gray-4 active:not-aria-[current=page]:bg-gray-5 aria-[current=page]:bg-secondary-active ${current_forced} ${ring}`;
+/** a top-level row: glyph and label gray-12 at rest, hovered and current.
+ *  the parent is one too, in the rail as in the open sidebar: a link to its
+ *  first child, marked as the ancestor while one of its children is the page
+ *  or an ancestor of it */
+const row_link = `${row_box} text-gray-12 ${marks} ${ring}`;
 /** a parent's child, and a flyout row: the same box, gray-11 at rest,
  *  gray-12 hovered or current. the glyph takes the label's ink */
-const sub_link = `${row_box} text-gray-11 hover:text-gray-12 hover:not-aria-[current=page]:bg-gray-4 active:not-aria-[current=page]:bg-gray-5 aria-[current=page]:bg-secondary-active aria-[current=page]:text-gray-12 ${current_forced} ${ring}`;
-/** the parent: a top-level row linking to its first child, open (600, no
- *  fill of its own) while one of its children is the page */
-const parent_link = `${row_box} text-gray-12 hover:bg-gray-4 active:bg-gray-5 aria-expanded:font-semibold ${ring}`;
-/** the parent in a rail, a link to its first child: filled while one of its
- *  children is the page (`aria-current="true"`) */
-const rail_parent_link = `${row_box} text-gray-12 hover:not-aria-[current=true]:bg-gray-4 active:not-aria-[current=true]:bg-gray-5 aria-[current=true]:bg-secondary-active forced-colors:aria-[current=true]:not-focus-visible:outline-2 forced-colors:aria-[current=true]:not-focus-visible:-outline-offset-2 forced-colors:aria-[current=true]:not-focus-visible:outline-[Highlight] ${ring}`;
+const sub_link = `${row_box} text-gray-11 hover:not-aria-[current=true]:not-aria-busy:text-gray-12 aria-[current=page]:text-gray-12 ${marks} ${ring}`;
 /** the chevron: right while closed (left under rtl), turned down while open */
 const chevron =
   "rtl:-scale-x-100 [[aria-expanded=true]>&]:rotate-90 [[aria-expanded=true]>&]:scale-x-100";
@@ -88,11 +107,12 @@ const chevron =
  *  from the row to the flyout without leaving either */
 const flyout = `${popup_anim} relative min-inline-48 rounded-card border border-hairline bg-popover p-2 text-gray-12 shadow-floating z-floating before:absolute before:inset-y-0 before:-start-6.5 before:inline-6.5`;
 /** the row from 768px; under it a 44px link in a sideways row, underlined in
- *  --primary and inked accent-11 when current. forced colors paint a
- *  transparent edge in a system color, which would underline every link:
- *  there the others take Canvas and the current one Highlight. from 768px
- *  it is the row's look, Highlight ring and all. */
-const section_link = `relative flex items-start gap-3 text-sm transition-colors duration-fast [&>:is(svg,img)]:my-[calc(0.5lh-var(--spacing)*2)] [&>:is(svg,img)]:size-4 [&>:is(svg,img)]:shrink-0 [&>img]:rounded [&>img]:object-contain [&>svg]:text-gray-11 max-md:-mbe-px max-md:min-block-11 max-md:items-center-safe max-md:rounded-t max-md:border-be-2 max-md:border-transparent max-md:px-4 max-md:py-2 max-md:font-semibold max-md:whitespace-nowrap max-md:text-gray-11 max-md:aria-[current=page]:border-primary max-md:aria-[current=page]:text-accent-11 max-md:forced-colors:border-[Canvas] max-md:forced-colors:aria-[current=page]:border-[Highlight] md:min-block-9 md:rounded md:px-3 md:py-2 md:font-medium md:text-gray-12 md:hover:not-aria-[current=page]:bg-gray-4 md:active:not-aria-[current=page]:bg-gray-5 md:aria-[current=page]:bg-secondary-active md:aria-[current=page]:[&>svg]:text-gray-12 md:forced-colors:aria-[current=page]:not-focus-visible:outline-2 md:forced-colors:aria-[current=page]:not-focus-visible:-outline-offset-2 md:forced-colors:aria-[current=page]:not-focus-visible:outline-[Highlight] ${ring}`;
+ *  --primary and inked accent-11 when current, inked accent-11 on an accent-7
+ *  underline as the ancestor, no fill pressed or pending. forced colors paint
+ *  a transparent edge in a system color, which would underline every link:
+ *  there the others take Canvas, the current one Highlight and the ancestor
+ *  dashed Highlight. from 768px it is the row's look, rings and all. */
+const section_link = `relative flex items-start gap-3 text-sm transition-colors duration-fast [&>:is(svg,img)]:my-[calc(0.5lh-var(--spacing)*2)] [&>:is(svg,img)]:size-4 [&>:is(svg,img)]:shrink-0 [&>img]:rounded [&>img]:object-contain [&>svg]:text-gray-11 ${pending_ink} max-md:-mbe-px max-md:min-block-11 max-md:items-center-safe max-md:rounded-t max-md:border-be-2 max-md:border-transparent max-md:px-4 max-md:py-2 max-md:font-semibold max-md:whitespace-nowrap max-md:text-gray-11 max-md:aria-[current=page]:border-primary max-md:aria-[current=page]:text-accent-11 max-md:aria-[current=true]:border-accent-7 max-md:aria-[current=true]:not-aria-busy:text-accent-11 max-md:forced-colors:border-[Canvas] max-md:forced-colors:aria-[current=page]:border-[Highlight] max-md:forced-colors:aria-[current=true]:border-[Highlight] max-md:forced-colors:aria-[current=true]:border-dashed md:min-block-9 md:rounded md:px-3 md:py-2 md:font-medium md:text-gray-12 md:hover:not-aria-[current=page]:not-aria-busy:bg-gray-4 md:active:not-aria-[current=page]:not-aria-busy:bg-gray-5 md:aria-busy:not-aria-[current=page]:bg-gray-5 md:aria-[current=page]:bg-secondary-active md:aria-[current=page]:[&>svg]:text-gray-12 md:aria-[current=true]:font-semibold md:aria-[current=true]:not-aria-busy:text-accent-11 md:aria-[current=true]:not-aria-busy:[&>svg]:text-accent-11 md:forced-colors:aria-[current=page]:not-focus-visible:outline-2 md:forced-colors:aria-[current=page]:not-focus-visible:-outline-offset-2 md:forced-colors:aria-[current=page]:not-focus-visible:outline-[Highlight] md:forced-colors:aria-[current=true]:not-aria-busy:not-focus-visible:outline-2 md:forced-colors:aria-[current=true]:not-aria-busy:not-focus-visible:-outline-offset-2 md:forced-colors:aria-[current=true]:not-aria-busy:not-focus-visible:outline-dashed md:forced-colors:aria-[current=true]:not-aria-busy:not-focus-visible:outline-[Highlight] md:forced-colors:aria-busy:not-aria-[current=page]:not-focus-visible:outline-2 md:forced-colors:aria-busy:not-aria-[current=page]:not-focus-visible:-outline-offset-2 md:forced-colors:aria-busy:not-aria-[current=page]:not-focus-visible:outline-dotted md:forced-colors:aria-busy:not-aria-[current=page]:not-focus-visible:outline-[CanvasText] ${ring}`;
 /** under 768px the nav scrolls and the list inside it, as wide as its links,
  *  draws the hairline: a link's underline overlaps that hairline by 1px,
  *  which a list that scrolled itself would clip, and scroll 1px down for.
@@ -141,9 +161,10 @@ export function NavList(props: Props) {
 }
 
 /** the section nav. where the row scrolls sideways (under 768px) the current
- *  link is centred in it as far as the row allows, as it mounts and whenever
- *  the current link changes: the row moves alone, never the page; at once on
- *  mount and under reduced motion, smoothly otherwise */
+ *  link (the ancestor where no link is the page) is centred in it as far as
+ *  the row allows, as it mounts and whenever that link changes: the row
+ *  moves alone, never the page; at once on mount and under reduced motion,
+ *  smoothly otherwise */
 function SectionNav({
   label,
   items,
@@ -154,11 +175,15 @@ function SectionNav({
   classes: string;
 }) {
   const nav = useRef<HTMLElement>(null);
-  const current = items.findIndex((item) => item.current);
+  const page = items.findIndex(
+    (item) => item.current && item.current !== "ancestor"
+  );
+  const current =
+    page >= 0 ? page : items.findIndex((item) => item.current === "ancestor");
   const shown = useRef<number | null>(null);
   useLayoutEffect(() => {
     const row = nav.current;
-    const link = row?.querySelector('[aria-current="page"]');
+    const link = row?.querySelectorAll("li > a")[current];
     const moved = shown.current !== null && shown.current !== current;
     shown.current = current;
     if (!row || !link || row.scrollWidth <= row.clientWidth) return;
@@ -233,16 +258,19 @@ const children_name = (item: NavParent) =>
 /** the parent in the open sidebar and the drawer: a link to its first child
  *  over its children, a named list (not a landmark) of the same rows, no
  *  indent, no edge: the glyphs and the labels share the top-level rows'
- *  edges. the route opens it: while one of its children is the page the list
- *  is in the page and the link says so; it toggles nothing itself */
+ *  edges. the route opens it: while one of its children is the page, or an
+ *  ancestor of it, the list is in the page and the link says so, open and
+ *  marked as the ancestor; it toggles nothing itself */
 function Parent({ item }: { item: NavParent }) {
-  const open = item.children.some((c) => c.current);
+  const open = holds_current(item);
   const list_id = useId();
   return (
     <>
       <Row
-        item={as_link(item)}
-        link_class={parent_link}
+        item={as_link(item, open)}
+        // open only while marked as the ancestor, whose 600 it takes
+        link_class={row_link}
+        aria-current={open ? "true" : undefined}
         aria-expanded={open}
         // closed, the list is not in the page
         aria-controls={open ? list_id : undefined}
@@ -271,27 +299,38 @@ function Parent({ item }: { item: NavParent }) {
   );
 }
 
-/** the parent as a link: its own label and glyph, its first child's target */
-const as_link = (item: NavParent): NavLink => ({
+/** the parent as a link: its own label and glyph, its first child's target.
+ *  `children_shown` false (closed, or the rail's flyout): a child's pending
+ *  press marks the parent, the row in sight */
+const as_link = (item: NavParent, children_shown: boolean): NavLink => ({
   ...item.children[0],
   label: item.label,
   icon: item.icon,
   current: false,
+  pending: !children_shown && item.children.some(pending_elsewhere),
   count: undefined,
 });
 
-/** the parent in an icon-only rail: a link to its first child, filled while
- *  one of them is the page, and a flyout of all of them (a `nav` named like
- *  the list) 8px past the rail's edge, its title on the row. it opens on a
- *  fine pointer's hover and on keyboard focus, never on a press, which only
- *  follows the link; Tab moves into it. Escape closes it, however it opened:
- *  focus inside the flyout moves back to the link, focus on the link or
- *  anywhere else stays where it is. Enter on a flyout link follows it and
- *  closes it too, focus back on the link. Ark's popover holds the tab order
- *  into the portaled flyout, Escape from inside it, and a press or focus
- *  outside */
+/** pending on a link that is not the page: pending on the page changes
+ *  nothing, so it marks no parent either */
+const pending_elsewhere = (c: NavLink) =>
+  !!c.pending && (!c.current || c.current === "ancestor");
+
+/** one of the parent's children is the page, or an ancestor of it */
+const holds_current = (item: NavParent) => item.children.some((c) => c.current);
+
+/** the parent in an icon-only rail: a link to its first child, marked as the
+ *  ancestor while one of them is the page or an ancestor of it, and a flyout
+ *  of all of them (a `nav` named like the list) 8px past the rail's edge, its
+ *  title on the row. it opens on a fine pointer's hover and on keyboard
+ *  focus, never on a press, which only follows the link; Tab moves into it.
+ *  Escape closes it, however it opened: focus inside the flyout moves back to
+ *  the link, focus on the link or anywhere else stays where it is. Enter on a
+ *  flyout link follows it and closes it too, focus back on the link. Ark's
+ *  popover holds the tab order into the portaled flyout, Escape from inside
+ *  it, and a press or focus outside */
 function RailParent({ item }: { item: NavParent }) {
-  const has_current = item.children.some((c) => c.current);
+  const has_current = holds_current(item);
   const [rtl, set_rtl] = useState(false);
   const [open, set_open] = useState(false);
   const theme = use_theme_host(open);
@@ -391,8 +430,8 @@ function RailParent({ item }: { item: NavParent }) {
           link.current = el;
           theme.anchor.current = el;
         }}
-        item={as_link(item)}
-        link_class={rail_parent_link}
+        item={as_link(item, false)}
+        link_class={row_link}
         aria-current={has_current ? "true" : undefined}
         onPointerEnter={(e) => {
           if (!fine_pointer()) return;
@@ -576,12 +615,19 @@ function Row({
       )}
     </>
   );
-  const current = item.current ? ("page" as const) : trigger["aria-current"];
+  const current =
+    item.current === "ancestor"
+      ? ("true" as const)
+      : item.current
+        ? ("page" as const)
+        : trigger["aria-current"];
+  const busy = item.pending ? ("true" as const) : undefined;
   return item.to !== undefined ? (
     <Link
       {...trigger}
       to={item.to}
       aria-current={current}
+      aria-busy={busy}
       className={link_class}
     >
       {body}
@@ -591,6 +637,7 @@ function Row({
       {...trigger}
       href={item.href}
       aria-current={current}
+      aria-busy={busy}
       className={link_class}
     >
       {body}
