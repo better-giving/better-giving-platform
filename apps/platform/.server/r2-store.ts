@@ -14,7 +14,7 @@ export interface IR2Bucket {
     key: string,
     value: Blob,
     options?: {
-      httpMetadata?: { contentType?: string };
+      httpMetadata?: { contentType?: string; contentDisposition?: string };
       onlyIf?: { etagDoesNotMatch?: string };
     }
   ): Promise<unknown | null>;
@@ -72,7 +72,14 @@ export const r2_store = (deps: IR2Deps) => {
   ) => {
     // never replace an object: a miss on the condition returns null
     const stored = await bucket.put(key, file, {
-      httpMetadata: { contentType: type },
+      // an svg opened at its own url would run its script on the uploads
+      // origin; vercel blob forced a download, so keep that
+      httpMetadata: {
+        contentType: type,
+        ...(type.startsWith("image/svg") && {
+          contentDisposition: "attachment",
+        }),
+      },
       onlyIf: { etagDoesNotMatch: "*" },
     });
     if (stored === null) throw new Error("upload would overwrite a file");

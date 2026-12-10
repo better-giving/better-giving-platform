@@ -30,7 +30,9 @@
   "main": "./workers/app.ts",
   // the newest date the pinned workerd (via wrangler) supports
   "compatibility_date": "2026-12-01",
-  "compatibility_flags": ["nodejs_compat"],
+  // fetch_redirect_error: `redirect: "error"` (blob reads, site-auth, connector)
+  // rejects without it until the 2026-12-22 default
+  "compatibility_flags": ["nodejs_compat", "fetch_redirect_error"],
   "observability": { "enabled": true },
   // wrangler keeps the variables configured in the dashboard on deploy, where
   // by default it replaces them with this file's. top-level only, so it covers

@@ -50,6 +50,25 @@ const setup = (
 };
 
 describe("r2 store", () => {
+  test("an svg is stored as a download so its script cannot run on the uploads origin", async () => {
+    const put = vi.fn(async () => ({}));
+    const bucket: IR2Bucket = { ...fake_bucket().bucket, put };
+    const store = r2_store({
+      public_bucket: () => bucket,
+      private_bucket: () => bucket,
+      public_base: () => "https://uploads.example.org",
+      legacy_token: () => undefined,
+    });
+    await store.put_public("u/a.svg", new Blob(["<svg/>"]), "image/svg+xml");
+    await store.put_public("u/a.png", new Blob(["x"]), "image/png");
+    const meta = (i: number) =>
+      (
+        put.mock.calls[i] as unknown as [string, Blob, { httpMetadata: object }]
+      )[2].httpMetadata;
+    expect(meta(0)).toMatchObject({ contentDisposition: "attachment" });
+    expect(meta(1)).not.toHaveProperty("contentDisposition");
+  });
+
   test("a public upload lands in the public bucket with a unique name and a public url", async () => {
     const { store, pub, priv } = setup();
     const a = await store.put_public(
