@@ -175,9 +175,9 @@ export default function Page() {
               , and where the two differ, the agreement controls.
             </p>
             <p>
-              <span className="font-bold">Fee:</span> {app_name} keeps 2.9% of
-              each gift and grant it receives for your sponsored fund,
-              foundation grants included, taken when the gift is credited to
+              <span className="font-bold">Fee:</span> {app_name}'s fee is 2.9%
+              of each gift and grant received for your sponsored fund,
+              foundation grants included, deducted when the gift is credited to
               your fund. There is no set-up fee and no annual fee. As on every{" "}
               {app_name} account, a 1.5% fee applies only if you turn off the
               optional donor contribution. Card and other payment processing
