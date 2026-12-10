@@ -13,6 +13,9 @@
         "dist/**",
         "generated/**",
         ".react-email/**",
+        // `cf build` Build Output (docs, blog): `cf deploy` uploads it, so a
+        // cache hit that drops it would deploy nothing.
+        ".cloudflare/output/**",
         // vercelPreset()'s build-time sidecar (docs, platform): Vercel's own
         // post-build step reads this to detect the preset and emit a
         // function; a cache hit that drops it silently ships a static-only

@@ -26,9 +26,9 @@ Then stage the regenerated `blog-types` artifacts (`packages/types/blog/{types.t
 and `apps/blog/schema.json`) alongside your edit. platform consumes `blog-types`, so
 forgetting this means platform builds against stale types.
 
-Publishing the studio is NOT part of this step. It is hosted on Vercel (project
-`better-giving-blog`, see `README.md` → Deploy), which rebuilds it from `main`, so a
-schema change reaches editors when it lands on `main`. Never run `sanity deploy`:
+Publishing the studio is NOT part of this step. It is hosted on Cloudflare Workers
+(Worker `better-giving-blog`, see `README.md` → Deploy), so a schema change reaches
+editors when that Worker is next deployed. Never run `sanity deploy`:
 it creates a second, Sanity-hosted copy at `<hostname>.sanity.studio`.
 
 ## Project
