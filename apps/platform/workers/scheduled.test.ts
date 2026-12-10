@@ -122,7 +122,8 @@ test("every grants notice's execution day has a grants-execute cron, and no othe
     const inside = (s: string) => Date.parse(s) >= start && Date.parse(s) < end;
     const want = [...expected].filter(inside);
     expect(want.filter((d) => !actual.has(d))).toEqual([]);
-    // the one extra day: March 1st in a leap year, whose notice paid on the 29th
+    // the one extra day: March 1st in a leap year. February 28th's notice is
+    // then executed on the 29th, so the March cron has no notice of its own
     const extra = [...actual].filter((d) => !expected.has(d));
     expect(extra).toEqual(year === 2028 ? ["2028-03-01"] : []);
   }
