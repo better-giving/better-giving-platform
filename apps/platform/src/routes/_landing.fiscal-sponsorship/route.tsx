@@ -168,8 +168,7 @@ export default function Page() {
           <div className="card grid gap-4 mt-11 max-w-3xl mx-auto text-base/relaxed text-gray-12">
             <p>
               A sponsored organization signs a Fiscal Sponsorship and Grant
-              Agreement with {app_name}. The agreement applies together with
-              our{" "}
+              Agreement with {app_name}. The agreement applies together with our{" "}
               <Link to={href("/terms-of-use-npo")} className="link underline">
                 Nonprofit Terms of Use
               </Link>
