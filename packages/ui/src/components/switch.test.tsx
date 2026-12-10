@@ -79,8 +79,8 @@ describe("Switch", () => {
   test("the switch utility draws the track: md 44x24, sm 36x20, filled when on", async () => {
     const screen = await render(
       <>
-        <Switch>Medium</Switch>
-        <Switch size="sm">Small</Switch>
+        <Switch aria-label="Medium" />
+        <Switch size="sm" aria-label="Small" />
       </>
     );
     const md = screen.getByRole("switch", { name: "Medium" }).element();
