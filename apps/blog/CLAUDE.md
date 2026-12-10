@@ -9,7 +9,7 @@ repo root (turbo delegates) or scope with `--filter`:
 
 - `pnpm dev:blog` (root) or `pnpm --filter blog dev` — local studio at http://localhost:3333
 - `pnpm build` (root, whole graph) or `pnpm --filter blog build` — `sanity build` into `apps/blog/dist` only; it does not refresh the Worker artifact
-- `pnpm --filter blog build:cf` — `sanity build`, then `cf build` into `.cloudflare/output`, the artifact `cf deploy` ships (see `README.md` → Deploy)
+- `pnpm --filter blog build:cf` — `sanity build`, then `cf build` into `.cloudflare/output`, the Build Output check; deploy with `cf deploy ./dist` (see `README.md` → Deploy)
 - `pnpm --filter blog schema` — extract schema → `schema.json` (SLOW, re-bundles studio)
 - `pnpm --filter blog typegen` — regen `types.ts` + copy `queries.ts` into `blog-types` (FAST, offline)
 
@@ -31,7 +31,7 @@ Publishing the studio is NOT part of this step. Until the Vercel cutover (root
 `AGENTS.md` → Deploy) two hosts serve it, and they pick up a schema change at
 different times: the Vercel project `better-giving-blog` rebuilds from `main` on its
 own, while the Cloudflare Worker `better-giving-blog` only changes on a manual
-`build:cf` + `cf deploy` (`README.md` → Deploy). Until someone runs that, editors on the
+`build` + `cf deploy ./dist` (`README.md` → Deploy). Until someone runs that, editors on the
 Worker see the old schema. Never run `sanity deploy`: it creates a third,
 Sanity-hosted copy at `<hostname>.sanity.studio`.
 

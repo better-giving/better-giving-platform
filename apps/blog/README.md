@@ -25,10 +25,10 @@ fallback so deep links load the studio).
 
 - Build: `pnpm --filter blog build:cf` runs `sanity build` (into `dist`), then
   `cf build`, which repackages `dist` into `.cloudflare/output`
-- Deploy: `pnpm --filter blog exec cf deploy` (needs `cf auth login` or `CLOUDFLARE_API_TOKEN`).
-  It uploads whatever is already in `.cloudflare/output`. `pnpm build` (root or
-  `--filter blog`) only refreshes `dist`, so run `build:cf` right before every deploy
-  or an older studio ships.
+- Deploy: `pnpm --filter blog exec cf deploy ./dist` (needs `cf auth login` or
+  `CLOUDFLARE_API_TOKEN`). It uploads the `dist` folder as an assets-only Worker with
+  the settings from `cloudflare.config.ts`. `pnpm build` is what refreshes `dist`, so
+  run it right before every deploy or an older studio ships.
 - Env vars: none (projectId/dataset are hardcoded, see above)
 
 After first deploy, add the Worker URL as a CORS origin in [Sanity manage](https://www.sanity.io/manage/project/5820hdyj/api) with **Allow credentials** enabled, so the studio can reach the Content Lake. Without credentials, sign-in fails with a CORS error.
