@@ -26,7 +26,7 @@
 //   CONNECTOR_CURSOR_SECRET
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "better-giving-platform",
+  "name": "bg-platform-staging",
   "main": "./workers/app.ts",
   // the newest date the pinned workerd (via wrangler) supports
   "compatibility_date": "2026-12-01",
@@ -53,13 +53,16 @@
   // UPLOADS_PUBLIC_URL serves; DOCS_BUCKET holds the private documents, gets no
   // public domain or r2.dev url, and is read only through /api/docs. the key of
   // a copied file is the pathname of its vercel blob url, so jobs/copy-blob-to-r2.ts
-  // fills them and reads stop falling back to vercel. placeholder names.
+  // fills them and reads stop falling back to vercel.
   "r2_buckets": [
     {
       "binding": "UPLOADS_BUCKET",
-      "bucket_name": "better-giving-staging-uploads"
+      "bucket_name": "bg-platform-blob-public-staging"
     },
-    { "binding": "DOCS_BUCKET", "bucket_name": "better-giving-staging-docs" }
+    {
+      "binding": "DOCS_BUCKET",
+      "bucket_name": "bg-platform-blob-private-staging"
+    }
   ],
   // mail (.server/email-transport.workers.ts), sent through Cloudflare Email
   // Service. until the sending domain (the one in packages/brand EMAILS.hi) is
@@ -125,7 +128,7 @@
   // production, and only production. the environment is picked when the app is
   // built, not when it is deployed: `CLOUDFLARE_ENV=production react-router
   // build` flattens this block into build/server/wrangler.json (the worker
-  // `better-giving-platform-production`), and `wrangler deploy` deploys that
+  // `better-giving-platform`), and `wrangler deploy` deploys that
   // file, ignoring `--env`
   // (developers.cloudflare.com/workers/vite-plugin/reference/cloudflare-environments/).
   // a build without CLOUDFLARE_ENV is the staging worker above, so a bare
@@ -138,14 +141,17 @@
   // deploy that fell back to one would take real money against a sandbox.
   "env": {
     "production": {
+      // named explicitly: an environment without a name deploys as
+      // `<top-level name>-production`, which would be bg-platform-staging-production
+      "name": "better-giving-platform",
       "r2_buckets": [
         {
           "binding": "UPLOADS_BUCKET",
-          "bucket_name": "better-giving-production-uploads"
+          "bucket_name": "bg-platform-blob-public"
         },
         {
           "binding": "DOCS_BUCKET",
-          "bucket_name": "better-giving-production-docs"
+          "bucket_name": "bg-platform-blob-private"
         }
       ],
       "send_email": [{ "name": "EMAIL" }],
