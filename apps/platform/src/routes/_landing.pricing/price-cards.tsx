@@ -66,13 +66,11 @@ export function PriceCards({ classes = "" }: IPriceCards) {
           </span>
           <div className="grid gap-2">
             <Check>
-              Tax-deductible U.S. giving for orgs abroad or without a 501(c)(3)
+              Tax-deductible U.S. giving for nonprofits without their own
+              501(c)(3)
             </Check>
             <Check>Compliance, receipts &amp; granting handled</Check>
-            <Check>
-              Market rate is 4-10% as of 2026, and we're working to make ours
-              donor-coverable
-            </Check>
+            <Check>Market rate is 4-10% as of 2026.</Check>
           </div>
           <Link
             to={href("/fiscal-sponsorship")}
