@@ -239,12 +239,19 @@ export default function TermsNonprofits() {
                 </li>
                 <li>
                   <U>
-                    <i>Other Fiscally Sponsored Projects</i>
+                    <i>
+                      Other Fiscally Sponsored Projects in the United States
+                    </i>
                   </U>
-                  . Individuals, unincorporated groups and companies carrying
-                  out a charitable project may receive grants only as fiscally
-                  sponsored grantees under the Fiscal Sponsorship and Grant
-                  Agreement, on the additional conditions it sets out.
+                  . Individuals resident in the United States, unincorporated
+                  groups based in the United States and companies organized in
+                  the United States, carrying out a charitable project, may
+                  receive grants only as fiscally sponsored grantees under the
+                  Fiscal Sponsorship and Grant Agreement, on the additional
+                  conditions it sets out. Outside the United States, an
+                  individual, unincorporated group or company is not eligible,
+                  and only an organization registered as the equivalent of a
+                  charitable organization in its own jurisdiction may apply.
                 </li>
                 <li>
                   You must promptly update and notify us in case of any changes

@@ -186,11 +186,12 @@ export default function TermsDonors() {
               used for charitable purposes in accordance with any and all
               applicable local, state, federal or national laws. In compliance
               with the Internal Revenue Code, grants are not permitted for
-              non-charitable purposes; to individuals, except to carry out a
-              charitable project under a fiscal sponsorship agreement with
-              Better Giving; for political purposes or to support political
-              campaign activities; or for any purpose that would provide
-              benefits, goods or services to Donors or other related parties.
+              non-charitable purposes; to individuals, except to an individual
+              resident in the United States to carry out a charitable project
+              under a fiscal sponsorship agreement with Better Giving; for
+              political purposes or to support political campaign activities; or
+              for any purpose that would provide benefits, goods or services to
+              Donors or other related parties.
             </li>
           </ol>
         </li>
