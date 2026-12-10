@@ -52,12 +52,12 @@ export default function TermsNonprofits() {
         In furtherance of its charitable mission, Better Giving (1) receives
         donations from Donors and makes follow-on grants to NPOs based upon
         Donor recommendations; (2) provides fiscal sponsorship services to
-        qualifying NPOs, and accepts donations and grants on their behalf; and
-        (3) maintains and manages a board designated endowment fund (or
-        quasi-endowment) (hereinafter the “<b>Fund</b>”) to support NPOs with
-        sustainable grant funding, at Better Giving’s sole discretion. Please
-        read this Agreement carefully as these Terms explain our commitments to
-        you and our requirements of you as a NPO.
+        qualifying NPOs, accepting donations and grants for their projects and
+        making grants to them; and (3) maintains and manages a board designated
+        endowment fund (or quasi-endowment) (hereinafter the “<b>Fund</b>”) to
+        support NPOs with sustainable grant funding, at Better Giving’s sole
+        discretion. Please read this Agreement carefully as these Terms explain
+        our commitments to you and our requirements of you as a NPO.
       </p>
 
       <p>

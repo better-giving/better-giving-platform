@@ -6,7 +6,7 @@ import { metas } from "#/helpers/seo";
 import { terms_date_label } from "@/terms";
 import type { Route } from "./+types/route";
 
-const EFFECTIVE = terms_date_label("2026-10-23");
+const EFFECTIVE = terms_date_label("2026-12-18");
 
 const U = ({ children }: PropsWithChildren) => (
   <span className="underline">{children}</span>
@@ -51,10 +51,11 @@ export default function TermsDonors() {
         In furtherance of its charitable mission, Better Giving (1) receives
         donations from Donors and makes follow-on grants to NPOs based upon
         Donor recommendations; (2) provides fiscal sponsorship services to
-        qualifying NPOs, and accepts donations and grants on their behalf; and
-        (3) maintains and manages a board designated endowment fund (or
-        quasi-endowment) (hereinafter the “<b>Fund</b>”) to support NPOs with
-        sustainable grant funding, at Better Giving’s sole discretion.
+        qualifying NPOs, accepting donations and grants for their projects and
+        making grants to them; and (3) maintains and manages a board designated
+        endowment fund (or quasi-endowment) (hereinafter the “<b>Fund</b>”) to
+        support NPOs with sustainable grant funding, at Better Giving’s sole
+        discretion.
       </p>
       <p>
         By making donations to Better Giving, you acknowledge and represent that
