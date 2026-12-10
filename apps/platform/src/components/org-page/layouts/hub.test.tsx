@@ -15,7 +15,7 @@ import {
   video,
 } from "#/__tests__/fixtures/org-layout";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
-import { STORY_SHORT_MAX, type IOrgShape } from "@/org-shape";
+import { type IOrgShape, STORY_SHORT_MAX } from "@/org-shape";
 import type { INpoPublic } from "$/pg/queries/npo";
 import { Hub } from "./hub";
 import type { IOrgLayout } from "./types";

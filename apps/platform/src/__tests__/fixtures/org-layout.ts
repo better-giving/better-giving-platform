@@ -237,9 +237,8 @@ export function org_layout(
   // every field it doesn't mention
   const p: IOrgLayout = Object.assign(base, rest);
   const shape: IOrgShape = {
-    story_chars:
-      sizes?.story_chars ?? to_text(p.npo.overview_pt).trim().length,
-    tagline_chars: sizes?.tagline_chars ?? (p.npo.tagline?.trim().length ?? 0),
+    story_chars: sizes?.story_chars ?? to_text(p.npo.overview_pt).trim().length,
+    tagline_chars: sizes?.tagline_chars ?? p.npo.tagline?.trim().length ?? 0,
     name_chars: sizes?.name_chars ?? p.npo.name.trim().length,
     has_banner: sizes?.has_banner ?? !!p.npo.image,
     has_logo: sizes?.has_logo ?? !!p.npo.logo,
