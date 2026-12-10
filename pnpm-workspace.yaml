@@ -25,5 +25,13 @@ allowBuilds:
   '@sentry/cli': false
   better-sqlite3: false
   sqlite3: false
+  # the Workers runtime binary the Cloudflare vite plugin runs; its install
+  # script links the platform binary, so it has to run.
+  workerd: true
 patchedDependencies:
   remix-client-cache@3.0.0: patches/remix-client-cache@3.0.0.patch
+minimumReleaseAgeExclude:
+  - '@react-router/fs-routes@8.5.4'
+  - react-router@8.5.4
+  - '@react-router/dev@8.5.4'
+  - '@react-router/node@8.5.4'

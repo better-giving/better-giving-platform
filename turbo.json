@@ -13,7 +13,11 @@
         "dist/**",
         "generated/**",
         ".react-email/**",
-        // vercelPreset()'s build-time sidecar (docs, platform): Vercel's own
+        // `cf build` Build Output (docs only: its `build` is `cf build`; blog's
+        // `build:cf` is not a turbo task): `cf deploy` uploads it, so a cache
+        // hit that drops it would deploy nothing.
+        ".cloudflare/output/**",
+        // vercelPreset()'s build-time sidecar (platform): Vercel's own
         // post-build step reads this to detect the preset and emit a
         // function; a cache hit that drops it silently ships a static-only
         // deployment with no server. see .claude/CLAUDE.md Tooling.
