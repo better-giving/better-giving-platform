@@ -64,26 +64,17 @@ describe("npo admin layout loader", () => {
       allocation: {},
       payout_minimum: 0,
     });
-    // the stored list governs, whatever state the site is in: the menu follows
-    // the same test as the layout's page limit
-    is_list_governed.mockResolvedValue(true);
-    expect(((await load()) as any).site_menu).toBe(true);
-    expect(((await load()) as any).site_session).toBe(false);
-    expect(((await load({ role: "admin" })) as any).site_menu).toBe(false);
-  });
-
-  test("a paused site whose list governs the nonprofit still gets the hosted menu: the menu asks the layout's own test, not whether the site is live", async () => {
-    npo_get.mockResolvedValue({
-      name: "Lantern",
-      logo: "",
-      allocation: {},
-      payout_minimum: 0,
-    });
-    // a paused site is not live, so a live-site check would say no here
+    // the menu asks the layout's own test for this nonprofit (whether the stored
+    // list governs it, in any site state: site-layout.test.ts runs that SQL)
     is_list_governed.mockClear();
     is_list_governed.mockResolvedValue(true);
     expect(((await load()) as any).site_menu).toBe(true);
     expect(is_list_governed).toHaveBeenCalledWith(expect.anything(), NPO_ID);
+    expect(((await load()) as any).site_session).toBe(false);
+    // staff are never limited, and are not asked
+    is_list_governed.mockClear();
+    expect(((await load({ role: "admin" })) as any).site_menu).toBe(false);
+    expect(is_list_governed).not.toHaveBeenCalled();
   });
 
   test("a nonprofit that is not hosted keeps its whole menu", async () => {

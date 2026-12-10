@@ -27,6 +27,7 @@ import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { stored_client } from "$/hosting/platform-client";
 import { put_members } from "$/partner/members";
 import { bapp_delete_guarded, bapp_set_default } from "$/pg/queries/banking";
+import { is_list_governed } from "$/pg/queries/npo-access";
 import { user as user_table } from "$/pg/schema/auth";
 import { banking_apps } from "$/pg/schema/banking";
 import { hosted_sites, site_sessions } from "$/pg/schema/hosted-sites";
@@ -640,5 +641,39 @@ describe("the bank code on a site session", () => {
     expect(
       await post(`/admin/${hosted.id}/banking/new`, hosted.id, "", "json")
     ).toBe(200);
+  });
+});
+
+describe("whether the stored list governs a nonprofit", () => {
+  const governed = (npo_id: number) => is_list_governed(db() as never, npo_id);
+
+  it("does, whatever state the site is in", async () => {
+    expect(await governed(hosted.id)).toBe(true);
+    for (const state of ["paused", "failed", "creating"] as const) {
+      await db()
+        .update(hosted_sites)
+        .set({ state, ready_at: null })
+        .where(eq(hosted_sites.npo_id, hosted.id));
+      expect(await governed(hosted.id), state).toBe(true);
+    }
+  });
+
+  it("does with a stored list that is empty", async () => {
+    await put_members(db() as never, hosted.id, 2, []);
+    expect(await governed(hosted.id)).toBe(true);
+  });
+
+  it("does not for a hosted site that has sent no list", async () => {
+    expect(await governed(other.id)).toBe(false);
+  });
+
+  it("does not for a nonprofit with no hosted site, nor for a list with no site", async () => {
+    const plain = await seed_npo(db(), {
+      slug: "plain",
+      registration_number: "EIN-P",
+    });
+    expect(await governed(plain.id)).toBe(false);
+    await db().delete(hosted_sites).where(eq(hosted_sites.npo_id, hosted.id));
+    expect(await governed(hosted.id)).toBe(false);
   });
 });
