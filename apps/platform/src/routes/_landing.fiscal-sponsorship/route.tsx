@@ -176,11 +176,6 @@ export default function Page() {
               , and where the two differ, the agreement controls.
             </p>
             <p>
-              We are extending the agreement to U.S. nonprofit corporations that
-              don't yet have their own IRS determination letter, and we will
-              publish that version on this page once it is final.
-            </p>
-            <p>
               <span className="font-bold">Fee:</span> {app_name} keeps 2.9% of
               each gift and grant it receives for your sponsored fund,
               foundation grants included, taken when the gift is credited to
