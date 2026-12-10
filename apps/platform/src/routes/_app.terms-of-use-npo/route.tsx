@@ -238,6 +238,15 @@ export default function TermsNonprofits() {
                   your State, and we take steps to confirm them.
                 </li>
                 <li>
+                  <U>
+                    <i>Other Fiscally Sponsored Projects</i>
+                  </U>
+                  . Individuals, unincorporated groups and companies carrying
+                  out a charitable project may receive grants only as fiscally
+                  sponsored grantees under the Fiscal Sponsorship and Grant
+                  Agreement, on the additional conditions it sets out.
+                </li>
+                <li>
                   You must promptly update and notify us in case of any changes
                   to your status as a NPO, and/or if the Internal Revenue
                   Service or any state, local or national government agency
@@ -282,7 +291,9 @@ export default function TermsNonprofits() {
                 </li>
                 <li>
                   Bank account information for a current bank account held
-                  solely in the name of your organization;
+                  solely in the name of your organization or, for a fiscally
+                  sponsored individual or unincorporated group, in the name the
+                  Fiscal Sponsorship and Grant Agreement allows;
                 </li>
                 <li>
                   Bank account verification letter. (Only for fiscally sponsored
@@ -393,9 +404,11 @@ export default function TermsNonprofits() {
               condition of receiving grants in accordance with the Agreement,
               you hereby represent and warrant that all bank account information
               provided to Better Giving pertains to bank account(s) held solely
-              in the name of your NPO, and managed and maintained by duly
-              authorized legal representatives in accordance with any and all
-              applicable state, federal and national laws.
+              in the name of your NPO or, for a fiscally sponsored individual or
+              unincorporated group, in the name the Fiscal Sponsorship and Grant
+              Agreement allows, and managed and maintained by duly authorized
+              legal representatives in accordance with any and all applicable
+              state, federal and national laws.
             </li>
             <li>
               All grant disbursements made by Better Giving to you may only be

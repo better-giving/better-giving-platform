@@ -165,11 +165,13 @@ export default function TermsDonors() {
               standing under Section 501(c)(3) of the Internal Revenue Code or
               in the case of non-US organizations, recognized as the equivalent
               of a charitable organization by the appropriate regulatory and/or
-              governmental agencies in the relevant jurisdiction. If
-              circumstances make it impossible or inappropriate to disburse
-              funds to the recommended charitable organization, we may, at our
-              sole discretion, select an alternate charitable organization to
-              receive the grant. You acknowledge that the ultimate discretion in
+              governmental agencies in the relevant jurisdiction or, for a
+              fiscally sponsored project, that it meets the conditions of its
+              fiscal sponsorship agreement with Better Giving. If circumstances
+              make it impossible or inappropriate to disburse funds to the
+              recommended charitable organization, we may, at our sole
+              discretion, select an alternate charitable organization to receive
+              the grant. You acknowledge that the ultimate discretion in
               fulfilling a grant recommendation rests with Better Giving.
             </li>
             <li>
@@ -183,11 +185,12 @@ export default function TermsDonors() {
               <b>Charitable Use</b>. Donations made to Better Giving may only be
               used for charitable purposes in accordance with any and all
               applicable local, state, federal or national laws. In compliance
-              with the Internal Revenue Code, grants are not permitted to
-              individuals; for non-charitable purposes; for political purposes
-              or to support political campaign activities; or for any purpose
-              that would provide benefits, goods or services to Donors or other
-              related parties.
+              with the Internal Revenue Code, grants are not permitted for
+              non-charitable purposes; to individuals, except to carry out a
+              charitable project under a fiscal sponsorship agreement with
+              Better Giving; for political purposes or to support political
+              campaign activities; or for any purpose that would provide
+              benefits, goods or services to Donors or other related parties.
             </li>
           </ol>
         </li>
