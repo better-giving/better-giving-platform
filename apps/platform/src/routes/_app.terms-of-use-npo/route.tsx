@@ -501,15 +501,14 @@ export default function TermsNonprofits() {
             </li>
             <li>
               <b>Fees:</b> Registering on the Platform is free. For fiscally
-              sponsored NPOs, Better Giving keeps a fiscal sponsorship fee of
-              2.9% of each donation and grant received for the NPO’s sponsored
-              fund, as set out in the Fiscal Sponsorship and Grant Agreement.
-              The only fees and amounts that can apply to donations made to
-              support you are those described in this Section 4(k) and any
-              Recovery Amount under Sections 4(g) through 4(j), which can
-              include the payment processing and dispute fees that a Reversed
-              Donation cost Better Giving. There are no other fees or recurring
-              charges.
+              sponsored NPOs, Better Giving’s fiscal sponsorship fee is 2.9% of
+              each donation and grant received for the NPO’s sponsored fund, as
+              set out in the Fiscal Sponsorship and Grant Agreement. The only
+              fees and amounts that can apply to donations made to support you
+              are those described in this Section 4(k) and any Recovery Amount
+              under Sections 4(g) through 4(j), which can include the payment
+              processing and dispute fees that a Reversed Donation cost Better
+              Giving. There are no other fees or recurring charges.
               <ol>
                 <li>
                   <U>Donor Fees</U>. NPOs may elect to have Donor Fees set as
