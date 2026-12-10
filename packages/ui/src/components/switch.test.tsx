@@ -76,6 +76,14 @@ describe("Switch", () => {
     await expect.element(sw).not.toBeChecked();
   });
 
+  test("a switch with words draws the extra-small 26x14 track", async () => {
+    const screen = await render(<Switch>Gift alerts</Switch>);
+    const el = screen.getByRole("switch", { name: "Gift alerts" }).element();
+    expect(getComputedStyle(el).appearance).toBe("none");
+    expect(box(el).width).toBeCloseTo(26, 0);
+    expect(box(el).height).toBeCloseTo(14, 0);
+  });
+
   test("the switch utility draws the track: md 44x24, sm 36x20, filled when on", async () => {
     const screen = await render(
       <>

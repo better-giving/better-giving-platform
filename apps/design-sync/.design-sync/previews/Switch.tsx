@@ -26,12 +26,10 @@ export const Off = () => {
 
 export const Small = () => (
   <div className="flex w-80 flex-col divide-y divide-hairline">
-    <Switch size="sm" name="alert_donation" defaultChecked>
+    <Switch name="alert_donation" defaultChecked>
       Gift alerts
     </Switch>
-    <Switch size="sm" name="alert_banking">
-      Payout alerts
-    </Switch>
+    <Switch name="alert_banking">Payout alerts</Switch>
   </div>
 );
 
