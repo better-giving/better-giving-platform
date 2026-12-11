@@ -53,8 +53,8 @@ function cross_origin_refusal(request: Request): Response | null {
   return same_origin ? null : refuse(403, "only this site may post here");
 }
 
-/** `ready` is the event endpoint's test passed and the site's partner key is
- * still live */
+/** `ready` means the event endpoint's test passed and the site's partner key
+ * is still live */
 const view = (s: SiteRow, key_live: boolean) => ({
   npo_id: s.npo_id,
   label: s.label,
