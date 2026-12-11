@@ -204,6 +204,7 @@ const build = {
   },
   publicPath: "/",
   assetsBuildDirectory: "build",
+  future: {},
   ssr: true,
   isSpaMode: false,
   prerender: [],

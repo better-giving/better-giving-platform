@@ -13,6 +13,8 @@ interface IBinding {
 interface IConfig {
   worker: {
     name: string;
+    compatibilityDate?: string;
+    triggers?: { type?: string; schedule?: string }[];
     compatibilityFlags?: string[];
     observability?: {
       enabled?: boolean;
@@ -47,6 +49,8 @@ const texts = (w: IConfig["worker"]) =>
       .filter(([, b]) => b.type === "text")
       .map(([k, b]) => [k, b.value])
   );
+const crons_of = (w: IConfig["worker"]) =>
+  (w.triggers ?? []).map((t) => t.schedule).sort();
 const bucket = (w: IConfig["worker"], binding: string) => w.env[binding]?.name;
 
 afterEach(() => vi.unstubAllEnvs());
@@ -71,6 +75,17 @@ describe("cloudflare.config.ts stages", () => {
       expect(w.compatibilityFlags).toEqual([
         "nodejs_compat",
         "fetch_redirect_error",
+      ]);
+    }
+  });
+
+  test("both stages pin the compatibility date and run the three crons", async () => {
+    for (const w of [await load(), await load("production")]) {
+      expect(w.compatibilityDate).toBe("2026-12-01");
+      expect(crons_of(w)).toEqual([
+        "*/10 * * * *",
+        "0 0 1 1,2,3,4,6,8,9,11 *",
+        "0 0 2,5,8,11,14,17,20,23,26,29 * *",
       ]);
     }
   });
@@ -110,28 +125,52 @@ describe("cloudflare.config.ts stages", () => {
     expect(Object.keys(texts(production))).toEqual(["STAGE"]);
   });
 
-  test("production restates every binding and secret staging has", async () => {
-    const staging = await load();
-    const production = await load("production");
-    expect(of_type(staging, "secret")).toHaveLength(24);
-    expect(of_type(production, "secret")).toEqual(of_type(staging, "secret"));
-    expect(of_type(production, "r2")).toEqual([
-      "DOCS_BUCKET",
-      "UPLOADS_BUCKET",
-    ]);
-    expect(of_type(production, "r2")).toEqual(of_type(staging, "r2"));
-    expect(of_type(staging, "send-email")).toEqual(["EMAIL"]);
-    expect(of_type(production, "send-email")).toEqual(["EMAIL"]);
+  // literals, not the config's own SECRETS list: a name dropped from it must
+  // fail here. a worker missing one boots and fails at the first request that
+  // reads it
+  test("production and staging each bind every secret the server cannot run without", async () => {
+    const must_never_drop = [
+      "APP_API_ENCRYPTION_KEY",
+      "APP_COOKIE_SECRET",
+      "APP_SESSION_SECRET",
+      "DATABASE_URL",
+      "NOWPAYMENTS_IPN_SECRET",
+      "QSTASH_CURRENT_SIGNING_KEY",
+      "QSTASH_NEXT_SIGNING_KEY",
+      "STRIPE_SECRET_KEY",
+      "STRIPE_WEBHOOK_SECRET",
+      "WISE_API_TOKEN",
+    ];
+    for (const w of [await load(), await load("production")]) {
+      expect(of_type(w, "secret")).toEqual(
+        expect.arrayContaining(must_never_drop)
+      );
+    }
   });
 
-  test("production names nothing staging names", async () => {
+  test("production restates the bucket and email bindings staging has", async () => {
     const staging = await load();
     const production = await load("production");
-    for (const binding of ["UPLOADS_BUCKET", "DOCS_BUCKET"]) {
-      expect(bucket(staging, binding)).toMatch(/-staging$/);
-      expect(bucket(production, binding)).not.toBe(bucket(staging, binding));
-      expect(bucket(production, binding)).not.toMatch(/staging/);
+    for (const w of [staging, production]) {
+      expect(of_type(w, "r2")).toEqual(["DOCS_BUCKET", "UPLOADS_BUCKET"]);
+      expect(of_type(w, "send-email")).toEqual(["EMAIL"]);
     }
+  });
+
+  // a swap would put private documents behind the public domain
+  test("production names nothing staging names, and each bucket keeps its own name", async () => {
+    const staging = await load();
+    const production = await load("production");
+    expect(bucket(production, "UPLOADS_BUCKET")).toBe(
+      "bg-platform-blob-public"
+    );
+    expect(bucket(production, "DOCS_BUCKET")).toBe("bg-platform-blob-private");
+    expect(bucket(staging, "UPLOADS_BUCKET")).toBe(
+      "bg-platform-blob-public-staging"
+    );
+    expect(bucket(staging, "DOCS_BUCKET")).toBe(
+      "bg-platform-blob-private-staging"
+    );
     // a sandbox endpoint must not survive into production
     for (const value of Object.values(texts(production))) {
       expect(value).not.toMatch(/sandbox|staging/i);

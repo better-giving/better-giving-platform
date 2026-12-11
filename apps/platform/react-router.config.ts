@@ -7,12 +7,14 @@ import { BUGSINK_URL } from "./utils/bugsink";
 export default {
   ssr: true,
   appDirectory: "src",
-  presets: [],
   buildEnd: async (args) => {
     // `cf build` writes the client to the Worker's assets folder under
     // .cloudflare/output, not to build/client: the plugin overrides the client
     // environment's outDir. its parent holds the assets and the server bundle
-    // together, which is the one directory sentry's upload needs to see.
+    // together, the one directory sentry's upload needs to see, because
+    // @cloudflare/vite-plugin puts both under the entry Worker's `default`
+    // folder (workers/default/{assets,bundle}); a plugin that names that
+    // folder after the Worker splits them.
     const client_dir = path.resolve(
       args.viteConfig.root,
       args.viteConfig.environments.client.build.outDir

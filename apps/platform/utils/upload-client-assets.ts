@@ -115,9 +115,9 @@ function r2_from_env(env: Env): R2 {
 
 export async function upload_client_assets(
   asset_base_url: string,
-  opts: { dir?: string; env?: Env; probe_delay_ms?: number } = {}
+  opts: { dir: string; env?: Env; probe_delay_ms?: number }
 ) {
-  const dir = opts.dir ?? path.resolve("build/client/assets");
+  const { dir } = opts;
   const env = opts.env ?? process.env;
   const is_blob = new URL(asset_base_url).hostname.endsWith(BLOB_HOST);
   if (is_blob && S3_KEYS.some((k) => env[k])) {

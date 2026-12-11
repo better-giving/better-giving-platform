@@ -184,6 +184,7 @@ const build_of = (mod: object) =>
     assets: { routes: {}, entry: {}, url: "", version: "" },
     publicPath: "/",
     assetsBuildDirectory: "build",
+    future: {},
     ssr: true,
     isSpaMode: false,
     prerender: [],
