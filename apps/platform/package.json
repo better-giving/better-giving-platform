@@ -6,6 +6,8 @@
   "scripts": {
     "build": "react-router build",
     "migrate": "node --env-file-if-exists=.env .server/pg/migrate.ts",
+    "deploy:staging": "pnpm run build && pnpm run migrate && wrangler deploy",
+    "deploy:prod": "CLOUDFLARE_ENV=production pnpm run build && pnpm run migrate && wrangler deploy",
     "format": "biome check --write .",
     "format-unsafe": "biome check --write --unsafe src",
     "lint": "biome check .",

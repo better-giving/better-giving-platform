@@ -23,6 +23,58 @@ function setup() {
 
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
+describe("a db outside a scope", () => {
+  /** what db-pool.ts passes on node: one db opened on first read, forgotten
+   * once its pool has ended */
+  function setup_standalone() {
+    let opened = 0;
+    const ends: (() => Promise<void>)[] = [];
+    const scope = create_db_scope(
+      () => ({ db: new FakeDb(1000 + ++opened), close: async () => {} }),
+      (release) => {
+        const id = ++opened;
+        const end = async () => release();
+        ends.push(end);
+        return { db: new FakeDb(id), close: end };
+      }
+    );
+    const ctx = { waitUntil: vi.fn() };
+    return { ...scope, ctx, ends, opened: () => opened };
+  }
+
+  test("on workerd, which gets no standalone db, it still throws", () => {
+    const { db } = setup();
+    expect(() => db.who()).toThrow(
+      "db used outside a request: wrap the work in with_db_scope (.server/pg/db.ts)"
+    );
+  });
+
+  test("on node it opens one db lazily and reuses it", () => {
+    const { db, opened } = setup_standalone();
+    expect(opened()).toBe(0);
+    expect(db.who()).toBe(1);
+    expect(db.who()).toBe(1);
+    expect(opened()).toBe(1);
+  });
+
+  test("once its pool has ended, the next read opens a fresh one", async () => {
+    const { db, ends } = setup_standalone();
+    expect(db.who()).toBe(1);
+    await ends[0]!();
+    expect(db.who()).toBe(2);
+    expect(ends).toHaveLength(2);
+  });
+
+  test("inside a scope, node still uses the scope's own db", async () => {
+    const { db, with_db_scope, ctx, opened } = setup_standalone();
+    expect(db.who()).toBe(1);
+    const inside = await with_db_scope(ctx, async () => db.who());
+    expect(inside).toBe(1002);
+    expect(db.who()).toBe(1);
+    expect(opened()).toBe(2);
+  });
+});
+
 describe("request-scoped db", () => {
   test("outside a scope the db refuses with a pointer to the scope helper", () => {
     const { db } = setup();

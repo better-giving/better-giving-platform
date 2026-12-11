@@ -16,13 +16,29 @@ export interface IWaitUntil {
  *
  * `db` is a stand-in that resolves, on every property read, to the db of the
  * scope the caller is running in, so modules keep importing one `db`.
+ *
+ * `standalone` is for a script run by node (a job, a backfill) that never
+ * opens a scope: outside one, `db` is a single db it opens on first read and
+ * keeps, until its pool ends (`release`, called by the opener when it does) and
+ * the next read opens a fresh one. leave it out on workerd, where a db outside
+ * a request must throw.
  */
-export function create_db_scope<D extends object>(open: () => IOpened<D>) {
+export function create_db_scope<D extends object>(
+  open: () => IOpened<D>,
+  standalone?: (release: () => void) => IOpened<D>
+) {
   const als = new AsyncLocalStorage<D>();
+  let shared: IOpened<D> | undefined;
 
   const db = new Proxy({} as D, {
     get(_, key) {
-      const scoped = als.getStore();
+      let scoped = als.getStore();
+      if (!scoped && standalone) {
+        shared ??= standalone(() => {
+          shared = undefined;
+        });
+        scoped = shared.db;
+      }
       if (!scoped) {
         throw new Error(
           "db used outside a request: wrap the work in with_db_scope (.server/pg/db.ts)"
