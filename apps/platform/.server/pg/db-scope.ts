@@ -34,9 +34,14 @@ export function create_db_scope<D extends object>(
     get(_, key) {
       let scoped = als.getStore();
       if (!scoped && standalone) {
-        shared ??= standalone(() => {
-          shared = undefined;
-        });
+        if (!shared) {
+          // an end called twice on a pool already replaced must not forget
+          // the pool that replaced it
+          const opened: IOpened<D> = standalone(() => {
+            if (shared === opened) shared = undefined;
+          });
+          shared = opened;
+        }
         scoped = shared.db;
       }
       if (!scoped) {

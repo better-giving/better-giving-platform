@@ -65,6 +65,16 @@ describe("a db outside a scope", () => {
     expect(ends).toHaveLength(2);
   });
 
+  test("ending a pool twice does not drop the one that replaced it", async () => {
+    const { db, ends, opened } = setup_standalone();
+    expect(db.who()).toBe(1);
+    await ends[0]!();
+    expect(db.who()).toBe(2);
+    await ends[0]!();
+    expect(db.who()).toBe(2);
+    expect(opened()).toBe(2);
+  });
+
   test("inside a scope, node still uses the scope's own db", async () => {
     const { db, with_db_scope, ctx, opened } = setup_standalone();
     expect(db.who()).toBe(1);
