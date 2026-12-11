@@ -14,8 +14,7 @@ export async function render_html(
 ): Promise<Response> {
   let shell_rendered = false;
   const user_agent = request.headers.get("user-agent");
-  // a shell error rejects here and reaches rr's handleError, as onShellError
-  // does on node
+  // a shell error rejects here and reaches rr's handleError
   const stream = await renderToReadableStream(
     <ServerRouter context={router_context} url={request.url} />,
     {
@@ -28,7 +27,7 @@ export async function render_html(
   );
   shell_rendered = true;
 
-  // bots and spa mode get the whole document, as onAllReady does on node
+  // bots and spa mode get the whole document
   if ((user_agent && isbot(user_agent)) || router_context.isSpaMode) {
     await stream.allReady;
   }

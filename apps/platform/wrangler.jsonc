@@ -50,7 +50,7 @@
   },
   // the paid plan's ceiling, 5 min of cpu (default 30 s). worker-wide, so it
   // also bounds a request; a cron's wall time is 15 min, over the jobs' 800 s
-  // vercel maxDuration (developers.cloudflare.com/workers/platform/limits/)
+  // maxDuration (developers.cloudflare.com/workers/platform/limits/)
   "limits": { "cpu_ms": 300000 },
   // two buckets (.server/blob-store.ts), so a public domain can never
   // reach a document: UPLOADS_BUCKET holds the `u/` uploads and is the one
