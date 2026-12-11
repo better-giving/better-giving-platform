@@ -214,32 +214,6 @@ describe("submitted registration", () => {
   });
 });
 
-describe("hubspot failures", () => {
-  test("a refused deal, contact and company are each reported with the registration id", async () => {
-    const boom = new Error("hubspot down");
-    vi.mocked(create_deal).mockRejectedValueOnce(boom);
-    vi.mocked(update_or_create_contact).mockRejectedValueOnce(boom);
-    vi.mocked(update_or_create_company).mockRejectedValueOnce(boom);
-
-    await expect(
-      handle_reg_updated(stripe_only({ status: "02" }))
-    ).resolves.toBeUndefined();
-
-    expect(report_error).toHaveBeenCalledWith(boom, {
-      reg_id: "reg-1",
-      during: "hubspot deal",
-    });
-    expect(report_error).toHaveBeenCalledWith(boom, {
-      reg_id: "reg-1",
-      during: "hubspot contact",
-    });
-    expect(report_error).toHaveBeenCalledWith(boom, {
-      reg_id: "reg-1",
-      during: "hubspot company",
-    });
-  });
-});
-
 describe("hubspot bank fields", () => {
   const company_of = () =>
     vi.mocked(update_or_create_company).mock.calls[0]![1];

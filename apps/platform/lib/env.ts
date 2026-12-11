@@ -140,8 +140,7 @@ export const OPTIONAL_KEYS = [
   "HOSTING_TOKEN",
 ] as const satisfies readonly ServerKey[];
 
-// optional keys a serve (dev or start) still requires when STAGE is
-// production; a build checks client keys only
+// optional keys check_env still requires when STAGE is production
 export const PRODUCTION_KEYS = [
   "SLACK_BOT_TOKEN",
   "SMTP_PASSWORD",

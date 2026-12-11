@@ -1,17 +1,13 @@
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import type { ActionFunction } from "react-router";
 import { getValidatedFormData } from "remix-hook-form";
-import { report_error } from "#/errors/report";
 import { email_subs, type IEmailSubs } from "#/types/hubspot-subscription";
 import { hubspot as hubspot_env } from "$/env";
-import { hubspot_form_submit } from "$/kit/hubspot";
+import { hubspot } from "$/kit/hubspot";
 
 export const action: ActionFunction = async ({ request }) => {
-  // a json, bodiless or malformed post (multipart with no boundary) throws here
-  const form = await request.formData().catch(() => null);
-  if (!form) {
-    return new Response("Unsupported content type", { status: 400 });
-  }
+  const r = request.clone();
+  const form = await r.formData();
   const intent = form.get("intent");
 
   if (intent === "subscribe") {
@@ -21,16 +17,12 @@ export const action: ActionFunction = async ({ request }) => {
     );
     if (fv.errors) return fv;
 
-    try {
-      await hubspot_form_submit(
-        hubspot_env.portal_id,
-        hubspot_env.subs_form_id,
-        [{ name: "email", value: fv.data.email }]
-      );
-    } catch (err) {
-      report_error(err, { during: "newsletter signup" });
-      return "error";
-    }
+    const res = await hubspot.apiRequest({
+      method: "POST",
+      path: `/submissions/v3/integration/submit/${hubspot_env.portal_id}/${hubspot_env.subs_form_id}`,
+      body: { fields: [{ name: "email", value: fv.data.email }] },
+    });
+    if (!res.ok) return "error";
     return "success";
   }
 

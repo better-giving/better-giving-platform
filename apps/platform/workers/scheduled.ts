@@ -48,7 +48,7 @@ export async function run_scheduled(
   if (!job) throw new Error(`no job runs on cron "${cron}"`);
   const on = (enabled ?? "").split(",").map((j) => j.trim());
   if (!on.includes(job)) {
-    console.info(`${job} skipped: CRON_JOBS does not name it`);
+    console.info({ event: "cron_skipped", job, cron, reason: "not_enabled" });
     return;
   }
   await with_db_scope(ctx, JOBS[job]);

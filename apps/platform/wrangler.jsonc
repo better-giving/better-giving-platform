@@ -31,7 +31,17 @@
   // fetch_redirect_error: `redirect: "error"` (blob reads, site-auth, connector)
   // rejects without it until the 2026-12-22 default
   "compatibility_flags": ["nodejs_compat", "fetch_redirect_error"],
-  "observability": { "enabled": true },
+  // logs and traces persist to Workers Observability next to bugsink, which
+  // stays the error tracker. errors/report.ts logs one json object per report,
+  // so its fields are indexed there. upload_source_maps ships build/server's
+  // .map files with the deploy so minified stacks resolve; the client's are
+  // deleted at build (vite.config.ts) and never reach the assets.
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true },
+    "traces": { "enabled": true }
+  },
+  "upload_source_maps": true,
   // wrangler keeps the variables configured in the dashboard on deploy, where
   // by default it replaces them with this file's. top-level only, so it covers
   // the production environment too

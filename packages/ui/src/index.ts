@@ -108,7 +108,7 @@ export type { StatusProps } from "./components/status/types";
 export { Tab, TabList, TabPanel } from "./components/tabs";
 export type { ITarget, TTarget } from "./components/target";
 export { smart_next, to_target } from "./components/target";
-export { clear_toasts, show_toast } from "./components/toaster";
+export { show_toast } from "./components/toaster";
 export { RouteProgress, TopBar } from "./components/top-bar";
 export * from "./design-system";
 export type {

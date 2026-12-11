@@ -13,6 +13,12 @@ interface IStage {
 }
 interface IConfig extends IStage {
   keep_vars?: boolean;
+  upload_source_maps?: boolean;
+  observability?: {
+    enabled?: boolean;
+    logs?: { enabled?: boolean };
+    traces?: { enabled?: boolean };
+  };
   env?: { production?: IStage };
 }
 
@@ -35,6 +41,16 @@ describe("wrangler.jsonc stages", () => {
 
   test("a deploy keeps the variables set in the dashboard", () => {
     expect(config.keep_vars).toBe(true);
+  });
+
+  // both are inherited by the production environment, which restates neither
+  test("logs, traces and server source maps are on", () => {
+    expect(config.observability?.enabled).toBe(true);
+    expect(config.observability?.logs?.enabled).toBe(true);
+    expect(config.observability?.traces?.enabled).toBe(true);
+    expect(config.upload_source_maps).toBe(true);
+    expect(production).not.toHaveProperty("observability");
+    expect(production).not.toHaveProperty("upload_source_maps");
   });
 
   test("vars hold only values the file knows: a placeholder or empty value would overwrite the dashboard's on deploy", () => {

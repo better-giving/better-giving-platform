@@ -74,7 +74,10 @@ export async function action({ request }: Route.ActionArgs) {
   try {
     payment = JSON.parse(body || "{}");
   } catch {
-    console.warn("nowpayments-webhook: unparseable body");
+    console.warn({
+      event: "nowpayments_webhook_unparseable",
+      provider: "nowpayments",
+    });
     return new Response("invalid request", { status: 400 });
   }
 
@@ -97,7 +100,12 @@ const carries_amount = new Set<NP.Payment.Status>([
 ]);
 
 const log = (msg: string, ref: string) =>
-  console.info(`nowpayments-webhook: ${msg} ${ref}`);
+  console.info({
+    event: "nowpayments_webhook",
+    provider: "nowpayments",
+    msg,
+    ref,
+  });
 
 const ORDER = { repeat: false };
 

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 const env = vi.hoisted(() => ({
   hubspot: { access_token: "pat-stale" as string | undefined },
@@ -6,173 +6,16 @@ const env = vi.hoisted(() => ({
 }));
 vi.mock("../env", () => env);
 
-const {
-  crm,
-  HubspotError,
-  hubspot_create,
-  hubspot_form_submit,
-  hubspot_search,
-  hubspot_update,
-} = await import("./hubspot");
+const { crm } = await import("./hubspot");
 
-// a HubspotError carries the http status as `code`
-const unauthorized = () => new HubspotError("POST", "/x", 401, "expired");
-
-const fetch_mock = vi.fn();
-vi.stubGlobal("fetch", fetch_mock);
-
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status });
-
-const sent = () => {
-  const [url, init] = fetch_mock.mock.calls[0]!;
-  return {
-    url: url as string,
-    init: init as RequestInit,
-    body: JSON.parse(init.body as string),
-  };
-};
-
-beforeEach(() => {
-  fetch_mock.mockReset();
-});
+// @hubspot/api-client's ApiException carries the http status as `code`
+const unauthorized = () =>
+  Object.assign(new Error("HTTP-Code: 401"), { code: 401 });
 
 afterEach(() => {
   env.hubspot.access_token = "pat-stale";
   env.stage = "test";
   vi.restoreAllMocks();
-});
-
-describe("hubspot_search", () => {
-  test("posts the query to the object's search endpoint and returns the first hit", async () => {
-    fetch_mock.mockResolvedValue(json({ results: [{ id: "7" }, { id: "8" }] }));
-
-    await expect(
-      hubspot_search("contacts", { query: "a@b.co" })
-    ).resolves.toEqual({ id: "7" });
-
-    const { url, init, body } = sent();
-    expect(url).toBe("https://api.hubapi.com/crm/v3/objects/contacts/search");
-    expect(init.method).toBe("POST");
-    expect(init.headers).toEqual({
-      authorization: "Bearer pat-stale",
-      "content-type": "application/json",
-    });
-    expect(body).toEqual({
-      query: "a@b.co",
-      limit: 1,
-      after: "0",
-      filterGroups: [],
-      sorts: [],
-      properties: [],
-    });
-  });
-
-  test("sends a filter group and resolves undefined on no hit", async () => {
-    fetch_mock.mockResolvedValue(json({ results: [] }));
-    const filterGroups = [
-      {
-        filters: [
-          {
-            propertyName: "angel_giving_registration_number",
-            operator: "EQ" as const,
-            value: "r1",
-          },
-        ],
-      },
-    ];
-
-    await expect(
-      hubspot_search("companies", { filterGroups })
-    ).resolves.toBeUndefined();
-    expect(sent().url).toBe(
-      "https://api.hubapi.com/crm/v3/objects/companies/search"
-    );
-    expect(sent().body.filterGroups).toEqual(filterGroups);
-  });
-
-  test("an error response throws with the status as code", async () => {
-    fetch_mock.mockResolvedValue(
-      json({ category: "RATE_LIMITS", message: "ada@test.com is invalid" }, 429)
-    );
-
-    const err = await hubspot_search("contacts", { query: "x" }).catch(
-      (e) => e
-    );
-    expect(err).toBeInstanceOf(HubspotError);
-    expect(err.code).toBe(429);
-    expect(err.message).toContain("HTTP 429 RATE_LIMITS");
-    // hubspot's own message repeats the rejected person's details
-    expect(err.message).not.toContain("ada@test.com");
-  });
-});
-
-describe("hubspot_create", () => {
-  test("posts the properties to the object endpoint", async () => {
-    fetch_mock.mockResolvedValue(json({ id: "9" }, 201));
-
-    await expect(hubspot_create("deals", { dealname: "Org" })).resolves.toEqual(
-      { id: "9" }
-    );
-
-    const { url, init, body } = sent();
-    expect(url).toBe("https://api.hubapi.com/crm/v3/objects/deals");
-    expect(init.method).toBe("POST");
-    expect(init.headers).toMatchObject({ authorization: "Bearer pat-stale" });
-    expect(body).toEqual({ properties: { dealname: "Org" } });
-  });
-
-  test("an error response throws", async () => {
-    fetch_mock.mockResolvedValue(json({ message: "bad" }, 400));
-
-    await expect(hubspot_create("deals", {})).rejects.toMatchObject({
-      code: 400,
-    });
-  });
-});
-
-describe("hubspot_update", () => {
-  test("patches the properties onto the object id", async () => {
-    fetch_mock.mockResolvedValue(json({ id: "5" }));
-
-    await hubspot_update("companies", "5", { name: "Org" });
-
-    const { url, init, body } = sent();
-    expect(url).toBe("https://api.hubapi.com/crm/v3/objects/companies/5");
-    expect(init.method).toBe("PATCH");
-    expect(body).toEqual({ properties: { name: "Org" } });
-  });
-
-  test("an error response throws", async () => {
-    fetch_mock.mockResolvedValue(json({ message: "gone" }, 404));
-
-    await expect(hubspot_update("contacts", "5", {})).rejects.toMatchObject({
-      code: 404,
-    });
-  });
-});
-
-describe("hubspot_form_submit", () => {
-  test("posts the fields to the portal's form", async () => {
-    fetch_mock.mockResolvedValue(json({}));
-
-    await hubspot_form_submit("p1", "f1", [{ name: "email", value: "a@b.co" }]);
-
-    const { url, init, body } = sent();
-    expect(url).toBe(
-      "https://api.hubapi.com/submissions/v3/integration/submit/p1/f1"
-    );
-    expect(init.method).toBe("POST");
-    expect(body).toEqual({ fields: [{ name: "email", value: "a@b.co" }] });
-  });
-
-  test("an error response throws", async () => {
-    fetch_mock.mockResolvedValue(json({ message: "no form" }, 404));
-
-    await expect(hubspot_form_submit("p1", "f1", [])).rejects.toMatchObject({
-      code: 404,
-    });
-  });
 });
 
 describe("crm", () => {

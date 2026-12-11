@@ -85,11 +85,6 @@ function normalize_optional(env: Record<string, string | undefined>) {
   }
 }
 
-// `serve` (local dev) wants every key. `build` wants the client keys only: the
-// Worker's runtime secrets and bindings live on the Worker, and the shell that
-// runs `react-router build` (Workers Builds) never holds them.
-export type Command = "build" | "serve";
-
 // every key has to carry non-whitespace: a lone space is what an operator types
 // at a field that refuses to be blank. the optional ones are exempt from
 // presence only — normalize_optional has already turned their blank spellings
@@ -97,13 +92,9 @@ export type Command = "build" | "serve";
 //
 // the parameter stays wider than the registries on purpose: this is the test
 // surface, and the suite hands it objects it built rather than a loaded env.
-export function missing_keys(
-  env: Record<string, string | undefined>,
-  command: Command = "serve"
-) {
-  const required =
-    command === "build" ? CLIENT_KEYS : [...SERVER_KEYS, ...CLIENT_KEYS];
-  const prod = command === "serve" && env.STAGE === "production";
+export function missing_keys(env: Record<string, string | undefined>) {
+  const required = [...SERVER_KEYS, ...CLIENT_KEYS];
+  const prod = env.STAGE === "production";
   return required.filter(
     (k) =>
       (!is_optional(k) ||
@@ -112,17 +103,9 @@ export function missing_keys(
   );
 }
 
-// the other half of validation, named so it is testable the same way. STAGE is
-// the Worker's runtime stage, so a build only answers for VITE_STAGE.
-export function invalid_stages(
-  env: Record<string, string | undefined>,
-  command: Command = "serve"
-) {
-  const keys =
-    command === "build"
-      ? (["VITE_STAGE"] as const)
-      : (["STAGE", "VITE_STAGE"] as const);
-  return keys.filter(
+// the other half of validation, named so it is testable the same way.
+export function invalid_stages(env: Record<string, string | undefined>) {
+  return (["STAGE", "VITE_STAGE"] as const).filter(
     (k) => !(STAGES as readonly string[]).includes(env[k] ?? "")
   );
 }
@@ -144,38 +127,21 @@ type Validated = Record<Exclude<RequiredKey, OptionalKey>, string> &
 // only the assertions are skipped. defaults on so a new caller fails loud. the
 // return type follows it: without the assertions nothing has established that a
 // required key is there, so the view is Partial and a caller handles absence.
-//
-// `command` is vite's: "build" checks only what the bundle needs (client keys,
-// VITE_STAGE, the build-time pair guards), "serve" checks everything. a build's
-// view is typed as the full shape all the same — the caller reads optional
-// build keys from it and never a server key.
-export function check_env(
-  mode: string,
-  validate?: true,
-  command?: Command
-): Validated;
-export function check_env(
-  mode: string,
-  validate: boolean,
-  command?: Command
-): Partial<Validated>;
-export function check_env(
-  mode: string,
-  validate = true,
-  command: Command = "serve"
-) {
+export function check_env(mode: string, validate?: true): Validated;
+export function check_env(mode: string, validate: boolean): Partial<Validated>;
+export function check_env(mode: string, validate = true) {
   const env = load_env(mode);
   normalize_optional(env);
 
   if (validate) {
-    const missing = missing_keys(env, command);
+    const missing = missing_keys(env);
     if (missing.length) {
       throw new Error(
         `missing env vars (${missing.length}):\n  - ${missing.join("\n  - ")}`
       );
     }
 
-    const [bad_stage] = invalid_stages(env, command);
+    const [bad_stage] = invalid_stages(env);
     if (bad_stage) {
       throw new Error(
         `${bad_stage}=${env[bad_stage]} must be one of ${STAGES.join(",")}`
