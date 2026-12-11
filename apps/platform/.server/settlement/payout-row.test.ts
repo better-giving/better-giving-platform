@@ -65,8 +65,8 @@ vi.mock("#/errors/report", () => ({
   report_degraded: vi.fn(),
   report_resp: (e: any) => new Response(e?.message ?? "error", { status: 500 }),
 }));
-vi.mock("@sentry/react-router", async (io) => ({
-  ...(await io<typeof import("@sentry/react-router")>()),
+vi.mock("@sentry/core", async (io) => ({
+  ...(await io<typeof import("@sentry/core")>()),
   captureException: vi.fn(),
 }));
 vi.mock("../env", async (importOriginal) => {

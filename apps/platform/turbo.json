@@ -3,6 +3,11 @@
   "extends": ["//"],
   "tasks": {
     "build": {
+      // the cloudflare build's redirect for `wrangler deploy`: it points at
+      // build/server/wrangler.json. a cache hit that drops it makes deploy fall
+      // back to the source entry and fail on the virtual server build.
+      // $TURBO_EXTENDS$ appends to the root list.
+      "outputs": ["$TURBO_EXTENDS$", ".wrangler/deploy/**"],
       // platform alone reads the commit sha (sentry release name, sourcemap
       // upload gate). in the root env it hashes into every member's build and
       // misses the remote cache on each commit. $TURBO_EXTENDS$ appends;
@@ -16,7 +21,12 @@
         "ASSETS_S3_ENDPOINT",
         "ASSETS_S3_BUCKET",
         "ASSETS_S3_ACCESS_KEY_ID",
-        "ASSETS_S3_SECRET_ACCESS_KEY"
+        "ASSETS_S3_SECRET_ACCESS_KEY",
+        // which wrangler environment the build flattens into
+        // build/server/wrangler.json (wrangler.jsonc `env`): staging when
+        // unset, production when "production". a build for one must never
+        // serve a cache hit for the other.
+        "CLOUDFLARE_ENV"
       ]
     }
   }

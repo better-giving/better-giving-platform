@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { IP_HEADERS } from "#/.server/auth/ip-headers";
 import type { Db } from "$/pg/db";
 import {
   type RateWindow,
@@ -171,12 +172,9 @@ function prune(now: number): void {
   }
 }
 
-/** also better-auth's `advanced.ipAddress.ipAddressHeaders`, and read the way
- * it reads them, so "who is calling" is one answer whether the request
- * reached better-auth's router or a loader. vercel overwrites
- * `x-forwarded-for` at its edge; nothing documents a client-sent
- * `x-vercel-forwarded-for` being stripped, so that one is never read. */
-export const IP_HEADERS: readonly string[] = ["x-forwarded-for"];
+// the header list is per target (ip-headers.ts says why); re-exported so its
+// importers keep this path
+export { IP_HEADERS };
 
 const IPV4 = v.pipe(v.string(), v.ipv4());
 const IPV6 = v.pipe(v.string(), v.ipv6());

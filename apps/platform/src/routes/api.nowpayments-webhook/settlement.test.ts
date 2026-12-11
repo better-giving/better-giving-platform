@@ -24,7 +24,7 @@ const usd_rates = vi.hoisted(
     ({ eth: 2000, usdc: 1, btc: 50_000, zzzusd: 1 }) as Record<string, number>
 );
 
-vi.mock("@sentry/react-router", () => ({ captureException: vi.fn() }));
+vi.mock("@sentry/core", () => ({ captureException: vi.fn() }));
 vi.mock("$/env", () => ({
   nowpayments: { ipn_secret: "ipn-secret", is_sandbox: false },
   stage: "production",

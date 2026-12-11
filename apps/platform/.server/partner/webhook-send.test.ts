@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { describe, expect, test, vi } from "vitest";
 import {
   check_url,
+  fetch_transport,
   https_transport,
   is_delivered,
   is_public_address,
@@ -211,6 +212,15 @@ describe("reason_of", () => {
     expect(reason_of(new Error("x"))).toBe("unreachable");
     expect(reason_of(code("ECONNREFUSED"))).toBe("unreachable");
     expect(reason_of(code("ENOTFOUND"))).toBe("unreachable");
+    // workerd's fetch throws a plain Error, with no code, on a bad certificate
+    expect(
+      reason_of(
+        new Error("TLS handshake failed: invalid peer certificate: Expired")
+      )
+    ).toBe("invalid_certificate");
+    expect(
+      reason_of(new Error("invalid peer certificate: UnknownIssuer"))
+    ).toBe("invalid_certificate");
   });
 });
 
@@ -373,5 +383,227 @@ describe("https_transport", () => {
       { transport: https_transport({ lookup }) }
     );
     expect(res.reason).toBe("unreachable");
+  });
+});
+
+describe("fetch_transport", () => {
+  type Cb = (err: Error | null, found: string[]) => void;
+  const nodata = (host: string) =>
+    Object.assign(new Error(`no records for ${host}`), { code: "ENODATA" });
+  /** node:dns's resolve4/resolve6 over a table; a family a host lacks is ENODATA */
+  const dns_of = (table: Record<string, { v4?: string[]; v6?: string[] }>) => {
+    const family = (k: "v4" | "v6") => (host: string, cb: Cb) => {
+      const found = table[host]?.[k];
+      if (found?.length) cb(null, found);
+      else cb(nodata(host), []);
+    };
+    return { resolve4: family("v4"), resolve6: family("v6") };
+  };
+  // what workerd resolved for the probe's hosts
+  const dns = dns_of({
+    "expired.badssl.com": { v4: ["104.154.89.105"] },
+    "self-signed.badssl.com": { v4: ["104.154.89.105"] },
+    "wrong.host.badssl.com": { v4: ["104.154.89.105"] },
+    "httpbin.org": { v4: ["44.195.71.17"] },
+    "example.com": {
+      v4: ["23.192.228.80"],
+      v6: ["2600:1406:3a00:21::173e:2e65"],
+    },
+    "localtest.me": { v4: ["127.0.0.1"], v6: ["::1"] },
+    "169.254.169.254.nip.io": { v4: ["169.254.169.254"] },
+    "10.0.0.1.nip.io": { v4: ["10.0.0.1"] },
+  });
+  const send = (url: string, f: typeof fetch, opts = {}) =>
+    post_signed(url, "e", "{}", ["whsec_b3RoZXI="], {
+      transport: fetch_transport({ dns, fetch: f, ...opts }),
+    });
+  const answering = (res: () => Response) =>
+    vi.fn<typeof fetch>(async () => res());
+  const throwing = (err: unknown) =>
+    vi.fn<typeof fetch>(async () => {
+      throw err;
+    });
+
+  test("a bad certificate, as workerd's fetch throws it, is invalid_certificate", async () => {
+    for (const [host, why] of [
+      ["expired.badssl.com", "Expired"],
+      ["self-signed.badssl.com", "UnknownIssuer"],
+      ["wrong.host.badssl.com", "NotValidForName"],
+    ]) {
+      const f = throwing(
+        new Error(`TLS handshake failed: invalid peer certificate: ${why}`)
+      );
+      expect(await send(`https://${host}/`, f)).toEqual({
+        status: null,
+        reason: "invalid_certificate",
+        excerpt: "",
+      });
+    }
+  });
+
+  test("a redirect comes back with its status and is never followed", async () => {
+    const f = answering(
+      () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://example.com" },
+        })
+    );
+    const res = await send(
+      "https://httpbin.org/redirect-to?url=https://example.com",
+      f
+    );
+    expect(res).toMatchObject({ status: 302, reason: "redirect" });
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(f.mock.calls[0][1]).toMatchObject({
+      method: "POST",
+      redirect: "manual",
+      body: "{}",
+    });
+    expect(f.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  test("an answer other than 2xx keeps its status and excerpt, with no reason", async () => {
+    // httpbin's delay/15 answers 400 through workerd; example.com refuses a POST
+    expect(
+      await send(
+        "https://httpbin.org/delay/15",
+        answering(() => new Response("bad", { status: 400 }))
+      )
+    ).toEqual({ status: 400, reason: null, excerpt: "bad" });
+    expect(
+      await send(
+        "https://example.com/",
+        answering(() => new Response(null, { status: 405 }))
+      )
+    ).toEqual({ status: 405, reason: null, excerpt: "" });
+  });
+
+  test("a host that resolves to a private address is refused before any fetch", async () => {
+    for (const host of [
+      "localtest.me",
+      "169.254.169.254.nip.io",
+      "10.0.0.1.nip.io",
+    ]) {
+      const f = answering(() => new Response(null, { status: 204 }));
+      expect(await send(`https://${host}/`, f)).toEqual({
+        status: null,
+        reason: "refused_url",
+        excerpt: "",
+      });
+      expect(f).not.toHaveBeenCalled();
+    }
+  });
+
+  test("a private address in either family refuses the host", async () => {
+    const f = answering(() => new Response(null, { status: 204 }));
+    const res = await post_signed(
+      "https://hooks.example.org/in",
+      "e",
+      "{}",
+      ["whsec_b3RoZXI="],
+      {
+        transport: fetch_transport({
+          dns: dns_of({
+            "hooks.example.org": { v4: ["8.8.8.8"], v6: ["fd00::1"] },
+          }),
+          fetch: f,
+        }),
+      }
+    );
+    expect(res.reason).toBe("refused_url");
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  test("a host with no address in either family is unreachable", async () => {
+    const f = answering(() => new Response(null, { status: 204 }));
+    expect((await send("https://nowhere.example.org/", f)).reason).toBe(
+      "unreachable"
+    );
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  test("a fetch past the timeout is a timeout", async () => {
+    const f = throwing(
+      new DOMException("The operation timed out.", "TimeoutError")
+    );
+    expect((await send("https://example.com/", f)).reason).toBe("timeout");
+  });
+
+  test("a lookup that never answers ends in a timeout, not a hang", async () => {
+    const f = answering(() => new Response(null, { status: 204 }));
+    const silent = { resolve4: () => {}, resolve6: () => {} };
+    const res = await post_signed(
+      "https://hooks.example.org/in",
+      "e",
+      "{}",
+      ["whsec_b3RoZXI="],
+      { transport: fetch_transport({ dns: silent, fetch: f, timeout_ms: 30 }) }
+    );
+    expect(res.reason).toBe("timeout");
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  test("reads at most 2 KB of an answer and cancels the rest", async () => {
+    let pulled = 0;
+    const cancel = vi.fn();
+    const endless = new ReadableStream<Uint8Array>({
+      pull(c) {
+        pulled += 1;
+        c.enqueue(new TextEncoder().encode("x".repeat(1024)));
+      },
+      cancel,
+    });
+    const res = await send(
+      "https://example.com/",
+      answering(() => new Response(endless, { status: 500 }))
+    );
+    expect(res).toEqual({
+      status: 500,
+      reason: null,
+      excerpt: "x".repeat(500),
+    });
+    expect(cancel).toHaveBeenCalled();
+    // two 1 KB chunks reach the cap; the stream's own read-ahead may add one
+    expect(pulled).toBeLessThanOrEqual(3);
+  });
+
+  test("Cloudflare's own refusal of the target is a reason, not the partner's answer", async () => {
+    const edge = (status: number, type: string) =>
+      answering(
+        () =>
+          new Response(`error code: ${type}`, {
+            status,
+            headers: { "cf-error-type": type },
+          })
+      );
+    for (const [status, type] of [
+      [403, "1000"],
+      [403, "1002"],
+      [403, "1003"],
+      [530, "1016"],
+    ] as const) {
+      expect(
+        await send("https://example.com/", edge(status, type)),
+        type
+      ).toEqual({ status: null, reason: "refused_url", excerpt: "" });
+    }
+    expect(await send("https://example.com/", edge(526, "526"))).toEqual({
+      status: null,
+      reason: "invalid_certificate",
+      excerpt: "",
+    });
+    // any other edge error, and the same status from the partner, stay answers
+    expect(await send("https://example.com/", edge(522, "522"))).toEqual({
+      status: 522,
+      reason: null,
+      excerpt: "error code: 522",
+    });
+    expect(
+      await send(
+        "https://example.com/",
+        answering(() => new Response("no", { status: 403 }))
+      )
+    ).toEqual({ status: 403, reason: null, excerpt: "no" });
   });
 });

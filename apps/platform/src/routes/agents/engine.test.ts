@@ -809,6 +809,8 @@ describe("agent donate", () => {
         },
       })
     );
+    // a token that is not the agent's falls to the address, whatever it sends
+    // in x-forwarded-for: cloudflare sets cf-connecting-ip itself
     const spoofed = await quote();
     await donate(
       { quote_token: spoofed.quote_token, donor },
@@ -827,15 +829,15 @@ describe("agent donate", () => {
         headers: {
           authorization: "Bearer a-different-token",
           "x-forwarded-for": "203.0.113.50, 10.0.0.3",
-          "cf-connecting-ip": "198.51.100.99",
+          "cf-connecting-ip": "198.51.100.21",
         },
       })
     );
-    const trusted = await quote();
+    const elsewhere = await quote();
     await donate(
-      { quote_token: trusted.quote_token, donor },
+      { quote_token: elsewhere.quote_token, donor },
       new Request("https://better.giving/agents", {
-        headers: { "x-forwarded-for": "203.0.113.8" },
+        headers: { "cf-connecting-ip": "198.51.100.99" },
       })
     );
 
@@ -867,13 +869,15 @@ describe("agent donate", () => {
     await donate(
       { quote_token: trusted.quote_token, donor },
       new Request("https://better.giving/agents", {
-        headers: { "x-forwarded-for": "203.0.113.8" },
+        headers: { ...spoofed, "x-forwarded-for": "203.0.113.77" },
       })
     );
 
+    // the address is cf-connecting-ip: a caller-supplied x-forwarded-for
+    // moves nothing, a different connecting address moves the key
     const ids = mocks.reserve.mock.calls.map((call) => call[0].source_id);
-    expect(ids[0]).toBe(ids[1]);
-    expect(ids[2]).not.toBe(ids[0]);
+    expect(ids[0]).not.toBe(ids[1]);
+    expect(ids[2]).toBe(ids[0]);
   });
 
   test("customer or IP cap refuses before writing or calling Stripe", async () => {

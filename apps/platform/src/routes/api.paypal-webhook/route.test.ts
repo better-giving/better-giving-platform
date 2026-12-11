@@ -48,8 +48,8 @@ vi.mock("#/errors/report", () => ({
   report_degraded: report_degraded_mock,
   report_resp: (e: any) => new Response(e?.message ?? "error", { status: 500 }),
 }));
-vi.mock("@sentry/react-router", async (io) => ({
-  ...(await io<typeof import("@sentry/react-router")>()),
+vi.mock("@sentry/core", async (io) => ({
+  ...(await io<typeof import("@sentry/core")>()),
   captureException: sentry_capture_mock,
 }));
 /** read by the route once, at import — a change reaches only a fresh import */

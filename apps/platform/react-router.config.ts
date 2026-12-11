@@ -1,8 +1,8 @@
 import type { Config } from "@react-router/dev/config";
 import { sentryOnBuildEnd } from "@sentry/react-router";
-import { vercelPreset } from "@vercel/react-router/vite";
 import { uploads_sourcemaps } from "./lib/env";
 import { BUGSINK_URL } from "./utils/bugsink";
+
 export default {
   ssr: true,
   appDirectory: "src",
@@ -10,15 +10,12 @@ export default {
     v8_middleware: true,
     v8_passThroughRequests: true,
     v8_trailingSlashAwareDataRequests: true,
-    // v8_viteEnvironmentApi stays off. vercelPreset splits the server into two
-    // bundles, and with this flag react-router 7.18.5 (and 8.5.1) builds them
-    // with Promise.all over shared plugins: the main bundle's manifest names an
-    // index.css the client build never emits and that bundle never writes, and
-    // the build fails moving it into build/client (ENOENT). building the two
-    // one after the other passes.
+    // the cloudflare vite plugin requires it: it builds the one server bundle
+    // as the `ssr` environment
+    v8_viteEnvironmentApi: true,
     v8_splitRouteModules: true,
   },
-  presets: [vercelPreset()],
+  presets: [],
   buildEnd: async (args) => {
     // the same predicate vite.config.ts gates map emission and the upload
     // plugin on: sentryOnBuildEnd reads its options off that plugin, so either

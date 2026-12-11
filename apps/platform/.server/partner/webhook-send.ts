@@ -1,7 +1,12 @@
 import { createHmac } from "node:crypto";
-import { lookup as dns_lookup } from "node:dns";
+import {
+  lookup as dns_lookup,
+  resolve4 as dns_resolve4,
+  resolve6 as dns_resolve6,
+} from "node:dns";
 import { request } from "node:https";
 import { isIP } from "node:net";
+import { default_transport } from "$/partner/webhook-transport";
 
 export const SEND_TIMEOUT_MS = 10_000;
 /** most characters of the answer a test send reports */
@@ -196,14 +201,19 @@ class RefusedAddress extends Error {
 }
 
 const CERT_CODES =
-  /^(ERR_TLS_CERT_ALTNAME_INVALID|CERT_|DEPTH_ZERO_SELF_SIGNED_CERT|UNABLE_TO_|SELF_SIGNED_CERT_IN_CHAIN|ERR_SSL_|HOSTNAME_MISMATCH)/;
+  /^(ERR_TLS_CERT_ALTNAME_INVALID|CERT_|DEPTH_ZERO_SELF_SIGNED_CERT|UNABLE_TO_|SELF_SIGNED_CERT_IN_CHAIN|ERR_SSL_|HOSTNAME_MISMATCH|BG_INVALID_CERTIFICATE)/;
+/** workerd's fetch throws a bad certificate as a plain Error with no code */
+const CERT_MESSAGE = /invalid peer certificate|TLS handshake failed/;
 
 /** what a thrown connection error means for the partner */
 export function reason_of(err: unknown): SendReason {
-  const e = err as { code?: string; name?: string } | null;
+  const e = err as { code?: string; name?: string; message?: string } | null;
   const code = e?.code ?? "";
   if (code === "BG_REFUSED_ADDRESS") return "refused_url";
   if (CERT_CODES.test(code)) return "invalid_certificate";
+  if (!code && CERT_MESSAGE.test(e?.message ?? "")) {
+    return "invalid_certificate";
+  }
   if (
     e?.name === "TimeoutError" ||
     e?.name === "AbortError" ||
@@ -308,6 +318,128 @@ export function https_transport(opts: IHttpsOpts = {}): Transport {
     });
 }
 
+type Resolve = (
+  host: string,
+  cb: (err: Error | null, addresses: string[]) => void
+) => void;
+
+export interface IFetchOpts {
+  /** node:dns's resolvers; on workerd they answer over DNS-over-HTTPS */
+  dns?: { resolve4: Resolve; resolve6: Resolve };
+  fetch?: typeof fetch;
+  timeout_ms?: number;
+}
+
+/** a Cloudflare-generated error page carries `cf-error-type`, which an origin's
+ * own answer never does (developers.cloudflare.com/support/troubleshooting/
+ * http-status-codes/cloudflare-error-headers/). these say the edge would not
+ * reach the target: 1000/1002 (dns points to a prohibited ip), 1003 (direct ip
+ * access), 1016 (origin dns error), 526 (invalid origin certificate). any other
+ * edge error stays a plain answer */
+const EDGE_REFUSALS: Partial<Record<string, string>> = {
+  "1000": "BG_REFUSED_ADDRESS",
+  "1002": "BG_REFUSED_ADDRESS",
+  "1003": "BG_REFUSED_ADDRESS",
+  "1016": "BG_REFUSED_ADDRESS",
+  "526": "BG_INVALID_CERTIFICATE",
+};
+
+const resolved = (resolve: Resolve, host: string) =>
+  new Promise<string[]>((ok, fail) =>
+    resolve(host, (err, found) => (err ? fail(err) : ok(found)))
+  );
+
+/** rejects with the signal's reason when it aborts first */
+const before = <T>(p: Promise<T>, signal: AbortSignal) =>
+  new Promise<T>((ok, fail) => {
+    const abort = () => fail(signal.reason);
+    if (signal.aborted) return abort();
+    signal.addEventListener("abort", abort, { once: true });
+    p.then(
+      (v) => {
+        signal.removeEventListener("abort", abort);
+        ok(v);
+      },
+      (e) => {
+        signal.removeEventListener("abort", abort);
+        fail(e);
+      }
+    );
+  });
+
+/** every address of `host` is public, or this throws */
+async function check_resolves_public(
+  dns: NonNullable<IFetchOpts["dns"]>,
+  host: string
+): Promise<void> {
+  const found = await Promise.allSettled([
+    resolved(dns.resolve4, host),
+    resolved(dns.resolve6, host),
+  ]);
+  const addresses = found.flatMap((r) =>
+    r.status === "fulfilled" ? r.value : []
+  );
+  if (addresses.length === 0) {
+    const failed = found.find((r) => r.status === "rejected");
+    throw failed?.reason ?? new Error(`${host} has no address`);
+  }
+  if (addresses.some((a) => !is_public_address(a))) {
+    throw new RefusedAddress("the host resolves to a non-public address");
+  }
+}
+
+/** the first `READ_MAX` bytes of the body; the rest is cancelled unread */
+async function read_capped(body: ReadableStream<Uint8Array> | null) {
+  const chunks: Uint8Array[] = [];
+  if (!body) return Buffer.alloc(0);
+  const reader = body.getReader();
+  let size = 0;
+  try {
+    while (size < READ_MAX) {
+      const { done, value } = await reader.read();
+      if (done) return Buffer.concat(chunks);
+      chunks.push(value);
+      size += value.byteLength;
+    }
+    reader.cancel().catch(() => {});
+  } catch {
+    // an answer cut short keeps what came, as the https transport does
+  }
+  return Buffer.concat(chunks);
+}
+
+/** the transport where the runtime has fetch but no connect-time `lookup`
+ * (workerd): the host is resolved and refused here when any address is not
+ * public. fetch then resolves the host again on its own, so a record that
+ * changes between the two (dns rebinding) is not caught by this check */
+export function fetch_transport(opts: IFetchOpts = {}): Transport {
+  const dns = opts.dns ?? { resolve4: dns_resolve4, resolve6: dns_resolve6 };
+  const send = opts.fetch ?? fetch;
+  return async (req) => {
+    const signal = AbortSignal.timeout(opts.timeout_ms ?? SEND_TIMEOUT_MS);
+    await before(check_resolves_public(dns, new URL(req.url).hostname), signal);
+    const res = await send(req.url, {
+      method: "POST",
+      headers: req.headers,
+      body: req.body,
+      redirect: "manual",
+      signal,
+    });
+    const refused = EDGE_REFUSALS[res.headers.get("cf-error-type") ?? ""];
+    if (refused) {
+      res.body?.cancel().catch(() => {});
+      throw Object.assign(new Error("cloudflare refused the target"), {
+        code: refused,
+      });
+    }
+    return {
+      status: res.status,
+      reason: null,
+      excerpt: excerpt_of(await read_capped(res.body)),
+    };
+  };
+}
+
 export interface IPostOpts {
   transport?: Transport;
   /** the host clock, for `webhook-timestamp` */
@@ -329,7 +461,7 @@ export async function post_signed(
   }
   const ts = Math.floor((opts.now?.() ?? Date.now()) / 1000);
   try {
-    const res = await (opts.transport ?? https_transport())({
+    const res = await (opts.transport ?? default_transport())({
       url,
       body,
       headers: {

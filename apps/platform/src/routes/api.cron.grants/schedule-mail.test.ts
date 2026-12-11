@@ -5,11 +5,8 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 // the real send path, mocked only at the transport, so the text part asserted
 // is the one the provider receives
 const send_mail = vi.hoisted(() => vi.fn());
-vi.mock("nodemailer", () => {
-  const createTransport = () => ({ sendMail: send_mail });
-  return { default: { createTransport }, createTransport };
-});
-vi.mock("$/env", () => ({ smtp: { password: "test-token" }, stage: "test" }));
+vi.mock("cloudflare:workers", () => ({ env: { EMAIL: { send: send_mail } } }));
+vi.mock("$/env", () => ({ stage: "test" }));
 vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
 
 const { send_email } = await import("$/email");

@@ -7,22 +7,22 @@ describe("connector_return_url", () => {
   test("production ignores CONNECTOR_RETURN_URL", () => {
     expect(
       connector_return_url({
-        VERCEL_ENV: "production",
+        STAGE: "production",
         CONNECTOR_RETURN_URL: "https://evil.example/steal",
       })
     ).toBe(PRODUCTION);
   });
 
-  test("preview returns the configured absolute url", () => {
+  test("staging returns the configured absolute url", () => {
     expect(
       connector_return_url({
-        VERCEL_ENV: "preview",
+        STAGE: "staging",
         CONNECTOR_RETURN_URL: "https://evil.example/steal",
       })
     ).toBe("https://evil.example/steal");
   });
 
-  test("an unset override and an unset VERCEL_ENV return the production url", () => {
+  test("an unset override and an unset STAGE return the production url", () => {
     expect(connector_return_url({})).toBe(PRODUCTION);
   });
 });

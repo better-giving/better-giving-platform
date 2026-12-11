@@ -1,5 +1,5 @@
 type Env = {
-  VERCEL_ENV?: string;
+  STAGE?: string;
   CONNECTOR_RETURN_URL?: string;
 };
 
@@ -12,7 +12,7 @@ export const PRODUCTION_RETURN_URL =
  * wins, and a missing or non-http value falls back to production.
  */
 export function connector_return_url(env: Env = process.env): string {
-  if (env.VERCEL_ENV === "production") return PRODUCTION_RETURN_URL;
+  if (env.STAGE === "production") return PRODUCTION_RETURN_URL;
   const configured = env.CONNECTOR_RETURN_URL?.trim();
   if (configured && is_http_url(configured)) return configured;
   return PRODUCTION_RETURN_URL;

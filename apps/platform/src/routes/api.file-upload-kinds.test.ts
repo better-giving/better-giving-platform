@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { doc_args } from "#/__tests__/fixtures/route-args";
 
+// the storage seam, with the bucket it was asked for as the first argument
 const put = vi.hoisted(() => vi.fn());
-vi.mock("@vercel/blob", () => ({ put }));
+vi.mock("$/blob-store", () => ({
+  put_public: (path: string, file: Blob, type: string) =>
+    put("public", path, file, type),
+  put_private: (path: string, file: Blob, type: string) =>
+    put("private", path, file, type),
+}));
 vi.mock("#/.server/auth", () => ({
   get_session: async () => ({ user: { id: "u1" } }),
-}));
-vi.mock("$/env", () => ({
-  blob: { read_write_token: "tok" },
-  blob_private: { read_write_token: "priv-tok" },
 }));
 
 import { action } from "./api.file-upload";
@@ -39,22 +41,18 @@ beforeEach(() => {
 });
 
 describe("upload kinds", () => {
-  test("a document is stored privately, random-suffixed and never overwriting", async () => {
+  test("a document is stored privately under the user's folder, as the type that was checked", async () => {
     const res = await upload(PDF(), "id.pdf", "document");
     expect(res.data).toEqual({ url: "https://blob.test/stored" });
-    const [path, , opts] = put.mock.calls[0]!;
+    const [access, path, , type] = put.mock.calls[0]!;
+    expect(access).toBe("private");
     expect(path).toBe("docs/u1/id.pdf");
-    expect(opts).toMatchObject({
-      access: "private",
-      addRandomSuffix: true,
-      allowOverwrite: false,
-      token: "priv-tok",
-    });
+    expect(type).toBe("application/pdf");
   });
 
   test("a photo of a document is a document too", async () => {
     await upload(PNG(), "id.png", "document");
-    expect(put.mock.calls[0]![2]).toMatchObject({ access: "private" });
+    expect(put.mock.calls[0]![0]).toBe("private");
   });
 
   test("a document takes no svg", async () => {
@@ -65,9 +63,9 @@ describe("upload kinds", () => {
 
   test("an image is stored publicly under the upload prefix", async () => {
     await upload(PNG(), "logo.png", "image");
-    const [path, , opts] = put.mock.calls[0]!;
+    const [access, path] = put.mock.calls[0]!;
     expect(path).toBe("u/logo.png");
-    expect(opts).toMatchObject({ access: "public", token: "tok" });
+    expect(access).toBe("public");
   });
 
   test("an image upload takes no pdf, so a document can't go down the public path", async () => {

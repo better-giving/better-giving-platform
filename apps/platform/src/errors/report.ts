@@ -1,4 +1,7 @@
-import * as Sentry from "@sentry/react-router";
+// @sentry/core, not an sdk: this module runs in the browser (react-router's
+// sdk) and on workerd (@sentry/cloudflare), and both route captureException
+// to whichever client is current
+import { captureException } from "@sentry/core";
 import { DrizzleQueryError } from "drizzle-orm/errors";
 import { HttpError } from "@/helpers/https";
 import { redact } from "./redact";
@@ -163,7 +166,7 @@ function capture(
       : { ...context, original_error: error };
   // bugsink stores and displays level but deliberately does not index it as a
   // searchable tag, so the error/degraded split is carried by a tag of our own.
-  Sentry.captureException(normalize(error), {
+  captureException(normalize(error), {
     level,
     tags: { report: level === "error" ? "bug" : "degraded" },
     ...(extra ? { extra } : {}),

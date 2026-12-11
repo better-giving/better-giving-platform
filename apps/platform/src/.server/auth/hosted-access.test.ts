@@ -59,7 +59,13 @@ vi.mock("$/kit/queue", () => ({
 // the upload route's store; nothing leaves the machine
 const blob_put = vi.hoisted(() => vi.fn());
 const blob_get = vi.hoisted(() => vi.fn());
-vi.mock("@vercel/blob", () => ({ put: blob_put, get: blob_get }));
+vi.mock("$/blob-store", () => ({
+  owns_ref: () => false,
+  put_public: (...args: unknown[]) => blob_put(...args),
+  put_private: (...args: unknown[]) => blob_put(...args),
+  get_private: (...args: unknown[]) => blob_get(...args),
+  del_public: vi.fn(),
+}));
 // stripe connect: the authorize url and the code exchange are faked, the rest is real
 const stripe_token = vi.hoisted(() => vi.fn());
 vi.mock("$/kit/stripe", () => ({

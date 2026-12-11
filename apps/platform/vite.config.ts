@@ -68,7 +68,23 @@ export default defineConfig((config) => {
       },
       config
     );
-  const plugins = [devtools_json(), inline_binary(), rr7, tailwind(), sentry];
+  // imported lazily, so vitest and typegen never load wrangler. it runs the
+  // server build in workerd as the `ssr` environment react-router builds into,
+  // entry `main` in wrangler.jsonc.
+  const cf =
+    !is_test &&
+    !is_typegen &&
+    import("@cloudflare/vite-plugin").then(({ cloudflare }) =>
+      cloudflare({ viteEnvironment: { name: "ssr" } })
+    );
+  const plugins = [
+    devtools_json(),
+    inline_binary(),
+    cf,
+    rr7,
+    tailwind(),
+    sentry,
+  ];
   return {
     base: asset_base,
     // emission rides the same flag — an emitted map is deleted by the upload
@@ -82,7 +98,19 @@ export default defineConfig((config) => {
     // node never tries to import untranspiled tsx at runtime (api/auth email paths).
     ssr: { noExternal: ["emails"] },
     server: { port: 4200, strictPort: true, allowedHosts: [".ngrok-free.app"] },
-    resolve: { tsconfigPaths: true },
+    resolve: {
+      tsconfigPaths: true,
+      // workerd's module is not installable under node: vitest gets an empty
+      // `env`, and tests hand a binding to the code that takes one
+      alias: is_test
+        ? {
+            "cloudflare:workers": new URL(
+              "./src/__tests__/mocks/cloudflare-workers.ts",
+              import.meta.url
+            ).pathname,
+          }
+        : undefined,
+    },
     plugins,
     test: {
       // two projects, split by extension, not by directory: `.test.tsx` goes
@@ -96,6 +124,16 @@ export default defineConfig((config) => {
         {
           // inherit this file's vite config (plugins, resolve, base).
           extends: true,
+          // chromium has no node:async_hooks, and route modules load here with
+          // their server imports (db-pool.ts builds a store on import)
+          resolve: {
+            alias: {
+              "node:async_hooks": new URL(
+                "./src/__tests__/mocks/async-hooks.ts",
+                import.meta.url
+              ).pathname,
+            },
+          },
           // server modules read `process.env.X` at module scope because they
           // also run on node, and vitest defines each `test.env` key only as
           // `import.meta.env.X`. defining the other spelling makes the value a
@@ -175,6 +213,7 @@ export default defineConfig((config) => {
               "src/**/*.test.ts",
               "lib/**/*.test.ts",
               ".server/**/*.test.ts",
+              "workers/**/*.test.ts",
               "jobs/**/*.node.test.ts",
             ],
             // same env as browser, so `import.meta.env.X` resolves here too —

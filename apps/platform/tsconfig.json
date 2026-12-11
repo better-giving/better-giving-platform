@@ -28,6 +28,7 @@
     "./.server/**/*.tsx",
     "./plugins/**/*.ts",
     "./jobs/**/*.ts",
+    "./workers/**/*.ts",
     "drizzle.config.ts",
     "vite.config.ts"
   ],
