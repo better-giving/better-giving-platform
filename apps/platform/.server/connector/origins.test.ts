@@ -20,55 +20,15 @@ describe("origin_allowed", () => {
     expect(origin_allowed("https://better.giving/app", env)).toBe(false);
   });
 
-  test("a preview's own origin passes", () => {
-    const preview = {
-      BASE_URL: "https://better.giving",
-      VERCEL_ENV: "preview",
-      VERCEL_URL: "angelprotocol-web-hemp91g7w-better-giving.vercel.app",
-      VERCEL_BRANCH_URL:
-        "better-giving-git-cursor-connector-better-giving.vercel.app",
-    };
+  test("a deployment's own host is not allowed by being a deployment", () => {
+    const own = { BASE_URL: "https://better.giving" };
+    expect(origin_allowed("https://evil.example", own)).toBe(false);
     expect(
       origin_allowed(
-        "https://angelprotocol-web-hemp91g7w-better-giving.vercel.app",
-        preview
-      )
-    ).toBe(true);
-    expect(
-      origin_allowed(
-        "https://better-giving-git-cursor-connector-better-giving.vercel.app",
-        preview
-      )
-    ).toBe(true);
-    expect(
-      origin_allowed(
-        "http://angelprotocol-web-hemp91g7w-better-giving.vercel.app",
-        preview
+        "https://bg-platform-staging.angel-protocol.workers.dev",
+        own
       )
     ).toBe(false);
-  });
-
-  test("production refuses a foreign origin and a preview origin", () => {
-    const production = {
-      BASE_URL: "https://better.giving",
-      VERCEL_ENV: "production",
-      VERCEL_URL: "angelprotocol-web-hemp91g7w-better-giving.vercel.app",
-      VERCEL_BRANCH_URL:
-        "better-giving-git-cursor-connector-better-giving.vercel.app",
-    };
-    expect(origin_allowed("https://evil.example", production)).toBe(false);
-    expect(
-      origin_allowed(
-        "https://angelprotocol-web-hemp91g7w-better-giving.vercel.app",
-        production
-      )
-    ).toBe(false);
-    expect(
-      origin_allowed(
-        "https://better-giving-git-cursor-connector-better-giving.vercel.app",
-        production
-      )
-    ).toBe(false);
-    expect(origin_allowed("https://better.giving", production)).toBe(true);
+    expect(origin_allowed("https://better.giving", own)).toBe(true);
   });
 });

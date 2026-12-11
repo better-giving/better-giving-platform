@@ -1,7 +1,5 @@
-// the cloudflare target's cron triggers: each expression in wrangler.jsonc
-// `triggers.crons` runs the handler its qstash route runs, in-process, inside a
-// db scope of its own. the vercel target never builds it: qstash calls the
-// routes there.
+// the cron triggers: each expression in wrangler.jsonc `triggers.crons` runs
+// the handler its qstash route runs, in-process, inside a db scope of its own.
 import { index as grants_execute } from "#/routes/api.cron.grants/handler";
 import { partner_events_tick } from "#/routes/api.cron.partner-events/tick";
 import { with_db_scope } from "$/pg/db";

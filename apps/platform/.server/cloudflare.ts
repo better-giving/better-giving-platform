@@ -19,5 +19,5 @@ export interface ICloudflare {
   ctx: IWorkerCtx;
 }
 
-/** set by workers/app.ts on every request; never set on the vercel target, where reading it throws */
+/** set by workers/app.ts on every request; reading it outside one throws */
 export const cloudflare_context = createContext<ICloudflare>();
