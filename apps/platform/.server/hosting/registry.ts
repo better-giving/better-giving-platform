@@ -13,6 +13,7 @@ import { revoke_key } from "../partner/keys";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_sites } from "../pg/schema/hosted-sites";
 import { partner_keys, partner_members } from "../pg/schema/partner";
+import { partner_key_live } from "./key-live";
 import { type ILabelSource, label_base, label_candidates } from "./label";
 
 export type SiteRow = typeof hosted_sites.$inferSelect;
@@ -46,11 +47,6 @@ export async function get_site(
 export async function list_sites(db: DbOrTx): Promise<SiteRow[]> {
   return db.select().from(hosted_sites).orderBy(asc(hosted_sites.label));
 }
-
-/** the site's partner key exists and is not revoked. a site whose key was
- * revoked or rotated away, or that holds none, cannot create payments or
- * receive events, so it is not ready whatever `ready_at` says */
-export const partner_key_live = sql`exists (select 1 from ${partner_keys} where ${partner_keys.id} = ${hosted_sites.partner_key_id} and ${partner_keys.npo_id} = ${hosted_sites.npo_id} and ${partner_keys.revoked_at} is null)`;
 
 /** `partner_key_live` for the nonprofits among `npo_ids` that hold a site */
 export async function sites_with_live_key(

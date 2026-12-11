@@ -3,8 +3,8 @@ import { base_url } from "../env";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_sites } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
+import { partner_key_live } from "./key-live";
 import { site_host } from "./label";
-import { partner_key_live } from "./registry";
 
 export interface IHostedSite {
   label: string;
