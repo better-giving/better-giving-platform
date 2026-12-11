@@ -141,9 +141,7 @@ async function render_donations(entry = "/dashboard/donations") {
       ],
     },
   ]);
-  return await render(
-    <Stub initialEntries={[entry]} future={{ v8_middleware: true }} />
-  );
+  return await render(<Stub initialEntries={[entry]} />);
 }
 
 // --- tests ---

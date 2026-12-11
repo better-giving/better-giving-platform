@@ -164,10 +164,7 @@ describe("a referrer's payouts page", () => {
       },
     ]);
     const screen = await render(
-      <Stub
-        initialEntries={["/dashboard/referrals/payouts"]}
-        future={{ v8_middleware: true }}
-      />
+      <Stub initialEntries={["/dashboard/referrals/payouts"]} />
     );
 
     const owed = screen.getByRole("region", { name: "Amounts owed" });
@@ -209,10 +206,7 @@ describe("a referrer's payouts page", () => {
       },
     ]);
     const screen = await render(
-      <Stub
-        initialEntries={[`/admin/${npo!.id}/referrals/payouts`]}
-        future={{ v8_middleware: true }}
-      />
+      <Stub initialEntries={[`/admin/${npo!.id}/referrals/payouts`]} />
     );
 
     const owed = screen.getByRole("region", { name: "Amounts owed" });

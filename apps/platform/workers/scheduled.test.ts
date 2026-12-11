@@ -129,17 +129,14 @@ test("every grants notice's execution day has a grants-execute cron, and no othe
   }
 });
 
-test("wrangler.jsonc's crons are exactly the scheduled jobs' crons", () => {
-  // whole-line comments are the only jsonc the file carries
+test("cloudflare.config.ts's crons are exactly the scheduled jobs' crons", () => {
+  // the config is read as text: importing it pulls the worker entry in
   const text = readFileSync(
-    new URL("../wrangler.jsonc", import.meta.url),
+    new URL("../cloudflare.config.ts", import.meta.url),
     "utf8"
-  )
-    .split("\n")
-    .filter((line) => !line.trim().startsWith("//"))
-    .join("\n");
-  const config = JSON.parse(text) as { triggers?: { crons?: string[] } };
-  expect([...(config.triggers?.crons ?? [])].sort()).toEqual(
-    Object.keys(SCHEDULE).sort()
   );
+  const crons = [
+    ...text.matchAll(/triggers\.scheduled\(\{\s*schedule:\s*"([^"]+)"/g),
+  ].map((m) => m[1]);
+  expect(crons.sort()).toEqual(Object.keys(SCHEDULE).sort());
 });

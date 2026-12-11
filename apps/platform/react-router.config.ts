@@ -6,15 +6,6 @@ import { BUGSINK_URL } from "./utils/bugsink";
 export default {
   ssr: true,
   appDirectory: "src",
-  future: {
-    v8_middleware: true,
-    v8_passThroughRequests: true,
-    v8_trailingSlashAwareDataRequests: true,
-    // the cloudflare vite plugin requires it: it builds the one server bundle
-    // as the `ssr` environment
-    v8_viteEnvironmentApi: true,
-    v8_splitRouteModules: true,
-  },
   presets: [],
   buildEnd: async (args) => {
     // the same predicate vite.config.ts gates map emission and the upload

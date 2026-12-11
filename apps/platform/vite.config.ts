@@ -64,15 +64,15 @@ export default defineConfig((config) => {
         // explicitly-set `sourcemap` opts out of deletion. a `todo(v11)` sits
         // over that path. client maps only: a map that survives in
         // build/client is served from the public assets, while build/server's
-        // stay for `wrangler deploy` to upload (`upload_source_maps` in
-        // wrangler.jsonc) and are never served.
+        // stay for `cf deploy` to upload (the ssr environment's build.sourcemap
+        // below) and are never served.
         sourcemaps: { filesToDeleteAfterUpload: ["build/client/**/*.map"] },
       },
       config
     );
-  // imported lazily, so vitest and typegen never load wrangler. it runs the
+  // imported lazily, so vitest and typegen never load workerd. it runs the
   // server build in workerd as the `ssr` environment react-router builds into,
-  // entry `main` in wrangler.jsonc.
+  // entry `worker.entrypoint` in cloudflare.config.ts.
   const cf =
     !is_test &&
     !is_typegen &&
@@ -109,6 +109,9 @@ export default defineConfig((config) => {
     server: { port: 4200, strictPort: true, allowedHosts: [".ngrok-free.app"] },
     resolve: {
       tsconfigPaths: true,
+      // one react-router (the app's v8) in the bundle: workspace packages
+      // import it from their own copy, and two would split the router context
+      dedupe: ["react-router"],
       // workerd's module is not installable under node: vitest gets an empty
       // `env`, and tests hand a binding to the code that takes one
       alias: is_test

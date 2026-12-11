@@ -46,9 +46,7 @@ function stub() {
 describe("mobile menu scrim", () => {
   test("is a viewport minus the header, so it ends at the fold instead of overhanging", async () => {
     const Stub = stub();
-    const screen = await render(
-      <Stub initialEntries={["/"]} future={{ v8_middleware: true }} />
-    );
+    const screen = await render(<Stub initialEntries={["/"]} />);
 
     await screen.getByRole("button", { name: /navigation menu/i }).click();
 
@@ -77,9 +75,7 @@ describe("marketing header account control", () => {
     session_mock.value = { signed_in: true };
     await page.viewport(1440, 900);
     const Stub = stub();
-    const screen = await render(
-      <Stub initialEntries={["/"]} future={{ v8_middleware: true }} />
-    );
+    const screen = await render(<Stub initialEntries={["/"]} />);
 
     const banner = screen.getByRole("banner");
     await expect
@@ -94,9 +90,7 @@ describe("marketing header account control", () => {
   test("signed out: sign-up and log-in links, no account menu", async () => {
     await page.viewport(1440, 900);
     const Stub = stub();
-    const screen = await render(
-      <Stub initialEntries={["/"]} future={{ v8_middleware: true }} />
-    );
+    const screen = await render(<Stub initialEntries={["/"]} />);
 
     const banner = screen.getByRole("banner");
     await expect

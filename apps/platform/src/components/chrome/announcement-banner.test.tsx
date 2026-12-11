@@ -100,9 +100,7 @@ afterEach(() => {
 describe("AnnouncementBanner", () => {
   test("shows the endorsement copy linking to the post, and dismissing empties it without navigating", async () => {
     const Stub = stub(Bare);
-    const screen = await render(
-      <Stub initialEntries={["/"]} future={{ v8_middleware: true }} />
-    );
+    const screen = await render(<Stub initialEntries={["/"]} />);
 
     await expect.element(screen.getByText(COPY)).toBeVisible();
 
@@ -132,9 +130,7 @@ describe("AnnouncementBanner", () => {
 
   test("only the link text navigates — clicking the bar around it does nothing", async () => {
     const Stub = stub(Bare);
-    const screen = await render(
-      <Stub initialEntries={["/"]} future={{ v8_middleware: true }} />
-    );
+    const screen = await render(<Stub initialEntries={["/"]} />);
 
     const el = root(screen.container) as HTMLElement;
     const box = el.getBoundingClientRect();
@@ -160,9 +156,7 @@ describe("AnnouncementBanner", () => {
     pre_dismissed();
 
     const Stub = stub(Bare);
-    const screen = await render(
-      <Stub initialEntries={["/"]} future={{ v8_middleware: true }} />
-    );
+    const screen = await render(<Stub initialEntries={["/"]} />);
 
     // markup is always rendered (no mount-effect gate => no layout shift);
     // the <html> attribute is what empties it.
@@ -176,9 +170,7 @@ describe("AnnouncementBanner", () => {
     pre_dismissed();
 
     const Stub = stub(GridPage);
-    const screen = await render(
-      <Stub initialEntries={["/"]} future={{ v8_middleware: true }} />
-    );
+    const screen = await render(<Stub initialEntries={["/"]} />);
 
     // the header stub has no intrinsic height, so 64px proves it landed in the
     // declared 4rem track instead of sliding up into the banner's `auto` one.
@@ -187,9 +179,7 @@ describe("AnnouncementBanner", () => {
 
   test("keeps the caller's grid tracks aligned after an in-session dismiss", async () => {
     const Stub = stub(GridPage);
-    const screen = await render(
-      <Stub initialEntries={["/"]} future={{ v8_middleware: true }} />
-    );
+    const screen = await render(<Stub initialEntries={["/"]} />);
 
     expect(height(screen.getByTestId("header").element())).toBe(64);
 
@@ -202,9 +192,7 @@ describe("AnnouncementBanner", () => {
 describe("PublicLayout banner gate", () => {
   test("the homepage shows the bar", async () => {
     const Stub = layout_stub();
-    const screen = await render(
-      <Stub initialEntries={["/"]} future={{ v8_middleware: true }} />
-    );
+    const screen = await render(<Stub initialEntries={["/"]} />);
 
     await expect.element(screen.getByText("home page")).toBeInTheDocument();
     expect(root(screen.container)).not.toBeNull();
@@ -213,9 +201,7 @@ describe("PublicLayout banner gate", () => {
 
   test("marketing route renders the bar in a fourth track above the 4rem header", async () => {
     const Stub = layout_stub();
-    const screen = await render(
-      <Stub initialEntries={["/about-us"]} future={{ v8_middleware: true }} />
-    );
+    const screen = await render(<Stub initialEntries={["/about-us"]} />);
 
     await expect.element(screen.getByText("about page")).toBeInTheDocument();
     expect(root(screen.container)).not.toBeNull();
@@ -229,9 +215,7 @@ describe("PublicLayout banner gate", () => {
 
   test("non-marketing chrome gets neither the bar nor its track", async () => {
     const Stub = layout_stub();
-    const screen = await render(
-      <Stub initialEntries={["/login"]} future={{ v8_middleware: true }} />
-    );
+    const screen = await render(<Stub initialEntries={["/login"]} />);
 
     await expect.element(screen.getByText("login page")).toBeInTheDocument();
     expect(root(screen.container)).toBeNull();
@@ -245,9 +229,7 @@ describe("PublicLayout banner gate", () => {
 
   test("the post the bar links to is marketing chrome but still suppresses it", async () => {
     const Stub = layout_stub();
-    const screen = await render(
-      <Stub initialEntries={[POST_PATH]} future={{ v8_middleware: true }} />
-    );
+    const screen = await render(<Stub initialEntries={[POST_PATH]} />);
 
     await expect
       .element(screen.getByText("blog post page"))
@@ -259,12 +241,7 @@ describe("PublicLayout banner gate", () => {
 
   test("suppression tolerates a trailing slash on the post path", async () => {
     const Stub = layout_stub();
-    const screen = await render(
-      <Stub
-        initialEntries={[`${POST_PATH}/`]}
-        future={{ v8_middleware: true }}
-      />
-    );
+    const screen = await render(<Stub initialEntries={[`${POST_PATH}/`]} />);
 
     expect(root(screen.container)).toBeNull();
   });

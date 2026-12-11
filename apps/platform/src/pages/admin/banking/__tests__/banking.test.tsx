@@ -244,9 +244,7 @@ async function render_banking_app(npo_id: number, initial_path: string) {
     },
   ]);
 
-  return await render(
-    <Stub initialEntries={[initial_path]} future={{ v8_middleware: true }} />
-  );
+  return await render(<Stub initialEntries={[initial_path]} />);
 }
 
 const WISE_FIXTURE = {
@@ -300,10 +298,7 @@ async function render_list(npo_id: number, search = "") {
   ]);
 
   return await render(
-    <Stub
-      initialEntries={[`/admin/${npo_id}/banking${search}`]}
-      future={{ v8_middleware: true }}
-    />
+    <Stub initialEntries={[`/admin/${npo_id}/banking${search}`]} />
   );
 }
 
@@ -467,10 +462,7 @@ describe("new banking action", () => {
     ]);
 
     return await render(
-      <Stub
-        initialEntries={[`/admin/${npo_id}/banking/new`]}
-        future={{ v8_middleware: true }}
-      />
+      <Stub initialEntries={[`/admin/${npo_id}/banking/new`]} />
     );
   }
 

@@ -1,4 +1,4 @@
-// the worker entry (`main` in wrangler.jsonc).
+// the worker entry (`worker.entrypoint` in cloudflare.config.ts).
 import { withSentry } from "@sentry/cloudflare";
 import { createRequestHandler, RouterContextProvider } from "react-router";
 import { sentry_options } from "#/errors/sentry.server";
