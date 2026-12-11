@@ -76,11 +76,39 @@ describe("Switch", () => {
     await expect.element(sw).not.toBeChecked();
   });
 
+  test("a switch with words draws the extra-small 26x14 track", async () => {
+    const screen = await render(<Switch>Gift alerts</Switch>);
+    const el = screen.getByRole("switch", { name: "Gift alerts" }).element();
+    expect(getComputedStyle(el).appearance).toBe("none");
+    expect(box(el).width).toBeCloseTo(26, 0);
+    expect(box(el).height).toBeCloseTo(14, 0);
+  });
+
+  test("a bare xs switch is 26x14", async () => {
+    const screen = await render(<Switch size="xs" aria-label="Quiet" />);
+    const xs = screen.getByRole("switch", { name: "Quiet" }).element();
+    expect(box(xs).width).toBeCloseTo(26, 0);
+    expect(box(xs).height).toBeCloseTo(14, 0);
+  });
+
+  test("an inline layout puts the switch right after the words, not at the row's end", async () => {
+    const screen = await render(
+      <div style={{ width: 600 }}>
+        <Switch layout="inline">Inline words</Switch>
+      </div>
+    );
+    const sw = screen.getByRole("switch", { name: "Inline words" }).element();
+    const words = screen.getByText("Inline words").element();
+    // the end layout stretches the row, so the switch sits near the 600px edge
+    expect(box(sw).left).toBeGreaterThanOrEqual(box(words).left);
+    expect(box(sw).right - box(words).left).toBeLessThan(300);
+  });
+
   test("the switch utility draws the track: md 44x24, sm 36x20, filled when on", async () => {
     const screen = await render(
       <>
-        <Switch>Medium</Switch>
-        <Switch size="sm">Small</Switch>
+        <Switch aria-label="Medium" />
+        <Switch size="sm" aria-label="Small" />
       </>
     );
     const md = screen.getByRole("switch", { name: "Medium" }).element();

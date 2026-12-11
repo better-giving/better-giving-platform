@@ -1,5 +1,6 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ChevronRight, ChevronsUpDown } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
+import { Link, type LinkProps } from "react-router";
 import { Avatar } from "./avatar";
 import { Breadcrumb, type Crumb } from "./breadcrumb";
 import { Button } from "./button";
@@ -20,6 +21,20 @@ const title_class =
  *  ellipsis */
 const folded_name_class =
   "min-inline-0 overflow-clip text-ellipsis whitespace-nowrap font-display text-base font-bold";
+
+/** the title as a control: one tab stop whose text sits on the page edge
+ *  (8px in, pulled back 8px), a 36px row, gray-4 hovered, gray-5 pressed or
+ *  open, the ring 2px out, cut with an ellipsis at 24rem. a 16px glyph in
+ *  gray-11, 8px from the text. no pull after the brand, nor under 768px after
+ *  the shell's menu button. forced colors drop the open fill: a Highlight
+ *  ring 2px out marks it open. */
+const ctl_class =
+  "flex min-inline-0 max-inline-96 items-center-safe gap-2 rounded px-2 py-1 text-start text-gray-12 not-aria-expanded:not-active:hover:bg-gray-4 active:bg-gray-5 aria-expanded:bg-gray-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring forced-colors:aria-expanded:outline-2 forced-colors:aria-expanded:outline-offset-2 forced-colors:aria-expanded:outline-[Highlight] [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-gray-11";
+const ctl_pull = {
+  first: "-ms-2",
+  after_menu_button: "-ms-2 max-md:ms-0",
+  none: "",
+};
 
 /** who is signed in: the avatar button that opens the account menu */
 export type Account = {
@@ -48,17 +63,60 @@ const LABELS: TopBarLabels = {
   loading: "Loading page",
 };
 
-type Props = {
+/** where the title control's back link goes: `to` renders react-router's
+ *  `Link`, `href` a plain `<a>` */
+export type TitleBack =
+  | { to: LinkProps["to"]; href?: never }
+  | {
+      href: string;
+      to?: never;
+    };
+
+/** the title as the organization switcher's button */
+export type TitleMenu = {
+  /** the action, after the title in the button's name: "switch
+   *  organization" names it "<title>, switch organization" */
+  label: string;
+  /** the menu's rows: `MenuItem`, `MenuGroup`, `MenuSeparator` */
+  menu: ReactNode;
+};
+
+/** a title that is a control takes its text, and `phone_title`, as a string:
+ *  the control's name at each width is built from the text shown there. one
+ *  control at a time: a page with a back link has no switcher, and no
+ *  `crumbs`, whose folded back button would be a second one under 768px. */
+type TitleSlot =
+  | {
+      title_menu?: never;
+      title_back?: never;
+      /** a title in place of crumbs: the organization or the page, 18px. */
+      title?: ReactNode;
+    }
+  | {
+      title_menu: TitleMenu;
+      title_back?: never;
+      title: string;
+      phone_title?: string;
+    }
+  | {
+      title_back: TitleBack;
+      title_menu?: never;
+      title: string;
+      phone_title?: string;
+      crumbs?: never;
+    };
+
+type Props = TitleSlot & {
   /** the page's place: links to the pages above it, the current page last.
    *  under 768px they fold to a back button to the page above and the
-   *  current page's name (or `phone_title`). */
+   *  current page's name (or `phone_title`). not with `title_back`. */
   crumbs?: Crumb[];
-  /** a title in place of crumbs: the organization or the page, 18px. */
-  title?: ReactNode;
   /** drawn under 768px only, in the folded slot, 16px in the display face,
    *  bold, cut with an ellipsis: in place of the folded current page's name
-   *  beside `crumbs`, and of `title` beside it. from 768px the bar shows
-   *  `crumbs` or `title` as before. */
+   *  beside `crumbs`, and of `title` beside it. with `title_menu` or
+   *  `title_back` it is the control's text instead, a string that names the
+   *  control under 768px, and the folded name stays the current crumb's.
+   *  from 768px the bar shows `crumbs` or `title` as before. */
   phone_title?: ReactNode;
   /** the brand slot, for a signed-out bar: the app's mark, linking home. */
   brand?: ReactNode;
@@ -94,8 +152,10 @@ const has_crumbs = (crumbs: Crumb[] | undefined): crumbs is Crumb[] =>
 
 type Slots = Pick<
   Props,
-  "crumbs" | "title" | "brand" | "actions" | "account" | "signed_out"
->;
+  "crumbs" | "brand" | "actions" | "account" | "signed_out"
+> & {
+  title?: ReactNode;
+};
 
 /** the slots that draw at every width */
 const draws_at_any_width = ({
@@ -128,6 +188,8 @@ export function bar_has_content(props: Slots & Pick<Props, "secondary">) {
 export function TopBar({
   crumbs,
   title,
+  title_menu,
+  title_back,
   phone_title,
   brand,
   actions,
@@ -153,21 +215,44 @@ export function TopBar({
   const narrow = any_width || phone || drawn(menu_button);
   if (!wide && !narrow) return null;
   const hidden = !narrow ? "max-md:hidden" : !wide ? "md:hidden" : "";
+  const control =
+    title_menu || title_back ? (
+      <TitleControl
+        title={title as string}
+        phone_title={phone ? (phone_title as string) : undefined}
+        menu={title_menu}
+        back={title_back}
+        pull={
+          drawn(brand)
+            ? "none"
+            : drawn(menu_button)
+              ? "after_menu_button"
+              : "first"
+        }
+        labels={l}
+      />
+    ) : null;
   return (
     <header className={`${bar_class} ${hidden} ${classes}`}>
       {progress != null && <RouteProgress value={progress} label={l.loading} />}
       <div className="flex min-inline-0 flex-1 items-center-safe gap-2">
         {menu_button}
         {brand}
+        {control}
         {has_crumbs(crumbs) && (
-          <Folded crumbs={crumbs} phone_title={phone_title} labels={l} />
+          <Folded
+            crumbs={crumbs}
+            phone_title={control ? undefined : phone_title}
+            after_control={control !== null}
+            labels={l}
+          />
         )}
-        {drawn(title) && (
+        {!control && drawn(title) && (
           <p className={`${title_class} ${phone ? "max-md:hidden" : ""}`}>
             {title}
           </p>
         )}
-        {phone && !has_crumbs(crumbs) && (
+        {phone && !control && !has_crumbs(crumbs) && (
           <p className={`${folded_name_class} md:hidden`}>{phone_title}</p>
         )}
       </div>
@@ -201,15 +286,89 @@ export function TopBar({
   );
 }
 
-/** the crumbs from 768px; under it a ghost back button to the page above and
- *  the current page's name (or the phone title), 16px, cut with an ellipsis */
+const capitalized = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** the title drawn as a control: `menu`, the button that opens it, named
+ *  "<text>, <label>", or `back`, a link named `labels.back(<text>)`, where
+ *  <text> is what shows at that width: `title`, or `phone_title` under 768px.
+ *  with a phone title each text is aria-hidden and a visually hidden span
+ *  after it carries that width's name, hidden with it: the name swaps by the
+ *  same display toggle as the text, with no aria-label to rewrite. */
+function TitleControl({
+  title,
+  phone_title,
+  menu,
+  back,
+  pull,
+  labels,
+}: {
+  title: string;
+  phone_title?: string;
+  menu?: TitleMenu;
+  back?: TitleBack;
+  pull: keyof typeof ctl_pull;
+  labels: TopBarLabels;
+}) {
+  const className = `${ctl_class} ${ctl_pull[pull]}`;
+  const name_for = (text: string) =>
+    menu ? `${text}, ${menu.label}` : labels.back(text);
+  const name = phone_title ? undefined : name_for(title);
+  const text = phone_title ? (
+    <>
+      <span aria-hidden="true" className={`${title_class} max-md:hidden`}>
+        {title}
+      </span>
+      <span className="sr-only max-md:hidden">{name_for(title)}</span>
+      <span aria-hidden="true" className={`${folded_name_class} md:hidden`}>
+        {phone_title}
+      </span>
+      <span className="sr-only md:hidden">{name_for(phone_title)}</span>
+    </>
+  ) : (
+    <span className={title_class}>{title}</span>
+  );
+  if (menu)
+    return (
+      <Menu
+        placement="bottom-start"
+        label={capitalized(menu.label)}
+        trigger={
+          <button type="button" aria-label={name} className={className}>
+            {text}
+            <ChevronsUpDown aria-hidden="true" />
+          </button>
+        }
+      >
+        {menu.menu}
+      </Menu>
+    );
+  if (!back) return null;
+  const arrow = <ArrowLeft aria-hidden="true" className="rtl:-scale-x-100" />;
+  return back.to !== undefined ? (
+    <Link to={back.to} aria-label={name} className={className}>
+      {arrow}
+      {text}
+    </Link>
+  ) : (
+    <a href={back.href} aria-label={name} className={className}>
+      {arrow}
+      {text}
+    </a>
+  );
+}
+
+/** the crumbs from 768px, after a chevron when a title control leads them;
+ *  under 768px a ghost back button to the page above and the current page's
+ *  name (or the phone title), 16px, cut with an ellipsis */
 function Folded({
   crumbs,
   phone_title,
+  after_control,
   labels,
 }: {
   crumbs: Crumb[];
   phone_title?: ReactNode;
+  after_control: boolean;
   labels: TopBarLabels;
 }) {
   const current = crumbs[crumbs.length - 1];
@@ -222,11 +381,21 @@ function Folded({
   };
   return (
     <>
-      <Crumbs
-        items={crumbs}
-        label={labels.breadcrumb}
-        classes="max-md:hidden"
-      />
+      {after_control ? (
+        <div className="flex min-inline-0 items-center-safe gap-1 max-md:hidden">
+          <ChevronRight
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-gray-11 rtl:-scale-x-100"
+          />
+          <Crumbs items={crumbs} label={labels.breadcrumb} />
+        </div>
+      ) : (
+        <Crumbs
+          items={crumbs}
+          label={labels.breadcrumb}
+          classes="max-md:hidden"
+        />
+      )}
       <div className="flex min-inline-0 items-center-safe gap-2 md:hidden">
         {back &&
           (parent.to !== undefined ? (
@@ -243,7 +412,8 @@ function Folded({
 }
 
 /** the route-load line: 2px of --primary across the top of the nearest
- *  positioned ancestor (the top bar), above everything. the app drives
+ *  positioned ancestor (the top bar), above everything; `Highlight` under
+ *  forced colors, which would paint the fill `Canvas`. the app drives
  *  `value`: 5 when a navigation starts, creeping toward 95 while it runs,
  *  100 when it lands, then the line itself is removed. at 100 it fades over
  *  --duration-slow; between values it grows over the same speed, and steps
@@ -271,7 +441,7 @@ export function RouteProgress({
       className="pointer-events-none absolute inset-x-0 inset-bs-0 z-top block-0.5 transition-opacity duration-slow ease-linear data-done:opacity-0"
     >
       <div
-        className="block-full origin-left bg-primary transition-[scale] duration-slow ease-linear rtl:origin-right"
+        className="block-full origin-left bg-primary transition-[scale] duration-slow ease-linear rtl:origin-right forced-colors:bg-[color:Highlight]"
         style={{ scale: `${now / 100} 1` }}
       />
     </div>

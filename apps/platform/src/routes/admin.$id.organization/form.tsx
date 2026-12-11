@@ -215,7 +215,6 @@ export function Form({ init, profile, id, base_url, videos }: IProps) {
               </Info>
             )}
             <Switch
-              size="sm"
               checked={published}
               onChange={(e) => publish(e.target.checked)}
               disabled={publishing}

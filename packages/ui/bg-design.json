@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "dir": "src",
-  "registryVersion": "6.4.0",
+  "registryVersion": "7.1.0",
   "items": {
     "app-shell": {
-      "version": "2.1.0",
+      "version": "2.2.0",
       "files": {
-        "components/app-shell.tsx": "79f9dcecee833c8d41a289c6fbeed3b88fc77a80b403b3436ad2ec0d373c7cba",
-        "components/app-shell.usage.md": "3f37d0f60426ef7316e377d77c4110ee44e0e34581dac708c037f53d7a97b692"
+        "components/app-shell.tsx": "2681c853b2741429bb04e988f03d90f2e5afaf4b17a1c0ee1d1d959e7ac53066",
+        "components/app-shell.usage.md": "4789e1df4ecf0a1508db4700887aa5cee65048a98f0bd33d10177821f51e0715"
       }
     },
     "avatar": {
@@ -135,18 +135,18 @@
       }
     },
     "menu": {
-      "version": "1.2.1",
+      "version": "1.3.0",
       "files": {
-        "components/menu.tsx": "20e925195ce6a976388d3ec1c11d3d68e8798d6e1037e1b1a9c4a11c4f0d77c9",
-        "components/menu.usage.md": "fa452a34a2843457125e52cdbae7a84c6f227ce4bbc007fe438abfb411d63cf2",
+        "components/menu.tsx": "409003d5055c4bf28e7b1d33403f6975413809c2c1f872374b24b4698e253c62",
+        "components/menu.usage.md": "08bfbaa375b4fed1e0cd3f8cb1342a1d403f3076868378044e3e7f8a8f77c656",
         "helpers/theme-host.ts": "5a534ff0ee45f29b1dfef3f2865119e191bd76718aafd9815dbc62778a94211b"
       }
     },
     "nav-list": {
-      "version": "1.2.0",
+      "version": "1.3.0",
       "files": {
-        "components/nav-list.tsx": "68ada567c76542e246ae647e62e3f031e9fc6fd5bb2ddd23efd009825d83cc20",
-        "components/nav-list.usage.md": "d71dd47d153e9e66d29c338b26772fbfc6478a26d84c7fa57de216dfd1280d2b",
+        "components/nav-list.tsx": "745057cb5a8d1e2ef3a4bbdcf3779083308af9b4a0ba1c88583cfb44acede4b7",
+        "components/nav-list.usage.md": "0517e5af88765dda3966ed2172e086848b2d203bad6cdd135aded7572aa24b47",
         "helpers/theme-host.ts": "5a534ff0ee45f29b1dfef3f2865119e191bd76718aafd9815dbc62778a94211b"
       }
     },
@@ -200,10 +200,10 @@
       }
     },
     "switch": {
-      "version": "1.1.0",
+      "version": "2.0.0",
       "files": {
-        "components/switch.tsx": "56e8d36332b871a87693539026ac11f02c34aac4fe09f9f88a0dc128dc63a7a3",
-        "components/switch.usage.md": "ef47585781a05f2a352039cd63ba55611017604751e970397bd5bfdb1a7e5569"
+        "components/switch.tsx": "ff458631697db76b5c790b85c9e26e2ecefee9759e441a3a495eee5b95f57d57",
+        "components/switch.usage.md": "0f7fe4dc813ba1849739fb5273bda588ea87378c34ba7162802d4848d78148de"
       }
     },
     "tabs": {
@@ -214,14 +214,14 @@
       }
     },
     "tokens": {
-      "version": "2.6.1",
+      "version": "2.7.0",
       "files": {
         "styles/base.css": "a9c6e90c3985cfef299d95891c1cce3cfbf16b7d7933cf59fbb1231275aeba92",
-        "styles/components.css": "60f6879c5740decc041456fc2775862aece73b11ae9d10689dcb0a493eb79b51",
+        "styles/components.css": "868461afc332848bd4c1fa2d858cc4b60b4fbb10f40fffbc7de5fee9186e7542",
         "styles/index.css": "f450924c19f01fc7b32b86af2e693aeb7e27ee1fc7e5b88da3782ef961813b93",
         "styles/theme.css": "ebb9eb1d017ffea4a9bab1e7eb4a722bf8090062a79c6fabdef098f3a10986f7",
         "styles/tokens.usage.md": "8f70318f9948d00f70c30a16dfc4a976432d017379e7205a309ff44229afa831",
-        "styles/utilities.css": "426301c91462b205afb255f55cac906fcf830fd229924fe4d49eeb5cc24cb2d0"
+        "styles/utilities.css": "cf7daab768145a756ec604832eb2bd300af727ae540468fdd03ebdeee9a4ccd8"
       }
     },
     "tooltip": {
@@ -234,19 +234,19 @@
       }
     },
     "top-bar": {
-      "version": "1.2.0",
+      "version": "1.3.0",
       "files": {
-        "components/top-bar.tsx": "f2b19bb10d86199fc6d77fc49ad9f02162a94c775a45e24c0e53b1dd8d93734b",
-        "components/top-bar.usage.md": "e8ff89a8b4071ab668479d614a0bdd6cfe6f0fb3e1ba6350e9ff5704a942ae72"
+        "components/top-bar.tsx": "9d54134d0ec4d4e71308787aa89a0960fbf2199b6baee69080fa4e8b50a08454",
+        "components/top-bar.usage.md": "532fcee1459692b1ce2bba5a68ed1f9731884678bcba7b76a17ed2bea8285646"
       }
     },
     "variables": {
-      "version": "1.4.1",
+      "version": "1.4.2",
       "files": {
         "styles/colors.css": "092f1bd986929b2416f92cee21c3fef87323d95e129eff82bb81ebf8d9d63f7b",
         "styles/themes/default.css": "a823dc572937a1a4112eb0943ec085a1a8c83a2fd420eee60278763e1e6f17a6",
         "styles/variables.css": "3c812202a7e4c660af9c1706a7638a6dd74b09555d737f3e61d639d0e68d6cc2",
-        "styles/variables.usage.md": "0759a81f9e8a385bbeeb41f0d5f47ab5334c5b880d8d9e745c07be7545fa7475"
+        "styles/variables.usage.md": "8790cb5de5545e82bdf9501a1deac65a9faa5fb171cf3d5ee3bc054d9ebbd154"
       }
     }
   }

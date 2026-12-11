@@ -209,7 +209,7 @@ export function ImgEditor({ ref, id, ...props }: ControlledProps) {
           const files = Array.from(e.dataTransfer.files);
           if (files.length) handle_files(files);
         }}
-        className={`relative isolate min-w-0 max-w-full ${overlay} ${styles.dropzone} group rounded border border-dashed border-gray-7 bg-surface cursor-pointer
+        className={`relative isolate grid place-content-center min-w-0 max-w-full ${overlay} ${styles.dropzone} group rounded border border-dashed border-gray-7 bg-surface cursor-pointer
           focus-visible:outline-2 has-focus-visible:outline-2 data-[focus-error]:outline-2 data-[drag="true"]:outline-2 outline-ring
           hover:bg-secondary-hover
           data-[disabled="true"]:bg-gray-3 data-[disabled="true"]:pointer-events-none
@@ -227,11 +227,14 @@ export function ImgEditor({ ref, id, ...props }: ControlledProps) {
         )}
         {!preview ? (
           <div
-            className="absolute-center relative grid justify-items-center text-sm text-gray-11 select-none"
+            // in flow, not absolutely centered: a box too short for the
+            // prompt (a 4:1 banner on a phone) grows to hold it, unless the
+            // caller fixes its height
+            className="relative grid justify-items-center p-3 text-sm text-gray-11 select-none"
             tabIndex={-1}
           >
             {file_input}
-            <ArrowUpFromLine className="mb-5 icon-xl" />
+            <ArrowUpFromLine className="mb-2 icon-xl" />
             {/* pointer-only instructions: a keyboard user is on the input,
                 which the caller's caption names and the hint describes */}
             <p aria-hidden className="font-semibold mb-1">

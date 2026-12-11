@@ -95,6 +95,92 @@ describe("ImgEditor", () => {
     await expect.element(screen.getByText(/less than 5MB/)).toBeVisible();
   });
 
+  // the dropzone's padding box and the prompt's two visible parts. the border
+  // is excluded: the prompt's breathing room is measured from inside it
+  const prompt_rects = (screen: Awaited<ReturnType<typeof render_editor>>) => {
+    const zone = screen.container.querySelector(
+      "[data-loading]"
+    ) as HTMLElement;
+    const outer = zone.getBoundingClientRect();
+    const box = {
+      top: outer.top + zone.clientTop,
+      left: outer.left + zone.clientLeft,
+      bottom: outer.top + zone.clientTop + zone.clientHeight,
+      right: outer.left + zone.clientLeft + zone.clientWidth,
+    };
+    const icon = screen.container
+      .querySelector("svg.icon-xl")!
+      .getBoundingClientRect();
+    const label = screen
+      .getByText(/click to browse or drag & drop/i)
+      .element()
+      .getBoundingClientRect();
+    return { box, icon, label };
+  };
+
+  // fixed widths, so the viewport is irrelevant. at these widths the aspect
+  // box is shorter than the prompt, so it grows to hold it: these cases pin
+  // the inset, not the centering
+  test.each([
+    ["a short 4:1 banner", "w-48 aspect-4/1"],
+    ["a narrow square logo", "w-28 aspect-square"],
+  ])(
+    "the empty prompt stays inside the dropzone, off its edge: %s",
+    async (_, dropzone) => {
+      const screen = await render_editor(
+        make_props({ classes: { dropzone, container: "w-full" } })
+      );
+      const { box, icon, label } = prompt_rects(screen);
+
+      // 8px from every inner edge, within the prompt's own p-3: not flush
+      const inset = 8;
+      for (const [name, r] of Object.entries({ icon, label })) {
+        expect
+          .soft(r.top - box.top, `${name} top inset`)
+          .toBeGreaterThanOrEqual(inset);
+        expect
+          .soft(box.bottom - r.bottom, `${name} bottom inset`)
+          .toBeGreaterThanOrEqual(inset);
+        expect
+          .soft(r.left - box.left, `${name} left inset`)
+          .toBeGreaterThanOrEqual(inset);
+        expect
+          .soft(box.right - r.right, `${name} right inset`)
+          .toBeGreaterThanOrEqual(inset);
+      }
+    }
+  );
+
+  // a box taller and wider than the prompt: only here is there room for
+  // centering to distribute, so a prompt pinned to a corner fails
+  test("the empty prompt is centered in a dropzone with room to spare", async () => {
+    const screen = await render_editor(
+      make_props({
+        classes: { dropzone: "w-96 aspect-square", container: "w-full" },
+      })
+    );
+    const { box, icon, label } = prompt_rects(screen);
+
+    const above = icon.top - box.top;
+    const below = box.bottom - label.bottom;
+    expect(above, "room above the icon").toBeGreaterThan(40);
+    expect(
+      Math.abs(above - below),
+      "room above icon vs below label"
+    ).toBeLessThan(2);
+
+    // each part on its own, so a stretched label cannot vouch for the icon
+    for (const [name, r] of Object.entries({ icon, label })) {
+      const left = r.left - box.left;
+      const right = box.right - r.right;
+      expect(left, `room left of the ${name}`).toBeGreaterThan(40);
+      expect(
+        Math.abs(left - right),
+        `room left vs right of the ${name}`
+      ).toBeLessThan(2);
+    }
+  });
+
   test("shows aspect ratio tooltip for known ratios", async () => {
     const props = make_props();
     const screen = await render_editor(props);

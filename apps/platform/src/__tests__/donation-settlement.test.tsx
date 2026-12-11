@@ -34,7 +34,7 @@ vi.mock("$/pg/db", () => ({
 
 vi.mock("$/kit/stripe", () => ({
   stripe: {
-    webhooks: { constructEvent: vi.fn() },
+    webhooks: { constructEventAsync: vi.fn() },
     paymentIntents: { retrieve: vi.fn() },
     paymentMethods: { retrieve: vi.fn() },
     invoices: { retrieve: vi.fn() },

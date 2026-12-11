@@ -44,7 +44,7 @@ const usd_rates = vi.hoisted(
   () => ({ eth: 2000, usdc: 1 }) as Record<string, number>
 );
 const stripe_mock = vi.hoisted(() => ({
-  webhooks: { constructEvent: vi.fn() },
+  webhooks: { constructEventAsync: vi.fn() },
   paymentIntents: { retrieve: vi.fn() },
   paymentMethods: { retrieve: vi.fn() },
   invoicePayments: { list: vi.fn() },
@@ -269,8 +269,8 @@ async function drain() {
 
 const STRIPE_CHARGED_AT = 1767300000;
 const stripe_deliver = async (intent: Record<string, unknown>) => {
-  stripe_mock.webhooks.constructEvent.mockImplementation((b: string) =>
-    JSON.parse(b)
+  stripe_mock.webhooks.constructEventAsync.mockImplementation(
+    async (b: string) => JSON.parse(b)
   );
   stripe_mock.paymentIntents.retrieve.mockResolvedValue({
     latest_charge: {
