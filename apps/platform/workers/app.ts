@@ -2,7 +2,7 @@
 // target never builds it: vercelPreset supplies that server's handler.
 import { withSentry } from "@sentry/cloudflare";
 import { createRequestHandler, RouterContextProvider } from "react-router";
-import { sentry_options } from "#/errors/sentry.workers";
+import { sentry_options } from "#/errors/sentry.server";
 import {
   cloudflare_context,
   type IWorkerCtx,

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 const capture_exception = vi.fn();
-vi.mock("@sentry/react-router", () => ({
+vi.mock("@sentry/core", () => ({
   captureException: (...args: unknown[]) => capture_exception(...args),
 }));
 

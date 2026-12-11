@@ -12,8 +12,7 @@ import {
 } from "react-router";
 import { describe, expect, test, vi } from "vitest";
 import { report_error } from "#/errors/report";
-import * as node from "./render-html";
-import * as workers from "./render-html.workers";
+import { render_html } from "./render-html";
 
 vi.mock("#/errors/report", async (original) => ({
   ...(await original<typeof import("#/errors/report")>()),
@@ -93,7 +92,7 @@ const asset = (id: string, path: string, hasLoader = false) => ({
   hasErrorBoundary: false,
 });
 
-type Render = typeof node.render_html;
+type Render = typeof render_html;
 
 const serve = (render: Render, path: string, user_agent: string) =>
   createRequestHandler(
@@ -179,12 +178,8 @@ const serve = (render: Render, path: string, user_agent: string) =>
     })
   );
 
-// the workers render replaces the node one on the cloudflare target, so both
-// answer the same requests the same way
-describe.each([
-  ["node", node.render_html],
-  ["workers", workers.render_html],
-])("%s document render", (_, render) => {
+describe("document render", () => {
+  const render = render_html;
   test("a browser gets the document with its deferred data", async () => {
     const res = await serve(render, "/page", BROWSER);
     expect(res.status).toBe(200);

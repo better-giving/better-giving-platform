@@ -6,8 +6,6 @@ import {
 } from "node:dns";
 import { request } from "node:https";
 import { isIP } from "node:net";
-// https on vercel, fetch on workerd: the cloudflare build swaps this exact
-// specifier (plugins/workers-swaps.ts)
 import { default_transport } from "$/partner/webhook-transport";
 
 export const SEND_TIMEOUT_MS = 10_000;

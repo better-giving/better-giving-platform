@@ -12,6 +12,7 @@ const requestDataIntegration = vi.hoisted(() =>
   vi.fn((options: unknown) => ({ name: "RequestData", options }))
 );
 vi.mock("@sentry/react-router", () => ({ init, requestDataIntegration }));
+vi.mock("#/errors/sentry.server", () => ({ init, requestDataIntegration }));
 vi.mock("$/env", () => ({
   sentry: { dsn: "https://key@o0.ingest.sentry.io/0" },
   stage: "production",

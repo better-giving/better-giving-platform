@@ -1,7 +1,20 @@
-import type { IMail, IMailSent } from "./email-transport";
+export interface IMail {
+  from: { name: string; email: string };
+  to: string[];
+  bcc?: string[];
+  subject: string;
+  html: string;
+  text: string;
+}
+
+/** what a transport reports back; callers log `id` */
+export interface IMailSent {
+  id: string;
+  response: string;
+}
 
 // the Email Service side of `email-transport`, with the binding handed in so a
-// test can pass a fake. `email-transport.workers.ts` reaches the real one.
+// test can pass a fake. `email-transport.ts` reaches the real one.
 // shape and error codes: developers.cloudflare.com/email-service/api/send-emails/workers-api/
 
 /** the part of the `send_email` binding this module calls */

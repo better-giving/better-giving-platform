@@ -25,13 +25,15 @@ vi.mock("$/env", () => ({
 
 vi.mock("$/pg/queries/user", () => ({ user_update: vi.fn(async () => {}) }));
 
-vi.mock("@vercel/blob", () => ({
-  put: vi.fn(async () => ({ url: "https://blob.test/u/x" })),
+// the storage seam: the upload route stores documents through put_private
+const stored = vi.hoisted(() => ({
+  put_public: vi.fn(async () => ({ url: "https://uploads.test/u/x" })),
+  put_private: vi.fn(async () => ({ url: "r2://private/docs/x" })),
 }));
+vi.mock("$/blob-store", () => stored);
 
 // --- imports (after mocks hoisted) ---
 
-import { put } from "@vercel/blob";
 import { sign_recipient } from "#/.server/wise-grant";
 import { action as upload_action } from "#/routes/api.file-upload";
 import {
@@ -220,27 +222,25 @@ describe("file upload", () => {
     const res = await upload("statement.pdf");
 
     expect(res.status).toBe(401);
-    expect(put).not.toHaveBeenCalled();
+    expect(stored.put_private).not.toHaveBeenCalled();
+    expect(stored.put_public).not.toHaveBeenCalled();
   });
 
   it("cannot address a client asset", async () => {
     // the build mirrors hashed js chunks into the same store under `assets/`;
-    // overwriting one would run attacker js on every visitor
+    // the name can only land under the uploader's own folder (the store adds
+    // its random suffix and never overwrites: r2-store.test.ts)
     await upload("../assets/index-AbC123.js");
 
-    const [pathname, , opts] = vi.mocked(put).mock.calls[0];
+    const [pathname] = stored.put_private.mock.calls[0] as unknown as [string];
     expect(pathname).toBe("docs/user-1/index-AbC123.js");
-    expect(opts?.addRandomSuffix).toBe(true);
-    expect(opts?.allowOverwrite).toBe(false);
   });
 
   it("keeps a plain name under the uploader's private folder", async () => {
     await upload("statement.pdf");
 
-    const [pathname] = vi.mocked(put).mock.calls[0];
+    const [pathname] = stored.put_private.mock.calls[0] as unknown as [string];
     expect(pathname).toBe("docs/user-1/statement.pdf");
-    expect(vi.mocked(put).mock.calls[0]![2]).toMatchObject({
-      access: "private",
-    });
+    expect(stored.put_public).not.toHaveBeenCalled();
   });
 });

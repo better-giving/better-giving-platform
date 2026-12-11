@@ -1,25 +1,31 @@
-// the vercel (node) connection: one pool for the process. the cloudflare build
-// resolves this module to db-pool.workers.ts instead (WORKERS_SWAPS in
-// plugins/workers-swaps.ts).
-import { neonConfig, Pool } from "@neondatabase/serverless";
-import ws from "ws";
+// the workerd connection: a pool per request, opened by workers/app.ts.
+import { Client, type ClientConfig, Pool } from "@neondatabase/serverless";
 import { database } from "../env";
-import type { IWaitUntil } from "./db-scope";
+import { create_db_scope } from "./db-scope";
 import { type Db, make_db } from "./drizzle";
 
-neonConfig.webSocketConstructor = ws;
+// workerd's own WebSocket, set on each client rather than on the shared
+// neonConfig, which every pool in the isolate reads
+class WorkerdClient extends Client {
+  constructor(config?: string | ClientConfig) {
+    super(config);
+    this.neonConfig.webSocketConstructor = WebSocket;
+  }
+}
 
-const pool = new Pool({ connectionString: database.url });
-// an idle client whose socket neon closed emits `error`; with no listener the
-// event is thrown, uncaught, and takes the function instance down
-pool.on("error", (err: Error) => {
-  console.warn("pg pool: idle client error", err);
+// neon's Pool assigns its own Client after construction, so the option a
+// plain pg Pool takes would be overwritten
+class WorkerdPool extends Pool {
+  Client = WorkerdClient;
+}
+
+export const { db, with_db_scope } = create_db_scope<Db>(() => {
+  // workerd allows 6 open connections per request, and neon's default is 10
+  const pool = new WorkerdPool({ connectionString: database.url, max: 5 });
+  // an idle client whose socket workerd cancelled emits `error`; with no
+  // listener the event is thrown, uncaught, into the request that is running
+  pool.on("error", (err: Error) => {
+    console.warn("pg pool: idle client error", err);
+  });
+  return { db: make_db(pool), close: () => pool.end() };
 });
-
-export const db: Db = make_db(pool);
-
-/** the process-wide db already serves any caller, so there is no scope to open */
-export const with_db_scope = <T>(
-  _ctx: IWaitUntil,
-  fn: () => Promise<T>
-): Promise<T> => fn();

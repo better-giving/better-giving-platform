@@ -18,7 +18,7 @@ const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
 const create_grant_mock = vi.hoisted(() => vi.fn());
 const capture_exception = vi.hoisted(() => vi.fn());
 
-vi.mock("@sentry/react-router", () => ({
+vi.mock("@sentry/core", () => ({
   captureException: capture_exception,
 }));
 

@@ -3,14 +3,12 @@ import { reactRouter } from "@react-router/dev/vite";
 import { sentryReactRouter } from "@sentry/react-router";
 import tailwind from "@tailwindcss/vite";
 import { playwright } from "@vitest/browser-playwright";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig } from "vite";
 import { uploads_sourcemaps } from "./lib/env";
 import { devtools_json } from "./plugins/devtools-json";
 import { inline_binary } from "./plugins/inline-binary";
-import { workers_swaps } from "./plugins/workers-swaps";
 import { BUGSINK_URL } from "./utils/bugsink";
 import { check_env } from "./utils/check-env";
-import { is_cloudflare } from "./utils/deploy-target";
 
 export default defineConfig((config) => {
   // vitest sets VITEST in the process before this config is loaded.
@@ -70,22 +68,18 @@ export default defineConfig((config) => {
       },
       config
     );
-  // imported only on the cloudflare target, so vitest, typegen and the vercel
-  // build never load wrangler. it runs the server build in workerd as the
-  // `ssr` environment react-router builds into, entry `main` in wrangler.jsonc.
+  // imported lazily, so vitest and typegen never load wrangler. it runs the
+  // server build in workerd as the `ssr` environment react-router builds into,
+  // entry `main` in wrangler.jsonc.
   const cf =
-    is_cloudflare &&
     !is_test &&
     !is_typegen &&
     import("@cloudflare/vite-plugin").then(({ cloudflare }) =>
       cloudflare({ viteEnvironment: { name: "ssr" } })
     );
-  const swaps: Plugin | false =
-    is_cloudflare && !is_test && !is_typegen && workers_swaps();
   const plugins = [
     devtools_json(),
     inline_binary(),
-    swaps,
     cf,
     rr7,
     tailwind(),
@@ -104,7 +98,19 @@ export default defineConfig((config) => {
     // node never tries to import untranspiled tsx at runtime (api/auth email paths).
     ssr: { noExternal: ["emails"] },
     server: { port: 4200, strictPort: true, allowedHosts: [".ngrok-free.app"] },
-    resolve: { tsconfigPaths: true },
+    resolve: {
+      tsconfigPaths: true,
+      // workerd's module is not installable under node: vitest gets an empty
+      // `env`, and tests hand a binding to the code that takes one
+      alias: is_test
+        ? {
+            "cloudflare:workers": new URL(
+              "./src/__tests__/mocks/cloudflare-workers.ts",
+              import.meta.url
+            ).pathname,
+          }
+        : undefined,
+    },
     plugins,
     test: {
       // two projects, split by extension, not by directory: `.test.tsx` goes

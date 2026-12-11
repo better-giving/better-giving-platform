@@ -15,6 +15,7 @@ codecov-report.json
 # build
 build
 dist
+.cloudflare
 *.tsbuildinfo
 
 # sanity

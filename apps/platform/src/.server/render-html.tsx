@@ -1,69 +1,41 @@
-// the vercel (node) document render. the cloudflare build resolves this
-// module to render-html.workers.tsx instead (plugins/workers-swaps.ts).
-import { PassThrough } from "node:stream";
-import { createReadableStreamFromReadable } from "@react-router/node";
+// the document render on workerd: web streams, so neither node:stream nor
+// @react-router/node reaches the worker bundle.
 import { isbot } from "isbot";
-import type { RenderToPipeableStreamOptions } from "react-dom/server";
-import { renderToPipeableStream } from "react-dom/server";
+import { renderToReadableStream } from "react-dom/server";
 import { type EntryContext, ServerRouter } from "react-router";
 import { report_error } from "#/errors/report";
 
-export function render_html(
+export async function render_html(
   request: Request,
   response_status_code: number,
   response_headers: Headers,
   router_context: EntryContext,
   stream_timeout: number
 ): Promise<Response> {
-  return new Promise((resolve, reject) => {
-    let shell_rendered = false;
-    const user_agent = request.headers.get("user-agent");
+  let shell_rendered = false;
+  const user_agent = request.headers.get("user-agent");
+  // a shell error rejects here and reaches rr's handleError, as onShellError
+  // does on node
+  const stream = await renderToReadableStream(
+    <ServerRouter context={router_context} url={request.url} />,
+    {
+      signal: AbortSignal.timeout(stream_timeout + 1000),
+      onError(error: unknown) {
+        response_status_code = 500;
+        if (shell_rendered) report_error(error);
+      },
+    }
+  );
+  shell_rendered = true;
 
-    const ready_option: keyof RenderToPipeableStreamOptions =
-      (user_agent && isbot(user_agent)) || router_context.isSpaMode
-        ? "onAllReady"
-        : "onShellReady";
+  // bots and spa mode get the whole document, as onAllReady does on node
+  if ((user_agent && isbot(user_agent)) || router_context.isSpaMode) {
+    await stream.allReady;
+  }
 
-    let timeout_id: ReturnType<typeof setTimeout> | undefined = setTimeout(
-      () => abort(),
-      stream_timeout + 1000
-    );
-
-    const { pipe, abort } = renderToPipeableStream(
-      <ServerRouter context={router_context} url={request.url} />,
-      {
-        [ready_option]() {
-          shell_rendered = true;
-          const body = new PassThrough({
-            final(callback) {
-              clearTimeout(timeout_id);
-              timeout_id = undefined;
-              callback();
-            },
-          });
-          const stream = createReadableStreamFromReadable(body);
-
-          response_headers.set("content-type", "text/html");
-
-          resolve(
-            new Response(stream, {
-              headers: response_headers,
-              status: response_status_code,
-            })
-          );
-
-          pipe(body);
-        },
-        onShellError(error: unknown) {
-          reject(error);
-        },
-        onError(error: unknown) {
-          response_status_code = 500;
-          if (shell_rendered) {
-            report_error(error);
-          }
-        },
-      }
-    );
+  response_headers.set("content-type", "text/html");
+  return new Response(stream, {
+    headers: response_headers,
+    status: response_status_code,
   });
 }

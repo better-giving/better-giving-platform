@@ -61,22 +61,10 @@ export const better_auth = {
 
 export const blob = {
   read_write_token: process.env.BLOB_READ_WRITE_TOKEN,
-  // the public origin of the uploads bucket's `u/` uploads: the cloudflare
-  // build writes through it (blob-store.workers.ts), and a vercel build sets it
-  // too so connector photo links saved on the worker are still recognised
-  // (connector/campaign-writes.ts). vercel blob returns its own urls.
+  // the public origin of the uploads bucket's `u/` uploads: uploads are written
+  // through it (blob-store.ts) and connector photo links saved on it are
+  // recognised (connector/campaign-writes.ts).
   public_base_url: process.env.UPLOADS_PUBLIC_URL,
-} as const;
-
-// optional, the vercel build only: read-only access to the cloudflare build's
-// private documents bucket over R2's S3 api (blob-store.ts), so a rollback to
-// vercel still opens `r2://private/…` documents the worker stored. unset, those
-// documents read as missing
-export const r2_s3 = {
-  endpoint: process.env.R2_S3_ENDPOINT,
-  access_key_id: process.env.R2_S3_ACCESS_KEY_ID,
-  secret_access_key: process.env.R2_S3_SECRET_ACCESS_KEY,
-  docs_bucket: process.env.R2_DOCS_BUCKET,
 } as const;
 
 // the private store holds uploaded documents; a store is private or public

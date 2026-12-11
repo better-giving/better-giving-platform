@@ -49,8 +49,12 @@ const UNCONFIRMED_LEDE =
   "We couldn't confirm your photo was saved. Open this link again";
 
 const { put, del } = vi.hoisted(() => ({ put: vi.fn(), del: vi.fn() }));
-vi.mock("@vercel/blob", () => ({ put, del }));
-vi.mock("$/env", () => ({ blob: { read_write_token: "tok" } }));
+// the storage seam: a public upload and its removal
+vi.mock("$/blob-store", () => ({
+  put_public: (path: string, file: Blob, type: string) =>
+    put(path, file, { access: "public", contentType: type }),
+  del_public: (url: string) => del(url),
+}));
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
 vi.mock("$/pg/db", () => ({
@@ -441,9 +445,6 @@ describe.each(["document", "script"] as const)(
       expect(opts).toMatchObject({
         access: "public",
         contentType: "image/png",
-        addRandomSuffix: true,
-        allowOverwrite: false,
-        token: "tok",
       });
       const html = html_of({ state: "gone" }, res.data);
       expect(html).toContain("Photo added");
@@ -750,7 +751,7 @@ describe.each(["document", "script"] as const)(
       expect(res.data).toEqual({ state: "gone" });
       // the file is stored before the banner write rechecks the campaign, then removed
       expect(put).toHaveBeenCalledTimes(1);
-      expect(del).toHaveBeenCalledWith(BLOB_URL, { token: "tok" });
+      expect(del).toHaveBeenCalledWith(BLOB_URL);
     });
 
     const ended_after_link = {
@@ -800,7 +801,7 @@ describe.each(["document", "script"] as const)(
       expect(res.init.status).toBe(404);
       expect(res.data).toEqual({ state: "gone" });
       expect(await banner_of(campaign_id)).toBe("https://blob.test/u/old.png");
-      expect(del).toHaveBeenCalledWith(BLOB_URL, { token: "tok" });
+      expect(del).toHaveBeenCalledWith(BLOB_URL);
       expect(await used_at_of()).toBeNull();
       // the removed file is never offered as this campaign's hero
       const [link] = await db().select().from(connector_photo_links);

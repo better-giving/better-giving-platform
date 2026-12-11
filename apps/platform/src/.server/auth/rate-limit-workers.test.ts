@@ -1,16 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-// the cloudflare build's swap, applied by hand
-vi.mock(
-  "#/.server/auth/ip-headers",
-  () => import("#/.server/auth/ip-headers.workers")
-);
-
-const { client_ip } = await import("./rate-limit");
+import { client_ip } from "./rate-limit";
 
 const of = (init: Record<string, string>) => client_ip(new Headers(init));
 
-describe("client_ip on the cloudflare target", () => {
+describe("client_ip behind cloudflare", () => {
   it("reads cf-connecting-ip", () => {
     expect(of({ "cf-connecting-ip": "203.0.113.7" })).toBe("203.0.113.7");
   });

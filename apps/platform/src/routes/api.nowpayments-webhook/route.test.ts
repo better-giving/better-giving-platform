@@ -6,7 +6,7 @@ const donation_get_mock = vi.hoisted(() => vi.fn());
 const write_on_mock = vi.hoisted(() => vi.fn());
 const send_alert_mock = vi.hoisted(() => vi.fn());
 
-vi.mock("@sentry/react-router", () => ({
+vi.mock("@sentry/core", () => ({
   captureException: capture_exception_mock,
 }));
 vi.mock("$/env", () => ({

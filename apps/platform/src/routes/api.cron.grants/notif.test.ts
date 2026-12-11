@@ -15,15 +15,11 @@ const deductions = vi.hoisted(() => ({ on: false }));
 const template = vi.hoisted(() => vi.fn());
 /** the transport: the text part is the one the provider receives */
 const send_mail = vi.hoisted(() => vi.fn());
-vi.mock("nodemailer", () => {
-  const createTransport = () => ({ sendMail: send_mail });
-  return { default: { createTransport }, createTransport };
-});
+vi.mock("cloudflare:workers", () => ({ env: { EMAIL: { send: send_mail } } }));
 
 vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
 vi.mock("$/env", () => ({
   wise: { profile_id: "1", balance_id_usd: "2" },
-  smtp: { password: "test-token" },
   stage: "test",
   get owed_deductions() {
     return deductions.on;

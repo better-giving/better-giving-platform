@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { doc_args } from "#/__tests__/fixtures/route-args";
 
+// the storage seam, with the bucket it was asked for as the first argument
 const put = vi.hoisted(() => vi.fn());
-vi.mock("@vercel/blob", () => ({ put }));
+vi.mock("$/blob-store", () => ({
+  put_public: (path: string, file: Blob, type: string) =>
+    put("public", path, file, type),
+  put_private: (path: string, file: Blob, type: string) =>
+    put("private", path, file, type),
+}));
 vi.mock("#/.server/auth", () => ({
   get_session: async () => ({ user: { id: "u1" } }),
-}));
-vi.mock("$/env", () => ({
-  blob: { read_write_token: "tok" },
-  blob_private: { read_write_token: "priv-tok" },
 }));
 
 import { sources_of } from "#/__tests__/conformance/walk";
@@ -100,20 +102,15 @@ describe("file upload", () => {
       "document"
     );
     expect(res.data).toEqual({ url: "https://blob.test/u/photo-abc.png" });
-    const [path, , opts] = put.mock.calls[0]!;
+    const [access, path, , type] = put.mock.calls[0]!;
     expect(path).toBe("docs/u1/statement.pdf");
-    expect(opts).toMatchObject({
-      contentType: "application/pdf",
-      access: "private",
-      token: "priv-tok",
-    });
+    expect(access).toBe("private");
+    expect(type).toBe("application/pdf");
   });
 
   test("types an untyped file by its extension when it is one we accept", async () => {
     await upload(new Blob(["%PDF-1.7"]), "statement.PDF", "document");
-    expect(put.mock.calls[0]![2]).toMatchObject({
-      contentType: "application/pdf",
-    });
+    expect(put.mock.calls[0]![3]).toBe("application/pdf");
   });
 
   test("refuses an untyped file whose extension we don't accept", async () => {
@@ -127,7 +124,7 @@ describe("file upload", () => {
     async (type, name, parts) => {
       const res = await upload(new Blob(parts, { type }), name, kind_of(type));
       expect(res.data).toEqual({ url: "https://blob.test/u/photo-abc.png" });
-      expect(put.mock.calls[0]![2]).toMatchObject({ contentType: type });
+      expect(put.mock.calls[0]![3]).toBe(type);
     }
   );
 

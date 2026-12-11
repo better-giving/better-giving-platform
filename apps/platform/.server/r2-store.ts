@@ -1,7 +1,7 @@
 import type { IDocRead, IStored } from "./blob-store";
 
 // the r2 side of `blob-store`, with the bucket handed in so a test can pass a
-// fake. `blob-store.workers.ts` is the one place that reaches the real binding.
+// fake. `blob-store.ts` is the one place that reaches the real binding.
 
 /** the part of workerd's R2Bucket this module calls; the workers runtime types
  * are not loaded in this project (`.server/cloudflare.ts` says why) */

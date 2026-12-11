@@ -2,20 +2,15 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 // --- mocks (hoisted) ---
 
-// the provider seam. mocked at the transport rather than at the module so the
+// the provider seam. mocked at the binding rather than at the module so the
 // two exports below are the real ones — which of them throws is the question.
-const send_mail = vi.hoisted(() => vi.fn());
-vi.mock("nodemailer", () => {
-  const createTransport = () => ({ sendMail: send_mail });
-  // nodemailer is cjs and the module reaches it through a default import;
-  // which spelling survives interop depends on the transform, so both are here
-  return { default: { createTransport }, createTransport };
-});
-
-const env = vi.hoisted(() => ({
-  smtp: { password: "test-token" as string | undefined },
-  stage: "test",
+const send = vi.hoisted(() => vi.fn());
+const workers = vi.hoisted(() => ({
+  env: { EMAIL: undefined as { send: unknown } | undefined },
 }));
+vi.mock("cloudflare:workers", () => workers);
+
+const env = vi.hoisted(() => ({ stage: "test" }));
 vi.mock("./env", () => env);
 
 vi.mock("react-email", () => ({ render: async () => "<p>hi</p>" }));
@@ -35,16 +30,21 @@ const input = () => ({
   subject: "Your donation receipt",
 });
 
+/** a failure the provider itself reports, which is neither a sender-domain one
+ * nor a skip */
+const refusal = () =>
+  Object.assign(new Error("rate limited"), { code: "E_RATE_LIMIT_EXCEEDED" });
+
 beforeEach(() => {
   vi.clearAllMocks();
-  env.smtp.password = "test-token";
+  workers.env.EMAIL = { send };
   env.stage = "test";
-  send_mail.mockResolvedValue({ messageId: "<m-1@bg>", response: "250 ok" });
+  send.mockResolvedValue({ messageId: "<m-1@bg>" });
 });
 
 describe("send_email", () => {
   test("a refusal is reported rather than left in a log nobody reads", async () => {
-    send_mail.mockRejectedValueOnce(new Error("535 Authentication Failed"));
+    send.mockRejectedValueOnce(refusal());
 
     const res = await send_email(input());
 
@@ -53,7 +53,7 @@ describe("send_email", () => {
   });
 
   test("the report carries the subject and no recipient", async () => {
-    send_mail.mockRejectedValueOnce(new Error("535 Authentication Failed"));
+    send.mockRejectedValueOnce(refusal());
 
     await send_email(input());
 
@@ -63,7 +63,7 @@ describe("send_email", () => {
   });
 
   test("a refusal stays non-fatal for the flows that opted into that", async () => {
-    send_mail.mockRejectedValueOnce(new Error("535 Authentication Failed"));
+    send.mockRejectedValueOnce(refusal());
 
     await expect(send_email(input())).resolves.toMatchObject({ data: null });
   });
@@ -71,11 +71,9 @@ describe("send_email", () => {
 
 describe("send_email_or_throw", () => {
   test("a refusal throws so the queue's retry can see it", async () => {
-    send_mail.mockRejectedValueOnce(new Error("535 Authentication Failed"));
+    send.mockRejectedValueOnce(refusal());
 
-    await expect(send_email_or_throw(input())).rejects.toThrow(
-      "535 Authentication Failed"
-    );
+    await expect(send_email_or_throw(input())).rejects.toThrow("rate limited");
   });
 
   test("a send that went out returns the provider's record of it", async () => {
@@ -85,16 +83,16 @@ describe("send_email_or_throw", () => {
   });
 });
 
-// nodemailer's shape for a login zeptomail refused
-const auth_refusal = () =>
-  Object.assign(new Error("Invalid login: 535 Authentication Failed"), {
-    code: "EAUTH",
-    responseCode: 535,
+// the binding's code for a sending domain that is not onboarded yet
+const sender_refusal = () =>
+  Object.assign(new Error("sender not verified"), {
+    code: "E_SENDER_NOT_VERIFIED",
   });
 
-describe("off production, a credential that can't send", () => {
-  test("a refused login resolves both sends without a report", async () => {
-    send_mail.mockRejectedValue(auth_refusal());
+describe("off production, a sender that can't send", () => {
+  test("a sender-domain refusal resolves both sends without a report", async () => {
+    send.mockRejectedValue(sender_refusal());
+    vi.spyOn(console, "error").mockImplementation(() => {});
 
     await expect(send_email_or_throw(input())).resolves.toMatchObject({
       id: "skipped",
@@ -103,41 +101,43 @@ describe("off production, a credential that can't send", () => {
     expect(report_error).not.toHaveBeenCalled();
   });
 
-  test("a missing password resolves without trying the provider", async () => {
-    env.smtp.password = undefined;
+  test("a missing binding resolves without trying the provider", async () => {
+    workers.env.EMAIL = undefined;
 
     await expect(send_email_or_throw(input())).resolves.toMatchObject({
       id: "skipped",
     });
-    expect(send_mail).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
   });
 
   test("any other failure still throws", async () => {
-    send_mail.mockRejectedValueOnce(
-      Object.assign(new Error("connect ETIMEDOUT"), { code: "ETIMEDOUT" })
-    );
+    send.mockRejectedValueOnce(refusal());
 
-    await expect(send_email_or_throw(input())).rejects.toThrow(/ETIMEDOUT/);
+    await expect(send_email_or_throw(input())).rejects.toThrow(/rate limited/);
   });
 });
 
-describe("on production, a credential that can't send", () => {
+describe("on production, a sender that can't send", () => {
   beforeEach(() => {
     env.stage = "production";
   });
 
-  test("a refused login throws for the queue's retry", async () => {
-    send_mail.mockRejectedValueOnce(auth_refusal());
+  test("a sender-domain refusal throws for the queue's retry", async () => {
+    send.mockRejectedValueOnce(sender_refusal());
+    vi.spyOn(console, "error").mockImplementation(() => {});
 
-    await expect(send_email_or_throw(input())).rejects.toThrow(/535/);
+    await expect(send_email_or_throw(input())).rejects.toThrow(
+      /sender not verified/
+    );
     expect(report_error).toHaveBeenCalledOnce();
   });
 
-  test("a missing password still reaches the provider and throws", async () => {
-    env.smtp.password = undefined;
-    send_mail.mockRejectedValueOnce(auth_refusal());
+  test("a missing binding still throws", async () => {
+    workers.env.EMAIL = undefined;
 
-    await expect(send_email_or_throw(input())).rejects.toThrow(/535/);
-    expect(send_mail).toHaveBeenCalledOnce();
+    await expect(send_email_or_throw(input())).rejects.toThrow(
+      /EMAIL binding not set/
+    );
+    expect(send).not.toHaveBeenCalled();
   });
 });

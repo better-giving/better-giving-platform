@@ -1,25 +1,22 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-// what the cloudflare build does to every server import of the react-router sdk
-// (WORKERS_SWAPS in plugins/workers-swaps.ts)
-vi.mock("@sentry/react-router", () => import("./sentry.workers"));
 const capture_exception = vi.fn();
-vi.mock("@sentry/cloudflare", async (orig) => ({
-  ...(await orig<typeof import("@sentry/cloudflare")>()),
+vi.mock("@sentry/core", async (orig) => ({
+  ...(await orig<typeof import("@sentry/core")>()),
   captureException: (...args: unknown[]) => capture_exception(...args),
 }));
 
 const { report_error, report_degraded } = await import("./report");
-const sdk = await import("./sentry.workers");
+const sdk = await import("./sentry.server");
 
-describe("server errors on the cloudflare target", () => {
+describe("server errors", () => {
   beforeEach(() => {
     capture_exception.mockClear();
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
   });
 
-  test("report_error reaches @sentry/cloudflare's captureException, tagged a bug", () => {
+  test("report_error reaches captureException, tagged a bug", () => {
     const err = new Error("boom");
     report_error(err, { where: "test" });
     expect(capture_exception).toHaveBeenCalledWith(err, {

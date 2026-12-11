@@ -21,7 +21,7 @@ vi.mock("react-router", async (original) => ({
     return new Response(handled.body);
   },
 }));
-vi.mock("#/errors/sentry.workers", () => ({ sentry_options: () => ({}) }));
+vi.mock("#/errors/sentry.server", () => ({ sentry_options: () => ({}) }));
 vi.mock("$/pg/db", async () => {
   const { create_db_scope } = await import("$/pg/db-scope");
   return { ...create_db_scope(() => ({ db: {}, close })) };

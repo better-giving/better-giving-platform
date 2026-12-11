@@ -4,16 +4,10 @@
 //   - default: (request, status, headers, routerContext, loadContext) => Response | Promise<Response>
 //   - streamTimeout?: number — abort the document render after N ms
 //   - handleError?: (error, { request, params, context }) => void — fires on loader/action throws
-// runs on the vercel node runtime, or in workerd on the cloudflare target; full
-// process.env is available on both (no VITE_ prefix needed).
-// vercel auto-injects: VERCEL_ENV, VERCEL_DEPLOYMENT_ID, VERCEL_SKEW_PROTECTION_ENABLED, VERCEL_GIT_COMMIT_SHA.
+// runs in workerd; full process.env is available (no VITE_ prefix needed).
 // docs:
 //   rr entry.server:   https://reactrouter.com/api/framework-conventions/entry.server.tsx
-//   sentry server:     https://docs.sentry.io/platforms/javascript/guides/react-router/
-//   vercel skew prot:  https://vercel.com/docs/skew-protection
-//   vercel system env: https://vercel.com/docs/environment-variables/system-environment-variables
-// @sentry/cloudflare on the cloudflare target (WORKERS_SWAPS in plugins/workers-swaps.ts)
-import * as Sentry from "@sentry/react-router";
+//   sentry server:     https://docs.sentry.io/platforms/javascript/guides/cloudflare/
 import { renderToReadableStream } from "react-dom/server";
 import {
   type EntryContext,
@@ -26,6 +20,7 @@ import { render_html } from "#/.server/render-html";
 import { redact } from "#/errors/redact";
 import { report_error } from "#/errors/report";
 import { scrub_event, scrub_url } from "#/errors/scrub-event";
+import * as Sentry from "#/errors/sentry.server";
 import { sentry, stage } from "$/env";
 
 // only report from prod — preview/dev noise drowns out real signal.
@@ -97,8 +92,6 @@ export default async function handle_request(
     return render_markdown(request, response_headers, router_context);
   }
 
-  // node streams on vercel, web streams on workerd (WORKERS_SWAPS in
-  // plugins/workers-swaps.ts)
   return render_html(
     request,
     response_status_code,

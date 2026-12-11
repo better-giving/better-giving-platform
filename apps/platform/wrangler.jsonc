@@ -1,6 +1,4 @@
-// the cloudflare target only: read by @cloudflare/vite-plugin when the build
-// runs with DEPLOY_TARGET=cloudflare (utils/deploy-target.ts). the vercel build
-// never opens it.
+// read by @cloudflare/vite-plugin when the build runs.
 //
 // the server reads its configuration from process.env, which workerd fills
 // from `vars` and secrets under nodejs_compat (nodejs_compat_populate_process_env,
@@ -54,7 +52,7 @@
   // also bounds a request; a cron's wall time is 15 min, over the jobs' 800 s
   // vercel maxDuration (developers.cloudflare.com/workers/platform/limits/)
   "limits": { "cpu_ms": 300000 },
-  // two buckets (.server/blob-store.workers.ts), so a public domain can never
+  // two buckets (.server/blob-store.ts), so a public domain can never
   // reach a document: UPLOADS_BUCKET holds the `u/` uploads and is the one
   // UPLOADS_PUBLIC_URL serves; DOCS_BUCKET holds the private documents, gets no
   // public domain or r2.dev url, and is read only through /api/docs. the key of
@@ -70,7 +68,7 @@
       "bucket_name": "bg-platform-blob-private-staging"
     }
   ],
-  // mail (.server/email-transport.workers.ts), sent through Cloudflare Email
+  // mail (.server/email-transport.ts), sent through Cloudflare Email
   // Service. until the sending domain (the one in packages/brand EMAILS.hi) is
   // onboarded and verified there, every send fails with E_SENDER_DOMAIN_NOT_*
   // and is logged; off production it is skipped, as a missing SMTP password is.
