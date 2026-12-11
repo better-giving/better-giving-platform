@@ -22,7 +22,9 @@ import {
 import { paypal } from "../kit/paypal";
 import type { Db } from "../pg/db";
 import { is_unique_violation } from "../pg/errors";
+import { campaign_accepts, campaign_by_id } from "../pg/queries/campaign";
 import { donation_tribute_upsert } from "../pg/queries/donation";
+import { npo_program_get } from "../pg/queries/program";
 import { donations } from "../pg/schema/donation";
 import {
   type IPartnerAmount,
@@ -50,7 +52,8 @@ import {
 } from "./problem";
 import { readiness } from "./readiness";
 
-/** per donor address, so one donor can't spend a site's whole key quota */
+/** per donor address (or email, when the site sends none), so one donor
+ * can't spend a site's whole key quota */
 export const DONOR_IP_QUOTA: Quota = { max: 20, window_s: 60 };
 
 /** a claim with no session after this long belongs to a request that died */
@@ -132,7 +135,7 @@ const minimum_minor = (r: Refusal): number =>
 const refusal_response = (r: Refusal): Response => {
   switch (r.kind) {
     case "below_minimum":
-      return below_minimum(minimum_minor(r), r.copy);
+      return below_minimum(r.processor ? undefined : minimum_minor(r), r.copy);
     case "above_maximum":
       return problem("above_maximum", { detail: r.copy });
     case "unsupported":
@@ -624,10 +627,16 @@ async function create_gift(
 
   // limited per donor address as well as per key, after a repeat is answered
   // free, and per nonprofit so one site's donors can't lock out another's
-  if (req.donor_ip) {
-    const limited = await charge_donor_ip(db, npo_id, req.donor_ip);
-    if (limited) return limited;
-  }
+  // a site that sends no `donor_ip` is limited per donor email instead, so
+  // omitting it never skips the limit
+  const limited = await charge_donor(
+    db,
+    npo_id,
+    req.donor_ip
+      ? `ip:${req.donor_ip}`
+      : `email:${req.donor.email.toLowerCase()}`
+  );
+  if (limited) return limited;
 
   const ready = await readiness(db, npo_id);
   if (!ready.currencies.includes(req.currency)) {
@@ -690,6 +699,11 @@ async function create_gift(
       detail: "This nonprofit isn't accepting donations right now.",
     });
   }
+
+  // the campaign and program the donation row carries, so settlement credits
+  // them. resolved before any claim, so a refusal leaves the gift id free
+  const credit = await credit_of(npo_id, req);
+  if (credit instanceof Response) return credit;
 
   // the donor can no longer approve the order the repeat names: the gift id
   // gets a new one, and the old donation is closed, after every check above
@@ -794,6 +808,7 @@ async function create_gift(
       currency: req.currency,
       source: "partner-api",
       frequency: plan ? FREQUENCY[plan.interval] : "one-time",
+      ...credit,
     },
   };
 
@@ -942,6 +957,40 @@ async function create_gift(
   return send(answer);
 }
 
+/** the campaign and program a request names, as the donation row holds them,
+ * judged as checkout judges them: a campaign or program of another nonprofit
+ * is dropped and the gift goes through unattributed, a campaign of this one
+ * that is not taking gifts is refused, and a campaign's own program wins */
+async function credit_of(
+  npo_id: number,
+  req: PaymentRequest
+): Promise<Pick<Ctx["intent"], "campaign_id" | "program"> | Response> {
+  let campaign_id: string | undefined;
+  let program: { id: string; name: string } | undefined;
+  if (req.campaign) {
+    const campaign = await campaign_by_id(req.campaign.id);
+    if (campaign && campaign.owner_npo_id === npo_id) {
+      if (!campaign_accepts(campaign, new Date())) {
+        return problem("unsupported", {
+          detail: "This campaign isn't accepting donations right now.",
+        });
+      }
+      campaign_id = campaign.id;
+      program = campaign.program_id
+        ? { id: campaign.program_id, name: campaign.program_name ?? "" }
+        : undefined;
+    }
+  }
+  if (!campaign_id && req.program) {
+    const owned = await npo_program_get(req.program.id, npo_id);
+    if (owned) program = { id: owned.id, name: owned.title };
+  }
+  return {
+    ...(campaign_id && { campaign_id }),
+    ...(program && { program }),
+  };
+}
+
 const to_ctx_tribute = (
   t: NonNullable<PaymentRequest["tribute"]>
 ): NonNullable<Ctx["tribute"]> => ({
@@ -1071,14 +1120,18 @@ function provider_failure(
   return null;
 }
 
-/** one charge against the donor address's bucket, null when it had room */
-async function charge_donor_ip(
+/** one charge against the donor's bucket (`ip:` address or `email:` fallback),
+ * null when it had room. the address keeps its original key, so buckets
+ * already counting are unchanged */
+async function charge_donor(
   db: Db,
   npo_id: number,
-  donor_ip: string
+  donor: string
 ): Promise<Response | null> {
   const r = await limit_shared(
-    `partner:donor_ip:${npo_id}:${sha256(donor_ip)}`,
+    donor.startsWith("ip:")
+      ? `partner:donor_ip:${npo_id}:${sha256(donor.slice(3))}`
+      : `partner:donor_email:${npo_id}:${sha256(donor.slice(6))}`,
     DONOR_IP_QUOTA,
     db
   );

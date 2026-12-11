@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { seed_fund } from "#/__tests__/fixtures/funds";
+import { seed_site_key } from "#/__tests__/fixtures/hosted-site";
 import { doc_args } from "#/__tests__/fixtures/route-args";
 import { encode_date_cursor } from "$/pg/queries/helpers";
 import { user } from "$/pg/schema/auth";
@@ -239,6 +240,7 @@ describe("public npo profile loader", () => {
         label: "site-ready",
         state: "live",
         ready_at: new Date().toISOString(),
+        partner_key_id: await seed_site_key(test_db.current!.db, ready.id),
       },
       { npo_id: pending.id, label: "site-pending", state: "live" },
     ]);

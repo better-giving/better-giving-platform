@@ -70,6 +70,8 @@ const { donation_recipients, donation_tributes, donations } = await import(
   "$/pg/schema/donation"
 );
 const { user } = await import("$/pg/schema/auth");
+const { campaigns } = await import("$/pg/schema/campaign");
+const { programs } = await import("$/pg/schema/program");
 const { npos } = await import("$/pg/schema/npo");
 const { partner_keys, partner_payments, partner_tenants } = await import(
   "$/pg/schema/partner"
@@ -109,6 +111,8 @@ beforeEach(async () => {
   }));
   await db().delete(partner_payments);
   await db().delete(donations);
+  await db().delete(campaigns);
+  await db().delete(programs);
   await db().delete(rate_limit_windows);
   await db().delete(partner_keys);
   await db().delete(partner_tenants);
@@ -1883,5 +1887,249 @@ describe("POST /api/partner/v1/payments - Idempotency-Key", () => {
 
     expect(await res.json()).toEqual(first);
     expect(pi_create).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("what a partner gift carries onto its donation", () => {
+  const seed_program = (npo_id: number, id = crypto.randomUUID()) =>
+    db()
+      .insert(programs)
+      .values({
+        id,
+        npo_id,
+        title: "Clean water",
+        description_pt: "[]",
+      })
+      .returning()
+      .then(([p]) => p!);
+
+  const seed_campaign = async (
+    npo_id: number,
+    patch: Partial<typeof campaigns.$inferInsert> = {}
+  ) => {
+    const staff = (await db().select().from(user))[0]!;
+    const [c] = await db()
+      .insert(campaigns)
+      .values({
+        id: crypto.randomUUID(),
+        owner_npo_id: npo_id,
+        creator_id: staff.id,
+        name: "Winter drive",
+        slug: `winter-${crypto.randomUUID().slice(0, 8)}`,
+        status: "live",
+        ...patch,
+      })
+      .returning();
+    return c!;
+  };
+
+  test("the program, the campaign and the tribute reach the donation settlement reads", async () => {
+    const { key, mine } = await seed();
+    const program = await seed_program(mine.id);
+    const campaign = await seed_campaign(mine.id, {
+      program_id: program.id,
+      program_name: program.title,
+    });
+
+    const { id } = await (
+      await post(
+        key.key,
+        body({
+          campaign: { id: campaign.id, name: "Winter drive" },
+          tribute: { kind: "honor", honoree: "Rose Alvarez" },
+        })
+      )
+    ).json();
+
+    const don = (await donation_get(id))!;
+    expect(don.campaign_id).toBe(campaign.id);
+    // the campaign's own program is the one credited
+    expect(don.program).toEqual({ id: program.id, name: "Clean water" });
+    expect(don.tribute?.full_name).toBe("Rose Alvarez");
+  });
+
+  test("a program with no campaign is carried as it is", async () => {
+    const { key, mine } = await seed();
+    const program = await seed_program(mine.id);
+
+    const { id } = await (
+      await post(
+        key.key,
+        body({ program: { id: program.id, name: "ignored by the server" } })
+      )
+    ).json();
+
+    const don = (await donation_get(id))!;
+    expect(don.program).toEqual({ id: program.id, name: "Clean water" });
+    expect(don.campaign_id).toBeUndefined();
+  });
+
+  test("a campaign or program of another nonprofit is dropped, and the gift still goes through", async () => {
+    const { key, theirs } = await seed();
+    const program = await seed_program(theirs.id);
+    const campaign = await seed_campaign(theirs.id);
+
+    const res = await post(
+      key.key,
+      body({
+        campaign: { id: campaign.id, name: "x" },
+        program: { id: program.id, name: "x" },
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const don = (await donation_get((await res.json()).id))!;
+    expect(don.campaign_id).toBeUndefined();
+    expect(don.program).toBeUndefined();
+  });
+
+  test("a campaign that is not taking gifts is refused, and the gift_id stays free", async () => {
+    const { key, mine } = await seed();
+    const campaign = await seed_campaign(mine.id, { status: "draft" });
+    const named = { campaign: { id: campaign.id, name: "Winter drive" } };
+
+    const res = await post(key.key, body(named));
+
+    expect(res.status).toBe(422);
+    expect((await res.json()).code).toBe("unsupported");
+    expect(await donation_rows()).toHaveLength(0);
+    expect((await post(key.key, body())).status).toBe(200);
+  });
+});
+
+describe("a refunded gift", () => {
+  const arrival = {
+    coin: "USDC",
+    coin_amount: "59.3",
+    valued_by: "arrival_rate" as const,
+    repeat_of: null,
+    amount: {
+      gift: 5000,
+      gift_fee_cover: 150,
+      contribution: 750,
+      contribution_fee_cover: 30,
+    },
+  };
+
+  test.each(["refunded", "refunded_loss"])(
+    "that settled first reads refunded when it is %s",
+    async (status) => {
+      const { key } = await seed();
+      const { id } = await (await post(key.key, body())).json();
+      await db()
+        .update(partner_payments)
+        .set({ arrival })
+        .where(eq(partner_payments.donation_id, id));
+      await db().update(donations).set({ status }).where(eq(donations.id, id));
+
+      expect((await (await get(key.key, id)).json()).status).toBe("refunded");
+    }
+  );
+
+  test("that never settled reads failed, not refunded", async () => {
+    const { key } = await seed();
+    const { id } = await (await post(key.key, body())).json();
+    await db()
+      .update(donations)
+      .set({ status: "refunded" })
+      .where(eq(donations.id, id));
+
+    expect((await (await get(key.key, id)).json()).status).toBe("failed");
+  });
+});
+
+describe("a donor limited without an address", () => {
+  const first_over = async (patch: (i: number) => Record<string, unknown>) => {
+    const { key } = await seed();
+    // mid-minute, so the limiter's 60s window can't roll over mid-test
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-25T10:00:20.000Z"));
+    onTestFinished(() => void vi.useRealTimers());
+    for (let i = 0; i < DONOR_IP_QUOTA.max; i++) {
+      expect(
+        (await post(key.key, body({ gift_id: `g-${i}`, ...patch(i) }))).status
+      ).toBe(200);
+    }
+    return post(key.key, body({ gift_id: "g-over", ...patch(-1) }));
+  };
+
+  test("with no donor_ip is limited per donor email, case aside", async () => {
+    const limited = await first_over((i) => ({
+      donor: { email: i % 2 ? "DONOR@example.org" : "donor@example.org" },
+    }));
+
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toMatch(/^\d+$/);
+  });
+
+  test("another donor email has a limit of its own", async () => {
+    const { key } = await seed();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-25T10:00:20.000Z"));
+    onTestFinished(() => void vi.useRealTimers());
+    for (let i = 0; i < DONOR_IP_QUOTA.max; i++) {
+      await post(key.key, body({ gift_id: `g-${i}` }));
+    }
+
+    const res = await post(
+      key.key,
+      body({ gift_id: "g-else", donor: { email: "else@example.org" } })
+    );
+
+    expect(res.status).toBe(200);
+  });
+
+  test("one that sends a donor_ip is still limited by it, whatever its email", async () => {
+    const limited = await first_over((i) => ({
+      donor_ip: "203.0.113.40",
+      donor: { email: `donor-${i}@example.org` },
+    }));
+
+    expect(limited.status).toBe(429);
+  });
+});
+
+describe("a stripe amount refusal", () => {
+  test("that the amount is too small is stripe's refusal, with no platform minimum stated", async () => {
+    const { key } = await seed();
+    pi_create.mockRejectedValue(
+      new Stripe.errors.StripeInvalidRequestError({
+        type: "invalid_request_error",
+        code: "amount_too_small",
+        message: "Amount must convert to at least 50 cents.",
+      })
+    );
+
+    const res = await post(key.key, body());
+
+    expect(res.status).toBe(422);
+    const problem = await res.json();
+    expect(problem.code).toBe("below_minimum");
+    expect(problem.detail).toBe(
+      "This amount is below the minimum for this payment method. Try a larger amount or a different payment method."
+    );
+    // the $2 platform minimum is not what applied
+    expect(problem).not.toHaveProperty("minimum_minor");
+    // the refusal closes its claim, so the gift id is free again
+    pi_create.mockResolvedValue({ client_secret: "pi_1_secret_x" });
+    expect((await post(key.key, body())).status).toBe(200);
+  });
+
+  test("that the amount is below the platform minimum still states it", async () => {
+    const { key } = await seed();
+
+    const res = await post(
+      key.key,
+      body({
+        amount: {
+          gift: 100,
+          gift_fee_cover: 0,
+          contribution: 0,
+          contribution_fee_cover: 0,
+        },
+      })
+    );
+
+    expect((await res.json()).minimum_minor).toBe(200);
   });
 });

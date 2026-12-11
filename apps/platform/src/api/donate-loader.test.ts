@@ -8,7 +8,9 @@ import {
   it,
   vi,
 } from "vitest";
+import { seed_site_key } from "#/__tests__/fixtures/hosted-site";
 import { doc_args } from "#/__tests__/fixtures/route-args";
+import { revoke_key } from "$/partner/keys";
 import { NPO_PUBLIC_KEYS } from "$/pg/queries/npo";
 import { hosted_sites } from "$/pg/schema/hosted-sites";
 import { npos } from "$/pg/schema/npo";
@@ -261,6 +263,7 @@ describe("donate page for a hosted nonprofit", () => {
       label: "hosted-one",
       state: "live",
       ready_at: new Date().toISOString(),
+      partner_key_id: await seed_site_key(test_db.current!.db, npo.id),
     });
 
     const res = await visit(String(npo.id)).catch((r) => r);
@@ -280,6 +283,7 @@ describe("donate page for a hosted nonprofit", () => {
       label: "hosted-prog",
       state: "live",
       ready_at: new Date().toISOString(),
+      partner_key_id: await seed_site_key(test_db.current!.db, npo.id),
     });
     const prog = await seed_program(npo.id, "Own Program");
 
@@ -321,6 +325,25 @@ describe("donate page for a hosted nonprofit", () => {
     }
   );
 
+  it("renders Platform's page when the site's partner key was revoked", async () => {
+    const npo = await seed_npo("Revoked");
+    const key_id = await seed_site_key(test_db.current!.db, npo.id);
+    await test_db.current!.db.insert(hosted_sites).values({
+      npo_id: npo.id,
+      label: "revoked-one",
+      state: "live",
+      ready_at: new Date().toISOString(),
+      partner_key_id: key_id,
+    });
+    await revoke_key(test_db.current!.db as never, {
+      id: key_id,
+      npo_id: npo.id,
+      revoked_by: null,
+    });
+
+    expect((await visit(String(npo.id))).data.endow.id).toBe(npo.id);
+  });
+
   it("renders Platform's page for a nonprofit with no site", async () => {
     const npo = await seed_npo("Plain");
 
@@ -342,6 +365,7 @@ describe("donate page for a hosted nonprofit", () => {
       label: "widget-one",
       state: "live",
       ready_at: new Date().toISOString(),
+      partner_key_id: await seed_site_key(test_db.current!.db, npo.id),
     });
 
     expect((await load(npo.id)).endow.id).toBe(npo.id);

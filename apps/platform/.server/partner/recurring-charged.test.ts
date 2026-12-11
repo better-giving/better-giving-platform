@@ -20,6 +20,7 @@ vi.mock("../kit/paypal", () => ({ paypal: {} }));
 vi.mock("../kit/queue", () => ({ schedule: vi.fn(async () => {}) }));
 
 const { create_test_db } = await import("../pg/test-utils/pglite");
+const { donations } = await import("../pg/schema/donation");
 const { npos } = await import("../pg/schema/npo");
 const { partner_recurring, partner_payments, partner_tenants, partner_keys } =
   await import("../pg/schema/partner");
@@ -39,6 +40,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await db().delete(partner_recurring);
   await db().delete(partner_payments);
+  await db().delete(donations);
   await db().delete(partner_keys);
   await db().delete(partner_tenants);
   await db().delete(npos);
@@ -58,6 +60,20 @@ describe("a later collection of a partner's recurring gift", () => {
         .update(partner_payments)
         .set({ contribution_row: row })
         .where(eq(partner_payments.donation_id, "don-1"));
+
+      // the collection's own donation, which exists before it is charged
+      await db().insert(donations).values({
+        id: "don-2",
+        upusd: 1,
+        status: "settled",
+        amount_base: 100,
+        amount_tip: 0,
+        amount_fee_allowance: 0,
+        currency: "USD",
+        frequency: "monthly",
+        source: "partner-api",
+        via: "stripe",
+      });
 
       await recurring_charged(pg(), {
         order_id: "don-1",

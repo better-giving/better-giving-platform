@@ -1144,7 +1144,9 @@ const PARTNER_PAYMENT = {
     },
     status: {
       type: "string",
-      enum: ["pending", "succeeded", "failed", "cancelled"],
+      enum: ["pending", "succeeded", "refunded", "failed", "cancelled"],
+      description:
+        "`refunded` is a payment that settled and was then refunded; one refunded before it ever settled reads `failed`.",
     },
     method: { type: "string" },
     amount: PARTNER_AMOUNT,

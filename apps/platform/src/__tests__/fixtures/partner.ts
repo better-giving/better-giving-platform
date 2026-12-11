@@ -1,6 +1,7 @@
 import { asc, eq, sql } from "drizzle-orm";
 import { mint_key } from "$/partner/keys";
 import type { DbOrTx } from "$/pg/queries/helpers";
+import { donations } from "$/pg/schema/donation";
 import {
   partner_events,
   partner_payments,
@@ -54,6 +55,22 @@ export async function seed_partner_recurring(
   const paypal = p.token?.startsWith("I-");
   const customer_id = paypal ? p.token! : "cus_1";
   await seed_partner(db, { ...p, gift_id });
+  // a recorded payment names a donation that exists
+  await db
+    .insert(donations)
+    .values({
+      id: p.donation_id,
+      upusd: 1,
+      status: "intent",
+      amount_base: 100,
+      amount_tip: 0,
+      amount_fee_allowance: 0,
+      currency: "USD",
+      frequency: "monthly",
+      source: "partner-api",
+      via: "stripe",
+    })
+    .onConflictDoNothing();
   await db
     .update(partner_payments)
     .set({

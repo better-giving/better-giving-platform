@@ -37,6 +37,7 @@ import {
   type SitePatch,
   type SiteRow,
   settle_repair,
+  sites_with_live_key,
   update_site,
   update_site_if_same_live,
   update_site_if_unchanged,
@@ -135,13 +136,18 @@ const settle = (args: IProvisionArgs, site: SiteRow) =>
 
 /** a live site that has no connector key (it went live before the key existed,
  * or lost it) cannot forward connector requests until a new attempt mints one;
- * one with no platform client cannot be signed in to through the site */
-const needs_key = (site: SiteRow) =>
-  !site.connector_key_sealed || !client_of(site);
+ * one with no platform client cannot be signed in to through the site; one
+ * whose partner key is revoked or missing cannot create payments or take
+ * events, so it needs a new partner key sent to hosting */
+const needs_key = async (db: DbOrTx, site: SiteRow) =>
+  !site.connector_key_sealed ||
+  !client_of(site) ||
+  !(await sites_with_live_key(db, [site.npo_id])).has(site.npo_id);
 
 /** safe to run again at any point. a live site that is ready and holds its
- * connector key is answered with no call; a live one without a key starts a
- * new attempt, which mints and sends both keys; a tenant hosting already holds
+ * connector key and a live partner key is answered with no call; a live one
+ * without a key, or whose partner key was revoked, starts a new attempt, which
+ * mints and sends the keys; a tenant hosting already holds
  * on a row that is not live is adopted with no new key (a later run gives a
  * live one its key); only a tenant hosting does not know mints a key and is
  * created. nothing already made (payments, events, endpoints) is rolled back
@@ -153,7 +159,7 @@ export async function provision_site(
   if (!hosting) throw new HostingOffError();
 
   const early = await get_site(db, args.npo_id);
-  if (early?.state === "live" && !needs_key(early)) {
+  if (early?.state === "live" && !(await needs_key(db, early))) {
     return finish_endpoint(args, early);
   }
 
@@ -215,7 +221,7 @@ export async function provision_site(
     slug: npo.slug,
     name: npo.name,
   });
-  if (site.state === "live" && !needs_key(site)) {
+  if (site.state === "live" && !(await needs_key(db, site))) {
     return finish_endpoint(args, site);
   }
   const repairing = site.state === "live";
@@ -410,7 +416,11 @@ async function finish_endpoint(
 ): Promise<IProvisionResult> {
   const { db, hosting } = args;
   if (!hosting) throw new HostingOffError();
-  if (site.ready_at) return { site, ready: true };
+  // a tenant adopted with its partner key revoked is not ready, though its
+  // endpoint passed: the next run gives it a new key
+  const key_live = async (s: SiteRow) =>
+    (await sites_with_live_key(db, [s.npo_id])).has(s.npo_id);
+  if (site.ready_at) return { site, ready: await key_live(site) };
 
   const url = events_url(site.label);
   const keep = async (message: string) => ({
@@ -465,7 +475,10 @@ async function finish_endpoint(
         ready_at: sql`now()`,
         last_error: null,
       })) ?? (await get_site(db, site.npo_id))!;
-    return { site: done, ready: done.ready_at !== null };
+    return {
+      site: done,
+      ready: done.ready_at !== null && (await key_live(done)),
+    };
   }
   const got = tested?.status ?? tested?.reason ?? "no answer";
   return keep(`event endpoint test was not answered 204 (${got})`);

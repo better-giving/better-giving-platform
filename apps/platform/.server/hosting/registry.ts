@@ -1,4 +1,14 @@
-import { and, asc, eq, gt, isNotNull, or, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { revoke_key } from "../partner/keys";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_sites } from "../pg/schema/hosted-sites";
@@ -35,6 +45,24 @@ export async function get_site(
 
 export async function list_sites(db: DbOrTx): Promise<SiteRow[]> {
   return db.select().from(hosted_sites).orderBy(asc(hosted_sites.label));
+}
+
+/** the site's partner key exists and is not revoked. a site whose key was
+ * revoked or rotated away, or that holds none, cannot create payments or
+ * receive events, so it is not ready whatever `ready_at` says */
+export const partner_key_live = sql`exists (select 1 from ${partner_keys} where ${partner_keys.id} = ${hosted_sites.partner_key_id} and ${partner_keys.npo_id} = ${hosted_sites.npo_id} and ${partner_keys.revoked_at} is null)`;
+
+/** `partner_key_live` for the nonprofits among `npo_ids` that hold a site */
+export async function sites_with_live_key(
+  db: DbOrTx,
+  npo_ids: number[]
+): Promise<Set<number>> {
+  if (npo_ids.length === 0) return new Set();
+  const rows = await db
+    .select({ npo_id: hosted_sites.npo_id })
+    .from(hosted_sites)
+    .where(and(inArray(hosted_sites.npo_id, npo_ids), partner_key_live));
+  return new Set(rows.map((r) => r.npo_id));
 }
 
 /** the nonprofit's row, created on first call. the unique indexes are the

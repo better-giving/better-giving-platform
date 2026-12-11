@@ -4,6 +4,7 @@ import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_sites } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
 import { site_host } from "./label";
+import { partner_key_live } from "./registry";
 
 export interface IHostedSite {
   label: string;
@@ -18,10 +19,12 @@ const to_site = (label: string): IHostedSite => ({
   url: `https://${site_host(label)}`,
 });
 
-/** a site takes gifts once it is live and its event endpoint passed its test */
+/** a site takes gifts once it is live, its event endpoint passed its test and
+ * the partner key it was given is still live */
 const is_ready = and(
   eq(hosted_sites.state, "live"),
-  isNotNull(hosted_sites.ready_at)
+  isNotNull(hosted_sites.ready_at),
+  partner_key_live
 );
 
 /** the nonprofit's site while it is hosted and ready, else null: no row, or a
@@ -53,7 +56,7 @@ export async function hosted_sites_of(
 /** keeps a nonprofit out of a public list while it has a site that is not
  * hosted and ready yet. a nonprofit with no site row passes */
 export const not_awaiting_site = (): SQL =>
-  sql`not exists (select 1 from ${hosted_sites} where ${hosted_sites.npo_id} = ${npos.id} and not (${hosted_sites.state} = 'live' and ${hosted_sites.ready_at} is not null))`;
+  sql`not exists (select 1 from ${hosted_sites} where ${hosted_sites.npo_id} = ${npos.id} and not (${hosted_sites.state} = 'live' and ${hosted_sites.ready_at} is not null and ${partner_key_live}))`;
 
 /** where a donor gives to the nonprofit: its own site when hosted and ready,
  * else Platform's donate page */

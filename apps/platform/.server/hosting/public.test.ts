@@ -9,6 +9,8 @@ import {
   vi,
 } from "vitest";
 import { seed_fund, seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_site_key } from "#/__tests__/fixtures/hosted-site";
+import { revoke_key } from "../partner/keys";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { fund_members, funds } from "../pg/schema/fund";
 import { hosted_sites } from "../pg/schema/hosted-sites";
@@ -52,14 +54,22 @@ beforeEach(async () => {
   await db().delete(npos);
 });
 
-const site = (
+/** a site that went ready holds the live partner key it was given */
+const site = async (
   npo_id: number,
   label: string,
   patch: Partial<typeof hosted_sites.$inferInsert> = {}
 ) =>
   db()
     .insert(hosted_sites)
-    .values({ npo_id, label, ...patch });
+    .values({
+      npo_id,
+      label,
+      ...(patch.ready_at && {
+        partner_key_id: await seed_site_key(db(), npo_id),
+      }),
+      ...patch,
+    });
 
 const ready = { state: "live", ready_at: new Date().toISOString() } as const;
 
@@ -84,6 +94,30 @@ describe("hosted_site_of", () => {
   ] as const)("%s is not hosted", async (_c, patch) => {
     const npo = await seed_npo(db(), { registration_number: "H-2" });
     if (patch) await site(npo.id, "nope", patch);
+
+    expect(await hosted_site_of(db() as unknown as DbOrTx, npo.id)).toBeNull();
+  });
+
+  test("a ready site whose partner key was revoked is not hosted, and its nonprofit is not listed", async () => {
+    const npo = await seed_npo(db(), { registration_number: "H-6" });
+    await site(npo.id, "keyless", ready);
+    const [row] = await db().select().from(hosted_sites);
+    await revoke_key(db() as unknown as DbOrTx, {
+      id: row!.partner_key_id!,
+      npo_id: npo.id,
+      revoked_by: null,
+    });
+
+    expect(await hosted_site_of(db() as unknown as DbOrTx, npo.id)).toBeNull();
+    expect(
+      (await hosted_sites_of(db() as unknown as DbOrTx, [npo.id])).size
+    ).toBe(0);
+    expect((await npo_search({})).items.map((i) => i.id)).not.toContain(npo.id);
+  });
+
+  test("a ready site that holds no partner key is not hosted", async () => {
+    const npo = await seed_npo(db(), { registration_number: "H-7" });
+    await site(npo.id, "no-key", { ...ready, partner_key_id: null });
 
     expect(await hosted_site_of(db() as unknown as DbOrTx, npo.id)).toBeNull();
   });
@@ -167,7 +201,10 @@ describe("the directory and search", () => {
     const { setting_up } = await seed();
     await db()
       .update(hosted_sites)
-      .set(ready)
+      .set({
+        ...ready,
+        partner_key_id: await seed_site_key(db(), setting_up.id),
+      })
       .where(eq(hosted_sites.npo_id, setting_up.id));
 
     const { items } = await npo_search({ query: "Setting Up Org" });
