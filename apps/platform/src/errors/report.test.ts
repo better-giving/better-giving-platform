@@ -110,6 +110,20 @@ describe("report_error", () => {
     expect(capture_exception).not.toHaveBeenCalled();
   });
 
+  // `tag:bug` in Workers Logs must read as the same list as sentry's
+  // `report:bug`, so a refusal logs below error level under its own tag
+  test("logs a user error at info, tagged user", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    report_error(new HttpError(400, "The minimum donation is $2."));
+    expect(error).not.toHaveBeenCalled();
+    expect(info.mock.calls[0]![0]).toMatchObject({
+      level: "info",
+      tag: "user",
+      error: { message: "The minimum donation is $2." },
+    });
+  });
+
   // a background loader's thrown Response reaches the unhandled sink; sentry
   // records an untitled event for anything that isn't an Error
   const sent_message = () => {
@@ -236,6 +250,40 @@ describe("report_error with a failed query", () => {
     expect(sent.stack).toMatch(/^Error: settle failed\n\s+at /);
   });
 
+  // the wrapper is what callers throw; the query under it is what broke, so
+  // the log line carries the chain and the pg fields from the first link
+  // that has them
+  test("logs a wrapped query error's cause chain and pg fields", () => {
+    report_error(new Error("settle failed", { cause: failed_query() }));
+    const entry = console_error.mock.calls[0]![0];
+    expect(entry.error).toMatchObject({
+      message: "settle failed",
+      code: "23505",
+      constraint: "don_email",
+      table: "donations",
+    });
+    expect(entry.error.causes).toHaveLength(1);
+    expect(entry.error.causes[0].message).toBe(`Failed query: ${query}`);
+    expect(JSON.stringify(entry)).not.toContain(email);
+  });
+
+  test("stops a cause chain at a cycle and at five links", () => {
+    const a = new Error("a");
+    const b = new Error("b", { cause: a });
+    a.cause = b;
+    report_error(a);
+    expect(
+      console_error.mock.calls[0]![0].error.causes.map(
+        (c: { message: string }) => c.message
+      )
+    ).toEqual(["b"]);
+
+    let deep = new Error("e9");
+    for (let i = 8; i >= 0; i--) deep = new Error(`e${i}`, { cause: deep });
+    report_error(deep);
+    expect(console_error.mock.calls[1]![0].error.causes).toHaveLength(5);
+  });
+
   test("reports any other error as thrown", () => {
     const err = new Error("boom", { cause: new Error("inner") });
     report_error(err);
@@ -275,7 +323,75 @@ describe("report_error with a failed query", () => {
     const ctx: Record<string, unknown> = { where: "settle" };
     ctx.self = ctx;
     expect(() => report_error(new Error("x"), ctx)).not.toThrow();
-    expect(console_error.mock.calls[0]![0]).toMatchObject({ where: "settle" });
+    expect(console_error.mock.calls[0]![0]).toMatchObject({
+      where: "settle",
+      context: { where: "settle", self: "[circular]" },
+    });
+  });
+
+  test("indexes the id keys callers pass, scalars only", () => {
+    report_error(new Error("x"), {
+      don_id: "don-1",
+      endow_id: 42,
+      dist_id: "dist-1",
+      order_id: { nested: true },
+      npo_id: null,
+      unlisted: "u",
+    });
+    const entry = console_error.mock.calls[0]![0];
+    expect(Object.keys(entry).sort()).toEqual(
+      [
+        "context",
+        "dist_id",
+        "don_id",
+        "endow_id",
+        "error",
+        "event",
+        "level",
+        "tag",
+      ].sort()
+    );
+    expect(entry).toMatchObject({
+      don_id: "don-1",
+      endow_id: 42,
+      dist_id: "dist-1",
+    });
+  });
+
+  test("logs a value referenced twice in full both times", () => {
+    const amount = { value: 5, currency: "usd" };
+    report_error(new Error("x"), { gross: amount, net: amount });
+    expect(console_error.mock.calls[0]![0].context).toEqual({
+      gross: { value: 5, currency: "usd" },
+      net: { value: 5, currency: "usd" },
+    });
+  });
+
+  test("logs an Error in the context by name, message and stack", () => {
+    const inner = new Error("provider said no");
+    report_error(new Error("x"), { upstream: inner });
+    expect(console_error.mock.calls[0]![0].context.upstream).toEqual({
+      name: "Error",
+      message: "provider said no",
+      stack: inner.stack,
+    });
+  });
+});
+
+// devtools expands a live Error and its cause chain; the flat entry is for
+// Workers Logs, which only the server writes to
+describe("in the browser", () => {
+  beforeEach(() => {
+    capture_exception.mockClear();
+    console_error = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("window", {});
+    return () => vi.unstubAllGlobals();
+  });
+
+  test("logs the error and its context as they are", () => {
+    const err = new Error("boom");
+    report_error(err, { where: "checkout" });
+    expect(console_error.mock.calls[0]).toEqual([err, { where: "checkout" }]);
   });
 });
 
@@ -332,5 +448,40 @@ describe("a photo upload token", () => {
       method: "POST",
       url: "https://bg.test/photo-upload/[redacted]?x=1",
     });
+  });
+
+  // redact copies plain objects only, so a URL or class instance carried the
+  // token straight through until it was serialised
+  test("never reaches either sink inside a URL or class instance", () => {
+    class Upload {
+      constructor(readonly link: string) {}
+    }
+    const href = `https://bg.test/photo-upload/${TOKEN}`;
+    report_error(new Error("upload failed"), {
+      url: new URL(href),
+      upload: new Upload(href),
+    });
+    const entry = console_error.mock.calls[0]![0];
+    const [, opts] = capture_exception.mock.calls[0]!;
+    expect(JSON.stringify(entry)).not.toContain(TOKEN);
+    expect(JSON.stringify(opts)).not.toContain(TOKEN);
+    expect(entry.context).toEqual({
+      url: "https://bg.test/photo-upload/[redacted]",
+      upload: { link: "https://bg.test/photo-upload/[redacted]" },
+    });
+  });
+
+  // a non-Error rejection is described from its own fields, which redact
+  // never copies when it is a class instance
+  test("never reaches the log through a class instance thrown as the error", () => {
+    class Failure {
+      constructor(readonly link: string) {}
+    }
+    report_error(new Failure(`https://bg.test/photo-upload/${TOKEN}`));
+    expect(JSON.stringify(console_error.mock.calls[0])).not.toContain(TOKEN);
+    const [sent, opts] = capture_exception.mock.calls[0]!;
+    expect((sent as Error).message).not.toContain(TOKEN);
+    expect(String((sent as Error).stack)).not.toContain(TOKEN);
+    expect(JSON.stringify(opts)).not.toContain(TOKEN);
   });
 });

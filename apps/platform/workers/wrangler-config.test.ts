@@ -16,6 +16,7 @@ interface IConfig extends IStage {
   upload_source_maps?: boolean;
   observability?: {
     enabled?: boolean;
+    redact_query_string?: boolean;
     logs?: { enabled?: boolean };
     traces?: { enabled?: boolean };
   };
@@ -51,6 +52,11 @@ describe("wrangler.jsonc stages", () => {
     expect(config.upload_source_maps).toBe(true);
     expect(production).not.toHaveProperty("observability");
     expect(production).not.toHaveProperty("upload_source_maps");
+  });
+
+  // inherited by production too (asserted above)
+  test("query strings, which carry api keys and tokens, stay out of logs and traces", () => {
+    expect(config.observability?.redact_query_string).toBe(true);
   });
 
   test("vars hold only values the file knows: a placeholder or empty value would overwrite the dashboard's on deploy", () => {

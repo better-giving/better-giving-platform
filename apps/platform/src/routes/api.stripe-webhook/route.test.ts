@@ -239,11 +239,18 @@ describe("api.stripe-webhook action", () => {
         data: { object: { id: "sub_1" } },
       });
       sub_retrieve_mock.mockRejectedValue(err);
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
       const res = await invoke(post("{}", { "stripe-signature": "t=1,v1=ok" }));
 
       expect(res.status).toBe(503);
       expect(report_error_mock).not.toHaveBeenCalled();
+      // `type` is reserved for the stripe event type across the route's logs
+      const logged = warn.mock.calls
+        .map(([line]) => line)
+        .find((line) => line?.event === "stripe_api_transient");
+      expect(logged).toMatchObject({ error_type: err.type });
+      expect(logged).not.toHaveProperty("type");
     }
   );
 

@@ -15,7 +15,7 @@ import type { Route } from "./+types/route";
 import { alert } from "./handlers/alert";
 import { handle_confirming } from "./handlers/confirming";
 import { handle_failed } from "./handlers/failed";
-import { ref_of } from "./handlers/payment";
+import { log_ipn, ref_of } from "./handlers/payment";
 import { handle_refund } from "./handlers/refund";
 import { handle_repeat } from "./handlers/repeat";
 import { handle_settled } from "./handlers/settled";
@@ -99,14 +99,6 @@ const carries_amount = new Set<NP.Payment.Status>([
   "partially_paid",
 ]);
 
-const log = (msg: string, ref: string) =>
-  console.info({
-    event: "nowpayments_webhook",
-    provider: "nowpayments",
-    msg,
-    ref,
-  });
-
 const ORDER = { repeat: false };
 
 const is_closed = (d: IDonation): boolean =>
@@ -181,10 +173,10 @@ async function dispatch(payment: NP.PaymentPayload): Promise<void> {
   const ref = ref_of(payment);
 
   // dashboard-created payments carry `order_id: null` — nothing of ours to settle
-  if (!payment.order_id) return log("no order_id", ref);
+  if (!payment.order_id) return log_ipn(payment, "no order_id");
 
   const prior = await donation_get(payment.order_id);
-  if (!prior) return log("donation not found", ref);
+  if (!prior) return log_ipn(payment, "donation not found");
 
   // a wrong-asset deposit reports `actually_paid` in the asset that arrived,
   // which recorded against the order's currency misstates the gift. what a
@@ -194,7 +186,7 @@ async function dispatch(payment: NP.PaymentPayload): Promise<void> {
     carries_amount.has(status) &&
     payment.pay_currency.toUpperCase() !== prior.currency
   ) {
-    log("wrong asset held", ref);
+    log_ipn(payment, "wrong asset held");
     // built before the mark: a body that throws after it commits loses the notice
     const held = held_notice(payment, prior, ref);
     const closed = closed_notice(payment, prior, ref);
@@ -205,7 +197,7 @@ async function dispatch(payment: NP.PaymentPayload): Promise<void> {
     // closed by hand needs nothing more
     if (!is_closed(prior)) return notify(held);
     if (!prior.hold) return notify(closed);
-    return log("wrong asset on a closed hold", ref);
+    return log_ipn(payment, "wrong asset on a closed hold");
   }
 
   // ahead of the hold: a repeated deposit in the order's asset is money of its
@@ -216,25 +208,28 @@ async function dispatch(payment: NP.PaymentPayload): Promise<void> {
 
   // a hold is per donation and closes only by hand — any payment on its order
   // settling it would drop the row out of the open-holds query unreconciled
-  if (prior.hold) return log(`held, ${status} not applied`, ref);
+  if (prior.hold) return log_ipn(payment, `held, ${status} not applied`);
 
   const action = transition(settle_state_of(prior), payment, ORDER);
   switch (action.op) {
     case "ignore":
-      return log(action.why, ref);
+      return log_ipn(payment, action.why);
 
     case "record": {
       const now = await write_on(prior.id, payment, ORDER, "record", {
         via_extra: payment.payment_id.toString(),
       });
-      return log(now.op === "record" ? "waiting" : `waiting, ${now.op}`, ref);
+      return log_ipn(
+        payment,
+        now.op === "record" ? "waiting" : `waiting, ${now.op}`
+      );
     }
 
     case "confirm": {
       const now = await handle_confirming(payment, prior);
-      return log(
-        now.op === "confirm" ? "confirming" : `confirming, ${now.op}`,
-        ref
+      return log_ipn(
+        payment,
+        now.op === "confirm" ? "confirming" : `confirming, ${now.op}`
       );
     }
 
@@ -247,18 +242,24 @@ async function dispatch(payment: NP.PaymentPayload): Promise<void> {
         { status: "expired" },
         { type: "payment.expired", reason: "deposit_expired" }
       );
-      return log(now.op === "expire" ? "expired" : `expired, ${now.op}`, ref);
+      return log_ipn(
+        payment,
+        now.op === "expire" ? "expired" : `expired, ${now.op}`
+      );
     }
 
     case "fail": {
       const now = await handle_failed(payment, prior);
-      return log(now.op === "fail" ? "failed" : `failed, ${now.op}`, ref);
+      return log_ipn(
+        payment,
+        now.op === "fail" ? "failed" : `failed, ${now.op}`
+      );
     }
 
     case "refund": {
       const now = await handle_refund(prior, payment, ORDER);
-      if (now.op !== "refund") return log(`refunded, ${now.op}`, ref);
-      log(`refunded prior:${prior.status}`, ref);
+      if (now.op !== "refund") return log_ipn(payment, `refunded, ${now.op}`);
+      log_ipn(payment, `refunded prior:${prior.status}`);
       // a settled donation already sent its receipt
       if (now.was_settled) {
         await alert({ title: "Settled donation refunded", body: ref });
@@ -284,11 +285,11 @@ async function settle(
   const res = await handle_settled(payment, prior);
   switch (res.op) {
     case "duplicate":
-      return log("already settled", ref);
+      return log_ipn(payment, "already settled");
     case "ignored":
-      return log(res.why, ref);
+      return log_ipn(payment, res.why);
     case "refused":
-      log(`settle refused prior:${prior.status}`, ref);
+      log_ipn(payment, `settle refused prior:${prior.status}`);
       // funds arrived for a donation we no longer consider open
       await alert({
         title: "Payment settled on a closed donation",
@@ -297,7 +298,7 @@ async function settle(
       });
       return;
     case "settled": {
-      log("settled", ref);
+      log_ipn(payment, "settled");
       const partial = payment.payment_status === "partially_paid";
       const title = partial
         ? "Donation settled (partially paid)"
