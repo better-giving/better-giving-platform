@@ -136,6 +136,8 @@ describe("api.stripe-webhook action", () => {
 
     expect(res.status).toBe(400);
     expect(report_error_mock).toHaveBeenCalledOnce();
+    // both the platform and the connect secret were tried
+    expect(construct_event_mock).toHaveBeenCalledTimes(2);
     // the prefix is what separates the dedicated branch from the generic 400
     // fallback below it, whose body is the raw error message
     await expect(res.text()).resolves.toMatch(
@@ -157,6 +159,7 @@ describe("api.stripe-webhook action", () => {
     const res = await invoke(post("{}", { "stripe-signature": "t=1,v1=ok" }));
 
     expect(res.status).toBe(200);
+    expect(refund_failed_mock).toHaveBeenCalledWith(event);
     expect(construct_event_mock).toHaveBeenCalledTimes(2);
     expect(construct_event_mock).toHaveBeenNthCalledWith(
       1,
