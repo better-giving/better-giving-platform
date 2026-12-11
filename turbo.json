@@ -13,10 +13,9 @@
         "dist/**",
         "generated/**",
         ".react-email/**",
-        // `cf build` Build Output (docs and platform, whose `build` is `cf
-        // build`; blog's `build:cf` is not a turbo task): `cf deploy` uploads
-        // it, so a cache hit that drops it would deploy nothing.
-        // apps/platform/turbo.json relies on this entry rather than listing it.
+        // `cf build` Build Output (docs only: its `build` is `cf build`; blog's
+        // `build:cf` is not a turbo task): `cf deploy` uploads it, so a cache
+        // hit that drops it would deploy nothing.
         ".cloudflare/output/**",
         // vercelPreset()'s build-time sidecar (platform): Vercel's own
         // post-build step reads this to detect the preset and emit a
