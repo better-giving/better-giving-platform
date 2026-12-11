@@ -702,10 +702,9 @@ async function create_gift(
 
   // the campaign and program the donation row carries, so settlement credits
   // them. resolved before any claim, so a refusal leaves the gift id free. a
-  // gift whose claim is already held and not replaced is being recovered, and
-  // a campaign that closed since keeps the attribution it was made under. the
-  // fingerprint leaves the campaign out, so a repeat naming another one is not
-  // that recovery
+  // held claim that is not being replaced is a recovery, and keeps the
+  // campaign it was made under even if that has closed since. the fingerprint
+  // leaves the campaign out, so a repeat naming another one is not a recovery
   const recovering =
     !!held && !voided && held.attribution.campaign?.id === req.campaign?.id;
   const credit = await credit_of(npo_id, req, recovering);
@@ -966,8 +965,8 @@ async function create_gift(
 /** the campaign and program a request names, as the donation row holds them,
  * judged as checkout judges them: a campaign or program of another nonprofit
  * is dropped and the gift goes through unattributed, a campaign of this one
- * that is not taking gifts is refused unless `recovering` a gift already made,
- * and a campaign's own program wins */
+ * that is not taking gifts is refused unless the gift is `recovering` a held
+ * claim, and a campaign's own program wins */
 async function credit_of(
   npo_id: number,
   req: PaymentRequest,
