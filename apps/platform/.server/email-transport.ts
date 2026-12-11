@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { worker_bindings } from "./cloudflare";
 import {
   email_binding_transport,
   type IMail,
@@ -6,8 +6,9 @@ import {
 } from "./email-binding";
 
 // how a rendered mail leaves the app: through the EMAIL send_email binding
-// (Cloudflare Email Service).
-const t = email_binding_transport(() => env.EMAIL);
+// (Cloudflare Email Service). outside workerd there is no binding, so a script
+// can import this module and `can_send` is false.
+const t = email_binding_transport(() => worker_bindings()?.EMAIL);
 
 export const {
   can_send,

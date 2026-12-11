@@ -19,5 +19,15 @@ export interface ICloudflare {
   ctx: IWorkerCtx;
 }
 
+// `cloudflare:workers` exists only inside workerd (and under vitest, where
+// vite.config.ts aliases it). a node or bun script that imports shared server
+// modules (jobs/layout-review.ts reaches email and blob storage through the
+// auth and organization routes) cannot resolve it, so a static import would
+// fail at load. here it is looked up once and its absence is the answer.
+const workers = await import("cloudflare:workers").catch(() => undefined);
+
+/** the worker's bindings, or undefined outside workerd */
+export const worker_bindings = () => workers?.env;
+
 /** set by workers/app.ts on every request; reading it outside one throws */
 export const cloudflare_context = createContext<ICloudflare>();

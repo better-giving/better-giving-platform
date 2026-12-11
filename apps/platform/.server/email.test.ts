@@ -141,3 +141,36 @@ describe("on production, a sender that can't send", () => {
     expect(send).not.toHaveBeenCalled();
   });
 });
+
+describe("outside workerd", () => {
+  test("the transport loads where `cloudflare:workers` cannot, and cannot send", async () => {
+    // what a node or bun script sees: the module does not resolve
+    vi.resetModules();
+    vi.doMock("cloudflare:workers", () => {
+      throw new Error("Cannot find package 'cloudflare:workers'");
+    });
+    try {
+      const t = await import("./email-transport");
+      expect(t.can_send()).toBe(false);
+      expect(t.cannot_send_reason).toBe("EMAIL binding not set");
+      await expect(
+        t.send_mail({
+          from: { name: "a", email: "a@b.c" },
+          to: ["d@e.f"],
+          subject: "s",
+          html: "h",
+          text: "t",
+        })
+      ).rejects.toThrow("EMAIL binding not set");
+
+      // blob storage shares the lookup: importing it works, using it says why
+      const blob = await import("./blob-store");
+      await expect(
+        blob.put_private("docs/u/a.pdf", new Blob(["x"]), "application/pdf")
+      ).rejects.toThrow("DOCS_BUCKET is only bound inside the worker");
+    } finally {
+      vi.doUnmock("cloudflare:workers");
+      vi.resetModules();
+    }
+  });
+});

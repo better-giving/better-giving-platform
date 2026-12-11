@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { worker_bindings } from "./cloudflare";
 import { blob, blob_private } from "./env";
 import { r2_store } from "./r2-store";
 
@@ -19,9 +19,17 @@ export interface IDocRead {
   blob: { contentType: string };
 }
 
+/** a bucket binding, looked up on use: a script outside workerd can import
+ * this module, and only an upload or a read there fails, saying why */
+const bucket = (name: "UPLOADS_BUCKET" | "DOCS_BUCKET") => {
+  const bound = worker_bindings()?.[name];
+  if (!bound) throw new Error(`${name} is only bound inside the worker`);
+  return bound;
+};
+
 const store = r2_store({
-  public_bucket: () => env.UPLOADS_BUCKET,
-  private_bucket: () => env.DOCS_BUCKET,
+  public_bucket: () => bucket("UPLOADS_BUCKET"),
+  private_bucket: () => bucket("DOCS_BUCKET"),
   public_base: () => blob.public_base_url,
   legacy_token: () => blob_private.read_write_token,
 });

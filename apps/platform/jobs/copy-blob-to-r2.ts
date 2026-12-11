@@ -66,8 +66,16 @@ export interface IDeps {
   list: (store: Store, cursor?: string) => Promise<IListPage>;
   /** the object's bytes, or null when it is gone */
   read: (store: Store, obj: IBlobObj) => Promise<IBody | null>;
-  /** the object's size, or null when the key is not there */
-  r2_head: (bucket: string, key: string) => Promise<{ size: number } | null>;
+  /** the object's size and the headers it will be served with, or null when
+   * the key is not there */
+  r2_head: (
+    bucket: string,
+    key: string
+  ) => Promise<{
+    size: number;
+    type?: string | null;
+    disposition?: string | null;
+  } | null>;
   r2_put: (
     bucket: string,
     key: string,
@@ -134,6 +142,10 @@ async function pool<T>(items: T[], limit: number, fn: (t: T) => Promise<void>) {
   );
 }
 
+const ATTACHMENT = "attachment";
+const is_svg = (type: string | null | undefined) =>
+  !!type?.toLowerCase().startsWith("image/svg");
+
 const message = (err: unknown) =>
   err instanceof Error ? err.message : String(err);
 
@@ -148,7 +160,14 @@ async function copy_one(
   const key = obj.pathname;
   try {
     const there = await deps.r2_head(bucket, key);
-    if (there && there.size === obj.size) {
+    // an svg opened at its own url would run its script on the uploads origin,
+    // so a copy that went out without `attachment` is redone, same size or not
+    const unprotected_svg =
+      !!there &&
+      store === "public" &&
+      is_svg(there.type) &&
+      there.disposition !== ATTACHMENT;
+    if (there && there.size === obj.size && !unprotected_svg) {
       rep.skipped++;
       return;
     }
@@ -284,13 +303,21 @@ export function real_deps(env: NodeJS.ProcessEnv, log: IDeps["log"]): IDeps {
       );
       if (res.status === 404) return null;
       if (!res.ok) throw new Error(`R2 head ${res.status}`);
-      return { size: Number(res.headers.get("content-length")) };
+      return {
+        size: Number(res.headers.get("content-length")),
+        type: res.headers.get("content-type"),
+        disposition: res.headers.get("content-disposition"),
+      };
     },
     r2_put: async (bucket, key, body) => {
       const res = await with_retry(() =>
         client.fetch(object_url(bucket, key), {
           method: "PUT",
-          headers: { "content-type": body.type },
+          headers: {
+            "content-type": body.type,
+            // the same download-only rule r2-store.ts gives a public svg
+            ...(is_svg(body.type) && { "content-disposition": ATTACHMENT }),
+          },
           body: new Blob([body.bytes as BlobPart]),
         })
       );

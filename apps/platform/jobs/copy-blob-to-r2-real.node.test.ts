@@ -23,6 +23,7 @@ interface ICall {
   method: string;
   url: string;
   type: string | null;
+  disposition: string | null;
   auth: string | null;
 }
 
@@ -30,6 +31,8 @@ interface ICall {
 const network = () => {
   const calls: ICall[] = [];
   const r2 = new Map<string, number>();
+  /** the headers each stored object is served with */
+  const served = new Map<string, { type: string; disposition?: string }>();
   const spy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     // aws4fetch hands fetch a signed Request; the public read hands it a url
     const req = input instanceof Request ? input : undefined;
@@ -40,28 +43,44 @@ const network = () => {
       method,
       url,
       type: headers.get("content-type"),
+      disposition: headers.get("content-disposition"),
       auth: headers.get("authorization"),
     });
     if (url.includes(".public.blob.vercel-storage.com")) {
       return new Response(new Uint8Array(10), {
-        headers: { "content-type": "image/png" },
+        headers: {
+          "content-type": url.endsWith(".svg") ? "image/svg+xml" : "image/png",
+        },
       });
     }
     const key = new URL(url).pathname;
     if (method === "HEAD") {
       const size = r2.get(key);
+      const meta = served.get(key);
       return size === undefined
         ? new Response(null, { status: 404 })
-        : new Response(null, { headers: { "content-length": String(size) } });
+        : new Response(null, {
+            headers: {
+              "content-length": String(size),
+              ...(meta && { "content-type": meta.type }),
+              ...(meta?.disposition && {
+                "content-disposition": meta.disposition,
+              }),
+            },
+          });
     }
     if (method === "PUT") {
       const body = req ? await req.arrayBuffer() : await new Response(init?.body).arrayBuffer();
       r2.set(key, body.byteLength);
+      served.set(key, {
+        type: headers.get("content-type") ?? "",
+        disposition: headers.get("content-disposition") ?? undefined,
+      });
       return new Response(null, { status: 200 });
     }
     return new Response("unexpected", { status: 500 });
   });
-  return { calls, r2, spy };
+  return { calls, r2, served, spy };
 };
 
 beforeEach(() => {
@@ -150,6 +169,70 @@ describe("copy-blob-to-r2 against the real apis' shapes", () => {
     );
     expect(report.stores.public?.skipped).toBe(1);
     expect(net.calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  describe("a public svg", () => {
+    const SVG = "/uploads/u/logo.svg";
+    const svg_blob = () =>
+      blob.list.mockImplementation(async () => ({
+        blobs: [
+          {
+            pathname: "u/logo.svg",
+            url: "https://x.public.blob.vercel-storage.com/u/logo.svg",
+            size: 10,
+          },
+        ],
+        hasMore: false,
+      }));
+    const copy = (net: ReturnType<typeof network>) => {
+      vi.stubGlobal("fetch", net.spy);
+      return run(
+        {
+          apply: true,
+          concurrency: 1,
+          stores: ["public"],
+          skip_prefixes: [],
+          buckets: { public: "uploads", private: "docs" },
+        },
+        real_deps(env, () => {})
+      );
+    };
+
+    it("is copied as a download, so its script cannot run on the uploads origin", async () => {
+      svg_blob();
+      const net = network();
+      await copy(net);
+      const put = net.calls.find((c) => c.method === "PUT");
+      expect(put?.type).toBe("image/svg+xml");
+      expect(put?.disposition).toBe("attachment");
+    });
+
+    it("a png is copied with no content-disposition", async () => {
+      const net = network();
+      await copy(net);
+      const put = net.calls.find((c) => c.method === "PUT");
+      expect(put?.disposition).toBeNull();
+    });
+
+    it("one already copied at the same size without attachment is written again", async () => {
+      svg_blob();
+      const net = network();
+      net.r2.set(SVG, 10);
+      net.served.set(SVG, { type: "image/svg+xml" });
+      const report = await copy(net);
+      expect(report.stores.public).toMatchObject({ replaced: 1, skipped: 0 });
+      expect(net.served.get(SVG)?.disposition).toBe("attachment");
+    });
+
+    it("one already copied with attachment is left alone", async () => {
+      svg_blob();
+      const net = network();
+      net.r2.set(SVG, 10);
+      net.served.set(SVG, { type: "image/svg+xml", disposition: "attachment" });
+      const report = await copy(net);
+      expect(report.stores.public?.skipped).toBe(1);
+      expect(net.calls.some((c) => c.method === "PUT")).toBe(false);
+    });
   });
 
   it("a dry run only heads R2 and writes nothing", async () => {
