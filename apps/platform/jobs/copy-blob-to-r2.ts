@@ -166,7 +166,7 @@ async function copy_one(
       !!there &&
       store === "public" &&
       is_svg(there.type) &&
-      there.disposition !== ATTACHMENT;
+      !there.disposition?.toLowerCase().startsWith(ATTACHMENT);
     if (there && there.size === obj.size && !unprotected_svg) {
       rep.skipped++;
       return;
