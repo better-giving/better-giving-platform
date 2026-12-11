@@ -125,7 +125,7 @@ export default defineConfig((config) => {
           // inherit this file's vite config (plugins, resolve, base).
           extends: true,
           // chromium has no node:async_hooks, and route modules load here with
-          // their server imports (db-scope.ts builds a store on import)
+          // their server imports (db-pool.ts builds a store on import)
           resolve: {
             alias: {
               "node:async_hooks": new URL(
