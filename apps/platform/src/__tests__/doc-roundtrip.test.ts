@@ -13,15 +13,16 @@ vi.mock("$/pg/queries/doc-holders", () => ({
 
 // the two r2 buckets the worker binds, kept in memory: what the upload route
 // stores lands in one of them under the key the store chose
-const puts = vi.hoisted(() => [] as string[]);
-const bucket = (name: string) => ({
-  put: async (key: string) => {
-    puts.push(`${name} ${key}`);
-    return {};
-  },
-});
-vi.hoisted(() => {
+const { puts, bucket } = vi.hoisted(() => {
   process.env.UPLOADS_PUBLIC_URL = "https://uploads.test";
+  const puts: string[] = [];
+  const bucket = (name: string) => ({
+    put: async (key: string) => {
+      puts.push(`${name} ${key}`);
+      return {};
+    },
+  });
+  return { puts, bucket };
 });
 vi.mock("cloudflare:workers", () => ({
   env: { UPLOADS_BUCKET: bucket("public"), DOCS_BUCKET: bucket("private") },
