@@ -2,8 +2,7 @@ import type { ActionFunction } from "react-router";
 import { verify_qstash } from "$/kit/queue";
 import { index as grants_execute } from "../api.cron.grants/handler";
 
-// read statically by vercelPreset, so literals only. 800s is the pro + fluid
-// ceiling.
+// the run's time budget in seconds, the figure the vercel deployment gave it.
 export const config = { maxDuration: 800 };
 
 export const action: ActionFunction = async ({ request }) => {
