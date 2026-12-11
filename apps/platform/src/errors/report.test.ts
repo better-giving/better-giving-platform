@@ -5,7 +5,9 @@ vi.mock("@sentry/core", () => ({
   captureException: (...args: unknown[]) => capture_exception(...args),
 }));
 
-const { report_error, report_unhandled } = await import("./report");
+const { report_degraded, report_error, report_unhandled } = await import(
+  "./report"
+);
 const { HttpError } = await import("@/helpers/https");
 const { ChariotError } = await import("@better-giving/chariot");
 const { DrizzleQueryError } = await import("drizzle-orm/errors");
@@ -237,8 +239,59 @@ describe("report_error with a failed query", () => {
   test("reports any other error as thrown", () => {
     const err = new Error("boom", { cause: new Error("inner") });
     report_error(err);
-    expect(console_error.mock.calls[0]![0]).toBe(err);
     expect(capture_exception.mock.calls[0]![0]).toBe(err);
+  });
+
+  test("logs one structured object with the scrubbed schema fields", () => {
+    report_error(failed_query(), {
+      donation_id: "don-1",
+      provider: "stripe",
+      extra: { n: 1 },
+    });
+    expect(console_error).toHaveBeenCalledOnce();
+    expect(console_error.mock.calls[0]).toHaveLength(1);
+    const entry = console_error.mock.calls[0]![0];
+    expect(entry).toMatchObject({
+      event: "report",
+      level: "error",
+      tag: "bug",
+      donation_id: "don-1",
+      provider: "stripe",
+      context: { donation_id: "don-1", extra: { n: 1 } },
+      error: {
+        name: "Error",
+        code: "23505",
+        constraint: "don_email",
+        table: "donations",
+      },
+    });
+    expect(entry.error.message).toContain(query);
+    expect(typeof entry.error.stack).toBe("string");
+    expect(logged()).not.toContain(email);
+    expect(() => JSON.stringify(entry)).not.toThrow();
+  });
+
+  test("survives a context that references itself", () => {
+    const ctx: Record<string, unknown> = { where: "settle" };
+    ctx.self = ctx;
+    expect(() => report_error(new Error("x"), ctx)).not.toThrow();
+    expect(console_error.mock.calls[0]![0]).toMatchObject({ where: "settle" });
+  });
+});
+
+describe("report_degraded", () => {
+  test("logs a warning entry tagged degraded", () => {
+    capture_exception.mockClear();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    report_degraded(new Error("provider down"), { npo_id: "npo-1" });
+    expect(warn.mock.calls[0]![0]).toMatchObject({
+      event: "report",
+      level: "warning",
+      tag: "degraded",
+      npo_id: "npo-1",
+      error: { message: "provider down" },
+    });
+    expect(report()).toBe("degraded");
   });
 });
 

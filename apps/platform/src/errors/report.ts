@@ -149,6 +149,67 @@ function scrub(error: unknown, seen = new Set<unknown>()): unknown {
   return copy;
 }
 
+// context keys Workers Logs should index at the top level of the entry
+const INDEXED = [
+  "donation_id",
+  "npo_id",
+  "order_id",
+  "provider",
+  "where",
+] as const;
+
+// a context may hold anything a caller had to hand, a cycle included, and the
+// log line must still be one json-serialisable object
+function json_safe(value: unknown): unknown {
+  try {
+    const seen = new WeakSet<object>();
+    const text = JSON.stringify(value, (_, v) => {
+      if (v && typeof v === "object") {
+        if (seen.has(v)) return "[circular]";
+        seen.add(v);
+      }
+      return typeof v === "bigint" ? v.toString() : v;
+    });
+    return JSON.parse(text ?? "null");
+  } catch {
+    return describe(Object(value));
+  }
+}
+
+/**
+ * the one object a report logs, for Cloudflare Workers Logs to index by field.
+ * built from the already scrubbed and redacted error and context only, so
+ * nothing reaches it that sentry would not also receive.
+ */
+function log_entry(
+  error: unknown,
+  level: "error" | "warning",
+  context: Record<string, unknown> | undefined
+): Record<string, unknown> {
+  const e = normalize(error) as Error;
+  const pg: Record<string, unknown> = {};
+  for (const f of PG_FIELDS) {
+    if (e && typeof e === "object" && f in e)
+      pg[f] = (e as unknown as Record<string, unknown>)[f];
+  }
+  const ctx = (json_safe(context) ?? undefined) as
+    | Record<string, unknown>
+    | undefined;
+  const indexed: Record<string, unknown> = {};
+  for (const k of INDEXED) {
+    const v = ctx?.[k];
+    if (typeof v === "string" || typeof v === "number") indexed[k] = v;
+  }
+  return {
+    event: "report",
+    level,
+    tag: level === "error" ? "bug" : "degraded",
+    error: { name: e.name, message: e.message, stack: e.stack, ...pg },
+    ...indexed,
+    ...(ctx ? { context: ctx } : {}),
+  };
+}
+
 function capture(
   raw: unknown,
   level: "error" | "warning",
@@ -156,8 +217,9 @@ function capture(
 ): void {
   const error = redact(scrub(raw));
   const context = redact(raw_context);
-  if (level === "error") console.error(error, context);
-  else console.warn(error, context);
+  const entry = log_entry(error, level, context);
+  if (level === "error") console.error(entry);
+  else console.warn(entry);
   if (is_user_error(error)) return;
   // preserve the original non-Error value as extra context so opaque objects aren't lost.
   const extra =

@@ -260,7 +260,12 @@ export async function action({ request }: Route.ActionArgs) {
         break;
       case "account.updated":
         if (!(await handle_account_updated(stripe_event))) {
-          console.info(`account.updated ignored: ${stripe_event.id}`);
+          console.info({
+            event: "stripe_webhook_ignored",
+            provider: "stripe",
+            type: stripe_event.type,
+            stripe_event_id: stripe_event.id,
+          });
         }
         break;
       case "account.application.deauthorized": {
@@ -305,7 +310,12 @@ export async function action({ request }: Route.ActionArgs) {
       err instanceof Stripe.errors.StripeAPIError ||
       err instanceof Stripe.errors.StripeConnectionError
     ) {
-      console.warn(`stripe api transient ${err.type}: ${err.message}`);
+      console.warn({
+        event: "stripe_api_transient",
+        provider: "stripe",
+        type: err.type,
+        message: err.message,
+      });
       return new Response(err.message, { status: 503 });
     }
     // a signature that doesn't verify is a config problem (wrong

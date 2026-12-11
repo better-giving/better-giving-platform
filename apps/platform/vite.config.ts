@@ -62,9 +62,11 @@ export default defineConfig((config) => {
         // `<buildDirectory>/**/*.map` when this is unset, while its published
         // type says `@default []` and its source-map plugin's docstring says an
         // explicitly-set `sourcemap` opts out of deletion. a `todo(v11)` sits
-        // over that path, and a map that survives the build is copied into
-        // .vercel/output/static and served.
-        sourcemaps: { filesToDeleteAfterUpload: ["build/**/*.map"] },
+        // over that path. client maps only: a map that survives in
+        // build/client is served from the public assets, while build/server's
+        // stay for `wrangler deploy` to upload (`upload_source_maps` in
+        // wrangler.jsonc) and are never served.
+        sourcemaps: { filesToDeleteAfterUpload: ["build/client/**/*.map"] },
       },
       config
     );
@@ -87,13 +89,20 @@ export default defineConfig((config) => {
   ];
   return {
     base: asset_base,
-    // emission rides the same flag — an emitted map is deleted by the upload
-    // (lib/env.ts states the pair) and by nothing else.
+    // client emission rides the same flag — an emitted client map is deleted by
+    // the upload (lib/env.ts states the pair) and by nothing else, so with no
+    // upload none is emitted.
     build: {
       outDir: "build",
       target: "es2022",
       sourcemap: sentry_upload && "hidden",
     },
+    // the server is its own environment and always emits: `build.sourcemap`
+    // outranks the cloudflare plugin's upload_source_maps default (the `false`
+    // above would switch the server's off), and build/server is never served.
+    ...(is_test
+      ? {}
+      : { environments: { ssr: { build: { sourcemap: true } } } }),
     // `emails` exports raw .tsx (no build step); bundle it into the ssr build so
     // node never tries to import untranspiled tsx at runtime (api/auth email paths).
     ssr: { noExternal: ["emails"] },
