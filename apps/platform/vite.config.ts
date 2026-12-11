@@ -62,11 +62,18 @@ export default defineConfig((config) => {
         // `<buildDirectory>/**/*.map` when this is unset, while its published
         // type says `@default []` and its source-map plugin's docstring says an
         // explicitly-set `sourcemap` opts out of deletion. a `todo(v11)` sits
-        // over that path. client maps only: a map that survives in
-        // build/client is served from the public assets, while build/server's
-        // stay for `cf deploy` to upload (the ssr environment's build.sourcemap
-        // below) and are never served.
-        sourcemaps: { filesToDeleteAfterUpload: ["build/client/**/*.map"] },
+        // over that path. client maps only: a map that survives in the Worker's
+        // assets folder
+        // is served from the public assets, while the server bundle's stay for
+        // `cf deploy` to upload (the ssr environment's build.sourcemap below)
+        // and are never served. `cf build` puts the client in
+        // .cloudflare/output/v1/workers/default/assets, not build/client
+        // (react-router.config.ts hands sentry that folder's parent).
+        sourcemaps: {
+          filesToDeleteAfterUpload: [
+            ".cloudflare/output/v1/workers/default/assets/**/*.map",
+          ],
+        },
       },
       config
     );
@@ -98,8 +105,8 @@ export default defineConfig((config) => {
       sourcemap: sentry_upload && "hidden",
     },
     // the server is its own environment and always emits: `build.sourcemap`
-    // outranks the cloudflare plugin's upload_source_maps default (the `false`
-    // above would switch the server's off), and build/server is never served.
+    // outranks the cloudflare plugin's default (the `false` above would switch
+    // the server's off), and the server bundle is never served.
     ...(is_test
       ? {}
       : { environments: { ssr: { build: { sourcemap: true } } } }),

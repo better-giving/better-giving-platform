@@ -127,10 +127,13 @@ export default defineConfig({
       ...secrets,
       // `vars` holds only values this repo knows: every other non-secret key
       // the server reads (lib/env.ts SERVER_KEYS and OPTIONAL_KEYS) is set in
-      // the dashboard for each stage before its first deploy. RELEASE is set by
-      // the deploy; unset, connector hello reports release "dev". production
-      // carries no sandbox host: a production deploy that fell back to one
-      // would take real money against a sandbox.
+      // the dashboard for each stage before its first deploy. cf has no
+      // `keep_vars` equivalent: a deploy replaces the worker's text variables
+      // with the ones declared here, so check the first `cf deploy` against
+      // the dashboard's before running it for a stage. RELEASE is set where
+      // the deploy sets it; unset, connector hello reports release "dev".
+      // production carries no sandbox host: a production deploy that fell back
+      // to one would take real money against a sandbox.
       STAGE: bindings.text(is_production ? "production" : "staging"),
       ...(is_production
         ? {}
