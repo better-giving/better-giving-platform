@@ -107,8 +107,7 @@ export const may_store_doc = (
   stored: string | null | undefined
 ): boolean => {
   if (next === stored) return true;
-  const src = doc_source(next);
-  return (
+  const src = doc_source(next);  return (
     src?.source === "private" && src.path.startsWith(own_folder(writer_id))
   );
 };

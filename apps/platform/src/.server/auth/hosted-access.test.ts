@@ -1764,9 +1764,7 @@ describe("the bank page and its posts for a site session", () => {
         npo_id: site.npo_id,
       });
 
-      const dbg = await file("40000001");
-      console.log("DBG", await dbg.clone().text());
-      expect(status_of(dbg)).toBe(302);
+      expect(status_of(await file("40000001"))).toBe(302);
       expect(await is_unlocked(db() as never, sid)).toBe(true);
     });
   });
