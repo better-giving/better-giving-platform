@@ -703,8 +703,12 @@ async function create_gift(
   // the campaign and program the donation row carries, so settlement credits
   // them. resolved before any claim, so a refusal leaves the gift id free. a
   // gift whose claim is already held and not replaced is being recovered, and
-  // a campaign that closed since keeps the attribution it was made under
-  const credit = await credit_of(npo_id, req, !!held && !voided);
+  // a campaign that closed since keeps the attribution it was made under. the
+  // fingerprint leaves the campaign out, so a repeat naming another one is not
+  // that recovery
+  const recovering =
+    !!held && !voided && held.attribution.campaign?.id === req.campaign?.id;
+  const credit = await credit_of(npo_id, req, recovering);
   if (credit instanceof Response) return credit;
 
   // the donor can no longer approve the order the repeat names: the gift id

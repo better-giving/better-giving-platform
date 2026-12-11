@@ -2020,6 +2020,35 @@ describe("what a partner gift carries onto its donation", () => {
     expect((await fresh.json()).code).toBe("unsupported");
   });
 
+  test("a retry of a held claim that names another, closed campaign is refused", async () => {
+    const { key, mine } = await seed();
+    const open = await seed_campaign(mine.id);
+    const closed = await seed_campaign(mine.id, { status: "draft" });
+    const gift = (campaign_id: string) =>
+      body({
+        gift_id: "g-1",
+        method: "daf",
+        amount: {
+          gift: 5000,
+          gift_fee_cover: 0,
+          contribution: 0,
+          contribution_fee_cover: 0,
+        },
+        authorized_session_id: "wf_1",
+        campaign: { id: campaign_id, name: "Drive" },
+      });
+    create_grant.mockRejectedValueOnce(new TypeError("fetch failed"));
+    expect((await post(key.key, gift(open.id))).status).toBe(503);
+    await db()
+      .update(partner_payments)
+      .set({ claimed_at: new Date(Date.now() - 3 * 60_000).toISOString() });
+
+    const res = await post(key.key, gift(closed.id));
+
+    expect(res.status).toBe(422);
+    expect((await res.json()).code).toBe("unsupported");
+  });
+
   test("a campaign that is not taking gifts is refused, and the gift_id stays free", async () => {
     const { key, mine } = await seed();
     const campaign = await seed_campaign(mine.id, { status: "draft" });
