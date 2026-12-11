@@ -36,6 +36,7 @@ vi.mock("../kit/stripe", () => ({ stripe }));
 vi.mock("../kit/paypal", () => ({ paypal }));
 
 const { create_test_db } = await import("../pg/test-utils/pglite");
+const { donations } = await import("../pg/schema/donation");
 const { npos } = await import("../pg/schema/npo");
 const { partner_recurring, partner_payments, partner_tenants, partner_keys } =
   await import("../pg/schema/partner");
@@ -63,6 +64,7 @@ beforeEach(async () => {
   paypal.cancel_subscription.mockResolvedValue(undefined);
   await db().delete(partner_recurring);
   await db().delete(partner_payments);
+  await db().delete(donations);
   await db().delete(partner_keys);
   await db().delete(partner_tenants);
   await db().delete(npos);

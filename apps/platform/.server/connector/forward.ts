@@ -1,6 +1,10 @@
 import { report_error } from "#/errors/report";
 import { site_host } from "../hosting/label";
-import { get_site, type SiteRow } from "../hosting/registry";
+import {
+  get_site,
+  type SiteRow,
+  sites_with_live_key,
+} from "../hosting/registry";
 import { unseal } from "../partner/keys";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { issue_hosted_link, site_token_of } from "./hosted-photo";
@@ -191,7 +195,10 @@ export async function forward_if_hosted(
   const site = await get_site(db, npo_id);
   if (!site) return null;
 
-  const ready = site.state === "live" && site.ready_at !== null;
+  const ready =
+    site.state === "live" &&
+    site.ready_at !== null &&
+    (await sites_with_live_key(db, [npo_id])).has(npo_id);
   if (!ready || !site.connector_key_sealed) {
     return unavailable(
       "This nonprofit's site is not available yet. Better Giving staff must provision the site again."

@@ -8,7 +8,11 @@ import {
   type IHostingClient,
 } from "$/hosting/client";
 import { ProvisionError, provision_site } from "$/hosting/provision";
-import { list_sites, type SiteRow } from "$/hosting/registry";
+import {
+  list_sites,
+  type SiteRow,
+  sites_with_live_key,
+} from "$/hosting/registry";
 import { refresh_all, refresh_site, stop_release } from "$/hosting/sites";
 import { db } from "$/pg/db";
 import type { Route } from "./+types/platform.hosted-sites";
@@ -49,7 +53,9 @@ function cross_origin_refusal(request: Request): Response | null {
   return same_origin ? null : refuse(403, "only this site may post here");
 }
 
-const view = (s: SiteRow) => ({
+/** `ready` means the event endpoint's test passed and the site's partner key
+ * is still live */
+const view = (s: SiteRow, key_live: boolean) => ({
   npo_id: s.npo_id,
   label: s.label,
   state: s.state,
@@ -57,14 +63,25 @@ const view = (s: SiteRow) => ({
   migration: s.migration,
   release_id: s.release_id,
   last_error: s.last_error,
-  ready: s.ready_at !== null,
+  ready: s.ready_at !== null && key_live,
   refreshed_at: s.refreshed_at,
 });
+
+const view_of = async (s: SiteRow) =>
+  view(s, (await sites_with_live_key(db, [s.npo_id])).has(s.npo_id));
 
 /** every site, by label */
 export const loader = async () => {
   const sites = await list_sites(db);
-  return resp.json({ sites: sites.map(view) }, 200, NO_STORE);
+  const live = await sites_with_live_key(
+    db,
+    sites.map((s) => s.npo_id)
+  );
+  return resp.json(
+    { sites: sites.map((s) => view(s, live.has(s.npo_id))) },
+    200,
+    NO_STORE
+  );
 };
 
 /** `client` with the last HostingError any of its calls threw kept in
@@ -143,7 +160,7 @@ export const action = async ({ request, context }: Route.ActionArgs) => {
           by: staff.id,
         });
         if (seen.caught && !r.ready) {
-          return failure(seen.caught, { site: view(r.site) });
+          return failure(seen.caught, { site: await view_of(r.site) });
         }
         // failed with nothing thrown: get_tenant found the label held for
         // another nonprofit, or hosting itself reports the tenant failed. the
@@ -152,18 +169,22 @@ export const action = async ({ request, context }: Route.ActionArgs) => {
           return resp.json(
             {
               error: r.site.last_error ?? "hosting reports the site failed",
-              site: view(r.site),
+              site: await view_of(r.site),
             },
             409,
             NO_STORE
           );
         }
-        return resp.json({ ...view(r.site), ready: r.ready }, 200, NO_STORE);
+        return resp.json(
+          { ...(await view_of(r.site)), ready: r.ready },
+          200,
+          NO_STORE
+        );
       }
       case "refresh": {
         const site = await refresh_site(db, hosting, body.npo_id);
         if (!site) return refuse(404, "this nonprofit has no hosted site");
-        return resp.json(view(site), 200, NO_STORE);
+        return resp.json(await view_of(site), 200, NO_STORE);
       }
       case "refresh_all":
         return resp.json(await refresh_all(db, hosting), 200, NO_STORE);

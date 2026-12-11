@@ -127,7 +127,10 @@ export const stripe_create = async ({
       refusal.code === "amount_too_small" ? "below_minimum" : "above_maximum",
       refusal.reason,
       400,
-      { minimum_usd: MIN_DONATION_USD, upusd }
+      // stripe's own limit applied, not the platform's
+      refusal.code === "amount_too_small"
+        ? { upusd, processor: true }
+        : { minimum_usd: MIN_DONATION_USD, upusd }
     );
   }
 

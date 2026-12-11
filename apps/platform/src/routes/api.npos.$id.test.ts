@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { seed_site_key } from "#/__tests__/fixtures/hosted-site";
 import { NPO_PUBLIC_KEYS } from "$/pg/queries/npo";
 import { hosted_sites } from "$/pg/schema/hosted-sites";
 import { npos } from "$/pg/schema/npo";
@@ -87,6 +88,7 @@ describe("GET /api/npos/:id", () => {
         label: "ready-one",
         state: "live",
         ready_at: new Date().toISOString(),
+        partner_key_id: await seed_site_key(db, ready.id),
       },
       { npo_id: pending.id, label: "pending-two", state: "live" },
     ]);

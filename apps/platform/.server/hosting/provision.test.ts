@@ -10,7 +10,7 @@ import {
   vi,
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
-import { find_live_key, unseal } from "../partner/keys";
+import { find_live_key, revoke_key, unseal } from "../partner/keys";
 import { put_members } from "../partner/members";
 import { create_endpoint } from "../partner/webhook-endpoints";
 import type { ISendResult } from "../partner/webhook-send";
@@ -30,7 +30,13 @@ import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
 import { HostingError, HostingOffError } from "./client";
 import { FakeHosting } from "./fake";
 import { events_url, provision_site } from "./provision";
-import { get_site, release_repair_key, reserve_site } from "./registry";
+import { hosted_site_of, hosted_sites_of } from "./public";
+import {
+  get_site,
+  release_repair_key,
+  reserve_site,
+  sites_with_live_key,
+} from "./registry";
 import { refresh_site } from "./sites";
 
 let t: TestDb;
@@ -2017,5 +2023,123 @@ describe("a stored member list and a new site", () => {
     expect(hosting.count("put_tenant")).toBe(2);
     const [list] = await lists(npo.id);
     expect(list).toMatchObject({ version: 3, emails: ["site@hope.test"] });
+  });
+});
+
+describe("a live site whose partner key was revoked or is missing", () => {
+  const revoke_site_key = async (npo_id: number) => {
+    const site = (await get_site(as_db(t.db), npo_id))!;
+    await revoke_key(as_db(t.db), {
+      id: site.partner_key_id!,
+      npo_id,
+      revoked_by: null,
+    });
+  };
+  const live_of = (npo_id: number) =>
+    sites_with_live_key(as_db(t.db), [npo_id]);
+
+  test("is not ready while its key is revoked, and hosting is not asked", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    expect((await live_of(npo.id)).has(npo.id)).toBe(true);
+    expect(await hosted_site_of(as_db(t.db), npo.id)).not.toBeNull();
+
+    await revoke_site_key(npo.id);
+
+    expect((await live_of(npo.id)).has(npo.id)).toBe(false);
+    // donors are sent to Platform's own page, not to a site that cannot take
+    // the gift
+    expect(await hosted_site_of(as_db(t.db), npo.id)).toBeNull();
+    expect((await hosted_sites_of(as_db(t.db), [npo.id])).size).toBe(0);
+  });
+
+  test("is re-provisioned with a new key sent in an attempt of its own, and ends ready", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    const first_partner = hosting.stored_keys.get("hope-water")!;
+    await revoke_site_key(npo.id);
+
+    const r = await run(hosting, npo.id);
+
+    const puts = hosting.calls.filter((c) => c.op === "put_tenant");
+    expect(puts).toHaveLength(2);
+    expect(puts[1].idempotency_key).not.toBe(puts[0].idempotency_key);
+    const partner = hosting.stored_keys.get("hope-water")!;
+    expect(partner).not.toBe(first_partner);
+    // hosting holds a key that works, and it is the one the row names
+    const live = await find_live_key(as_db(t.db), partner);
+    expect(live?.id).toBe(r.site.partner_key_id);
+    expect(await find_live_key(as_db(t.db), first_partner)).toBeNull();
+    expect(r.site.state).toBe("live");
+    expect(r.ready).toBe(true);
+    expect((await live_of(npo.id)).has(npo.id)).toBe(true);
+    expect(await hosted_site_of(as_db(t.db), npo.id)).not.toBeNull();
+  });
+
+  test("a site with no partner key at all is given one the same way", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    const first_partner = hosting.stored_keys.get("hope-water")!;
+    await t.db
+      .update(hosted_sites)
+      .set({ partner_key_id: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
+    expect((await live_of(npo.id)).has(npo.id)).toBe(false);
+
+    const r = await run(hosting, npo.id);
+
+    expect(hosting.count("put_tenant")).toBe(2);
+    const partner = hosting.stored_keys.get("hope-water")!;
+    expect(partner).not.toBe(first_partner);
+    expect((await find_live_key(as_db(t.db), partner))?.id).toBe(
+      r.site.partner_key_id
+    );
+    expect(r.ready).toBe(true);
+  });
+
+  test("a rerun once the new key is delivered makes no further call", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    await revoke_site_key(npo.id);
+    await run(hosting, npo.id);
+    hosting.calls.length = 0;
+
+    const r = await run(hosting, npo.id);
+
+    expect(hosting.calls).toHaveLength(0);
+    expect(r.ready).toBe(true);
+  });
+
+  test("hosting refusing the new key leaves the site not ready, and the next run tries again", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    await revoke_site_key(npo.id);
+    hosting.fail_next_on(
+      "put_tenant",
+      () =>
+        new HostingError({
+          status: 422,
+          retryable: false,
+          code: "invalid",
+          message: "hosting refused the tenant",
+        })
+    );
+
+    const refused = await run(hosting, npo.id);
+
+    expect(refused.ready).toBe(false);
+    expect((await live_of(npo.id)).has(npo.id)).toBe(false);
+    // the failed row adopts the tenant hosting still holds, and a tenant whose
+    // key is revoked is still not ready
+    const adopted = await run(hosting, npo.id);
+    expect(adopted.ready).toBe(false);
+    const retried = await run(hosting, npo.id);
+    expect(retried.ready).toBe(true);
+    expect((await live_of(npo.id)).has(npo.id)).toBe(true);
   });
 });

@@ -14,6 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { user } from "./auth";
 import { timestamptz, timestamptz_now } from "./columns";
+import { donations } from "./donation";
 import { npos } from "./npo";
 
 export const partner_tenants = pgTable("partner_tenants", {
@@ -233,9 +234,31 @@ export const partner_payments = pgTable(
     // from before this column: `attribution.contribution_offered` holds the
     // same answer there, and is what settlement reads
     contribution_row: boolean("contribution_row"),
+    // `donation_id` once the payment is recorded, null before. an unrecorded
+    // claim holds an id minted ahead of its donation row, which a foreign key
+    // on `donation_id` itself would refuse; this column holds the key to the
+    // donation row of every payment that has one
+    recorded_donation_id: text("recorded_donation_id")
+      .generatedAlwaysAs(
+        sql`case when response is not null then donation_id end`
+      )
+      .references(() => donations.id),
   },
   (t) => [
     primaryKey({ columns: [t.npo_id, t.gift_id] }),
+    check(
+      "partner_payments_method_check",
+      sql`${t.method} in ('card','ach','apple_pay','google_pay','paypal','venmo','daf','crypto')`
+    ),
+    check(
+      "partner_payments_currency_upper_check",
+      sql`${t.currency} = upper(${t.currency})`
+    ),
+    // a recorded payment names the donation it made
+    check(
+      "partner_payments_recorded_donation_check",
+      sql`${t.response} is null or ${t.donation_id} is not null`
+    ),
     uniqueIndex("partner_payments_idempotency_key_idx")
       .on(t.npo_id, t.idempotency_key)
       .where(sql`${t.idempotency_key} is not null`),

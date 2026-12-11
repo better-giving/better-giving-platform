@@ -107,6 +107,7 @@ beforeEach(async () => {
   await db.delete(donation_settlements);
   await db.delete(donation_donors);
   await db.delete(donation_recipients);
+  await db.delete(partner_payments);
   await db.delete(donations);
   await db.delete(subscriptions);
   await db.delete(campaign_members);

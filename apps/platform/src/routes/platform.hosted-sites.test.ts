@@ -17,6 +17,7 @@ import {
   vi,
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_site_key } from "#/__tests__/fixtures/hosted-site";
 import type { FakeHosting } from "$/hosting/fake";
 import { stored_client } from "$/hosting/platform-client";
 import { seal, unseal } from "$/partner/keys";
@@ -198,6 +199,7 @@ const seed_site = async (
     label: "hope-water",
     state,
     ready_at: ready ? new Date().toISOString() : null,
+    ...(ready && { partner_key_id: await seed_site_key(db, npo.id) }),
     // a live site holds its connector key and Platform's client at its
     // sign-in; one without either is repaired
     connector_key_sealed: seal("site-connector-key"),
@@ -301,6 +303,40 @@ describe("ops", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ state: "live", ready: true });
     expect(fake.current!.calls).toHaveLength(0);
+  });
+
+  test("a site whose partner key was revoked lists as not ready", async () => {
+    const npo = await seed_site("live", true);
+    const { db } = test_db.current!;
+    const [row] = await db.select().from(hosted_sites);
+    await db
+      .update(partner_keys)
+      .set({ revoked_at: new Date().toISOString() })
+      .where(eq(partner_keys.id, row!.partner_key_id!));
+
+    const listed = await (await hit("GET")).json();
+
+    expect(listed.sites).toMatchObject([{ npo_id: npo.id, ready: false }]);
+  });
+
+  test("provision on a site whose partner key was revoked sends a new key and answers ready", async () => {
+    const npo = await seed_member_npo();
+    const { db } = test_db.current!;
+    await hit("POST", { op: "provision", npo_id: npo.id });
+    const [row] = await db.select().from(hosted_sites);
+    await db
+      .update(partner_keys)
+      .set({ revoked_at: new Date().toISOString() })
+      .where(eq(partner_keys.id, row!.partner_key_id!));
+    fake.current!.calls.length = 0;
+
+    const res = await hit("POST", { op: "provision", npo_id: npo.id });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ state: "live", ready: true });
+    expect(fake.current!.calls.map((c) => c.op)).toContain("put_tenant");
+    const [after] = await db.select().from(hosted_sites);
+    expect(after!.partner_key_id).not.toBe(row!.partner_key_id);
   });
 
   test("provision on a live site that lost its connector key sends a new attempt and stores a key", async () => {

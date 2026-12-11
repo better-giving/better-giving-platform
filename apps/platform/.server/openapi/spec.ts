@@ -1074,7 +1074,7 @@ const PARTNER_STATUS_TEXT: Record<number, string> = {
   404: "Nothing matches this request.",
   409: "The `gift_id` was already used with a different amount, currency, method, donor, authorization or contribution choice (`contribution_offered`).",
   410: "The DAF authorization has expired (`authorization_expired`), or the events cursor is older than the 90 days events are kept or past the newest event (`cursor_expired`, whose `detail` names the newest `seq`).",
-  422: "The nonprofit or amount can't take this: `unsupported`, `unprocessable`, `below_minimum` (with `minimum_minor`) or `above_maximum`.",
+  422: "The nonprofit or amount can't take this: `unsupported`, `unprocessable`, `below_minimum` (with `minimum_minor`, unless the payment provider refused the amount: then `detail` carries its refusal) or `above_maximum`.",
   429: "Too many requests. Wait for `Retry-After`, then retry.",
   500: "Better Giving hit an error.",
   502: "A payment provider (Stripe, PayPal, the DAF provider or the crypto processor) refused this request, and Better Giving has been told. The `gift_id` is free. The refusal is usually Better Giving's to fix (its provider credentials or settings), so repeating the same request can succeed once it has, but not before.",
@@ -1085,7 +1085,7 @@ const PARTNER_STATUS_TEXT: Record<number, string> = {
 const PAYMENT_STATUS_TEXT: Record<number, string> = {
   ...PARTNER_STATUS_TEXT,
   409: "The `gift_id` was already used with a different amount, currency, method, coin, donor, authorization or contribution choice (`contribution_offered`).",
-  422: "The nonprofit or amount can't take this: `unsupported`, `coin_not_accepted`, `below_minimum` (with `minimum_minor`) or `above_maximum`.",
+  422: "The nonprofit or amount can't take this: `unsupported`, `coin_not_accepted`, `below_minimum` (with `minimum_minor`, unless the payment provider refused the amount: then `detail` carries its refusal) or `above_maximum`.",
 };
 
 const partner_problems_as = (
@@ -1144,7 +1144,9 @@ const PARTNER_PAYMENT = {
     },
     status: {
       type: "string",
-      enum: ["pending", "succeeded", "failed", "cancelled"],
+      enum: ["pending", "succeeded", "refunded", "failed", "cancelled"],
+      description:
+        "`refunded` is a payment that settled and was then refunded; one refunded before it ever settled reads `failed`.",
     },
     method: { type: "string" },
     amount: PARTNER_AMOUNT,
@@ -1177,6 +1179,7 @@ const PARTNER_PAYMENT_EVENT = {
     "The payment as `GET /payments/{id}` reads it, except that `status` is the outcome this event reports (`succeeded`, `failed` or `cancelled`) whatever the payment has moved to since.",
   properties: {
     ...PARTNER_PAYMENT.properties,
+    status: { type: "string", enum: ["succeeded", "failed", "cancelled"] },
     reason: {
       type: "string",
       description:
@@ -2276,7 +2279,7 @@ const CONNECTOR_PROBLEM = {
 const PARTNER_PROBLEM = {
   type: "object",
   description:
-    "RFC 9457 problem details, in the connector's shape. `minimum_minor` comes with `below_minimum`, `count` and `limit` with `endpoint_limit`.",
+    "RFC 9457 problem details, in the connector's shape. `minimum_minor` comes with `below_minimum` when the platform minimum applied, `count` and `limit` with `endpoint_limit`.",
   required: ["code", "status", "error"],
   properties: {
     code: { type: "string", enum: [...PARTNER_PROBLEM_CODES] },

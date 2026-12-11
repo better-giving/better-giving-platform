@@ -458,13 +458,13 @@ describe("POST /payments, crypto", () => {
     const { key } = await seed();
     const first = await (await post(key.key, body())).json();
     // as if it died once the deposit was kept, before the donation and answer
-    await db().delete(donations);
     await db()
       .update(partner_payments)
       .set({
         response: null,
         claimed_at: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
       });
+    await db().delete(donations);
 
     const retry = await post(key.key, body());
 

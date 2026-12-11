@@ -1,8 +1,19 @@
-import { and, asc, eq, gt, isNotNull, or, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { revoke_key } from "../partner/keys";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_sites } from "../pg/schema/hosted-sites";
 import { partner_keys, partner_members } from "../pg/schema/partner";
+import { partner_key_live } from "./key-live";
 import { type ILabelSource, label_base, label_candidates } from "./label";
 
 export type SiteRow = typeof hosted_sites.$inferSelect;
@@ -35,6 +46,19 @@ export async function get_site(
 
 export async function list_sites(db: DbOrTx): Promise<SiteRow[]> {
   return db.select().from(hosted_sites).orderBy(asc(hosted_sites.label));
+}
+
+/** `partner_key_live` for the nonprofits among `npo_ids` that hold a site */
+export async function sites_with_live_key(
+  db: DbOrTx,
+  npo_ids: number[]
+): Promise<Set<number>> {
+  if (npo_ids.length === 0) return new Set();
+  const rows = await db
+    .select({ npo_id: hosted_sites.npo_id })
+    .from(hosted_sites)
+    .where(and(inArray(hosted_sites.npo_id, npo_ids), partner_key_live));
+  return new Set(rows.map((r) => r.npo_id));
 }
 
 /** the nonprofit's row, created on first call. the unique indexes are the

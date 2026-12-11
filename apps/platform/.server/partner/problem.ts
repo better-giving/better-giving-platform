@@ -147,7 +147,13 @@ export function problem(code: PlainCode, extra?: Extra): Response {
   return build(STATUS[code], code, extra, HEADERS[code]);
 }
 
-export function below_minimum(minimum_minor: number, detail?: string) {
+/** `minimum_minor` is absent when the processor refused the amount and named
+ * no minimum of its own: the caller is told the processor's refusal, never a
+ * minimum that was not the one applied */
+export function below_minimum(
+  minimum_minor: number | undefined,
+  detail?: string
+) {
   return build(422, "below_minimum", { detail, minimum_minor });
 }
 

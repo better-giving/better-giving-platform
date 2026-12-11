@@ -247,6 +247,19 @@ describe("a repeat deposit to a partner payment's address", () => {
         .update(partner_payments)
         .set({ contribution_row: row })
         .where(eq(partner_payments.donation_id, id));
+      // the repeat deposit's own donation, written before it settles
+      await t.db.insert(donations).values({
+        id: "don-repeat",
+        upusd: 1,
+        status: "intent",
+        amount_base: 100,
+        amount_tip: 0,
+        amount_fee_allowance: 0,
+        currency: "USD",
+        frequency: "one-time",
+        source: "bg-marketplace",
+        via: "stripe:card",
+      });
 
       await t.db.transaction(async (tx) => {
         await settle_repeat(as_db(tx), {

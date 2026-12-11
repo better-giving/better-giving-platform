@@ -746,6 +746,7 @@ describe("customer.subscription lifecycle", () => {
 
     // the outer reset deletes the subscription this order points at
     afterEach(async () => {
+      await test_db.current!.db.delete(partner_payments);
       await test_db.current!.db.delete(donations);
     });
 

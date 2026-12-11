@@ -20,13 +20,16 @@ export interface Refusal {
    * currency it was judged in */
   minimum_usd?: number;
   upusd?: number;
+  /** the payment processor refused the amount: the platform minimum is not
+   * the limit that applied, so no minimum is stated */
+  processor?: true;
 }
 
 export const refuse = (
   kind: RefusalKind,
   copy: string,
   status = 400,
-  extra: Pick<Refusal, "minimum_usd" | "upusd"> = {}
+  extra: Pick<Refusal, "minimum_usd" | "upusd" | "processor"> = {}
 ): Refusal => ({ refused: true, kind, copy, status, ...extra });
 
 export const is_refusal = (x: object): x is Refusal => "refused" in x;
