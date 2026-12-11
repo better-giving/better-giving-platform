@@ -174,11 +174,11 @@ beforeEach(async () => {
   const db = test_db.current!.db;
   await db.delete(donation_donors);
   await db.delete(donation_recipients);
-  await db.delete(donations);
-  await db.delete(subscriptions);
   await db.delete(partner_events);
   await db.delete(partner_recurring);
   await db.delete(partner_payments);
+  await db.delete(donations);
+  await db.delete(subscriptions);
   await db.delete(partner_keys);
   await db.delete(partner_tenants);
   await db.delete(npos);
