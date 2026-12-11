@@ -228,8 +228,8 @@ export function ImgEditor({ ref, id, ...props }: ControlledProps) {
         {!preview ? (
           <div
             // in flow, not absolutely centered: a box too short for the
-            // prompt (a 4:1 banner on a phone) grows to hold it, since an
-            // aspect-ratio box never shrinks below its content
+            // prompt (a 4:1 banner on a phone) grows to hold it, unless the
+            // caller fixes its height
             className="relative grid justify-items-center p-3 text-sm text-gray-11 select-none"
             tabIndex={-1}
           >
