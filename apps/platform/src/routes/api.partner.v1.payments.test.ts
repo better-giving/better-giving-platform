@@ -1983,6 +1983,43 @@ describe("what a partner gift carries onto its donation", () => {
     expect(don.program).toBeUndefined();
   });
 
+  test("a held claim is recovered after its campaign closes, while a new gift to it is still refused", async () => {
+    const { key, mine } = await seed();
+    const campaign = await seed_campaign(mine.id);
+    const daf_gift = (gift_id: string, session: string) =>
+      body({
+        gift_id,
+        method: "daf",
+        amount: {
+          gift: 5000,
+          gift_fee_cover: 0,
+          contribution: 0,
+          contribution_fee_cover: 0,
+        },
+        authorized_session_id: session,
+        campaign: { id: campaign.id, name: "Winter drive" },
+      });
+    // the grant is made but its reply is lost: the claim is kept
+    create_grant.mockRejectedValueOnce(new TypeError("fetch failed"));
+    expect((await post(key.key, daf_gift("g-1", "wf_1"))).status).toBe(503);
+    await db()
+      .update(campaigns)
+      .set({ status: "draft" })
+      .where(eq(campaigns.id, campaign.id));
+    await db()
+      .update(partner_payments)
+      .set({ claimed_at: new Date(Date.now() - 3 * 60_000).toISOString() });
+
+    const recovered = await post(key.key, daf_gift("g-1", "wf_1"));
+
+    expect(recovered.status).toBe(200);
+    const don = (await donation_get((await recovered.json()).id))!;
+    expect(don.campaign_id).toBe(campaign.id);
+    const fresh = await post(key.key, daf_gift("g-2", "wf_2"));
+    expect(fresh.status).toBe(422);
+    expect((await fresh.json()).code).toBe("unsupported");
+  });
+
   test("a campaign that is not taking gifts is refused, and the gift_id stays free", async () => {
     const { key, mine } = await seed();
     const campaign = await seed_campaign(mine.id, { status: "draft" });

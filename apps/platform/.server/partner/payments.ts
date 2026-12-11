@@ -701,8 +701,10 @@ async function create_gift(
   }
 
   // the campaign and program the donation row carries, so settlement credits
-  // them. resolved before any claim, so a refusal leaves the gift id free
-  const credit = await credit_of(npo_id, req);
+  // them. resolved before any claim, so a refusal leaves the gift id free. a
+  // gift whose claim is already held and not replaced is being recovered, and
+  // a campaign that closed since keeps the attribution it was made under
+  const credit = await credit_of(npo_id, req, !!held && !voided);
   if (credit instanceof Response) return credit;
 
   // the donor can no longer approve the order the repeat names: the gift id
@@ -960,17 +962,19 @@ async function create_gift(
 /** the campaign and program a request names, as the donation row holds them,
  * judged as checkout judges them: a campaign or program of another nonprofit
  * is dropped and the gift goes through unattributed, a campaign of this one
- * that is not taking gifts is refused, and a campaign's own program wins */
+ * that is not taking gifts is refused unless `recovering` a gift already made,
+ * and a campaign's own program wins */
 async function credit_of(
   npo_id: number,
-  req: PaymentRequest
+  req: PaymentRequest,
+  recovering: boolean
 ): Promise<Pick<Ctx["intent"], "campaign_id" | "program"> | Response> {
   let campaign_id: string | undefined;
   let program: { id: string; name: string } | undefined;
   if (req.campaign) {
     const campaign = await campaign_by_id(req.campaign.id);
     if (campaign && campaign.owner_npo_id === npo_id) {
-      if (!campaign_accepts(campaign, new Date())) {
+      if (!recovering && !campaign_accepts(campaign, new Date())) {
         return problem("unsupported", {
           detail: "This campaign isn't accepting donations right now.",
         });
