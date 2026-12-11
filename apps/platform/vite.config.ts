@@ -124,6 +124,16 @@ export default defineConfig((config) => {
         {
           // inherit this file's vite config (plugins, resolve, base).
           extends: true,
+          // chromium has no node:async_hooks, and route modules load here with
+          // their server imports (db-scope.ts builds a store on import)
+          resolve: {
+            alias: {
+              "node:async_hooks": new URL(
+                "./src/__tests__/mocks/async-hooks.ts",
+                import.meta.url
+              ).pathname,
+            },
+          },
           // server modules read `process.env.X` at module scope because they
           // also run on node, and vitest defines each `test.env` key only as
           // `import.meta.env.X`. defining the other spelling makes the value a

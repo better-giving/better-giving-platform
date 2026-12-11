@@ -18,19 +18,11 @@ export interface IWaitUntil {
  * scope the caller is running in, so modules keep importing one `db`.
  */
 export function create_db_scope<D extends object>(open: () => IOpened<D>) {
-  // built on first use, not at import: route modules also load in the browser
-  // (their loaders ride along, and tests render them there), where
-  // `node:async_hooks` is a stub that throws when read. nothing in a browser
-  // ever opens a scope.
-  let storage: AsyncLocalStorage<D> | undefined;
-  const als = () => {
-    storage ??= new AsyncLocalStorage<D>();
-    return storage;
-  };
+  const als = new AsyncLocalStorage<D>();
 
   const db = new Proxy({} as D, {
     get(_, key) {
-      const scoped = als().getStore();
+      const scoped = als.getStore();
       if (!scoped) {
         throw new Error(
           "db used outside a request: wrap the work in with_db_scope (.server/pg/db.ts)"
@@ -51,7 +43,7 @@ export function create_db_scope<D extends object>(open: () => IOpened<D>) {
     const opened = open();
     let result: T;
     try {
-      result = await als().run(opened.db, fn);
+      result = await als.run(opened.db, fn);
     } catch (error) {
       ctx.waitUntil(opened.close());
       throw error;
