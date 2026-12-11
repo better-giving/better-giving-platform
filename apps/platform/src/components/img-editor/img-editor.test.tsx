@@ -118,10 +118,9 @@ describe("ImgEditor", () => {
     return { box, icon, label };
   };
 
-  // fixed widths, so the viewport is irrelevant: the banner row is narrow
-  // enough that its 4:1 box is far shorter than the prompt, and the old
-  // absolutely-centered prompt overflowed it by a wide margin. these boxes
-  // grow to the prompt, so they pin the inset, not the centering
+  // fixed widths, so the viewport is irrelevant. at these widths the aspect
+  // box is shorter than the prompt, so it grows to hold it: these cases pin
+  // the inset, not the centering
   test.each([
     ["a short 4:1 banner", "w-48 aspect-4/1"],
     ["a narrow square logo", "w-28 aspect-square"],
@@ -133,7 +132,7 @@ describe("ImgEditor", () => {
       );
       const { box, icon, label } = prompt_rects(screen);
 
-      // at least the prompt's own p-3 from every inner edge, not flush to it
+      // 8px from every inner edge, within the prompt's own p-3: not flush
       const inset = 8;
       for (const [name, r] of Object.entries({ icon, label })) {
         expect
