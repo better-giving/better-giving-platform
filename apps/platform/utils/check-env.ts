@@ -85,6 +85,11 @@ function normalize_optional(env: Record<string, string | undefined>) {
   }
 }
 
+// `serve` (local dev) wants every key. `build` wants the client keys only: the
+// Worker's runtime secrets and bindings live on the Worker, and the shell that
+// runs `react-router build` (Workers Builds) never holds them.
+export type Command = "build" | "serve";
+
 // every key has to carry non-whitespace: a lone space is what an operator types
 // at a field that refuses to be blank. the optional ones are exempt from
 // presence only — normalize_optional has already turned their blank spellings
@@ -92,12 +97,6 @@ function normalize_optional(env: Record<string, string | undefined>) {
 //
 // the parameter stays wider than the registries on purpose: this is the test
 // surface, and the suite hands it objects it built rather than a loaded env.
-//
-// `serve` (local dev) wants every key. `build` wants the client keys only: the
-// Worker's runtime secrets and bindings live on the Worker, and the shell that
-// runs `react-router build` (Workers Builds) never holds them.
-export type Command = "build" | "serve";
-
 export function missing_keys(
   env: Record<string, string | undefined>,
   command: Command = "serve"
