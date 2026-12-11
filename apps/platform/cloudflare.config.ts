@@ -80,14 +80,13 @@ export default defineConfig({
     // strings from logged and traced urls: fetch spans record the full url,
     // and finnhub calls carry the api key in `?token=` (.server/kit/finnhub.ts),
     // as inbound magic-link urls carry a sign-in token
-    // (src/.server/auth/resume-link.ts). there is no `upload_source_maps`
-    // field: vite.config.ts sets the ssr environment's build.sourcemap, `cf
-    // build` writes a partial manifest that lists no modules, and `cf deploy`,
-    // reading it, scans the bundle folder and marks every `.map` a `sourcemap`
-    // module (@cloudflare/build-output-utils scanModules), then uploads those
-    // as `application/source-map` parts with the Worker (cf@1.0.0, on unless
-    // the deploy is a temporary-account one). the client's maps are deleted
-    // at build.
+    // (src/.server/auth/resume-link.ts). server source maps need no field
+    // here: vite.config.ts sets the ssr environment's build.sourcemap, and
+    // `cf deploy` scans the bundle folder, marks every `.map` a `sourcemap`
+    // module (@cloudflare/build-output-utils scanModules) and uploads them as
+    // `application/source-map` parts with the Worker (cf@1.0.0, on unless the
+    // deploy is a temporary-account one). the client's maps are deleted at
+    // build.
     observability: {
       enabled: true,
       redactQueryString: true,

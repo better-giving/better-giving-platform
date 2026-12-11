@@ -15,11 +15,12 @@ import { AwsClient } from "aws4fetch";
 // — preview/staging may carry the ASSETS_S3_* vars while their base is still
 // blob, and those vars are then ignored.
 //
-// only the client build's assets/** folder is uploaded: every file there is content-hashed
-// and immutable, so the upload is append-only and safe to skip when the name is
-// already present (identical name implies identical bytes). public files
-// (favicon, /icons/*) are referenced via literal origin paths, never get the
-// asset base, and stay on the deployment — so they're intentionally excluded.
+// only the client build's assets/** folder is uploaded: every file there is
+// content-hashed and immutable, so the upload is append-only and safe to skip
+// when the name is already present (identical name implies identical bytes).
+// public files (favicon, /icons/*) are referenced via literal origin paths,
+// never get the asset base, and stay on the deployment — so they're
+// intentionally excluded.
 //
 // .map sourcemaps are skipped: the build, when it emits them at all, emits
 // them `"hidden"` (vite.config.ts), so no `sourceMappingURL` is written and a
