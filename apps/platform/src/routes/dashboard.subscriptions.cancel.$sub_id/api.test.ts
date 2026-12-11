@@ -22,7 +22,7 @@ vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
 vi.mock("$/kit/queue", () => ({ enqueue: enqueue_mock }));
 vi.mock("$/kit/stripe", () => ({
   stripe: {
-    webhooks: { constructEvent: construct_event_mock },
+    webhooks: { constructEventAsync: construct_event_mock },
     subscriptions: { retrieve: sub_retrieve_mock },
   },
 }));
@@ -67,7 +67,7 @@ const stripe_reports = (status: string) => {
     status,
     items: { data: [{ current_period_end: 1790812800 }] },
   };
-  construct_event_mock.mockReturnValue({
+  construct_event_mock.mockResolvedValue({
     type: "customer.subscription.updated",
     data: { object: sub },
   });

@@ -27,7 +27,7 @@ const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
 
 vi.mock("$/kit/stripe", () => ({
   stripe: {
-    webhooks: { constructEvent: construct_event_mock },
+    webhooks: { constructEventAsync: construct_event_mock },
     subscriptions: { retrieve: sub_retrieve_mock },
   },
 }));
@@ -119,16 +119,16 @@ beforeEach(() => {
 
 describe("api.stripe-webhook action", () => {
   it("returns 400 and reports when the signature doesn't verify", async () => {
-    construct_event_mock.mockImplementation(() => {
-      throw new Stripe.errors.StripeSignatureVerificationError(
+    construct_event_mock.mockRejectedValue(
+      new Stripe.errors.StripeSignatureVerificationError(
         "t=0,v1=deadbeef",
         '{"ping":1}',
         {
           message:
             "No signatures found matching the expected signature for payload",
         }
-      );
-    });
+      )
+    );
 
     const res = await invoke(
       post('{"ping":1}', { "stripe-signature": "t=0,v1=deadbeef" })
@@ -143,6 +143,46 @@ describe("api.stripe-webhook action", () => {
     );
   });
 
+  it("retries the connect secret after the platform secret's async signature rejection", async () => {
+    const bad_sig = new Stripe.errors.StripeSignatureVerificationError(
+      "t=0,v1=deadbeef",
+      "{}",
+      { message: "No signatures found matching the expected signature" }
+    );
+    const event = { type: "refund.failed", data: { object: { id: "re_1" } } };
+    construct_event_mock
+      .mockRejectedValueOnce(bad_sig)
+      .mockResolvedValueOnce(event);
+
+    const res = await invoke(post("{}", { "stripe-signature": "t=1,v1=ok" }));
+
+    expect(res.status).toBe(200);
+    expect(construct_event_mock).toHaveBeenCalledTimes(2);
+    expect(construct_event_mock).toHaveBeenNthCalledWith(
+      1,
+      "{}",
+      "t=1,v1=ok",
+      stripe_env.webhook_secret
+    );
+    expect(construct_event_mock).toHaveBeenNthCalledWith(
+      2,
+      "{}",
+      "t=1,v1=ok",
+      stripe_env.connect_webhook_secret
+    );
+  });
+
+  it("rethrows a non-signature verification error without trying the connect secret", async () => {
+    construct_event_mock.mockRejectedValue(new Error("crypto unavailable"));
+
+    const res = await invoke(post("{}", { "stripe-signature": "t=1,v1=ok" }));
+
+    expect(res.status).toBe(400);
+    expect(construct_event_mock).toHaveBeenCalledOnce();
+    expect(report_error_mock).toHaveBeenCalledOnce();
+    await expect(res.text()).resolves.toBe("crypto unavailable");
+  });
+
   it("returns 403 without verifying when the signature header is absent", async () => {
     const res = await invoke(post('{"ping":1}'));
 
@@ -152,7 +192,7 @@ describe("api.stripe-webhook action", () => {
   });
 
   it("returns 503 unreported when the balance txn isn't ready yet", async () => {
-    construct_event_mock.mockReturnValue({
+    construct_event_mock.mockResolvedValue({
       type: "payment_intent.succeeded",
       data: { object: { id: "pi_1" } },
     });
@@ -167,7 +207,7 @@ describe("api.stripe-webhook action", () => {
   });
 
   it("returns 503 unreported when a reversal leaves dists unreversed, so stripe redelivers", async () => {
-    construct_event_mock.mockReturnValue({
+    construct_event_mock.mockResolvedValue({
       type: "charge.dispute.closed",
       data: { object: { id: "dp_1" } },
     });
@@ -191,7 +231,7 @@ describe("api.stripe-webhook action", () => {
   ])(
     "returns 503 unreported on a transient stripe %s error",
     async (_, err) => {
-      construct_event_mock.mockReturnValue({
+      construct_event_mock.mockResolvedValue({
         type: "customer.subscription.updated",
         data: { object: { id: "sub_1" } },
       });
@@ -205,7 +245,7 @@ describe("api.stripe-webhook action", () => {
   );
 
   it("returns 200 for a verified event it handles", async () => {
-    construct_event_mock.mockReturnValue({
+    construct_event_mock.mockResolvedValue({
       type: "payment_intent.succeeded",
       data: { object: { id: "pi_2" } },
     });
@@ -220,7 +260,7 @@ describe("api.stripe-webhook action", () => {
   // a connected account's own payments and refunds are not ours: the platform
   // handlers would read its ids as our donations
   it("acknowledges a connected account's event without handling it", async () => {
-    construct_event_mock.mockReturnValue({
+    construct_event_mock.mockResolvedValue({
       type: "payment_intent.succeeded",
       account: "acct_connected_1",
       data: { object: { id: "pi_theirs" } },
@@ -234,7 +274,7 @@ describe("api.stripe-webhook action", () => {
 
   it("hands a failed refund to its handler", async () => {
     const event = { type: "refund.failed", data: { object: { id: "re_1" } } };
-    construct_event_mock.mockReturnValue(event);
+    construct_event_mock.mockResolvedValue(event);
 
     const res = await invoke(post("{}", { "stripe-signature": "t=1,v1=ok" }));
 
@@ -244,7 +284,7 @@ describe("api.stripe-webhook action", () => {
 
   it("hands an updated refund to its handler", async () => {
     const event = { type: "refund.updated", data: { object: { id: "re_1" } } };
-    construct_event_mock.mockReturnValue(event);
+    construct_event_mock.mockResolvedValue(event);
 
     const res = await invoke(post("{}", { "stripe-signature": "t=1,v1=ok" }));
 
@@ -258,7 +298,7 @@ describe("api.stripe-webhook action", () => {
     ["charge.dispute.closed", dispute_closed_mock],
   ])("hands %s to its handler", async (type, handler) => {
     const event = { type, data: { object: { id: "dp_1" } } };
-    construct_event_mock.mockReturnValue(event);
+    construct_event_mock.mockResolvedValue(event);
 
     const res = await invoke(post("{}", { "stripe-signature": "t=1,v1=ok" }));
 
@@ -290,7 +330,7 @@ describe("account.updated (stripe connect)", () => {
   beforeEach(() => {
     construct_event_mock.mockImplementation(
       (body: string, sig: string, secret: string) =>
-        webhooks.constructEvent(body, sig, secret)
+        webhooks.constructEventAsync(body, sig, secret)
     );
   });
 
@@ -352,7 +392,7 @@ describe("account.application.deauthorized (stripe connect)", () => {
   beforeEach(() => {
     construct_event_mock.mockImplementation(
       (body: string, sig: string, secret: string) =>
-        webhooks.constructEvent(body, sig, secret)
+        webhooks.constructEventAsync(body, sig, secret)
     );
   });
 
@@ -430,7 +470,7 @@ describe("customer.subscription lifecycle", () => {
 
   /** payload carries `payload_status`; a live re-fetch returns `live_status` */
   const deliver = async (payload_status: string, live_status: string) => {
-    construct_event_mock.mockReturnValue({
+    construct_event_mock.mockResolvedValue({
       type: "customer.subscription.updated",
       data: { object: sub_obj(payload_status, PAYLOAD_END_UNIX) },
     });
@@ -588,7 +628,7 @@ describe("customer.subscription lifecycle", () => {
   });
 
   it("customer.subscription.deleted deactivates the gift without queueing a cancel", async () => {
-    construct_event_mock.mockReturnValue({
+    construct_event_mock.mockResolvedValue({
       type: "customer.subscription.deleted",
       data: { object: sub_obj("canceled") },
     });
@@ -601,7 +641,7 @@ describe("customer.subscription lifecycle", () => {
   });
 
   it("customer.subscription.deleted before its row exists answers non-2xx so stripe redelivers", async () => {
-    construct_event_mock.mockReturnValue({
+    construct_event_mock.mockResolvedValue({
       type: "customer.subscription.deleted",
       data: { object: { ...sub_obj("canceled"), id: "sub_not_yet_written" } },
     });
@@ -613,7 +653,7 @@ describe("customer.subscription lifecycle", () => {
   });
 
   it("a gift stripe ended records stripe's reason for ending it", async () => {
-    construct_event_mock.mockReturnValue({
+    construct_event_mock.mockResolvedValue({
       type: "customer.subscription.deleted",
       data: {
         object: {
@@ -651,7 +691,7 @@ describe("customer.subscription lifecycle", () => {
       status: "inactive",
       status_cancel_reason: "moving abroad",
     });
-    construct_event_mock.mockReturnValue({
+    construct_event_mock.mockResolvedValue({
       type: "customer.subscription.deleted",
       data: {
         object: {
@@ -714,7 +754,7 @@ describe("customer.subscription lifecycle", () => {
     };
 
     const deleted = (reason: string | null, status = "canceled") => {
-      construct_event_mock.mockReturnValue({
+      construct_event_mock.mockResolvedValue({
         type: "customer.subscription.deleted",
         data: {
           object: {

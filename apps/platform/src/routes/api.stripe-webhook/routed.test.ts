@@ -39,7 +39,7 @@ const test_db = vi.hoisted(() => ({
 
 vi.mock("$/kit/stripe", () => ({
   stripe: {
-    webhooks: { constructEvent: construct_event_mock },
+    webhooks: { constructEventAsync: construct_event_mock },
     charges: { retrieve: charge_retrieve_mock },
     refunds: { list: refunds_list_mock },
     disputes: { list: disputes_list_mock },
@@ -291,7 +291,7 @@ const transfers_enqueued = () =>
     .map((m) => m.payload);
 
 const deliver = async (event: object) => {
-  construct_event_mock.mockReturnValue(event);
+  construct_event_mock.mockResolvedValue(event);
   const request = new Request("https://x/api/stripe-webhook", {
     method: "POST",
     body: "{}",

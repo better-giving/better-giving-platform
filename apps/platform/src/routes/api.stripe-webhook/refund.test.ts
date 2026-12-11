@@ -24,7 +24,7 @@ const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
 
 vi.mock("$/kit/stripe", () => ({
   stripe: {
-    webhooks: { constructEvent: construct_event_mock },
+    webhooks: { constructEventAsync: construct_event_mock },
     charges: { retrieve: charge_retrieve_mock },
     refunds: { list: refunds_list_mock },
     invoicePayments: { list: invoice_payments_list_mock },
@@ -198,7 +198,7 @@ const dispute_event = (type: string, amount: number, status: string) => {
 
 /** verified by the mocked signature check, then handled for real */
 const deliver = async (event: object) => {
-  construct_event_mock.mockReturnValue(event);
+  construct_event_mock.mockResolvedValue(event);
   const request = new Request("https://x/api/stripe-webhook", {
     method: "POST",
     body: "{}",
