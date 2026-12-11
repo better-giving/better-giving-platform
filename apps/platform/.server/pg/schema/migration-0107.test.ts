@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { METHODS } from "../../partner/payment-schema";
 import {
   create_test_db,
   seed_npo_sql,
@@ -73,6 +74,12 @@ test("a method the api does not take is refused", async () => {
   ).rejects.toMatchObject({
     cause: { constraint: "partner_payments_method_check" },
   });
+});
+
+test.each(METHODS)("the api's method %s is accepted", async (method) => {
+  await t.db
+    .insert(partner_payments)
+    .values({ ...payment(`g-${method}`), method });
 });
 
 test("a lower-case currency is refused", async () => {
