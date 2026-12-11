@@ -23,6 +23,24 @@ export const ref_of = (p: NP.PaymentPayload): string =>
   `payment:${p.payment_id} order:${p.order_id} status:${p.payment_status}` +
   (p.parent_payment_id != null ? ` parent:${p.parent_payment_id}` : "");
 
+/**
+ * the ids ride top-level because workers logs filters on top-level keys only;
+ * `order_id` there joins this trail to a report's indexed `order_id`
+ */
+export const log_ipn = (p: NP.PaymentPayload, msg: string): void =>
+  console.info({
+    event: "nowpayments_webhook",
+    provider: "nowpayments",
+    msg,
+    order_id: p.order_id,
+    payment_id: p.payment_id,
+    status: p.payment_status,
+    ...(p.parent_payment_id != null && {
+      parent_payment_id: p.parent_payment_id,
+    }),
+    ref: ref_of(p),
+  });
+
 /** the order's tip and fee allowance, proportioned over what actually arrived */
 export const paid_amount = (
   payment: NP.PaymentPayload,

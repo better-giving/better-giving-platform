@@ -36,8 +36,13 @@
   // so its fields are indexed there. upload_source_maps ships build/server's
   // .map files with the deploy so minified stacks resolve; the client's are
   // deleted at build (vite.config.ts) and never reach the assets.
+  // redact_query_string drops query strings from logged and traced urls:
+  // fetch spans record the full url, and finnhub calls carry the api key in
+  // `?token=` (.server/kit/finnhub.ts), as inbound magic-link urls carry a
+  // sign-in token (src/.server/auth/resume-link.ts).
   "observability": {
     "enabled": true,
+    "redact_query_string": true,
     "logs": { "enabled": true },
     "traces": { "enabled": true }
   },
