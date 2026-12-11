@@ -63,8 +63,7 @@ export default defineConfig((config) => {
         // type says `@default []` and its source-map plugin's docstring says an
         // explicitly-set `sourcemap` opts out of deletion. a `todo(v11)` sits
         // over that path. client maps only: a map that survives in the Worker's
-        // assets folder
-        // is served from the public assets, while the server bundle's stay for
+        // assets folder is served from the public assets, while the server bundle's stay for
         // `cf deploy` to upload (the ssr environment's build.sourcemap below)
         // and are never served. `cf build` puts the client in
         // .cloudflare/output/v1/workers/default/assets, not build/client

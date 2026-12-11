@@ -15,7 +15,7 @@ import { AwsClient } from "aws4fetch";
 // — preview/staging may carry the ASSETS_S3_* vars while their base is still
 // blob, and those vars are then ignored.
 //
-// only build/client/assets/** is uploaded: every file there is content-hashed
+// only the client build's assets/** folder is uploaded: every file there is content-hashed
 // and immutable, so the upload is append-only and safe to skip when the name is
 // already present (identical name implies identical bytes). public files
 // (favicon, /icons/*) are referenced via literal origin paths, never get the

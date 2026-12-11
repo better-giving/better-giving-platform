@@ -15,7 +15,7 @@ const handler = createRequestHandler(server_build, import.meta.env.MODE);
 
 const app = withSentry(sentry_options, {
   fetch(request: Request, env: IWorkerEnv, ctx: IWorkerCtx) {
-    // v8_middleware makes the load context a RouterContextProvider
+    // the load context is a RouterContextProvider
     const context = new RouterContextProvider(
       new Map([[cloudflare_context, { env, ctx }]])
     );
