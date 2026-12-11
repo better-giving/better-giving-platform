@@ -130,8 +130,8 @@ export function stripe_event(i: IIntent) {
 
 /** `net` and `fee` are the balance-transaction cents the settlement partitions */
 export function setup_stripe_mocks(sttl: { net: number; fee: number }) {
-  (stripe.webhooks.constructEvent as any).mockImplementation((body: string) =>
-    JSON.parse(body)
+  (stripe.webhooks.constructEventAsync as any).mockImplementation(
+    async (body: string) => JSON.parse(body)
   );
   (stripe.paymentIntents.retrieve as any).mockResolvedValue({
     // paid on the recovery cutoff, so a refund preview still takes ungranted funds

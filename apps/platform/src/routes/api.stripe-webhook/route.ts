@@ -90,9 +90,12 @@ const CONNECT_EVENTS = new Set<Stripe.Event.Type>([
 
 /** events from connected accounts reach a separate connect endpoint with its
  * own signing secret; both endpoints point here */
-function verify_event(body: string, signature: string): Stripe.Event {
+async function verify_event(
+  body: string,
+  signature: string
+): Promise<Stripe.Event> {
   try {
-    return stripe.webhooks.constructEvent(
+    return await stripe.webhooks.constructEventAsync(
       body,
       signature,
       stripe_env.webhook_secret
@@ -105,7 +108,11 @@ function verify_event(body: string, signature: string): Stripe.Event {
     ) {
       throw err;
     }
-    return stripe.webhooks.constructEvent(body, signature, connect_secret);
+    return await stripe.webhooks.constructEventAsync(
+      body,
+      signature,
+      connect_secret
+    );
   }
 }
 
@@ -121,9 +128,9 @@ export async function action({ request }: Route.ActionArgs) {
   const body = await request.text();
 
   try {
-    // inside the try: constructEvent throws on a bad signature, and that must
-    // land in the catch below (reported + 4xx) instead of escaping as a 500.
-    const stripe_event = verify_event(body, signature);
+    // inside the try: constructEventAsync rejects on a bad signature, and that
+    // must land in the catch below (reported + 4xx) instead of escaping as a 500.
+    const stripe_event = await verify_event(body, signature);
 
     if (stripe_event.account && !CONNECT_EVENTS.has(stripe_event.type)) {
       return new Response(
