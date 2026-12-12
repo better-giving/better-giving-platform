@@ -106,7 +106,10 @@ function NotFound() {
             <p className="mx-auto mb-4 max-w-md text-gray-11">
               The link may be mistyped, or the campaign isn't public yet.
             </p>
-            <Link to={href("/marketplace")}className="btn btn-secondary mx-auto w-fit">
+            <Link
+              to={href("/marketplace")}
+              className="btn btn-secondary mx-auto w-fit"
+            >
               Browse nonprofits
             </Link>
           </div>

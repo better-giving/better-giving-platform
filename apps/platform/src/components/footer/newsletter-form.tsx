@@ -17,7 +17,11 @@ export function NewsletterForm() {
   const pending = fetcher.state !== "idle";
 
   return (
-    <fetcher.Form action={href("/")} method="POST" className="grid content-start">
+    <fetcher.Form
+      action={href("/")}
+      method="POST"
+      className="grid content-start"
+    >
       <div className="flex gap-2">
         <input
           {...register("email")}
