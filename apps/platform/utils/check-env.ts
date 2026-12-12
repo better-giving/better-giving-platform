@@ -131,7 +131,7 @@ type Validated = Record<Exclude<RequiredKey, OptionalKey>, string> &
   Partial<Record<OptionalKey, string>> & {
     STAGE: Stage;
     VITE_STAGE: Stage;
-    VERCEL_GIT_COMMIT_SHA?: string;
+    WORKERS_CI_COMMIT_SHA?: string;
     VITEST?: string;
   };
 

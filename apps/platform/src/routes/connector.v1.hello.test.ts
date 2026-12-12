@@ -30,7 +30,7 @@ beforeEach(() => {
   reported.mockClear();
   reset_rate_limits();
   vi.stubEnv("RELEASE", "");
-  vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "   ");
+  vi.stubEnv("WORKERS_CI_COMMIT_SHA", "   ");
 });
 
 afterEach(() => {
@@ -85,7 +85,7 @@ describe("GET /connector/v1/hello", () => {
   });
 
   test("release is the trimmed commit sha", async () => {
-    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "  abcdef  ");
+    vi.stubEnv("WORKERS_CI_COMMIT_SHA", "  abcdef  ");
 
     const res = await hello("203.0.113.5");
 
@@ -94,7 +94,7 @@ describe("GET /connector/v1/hello", () => {
 
   test("release is RELEASE, trimmed, where a deploy sets it", async () => {
     vi.stubEnv("RELEASE", "  0123abc  ");
-    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "abcdef");
+    vi.stubEnv("WORKERS_CI_COMMIT_SHA", "abcdef");
 
     const res = await hello("203.0.113.6");
 

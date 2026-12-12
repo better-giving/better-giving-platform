@@ -97,8 +97,7 @@ export type ClientKey = (typeof CLIENT_KEYS)[number];
 
 // keys the app runs without. check_env (utils/check-env.ts) collapses absent,
 // "" and whitespace into absence for these, so `!!env.X` is the whole test at
-// every consumer. vercel's dashboard rejects a blank value, so absence is the
-// only opt-out a deploy environment can spell.
+// every consumer. a deploy environment opts out by omitting the key.
 // bounded to ServerKey on purpose: the widening in lib/types/env.d.ts is
 // expressed over ServerKey, so a client key here would widen nothing while
 // ImportMetaEnv went on declaring it `string`.
@@ -161,14 +160,15 @@ export const is_optional = (k: string): k is OptionalKey =>
 // react-router.config.ts's buildEnd uploads and deletes them. sentryOnBuildEnd
 // reads its whole configuration off that plugin, so a buildEnd running without
 // one destructures an absent config and fails the build, and a map nothing
-// deletes is copied into .vercel/output/static and served. both gates call
+// deletes is copied into the build output and served. both gates call
 // this, which is the only thing keeping them from drifting apart.
 //
 // the token is how a deploy environment opts out (staging does); the project
 // names what the upload targets; the sha is the release identifier bugsink
-// matches incoming events against. VERCEL_GIT_COMMIT_SHA is vercel's own, not
-// a declared key — absent on any build vercel does not drive from git
-// metadata, `vercel build --prebuilt` included.
+// matches incoming events against. WORKERS_CI_COMMIT_SHA is set by Cloudflare
+// Workers Builds, not a declared key — absent on any build not driven from git
+// metadata: a local build, and the hand-run `deploy:*` scripts, which build
+// without it, so upload only fires under Workers Builds.
 //
 // takes the env rather than reading process.env, because the two callers hold
 // different objects: check_env's returned view on one side, the ambient
@@ -182,8 +182,8 @@ export const is_optional = (k: string): k is OptionalKey =>
 export const uploads_sourcemaps = (env: {
   SENTRY_AUTH_TOKEN?: string;
   SENTRY_PROJECT?: string;
-  VERCEL_GIT_COMMIT_SHA?: string;
+  WORKERS_CI_COMMIT_SHA?: string;
 }) =>
   !!env.SENTRY_AUTH_TOKEN?.trim() &&
   !!env.SENTRY_PROJECT?.trim() &&
-  !!env.VERCEL_GIT_COMMIT_SHA?.trim();
+  !!env.WORKERS_CI_COMMIT_SHA?.trim();

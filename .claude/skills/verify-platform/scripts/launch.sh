@@ -39,7 +39,7 @@ if [ -n "${VERIFY_STRIPE_SK:-}" ] && [ -z "${VERIFY_STRIPE_PK:-}" ] || [ -z "${V
 
 # env for mode `verify`: .env.test filler, with local db, base url, and the
 # connector return url. mode files beat .env, so a developer's real .env can't
-# leak in. gitignored. does not set VERCEL_ENV.
+# leak in. gitignored.
 { grep -vE '^(DATABASE_URL|DATABASE_URL_UNPOOLED|BASE_URL|VITE_BASE_URL|STAGE|VITE_STAGE|CONNECTOR_RETURN_URL)=' "$APP/.env.test" \
     | { if [ -n "${VERIFY_STRIPE_SK:-}" ]; then grep -vE '^(STRIPE_SECRET_KEY|VITE_STRIPE_PK)='; else cat; fi; }
   [ -n "${VERIFY_STRIPE_SK:-}" ] && { echo "STRIPE_SECRET_KEY=$VERIFY_STRIPE_SK"; echo "VITE_STRIPE_PK=$VERIFY_STRIPE_PK"; }

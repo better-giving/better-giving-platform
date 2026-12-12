@@ -19,7 +19,7 @@ const { loader } = await import("./api.currencies");
 const get = (country?: string) =>
   loader({
     request: new Request("https://x/api/currencies", {
-      headers: country ? { "x-vercel-ip-country": country } : {},
+      headers: country ? { "cf-ipcountry": country } : {},
     }),
   } as any);
 
@@ -33,7 +33,7 @@ describe("GET /api/currencies", () => {
     expect(res.headers.get("cache-control")).toBe(
       "public, s-maxage=300, stale-while-revalidate=3600"
     );
-    expect(res.headers.get("vary")).toBe("x-vercel-ip-country");
+    expect(res.headers.get("vary")).toBe("cf-ipcountry");
     expect(await res.json()).toEqual({
       pref: { code: "EUR", rate: 0.5, min: 1 },
       all: [
@@ -42,6 +42,25 @@ describe("GET /api/currencies", () => {
       ],
     });
   });
+
+  test.each([
+    ["no cf-ipcountry header", undefined],
+    ["an unknown country", "XX"],
+  ])(
+    "answers %s with every currency and no preferred one",
+    async (_, country) => {
+      rates.row = { rates: { USD: 1, EUR: 0.5, JPY: 150 } };
+      const res = await get(country);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        all: [
+          { code: "USD", rate: 1, min: 2 },
+          { code: "EUR", rate: 0.5, min: 1 },
+        ],
+      });
+    }
+  );
 
   // before: a thrown text/plain 500 "Currency rates not found"
   test("answers missing rates with a reported internal_error json error", async () => {

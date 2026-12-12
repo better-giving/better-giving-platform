@@ -1,9 +1,8 @@
 /**
- * preview and staging only. postbuild runs this after migrate when CI is
- * set and VERCEL_ENV is not production. the sql is the file seed.sql
+ * staging only. the sql is the file seed.sql
  * includes for the local verify fixture.
  *
- * production, or VERCEL_ENV unset, exits 0 without connecting. a database
+ * any STAGE but "staging", or none, exits 0 without connecting. a database
  * with neither VERIFY0001 nor VERIFY0003 logs one line and inserts nothing:
  * this script does not create nonprofits.
  *
@@ -37,7 +36,7 @@ export interface SeedSession {
 }
 
 export interface SeedPreview {
-  vercel_env: string | undefined;
+  stage: string | undefined;
   url: string | undefined;
   /** the supporter-fundraiser script, the same text psql includes */
   sql: string;
@@ -97,13 +96,13 @@ function url_problem(url: string | undefined): string | undefined {
 
 /** exit code of one preview seed. 0 is "wrote nothing" as well as "wrote" */
 export async function seed_preview_campaign({
-  vercel_env,
+  stage,
   url,
   sql,
   client: open,
   log = console,
 }: SeedPreview): Promise<number> {
-  if (!vercel_env || vercel_env === "production") return 0;
+  if (stage !== "staging") return 0;
   const bad_url = url_problem(url);
   if (!url || bad_url) {
     log.error(`seed-preview-campaign: ${bad_url}; not seeding`);
@@ -166,7 +165,7 @@ const is_entry =
 if (is_entry) {
   process.exit(
     await seed_preview_campaign({
-      vercel_env: process.env.VERCEL_ENV,
+      stage: process.env.STAGE,
       url: process.env.DATABASE_URL_UNPOOLED,
       sql: readFileSync(SUPPORTER_SQL, "utf8"),
       client: session,
