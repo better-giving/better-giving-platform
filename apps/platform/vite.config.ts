@@ -63,7 +63,7 @@ export default defineConfig((config) => {
         // type says `@default []` and its source-map plugin's docstring says an
         // explicitly-set `sourcemap` opts out of deletion. a `todo(v11)` sits
         // over that path, and a map that survives the build is copied into
-        // .vercel/output/static and served.
+        // the build output and served.
         sourcemaps: { filesToDeleteAfterUpload: ["build/**/*.map"] },
       },
       config
