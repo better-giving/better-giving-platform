@@ -351,8 +351,8 @@ export default defineConfig({
     // the incoming `/photo-upload/<token>`, and redactQueryString leaves paths
     // alone. the per-request log row (invocationLogs, on by default) also
     // records the incoming path, with only id-like segments redacted. server
-    // source maps need no field
-    // here: vite.config.ts sets the ssr environment's build.sourcemap, and
+    // source maps need no field here: vite.config.ts sets the ssr
+    // environment's build.sourcemap, and
     // `cf deploy` scans the bundle folder, marks every `.map` a `sourcemap`
     // module (@cloudflare/build-output-utils scanModules) and uploads them as
     // `application/source-map` parts with the Worker (cf@1.0.0, on unless the
