@@ -557,6 +557,7 @@ describe("missing_keys", () => {
       "ASSETS_S3_SECRET_ACCESS_KEY",
       "HOSTING_URL",
       "HOSTING_TOKEN",
+      "QUEUE_TRANSPORT",
     ]);
   });
 

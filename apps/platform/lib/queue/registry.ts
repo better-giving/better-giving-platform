@@ -386,7 +386,13 @@ const delivery: Partial<{ [K in Kind]: IDelivery }> = {
   // retries are the only thing that captures through a paypal or db outage:
   // five on qstash's default backoff span ~31h, and a retry past the order's
   // expiry reads a 404 and returns.
-  "paypal-order-capture": { delay_s: PAYPAL_CAPTURE_DELAY_S, retries: 5 },
+  "paypal-order-capture": {
+    delay_s: PAYPAL_CAPTURE_DELAY_S,
+    retries: 5,
+    // ~29h across the five, as qstash's ~31h: the cloudflare transport's
+    // default backoff would give up inside nine hours
+    backoff_s: [60, 10 * 60, 60 * 60, 4 * 60 * 60, 24 * 60 * 60],
+  },
   // the first push of an event, sent through `schedule` right after its commit
   // so a tenant host that is slow or down never holds a queue lane. a failed
   // attempt is recorded on the row and retried by the partner-events sweep for
@@ -457,6 +463,26 @@ export const msg = <K extends Kind>(kind: K, payload: MsgInput<K>): IMsg => ({
 
 /** the retries a kind is delivered with; 0 when it's at-most-once */
 export const retries_of = (kind: Kind): number => delivery[kind]?.retries ?? 0;
+
+/** cloudflare queues refuses a delay past 24 hours (send and retry alike) */
+export const MAX_DELAY_S = 24 * 60 * 60;
+
+/** the cloudflare transport's backoff: retry 1 after 30s, then 5 min, 30 min,
+ * 2h, 6h. the notification kinds that guard on a 15 min lease (`don-dist`) land
+ * their first two inside it and the rest after, as the retries above assume. */
+export const DEFAULT_BACKOFF_S = [
+  30,
+  5 * 60,
+  30 * 60,
+  2 * 60 * 60,
+  6 * 60 * 60,
+];
+
+/** seconds to wait before retry number `retry` (1-based) of `kind` */
+export const retry_delay_s = (kind: Kind, retry: number): number => {
+  const steps = delivery[kind]?.backoff_s ?? DEFAULT_BACKOFF_S;
+  return Math.min(steps[Math.min(retry, steps.length) - 1] ?? 0, MAX_DELAY_S);
+};
 
 // runtime enumeration of every Kind, sourced from the dedupe map (which is
 // itself exhaustiveness-enforced by `{ [K in Kind]: ... }`). use in tests

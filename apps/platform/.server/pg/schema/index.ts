@@ -20,6 +20,7 @@ export * from "./owed";
 export * from "./partner";
 export * from "./payout";
 export * from "./program";
+export * from "./queue-dedupe";
 export * from "./rate-limit";
 export * from "./referrer";
 export * from "./registration";
