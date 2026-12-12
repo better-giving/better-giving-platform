@@ -36,11 +36,9 @@ const generated = [
   "packages/ui/dist/**",
 ];
 
-// paths Oxfmt would still reformat (biome kept multi-line export lists and a
-// different import order inside a line), held back so this change stays
-// tooling only. the reformat lands as format-only changes that each take one
-// line out of this list and contain nothing but `vp fmt` output. each entry is
-// at most 80 files, and the entries do not overlap.
+// paths Oxfmt would still reformat (Biome kept multi-line export lists and a
+// different import order inside a line). take an entry off as its directory is
+// reformatted. each entry is at most 80 files, and they do not overlap.
 const not_yet_formatted = [
   "apps/platform/src/routes/**",
   "apps/platform/src/{components,pages,__tests__,types,.server,hooks,errors,constants}/**",
@@ -106,29 +104,24 @@ export default defineConfig({
     rules: {
       // the automatic jsx runtime needs no React in scope
       "react/react-in-jsx-scope": "off",
-      // biome: suspicious/noExplicitAny, noArrayIndexKey: off
       "typescript/no-explicit-any": "off",
       "react/no-array-index-key": "off",
-      // biome: style/noNonNullAssertion off
       "typescript/no-non-null-assertion": "off",
-      // biome: style/useImportType warn
       "typescript/consistent-type-imports": [
         "warn",
         { disallowTypeAnnotations: false },
       ],
-      // jsx-a11y rules oxlint ships that biome's a11y set has no counterpart
-      // for. each flags markup the a11y review already settled: an explicit
+      // jsx-a11y rules Biome's a11y set had no counterpart for. each flags markup the a11y review already settled: an explicit
       // role where no native element carries the same semantics, a control
       // named by an `aria-label` the rule cannot trace, `aria-invalid` on the
       // native radio input.
       "jsx-a11y/prefer-tag-over-role": "off",
       "jsx-a11y/control-has-associated-label": "off",
       "jsx-a11y/role-supports-aria-props": "off",
-      // the drop zone's drag handlers sit on a label; biome's counterpart is
-      // not in its recommended set
+      // the drop zone's drag handlers sit on a label
       "jsx-a11y/no-noninteractive-element-interactions": "off",
-      // oxlint's React Compiler rules: biome had none, and the app does not
-      // run the compiler, so their findings are not defects here.
+      // oxlint's React Compiler rules: the app does not run the compiler, so
+      // their findings are not defects here.
       "react/refs": "off",
       "react/purity": "off",
       "react/immutability": "off",
@@ -136,11 +129,9 @@ export default defineConfig({
       "react/globals": "off",
       "react/incompatible-library": "off",
       "react/preserve-manual-memoization": "off",
-      // biome: correctness/useExhaustiveDependencies warn, useHookAtTopLevel off
       "react-hooks/exhaustive-deps": "warn",
       "react/rules-of-hooks": "off",
-      // biome: noUnusedImports / noUnusedVariables warn
-      // biome skips `_`-prefixed names and a destructure's rest siblings
+      // names starting with `_` and a destructure's rest siblings are exempt
       "no-unused-vars": [
         "warn",
         {

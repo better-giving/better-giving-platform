@@ -10,7 +10,7 @@ Internal package (`private`), a **built** stock ticker + broker-dealer data libr
 
 - **`src/`** — hand-written source: `index.ts` (barrel), `types.ts`. These import the committed JSON under `src/generated/`.
 - **`src/generated/**`** — `tickers.json`, `brokers.json`, and their `.tickers-meta.json`/`brokers-meta.json` provenance stamps. **Committed source, NOT a build artifact.** Produced occasionally by the `generate-tickers`/`generate-brokers` maintenance scripts (below). Edit only by re-running those scripts; never add to the build task's `output`.
-- **`src/scripts/`** — `env.ts`, `generate-tickers.ts` (Finnhub US symbols), `generate-brokers.ts` (SEC active broker-dealers). The offline maintenance path; NOT in the build, NOT runtime. `node` runs them as ESM via native TS (package.json is `"type": "module"`, so `vp pack` emits `.js`/`.d.ts` only because the pack block sets `fixedExtension: false`; its default is `.mjs`).
+- **`src/scripts/`** — `env.ts`, `generate-tickers.ts` (Finnhub US symbols), `generate-brokers.ts` (SEC active broker-dealers). The offline maintenance path; NOT in the build, NOT runtime. `node` runs them as ESM via native TS (package.json is `"type": "module"`, so `vp pack` emits `.js`/`.d.ts` via the pack block's `fixedExtension: false`).
 - **`dist/`** — `vp pack` output (`index.js` + `index.d.ts`). **Gitignored, build artifact.** `exports`/`types` point here.
 
 ## Build
