@@ -279,6 +279,133 @@ describe("check_env", () => {
     }
   });
 
+  // a Workers Builds shell holds the client keys and nothing the Worker reads
+  // at runtime, so a build must pass without them while dev still refuses.
+  describe("build vs serve", () => {
+    // pinned literal: a key moved in or out of the optional set changes it
+    const SERVE_REQUIRED_COUNT = 56;
+    const blank = (keys: readonly string[]) =>
+      Object.fromEntries(keys.map((k) => [k, ""]));
+
+    test("build passes with every server key and STAGE blank", () => {
+      const restore = snapshot_env();
+      local_layer.value = blank([...SERVER_KEYS, "STAGE"]);
+      try {
+        expect(() => check_env("test", true, "build")).not.toThrow();
+      } finally {
+        restore();
+      }
+    });
+
+    test("serve throws on the same missing server keys", () => {
+      const restore = snapshot_env();
+      local_layer.value = blank(["DATABASE_URL", "QSTASH_TOKEN"]);
+      try {
+        expect(() => check_env("test", true, "serve")).toThrow(
+          /missing env vars \(2\)(?=[\s\S]*DATABASE_URL)(?=[\s\S]*QSTASH_TOKEN)/
+        );
+        // serve is the default
+        expect(() => check_env("test", true)).toThrow(/missing env vars/);
+      } finally {
+        restore();
+      }
+    });
+
+    test("build throws on a missing client key", () => {
+      const restore = snapshot_env();
+      local_layer.value = blank(["VITE_STRIPE_PK"]);
+      try {
+        expect(() => check_env("test", true, "build")).toThrow(
+          /VITE_STRIPE_PK/
+        );
+      } finally {
+        restore();
+      }
+    });
+
+    test("build throws on an invalid VITE_STAGE but not an invalid STAGE", () => {
+      const restore = snapshot_env();
+      try {
+        local_layer.value = { STAGE: "prod" };
+        expect(() => check_env("test", true, "build")).not.toThrow();
+        local_layer.value = { VITE_STAGE: "prod" };
+        expect(() => check_env("test", true, "build")).toThrow(
+          /VITE_STAGE=prod/
+        );
+      } finally {
+        restore();
+      }
+    });
+
+    test("build still runs the sentry and hosting guards", () => {
+      const restore = snapshot_env();
+      try {
+        local_layer.value = {
+          SENTRY_AUTH_TOKEN: "sntrys_real_token",
+          SENTRY_PROJECT: "",
+        };
+        expect(() => check_env("test", true, "build")).toThrow(
+          /SENTRY_AUTH_TOKEN is set without SENTRY_PROJECT/
+        );
+        local_layer.value = {
+          HOSTING_URL: "https://h.test",
+          HOSTING_TOKEN: "",
+        };
+        expect(() => check_env("test", true, "build")).toThrow(
+          /HOSTING_URL and HOSTING_TOKEN/
+        );
+        local_layer.value = {
+          HOSTING_URL: "http://hosting.better.giving",
+          HOSTING_TOKEN: "tok",
+        };
+        expect(() => check_env("test", true, "build")).toThrow(
+          "HOSTING_URL=http://hosting.better.giving is not an https url"
+        );
+      } finally {
+        restore();
+      }
+    });
+
+    test("validate=false skips every assertion even with a command", () => {
+      const restore = snapshot_env();
+      local_layer.value = {
+        VITE_STAGE: "prod",
+        SENTRY_AUTH_TOKEN: "sntrys_real_token",
+        SENTRY_PROJECT: "",
+      };
+      try {
+        expect(() => check_env("test", false, "build")).not.toThrow();
+        expect(() => check_env("test", false, "serve")).not.toThrow();
+      } finally {
+        restore();
+      }
+    });
+
+    test("missing_keys and invalid_stages scope by command", () => {
+      const vars = Object.fromEntries(CLIENT_KEYS.map((k) => [k, "x"]));
+      expect(missing_keys(vars, "build")).toEqual([]);
+      expect(missing_keys({ ...vars, VITE_STRIPE_PK: "" }, "build")).toEqual([
+        "VITE_STRIPE_PK",
+      ]);
+      const serve = missing_keys(vars, "serve");
+      expect(serve).toEqual(
+        expect.arrayContaining([
+          "STAGE",
+          "DATABASE_URL",
+          "QSTASH_TOKEN",
+          "STRIPE_SECRET_KEY",
+        ])
+      );
+      // optional keys are never reported, whatever the command
+      for (const k of ["HOSTING_URL", "SLACK_BOT_TOKEN", "OWED_DEDUCTIONS"]) {
+        expect(serve).not.toContain(k);
+      }
+      expect(serve).toHaveLength(SERVE_REQUIRED_COUNT);
+      expect(invalid_stages({ VITE_STAGE: "local" }, "build")).toEqual([]);
+      expect(invalid_stages({ VITE_STAGE: "local" })).toEqual(["STAGE"]);
+    });
+  });
+
   // the stood-down path skips every assertion, not only the missing-key one.
   test("the non-validating path does not assert the sentry pair", () => {
     const restore = snapshot_env();
@@ -434,7 +561,7 @@ describe("missing_keys", () => {
   });
 
   // optional off production only: a preview or local start without these
-  // boots, and the senders skip; production still refuses to build without them
+  // boots, and the senders skip; production still refuses to start without them
   test.each(["SLACK_BOT_TOKEN", "SMTP_PASSWORD", "HUBSPOT_ACCESS_TOKEN"])(
     "%s is required on production only",
     (key) => {

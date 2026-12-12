@@ -44,7 +44,6 @@
     "@better-giving/ui": "workspace:*",
     "@hookform/error-message": "2.0.1",
     "@hookform/resolvers": "3.9.0",
-    "@hubspot/api-client": "13.5.0",
     "@neondatabase/serverless": "1.1.0",
     "@paypal/paypal-js": "10.0.3",
     "@pdf-lib/fontkit": "1.1.1",

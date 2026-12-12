@@ -31,15 +31,18 @@ export default defineConfig((config) => {
   // this config at mode "production", and .env.production is gitignored, so ci
   // has no values for a run that only reads the route graph. vitest does find
   // values (.env.test is committed filler) — standing down just keeps the suite
-  // from depending on the guard. dev and build still hard-fail on a missing
-  // key, which is the guard's whole point.
+  // from depending on the guard. dev hard-fails on any missing key and a
+  // build on a missing client key, which is the guard's whole point. a build
+  // checks only the client keys: the Worker's runtime secrets live on the
+  // Worker, not in the build shell.
   // `vp run` also evaluates this function, to read the `run` block for its task
   // graph, in every member's shell and in ci with no .env at all; the guard
   // stands down for that read only (vite.tasks.ts says how it is told apart).
   // `cf build` and `cf dev` evaluate this function outside that read.
   const env = check_env(
     config.mode,
-    !is_test && !is_typegen && !is_task_graph_read()
+    !is_test && !is_typegen && !is_task_graph_read(),
+    config.command === "build" ? "build" : "serve"
   );
   // vite base for content-hashed client assets: "/" locally, the durable
   // asset origin (r2 or blob) on deployed stages (skew protection). MUST end

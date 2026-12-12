@@ -1,7 +1,7 @@
-import { Toaster } from "@better-giving/ui";
+import { clear_toasts, Toaster } from "@better-giving/ui";
 import { useState } from "react";
 import { MemoryRouter, useLocation } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
@@ -19,9 +19,16 @@ function Where() {
   return <output data-testid="where">{pathname + search}</output>;
 }
 
+// the toaster's store is module-global: a toast raised by one test is still
+// queued when the next mounts a Toaster, and shows up there beside its own
+beforeEach(() => {
+  clear_toasts();
+});
+
 afterEach(async () => {
   toggle_bookmark.mockReset();
   await cleanup();
+  clear_toasts();
   vi.unstubAllGlobals();
   user_mock.current = null;
   window.scrollTo(0, 0);
