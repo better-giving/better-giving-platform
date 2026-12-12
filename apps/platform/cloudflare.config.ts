@@ -349,7 +349,9 @@ export default defineConfig({
     // holds the photo upload credential in the outgoing
     // `https://<site>/photo/<token>` (.server/connector/hosted-photo.ts) and
     // the incoming `/photo-upload/<token>`, and redactQueryString leaves paths
-    // alone. server source maps need no field
+    // alone. the per-request log row (invocationLogs, on by default) also
+    // records the incoming path, with only id-like segments redacted. server
+    // source maps need no field
     // here: vite.config.ts sets the ssr environment's build.sourcemap, and
     // `cf deploy` scans the bundle folder, marks every `.map` a `sourcemap`
     // module (@cloudflare/build-output-utils scanModules) and uploads them as

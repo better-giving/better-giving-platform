@@ -73,7 +73,7 @@ describe("cloudflare.config.ts stages", () => {
     for (const w of [await load(), await load("production")]) {
       expect(w.observability?.enabled).toBe(true);
       expect(w.observability?.logs?.enabled).toBe(true);
-      expect(w.observability?.traces?.enabled).not.toBe(true);
+      expect(w.observability?.traces?.enabled).toBe(false);
       expect(w.limits?.cpuMs).toBe(300000);
       expect(w.compatibilityFlags).toEqual([
         "nodejs_compat",
