@@ -48,7 +48,7 @@ const account = { name: "Amara Lindqvist", email: "amara@example.org" };
 afterEach(async () => {
   await cleanup();
   await reset_viewport();
-  // clears the one cookie the frame writes
+  // oxlint-disable-next-line unicorn/no-document-cookie -- clears the one cookie the frame writes
   document.cookie = "dashboard_rail=; Path=/; Max-Age=0";
 });
 

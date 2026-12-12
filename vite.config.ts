@@ -111,7 +111,7 @@ export default defineConfig({
     options: { typeAware: false, typeCheck: false },
     // biome's recommended groups map to oxlint's correctness category (its
     // default), with the react and a11y plugin rules biome ran as well.
-    plugins: ["typescript", "react", "jsx-a11y", "oxc", "import"],
+    plugins: ["typescript", "react", "jsx-a11y", "oxc", "import", "unicorn"],
     categories: { correctness: "error" },
     rules: {
       // the automatic jsx runtime needs no React in scope
@@ -143,6 +143,15 @@ export default defineConfig({
       "react/preserve-manual-memoization": "off",
       "react-hooks/exhaustive-deps": "warn",
       "react/rules-of-hooks": "off",
+      // Biome's noDangerouslySetInnerHtml and noDocumentCookie
+      "react/no-danger": "error",
+      "unicorn/no-document-cookie": "error",
+      // the other unicorn rules the plugin brings have no Biome counterpart
+      "unicorn/no-useless-spread": "off",
+      "unicorn/no-useless-fallback-in-spread": "off",
+      "unicorn/no-invalid-fetch-options": "off",
+      "unicorn/no-empty-file": "off",
+      "unicorn/prefer-string-starts-ends-with": "off",
       // names starting with `_` and a destructure's rest siblings are exempt
       "no-unused-vars": [
         "warn",
