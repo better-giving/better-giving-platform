@@ -1,291 +1,91 @@
 name: Smoke
 
-# boots the deployment vercel just built and requests a few paths on its own
-# url, so a server that crashes at import time (every request a 500
-# FUNCTION_INVOCATION_FAILED) fails a check before promotion. ci.yml's jobs
-# never run the built server, so they pass on exactly that failure.
+# requests a few paths on the live site right after a Cloudflare Workers Build
+# of the platform finishes on main, so a Worker that crashes at import time
+# (every request a 500) shows up as a red `smoke (<stage>)` status on the
+# commit and a red run, which fires the CI alert.
 #
-# fires on `vercel.deployment.ready`, not `.success`: per vercel's deployment
-# checks docs, `ready` is sent after the deployment is built and before checks
-# are evaluated. a production deployment held by a required check doesn't
-# reach success, so a success-triggered check would never run.
-#
-# repository_dispatch runs this file as it exists on the default branch, so an
-# edit on another branch has no effect until it lands on main.
-#
-# production also migrates here (the `migrate` job), not in the build: vercel
-# builds and sends `ready` while ci.yml's `checks`/`test` may still be running,
-# so a build-time migrate would change the production database for a commit
-# whose checks then go red. this job waits for ci.yml's `gate` from a run on
-# main for the sha (main's push run, absent a dispatch on main), then
-# migrates, and only then lets smoke report — `smoke (production)` is a
-# required check, so the production domain stays on the previous deployment
-# until it's green. preview/staging still migrate in
-# `postbuild`.
+# trigger: the `Workers Builds: <worker>` check run that Cloudflare's GitHub
+# app writes on the commit. it completes after the build and the deploy
+# command (`deploy:staging` / `deploy:prod`, both `build && migrate && cf
+# deploy`), so migrations already ran there; this file no longer migrates.
+# check_run runs this file as it is on the default branch, so an edit on
+# another branch has no effect until it lands on main.
+
 on:
-  repository_dispatch:
-    types: [vercel.deployment.ready]
+  check_run:
+    types: [completed]
 
-run-name: smoke ${{ github.event.client_payload.project.name }} (${{ github.event.client_payload.environment }}) ${{ github.event.client_payload.git.shortSha }}
+run-name: smoke ${{ github.event.check_run.name }} ${{ github.event.check_run.head_sha }}
 
-# a dispatch run's own check run lands on main's HEAD, not the deployed sha,
-# so the result vercel reads is the commit status written below. `statuses`
-# is for that status and for reading vercel's on newer commits; `checks` and
-# `contents` are the migrate job's reads of ci.yml's results and of main.
 permissions:
   statuses: write
-  checks: read
   contents: read
 
-# no concurrency block — same reason as ci.yml: a cancelled run must never be
-# what vercel reads. the final status step maps a cancelled job to failure.
-
-# each job writes the same commit status; these are its inputs.
 env:
   GH_TOKEN: ${{ github.token }}
-  SHA: ${{ github.event.client_payload.git.sha }}
-  # environment in the name: a sha fast-forwarded to main already carries
-  # its preview deployment's result, which a bare `smoke` status would
-  # hand to the production deployment before its own run starts.
-  STATUS_CONTEXT: smoke (${{ github.event.client_payload.environment }})
+  SHA: ${{ github.event.check_run.head_sha }}
   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
 jobs:
-  # this job's name is not the check to require in vercel either — like
-  # smoke-dispatch's, its check run sits on main's HEAD, not the deployed sha.
-  migrate:
-    name: migrate-dispatch
+  smoke:
+    name: smoke
+    # only the platform's two Workers, only a successful build of main. a
+    # failed build already shows red on its own check; docs and blog skip.
     if: >-
-      github.event.client_payload.project.id == 'prj_xpN1ud1WKyuw84TLzlhXyAzYNo3f'
-      && github.event.client_payload.environment == 'production'
-    # holds DATABASE_URL_UNPOOLED as an environment secret, not a repository
-    # one: a run dispatched on any branch executes that branch's workflow
-    # files with every repository secret, and this one is production ddl.
-    # the environment's deployment-branch rule admits main only, which a
-    # repository_dispatch run's ref always is.
-    environment: production-migrate
+      github.event.check_run.app.slug == 'cloudflare-workers-and-pages'
+      && github.event.check_run.conclusion == 'success'
+      && github.event.check_run.check_suite.head_branch == 'main'
+      && contains(fromJSON('["Workers Builds: better-giving-platform", "Workers Builds: bg-platform-staging"]'), github.event.check_run.name)
     runs-on: blacksmith-2vcpu-ubuntu-2404
-    # the 30m ci wait, install, then migrate.ts's advisory-lock wait.
-    timeout-minutes: 50
-    # `true` only on a superseded hit. smoke-dispatch skips on that value.
-    outputs:
-      superseded: ${{ steps.superseded.outputs.superseded }}
+    timeout-minutes: 10
     steps:
-      # a deploy with no git metadata has no commit to hold a status. failing
-      # here, before any status write, leaves it held with this error as the
-      # only trace: migrate it by hand (.claude/CLAUDE.md → deploy).
-      - name: sha present
-        run: '[ -n "$SHA" ] || { echo "::error::no git sha in the dispatch payload; not migrating production"; exit 1; }'
-
-      # first after that, so the required context exists while this job waits.
-      - name: status pending
-        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=pending -f context="$STATUS_CONTEXT" -f target_url="$RUN_URL" --silent
-
-      # the payload names the sha; this step is what stops a production
-      # deployment of anything not on main from running its own code with
-      # the production database url.
-      - name: sha is on main
+      - name: stage
+        id: stage
+        env:
+          CHECK_NAME: ${{ github.event.check_run.name }}
         run: |
-          rel=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$SHA" --jq .status)
-          case "$rel" in
-            behind | identical) echo "$SHA is on main" ;;
-            *) echo "::error::$SHA is $rel relative to main; not migrating production"; exit 1 ;;
+          case "$CHECK_NAME" in
+            "Workers Builds: better-giving-platform") echo "base=https://better.giving" >> "$GITHUB_OUTPUT"; echo "context=smoke (production)" >> "$GITHUB_OUTPUT" ;;
+            "Workers Builds: bg-platform-staging") echo "base=https://staging.better.giving" >> "$GITHUB_OUTPUT"; echo "context=smoke (staging)" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::unexpected check $CHECK_NAME"; exit 1 ;;
           esac
 
-      # ci.yml's `gate`, from runs on main only: a run dispatched on a pr
-      # branch is a check suite of its own, whose stale red or early green says
-      # nothing about main. a run dispatched on main would count here, which is
-      # why ci.yml says not to dispatch on main. no main suite yet reads as
-      # pending. app 15368 is github actions, so another app's `gate` can't
-      # satisfy it. a re-run's newest check run supersedes the older one in
-      # its suite — after re-running a red ci job, re-run this workflow too.
-      - name: wait for gate
-        run: |
-          set -uo pipefail
-          deadline=$((SECONDS + 1800))
-          while :; do
-            state=$(
-              suites=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-suites?app_id=15368&per_page=100" \
-                --jq '[.check_suites[] | select(.head_branch == "main") | .id]') &&
-              gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?check_name=gate&app_id=15368&filter=all&per_page=100" |
-              jq -r --argjson suites "$suites" '[.check_runs[] | select(.check_suite.id as $s | $suites | index($s))]
-                | max_by(.id)
-                | if . == null or .status != "completed" then "pending"
-                  elif .conclusion == "success" then "success"
-                  else "failure" end'
-            ) || state=pending
-            echo "$(date -u +%T) gate=$state"
-            case "$state" in
-              success) exit 0 ;;
-              failure) echo "::error::ci gate failed on main for $SHA; not migrating production"; exit 1 ;;
-            esac
-            if [ "$SECONDS" -ge "$deadline" ]; then
-              echo "::error::ci gate not green on main for $SHA after 30m; not migrating production"
-              exit 1
-            fi
-            sleep 20
-          done
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ env.SHA }}
-          persist-credentials: false
-
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
-      # GH_TOKEN blanked on the two steps that run dependency code.
-      - run: pnpm install --frozen-lockfile
-        env:
-          GH_TOKEN: ""
-
-      # an older sha going green after a newer one could be promoted over it,
-      # putting old code on the newer schema. vercel sets its
-      # `Vercel – <project>` status pending when a build starts, so a newer
-      # main commit carrying it pending or success has a production
-      # deployment queued, held or live; failure/error (a dead build) doesn't
-      # count. not the deployments api: vercel creates that record only once
-      # a deployment completes, after the checks this run is part of. last
-      # before migrate to keep the window — a newer deployment that starts
-      # after this step and promotes before smoke ends — as short as it gets.
-      # a hit does not fail the step (a gh/api error still does). this job's
-      # check run lands on main's HEAD, so a failed step here is a red main
-      # run and fires the CI alert. migrate is skipped, the job stays green,
-      # and `status failure` writes commit-status `failure`: `success` would
-      # let vercel promote the old deployment, and the `pending` from above
-      # would hold it with no terminal state. the output is what skips smoke,
-      # so smoke cannot request paths or write `success` over that status.
-      - name: not superseded
-        id: superseded
-        env:
-          VERCEL_CONTEXT: Vercel – ${{ github.event.client_payload.project.name }}
-        run: |
-          set -euo pipefail
-          superseded=false
-          newer=$(gh api "repos/$GITHUB_REPOSITORY/compare/$SHA...main" \
-            --jq 'if .total_commits > (.commits | length) then "too-far" else (.commits | reverse | .[].sha) end')
-          if [ "$newer" = too-far ]; then
-            echo "::warning::$SHA is over 250 commits behind main; treating it as superseded"
-            superseded=true
-          else
-            for c in $newer; do
-              # the combined status keeps one entry per context, newest first;
-              # take only the first match so a repeated context can't yield two lines
-              state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$c/status" \
-                --jq '[.statuses[] | select(.context == env.VERCEL_CONTEXT)] | first | .state // ""')
-              case "$state" in
-                pending | success)
-                  echo "::warning::superseded by $c ($VERCEL_CONTEXT: $state); not migrating production"
-                  superseded=true
-                  break
-                  ;;
-              esac
-            done
-          fi
-          echo "superseded=$superseded" >> "$GITHUB_OUTPUT"
-          if [ "$superseded" = false ]; then
-            echo "no newer $VERCEL_CONTEXT deployment on main"
-          fi
-
-      # the migration guard, then drizzle-orm's migrator under the advisory lock
-      # (apps/platform/.server/pg/migrate.ts). empty url fails closed.
-      # explicit `success()`: this `if` names a status function, so Actions does
-      # not add the default one. a failed gate must not run ddl.
-      - name: migrate production
-        if: success() && steps.superseded.outputs.superseded != 'true'
-        env:
-          GH_TOKEN: ""
-          DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
-        run: pnpm --filter platform run migrate
-
-      # real failures and cancels land here, and so does a superseded hit:
-      # that path skips migrate without failing the job, so without this write
-      # the pending status above would hold the deployment forever. smoke does
-      # not start in any of these cases. `failure()`/`cancelled()` are in the
-      # expression, so the default `success()` check is not applied and the
-      # superseded arm can run while the job is still green.
-      - name: status failure
-        if: >-
-          (failure() || cancelled() || steps.superseded.outputs.superseded == 'true')
-          && env.SHA != ''
-        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=failure -f context="$STATUS_CONTEXT" -f target_url="$RUN_URL" --silent
-
-  # this job's name is not the check to require in vercel — its check run sits
-  # on main's HEAD. require the commit status `smoke (production)`.
-  smoke:
-    name: smoke-dispatch
-    needs: migrate
-    # always(): `migrate` is skipped outside production and a skipped need
-    # would otherwise skip this job too; it also runs this job when the run is
-    # cancelled after migrate succeeded, so the pending context still gets a
-    # final state (stopping it then takes a force-cancel). a failed or
-    # cancelled migrate already wrote the failure status, so this job only
-    # runs on success or skip. a superseded production deploy also wrote
-    # `failure` and left migrate green — the output is `true` only then, and
-    # this job skips so it cannot request paths or write `success`. a skipped
-    # migrate leaves the output empty, which is not `true`, so a non-production
-    # dispatch still reaches the project-id check.
-    # docs and emails-preview share this repo and dispatch the same event;
-    # their runs skip here and write no status. only platform is gated.
-    if: >-
-      always()
-      && contains(fromJSON('["success", "skipped"]'), needs.migrate.result)
-      && needs.migrate.outputs.superseded != 'true'
-      && github.event.client_payload.project.id == 'prj_xpN1ud1WKyuw84TLzlhXyAzYNo3f'
-    # a curl loop — 2 vcpu is plenty. the label is the whole blacksmith
-    # integration (see ci.yml).
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    steps:
-      # see the migrate job's step of the same name.
-      - name: sha present
-        run: '[ -n "$SHA" ] || { echo "::error::no git sha in the dispatch payload; nothing to report a status on"; exit 1; }'
-
-      # hand-written, not vercel/repository-dispatch/actions/status: that
-      # action reports success for any job without a failed step, so a
-      # cancelled or timed-out run would read green.
       - name: status pending
+        env:
+          STATUS_CONTEXT: ${{ steps.stage.outputs.context }}
         run: gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=pending -f context="$STATUS_CONTEXT" -f target_url="$RUN_URL" --silent
 
       - name: request paths
         env:
-          DEPLOYMENT_URL: ${{ github.event.client_payload.url }}
-          # the project's bot protection challenges every non-browser client,
-          # this runner included; the `smoke check bypass` waf rule lets a
-          # request through when x-smoke-key matches this secret. the rule only
-          # matches *.vercel.app hosts and the paths below, so a path added
-          # here is challenged until it's added to the rule too.
+          BASE: ${{ steps.stage.outputs.base }}
+          # the Cloudflare WAF skip rule `smoke check bypass` lets a request
+          # through its managed and custom rules when x-smoke-key matches
+          # this secret, on the paths below only. a path added here is
+          # challenged until it is added to the rule too.
           SMOKE_KEY: ${{ secrets.SMOKE_BYPASS_KEY }}
         run: |
           set -uo pipefail
-          case "$DEPLOYMENT_URL" in
-            http://* | https://*) base="$DEPLOYMENT_URL" ;;
-            *) base="https://$DEPLOYMENT_URL" ;;
-          esac
-          base="${base%/}"
           failed=0
-          # each path runs through a server function, so a boot crash 500s all three
+          # each path runs through the Worker, so a boot crash 500s all three
           for path in / /api/currencies /form-embed.js; do
             for attempt in 1 2 3; do
               # 000 = no http response (dns, tls, timeout)
               out=$(curl -sS -o /dev/null --connect-timeout 5 --max-time 20 \
                 -H "x-smoke-key: $SMOKE_KEY" \
-                -w '%{http_code} %header{x-vercel-mitigated}' "$base$path" 2>/dev/null) || true
+                -w '%{http_code} %header{cf-mitigated}' "$BASE$path" 2>/dev/null) || true
               code="${out%% *}"; code="${code:-000}"
               mitigated="${out#"$code"}"; mitigated="${mitigated# }"
               case "$code" in 2?? | 3??) break ;; esac
-              [ "$attempt" -lt 3 ] && sleep 5
+              [ "$attempt" -lt 3 ] && sleep 10
             done
             case "$code" in
               2?? | 3??) echo "pass $path $code (attempt $attempt)" ;;
               *)
                 failed=1
                 if [ -n "$mitigated" ]; then
-                  # a challenge means the function was never reached — fail, never pass
-                  echo "::error::$path $code — firewall $mitigated; SMOKE_BYPASS_KEY missing or doesn't match the smoke check bypass rule"
+                  # a challenge means the Worker was never reached: fail, never pass
+                  echo "::error::$path $code, Cloudflare $mitigated; SMOKE_BYPASS_KEY missing or doesn't match the smoke check bypass rule"
                 else
                   echo "::error::$path $code after $attempt attempts"
                 fi
@@ -295,10 +95,12 @@ jobs:
           exit "$failed"
 
       - name: status final
-        if: always() && env.SHA != ''
+        if: always()
         env:
           JOB_STATUS: ${{ job.status }}
+          STATUS_CONTEXT: ${{ steps.stage.outputs.context }}
         run: |
+          [ -n "$STATUS_CONTEXT" ] || exit 0
           state=failure
           [ "$JOB_STATUS" = success ] && state=success
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$state" -f context="$STATUS_CONTEXT" -f target_url="$RUN_URL" --silent
