@@ -50,7 +50,7 @@ const generated = [
 
 // paths Oxfmt would still reformat (Biome kept multi-line export lists and a
 // different import order inside a line). take an entry off as its directory is
-// reformatted. each entry is at most 80 files, and they do not overlap.
+// reformatted. the entries do not overlap.
 const not_yet_formatted = [
   "apps/platform/src/routes/**",
   "apps/platform/src/{components,pages,__tests__,types,.server,hooks,errors,constants}/**",
@@ -66,8 +66,6 @@ const not_yet_formatted = [
 
 export default defineConfig({
   fmt: {
-    // biome's formatter options, spelled out: 2-space indent, 80 columns,
-    // double quotes, semicolons, es5 trailing commas.
     useTabs: false,
     tabWidth: 2,
     printWidth: 80,
@@ -109,8 +107,7 @@ export default defineConfig({
     // repo's tsconfig `paths` aliases (TS2307 on `#/`, `$/`, `@/`), and every
     // member's `typecheck` task runs tsc, which does.
     options: { typeAware: false, typeCheck: false },
-    // biome's recommended groups map to oxlint's correctness category (its
-    // default), with the react and a11y plugin rules biome ran as well.
+    // oxlint's correctness category (its default) plus the plugins below.
     plugins: ["typescript", "react", "jsx-a11y", "oxc", "import", "unicorn"],
     categories: { correctness: "error" },
     rules: {
@@ -168,32 +165,23 @@ export default defineConfig({
   // what the pre-commit hook (.vite-hooks/pre-commit -> `vp staged`) runs on
   // the staged files. a command gets the matched paths appended.
   //
-  // blog-types (schema.json, types.ts, queries.ts) are committed artifacts,
-  // regenerated manually out of band: pnpm --filter blog schema && typegen.
-  // there is no drift guard: forgetting to regen ships stale types until the
-  // next run.
-  //
   // each member is type-checked under its own tsconfig, because the repo root
   // has none (only tsconfig.base.json), so tsc-files is anchored with -p. the
   // built members (paypal, chariot, crypto, stocks) have no hook: their build
   // in `vp run` and CI is the type gate, and vp check below still covers their
   // staged files.
   staged: {
-    // format + lint, fixing in place
     "*.{ts,tsx,css}": "vp check --fix",
     // blog-types has no standalone tsconfig: its query overloads only mean
     // anything in platform's program, so it is checked under platform's
     // (jsx, paths, react-router types).
     "{apps/platform/**/*.{ts,tsx},packages/types/blog/**/*.ts}":
       "pnpm exec tsc-files -p apps/platform/tsconfig.json",
-    // sanity: jsx=preserve, dom lib
     "apps/blog/**/*.{ts,tsx}": "pnpm exec tsc-files -p apps/blog/tsconfig.json",
-    // jsx=react-jsx, dom lib
     "packages/emails/**/*.{ts,tsx}":
       "pnpm exec tsc-files -p packages/emails/tsconfig.json",
     "apps/emails-preview/**/*.{ts,tsx}":
       "pnpm exec tsc-files -p apps/emails-preview/tsconfig.json",
-    // source-only member, dom lib, jsx=react-jsx
     "packages/ui/**/*.{ts,tsx}":
       "pnpm exec tsc-files -p packages/ui/tsconfig.json",
     // the previews are compiled by esbuild, which does not typecheck: a
@@ -202,7 +190,6 @@ export default defineConfig({
     // catches it before it reaches the design project.
     "apps/design-sync/**/*.{ts,tsx}":
       "pnpm exec tsc-files -p apps/design-sync/tsconfig.json",
-    // extends the base, no dom/jsx
     "packages/brand/**/*.{ts,tsx}":
       "pnpm exec tsc-files -p packages/brand/tsconfig.json",
     // colors.ts mirrors colors.css and themes/default.css (the registry copies
