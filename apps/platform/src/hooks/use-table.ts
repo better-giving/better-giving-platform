@@ -76,7 +76,7 @@ export function use_table<I, F = Page<I>>({
     : "";
   const p1_key = filter_key ?? `${np(page1)}:${page1.items.length}:${first_id}`;
 
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on data identity, not reference
+  // keyed on data identity, not reference
   useEffect(() => {
     if (mounted.current) gen.current++;
     else mounted.current = true;

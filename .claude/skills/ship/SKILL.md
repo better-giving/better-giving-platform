@@ -31,7 +31,7 @@ Run `kru:text-fix` on the branch. Commit what it changes.
 
 `main` only takes changes through a PR (root `AGENTS.md` → Git), and Greptile reviews only when asked, so this verb is a PR with no review:
 
-1. Run `pnpm lint`, `pnpm typecheck`, and the changed files' tests plus any conformance sweep the change's classes reach (`apps/platform/CLAUDE.md` → UI). All green, or fix and rerun.
+1. Run `pnpm check`, `pnpm typecheck`, and the changed files' tests plus any conformance sweep the change's classes reach (`apps/platform/CLAUDE.md` → UI). All green, or fix and rerun.
 2. Push the branch and open the PR against `main` (body as in step 3). Subscribe to its activity. Post no `@greptileai`.
 3. When `checks`, `test` and `gate` are green on the head, squash-merge (`expectedHeadSha` set to that head) and unsubscribe. Red CI is handled as in step 5, without the Greptile threads.
 
@@ -50,7 +50,7 @@ Read the score on the **current head** — the summary's "Last reviewed commit" 
 - **5/5 and `gate` green on that head** → merge (squash, `expectedHeadSha` set to that head), then unsubscribe.
 - **Below 5/5, or CI red** → for each Greptile thread and each failing check:
   - Verify the finding before fixing it. One that doesn't hold gets a reply saying why.
-  - Fix, run the changed files' tests, `pnpm typecheck` and `pnpm lint` (root `AGENTS.md` → Commands), and push.
+  - Fix, run the changed files' tests, `pnpm typecheck` and `pnpm check` (root `AGENTS.md` → Commands), and push.
   - Reply on each thread naming the commit, and resolve it.
   - Post a standalone PR comment `@greptileai` to re-run the review, then back to step 4.
 

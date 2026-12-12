@@ -147,7 +147,7 @@ function useLimitStatus(
     latest.current = { count, messages };
   });
   const [said, set_said] = useState("");
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- each keystroke (a new count) restarts the pause
+  // each keystroke (a new count) restarts the pause
   useEffect(() => {
     if (limit === undefined) return;
     const timer = setTimeout(() => {

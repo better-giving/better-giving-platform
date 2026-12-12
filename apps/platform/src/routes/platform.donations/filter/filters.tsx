@@ -83,7 +83,7 @@ export function Filters({
   // that takes that place, else Clear filters, else the Status control. the
   // chips rerender with the new selection, so the move waits for them
   const pending_focus = useRef<number | null>(null);
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- runs when the chips change
+  // runs when the chips change
   useEffect(() => {
     const at = pending_focus.current;
     if (at === null) return;
