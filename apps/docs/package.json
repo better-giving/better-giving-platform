@@ -9,9 +9,9 @@
   },
   "scripts": {
     "dev": "cf dev",
-    "build": "cf build",
+    "build": "vp run task:build",
     "preview": "vite preview",
-    "typecheck": "react-router typegen && tsc --noEmit",
+    "typecheck": "vp run task:typecheck",
     "typegen": "react-router typegen",
     "lint": "biome check .",
     "format": "biome check --write ."

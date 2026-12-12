@@ -9,13 +9,13 @@ Internal package (`private`), a **built** server-side Chariot SDK. Ships the `Ch
 ## Layout
 
 - **`src/`** — hand-written source: `index.ts` (barrel), `sdk.ts` (the `Chariot` class), `interfaces.ts` (curated path constants + type aliases over the generated types).
-- **`src/generated/**`** — `openapi-typescript` output (`chariot.ts` + barrel). **Committed source, NOT a build artifact.** Refreshed only by the `generate` script (below); never add to turbo `outputs`.
+- **`src/generated/**`** — `openapi-typescript` output (`chariot.ts` + barrel). **Committed source, NOT a build artifact.** Refreshed only by the `generate` script (below); never add to the build task's `output`.
 - **`specs/chariot.yaml`** — committed OpenAPI spec, the input to `generate`. Chariot has no download step (unlike paypal), so the spec is vendored here as committed source, not gitignored.
 - **`dist/`** — `tsc` output (`index.js` + `.d.ts`). **Gitignored, build artifact.** `exports` points here.
 
 ## Build
 
-`build` = `tsc` (per `tsconfig.json`) → `dist/`. Generated types are committed, so the build is compile-only (hermetic — no network). Runs in `turbo run build`; `outputs` caches `dist/**`, and it's built before platform (its consumer).
+`build` = `tsc` (per `tsconfig.json`) → `dist/`. Generated types are committed, so the build is compile-only (hermetic — no network). Runs as `task:build` (`vp run -r task:build`, defined in `vite.config.ts`); its `output` caches `dist/**`, and it's built before platform (its consumer).
 
 - **`tsconfig.json` extends `tsconfig.base.json`** and adds the emit config raw `tsc` needs (see the tsconfig comments). Same built-member pattern as paypal, which also emits via tsc.
 - After changing `src/`, run `pnpm --filter @better-giving/chariot build`.

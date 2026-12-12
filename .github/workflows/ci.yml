@@ -10,10 +10,10 @@ name: CI
 # so don't merge without one green run on the final head. the run checks the
 # branch head as pushed, not its merge with main: update the branch from main
 # before dispatching. a dispatch can only target a ref in this repo, and it
-# runs that ref's own ci.yml and scripts with every repository secret
-# (TURBO_TOKEN included): github withholds them only from fork pull_request
-# runs. a fork's pr gets a run only after its whole diff, .github/ and
-# package scripts included, is reviewed and its branch pushed here.
+# runs that ref's own ci.yml and scripts with every repository secret:
+# github withholds them only from fork pull_request runs. a fork's pr gets a
+# run only after its whole diff, .github/ and package scripts included, is
+# reviewed and its branch pushed here.
 #
 # main's push run stays: smoke.yml's production migrate waits on its `gate`,
 # and vercel's deployment checks hold each production deploy on its `checks`
@@ -45,22 +45,26 @@ on:
 permissions:
   contents: read
 
-# turborepo remote cache (vercel-hosted). workflow-level so `checks` and `test` share it.
-# TURBO_TOKEN is a vercel access token scoped to the better-giving team; TURBO_TEAM
-# is that team's slug. neither is required for the run to succeed — with the token
-# absent or unreadable turbo silently falls back to its local cache. the cache is
-# keyed on task inputs, so what ci pulls here is what vercel's own build pushed
-# for the same commit: paypal/chariot/crypto/stocks `build`, which `typecheck`
-# and `test` both depend on via ^build.
-env:
-  TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-  TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+# vite task cache (`vp run`), kept in the github actions cache. no workflow-level
+# env and no secret: the cache is a plain directory, `node_modules/.vite/task-cache`,
+# restored after install and saved when the job passed (the two steps in `checks`
+# and `test`). it is keyed on the job and the run, with the job's newest entry as
+# the fallback, so each run starts from the last one's results; vite task
+# fingerprints sources, env and lockfile itself, so a stale entry is a miss, never
+# a wrong hit. what a run reuses is paypal/chariot/crypto/stocks/ui `build`, which
+# `typecheck` and `test` both depend on. the cache is experimental upstream
+# (viteplus.dev/guide/github-actions-cache): a restore that fails only costs the
+# time it saved.
 
 # third-party actions are pinned to a full commit sha, not a major tag. a tag is
 # mutable — whoever controls the upstream repo can retarget v7 at new code, and
 # it runs here with the checkout and the token, with no diff in this repo to
 # review. the trailing `# vX.Y.Z` is the tag that sha was, for readability only;
 # bumping means resolving the new tag to a sha, not editing that comment.
+#
+# `vp` comes from the `vite-plus` devDependency through `pnpm install`, so there
+# is no setup-vp step: the guide's setup-vp installs node and the dependencies,
+# which the setup-node / pnpm steps already do.
 
 # no `vercel/repository-dispatch/actions/status@v1` step, though vercel's
 # dashboard suggests one. that action exists to stamp a commit status back
@@ -98,15 +102,33 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # single root pass, not fanned through turbo — see .claude/CLAUDE.md
-      # tooling → biome.
+      # restore after install, which can rewrite node_modules.
+      - name: Restore Vite Task cache
+        id: vite-task-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.vite/task-cache
+          key: vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
+
+      # single root pass, not fanned through `vp run` — see AGENTS.md
+      # conventions → biome.
       - run: pnpm lint
 
-      # dependsOn: ["^build"] in turbo.json builds paypal/chariot/crypto/
-      # stocks (the dist/-exporting deps platform's typecheck resolves types
-      # from) — never platform/docs/emails-preview's own `build`, which
-      # vercel already runs on every push. don't add `turbo run build` here.
+      # each member's `task:typecheck` depends on its dependencies' `task:build`
+      # (vite.tasks.ts) and so builds paypal/chariot/crypto/stocks (the
+      # dist/-exporting deps platform's typecheck resolves types from) and ui's
+      # css — never platform/docs/emails-preview's own `build`, which vercel
+      # already runs on every push. don't add `vp run -r build` here.
       - run: pnpm typecheck
+
+      - name: Save Vite Task cache
+        if: success()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.vite/task-cache
+          key: ${{ steps.vite-task-cache.outputs.cache-primary-key }}
 
   # reports independently of `checks`, so it can gate promotion on its own
   # once vercel's dashboard lists it as required. slower than `checks` —
@@ -126,6 +148,15 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - name: Restore Vite Task cache
+        id: vite-task-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.vite/task-cache
+          key: vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
+
       # vitest runs platform's suite in browser mode (@vitest/browser-playwright,
       # chromium) — needs a real chromium binary on the runner. playwright's
       # own CI docs advise against caching ~/.cache/ms-playwright: restore
@@ -138,6 +169,13 @@ jobs:
       # reads. the env guard also stands down under vitest (see
       # apps/platform/vite.config.ts), so nothing here needs real credentials.
       - run: pnpm test
+
+      - name: Save Vite Task cache
+        if: success()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.vite/task-cache
+          key: ${{ steps.vite-task-cache.outputs.cache-primary-key }}
 
   # fails the run when a design-registry item copied into packages/ui is behind
   # the registry, edited locally, or missing a file (packages/ui/bg-design.json).
@@ -153,16 +191,12 @@ jobs:
       contents: read
     env:
       REGISTRY: https://design.better.giving/registry
-      # blank the workflow-level turbo credentials: the downloaded cli runs
-      # here and must not see the token.
-      TURBO_TOKEN: ""
-      TURBO_TEAM: ""
       # sha-256 of the cli the registry serves. bumping the cli means
       # updating this hash.
       BG_DESIGN_CLI_SHA256: aa48aca1b938652f751224d90f027cccf587542c69439833a7c82082f22fdc80 # bg-design-cli-pin
     steps:
-      # keep GITHUB_TOKEN out of .git/config for the same reason as the
-      # turbo token above.
+      # keep GITHUB_TOKEN out of .git/config: the downloaded cli runs in this
+      # job and must not be able to read it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

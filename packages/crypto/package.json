@@ -10,7 +10,7 @@
     }
   },
   "scripts": {
-    "build": "tsup",
+    "build": "vp run task:build",
     "lint": "biome check .",
     "format": "biome check --write .",
     "generate-tokens": "node --env-file=.env ./src/scripts/generate-tokens.mts"

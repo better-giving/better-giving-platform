@@ -11,7 +11,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "vp run task:typecheck",
     "lint": "biome check .",
     "format": "biome check --write .",
     "render:npo-terms-notice": "pnpm --filter emails-preview render:npo-terms-notice"
