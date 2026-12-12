@@ -1,6 +1,10 @@
 import { Button } from "@better-giving/ui";
 import { CircleAlert } from "lucide-react";
-import { useFetcher, useParams } from "react-router";
+import {
+  type RouterContextProvider,
+  useFetcher,
+  useParams,
+} from "react-router";
 import { user_ctx } from "#/.server/auth";
 import { redirectWithSuccess } from "#/.server/toast";
 import { RouteModal } from "#/components/route-modal";
@@ -9,9 +13,12 @@ import { form_get, form_update } from "$/pg/queries/form";
 
 export { ErrorModal as ErrorBoundary } from "#/components/error";
 
+// the layout's middleware runs on a client navigation only if a loader is requested
+export const loader = () => null;
+
 export const action = async (x: {
   params: { form_id?: string };
-  context: { get: (key: typeof user_ctx) => { id: string } };
+  context: Pick<RouterContextProvider, "get">;
 }) => {
   const { form_id } = x.params;
   if (!form_id) throw resp.status(400, "form_id required");

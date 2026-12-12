@@ -20,6 +20,9 @@ interface IContent {
 export { ErrorModal as ErrorBoundary } from "#/components/error";
 export const action = endowUpdate({ redirect: ".." });
 
+// the layout's middleware runs on a client navigation only if a loader is requested
+export const loader = () => null;
+
 export const amount = v.pipe(
   v.string(),
   v.nonEmpty("Please enter an amount"),

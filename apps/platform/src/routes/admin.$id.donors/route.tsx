@@ -1,5 +1,6 @@
 import { Tab, TabList, Tabs } from "@better-giving/ui";
 import {
+  href,
   Outlet,
   type ShouldRevalidateFunction,
   useLocation,
@@ -36,7 +37,7 @@ export default function Page({
   const { pathname } = useLocation();
   const navigate = useNavigate();
   if (!id) throw new Error("missing npo id");
-  const base = `/admin/${id}/donors`;
+  const base = href("/admin/:id/donors", { id });
   const tab = pathname.endsWith("/subscribers") ? "subscribers" : "donors";
   return (
     <div className="px-4 py-4 md:px-10 md:py-8 max-w-[1400px]">

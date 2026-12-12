@@ -14,6 +14,9 @@ import { AllocationSlider } from "./slider";
 
 export { ErrorModal as ErrorBoundary } from "#/components/error";
 
+// the layout's middleware runs on a client navigation only if a loader is requested
+export const loader = () => null;
+
 // keyed, so the modal shell reads the submission Content makes
 const fetcher_key = "edit-alloc";
 

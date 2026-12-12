@@ -157,9 +157,6 @@ export default defineConfig((config) => {
     server: { port: 4200, strictPort: true, allowedHosts: [".ngrok-free.app"] },
     resolve: {
       tsconfigPaths: true,
-      // one react-router in the bundle: workspace packages
-      // import it from their own copy, and two would split the router context
-      dedupe: ["react-router"],
       // workerd's module is not installable under node: vitest gets an empty
       // `env`, and tests hand a binding to the code that takes one
       alias: is_test

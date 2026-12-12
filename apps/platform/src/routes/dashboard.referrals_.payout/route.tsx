@@ -9,6 +9,9 @@ import { FormButtons } from "./form-buttons";
 export { ErrorBoundary } from "#/components/error";
 export { action } from "./api";
 
+// the layout's middleware runs on a client navigation only if a loader is requested
+export const loader = () => null;
+
 export default function Payout() {
   const fetcher = useFetcher();
   const ask_prompt = use_ask_prompt();
