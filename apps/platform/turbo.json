@@ -21,7 +21,12 @@
         // Output under .cloudflare/output, which the root outputs list covers):
         // staging when unset, production when "production". a build for one
         // must never serve a cache hit for the other.
-        "CLOUDFLARE_ENV"
+        "CLOUDFLARE_ENV",
+        // cloudflare.config.ts declares its first 8 characters as the RELEASE
+        // text var, so the build output differs per commit and a cache hit
+        // from another commit would deploy the wrong release. platform alone
+        // reads it, as with the sha above.
+        "WORKERS_CI_COMMIT_SHA"
       ]
     }
   }
