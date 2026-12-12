@@ -19,8 +19,9 @@ export function show_toast(opts: {
   toaster.create({ description: opts.message, type: opts.type });
 }
 
-// the manager is module-global, so a toast outlives the tree that raised it;
-// a test drops what it left behind with this rather than waiting out the timer
+// the manager is module-global, so a toast outlives the tree that raised it and
+// shows up in the next Toaster that mounts. for tests: it drops every toast,
+// including one a user has not read yet, so app code should not call it
 export function clear_toasts() {
   toaster.remove();
 }
