@@ -64,6 +64,18 @@ export async function send_envelope(
   });
 }
 
+/** the row a dedupe key is kept under: its sha-256, since some keys hold an
+ * email address (`invite-email`'s invitee) and the table outlives the window */
+export async function dedupe_key(dedupe: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(dedupe)
+  );
+  return Array.from(new Uint8Array(digest), (b) =>
+    b.toString(16).padStart(2, "0")
+  ).join("");
+}
+
 /**
  * sends each message once per `window_ms` of its dedupe key: the key is
  * claimed in postgres first (cloudflare queues has no dedupe of its own), and a
@@ -76,7 +88,8 @@ export async function send_cf(
   delayed: boolean
 ): Promise<void> {
   for (const m of msgs) {
-    if (!(await queue_dedupe_claim(m.dedupe, window_ms))) {
+    const key = await dedupe_key(m.dedupe);
+    if (!(await queue_dedupe_claim(key, window_ms))) {
       console.info(`${m.id}: dropped, its dedupe key is in the window`);
       continue;
     }
@@ -87,7 +100,7 @@ export async function send_cf(
         delayed ? m.delay_s : 0
       );
     } catch (err) {
-      await queue_dedupe_release(m.dedupe).catch(() => {});
+      await queue_dedupe_release(key).catch(() => {});
       throw err;
     }
     console.info(`${m.id}: sent${delayed ? ` in ${m.delay_s ?? 0}s` : ""}`);

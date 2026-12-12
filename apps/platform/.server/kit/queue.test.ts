@@ -59,6 +59,7 @@ const {
   don_dist,
   DEDUPE_WINDOW_MS,
 } = await import("./queue");
+const { dedupe_key } = await import("./queue-cf");
 const { KINDS, lane_of, msg } = await import("@/queue/registry");
 
 const TARGET_URL = "https://app.test/api/cron/grants";
@@ -294,6 +295,30 @@ describe("the cloudflare transport", () => {
     expect(cf.sent).toHaveLength(1);
   });
 
+  test("enqueue never delays, even a kind that declares one", async () => {
+    await enqueue(
+      msg("paypal-order-capture", { order_id: "O-1", don_id: "d1" })
+    );
+
+    expect(cf.sent[0]?.options).toEqual({ contentType: "json" });
+  });
+
+  test("the dedupe table holds a hash, never an email in a key", async () => {
+    await enqueue(
+      msg("invite-email", {
+        invitee: "x@y.z",
+        invitee_first_name: "X",
+        invitor: "a@b.c",
+        npo_id: 7,
+        npo_name: "n",
+        sent_at: "2026-10-02T12:30:45.678Z",
+      })
+    );
+
+    const [key] = [...cf.claims.keys()];
+    expect(key).toMatch(/^[0-9a-f]{64}$/);
+  });
+
   test("schedule sends with the kind's delay as delaySeconds", async () => {
     await schedule(
       msg("paypal-order-capture", { order_id: "O-1", don_id: "d1" })
@@ -336,6 +361,6 @@ describe("the cloudflare transport", () => {
 
     expect(cf.sent).toHaveLength(1);
     expect(cf.sent[0]?.body).toEqual({ kind: "npo-don-dist", payload: dest });
-    expect([...cf.claims.keys()]).toEqual(["s1_7"]);
+    expect([...cf.claims.keys()]).toEqual([await dedupe_key("s1_7")]);
   });
 });
