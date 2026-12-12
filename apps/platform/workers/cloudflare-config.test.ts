@@ -66,11 +66,14 @@ describe("cloudflare.config.ts stages", () => {
     expect(texts(production).STAGE).toBe("production");
   });
 
-  test("logs, traces and the compatibility flags hold on both stages", async () => {
+  // a fetch span records url.path, and the photo upload token is in the path
+  // (`/photo/<token>` out, `/photo-upload/<token>` in); redactQueryString does
+  // not touch paths
+  test("logs are on and traces are off on both stages, and the compatibility flags hold", async () => {
     for (const w of [await load(), await load("production")]) {
       expect(w.observability?.enabled).toBe(true);
       expect(w.observability?.logs?.enabled).toBe(true);
-      expect(w.observability?.traces?.enabled).toBe(true);
+      expect(w.observability?.traces?.enabled).not.toBe(true);
       expect(w.limits?.cpuMs).toBe(300000);
       expect(w.compatibilityFlags).toEqual([
         "nodejs_compat",
@@ -91,7 +94,7 @@ describe("cloudflare.config.ts stages", () => {
   });
 
   // finnhub's api key rides `?token=`; magic-link urls carry a sign-in token
-  test("query strings, which carry api keys and tokens, stay out of logs and traces", async () => {
+  test("query strings, which carry api keys and tokens, stay out of logged urls", async () => {
     for (const w of [await load(), await load("production")]) {
       expect(w.observability?.redactQueryString).toBe(true);
     }

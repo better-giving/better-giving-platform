@@ -339,13 +339,17 @@ export default defineConfig({
     // connector) rejects without it until the 2026-12-22 default
     compatibilityFlags: ["nodejs_compat", "fetch_redirect_error"],
     entrypoint,
-    // logs and traces persist to Workers Observability next to bugsink, which
-    // stays the error tracker. errors/report.ts logs one json object per
-    // report, so its fields are indexed there. redactQueryString drops query
-    // strings from logged and traced urls: fetch spans record the full url,
-    // and finnhub calls carry the api key in `?token=` (.server/kit/finnhub.ts),
-    // as inbound magic-link urls carry a sign-in token
-    // (src/.server/auth/resume-link.ts). server source maps need no field
+    // logs persist to Workers Observability next to bugsink, which stays the
+    // error tracker. errors/report.ts logs one json object per report, so its
+    // fields are indexed there. redactQueryString drops query strings from
+    // logged urls: finnhub calls carry the api key in `?token=`
+    // (.server/kit/finnhub.ts), as inbound magic-link urls carry a sign-in
+    // token (src/.server/auth/resume-link.ts). traces stay off until no traced
+    // url carries a token in its path: a fetch span records `url.path`, which
+    // holds the photo upload credential in the outgoing
+    // `https://<site>/photo/<token>` (.server/connector/hosted-photo.ts) and
+    // the incoming `/photo-upload/<token>`, and redactQueryString leaves paths
+    // alone. server source maps need no field
     // here: vite.config.ts sets the ssr environment's build.sourcemap, and
     // `cf deploy` scans the bundle folder, marks every `.map` a `sourcemap`
     // module (@cloudflare/build-output-utils scanModules) and uploads them as
@@ -356,7 +360,7 @@ export default defineConfig({
       enabled: true,
       redactQueryString: true,
       logs: { enabled: true },
-      traces: { enabled: true },
+      traces: { enabled: false },
     },
     // the jobs on each cron are SCHEDULE in workers/scheduled.ts, which a test
     // holds to this list; CRON_JOBS decides which of them run.
