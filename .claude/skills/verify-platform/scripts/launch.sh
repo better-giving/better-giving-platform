@@ -50,7 +50,7 @@ if [ -n "${VERIFY_STRIPE_SK:-}" ] && [ -z "${VERIFY_STRIPE_PK:-}" ] || [ -z "${V
 chmod 600 "$APP/.env.verify"
 
 # workspace packages ship dist/ that platform imports (e.g. @better-giving/crypto)
-(cd "$ROOT" && pnpm exec turbo run build --filter='./packages/*' --output-logs=errors-only >"$STATE/packages-build.log" 2>&1) \
+(cd "$ROOT" && pnpm exec vp run --filter './packages/*' task:build >"$STATE/packages-build.log" 2>&1) \
   || { echo "package build failed: $STATE/packages-build.log" >&2; exit 1; }
 
 PRELOAD="--import $HERE/neon-local.mjs --import $HERE/stripe-stub.mjs --import $HERE/nonprofits-stub.mjs --import $HERE/blob-stub.mjs"

@@ -8,11 +8,11 @@
   },
   "scripts": {
     "dev": "email dev --dir emails --port 3001",
-    "build": "email build --dir emails",
-    "typecheck": "tsc --noEmit",
+    "build": "vp run task:build",
+    "typecheck": "vp run task:typecheck",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "test": "tsx --tsconfig ../../packages/emails/tsconfig.json --test scripts/npo-terms-notice.test.ts",
+    "test": "vp run task:test",
     "render:npo-terms-notice": "tsx --tsconfig ../../packages/emails/tsconfig.json scripts/render-npo-terms-notice.ts"
   },
   "dependencies": {

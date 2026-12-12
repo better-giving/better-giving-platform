@@ -5,6 +5,13 @@ import { sentryReactRouter } from "@sentry/react-router";
 import tailwind from "@tailwindcss/vite";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, type Plugin } from "vite";
+import {
+  build_task,
+  define_tasks,
+  is_task_graph_read,
+  test_task,
+  typecheck_task,
+} from "../../vite.tasks.ts";
 import { uploads_sourcemaps } from "./lib/env";
 import { devtools_json } from "./plugins/devtools-json";
 import { inline_binary } from "./plugins/inline-binary";
@@ -28,9 +35,13 @@ export default defineConfig((config) => {
   // build on a missing client key, which is the guard's whole point. a build
   // checks only the client keys: the Worker's runtime secrets live on the
   // Worker, not in the build shell.
+  // `vp run` also evaluates this function, to read the `run` block for its task
+  // graph, in every member's shell and in ci with no .env at all; the guard
+  // stands down for that read only (vite.tasks.ts says how it is told apart).
+  // `cf build` and `cf dev` evaluate this function outside that read.
   const env = check_env(
     config.mode,
-    !is_test && !is_typegen,
+    !is_test && !is_typegen && !is_task_graph_read(),
     config.command === "build" ? "build" : "serve"
   );
   // vite base for content-hashed client assets: "/" locally, the durable
@@ -158,6 +169,49 @@ export default defineConfig((config) => {
         : undefined,
     },
     plugins,
+    ...define_tasks({
+      "task:build": build_task({
+        command: "cf build",
+        // platform alone reads these. the commit sha (sentry release name,
+        // sourcemap upload gate) in the shared list would miss the cache for
+        // every member on each commit.
+        extra_env: [
+          "VERCEL_GIT_COMMIT_SHA",
+          "SLACK_BOT_TOKEN",
+          // the r2 asset upload (utils/upload-client-assets.ts)
+          "ASSETS_S3_ENDPOINT",
+          "ASSETS_S3_BUCKET",
+          "ASSETS_S3_ACCESS_KEY_ID",
+          "ASSETS_S3_SECRET_ACCESS_KEY",
+          // which stage cloudflare.config.ts builds the worker for: staging
+          // when unset, production when "production". a build for one must
+          // never serve a cache hit for the other.
+          "CLOUDFLARE_ENV",
+          // workers builds' commit sha: cloudflare.config.ts declares its first
+          // 8 characters as the worker's RELEASE. keyed, not passed through,
+          // because the build output differs per commit, and a cache hit from
+          // another commit would carry that commit's release.
+          "WORKERS_CI_COMMIT_SHA",
+          // the rest of lib/env.ts's SERVER_KEYS the shared list does not
+          // carry: check_env reads them at build, and a filtered env would
+          // hand the guard none of a shell's values for them.
+          "STRIPE_CONNECT_CLIENT_ID",
+          "STRIPE_CONNECT_WEBHOOK_SECRET",
+          "STRIPE_CONNECT_ROUTING",
+          "ALCHEMY_SIGNING_KEY_ETH_MAINNET",
+          "ALCHEMY_SIGNING_KEY_BNB_MAINNET",
+          "OWED_DEDUCTIONS",
+          "CONNECTOR_RETURN_URL",
+          "CONNECTOR_ORIGINS",
+          "HOSTING_URL",
+          "HOSTING_TOKEN",
+        ],
+      }),
+      "task:test": test_task({ command: "vitest --run --bail 1" }),
+      "task:typecheck": typecheck_task({
+        command: "react-router typegen && tsc --noEmit",
+      }),
+    }),
     test: {
       // two projects, split by extension, not by directory: `.test.tsx` goes
       // to `browser` (renders through vitest-browser-react), `.test.ts` goes to
@@ -226,7 +280,7 @@ export default defineConfig((config) => {
             },
             // vitest's browser api server defaults to a fixed port (63315) with
             // strictPort effectively on, so two browser-mode vitest processes
-            // (this one + packages/ui, running concurrently under turbo) crash
+            // (this one + packages/ui, running concurrently under vp) crash
             // one of them with "Port 63315 is already in use" instead of falling
             // back — reported upstream as a silent "no tests" run, not a visible
             // crash. explicit strictPort:false restores vite's normal
