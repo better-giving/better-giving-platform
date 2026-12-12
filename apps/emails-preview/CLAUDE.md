@@ -15,7 +15,7 @@ React Email preview site, workspace member `emails-preview` (private, app). Rend
 ## Commands
 
 - `pnpm dev:emails-preview` (root) or `pnpm --filter emails-preview dev` — preview server on port 3001.
-- `build` (`email build --dir emails`) — static build; participates in the root `vp run -r build` and is run by `vercel.json` on deploy.
+- `build` (`email build --dir emails`) — static build; participates in the root `vp run -r task:build` and is run by `vercel.json` on deploy.
 
 ## Deploy
 
