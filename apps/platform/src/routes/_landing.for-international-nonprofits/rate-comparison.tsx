@@ -144,7 +144,7 @@ export function RateComparison({ classes = "" }) {
         {/* focusable region: the only way to reach a scroll container without a
             pointer, and the label is what tells a screen reader what it holds */}
         <section
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: WCAG 2.1.1 — a scroll container is otherwise reachable only by pointer
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- WCAG 2.1.1 — a scroll container is otherwise reachable only by pointer
           tabIndex={0}
           aria-label="Fiscal sponsor rate comparison"
           className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2"

@@ -26,9 +26,9 @@ export function use_session() {
   // location.key) so cookie changes are reflected without a manual refresh.
   // swr dedupes within dedupingInterval, so rapid nav won't storm the probe.
   const { key } = useLocation();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: swr mutate is stable per key; run only on navigation
   useEffect(() => {
     mutate();
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- swr mutate is stable per key; run only on navigation
   }, [key]);
 
   /** revalidate session from server (e.g. after avatar change) */

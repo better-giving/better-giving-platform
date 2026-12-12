@@ -26,7 +26,7 @@ function link_tags(text: string) {
   const out: { n: number; body: string }[] = [];
   const re = /<(?:a|Link|NavLink|ExtLink)(?=[\s/>])/g;
   let m: RegExpExecArray | null;
-  // biome-ignore lint/suspicious/noAssignInExpressions: the exec loop idiom
+  // the exec loop idiom
   while ((m = re.exec(text)) !== null) {
     let depth = 0;
     let quote: string | null = null;

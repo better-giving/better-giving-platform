@@ -44,7 +44,7 @@ export function Layout({ children }: PropsWithChildren<{ classes?: string }>) {
             announcement-banner.test.tsx reads this file and fails if they
             diverge. */}
         <script
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: static literal, no interpolation
+          // oxlint-disable-next-line react/no-danger -- static literal, no interpolation
           dangerouslySetInnerHTML={{
             __html: `try{if(localStorage.getItem("banner:ncnp-endorsement")==="1")document.documentElement.dataset.bannerDismissed="ncnp-endorsement"}catch(e){}`,
           }}

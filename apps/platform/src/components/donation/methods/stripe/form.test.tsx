@@ -31,10 +31,10 @@ const rails = vi.hoisted(() => ({
 vi.mock("../paypal", () => ({
   Paypal: (props: any) => {
     // a rail reports itself unavailable once per mount, not once per render
-    // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only by design
     useEffect(() => {
       if (rails.pp_out) props.on_unavailable?.("paypal is out");
       if (rails.pp_shown) props.on_shown?.();
+      // oxlint-disable-next-line react-hooks/exhaustive-deps -- mount-only by design
     }, []);
     return (
       <div data-testid="paypal-mock" data-paid={props.paid ? "" : undefined}>
@@ -109,10 +109,10 @@ vi.mock("../paypal", () => ({
 vi.mock("./express-checkout", () => ({
   ExpressCheckout: (props: any) => {
     // a rail reports itself unavailable once per mount, not once per render
-    // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only by design
     useEffect(() => {
       if (rails.sx_out) props.on_unavailable?.("express is out");
       if (rails.sx_shown) props.on_shown?.();
+      // oxlint-disable-next-line react-hooks/exhaustive-deps -- mount-only by design
     }, []);
     return (
       // `paid` is what the real rail reads at its click gate to refuse a

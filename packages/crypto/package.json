@@ -1,7 +1,7 @@
 {
   "name": "@better-giving/crypto",
   "private": true,
-  "description": "Crypto token + chain data library (NOWPayments-derived), built via tsup",
+  "description": "Crypto token + chain data library (NOWPayments-derived), built via vp pack",
   "types": "./dist/index.d.mts",
   "exports": {
     ".": {
@@ -11,13 +11,11 @@
   },
   "scripts": {
     "build": "vp run task:build",
-    "lint": "biome check .",
-    "format": "biome check --write .",
     "generate-tokens": "node --env-file=.env ./src/scripts/generate-tokens.mts"
   },
   "devDependencies": {
     "keyv": "5.3.1",
-    "tsup": "8.5.1",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
   }
 }

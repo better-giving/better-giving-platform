@@ -2,7 +2,7 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { reactRouter } from "@react-router/dev/vite";
 import tailwind from "@tailwindcss/vite";
-import { defineConfig } from "vite";
+import { defineConfig } from "vite-plus";
 import { build_task, define_tasks, typecheck_task } from "../../vite.tasks.ts";
 
 export default defineConfig({

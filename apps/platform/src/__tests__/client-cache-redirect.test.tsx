@@ -40,7 +40,7 @@ function rejects_when_listened_to(reason: unknown) {
     reject = rej;
   });
   const then = p.then.bind(p);
-  // biome-ignore lint/suspicious/noThenProperty: the subscription is what arms the rejection
+  // oxlint-disable-next-line unicorn/no-thenable -- the subscription is what arms the rejection
   Object.defineProperty(p, "then", {
     value: (...a: Parameters<typeof then>) => {
       const chained = then(...a);

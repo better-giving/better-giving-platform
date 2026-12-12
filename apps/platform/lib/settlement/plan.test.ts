@@ -395,7 +395,7 @@ describe("calc_settlement_plan routed to a connected account", () => {
     expectTypeOf(routed).not.toHaveProperty("nav_log_entry");
     expectTypeOf(routed).not.toHaveProperty("balance_deltas");
     // @ts-expect-error a routed plan cannot name a payout
-    routed.payout;
+    void routed.payout;
   });
 });
 

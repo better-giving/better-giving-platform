@@ -9,9 +9,7 @@
   "scripts": {
     "preview": "node preview.mjs",
     "styles": "tailwindcss -i .design-sync/styles-entry.css -o .design-sync/.cache/styles.css",
-    "typecheck": "vp run task:typecheck",
-    "lint": "biome check .",
-    "format": "biome check --write ."
+    "typecheck": "vp run task:typecheck"
   },
   "dependencies": {
     "@better-giving/ui": "workspace:*",
@@ -26,6 +24,7 @@
     "@types/react-dom": "19.2.7",
     "playwright": "1.63.0",
     "tailwindcss": "4.3.1",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
   }
 }
