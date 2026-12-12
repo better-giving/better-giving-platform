@@ -32,7 +32,11 @@ export default defineConfig((config) => {
   // values (.env.test is committed filler) — standing down just keeps the suite
   // from depending on the guard. dev and build still hard-fail on a missing
   // key, which is the guard's whole point.
-  const env = check_env(config.mode, !is_test && !is_typegen);
+  // `vp run` also evaluates this function, to read the `run` block for its task
+  // graph, in every member's shell and in ci with no .env at all; it sets this
+  // variable only for that read.
+  const is_task_graph = process.env.VP_RESOLVING_CONFIG_METADATA === "1";
+  const env = check_env(config.mode, !is_test && !is_typegen && !is_task_graph);
   // vite base for content-hashed client assets: "/" locally, the durable
   // asset origin (r2 or blob) on deployed stages (skew protection). MUST end
   // in "/" — vite concatenates `base + filename` for ssr-manifest module urls.

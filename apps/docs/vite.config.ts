@@ -7,7 +7,10 @@ import { build_task, define_tasks, typecheck_task } from "../../vite.tasks.ts";
 
 export default defineConfig({
   ...define_tasks({
-    "task:build": build_task({ command: "cf build" }),
+    "task:build": build_task({
+      command: "cf build",
+      extra_env: ["VITE_BG_FORM_ID"],
+    }),
     "task:typecheck": typecheck_task({
       command: "react-router typegen && tsc --noEmit",
     }),
