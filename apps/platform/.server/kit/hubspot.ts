@@ -114,7 +114,7 @@ export const hubspot_update = async (
   return (await res.json()) as IHubspotObject;
 };
 
-/** a hubspot form submission, as the footer's newsletter signup sends */
+/** a hubspot form submission */
 export const hubspot_form_submit = async (
   portal_id: string | undefined,
   form_id: string | undefined,

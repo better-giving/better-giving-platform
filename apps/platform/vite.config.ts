@@ -24,9 +24,10 @@ export default defineConfig((config) => {
   // this config at mode "production", and .env.production is gitignored, so ci
   // has no values for a run that only reads the route graph. vitest does find
   // values (.env.test is committed filler) — standing down just keeps the suite
-  // from depending on the guard. dev and build still hard-fail on a missing
-  // key, which is the guard's whole point. a build checks only the client keys:
-  // the Worker's runtime secrets live on the Worker, not in the build shell.
+  // from depending on the guard. dev hard-fails on any missing key and a
+  // build on a missing client key, which is the guard's whole point. a build
+  // checks only the client keys: the Worker's runtime secrets live on the
+  // Worker, not in the build shell.
   const env = check_env(
     config.mode,
     !is_test && !is_typegen,
