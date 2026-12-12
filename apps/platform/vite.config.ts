@@ -8,6 +8,7 @@ import { defineConfig, type Plugin } from "vite";
 import {
   build_task,
   define_tasks,
+  is_task_graph_read,
   test_task,
   typecheck_task,
 } from "../../vite.tasks.ts";
@@ -33,10 +34,13 @@ export default defineConfig((config) => {
   // from depending on the guard. dev and build still hard-fail on a missing
   // key, which is the guard's whole point.
   // `vp run` also evaluates this function, to read the `run` block for its task
-  // graph, in every member's shell and in ci with no .env at all; it sets this
-  // variable only for that read.
-  const is_task_graph = process.env.VP_RESOLVING_CONFIG_METADATA === "1";
-  const env = check_env(config.mode, !is_test && !is_typegen && !is_task_graph);
+  // graph, in every member's shell and in ci with no .env at all; the guard
+  // stands down for that read only (vite.tasks.ts says how it is told apart).
+  // `cf build` and `cf dev` evaluate this function outside that read.
+  const env = check_env(
+    config.mode,
+    !is_test && !is_typegen && !is_task_graph_read()
+  );
   // vite base for content-hashed client assets: "/" locally, the durable
   // asset origin (r2 or blob) on deployed stages (skew protection). MUST end
   // in "/" — vite concatenates `base + filename` for ssr-manifest module urls.
