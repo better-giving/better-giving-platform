@@ -301,10 +301,11 @@ const PRODUCTION_VARS = {
 
 // the first 8 characters of the commit the build runs on: Workers Builds sets
 // WORKERS_CI_COMMIT_SHA (developers.cloudflare.com/workers/ci-cd/builds/configuration/).
-// connector hello and the error reporter's release read it; a build outside
-// Workers Builds reports "dev", which is what hello says for an unset RELEASE.
-const RELEASE =
-  (process.env.WORKERS_CI_COMMIT_SHA ?? "").trim().slice(0, 8) || "dev";
+// connector hello and the error reporter's release read it. a build outside
+// Workers Builds (a hand-run deploy) has no sha, so RELEASE is left undeclared:
+// a "dev" string would beat the reporter's own fallbacks and group every event
+// under it, while an unset RELEASE is what hello already reports as "dev".
+const RELEASE = (process.env.WORKERS_CI_COMMIT_SHA ?? "").trim().slice(0, 8);
 
 // the environment is picked when the app is built, not when it is deployed:
 // `CLOUDFLARE_ENV=production cf build` makes the worker `better-giving-platform`
@@ -324,7 +325,7 @@ const secret_bindings = Object.fromEntries(
 const text_bindings = Object.fromEntries(
   Object.entries({
     ...(is_production ? PRODUCTION_VARS : STAGING_VARS),
-    RELEASE,
+    ...(RELEASE ? { RELEASE } : {}),
   }).map(([name, value]) => [name, bindings.text(value)])
 );
 

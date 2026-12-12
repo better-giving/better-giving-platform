@@ -175,12 +175,12 @@ describe("cloudflare.config.ts stages", () => {
     }
   });
 
-  test("RELEASE is the first 8 characters of the build's commit, or dev", async () => {
+  test("RELEASE is the first 8 characters of the build's commit, and absent without one", async () => {
     vi.stubEnv("WORKERS_CI_COMMIT_SHA", "1fd4c756123456789012345678901234");
     expect(texts(await load()).RELEASE).toBe("1fd4c756");
     expect(texts(await load("production")).RELEASE).toBe("1fd4c756");
     vi.stubEnv("WORKERS_CI_COMMIT_SHA", "");
-    expect(texts(await load()).RELEASE).toBe("dev");
+    expect(texts(await load())).not.toHaveProperty("RELEASE");
   });
 
   // a stage declares a secret only when its worker holds it
