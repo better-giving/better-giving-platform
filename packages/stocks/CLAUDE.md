@@ -15,7 +15,7 @@ Internal package (`private`), a **built** stock ticker + broker-dealer data libr
 
 ## Build
 
-`build` = `vp pack` (the `pack` block in `vite.config.ts`) → `dist/index.js` + `dist/index.d.ts`. Runs in `vp run -r build` (task `task:build`, `vite.config.ts`); its `output` caches `dist/**`. `task:build` depends on its dependencies' build — nothing upstream, but the member is built before platform (its consumer).
+`build` = `vp pack` (the `pack` block in `vite.config.ts`) → `dist/index.js` + `dist/index.d.ts`. Runs as `task:build` (`vp run -r task:build`, defined in `vite.config.ts`); its `output` caches `dist/**`. `task:build` depends on its dependencies' build — nothing upstream, but the member is built before platform (its consumer).
 
 - **extends `tsconfig.base.json`** — the base is `noEmit`/`module:preserve` and `vp pack` owns emit, so the base policy fits as-is (stocks' tsconfig is type-check-only). Do NOT turn it into an emitting tsconfig.
 - JSON imports use the standard `with { type: "json" }` attribute; `vp pack` and `node` both handle it. `resolveJsonModule` is on (from base).

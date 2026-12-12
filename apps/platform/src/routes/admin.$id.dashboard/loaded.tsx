@@ -136,16 +136,25 @@ export function Loaded({ classes = "", ...props }: Props) {
           amount={to_usd(props.bal_lock, 2)}
         />
       </div>
-      <div className="grid grid-cols-3 gap-3 mt-4">
-        <NavLink to="deposit" className="btn btn-secondary gap-2 min-w-0">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3 mt-4">
+        <NavLink
+          to="deposit"
+          className="btn btn-secondary min-w-0 flex-col gap-1 px-2 sm:flex-row sm:gap-2 sm:px-6"
+        >
           <ArrowUpFromLineIcon className="icon-md" />
           Deposit
         </NavLink>
-        <NavLink to="withdraw" className="btn btn-secondary gap-2 min-w-0">
+        <NavLink
+          to="withdraw"
+          className="btn btn-secondary min-w-0 flex-col gap-1 px-2 sm:flex-row sm:gap-2 sm:px-6"
+        >
           <ArrowDownToLineIcon className="icon-md" />
           Withdraw
         </NavLink>
-        <NavLink to="transfer" className="btn btn-secondary gap-2 min-w-0">
+        <NavLink
+          to="transfer"
+          className="btn btn-secondary min-w-0 flex-col gap-1 px-2 sm:flex-row sm:gap-2 sm:px-6"
+        >
           <ArrowLeftRightIcon className="icon-md" />
           Transfer
         </NavLink>

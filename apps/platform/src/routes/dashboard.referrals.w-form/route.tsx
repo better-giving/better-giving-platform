@@ -4,6 +4,9 @@ import { RouteModal } from "#/components/route-modal";
 
 export { ErrorModal as ErrorBoundary } from "#/components/error";
 
+// the layout's middleware runs on a client navigation only if a loader is requested
+export const loader = () => null;
+
 export default function Page() {
   return (
     <RouteModal classes="grid bg-popover text-gray-12 p-6">

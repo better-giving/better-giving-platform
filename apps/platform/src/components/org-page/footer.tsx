@@ -1,6 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 import { useId } from "react";
-import { Link } from "react-router";
+import { href, Link } from "react-router";
 import type { INpo } from "$/pg/queries/npo";
 import { OrgMark } from "./org-mark";
 import { Socials } from "./socials";
@@ -78,7 +78,7 @@ export function OrgFooter({
       <div className="page">
         <div className="flex py-1">
           <Link
-            to="/"
+            to={href("/")}
             className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-gray-11"
           >
             Powered by Better Giving
@@ -96,7 +96,7 @@ export function OrgFooterMinimal() {
     <footer>
       <div className="page flex justify-center py-3">
         <Link
-          to="/"
+          to={href("/")}
           className="inline-flex min-h-11 items-center text-sm font-semibold text-gray-11"
         >
           Powered by Better Giving

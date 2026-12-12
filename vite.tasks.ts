@@ -6,8 +6,10 @@
 // shares a name with a package.json script, and the scripts stay because
 // `pnpm --filter <pkg> build|test|typecheck`, the deploy scripts and the
 // platform dashboards all call them. each member's script is a one-line
-// `vp run task:<name>`; the root's `vp run -r <name>` reaches the member
-// through that script.
+// `vp run task:<name>`; the root runs the tasks directly (`vp run -r
+// task:<name>`), never through those scripts: a nested `vp run` expands its own
+// copy of the dependency graph, so a shared dependency (ui's build) would run
+// once per dependent, concurrently, and race on its own output.
 
 import type { UserConfig } from "vite-plus";
 
