@@ -18,14 +18,14 @@ describe("terms pages", () => {
     {
       name: "nonprofit",
       page: TermsNonprofits,
-      effective_line: "Effective October 23, 2026",
+      effective_line: "Effective December 18, 2026",
       n: 1,
       cutoff: `the later of (i) 12:00 a.m. Eastern Time (${TERMS_ZONE}) on March 5, 2027 and (ii) the date these Terms take effect under Section 9(d).`,
     },
     {
       name: "donor",
       page: TermsDonors,
-      effective_line: "Effective October 23, 2026",
+      effective_line: "Effective December 18, 2026",
       n: 0,
     },
     {

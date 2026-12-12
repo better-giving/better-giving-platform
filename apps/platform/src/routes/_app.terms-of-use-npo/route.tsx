@@ -6,7 +6,7 @@ import { metas } from "#/helpers/seo";
 import { TERMS_RECOVERY_FROM, TERMS_ZONE, terms_date_label } from "@/terms";
 import type { Route } from "./+types/route";
 
-const EFFECTIVE = terms_date_label("2026-10-23");
+const EFFECTIVE = terms_date_label("2026-12-18");
 const RECOVERY_FROM = terms_date_label(TERMS_RECOVERY_FROM);
 
 const U = ({ children }: PropsWithChildren) => (
@@ -52,12 +52,12 @@ export default function TermsNonprofits() {
         In furtherance of its charitable mission, Better Giving (1) receives
         donations from Donors and makes follow-on grants to NPOs based upon
         Donor recommendations; (2) provides fiscal sponsorship services to
-        qualifying NPOs, and accepts donations and grants on their behalf; and
-        (3) maintains and manages a board designated endowment fund (or
-        quasi-endowment) (hereinafter the “<b>Fund</b>”) to support NPOs with
-        sustainable grant funding, at Better Giving’s sole discretion. Please
-        read this Agreement carefully as these Terms explain our commitments to
-        you and our requirements of you as a NPO.
+        qualifying NPOs, accepting donations and grants for their projects and
+        making grants to them; and (3) maintains and manages a board designated
+        endowment fund (or quasi-endowment) (hereinafter the “<b>Fund</b>”) to
+        support NPOs with sustainable grant funding, at Better Giving’s sole
+        discretion. Please read this Agreement carefully as these Terms explain
+        our commitments to you and our requirements of you as a NPO.
       </p>
 
       <p>
@@ -83,8 +83,13 @@ export default function TermsNonprofits() {
       <p>
         We may revise and update these Terms from time to time in our sole
         discretion. As set out in Section 9(d), a change takes effect seven (7)
-        days after we post it, unless the posting states a later date. The prior
-        version of these Terms, effective October 25, 2024, remains available at{" "}
+        days after we post it, unless the posting states a later date. Prior
+        versions of these Terms remain available: the version effective October
+        23, 2026 at{" "}
+        <Link to={href("/terms-of-use-npo-2026-10")}>
+          Nonprofit Terms of Use (October 2026)
+        </Link>
+        , and the version effective October 25, 2024 at{" "}
         <Link to={href("/terms-of-use-npo-2024")}>
           Nonprofit Terms of Use (October 2024)
         </Link>
@@ -139,8 +144,10 @@ export default function TermsNonprofits() {
                   <U>
                     <i>Immediate Grant (“Grant”)</i>
                   </U>
-                  . Donations allocated for Grant are granted to the NPO on a
-                  monthly basis at the discretion of Better Giving.
+                  . Donations allocated for Grant are granted to the NPO at
+                  least monthly, on a schedule set by Better Giving, once the
+                  NPO’s balance reaches its payout minimum, at the discretion of
+                  Better Giving.
                 </li>
                 <li>
                   <U>
@@ -148,11 +155,10 @@ export default function TermsNonprofits() {
                   </U>
                   . Donations allocated to Savings are maintained in a
                   money-market account to accrue interest until the NPO makes a
-                  grant request (“Withdrawal”) to Better Giving. Unless a
-                  different investment recommendation is made by you, all
-                  donations are automatically allocated to Savings. Any
-                  Withdrawal requests are reviewed and processed on a monthly
-                  basis.
+                  grant request (“Withdrawal”) to Better Giving. Unless you make
+                  a different recommendation, all donations are allocated to
+                  Grant. Any Withdrawal requests are reviewed and processed on a
+                  monthly basis.
                 </li>
                 <li>
                   <U>
@@ -211,14 +217,41 @@ export default function TermsNonprofits() {
                   equivalent of the charitable organization by the relevant
                   regulatory and/or governmental agencies in your jurisdiction,
                   and that such recognition is not currently revoked. If you are
-                  registered outside of the United States and wish to receive
-                  grants from Better Giving, you are required to enter into and
-                  comply with the terms and conditions of the Fiscal Sponsorship
-                  and Grant Agreement, which is incorporated by reference
-                  herein. In the event that there is any conflict between this
-                  Agreement and any term or condition in the Fiscal Sponsorship
-                  and Grant Agreement, the Fiscal Sponsorship and Grant
-                  Agreement shall control.
+                  registered outside of the United States, or you are a fiscally
+                  sponsored U.S. nonprofit corporation, you are required to
+                  enter into and comply with the terms and conditions of the
+                  Fiscal Sponsorship and Grant Agreement, which is incorporated
+                  by reference herein. In the event that there is any conflict
+                  between this Agreement and any term or condition in the Fiscal
+                  Sponsorship and Grant Agreement, the Fiscal Sponsorship and
+                  Grant Agreement shall control.
+                </li>
+                <li>
+                  <U>
+                    <i>Fiscally Sponsored U.S. Nonprofit Corporations</i>
+                  </U>
+                  . If you are a nonprofit corporation organized in the United
+                  States and do not hold IRS recognition under Section
+                  501(c)(3), you may receive grants only as a fiscally sponsored
+                  NPO. You must meet the eligibility requirements of the Fiscal
+                  Sponsorship and Grant Agreement, including active status with
+                  your State, and we take steps to confirm them.
+                </li>
+                <li>
+                  <U>
+                    <i>
+                      Other Fiscally Sponsored Projects in the United States
+                    </i>
+                  </U>
+                  . Individuals resident in the United States, unincorporated
+                  groups based in the United States and companies organized in
+                  the United States, carrying out a charitable project, may
+                  receive grants only as fiscally sponsored grantees under the
+                  Fiscal Sponsorship and Grant Agreement, on the additional
+                  conditions it sets out. Outside the United States, an
+                  individual, unincorporated group or company is not eligible,
+                  and only an organization registered as the equivalent of a
+                  charitable organization in its own jurisdiction may apply.
                 </li>
                 <li>
                   You must promptly update and notify us in case of any changes
@@ -248,22 +281,30 @@ export default function TermsNonprofits() {
                   A written statement that describes your charitable purposes;
                 </li>
                 <li>
-                  A valid form of personal identification. (Only for Non-US
-                  NPOs);
+                  A valid form of personal identification. (Only for fiscally
+                  sponsored NPOs);
                 </li>
                 <li>
                   Your organization’s registration/organizing documents, and any
                   certificates and/or other official documents issued by any
                   regulatory/governmental agencies evidencing charitable status
                   in the jurisdiction in which you are organized. (Only for
-                  Non-US NPOs).
+                  fiscally sponsored NPOs).
+                </li>
+                <li>
+                  For fiscally sponsored U.S. nonprofit corporations: your filed
+                  articles of incorporation, a current certificate of status
+                  from your Secretary of State and your EIN confirmation letter.
                 </li>
                 <li>
                   Bank account information for a current bank account held
-                  solely in the name of your organization;
+                  solely in the name of your organization or, for a fiscally
+                  sponsored individual or unincorporated group, in the name the
+                  Fiscal Sponsorship and Grant Agreement allows;
                 </li>
                 <li>
-                  Bank account verification letter. (Only for Non-US NPOs);
+                  Bank account verification letter. (Only for fiscally sponsored
+                  NPOs);
                 </li>
                 <li>
                   If you are registered in the U.S., your organization’s
@@ -272,7 +313,7 @@ export default function TermsNonprofits() {
                 </li>
                 <li>
                   A signed copy of the Fiscal Sponsorship and Grant Agreement
-                  (Only for Non-US NPOs)
+                  (Only for fiscally sponsored NPOs)
                 </li>
                 <li>A valid, working email address; and</li>
                 <li>
@@ -370,9 +411,11 @@ export default function TermsNonprofits() {
               condition of receiving grants in accordance with the Agreement,
               you hereby represent and warrant that all bank account information
               provided to Better Giving pertains to bank account(s) held solely
-              in the name of your NPO, and managed and maintained by duly
-              authorized legal representatives in accordance with any and all
-              applicable state, federal and national laws.
+              in the name of your NPO or, for a fiscally sponsored individual or
+              unincorporated group, in the name the Fiscal Sponsorship and Grant
+              Agreement allows, and managed and maintained by duly authorized
+              legal representatives in accordance with any and all applicable
+              state, federal and national laws.
             </li>
             <li>
               All grant disbursements made by Better Giving to you may only be
@@ -483,14 +526,15 @@ export default function TermsNonprofits() {
               throughout Section 4.
             </li>
             <li>
-              <b>Fees:</b> Registering on the Platform and receiving grants from
-              Better Giving are free for NPOs: we do not charge you a fee for
-              either. The only fees and amounts that can apply to donations made
-              to support you are those described in this Section 4(k) and any
-              Recovery Amount under Sections 4(g) through 4(j), which can
-              include the payment processing and dispute fees that a Reversed
-              Donation cost Better Giving. There are no other fees or recurring
-              charges.
+              <b>Fees:</b> Registering on the Platform is free. For fiscally
+              sponsored NPOs, Better Giving’s fiscal sponsorship fee is 2.9% of
+              each donation and grant received for the NPO’s sponsored fund, as
+              set out in the Fiscal Sponsorship and Grant Agreement. The only
+              fees and amounts that can apply to donations made to support you
+              are those described in this Section 4(k) and any Recovery Amount
+              under Sections 4(g) through 4(j), which can include the payment
+              processing and dispute fees that a Reversed Donation cost Better
+              Giving. There are no other fees or recurring charges.
               <ol>
                 <li>
                   <U>Donor Fees</U>. NPOs may elect to have Donor Fees set as
@@ -499,12 +543,10 @@ export default function TermsNonprofits() {
                   donations made.
                 </li>
                 <li>
-                  <U>Better Giving Alliance and Grant Procurement Fees</U>: On
-                  occasion, Better Giving provides special services including:
-                  (1) launching exclusive campaigns with partner organizations
-                  (2) seeking grant funding on behalf of our Fiscally Sponsored
-                  NPOs. For these efforts, Better Giving assesses a 2.9% flat
-                  fee on all donations made.
+                  <U>Better Giving Alliance Fees</U>: On occasion, Better Giving
+                  provides special services including launching exclusive
+                  campaigns with partner organizations. For these efforts,
+                  Better Giving assesses a 2.9% flat fee on all donations made.
                 </li>
                 <li>
                   <U>External Bank Transfer Fees</U>. External fees are applied

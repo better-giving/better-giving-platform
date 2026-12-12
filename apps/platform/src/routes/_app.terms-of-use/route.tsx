@@ -6,7 +6,7 @@ import { metas } from "#/helpers/seo";
 import { terms_date_label } from "@/terms";
 import type { Route } from "./+types/route";
 
-const EFFECTIVE = terms_date_label("2026-10-23");
+const EFFECTIVE = terms_date_label("2026-12-18");
 
 const U = ({ children }: PropsWithChildren) => (
   <span className="underline">{children}</span>
@@ -51,10 +51,11 @@ export default function TermsDonors() {
         In furtherance of its charitable mission, Better Giving (1) receives
         donations from Donors and makes follow-on grants to NPOs based upon
         Donor recommendations; (2) provides fiscal sponsorship services to
-        qualifying NPOs, and accepts donations and grants on their behalf; and
-        (3) maintains and manages a board designated endowment fund (or
-        quasi-endowment) (hereinafter the “<b>Fund</b>”) to support NPOs with
-        sustainable grant funding, at Better Giving’s sole discretion.
+        qualifying NPOs, accepting donations and grants for their projects and
+        making grants to them; and (3) maintains and manages a board designated
+        endowment fund (or quasi-endowment) (hereinafter the “<b>Fund</b>”) to
+        support NPOs with sustainable grant funding, at Better Giving’s sole
+        discretion.
       </p>
       <p>
         By making donations to Better Giving, you acknowledge and represent that
@@ -66,7 +67,12 @@ export default function TermsDonors() {
       <p>
         We may revise and update these Terms from time to time at our sole
         discretion. A change takes effect seven (7) days after we post it,
-        unless the posting states a later date.
+        unless the posting states a later date. The prior version of these
+        Terms, effective October 23, 2026, remains available at{" "}
+        <Link to={href("/terms-of-use-2026-10")}>
+          Donor Terms of Use (October 2026)
+        </Link>
+        .
       </p>
       <p>
         The headings and subheadings are for reference only and do not limit the
@@ -159,11 +165,13 @@ export default function TermsDonors() {
               standing under Section 501(c)(3) of the Internal Revenue Code or
               in the case of non-US organizations, recognized as the equivalent
               of a charitable organization by the appropriate regulatory and/or
-              governmental agencies in the relevant jurisdiction. If
-              circumstances make it impossible or inappropriate to disburse
-              funds to the recommended charitable organization, we may, at our
-              sole discretion, select an alternate charitable organization to
-              receive the grant. You acknowledge that the ultimate discretion in
+              governmental agencies in the relevant jurisdiction or, for a
+              fiscally sponsored project, that it meets the conditions of its
+              fiscal sponsorship agreement with Better Giving. If circumstances
+              make it impossible or inappropriate to disburse funds to the
+              recommended charitable organization, we may, at our sole
+              discretion, select an alternate charitable organization to receive
+              the grant. You acknowledge that the ultimate discretion in
               fulfilling a grant recommendation rests with Better Giving.
             </li>
             <li>
@@ -177,11 +185,13 @@ export default function TermsDonors() {
               <b>Charitable Use</b>. Donations made to Better Giving may only be
               used for charitable purposes in accordance with any and all
               applicable local, state, federal or national laws. In compliance
-              with the Internal Revenue Code, grants are not permitted to
-              individuals; for non-charitable purposes; for political purposes
-              or to support political campaign activities; or for any purpose
-              that would provide benefits, goods or services to Donors or other
-              related parties.
+              with the Internal Revenue Code, grants are not permitted for
+              non-charitable purposes; to individuals, except to an individual
+              resident in the United States to carry out a charitable project
+              under a fiscal sponsorship agreement with Better Giving; for
+              political purposes or to support political campaign activities; or
+              for any purpose that would provide benefits, goods or services to
+              Donors or other related parties.
             </li>
           </ol>
         </li>
@@ -198,15 +208,16 @@ export default function TermsDonors() {
           <ol className="list-[lower-alpha]">
             <li>
               <b>Donation for Immediate Grant</b> (“Grant”). Donations allocated
-              for Grant are granted to the NPO on a monthly basis at the
-              discretion of Better Giving.
+              for Grant are granted to the NPO at least monthly, on a schedule
+              set by Better Giving, once the NPO’s balance reaches its payout
+              minimum, at the discretion of Better Giving.
             </li>
             <li>
               <b>Money-Market</b> (“Savings”). Donations allocated to Savings
               are maintained in a money-market account to accrue interest until
               the NPO makes a grant request (“Withdrawal”) to Better Giving.
-              Unless a different investment recommendation is made by NPO, all
-              donations are automatically allocated to Savings.
+              Unless the NPO makes a different recommendation, all donations are
+              allocated to Grant.
             </li>
             <li>
               <b>Sustainability Fund</b> (“Investment”). Donations allocated to
