@@ -9,6 +9,8 @@
 // `vp run task:<name>`; the root's `vp run -r <name>` reaches the member
 // through that script.
 
+import type { UserConfig } from "vite-plus";
+
 // a cached task runs in a filtered env: it sees only the variables listed
 // here (plus its default system list), and every variable in `cache.env` is
 // part of the cache key. a var one member alone reads goes in that member's
@@ -125,8 +127,13 @@ const env_files = [{ auto: true }, base_tsconfig, ".env", ".env.*"];
 // it.
 const dependencies_build = {
   task: "task:build",
-  from: ["dependencies", "devDependencies", "peerDependencies"],
-} as const;
+  // a mutable array: vite-plus's `from` type rejects a readonly tuple
+  from: [
+    "dependencies" as const,
+    "devDependencies" as const,
+    "peerDependencies" as const,
+  ],
+};
 
 interface IBuild {
   command: string;
@@ -179,11 +186,10 @@ export const typecheck_task = ({ command }: ITypecheck) => ({
   },
 });
 
-// the `run` block of a member's vite.config.ts. spread into a `defineConfig`
-// object so vite's own config type, which has no `run` key, never sees it.
-export const define_tasks = (tasks: Record<string, object>) => ({
-  run: { tasks },
-});
+// the `run` block of a member's vite.config.ts, spread into its `defineConfig`
+// object. typed by vite-plus's own config, which knows the `run` key.
+type Tasks = NonNullable<NonNullable<UserConfig["run"]>["tasks"]>;
+export const define_tasks = (tasks: Tasks) => ({ run: { tasks } });
 
 interface IScope {
   getStore(): unknown;

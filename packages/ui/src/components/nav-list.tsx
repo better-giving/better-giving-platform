@@ -234,7 +234,7 @@ function Group({ group, tips }: { group: NavGroup; tips: boolean }) {
   );
   if (!group.title) return list;
   return (
-    // biome-ignore lint/a11y/useSemanticElements: a fieldset groups form controls, not links
+    // a fieldset groups form controls, not links
     <div role="group" aria-labelledby={title_id} className="grid gap-0.5">
       <h2
         id={title_id}

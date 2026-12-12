@@ -1,5 +1,5 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
-import { defineConfig } from "vite";
+import { defineConfig } from "vite-plus";
 import { build_task, define_tasks, typecheck_task } from "../../vite.tasks.ts";
 
 // only `cf build` reads this file; the studio itself is bundled by

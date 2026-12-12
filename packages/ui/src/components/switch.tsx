@@ -100,7 +100,7 @@ function BareSwitch({
     <input
       {...props}
       type="checkbox"
-      // biome-ignore lint/a11y/useAriaPropsForRole: the checked state is native; ARIA in HTML forbids aria-checked on a checkbox
+      // oxlint-disable-next-line jsx-a11y/role-has-required-aria-props -- the checked state is native; ARIA in HTML forbids aria-checked on a checkbox
       role="switch"
       className={`${TRACK[size]} ${classes}`}
     />
@@ -149,7 +149,7 @@ function LabelledSwitch({
       <input
         {...props}
         type="checkbox"
-        // biome-ignore lint/a11y/useAriaPropsForRole: the checked state is native; ARIA in HTML forbids aria-checked on a checkbox
+        // oxlint-disable-next-line jsx-a11y/role-has-required-aria-props -- the checked state is native; ARIA in HTML forbids aria-checked on a checkbox
         role="switch"
         className={TRACK.xs}
         aria-labelledby={label_id}

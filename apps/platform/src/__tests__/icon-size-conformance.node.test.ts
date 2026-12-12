@@ -57,7 +57,7 @@ function sized_tags(text: string): Sized[] {
   // lucide glyph reached through data is still a call site.
   const re = /<([A-Z][\w.]*|[a-z]\w*\.[\w.]+)(?=[\s/>])/g;
   let m: RegExpExecArray | null;
-  // biome-ignore lint/suspicious/noAssignInExpressions: the exec loop idiom
+  // the exec loop idiom
   while ((m = re.exec(text)) !== null) {
     let depth = 0;
     let quote: string | null = null;
@@ -147,7 +147,7 @@ function class_values(text: string): { n: number; body: string }[] {
   const out: { n: number; body: string }[] = [];
   const re = /\bclass(?:Name|es)?\s*=|@apply\b/g;
   let m: RegExpExecArray | null;
-  // biome-ignore lint/suspicious/noAssignInExpressions: the exec loop idiom
+  // the exec loop idiom
   while ((m = re.exec(text)) !== null) {
     let i = m.index + m[0].length;
     const n = text.slice(0, m.index).split("\n").length;

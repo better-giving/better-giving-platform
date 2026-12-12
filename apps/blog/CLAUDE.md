@@ -15,7 +15,7 @@ repo root (`vp run` delegates) or scope with `--filter`:
 
 ## AFTER YOU EDIT (required)
 
-there is NO drift guard in lefthook — stale types ship silently if you skip
+there is NO drift guard in the pre-commit hook — stale types ship silently if you skip
 this. so whenever you change:
 
 - **`schemaTypes/`** (document shape) → run `pnpm --filter blog schema && pnpm --filter blog typegen`

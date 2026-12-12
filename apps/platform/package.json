@@ -8,13 +8,10 @@
     "migrate": "node --env-file-if-exists=.env .server/pg/migrate.ts",
     "deploy:staging": "pnpm run build && pnpm run migrate && cf deploy --prebuilt",
     "deploy:prod": "CLOUDFLARE_ENV=production pnpm run build && pnpm run migrate && cf deploy --prebuilt",
-    "format": "biome check --write .",
-    "format-unsafe": "biome check --write --unsafe src",
-    "lint": "biome check .",
     "dev": "cf dev",
     "typecheck": "vp run task:typecheck",
     "test": "vp run task:test",
-    "coverage": "vitest --run --coverage --bail 1"
+    "coverage": "vp test run --coverage --bail 1"
   },
   "browserslist": {
     "development": [
@@ -106,9 +103,9 @@
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
     "@types/ws": "8.18.1",
-    "@vitest/browser": "5.0.0",
-    "@vitest/browser-playwright": "5.0.0",
-    "@vitest/coverage-v8": "5.0.0",
+    "@vitest/browser": "5.1.2",
+    "@vitest/browser-playwright": "5.1.2",
+    "@vitest/coverage-v8": "5.1.2",
     "citty": "0.2.2",
     "drizzle-kit": "0.31.10",
     "msw": "2.14.5",
@@ -116,8 +113,9 @@
     "tailwindcss": "4.3.1",
     "type-fest": "4.20.0",
     "typescript": "catalog:",
-    "vite": "8.1.5",
-    "vitest": "5.0.0",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:",
     "vitest-browser-react": "2.3.0"
   },
   "msw": {

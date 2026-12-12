@@ -4,7 +4,7 @@ import { reactRouter } from "@react-router/dev/vite";
 import { sentryReactRouter } from "@sentry/react-router";
 import tailwind from "@tailwindcss/vite";
 import { playwright } from "@vitest/browser-playwright";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type Plugin } from "vite-plus";
 import {
   build_task,
   define_tasks,
@@ -202,7 +202,7 @@ export default defineConfig((config) => {
           "HOSTING_TOKEN",
         ],
       }),
-      "task:test": test_task({ command: "vitest --run --bail 1" }),
+      "task:test": test_task({ command: "vp test run --bail 1" }),
       "task:typecheck": typecheck_task({
         command: "react-router typegen && tsc --noEmit",
       }),

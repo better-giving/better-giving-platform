@@ -355,7 +355,7 @@ export function ChecklistView({
       </Card>
 
       {confirming ? (
-        // biome-ignore lint/a11y/useSemanticElements: a fieldset groups form fields, not a question and its two answers
+        // a fieldset groups form fields, not a question and its two answers
         <div
           role="group"
           aria-label={words.confirm_label}

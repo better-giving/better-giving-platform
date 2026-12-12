@@ -68,7 +68,7 @@ export function HighlightedCode({
   return (
     <div
       className={classes}
-      // biome-ignore lint/security/noDangerouslySetInnerHtml: shiki output of a static, in-repo code string
+      // shiki output of a static, in-repo code string
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );

@@ -74,7 +74,7 @@ export function LineStory({ json, field, teaser }: ILineStory) {
   const text = to_text(json).replace(/\s+/g, " ").trim();
   const p = useRef<HTMLParagraphElement>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new story's text re-measures whether it still runs past the cut
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- a new story's text re-measures whether it still runs past the cut
   useEffect(() => {
     const el = p.current;
     if (open || !el) return;
@@ -131,7 +131,7 @@ export function Story({ json, cut, field }: IStory) {
 
   // overflow hides the rest from the eye alone: a link under the fade or past
   // it would still take focus, and scroll the box rather than open it
-  // biome-ignore lint/correctness/useExhaustiveDependencies: json brings new links and overflows mounts or drops the fade, and either moves the line links are cut at
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- json brings new links and overflows mounts or drops the fade, and either moves the line links are cut at
   useEffect(() => {
     const box = body.current;
     if (!box) return;

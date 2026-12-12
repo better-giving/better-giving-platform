@@ -18,7 +18,7 @@ Internal package (`private`), a **built** server-side PayPal SDK. Ships the `Pay
 
 `build` = `tsc` (per `tsconfig.json`) → `dist/`. Generated types are committed, so the build is compile-only (hermetic — no network). Runs in `vp run -r build` (task `task:build`, `vite.config.ts`); its `output` caches `dist/**`, and it's built before platform (its consumer).
 
-- **`tsconfig.json` extends `tsconfig.base.json`** and adds the emit config raw `tsc` needs (see the tsconfig comments). Same built-member pattern as crypto, which emits via tsup instead.
+- **`tsconfig.json` extends `tsconfig.base.json`** and adds the emit config raw `tsc` needs (see the tsconfig comments). Same built-member pattern as crypto, which emits via `vp pack` instead.
 - After changing `src/`, run `pnpm --filter @better-giving/paypal build`.
 
 ## `generate` maintenance script

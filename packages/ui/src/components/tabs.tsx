@@ -122,7 +122,7 @@ export function TabList({
   const { value } = useTabsContext();
   const wrapper = useRef<HTMLDivElement>(null);
   const mounted = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: it runs when the selected tab changes, which it reads from the DOM
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- it runs when the selected tab changes, which it reads from the DOM
   useEffect(() => {
     const row = wrapper.current;
     if (!row) return;

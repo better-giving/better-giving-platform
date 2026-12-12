@@ -1,5 +1,5 @@
 {
-  // type-check only (noEmit, module:preserve from base) — tsup owns emit.
+  // type-check only (noEmit, module:preserve from base) — vp pack owns emit.
   // resolveJsonModule for the committed src/generated/**.json imports (base
   // already sets it; kept here as intent).
   // allowImportingTsExtensions: scripts/*.ts import siblings with explicit

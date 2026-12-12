@@ -2,7 +2,7 @@
   "name": "@better-giving/stocks",
   "private": true,
   "type": "module",
-  "description": "Stock ticker + broker-dealer data library, built via tsup",
+  "description": "Stock ticker + broker-dealer data library, built via vp pack",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
@@ -12,13 +12,11 @@
   },
   "scripts": {
     "build": "vp run task:build",
-    "lint": "biome check .",
-    "format": "biome check --write .",
     "generate-tickers": "node --env-file=.env ./src/scripts/generate-tickers.ts",
     "generate-brokers": "node ./src/scripts/generate-brokers.ts"
   },
   "devDependencies": {
-    "tsup": "8.5.1",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
   }
 }

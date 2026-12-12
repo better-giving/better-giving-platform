@@ -36,7 +36,7 @@ Always use `--bail 1` to fail fast on first error:
 
 ```bash
 # from apps/platform/
-pnpm vitest run --bail 1 src/path/to/test.test.tsx
+pnpm exec vp test run --bail 1 src/path/to/test.test.tsx
 ```
 
 Every test file imports `{ describe, expect, test, vi }` from `"vitest"` explicitly despite `globals: true` — line 1 of any new file.

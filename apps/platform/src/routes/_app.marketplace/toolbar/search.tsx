@@ -128,7 +128,6 @@ export function Search({ classes = "" }: { classes?: string }) {
   // step back keeps what was typed while it loaded, and the filters changed
   // since the push.
   const landed = useRef({ key: location.key, query: url_query });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: location.key is the trigger — a landed navigation, not a read
   useEffect(() => {
     const prev = landed.current;
     // mount: the box may hold text typed before hydration
@@ -190,6 +189,7 @@ export function Search({ classes = "" }: { classes?: string }) {
     if (box.value === url_query || moved_on) return;
     debounced_write.cancel();
     write(box.value, { replace: step ? undefined : true });
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- location.key is the trigger — a landed navigation, not a read
   }, [location.key]);
 
   return (

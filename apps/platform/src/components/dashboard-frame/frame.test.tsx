@@ -48,7 +48,7 @@ const account = { name: "Amara Lindqvist", email: "amara@example.org" };
 afterEach(async () => {
   await cleanup();
   await reset_viewport();
-  // biome-ignore lint/suspicious/noDocumentCookie: clears the one cookie the frame writes
+  // clears the one cookie the frame writes
   document.cookie = "dashboard_rail=; Path=/; Max-Age=0";
 });
 

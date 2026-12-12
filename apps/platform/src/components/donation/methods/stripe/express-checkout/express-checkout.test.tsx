@@ -101,7 +101,6 @@ vi.mock("@stripe/react-stripe-js", () => ({
     // mount-only: `onLoadError` is an inline arrow, so keeping it in the deps
     // would re-fire the handler on every re-render and quietly turn the
     // `toHaveBeenCalledOnce()` assertions below into "called at least once".
-    // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only by design, per the note above
     useEffect(() => {
       if (el.load_error) {
         onLoadError({ elementType: "expressCheckout", error: el.error });
@@ -112,6 +111,7 @@ vi.mock("@stripe/react-stripe-js", () => ({
         availablePaymentMethods: el.methods,
       });
       el.ready_calls += 1;
+      // oxlint-disable-next-line react-hooks/exhaustive-deps -- mount-only by design, per the note above
     }, []);
     // the label gives preflight a box to click; empty, the button is 0x0
     return (

@@ -13,7 +13,7 @@ export function Label({
   required?: boolean;
 }) {
   return (
-    // biome-ignore lint/a11y/noLabelWithoutControl: generic wrapper; consumer associates via htmlFor or nesting
+    // generic wrapper; consumer associates via htmlFor or nesting
     <label data-required={required} {...props} className={`${className} label`}>
       {props.children}
     </label>
