@@ -8,7 +8,7 @@
 // (ASSET_BASE_URL, ASSETS_S3_*, SENTRY_AUTH_TOKEN, SENTRY_PROJECT) are read by
 // the build from the shell and `.env*` files, never by the worker.
 // DATABASE_URL_UNPOOLED is migrate's alone, and migrations do not run from the
-// worker; staging still holds it as a secret.
+// worker; staging's worker holds it as a secret.
 //
 // every text var and secret each worker holds is declared below, per stage:
 // `cf deploy` replaces the worker's text variables with exactly these, so a
@@ -302,7 +302,7 @@ const PRODUCTION_VARS = {
 
 // the first 8 characters of the commit the build runs on: Workers Builds sets
 // WORKERS_CI_COMMIT_SHA (developers.cloudflare.com/workers/ci-cd/builds/configuration/).
-// connector hello and the error reporter's release read it. a build outside
+// connector hello and the error reporter read it as RELEASE. a build outside
 // Workers Builds (a hand-run deploy) has no sha, so RELEASE is left undeclared:
 // a "dev" string would beat the reporter's own fallbacks and group every event
 // under it, while an unset RELEASE is what hello already reports as "dev".
@@ -394,7 +394,7 @@ export default defineConfig({
       // a missing SMTP password is.
       EMAIL: bindings.sendEmail(),
       ...secret_bindings,
-      // every text var is declared here and the dashboard is no longer their
+      // every text var is declared here and the dashboard is not their
       // source: cf has no `keep_vars` equivalent, so a deploy replaces the
       // worker's text variables with exactly these. a new var goes in
       // STAGING_VARS and PRODUCTION_VARS (SHARED_VARS when both take the same

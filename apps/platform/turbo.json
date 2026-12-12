@@ -22,8 +22,8 @@
         // staging when unset, production when "production". a build for one
         // must never serve a cache hit for the other.
         "CLOUDFLARE_ENV",
-        // cloudflare.config.ts declares its first 8 characters as the RELEASE
-        // text var, so the build output differs per commit. this entry only
+        // cloudflare.config.ts declares the first 8 characters of this sha as
+        // the RELEASE text var, so the build output differs per commit. this entry only
         // matters to a build run through turbo (`turbo run build`), where it
         // keeps a cache hit from another commit from carrying the wrong
         // release and passes the var through; `pnpm run build` and the deploy
