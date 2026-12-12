@@ -256,12 +256,7 @@ async function render_dashboard_with_transfer(npo_id: number) {
       ],
     },
   ]);
-  return await render(
-    <Stub
-      initialEntries={[`/admin/${npo_id}/dashboard`]}
-      future={{ v8_middleware: true }}
-    />
-  );
+  return await render(<Stub initialEntries={[`/admin/${npo_id}/dashboard`]} />);
 }
 
 async function render_dashboard_with_withdraw(npo_id: number) {
@@ -298,12 +293,7 @@ async function render_dashboard_with_withdraw(npo_id: number) {
       ],
     },
   ]);
-  return await render(
-    <Stub
-      initialEntries={[`/admin/${npo_id}/dashboard`]}
-      future={{ v8_middleware: true }}
-    />
-  );
+  return await render(<Stub initialEntries={[`/admin/${npo_id}/dashboard`]} />);
 }
 
 async function render_dashboard(npo_id: number) {
@@ -326,12 +316,7 @@ async function render_dashboard(npo_id: number) {
       ],
     },
   ]);
-  return await render(
-    <Stub
-      initialEntries={[`/admin/${npo_id}/dashboard`]}
-      future={{ v8_middleware: true }}
-    />
-  );
+  return await render(<Stub initialEntries={[`/admin/${npo_id}/dashboard`]} />);
 }
 
 async function render_investments(npo_id: number) {
@@ -345,10 +330,7 @@ async function render_investments(npo_id: number) {
     },
   ]);
   return await render(
-    <Stub
-      initialEntries={[`/admin/${npo_id}/investments`]}
-      future={{ v8_middleware: true }}
-    />
+    <Stub initialEntries={[`/admin/${npo_id}/investments`]} />
   );
 }
 
@@ -378,10 +360,7 @@ async function render_investments_with_withdraw(npo_id: number) {
     },
   ]);
   return await render(
-    <Stub
-      initialEntries={[`/admin/${npo_id}/investments`]}
-      future={{ v8_middleware: true }}
-    />
+    <Stub initialEntries={[`/admin/${npo_id}/investments`]} />
   );
 }
 
@@ -415,10 +394,7 @@ async function render_investments_with_transfer(npo_id: number) {
     },
   ]);
   return await render(
-    <Stub
-      initialEntries={[`/admin/${npo_id}/investments`]}
-      future={{ v8_middleware: true }}
-    />
+    <Stub initialEntries={[`/admin/${npo_id}/investments`]} />
   );
 }
 

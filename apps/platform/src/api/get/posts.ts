@@ -14,14 +14,16 @@ export const posts = async (page: number) => {
 };
 
 /** the post page's path, its slug encoded as one segment (slugs are studio
- * free text; `href` doesn't encode); null for a slug holding a lone surrogate,
- * which no url can carry */
+ * free text; `href` leaves `$&+,:;=@` bare, so they are escaped here: a bare
+ * `&` would break the sitemap's xml); null for a slug holding a lone
+ * surrogate, which no url can carry */
 export const post_path = (slug: string) => {
-  let segment: string;
   try {
-    segment = encodeURIComponent(slug);
+    return href("/blog/:slug", { slug }).replace(
+      /[$&+,:;=@]/g,
+      (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
+    );
   } catch {
     return null;
   }
-  return href("/blog/:slug", { slug: segment });
 };

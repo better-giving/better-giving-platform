@@ -63,10 +63,7 @@ function render_route(npo_id: number) {
     },
   ]);
   return render(
-    <Stub
-      initialEntries={[`/admin/${npo_id}/savings/withdraw`]}
-      future={{ v8_middleware: true }}
-    />
+    <Stub initialEntries={[`/admin/${npo_id}/savings/withdraw`]} />
   );
 }
 

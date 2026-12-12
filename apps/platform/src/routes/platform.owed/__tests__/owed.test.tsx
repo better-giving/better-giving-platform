@@ -251,9 +251,7 @@ function open_platform(path: string, viewer: IViewer) {
       ],
     },
   ]);
-  return render(
-    <Stub initialEntries={[path]} future={{ v8_middleware: true }} />
-  );
+  return render(<Stub initialEntries={[path]} />);
 }
 
 describe("amounts owed", () => {

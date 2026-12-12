@@ -15,7 +15,7 @@
 
 Load **`kru:lead`** before building, reviewing, or dispatching a seat — it carries how the team works.
 
-- **routes** → `kru:react-router-builder` — react-router 7.18.3 + `@react-router/fs-routes`: `apps/platform/src/routes/`, `apps/docs/src/routes/`, and the React Email templates in `packages/emails/` (a template is the sending seat's, not the UI builder's)
+- **routes** → `kru:react-router-builder` — react-router 8.5.4 + `@react-router/fs-routes`: `apps/platform/src/routes/`, `apps/docs/src/routes/`, and the React Email templates in `packages/emails/` (a template is the sending seat's, not the UI builder's)
 - **ui** → `kru:react-ui-builder` — `@ark-ui/react` 5.37.2 + tailwind 4.3.1: `packages/ui/`, `apps/platform/src/components/`
 - **data** → `kru:postgres-architect` — drizzle-orm 0.45.2 + `@neondatabase/serverless` 1.1.0, drizzle-kit migrations, `@electric-sql/pglite` in tests: `apps/platform/.server/pg/`
 - **auth** → `kru:better-auth-specialist` — better-auth 1.6.22: `apps/platform/src/.server/auth/`

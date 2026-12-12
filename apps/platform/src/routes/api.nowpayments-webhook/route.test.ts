@@ -166,6 +166,28 @@ describe("api.nowpayments-webhook action", () => {
     expect(capture_exception_mock).not.toHaveBeenCalled();
   });
 
+  it("logs the payment's ids as top-level fields", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    donation_get_mock.mockResolvedValue(undefined);
+    await deliver({
+      order_id: "don-404",
+      parent_payment_id: 7,
+      payment_id: 42,
+      payment_status: "finished",
+    });
+
+    expect(info).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: "nowpayments_webhook",
+        order_id: "don-404",
+        payment_id: 42,
+        status: "finished",
+        parent_payment_id: 7,
+      })
+    );
+    info.mockRestore();
+  });
+
   it("acknowledges an unrecognized status without settling or writing", async () => {
     donation_get_mock.mockResolvedValue({ id: "don-1", status: "intent" });
     const res = await deliver({

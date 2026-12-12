@@ -1,4 +1,4 @@
-// the cron triggers: each expression in wrangler.jsonc `triggers.crons` runs
+// the cron triggers: each expression in cloudflare.config.ts `triggers` runs
 // the handler its qstash route runs, in-process, inside a db scope of its own.
 import { index as grants_execute } from "#/routes/api.cron.grants/handler";
 import { partner_events_tick } from "#/routes/api.cron.partner-events/tick";
@@ -7,7 +7,7 @@ import type { IWaitUntil } from "$/pg/db-scope";
 
 type Job = "grants-execute" | "partner-events";
 
-/** the job each cron in wrangler.jsonc `triggers.crons` runs (UTC) */
+/** the job each cron in cloudflare.config.ts `triggers` runs (UTC) */
 export const SCHEDULE: Record<string, Job> = {
   // the day after each grants notice: lib/constants/grants.ts's GRANTS_CRON
   // (days 1, 4, … 31) plus GRANTS_EXEC_DELAY_DAYS. the 2nd … 29th are one
@@ -48,7 +48,7 @@ export async function run_scheduled(
   if (!job) throw new Error(`no job runs on cron "${cron}"`);
   const on = (enabled ?? "").split(",").map((j) => j.trim());
   if (!on.includes(job)) {
-    console.info(`${job} skipped: CRON_JOBS does not name it`);
+    console.info({ event: "cron_skipped", job, cron, reason: "not_enabled" });
     return;
   }
   await with_db_scope(ctx, JOBS[job]);

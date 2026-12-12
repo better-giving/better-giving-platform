@@ -477,10 +477,7 @@ describe("fund donation → settlement across 3 NPOs → DB + UI", () => {
     ]);
 
     const screen = await render(
-      <Stub
-        initialEntries={[`/campaigns/${FUND_ID}`]}
-        future={{ v8_middleware: true }}
-      />
+      <Stub initialEntries={[`/campaigns/${FUND_ID}`]} />
     );
     render_screen = screen;
 
@@ -516,12 +513,7 @@ describe("fund donation → settlement across 3 NPOs → DB + UI", () => {
       },
     ]);
 
-    const screen = await render(
-      <Stub
-        initialEntries={[`/org/${npo_a_id}`]}
-        future={{ v8_middleware: true }}
-      />
-    );
+    const screen = await render(<Stub initialEntries={[`/org/${npo_a_id}`]} />);
     render_screen = screen;
 
     await expect
@@ -550,9 +542,7 @@ describe("fund donation → settlement across 3 NPOs → DB + UI", () => {
       },
     ]);
 
-    const screen = await render(
-      <Stub initialEntries={["/forms"]} future={{ v8_middleware: true }} />
-    );
+    const screen = await render(<Stub initialEntries={["/forms"]} />);
     render_screen = screen;
 
     // page heading loads
@@ -593,10 +583,7 @@ describe("fund donation → settlement across 3 NPOs → DB + UI", () => {
     ]);
 
     const screen = await render(
-      <Stub
-        initialEntries={[`/refunds/${DON_ID}/refund`]}
-        future={{ v8_middleware: true }}
-      />
+      <Stub initialEntries={[`/refunds/${DON_ID}/refund`]} />
     );
     render_screen = screen;
 

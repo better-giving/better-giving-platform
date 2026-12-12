@@ -29,6 +29,7 @@
     "./plugins/**/*.ts",
     "./jobs/**/*.ts",
     "./workers/**/*.ts",
+    "cloudflare.config.ts",
     "drizzle.config.ts",
     "vite.config.ts"
   ],

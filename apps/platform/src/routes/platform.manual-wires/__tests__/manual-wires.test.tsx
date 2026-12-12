@@ -199,12 +199,7 @@ async function open_wires() {
       ],
     },
   ]);
-  return render(
-    <Stub
-      initialEntries={["/platform/manual-wires"]}
-      future={{ v8_middleware: true }}
-    />
-  );
+  return render(<Stub initialEntries={["/platform/manual-wires"]} />);
 }
 
 type Screen = Awaited<ReturnType<typeof render>>;

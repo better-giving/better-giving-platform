@@ -105,12 +105,7 @@ async function render_settings(npo_id: number) {
     },
   ]);
 
-  return await render(
-    <Stub
-      initialEntries={[`/admin/${npo_id}/settings`]}
-      future={{ v8_middleware: true }}
-    />
-  );
+  return await render(<Stub initialEntries={[`/admin/${npo_id}/settings`]} />);
 }
 
 // --- donation tab — defaults ---
@@ -720,9 +715,7 @@ async function render_tab_history(npo_id: number, entry: string) {
       ],
     },
   ]);
-  return render(
-    <Stub initialEntries={[entry]} future={{ v8_middleware: true }} />
-  );
+  return render(<Stub initialEntries={[entry]} />);
 }
 
 describe("settings tabs", () => {
@@ -840,10 +833,7 @@ describe("settings tabs", () => {
       },
     ]);
     const screen = await render(
-      <Stub
-        initialEntries={[`/admin/${npo.id}/settings`]}
-        future={{ v8_middleware: true }}
-      />
+      <Stub initialEntries={[`/admin/${npo.id}/settings`]} />
     );
     const receipt = screen.getByLabelText(/tax receipt message/i);
     await expect.element(receipt).toBeVisible();
@@ -888,10 +878,7 @@ describe("settings tabs", () => {
       },
     ]);
     const screen = await render(
-      <Stub
-        initialEntries={[`/admin/${npo.id}/settings`]}
-        future={{ v8_middleware: true }}
-      />
+      <Stub initialEntries={[`/admin/${npo.id}/settings`]} />
     );
     const receipt = screen.getByLabelText(/tax receipt message/i);
     await expect.element(receipt).toBeVisible();

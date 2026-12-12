@@ -4,7 +4,7 @@
 import { captureException } from "@sentry/core";
 import { DrizzleQueryError } from "drizzle-orm/errors";
 import { HttpError } from "@/helpers/https";
-import { redact } from "./redact";
+import { redact, redact_text } from "./redact";
 
 // user errors (4xx Responses, thrown data() with 4xx status, a refused
 // HttpError) are expected and must not page the team. everything else reaches
@@ -149,26 +149,164 @@ function scrub(error: unknown, seen = new Set<unknown>()): unknown {
   return copy;
 }
 
+const MAX_CAUSES = 5;
+
+// `cause` is whatever the wrapping code passed, and a chain can loop back
+function cause_chain(err: Error): Error[] {
+  const seen = new Set<unknown>([err]);
+  const chain: Error[] = [];
+  let next = err.cause;
+  while (next !== undefined && !seen.has(next) && chain.length < MAX_CAUSES) {
+    seen.add(next);
+    const link = normalize(next) as Error;
+    chain.push(link);
+    next = link.cause;
+  }
+  return chain;
+}
+
+function pg_fields(err: object | undefined): Record<string, unknown> {
+  const pg: Record<string, unknown> = {};
+  if (!err) return pg;
+  for (const f of PG_FIELDS) {
+    if (f in err) pg[f] = (err as Record<string, unknown>)[f];
+  }
+  return pg;
+}
+
+// context keys Workers Logs should index at the top level of the entry
+const INDEXED = [
+  "donation_id",
+  "don_id",
+  "npo_id",
+  "endow_id",
+  "dist_id",
+  "order_id",
+  "provider",
+  "where",
+] as const;
+
+// a context may hold anything a caller had to hand, a cycle included, and the
+// log line must still be one json-serialisable object. a cycle is a reference
+// back to an ancestor of the current value — a value merely reached twice
+// (the same amount under two keys) is logged in full both times.
+function json_safe(value: unknown): unknown {
+  try {
+    const ancestors: unknown[] = [];
+    const text = JSON.stringify(value, function (this: unknown, _, v) {
+      if (typeof v === "bigint") return v.toString();
+      if (!v || typeof v !== "object") return v;
+      // the replacer walks depth-first and `this` is the value's holder, so
+      // everything above the holder on the stack is a finished sibling branch
+      while (ancestors.length && ancestors.at(-1) !== this) ancestors.pop();
+      if (ancestors.includes(v)) return "[circular]";
+      // JSON.stringify writes an Error as `{}`
+      const out =
+        v instanceof Error
+          ? { name: v.name, message: v.message, stack: v.stack }
+          : v;
+      ancestors.push(out);
+      return out;
+    });
+    return JSON.parse(text ?? "null");
+  } catch {
+    return describe(Object(value));
+  }
+}
+
+// redact copies plain objects and errors only, so a URL or class instance
+// keeps its token until it is serialised — redaction runs on the result
+function safe_redacted(value: unknown): unknown {
+  return redact(json_safe(value));
+}
+
+// `normalize` describes a non-Error from its own fields, after redact ran
+function redacted_fields(err: Error) {
+  return {
+    name: err.name,
+    message: redact_text(err.message),
+    stack: err.stack && redact_text(err.stack),
+  };
+}
+
+/**
+ * the one object a report logs, for Cloudflare Workers Logs to index by field.
+ * built from the scrubbed error and the serialised, redacted context, with the
+ * error's message and stack redacted again once `normalize` has built them.
+ */
+function log_entry(
+  error: unknown,
+  { level, tag }: Severity,
+  context: Record<string, unknown> | undefined
+): Record<string, unknown> {
+  const e = normalize(error) as Error;
+  const chain = cause_chain(e);
+  const pg = pg_fields(
+    [e, ...chain].find((link) => PG_FIELDS.some((f) => f in link))
+  );
+  const causes = chain.map(redacted_fields);
+  const indexed: Record<string, unknown> = {};
+  for (const k of INDEXED) {
+    const v = context?.[k];
+    if (typeof v === "string" || typeof v === "number") indexed[k] = v;
+  }
+  return {
+    event: "report",
+    level,
+    tag,
+    error: {
+      ...redacted_fields(e),
+      ...pg,
+      ...(causes.length ? { causes } : {}),
+    },
+    ...indexed,
+    ...(context ? { context } : {}),
+  };
+}
+
+type Severity =
+  | { level: "error"; tag: "bug" }
+  | { level: "warning"; tag: "degraded" }
+  | { level: "info"; tag: "user" };
+
+// a user error never reaches sentry, and its log line must not read as a bug
+function severity_of(error: unknown, level: "error" | "warning"): Severity {
+  if (is_user_error(error)) return { level: "info", tag: "user" };
+  return level === "error" ? { level, tag: "bug" } : { level, tag: "degraded" };
+}
+
+function write(level: Severity["level"], ...args: unknown[]): void {
+  if (level === "error") console.error(...args);
+  else if (level === "warning") console.warn(...args);
+  else console.info(...args);
+}
+
 function capture(
   raw: unknown,
   level: "error" | "warning",
   raw_context?: Record<string, unknown>
 ): void {
   const error = redact(scrub(raw));
-  const context = redact(raw_context);
-  if (level === "error") console.error(error, context);
-  else console.warn(error, context);
-  if (is_user_error(error)) return;
+  const context =
+    raw_context &&
+    (safe_redacted(raw_context) as Record<string, unknown> | undefined);
+  const severity = severity_of(error, level);
+  // devtools expands a live error and its causes; the flat entry is for
+  // Workers Logs, which only the server writes to
+  if (typeof window === "undefined") {
+    write(severity.level, log_entry(error, severity, context));
+  } else write(severity.level, error, context);
+  if (severity.tag === "user") return;
   // preserve the original non-Error value as extra context so opaque objects aren't lost.
   const extra =
     error instanceof Error || error instanceof Response
       ? context
-      : { ...context, original_error: error };
+      : { ...context, original_error: safe_redacted(error) };
   // bugsink stores and displays level but deliberately does not index it as a
   // searchable tag, so the error/degraded split is carried by a tag of our own.
-  captureException(normalize(error), {
+  captureException(redact(normalize(error)), {
     level,
-    tags: { report: level === "error" ? "bug" : "degraded" },
+    tags: { report: severity.tag },
     ...(extra ? { extra } : {}),
   });
 }

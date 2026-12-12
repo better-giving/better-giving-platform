@@ -37,24 +37,14 @@ function stub(Child = Modal) {
 describe("RouteModal", () => {
   test("renders children inside a portal", async () => {
     const Stub = stub();
-    const screen = await render(
-      <Stub
-        initialEntries={["/parent/child"]}
-        future={{ v8_middleware: true }}
-      />
-    );
+    const screen = await render(<Stub initialEntries={["/parent/child"]} />);
     await expect.element(screen.getByText("modal body")).toBeVisible();
     await expect.element(screen.getByText("parent route")).toBeVisible();
   });
 
   test("is named by its first heading, or by an explicit title", async () => {
     const Stub = stub();
-    const screen = await render(
-      <Stub
-        initialEntries={["/parent/child"]}
-        future={{ v8_middleware: true }}
-      />
-    );
+    const screen = await render(<Stub initialEntries={["/parent/child"]} />);
     await expect
       .element(
         screen.getByRole("dialog", { name: "Refund preview", exact: true })
@@ -67,12 +57,7 @@ describe("RouteModal", () => {
         <p>modal body</p>
       </RouteModal>
     ));
-    const titled = await render(
-      <Titled
-        initialEntries={["/parent/child"]}
-        future={{ v8_middleware: true }}
-      />
-    );
+    const titled = await render(<Titled initialEntries={["/parent/child"]} />);
     await expect
       .element(
         titled.getByRole("dialog", { name: "Edit allocation", exact: true })
@@ -94,12 +79,7 @@ describe("RouteModal", () => {
       );
     }
     const Stub = stub(Busy);
-    const screen = await render(
-      <Stub
-        initialEntries={["/parent/child"]}
-        future={{ v8_middleware: true }}
-      />
-    );
+    const screen = await render(<Stub initialEntries={["/parent/child"]} />);
     const press = (name: string) =>
       (screen.getByRole("button", { name }).element() as HTMLElement).click();
     const press_escape = () =>
@@ -133,12 +113,7 @@ describe("RouteModal", () => {
 
   test("Escape closes by navigating to parent (default '..')", async () => {
     const Stub = stub();
-    const screen = await render(
-      <Stub
-        initialEntries={["/parent/child"]}
-        future={{ v8_middleware: true }}
-      />
-    );
+    const screen = await render(<Stub initialEntries={["/parent/child"]} />);
     await expect.element(screen.getByText("modal body")).toBeVisible();
     // ark dismissable layer attaches its document-level escape listener via
     // a deferred raf, so retry the keydown until the modal actually unmounts.
