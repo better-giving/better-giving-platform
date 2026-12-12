@@ -48,9 +48,7 @@ describe("PublicLayout header", () => {
     "stays pinned to the top of the viewport on a %s route",
     async (_, path) => {
       const Stub = layout_stub();
-      const screen = await render(
-        <Stub initialEntries={[path]} future={{ v8_middleware: true }} />
-      );
+      const screen = await render(<Stub initialEntries={[path]} />);
       await expect.element(screen.getByText("section 299")).toBeInTheDocument();
 
       window.scrollTo(0, 2000);
@@ -66,9 +64,7 @@ describe("PublicLayout header", () => {
 
   test("the announcement bar scrolls away while the header pins", async () => {
     const Stub = layout_stub();
-    const screen = await render(
-      <Stub initialEntries={["/about-us"]} future={{ v8_middleware: true }} />
-    );
+    const screen = await render(<Stub initialEntries={["/about-us"]} />);
     await expect.element(screen.getByText("section 299")).toBeInTheDocument();
 
     window.scrollTo(0, 2000);
@@ -86,9 +82,7 @@ describe("PublicLayout header", () => {
     "a hash jump lands the target below the pinned header on a %s route",
     async (_, path) => {
       const Stub = layout_stub();
-      const screen = await render(
-        <Stub initialEntries={[path]} future={{ v8_middleware: true }} />
-      );
+      const screen = await render(<Stub initialEntries={[path]} />);
       await expect.element(screen.getByText("section 299")).toBeInTheDocument();
 
       document.getElementById("section-150")!.scrollIntoView();
@@ -103,9 +97,7 @@ describe("PublicLayout header", () => {
 
   test("scroll-padding equals the header's measured height", async () => {
     const Stub = layout_stub();
-    const screen = await render(
-      <Stub initialEntries={["/about-us"]} future={{ v8_middleware: true }} />
-    );
+    const screen = await render(<Stub initialEntries={["/about-us"]} />);
     await expect.element(screen.getByText("section 299")).toBeInTheDocument();
 
     const header = screen.container.querySelector("header") as HTMLElement;
@@ -121,9 +113,7 @@ describe("PublicLayout ground", () => {
     ["minimal", "/marketplace"],
   ])("a %s route (%s) sits on --background", async (_, path) => {
     const Stub = layout_stub();
-    const screen = await render(
-      <Stub initialEntries={[path]} future={{ v8_middleware: true }} />
-    );
+    const screen = await render(<Stub initialEntries={[path]} />);
     await expect.element(screen.getByText("section 299")).toBeInTheDocument();
 
     // resolve the token through a probe so the assertion names the token, not

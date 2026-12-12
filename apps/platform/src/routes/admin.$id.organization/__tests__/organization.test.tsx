@@ -134,12 +134,7 @@ function stub(npo_id: number, route_action: unknown = action) {
 
 async function render_org(npo_id: number, route_action: unknown = action) {
   const Stub = stub(npo_id, route_action);
-  return render(
-    <Stub
-      initialEntries={[`/admin/${npo_id}/organization`]}
-      future={{ v8_middleware: true }}
-    />
-  );
+  return render(<Stub initialEntries={[`/admin/${npo_id}/organization`]} />);
 }
 
 async function render_profile(npo_id: number) {
@@ -237,10 +232,7 @@ async function post(npo_id: number, body: { slug: string; tagline?: string }) {
     },
   ]);
   const screen = await render(
-    <Stub
-      initialEntries={[`/admin/${npo_id}/organization`]}
-      future={{ v8_middleware: true }}
-    />
+    <Stub initialEntries={[`/admin/${npo_id}/organization`]} />
   );
   await screen.getByRole("button", { name: "save" }).click();
   return screen;
@@ -1082,10 +1074,7 @@ describe("organization — switching profiles", () => {
       },
     ]);
     const screen = await render(
-      <Stub
-        initialEntries={[`/admin/${first.id}/organization`]}
-        future={{ v8_middleware: true }}
-      />
+      <Stub initialEntries={[`/admin/${first.id}/organization`]} />
     );
 
     const tagline = screen.getByLabelText(/tagline/i);
@@ -1592,10 +1581,7 @@ async function submit_json(npo_id: number, body: INpoUpdate) {
   ]);
 
   const screen = await render(
-    <Stub
-      initialEntries={[`/admin/${npo_id}/organization`]}
-      future={{ v8_middleware: true }}
-    />
+    <Stub initialEntries={[`/admin/${npo_id}/organization`]} />
   );
   await screen.getByRole("button", { name: "save" }).click();
 }

@@ -59,10 +59,7 @@ describe("referrals of a nonprofit whose referral ID isn't issued yet", () => {
       },
     ]);
     const screen = await render(
-      <Stub
-        initialEntries={[`/admin/${NPO_ID}/referrals`]}
-        future={{ v8_middleware: true }}
-      />
+      <Stub initialEntries={[`/admin/${NPO_ID}/referrals`]} />
     );
 
     await expect
@@ -104,10 +101,7 @@ describe("referrals of a nonprofit whose referral ID isn't issued yet", () => {
       },
     ]);
     const screen = await render(
-      <Stub
-        initialEntries={[`/admin/${NPO_ID}/referrals`]}
-        future={{ v8_middleware: true }}
-      />
+      <Stub initialEntries={[`/admin/${NPO_ID}/referrals`]} />
     );
 
     await expect

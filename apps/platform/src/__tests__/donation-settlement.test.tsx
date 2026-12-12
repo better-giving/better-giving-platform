@@ -403,10 +403,7 @@ describe("payment_intent.succeeded → settlement → UI", () => {
     ]);
 
     const screen = await render(
-      <Stub
-        initialEntries={[`/admin/${npo_id}/donations`]}
-        future={{ v8_middleware: true }}
-      />
+      <Stub initialEntries={[`/admin/${npo_id}/donations`]} />
     );
     render_screen = screen;
 
@@ -448,9 +445,7 @@ describe("payment_intent.succeeded → settlement → UI", () => {
       },
     ]);
 
-    const screen = await render(
-      <Stub initialEntries={["/donations"]} future={{ v8_middleware: true }} />
-    );
+    const screen = await render(<Stub initialEntries={["/donations"]} />);
     render_screen = screen;
 
     // recipient name + payment method (capitalize renders "card" → "card")
@@ -483,9 +478,7 @@ describe("payment_intent.succeeded → settlement → UI", () => {
       },
     ]);
 
-    const screen = await render(
-      <Stub initialEntries={["/revenue"]} future={{ v8_middleware: true }} />
-    );
+    const screen = await render(<Stub initialEntries={["/revenue"]} />);
     render_screen = screen;
 
     // wait for page load
@@ -536,12 +529,7 @@ describe("payment_intent.succeeded → settlement → UI", () => {
       },
     ]);
 
-    const screen = await render(
-      <Stub
-        initialEntries={[`/org/${npo_id}`]}
-        future={{ v8_middleware: true }}
-      />
-    );
+    const screen = await render(<Stub initialEntries={[`/org/${npo_id}`]} />);
     render_screen = screen;
 
     await expect
@@ -590,10 +578,7 @@ describe("payment_intent.succeeded → settlement → UI", () => {
     ]);
 
     const screen = await render(
-      <Stub
-        initialEntries={[`/org/${npo_id}/program/${PROGRAM_ID}`]}
-        future={{ v8_middleware: true }}
-      />
+      <Stub initialEntries={[`/org/${npo_id}/program/${PROGRAM_ID}`]} />
     );
     render_screen = screen;
 
@@ -632,9 +617,7 @@ describe("payment_intent.succeeded → settlement → UI", () => {
       },
     ]);
 
-    const screen = await render(
-      <Stub initialEntries={["/forms"]} future={{ v8_middleware: true }} />
-    );
+    const screen = await render(<Stub initialEntries={["/forms"]} />);
     render_screen = screen;
 
     await expect
@@ -664,9 +647,7 @@ describe("payment_intent.succeeded → settlement → UI", () => {
       },
     ]);
 
-    const screen = await render(
-      <Stub initialEntries={["/forms"]} future={{ v8_middleware: true }} />
-    );
+    const screen = await render(<Stub initialEntries={["/forms"]} />);
     render_screen = screen;
 
     await expect

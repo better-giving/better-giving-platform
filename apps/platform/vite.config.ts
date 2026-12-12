@@ -1,9 +1,10 @@
 /// <reference types="vitest/config" />
+import path from "node:path";
 import { reactRouter } from "@react-router/dev/vite";
 import { sentryReactRouter } from "@sentry/react-router";
 import tailwind from "@tailwindcss/vite";
 import { playwright } from "@vitest/browser-playwright";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { uploads_sourcemaps } from "./lib/env";
 import { devtools_json } from "./plugins/devtools-json";
 import { inline_binary } from "./plugins/inline-binary";
@@ -58,21 +59,50 @@ export default defineConfig((config) => {
           finalize: false,
           deploy: false,
         },
-        // pinned rather than left to the sdk: 10.53.1 deletes
-        // `<buildDirectory>/**/*.map` when this is unset, while its published
-        // type says `@default []` and its source-map plugin's docstring says an
-        // explicitly-set `sourcemap` opts out of deletion. a `todo(v11)` sits
-        // over that path. client maps only: a map that survives in
-        // build/client is served from the public assets, while build/server's
-        // stay for `wrangler deploy` to upload (`upload_source_maps` in
-        // wrangler.jsonc) and are never served.
-        sourcemaps: { filesToDeleteAfterUpload: ["build/client/**/*.map"] },
+        // sourcemaps.filesToDeleteAfterUpload is set by client_map_cleanup below
       },
       config
     );
-  // imported lazily, so vitest and typegen never load wrangler. it runs the
+  // pinned rather than left to the sdk: 10.53.1 deletes
+  // `<buildDirectory>/**/*.map` when filesToDeleteAfterUpload is unset, while
+  // its published type says `@default []` and its source-map plugin's
+  // docstring says an explicitly-set `sourcemap` opts out of deletion. a
+  // `todo(v11)` sits over that path. client maps only: a map that survives in
+  // the Worker's assets folder is served from the public assets, while the
+  // server bundle's stay for `cf deploy` to upload (the ssr environment's
+  // build.sourcemap below) and are never served. the client folder is the
+  // cloudflare plugin's client outDir, resolved the way react-router.config.ts
+  // resolves it, so the glob follows the folder wherever the plugin moves it.
+  // set on the resolved config because that is the object buildEnd reads:
+  // vite's config merge copies sentry's options, so the object passed to
+  // sentryReactRouter never sees a later write.
+  const client_map_cleanup: Plugin | false = sentry_upload && {
+    name: "sentry-client-map-cleanup",
+    apply: "build",
+    configResolved(resolved) {
+      const client_dir = path.resolve(
+        resolved.root,
+        resolved.environments.client.build.outDir
+      );
+      const { sentryConfig } = resolved as typeof resolved & {
+        sentryConfig?: {
+          sourcemaps?: { filesToDeleteAfterUpload?: string | string[] };
+        };
+      };
+      if (!sentryConfig) {
+        throw new Error(
+          "[vite.config] sentryConfig missing from the resolved config: client source maps would ship public"
+        );
+      }
+      sentryConfig.sourcemaps = {
+        ...sentryConfig.sourcemaps,
+        filesToDeleteAfterUpload: [`${client_dir}/**/*.map`],
+      };
+    },
+  };
+  // imported lazily, so vitest and typegen never load workerd. it runs the
   // server build in workerd as the `ssr` environment react-router builds into,
-  // entry `main` in wrangler.jsonc.
+  // entry `worker.entrypoint` in cloudflare.config.ts.
   const cf =
     !is_test &&
     !is_typegen &&
@@ -86,6 +116,7 @@ export default defineConfig((config) => {
     rr7,
     tailwind(),
     sentry,
+    client_map_cleanup,
   ];
   return {
     base: asset_base,
@@ -98,8 +129,8 @@ export default defineConfig((config) => {
       sourcemap: sentry_upload && "hidden",
     },
     // the server is its own environment and always emits: `build.sourcemap`
-    // outranks the cloudflare plugin's upload_source_maps default (the `false`
-    // above would switch the server's off), and build/server is never served.
+    // outranks the cloudflare plugin's default (the `false` above would switch
+    // the server's off), and the server bundle is never served.
     ...(is_test
       ? {}
       : { environments: { ssr: { build: { sourcemap: true } } } }),
@@ -109,6 +140,9 @@ export default defineConfig((config) => {
     server: { port: 4200, strictPort: true, allowedHosts: [".ngrok-free.app"] },
     resolve: {
       tsconfigPaths: true,
+      // one react-router (the app's v8) in the bundle: workspace packages
+      // import it from their own copy, and two would split the router context
+      dedupe: ["react-router"],
       // workerd's module is not installable under node: vitest gets an empty
       // `env`, and tests hand a binding to the code that takes one
       alias: is_test

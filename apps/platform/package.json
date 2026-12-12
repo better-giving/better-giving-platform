@@ -4,14 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "react-router build",
+    "build": "cf build",
     "migrate": "node --env-file-if-exists=.env .server/pg/migrate.ts",
-    "deploy:staging": "pnpm run build && pnpm run migrate && wrangler deploy",
-    "deploy:prod": "CLOUDFLARE_ENV=production pnpm run build && pnpm run migrate && wrangler deploy",
+    "deploy:staging": "pnpm run build && pnpm run migrate && cf deploy --prebuilt",
+    "deploy:prod": "CLOUDFLARE_ENV=production pnpm run build && pnpm run migrate && cf deploy --prebuilt",
     "format": "biome check --write .",
     "format-unsafe": "biome check --write --unsafe src",
     "lint": "biome check .",
-    "dev": "react-router dev",
+    "dev": "cf dev",
     "typecheck": "react-router typegen && tsc --noEmit",
     "test": "vitest --run --bail 1",
     "coverage": "vitest --run --coverage --bail 1"
@@ -51,8 +51,8 @@
     "@portabletext/editor": "7.5.2",
     "@portabletext/react": "6.2.0",
     "@portabletext/toolkit": "5.0.2",
-    "@react-router/fs-routes": "7.18.5",
-    "@react-router/node": "7.18.5",
+    "@react-router/fs-routes": "8.5.4",
+    "@react-router/node": "8.5.4",
     "@sanity/client": "7.22.1",
     "@sanity/image-url": "2.1.1",
     "@sentry/cloudflare": "10.53.1",
@@ -85,7 +85,7 @@
     "react-dom": "19.2.9",
     "react-email": "6.1.1",
     "react-hook-form": "7.75.0",
-    "react-router": "7.18.5",
+    "react-router": "8.5.4",
     "recharts": "2.15.2",
     "remix-client-cache": "3.0.0",
     "remix-hook-form": "7.1.1",
@@ -97,9 +97,10 @@
     "ws": "8.21.0"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "1.72.1",
+    "@cloudflare/vite-plugin": "2.0.1",
+    "cf": "1.0.0",
     "@electric-sql/pglite": "0.4.5",
-    "@react-router/dev": "7.18.5",
+    "@react-router/dev": "8.5.4",
     "@tailwindcss/typography": "0.5.19",
     "@types/node": "catalog:",
     "@types/react": "19.2.18",
@@ -117,8 +118,7 @@
     "typescript": "catalog:",
     "vite": "8.1.5",
     "vitest": "5.0.0",
-    "vitest-browser-react": "2.3.0",
-    "wrangler": "4.171.0"
+    "vitest-browser-react": "2.3.0"
   },
   "msw": {
     "workerDirectory": [

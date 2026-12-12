@@ -190,7 +190,7 @@ export const sentry = {
 } as const;
 
 /** the running build's release: RELEASE where the deploy sets it (the worker,
- * `wrangler deploy --var RELEASE:<sha>`), else vercel's own commit sha. read
+ * the deploy's RELEASE text variable), else vercel's own commit sha. read
  * per call, not at import */
 export const release = (): string | undefined =>
   process.env.RELEASE?.trim() ||

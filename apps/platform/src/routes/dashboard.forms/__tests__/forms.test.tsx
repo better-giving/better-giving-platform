@@ -134,12 +134,7 @@ async function render_page() {
       ],
     },
   ]);
-  return await render(
-    <Stub
-      initialEntries={["/dashboard/forms"]}
-      future={{ v8_middleware: true }}
-    />
-  );
+  return await render(<Stub initialEntries={["/dashboard/forms"]} />);
 }
 
 describe("donor reads a form's donation count", () => {
