@@ -159,8 +159,14 @@ export async function handle_reg_updated(reg: IReg) {
     } catch (err) {
       report_error(err, { reg_id: reg.id });
     }
-    const deal = await create_deal(reg.o_name || "missing");
-    console.info(deal);
+    // reported and left like the alert above: the contact/company sync below
+    // still runs.
+    try {
+      const deal = await create_deal(reg.o_name || "missing");
+      console.info(deal);
+    } catch (err) {
+      report_error(err, { reg_id: reg.id, during: "hubspot deal" });
+    }
   }
 
   // the swallowing send, and an at-most-once kind behind it: a redelivery would
@@ -228,13 +234,23 @@ export async function handle_reg_updated(reg: IReg) {
     cmp.bank_statament = doc_href(bnk.bos, base_url);
   }
 
+  // each sync is reported on its own, so a refused contact doesn't cost the
+  // company its row, and a failure is never silent on an at-most-once kind.
   if (ctp) {
-    const contact = await update_or_create_contact(reg.r_id, ctp);
-    console.info(`hubspot contact:${contact?.id}`);
+    try {
+      const contact = await update_or_create_contact(reg.r_id, ctp);
+      console.info(`hubspot contact:${contact?.id}`);
+    } catch (err) {
+      report_error(err, { reg_id: reg.id, during: "hubspot contact" });
+    }
   }
 
   if (cmp) {
-    const company = await update_or_create_company(reg.id, cmp);
-    console.info(`hubspot company:${company?.id}`);
+    try {
+      const company = await update_or_create_company(reg.id, cmp);
+      console.info(`hubspot company:${company?.id}`);
+    } catch (err) {
+      report_error(err, { reg_id: reg.id, during: "hubspot company" });
+    }
   }
 }
