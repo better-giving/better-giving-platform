@@ -19,6 +19,12 @@ export function show_toast(opts: {
   toaster.create({ description: opts.message, type: opts.type });
 }
 
+// the manager is module-global, so a toast outlives the tree that raised it;
+// a test drops what it left behind with this rather than waiting out the timer
+export function clear_toasts() {
+  toaster.remove();
+}
+
 const icons: Record<string, React.ReactNode> = {
   success: <CircleCheck className="icon-lg text-success shrink-0" />,
   error: <CircleAlert className="icon-lg text-destructive shrink-0" />,
