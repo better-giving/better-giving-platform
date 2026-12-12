@@ -190,6 +190,11 @@ export default defineConfig((config) => {
           // when unset, production when "production". a build for one must
           // never serve a cache hit for the other.
           "CLOUDFLARE_ENV",
+          // workers builds' commit sha: cloudflare.config.ts declares its first
+          // 8 characters as the worker's RELEASE. keyed, not passed through,
+          // because the build output differs per commit, and a cache hit from
+          // another commit would carry that commit's release.
+          "WORKERS_CI_COMMIT_SHA",
           // the rest of lib/env.ts's SERVER_KEYS the shared list does not
           // carry: check_env reads them at build, and a filtered env would
           // hand the guard none of a shell's values for them.
