@@ -57,8 +57,7 @@ afterAll(async () => {
   process.env.BASE_URL = saved_env.BASE_URL;
   process.env.CONNECTOR_RETURN_URL = saved_env.CONNECTOR_RETURN_URL;
   process.env.CONNECTOR_ORIGINS = saved_env.CONNECTOR_ORIGINS;
-  if (saved_env.STAGE === undefined) delete process.env.STAGE;
-  else process.env.STAGE = saved_env.STAGE;
+  process.env.STAGE = saved_env.STAGE;
   await test_db.current?.client.close();
 });
 
