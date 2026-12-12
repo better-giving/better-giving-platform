@@ -5,11 +5,23 @@
 // the shared task definitions stay in vite.tasks.ts: members import their
 // helpers, and a member importing this file would drag its lint and staged
 // blocks into every `vp run` task-graph read.
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vite-plus";
+
+// every file the design registry installed into @better-giving/ui. the
+// registry owns them and `bg-design diff --check` keeps them identical to its
+// copy, so neither lint nor format may touch them.
+const registry = JSON.parse(
+  readFileSync(new URL("./packages/ui/bg-design.json", import.meta.url), "utf8")
+) as { dir: string; items: Record<string, { files: Record<string, string> }> };
+const registry_owned = Object.values(registry.items).flatMap((item) =>
+  Object.keys(item.files).map((file) => `packages/ui/${registry.dir}/${file}`)
+);
 
 // paths no tool should touch: generated, vendored or served as-is, and
 // artifacts a build writes.
 const generated = [
+  ...registry_owned,
   "**/package.json",
   "**/*.{md,mdx,yaml,yml,html}",
   "**/*.svg",

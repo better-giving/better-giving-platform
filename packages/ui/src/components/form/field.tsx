@@ -147,7 +147,7 @@ function useLimitStatus(
     latest.current = { count, messages };
   });
   const [said, set_said] = useState("");
-  // each keystroke (a new count) restarts the pause
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each keystroke (a new count) restarts the pause
   useEffect(() => {
     if (limit === undefined) return;
     const timer = setTimeout(() => {

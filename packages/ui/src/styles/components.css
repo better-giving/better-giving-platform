@@ -373,6 +373,7 @@
   }
 
   .btn-destructive-outline {
+    /* biome-ignore lint/style/noDescendingSpecificity: the edge only, beside the a.btn-* fill */
     &[aria-disabled="true"],
     &:disabled,
     &:is(.pending, [aria-busy="true"]) {
@@ -506,6 +507,7 @@
       outline: 2px solid var(--ring);
       outline-offset: 2px;
     }
+    /* biome-ignore lint/style/noDescendingSpecificity: unrelated to a.btn-* selectors */
     &[aria-disabled="true"],
     &:disabled {
       pointer-events: none;
@@ -513,6 +515,7 @@
     /* read-only is muted like disabled but stays selectable and copyable: it
        takes pointer events, text selection and focus, and keeps the text
        cursor. only the hover edge is withheld, above. */
+    /* biome-ignore lint/style/noDescendingSpecificity: unrelated to a.btn-* selectors */
     &[aria-disabled="true"],
     &[readonly],
     &:disabled {
@@ -804,6 +807,7 @@
     }
     /* stays focusable, so a reason beside it can be reached; the component
        blocks the activation */
+    /* biome-ignore lint/style/noDescendingSpecificity: unrelated to a.btn-* selectors */
     &[aria-disabled="true"] {
       background-color: var(--gray-3);
       border-color: var(--hairline);
@@ -942,6 +946,7 @@
 
     /* the header row is a well on the table's fill: step 3 on step 2, so
        the labels read apart from the rows under them. */
+    /* biome-ignore lint/style/noDescendingSpecificity: unrelated to the shell selectors above */
     & thead th {
       background-color: var(--panel);
     }
@@ -1030,10 +1035,13 @@
           background-color: var(--gray-4);
         }
       }
+      /* biome-ignore lint/style/noDescendingSpecificity: unrelated to .btn-* selectors */
       &:active {
         background-color: var(--gray-5);
       }
+      /* biome-ignore lint/style/noDescendingSpecificity: unrelated to .btn-* selectors */
       &:disabled,
+      /* biome-ignore lint/style/noDescendingSpecificity: unrelated to a.btn-* selectors */
         &[aria-disabled="true"] {
         background-color: var(--gray-3);
         color: var(--gray-11);
