@@ -14,10 +14,9 @@ export const posts = async (page: number) => {
 };
 
 /** the post page's path, its slug encoded as one segment (slugs are studio
- * free text; `href` encodes it, but leaves `$&+,:;=@` as they are, so those
- * are escaped here: a bare `&` would break the sitemap's xml and the url stays
- * what it was); null for a slug holding a lone surrogate, which no url can
- * carry */
+ * free text; `href` leaves `$&+,:;=@` bare, so they are escaped here: a bare
+ * `&` would break the sitemap's xml); null for a slug holding a lone
+ * surrogate, which no url can carry */
 export const post_path = (slug: string) => {
   try {
     return href("/blog/:slug", { slug }).replace(
