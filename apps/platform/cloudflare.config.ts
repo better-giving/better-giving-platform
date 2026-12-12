@@ -18,8 +18,9 @@
 // one on a stage only when that stage's worker holds it. lib/env.ts
 // OPTIONAL_KEYS says what an optional one's absence does; production requires
 // SLACK_BOT_TOKEN, SMTP_PASSWORD and HUBSPOT_ACCESS_TOKEN. keys the server
-// reads but no stage sets (HOSTING_URL, HOSTING_TOKEN, STRIPE_CONNECT_ROUTING,
-// CONNECTOR_*) are off until added here.
+// reads but no stage sets (CRON_JOBS, so no cron job runs; HOSTING_URL,
+// HOSTING_TOKEN, STRIPE_CONNECT_ROUTING, CONNECTOR_*, AGENT_DONATION_TOKEN)
+// are off until added here.
 import { bindings, defineConfig, triggers } from "cf/config";
 
 import * as entrypoint from "./workers/app.ts" with { type: "cf-worker" };
