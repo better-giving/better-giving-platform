@@ -14,7 +14,14 @@ interface IConfig {
   worker: {
     name: string;
     compatibilityDate?: string;
-    triggers?: { type?: string; schedule?: string }[];
+    triggers?: {
+      type?: string;
+      schedule?: string;
+      name?: string;
+      deadLetterQueue?: string;
+      maxRetries?: number;
+      maxBatchSize?: number;
+    }[];
     compatibilityFlags?: string[];
     observability?: {
       enabled?: boolean;
@@ -50,7 +57,12 @@ const texts = (w: IConfig["worker"]) =>
       .map(([k, b]) => [k, b.value])
   );
 const crons_of = (w: IConfig["worker"]) =>
-  (w.triggers ?? []).map((t) => t.schedule).sort();
+  (w.triggers ?? [])
+    .filter((t) => t.type === "scheduled")
+    .map((t) => t.schedule)
+    .sort();
+const consumers_of = (w: IConfig["worker"]) =>
+  (w.triggers ?? []).filter((t) => t.type === "queue");
 const bucket = (w: IConfig["worker"], binding: string) => w.env[binding]?.name;
 
 afterEach(() => vi.unstubAllEnvs());
@@ -111,10 +123,11 @@ describe("cloudflare.config.ts stages", () => {
   });
 
   // a deploy replaces the worker's text vars with exactly what is declared
-  test("both stages declare the same text vars, bar the two that belong to one", async () => {
+  test("both stages declare the same text vars, bar the three that belong to one", async () => {
     const staging = Object.keys(texts(await load())).sort();
     const production = Object.keys(texts(await load("production"))).sort();
     expect(staging.filter((k) => !production.includes(k))).toEqual([
+      "CRON_JOBS",
       "HOSTED_SITE_ORIGIN_OVERRIDES",
     ]);
     expect(production.filter((k) => !staging.includes(k))).toEqual([
@@ -256,5 +269,52 @@ describe("cloudflare.config.ts stages", () => {
     for (const value of Object.values(texts(production))) {
       expect(value).not.toMatch(/sandbox|staging/i);
     }
+  });
+});
+
+describe("cloudflare.config.ts queues", () => {
+  test("each stage binds its own queue and dead letter queue, and consumes the first", async () => {
+    const staging = await load();
+    const production = await load("production");
+    for (const w of [staging, production]) {
+      expect(of_type(w, "queue")).toEqual(["QUEUE", "QUEUE_DLQ"]);
+      const [consumer, ...rest] = consumers_of(w);
+      expect(rest).toEqual([]);
+      expect(consumer?.name).toBe(w.env.QUEUE?.name);
+      expect(consumer?.deadLetterQueue).toBe(w.env.QUEUE_DLQ?.name);
+      expect(w.env.QUEUE?.name).not.toBe(w.env.QUEUE_DLQ?.name);
+    }
+    expect(staging.env.QUEUE?.name).toBe("bg-platform-staging-queue");
+    expect(staging.env.QUEUE_DLQ?.name).toBe("bg-platform-staging-dlq");
+    expect(production.env.QUEUE?.name).toBe("better-giving-platform-queue");
+    expect(production.env.QUEUE_DLQ?.name).toBe("better-giving-platform-dlq");
+  });
+
+  test("no queue name is shared between the stages", async () => {
+    const names = async (stage?: string) => {
+      const w = await load(stage);
+      return [w.env.QUEUE?.name, w.env.QUEUE_DLQ?.name];
+    };
+    const [staging, production] = [await names(), await names("production")];
+    expect(staging.filter((n) => production.includes(n))).toEqual([]);
+  });
+
+  // a kind's retries are driven by the consumer; the queue's own max_retries
+  // only bounds a message the consumer never acked
+  test("the consumer's max_retries covers the most retries any kind takes", async () => {
+    const { KINDS, retries_of } = await import("../lib/queue/registry");
+    const most = Math.max(...KINDS.map(retries_of));
+    for (const w of [await load(), await load("production")]) {
+      expect(consumers_of(w)[0]?.maxRetries).toBeGreaterThanOrEqual(most);
+    }
+  });
+
+  test("staging sends on cloudflare and production stays on qstash", async () => {
+    expect(texts(await load()).QUEUE_TRANSPORT).toBe("cloudflare");
+    expect(texts(await load("production")).QUEUE_TRANSPORT).toBe("qstash");
+  });
+
+  test("a bare build, with no stage named, is the staging queue", async () => {
+    expect((await load()).env.QUEUE?.name).toBe("bg-platform-staging-queue");
   });
 });

@@ -1,7 +1,9 @@
 import { Client, Receiver, SignatureError } from "@upstash/qstash";
+import { NPO_DIST } from "@/queue/envelope";
 import { type Kind, type Lane, lane_of } from "@/queue/registry";
 import type { IMsg } from "@/queue/types";
-import { app, base_url, qstash, stage } from "../env";
+import { app, base_url, qstash, queue_transport, stage } from "../env";
+import { send_cf } from "./queue-cf";
 
 export const receiver = new Receiver({
   currentSigningKey: qstash.current_signing_key,
@@ -38,6 +40,9 @@ const queues: Record<Lane, ReturnType<typeof client.queue>> = {
 };
 
 export async function enqueue(...msgs: IMsg[]) {
+  if (queue_transport() === "cloudflare") {
+    return send_cf(msgs, DEDUPE_WINDOW_MS, false);
+  }
   for (const m of msgs) {
     const res = await queues[lane_of(m.id as Kind)].enqueueJSON({
       url: `${base_url}/api/q-handler/${m.id}`,
@@ -66,6 +71,11 @@ export async function enqueue(...msgs: IMsg[]) {
  * owns its own send-once gate.
  */
 export async function schedule(...msgs: IMsg[]) {
+  // queues has no FIFO head to stall, so a delayed message is just a delayed
+  // send; one past its 24 hour hop is sent on by the consumer
+  if (queue_transport() === "cloudflare") {
+    return send_cf(msgs, DEDUPE_WINDOW_MS, true);
+  }
   for (const m of msgs) {
     const res = await client.publishJSON({
       url: `${base_url}/api/q-handler/${m.id}`,
@@ -81,6 +91,18 @@ export async function schedule(...msgs: IMsg[]) {
 export async function don_dist(
   destinations: { id: number; sttl: { id: string }; [k: string]: any }[]
 ) {
+  if (queue_transport() === "cloudflare") {
+    // a message of the npo-dist kind, deduped on the same key qstash gets
+    return send_cf(
+      destinations.map((dest) => ({
+        id: NPO_DIST,
+        payload: dest,
+        dedupe: `${dest.sttl.id}_${dest.id}`,
+      })),
+      DEDUPE_WINDOW_MS,
+      false
+    );
+  }
   for (const dest of destinations) {
     const res = await donation_dist_q.enqueueJSON({
       url: `${base_url}/api/q-don-dist/${dest.id}`,

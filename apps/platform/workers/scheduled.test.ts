@@ -136,13 +136,47 @@ test("the loaded cloudflare config's crons are exactly the scheduled jobs' crons
   vi.stubEnv("CLOUDFLARE_ENV", "production");
   try {
     const mod = (await import("../cloudflare.config.ts")) as {
-      default: { worker: { triggers?: { schedule?: string }[] } };
+      default: {
+        worker: { triggers?: { type?: string; schedule?: string }[] };
+      };
     };
-    const crons = (mod.default.worker.triggers ?? []).map((t) => t.schedule);
+    const crons = (mod.default.worker.triggers ?? [])
+      .filter((t) => t.type === "scheduled")
+      .map((t) => t.schedule);
     expect(crons.length).toBeGreaterThan(0);
     expect([...crons].sort()).toEqual(Object.keys(SCHEDULE).sort());
   } finally {
     vi.unstubAllEnvs();
     vi.doUnmock("./app.ts");
   }
+});
+
+// the jobs a stage runs are its CRON_JOBS text var: staging runs all of them,
+// production none until its cutover
+test("staging's CRON_JOBS names every job in SCHEDULE, and production sets none", async () => {
+  const jobs = [...new Set(Object.values(SCHEDULE))].sort();
+  const cron_jobs = async (stage: string) => {
+    vi.resetModules();
+    vi.doMock("./app.ts", () => ({ default: {} }));
+    vi.stubEnv("CLOUDFLARE_ENV", stage);
+    try {
+      const mod = (await import("../cloudflare.config.ts")) as {
+        default: {
+          worker: { env: Record<string, { type: string; value?: string }> };
+        };
+      };
+      return mod.default.worker.env.CRON_JOBS?.value;
+    } finally {
+      vi.unstubAllEnvs();
+      vi.doUnmock("./app.ts");
+    }
+  };
+
+  expect(
+    (await cron_jobs("staging"))
+      ?.split(",")
+      .map((j) => j.trim())
+      .sort()
+  ).toEqual(jobs);
+  expect(await cron_jobs("production")).toBeUndefined();
 });

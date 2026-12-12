@@ -8,6 +8,7 @@ import {
   type IWorkerEnv,
 } from "$/cloudflare";
 import { with_db_scope } from "$/pg/db";
+import { type IQueueBatch, run_queue } from "./queue";
 import { run_scheduled } from "./scheduled";
 
 const server_build = () => import("virtual:react-router/server-build");
@@ -24,6 +25,9 @@ const app = withSentry(sentry_options, {
   },
   scheduled(controller: { cron: string }, _env: IWorkerEnv, ctx: IWorkerCtx) {
     return run_scheduled(controller.cron, ctx);
+  },
+  queue(batch: IQueueBatch, _env: IWorkerEnv, ctx: IWorkerCtx) {
+    return run_queue(batch, ctx);
   },
 });
 
@@ -42,5 +46,9 @@ export default {
   ) {
     await server_build();
     return app.scheduled(controller, env, ctx);
+  },
+  async queue(batch: IQueueBatch, env: IWorkerEnv, ctx: IWorkerCtx) {
+    await server_build();
+    return app.queue(batch, env, ctx);
   },
 };

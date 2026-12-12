@@ -185,6 +185,12 @@ export const qstash = {
   next_signing_key: process.env.QSTASH_NEXT_SIGNING_KEY,
 } as const;
 
+/** which transport `enqueue`, `schedule` and `don_dist` send on. anything but
+ * "cloudflare", unset included, is qstash: a stage opts into the new queue by
+ * name. read per call, as `release` is */
+export const queue_transport = (): "cloudflare" | "qstash" =>
+  process.env.QUEUE_TRANSPORT === "cloudflare" ? "cloudflare" : "qstash";
+
 export const sentry = {
   dsn: process.env.SENTRY_DSN,
 } as const;

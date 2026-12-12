@@ -80,6 +80,7 @@ export const SERVER_KEYS = [
   "CONNECTOR_ORIGINS",
   "HOSTING_URL",
   "HOSTING_TOKEN",
+  "QUEUE_TRANSPORT",
 ] as const;
 
 export const CLIENT_KEYS = [
@@ -138,6 +139,8 @@ export const OPTIONAL_KEYS = [
   // other and a non-https url
   "HOSTING_URL",
   "HOSTING_TOKEN",
+  // "cloudflare" sends background jobs on cloudflare queues; absent is qstash
+  "QUEUE_TRANSPORT",
 ] as const satisfies readonly ServerKey[];
 
 // optional keys a serve (dev or start) still requires when STAGE is

@@ -30,6 +30,9 @@ vi.mock("#/routes/api.cron.grants/handler", () => ({ index: grants_execute }));
 vi.mock("#/routes/api.cron.partner-events/tick", () => ({
   partner_events_tick,
 }));
+// the consumer's own graph (every queue handler) is not what is under test
+const run_queue = vi.hoisted(() => vi.fn());
+vi.mock("./queue", () => ({ run_queue }));
 
 const { cloudflare_context } = await import("$/cloudflare");
 const { SCHEDULE } = await import("./scheduled");
@@ -78,6 +81,17 @@ describe("worker entry fetch", () => {
     expect(await res.text()).toBe("page");
     await settled();
     expect(close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("worker entry queue", () => {
+  test("hands the batch and the ctx to the consumer", async () => {
+    const { ctx } = make_ctx();
+    const batch = { queue: "q", messages: [] };
+
+    await worker.queue(batch, {} as never, ctx);
+
+    expect(run_queue).toHaveBeenCalledWith(batch, ctx);
   });
 });
 
