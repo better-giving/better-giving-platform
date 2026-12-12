@@ -178,7 +178,6 @@ export default defineConfig((config) => {
         // sourcemap upload gate) in the shared list would miss the cache for
         // every member on each commit.
         extra_env: [
-          "VERCEL_GIT_COMMIT_SHA",
           "SLACK_BOT_TOKEN",
           // the r2 asset upload (utils/upload-client-assets.ts)
           "ASSETS_S3_ENDPOINT",
@@ -190,7 +189,8 @@ export default defineConfig((config) => {
           // never serve a cache hit for the other.
           "CLOUDFLARE_ENV",
           // workers builds' commit sha: cloudflare.config.ts declares its first
-          // 8 characters as the worker's RELEASE. keyed, not passed through,
+          // 8 characters as the worker's RELEASE, and the sourcemap upload above
+          // names its release and gates on it. keyed, not passed through,
           // because the build output differs per commit, and a cache hit from
           // another commit would carry that commit's release.
           "WORKERS_CI_COMMIT_SHA",
