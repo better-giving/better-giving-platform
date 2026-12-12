@@ -57,7 +57,9 @@ afterAll(async () => {
   process.env.BASE_URL = saved_env.BASE_URL;
   process.env.CONNECTOR_RETURN_URL = saved_env.CONNECTOR_RETURN_URL;
   process.env.CONNECTOR_ORIGINS = saved_env.CONNECTOR_ORIGINS;
-  process.env.STAGE = saved_env.STAGE;
+  if (saved_env.STAGE === undefined)
+    Reflect.deleteProperty(process.env, "STAGE");
+  else process.env.STAGE = saved_env.STAGE;
   await test_db.current?.client.close();
 });
 

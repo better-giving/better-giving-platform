@@ -60,7 +60,9 @@ export default defineConfig((config) => {
         // recognizes, and that call is fatal to the build.
         // `inject` stays on (its default) to put the identifier in the bundle.
         release: {
-          name: env.WORKERS_CI_COMMIT_SHA,
+          // the runtime release is the first 8 characters
+          // (cloudflare.config.ts), so the maps must carry the same name
+          name: env.WORKERS_CI_COMMIT_SHA?.trim().slice(0, 8),
           create: false,
           finalize: false,
           deploy: false,
