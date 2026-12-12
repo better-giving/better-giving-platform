@@ -18,7 +18,7 @@ import {
   settle_state_of,
 } from "$/pg/queries/donation";
 import { alert, alert_all } from "./alert";
-import { paid_amount, ref_of, to_settlement } from "./payment";
+import { log_ipn, paid_amount, ref_of, to_settlement } from "./payment";
 import { settle_rates } from "./rates";
 import { handle_refund } from "./refund";
 import { settle_upusd } from "./settled";
@@ -37,8 +37,7 @@ export async function handle_repeat(
   order: IDonation
 ): Promise<void> {
   const ref = ref_of(payment);
-  const log = (msg: string) =>
-    console.info(`nowpayments-webhook: repeated deposit ${msg} ${ref}`);
+  const log = (msg: string) => log_ipn(payment, `repeated deposit ${msg}`);
   const sttl_id = payment.payment_id.toString();
 
   // a clone's enqueue sits after its commit, so a delivery can leave some or

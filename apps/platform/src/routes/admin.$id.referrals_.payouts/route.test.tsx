@@ -50,10 +50,7 @@ describe("referral payouts of a nonprofit whose referral ID isn't issued yet", (
       },
     ]);
     const screen = await render(
-      <Stub
-        initialEntries={[`/admin/${NPO_ID}/referrals/payouts`]}
-        future={{ v8_middleware: true }}
-      />
+      <Stub initialEntries={[`/admin/${NPO_ID}/referrals/payouts`]} />
     );
 
     await expect
@@ -86,10 +83,7 @@ describe("referral payouts of a nonprofit whose referral ID isn't issued yet", (
       },
     ]);
     const screen = await render(
-      <Stub
-        initialEntries={[`/admin/${NPO_ID}/referrals/payouts`]}
-        future={{ v8_middleware: true }}
-      />
+      <Stub initialEntries={[`/admin/${NPO_ID}/referrals/payouts`]} />
     );
 
     await expect.element(screen.getByText("$42.00")).toBeVisible();

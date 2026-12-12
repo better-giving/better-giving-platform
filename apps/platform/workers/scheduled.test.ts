@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { CronExpressionParser } from "cron-parser";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { GRANTS_CRON, GRANTS_EXEC_DELAY_DAYS } from "../lib/constants/grants";
@@ -129,17 +128,21 @@ test("every grants notice's execution day has a grants-execute cron, and no othe
   }
 });
 
-test("wrangler.jsonc's crons are exactly the scheduled jobs' crons", () => {
-  // whole-line comments are the only jsonc the file carries
-  const text = readFileSync(
-    new URL("../wrangler.jsonc", import.meta.url),
-    "utf8"
-  )
-    .split("\n")
-    .filter((line) => !line.trim().startsWith("//"))
-    .join("\n");
-  const config = JSON.parse(text) as { triggers?: { crons?: string[] } };
-  expect([...(config.triggers?.crons ?? [])].sort()).toEqual(
-    Object.keys(SCHEDULE).sort()
-  );
+// the loaded config, as cloudflare-config.test.ts loads it (same ./app.ts
+// mock): a commented-out trigger is not in it
+test("the loaded cloudflare config's crons are exactly the scheduled jobs' crons", async () => {
+  vi.resetModules();
+  vi.doMock("./app.ts", () => ({ default: {} }));
+  vi.stubEnv("CLOUDFLARE_ENV", "production");
+  try {
+    const mod = (await import("../cloudflare.config.ts")) as {
+      default: { worker: { triggers?: { schedule?: string }[] } };
+    };
+    const crons = (mod.default.worker.triggers ?? []).map((t) => t.schedule);
+    expect(crons.length).toBeGreaterThan(0);
+    expect([...crons].sort()).toEqual(Object.keys(SCHEDULE).sort());
+  } finally {
+    vi.unstubAllEnvs();
+    vi.doUnmock("./app.ts");
+  }
 });

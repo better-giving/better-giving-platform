@@ -46,9 +46,7 @@ export function describe_lead_form(
         HydrateFallback: () => null,
       },
     ]);
-    return render(
-      <Stub initialEntries={["/"]} future={{ v8_middleware: true }} />
-    );
+    return render(<Stub initialEntries={["/"]} />);
   };
 
   describe("lead form contract", () => {

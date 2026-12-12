@@ -165,7 +165,7 @@ const serve = (render: Render, path: string, user_agent: string) =>
       },
       publicPath: "/",
       assetsBuildDirectory: "build",
-      future: { v8_middleware: true },
+      future: {},
       ssr: true,
       isSpaMode: false,
       prerender: [],

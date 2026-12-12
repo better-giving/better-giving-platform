@@ -179,10 +179,7 @@ async function render_page() {
     },
   ]);
   return render(
-    <Stub
-      initialEntries={[`/admin/${npo_id}/dashboard/grants`]}
-      future={{ v8_middleware: true }}
-    />
+    <Stub initialEntries={[`/admin/${npo_id}/dashboard/grants`]} />
   );
 }
 

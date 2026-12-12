@@ -207,9 +207,14 @@ export async function action({ request }: Route.ActionArgs) {
             })
           );
         }
-        console.info(
-          `Updated subscription ${sub.id} next_billing to ${period_end}`
-        );
+        console.info({
+          event: "stripe_subscription_updated",
+          provider: "stripe",
+          type: stripe_event.type,
+          stripe_event_id: stripe_event.id,
+          subscription_id: sub.id,
+          current_period_end: period_end,
+        });
         break;
       }
       case "customer.subscription.deleted": {
@@ -260,23 +265,29 @@ export async function action({ request }: Route.ActionArgs) {
         break;
       case "account.updated":
         if (!(await handle_account_updated(stripe_event))) {
-          console.info(`account.updated ignored: ${stripe_event.id}`);
+          console.info({
+            event: "stripe_webhook_ignored",
+            provider: "stripe",
+            type: stripe_event.type,
+            stripe_event_id: stripe_event.id,
+          });
         }
         break;
       case "account.application.deauthorized": {
         const out = await handle_account_deauthorized(stripe_event);
+        const ignored = {
+          event: "stripe_webhook_ignored",
+          provider: "stripe",
+          type: stripe_event.type,
+          stripe_event_id: stripe_event.id,
+          reason: out.status,
+        };
         if (out.status === "stale") {
-          console.info(
-            `account.application.deauthorized ignored, npo ${out.npo_id} reconnected since: ${stripe_event.id}`
-          );
+          console.info({ ...ignored, npo_id: out.npo_id });
         } else if (out.status === "reg_stale") {
-          console.info(
-            `account.application.deauthorized ignored, registration ${out.reg_id} reconnected since: ${stripe_event.id}`
-          );
+          console.info({ ...ignored, reg_id: out.reg_id });
         } else if (out.status === "unknown") {
-          console.info(
-            `account.application.deauthorized ignored: ${stripe_event.id}`
-          );
+          console.info(ignored);
         }
         break;
       }
@@ -305,7 +316,12 @@ export async function action({ request }: Route.ActionArgs) {
       err instanceof Stripe.errors.StripeAPIError ||
       err instanceof Stripe.errors.StripeConnectionError
     ) {
-      console.warn(`stripe api transient ${err.type}: ${err.message}`);
+      console.warn({
+        event: "stripe_api_transient",
+        provider: "stripe",
+        error_type: err.type,
+        message: err.message,
+      });
       return new Response(err.message, { status: 503 });
     }
     // a signature that doesn't verify is a config problem (wrong

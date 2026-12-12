@@ -3,18 +3,12 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      // the cloudflare build's redirect for `wrangler deploy`: it points at
-      // build/server/wrangler.json. a cache hit that drops it makes deploy fall
-      // back to the source entry and fail on the virtual server build.
-      // $TURBO_EXTENDS$ appends to the root list.
-      "outputs": ["$TURBO_EXTENDS$", ".wrangler/deploy/**"],
-      // platform alone reads the commit sha (sentry release name, sourcemap
-      // upload gate). in the root env it hashes into every member's build and
+      // platform alone reads these (the commit sha and the credentials below).
+      // in the root env a per-commit value hashes into every member's build and
       // misses the remote cache on each commit. $TURBO_EXTENDS$ appends;
       // without it this array replaces the root's.
       "env": [
         "$TURBO_EXTENDS$",
-        "WORKERS_CI_COMMIT_SHA",
         "SLACK_BOT_TOKEN",
         // the r2 asset upload (utils/upload-client-assets.ts) is platform's
         // alone, so its credentials stay out of every other member's hash.
@@ -22,11 +16,19 @@
         "ASSETS_S3_BUCKET",
         "ASSETS_S3_ACCESS_KEY_ID",
         "ASSETS_S3_SECRET_ACCESS_KEY",
-        // which wrangler environment the build flattens into
-        // build/server/wrangler.json (wrangler.jsonc `env`): staging when
-        // unset, production when "production". a build for one must never
-        // serve a cache hit for the other.
-        "CLOUDFLARE_ENV"
+        // which stage cloudflare.config.ts builds the worker for (the Build
+        // Output under .cloudflare/output, which the root outputs list covers):
+        // staging when unset, production when "production". a build for one
+        // must never serve a cache hit for the other.
+        "CLOUDFLARE_ENV",
+        // the commit sha: cloudflare.config.ts declares its first 8 characters
+        // as the RELEASE text var, so the build output differs per commit, and
+        // vite.config.ts uses it as the sourcemap-upload release name. this
+        // entry only matters to a build run through turbo (`turbo run build`),
+        // where it keeps a cache hit from another commit from carrying the
+        // wrong release and passes the var through; `pnpm run build` and the
+        // deploy scripts read the shell directly.
+        "WORKERS_CI_COMMIT_SHA"
       ]
     }
   }

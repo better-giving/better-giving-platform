@@ -173,10 +173,7 @@ function render_editor(npo_id: number, programId: string) {
   ]);
 
   return render(
-    <Stub
-      initialEntries={[`/admin/${npo_id}/program-editor/${programId}`]}
-      future={{ v8_middleware: true }}
-    />
+    <Stub initialEntries={[`/admin/${npo_id}/program-editor/${programId}`]} />
   );
 }
 
@@ -473,10 +470,7 @@ describe("program editor -- edit milestone", () => {
     ]);
 
     return render(
-      <Stub
-        initialEntries={[`/admin/${npo_id}/program-editor/${programId}`]}
-        future={{ v8_middleware: true }}
-      />
+      <Stub initialEntries={[`/admin/${npo_id}/program-editor/${programId}`]} />
     );
   }
 

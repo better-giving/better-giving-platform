@@ -11,7 +11,7 @@ export interface IWorkerCtx {
 // the worker's own bindings. vars and secrets stay out: workerd mirrors them
 // onto process.env, which is where .server/env.ts reads every key on both
 // targets.
-// biome-ignore lint/suspicious/noEmptyInterface: bindings land here as wrangler.jsonc gains them
+// biome-ignore lint/suspicious/noEmptyInterface: bindings land here as cloudflare.config.ts gains them
 export interface IWorkerEnv {}
 
 export interface ICloudflare {

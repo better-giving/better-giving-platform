@@ -189,9 +189,9 @@ export const sentry = {
   dsn: process.env.SENTRY_DSN,
 } as const;
 
-/** the running build's release: RELEASE where the deploy sets it (the worker,
- * `wrangler deploy --var RELEASE:<sha>`), else the Workers Builds commit sha. read
- * per call, not at import */
+/** the running build's release: RELEASE where the worker declares it as a
+ * text variable, else the Workers Builds commit sha. read per call, not at
+ * import */
 export const release = (): string | undefined =>
   process.env.RELEASE?.trim() ||
   process.env.WORKERS_CI_COMMIT_SHA?.trim() ||

@@ -102,12 +102,7 @@ async function render_programs(npo_id: number) {
     },
   ]);
 
-  return await render(
-    <Stub
-      initialEntries={[`/admin/${npo_id}/programs`]}
-      future={{ v8_middleware: true }}
-    />
-  );
+  return await render(<Stub initialEntries={[`/admin/${npo_id}/programs`]} />);
 }
 
 // --- lifecycle ---
