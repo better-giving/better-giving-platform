@@ -162,12 +162,7 @@ async function render_org(
       ],
     },
   ]);
-  return render(
-    <Stub
-      initialEntries={[`/admin/${npo_id}/organization`]}
-      future={{ v8_middleware: true }}
-    />
-  );
+  return render(<Stub initialEntries={[`/admin/${npo_id}/organization`]} />);
 }
 
 /** an 11-char id `youtube_link_id` accepts */

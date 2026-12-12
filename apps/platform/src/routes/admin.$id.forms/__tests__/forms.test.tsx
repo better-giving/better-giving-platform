@@ -182,10 +182,7 @@ async function render_page(npo_id: number, status?: string) {
   ]);
 
   return await render(
-    <Stub
-      initialEntries={[`/admin/${npo_id}/forms${qs}`]}
-      future={{ v8_middleware: true }}
-    />
+    <Stub initialEntries={[`/admin/${npo_id}/forms${qs}`]} />
   );
 }
 

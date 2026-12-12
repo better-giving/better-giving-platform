@@ -153,10 +153,7 @@ async function render_page(npo_id: number, search = "") {
   ]);
 
   return await render(
-    <Stub
-      initialEntries={[`/admin/${npo_id}/donors${search}`]}
-      future={{ v8_middleware: true }}
-    />
+    <Stub initialEntries={[`/admin/${npo_id}/donors${search}`]} />
   );
 }
 

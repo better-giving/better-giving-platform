@@ -1,4 +1,4 @@
-// the worker entry (`main` in wrangler.jsonc).
+// the worker entry (`worker.entrypoint` in cloudflare.config.ts).
 import { withSentry } from "@sentry/cloudflare";
 import { createRequestHandler, RouterContextProvider } from "react-router";
 import { sentry_options } from "#/errors/sentry.server";
@@ -15,7 +15,7 @@ const handler = createRequestHandler(server_build, import.meta.env.MODE);
 
 const app = withSentry(sentry_options, {
   fetch(request: Request, env: IWorkerEnv, ctx: IWorkerCtx) {
-    // v8_middleware makes the load context a RouterContextProvider
+    // the load context is a RouterContextProvider
     const context = new RouterContextProvider(
       new Map([[cloudflare_context, { env, ctx }]])
     );

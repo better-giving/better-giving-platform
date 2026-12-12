@@ -196,10 +196,7 @@ async function render_funds(
     },
   ]);
   return await render(
-    <Stub
-      initialEntries={[`/admin/${npo_id}/funds${search}`]}
-      future={{ v8_middleware: true }}
-    />
+    <Stub initialEntries={[`/admin/${npo_id}/funds${search}`]} />
   );
 }
 
