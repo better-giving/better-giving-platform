@@ -1,4 +1,4 @@
-import { redirect } from "react-router";
+import { href, redirect } from "react-router";
 import * as v from "valibot";
 import { get_session, to_auth } from "#/.server/auth";
 import { resp } from "@/helpers/https";
@@ -52,7 +52,7 @@ export async function loader({ request, url }: Route.LoaderArgs) {
           url.searchParams.get("replace") === "1" ? "stripe-replace" : "stripe"
         );
         return redirect(
-          `/admin/${t.npo_id}/banking/new?finish=${encodeURIComponent(finish)}`
+          `${href("/admin/:id/banking/new", { id: String(t.npo_id) })}?finish=${encodeURIComponent(finish)}`
         );
       }
       actor = {

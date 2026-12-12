@@ -1,4 +1,9 @@
-import { createContext, type MiddlewareFunction, redirect } from "react-router";
+import {
+  createContext,
+  href,
+  type MiddlewareFunction,
+  redirect,
+} from "react-router";
 import { safeParse } from "valibot";
 import { resp } from "@/helpers/https";
 import { $int_gte1 } from "@/npo/schema";
@@ -146,7 +151,7 @@ export const admin_layout_mdlwr: MiddlewareFunction = async (args, next) => {
         if (!claimed) {
           const finish = m.sign_finish(site.id, `${post.kind}:${post.bank_id}`);
           throw redirect(
-            `/admin/${id}/banking/new?finish=${encodeURIComponent(finish)}`
+            `${href("/admin/:id/banking/new", { id: String(id) })}?finish=${encodeURIComponent(finish)}`
           );
         }
       } else if (!(await m.consume_unlock(db, site.id))) {

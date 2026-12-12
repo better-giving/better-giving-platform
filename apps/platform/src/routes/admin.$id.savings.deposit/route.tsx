@@ -3,6 +3,9 @@ import { DepositForm } from "#/pages/admin/shared/deposit-form";
 import { use_admin_data } from "#/pages/admin/use-admin-data";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 
+// the layout's middleware runs on a client navigation only if a loader is requested
+export const loader = () => null;
+
 export const meta: MetaFunction = ({ matches }) =>
   admin_page_meta("Deposit funds", matches);
 

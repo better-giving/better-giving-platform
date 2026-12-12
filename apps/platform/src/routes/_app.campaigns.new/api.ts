@@ -17,7 +17,7 @@ export async function campaign_new_target(request: Request, url: URL) {
   const requested = Number(npo);
   const match = rows.find((r) => r.npo_id === requested);
   const id = match?.npo_id ?? rows[0]?.npo_id;
-  if (!id) return redirect("/marketplace", 302);
+  if (!id) return redirect(href("/marketplace"), 302);
   return redirect(href("/admin/:id/campaigns/new", { id: String(id) }), 302);
 }
 
