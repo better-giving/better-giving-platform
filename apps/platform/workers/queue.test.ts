@@ -37,6 +37,7 @@ const run = (m: ReturnType<typeof message>) =>
   run_queue({ queue: "bg-platform-staging-queue", messages: [m] }, ctx);
 
 beforeEach(() => {
+  vi.useRealTimers();
   vi.clearAllMocks();
   run_handler.mockResolvedValue(undefined);
   send_envelope.mockResolvedValue(undefined);
@@ -132,6 +133,37 @@ describe("run_queue", () => {
     });
     // neither the report nor the log carries the address
     expect(JSON.stringify([err.message, context])).not.toContain("a@b.test");
+  });
+
+  // the queue redelivers a message whose consumer died before acking; the
+  // handler may have run, so no kind runs past its own attempts
+  test("a delivery past the kind's attempts is dead-lettered without running", async () => {
+    for (const [kind, attempts] of [
+      ["reg-updated", 2],
+      ["npo-don-dist", 2],
+      ["tip-received", retries_of("tip-received") + 2],
+    ] as const) {
+      const m = message({ kind, payload: {} }, attempts);
+
+      await run(m);
+
+      expect(m.ack, kind).toHaveBeenCalledOnce();
+      expect(m.retry, kind).not.toHaveBeenCalled();
+    }
+    expect(run_handler).not.toHaveBeenCalled();
+    expect(dlq_send).toHaveBeenCalledTimes(3);
+    expect(report_error).toHaveBeenCalledTimes(3);
+  });
+
+  test("a redelivery whose dead letter send also fails is retried, not run", async () => {
+    dlq_send.mockRejectedValue(new Error("dlq down"));
+    const m = message({ kind: "reg-updated", payload: {} }, 2);
+
+    await run(m);
+
+    expect(run_handler).not.toHaveBeenCalled();
+    expect(m.ack).not.toHaveBeenCalled();
+    expect(m.retry).toHaveBeenCalledWith({ delaySeconds: 60 });
   });
 
   test("a kind with no retries is dead-lettered on its first failure", async () => {
@@ -255,6 +287,17 @@ describe("run_queue", () => {
     expect(bad.ack).toHaveBeenCalledOnce();
     expect(good.ack).toHaveBeenCalledOnce();
   });
+});
+
+test("retry_delay_s steps through the table, holds its last step, and honours a kind's own", async () => {
+  const { retry_delay_s } = await import("@/queue/registry");
+
+  expect(
+    DEFAULT_BACKOFF_S.map((_, i) => retry_delay_s("tip-received", i + 1))
+  ).toEqual(DEFAULT_BACKOFF_S);
+  expect(retry_delay_s("tip-received", 99)).toBe(DEFAULT_BACKOFF_S.at(-1));
+  expect(retry_delay_s("paypal-order-capture", 1)).toBe(60);
+  expect(retry_delay_s("paypal-order-capture", 5)).toBe(24 * 60 * 60);
 });
 
 test("every kind has a backoff step for each retry it takes", async () => {

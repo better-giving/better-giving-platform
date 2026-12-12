@@ -79,6 +79,14 @@ async function run_message(queue: string, m: IQueueMessage): Promise<void> {
   }
 
   const retries = retries_for(kind);
+  // this driver gives a message `retries + 1` deliveries and dead-letters it on
+  // the last. one past that is the queue redelivering a message whose consumer
+  // died before acking (a deploy, a cpu kill): the handler may have run, and
+  // qstash never redelivered an at-most-once kind, so it is not run again
+  if (m.attempts > retries + 1) {
+    await dead_letter(m, envelope, new Error("redelivered past its attempts"));
+    return;
+  }
   try {
     await run_handler(kind, payload, { last: m.attempts > retries });
     m.ack();
