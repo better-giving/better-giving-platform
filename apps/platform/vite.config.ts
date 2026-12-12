@@ -25,8 +25,13 @@ export default defineConfig((config) => {
   // has no values for a run that only reads the route graph. vitest does find
   // values (.env.test is committed filler) — standing down just keeps the suite
   // from depending on the guard. dev and build still hard-fail on a missing
-  // key, which is the guard's whole point.
-  const env = check_env(config.mode, !is_test && !is_typegen);
+  // key, which is the guard's whole point. a build checks only the client keys:
+  // the Worker's runtime secrets live on the Worker, not in the build shell.
+  const env = check_env(
+    config.mode,
+    !is_test && !is_typegen,
+    config.command === "build" ? "build" : "serve"
+  );
   // vite base for content-hashed client assets: "/" locally, the durable
   // asset origin (r2 or blob) on deployed stages (skew protection). MUST end
   // in "/" — vite concatenates `base + filename` for ssr-manifest module urls.
