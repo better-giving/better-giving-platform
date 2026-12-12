@@ -1,8 +1,8 @@
 /**
- * staging only: runs when STAGE is "staging". the sql is the file seed.sql
+ * staging only. the sql is the file seed.sql
  * includes for the local verify fixture.
  *
- * any other STAGE, or STAGE unset, exits 0 without connecting. a database
+ * any STAGE but "staging", or none, exits 0 without connecting. a database
  * with neither VERIFY0001 nor VERIFY0003 logs one line and inserts nothing:
  * this script does not create nonprofits.
  *

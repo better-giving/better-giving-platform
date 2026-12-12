@@ -96,7 +96,7 @@ Locally, `drizzle-kit generate` produces the committed artifact; `drizzle-kit pu
 
 1. **column addition** — add new nullable column only (no FK, no rename, no drop). edit schema → `drizzle-kit push` (against `.env` = neon dev) → `drizzle-kit generate` (migration artifact) → commit to CI
 2. **data migration / backfill** — backfill new column from old, clean orphan rows. run against dev first, then prod by passing `.env.production`'s `DATABASE_URL` inline (see the env var conventions above)
-3. **code changes + schema enforcement** — rename refs in codebase, add FK constraints, drop old column. **phase 2's backfill must have run against prod before this migration merges** — the release migrate applies every pending migration in one run, so a `SET NOT NULL` that ships alongside its own `ADD COLUMN` fails on unbackfilled rows, the job goes red, and the commit never reaches production — while `smoke (production)` is a required check in the Vercel dashboard, which the repo can't show. verify on neon dev + preview CI, then merge
+3. **code changes + schema enforcement** — rename refs in codebase, add FK constraints, drop old column. **phase 2's backfill must have run against prod before this migration merges** — `deploy:prod`'s migrate applies every pending migration in one run, so a `SET NOT NULL` that ships alongside its own `ADD COLUMN` fails on unbackfilled rows, the migrate stops, and the Worker is never shipped. verify on neon dev + preview CI, then merge
 
 ### Notes
 
