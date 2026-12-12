@@ -2,17 +2,32 @@ import { hubspot as hubspot_env, stage } from "../env";
 
 const BASE_URL = "https://api.hubapi.com";
 
-/** a non-2xx answer from hubspot. `code` is the http status */
+const TIMEOUT_MS = 15_000;
+
+/** a non-2xx answer from hubspot. `code` is the http status. only hubspot's
+ * error `category` is kept: its `message` repeats the rejected email, name or
+ * phone, which must not reach error reports. */
 export class HubspotError extends Error {
   readonly code: number;
-  readonly body: string;
-  constructor(method: string, path: string, code: number, body: string) {
-    super(`hubspot ${method} ${path} failed: HTTP ${code} ${body}`.trim());
+  readonly category?: string;
+  constructor(method: string, path: string, code: number, category?: string) {
+    super(
+      `hubspot ${method} ${path} failed: HTTP ${code}${category ? ` ${category}` : ""}`
+    );
     this.name = "HubspotError";
     this.code = code;
-    this.body = body;
+    this.category = category;
   }
 }
+
+const category_of = async (res: Response) => {
+  try {
+    const { category } = (await res.json()) as { category?: unknown };
+    return typeof category === "string" ? category : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 export interface IHubspotObject {
   id: string;
@@ -45,9 +60,10 @@ export async function hubspot_request(
       "content-type": "application/json",
     },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!res.ok) {
-    throw new HubspotError(method, path, res.status, await res.text());
+    throw new HubspotError(method, path, res.status, await category_of(res));
   }
   return res;
 }

@@ -92,15 +92,18 @@ describe("hubspot_search", () => {
   });
 
   test("an error response throws with the status as code", async () => {
-    fetch_mock.mockResolvedValue(json({ message: "rate limited" }, 429));
+    fetch_mock.mockResolvedValue(
+      json({ category: "RATE_LIMITS", message: "ada@test.com is invalid" }, 429)
+    );
 
     const err = await hubspot_search("contacts", { query: "x" }).catch(
       (e) => e
     );
     expect(err).toBeInstanceOf(HubspotError);
     expect(err.code).toBe(429);
-    expect(err.message).toContain("rate limited");
-    expect(err.message).not.toContain("pat-stale");
+    expect(err.message).toContain("HTTP 429 RATE_LIMITS");
+    // hubspot's own message repeats the rejected person's details
+    expect(err.message).not.toContain("ada@test.com");
   });
 });
 
