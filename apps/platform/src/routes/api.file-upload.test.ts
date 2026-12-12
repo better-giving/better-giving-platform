@@ -193,12 +193,12 @@ describe("file upload", () => {
 });
 
 describe("upload size limits", () => {
-  // vercel functions refuse a request body over 4.5 MB before the route runs,
-  // with no app message — every limit must sit under it
-  const VERCEL_BODY_CAP = 4.5e6;
+  // the hosting platform may refuse a request body over 4.5 MB before the
+  // route runs, with no app message — every limit must sit under it
+  const PLATFORM_BODY_CAP = 4.5e6;
 
   test("the server cap fits under the platform's body cap", () => {
-    expect(upload_limits.max_bytes).toBeLessThan(VERCEL_BODY_CAP);
+    expect(upload_limits.max_bytes).toBeLessThan(PLATFORM_BODY_CAP);
   });
 
   test("the fsa dropzone's limit fits under the server cap", () => {

@@ -19,7 +19,7 @@ const { loader } = await import("./api.currencies");
 const get = (country?: string) =>
   loader({
     request: new Request("https://x/api/currencies", {
-      headers: country ? { "x-vercel-ip-country": country } : {},
+      headers: country ? { "cf-ipcountry": country } : {},
     }),
   } as any);
 
@@ -33,7 +33,7 @@ describe("GET /api/currencies", () => {
     expect(res.headers.get("cache-control")).toBe(
       "public, s-maxage=300, stale-while-revalidate=3600"
     );
-    expect(res.headers.get("vary")).toBe("x-vercel-ip-country");
+    expect(res.headers.get("vary")).toBe("cf-ipcountry");
     expect(await res.json()).toEqual({
       pref: { code: "EUR", rate: 0.5, min: 1 },
       all: [

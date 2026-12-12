@@ -145,7 +145,7 @@ describe("check_env", () => {
       env.SENTRY_PROJECT = "stale-project";
       // the third term of the buildEnd gate, so the two optional keys are the
       // only thing deciding it below.
-      env.VERCEL_GIT_COMMIT_SHA = "c0ffee";
+      env.WORKERS_CI_COMMIT_SHA = "c0ffee";
       try {
         const loaded = check_env("test", false);
 
@@ -166,7 +166,7 @@ describe("check_env", () => {
       SENTRY_AUTH_TOKEN: "sntrys_real_token",
       SENTRY_PROJECT: "better-giving",
     };
-    env.VERCEL_GIT_COMMIT_SHA = "c0ffee";
+    env.WORKERS_CI_COMMIT_SHA = "c0ffee";
     try {
       const loaded = check_env("test", true);
 
@@ -313,7 +313,7 @@ describe("uploads_sourcemaps", () => {
   const terms = [
     "SENTRY_AUTH_TOKEN",
     "SENTRY_PROJECT",
-    "VERCEL_GIT_COMMIT_SHA",
+    "WORKERS_CI_COMMIT_SHA",
   ] as const;
   const all_set = () =>
     Object.fromEntries(terms.map((t) => [t, "x"])) as Record<
@@ -360,7 +360,7 @@ describe("uploads_sourcemaps", () => {
   test.each([
     "SENTRY_AUTH_TOKEN",
     "SENTRY_PROJECT",
-    "VERCEL_GIT_COMMIT_SHA",
+    "WORKERS_CI_COMMIT_SHA",
   ] as const)("a whitespace-only %s reads as missing", (key) => {
     expect(uploads_sourcemaps({ ...all_set(), [key]: "   " })).toBe(false);
   });

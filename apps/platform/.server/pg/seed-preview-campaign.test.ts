@@ -51,11 +51,11 @@ function fake(
 }
 
 describe("seed_preview_campaign", () => {
-  test("exits 0 without opening a session when VERCEL_ENV is production or unset", async () => {
+  test("exits 0 without opening a session when STAGE is production or unset", async () => {
     const opened: string[] = [];
-    const run = (vercel_env: string | undefined) =>
+    const run = (stage: string | undefined) =>
       seed_preview_campaign({
-        vercel_env,
+        stage,
         url: DIRECT,
         sql: "insert into funds (id) values ('x');",
         client: (url) => {
@@ -79,7 +79,7 @@ describe("seed_preview_campaign", () => {
     const missing = capture();
     expect(
       await seed_preview_campaign({
-        vercel_env: "preview",
+        stage: "staging",
         url: undefined,
         sql: "insert into funds (id) values ('x');",
         client: open,
@@ -91,7 +91,7 @@ describe("seed_preview_campaign", () => {
     const pooled = capture();
     expect(
       await seed_preview_campaign({
-        vercel_env: "preview",
+        stage: "staging",
         url: "postgresql://u:p@ep-x-pooler.aws.neon.tech/db",
         sql: "insert into funds (id) values ('x');",
         client: open,
@@ -103,7 +103,7 @@ describe("seed_preview_campaign", () => {
     const bad = capture();
     expect(
       await seed_preview_campaign({
-        vercel_env: "preview",
+        stage: "staging",
         url: "postgresql://u:s3cr#t@127.0.0.1/db",
         sql: "insert into funds (id) values ('x');",
         client: open,
@@ -120,7 +120,7 @@ describe("seed_preview_campaign", () => {
     const { client, queries, ended } = fake([]);
     const out = capture();
     const code = await seed_preview_campaign({
-      vercel_env: "preview",
+      stage: "staging",
       url: DIRECT,
       sql: "insert into \"user\" (id) values ('b'); insert into npos (name) values ('nope');",
       client,
@@ -138,7 +138,7 @@ describe("seed_preview_campaign", () => {
   test("runs the script in one transaction when a fixture nonprofit exists", async () => {
     const { client, queries } = fake([{ ok: 1 }]);
     const code = await seed_preview_campaign({
-      vercel_env: "preview",
+      stage: "staging",
       url: DIRECT,
       sql: "insert into \"user\" (id) values ('b'); insert into funds (id) values ('f');",
       client,
@@ -156,7 +156,7 @@ describe("seed_preview_campaign", () => {
   test("keeps a semicolon inside a quoted value in that insert", async () => {
     const { client, queries } = fake([{ ok: 1 }]);
     const code = await seed_preview_campaign({
-      vercel_env: "preview",
+      stage: "staging",
       url: DIRECT,
       sql: "insert into funds (description_pt) values ('a;b');",
       client,
@@ -173,7 +173,7 @@ describe("seed_preview_campaign", () => {
     );
     const out = capture();
     const code = await seed_preview_campaign({
-      vercel_env: "preview",
+      stage: "staging",
       url: DIRECT,
       sql: "insert into \"user\" (id) values ('b'); insert into funds (id) values ('f');",
       client,
@@ -219,7 +219,7 @@ describe("seed-preview-campaign.ts entry", () => {
     const env: Record<string, string | undefined> = { ...process.env };
     delete env.DATABASE_URL;
     delete env.DATABASE_URL_UNPOOLED;
-    delete env.VERCEL_ENV;
+    delete env.STAGE;
     return spawnSync(process.execPath, [script], {
       encoding: "utf8",
       timeout: 8_000,
@@ -227,16 +227,16 @@ describe("seed-preview-campaign.ts entry", () => {
     });
   }
 
-  test("exits 0 without connecting when VERCEL_ENV is production or unset", () => {
+  test("exits 0 without connecting when STAGE is production or unset", () => {
     const bogus = "postgresql://u:p@127.0.0.1:1/db";
     const production = run_script({
-      VERCEL_ENV: "production",
+      STAGE: "production",
       DATABASE_URL_UNPOOLED: bogus,
     });
     expect(production.status).toBe(0);
     const unset = run_script({ DATABASE_URL_UNPOOLED: bogus });
     expect(unset.status).toBe(0);
-    const empty = run_script({ VERCEL_ENV: "", DATABASE_URL_UNPOOLED: bogus });
+    const empty = run_script({ STAGE: "", DATABASE_URL_UNPOOLED: bogus });
     expect(empty.status).toBe(0);
   });
 });
@@ -279,7 +279,7 @@ describe("supporter fundraiser sql", () => {
     const sql = readFileSync(SUPPORTER_SQL, "utf8");
     const out = capture();
     const code = await seed_preview_campaign({
-      vercel_env: "preview",
+      stage: "staging",
       url: DIRECT,
       sql,
       client: pg_session,
@@ -394,7 +394,7 @@ describe("supporter fundraiser sql", () => {
 
     const out = capture();
     const code = await seed_preview_campaign({
-      vercel_env: "preview",
+      stage: "staging",
       url: DIRECT,
       sql,
       client: pg_session,

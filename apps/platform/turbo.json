@@ -14,7 +14,7 @@
       // without it this array replaces the root's.
       "env": [
         "$TURBO_EXTENDS$",
-        "VERCEL_GIT_COMMIT_SHA",
+        "WORKERS_CI_COMMIT_SHA",
         "SLACK_BOT_TOKEN",
         // the r2 asset upload (utils/upload-client-assets.ts) is platform's
         // alone, so its credentials stay out of every other member's hash.

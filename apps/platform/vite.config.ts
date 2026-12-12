@@ -49,11 +49,11 @@ export default defineConfig((config) => {
         authToken: env.SENTRY_AUTH_TOKEN,
         // bugsink has no release endpoints at all — it infers releases from the
         // identifier on incoming events. `deploy` in particular must stay set:
-        // left unset, the plugin turns it on by itself whenever VERCEL and
-        // VERCEL_TARGET_ENV are present, and that call is fatal to the build.
+        // left unset, the plugin may turn it on by itself on a CI host it
+        // recognizes, and that call is fatal to the build.
         // `inject` stays on (its default) to put the identifier in the bundle.
         release: {
-          name: env.VERCEL_GIT_COMMIT_SHA,
+          name: env.WORKERS_CI_COMMIT_SHA,
           create: false,
           finalize: false,
           deploy: false,
