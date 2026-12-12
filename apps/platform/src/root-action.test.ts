@@ -52,6 +52,19 @@ describe("root action", () => {
     expect(res.status).toBe(400);
   });
 
+  test("a multipart post with no boundary is a 400, not a throw", async () => {
+    const res = (await run(
+      new Request("http://x/", {
+        method: "POST",
+        headers: { "content-type": "multipart/form-data" },
+        body: "intent=subscribe",
+      })
+    )) as Response;
+
+    expect(res.status).toBe(400);
+    expect(report_error).not.toHaveBeenCalled();
+  });
+
   test("an unknown intent is a 400", async () => {
     const res = (await run(form({ intent: "nope" }))) as Response;
 
@@ -74,12 +87,50 @@ describe("root action", () => {
     });
   });
 
+  test("a mixed-case multipart content type subscribes", async () => {
+    fetch_mock.mockResolvedValue(new Response("{}", { status: 200 }));
+    const body = [
+      "--b1",
+      'Content-Disposition: form-data; name="intent"',
+      "",
+      "subscribe",
+      "--b1",
+      'Content-Disposition: form-data; name="email"',
+      "",
+      "a@b.co",
+      "--b1--",
+      "",
+    ].join("\r\n");
+
+    await expect(
+      run(
+        new Request("http://x/", {
+          method: "POST",
+          headers: { "content-type": "Multipart/Form-Data; boundary=b1" },
+          body,
+        })
+      )
+    ).resolves.toBe("success");
+    expect(fetch_mock).toHaveBeenCalledOnce();
+  });
+
+  test("an invalid email answers the field error and submits nothing", async () => {
+    const res = (await run(
+      form({ intent: "subscribe", email: "not-an-email" })
+    )) as { errors?: Record<string, unknown> };
+
+    expect(res.errors).toHaveProperty("email");
+    expect(fetch_mock).not.toHaveBeenCalled();
+  });
+
   test("a refused submission reports and answers error", async () => {
     fetch_mock.mockResolvedValue(new Response("nope", { status: 500 }));
 
     await expect(
       run(form({ intent: "subscribe", email: "a@b.co" }))
     ).resolves.toBe("error");
-    expect(report_error).toHaveBeenCalledOnce();
+    expect(report_error).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
+      during: "newsletter signup",
+    });
   });
 });

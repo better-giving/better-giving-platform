@@ -159,8 +159,8 @@ export async function handle_reg_updated(reg: IReg) {
     } catch (err) {
       report_error(err, { reg_id: reg.id });
     }
-    // reported and left like the alert above: the status mails and the
-    // contact/company sync below still run.
+    // reported and left like the alert above: the contact/company sync below
+    // still runs.
     try {
       const deal = await create_deal(reg.o_name || "missing");
       console.info(deal);

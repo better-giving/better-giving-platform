@@ -7,16 +7,11 @@ import { hubspot as hubspot_env } from "$/env";
 import { hubspot_form_submit } from "$/kit/hubspot";
 
 export const action: ActionFunction = async ({ request }) => {
-  const type = request.headers.get("content-type") ?? "";
-  if (
-    !type.includes("application/x-www-form-urlencoded") &&
-    !type.includes("multipart/form-data")
-  ) {
+  // a json, bodiless or malformed post (multipart with no boundary) throws here
+  const form = await request.formData().catch(() => null);
+  if (!form) {
     return new Response("Unsupported content type", { status: 400 });
   }
-
-  const r = request.clone();
-  const form = await r.formData();
   const intent = form.get("intent");
 
   if (intent === "subscribe") {
