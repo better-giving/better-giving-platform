@@ -191,10 +191,10 @@ interface IScope {
 
 // true while `vp run` evaluates a vite.config.ts only to read its `run` block.
 // vite-plus 1.10.0 runs that read inside an AsyncLocalStorage it shares on
-// globalThis under this key, with the store set to "metadata"
-// (vite-plus/dist/load-user-config-*.js, raw-config-scope-*.js). it sets the
-// VP_RESOLVING_CONFIG_METADATA variable only for fmt, lint and
-// resolveConfigFromFile, not for this read, so that variable cannot be the test.
+// globalThis under the Symbol.for key below, with the store set to "metadata"
+// (vite-plus/dist/load-user-config-*.js, raw-config-scope-*.js). the
+// VP_RESOLVING_CONFIG_METADATA variable is set only around fmt, lint and
+// resolveConfigFromFile, never this read, so it cannot be the test.
 export const is_task_graph_read = () =>
   (
     (globalThis as Record<symbol, IScope | undefined>)[
