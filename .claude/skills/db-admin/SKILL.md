@@ -87,8 +87,8 @@ Schema files: `.server/pg/schema/` (drizzle). Read the relevant file for column 
 
 Every run goes through `pnpm --filter platform migrate` (`.server/pg/migrate.ts`): the migration guard, then drizzle-orm's migrator in-process under a postgres advisory lock held on the same session, so concurrent runs against one database apply one at a time and a killed run frees the lock and rolls back together. It refuses a `-pooler` or unparseable `DATABASE_URL_UNPOOLED`. A run waits at most 10min for another run's lock, then exits 1 naming the holder's pid (`pg_stat_activity` / `pg_terminate_backend` it if that session is dead). Each DDL statement waits at most 5s for its table lock — the previous deployment is serving — and the whole run rolls back and retries, 4 tries in all; a table still locked after that fails the run with `lock timeout` in the log: find the long transaction on that table, not a migration bug.
 
-- push to `main` → Cloudflare Workers Builds runs `pnpm --filter platform deploy:staging` for `bg-platform-staging` and `deploy:prod` for `better-giving-platform`: build, `migrate` on the secret build variable `DATABASE_URL_UNPOOLED` (staging's is the dev/staging branch, production's is production's), then ships the Worker. Nothing waits for CI after the merge; CI gates the PR before it. Builds of other branches only upload a version and never migrate
-- by hand → `pnpm --filter platform deploy:staging` runs that chain against whatever `DATABASE_URL_UNPOOLED` the shell holds; `deploy:prod` is the manual fallback with production's URL in the shell, run by a maintainer. `.github/workflows/smoke.yml` only requests the live site after a Workers Build and reports `smoke (<stage>)`
+- push to `main` → Cloudflare Workers Builds runs `pnpm --filter platform deploy:staging` for `bg-platform-staging` and `deploy:prod` for `better-giving-platform`: build, `migrate` on the secret build variable `DATABASE_URL_UNPOOLED` (staging's is the dev/staging branch, production's is production's), then ships the Worker. Builds of other branches only upload a version and never migrate
+- by hand → `pnpm --filter platform deploy:staging` runs that chain against whatever `DATABASE_URL_UNPOOLED` the shell holds; `deploy:prod` is a maintainer's, never an agent's. `.github/workflows/smoke.yml` only requests the live site and never migrates
 
 Locally, `drizzle-kit generate` produces the committed artifact; `drizzle-kit push` is for fast dev iteration only. Always `generate` so the journal and the artifact CI applies stay in sync.
 
@@ -96,7 +96,7 @@ Locally, `drizzle-kit generate` produces the committed artifact; `drizzle-kit pu
 
 1. **column addition** — add new nullable column only (no FK, no rename, no drop). edit schema → `drizzle-kit push` (against `.env` = neon dev) → `drizzle-kit generate` (migration artifact) → commit to CI
 2. **data migration / backfill** — backfill new column from old, clean orphan rows. run against dev first, then prod by passing `.env.production`'s `DATABASE_URL` inline (see the env var conventions above)
-3. **code changes + schema enforcement** — rename refs in codebase, add FK constraints, drop old column. **phase 2's backfill must have run against prod before this migration merges** — `deploy:prod`'s migrate applies every pending migration in one run, so a `SET NOT NULL` that ships alongside its own `ADD COLUMN` fails on unbackfilled rows, the migrate stops, and the Worker is never shipped. verify on neon dev + preview CI, then merge
+3. **code changes + schema enforcement** — rename refs in codebase, add FK constraints, drop old column. **phase 2's backfill must have run against prod before this migration merges** — `deploy:prod`'s migrate applies every pending migration in one run, so a `SET NOT NULL` that ships alongside its own `ADD COLUMN` fails on unbackfilled rows, the migrate stops, and the Worker is never shipped. verify on neon dev + the PR's CI run, then merge
 
 ### Notes
 
