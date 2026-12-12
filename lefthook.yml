@@ -46,7 +46,7 @@ pre-commit:
       run: pnpm tsc-files -p apps/design-sync/tsconfig.json {staged_files}
     # no type-check-paypal / type-check-crypto hooks: built-member convention —
     # these emit dist/ via their own build, and type-safety is enforced there in
-    # turbo/ci. biome check above still covers their staged files.
+    # vp/ci. biome check above still covers their staged files.
     type-check-brand:
       glob: "packages/brand/**/*.{ts,tsx}"
       # anchor on brand's tsconfig (extends the base, no dom/jsx); separate

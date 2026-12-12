@@ -95,7 +95,7 @@ pnpm --filter design-sync typecheck
 ```
 
 checks every preview and `entry.tsx` against the real `@better-giving/ui` source. It runs in
-CI (the `checks` job's `turbo run typecheck` picks it up from the package's own script) and on
+CI (the `checks` job's `vp run -r typecheck` picks it up from the package's own script) and on
 commit (lefthook `type-check-design-sync`).
 
 Run it **before grading**: it takes seconds and it is the only check that sees a prop the

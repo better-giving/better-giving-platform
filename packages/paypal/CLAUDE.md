@@ -9,14 +9,14 @@ Internal package (`private`), a **built** server-side PayPal SDK. Ships the `Pay
 ## Layout
 
 - **`src/`** — hand-written source: `index.ts` (barrel), `sdk.ts` (the `PayPalSDK` class), `interfaces.ts` (curated path constants + type aliases over the generated types).
-- **`src/generated/**`** — `openapi-typescript` output (`orders`, `payments`, `payments-v1`, `subscriptions`, `catalog-products`, `webhooks` + barrel). **Committed source, NOT a build artifact.** Refreshed only by the `generate` script (below); never add to turbo `outputs`.
+- **`src/generated/**`** — `openapi-typescript` output (`orders`, `payments`, `payments-v1`, `subscriptions`, `catalog-products`, `webhooks` + barrel). **Committed source, NOT a build artifact.** Refreshed only by the `generate` script (below); never add to the build task's `output`.
 - **`custom_specs/v1/payments_v1.json`** — committed OpenAPI spec for the legacy Payments v1 API (source of the `Sale` type); PayPal doesn't publish it, so it's vendored here and copied into `specs/` by `download-specs`.
 - **`dist/`** — `tsc` output (`index.js` + `.d.ts`). **Gitignored, build artifact.** `exports` points here.
 - **`specs/`** — downloaded/copied OpenAPI specs. **Gitignored**, an input to `generate` only.
 
 ## Build
 
-`build` = `tsc` (per `tsconfig.json`) → `dist/`. Generated types are committed, so the build is compile-only (hermetic — no network). Runs in `turbo run build`; `outputs` caches `dist/**`, and it's built before platform (its consumer).
+`build` = `tsc` (per `tsconfig.json`) → `dist/`. Generated types are committed, so the build is compile-only (hermetic — no network). Runs in `vp run -r build` (task `task:build`, `vite.config.ts`); its `output` caches `dist/**`, and it's built before platform (its consumer).
 
 - **`tsconfig.json` extends `tsconfig.base.json`** and adds the emit config raw `tsc` needs (see the tsconfig comments). Same built-member pattern as crypto, which emits via tsup instead.
 - After changing `src/`, run `pnpm --filter @better-giving/paypal build`.

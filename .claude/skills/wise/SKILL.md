@@ -28,7 +28,7 @@ Moving an environment between sandbox and production is therefore an env-var edi
 
 ## Env
 
-`WISE_API_TOKEN`, `WISE_API_URL`, `WISE_PROFILE_ID`, `WISE_BALANCE_ID_USD`: declared in `.server/env.ts`, allowlisted in root `turbo.json`, documented in `.env.example`. `.env` holds sandbox credentials; production lives in Vercel (`vercel env pull`). Never pair a token with the other environment's host.
+`WISE_API_TOKEN`, `WISE_API_URL`, `WISE_PROFILE_ID`, `WISE_BALANCE_ID_USD`: declared in `.server/env.ts`, listed in `vite.tasks.ts`, documented in `.env.example`. `.env` holds sandbox credentials; production lives in Vercel (`vercel env pull`). Never pair a token with the other environment's host.
 
 Re-derive the ids after a credential swap:
 

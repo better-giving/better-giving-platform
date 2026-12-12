@@ -23,9 +23,9 @@
     "./themes/default.css": "./src/styles/themes/default.css"
   },
   "scripts": {
-    "build": "tailwindcss -i ./src/styles/build-entry.css -o ./dist/styles.css && mkdir -p ./dist/fonts && cp ./src/styles/fonts/*.woff2 ./dist/fonts/",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest --run --bail 1",
+    "build": "vp run task:build",
+    "typecheck": "vp run task:typecheck",
+    "test": "vp run task:test",
     "lint": "biome check .",
     "format": "biome check --write ."
   },

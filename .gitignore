@@ -40,9 +40,6 @@ dist
 .wrangler
 .dev.vars*
 
-# turborepo
-.turbo
-
 # others
 .DS_Store
 /.vscode

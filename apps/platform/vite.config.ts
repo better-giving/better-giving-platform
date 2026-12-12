@@ -5,6 +5,12 @@ import { sentryReactRouter } from "@sentry/react-router";
 import tailwind from "@tailwindcss/vite";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, type Plugin } from "vite";
+import {
+  build_task,
+  define_tasks,
+  test_task,
+  typecheck_task,
+} from "../../vite.tasks.ts";
 import { uploads_sourcemaps } from "./lib/env";
 import { devtools_json } from "./plugins/devtools-json";
 import { inline_binary } from "./plugins/inline-binary";
@@ -155,6 +161,31 @@ export default defineConfig((config) => {
         : undefined,
     },
     plugins,
+    ...define_tasks({
+      "task:build": build_task({
+        command: "cf build",
+        // platform alone reads these: the commit sha (sentry release name,
+        // sourcemap upload gate) would miss the cache for every member on each
+        // commit in the shared list.
+        extra_env: [
+          "VERCEL_GIT_COMMIT_SHA",
+          "SLACK_BOT_TOKEN",
+          // the r2 asset upload (utils/upload-client-assets.ts)
+          "ASSETS_S3_ENDPOINT",
+          "ASSETS_S3_BUCKET",
+          "ASSETS_S3_ACCESS_KEY_ID",
+          "ASSETS_S3_SECRET_ACCESS_KEY",
+          // which stage cloudflare.config.ts builds the worker for: staging
+          // when unset, production when "production". a build for one must
+          // never serve a cache hit for the other.
+          "CLOUDFLARE_ENV",
+        ],
+      }),
+      "task:test": test_task({ command: "vitest --run --bail 1" }),
+      "task:typecheck": typecheck_task({
+        command: "react-router typegen && tsc --noEmit",
+      }),
+    }),
     test: {
       // two projects, split by extension, not by directory: `.test.tsx` goes
       // to `browser` (renders through vitest-browser-react), `.test.ts` goes to
@@ -223,7 +254,7 @@ export default defineConfig((config) => {
             },
             // vitest's browser api server defaults to a fixed port (63315) with
             // strictPort effectively on, so two browser-mode vitest processes
-            // (this one + packages/ui, running concurrently under turbo) crash
+            // (this one + packages/ui, running concurrently under vp) crash
             // one of them with "Port 63315 is already in use" instead of falling
             // back — reported upstream as a silent "no tests" run, not a visible
             // crash. explicit strictPort:false restores vite's normal

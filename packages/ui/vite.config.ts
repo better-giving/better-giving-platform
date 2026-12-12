@@ -3,6 +3,12 @@ import tailwind from "@tailwindcss/vite";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vite";
 import type { BrowserCommand } from "vitest/node";
+import {
+  build_task,
+  define_tasks,
+  test_task,
+  typecheck_task,
+} from "../../vite.tasks.ts";
 
 // the tester runs inside the browser, where nothing can reach the playwright
 // session driving it — emulating a media preference has to happen server-side,
@@ -22,6 +28,14 @@ const emulateMedia: BrowserCommand<
 // the design system's tests to the app's aliases.
 export default defineConfig({
   plugins: [tailwind()],
+  ...define_tasks({
+    "task:build": build_task({
+      command:
+        "sh -c 'tailwindcss -i ./src/styles/build-entry.css -o ./dist/styles.css && mkdir -p ./dist/fonts && cp ./src/styles/fonts/*.woff2 ./dist/fonts/'",
+    }),
+    "task:test": test_task({ command: "vitest --run --bail 1" }),
+    "task:typecheck": typecheck_task({ command: "tsc --noEmit" }),
+  }),
   test: {
     setupFiles: ["./src/test-setup.ts"],
     browser: {
@@ -38,7 +52,7 @@ export default defineConfig({
     // see apps/platform/vite.config.ts for why: vitest's browser api server
     // defaults to a fixed port with strictPort effectively on, so this
     // collides with platform's own browser-mode suite when both run
-    // concurrently under turbo.
+    // concurrently under vp.
     api: { strictPort: false },
     globals: true,
     testTimeout: 15_000,

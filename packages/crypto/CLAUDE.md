@@ -9,13 +9,13 @@ Internal package (`private`), a **built** crypto token + chain data library. Zer
 ## Layout
 
 - **`src/`** — hand-written source: `index.ts` (barrel), `types.ts`, `chains.ts`, `tokens/{list.ts,map.ts}`. These import the committed JSON under `src/generated/`.
-- **`src/generated/**`** — `chains.json`, `symbols.json`, `tokens/{hash,list,map}.json`. **Committed source, NOT a build artifact.** Produced occasionally by the `generate-tokens` maintenance script (below). Edit only by re-running that script; never add to turbo `outputs`.
+- **`src/generated/**`** — `chains.json`, `symbols.json`, `tokens/{hash,list,map}.json`. **Committed source, NOT a build artifact.** Produced occasionally by the `generate-tokens` maintenance script (below). Edit only by re-running that script; never add to the build task's `output`.
 - **`src/scripts/`** — `generate-tokens.mts` + `{custom,env,helpers}.mts`. The offline maintenance path; NOT in the build, NOT runtime. `.mts` (not `.ts`) so `node` runs them as ESM without a package-type warning (package.json has no `"type"` — kept off so tsup emits `.mjs`).
 - **`dist/`** — tsup output (`index.mjs` + `index.d.mts`). **Gitignored, build artifact.** `exports`/`types` point here.
 
 ## Build
 
-`build` = `tsup` (`tsup.config.ts`) → `dist/index.mjs` + `dist/index.d.mts`. Runs in `turbo run build`; `outputs` caches `dist/**`. `dependsOn: ["^build"]` — nothing upstream, but the member is built before platform (its consumer).
+`build` = `tsup` (`tsup.config.ts`) → `dist/index.mjs` + `dist/index.d.mts`. Runs in `vp run -r build` (task `task:build`, `vite.config.ts`); its `output` caches `dist/**`. `task:build` depends on its dependencies' build — nothing upstream, but the member is built before platform (its consumer).
 
 - **extends `tsconfig.base.json`** — the base is `noEmit`/`module:preserve` and tsup owns emit, so the base policy fits as-is (crypto's tsconfig is type-check-only). Do NOT turn it into an emitting tsconfig; tsup owns emit.
 - JSON imports use the standard `with { type: "json" }` attribute (both in `src/` and the `.mts` scripts); tsup and `node` both handle it. `resolveJsonModule` is on (from base).

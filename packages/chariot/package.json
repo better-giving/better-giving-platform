@@ -11,7 +11,7 @@
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "vp run task:build",
     "generate": "tsx scripts/generate-types.ts",
     "clean": "rm -rf dist",
     "lint": "biome check .",

@@ -3,8 +3,15 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import { reactRouter } from "@react-router/dev/vite";
 import tailwind from "@tailwindcss/vite";
 import { defineConfig } from "vite";
+import { build_task, define_tasks, typecheck_task } from "../../vite.tasks.ts";
 
 export default defineConfig({
+  ...define_tasks({
+    "task:build": build_task({ command: "cf build" }),
+    "task:typecheck": typecheck_task({
+      command: "react-router typegen && tsc --noEmit",
+    }),
+  }),
   // resolve the `#/` -> src/* tsconfig path alias (used across src). matches
   // platform's setup; required for the dev ssr module runner to find them.
   // `dedupe` keeps one react-router (docs' v8) in the bundle: the ui package

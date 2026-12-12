@@ -5,7 +5,7 @@ Pure Sanity Studio. Content source for the `better-giving` web app's `/blog`.
 ## Commands
 
 workspace member `blog` in the better-giving monorepo; run from
-repo root (turbo delegates) or scope with `--filter`:
+repo root (`vp run` delegates) or scope with `--filter`:
 
 - `pnpm dev:blog` (root) or `pnpm --filter blog dev` — local studio at http://localhost:3333
 - `pnpm build` (root, whole graph) or `pnpm --filter blog build` — `sanity build` into `apps/blog/dist` only; it does not refresh the Worker artifact

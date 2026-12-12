@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "cf build",
+    "build": "vp run task:build",
     "migrate": "node --env-file-if-exists=.env .server/pg/migrate.ts",
     "deploy:staging": "pnpm run build && pnpm run migrate && cf deploy --prebuilt",
     "deploy:prod": "CLOUDFLARE_ENV=production pnpm run build && pnpm run migrate && cf deploy --prebuilt",
@@ -12,8 +12,8 @@
     "format-unsafe": "biome check --write --unsafe src",
     "lint": "biome check .",
     "dev": "cf dev",
-    "typecheck": "react-router typegen && tsc --noEmit",
-    "test": "vitest --run --bail 1",
+    "typecheck": "vp run task:typecheck",
+    "test": "vp run task:test",
     "coverage": "vitest --run --coverage --bail 1"
   },
   "browserslist": {

@@ -3,14 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "sanity build",
+    "build": "vp run task:build",
     "build:cf": "sanity build && cf build",
     "deploy-graphql": "sanity graphql deploy",
     "dev": "sanity dev",
     "start": "sanity start",
     "format": "biome check --write .",
     "lint": "biome check .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "vp run task:typecheck",
     "schema": "DO_NOT_TRACK=1 sanity schema extract --enforce-required-fields",
     "typegen": "DO_NOT_TRACK=1 sanity typegen generate && cp ./queries.ts ../../packages/types/blog/queries.ts"
   },

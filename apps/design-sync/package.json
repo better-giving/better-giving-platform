@@ -9,7 +9,7 @@
   "scripts": {
     "preview": "node preview.mjs",
     "styles": "tailwindcss -i .design-sync/styles-entry.css -o .design-sync/.cache/styles.css",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "vp run task:typecheck",
     "lint": "biome check .",
     "format": "biome check --write ."
   },

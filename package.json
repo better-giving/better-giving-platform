@@ -3,15 +3,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "turbo run build",
+    "build": "vp run -r build",
     "lint": "biome check .",
-    "test": "turbo run test",
+    "test": "vp run -r test",
     "format": "biome check --write .",
-    "typegen": "turbo run typegen",
-    "typecheck": "turbo run typecheck",
-    "dev": "turbo run dev --filter=platform",
-    "dev:blog": "turbo run dev --filter=blog",
-    "dev:emails-preview": "turbo run dev --filter=emails-preview",
+    "typegen": "vp run -r typegen",
+    "typecheck": "vp run -r typecheck",
+    "dev": "vp run --filter platform dev",
+    "dev:blog": "vp run --filter blog dev",
+    "dev:emails-preview": "vp run --filter emails-preview dev",
     "prepare": "lefthook install",
     "branches": "git branch --sort=-committerdate --format='%(refname:short) %(committerdate:relative)' | head -20"
   },
@@ -23,8 +23,8 @@
     "@types/node": "catalog:",
     "lefthook": "2.1.14",
     "tsc-files": "1.1.4",
-    "turbo": "2.11.2",
     "typescript": "catalog:",
+    "vite-plus": "1.10.0",
     "vitest": "5.0.0"
   },
   "packageManager": "pnpm@12.4.2"
