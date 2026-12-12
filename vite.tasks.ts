@@ -9,12 +9,12 @@
 // `vp run task:<name>`; the root's `vp run -r <name>` reaches the member
 // through that script.
 
-// a cached task runs in a filtered env: it sees
-// only the variables listed here (plus its default system list), and every
-// variable in `cache.env` is part of the cache key. a var one member alone
-// reads goes in that member's own `extra_env`, never this list: a root entry
-// hashes into every member's build, so a per-commit value there
-// (VERCEL_GIT_COMMIT_SHA) would miss the cache for every package on each commit.
+// a cached task runs in a filtered env: it sees only the variables listed
+// here (plus its default system list), and every variable in `cache.env` is
+// part of the cache key. a var one member alone reads goes in that member's
+// own `extra_env`, never this list: an entry here hashes into every member's
+// build, so a per-commit value (VERCEL_GIT_COMMIT_SHA) would miss the cache
+// for every package on each commit.
 const build_env = [
   "STAGE",
   "BASE_URL",
@@ -121,8 +121,8 @@ const base_tsconfig = {
 // ones the tool opens, this names the rest.
 const env_files = [{ auto: true }, base_tsconfig, ".env", ".env.*"];
 
-// every workspace dependency of the member's build, whichever
-// dependency field names it.
+// every workspace dependency of the member, whichever dependency field names
+// it.
 const dependencies_build = {
   task: "task:build",
   from: ["dependencies", "devDependencies", "peerDependencies"],

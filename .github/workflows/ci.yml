@@ -11,8 +11,9 @@ name: CI
 # branch head as pushed, not its merge with main: update the branch from main
 # before dispatching. a dispatch can only target a ref in this repo, and it
 # runs that ref's own ci.yml and scripts with every repository secret:
-# github withholds them only from fork pull_request runs. a fork's pr gets a run only after its whole diff, .github/ and
-# package scripts included, is reviewed and its branch pushed here.
+# github withholds them only from fork pull_request runs. a fork's pr gets a
+# run only after its whole diff, .github/ and package scripts included, is
+# reviewed and its branch pushed here.
 #
 # main's push run stays: smoke.yml's production migrate waits on its `gate`,
 # and vercel's deployment checks hold each production deploy on its `checks`
@@ -101,7 +102,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # after install, which can rewrite node_modules.
+      # restore after install, which can rewrite node_modules.
       - name: Restore Vite Task cache
         id: vite-task-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

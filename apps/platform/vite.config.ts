@@ -168,9 +168,9 @@ export default defineConfig((config) => {
     ...define_tasks({
       "task:build": build_task({
         command: "cf build",
-        // platform alone reads these: the commit sha (sentry release name,
-        // sourcemap upload gate) would miss the cache for every member on each
-        // commit in the shared list.
+        // platform alone reads these. the commit sha (sentry release name,
+        // sourcemap upload gate) in the shared list would miss the cache for
+        // every member on each commit.
         extra_env: [
           "VERCEL_GIT_COMMIT_SHA",
           "SLACK_BOT_TOKEN",
