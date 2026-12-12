@@ -87,8 +87,15 @@ const build_env = [
 ];
 
 // reach the task but never the cache key: they say where the build runs, not
-// what it produces.
-const pass_through_env = ["VERCEL", "VERCEL_ENV", "CI", "SANITY_READ_TOKEN"];
+// what it produces. NOW_BUILDER is what next's build reads for vercel mode
+// (emails-preview).
+const pass_through_env = [
+  "VERCEL",
+  "VERCEL_ENV",
+  "NOW_BUILDER",
+  "CI",
+  "SANITY_READ_TOKEN",
+];
 
 // everything a deploy reads from a build. a cache hit restores exactly these,
 // so a build that writes somewhere else must list it here.
