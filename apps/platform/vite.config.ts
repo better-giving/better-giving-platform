@@ -183,6 +183,19 @@ export default defineConfig((config) => {
           // when unset, production when "production". a build for one must
           // never serve a cache hit for the other.
           "CLOUDFLARE_ENV",
+          // the rest of lib/env.ts's SERVER_KEYS the shared list does not
+          // carry: check_env reads them at build, and a filtered env would
+          // hand the guard none of a shell's values for them.
+          "STRIPE_CONNECT_CLIENT_ID",
+          "STRIPE_CONNECT_WEBHOOK_SECRET",
+          "STRIPE_CONNECT_ROUTING",
+          "ALCHEMY_SIGNING_KEY_ETH_MAINNET",
+          "ALCHEMY_SIGNING_KEY_BNB_MAINNET",
+          "OWED_DEDUCTIONS",
+          "CONNECTOR_RETURN_URL",
+          "CONNECTOR_ORIGINS",
+          "HOSTING_URL",
+          "HOSTING_TOKEN",
         ],
       }),
       "task:test": test_task({ command: "vitest --run --bail 1" }),
