@@ -18,10 +18,11 @@
 // one on a stage only when that stage's worker holds it. lib/env.ts
 // OPTIONAL_KEYS says what an optional one's absence does; production requires
 // SLACK_BOT_TOKEN, SMTP_PASSWORD and HUBSPOT_ACCESS_TOKEN. keys the server
-// reads but no stage sets (CRON_JOBS, so no cron job runs; HOSTING_URL,
-// HOSTING_TOKEN, STRIPE_CONNECT_ROUTING, CONNECTOR_*, AGENT_DONATION_TOKEN)
-// are off until added here.
+// reads but no stage sets (HOSTING_URL, HOSTING_TOKEN, STRIPE_CONNECT_ROUTING,
+// CONNECTOR_*, AGENT_DONATION_TOKEN) are off until added here. CRON_JOBS is
+// staging's alone, so production runs no cron job.
 import { bindings, defineConfig, exports, triggers } from "cf/config";
+
 import * as entrypoint from "./workers/app.ts" with { type: "cf-worker" };
 
 // the secrets every stage holds: names only.
@@ -253,11 +254,15 @@ const plans = (p: typeof STAGING_PLANS) => ({
 });
 
 // staging's sandbox hosts and accounts, and the only stage that overrides a
-// hosted site's origin
+// hosted site's origin or runs cron jobs. CRON_JOBS is every job in
+// workers/scheduled.ts SCHEDULE, which a test holds it to: both run against
+// staging's sandboxes (wise, stripe test mode, no slack or smtp credential)
 const STAGING_VARS = {
   ...SHARED_VARS,
   ...plans(STAGING_PLANS),
   STAGE: "staging",
+  CRON_JOBS: "grants-execute,partner-events",
+  QUEUE_TRANSPORT: "cloudflare",
   ANVIL_FSA_TEMPLATE_ID: "p4zqMt8s35dvsVkitVr4",
   ANVIL_ORG_SLUG: "better-giving",
   BASE_URL: "https://staging.better.giving",
@@ -284,6 +289,9 @@ const PRODUCTION_VARS = {
   ...SHARED_VARS,
   ...plans(PRODUCTION_PLANS),
   STAGE: "production",
+  // qstash until the cutover: its in-flight messages land on the q-handler
+  // routes, and the queue below is declared but takes nothing
+  QUEUE_TRANSPORT: "qstash",
   ANVIL_FSA_TEMPLATE_ID: "zy0JTn2i5BDrGldfef7H",
   ANVIL_ORG_SLUG: "angel-protocol",
   BASE_URL: "https://better.giving",
@@ -341,6 +349,19 @@ const rate_limit_bindings = Object.fromEntries(
     }),
   ])
 );
+
+// each stage's own queue and dead letter queue, created by `cf deploy` from
+// the bindings and the consumer below. the consumer's retries live in the
+// registry, per kind (workers/queue.ts); the queue's max_retries only has to
+// sit at the highest of them (5, a test holds it there), because a message the
+// consumer acked or dead-lettered by hand never reaches it. one worker holds
+// the producer, the consumer and the dead letter queue's producer
+const QUEUE = is_production
+  ? "better-giving-platform-queue"
+  : "bg-platform-staging-queue";
+const QUEUE_DLQ = is_production
+  ? "better-giving-platform-dlq"
+  : "bg-platform-staging-dlq";
 
 const secret_bindings = Object.fromEntries(
   [...SECRETS, ...(is_production ? PRODUCTION_SECRETS : STAGING_SECRETS)].map(
@@ -421,8 +442,8 @@ export default defineConfig(({ isPreview }) => {
       // holds to this list; CRON_JOBS decides which of them run.
       // "*/10 * * * *" (partner-events) is a placeholder: qstash's schedule for
       // it is not in the repo.
-      // a preview carries none: crons belong to the real worker, and a preview
-      // upload rejects the field.
+      // a preview carries none: crons and the consumer belong to the real
+      // worker, and a preview upload rejects the field.
       ...(is_preview
         ? {}
         : {
@@ -432,6 +453,19 @@ export default defineConfig(({ isPreview }) => {
               }),
               triggers.scheduled({ schedule: "0 0 1 1,2,3,4,6,8,9,11 *" }),
               triggers.scheduled({ schedule: "*/10 * * * *" }),
+              // batches of 10 are run one message at a time, in one db scope.
+              // concurrency is capped so a backlog cannot open 250 pools on
+              // neon at once; a message that was never acked is retried after
+              // a minute
+              triggers.queue({
+                name: QUEUE,
+                deadLetterQueue: QUEUE_DLQ,
+                maxBatchSize: 10,
+                maxBatchTimeout: 5,
+                maxConcurrency: 5,
+                maxRetries: 5,
+                retryDelay: 60,
+              }),
             ],
           }),
       // the paid plan's ceiling, 5 min of cpu (default 30 s). worker-wide, so it
@@ -473,6 +507,9 @@ export default defineConfig(({ isPreview }) => {
           is_production ? HYPERDRIVE_IDS.production : HYPERDRIVE_IDS.staging
         ),
         ...rate_limit_bindings,
+        // producers (.server/kit/queue-cf.ts, workers/queue.ts)
+        QUEUE: bindings.queue({ name: QUEUE }),
+        QUEUE_DLQ: bindings.queue({ name: QUEUE_DLQ }),
         ...secret_bindings,
         // every text var is declared here and the dashboard is not their
         // source: cf has no `keep_vars` equivalent, so a deploy replaces the

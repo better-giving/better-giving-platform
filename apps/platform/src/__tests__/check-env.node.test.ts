@@ -558,6 +558,7 @@ describe("missing_keys", () => {
       "HOSTING_URL",
       "HOSTING_TOKEN",
       "DASH_BYPASS_KEY",
+      "QUEUE_TRANSPORT",
     ]);
   });
 

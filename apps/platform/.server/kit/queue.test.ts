@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const qstash_env = vi.hoisted(() => ({
   token: "t",
@@ -6,14 +6,59 @@ const qstash_env = vi.hoisted(() => ({
   next_signing_key: "sig_next" as string | undefined,
 }));
 
+const transport = vi.hoisted(() => ({
+  value: "qstash" as "qstash" | "cloudflare",
+}));
+/** the cloudflare transport's two seams: the QUEUE bindings, and the dedupe
+ * table, kept in memory with the same claim rule as the sql */
+const cf = vi.hoisted(() => ({
+  sent: [] as { name: string; body: any; options: any }[],
+  claims: new Map<string, number>(),
+  fail_send: false,
+}));
+
 vi.mock("../env", () => ({
   app: { slug: "bg" },
   base_url: "https://app.test",
   stage: "test",
   qstash: qstash_env,
+  queue_transport: () => transport.value,
+}));
+vi.mock("../cloudflare", () => ({
+  worker_bindings: () =>
+    Object.fromEntries(
+      ["QUEUE", "QUEUE_DLQ"].map((name) => [
+        name,
+        {
+          async send(body: unknown, options: unknown) {
+            if (cf.fail_send) throw new Error("queue down");
+            cf.sent.push({ name, body, options });
+          },
+        },
+      ])
+    ),
+}));
+vi.mock("../pg/queries/queue-dedupe", () => ({
+  queue_dedupe_claim: async (key: string, window_ms: number) => {
+    const at = cf.claims.get(key);
+    if (at !== undefined && Date.now() - at < window_ms) return false;
+    cf.claims.set(key, Date.now());
+    return true;
+  },
+  queue_dedupe_release: async (key: string) => {
+    cf.claims.delete(key);
+  },
+  queue_dedupe_sweep: async () => 0,
 }));
 
-const { receiver, verify_qstash, enqueue } = await import("./queue");
+const {
+  receiver,
+  verify_qstash,
+  enqueue,
+  schedule,
+  don_dist,
+  DEDUPE_WINDOW_MS,
+} = await import("./queue");
 const { KINDS, lane_of, msg } = await import("@/queue/registry");
 
 const TARGET_URL = "https://app.test/api/cron/grants";
@@ -62,6 +107,11 @@ async function qstash_signature(key: string, body: string) {
 afterEach(() => {
   qstash_env.current_signing_key = "sig_current";
   qstash_env.next_signing_key = "sig_next";
+  transport.value = "qstash";
+  cf.sent.length = 0;
+  cf.claims.clear();
+  cf.fail_send = false;
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -183,5 +233,109 @@ describe("enqueue", () => {
     expect(
       sent.filter((s) => s.queue === "bg-test-q").map((s) => s.kind)
     ).toEqual(["fiat-notice", "don-sttl-receipt"]);
+  });
+
+  test("an unset transport is qstash: nothing reaches the binding", async () => {
+    capture();
+
+    await enqueue(
+      msg("fiat-notice", { id: "e1", alert: { from: "t", title: "x" } })
+    );
+
+    expect(cf.sent).toEqual([]);
+  });
+});
+
+describe("the cloudflare transport", () => {
+  const notice = (id: string) =>
+    msg("fiat-notice", { id, alert: { from: "t", title: "x" } });
+
+  beforeEach(() => {
+    transport.value = "cloudflare";
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    // a send to qstash would reach fetch: the transport must not
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("qstash used"));
+  });
+
+  test("enqueue puts one envelope per message on QUEUE, with no delay", async () => {
+    await enqueue(notice("e1"), notice("e2"));
+
+    expect(cf.sent.map((s) => s.name)).toEqual(["QUEUE", "QUEUE"]);
+    expect(cf.sent[0]?.body).toEqual({
+      kind: "fiat-notice",
+      payload: { id: "e1", alert: { from: "t", title: "x" } },
+    });
+    expect(cf.sent[0]?.options).toEqual({ contentType: "json" });
+  });
+
+  test("a repeat of a dedupe key inside the window is dropped, past it sends again", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-01-01T00:00:00Z"));
+
+    await enqueue(notice("e1"));
+    await enqueue(notice("e1"), notice("e2"));
+    expect(cf.sent.map((s) => (s.body.payload as { id: string }).id)).toEqual([
+      "e1",
+      "e2",
+    ]);
+
+    vi.setSystemTime(Date.now() + DEDUPE_WINDOW_MS + 1);
+    await enqueue(notice("e1"));
+    expect(cf.sent).toHaveLength(3);
+  });
+
+  test("a failed send gives its dedupe key back, so the producer's retry goes out", async () => {
+    cf.fail_send = true;
+    await expect(enqueue(notice("e1"))).rejects.toThrow("queue down");
+
+    cf.fail_send = false;
+    await enqueue(notice("e1"));
+
+    expect(cf.sent).toHaveLength(1);
+  });
+
+  test("schedule sends with the kind's delay as delaySeconds", async () => {
+    await schedule(
+      msg("paypal-order-capture", { order_id: "O-1", don_id: "d1" })
+    );
+
+    expect(cf.sent[0]?.options).toEqual({
+      contentType: "json",
+      delaySeconds: 5 * 60,
+    });
+    expect(cf.sent[0]?.body).not.toHaveProperty("not_before");
+  });
+
+  test("a delay past queues' 24 hours goes with the longest hop and its due time", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-01-01T00:00:00Z"));
+
+    await schedule(msg("don-match-chase", { id: "d1" }));
+
+    const three_days = 3 * 24 * 60 * 60;
+    expect(cf.sent[0]?.options.delaySeconds).toBe(24 * 60 * 60);
+    expect(cf.sent[0]?.body.not_before).toBe(Date.now() + three_days * 1000);
+  });
+
+  test("an oversize message is refused before the send and its key is returned", async () => {
+    const big = msg("fiat-notice", {
+      id: "e1",
+      alert: { from: "t", title: "x".repeat(130_000) },
+    });
+
+    await expect(enqueue(big)).rejects.toThrow(/over the limit/);
+    expect(cf.sent).toEqual([]);
+    expect(cf.claims.size).toBe(0);
+  });
+
+  test("don_dist sends the npo's split as an npo-don-dist envelope, deduped on its sttl and npo", async () => {
+    const dest = { id: 7, sttl: { id: "s1" }, name: "npo" };
+
+    await don_dist([dest]);
+    await don_dist([dest]);
+
+    expect(cf.sent).toHaveLength(1);
+    expect(cf.sent[0]?.body).toEqual({ kind: "npo-don-dist", payload: dest });
+    expect([...cf.claims.keys()]).toEqual(["s1_7"]);
   });
 });

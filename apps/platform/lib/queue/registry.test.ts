@@ -339,6 +339,13 @@ describe("msg() — delivery is wire-format too", () => {
           "id": "partner-event",
         },
         "paypal-order-capture": {
+          "backoff_s": [
+            60,
+            600,
+            3600,
+            14400,
+            86400,
+          ],
           "dedupe": "paypal.order-capture_O-1",
           "delay_s": 300,
           "id": "paypal-order-capture",

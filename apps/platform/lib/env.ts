@@ -81,6 +81,7 @@ export const SERVER_KEYS = [
   "HOSTING_URL",
   "HOSTING_TOKEN",
   "DASH_BYPASS_KEY",
+  "QUEUE_TRANSPORT",
 ] as const;
 
 export const CLIENT_KEYS = [
@@ -141,6 +142,8 @@ export const OPTIONAL_KEYS = [
   // a request carrying it in `x-dash-bypass` skips the /api/auth rate limit
   // (workers/rate-limit.ts); absent, nothing is bypassed
   "DASH_BYPASS_KEY",
+  // "cloudflare" sends background jobs on cloudflare queues; absent is qstash
+  "QUEUE_TRANSPORT",
 ] as const satisfies readonly ServerKey[];
 
 // optional keys a serve (dev or start) still requires when STAGE is
