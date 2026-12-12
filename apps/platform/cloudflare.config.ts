@@ -8,22 +8,24 @@
 // (ASSET_BASE_URL, ASSETS_S3_*, SENTRY_AUTH_TOKEN, SENTRY_PROJECT) are read by
 // the build from the shell and `.env*` files, never by the worker.
 // DATABASE_URL_UNPOOLED is migrate's alone, and migrations do not run from the
-// worker.
+// worker; staging's worker holds it as a secret.
 //
-// optional secrets, set with `cf workers secrets update <NAME> --worker <worker>`
-// where a stage wants them (lib/env.ts OPTIONAL_KEYS says what each one's
-// absence does; production requires the first three):
-//   SLACK_BOT_TOKEN, SMTP_PASSWORD, HUBSPOT_ACCESS_TOKEN,
-//   STRIPE_CONNECT_WEBHOOK_SECRET, ALCHEMY_SIGNING_KEY_ETH_MAINNET,
-//   ALCHEMY_SIGNING_KEY_BNB_MAINNET, HOSTING_TOKEN (with HOSTING_URL),
-//   AGENT_DONATION_TOKEN, NONPROFITS_API_KEY, BLOB_PRIVATE_READ_WRITE_TOKEN,
-//   CONNECTOR_CURSOR_SECRET
+// every text var and secret each worker holds is declared below, per stage:
+// `cf deploy` replaces the worker's text variables with exactly these, so a
+// var set only in the dashboard is gone on the next deploy. none of the values
+// are secrets. a secret is declared by name; its value is set outside the
+// config, with `cf workers secrets update <NAME> --worker <worker>`. declare
+// one on a stage only when that stage's worker holds it. lib/env.ts
+// OPTIONAL_KEYS says what an optional one's absence does; production requires
+// SLACK_BOT_TOKEN, SMTP_PASSWORD and HUBSPOT_ACCESS_TOKEN. keys the server
+// reads but no stage sets (CRON_JOBS, so no cron job runs; HOSTING_URL,
+// HOSTING_TOKEN, STRIPE_CONNECT_ROUTING, CONNECTOR_*, AGENT_DONATION_TOKEN)
+// are off until added here.
 import { bindings, defineConfig, triggers } from "cf/config";
 
 import * as entrypoint from "./workers/app.ts" with { type: "cf-worker" };
 
-// the secrets every stage needs: names only. values go in with
-// `cf workers secrets update <NAME> --worker <worker>`.
+// the secrets every stage holds: names only.
 const SECRETS = [
   "APP_API_ENCRYPTION_KEY",
   "APP_SESSION_SECRET",
@@ -49,11 +51,262 @@ const SECRETS = [
   "QSTASH_CURRENT_SIGNING_KEY",
   "QSTASH_NEXT_SIGNING_KEY",
   "BLOB_READ_WRITE_TOKEN",
+  "BLOB_PRIVATE_READ_WRITE_TOKEN",
 ] as const;
 
-const secrets = Object.fromEntries(
-  SECRETS.map((name) => [name, bindings.secret()])
-);
+// what only one stage's worker holds
+const STAGING_SECRETS = ["DATABASE_URL_UNPOOLED"] as const;
+const PRODUCTION_SECRETS = [
+  "ALCHEMY_SIGNING_KEY_BNB_MAINNET",
+  "ALCHEMY_SIGNING_KEY_ETH_MAINNET",
+  "HUBSPOT_ACCESS_TOKEN",
+  "NONPROFITS_API_KEY",
+  "SLACK_BOT_TOKEN",
+  "SMTP_PASSWORD",
+  "STRIPE_CONNECT_CLIENT_ID",
+  "STRIPE_CONNECT_WEBHOOK_SECRET",
+] as const;
+
+// the same on both stages
+const SHARED_VARS = {
+  APP_NPO_ID: "1",
+  APP_SLUG: "better-giving",
+  CRYPTO_DEPOSIT_ADDR_ETH: "0xa6eD216F5468f3dD7a42c49Cf08Af22AC5085ce7",
+  CRYPTO_DEPOSIT_ADDR_EVM: "0xa6ed216f5468f3dd7a42c49cf08af22ac5085ce7",
+  CRYPTO_DEPOSIT_ADDR_HBAR: "0.0.8350838-uczsr",
+  CRYPTO_DEPOSIT_ADDR_REEF: "5Fqc8bDdteB52AHW2nbkav5iKTZ6G7PmC7CMFvti2si7YVqb",
+  HUBSPOT_DEAL_STAGE_ID: "6949062",
+  HUBSPOT_FORMS_API: "https://api.hsforms.com",
+  HUBSPOT_OWNER_ID: "116450770",
+  HUBSPOT_PORTAL_ID: "24900163",
+  HUBSPOT_SUBS_FORM_ID: "6593339e-cc5d-4375-bd06-560a8c88879c",
+  SENTRY_DSN:
+    "https://ead2ababab4f46419de70f8fbe9911c0@bugsink-justin.fly.dev/1",
+};
+
+// each plan id is a paypal subscription plan, one per currency and interval,
+// as a json text var
+const STAGING_PLANS = {
+  WEEKLY: {
+    USD: "P-4TN63139W8756590VNHYI5NY",
+    AUD: "P-3BW53499YP2524627NHYI5NY",
+    CAD: "P-09K23888WA1100848NHYI5OA",
+    EUR: "P-6FX48182PR243060SNHYI5OI",
+    GBP: "P-4CA99767XX349334XNHYI5OQ",
+    CHF: "P-54J245563R082773CNHYI5OQ",
+    CZK: "P-7F3040570C4811941NHYI5OY",
+    DKK: "P-8B0224592M601542MNHYI5PA",
+    HKD: "P-0UH92651V1112574LNHYI5PI",
+    ILS: "P-6J8105450U5678729NHYI5PQ",
+    MXN: "P-4V61251894391823KNHYI5PQ",
+    NZD: "P-02W13473RK3119155NHYI5QA",
+    NOK: "P-46L49643ML283293PNHYI5QI",
+    PHP: "P-0PL19952DD8295542NHYI5QQ",
+    PLN: "P-9LW98440JV080810PNHYI5QY",
+    RUB: "P-3VK781997Y220570KNHYI5RA",
+    SGD: "P-6AT650221P467790HNHYI5RI",
+    SEK: "P-1NY53683NF714862GNHYI5RI",
+    THB: "P-05C394704T6959713NHYI5RY",
+    BRL: "P-88R81261K4527781HNHYI5SA",
+    JPY: "P-39R87895A4782932KNHYI5SQ",
+    HUF: "P-3L833513X02472313NHYI5SY",
+    TWD: "P-6P551705XV742572CNHYI5TA",
+  },
+  MONTHLY: {
+    USD: "P-5WW51624855119041NHYI5HY",
+    AUD: "P-2Y623829F09073843NHYI5II",
+    CAD: "P-69S156002J4088445NHYI5IQ",
+    EUR: "P-0TK731917U488364YNHYI5IY",
+    GBP: "P-38642581C34311001NHYI5JA",
+    CHF: "P-9FT23098K0987035YNHYI5JI",
+    CZK: "P-5WM7053385602643SNHYI5JQ",
+    DKK: "P-3UA89850K3296601HNHYI5JY",
+    HKD: "P-5PX30458XU840325ANHYI5KA",
+    ILS: "P-3JE62064DA099974DNHYI5KA",
+    MXN: "P-1BH36406KX079762YNHYI5KI",
+    NZD: "P-07W33967SJ104440TNHYI5KQ",
+    NOK: "P-88L66766HM814974TNHYI5KY",
+    PHP: "P-73G81455FR948543WNHYI5LA",
+    PLN: "P-0JS09030BX851701ENHYI5LQ",
+    RUB: "P-1U611619TT7599420NHYI5LQ",
+    SGD: "P-00H06403DK391893YNHYI5MA",
+    SEK: "P-75K8592965153291LNHYI5MI",
+    THB: "P-5TV071517C664461CNHYI5MQ",
+    BRL: "P-9BM925184J932003LNHYI5MY",
+    JPY: "P-22V666573R8537711NHYI5MY",
+    HUF: "P-5TC3634162802200VNHYI5NA",
+    TWD: "P-8Y246386GG737160BNHYI5NQ",
+  },
+  ANNUAL: {
+    USD: "P-4AW76876XD750220BNHYI5TI",
+    AUD: "P-2BH3888489682812MNHYI5TY",
+    CAD: "P-6XL87004AE425013UNHYI5TY",
+    EUR: "P-4D30247266166781HNHYI5UI",
+    GBP: "P-3E309008H3247640JNHYI5UQ",
+    CHF: "P-8E672183XN0851634NHYI5VA",
+    CZK: "P-1B013488JR206543MNHYI5VI",
+    DKK: "P-7VD00434WF797770HNHYI5VQ",
+    HKD: "P-6MN902548F996025MNHYI5VY",
+    ILS: "P-90F82799YK6512209NHYI5WA",
+    MXN: "P-3XY842808A6233452NHYI5WI",
+    NZD: "P-08D51490DC797344HNHYI5WY",
+    NOK: "P-4U920756FG3188717NHYI5XA",
+    PHP: "P-913946749W754793SNHYI5XI",
+    PLN: "P-9F297171WH343533JNHYI5XQ",
+    RUB: "P-95R07550X4544604RNHYI5XY",
+    SGD: "P-14R33411FA9510236NHYI5YA",
+    SEK: "P-2F210459GC138863LNHYI5YI",
+    THB: "P-5BV5344805968501HNHYI5YQ",
+    BRL: "P-2D336403AD840245YNHYI5YY",
+    JPY: "P-7UN82771P7557680SNHYI5ZA",
+    HUF: "P-02137464TL094592LNHYI5ZI",
+    TWD: "P-8C189104FB2628806NHYI5ZI",
+  },
+};
+
+const PRODUCTION_PLANS = {
+  WEEKLY: {
+    USD: "P-8NS61127CL046560JNE4UESI",
+    AUD: "P-4AF02744R71152610NE4UESI",
+    CAD: "P-1UJ24842GK893080RNE4UESI",
+    EUR: "P-6E617176A45728820NE4UESQ",
+    GBP: "P-1T2199073W765810SNE4UESQ",
+    CHF: "P-2YS325213C686045ANE4UESQ",
+    CZK: "P-1V078710414791934NE4UESY",
+    DKK: "P-9GD04252T7688524SNE4UETA",
+    HKD: "P-6B780710EY650314NNE4UETA",
+    ILS: "P-7AJ8017539646743KNE4UETA",
+    MXN: "P-0WT16727N80532317NE4UETA",
+    NZD: "P-5PA503117W498774XNE4UETI",
+    NOK: "P-1KG20739DG9438412NE4UETI",
+    PHP: "P-7S697974XJ687270XNE4UETI",
+    PLN: "P-7ML82100RV094840KNE4UETQ",
+    RUB: "P-20L19801DG0068708NE4UETQ",
+    SGD: "P-3NP40285UL782604KNE4UETQ",
+    SEK: "P-7UB90849XJ121163SNE4UETY",
+    THB: "P-4VK265353F2682839NE4UETY",
+    JPY: "P-9AP89455PD728342ENE4UEUA",
+    HUF: "P-54E599778A379451GNE4UEUA",
+    TWD: "P-7LU05231MU837550HNE4UEUA",
+    BRL: "P-86K42379NB411694ENE4UEUI",
+  },
+  MONTHLY: {
+    USD: "P-1Y8851587P951430FNE32VGQ",
+    AUD: "P-22Y345318Y314153DNE32VGY",
+    CAD: "P-32E99701CV961542VNE32VGY",
+    EUR: "P-90F32271PL646101FNE32VHA",
+    GBP: "P-9UY73439V5830871XNE32VHA",
+    CHF: "P-9BV14550BR3776513NE32VHA",
+    CZK: "P-9NE46660PS6371745NE32VHI",
+    DKK: "P-12W39229N2940982WNE32VHI",
+    HKD: "P-06T914069N043871VNE32VHI",
+    ILS: "P-669031476C6948136NE32VHQ",
+    MXN: "P-0R1268554K1473839NE32VHQ",
+    NZD: "P-77986005SC796860PNE32VHQ",
+    NOK: "P-24L75469CL077511YNE32VHY",
+    PHP: "P-6VT52116CF782053VNE32VHY",
+    PLN: "P-6SK75643835781646NE32VHY",
+    RUB: "P-57Y66343SM1902020NE32VIA",
+    SGD: "P-9UY229647B030283KNE32VIA",
+    SEK: "P-5JG20402GE1247127NE32VII",
+    THB: "P-0WE17022VV9436801NE32VII",
+    JPY: "P-2H411463HJ218263DNE32VII",
+    HUF: "P-5TH94206C0367841UNE32VIQ",
+    TWD: "P-53367730CS196233DNE32VIQ",
+    BRL: "P-9DJ311317C7282629NE32VIY",
+  },
+  ANNUAL: {
+    USD: "P-28K02322C6904544KNFSRMHY",
+    AUD: "P-0Y786312GC203151WNFSRMHY",
+    CAD: "P-3XN79584L9602735WNFSRMIA",
+    EUR: "P-1N3673404T7442610NFSRMIA",
+    GBP: "P-5V7218601N130852BNFSRMIA",
+    CHF: "P-2GF13419JD8397244NFSRMIA",
+    CZK: "P-6L104640GH250225NNFSRMII",
+    DKK: "P-85S87422HT768152XNFSRMII",
+    HKD: "P-2X599189DV707393SNFSRMIQ",
+    ILS: "P-6VD089588C704151LNFSRMIQ",
+    MXN: "P-7A111456WB244643ANFSRMIQ",
+    NZD: "P-5BL47010G5333900DNFSRMIY",
+    NOK: "P-4N4401829V3994940NFSRMIY",
+    PHP: "P-5BK852251F725194MNFSRMJA",
+    PLN: "P-5DB74056317506125NFSRMJA",
+    RUB: "P-34H31469W0042242PNFSRMJA",
+    SGD: "P-4CM5643504495090MNFSRMJI",
+    SEK: "P-4BR0782266270621BNFSRMJI",
+    THB: "P-4GH75315862966400NFSRMJI",
+    JPY: "P-7MJ57974JN827541YNFSRMJQ",
+    HUF: "P-17712914SB154440SNFSRMJQ",
+    TWD: "P-33636077UD097781RNFSRMJQ",
+    BRL: "P-7H102412SL941144VNFSRMJY",
+  },
+};
+
+const plans = (p: typeof STAGING_PLANS) => ({
+  PAYPAL_PLANS_WEEKLY: JSON.stringify(p.WEEKLY),
+  PAYPAL_PLANS_MONTHLY: JSON.stringify(p.MONTHLY),
+  PAYPAL_PLANS_ANNUAL: JSON.stringify(p.ANNUAL),
+});
+
+// staging's sandbox hosts and accounts, and the only stage that overrides a
+// hosted site's origin
+const STAGING_VARS = {
+  ...SHARED_VARS,
+  ...plans(STAGING_PLANS),
+  STAGE: "staging",
+  ANVIL_FSA_TEMPLATE_ID: "p4zqMt8s35dvsVkitVr4",
+  ANVIL_ORG_SLUG: "better-giving",
+  BASE_URL: "https://staging.better.giving",
+  CHARIOT_API_URL: "https://sandboxapi.givechariot.com",
+  GOOGLE_CLIENT_ID:
+    "963505153395-9rh7vlbol867fu1picvn6cn7ol5akspv.apps.googleusercontent.com",
+  HOSTED_SITE_ORIGIN_OVERRIDES: "demo=https://bg-standalone-demo.fly.dev",
+  NOWPAYMENTS_API_URL: "https://api-sandbox.nowpayments.io/v1",
+  PAYPAL_API_URL: "https://api-m.sandbox.paypal.com",
+  PAYPAL_CLIENT_ID:
+    "AZb9ieHtIxeQj6itSB34o51Ek23wcg6h27Zmk378ECnIpyoREXn8wK3rEODuxySBcHntAwhnaqOOsVg5",
+  PAYPAL_PRODUCT_ID: "PROD-42J36310AP627180G",
+  PAYPAL_WEBHOOK_ID: "94W26743WM454803T",
+  STRIPE_SUBS_PRODUCT_ID: "prod_UkfMlhVhKp1OfO",
+  UPLOADS_PUBLIC_URL: "https://cdn.staging.better.giving",
+  WISE_API_URL: "https://api.wise-sandbox.com",
+  WISE_BALANCE_ID_USD: "345855",
+  WISE_PROFILE_ID: "29814520",
+};
+
+// production carries no sandbox host: a production deploy that fell back to
+// one would take real money against a sandbox. OWED_DEDUCTIONS is on here only
+const PRODUCTION_VARS = {
+  ...SHARED_VARS,
+  ...plans(PRODUCTION_PLANS),
+  STAGE: "production",
+  ANVIL_FSA_TEMPLATE_ID: "zy0JTn2i5BDrGldfef7H",
+  ANVIL_ORG_SLUG: "angel-protocol",
+  BASE_URL: "https://better.giving",
+  CHARIOT_API_URL: "https://api.givechariot.com",
+  GOOGLE_CLIENT_ID:
+    "963505153395-nt6adrhdbenk9l05ir1btbg4hil53mp4.apps.googleusercontent.com",
+  NOWPAYMENTS_API_URL: "https://api.nowpayments.io/v1",
+  OWED_DEDUCTIONS: "on",
+  PAYPAL_API_URL: "https://api-m.paypal.com",
+  PAYPAL_CLIENT_ID:
+    "AZqmhZ0gvsk9j-97OhOPMUWtA2hL1e0JK7UfOvfXYYs5ZxbD1Hzs52_Laq9ZXG1jov4wyBoX2198aUK_",
+  PAYPAL_PRODUCT_ID: "PROD-9UC45044WN0618257",
+  PAYPAL_WEBHOOK_ID: "30545633DX4877836",
+  STRIPE_SUBS_PRODUCT_ID: "prod_PW6kMSVO5VIITC",
+  UPLOADS_PUBLIC_URL: "https://cdn.better.giving",
+  WISE_API_URL: "https://api.wise.com",
+  WISE_BALANCE_ID_USD: "69725376",
+  WISE_PROFILE_ID: "45012460",
+};
+
+// the first 8 characters of the commit the build runs on: Workers Builds sets
+// WORKERS_CI_COMMIT_SHA (developers.cloudflare.com/workers/ci-cd/builds/configuration/).
+// connector hello and the error reporter read it as RELEASE. a build outside
+// Workers Builds (a hand-run deploy) has no sha, so RELEASE is left undeclared:
+// a "dev" string would beat the reporter's own fallbacks and group every event
+// under it, while an unset RELEASE is what hello already reports as "dev".
+const RELEASE = (process.env.WORKERS_CI_COMMIT_SHA ?? "").trim().slice(0, 8);
 
 // the environment is picked when the app is built, not when it is deployed:
 // `CLOUDFLARE_ENV=production cf build` makes the worker `better-giving-platform`
@@ -64,6 +317,18 @@ const secrets = Object.fromEntries(
 // cf does not merge stages, so each is complete: production restates every
 // binding and secret, carries no sandbox host, and names no staging bucket.
 const is_production = process.env.CLOUDFLARE_ENV === "production";
+
+const secret_bindings = Object.fromEntries(
+  [...SECRETS, ...(is_production ? PRODUCTION_SECRETS : STAGING_SECRETS)].map(
+    (name) => [name, bindings.secret()]
+  )
+);
+const text_bindings = Object.fromEntries(
+  Object.entries({
+    ...(is_production ? PRODUCTION_VARS : STAGING_VARS),
+    ...(RELEASE ? { RELEASE } : {}),
+  }).map(([name, value]) => [name, bindings.text(value)])
+);
 
 export default defineConfig({
   worker: {
@@ -128,26 +393,14 @@ export default defineConfig({
       // E_SENDER_DOMAIN_NOT_* and is logged; off production it is skipped, as
       // a missing SMTP password is.
       EMAIL: bindings.sendEmail(),
-      ...secrets,
-      // `vars` holds only values this repo knows: every other non-secret key
-      // the server reads (lib/env.ts SERVER_KEYS and OPTIONAL_KEYS) is set in
-      // the dashboard for each stage before its first deploy. cf has no
-      // `keep_vars` equivalent: a deploy replaces the worker's text variables
-      // with the ones declared here, so check the first `cf deploy` against
-      // the dashboard's before running it for a stage. RELEASE is set where
-      // the deploy sets it; unset, connector hello reports release "dev".
-      // production carries no sandbox host: a production deploy that fell back
-      // to one would take real money against a sandbox.
-      STAGE: bindings.text(is_production ? "production" : "staging"),
-      ...(is_production
-        ? {}
-        : {
-            PAYPAL_API_URL: bindings.text("https://api-m.sandbox.paypal.com"),
-            WISE_API_URL: bindings.text("https://api.wise-sandbox.com"),
-            NOWPAYMENTS_API_URL: bindings.text(
-              "https://api-sandbox.nowpayments.io/v1"
-            ),
-          }),
+      ...secret_bindings,
+      // every text var is declared here and the dashboard is not their
+      // source: cf has no `keep_vars` equivalent, so a deploy replaces the
+      // worker's text variables with exactly these. a new var goes in
+      // STAGING_VARS and PRODUCTION_VARS (SHARED_VARS when both take the same
+      // value); workers/cloudflare-config.test.ts holds the two stages to the
+      // same keys.
+      ...text_bindings,
     },
   },
 });

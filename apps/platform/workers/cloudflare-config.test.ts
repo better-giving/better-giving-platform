@@ -107,22 +107,100 @@ describe("cloudflare.config.ts stages", () => {
     expect(vite).toMatch(/ssr:\s*\{\s*build:\s*\{\s*sourcemap:\s*true/);
   });
 
-  test("vars hold only values the file knows: a placeholder or empty value would overwrite the dashboard's on deploy", async () => {
-    const staging = await load();
-    const production = await load("production");
-    for (const w of [staging, production]) {
+  // a deploy replaces the worker's text vars with exactly what is declared
+  test("both stages declare the same text vars, bar the two that belong to one", async () => {
+    const staging = Object.keys(texts(await load())).sort();
+    const production = Object.keys(texts(await load("production"))).sort();
+    expect(staging.filter((k) => !production.includes(k))).toEqual([
+      "HOSTED_SITE_ORIGIN_OVERRIDES",
+    ]);
+    expect(production.filter((k) => !staging.includes(k))).toEqual([
+      "OWED_DEDUCTIONS",
+    ]);
+  });
+
+  test("no text var is empty or a placeholder", async () => {
+    for (const w of [await load(), await load("production")]) {
       for (const [key, value] of Object.entries(texts(w))) {
+        expect(value, key).toEqual(expect.any(String));
         expect(value, key).not.toBe("");
         expect(value, key).not.toBe("placeholder");
       }
     }
-    expect(Object.keys(texts(staging)).sort()).toEqual([
-      "NOWPAYMENTS_API_URL",
-      "PAYPAL_API_URL",
-      "STAGE",
-      "WISE_API_URL",
+  });
+
+  test("production holds no sandbox or staging host in any value", async () => {
+    const production = await load("production");
+    for (const [key, value] of Object.entries(texts(production))) {
+      expect(String(value), key).not.toMatch(/sandbox|staging/i);
+    }
+    expect(texts(production)).toMatchObject({
+      PAYPAL_API_URL: "https://api-m.paypal.com",
+      WISE_API_URL: "https://api.wise.com",
+      NOWPAYMENTS_API_URL: "https://api.nowpayments.io/v1",
+    });
+  });
+
+  // the build-only keys are read from the shell, never by the worker
+  test("every server key that is neither a secret, optional nor build-only is declared on both stages", async () => {
+    const { SERVER_KEYS, OPTIONAL_KEYS } = await import("../lib/env");
+    const staging = await load();
+    const production = await load("production");
+    const secret = new Set([
+      ...of_type(staging, "secret"),
+      ...of_type(production, "secret"),
     ]);
-    expect(Object.keys(texts(production))).toEqual(["STAGE"]);
+    const build_only = (k: string) =>
+      /^(ASSET_BASE_URL|ASSETS_S3_|SENTRY_AUTH_TOKEN|SENTRY_PROJECT)/.test(k);
+    const needed = SERVER_KEYS.filter(
+      (k) =>
+        !secret.has(k) &&
+        !build_only(k) &&
+        !(OPTIONAL_KEYS as readonly string[]).includes(k)
+    );
+    expect(needed.length).toBeGreaterThan(10);
+    for (const w of [staging, production]) {
+      for (const k of needed) expect(texts(w), k).toHaveProperty(k);
+    }
+  });
+
+  test("the paypal plan vars are json objects keyed by currency", async () => {
+    for (const w of [await load(), await load("production")]) {
+      const t = texts(w);
+      for (const k of ["WEEKLY", "MONTHLY", "ANNUAL"]) {
+        const plans = JSON.parse(String(t[`PAYPAL_PLANS_${k}`]));
+        expect(Object.keys(plans)).toHaveLength(23);
+        expect(plans.USD).toMatch(/^P-/);
+      }
+    }
+  });
+
+  test("RELEASE is the first 8 characters of the build's commit, and absent without one", async () => {
+    vi.stubEnv("WORKERS_CI_COMMIT_SHA", "1fd4c756123456789012345678901234");
+    expect(texts(await load()).RELEASE).toBe("1fd4c756");
+    expect(texts(await load("production")).RELEASE).toBe("1fd4c756");
+    vi.stubEnv("WORKERS_CI_COMMIT_SHA", "");
+    expect(texts(await load())).not.toHaveProperty("RELEASE");
+  });
+
+  // a stage declares a secret only when its worker holds it
+  test("the secrets each stage holds beyond the shared ones", async () => {
+    const staging = of_type(await load(), "secret");
+    const production = of_type(await load("production"), "secret");
+    expect(staging).toHaveLength(26);
+    expect(production).toHaveLength(33);
+    expect(staging).toContain("DATABASE_URL_UNPOOLED");
+    expect(production).not.toContain("DATABASE_URL_UNPOOLED");
+    for (const k of [
+      "SLACK_BOT_TOKEN",
+      "SMTP_PASSWORD",
+      "HUBSPOT_ACCESS_TOKEN",
+    ]) {
+      expect(production).toContain(k);
+      expect(staging).not.toContain(k);
+    }
+    expect(staging).toContain("BLOB_PRIVATE_READ_WRITE_TOKEN");
+    expect(production).toContain("BLOB_PRIVATE_READ_WRITE_TOKEN");
   });
 
   // literals, not the config's own SECRETS list: a name dropped from it must
