@@ -1,5 +1,5 @@
 import { Check, TriangleAlert } from "lucide-react";
-import { useFetcher } from "react-router";
+import { href, useFetcher } from "react-router";
 import { useRemixForm } from "remix-hook-form";
 import type { IEmailSubs } from "#/types/hubspot-subscription";
 
@@ -17,7 +17,11 @@ export function NewsletterForm() {
   const pending = fetcher.state !== "idle";
 
   return (
-    <fetcher.Form action="/" method="POST" className="grid content-start">
+    <fetcher.Form
+      action={href("/")}
+      method="POST"
+      className="grid content-start"
+    >
       <div className="flex gap-2">
         <input
           {...register("email")}

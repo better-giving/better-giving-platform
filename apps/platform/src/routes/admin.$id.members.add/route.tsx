@@ -9,6 +9,9 @@ import { type ISchema, schema } from "./schema";
 export { ErrorModal as ErrorBoundary } from "#/components/error";
 export { add_action as action } from "./api";
 
+// the layout's middleware runs on a client navigation only if a loader is requested
+export const loader = () => null;
+
 export const meta: MetaFunction = ({ matches }) =>
   admin_page_meta("Invite user", matches);
 
