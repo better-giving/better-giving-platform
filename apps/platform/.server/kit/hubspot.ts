@@ -1,9 +1,115 @@
-import { Client } from "@hubspot/api-client";
 import { hubspot as hubspot_env, stage } from "../env";
 
-export const hubspot = new Client({
-  accessToken: hubspot_env.access_token,
-});
+const BASE_URL = "https://api.hubapi.com";
+
+/** a non-2xx answer from hubspot. `code` is the http status */
+export class HubspotError extends Error {
+  readonly code: number;
+  readonly body: string;
+  constructor(method: string, path: string, code: number, body: string) {
+    super(`hubspot ${method} ${path} failed: HTTP ${code} ${body}`.trim());
+    this.name = "HubspotError";
+    this.code = code;
+    this.body = body;
+  }
+}
+
+export interface IHubspotObject {
+  id: string;
+  properties?: Record<string, string | null>;
+}
+
+interface ISearchBody {
+  query?: string;
+  limit: number;
+  after: string;
+  filterGroups: {
+    filters: { propertyName: string; operator: "EQ"; value: string }[];
+  }[];
+  sorts: string[];
+  properties: string[];
+}
+
+/** one call to hubspot's REST api with the private app token, over the global
+ * `fetch` — `@hubspot/api-client` rides node-fetch, which the workers
+ * `node:http` shim breaks. a non-2xx answer throws {@link HubspotError}. */
+export async function hubspot_request(
+  method: "GET" | "POST" | "PATCH",
+  path: string,
+  body?: unknown
+): Promise<Response> {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method,
+    headers: {
+      authorization: `Bearer ${hubspot_env.access_token}`,
+      "content-type": "application/json",
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new HubspotError(method, path, res.status, await res.text());
+  }
+  return res;
+}
+
+type TObject = "contacts" | "companies" | "deals";
+
+export const hubspot_search = async (
+  object: TObject,
+  search: Partial<ISearchBody>
+): Promise<IHubspotObject | undefined> => {
+  const body: ISearchBody = {
+    limit: 1,
+    after: "0",
+    filterGroups: [],
+    sorts: [],
+    properties: [],
+    ...search,
+  };
+  const res = await hubspot_request(
+    "POST",
+    `/crm/v3/objects/${object}/search`,
+    body
+  );
+  const { results } = (await res.json()) as { results: IHubspotObject[] };
+  return results.at(0);
+};
+
+export const hubspot_create = async (
+  object: TObject,
+  properties: Record<string, string>
+): Promise<IHubspotObject> => {
+  const res = await hubspot_request("POST", `/crm/v3/objects/${object}`, {
+    properties,
+  });
+  return (await res.json()) as IHubspotObject;
+};
+
+export const hubspot_update = async (
+  object: TObject,
+  id: string,
+  properties: Record<string, string>
+): Promise<IHubspotObject> => {
+  const res = await hubspot_request(
+    "PATCH",
+    `/crm/v3/objects/${object}/${encodeURIComponent(id)}`,
+    { properties }
+  );
+  return (await res.json()) as IHubspotObject;
+};
+
+/** a hubspot form submission, as the footer's newsletter signup sends */
+export const hubspot_form_submit = async (
+  portal_id: string | undefined,
+  form_id: string | undefined,
+  fields: { name: string; value: string }[]
+) => {
+  await hubspot_request(
+    "POST",
+    `/submissions/v3/integration/submit/${portal_id}/${form_id}`,
+    { fields }
+  );
+};
 
 /**
  * a crm call a queued job makes. off production a missing token, or one hubspot
