@@ -151,7 +151,11 @@ describe("check_rate_limit", () => {
       {}
     );
     expect(res).toBeNull();
-    expect(console.warn).toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalledWith({
+      event: "rate_limit_error",
+      rule: 5,
+      error: "down",
+    });
   });
 });
 
@@ -168,7 +172,11 @@ describe("rule 1: the bypass header skips rule 9 only", () => {
 
   test("a wrong, empty or absent header does not", async () => {
     const env = { ...blocked(), DASH_BYPASS_KEY: "s3cret" };
-    const cases: Record<string, string>[] = [{ "x-dash-bypass": "nope" }, {}];
+    const cases: Record<string, string>[] = [
+      { "x-dash-bypass": "nope" },
+      { "x-dash-bypass": "" },
+      {},
+    ];
     for (const headers of cases) {
       const res = await check_rate_limit(
         req("GET", "/api/auth/x", headers),
@@ -216,7 +224,45 @@ describe("donation notifications: shared bucket, then per ip", () => {
       s.ctx
     );
     expect(s.getByName).toHaveBeenCalledTimes(1);
+    expect(s.getByName).toHaveBeenCalledWith("donation-notifications");
     expect(s.hit).toHaveBeenCalledWith(20, 300);
+  });
+
+  const failing_ctx = () => {
+    const hit = vi.fn(async () => {
+      throw new Error("do down");
+    });
+    return {
+      ctx: { exports: { RateLimitWindow: { getByName: () => ({ hit }) } } },
+    };
+  };
+
+  test("a shared bucket that fails lets the request through and logs the rule", async () => {
+    const { l, keys } = limiter();
+    const res = await check_rate_limit(
+      req("POST", "/api/donation-notifications"),
+      { RATE_LIMIT_5_60: l },
+      failing_ctx().ctx
+    );
+    expect(res).toBeNull();
+    expect(keys).toEqual([`12:${IP}`]);
+    expect(console.warn).toHaveBeenCalledWith({
+      event: "rate_limit_error",
+      rule: 11,
+      error: "do down",
+    });
+  });
+
+  test("a shared bucket that fails does not skip the per-ip rule after it", async () => {
+    const { l, keys } = limiter(0);
+    const res = await check_rate_limit(
+      req("POST", "/api/donation-notifications"),
+      { RATE_LIMIT_5_60: l },
+      failing_ctx().ctx
+    );
+    expect(res?.status).toBe(429);
+    expect(res?.headers.get("retry-after")).toBe("60");
+    expect(keys).toEqual([`12:${IP}`]);
   });
 
   test("a full shared bucket answers 429 with its own retry-after and spends no per-ip quota", async () => {
@@ -265,10 +311,14 @@ describe("the shared window", () => {
     }
     const over = take_from_window(state, 100_000, 20, W);
     expect(over.verdict.ok).toBe(false);
-    // the window opened at 1_001 and closes at 301_001
-    expect(over.verdict.retry_after).toBe(
-      Math.ceil((301_001 - 100_000) / 1000)
-    );
+    // the window opened at 1_001 and closes at 301_001: 201.001 s away, so 202
+    expect(over.verdict.retry_after).toBe(202);
+  });
+
+  test("a refusal one millisecond before the window closes says to retry in 1 second", () => {
+    const first = take_from_window(undefined, 0, 1, W);
+    const late = take_from_window(first.state, W - 1, 1, W);
+    expect(late.verdict).toEqual({ ok: false, retry_after: 1 });
   });
 
   test("the window is fixed: it opens on the first hit and a later hit does not extend it", () => {
