@@ -21,7 +21,7 @@
 // reads but no stage sets (CRON_JOBS, so no cron job runs; HOSTING_URL,
 // HOSTING_TOKEN, STRIPE_CONNECT_ROUTING, CONNECTOR_*, AGENT_DONATION_TOKEN)
 // are off until added here.
-import { bindings, defineConfig, triggers } from "cf/config";
+import { bindings, defineConfig, exports, triggers } from "cf/config";
 import * as entrypoint from "./workers/app.ts" with { type: "cf-worker" };
 
 // the secrets every stage holds: names only.
@@ -51,6 +51,11 @@ const SECRETS = [
   "QSTASH_NEXT_SIGNING_KEY",
   "BLOB_READ_WRITE_TOKEN",
   "BLOB_PRIVATE_READ_WRITE_TOKEN",
+  // workers/rate-limit.ts: a request carrying it in `x-dash-bypass` skips the
+  // /api/auth limit. lib/env.ts OPTIONAL_KEYS: the app runs without it, but a
+  // deploy that declares a secret expects the worker to hold it, so set it on
+  // both workers before this config deploys
+  "DASH_BYPASS_KEY",
 ] as const;
 
 // what only one stage's worker holds
@@ -317,6 +322,26 @@ const RELEASE = (process.env.WORKERS_CI_COMMIT_SHA ?? "").trim().slice(0, 8);
 // binding and secret, carries no sandbox host, and names no staging bucket.
 const is_production = process.env.CLOUDFLARE_ENV === "production";
 
+// the rate limit bindings workers/rate-limit.ts reads: one per {limit, period}
+// pair its table uses, named RATE_LIMIT_<limit>_<period>, and keyed in code by
+// rule and ip. a namespace id is unique to the account and counts only under
+// that id, so the two stages hold different ids and never share a count.
+const RATE_LIMIT_PAIRS = [
+  { limit: 3, period: 60 },
+  { limit: 5, period: 60 },
+  { limit: 10, period: 60 },
+  { limit: 20, period: 60 },
+] as const;
+const rate_limit_bindings = Object.fromEntries(
+  RATE_LIMIT_PAIRS.map(({ limit, period }, i) => [
+    `RATE_LIMIT_${limit}_${period}`,
+    bindings.rateLimit({
+      namespace: `${is_production ? 28310 : 28300}${i + 1}`,
+      simple: { limit, period },
+    }),
+  ])
+);
+
 const secret_bindings = Object.fromEntries(
   [...SECRETS, ...(is_production ? PRODUCTION_SECRETS : STAGING_SECRETS)].map(
     (name) => [name, bindings.secret()]
@@ -376,6 +401,12 @@ export default defineConfig({
     // also bounds a request; a cron's wall time is 15 min, over the jobs'
     // 800 s maxDuration (developers.cloudflare.com/workers/platform/limits/)
     limits: { cpuMs: 300000 },
+    // the one host-wide limit, workers/rate-limit-window.ts. the worker
+    // reaches it through `ctx.exports`, so it needs no binding; this entry is
+    // its migration: a new sqlite-backed class
+    exports: {
+      RateLimitWindow: exports.durableObject({ storage: "sqlite" }),
+    },
     env: {
       // two buckets (.server/blob-store.ts), so a public domain can never
       // reach a document: UPLOADS_BUCKET holds the `u/` uploads and is the one
@@ -421,6 +452,7 @@ export default defineConfig({
                 : {}),
             }),
           }),
+      ...rate_limit_bindings,
       ...secret_bindings,
       // every text var is declared here and the dashboard is not their
       // source: cf has no `keep_vars` equivalent, so a deploy replaces the

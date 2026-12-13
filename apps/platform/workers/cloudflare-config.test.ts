@@ -9,6 +9,8 @@ interface IBinding {
   type: string;
   name?: string;
   value?: unknown;
+  namespace?: string;
+  simple?: { limit: number; period: number };
 }
 interface IConfig {
   worker: {
@@ -24,6 +26,7 @@ interface IConfig {
     };
     limits?: { cpuMs?: number };
     env: Record<string, IBinding>;
+    exports?: Record<string, { type?: string; storage?: string }>;
   };
 }
 
@@ -190,8 +193,8 @@ describe("cloudflare.config.ts stages", () => {
   test("the secrets each stage holds beyond the shared ones", async () => {
     const staging = of_type(await load(), "secret");
     const production = of_type(await load("production"), "secret");
-    expect(staging).toHaveLength(26);
-    expect(production).toHaveLength(33);
+    expect(staging).toHaveLength(27);
+    expect(production).toHaveLength(34);
     expect(staging).toContain("DATABASE_URL_UNPOOLED");
     expect(production).not.toContain("DATABASE_URL_UNPOOLED");
     for (const k of [
@@ -226,6 +229,36 @@ describe("cloudflare.config.ts stages", () => {
       expect(of_type(w, "secret")).toEqual(
         expect.arrayContaining(must_never_drop)
       );
+    }
+  });
+
+  // the table's pairs and the config's bindings are two lists: this holds them
+  // together, and holds the stages' namespace ids apart, so counts never mix
+  test("rate limit bindings cover every rule's limit and period, with ids no stage shares", async () => {
+    const { RULES, limiter_name } = await import("./rate-limit");
+    const ids = (w: IConfig["worker"]) =>
+      of_type(w, "rate-limit").map((k) => (w.env[k] as IBinding).namespace);
+    const staging = await load();
+    const production = await load("production");
+    for (const w of [staging, production]) {
+      for (const rule of RULES.filter((r) => r.period !== 300)) {
+        const b = w.env[limiter_name(rule)];
+        expect(b?.type, limiter_name(rule)).toBe("rate-limit");
+        expect(b?.simple).toEqual({ limit: rule.limit, period: rule.period });
+      }
+      expect(new Set(ids(w)).size).toBe(ids(w).length);
+    }
+    const shared = ids(staging).filter((id) => ids(production).includes(id));
+    expect(shared).toEqual([]);
+  });
+
+  test("the shared-window Durable Object is a sqlite class on both stages", async () => {
+    for (const w of [await load(), await load("production")]) {
+      expect(w.exports?.RateLimitWindow).toMatchObject({
+        type: "durable-object",
+        storage: "sqlite",
+      });
+      expect(of_type(w, "secret")).toContain("DASH_BYPASS_KEY");
     }
   });
 

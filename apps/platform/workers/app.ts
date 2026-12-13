@@ -8,7 +8,16 @@ import {
   type IWorkerEnv,
 } from "$/cloudflare";
 import { with_db_scope } from "$/pg/db";
+import {
+  check_rate_limit,
+  type IRateLimitCtx,
+  type IRateLimitEnv,
+} from "./rate-limit";
 import { run_scheduled } from "./scheduled";
+
+// a Durable Object class is found by its export from the entry; its
+// declaration is in cloudflare.config.ts
+export { RateLimitWindow } from "./rate-limit-window";
 
 const server_build = () => import("virtual:react-router/server-build");
 const handler = createRequestHandler(server_build, import.meta.env.MODE);
@@ -29,6 +38,15 @@ const app = withSentry(sentry_options, {
 
 export default {
   async fetch(request: Request, env: IWorkerEnv, ctx: IWorkerCtx) {
+    // before the route handler, and before the build is loaded
+    // IWorkerEnv and IWorkerCtx declare no bindings or exports
+    // (cloudflare.ts); the limiter reads its own optional ones
+    const limited = await check_rate_limit(
+      request,
+      env as IRateLimitEnv,
+      ctx as IRateLimitCtx
+    );
+    if (limited) return limited;
     // entry.server's Sentry.init, which runs when the build is first imported,
     // is what sentry_options reads, and withSentry reads it before the handler
     // (the scheduled handler below too)

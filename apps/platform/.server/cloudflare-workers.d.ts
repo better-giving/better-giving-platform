@@ -8,4 +8,16 @@ declare module "cloudflare:workers" {
     DOCS_BUCKET: import("./r2-store").IR2Bucket;
     EMAIL: import("./email-binding").IEmailBinding;
   };
+
+  // the part of the Durable Object base class this project's objects use
+  export class DurableObject<TEnv = unknown> {
+    ctx: {
+      storage: {
+        get<T>(key: string): Promise<T | undefined>;
+        put<T>(key: string, value: T): Promise<void>;
+      };
+    };
+    env: TEnv;
+    constructor(ctx: DurableObject["ctx"], env: TEnv);
+  }
 }
