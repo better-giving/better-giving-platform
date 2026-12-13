@@ -105,13 +105,13 @@ vi.mock("#/.server/toast", async () => {
 
 // --- imports (after mocks) ---
 
-import { loader } from "#/routes/platform.donations/api";
-import ListPage from "#/routes/platform.donations/route";
 import {
   action as refund_action,
   loader as refund_loader,
 } from "#/routes/platform.donations.$donation_id.refund/api";
 import RefundPage from "#/routes/platform.donations.$donation_id.refund/route";
+import { loader } from "#/routes/platform.donations/api";
+import ListPage from "#/routes/platform.donations/route";
 import { create_test_db } from "$/pg/test-utils/pglite";
 
 // --- setup ---

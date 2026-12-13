@@ -79,11 +79,10 @@ export function CreditDialog({
   );
 }
 
-interface IBody
-  extends Pick<
-    ICreditDialog,
-    "submitting" | "error" | "on_submit" | "on_close"
-  > {
+interface IBody extends Pick<
+  ICreditDialog,
+  "submitting" | "error" | "on_submit" | "on_close"
+> {
   row: IOwedRow;
 }
 

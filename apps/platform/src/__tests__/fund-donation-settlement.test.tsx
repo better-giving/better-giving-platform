@@ -102,13 +102,13 @@ import UserFormsPage from "#/routes/dashboard.forms/route";
 import ProfilePage, {
   loader as profile_loader,
 } from "#/routes/org.$org._index/route";
-// platform-admin refunds pages
-import RefundsListPage from "#/routes/platform.donations/route";
 import {
   action as refund_action,
   loader as refund_loader,
 } from "#/routes/platform.donations.$donation_id.refund/api";
 import RefundDialog from "#/routes/platform.donations.$donation_id.refund/route";
+// platform-admin refunds pages
+import RefundsListPage from "#/routes/platform.donations/route";
 import type { IDonation } from "@/donations";
 import { donation_put } from "$/pg/queries/donation";
 import { bal_txs } from "$/pg/schema/bal-tx";

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, test } from "vitest";
-import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import { BANNER } from "#/__tests__/fixtures/layout-dom";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { GiveCard } from "./give-card";

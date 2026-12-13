@@ -1,7 +1,7 @@
 import { createRoutesStub, useNavigate, useParams } from "react-router";
 import { afterEach, describe, expect, test } from "vitest";
-import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import { Chips } from "./chips";
 
 const chips = [

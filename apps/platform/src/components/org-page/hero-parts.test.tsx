@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { NAME_DISPLAY_MAX } from "@/org-shape";
 import { OrgBanner } from "./org-banner";

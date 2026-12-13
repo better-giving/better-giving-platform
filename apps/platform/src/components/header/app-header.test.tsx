@@ -1,7 +1,7 @@
 import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import { AppHeader } from "./app-header";
 
 const session_mock = vi.hoisted(() => ({

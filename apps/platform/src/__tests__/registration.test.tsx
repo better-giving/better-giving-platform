@@ -11,8 +11,8 @@ import {
   it,
   vi,
 } from "vitest";
-import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import { clear_qstash_events, get_qstash_events } from "#/setup-tests-browser";
 import { registrations } from "$/pg/schema/registration";
 import type { TestDb } from "$/pg/test-utils/pglite";
@@ -202,12 +202,6 @@ import { user } from "$/pg/schema/auth";
 import { npos } from "$/pg/schema/npo";
 import { user_npo_memberships } from "$/pg/schema/user";
 import { create_test_db } from "$/pg/test-utils/pglite";
-import {
-  action as start_action,
-  loader as start_loader,
-} from "../routes/_app.register._index/api";
-import StartScreen from "../routes/_app.register._index/route";
-import StepsLayout from "../routes/_app.register.$reg_id._steps/route";
 import ContactDetails from "../routes/_app.register.$reg_id._steps.1/route";
 import OrgDetails from "../routes/_app.register.$reg_id._steps.2/route";
 import Fsa, {
@@ -215,11 +209,17 @@ import Fsa, {
 } from "../routes/_app.register.$reg_id._steps.3/route";
 import Dashboard from "../routes/_app.register.$reg_id._steps.5/route";
 import { submit_action } from "../routes/_app.register.$reg_id._steps.5/submit-action";
+import StepsLayout from "../routes/_app.register.$reg_id._steps/route";
 import {
   action as identity_action,
   loader as identity_loader,
 } from "../routes/_app.register.$reg_id.identity/api";
 import ChangeIdentity from "../routes/_app.register.$reg_id.identity/route";
+import {
+  action as start_action,
+  loader as start_loader,
+} from "../routes/_app.register._index/api";
+import StartScreen from "../routes/_app.register._index/route";
 
 /** a document the signed-in test user uploaded: the only kind a registration
  * accepts in a document field */

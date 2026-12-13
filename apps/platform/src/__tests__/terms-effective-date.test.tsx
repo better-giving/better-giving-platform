@@ -7,10 +7,10 @@ vi.mock("@/terms", async (io) => ({
   TERMS_RECOVERY_FROM: "2027-03-05",
 }));
 
-import TermsDonors from "#/routes/_app.terms-of-use/route";
-import TermsNonprofits from "#/routes/_app.terms-of-use-npo/route";
 import TermsNonprofits2024 from "#/routes/_app.terms-of-use-npo-2024/route";
+import TermsNonprofits from "#/routes/_app.terms-of-use-npo/route";
 import TermsReferrals from "#/routes/_app.terms-of-use-referrals/route";
+import TermsDonors from "#/routes/_app.terms-of-use/route";
 import { TERMS_ZONE } from "@/terms";
 
 describe("terms pages", () => {

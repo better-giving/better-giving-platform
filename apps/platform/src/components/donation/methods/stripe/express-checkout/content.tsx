@@ -27,8 +27,10 @@ import type { IStripeExpress } from "../use-rhf";
 export const LOAD_FAILED =
   "Express checkout failed to load. Please try another payment method.";
 
-export interface IContentExternal
-  extends Omit<IStripeExpress, "items" | "is_partial"> {
+export interface IContentExternal extends Omit<
+  IStripeExpress,
+  "items" | "is_partial"
+> {
   classes?: string;
   on_error: (msg: string) => void;
   /**

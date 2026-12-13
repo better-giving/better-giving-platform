@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { createRoutesStub } from "react-router";
 import { describe, expect, test } from "vitest";
-import type { Locator } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import type { Locator } from "vitest/browser";
 import type { IHeldMoney } from "@/payouts";
 import type { TConnectStatus } from "@/stripe-connect/readiness";
 import { BankPayoutSection } from "./bank-payout-section";

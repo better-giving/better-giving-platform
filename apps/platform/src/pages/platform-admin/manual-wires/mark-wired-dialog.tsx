@@ -197,11 +197,10 @@ export function MarkWiredDialog({
   );
 }
 
-interface IBody
-  extends Pick<
-    IMarkWiredDialog,
-    "submitting" | "error" | "on_submit" | "on_close"
-  > {
+interface IBody extends Pick<
+  IMarkWiredDialog,
+  "submitting" | "error" | "on_submit" | "on_close"
+> {
   row: IManualWireRow;
   providers: readonly string[];
   /** the dialog finds its own content through this */

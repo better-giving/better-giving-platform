@@ -13,8 +13,9 @@ const wise_currency_option = v.object({
   rate: v.null(),
 });
 
-export interface WiseCurrencyOption
-  extends v.InferOutput<typeof wise_currency_option> {}
+export interface WiseCurrencyOption extends v.InferOutput<
+  typeof wise_currency_option
+> {}
 
 /**
  * Rich text strings contain not only the user input itself, but is a

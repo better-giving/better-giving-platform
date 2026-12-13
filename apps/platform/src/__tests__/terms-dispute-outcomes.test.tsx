@@ -1,9 +1,9 @@
 import { createRoutesStub } from "react-router";
 import { describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
-import TermsDonors from "#/routes/_app.terms-of-use/route";
 import TermsNonprofits from "#/routes/_app.terms-of-use-npo/route";
 import TermsReferrals from "#/routes/_app.terms-of-use-referrals/route";
+import TermsDonors from "#/routes/_app.terms-of-use/route";
 
 /** the text of the list item whose own title (a direct `child`) reads `title` */
 const titled = (root: HTMLElement, child: string, title: string) => {

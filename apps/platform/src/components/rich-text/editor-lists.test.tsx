@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { cdp, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { cdp, userEvent } from "vitest/browser";
 // markers, indents and focus rings are all stylesheet output
 import "#/index.css";
 import type { RichTextContent } from "#/types/components";

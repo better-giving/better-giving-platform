@@ -1,7 +1,7 @@
 import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import { donates } from "#/__tests__/fixtures/layout-dom";
 import {
   message,

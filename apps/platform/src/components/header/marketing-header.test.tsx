@@ -1,7 +1,7 @@
 import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 // the scrim's height is a tailwind arbitrary value, so the real stylesheet has
 // to be loaded for the measurement below to mean anything.

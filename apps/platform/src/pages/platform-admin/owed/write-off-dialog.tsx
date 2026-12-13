@@ -58,11 +58,10 @@ export function WriteOffDialog({
   );
 }
 
-interface IBody
-  extends Pick<
-    IWriteOffDialog,
-    "submitting" | "error" | "on_submit" | "on_close"
-  > {
+interface IBody extends Pick<
+  IWriteOffDialog,
+  "submitting" | "error" | "on_submit" | "on_close"
+> {
   row: IOwedRow;
 }
 

@@ -1,9 +1,9 @@
 import { useEffect } from "react";
 import type * as CC from "vanilla-cookieconsent";
-import ccbase from "vanilla-cookieconsent/dist/cookieconsent.css?url";
 import { stage } from "./constants/env";
-import cc_css from "./cookie-consent.css?url";
 import { when_idle } from "./when-idle";
+import cc_css from "./cookie-consent.css?url";
+import ccbase from "vanilla-cookieconsent/dist/cookieconsent.css?url";
 
 declare global {
   interface Window {

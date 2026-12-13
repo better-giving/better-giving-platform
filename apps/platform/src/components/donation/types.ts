@@ -32,8 +32,9 @@ const donation_recipient = v.object({
 
 export const is_fund = (recipient: string) => v.UUID_REGEX.test(recipient); //is uuid
 
-export interface DonationRecipient
-  extends v.InferOutput<typeof donation_recipient> {}
+export interface DonationRecipient extends v.InferOutput<
+  typeof donation_recipient
+> {}
 
 export const donation_recipient_init = (
   overrides?: Partial<DonationRecipient>
@@ -229,8 +230,9 @@ const stripe_donation_details_raw = v.object({
   cover_processing_fee: v.boolean(),
 });
 
-export interface StripeDonationDetails
-  extends v.InferOutput<typeof stripe_donation_details_raw> {}
+export interface StripeDonationDetails extends v.InferOutput<
+  typeof stripe_donation_details_raw
+> {}
 
 export const stripe_donation_details = v.pipe(
   stripe_donation_details_raw,
@@ -281,8 +283,9 @@ const daf_donation_details_raw = v.object({
   cover_processing_fee: v.boolean(),
 });
 
-export interface DafDonationDetails
-  extends v.InferOutput<typeof daf_donation_details_raw> {}
+export interface DafDonationDetails extends v.InferOutput<
+  typeof daf_donation_details_raw
+> {}
 
 export const daf_donation_details = v.pipe(
   daf_donation_details_raw,
