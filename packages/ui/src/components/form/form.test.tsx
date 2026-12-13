@@ -83,7 +83,7 @@ describe.each([
   ["Form", mount_form],
   ["RmxForm", mount_rmx_form],
   ["Fieldset", mount_fieldset],
-])("%s: focus across a request", (_, mount) => {
+])("%s: focus and announcement across a request", (_, mount) => {
   it("returns focus to the submit button once the request settles", async () => {
     const screen = await mount();
     const save = screen.getByRole("button", { name: "Save" });
@@ -98,8 +98,8 @@ describe.each([
     await expect.element(save).toHaveFocus();
   });
 
-  // `busy` left unset reads `disabled` as busy: a wrapper that defaulted it
-  // itself would announce nothing here
+  // a `Form`, `RmxForm` or `PlainForm` pinning `busy` to false would announce
+  // nothing here
   it("announces the request while it is in flight, and nothing after", async () => {
     const screen = await mount();
     const status = screen.getByRole("group").getByRole("status");
@@ -115,7 +115,8 @@ describe.each([
     expect(status.element().textContent).toBe("");
   });
 
-  // a wrapper that dropped `busy` would fall back to reading `disabled` as busy
+  // a `Form`, `RmxForm` or `PlainForm` that dropped `busy` would fall back to
+  // reading `disabled` as busy
   it("announces nothing while disabled without being busy", async () => {
     const screen = await mount();
     const status = screen.getByRole("group").getByRole("status");
@@ -131,7 +132,8 @@ describe.each([
 
 // the wrappers add no focus or announcement logic of their own: `Form` and
 // `RmxForm` hand `disabled` and `busy` to this fieldset, so the rules are
-// proved here once, and the wiring above
+// proved here once, and the wiring above; only the busy-falls-back-to-disabled
+// announcement rule is proved in the each block alone
 describe("Fieldset: focus and announcement rules", () => {
   const mount = mount_fieldset;
 
