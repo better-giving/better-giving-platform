@@ -398,6 +398,26 @@ export default defineConfig({
       // E_SENDER_DOMAIN_NOT_* and is logged; off production it is skipped, as
       // a missing SMTP password is.
       EMAIL: bindings.sendEmail(),
+      // staging's database goes through Hyperdrive (config bg-platform-staging,
+      // query caching off, on neon's staging branch): .server/pg/db-pool.ts
+      // opens a node-postgres pool on its connectionString whenever it is
+      // bound. production declares none and stays on DATABASE_URL.
+      // `cf dev` runs this stage, so locally the binding points at the dev
+      // database's direct url when .env has one
+      ...(is_production
+        ? {}
+        : {
+            HYPERDRIVE: bindings.hyperdrive({
+              id: "2cf3ba18b52e4d5c8aeda999b63ffbac",
+              ...(process.env.DATABASE_URL_UNPOOLED
+                ? {
+                    dev: {
+                      connectionString: process.env.DATABASE_URL_UNPOOLED,
+                    },
+                  }
+                : {}),
+            }),
+          }),
       ...secret_bindings,
       // every text var is declared here and the dashboard is not their
       // source: cf has no `keep_vars` equivalent, so a deploy replaces the

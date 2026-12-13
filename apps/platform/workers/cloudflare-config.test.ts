@@ -241,7 +241,12 @@ describe("cloudflare.config.ts stages", () => {
   // the one binding the stages do not share: staging connects through
   // Hyperdrive while production stays on its direct connection
   // (.server/pg/db-pool.ts), until production's own config is bound on purpose
-  test("production binds no hyperdrive config", async () => {
+  test("staging binds its hyperdrive config and production binds none", async () => {
+    const staging = await load();
+    expect(of_type(staging, "hyperdrive")).toEqual(["HYPERDRIVE"]);
+    expect(staging.env.HYPERDRIVE).toMatchObject({
+      id: "2cf3ba18b52e4d5c8aeda999b63ffbac",
+    });
     expect(of_type(await load("production"), "hyperdrive")).toEqual([]);
   });
 
