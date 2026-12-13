@@ -100,8 +100,19 @@ export const limiter_name = (rule: Pick<IRule, "limit" | "period">) =>
 const trim_slash = (path: string) =>
   path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
 
+// the page a single-fetch data request stands for, as the router's server
+// reads it (getNormalizedPath in react-router's server-runtime/urls): the
+// client sends `/login.data` for `/login` and `/login/_.data` for `/login/`,
+// the root being `/_.data`. a client-side form post goes to the data url and
+// runs the same action, so it counts against its page's rule. the `_routes`
+// and `index` search params never touch the pathname.
+const page_of = (pathname: string) =>
+  (pathname.endsWith("/_.data")
+    ? pathname.slice(0, -"_.data".length)
+    : pathname.replace(/\.data$/, "")) || "/";
+
 export const rules_for = (method: string, pathname: string): IRule[] => {
-  const path = trim_slash(pathname);
+  const path = trim_slash(page_of(pathname));
   return RULES.filter(
     (r) =>
       (!r.method || r.method === method) &&

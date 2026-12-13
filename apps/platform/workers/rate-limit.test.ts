@@ -85,6 +85,49 @@ describe("route matching", () => {
     expect(ids_for("POST", "/login/")).toEqual([5]);
   });
 
+  // the router's single-fetch urls: `.data` after the page, `_.data` after a
+  // trailing slash, so the root is `/_.data`
+  test.each([
+    ["/login.data", [5]],
+    ["/login/_.data", [5]],
+    ["/login/reset.data", [6]],
+    ["/signup.data", [7]],
+    ["/signup/confirm.data", [8]],
+    ["/_.data", [10]],
+    ["/api/donation-intents.data", [2]],
+    ["/api/donation-notifications.data", [11, 12]],
+  ])(
+    "a data request for %s counts against its page's rule(s) %j",
+    (path, ids) => {
+      expect(ids_for("POST", path)).toEqual(ids);
+    }
+  );
+
+  test("a data request keeps its page's method rule", () => {
+    for (const p of ["/login.data", "/_.data", "/signup/confirm.data"]) {
+      expect(ids_for("GET", p)).toEqual([]);
+    }
+  });
+
+  test("a data request under a prefix rule matches as the page does, for any method", () => {
+    for (const m of ["GET", "POST"]) {
+      expect(ids_for(m, "/api/auth/session.data")).toEqual([9]);
+      expect(ids_for(m, "/api/wise/recipients.data")).toEqual([4]);
+    }
+    expect(ids_for("GET", "/api/auth.data")).toEqual([9]);
+  });
+
+  test("a lookalike of a data url matches nothing", () => {
+    for (const p of [
+      "/login.database",
+      "/loginx.data",
+      "/login.data/x",
+      "/login.data.data",
+    ]) {
+      expect(ids_for("POST", p), p).toEqual([]);
+    }
+  });
+
   test("the table runs rule 11 before rule 12", () => {
     const ids = RULES.map((r) => r.id);
     expect(ids.indexOf(11)).toBeLessThan(ids.indexOf(12));
