@@ -238,6 +238,13 @@ describe("cloudflare.config.ts stages", () => {
     }
   });
 
+  // the one binding the stages do not share: staging connects through
+  // Hyperdrive while production stays on its direct connection
+  // (.server/pg/db-pool.ts), until production's own config is bound on purpose
+  test("production binds no hyperdrive config", async () => {
+    expect(of_type(await load("production"), "hyperdrive")).toEqual([]);
+  });
+
   // a swap would put private documents behind the public domain
   test("production names nothing staging names, and each bucket keeps its own name", async () => {
     const staging = await load();
