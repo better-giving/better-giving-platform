@@ -98,6 +98,27 @@ describe.each([
     await expect.element(save).toHaveFocus();
   });
 
+  // `busy` is the one prop each wrapper forwards on its own: a wrapper that
+  // dropped it would fall back to reading `disabled` as busy
+  it("announces nothing while disabled without being busy", async () => {
+    const screen = await mount();
+    const status = screen.getByRole("group").getByRole("status");
+    set_busy(false);
+    set_disabled(true);
+    await expect
+      .element(screen.getByTestId("committed"))
+      .toHaveTextContent("true");
+
+    expect(status.element().textContent).toBe("");
+  });
+});
+
+// the wrappers add no focus or announcement logic of their own: `Form` and
+// `RmxForm` hand `disabled` and `busy` to this fieldset, so the rules are
+// proved here once, and the wiring above
+describe("Fieldset: focus across a request", () => {
+  const mount = mount_fieldset;
+
   it("focuses the form when the submit button is still disabled after the request", async () => {
     const screen = await mount();
     const save = screen.getByRole("button", { name: "Save" });
@@ -206,18 +227,6 @@ describe.each([
     await expect
       .element(screen.getByTestId("committed"))
       .toHaveTextContent("false");
-
-    expect(status.element().textContent).toBe("");
-  });
-
-  it("announces nothing while disabled without being busy", async () => {
-    const screen = await mount();
-    const status = screen.getByRole("group").getByRole("status");
-    set_busy(false);
-    set_disabled(true);
-    await expect
-      .element(screen.getByTestId("committed"))
-      .toHaveTextContent("true");
 
     expect(status.element().textContent).toBe("");
   });

@@ -226,11 +226,10 @@ describe("the closed class sets", () => {
     });
   }
 
+  // sm and lg are spelled by the rendered heights below.
   const sizes = [
     // md writes no size class: bare `.btn` IS the md tier.
     ["md", "btn btn-primary"],
-    ["sm", "btn btn-sm btn-primary"],
-    ["lg", "btn btn-lg btn-primary"],
     ["field", "btn btn-field btn-primary"],
   ] as const;
 

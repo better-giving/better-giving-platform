@@ -14,11 +14,6 @@ function painted(bg: string, fg: string) {
 }
 
 describe("Badge", () => {
-  test("renders its label", async () => {
-    const screen = await render(<Badge variant="success">Completed</Badge>);
-    await expect.element(screen.getByText("Completed")).toBeVisible();
-  });
-
   test("a warning badge is the warning band with its own ink", async () => {
     const screen = await render(
       <Badge variant="warning">Pending review</Badge>

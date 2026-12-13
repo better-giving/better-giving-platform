@@ -97,12 +97,14 @@ describe("AppShell's bar", () => {
     expect(top(screen.getByRole("main").element())).toBe(64);
   });
 
+  // the slots share one emptiness check, so each empty value runs on `title`;
+  // `secondary` is read on its own, so it keeps one case.
   test.for([
-    ...[false, null, ""].flatMap((empty) => [
-      [`title ${JSON.stringify(empty)}`, { title: empty }],
-      [`actions ${JSON.stringify(empty)}`, { actions: empty }],
-      [`secondary ${JSON.stringify(empty)}`, { secondary: empty }],
+    ...[false, null, ""].map((empty) => [
+      `title ${JSON.stringify(empty)}`,
+      { title: empty },
     ]),
+    ["secondary false", { secondary: false }],
     ["crumbs []", { crumbs: [] }],
   ])("an empty %s draws nothing, so no bar at 1440", async ([, bar]) => {
     await page.viewport(1440, 900);

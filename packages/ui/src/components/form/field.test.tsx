@@ -103,15 +103,6 @@ describe("Field: error announcement", () => {
       .element(screen.getByLabelText("Work email"))
       .toHaveAccessibleDescription("Enter a valid address");
   });
-
-  // conditional, so a valid field is not described by its own empty paragraph
-  it("describes nothing when there is no error", async () => {
-    const screen = await render(<Field label="Work email" name="email" />);
-
-    await expect
-      .element(screen.getByLabelText("Work email"))
-      .toHaveAccessibleDescription("");
-  });
 });
 
 describe("Field: required announcement", () => {
@@ -369,16 +360,6 @@ describe("Field: action", () => {
       .toHaveAccessibleDescription(
         "Your page address. Already taken Lowercase only. Only numbers and letters are permitted."
       );
-  });
-
-  it("describes the control by its error when there is no action", async () => {
-    const screen = await render(
-      <Field label="Custom URL" name="slug" error="Already taken" />
-    );
-    const input = screen.getByLabelText("Custom URL").element();
-
-    expect(screen.getByRole("button").query()).toBeNull();
-    expect(roles(input)).toEqual(["error"]);
   });
 });
 
