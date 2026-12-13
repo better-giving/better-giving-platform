@@ -98,8 +98,24 @@ describe.each([
     await expect.element(save).toHaveFocus();
   });
 
-  // `busy` is the one prop each wrapper forwards on its own: a wrapper that
-  // dropped it would fall back to reading `disabled` as busy
+  // `busy` left unset reads `disabled` as busy: a wrapper that defaulted it
+  // itself would announce nothing here
+  it("announces the request while it is in flight, and nothing after", async () => {
+    const screen = await mount();
+    const status = screen.getByRole("group").getByRole("status");
+    expect(status.element().textContent).toBe("");
+
+    set_disabled(true);
+    await expect.element(status).toHaveTextContent("Submitting…");
+    set_disabled(false);
+    await expect
+      .element(screen.getByTestId("committed"))
+      .toHaveTextContent("false");
+
+    expect(status.element().textContent).toBe("");
+  });
+
+  // a wrapper that dropped `busy` would fall back to reading `disabled` as busy
   it("announces nothing while disabled without being busy", async () => {
     const screen = await mount();
     const status = screen.getByRole("group").getByRole("status");
@@ -116,7 +132,7 @@ describe.each([
 // the wrappers add no focus or announcement logic of their own: `Form` and
 // `RmxForm` hand `disabled` and `busy` to this fieldset, so the rules are
 // proved here once, and the wiring above
-describe("Fieldset: focus across a request", () => {
+describe("Fieldset: focus and announcement rules", () => {
   const mount = mount_fieldset;
 
   it("focuses the form when the submit button is still disabled after the request", async () => {
@@ -214,21 +230,6 @@ describe("Fieldset: focus across a request", () => {
     await expect.element(save).toBeEnabled();
 
     await expect.element(elsewhere).toHaveFocus();
-  });
-
-  it("announces the request while it is in flight, and nothing after", async () => {
-    const screen = await mount();
-    const status = screen.getByRole("group").getByRole("status");
-    expect(status.element().textContent).toBe("");
-
-    set_disabled(true);
-    await expect.element(status).toHaveTextContent("Submitting…");
-    set_disabled(false);
-    await expect
-      .element(screen.getByTestId("committed"))
-      .toHaveTextContent("false");
-
-    expect(status.element().textContent).toBe("");
   });
 
   it("announces a busy fieldset", async () => {
