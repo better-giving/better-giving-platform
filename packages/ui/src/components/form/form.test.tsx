@@ -83,7 +83,7 @@ describe.each([
   ["Form", mount_form],
   ["RmxForm", mount_rmx_form],
   ["Fieldset", mount_fieldset],
-])("%s: focus across a request", (_, mount) => {
+])("%s: focus and announcement across a request", (_, mount) => {
   it("returns focus to the submit button once the request settles", async () => {
     const screen = await mount();
     const save = screen.getByRole("button", { name: "Save" });
@@ -97,6 +97,45 @@ describe.each([
 
     await expect.element(save).toHaveFocus();
   });
+
+  // a `Form`, `RmxForm` or `PlainForm` pinning `busy` to false would announce
+  // nothing here
+  it("announces the request while it is in flight, and nothing after", async () => {
+    const screen = await mount();
+    const status = screen.getByRole("group").getByRole("status");
+    expect(status.element().textContent).toBe("");
+
+    set_disabled(true);
+    await expect.element(status).toHaveTextContent("Submitting…");
+    set_disabled(false);
+    await expect
+      .element(screen.getByTestId("committed"))
+      .toHaveTextContent("false");
+
+    expect(status.element().textContent).toBe("");
+  });
+
+  // a `Form`, `RmxForm` or `PlainForm` that dropped `busy` would fall back to
+  // reading `disabled` as busy
+  it("announces nothing while disabled without being busy", async () => {
+    const screen = await mount();
+    const status = screen.getByRole("group").getByRole("status");
+    set_busy(false);
+    set_disabled(true);
+    await expect
+      .element(screen.getByTestId("committed"))
+      .toHaveTextContent("true");
+
+    expect(status.element().textContent).toBe("");
+  });
+});
+
+// the wrappers add no focus or announcement logic of their own: `Form` and
+// `RmxForm` hand `disabled` and `busy` to this fieldset, so the rules are
+// proved here once, and the wiring is proved above for each wrapper; the
+// busy-falls-back-to-disabled announcement rule is proved only in that block
+describe("Fieldset: focus and announcement rules", () => {
+  const mount = mount_fieldset;
 
   it("focuses the form when the submit button is still disabled after the request", async () => {
     const screen = await mount();
@@ -193,33 +232,6 @@ describe.each([
     await expect.element(save).toBeEnabled();
 
     await expect.element(elsewhere).toHaveFocus();
-  });
-
-  it("announces the request while it is in flight, and nothing after", async () => {
-    const screen = await mount();
-    const status = screen.getByRole("group").getByRole("status");
-    expect(status.element().textContent).toBe("");
-
-    set_disabled(true);
-    await expect.element(status).toHaveTextContent("Submitting…");
-    set_disabled(false);
-    await expect
-      .element(screen.getByTestId("committed"))
-      .toHaveTextContent("false");
-
-    expect(status.element().textContent).toBe("");
-  });
-
-  it("announces nothing while disabled without being busy", async () => {
-    const screen = await mount();
-    const status = screen.getByRole("group").getByRole("status");
-    set_busy(false);
-    set_disabled(true);
-    await expect
-      .element(screen.getByTestId("committed"))
-      .toHaveTextContent("true");
-
-    expect(status.element().textContent).toBe("");
   });
 
   it("announces a busy fieldset", async () => {

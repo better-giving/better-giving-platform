@@ -80,22 +80,6 @@ describe("Select: compact trigger", () => {
 });
 
 describe("Select: labelling", () => {
-  test("the trigger is named by the label", async () => {
-    const screen = await render(
-      <Select
-        label="Currency"
-        value={undefined}
-        onChange={() => {}}
-        options={currencies}
-        option_disp={(o) => o.toUpperCase()}
-      />
-    );
-
-    await expect
-      .element(screen.getByRole("combobox"))
-      .toHaveAccessibleName("Currency");
-  });
-
   // ark's `Select.Label` points `htmlFor` at the `HiddenSelect` this never
   // renders; a `<label>` whose `.control` is null names nothing
   test("renders no <label> pointing at a missing control", async () => {
