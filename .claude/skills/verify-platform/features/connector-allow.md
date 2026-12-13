@@ -19,5 +19,5 @@ Both loads are taken. Reaching the picker another way would not verify them.
 - Click `Allow`. The app answers 303 and the browser lands on `/marketplace` on the same origin. The query has `iss` equal to `http://127.0.0.1:<port>`, `state=verify-state-1`, and a non-empty `code`. The drive records that the code is present and does not record its value. Proof after landing: `connector-allow-landed.png` and `connector-allow-landed.aria.txt`.
 
 ## Gotchas
-- `scripts/seed-member.mjs` runs after `seed.sql` and inserts the member plus `Verify Other Nonprofit`. `CONNECTOR_RETURN_URL` in `.env.verify` keeps the 303 on this server. The drive does not set `VERCEL_ENV`.
+- `scripts/seed-member.mjs` runs after `seed.sql` and inserts the member plus `Verify Other Nonprofit`. `CONNECTOR_RETURN_URL` in `.env.verify` keeps the 303 on this server.
 - A pass does not click Deny and does not follow a path this file does not list.

@@ -67,11 +67,13 @@ export default defineConfig((config) => {
         authToken: env.SENTRY_AUTH_TOKEN,
         // bugsink has no release endpoints at all — it infers releases from the
         // identifier on incoming events. `deploy` in particular must stay set:
-        // left unset, the plugin turns it on by itself whenever VERCEL and
-        // VERCEL_TARGET_ENV are present, and that call is fatal to the build.
+        // left unset, the plugin may turn it on by itself on a CI host it
+        // recognizes, and that call is fatal to the build.
         // `inject` stays on (its default) to put the identifier in the bundle.
         release: {
-          name: env.VERCEL_GIT_COMMIT_SHA,
+          // the runtime release is the first 8 characters
+          // (cloudflare.config.ts), so the maps must carry the same name
+          name: env.WORKERS_CI_COMMIT_SHA?.trim().slice(0, 8),
           create: false,
           finalize: false,
           deploy: false,
@@ -176,7 +178,6 @@ export default defineConfig((config) => {
         // sourcemap upload gate) in the shared list would miss the cache for
         // every member on each commit.
         extra_env: [
-          "VERCEL_GIT_COMMIT_SHA",
           "SLACK_BOT_TOKEN",
           // the r2 asset upload (utils/upload-client-assets.ts)
           "ASSETS_S3_ENDPOINT",
@@ -188,7 +189,8 @@ export default defineConfig((config) => {
           // never serve a cache hit for the other.
           "CLOUDFLARE_ENV",
           // workers builds' commit sha: cloudflare.config.ts declares its first
-          // 8 characters as the worker's RELEASE. keyed, not passed through,
+          // 8 characters as the worker's RELEASE, and the sourcemap upload above
+          // names its release and gates on it. keyed, not passed through,
           // because the build output differs per commit, and a cache hit from
           // another commit would carry that commit's release.
           "WORKERS_CI_COMMIT_SHA",

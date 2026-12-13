@@ -51,11 +51,12 @@ function fake(
 }
 
 describe("seed_preview_campaign", () => {
-  test("exits 0 without opening a session when VERCEL_ENV is production or unset", async () => {
-    const opened: string[] = [];
-    const run = (vercel_env: string | undefined) =>
-      seed_preview_campaign({
-        vercel_env,
+  test.each(["production", "local", "preview", "STAGING", "", undefined])(
+    "exits 0 without opening a session when STAGE is anything but staging (%s)",
+    async (stage) => {
+      const opened: string[] = [];
+      const code = await seed_preview_campaign({
+        stage,
         url: DIRECT,
         sql: "insert into funds (id) values ('x');",
         client: (url) => {
@@ -64,11 +65,10 @@ describe("seed_preview_campaign", () => {
         },
       });
 
-    expect(await run("production")).toBe(0);
-    expect(await run(undefined)).toBe(0);
-    expect(await run("")).toBe(0);
-    expect(opened).toEqual([]);
-  });
+      expect(code).toBe(0);
+      expect(opened).toEqual([]);
+    }
+  );
 
   test("refuses a missing, pooled, or unparseable url without connecting", async () => {
     const opened: string[] = [];
@@ -79,7 +79,7 @@ describe("seed_preview_campaign", () => {
     const missing = capture();
     expect(
       await seed_preview_campaign({
-        vercel_env: "preview",
+        stage: "staging",
         url: undefined,
         sql: "insert into funds (id) values ('x');",
         client: open,
@@ -91,7 +91,7 @@ describe("seed_preview_campaign", () => {
     const pooled = capture();
     expect(
       await seed_preview_campaign({
-        vercel_env: "preview",
+        stage: "staging",
         url: "postgresql://u:p@ep-x-pooler.aws.neon.tech/db",
         sql: "insert into funds (id) values ('x');",
         client: open,
@@ -103,7 +103,7 @@ describe("seed_preview_campaign", () => {
     const bad = capture();
     expect(
       await seed_preview_campaign({
-        vercel_env: "preview",
+        stage: "staging",
         url: "postgresql://u:s3cr#t@127.0.0.1/db",
         sql: "insert into funds (id) values ('x');",
         client: open,
@@ -120,7 +120,7 @@ describe("seed_preview_campaign", () => {
     const { client, queries, ended } = fake([]);
     const out = capture();
     const code = await seed_preview_campaign({
-      vercel_env: "preview",
+      stage: "staging",
       url: DIRECT,
       sql: "insert into \"user\" (id) values ('b'); insert into npos (name) values ('nope');",
       client,
@@ -138,7 +138,7 @@ describe("seed_preview_campaign", () => {
   test("runs the script in one transaction when a fixture nonprofit exists", async () => {
     const { client, queries } = fake([{ ok: 1 }]);
     const code = await seed_preview_campaign({
-      vercel_env: "preview",
+      stage: "staging",
       url: DIRECT,
       sql: "insert into \"user\" (id) values ('b'); insert into funds (id) values ('f');",
       client,
@@ -156,7 +156,7 @@ describe("seed_preview_campaign", () => {
   test("keeps a semicolon inside a quoted value in that insert", async () => {
     const { client, queries } = fake([{ ok: 1 }]);
     const code = await seed_preview_campaign({
-      vercel_env: "preview",
+      stage: "staging",
       url: DIRECT,
       sql: "insert into funds (description_pt) values ('a;b');",
       client,
@@ -173,7 +173,7 @@ describe("seed_preview_campaign", () => {
     );
     const out = capture();
     const code = await seed_preview_campaign({
-      vercel_env: "preview",
+      stage: "staging",
       url: DIRECT,
       sql: "insert into \"user\" (id) values ('b'); insert into funds (id) values ('f');",
       client,
@@ -219,7 +219,7 @@ describe("seed-preview-campaign.ts entry", () => {
     const env: Record<string, string | undefined> = { ...process.env };
     delete env.DATABASE_URL;
     delete env.DATABASE_URL_UNPOOLED;
-    delete env.VERCEL_ENV;
+    delete env.STAGE;
     return spawnSync(process.execPath, [script], {
       encoding: "utf8",
       timeout: 8_000,
@@ -227,17 +227,36 @@ describe("seed-preview-campaign.ts entry", () => {
     });
   }
 
-  test("exits 0 without connecting when VERCEL_ENV is production or unset", () => {
-    const bogus = "postgresql://u:p@127.0.0.1:1/db";
-    const production = run_script({
-      VERCEL_ENV: "production",
+  const bogus = "postgresql://u:p@127.0.0.1:1/db";
+
+  test.each([
+    ["production", { STAGE: "production" }],
+    ["local", { STAGE: "local" }],
+    ["preview", { STAGE: "preview" }],
+    ["unset", {}],
+    ["empty", { STAGE: "" }],
+  ])(
+    "exits 0 without seeding when STAGE is anything but staging (%s)",
+    (_, stage) => {
+      const out = run_script({ ...stage, DATABASE_URL_UNPOOLED: bogus });
+      expect(out.status).toBe(0);
+      expect(out.stderr).not.toMatch(/not seeding/);
+    }
+  );
+
+  // a missing url is refused only past the gate, so exit 1 proves the entry
+  // read STAGE; a stale VERCEL_ENV must neither enable nor disable it
+  test("STAGE=staging reaches the seed, and VERCEL_ENV is not read", () => {
+    const out = run_script({ STAGE: "staging", VERCEL_ENV: "production" });
+    expect(out.status).toBe(1);
+    expect(out.stderr).toMatch(/DATABASE_URL_UNPOOLED is unset.*not seeding/);
+
+    const ignored = run_script({
+      VERCEL_ENV: "preview",
       DATABASE_URL_UNPOOLED: bogus,
     });
-    expect(production.status).toBe(0);
-    const unset = run_script({ DATABASE_URL_UNPOOLED: bogus });
-    expect(unset.status).toBe(0);
-    const empty = run_script({ VERCEL_ENV: "", DATABASE_URL_UNPOOLED: bogus });
-    expect(empty.status).toBe(0);
+    expect(ignored.status).toBe(0);
+    expect(ignored.stderr).toBe("");
   });
 });
 
@@ -279,7 +298,7 @@ describe("supporter fundraiser sql", () => {
     const sql = readFileSync(SUPPORTER_SQL, "utf8");
     const out = capture();
     const code = await seed_preview_campaign({
-      vercel_env: "preview",
+      stage: "staging",
       url: DIRECT,
       sql,
       client: pg_session,
@@ -394,7 +413,7 @@ describe("supporter fundraiser sql", () => {
 
     const out = capture();
     const code = await seed_preview_campaign({
-      vercel_env: "preview",
+      stage: "staging",
       url: DIRECT,
       sql,
       client: pg_session,
