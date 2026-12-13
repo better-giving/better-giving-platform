@@ -37,13 +37,12 @@ function open_pool(max?: number) {
   return pool;
 }
 
-// a request's db. where the worker has a Hyperdrive binding, it goes
-// through that with node-postgres, the driver Cloudflare documents for it, on
-// the binding's connection string. a pool rather than one client, so a
-// transaction holds a connection of its own and concurrent queries don't
-// queue behind it. hyperdrive does the pooling to the database; this pool only
-// lives for the request. elsewhere it is neon's websocket pool on DATABASE_URL.
-// workerd allows 6 open connections per request, and neon's default is 10
+// a request's db. with a Hyperdrive binding it is node-postgres (the driver
+// Cloudflare documents for it) on the binding's connection string; elsewhere
+// neon's websocket pool on DATABASE_URL. the hyperdrive side is a pool rather
+// than one client so a transaction holds a connection of its own and
+// concurrent queries don't queue behind it. hyperdrive does the pooling to the
+// database; this pool only lives for the request.
 export function open_request_db() {
   // the config types only the bindings its current stage declares, and this
   // one is on staging alone
@@ -51,6 +50,7 @@ export function open_request_db() {
   if (hyperdrive) {
     const pool = new PgPool({
       connectionString: hyperdrive.connectionString,
+      // workerd allows 6 open connections per request, and neon's default is 10
       max: 5,
     });
     pool.on("error", (err: Error) => {
