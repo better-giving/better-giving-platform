@@ -51,6 +51,12 @@ describe("a request's db", () => {
     expect(client).not.toBeInstanceOf(PgPool);
   });
 
+  test("a binding without a connection string falls back to neon's pool", async () => {
+    bindings.current = { HYPERDRIVE: { connectionString: "" } };
+    const { client } = await run();
+    expect(client).toBeInstanceOf(NeonPool);
+  });
+
   test("outside workerd, where there are no bindings, it is neon's pool too", async () => {
     bindings.current = undefined;
     const { client } = await run();

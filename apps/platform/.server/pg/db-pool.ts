@@ -47,7 +47,9 @@ export function open_request_db() {
   // the config types only the bindings its current stage declares, and this
   // one is on staging alone
   const hyperdrive = (worker_bindings() as IWorkerEnv | undefined)?.HYPERDRIVE;
-  if (hyperdrive) {
+  // a binding with no connection string (local dev without a database url)
+  // would make pg fall back to localhost
+  if (hyperdrive?.connectionString) {
     const pool = new PgPool({
       connectionString: hyperdrive.connectionString,
       // workerd allows 6 open connections per request, and neon's default is 10
