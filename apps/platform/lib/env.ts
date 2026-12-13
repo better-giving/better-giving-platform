@@ -80,6 +80,7 @@ export const SERVER_KEYS = [
   "CONNECTOR_ORIGINS",
   "HOSTING_URL",
   "HOSTING_TOKEN",
+  "DASH_BYPASS_KEY",
 ] as const;
 
 export const CLIENT_KEYS = [
@@ -137,6 +138,9 @@ export const OPTIONAL_KEYS = [
   // other and a non-https url
   "HOSTING_URL",
   "HOSTING_TOKEN",
+  // a request carrying it in `x-dash-bypass` skips the /api/auth rate limit
+  // (workers/rate-limit.ts); absent, nothing is bypassed
+  "DASH_BYPASS_KEY",
 ] as const satisfies readonly ServerKey[];
 
 // optional keys a serve (dev or start) still requires when STAGE is

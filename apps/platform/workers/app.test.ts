@@ -66,6 +66,25 @@ describe("worker entry fetch", () => {
     expect(context.get(cloudflare_context)).toEqual({ env, ctx });
   });
 
+  test("a request over a rate limit is answered before the route handler runs", async () => {
+    handled.context = undefined;
+    const { ctx } = make_ctx();
+    const env = {
+      RATE_LIMIT_10_60: { limit: async () => ({ success: false }) },
+    };
+    const res = await worker.fetch(
+      new Request("https://x.test/login", {
+        method: "POST",
+        headers: { "cf-connecting-ip": "203.0.113.7" },
+      }),
+      env as never,
+      ctx
+    );
+    expect(res.status).toBe(429);
+    expect(handled.context).toBeUndefined();
+    expect(ctx.waitUntil).not.toHaveBeenCalled();
+  });
+
   test("the request's pool closes through waitUntil only once the body is sent", async () => {
     const { ctx, settled } = make_ctx();
     const res = await worker.fetch(
