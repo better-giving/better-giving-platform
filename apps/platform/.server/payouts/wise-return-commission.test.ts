@@ -67,19 +67,16 @@ const { poll_wise_returns } = await import("./wise-return");
 const { apply_refund_plan } = await import("../refund/apply");
 const { calc_refund_plan } = await import("../refund/plan");
 const { owed_for_donation } = await import("../pg/queries/owed");
-const { payout_ltd_get, pending_earnings } = await import(
-  "../pg/queries/referrer"
-);
+const { payout_ltd_get, pending_earnings } =
+  await import("../pg/queries/referrer");
 const { donations } = await import("../pg/schema/donation");
 const { dists } = await import("../pg/schema/dist");
 const { bal_txs } = await import("../pg/schema/bal-tx");
 const { npos } = await import("../pg/schema/npo");
-const { owed_amounts, owed_entries, owed_notices } = await import(
-  "../pg/schema/owed"
-);
-const { referrer_commissions, referrer_payouts } = await import(
-  "../pg/schema/referrer"
-);
+const { owed_amounts, owed_entries, owed_notices } =
+  await import("../pg/schema/owed");
+const { referrer_commissions, referrer_payouts } =
+  await import("../pg/schema/referrer");
 const { create_test_db } = await import("../pg/test-utils/pglite");
 
 const db = () => test_db.current!.db;

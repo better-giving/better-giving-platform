@@ -46,8 +46,9 @@ export const donations_search = v.pipe(
     ["date_start"]
   )
 );
-export interface IDonationsSearch
-  extends v.InferOutput<typeof donations_search_raw> {}
+export interface IDonationsSearch extends v.InferOutput<
+  typeof donations_search_raw
+> {}
 
 const vias = ["card", "bank", "crypto", "chariot", "paypal"] as const;
 
@@ -93,8 +94,9 @@ const donor_address_fv = v.pipe(
   )
 );
 
-export interface IDonorAddressFv
-  extends v.InferOutput<typeof donor_address_fv_raw> {}
+export interface IDonorAddressFv extends v.InferOutput<
+  typeof donor_address_fv_raw
+> {}
 
 export const donor_address_fv_init: IDonorAddressFv = {
   street: "",

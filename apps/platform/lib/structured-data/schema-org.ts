@@ -203,8 +203,10 @@ function project_page(p: IProjectPage): TNode {
   });
 }
 
-export interface ICampaignIn
-  extends Omit<IProjectPage, "donate_url" | "parent" | "members" | "raised"> {
+export interface ICampaignIn extends Omit<
+  IProjectPage,
+  "donate_url" | "parent" | "members" | "raised"
+> {
   /** the campaign page always shows it */
   raised: number;
   org: INgo;
@@ -228,14 +230,12 @@ export interface IFundIn extends Omit<IProjectPage, "parent" | "members"> {
 /** one beneficiary is the fund's organization and its gifts' recipient; with
  * several, the gift is split, so none of them is the recipient */
 export function fund_jsonld({ members, ...f }: IFundIn): TNode {
-  const orgs = members.map(
-    (m): INgo => ({
-      // the member's own canonical url, so its `@id` matches its profile's
-      url: `${f.base_url}/org/${m.slug || m.id}`,
-      name: m.name,
-      logo: m.logo,
-    })
-  );
+  const orgs = members.map((m): INgo => ({
+    // the member's own canonical url, so its `@id` matches its profile's
+    url: `${f.base_url}/org/${m.slug || m.id}`,
+    name: m.name,
+    logo: m.logo,
+  }));
   return orgs.length === 1
     ? project_page({ ...f, parent: orgs[0] })
     : project_page({ ...f, members: orgs });

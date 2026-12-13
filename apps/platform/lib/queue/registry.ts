@@ -178,17 +178,16 @@ export type ISubDeactivatedPayload =
   | ISubDeactivatedByDonor;
 
 /** the donor's refused cancel, after its row was restored to active */
-export interface ISubCancelFailedEmailPayload
-  extends Pick<
-    ISub,
-    | "id"
-    | "to_name"
-    | "amount"
-    | "amount_usd"
-    | "currency"
-    | "interval"
-    | "interval_count"
-  > {
+export interface ISubCancelFailedEmailPayload extends Pick<
+  ISub,
+  | "id"
+  | "to_name"
+  | "amount"
+  | "amount_usd"
+  | "currency"
+  | "interval"
+  | "interval_count"
+> {
   /** the donor's email */
   to: string;
   /** the refused cancel's `cancel_requested_at` */

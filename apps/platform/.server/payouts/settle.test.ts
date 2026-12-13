@@ -95,9 +95,8 @@ const { dists } = await import("../pg/schema/dist");
 const { bal_txs } = await import("../pg/schema/bal-tx");
 const { donations } = await import("../pg/schema/donation");
 const { loss_logs, rev_logs } = await import("../pg/schema/revenue");
-const { owed_amounts, owed_entries, owed_notices } = await import(
-  "../pg/schema/owed"
-);
+const { owed_amounts, owed_entries, owed_notices } =
+  await import("../pg/schema/owed");
 const { create_test_db } = await import("../pg/test-utils/pglite");
 const { owed_for_donation } = await import("../pg/queries/owed");
 const { npos } = await import("../pg/schema/npo");
@@ -243,9 +242,9 @@ const refund_in_flight = async (donation_id: string) =>
 const owed_rows = async () =>
   (
     await Promise.all(
-      (
-        await db().select({ id: donations.id }).from(donations)
-      ).map((g) => owed_for_donation(g.id, db() as never))
+      (await db().select({ id: donations.id }).from(donations)).map((g) =>
+        owed_for_donation(g.id, db() as never)
+      )
     )
   ).flat();
 

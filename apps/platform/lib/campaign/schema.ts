@@ -99,7 +99,8 @@ const funds_npo_memberof_search = object({
 export interface IFundNew extends InferOutput<typeof fund_new> {}
 export interface IFundUpdate extends InferOutput<typeof fund_update> {}
 export interface IFundsSearchObj extends InferOutput<typeof funds_search> {}
-export interface IFundsNpoMemberOfSearchObj
-  extends InferOutput<typeof funds_npo_memberof_search> {}
+export interface IFundsNpoMemberOfSearchObj extends InferOutput<
+  typeof funds_npo_memberof_search
+> {}
 
 export const MAX_EXPIRATION_ISO = "9999-12-31T23:59:59Z";

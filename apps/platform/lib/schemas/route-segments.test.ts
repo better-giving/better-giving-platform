@@ -2,12 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { safeParse } from "valibot";
 import { describe, expect, it } from "vitest";
-import { org_slug, segment, slug } from "./index";
 import {
   first_url_segment,
   reserved_words,
   top_level_route_segments,
 } from "./route-segments";
+import { org_slug, segment, slug } from "./index";
 
 const routes_dir = path.resolve(import.meta.dirname, "../../src/routes");
 const exts = [".ts", ".tsx", ".js", ".jsx"];

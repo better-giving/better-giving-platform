@@ -41,21 +41,20 @@ export interface IOwedRunLine {
 /** received, card fee, dispute fee and credited back are net of what a
  * failed refund or a dispute won credited back, each carried on its own
  * line, so a gift's row never reads more than the gift */
-export interface IOwedHistoryRow
-  extends Pick<
-    IOwed,
-    | "id"
-    | "source"
-    | "recorded_at"
-    | "received_usd"
-    | "fee_processing_usd"
-    | "fee_dispute_usd"
-    | "recovered_usd"
-    | "credited_back_usd"
-    | "credited_back_at"
-    | "written_off_usd"
-    | "written_off_at"
-  > {
+export interface IOwedHistoryRow extends Pick<
+  IOwed,
+  | "id"
+  | "source"
+  | "recorded_at"
+  | "received_usd"
+  | "fee_processing_usd"
+  | "fee_dispute_usd"
+  | "recovered_usd"
+  | "credited_back_usd"
+  | "credited_back_at"
+  | "written_off_usd"
+  | "written_off_at"
+> {
   /** the gift's reference, the transaction id its receipt and npo notice
    * carry; the history names no donor */
   donation_id: string;

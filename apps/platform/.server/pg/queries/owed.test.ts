@@ -1024,7 +1024,10 @@ describe("outstanding_for_npo", () => {
           .select({ donation_id: owed_amounts.donation_id, locked })
           .from(owed_amounts)
           .orderBy(owed_amounts.donation_id),
-        tx.select({ locked }).from(donations).where(sql`${locked}`),
+        tx
+          .select({ locked })
+          .from(donations)
+          .where(sql`${locked}`),
       ]);
     });
 

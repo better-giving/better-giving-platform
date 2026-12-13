@@ -21,9 +21,8 @@ vi.mock("../kit/queue", () => ({ schedule }));
 const report_error = vi.hoisted(() => vi.fn());
 vi.mock("#/errors/report", () => ({ report_error }));
 
-const { donations, donation_settlements } = await import(
-  "../pg/schema/donation"
-);
+const { donations, donation_settlements } =
+  await import("../pg/schema/donation");
 const { donation_disputes } = await import("../pg/schema/dispute");
 const { donation_takes } = await import("../pg/schema/take");
 const { dists } = await import("../pg/schema/dist");
@@ -32,9 +31,8 @@ const { npos } = await import("../pg/schema/npo");
 const { partner_events, partner_keys, partner_payments, partner_tenants } =
   await import("../pg/schema/partner");
 const { create_test_db } = await import("../pg/test-utils/pglite");
-const { emit_payment_event, emit_payout_settled } = await import(
-  "./payment-events"
-);
+const { emit_payment_event, emit_payout_settled } =
+  await import("./payment-events");
 const { emit_share_event } = await import("../refund/partner-events");
 const { availability_recover, reconcile_events } = await import("./reconcile");
 const { refresh_availability } = await import("./deliver");

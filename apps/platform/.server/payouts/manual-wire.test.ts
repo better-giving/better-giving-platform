@@ -69,9 +69,8 @@ const { resend_returned } = await import("./resend-returned");
 const { grant_run_deductions } = await import("../pg/queries/owed-history");
 const { create_test_db } = await import("../pg/test-utils/pglite");
 const { npos } = await import("../pg/schema/npo");
-const { payouts, settlements, manual_wires } = await import(
-  "../pg/schema/payout"
-);
+const { payouts, settlements, manual_wires } =
+  await import("../pg/schema/payout");
 const { donations } = await import("../pg/schema/donation");
 const { user } = await import("../pg/schema/auth");
 const { owed_amounts, owed_notices } = await import("../pg/schema/owed");

@@ -24,7 +24,8 @@ export interface IFund extends IFundNew, IFundInternal {}
 
 /** search doc record */
 export interface IFundItem
-  extends Pick<
+  extends
+    Pick<
       IFundNew,
       | "name"
       | "description_pt"

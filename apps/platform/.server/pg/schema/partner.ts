@@ -201,7 +201,9 @@ export const partner_payments = pgTable(
     attribution: jsonb("attribution").$type<IPartnerAttribution>().notNull(),
     // names the request holding the gift id; a takeover replaces it, and every
     // write by the holder is made under it
-    claim_id: text("claim_id").notNull().default(sql`gen_random_uuid()::text`),
+    claim_id: text("claim_id")
+      .notNull()
+      .default(sql`gen_random_uuid()::text`),
     // the donation the payment is for, minted with the claim: its row is
     // written once the session is made
     donation_id: text("donation_id"),

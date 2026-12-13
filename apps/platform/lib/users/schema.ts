@@ -74,8 +74,9 @@ const userxnpo_update = v.object({
   alert_pref: v.optional(alert_pref),
 });
 
-export interface IUserXNpoUpdate
-  extends v.InferOutput<typeof userxnpo_update> {}
+export interface IUserXNpoUpdate extends v.InferOutput<
+  typeof userxnpo_update
+> {}
 
 const email = v.pipe($, v.toLowerCase(), v.email());
 

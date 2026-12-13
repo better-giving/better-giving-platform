@@ -18,9 +18,8 @@ vi.mock("#/errors/report", () => ({ report_error }));
 
 const { npos } = await import("../pg/schema/npo");
 const { user } = await import("../pg/schema/auth");
-const { partner_events, partner_keys, partner_tenants } = await import(
-  "../pg/schema/partner"
-);
+const { partner_events, partner_keys, partner_tenants } =
+  await import("../pg/schema/partner");
 const { create_test_db } = await import("../pg/test-utils/pglite");
 const { mint_key } = await import("./keys");
 const { emit_event, events_pull, push_events, reversal_get, split_amount } =

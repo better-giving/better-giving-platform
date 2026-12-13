@@ -1,5 +1,4 @@
 import { defineConfig } from "cf/config";
-
 import * as entrypoint from "./workers/app.ts" with { type: "cf-worker" };
 
 export default defineConfig({

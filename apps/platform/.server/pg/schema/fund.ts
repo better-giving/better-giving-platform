@@ -31,7 +31,10 @@ export const funds = pgTable(
       scale: 18,
     }),
     target_smart: boolean("target_smart"),
-    videos: text("videos").array().notNull().default(sql`'{}'::text[]`),
+    videos: text("videos")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     increments: jsonb("increments").$type<IIncrement[] | null>(),
     npo_owner: integer("npo_owner").references(() => npos.id),
     creator_id: text("creator_id")

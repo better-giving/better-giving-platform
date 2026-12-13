@@ -71,8 +71,7 @@ export interface IPooledBooking {
 
 /** the money stays in bg's balance and reaches the npo as balances and a payout */
 export interface PooledSettlementPlan
-  extends IBooked,
-    Omit<IPooledBooking, "msgs"> {
+  extends IBooked, Omit<IPooledBooking, "msgs"> {
   kind: "pooled";
 }
 

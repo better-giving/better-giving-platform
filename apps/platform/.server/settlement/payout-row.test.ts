@@ -127,23 +127,18 @@ vi.mock("../pg/db", () => ({
 }));
 
 const { settle_npo, settle_unrouted } = await import("./settle-npo");
-const { handle_don_sttl_dist } = await import(
-  "#/routes/api.q-handler.$event/handle-don-sttl-dist"
-);
+const { handle_don_sttl_dist } =
+  await import("#/routes/api.q-handler.$event/handle-don-sttl-dist");
 const { handle_npo } = await import("#/routes/api.q-don-dist.$npo_id/npo");
-const { action: stripe_action } = await import(
-  "#/routes/api.stripe-webhook/route"
-);
-const { action: paypal_action } = await import(
-  "#/routes/api.paypal-webhook/route"
-);
-const { action: np_action } = await import(
-  "#/routes/api.nowpayments-webhook/route"
-);
+const { action: stripe_action } =
+  await import("#/routes/api.stripe-webhook/route");
+const { action: paypal_action } =
+  await import("#/routes/api.paypal-webhook/route");
+const { action: np_action } =
+  await import("#/routes/api.nowpayments-webhook/route");
 const { action: chariot_action } = await import("#/routes/api.chariot-webhook");
-const { action: manual_settle } = await import(
-  "#/routes/platform.donation-settlements.create/api"
-);
+const { action: manual_settle } =
+  await import("#/routes/platform.donation-settlements.create/api");
 const { donation_put } = await import("../pg/queries/donation");
 const { create_test_db } = await import("../pg/test-utils/pglite");
 const { dists } = await import("../pg/schema/dist");

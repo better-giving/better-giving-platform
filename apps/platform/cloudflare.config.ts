@@ -22,7 +22,6 @@
 // HOSTING_TOKEN, STRIPE_CONNECT_ROUTING, CONNECTOR_*, AGENT_DONATION_TOKEN)
 // are off until added here.
 import { bindings, defineConfig, triggers } from "cf/config";
-
 import * as entrypoint from "./workers/app.ts" with { type: "cf-worker" };
 
 // the secrets every stage holds: names only.

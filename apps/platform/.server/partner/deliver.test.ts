@@ -30,9 +30,8 @@ const {
   sweep_events,
   SWEEP_BUDGET_MS,
 } = await import("./deliver");
-const { create_endpoint, pause_endpoint, resume_endpoint } = await import(
-  "./webhook-endpoints"
-);
+const { create_endpoint, pause_endpoint, resume_endpoint } =
+  await import("./webhook-endpoints");
 const { attempt_delivery, fan_out } = await import("./webhook-deliveries");
 const { insert_event, seed_tenant } = await import("./webhook-test-utils");
 

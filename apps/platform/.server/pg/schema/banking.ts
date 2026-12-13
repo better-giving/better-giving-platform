@@ -17,7 +17,9 @@ export const banking_apps = pgTable(
     bank_summary: text("bank_summary").notNull().default(""),
     bank_statement_url: text("bank_statement_url").notNull().default(""),
     rejection_reason: text("rejection_reason").notNull().default(""),
-    date_created: timestamptz("date_created").notNull().default(sql`now()`),
+    date_created: timestamptz("date_created")
+      .notNull()
+      .default(sql`now()`),
     // when the row last moved state — submission, verdict, or promotion to the
     // npo's primary account. the admin list orders on this, not date_created.
     updated_at: timestamptz_now("updated_at"),

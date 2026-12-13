@@ -310,7 +310,8 @@ export type TRegUpdate = v.InferOutput<typeof reg_update>;
 type Attr<T extends { update_type: string }> = Omit<T, "update_type">;
 
 export interface IRegUpdateables
-  extends Attr<IUpdateContact>,
+  extends
+    Attr<IUpdateContact>,
     Attr<IUpdateOrg>,
     Attr<IUpdateFsaDocs>,
     Attr<IUpdateBank>,
@@ -329,9 +330,7 @@ export interface IRegUpdateInternal {
 }
 
 export interface IReg
-  extends IRegUpdateables,
-    IRegUpdateInternal,
-    IRegInternal {
+  extends IRegUpdateables, IRegUpdateInternal, IRegInternal {
   /* the non-updateable half of `IRegNew`. `o_type`/`o_ein`/`o_hq_country`/
    * `o_registration_number` are seeded at creation too, but a stored row may
    * predate them, so they stay optional via `IRegUpdateables`. */

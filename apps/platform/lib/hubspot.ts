@@ -19,7 +19,8 @@ export namespace ContactProperties {
 }
 
 export interface ContactProperties
-  extends BaseProperties,
+  extends
+    BaseProperties,
     ContactProperties.Init,
     Partial<ContactProperties.Documentation> {}
 
@@ -56,7 +57,8 @@ export namespace CompanyProperties {
   }
 }
 export interface CompanyProperties
-  extends Record<string, string>,
+  extends
+    Record<string, string>,
     BaseProperties,
     CompanyProperties.Init,
     Partial<CompanyProperties.Org>,

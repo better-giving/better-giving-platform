@@ -61,9 +61,7 @@ vi.mock("../pg/queries/owed", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../pg/queries/owed")>();
   return {
     ...actual,
-    owed_for_donation: (
-      ...args: Parameters<typeof actual.owed_for_donation>
-    ) =>
+    owed_for_donation: (...args: Parameters<typeof actual.owed_for_donation>) =>
       owed_read.fail && args.length === 1
         ? Promise.reject(new Error("owed read failed"))
         : actual.owed_for_donation(...args),
