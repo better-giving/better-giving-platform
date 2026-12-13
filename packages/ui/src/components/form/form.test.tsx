@@ -132,8 +132,8 @@ describe.each([
 
 // the wrappers add no focus or announcement logic of their own: `Form` and
 // `RmxForm` hand `disabled` and `busy` to this fieldset, so the rules are
-// proved here once, and the wiring above; only the busy-falls-back-to-disabled
-// announcement rule is proved in the each block alone
+// proved here once, and the wiring is proved above for each wrapper; the
+// busy-falls-back-to-disabled announcement rule is proved only in that block
 describe("Fieldset: focus and announcement rules", () => {
   const mount = mount_fieldset;
 
