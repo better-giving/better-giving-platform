@@ -1,8 +1,8 @@
 import { CircleHelp } from "lucide-react";
 import type { ComponentProps } from "react";
 import { describe, expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { page, userEvent } from "vitest/browser";
 import { popup_shell } from "./popup";
 import { Radio, RadioGroup } from "./radio";
 import { Arrow, Content, Tooltip } from "./tooltip";

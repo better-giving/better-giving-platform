@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { createRoutesStub } from "react-router";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { page, userEvent } from "vitest/browser";
 import { Form } from "./form/form";
 import { Modal } from "./modal";
 import { Prompt } from "./prompt";

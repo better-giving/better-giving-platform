@@ -42,8 +42,10 @@ export function FloatingField({
   );
 }
 
-interface IFloatingInput
-  extends Omit<InputHTMLAttributes<HTMLInputElement>, "placeholder"> {
+interface IFloatingInput extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "placeholder"
+> {
   ref?: React.Ref<HTMLInputElement>;
 }
 

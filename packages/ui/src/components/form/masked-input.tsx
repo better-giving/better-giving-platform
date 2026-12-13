@@ -6,11 +6,10 @@ import { useMaskedInput } from "./use-masked-input";
 
 type El = HTMLInputElement;
 
-interface Base
-  extends Pick<
-    InputHTMLAttributes<El>,
-    "placeholder" | "inputMode" | "type" | "onBlur"
-  > {}
+interface Base extends Pick<
+  InputHTMLAttributes<El>,
+  "placeholder" | "inputMode" | "type" | "onBlur"
+> {}
 
 interface Props extends Base {
   id: string;

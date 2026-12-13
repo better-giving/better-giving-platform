@@ -9,8 +9,8 @@ import {
   test,
   vi,
 } from "vitest";
-import { cdp, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { cdp, userEvent } from "vitest/browser";
 import { DateField } from "./date-field";
 
 // 2026-03-15 03:00 UTC is 2026-03-14 20:00 in los angeles (PDT, UTC−7):

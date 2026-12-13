@@ -4,8 +4,10 @@ import { type InputHTMLAttributes, useId } from "react";
 import { ornament_end_field_cls } from "./ornament";
 
 type El = HTMLInputElement;
-interface Props
-  extends Omit<InputHTMLAttributes<El>, "className" | "type" | "autoComplete"> {
+interface Props extends Omit<
+  InputHTMLAttributes<El>,
+  "className" | "type" | "autoComplete"
+> {
   /** `"new-password"` on a signup or reset field, so the password manager
    * offers to generate and save one instead of autofilling the old one */
   autoComplete?: "current-password" | "new-password";

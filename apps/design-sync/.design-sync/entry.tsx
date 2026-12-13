@@ -82,10 +82,7 @@ export { Modal } from "../../../packages/ui/src/components/modal";
 export { PayoutStatus } from "../../../packages/ui/src/components/payout-status";
 export { Prompt } from "../../../packages/ui/src/components/prompt/prompt";
 // `Radio` is a part of `RadioGroup`, not a card of its own.
-export {
-  Radio,
-  RadioGroup,
-} from "../../../packages/ui/src/components/radio";
+export { Radio, RadioGroup } from "../../../packages/ui/src/components/radio";
 // selection
 export { Combo } from "../../../packages/ui/src/components/select/combo";
 export { MultiCombo } from "../../../packages/ui/src/components/select/multi-combo";

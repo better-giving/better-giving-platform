@@ -1,7 +1,7 @@
 import { MemoryRouter, useLocation } from "react-router";
 import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import { Button } from "./button";
 import { Menu, MenuItem } from "./menu";
 
