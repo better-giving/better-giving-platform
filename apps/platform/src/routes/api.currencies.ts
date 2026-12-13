@@ -10,7 +10,7 @@ const cache = "public, s-maxage=300, stale-while-revalidate=3600";
 
 export const loader = public_api_route(
   async ({ request }: Route.LoaderArgs) => {
-    const country = request.headers.get("x-vercel-ip-country");
+    const country = request.headers.get("cf-ipcountry");
     const pref = country ? country_to_currency[country] : undefined;
 
     const row = await currency_rates_get("USD");
@@ -23,7 +23,7 @@ export const loader = public_api_route(
     const r = to_currencies_fv(pref, supported_payment_currencies, all);
     return resp.json(r, 200, {
       "cache-control": cache,
-      vary: "x-vercel-ip-country",
+      vary: "cf-ipcountry",
     });
   }
 );

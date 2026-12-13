@@ -19,7 +19,7 @@ export function init(given: CloudflareOptions): void {
 /** withSentry's options. disabled until init has run: handed nothing, the sdk
  * falls back to the SENTRY_DSN var and would report from every stage, where
  * entry.server reports from production only. the release is the deploy's
- * RELEASE var, where on vercel the sentry vite plugin injects it at build */
+ * RELEASE var, where the sentry vite plugin injects it at build */
 export const sentry_options = (): CloudflareOptions =>
   options
     ? { ...options, release: release() ?? options.release }
