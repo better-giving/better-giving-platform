@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { commands } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { commands } from "vitest/browser";
 
 const token = (name: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();

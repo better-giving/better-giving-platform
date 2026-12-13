@@ -18,10 +18,7 @@ export { ContentLoader } from "./components/content-loader";
 export { Copier } from "./components/copier/copier";
 export { DateField } from "./components/date-field";
 export { DateRangeField } from "./components/date-range-field";
-export {
-  EmptyRow,
-  EmptyState,
-} from "./components/empty-state";
+export { EmptyRow, EmptyState } from "./components/empty-state";
 export { ExtLink } from "./components/ext-link";
 export { FileDropzone } from "./components/file-dropzone/file-dropzone";
 export { Actions } from "./components/form/actions";
@@ -38,10 +35,7 @@ export { DrawerIcon } from "./components/icon/drawer-icon";
 export { Image } from "./components/image/image";
 export { ImagePlaceholder } from "./components/image/image-placeholder";
 export { Increments } from "./components/increments";
-export {
-  LoadMoreRow,
-  LoadMoreTr,
-} from "./components/load-more-row";
+export { LoadMoreRow, LoadMoreTr } from "./components/load-more-row";
 export { LoadText } from "./components/load-text";
 export { LoaderRing } from "./components/loader-ring";
 export { Modal } from "./components/modal";

@@ -23,8 +23,10 @@ type Classes = Omit<NonNullable<FieldProps["classes"]>, "control"> & {
   button?: string;
 };
 
-export interface Props<T extends string>
-  extends Omit<FieldProps, "classes" | "popup_vars"> {
+export interface Props<T extends string> extends Omit<
+  FieldProps,
+  "classes" | "popup_vars"
+> {
   classes?: Classes;
   value: T | undefined;
   onChange: (opt: T) => void;

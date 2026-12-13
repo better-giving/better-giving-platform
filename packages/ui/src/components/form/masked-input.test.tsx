@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useController, useForm } from "react-hook-form";
 import { describe, expect, it, vi } from "vitest";
-import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import { MaskedInput } from "./masked-input";
 import { dollar, ein } from "./masks";
 

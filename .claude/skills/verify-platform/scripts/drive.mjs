@@ -1433,8 +1433,9 @@ const { chromium } = createRequire(path.join(APP, "package.json"))(
 fs.mkdirSync(OUT, { recursive: true });
 const env_file = path.join(APP, ".env.verify");
 const pk = fs.existsSync(env_file)
-  ? ((fs.readFileSync(env_file, "utf8").match(/^VITE_STRIPE_PK=(.*)$/m) ??
-      [])[1] ?? "")
+  ? ((
+      fs.readFileSync(env_file, "utf8").match(/^VITE_STRIPE_PK=(.*)$/m) ?? []
+    )[1] ?? "")
   : "";
 const browser = await chromium.launch();
 const results = [];

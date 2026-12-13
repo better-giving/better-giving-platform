@@ -1,8 +1,8 @@
 import { type ComponentType, type ReactNode, useState } from "react";
 import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import { Fieldset, Form, RmxForm } from "./form";
 
 type FormLike = ComponentType<{

@@ -1,8 +1,8 @@
 import type { ComponentProps } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, test } from "vitest";
-import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import { TopBar } from "./top-bar";
 
 type Bar = ComponentProps<typeof TopBar>;

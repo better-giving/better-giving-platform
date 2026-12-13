@@ -2,7 +2,6 @@
 // run: pnpm --filter @better-giving/brand generate-colors
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-
 import { oklch_to_hex } from "../oklch.ts";
 
 // colors.css (the roles) and themes/default.css (the scales they alias) are the

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, test } from "vitest";
-import { type Locator, page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { type Locator, page } from "vitest/browser";
 import { AppShell } from "./app-shell";
 import { RouteProgress } from "./top-bar";
 

@@ -1,8 +1,8 @@
 import { Tabs as Ark } from "@ark-ui/react/tabs";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import { Badge } from "./badge";
 import { Button } from "./button";
 import { MenuItem } from "./menu";

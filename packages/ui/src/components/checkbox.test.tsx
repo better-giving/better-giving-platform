@@ -1,7 +1,7 @@
 import { createRef, useState } from "react";
 import { describe, expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import { Checkbox } from "./checkbox";
 
 function Controlled() {
