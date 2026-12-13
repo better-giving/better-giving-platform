@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import type { IManualWireRow } from "./types";
 import {

@@ -3,7 +3,6 @@ import { render } from "vitest-browser-react";
 import { donor_fv_blank } from "@/donations/schema";
 import type { DonateMethodId } from "@/npo";
 import { Steps } from "../index";
-
 import { type Config, donation_recipient_init, type TDonation } from "../types";
 import { stb } from "./__tests__/test-data";
 

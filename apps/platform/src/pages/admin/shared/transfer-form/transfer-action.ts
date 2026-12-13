@@ -36,8 +36,10 @@ export const transfer_action =
       const to_id = crypto.randomUUID();
       const from_id = crypto.randomUUID();
 
-      interface Common
-        extends Pick<IBalanceTx, "date_created" | "date_updated" | "npo_id"> {}
+      interface Common extends Pick<
+        IBalanceTx,
+        "date_created" | "date_updated" | "npo_id"
+      > {}
       const common: Common = {
         date_created: timestamp,
         date_updated: timestamp,

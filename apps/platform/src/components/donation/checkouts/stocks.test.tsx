@@ -1,7 +1,7 @@
 import { EIN } from "@better-giving/brand";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import { mailto_fields } from "#/__tests__/fixtures/mailto";
 import { emails } from "@/constants/common";
 import type { StocksDonationDetails } from "../types";

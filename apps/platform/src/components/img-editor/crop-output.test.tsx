@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import { upload_limits, upload_signatures } from "@/constants/upload";
 import "#/index.css";
 import { paint_crop } from "./crop-output";

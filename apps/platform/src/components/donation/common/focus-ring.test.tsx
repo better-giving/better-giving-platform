@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { describe, expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import { ContinueBtn } from "./continue-btn";
 import { CpfToggle } from "./cpf-toggle";
 import { Frequency } from "./frequency";

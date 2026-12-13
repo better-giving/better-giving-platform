@@ -5,9 +5,8 @@ vi.mock("@sentry/core", () => ({
   captureException: (...args: unknown[]) => capture_exception(...args),
 }));
 
-const { report_degraded, report_error, report_unhandled } = await import(
-  "./report"
-);
+const { report_degraded, report_error, report_unhandled } =
+  await import("./report");
 const { HttpError } = await import("@/helpers/https");
 const { ChariotError } = await import("@better-giving/chariot");
 const { DrizzleQueryError } = await import("drizzle-orm/errors");

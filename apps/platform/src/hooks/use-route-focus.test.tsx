@@ -1,7 +1,7 @@
 import { createRoutesStub, Link, Outlet, useSearchParams } from "react-router";
 import { describe, expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import { RouteModal } from "#/components/route-modal";
 import { use_route_focus } from "./use-route-focus";
 

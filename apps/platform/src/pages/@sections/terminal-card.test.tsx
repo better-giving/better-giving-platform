@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { TerminalCard } from "./terminal-card";
 

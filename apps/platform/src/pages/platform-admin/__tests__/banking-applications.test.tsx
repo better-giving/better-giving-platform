@@ -86,9 +86,9 @@ import {
   loader,
 } from "#/pages/platform-admin/banking-applications/api";
 import { loader as list_loader } from "#/routes/platform.banking-applications/api";
-import DetailPage from "#/routes/platform.banking-applications_.$id/route";
 import ApprovePage from "#/routes/platform.banking-applications_.$id.approve/route";
 import RejectPage from "#/routes/platform.banking-applications_.$id.reject/route";
+import DetailPage from "#/routes/platform.banking-applications_.$id/route";
 import { wise } from "$/kit/wise";
 import { npo_return_hold, resend_returned } from "$/payouts/resend-returned";
 import { bapps_by_status } from "$/pg/queries/banking";

@@ -17,10 +17,10 @@ import {
 import { render } from "vitest-browser-react";
 import { don_intents_error_handler } from "#/services/api/mock";
 import { mswWorker } from "#/setup-tests-browser";
-import fonts_css from "../../../../../../../packages/ui/src/styles/fonts.css?raw";
 import type { Config } from "../../types";
 import { type StripeDonationDetails, tip_fv_init } from "../../types";
 import { StripeCheckout as Checkout } from "./checkout";
+import fonts_css from "../../../../../../../packages/ui/src/styles/fonts.css?raw";
 
 // what reached sentry, in order. `error_prompt` funnels everything through
 // `report_error`, so this is the only way to tell a paged defect apart from a

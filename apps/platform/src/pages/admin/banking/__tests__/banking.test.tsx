@@ -115,14 +115,14 @@ import {
   delete_action,
   delete_loader,
 } from "#/pages/admin/banking/delete-action";
-import { loader as list_loader } from "#/routes/admin.$id.banking._index/api";
-import PayoutMethodsList from "#/routes/admin.$id.banking._index/route";
+import DeletePrompt from "#/routes/admin.$id.banking.$bank_id.delete/route";
 import {
   default_action,
   loader as detail_loader,
 } from "#/routes/admin.$id.banking.$bank_id/api";
 import PayoutMethodDetail from "#/routes/admin.$id.banking.$bank_id/route";
-import DeletePrompt from "#/routes/admin.$id.banking.$bank_id.delete/route";
+import { loader as list_loader } from "#/routes/admin.$id.banking._index/api";
+import PayoutMethodsList from "#/routes/admin.$id.banking._index/route";
 import { action as new_banking_action } from "#/routes/admin.$id.banking.new/api";
 import { admin_ctx, user_ctx } from "$/auth/test-utils";
 import { wise } from "$/kit/wise";

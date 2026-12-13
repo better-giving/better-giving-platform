@@ -1,6 +1,6 @@
 import { expect } from "vitest";
-import { userEvent } from "vitest/browser";
 import type { RenderResult } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 
 /** from an open Share chooser, pick Facebook and read what its prompt would
  * share: who it asks to donate to, and the address the network is handed */

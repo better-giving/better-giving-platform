@@ -1,5 +1,4 @@
 import { socials as brand_socials, INTERCOM_HELP } from "@better-giving/brand";
-
 import { base_url } from "./env";
 
 // re-exported so app code keeps one import path for urls; the value itself lives

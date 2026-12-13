@@ -2,8 +2,8 @@ import { AskHost } from "@better-giving/ui";
 import { useState } from "react";
 import { useController, useForm } from "react-hook-form";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { cdp, page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { cdp, page, userEvent } from "vitest/browser";
 // the preview branch hides its controls in css (`sr-only` until hover or a
 // keyboard focus inside), and whether they can take focus and then show is the point
 // of several cases — so the real stylesheet must be loaded to observe it.

@@ -1,8 +1,8 @@
 import { HttpResponse, http } from "msw";
 import { SWRConfig } from "swr";
 import { describe, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import { mswWorker } from "#/setup-tests-browser";
 import { DonorMsgs, type IDonorHighlight } from "./donor-msgs";
 

@@ -15,8 +15,8 @@ import { Form as Crypto } from "./crypto/form";
 import { Form as Daf } from "./daf/form";
 import { Form as IraQcd } from "./ira-qcd/form";
 import { Form as Stocks } from "./stocks/form";
-import { Form as Stripe } from "./stripe/form";
 import { Form as StripeBank } from "./stripe-bank/form";
+import { Form as Stripe } from "./stripe/form";
 
 const don_set_mock = vi.hoisted(() => vi.fn());
 const don_mock = vi.hoisted(() => ({ value: {} }));

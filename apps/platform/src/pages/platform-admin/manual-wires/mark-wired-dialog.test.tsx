@@ -1,6 +1,6 @@
 import { describe, expect, onTestFinished, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
 import { render as render_dialog } from "vitest-browser-react";
+import { page, userEvent } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import {
   type IMarkWiredDialog,
