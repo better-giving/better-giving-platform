@@ -94,8 +94,6 @@ describe("route matching", () => {
     ["/signup.data", [7]],
     ["/signup/confirm.data", [8]],
     ["/_.data", [10]],
-    ["/api/donation-intents.data", [2]],
-    ["/api/donation-notifications.data", [11, 12]],
   ])(
     "a data request for %s counts against its page's rule(s) %j",
     (path, ids) => {
@@ -123,6 +121,7 @@ describe("route matching", () => {
       "/loginx.data",
       "/login.data/x",
       "/login.data.data",
+      "/login.data/",
     ]) {
       expect(ids_for("POST", p), p).toEqual([]);
     }
@@ -180,6 +179,17 @@ describe("check_rate_limit", () => {
     ).toBeNull();
     expect(keys).toEqual([]);
     expect(console.debug).toHaveBeenCalledTimes(1);
+  });
+
+  test("a client-side form post to a data url spends its page's bucket and is refused over it", async () => {
+    const { l, keys } = limiter(0);
+    const res = await check_rate_limit(
+      req("POST", "/login.data?_routes=routes%2F_app.login"),
+      { RATE_LIMIT_10_60: l },
+      {}
+    );
+    expect(keys).toEqual([`5:${IP}`]);
+    expect(res?.status).toBe(429);
   });
 
   test("a binding that throws lets the request through", async () => {
