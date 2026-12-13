@@ -162,10 +162,9 @@ export interface IHold {
 
 export interface IDonationSettled extends Ensure<IDonation, "settlement"> {}
 
-export interface IDonationUpdate
-  extends Partial<
-    Except<IDonation, "id" | "created_at" | "updated_at" | "hold">
-  > {}
+export interface IDonationUpdate extends Partial<
+  Except<IDonation, "id" | "created_at" | "updated_at" | "hold">
+> {}
 
 export interface IDonsFromOpts {
   limit?: number;

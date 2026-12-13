@@ -113,8 +113,9 @@ export const rebalance_log = v.pipe(
   )
 );
 
-export interface IRebalancePayload
-  extends v.InferOutput<typeof rebalance_log> {}
+export interface IRebalancePayload extends v.InferOutput<
+  typeof rebalance_log
+> {}
 
 export interface IRebalanceLog extends IRebalancePayload {
   id: string;

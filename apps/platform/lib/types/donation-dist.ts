@@ -20,21 +20,20 @@ export interface IParts {
   sttl_fa: IAmount;
 }
 
-export interface Tx
-  extends Except<
-    IDonation,
-    | "id"
-    | "created_at"
-    | "amount"
-    | "settlement"
-    | "to_id"
-    | "to_type"
-    | "to_name"
-    | "to_members"
-    | "to_tip_allowed"
-    | "program"
-    | "form_id"
-  > {}
+export interface Tx extends Except<
+  IDonation,
+  | "id"
+  | "created_at"
+  | "amount"
+  | "settlement"
+  | "to_id"
+  | "to_type"
+  | "to_name"
+  | "to_members"
+  | "to_tip_allowed"
+  | "program"
+  | "form_id"
+> {}
 
 export interface ISttlmnt {
   id: string;

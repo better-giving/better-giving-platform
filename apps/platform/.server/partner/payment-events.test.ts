@@ -24,9 +24,8 @@ const { npos } = await import("../pg/schema/npo");
 const { partner_events, partner_keys, partner_payments, partner_tenants } =
   await import("../pg/schema/partner");
 const { create_test_db } = await import("../pg/test-utils/pglite");
-const { emit_payment_event, emit_reversal_event, settle_repeat } = await import(
-  "./payment-events"
-);
+const { emit_payment_event, emit_reversal_event, settle_repeat } =
+  await import("./payment-events");
 
 type Db = Parameters<typeof emit_payment_event>[0];
 const as_db = (x: unknown) => x as Db;

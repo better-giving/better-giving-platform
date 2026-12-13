@@ -25,9 +25,8 @@ vi.mock("$/kit/slack", () => ({
 }));
 vi.mock("#/errors/report", () => ({ report_error: report_error_mock }));
 
-const keyed = await import(
-  "#/routes/api.alchemy-webhook.$chain_id_.$signing_key/route"
-);
+const keyed =
+  await import("#/routes/api.alchemy-webhook.$chain_id_.$signing_key/route");
 const keyless = await import("#/routes/api.alchemy-webhook.$chain_id/route");
 
 const sign = (body: string, key: string) =>

@@ -1,5 +1,5 @@
-import type { Nowpayments } from "./index";
 import { pinned_usdpu } from "./usdpu";
+import type { Nowpayments } from "./index";
 
 /** bg's own floor; raises a pair minimum that's lower */
 const BG_MIN_USD = 1;

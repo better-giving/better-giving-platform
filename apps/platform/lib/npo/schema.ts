@@ -99,8 +99,9 @@ export const social_media_urls = v.object({
   youtube: v.optional(https_url({})),
   tiktok: v.optional(https_url({})),
 });
-export interface ISocialMediaUrls
-  extends v.InferOutput<typeof social_media_urls> {}
+export interface ISocialMediaUrls extends v.InferOutput<
+  typeof social_media_urls
+> {}
 
 export const MAX_RECEIPT_MSG_CHAR = 500;
 
@@ -201,8 +202,9 @@ const milestone_new = v.object({
 });
 
 export const milestone_update = v.partial(milestone_new, ["date"]);
-export interface IMilestoneUpdate
-  extends v.InferOutput<typeof milestone_update> {}
+export interface IMilestoneUpdate extends v.InferOutput<
+  typeof milestone_update
+> {}
 
 export interface IMilestoneNew extends v.InferOutput<typeof milestone_new> {}
 const milestone = v.object({

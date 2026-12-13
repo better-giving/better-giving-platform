@@ -8,7 +8,9 @@ import { donations } from "./donation";
 export const donation_takes = pgTable(
   "donation_takes",
   {
-    id: text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
     donation_id: text("donation_id")
       .notNull()
       .references(() => donations.id),

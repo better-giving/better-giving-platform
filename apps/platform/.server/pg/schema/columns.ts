@@ -73,4 +73,6 @@ export const timestamptz = (name: string) =>
   timestamp_as_iso(name, { withTimezone: true });
 
 export const timestamptz_now = (name: string) =>
-  timestamptz(name).notNull().default(sql`now()`);
+  timestamptz(name)
+    .notNull()
+    .default(sql`now()`);

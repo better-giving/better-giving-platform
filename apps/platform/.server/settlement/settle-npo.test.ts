@@ -64,14 +64,12 @@ vi.mock("../env", async (importOriginal) => {
 const { settle_npo, settle_unrouted } = await import("./settle-npo");
 const { preview_settlement } = await import("./preview");
 const { npo_donations } = await import("../pg/queries/dist");
-const { donation_message_list } = await import(
-  "../pg/queries/donation-message"
-);
+const { donation_message_list } =
+  await import("../pg/queries/donation-message");
 const { npo_donor_list } = await import("../pg/queries/donor");
 const { npo_program_get } = await import("../pg/queries/program");
-const { loader: zapier_samples } = await import(
-  "#/routes/api.zapier.triggers.new-donation"
-);
+const { loader: zapier_samples } =
+  await import("#/routes/api.zapier.triggers.new-donation");
 
 const db = () => holder.current!.db;
 

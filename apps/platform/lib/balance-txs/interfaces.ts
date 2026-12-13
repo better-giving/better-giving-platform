@@ -80,8 +80,9 @@ export const balance_txs_options = v.object({
 });
 
 export interface IPageOptions extends v.InferOutput<typeof page_options> {}
-export interface IBalanceTxsPageOptions
-  extends v.InferOutput<typeof balance_txs_options> {
+export interface IBalanceTxsPageOptions extends v.InferOutput<
+  typeof balance_txs_options
+> {
   acc?: TAccount;
   outflow_only?: boolean;
 }

@@ -266,7 +266,8 @@ describe("0096_partner_webhook_endpoints carry-over", () => {
 
   test("the tables carry the cap's lookups: unique per endpoint and event, and gone with the endpoint", async () => {
     await expect(
-      t.client.exec(`insert into partner_webhook_deliveries (endpoint_id, event_id, event_type, result)
+      t.client
+        .exec(`insert into partner_webhook_deliveries (endpoint_id, event_id, event_type, result)
         select endpoint_id, event_id, event_type, 'retrying' from partner_webhook_deliveries limit 1`)
     ).rejects.toThrow(/duplicate key/);
     await t.client.exec(

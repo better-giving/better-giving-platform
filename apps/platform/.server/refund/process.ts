@@ -288,9 +288,9 @@ export async function process_refund(
       // a refused transfer rebooked the dist pooled: a plan drawn once more
       // from a fresh graph sees it, and takes the loss path or the booking
       const res = await apply_dist(g).catch(async (err) => {
-        if (
-          !(err instanceof StalePayoutError || err instanceof StaleDistError)
-        ) {
+        if (!(
+          err instanceof StalePayoutError || err instanceof StaleDistError
+        )) {
           throw err;
         }
         const fresh = (await dists_for_refund(donation_id)).find(

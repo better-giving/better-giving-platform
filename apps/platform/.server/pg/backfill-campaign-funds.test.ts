@@ -32,9 +32,8 @@ const { donations } = await import("./schema/donation");
 const { fund_members, funds } = await import("./schema/fund");
 const { npos } = await import("./schema/npo");
 const { user_npo_memberships } = await import("./schema/user");
-const { v_campaign_total_usd, v_donation_total_usd } = await import(
-  "./schema/views"
-);
+const { v_campaign_total_usd, v_donation_total_usd } =
+  await import("./schema/views");
 const { create_test_db } = await import("./test-utils/pglite");
 const { backfill_campaign_funds } = await import("./backfill-campaign-funds");
 

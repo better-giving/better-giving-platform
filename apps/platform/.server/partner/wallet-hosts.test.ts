@@ -20,9 +20,8 @@ vi.mock("#/errors/report", () => ({ report_error }));
 
 const { create_test_db } = await import("../pg/test-utils/pglite");
 const { registrations } = await import("../pg/schema/registration");
-const { partner_wallet_hosts, partner_wallet_host_npos } = await import(
-  "../pg/schema/partner"
-);
+const { partner_wallet_hosts, partner_wallet_host_npos } =
+  await import("../pg/schema/partner");
 const { rate_limit_windows } = await import("../pg/schema/rate-limit");
 const { mint_key, event_host_set } = await import("./keys");
 const wh = await import("./wallet-hosts");

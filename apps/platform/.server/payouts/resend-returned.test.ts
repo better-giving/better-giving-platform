@@ -48,12 +48,10 @@ vi.mock("$/email", () => ({
 }));
 
 const { npo_return_hold, resend_returned } = await import("./resend-returned");
-const { handle_banking_approved, handle_banking_set_default } = await import(
-  "#/routes/api.q-handler.$event/handle-banking"
-);
-const { bapp_approve, bapp_set_default } = await import(
-  "../pg/queries/banking"
-);
+const { handle_banking_approved, handle_banking_set_default } =
+  await import("#/routes/api.q-handler.$event/handle-banking");
+const { bapp_approve, bapp_set_default } =
+  await import("../pg/queries/banking");
 const { banking_apps } = await import("../pg/schema/banking");
 const { npos } = await import("../pg/schema/npo");
 const { npo_last_return } = await import("../pg/queries/payout");

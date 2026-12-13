@@ -32,13 +32,11 @@ vi.mock("$/kit/queue", () => ({ schedule: vi.fn(async () => {}) }));
 
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { npos } = await import("$/pg/schema/npo");
-const { partner_payments, partner_tenants, partner_keys } = await import(
-  "$/pg/schema/partner"
-);
+const { partner_payments, partner_tenants, partner_keys } =
+  await import("$/pg/schema/partner");
 const { npo_get } = await import("$/pg/queries/npo");
-const { partition_destinations } = await import(
-  "#/routes/api.q-handler.$event/partition-destinations"
-);
+const { partition_destinations } =
+  await import("#/routes/api.q-handler.$event/partition-destinations");
 const { npo_plan } = await import("./npo-plan");
 
 const db = () => test_db.current!.db;

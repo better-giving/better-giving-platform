@@ -8,7 +8,8 @@ declare global {
     // the deployed server never runs that check — there these are the
     // platform's values, unverified.
     interface ProcessEnv
-      extends Record<Exclude<ServerKey, OptionalKey>, string>,
+      extends
+        Record<Exclude<ServerKey, OptionalKey>, string>,
         Partial<Record<OptionalKey, string>> {
       STAGE: "staging" | "production" | "local";
     }

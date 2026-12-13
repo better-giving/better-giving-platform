@@ -55,11 +55,8 @@ const party_key = (p: OwedParty) => JSON.stringify(p);
  * disputes. a refund can't follow a chargeback (stripe: `charge_disputed`),
  * so whatever the takes hold past the cut is a dispute's
  */
-const disputes_past_cut = (
-  cut: number | null,
-  all: number,
-  disputes: number
-) => (cut === null ? disputes : Math.min(past_cut(cut, all), disputes));
+const disputes_past_cut = (cut: number | null, all: number, disputes: number) =>
+  cut === null ? disputes : Math.min(past_cut(cut, all), disputes);
 
 /**
  * what each party owes for the active takes. an npo whose grant has gone out

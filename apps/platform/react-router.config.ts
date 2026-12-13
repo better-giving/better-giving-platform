@@ -43,9 +43,8 @@ export default {
     // html pointing at un-uploaded assets.
     const base = args.viteConfig.base;
     if (base !== "/") {
-      const { upload_client_assets } = await import(
-        "./utils/upload-client-assets"
-      );
+      const { upload_client_assets } =
+        await import("./utils/upload-client-assets");
       await upload_client_assets(base, {
         dir: path.join(client_dir, "assets"),
       });

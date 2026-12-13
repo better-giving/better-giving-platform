@@ -19,12 +19,10 @@ const deductions = vi.hoisted(() => ({ on: false }));
 const verify_qstash = vi.hoisted(() => vi.fn());
 const schedule = vi.hoisted(() => vi.fn(async (..._msgs: unknown[]) => {}));
 const transfer_get = vi.hoisted(() =>
-  vi.fn(
-    async (id: number): Promise<{ id: number; status?: string }> => ({
-      id,
-      status: "funds_refunded",
-    })
-  )
+  vi.fn(async (id: number): Promise<{ id: number; status?: string }> => ({
+    id,
+    status: "funds_refunded",
+  }))
 );
 
 vi.mock("#/errors/report", () => ({ report_error }));
@@ -63,16 +61,13 @@ vi.mock("../pg/db", () => ({
 }));
 
 const { poll_wise_returns, return_settlement } = await import("./wise-return");
-const { action: cron_action } = await import(
-  "#/routes/api.cron.wise-returns/route"
-);
+const { action: cron_action } =
+  await import("#/routes/api.cron.wise-returns/route");
 const { settle_npo_payouts } = await import("./settle");
-const { partner_events, partner_tenants } = await import(
-  "../pg/schema/partner"
-);
-const { events_of, with_events_broken } = await import(
-  "#/__tests__/fixtures/partner"
-);
+const { partner_events, partner_tenants } =
+  await import("../pg/schema/partner");
+const { events_of, with_events_broken } =
+  await import("#/__tests__/fixtures/partner");
 const { reconcile_events } = await import("../partner/reconcile");
 const { emit_payout_settled } = await import("../partner/payment-events");
 
@@ -92,9 +87,8 @@ const { dists } = await import("../pg/schema/dist");
 const { bal_txs } = await import("../pg/schema/bal-tx");
 const { donations } = await import("../pg/schema/donation");
 const { loss_logs, rev_logs } = await import("../pg/schema/revenue");
-const { owed_amounts, owed_entries, owed_notices } = await import(
-  "../pg/schema/owed"
-);
+const { owed_amounts, owed_entries, owed_notices } =
+  await import("../pg/schema/owed");
 const { create_test_db } = await import("../pg/test-utils/pglite");
 const { banking_apps } = await import("../pg/schema/banking");
 const { npos } = await import("../pg/schema/npo");

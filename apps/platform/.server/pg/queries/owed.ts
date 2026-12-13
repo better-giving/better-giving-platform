@@ -807,23 +807,22 @@ export interface IOwedListOptions {
   next?: string;
 }
 
-export interface IOwedListItem
-  extends Pick<
-    IOwed,
-    | "id"
-    | "donation_id"
-    | "npo_id"
-    | "referrer_user"
-    | "referrer_npo"
-    | "source"
-    | "source_ref"
-    | "recorded_at"
-    | "received_usd"
-    | "fee_processing_usd"
-    | "fee_dispute_usd"
-    | "credited_back_usd"
-    | "recovered_usd"
-  > {
+export interface IOwedListItem extends Pick<
+  IOwed,
+  | "id"
+  | "donation_id"
+  | "npo_id"
+  | "referrer_user"
+  | "referrer_npo"
+  | "source"
+  | "source_ref"
+  | "recorded_at"
+  | "received_usd"
+  | "fee_processing_usd"
+  | "fee_dispute_usd"
+  | "credited_back_usd"
+  | "recovered_usd"
+> {
   outstanding_usd: number;
   party: "npo" | "referrer";
   /** the npo's name, or the referrer's: a user's or an npo's */

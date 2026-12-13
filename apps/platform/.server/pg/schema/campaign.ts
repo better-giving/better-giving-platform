@@ -36,7 +36,10 @@ export const campaigns = pgTable(
     description_v2: text("description_v2"),
     banner: text("banner"),
     logo: text("logo"),
-    videos: text("videos").array().notNull().default(sql`'{}'::text[]`),
+    videos: text("videos")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     status: text("status").$type<TCampaignStatus>().notNull().default("draft"),
     published_at: timestamptz("published_at"),
     ends_at: timestamptz("ends_at"),

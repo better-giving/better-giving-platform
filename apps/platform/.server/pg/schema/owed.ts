@@ -21,7 +21,9 @@ const usd = (name: string) =>
 export const owed_amounts = pgTable(
   "owed_amounts",
   {
-    id: text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
     donation_id: text("donation_id")
       .notNull()
       .references(() => donations.id),
@@ -107,7 +109,9 @@ export const owed_amounts = pgTable(
 export const owed_entries = pgTable(
   "owed_entries",
   {
-    id: text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
     owed_id: text("owed_id")
       .notNull()
       .references(() => owed_amounts.id, { onDelete: "cascade" }),
@@ -140,7 +144,9 @@ export const owed_entries = pgTable(
 export const owed_notices = pgTable(
   "owed_notices",
   {
-    id: text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
     owed_id: text("owed_id")
       .notNull()
       .references(() => owed_amounts.id, { onDelete: "cascade" }),

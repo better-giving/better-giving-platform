@@ -393,7 +393,9 @@ describe("a held stop", () => {
     // a newer target is held, and alerted, while the old one's alert is out
     send_alert.mockImplementationOnce(async () => {
       await hold_stop(pg(), id, { kind: "stripe_subscription", id: "sub_2" });
-      await db().update(partner_recurring).set({ stop_alerted_at: sql`now()` });
+      await db()
+        .update(partner_recurring)
+        .set({ stop_alerted_at: sql`now()` });
       throw new Error("slack down");
     });
 
