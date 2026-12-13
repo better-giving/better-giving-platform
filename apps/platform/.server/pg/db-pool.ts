@@ -37,7 +37,7 @@ function open_pool(max?: number) {
   return pool;
 }
 
-// a request's db. where the worker has a Hyperdrive binding (staging), it goes
+// a request's db. where the worker has a Hyperdrive binding, it goes
 // through that with node-postgres, the driver Cloudflare documents for it, on
 // the binding's connection string. a pool rather than one client, so a
 // transaction holds a connection of its own and concurrent queries don't

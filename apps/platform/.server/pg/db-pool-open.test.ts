@@ -86,12 +86,22 @@ describe("a request's db", () => {
     expect(pg_end).toHaveBeenCalledTimes(1);
   });
 
-  test("a hyperdrive db exposes transaction, as the neon one does", async () => {
+  // a transaction takes one connection from the pool and holds it to the end
+  test("a transaction on the hyperdrive db runs on one pooled connection and releases it", async () => {
     bindings.current = { HYPERDRIVE: { connectionString: HYPERDRIVE_URL } };
-    const has_transaction = await with_db_scope(
-      { waitUntil: () => {} },
-      async () => typeof db.transaction
+    const query = vi.fn(async () => ({ rows: [], fields: [], rowCount: 0 }));
+    const release = vi.fn();
+    const connect = vi
+      .spyOn(PgPool.prototype, "connect")
+      .mockResolvedValue({ query, release } as never);
+    await with_db_scope({ waitUntil: () => {} }, () =>
+      db.transaction(async () => {})
     );
-    expect(has_transaction).toBe("function");
+    expect(connect).toHaveBeenCalledTimes(1);
+    const statements = (query.mock.calls as unknown[][]).map(([q]) =>
+      (typeof q === "string" ? q : (q as { text: string }).text).toLowerCase()
+    );
+    expect(statements).toEqual(["begin", "commit"]);
+    expect(release).toHaveBeenCalledTimes(1);
   });
 });

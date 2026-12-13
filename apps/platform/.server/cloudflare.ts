@@ -11,7 +11,7 @@ export interface IWorkerCtx {
 // the worker's own bindings. vars and secrets stay out: workerd mirrors them
 // onto process.env, which is where .server/env.ts reads every key on both
 // targets.
-// HYPERDRIVE is bound on staging only, so it is optional: where it is absent
+// HYPERDRIVE is only ever bound on a stage that opts in, so it is optional: where it is absent
 // the db connects straight to DATABASE_URL (.server/pg/db-pool.ts).
 export interface IWorkerEnv {
   HYPERDRIVE?: { connectionString: string };
