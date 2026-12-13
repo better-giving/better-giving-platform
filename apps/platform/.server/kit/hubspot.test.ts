@@ -180,12 +180,35 @@ describe("hubspot_form_submit", () => {
     expect(fetch_mock).not.toHaveBeenCalled();
   });
 
-  test("an error response throws", async () => {
-    fetch_mock.mockResolvedValue(json({ message: "no form" }, 404));
+  test("an error response throws with the category and without hubspot's message", async () => {
+    fetch_mock.mockResolvedValue(
+      json(
+        { category: "VALIDATION_ERROR", message: "ada@test.com is invalid" },
+        400
+      )
+    );
 
-    await expect(hubspot_form_submit("p1", "f1", [])).rejects.toMatchObject({
-      code: 404,
-    });
+    const err = await hubspot_form_submit("p1", "f1", []).catch((e) => e);
+    expect(err).toBeInstanceOf(HubspotError);
+    expect(err.code).toBe(400);
+    expect(err.category).toBe("VALIDATION_ERROR");
+    expect(err.message).toBe(
+      "hubspot POST /submissions/v3/integration/submit/p1/f1 failed: HTTP 400 VALIDATION_ERROR"
+    );
+  });
+
+  test("a non-json error body still throws with the status as code", async () => {
+    fetch_mock.mockResolvedValue(
+      new Response("<html>Bad Gateway</html>", { status: 502 })
+    );
+
+    const err = await hubspot_form_submit("p1", "f1", []).catch((e) => e);
+    expect(err).toBeInstanceOf(HubspotError);
+    expect(err.code).toBe(502);
+    expect(err.category).toBeUndefined();
+    expect(err.message).toBe(
+      "hubspot POST /submissions/v3/integration/submit/p1/f1 failed: HTTP 502"
+    );
   });
 });
 

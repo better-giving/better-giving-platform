@@ -135,8 +135,9 @@ describe("root action", () => {
     await expect(
       run(form({ intent: "subscribe", email: "a@b.co" }))
     ).resolves.toBe("error");
-    expect(report_error).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
-      during: "newsletter signup",
-    });
+    expect(report_error).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ name: "HubspotError", code: 500 }),
+      { during: "newsletter signup" }
+    );
   });
 });
