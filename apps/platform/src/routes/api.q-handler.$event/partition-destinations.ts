@@ -41,9 +41,10 @@ export const partition_destinations = async (b: IDonationSettled) => {
   const ps: IParts = settled_parts(parent_amount, tx.upusd, parent_settlement);
 
   const source_p = form_id
-    ? form_get(form_id).then(
-        (f): ISource => ({ id: form_id, tag: f?.tag ?? undefined })
-      )
+    ? form_get(form_id).then((f): ISource => ({
+        id: form_id,
+        tag: f?.tag ?? undefined,
+      }))
     : undefined;
   const nav_price_p = nav_ltd().then((x) => x.price);
 

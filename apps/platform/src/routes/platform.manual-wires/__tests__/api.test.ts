@@ -81,9 +81,8 @@ const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { npos } = await import("$/pg/schema/npo");
 const { donations } = await import("$/pg/schema/donation");
 const { owed_amounts, owed_notices } = await import("$/pg/schema/owed");
-const { payouts, settlements, manual_wires } = await import(
-  "$/pg/schema/payout"
-);
+const { payouts, settlements, manual_wires } =
+  await import("$/pg/schema/payout");
 
 const db = () => test_db.current!.db;
 

@@ -15,8 +15,8 @@ import {
   it,
   vi,
 } from "vitest";
-import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import { seed_contribution } from "#/__tests__/fixtures/contributions";
 import { npo, org_figures } from "#/__tests__/fixtures/org-layout";
 import { dists } from "$/pg/schema/dist";

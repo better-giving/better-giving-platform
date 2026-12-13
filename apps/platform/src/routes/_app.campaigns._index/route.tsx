@@ -6,7 +6,6 @@ import { base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
 import { use_debounce } from "#/hooks/use-debounce";
 import { use_table } from "#/hooks/use-table";
-
 import type { Route } from "./+types/route";
 import { Cards } from "./cards";
 import Hero from "./hero";

@@ -9,8 +9,8 @@ import {
   it,
   vi,
 } from "vitest";
-import { userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import { layer_ready } from "#/__tests__/fixtures/layer-ready";
 import { clear_qstash_events, get_qstash_events } from "#/setup-tests-browser";
 import { user } from "$/pg/schema/auth";

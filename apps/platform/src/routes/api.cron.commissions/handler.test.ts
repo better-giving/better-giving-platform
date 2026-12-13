@@ -125,14 +125,12 @@ const { report_error } = await import("#/errors/report");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { npos } = await import("$/pg/schema/npo");
 const { banking_apps } = await import("$/pg/schema/banking");
-const { referrer_commissions, referrer_payouts } = await import(
-  "$/pg/schema/referrer"
-);
+const { referrer_commissions, referrer_payouts } =
+  await import("$/pg/schema/referrer");
 const { donations } = await import("$/pg/schema/donation");
 const { dists } = await import("$/pg/schema/dist");
-const { owed_amounts, owed_entries, owed_notices } = await import(
-  "$/pg/schema/owed"
-);
+const { owed_amounts, owed_entries, owed_notices } =
+  await import("$/pg/schema/owed");
 const { bal_txs } = await import("$/pg/schema/bal-tx");
 const { user } = await import("$/pg/schema/auth");
 const { dists_for_refund } = await import("$/pg/queries/dist");

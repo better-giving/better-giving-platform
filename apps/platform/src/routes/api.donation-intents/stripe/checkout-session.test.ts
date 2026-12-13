@@ -8,9 +8,8 @@ vi.mock("$/kit/stripe", () => ({
   stripe: { checkout: { sessions: { create, retrieve } } },
 }));
 
-const { checkout_session, checkout_session_state } = await import(
-  "./checkout-session"
-);
+const { checkout_session, checkout_session_state } =
+  await import("./checkout-session");
 
 beforeEach(() => {
   vi.clearAllMocks();

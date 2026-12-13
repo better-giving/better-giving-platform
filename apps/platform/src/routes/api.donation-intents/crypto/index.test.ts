@@ -56,12 +56,10 @@ vi.mock("$/pg/db", () => ({
 
 const { crypto_intent } = await import("./index");
 const { coingecko } = await import("$/kit/coingecko");
-const { loader: estimate_loader } = await import(
-  "#/routes/api.tokens.$code.estimate"
-);
-const { donations, donation_donors, donation_recipients } = await import(
-  "$/pg/schema/donation"
-);
+const { loader: estimate_loader } =
+  await import("#/routes/api.tokens.$code.estimate");
+const { donations, donation_donors, donation_recipients } =
+  await import("$/pg/schema/donation");
 const { npos } = await import("$/pg/schema/npo");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 

@@ -69,9 +69,8 @@ const { action, loader } = await import("../api");
 const { owed_for_donation } = await import("$/pg/queries/owed");
 const { takes_of } = await import("$/pg/queries/take");
 const { taken_of } = await import("$/refund/takes");
-const { donations, donation_settlements } = await import(
-  "$/pg/schema/donation"
-);
+const { donations, donation_settlements } =
+  await import("$/pg/schema/donation");
 const { dists } = await import("$/pg/schema/dist");
 const { payouts } = await import("$/pg/schema/payout");
 const { owed_amounts } = await import("$/pg/schema/owed");

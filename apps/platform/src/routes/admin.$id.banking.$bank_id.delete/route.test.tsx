@@ -1,7 +1,7 @@
 import { createRoutesStub, Outlet } from "react-router";
 import { describe, expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import DeletePrompt from "./route";
 
 vi.mock("#/pages/admin/banking/delete-action", () => ({

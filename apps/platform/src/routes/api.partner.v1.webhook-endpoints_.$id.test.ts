@@ -37,9 +37,8 @@ const {
 } = await import("$/pg/schema/partner");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { create_endpoint } = await import("$/partner/webhook-endpoints");
-const { call, insert_event, seed_two, shown_last4 } = await import(
-  "$/partner/webhook-test-utils"
-);
+const { call, insert_event, seed_two, shown_last4 } =
+  await import("$/partner/webhook-test-utils");
 
 const db = () => test_db.current!.db;
 type Pg = Parameters<typeof create_endpoint>[0];
@@ -75,9 +74,8 @@ const seed_endpoint = async (
     .where(eq(endpoints.id, r.endpoint.id));
   return r;
 };
-const { loader, action } = await import(
-  "./api.partner.v1.webhook-endpoints_.$id"
-);
+const { loader, action } =
+  await import("./api.partner.v1.webhook-endpoints_.$id");
 
 const get = (key: string | null, id: string) =>
   call(loader, "GET", key, { path: `/${id}`, params: { id } });

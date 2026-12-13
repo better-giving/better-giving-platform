@@ -63,9 +63,8 @@ const { seed_npo, seed_user } = await import("#/__tests__/fixtures/funds");
 const { npos } = await import("$/pg/schema/npo");
 const { user_npo_memberships } = await import("$/pg/schema/user");
 const { registrations } = await import("$/pg/schema/registration");
-const { is_routable, routing_npo } = await import(
-  "@/stripe-connect/eligibility"
-);
+const { is_routable, routing_npo } =
+  await import("@/stripe-connect/eligibility");
 
 const db = () => test_db.current!.db;
 

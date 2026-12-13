@@ -72,9 +72,8 @@ vi.mock("$/kit/stripe", async (orig) => {
 vi.mock("#/errors/report", () => ({ report_error }));
 
 const { loader } = await import("./route");
-const { loader: callback } = await import(
-  "../api.stripe-connect.callback/route"
-);
+const { loader: callback } =
+  await import("../api.stripe-connect.callback/route");
 const { read_state } = await import("$/stripe-connect/state");
 const { seed_npo, seed_user } = await import("#/__tests__/fixtures/funds");
 const { user_npo_memberships } = await import("$/pg/schema/user");

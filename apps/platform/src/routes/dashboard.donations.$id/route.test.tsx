@@ -1,7 +1,7 @@
 import { createRoutesStub, Outlet } from "react-router";
 import { describe, expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import { layer_ready, settle_frames } from "#/__tests__/fixtures/layer-ready";
 
 const api = vi.hoisted(() => ({

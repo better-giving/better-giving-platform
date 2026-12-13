@@ -66,25 +66,22 @@ vi.mock("#/routes/api.donation-intents/stripe/descriptor-suffix", () => ({
 }));
 
 const { create_test_db } = await import("$/pg/test-utils/pglite");
-const { donation_recipients, donation_tributes, donations } = await import(
-  "$/pg/schema/donation"
-);
+const { donation_recipients, donation_tributes, donations } =
+  await import("$/pg/schema/donation");
 const { user } = await import("$/pg/schema/auth");
 const { campaigns } = await import("$/pg/schema/campaign");
 const { programs } = await import("$/pg/schema/program");
 const { npos } = await import("$/pg/schema/npo");
-const { partner_keys, partner_payments, partner_tenants } = await import(
-  "$/pg/schema/partner"
-);
+const { partner_keys, partner_payments, partner_tenants } =
+  await import("$/pg/schema/partner");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { mint_key } = await import("$/partner/keys");
 const { events_of } = await import("#/__tests__/fixtures/partner");
 const { DONOR_IP_QUOTA, fingerprint_of } = await import("$/partner/payments");
 const { partner_donation_of_grant } = await import("$/partner/grant-donation");
 const { donation_get } = await import("$/pg/queries/donation");
-const { handle_don_receipt } = await import(
-  "#/routes/api.q-handler.$event/handle-don-receipt"
-);
+const { handle_don_receipt } =
+  await import("#/routes/api.q-handler.$event/handle-don-receipt");
 const { action } = await import("./api.partner.v1.payments");
 const { loader: read } = await import("./api.partner.v1.payments_.$id");
 

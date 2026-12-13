@@ -1,8 +1,8 @@
 import { EmptyState, Tab, TabList, TabPanel, Tabs } from "@better-giving/ui";
 import { useId } from "react";
 import { href, Link, useSearchParams } from "react-router";
-import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 import { FundsList } from "#/routes/admin.$id.funds/list";
+import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 import type { Route } from "./+types/route";
 import { fund_row_status, STATUS_WORD } from "./copy";
 import { fund_end, Row, when } from "./row";

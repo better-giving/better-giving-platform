@@ -9,8 +9,8 @@ import {
   it,
   vi,
 } from "vitest";
-import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import type { IComposition } from "@/nav/interfaces";
 import { user } from "$/pg/schema/auth";
 import { bal_txs } from "$/pg/schema/bal-tx";
@@ -76,8 +76,6 @@ import WithdrawPage, {
   action as withdraw_action,
   loader as withdraw_loader,
 } from "#/routes/admin.$id.dashboard.withdraw/route";
-import { loader as inv_loader } from "#/routes/admin.$id.investments/api";
-import InvestmentsPage from "#/routes/admin.$id.investments/route";
 import InvTransferPage, {
   action as inv_transfer_action,
   loader as inv_transfer_loader,
@@ -86,10 +84,12 @@ import InvWithdrawPage, {
   action as inv_withdraw_action,
   loader as inv_withdraw_loader,
 } from "#/routes/admin.$id.investments.withdraw/route";
-import { loader as redeem_loader } from "#/routes/platform.redeem-requests/api";
-import RedeemRequestsPage from "#/routes/platform.redeem-requests/route";
+import { loader as inv_loader } from "#/routes/admin.$id.investments/api";
+import InvestmentsPage from "#/routes/admin.$id.investments/route";
 import VerdictApprove from "#/routes/platform.redeem-requests.$tx_id.approve/route";
 import VerdictReject from "#/routes/platform.redeem-requests.$tx_id.reject/route";
+import { loader as redeem_loader } from "#/routes/platform.redeem-requests/api";
+import RedeemRequestsPage from "#/routes/platform.redeem-requests/route";
 import { admin_ctx } from "$/auth/test-utils";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import {

@@ -12,8 +12,9 @@ export const setPasswordStep = v.object({
   token: v.optional(v.string()),
 });
 
-export interface SetPasswordStep
-  extends v.InferOutput<typeof setPasswordStep> {}
+export interface SetPasswordStep extends v.InferOutput<
+  typeof setPasswordStep
+> {}
 
 export const successStep = v.object({
   type: v.literal("success"),

@@ -111,8 +111,10 @@ export function use_add_video(npo_id: number) {
   };
 }
 
-export interface IRemoved
-  extends Pick<IMedia, "id" | "url" | "featured" | "date_created"> {}
+export interface IRemoved extends Pick<
+  IMedia,
+  "id" | "url" | "featured" | "date_created"
+> {}
 
 export type Restored = "restored" | { refusal: string };
 

@@ -10,8 +10,8 @@ import {
   it,
   vi,
 } from "vitest";
-import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { page, userEvent } from "vitest/browser";
 import { mswWorker } from "#/setup-tests-browser";
 import { admin_ctx } from "$/auth/test-utils";
 import { npo_get } from "$/pg/queries/npo";

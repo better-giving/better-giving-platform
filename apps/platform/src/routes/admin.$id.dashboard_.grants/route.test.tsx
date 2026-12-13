@@ -10,8 +10,8 @@ import {
   it,
   vi,
 } from "vitest";
-import type { Locator } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import type { Locator } from "vitest/browser";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));

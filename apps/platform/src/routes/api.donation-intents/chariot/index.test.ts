@@ -41,9 +41,8 @@ vi.mock("$/pg/db", () => ({
 const { chariot_intent } = await import("./index");
 const { seed_npo } = await import("#/__tests__/fixtures/funds");
 const { donation_get } = await import("$/pg/queries/donation");
-const { donations, donation_donors, donation_recipients } = await import(
-  "$/pg/schema/donation"
-);
+const { donations, donation_donors, donation_recipients } =
+  await import("$/pg/schema/donation");
 const { npos } = await import("$/pg/schema/npo");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 

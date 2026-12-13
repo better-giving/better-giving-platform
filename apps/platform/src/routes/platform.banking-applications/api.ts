@@ -37,8 +37,9 @@ export const loader = async ({ url }: Route.LoaderArgs) => {
   );
   return {
     ...page,
-    items: page.items.map(
-      (b): IBappRow => ({ ...b, npo_name: names.get(b.npo_id) })
-    ),
+    items: page.items.map((b): IBappRow => ({
+      ...b,
+      npo_name: names.get(b.npo_id),
+    })),
   };
 };

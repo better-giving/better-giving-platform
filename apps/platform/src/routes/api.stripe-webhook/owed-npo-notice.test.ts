@@ -60,17 +60,15 @@ vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
 vi.mock("$/email", () => ({ send_email_or_throw }));
 
 const { action } = await import("./route");
-const { handle_owed_notice } = await import(
-  "../api.q-handler.$event/handle-owed-notice"
-);
+const { handle_owed_notice } =
+  await import("../api.q-handler.$event/handle-owed-notice");
 const { owed_for_donation } = await import("$/pg/queries/owed");
 const { owed_notices_due } = await import("$/pg/queries/owed-notice");
 const { donations } = await import("$/pg/schema/donation");
 const { owed_amounts, owed_entries } = await import("$/pg/schema/owed");
 const { user_npo_memberships } = await import("$/pg/schema/user");
-const { PAID_GRANT, clear_card_gifts, seed_card_gift } = await import(
-  "#/__tests__/fixtures/card-gift"
-);
+const { PAID_GRANT, clear_card_gifts, seed_card_gift } =
+  await import("#/__tests__/fixtures/card-gift");
 const { seed_user } = await import("#/__tests__/fixtures/funds");
 
 /** after the terms' recovery right (2026-10-23), so the row reaches its npo */

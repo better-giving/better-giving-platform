@@ -1,7 +1,7 @@
 import { createRoutesStub, Outlet } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 
 // the outer layout's server loader: the stub supplies its own
@@ -11,8 +11,8 @@ vi.mock("../_app.register._index/api", () => ({
   loader: vi.fn(),
 }));
 
-import Register from "../_app.register/route";
 import Start from "../_app.register._index/route";
+import Register from "../_app.register/route";
 import Steps from "./route";
 
 const RID = "0f8fad5b-d9cb-469f-a165-70867728950e";

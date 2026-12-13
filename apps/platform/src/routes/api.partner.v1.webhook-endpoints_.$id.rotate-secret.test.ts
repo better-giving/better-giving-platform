@@ -30,14 +30,12 @@ vi.mock("#/errors/report", () => ({ report_error }));
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { user } = await import("$/pg/schema/auth");
 const { npos } = await import("$/pg/schema/npo");
-const { partner_events, partner_webhook_endpoints: endpoints } = await import(
-  "$/pg/schema/partner"
-);
+const { partner_events, partner_webhook_endpoints: endpoints } =
+  await import("$/pg/schema/partner");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { create_endpoint } = await import("$/partner/webhook-endpoints");
-const { call, seed_two, shown_last4 } = await import(
-  "$/partner/webhook-test-utils"
-);
+const { call, seed_two, shown_last4 } =
+  await import("$/partner/webhook-test-utils");
 
 const db = () => test_db.current!.db;
 type Pg = Parameters<typeof create_endpoint>[0];
@@ -73,9 +71,8 @@ const seed_endpoint = async (
     .where(eq(endpoints.id, r.endpoint.id));
   return r;
 };
-const { loader, action } = await import(
-  "./api.partner.v1.webhook-endpoints_.$id.rotate-secret"
-);
+const { loader, action } =
+  await import("./api.partner.v1.webhook-endpoints_.$id.rotate-secret");
 
 const rotate = (key: string | null, id: string) =>
   call(action, "POST", key, { path: `/${id}/rotate-secret`, params: { id } });
@@ -145,9 +142,8 @@ describe("/api/partner/v1/webhook-endpoints/{id}/rotate-secret", () => {
     const { mine } = await seed_two(test_db.current!);
     const e = await seed_endpoint(mine.npo);
     const { secret } = await (await rotate(mine.key, e.endpoint.id)).json();
-    const { loader: get } = await import(
-      "./api.partner.v1.webhook-endpoints_.$id"
-    );
+    const { loader: get } =
+      await import("./api.partner.v1.webhook-endpoints_.$id");
 
     const text = await (
       await call(get, "GET", mine.key, { params: { id: e.endpoint.id } })

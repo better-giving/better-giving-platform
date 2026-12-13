@@ -82,9 +82,8 @@ const { mint_key } = await import("$/partner/keys");
 const { retry_stops } = await import("$/partner/recurring-stop");
 const { action } = await import("./api.partner.v1.recurring");
 const { loader: read } = await import("./api.partner.v1.recurring_.$id");
-const { action: cancel } = await import(
-  "./api.partner.v1.recurring_.$id.cancel"
-);
+const { action: cancel } =
+  await import("./api.partner.v1.recurring_.$id.cancel");
 
 type Db = Parameters<typeof mint_key>[0];
 const db = () => test_db.current!.db;
