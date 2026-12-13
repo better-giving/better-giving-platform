@@ -401,17 +401,21 @@ export default defineConfig({
       // staging's database goes through Hyperdrive: .server/pg/db-pool.ts
       // opens a node-postgres pool on its connectionString whenever it is
       // bound. production declares none and stays on DATABASE_URL.
-      // `cf dev` runs this stage, so locally the binding points at the dev
-      // database's direct url when .env has one
+      // `cf dev` runs this stage, so a developer exports HYPERDRIVE_LOCAL_URL
+      // (the dev database's direct url) for the local binding to reach it. the
+      // url lands in the build's worker.config.json, so no build env passes
+      // this name through (vite.tasks.ts build_env) and it is never
+      // DATABASE_URL_UNPOOLED, which the build task does carry. unset, the
+      // binding has no connection string and the app uses DATABASE_URL.
       ...(is_production
         ? {}
         : {
             HYPERDRIVE: bindings.hyperdrive({
               id: "2cf3ba18b52e4d5c8aeda999b63ffbac",
-              ...(process.env.DATABASE_URL_UNPOOLED
+              ...(process.env.HYPERDRIVE_LOCAL_URL
                 ? {
                     dev: {
-                      connectionString: process.env.DATABASE_URL_UNPOOLED,
+                      connectionString: process.env.HYPERDRIVE_LOCAL_URL,
                     },
                   }
                 : {}),

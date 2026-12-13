@@ -250,6 +250,28 @@ describe("cloudflare.config.ts stages", () => {
     expect(of_type(await load("production"), "hyperdrive")).toEqual([]);
   });
 
+  // the binding's `dev` url is written into the build's worker.config.json, and
+  // the build task carries DATABASE_URL_UNPOOLED, so that variable must never
+  // reach it: a build with the database's direct url would publish its password
+  test("the hyperdrive dev url comes only from HYPERDRIVE_LOCAL_URL, never from the database url", async () => {
+    vi.stubEnv(
+      "DATABASE_URL_UNPOOLED",
+      "postgres://sentinel-not-a-secret@x/db"
+    );
+    vi.stubEnv("DATABASE_URL", "postgres://sentinel-not-a-secret@x/db");
+    vi.stubEnv("HYPERDRIVE_LOCAL_URL", "");
+    expect(JSON.stringify((await load()).env)).not.toContain(
+      "sentinel-not-a-secret"
+    );
+    vi.stubEnv("HYPERDRIVE_LOCAL_URL", "postgres://local@localhost/db");
+    expect((await load()).env.HYPERDRIVE).toMatchObject({
+      dev: { connectionString: "postgres://local@localhost/db" },
+    });
+    expect(JSON.stringify((await load("production")).env)).not.toContain(
+      "localhost"
+    );
+  });
+
   // a swap would put private documents behind the public domain
   test("production names nothing staging names, and each bucket keeps its own name", async () => {
     const staging = await load();
