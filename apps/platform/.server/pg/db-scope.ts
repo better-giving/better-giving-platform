@@ -24,7 +24,7 @@ export interface IWaitUntil {
  * a request must throw.
  */
 export function create_db_scope<D extends object>(
-  open: () => IOpened<D>,
+  open: () => IOpened<D> | Promise<IOpened<D>>,
   standalone?: (release: () => void) => IOpened<D>
 ) {
   const als = new AsyncLocalStorage<D>();
@@ -61,7 +61,8 @@ export function create_db_scope<D extends object>(
    * while the document streams.
    */
   async function with_db_scope<T>(ctx: IWaitUntil, fn: () => Promise<T>) {
-    const opened = open();
+    // a scope may open its db asynchronously (a driver loaded on demand)
+    const opened = await open();
     let result: T;
     try {
       result = await als.run(opened.db, fn);

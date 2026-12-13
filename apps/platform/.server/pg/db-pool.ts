@@ -2,11 +2,10 @@
 // node script (a job, a backfill) has no request, so it gets one pool of its
 // own instead.
 import { Client, type ClientConfig, Pool } from "@neondatabase/serverless";
-import { Pool as PgPool } from "pg";
 import { type IWorkerEnv, worker_bindings } from "../cloudflare";
 import { database } from "../env";
 import { create_db_scope } from "./db-scope";
-import { type Db, make_db, make_pg_db } from "./drizzle";
+import { type Db, make_db } from "./drizzle";
 
 // workerd's own WebSocket, set on each client rather than on the shared
 // neonConfig, which every pool in the isolate reads
@@ -43,23 +42,18 @@ function open_pool(max?: number) {
 // than one client so a transaction holds a connection of its own and
 // concurrent queries don't queue behind it. hyperdrive does the pooling to the
 // database; this pool only lives for the request.
-export function open_request_db() {
+export async function open_request_db() {
   // the config types only the bindings its current stage declares, and this
   // one is on staging alone
   const hyperdrive = (worker_bindings() as IWorkerEnv | undefined)?.HYPERDRIVE;
   // a binding with no connection string (local dev without a database url)
   // would make pg fall back to localhost
   if (hyperdrive?.connectionString) {
-    const pool = new PgPool({
-      connectionString: hyperdrive.connectionString,
-      // workerd allows 6 open connections per request, and neon's default is 10
-      max: 5,
-    });
-    pool.on("error", (err: Error) => {
-      console.warn("pg pool: idle client error", err);
-    });
-    return { db: make_pg_db(pool), close: () => pool.end() };
+    // loaded here and nowhere else: see hyperdrive.ts
+    const { open_hyperdrive_db } = await import("./hyperdrive");
+    return open_hyperdrive_db(hyperdrive.connectionString);
   }
+  // workerd allows 6 open connections per request, and neon's default is 10
   const pool = open_pool(5);
   return { db: make_db(pool), close: () => pool.end() };
 }
