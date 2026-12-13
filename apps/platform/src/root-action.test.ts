@@ -3,7 +3,12 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 const report_error = vi.hoisted(() => vi.fn());
 vi.mock("#/errors/report", () => ({ report_error }));
 vi.mock("$/env", () => ({
-  hubspot: { access_token: "pat-1", portal_id: "p1", subs_form_id: "f1" },
+  hubspot: {
+    access_token: "pat-1",
+    forms_api: "https://api.hsforms.com",
+    portal_id: "p1",
+    subs_form_id: "f1",
+  },
   stage: "production",
 }));
 
@@ -80,8 +85,9 @@ describe("root action", () => {
 
     const [url, init] = fetch_mock.mock.calls[0]!;
     expect(url).toBe(
-      "https://api.hubapi.com/submissions/v3/integration/submit/p1/f1"
+      "https://api.hsforms.com/submissions/v3/integration/submit/p1/f1"
     );
+    expect(new Headers(init.headers).has("authorization")).toBe(false);
     expect(JSON.parse(init.body)).toEqual({
       fields: [{ name: "email", value: "a@b.co" }],
     });

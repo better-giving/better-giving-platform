@@ -114,17 +114,25 @@ export const hubspot_update = async (
   return (await res.json()) as IHubspotObject;
 };
 
-/** a hubspot form submission */
+/** a hubspot form submission. the forms host (`api.hsforms.com`, not the crm
+ * host) takes it unauthenticated, so no token is sent. */
 export const hubspot_form_submit = async (
   portal_id: string | undefined,
   form_id: string | undefined,
   fields: { name: string; value: string }[]
 ) => {
-  await hubspot_request(
-    "POST",
-    `/submissions/v3/integration/submit/${portal_id}/${form_id}`,
-    { fields }
-  );
+  const { forms_api } = hubspot_env;
+  if (!forms_api) throw new Error("HUBSPOT_FORMS_API is not set");
+  const path = `/submissions/v3/integration/submit/${portal_id}/${form_id}`;
+  const res = await fetch(`${forms_api}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ fields }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!res.ok) {
+    throw new HubspotError("POST", path, res.status, await category_of(res));
+  }
 };
 
 /**

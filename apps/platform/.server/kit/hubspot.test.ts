@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const env = vi.hoisted(() => ({
-  hubspot: { access_token: "pat-stale" as string | undefined },
+  hubspot: {
+    access_token: "pat-stale" as string | undefined,
+    forms_api: "https://api.hsforms.com" as string | undefined,
+  },
   stage: "test",
 }));
 vi.mock("../env", () => env);
@@ -39,6 +42,7 @@ beforeEach(() => {
 
 afterEach(() => {
   env.hubspot.access_token = "pat-stale";
+  env.hubspot.forms_api = "https://api.hsforms.com";
   env.stage = "test";
   vi.restoreAllMocks();
 });
@@ -160,10 +164,20 @@ describe("hubspot_form_submit", () => {
 
     const { url, init, body } = sent();
     expect(url).toBe(
-      "https://api.hubapi.com/submissions/v3/integration/submit/p1/f1"
+      "https://api.hsforms.com/submissions/v3/integration/submit/p1/f1"
     );
     expect(init.method).toBe("POST");
+    expect(new Headers(init.headers).has("authorization")).toBe(false);
     expect(body).toEqual({ fields: [{ name: "email", value: "a@b.co" }] });
+  });
+
+  test("a missing forms host throws without calling", async () => {
+    env.hubspot.forms_api = undefined;
+
+    await expect(hubspot_form_submit("p1", "f1", [])).rejects.toThrow(
+      "HUBSPOT_FORMS_API"
+    );
+    expect(fetch_mock).not.toHaveBeenCalled();
   });
 
   test("an error response throws", async () => {
