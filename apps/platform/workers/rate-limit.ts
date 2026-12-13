@@ -7,8 +7,8 @@ import { client_ip } from "#/.server/auth/rate-limit";
 // most rules use the Workers rate limit binding: period 10 or 60 s only,
 // approximate, counted per location. one binding per {limit, period} pair
 // serves every rule with that pair, because the key carries the rule number
-// (`<rule>:<ip>`): four bindings instead of ten, and a rule's limit can only
-// be changed in one place per pair. cloudflare.config.ts declares the same
+// (`<rule>:<ip>`), so a rule's limit changes in one place per pair.
+// cloudflare.config.ts declares the same
 // pairs under the names `limiter_name` builds; a test holds the two together.
 // rule 11, 20 per 300 s for all callers, is a Durable Object.
 //
