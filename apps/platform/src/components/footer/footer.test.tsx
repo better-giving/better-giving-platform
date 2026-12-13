@@ -104,18 +104,9 @@ describe("app footer", () => {
   });
 });
 
-describe("footer landscape", () => {
-  test("full variant draws it as decoration only", async () => {
-    const Stub = stb("full");
-    const screen = await render(<Stub />);
-
-    const art = screen.container.querySelector("footer > img[aria-hidden]");
-    expect(art).not.toBeNull();
-    expect(art?.getAttribute("aria-hidden")).toBe("true");
-  });
-
-  test.each(["minimal", "app"] as const)(
-    "%s variant has none",
+describe("footer decoration", () => {
+  test.each(["full", "minimal", "app"] as const)(
+    "%s variant renders no decorative image",
     async (variant) => {
       const Stub = stb(variant);
       const screen = await render(<Stub />);
