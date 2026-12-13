@@ -58,10 +58,6 @@ const not_yet_formatted = [
   "apps/platform/{.server,lib}/**",
   "apps/platform/{react-router,cloudflare}.config.ts",
   "apps/docs/cloudflare.config.ts",
-  "packages/ui/src/**",
-  "packages/{paypal,brand}/src/**",
-  "apps/design-sync/.design-sync/**",
-  ".claude/skills/verify-platform/scripts/**",
 ];
 
 export default defineConfig({
