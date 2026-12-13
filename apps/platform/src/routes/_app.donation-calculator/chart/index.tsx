@@ -1,7 +1,6 @@
 import { Slider } from "@better-giving/ui";
 import { Info } from "lucide-react";
 import { useState } from "react";
-
 import { Chart as ChartComponent } from "../common/chart";
 import type { View } from "../types";
 import { Splits } from "./splits";

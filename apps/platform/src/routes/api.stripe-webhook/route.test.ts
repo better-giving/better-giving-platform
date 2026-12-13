@@ -71,17 +71,15 @@ vi.mock("./handlers/subscription-created", async (orig) => ({
 
 const { action } = await import("./route");
 const { BalanceTxnNotReadyError } = await import("./helpers/settled");
-const { ReversalIncompleteError } = await import(
-  "./helpers/reversal-incomplete"
-);
+const { ReversalIncompleteError } =
+  await import("./helpers/reversal-incomplete");
 const { FIRST_PAYMENT_INCOMPLETE } = await import("@/subscriptions");
 const { sub_get } = await import("$/pg/queries/subscription");
 const { subscriptions } = await import("$/pg/schema/subscription");
 const { npos } = await import("$/pg/schema/npo");
 const { seed_npo } = await import("#/__tests__/fixtures/funds");
-const { events_of, seed_partner_recurring } = await import(
-  "#/__tests__/fixtures/partner"
-);
+const { events_of, seed_partner_recurring } =
+  await import("#/__tests__/fixtures/partner");
 const { donations } = await import("$/pg/schema/donation");
 const {
   partner_events,

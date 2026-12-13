@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { doc_args } from "#/__tests__/fixtures/route-args";
-import { GUIDE, MCP_PROTOCOL_VERSION, MCP_URL, tools } from "./agents/tools";
 import { loader } from "./agents.skill[.md]";
+import { GUIDE, MCP_PROTOCOL_VERSION, MCP_URL, tools } from "./agents/tools";
 
 const get = (url: string) =>
   loader({

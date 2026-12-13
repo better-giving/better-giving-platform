@@ -1,7 +1,7 @@
 import { createRoutesStub, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 
 vi.mock("$/pg/db", () => ({ db: {} }));
 vi.mock("#/.server/auth", () => ({

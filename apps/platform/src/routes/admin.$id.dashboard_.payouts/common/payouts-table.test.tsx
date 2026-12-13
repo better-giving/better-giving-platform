@@ -1,7 +1,7 @@
 import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import type { IPayout, PayoutStatus } from "@/payouts";
 import { PayoutsTable } from "./payouts-table";
 

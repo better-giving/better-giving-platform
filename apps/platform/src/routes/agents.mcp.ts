@@ -1,6 +1,6 @@
 import type { Route } from "./+types/agents.mcp";
-import { method_not_allowed } from "./agents/rpc";
 import { action as mcp } from "./agents._index";
+import { method_not_allowed } from "./agents/rpc";
 
 // the MCP endpoint answers POST alone; its GET is the Streamable HTTP SSE
 // stream, which this server doesn't offer

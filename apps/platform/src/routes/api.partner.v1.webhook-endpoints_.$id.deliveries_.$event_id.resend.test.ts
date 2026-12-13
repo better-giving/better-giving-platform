@@ -37,9 +37,8 @@ const {
 } = await import("$/pg/schema/partner");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { create_endpoint } = await import("$/partner/webhook-endpoints");
-const { call, insert_event, seed_two } = await import(
-  "$/partner/webhook-test-utils"
-);
+const { call, insert_event, seed_two } =
+  await import("$/partner/webhook-test-utils");
 
 const db = () => test_db.current!.db;
 type Pg = Parameters<typeof create_endpoint>[0];
@@ -75,9 +74,8 @@ const seed_endpoint = async (
     .where(eq(endpoints.id, r.endpoint.id));
   return r;
 };
-const { loader, action } = await import(
-  "./api.partner.v1.webhook-endpoints_.$id.deliveries_.$event_id.resend"
-);
+const { loader, action } =
+  await import("./api.partner.v1.webhook-endpoints_.$id.deliveries_.$event_id.resend");
 
 const resend = (key: string | null, id: string, event_id: string) =>
   call(action, "POST", key, {
@@ -178,16 +176,18 @@ describe("/api/partner/v1/webhook-endpoints/{id}/deliveries/{event_id}/resend", 
     const { mine } = await seed_two(test_db.current!);
     const e = await seed_endpoint(mine.npo);
     const ev = await insert_event(test_db.current!, mine.npo);
-    await db().insert(deliveries).values({
-      endpoint_id: e.endpoint.id,
-      event_id: ev,
-      event_type: "payment.settled",
-      result: "retrying",
-      attempts: 2,
-      last_status: 500,
-      next_attempt_at: sql`now() + interval '30 seconds'`,
-      claimed_until: sql`now() + interval '1 minute'`,
-    });
+    await db()
+      .insert(deliveries)
+      .values({
+        endpoint_id: e.endpoint.id,
+        event_id: ev,
+        event_type: "payment.settled",
+        result: "retrying",
+        attempts: 2,
+        last_status: 500,
+        next_attempt_at: sql`now() + interval '30 seconds'`,
+        claimed_until: sql`now() + interval '1 minute'`,
+      });
     const before = await db().select().from(deliveries);
 
     const res = await resend(mine.key, e.endpoint.id, ev);

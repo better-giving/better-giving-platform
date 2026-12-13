@@ -1,7 +1,7 @@
 import { createRoutesStub, data, Outlet, redirect } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { page, userEvent } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 
 // the page's own server modules: the stub supplies its loader and action

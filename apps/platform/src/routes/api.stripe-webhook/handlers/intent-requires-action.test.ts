@@ -67,9 +67,8 @@ vi.mock("$/pg/queries/donation", async (io) => {
 });
 
 const { create_test_db } = await import("$/pg/test-utils/pglite");
-const { handle_intent_requires_action } = await import(
-  "./intent-requires-action"
-);
+const { handle_intent_requires_action } =
+  await import("./intent-requires-action");
 
 const ORDER_ID = "order-1";
 

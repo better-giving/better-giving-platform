@@ -45,12 +45,10 @@ const { campaign_members, campaigns } = await import("$/pg/schema/campaign");
 const { campaign_update } = await import("$/pg/queries/campaign");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { loader: list_loader } = await import("./api");
-const { action: create_action } = await import(
-  "../admin.$id.campaigns_.new/api"
-);
-const { action: edit_action, loader: edit_loader } = await import(
-  "../admin.$id.campaigns_.$campaign_id/api"
-);
+const { action: create_action } =
+  await import("../admin.$id.campaigns_.new/api");
+const { action: edit_action, loader: edit_loader } =
+  await import("../admin.$id.campaigns_.$campaign_id/api");
 
 const USER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 

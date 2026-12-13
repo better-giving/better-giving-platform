@@ -57,9 +57,8 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 
-const { handle_sub_cancel_failed_email, handle_sub_deactivated } = await import(
-  "./handle-subscription"
-);
+const { handle_sub_cancel_failed_email, handle_sub_deactivated } =
+  await import("./handle-subscription");
 const { sub_get } = await import("$/pg/queries/subscription");
 const { subscriptions } = await import("$/pg/schema/subscription");
 const { npos } = await import("$/pg/schema/npo");

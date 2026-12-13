@@ -59,9 +59,8 @@ const { npos } = await import("$/pg/schema/npo");
 const { partner_events, partner_keys, partner_payments, partner_tenants } =
   await import("$/pg/schema/partner");
 const { seed_npo } = await import("#/__tests__/fixtures/funds");
-const { events_of, seed_partner, with_events_broken } = await import(
-  "#/__tests__/fixtures/partner"
-);
+const { events_of, seed_partner, with_events_broken } =
+  await import("#/__tests__/fixtures/partner");
 
 const db = () => test_db.current!.db;
 

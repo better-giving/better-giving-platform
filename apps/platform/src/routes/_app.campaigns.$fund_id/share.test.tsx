@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { page, userEvent } from "vitest/browser";
 import { shared_via_facebook } from "#/__tests__/fixtures/share-target";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { Share } from "./share";

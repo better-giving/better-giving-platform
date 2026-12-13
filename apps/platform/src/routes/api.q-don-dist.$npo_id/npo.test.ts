@@ -57,9 +57,8 @@ const { npos } = await import("$/pg/schema/npo");
 const { payouts } = await import("$/pg/schema/payout");
 const { bal_txs } = await import("$/pg/schema/bal-tx");
 const { rev_logs } = await import("$/pg/schema/revenue");
-const { nav_holders, nav_log_positions, nav_logs } = await import(
-  "$/pg/schema/nav"
-);
+const { nav_holders, nav_log_positions, nav_logs } =
+  await import("$/pg/schema/nav");
 
 const db = () => test_db.current!.db;
 

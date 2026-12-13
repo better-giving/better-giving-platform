@@ -25,9 +25,8 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 
-const { seed_fund, seed_npo, seed_user } = await import(
-  "#/__tests__/fixtures/funds"
-);
+const { seed_fund, seed_npo, seed_user } =
+  await import("#/__tests__/fixtures/funds");
 const { user } = await import("$/pg/schema/auth");
 const { campaigns } = await import("$/pg/schema/campaign");
 const { dists } = await import("$/pg/schema/dist");

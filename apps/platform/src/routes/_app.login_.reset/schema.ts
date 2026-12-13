@@ -29,5 +29,6 @@ export const password_schema = v.pipe(
   )
 );
 
-export interface IPasswordSchema
-  extends v.InferOutput<typeof password_schema_raw> {}
+export interface IPasswordSchema extends v.InferOutput<
+  typeof password_schema_raw
+> {}

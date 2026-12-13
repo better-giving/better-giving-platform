@@ -7,8 +7,10 @@ import type { INpo } from "$/pg/queries/npo";
 import { npo_get } from "$/pg/queries/npo";
 import type { Route } from "./+types/route";
 
-export interface LoaderData
-  extends Pick<INpo, "id" | EndowmentSettingsAttributes> {}
+export interface LoaderData extends Pick<
+  INpo,
+  "id" | EndowmentSettingsAttributes
+> {}
 
 export const loader = async (x: Route.LoaderArgs) => {
   const id = x.context.get(admin_ctx);

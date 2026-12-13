@@ -50,9 +50,8 @@ vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
 const hello = await import("./connector.v1.hello");
 const splat = await import("./connector.v1.$");
 const memberships = await import("./connector.v1.memberships");
-const { CONNECTOR_ACTIONS, HOSTED_SITE_ACTIONS } = await import(
-  "$/connector/actions"
-);
+const { CONNECTOR_ACTIONS, HOSTED_SITE_ACTIONS } =
+  await import("$/connector/actions");
 
 let t: TestDb;
 const fetch_mock = vi.fn();

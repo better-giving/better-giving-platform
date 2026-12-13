@@ -73,9 +73,8 @@ const seed_endpoint = async (
     .where(eq(endpoints.id, r.endpoint.id));
   return r;
 };
-const { loader, action } = await import(
-  "./api.partner.v1.webhook-endpoints_.$id.[test]"
-);
+const { loader, action } =
+  await import("./api.partner.v1.webhook-endpoints_.$id.[test]");
 
 const send = (key: string | null, id: string) =>
   call(action, "POST", key, { path: `/${id}/test`, params: { id } });

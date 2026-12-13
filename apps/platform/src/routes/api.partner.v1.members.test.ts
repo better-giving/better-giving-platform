@@ -33,9 +33,8 @@ vi.mock("$/kit/queue", () => ({ schedule: vi.fn(async () => {}) }));
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { user } = await import("$/pg/schema/auth");
 const { npos } = await import("$/pg/schema/npo");
-const { partner_keys, partner_tenants, partner_members } = await import(
-  "$/pg/schema/partner"
-);
+const { partner_keys, partner_tenants, partner_members } =
+  await import("$/pg/schema/partner");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { mint_key, revoke_key } = await import("$/partner/keys");
 const { action } = await import("./api.partner.v1.members");

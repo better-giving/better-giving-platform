@@ -9,8 +9,8 @@ import {
   it,
   vi,
 } from "vitest";
-import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import { registrations } from "$/pg/schema/registration";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -44,7 +44,6 @@ vi.mock("#/errors/report", async (orig) => ({
 // --- imports (after mocks hoisted) ---
 
 import { report_error } from "#/errors/report";
-
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { loader } from "../api";
 import Applications from "../route";

@@ -1,8 +1,8 @@
 import type { ComponentType } from "react";
 import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 
 vi.mock("remix-client-cache", () => ({

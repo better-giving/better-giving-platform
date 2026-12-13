@@ -29,14 +29,12 @@ vi.mock("#/errors/report", () => ({ report_error }));
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { user } = await import("$/pg/schema/auth");
 const { npos } = await import("$/pg/schema/npo");
-const { partner_webhook_endpoints: endpoints } = await import(
-  "$/pg/schema/partner"
-);
+const { partner_webhook_endpoints: endpoints } =
+  await import("$/pg/schema/partner");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { EVENT_TYPES } = await import("$/partner/event-types");
-const { call, seed_two, shown_last4 } = await import(
-  "$/partner/webhook-test-utils"
-);
+const { call, seed_two, shown_last4 } =
+  await import("$/partner/webhook-test-utils");
 const { loader, action } = await import("./api.partner.v1.webhook-endpoints");
 
 const db = () => test_db.current!.db;

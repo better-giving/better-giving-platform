@@ -62,13 +62,11 @@ vi.mock("$/kit/slack", () => ({
 }));
 vi.mock("$/kit/queue", () => ({ enqueue: enqueue_mock }));
 
-const { handle_dispute_closed, handle_dispute_opened } = await import(
-  "./charge-dispute"
-);
+const { handle_dispute_closed, handle_dispute_opened } =
+  await import("./charge-dispute");
 
-const { ReversalIncompleteError } = await import(
-  "../helpers/reversal-incomplete"
-);
+const { ReversalIncompleteError } =
+  await import("../helpers/reversal-incomplete");
 
 const DON_ID = "0195c1f0-4c37-7c1a-b8f1-1f1f0a2f9d3e";
 /** stripe's side of the $100 charge: refunds made before the dispute, newest first */

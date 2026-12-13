@@ -144,28 +144,24 @@ export function layout_lists({
         .filter((f) => fund_item_is_open(f, now))
         .map((f) => fund_give(f, npo.id)),
     }),
-    programs: read(programs).map(
-      (p): IProgramItem => ({
-        kind: "program",
-        id: p.id,
-        title: p.title,
-        to: program_href(npo, p.id),
-        image: p.banner ?? null,
-        summary: to_excerpt(p.description_pt),
-        goal: p.target_raise ?? null,
-        raised: p.total_donations ?? 0,
-      })
-    ),
+    programs: read(programs).map((p): IProgramItem => ({
+      kind: "program",
+      id: p.id,
+      title: p.title,
+      to: program_href(npo, p.id),
+      image: p.banner ?? null,
+      summary: to_excerpt(p.description_pt),
+      goal: p.target_raise ?? null,
+      raised: p.total_donations ?? 0,
+    })),
     videos: read(media)
       .filter((m) => extract_youtube_id(m.url))
-      .map(
-        (m): IVideoItem => ({
-          kind: "video",
-          id: m.id,
-          url: m.url,
-          title: null,
-        })
-      ),
+      .map((m): IVideoItem => ({
+        kind: "video",
+        id: m.id,
+        url: m.url,
+        title: null,
+      })),
     failed: {
       give: funds.status === "rejected",
       programs: programs.status === "rejected",

@@ -48,8 +48,8 @@ vi.mock("remix-client-cache", () => ({
 
 import { user_ctx } from "$/auth/test-utils";
 import { create_test_db } from "$/pg/test-utils/pglite";
-import DonationsLayout from "../../dashboard.donations/route";
 import DonationsPage, { loader } from "../../dashboard.donations._index/route";
+import DonationsLayout from "../../dashboard.donations/route";
 
 // --- setup ---
 

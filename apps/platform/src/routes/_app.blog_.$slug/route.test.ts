@@ -19,9 +19,8 @@ beforeEach(() => {
 describe("blog slug rename", () => {
   it("serves the old slug when the clean slug is missing", async () => {
     const post = { title: "Lawsuits", slug: { current: OLD } };
-    fetch.mockImplementation(
-      async (_query: string, params: { slug: string }) =>
-        params.slug === OLD ? post : null
+    fetch.mockImplementation(async (_query: string, params: { slug: string }) =>
+      params.slug === OLD ? post : null
     );
 
     const res = await load(OLD);
@@ -35,9 +34,8 @@ describe("blog slug rename", () => {
 
   it("301s the old slug to the clean path once that post exists", async () => {
     const post = { title: "Lawsuits", slug: { current: CLEAN } };
-    fetch.mockImplementation(
-      async (_query: string, params: { slug: string }) =>
-        params.slug === CLEAN ? post : null
+    fetch.mockImplementation(async (_query: string, params: { slug: string }) =>
+      params.slug === CLEAN ? post : null
     );
 
     const res = await load(OLD);

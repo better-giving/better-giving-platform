@@ -524,9 +524,9 @@ async function remote_search(
   query: string
 ): Promise<TNonprofitsSearch | { status: "skipped" }> {
   const remote = await capped_fetch(request, "search", query, () =>
-    nonprofits_search(query).catch(
-      (): TNonprofitsSearch => ({ status: "unavailable" })
-    )
+    nonprofits_search(query).catch((): TNonprofitsSearch => ({
+      status: "unavailable",
+    }))
   );
   return remote ?? { status: "skipped" };
 }

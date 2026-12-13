@@ -37,9 +37,8 @@ const { npos } = await import("$/pg/schema/npo");
 const { registrations } = await import("$/pg/schema/registration");
 const { banking_apps } = await import("$/pg/schema/banking");
 const { npo_get, npo_stripe_connect } = await import("$/pg/queries/npo");
-const { is_routable, routing_npo } = await import(
-  "@/stripe-connect/eligibility"
-);
+const { is_routable, routing_npo } =
+  await import("@/stripe-connect/eligibility");
 
 const db = () => test_db.current!.db;
 

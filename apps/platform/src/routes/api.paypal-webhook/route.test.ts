@@ -117,9 +117,8 @@ const { action } = await import("./route");
 const { PayPalApiError } = await import("@better-giving/paypal");
 const { report_error: real_report_error } =
   await vi.importActual<typeof import("#/errors/report")>("#/errors/report");
-const { donation_get, donation_put, donation_update } = await import(
-  "$/pg/queries/donation"
-);
+const { donation_get, donation_put, donation_update } =
+  await import("$/pg/queries/donation");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { dists } = await import("$/pg/schema/dist");
 const {
@@ -133,9 +132,8 @@ const { user } = await import("$/pg/schema/auth");
 const { campaign_members, campaigns } = await import("$/pg/schema/campaign");
 const { PLACEHOLDER_EMAIL } = await import("@/donations/schema");
 const { subscriptions } = await import("$/pg/schema/subscription");
-const { partner_payments, partner_recurring } = await import(
-  "$/pg/schema/partner"
-);
+const { partner_payments, partner_recurring } =
+  await import("$/pg/schema/partner");
 const { owed_amounts, owed_entries } = await import("$/pg/schema/owed");
 const { owed_for_donation } = await import("$/pg/queries/owed");
 const { loss_log_list } = await import("$/pg/queries/revenue");
@@ -148,9 +146,8 @@ const { donation_disputes } = await import("$/pg/schema/dispute");
 const { donation_takes } = await import("$/pg/schema/take");
 const { bal_txs } = await import("$/pg/schema/bal-tx");
 const { loss_logs } = await import("$/pg/schema/revenue");
-const { balance_of, disputes_of, PAID_GRANT, seed_card_gift } = await import(
-  "#/__tests__/fixtures/card-gift"
-);
+const { balance_of, disputes_of, PAID_GRANT, seed_card_gift } =
+  await import("#/__tests__/fixtures/card-gift");
 const { events_of, seed_partner, seed_partner_recurring, with_events_broken } =
   await import("#/__tests__/fixtures/partner");
 const { reconcile_events } = await import("$/partner/reconcile");

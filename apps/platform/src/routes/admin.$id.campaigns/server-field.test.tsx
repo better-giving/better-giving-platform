@@ -1,7 +1,7 @@
 import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
-import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import { CampaignForm, type ICampaignFormInit } from "./form";
 
 const TAKEN = "That link is already used by another campaign.";

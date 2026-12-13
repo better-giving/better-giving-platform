@@ -1,10 +1,10 @@
 import { href, Link, type LinksFunction } from "react-router";
 import { NestedHeader } from "#/components/nested-header";
 import { richtext_styles } from "#/components/rich-text";
-import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 import { ORG_SLUG_PROMPT } from "#/routes/admin.$id.campaigns/copy";
 import { blank_init, CampaignForm } from "#/routes/admin.$id.campaigns/form";
 import { campaign_link_base } from "#/routes/admin.$id.campaigns/link";
+import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 import type { Route } from "./+types/route";
 
 export { ErrorBoundary } from "#/components/error";

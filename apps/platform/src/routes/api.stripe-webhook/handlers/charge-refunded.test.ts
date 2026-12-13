@@ -36,9 +36,8 @@ vi.mock("$/kit/queue", () => ({ enqueue: enqueue_mock }));
 const { handle_charge_refunded } = await import("./charge-refunded");
 const { handle_refund_updated } = await import("./refund-updated");
 
-const { ReversalIncompleteError } = await import(
-  "../helpers/reversal-incomplete"
-);
+const { ReversalIncompleteError } =
+  await import("../helpers/reversal-incomplete");
 
 const ORDER_ID = "0195c1f0-4c37-7c1a-b8f1-1f1f0a2f9d3e";
 const AMOUNT = 10_000;

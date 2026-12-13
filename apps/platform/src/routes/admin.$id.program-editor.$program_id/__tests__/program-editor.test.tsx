@@ -16,8 +16,8 @@ import {
   it,
   vi,
 } from "vitest";
-import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import { npos } from "$/pg/schema/npo";
 import { milestones, programs } from "$/pg/schema/program";
 import type { TestDb } from "$/pg/test-utils/pglite";

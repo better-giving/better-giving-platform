@@ -1,8 +1,8 @@
 import { HttpResponse, http } from "msw";
 import { createRoutesStub } from "react-router";
 import { describe, expect, test, vi } from "vitest";
-import { page as browser, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { page as browser, userEvent } from "vitest/browser";
 import { mswWorker } from "#/setup-tests-browser";
 import { CampaignPage, type ICampaignPage } from "./page";
 
