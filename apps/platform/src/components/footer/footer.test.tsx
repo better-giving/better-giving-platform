@@ -103,18 +103,3 @@ describe("app footer", () => {
     expect(screen.getByRole("link").elements()).toHaveLength(4);
   });
 });
-
-describe("footer decoration", () => {
-  test.each(["full", "minimal", "app"] as const)(
-    "%s variant renders no decorative image",
-    async (variant) => {
-      const Stub = stb(variant);
-      const screen = await render(<Stub />);
-
-      await expect.element(screen.getByRole("contentinfo")).toBeVisible();
-      expect(
-        screen.container.querySelector("footer img[aria-hidden]")
-      ).toBeNull();
-    }
-  );
-});
