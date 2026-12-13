@@ -8,8 +8,6 @@
     "deploy-graphql": "sanity graphql deploy",
     "dev": "sanity dev",
     "start": "sanity start",
-    "format": "biome check --write .",
-    "lint": "biome check .",
     "typecheck": "vp run task:typecheck",
     "schema": "DO_NOT_TRACK=1 sanity schema extract --enforce-required-fields",
     "typegen": "DO_NOT_TRACK=1 sanity typegen generate && cp ./queries.ts ../../packages/types/blog/queries.ts"
@@ -26,6 +24,7 @@
     "@cloudflare/vite-plugin": "2.0.1",
     "@types/react": "19.2.18",
     "cf": "1.0.0",
-    "vite": "8.1.5"
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
   }
 }

@@ -112,9 +112,10 @@ jobs:
           restore-keys: |
             vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
 
-      # single root pass, not fanned through `vp run` — see AGENTS.md
-      # conventions → biome.
-      - run: pnpm lint
+      # format check + lint in one root pass (`vp check`), not fanned through
+      # `vp run` — see AGENTS.md conventions → Vite+ check. its type check is
+      # off (vite.config.ts says why); `pnpm typecheck` below is the type gate.
+      - run: pnpm check
 
       # each member's `task:typecheck` depends on its dependencies' `task:build`
       # (vite.tasks.ts) and so builds paypal/chariot/crypto/stocks (the

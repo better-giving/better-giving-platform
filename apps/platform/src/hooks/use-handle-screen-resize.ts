@@ -21,7 +21,6 @@ export function use_handle_screen_resize<T extends object>(
   on_resize: (screenSize: number, ref: T) => void,
   options?: Options<T>
 ) {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: called only on page load
   useEffect(() => {
     const {
       should_attach_listener,
@@ -47,6 +46,7 @@ export function use_handle_screen_resize<T extends object>(
         };
     window.addEventListener("resize", handler);
     return () => window.removeEventListener("resize", handler);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- called only on page load
   }, [options?.should_attach_listener]);
 }
 

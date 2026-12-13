@@ -12,8 +12,6 @@
   },
   "scripts": {
     "typecheck": "vp run task:typecheck",
-    "lint": "biome check .",
-    "format": "biome check --write .",
     "render:npo-terms-notice": "pnpm --filter emails-preview render:npo-terms-notice"
   },
   "dependencies": {
@@ -27,6 +25,7 @@
     "@types/react": "19.2.18",
     "react": "19.2.9",
     "react-email": "6.9.5",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
   }
 }

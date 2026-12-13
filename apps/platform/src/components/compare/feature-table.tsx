@@ -1,5 +1,4 @@
-// biome-ignore-all lint/a11y/noRedundantRoles: below md every table part is display:block, which drops the implied roles in some engines (WebKit); the explicit ones hold them
-// biome-ignore-all lint/a11y/useSemanticElements: same — these are already the semantic elements, the role restates it
+// oxlint-disable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role -- below md every table part is display:block, which drops the implied roles in some engines (WebKit); the explicit ones hold them
 import type { ICompareRow } from "#/content/compare/types";
 import { SupRefs } from "./sup-refs";
 

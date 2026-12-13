@@ -230,7 +230,7 @@ export function reason_of(err: unknown): SendReason {
 const excerpt_of = (bytes: Buffer): string =>
   bytes
     .toString("utf8")
-    // biome-ignore lint/suspicious/noControlCharactersInRegex: an answer is untrusted text
+    // oxlint-disable-next-line no-control-regex -- an answer is untrusted text
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
     .slice(0, EXCERPT_MAX);
 

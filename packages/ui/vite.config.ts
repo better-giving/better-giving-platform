@@ -1,7 +1,7 @@
 /// <reference types="vitest/config" />
 import tailwind from "@tailwindcss/vite";
 import { playwright } from "@vitest/browser-playwright";
-import { defineConfig } from "vite";
+import { defineConfig } from "vite-plus";
 import type { BrowserCommand } from "vitest/node";
 import {
   build_task,
@@ -33,7 +33,7 @@ export default defineConfig({
       command:
         "sh -c 'tailwindcss -i ./src/styles/build-entry.css -o ./dist/styles.css && mkdir -p ./dist/fonts && cp ./src/styles/fonts/*.woff2 ./dist/fonts/'",
     }),
-    "task:test": test_task({ command: "vitest --run --bail 1" }),
+    "task:test": test_task({ command: "vp test run --bail 1" }),
     "task:typecheck": typecheck_task({ command: "tsc --noEmit" }),
   }),
   test: {

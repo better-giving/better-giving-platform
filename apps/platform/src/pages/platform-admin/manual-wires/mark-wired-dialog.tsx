@@ -422,7 +422,7 @@ function Payouts({ payouts }: IPayouts) {
       <div className="border border-hairline rounded bg-surface overflow-hidden">
         <ul
           aria-label="Payouts settled"
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling list takes focus so a keyboard can scroll it
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrolling list takes focus so a keyboard can scroll it
           tabIndex={0}
           className="max-h-56 sm:max-h-51 overflow-y-auto scrollbars text-sm figures focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
         >

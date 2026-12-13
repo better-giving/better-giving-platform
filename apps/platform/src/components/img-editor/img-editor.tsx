@@ -174,8 +174,7 @@ export function ImgEditor({ ref, id, ...props }: ControlledProps) {
           input from its whole subtree, which would read the undo/crop buttons'
           names into it. keyboard users reach the input itself, so the click is
           pointer-only convenience. */}
-      {/* biome-ignore lint/a11y/useKeyWithClickEvents: the input inside is the keyboard path */}
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: same — the click only forwards to the input */}
+      {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the input inside is the keyboard path, and the click only forwards to it */}
       <div
         ref={dropzone_ref}
         // -1: never in the tab order, but focusable as the handle's fallback

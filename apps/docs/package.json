@@ -12,9 +12,7 @@
     "build": "vp run task:build",
     "preview": "vite preview",
     "typecheck": "vp run task:typecheck",
-    "typegen": "react-router typegen",
-    "lint": "biome check .",
-    "format": "biome check --write ."
+    "typegen": "react-router typegen"
   },
   "dependencies": {
     "@ark-ui/react": "5.37.2",
@@ -40,6 +38,7 @@
     "@types/react-dom": "19.2.7",
     "cf": "1.0.0",
     "typescript": "catalog:",
-    "vite": "8.1.5"
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
   }
 }

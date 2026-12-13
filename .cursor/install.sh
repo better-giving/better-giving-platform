@@ -105,8 +105,8 @@ fi
 echo "node $(/usr/local/bin/node -v)"
 echo "pnpm $(/usr/local/bin/pnpm -v)"
 
-# Root "prepare" is `lefthook install`. Lefthook exits 1 when core.hooksPath
-# is already set. Cursor cloud agents set that to their own hook directory;
+# Root "prepare" is `vp config`, which owns core.hooksPath (it points it at
+# .vite-hooks). Cursor cloud agents set that to their own hook directory;
 # GitHub Actions does not, so CI's plain `pnpm install --frozen-lockfile`
 # succeeds. Move the setting aside for the install, then put it back so
 # Cursor's hooks stay in place. Do not pass --reset-hooks-path.

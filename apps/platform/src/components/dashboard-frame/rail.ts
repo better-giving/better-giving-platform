@@ -10,6 +10,6 @@ export function rail_from(request: Request): boolean {
 
 /** not HttpOnly: the toggle writes it from the browser */
 export function save_rail(collapsed: boolean) {
-  // biome-ignore lint/suspicious/noDocumentCookie: a one-flag ui preference, written where it is read back by the loaders
+  // oxlint-disable-next-line unicorn/no-document-cookie -- a one-flag ui preference, written where it is read back by the loaders
   document.cookie = `${RAIL_COOKIE}=${collapsed ? 1 : 0}; Path=/; SameSite=Lax; Max-Age=31536000`;
 }

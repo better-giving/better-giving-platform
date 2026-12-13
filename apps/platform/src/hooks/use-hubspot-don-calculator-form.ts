@@ -5,7 +5,6 @@ type State = "loading" | "loaded" | "error";
 export function useHubspotDonCalculatorForm() {
   const [state, setState] = useState<State | undefined>();
 
-  //biome-ignore lint: no deps
   useEffect(() => {
     function load() {
       if (state === "loading" || state === "loaded") return;
@@ -25,6 +24,7 @@ export function useHubspotDonCalculatorForm() {
       document.body.appendChild(script);
     }
     load();
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- no deps
   }, []);
 
   return { state };

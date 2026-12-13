@@ -10,8 +10,6 @@
     "dev": "email dev --dir emails --port 3001",
     "build": "vp run task:build",
     "typecheck": "vp run task:typecheck",
-    "lint": "biome check .",
-    "format": "biome check --write .",
     "test": "vp run task:test",
     "render:npo-terms-notice": "tsx --tsconfig ../../packages/emails/tsconfig.json scripts/render-npo-terms-notice.ts"
   },
@@ -27,6 +25,7 @@
     "react-dom": "19.2.6",
     "react-email": "6.9.5",
     "tsx": "4.23.1",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
   }
 }

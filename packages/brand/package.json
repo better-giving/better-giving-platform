@@ -13,14 +13,13 @@
   "scripts": {
     "typecheck": "vp run task:typecheck",
     "test": "vp run task:test",
-    "lint": "biome check .",
-    "format": "biome check --write .",
     "generate-colors": "node ./src/scripts/generate-colors.ts"
   },
   "devDependencies": {
     "@better-giving/ui": "workspace:*",
     "apca-w3": "0.1.9",
     "typescript": "catalog:",
-    "vitest": "5.0.0"
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
   }
 }
