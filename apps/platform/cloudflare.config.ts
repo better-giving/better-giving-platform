@@ -398,8 +398,7 @@ export default defineConfig({
       // E_SENDER_DOMAIN_NOT_* and is logged; off production it is skipped, as
       // a missing SMTP password is.
       EMAIL: bindings.sendEmail(),
-      // staging's database goes through Hyperdrive (config bg-platform-staging,
-      // query caching off, on neon's staging branch): .server/pg/db-pool.ts
+      // staging's database goes through Hyperdrive: .server/pg/db-pool.ts
       // opens a node-postgres pool on its connectionString whenever it is
       // bound. production declares none and stays on DATABASE_URL.
       // `cf dev` runs this stage, so locally the binding points at the dev
