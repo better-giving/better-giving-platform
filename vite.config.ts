@@ -48,22 +48,6 @@ const generated = [
   "packages/ui/dist/**",
 ];
 
-// paths Oxfmt would still reformat (Biome kept multi-line export lists and a
-// different import order inside a line). take an entry off as its directory is
-// reformatted. the entries do not overlap.
-const not_yet_formatted = [
-  "apps/platform/src/routes/**",
-  "apps/platform/src/{components,pages,__tests__,types,.server,hooks,errors,constants}/**",
-  "apps/platform/src/*.ts",
-  "apps/platform/{.server,lib}/**",
-  "apps/platform/{react-router,cloudflare}.config.ts",
-  "apps/docs/cloudflare.config.ts",
-  "packages/ui/src/**",
-  "packages/{paypal,brand}/src/**",
-  "apps/design-sync/.design-sync/**",
-  ".claude/skills/verify-platform/scripts/**",
-];
-
 export default defineConfig({
   fmt: {
     useTabs: false,
@@ -78,7 +62,7 @@ export default defineConfig({
     endOfLine: "lf",
     insertFinalNewline: true,
     sortPackageJson: false,
-    ignorePatterns: [...generated, ...not_yet_formatted],
+    ignorePatterns: [...generated],
     sortImports: {
       newlinesBetween: false,
       // biome's order: packages, then the three aliases in this order, then
