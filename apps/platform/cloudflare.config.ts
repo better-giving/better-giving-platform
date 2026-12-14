@@ -367,8 +367,8 @@ const HYPERDRIVE_IDS = {
 // database's direct url) for the local binding. that url lands in the build's
 // worker.config.json, so no build env passes the name through
 // (vite.tasks.ts build_env), and it is never DATABASE_URL_UNPOOLED, which the
-// build task does carry. unset, the binding has no connection string and the
-// app fails on its first query.
+// build task does carry. unset, `cf dev` does not start: it refuses a
+// Hyperdrive binding with no dev connection string.
 const hyperdrive_binding = (id: string, local_url?: string) =>
   bindings.hyperdrive({
     id,
