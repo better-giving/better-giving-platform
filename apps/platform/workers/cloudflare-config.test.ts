@@ -30,15 +30,54 @@ interface IConfig {
   };
 }
 
-// the stage is picked by CLOUDFLARE_ENV when the config is evaluated
-const load = async (stage?: string): Promise<IConfig["worker"]> => {
+// the stage is picked by CLOUDFLARE_ENV when the config is evaluated. the whole
+// returned config, not just its worker: it is what a build writes out
+const import_config = async (): Promise<IConfig> => {
   vi.resetModules();
-  if (stage) vi.stubEnv("CLOUDFLARE_ENV", stage);
-  else vi.stubEnv("CLOUDFLARE_ENV", "");
   const mod = (await import("../cloudflare.config.ts")) as {
     default: IConfig;
   };
-  return mod.default.worker;
+  return mod.default;
+};
+const load_config = async (stage?: string): Promise<IConfig> => {
+  vi.stubEnv("CLOUDFLARE_ENV", stage ?? "");
+  return import_config();
+};
+
+// the config as a build writes it out: `entrypoint` is the worker module
+// itself, which a build bundles rather than serializes
+const serialized = (config: IConfig) => {
+  const { entrypoint: _entrypoint, ...worker } =
+    config.worker as IConfig["worker"] & {
+      entrypoint?: unknown;
+    };
+  return JSON.stringify({ ...config, worker });
+};
+const load = async (stage?: string): Promise<IConfig["worker"]> =>
+  (await load_config(stage)).worker;
+
+// every name the config's evaluation reads from process.env, imports included
+const env_reads = async (stage?: string): Promise<string[]> => {
+  // stubbed first: vitest's stub cannot define a variable on the proxy below
+  vi.stubEnv("CLOUDFLARE_ENV", stage ?? "");
+  const real = process.env;
+  const reads = new Set<string>();
+  process.env = new Proxy(real, {
+    get(target, key, receiver) {
+      if (typeof key === "string") reads.add(key);
+      return Reflect.get(target, key, receiver);
+    },
+    has(target, key) {
+      if (typeof key === "string") reads.add(key);
+      return Reflect.has(target, key);
+    },
+  });
+  try {
+    await import_config();
+  } finally {
+    process.env = real;
+  }
+  return [...reads].sort();
 };
 
 const of_type = (w: IConfig["worker"], type: string) =>
@@ -288,13 +327,16 @@ describe("cloudflare.config.ts stages", () => {
 
   // what the config returns is what a build writes to worker.config.json, so no
   // database url may be in it, whichever variable a developer exported it in.
-  // the shape is what is held, not a list of names: no postgres url anywhere in
-  // the serialized env, and the binding carries nothing but its id (`cf dev`
-  // takes its local url from CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_
-  // HYPERDRIVE, outside the config). the made-up name stands for the variable
-  // nobody has thought of yet
+  // the shape is what is held, not a list of names: the sentinel's distinctive
+  // host and any postgres scheme, in any case, appear nowhere in the whole
+  // returned config, and the binding carries nothing but its id (`cf dev` takes
+  // its local url from CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE,
+  // outside the config). the made-up name only catches a config that copies the
+  // whole environment; the test after this one is what catches a read of any
+  // variable by name
   test("no database url reaches the built config, and the HYPERDRIVE binding carries only its id", async () => {
-    const sentinel = "postgres://sentinel-not-a-secret@example.invalid/db";
+    const sentinel =
+      "postgres://sentinel-not-a-secret@sentinel.example.invalid/db";
     for (const name of [
       "DATABASE_URL",
       "DATABASE_URL_UNPOOLED",
@@ -304,11 +346,31 @@ describe("cloudflare.config.ts stages", () => {
     ]) {
       vi.stubEnv(name, sentinel);
     }
-    for (const w of [await load(), await load("production")]) {
-      expect(JSON.stringify(w.env)).not.toMatch(/postgres(ql)?:\/\//);
-      const { type, ...rest } = w.env.HYPERDRIVE as IBinding;
+    for (const stage of [undefined, "production"]) {
+      const config = await load_config(stage);
+      const out = serialized(config);
+      expect(out).not.toMatch(/postgres(ql)?:\/\//i);
+      expect(out).not.toContain("sentinel-not-a-secret");
+      expect(out).not.toContain("sentinel.example.invalid");
+      const { type, ...rest } = config.worker.env.HYPERDRIVE as IBinding;
       expect(type).toBe("hyperdrive");
       expect(Object.keys(rest)).toEqual(["id"]);
+    }
+  });
+
+  // the test above plants a url in named variables, so one nobody listed would
+  // be empty during it. this holds what the config reads instead: the stage and
+  // the build's commit, and nothing else. WATCH_REPORT_DEPENDENCIES is read by
+  // a dependency while it loads, not by the config
+  test("the config's evaluation reads no environment variable beyond the stage and the commit", async () => {
+    const allowed = [
+      "CLOUDFLARE_ENV",
+      "WORKERS_CI_COMMIT_SHA",
+      "WATCH_REPORT_DEPENDENCIES",
+    ];
+    for (const stage of [undefined, "production"]) {
+      const reads = await env_reads(stage);
+      expect(reads.filter((name) => !allowed.includes(name))).toEqual([]);
     }
   });
 
