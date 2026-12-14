@@ -74,7 +74,10 @@ describe("a request's db on workerd", () => {
 
   // workerd hangs a request that reuses another request's socket, so a pool
   // shared across requests would pass every test above and hang the live
-  // worker. the second request starts while the first is still open
+  // worker. the second request starts while the first is still open, and the
+  // first reads its pool again after the second has run: one "current db"
+  // variable would hand it the second request's pool, where per-request
+  // storage keeps it on its own
   test("each request gets a pool of its own: two requests, two pools, each ended", async () => {
     bindings.current = { HYPERDRIVE: { connectionString: HYPERDRIVE_URL } };
     const { ctx, waited } = scope();
@@ -83,14 +86,15 @@ describe("a request's db on workerd", () => {
       open_first = resolve;
     });
     const first = with_db_scope(ctx, async () => {
-      const pool = db.$client;
+      const before = db.$client;
       await gate;
-      return pool;
+      return { before, after: db.$client };
     });
     const second_pool = await with_db_scope(ctx, async () => db.$client);
     open_first();
-    const first_pool = await first;
+    const { before: first_pool, after: first_pool_again } = await first;
     await Promise.all(waited);
+    expect(first_pool_again).toBe(first_pool);
     expect(first_pool).toBeInstanceOf(PgPool);
     expect(second_pool).toBeInstanceOf(PgPool);
     expect(first_pool).not.toBe(second_pool);
