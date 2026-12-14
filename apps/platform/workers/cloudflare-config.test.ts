@@ -286,24 +286,29 @@ describe("cloudflare.config.ts stages", () => {
     });
   });
 
-  // what the config returns is what a build writes to worker.config.json, so a
-  // database url in any variable a developer might have exported must reach
-  // neither stage's env, and the binding carries no `dev` block at all: `cf dev`
+  // what the config returns is what a build writes to worker.config.json, so no
+  // database url may be in it, whichever variable a developer exported it in.
+  // the shape is what is held, not a list of names: no postgres url anywhere in
+  // the serialized env, and the binding carries nothing but its id (`cf dev`
   // takes its local url from CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_
-  // HYPERDRIVE, outside the config
-  test("no exported database url reaches the built config, and the binding has no dev block", async () => {
+  // HYPERDRIVE, outside the config). the made-up name stands for the variable
+  // nobody has thought of yet
+  test("no database url reaches the built config, and the HYPERDRIVE binding carries only its id", async () => {
     const sentinel = "postgres://sentinel-not-a-secret@example.invalid/db";
     for (const name of [
       "DATABASE_URL",
       "DATABASE_URL_UNPOOLED",
       "HYPERDRIVE_LOCAL_URL",
       "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE",
+      "SOME_FUTURE_DATABASE_URL",
     ]) {
       vi.stubEnv(name, sentinel);
     }
     for (const w of [await load(), await load("production")]) {
-      expect(JSON.stringify(w.env)).not.toContain("sentinel-not-a-secret");
-      expect(w.env.HYPERDRIVE).not.toHaveProperty("dev");
+      expect(JSON.stringify(w.env)).not.toMatch(/postgres(ql)?:\/\//);
+      const { type, ...rest } = w.env.HYPERDRIVE as IBinding;
+      expect(type).toBe("hyperdrive");
+      expect(Object.keys(rest)).toEqual(["id"]);
     }
   });
 

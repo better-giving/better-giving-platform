@@ -72,6 +72,34 @@ describe("a request's db on workerd", () => {
     expect(neon_end).not.toHaveBeenCalled();
   });
 
+  // workerd hangs a request that reuses another request's socket, so a pool
+  // shared across requests would pass every test above and hang the live
+  // worker. the second request starts while the first is still open
+  test("each request gets a pool of its own: two requests, two pools, each ended", async () => {
+    bindings.current = { HYPERDRIVE: { connectionString: HYPERDRIVE_URL } };
+    const { ctx, waited } = scope();
+    let open_first!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      open_first = resolve;
+    });
+    const first = with_db_scope(ctx, async () => {
+      const pool = db.$client;
+      await gate;
+      return pool;
+    });
+    const second_pool = await with_db_scope(ctx, async () => db.$client);
+    open_first();
+    const first_pool = await first;
+    await Promise.all(waited);
+    expect(first_pool).toBeInstanceOf(PgPool);
+    expect(second_pool).toBeInstanceOf(PgPool);
+    expect(first_pool).not.toBe(second_pool);
+    expect(pg_end).toHaveBeenCalledTimes(2);
+    expect(new Set(pg_end.mock.contexts)).toEqual(
+      new Set([first_pool, second_pool])
+    );
+  });
+
   // a transaction takes one connection from the pool and holds it to the end
   test("a transaction runs on one pooled connection and releases it", async () => {
     bindings.current = { HYPERDRIVE: { connectionString: HYPERDRIVE_URL } };
