@@ -6,10 +6,7 @@ const qstash_env = vi.hoisted(() => ({
   next_signing_key: "sig_next" as string | undefined,
 }));
 
-const transport = vi.hoisted(() => ({
-  value: "qstash" as "qstash" | "cloudflare",
-}));
-/** the cloudflare transport's two seams: the QUEUE bindings, and the dedupe
+/** the producer's two seams: the QUEUE bindings, and the dedupe
  * table, kept in memory with the same claim rule as the sql */
 const cf = vi.hoisted(() => ({
   sent: [] as { name: string; body: any; options: any }[],
@@ -22,7 +19,6 @@ vi.mock("../env", () => ({
   base_url: "https://app.test",
   stage: "test",
   qstash: qstash_env,
-  queue_transport: () => transport.value,
 }));
 vi.mock("../cloudflare", () => ({
   worker_bindings: () =>
@@ -60,7 +56,7 @@ const {
   DEDUPE_WINDOW_MS,
 } = await import("./queue");
 const { dedupe_key } = await import("./queue-cf");
-const { KINDS, lane_of, msg } = await import("@/queue/registry");
+const { KINDS, msg } = await import("@/queue/registry");
 
 const TARGET_URL = "https://app.test/api/cron/grants";
 
@@ -108,7 +104,6 @@ async function qstash_signature(key: string, body: string) {
 afterEach(() => {
   qstash_env.current_signing_key = "sig_current";
   qstash_env.next_signing_key = "sig_next";
-  transport.value = "qstash";
   cf.sent.length = 0;
   cf.claims.clear();
   cf.fail_send = false;
@@ -166,19 +161,11 @@ describe("verify_qstash", () => {
 });
 
 describe("enqueue", () => {
-  /** the queue each enqueued kind went to, in send order */
-  function capture() {
-    const sent: { queue: string; kind: string }[] = [];
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const url = String(input instanceof Request ? input.url : input);
-      const [, queue, kind] =
-        url.match(/\/v2\/enqueue\/([^/]+)\/.*\/api\/q-handler\/([^/?]+)/) ?? [];
-      sent.push({ queue: queue!, kind: kind! });
-      return Response.json({ messageId: "m" });
-    });
+  beforeEach(() => {
     vi.spyOn(console, "info").mockImplementation(() => {});
-    return sent;
-  }
+    // a send to qstash would reach fetch
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("qstash used"));
+  });
 
   // fixture wide enough for every dedupe recipe
   const payload = {
@@ -197,64 +184,21 @@ describe("enqueue", () => {
     cancelled_at: "2026-10-02T12:30:45.678Z",
   };
 
-  test("sends each kind to its lane's queue", async () => {
-    const sent = capture();
-
+  test("every kind is one envelope on QUEUE, and nothing goes to qstash", async () => {
     await enqueue(...KINDS.map((k) => msg(k, payload as never)));
 
-    expect(sent.map((s) => s.kind)).toEqual(KINDS);
-    for (const s of sent) {
-      expect(s.queue).toBe(
-        lane_of(s.kind as never) === "money" ? "bg-test-money-q" : "bg-test-q"
-      );
-    }
-  });
-
-  // a qstash queue delivers one message at a time and waits out every retry
-  // of its head, so what can delay a message is what shares its queue
-  test("a failing notification enqueued first shares no queue with a split or a transfer", async () => {
-    const sent = capture();
-
-    await enqueue(
-      msg("fiat-notice", { id: "evt_1", alert: { from: "t", title: "x" } }),
-      msg("don-sttl-receipt", payload as never),
-      msg("don-sttl-dist", payload as never),
-      msg("connect-transfer", {
-        dist_id: "dist-1",
-        donation_id: "d1",
-        intent_id: "pi_1",
-      })
-    );
-
-    const money = sent.filter((s) => s.queue === "bg-test-money-q");
-    expect(money.map((s) => s.kind)).toEqual([
-      "don-sttl-dist",
-      "connect-transfer",
-    ]);
-    expect(
-      sent.filter((s) => s.queue === "bg-test-q").map((s) => s.kind)
-    ).toEqual(["fiat-notice", "don-sttl-receipt"]);
-  });
-
-  test("an unset transport is qstash: nothing reaches the binding", async () => {
-    capture();
-
-    await enqueue(
-      msg("fiat-notice", { id: "e1", alert: { from: "t", title: "x" } })
-    );
-
-    expect(cf.sent).toEqual([]);
+    expect(cf.sent.map((s) => s.name)).toEqual(KINDS.map(() => "QUEUE"));
+    expect(cf.sent.map((s) => s.body.kind)).toEqual(KINDS);
   });
 });
 
-describe("the cloudflare transport", () => {
+describe("the queue producer", () => {
   const notice = (id: string) =>
     msg("fiat-notice", { id, alert: { from: "t", title: "x" } });
 
   beforeEach(() => {
-    transport.value = "cloudflare";
     vi.spyOn(console, "info").mockImplementation(() => {});
-    // a send to qstash would reach fetch: the transport must not
+    // a send to qstash would reach fetch
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("qstash used"));
   });
 

@@ -1,6 +1,7 @@
-// the handler of every queue kind, shared by both transports: the qstash route
-// (route.ts) and the cloudflare consumer (workers/queue.ts) run these same
-// functions, so a delivery means the same work whichever carried it.
+// the handler of every queue kind, shared by both ways in: the cloudflare
+// consumer (workers/queue.ts) and the qstash route (route.ts), which still
+// takes messages sent before the producer moved. one set of functions, so a
+// delivery means the same work whichever carried it.
 import type { Handlers, IAttempt, Kind } from "@/queue";
 import { NPO_DIST } from "@/queue/envelope";
 import { deliver_event } from "$/partner/deliver";

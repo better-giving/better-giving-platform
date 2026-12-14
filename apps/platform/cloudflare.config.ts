@@ -22,7 +22,6 @@
 // CONNECTOR_*, AGENT_DONATION_TOKEN) are off until added here. CRON_JOBS is
 // staging's alone, so production runs no cron job.
 import { bindings, defineConfig, exports, triggers } from "cf/config";
-
 import * as entrypoint from "./workers/app.ts" with { type: "cf-worker" };
 
 // the secrets every stage holds: names only.
@@ -256,13 +255,14 @@ const plans = (p: typeof STAGING_PLANS) => ({
 // staging's sandbox hosts and accounts, and the only stage that overrides a
 // hosted site's origin or runs cron jobs. CRON_JOBS is every job in
 // workers/scheduled.ts SCHEDULE, which a test holds it to: both run against
-// staging's sandboxes (wise, stripe test mode, no slack or smtp credential)
+// staging's sandboxes (wise, stripe test mode, no slack or smtp credential).
+// production sets none: grants-execute moves money, and running it there is a
+// decision of its own, not a side effect of the queue
 const STAGING_VARS = {
   ...SHARED_VARS,
   ...plans(STAGING_PLANS),
   STAGE: "staging",
   CRON_JOBS: "grants-execute,partner-events",
-  QUEUE_TRANSPORT: "cloudflare",
   ANVIL_FSA_TEMPLATE_ID: "p4zqMt8s35dvsVkitVr4",
   ANVIL_ORG_SLUG: "better-giving",
   BASE_URL: "https://staging.better.giving",
@@ -289,9 +289,6 @@ const PRODUCTION_VARS = {
   ...SHARED_VARS,
   ...plans(PRODUCTION_PLANS),
   STAGE: "production",
-  // qstash until the cutover: its in-flight messages land on the q-handler
-  // routes, and the queue below is declared but takes nothing
-  QUEUE_TRANSPORT: "qstash",
   ANVIL_FSA_TEMPLATE_ID: "zy0JTn2i5BDrGldfef7H",
   ANVIL_ORG_SLUG: "angel-protocol",
   BASE_URL: "https://better.giving",

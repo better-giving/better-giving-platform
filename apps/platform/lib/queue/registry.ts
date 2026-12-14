@@ -388,8 +388,8 @@ const delivery: Partial<{ [K in Kind]: IDelivery }> = {
   "paypal-order-capture": {
     delay_s: PAYPAL_CAPTURE_DELAY_S,
     retries: 5,
-    // ~29h across the five, as qstash's ~31h: the cloudflare transport's
-    // default backoff would give up inside nine hours
+    // ~29h across the five, as qstash's ~31h: the default
+    // backoff would give up inside nine hours
     backoff_s: [60, 10 * 60, 60 * 60, 4 * 60 * 60, 24 * 60 * 60],
   },
   // the first push of an event, sent through `schedule` right after its commit
@@ -398,60 +398,6 @@ const delivery: Partial<{ [K in Kind]: IDelivery }> = {
   // 72 hours, so this carries no qstash retries of its own
   "partner-event": { delay_s: 0 },
 };
-
-/**
- * which qstash queue `enqueue` puts a kind on. a queue is FIFO and delivers one
- * message at a time, waiting out every retry of its head before the next, so a
- * notification failing on its backoff once held settlement payouts and stripe
- * transfers behind it for half an hour. money work rides a queue of its own.
- *
- * - `money` — moves funds or stops a charge: splits a settlement, transfers to
- *   a connected account, cancels a subscription at its processor. the
- *   producers already order these (the split is what enqueues the transfer),
- *   so nothing relies on FIFO between them.
- * - `notice` — mails, slack posts, crm syncs, metrics and zapier hooks: the
- *   handler tells someone about work already done. `don-dist` is here: the
- *   split itself runs on `don_dist`'s own queue, and this kind is the npo's
- *   notice of its share.
- *
- * a scheduled kind (`delay_s`) never rides either queue, but takes a lane all
- * the same so the map stays exhaustive: `paypal-order-capture` is `money` by
- * what it does, and `schedule` publishes it.
- */
-export type Lane = "money" | "notice";
-
-const lanes: { [K in Kind]: Lane } = {
-  "banking-approved": "notice",
-  "banking-default": "notice",
-  "banking-new": "notice",
-  "banking-rejected": "notice",
-  "connect-transfer": "money",
-  "don-dist": "notice",
-  "don-fund-receipt": "notice",
-  // writes the match event and mails the pack; no funds move
-  "don-match": "notice",
-  "don-match-chase": "notice",
-  "don-sttl-dist": "money",
-  "don-sttl-receipt": "notice",
-  "fiat-notice": "notice",
-  "fund-member-removed": "notice",
-  // no funds move; sent through `schedule`, so a failing site never holds a lane
-  "hosted-site-provision": "notice",
-  "invite-email": "notice",
-  "lock-tx-created": "notice",
-  "owed-notice": "notice",
-  // no funds move; sent through `schedule`, so a slow site never holds a lane
-  "partner-event": "notice",
-  "paypal-order-capture": "money",
-  "reg-created": "notice",
-  "reg-updated": "notice",
-  "sub-cancel-failed-email": "notice",
-  // a cancel stuck behind a failing mail keeps charging a donor who cancelled
-  "sub-deactivated": "money",
-  "tip-received": "notice",
-};
-
-export const lane_of = (kind: Kind): Lane => lanes[kind];
 
 export const msg = <K extends Kind>(kind: K, payload: MsgInput<K>): IMsg => ({
   id: kind,
@@ -466,7 +412,7 @@ export const retries_of = (kind: Kind): number => delivery[kind]?.retries ?? 0;
 /** cloudflare queues refuses a delay past 24 hours (send and retry alike) */
 export const MAX_DELAY_S = 24 * 60 * 60;
 
-/** the cloudflare transport's backoff: retry 1 after 30s, then 5 min, 30 min,
+/** the default backoff: retry 1 after 30s, then 5 min, 30 min,
  * 2h, 6h. the notification kinds that guard on a 15 min lease (`don-dist`) land
  * their first two inside it and the rest after, as the retries above assume. */
 export const DEFAULT_BACKOFF_S = [

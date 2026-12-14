@@ -484,9 +484,11 @@ describe("cloudflare.config.ts queues", () => {
     }
   });
 
-  test("staging sends on cloudflare and production stays on qstash", async () => {
-    expect(texts(await load()).QUEUE_TRANSPORT).toBe("cloudflare");
-    expect(texts(await load("production")).QUEUE_TRANSPORT).toBe("qstash");
+  // one code path: the stages differ in values, never in which producer runs
+  test("no stage carries a switch between producers", async () => {
+    for (const w of [await load(), await load("production")]) {
+      expect(texts(w)).not.toHaveProperty("QUEUE_TRANSPORT");
+    }
   });
 
   test("a bare build, with no stage named, is the staging queue", async () => {

@@ -20,9 +20,8 @@ vi.mock("$/kit/queue-cf", () => ({
 }));
 
 const { run_queue, retries_for } = await import("./queue");
-const { KINDS, retries_of, DEFAULT_BACKOFF_S } = await import(
-  "@/queue/registry"
-);
+const { KINDS, retries_of, DEFAULT_BACKOFF_S } =
+  await import("@/queue/registry");
 
 const ctx = { waitUntil: vi.fn(), passThroughOnException: vi.fn() };
 

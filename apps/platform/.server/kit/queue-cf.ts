@@ -1,6 +1,5 @@
-// the cloudflare queues transport: the same messages `enqueue`, `schedule` and
-// `don_dist` send to qstash, put on the worker's QUEUE binding and run by the
-// consumer in workers/queue.ts.
+// the producer behind `enqueue`, `schedule` and `don_dist`: each message goes on
+// the worker's QUEUE binding and is run by the consumer in workers/queue.ts.
 import {
   type EnvelopeKind,
   type IEnvelope,

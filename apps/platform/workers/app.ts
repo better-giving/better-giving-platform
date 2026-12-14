@@ -8,12 +8,12 @@ import {
   type IWorkerEnv,
 } from "$/cloudflare";
 import { with_db_scope } from "$/pg/db";
+import { type IQueueBatch, run_queue } from "./queue";
 import {
   check_rate_limit,
   type IRateLimitCtx,
   type IRateLimitEnv,
 } from "./rate-limit";
-import { type IQueueBatch, run_queue } from "./queue";
 import { run_scheduled } from "./scheduled";
 
 // a Durable Object class is found by its export from the entry; its
