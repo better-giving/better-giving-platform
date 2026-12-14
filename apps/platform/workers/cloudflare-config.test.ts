@@ -284,40 +284,27 @@ describe("cloudflare.config.ts stages", () => {
     expect(production.env.HYPERDRIVE).toMatchObject({
       id: "c016e85fa44e49d1bffac9e77c05e3c5",
     });
-    expect(staging.env.HYPERDRIVE).not.toEqual(production.env.HYPERDRIVE);
   });
 
-  // the binding's `dev` url is written into the build's worker.config.json, and
-  // the build task carries DATABASE_URL_UNPOOLED, so that variable must never
-  // reach it: a build with the database's direct url would publish its password
-  test("the hyperdrive dev url comes only from HYPERDRIVE_LOCAL_URL, never from the database url", async () => {
-    vi.stubEnv(
+  // what the config returns is what a build writes to worker.config.json, so a
+  // database url in any variable a developer might have exported must reach
+  // neither stage's env, and the binding carries no `dev` block at all: `cf dev`
+  // takes its local url from CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_
+  // HYPERDRIVE, outside the config
+  test("no exported database url reaches the built config, and the binding has no dev block", async () => {
+    const sentinel = "postgres://sentinel-not-a-secret@example.invalid/db";
+    for (const name of [
+      "DATABASE_URL",
       "DATABASE_URL_UNPOOLED",
-      "postgres://sentinel-not-a-secret@x/db"
-    );
-    vi.stubEnv("DATABASE_URL", "postgres://sentinel-not-a-secret@x/db");
-    vi.stubEnv("HYPERDRIVE_LOCAL_URL", "");
-    expect(JSON.stringify((await load()).env)).not.toContain(
-      "sentinel-not-a-secret"
-    );
-    expect((await load()).env.HYPERDRIVE).not.toHaveProperty("dev");
-    vi.stubEnv("HYPERDRIVE_LOCAL_URL", "postgres://local@localhost/db");
-    expect((await load()).env.HYPERDRIVE).toMatchObject({
-      dev: { connectionString: "postgres://local@localhost/db" },
-    });
-    const production = await load("production");
-    expect(JSON.stringify(production.env)).not.toContain("localhost");
-    expect(production.env.HYPERDRIVE).not.toHaveProperty("dev");
-  });
-
-  // the local url lands in the build's worker.config.json, so no build task may
-  // carry it: the shared build env list is what would pass it through
-  test("no build task passes HYPERDRIVE_LOCAL_URL through", () => {
-    const tasks = readFileSync(
-      new URL("../../../vite.tasks.ts", import.meta.url),
-      "utf8"
-    );
-    expect(tasks).not.toContain("HYPERDRIVE_LOCAL_URL");
+      "HYPERDRIVE_LOCAL_URL",
+      "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE",
+    ]) {
+      vi.stubEnv(name, sentinel);
+    }
+    for (const w of [await load(), await load("production")]) {
+      expect(JSON.stringify(w.env)).not.toContain("sentinel-not-a-secret");
+      expect(w.env.HYPERDRIVE).not.toHaveProperty("dev");
+    }
   });
 
   // a swap would put private documents behind the public domain

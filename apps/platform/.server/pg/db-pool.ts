@@ -47,7 +47,8 @@ function open_pool(max?: number) {
 // read, so the db is neon's websocket pool on DATABASE_URL.
 export async function open_request_db() {
   if (!in_workers()) {
-    const pool = open_pool();
+    // workerd allows 6 open connections per request, and neon's default is 10
+    const pool = open_pool(5);
     return { db: make_db(pool), close: () => pool.end() };
   }
   const connection_string = worker_bindings()?.HYPERDRIVE?.connectionString;

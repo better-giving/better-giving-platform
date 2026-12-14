@@ -363,17 +363,12 @@ const HYPERDRIVE_IDS = {
 };
 
 // one shape for both stages, so only the id differs. `cf dev` runs the staging
-// stage, so only the staging declaration takes HYPERDRIVE_LOCAL_URL (the dev
-// database's direct url) for the local binding. that url lands in the build's
-// worker.config.json, so no build env passes the name through
-// (vite.tasks.ts build_env), and it is never DATABASE_URL_UNPOOLED, which the
-// build task does carry. unset, `cf dev` does not start: it refuses a
-// Hyperdrive binding with no dev connection string.
-const hyperdrive_binding = (id: string, local_url?: string) =>
-  bindings.hyperdrive({
-    id,
-    ...(local_url ? { dev: { connectionString: local_url } } : {}),
-  });
+// stage and does not start without a dev connection string for the binding: a
+// developer exports CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
+// (the dev database's direct url) in the shell, and `cf dev` reads it from
+// there. the config never holds a dev url, so no build, however it is run, can
+// write one into worker.config.json.
+const hyperdrive_binding = (id: string) => bindings.hyperdrive({ id });
 
 export default defineConfig({
   worker: {
@@ -453,12 +448,9 @@ export default defineConfig({
       // the database, on both stages: .server/pg/db-pool.ts opens a
       // node-postgres pool on this binding's connectionString and fails when
       // it is missing, with no other route to the database.
-      HYPERDRIVE: is_production
-        ? hyperdrive_binding(HYPERDRIVE_IDS.production)
-        : hyperdrive_binding(
-            HYPERDRIVE_IDS.staging,
-            process.env.HYPERDRIVE_LOCAL_URL
-          ),
+      HYPERDRIVE: hyperdrive_binding(
+        is_production ? HYPERDRIVE_IDS.production : HYPERDRIVE_IDS.staging
+      ),
       ...rate_limit_bindings,
       ...secret_bindings,
       // every text var is declared here and the dashboard is not their

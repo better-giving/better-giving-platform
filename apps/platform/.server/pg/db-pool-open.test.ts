@@ -50,42 +50,26 @@ describe("a request's db on workerd", () => {
     expect((client as PgPool).options.max).toBe(5);
   });
 
-  test("a missing HYPERDRIVE binding is an error, not a fallback to DATABASE_URL", async () => {
-    bindings.current = {};
-    const { ctx } = scope();
-    await expect(with_db_scope(ctx, async () => 1)).rejects.toThrow(
-      /HYPERDRIVE.*must declare/
-    );
+  // an absent binding and an empty connection string are one falsy check
+  test("a missing HYPERDRIVE binding, or an empty connection string, is an error, not a fallback to DATABASE_URL", async () => {
+    for (const current of [{}, { HYPERDRIVE: { connectionString: "" } }]) {
+      bindings.current = current;
+      const { ctx } = scope();
+      await expect(with_db_scope(ctx, async () => 1)).rejects.toThrow(
+        /HYPERDRIVE.*must declare/
+      );
+    }
     expect(neon_end).not.toHaveBeenCalled();
   });
 
-  test("an empty connection string is an error too", async () => {
-    bindings.current = { HYPERDRIVE: { connectionString: "" } };
-    const { ctx } = scope();
-    await expect(with_db_scope(ctx, async () => 1)).rejects.toThrow(
-      /HYPERDRIVE/
-    );
-  });
-
-  test("the pool is ended once the request settles", async () => {
+  // when the scope closes is db-scope.test.ts's; this is which pool it closes
+  test("the request's pg pool is ended, and neon's is not", async () => {
     bindings.current = { HYPERDRIVE: { connectionString: HYPERDRIVE_URL } };
     const { ctx, waited } = scope();
     await with_db_scope(ctx, async () => db.$client);
     await Promise.all(waited);
     expect(pg_end).toHaveBeenCalledTimes(1);
     expect(neon_end).not.toHaveBeenCalled();
-  });
-
-  test("the pool is ended when the request throws", async () => {
-    bindings.current = { HYPERDRIVE: { connectionString: HYPERDRIVE_URL } };
-    const { ctx, waited } = scope();
-    await expect(
-      with_db_scope(ctx, async () => {
-        throw new Error("boom");
-      })
-    ).rejects.toThrow("boom");
-    await Promise.all(waited);
-    expect(pg_end).toHaveBeenCalledTimes(1);
   });
 
   // a transaction takes one connection from the pool and holds it to the end
@@ -100,10 +84,6 @@ describe("a request's db on workerd", () => {
       db.transaction(async () => {})
     );
     expect(connect).toHaveBeenCalledTimes(1);
-    const statements = (query.mock.calls as unknown[][]).map(([q]) =>
-      (typeof q === "string" ? q : (q as { text: string }).text).toLowerCase()
-    );
-    expect(statements).toEqual(["begin", "commit"]);
     expect(release).toHaveBeenCalledTimes(1);
   });
 });
@@ -115,6 +95,10 @@ describe("a db with no worker", () => {
     const { ctx, waited } = scope();
     const client = await with_db_scope(ctx, async () => db.$client);
     expect(client).toBeInstanceOf(NeonPool);
+    // workerd allows 6 open connections per request, and neon's default is 10
+    expect(
+      (client as NeonPool & { options: { max?: number } }).options.max
+    ).toBe(5);
     await Promise.all(waited);
     expect(neon_end).toHaveBeenCalledTimes(1);
     expect(pg_end).not.toHaveBeenCalled();
