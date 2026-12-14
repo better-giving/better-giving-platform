@@ -271,16 +271,20 @@ describe("cloudflare.config.ts stages", () => {
     }
   });
 
-  // the one binding the stages do not share: staging connects through
-  // Hyperdrive while production stays on its direct connection
-  // (.server/pg/db-pool.ts), until production's own config is bound on purpose
-  test("staging binds its hyperdrive config and production binds none", async () => {
+  // the db opens on this binding on every stage and fails without it
+  // (.server/pg/db-pool.ts), so both declare it, each with its own config
+  test("both stages bind HYPERDRIVE, each with its own config id", async () => {
     const staging = await load();
+    const production = await load("production");
     expect(of_type(staging, "hyperdrive")).toEqual(["HYPERDRIVE"]);
+    expect(of_type(production, "hyperdrive")).toEqual(["HYPERDRIVE"]);
     expect(staging.env.HYPERDRIVE).toMatchObject({
       id: "2cf3ba18b52e4d5c8aeda999b63ffbac",
     });
-    expect(of_type(await load("production"), "hyperdrive")).toEqual([]);
+    expect(production.env.HYPERDRIVE).toMatchObject({
+      id: "c016e85fa44e49d1bffac9e77c05e3c5",
+    });
+    expect(staging.env.HYPERDRIVE).not.toEqual(production.env.HYPERDRIVE);
   });
 
   // the binding's `dev` url is written into the build's worker.config.json, and

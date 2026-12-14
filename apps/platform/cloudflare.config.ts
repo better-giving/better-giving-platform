@@ -354,6 +354,27 @@ const text_bindings = Object.fromEntries(
   }).map(([name, value]) => [name, bindings.text(value)])
 );
 
+// each stage's Hyperdrive config: an account-level config on neon's direct
+// host (not the pooler), with query caching off. ids are references, not
+// secrets.
+const HYPERDRIVE_IDS = {
+  staging: "2cf3ba18b52e4d5c8aeda999b63ffbac",
+  production: "c016e85fa44e49d1bffac9e77c05e3c5",
+};
+
+// one shape for both stages, so only the id differs. `cf dev` runs the staging
+// stage, so a developer exports HYPERDRIVE_LOCAL_URL (the dev database's
+// direct url) for the local binding to reach it, so only the staging
+// declaration passes it. that url lands in the build's worker.config.json, so
+// no build env passes the name through (vite.tasks.ts build_env) and it is
+// never DATABASE_URL_UNPOOLED, which the build task does carry. unset, the
+// binding has no connection string and the app fails on its first query.
+const hyperdrive_binding = (id: string, local_url?: string) =>
+  bindings.hyperdrive({
+    id,
+    ...(local_url ? { dev: { connectionString: local_url } } : {}),
+  });
+
 export default defineConfig({
   worker: {
     name: is_production ? "better-giving-platform" : "bg-platform-staging",
@@ -429,29 +450,15 @@ export default defineConfig({
       // E_SENDER_DOMAIN_NOT_* and is logged; off production it is skipped, as
       // a missing SMTP password is.
       EMAIL: bindings.sendEmail(),
-      // staging's database goes through Hyperdrive: .server/pg/db-pool.ts
-      // opens a node-postgres pool on its connectionString whenever it is
-      // bound. production declares none and stays on DATABASE_URL.
-      // `cf dev` runs this stage, so a developer exports HYPERDRIVE_LOCAL_URL
-      // (the dev database's direct url) for the local binding to reach it. the
-      // url lands in the build's worker.config.json, so no build env passes
-      // this name through (vite.tasks.ts build_env) and it is never
-      // DATABASE_URL_UNPOOLED, which the build task does carry. unset, the
-      // binding has no connection string and the app uses DATABASE_URL.
-      ...(is_production
-        ? {}
-        : {
-            HYPERDRIVE: bindings.hyperdrive({
-              id: "2cf3ba18b52e4d5c8aeda999b63ffbac",
-              ...(process.env.HYPERDRIVE_LOCAL_URL
-                ? {
-                    dev: {
-                      connectionString: process.env.HYPERDRIVE_LOCAL_URL,
-                    },
-                  }
-                : {}),
-            }),
-          }),
+      // the database, on both stages: .server/pg/db-pool.ts opens a
+      // node-postgres pool on this binding's connectionString and fails when
+      // it is missing, with no other route to the database.
+      HYPERDRIVE: is_production
+        ? hyperdrive_binding(HYPERDRIVE_IDS.production)
+        : hyperdrive_binding(
+            HYPERDRIVE_IDS.staging,
+            process.env.HYPERDRIVE_LOCAL_URL
+          ),
       ...rate_limit_bindings,
       ...secret_bindings,
       // every text var is declared here and the dashboard is not their
