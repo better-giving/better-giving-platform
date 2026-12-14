@@ -1,8 +1,8 @@
 // the connection: a pool per request on workerd, opened by workers/app.ts. a
-// node script (a job, a backfill) has no request, so it gets one pool of its
-// own instead.
+// node script (a job, a backfill) has no request or worker, so it gets one
+// pool of its own on DATABASE_URL instead.
 import { Client, type ClientConfig, Pool } from "@neondatabase/serverless";
-import { type IWorkerEnv, worker_bindings } from "../cloudflare";
+import { worker_bindings } from "../cloudflare";
 import { database } from "../env";
 import { create_db_scope } from "./db-scope";
 import { type Db, make_db } from "./drizzle";
@@ -36,26 +36,29 @@ function open_pool(max?: number) {
   return pool;
 }
 
-// a request's db. with a Hyperdrive binding it is node-postgres (the driver
-// Cloudflare documents for it) on the binding's connection string; elsewhere
-// neon's websocket pool on DATABASE_URL. the hyperdrive side is a pool rather
-// than one client so a transaction holds a connection of its own and
-// concurrent queries don't queue behind it. hyperdrive does the pooling to the
-// database; this pool only lives for the request.
+// a request's db. on workerd it is node-postgres (the driver Cloudflare
+// documents for Hyperdrive) on the HYPERDRIVE binding's connection string, on
+// every stage, with no fallback: a worker without the binding, or with an
+// empty connection string, fails here rather than reaching the database some
+// other way. the pool is per request so a transaction holds a connection of
+// its own and concurrent queries don't queue behind it; hyperdrive does the
+// pooling to the database.
+// with no worker at all (a node script, a job, a test) there is no binding to
+// read, so the db is neon's websocket pool on DATABASE_URL.
 export async function open_request_db() {
-  // the config types only the bindings its current stage declares, and this
-  // one is on staging alone
-  const hyperdrive = (worker_bindings() as IWorkerEnv | undefined)?.HYPERDRIVE;
-  // a binding with no connection string (local dev without a database url)
-  // would make pg fall back to localhost
-  if (hyperdrive?.connectionString) {
-    // loaded here and nowhere else: see hyperdrive.ts
-    const { open_hyperdrive_db } = await import("./hyperdrive");
-    return open_hyperdrive_db(hyperdrive.connectionString);
+  if (!in_workers()) {
+    const pool = open_pool();
+    return { db: make_db(pool), close: () => pool.end() };
   }
-  // workerd allows 6 open connections per request, and neon's default is 10
-  const pool = open_pool(5);
-  return { db: make_db(pool), close: () => pool.end() };
+  const connection_string = worker_bindings()?.HYPERDRIVE?.connectionString;
+  if (!connection_string) {
+    throw new Error(
+      "HYPERDRIVE is not bound or has no connection string: the stage's worker must declare the HYPERDRIVE binding (cloudflare.config.ts)"
+    );
+  }
+  // loaded here and nowhere else: see hyperdrive.ts
+  const { open_hyperdrive_db } = await import("./hyperdrive");
+  return open_hyperdrive_db(connection_string);
 }
 
 export const { db, with_db_scope } = create_db_scope<Db>(

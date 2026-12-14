@@ -7,6 +7,7 @@ declare module "cloudflare:workers" {
     UPLOADS_BUCKET: import("./r2-store").IR2Bucket;
     DOCS_BUCKET: import("./r2-store").IR2Bucket;
     EMAIL: import("./email-binding").IEmailBinding;
+    HYPERDRIVE: import("./cloudflare").IWorkerEnv["HYPERDRIVE"];
   };
 
   // the part of the Durable Object base class this project's objects use

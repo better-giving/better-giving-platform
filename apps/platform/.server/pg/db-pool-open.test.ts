@@ -9,7 +9,7 @@ const bindings = vi.hoisted(() => ({
 }));
 vi.mock("../cloudflare", () => ({ worker_bindings: () => bindings.current }));
 
-import { with_db_scope, db } from "./db-pool";
+import { db, with_db_scope } from "./db-pool";
 
 // a pool connects on its first query, so none of this touches a database;
 // `end` is stubbed on the prototypes so a close is observable
@@ -25,64 +25,60 @@ const HYPERDRIVE_URL = "postgres://u:p@hyperdrive.invalid:5432/app";
 
 afterEach(() => {
   bindings.current = undefined;
+  vi.unstubAllGlobals();
 });
 
-const run = async () => {
+const on_workerd = () =>
+  vi.stubGlobal("navigator", { userAgent: "Cloudflare-Workers" });
+
+const scope = () => {
   const waited: Promise<unknown>[] = [];
   const ctx = { waitUntil: (p: Promise<unknown>) => void waited.push(p) };
-  const client = await with_db_scope(ctx, async () => db.$client);
-  return { client, waited };
+  return { ctx, waited };
 };
 
-describe("a request's db", () => {
-  test("with a HYPERDRIVE binding it opens a node-postgres pool on the binding's connection string", async () => {
+describe("a request's db on workerd", () => {
+  beforeEach(on_workerd);
+
+  test("it is a node-postgres pool on the HYPERDRIVE binding's connection string", async () => {
     bindings.current = { HYPERDRIVE: { connectionString: HYPERDRIVE_URL } };
-    const { client } = await run();
+    const { ctx } = scope();
+    const client = await with_db_scope(ctx, async () => db.$client);
     expect(client).toBeInstanceOf(PgPool);
     expect((client as PgPool).options.connectionString).toBe(HYPERDRIVE_URL);
     // workerd allows 6 open connections per request
     expect((client as PgPool).options.max).toBe(5);
   });
 
-  test("without one it opens neon's websocket pool", async () => {
+  test("a missing HYPERDRIVE binding is an error, not a fallback to DATABASE_URL", async () => {
     bindings.current = {};
-    const { client } = await run();
-    expect(client).toBeInstanceOf(NeonPool);
-    expect(client).not.toBeInstanceOf(PgPool);
+    const { ctx } = scope();
+    await expect(with_db_scope(ctx, async () => 1)).rejects.toThrow(
+      /HYPERDRIVE.*must declare/
+    );
+    expect(neon_end).not.toHaveBeenCalled();
   });
 
-  test("a binding without a connection string falls back to neon's pool", async () => {
+  test("an empty connection string is an error too", async () => {
     bindings.current = { HYPERDRIVE: { connectionString: "" } };
-    const { client } = await run();
-    expect(client).toBeInstanceOf(NeonPool);
+    const { ctx } = scope();
+    await expect(with_db_scope(ctx, async () => 1)).rejects.toThrow(
+      /HYPERDRIVE/
+    );
   });
 
-  test("outside workerd, where there are no bindings, it is neon's pool too", async () => {
-    bindings.current = undefined;
-    const { client } = await run();
-    expect(client).toBeInstanceOf(NeonPool);
-  });
-
-  test("the hyperdrive pool is ended once the request settles", async () => {
+  test("the pool is ended once the request settles", async () => {
     bindings.current = { HYPERDRIVE: { connectionString: HYPERDRIVE_URL } };
-    const { waited } = await run();
+    const { ctx, waited } = scope();
+    await with_db_scope(ctx, async () => db.$client);
     await Promise.all(waited);
     expect(pg_end).toHaveBeenCalledTimes(1);
     expect(neon_end).not.toHaveBeenCalled();
   });
 
-  test("the neon pool is ended once the request settles", async () => {
-    bindings.current = {};
-    const { waited } = await run();
-    await Promise.all(waited);
-    expect(neon_end).toHaveBeenCalledTimes(1);
-    expect(pg_end).not.toHaveBeenCalled();
-  });
-
-  test("the hyperdrive pool is ended when the request throws", async () => {
+  test("the pool is ended when the request throws", async () => {
     bindings.current = { HYPERDRIVE: { connectionString: HYPERDRIVE_URL } };
-    const waited: Promise<unknown>[] = [];
-    const ctx = { waitUntil: (p: Promise<unknown>) => void waited.push(p) };
+    const { ctx, waited } = scope();
     await expect(
       with_db_scope(ctx, async () => {
         throw new Error("boom");
@@ -93,7 +89,7 @@ describe("a request's db", () => {
   });
 
   // a transaction takes one connection from the pool and holds it to the end
-  test("a transaction on the hyperdrive db runs on one pooled connection and releases it", async () => {
+  test("a transaction runs on one pooled connection and releases it", async () => {
     bindings.current = { HYPERDRIVE: { connectionString: HYPERDRIVE_URL } };
     const query = vi.fn(async () => ({ rows: [], fields: [], rowCount: 0 }));
     const release = vi.fn();
@@ -109,5 +105,18 @@ describe("a request's db", () => {
     );
     expect(statements).toEqual(["begin", "commit"]);
     expect(release).toHaveBeenCalledTimes(1);
+  });
+});
+
+// no worker at all: a node script, a job or a test reads DATABASE_URL
+describe("a db with no worker", () => {
+  test("a scope opens neon's websocket pool and ends it, whatever bindings say", async () => {
+    bindings.current = { HYPERDRIVE: { connectionString: HYPERDRIVE_URL } };
+    const { ctx, waited } = scope();
+    const client = await with_db_scope(ctx, async () => db.$client);
+    expect(client).toBeInstanceOf(NeonPool);
+    await Promise.all(waited);
+    expect(neon_end).toHaveBeenCalledTimes(1);
+    expect(pg_end).not.toHaveBeenCalled();
   });
 });

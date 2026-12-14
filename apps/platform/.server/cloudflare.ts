@@ -11,10 +11,10 @@ export interface IWorkerCtx {
 // the worker's own bindings. vars and secrets stay out: workerd mirrors them
 // onto process.env, which is where .server/env.ts reads every key on both
 // targets.
-// HYPERDRIVE is bound only on a stage that opts in, so it is optional: where
-// it is absent the db connects straight to DATABASE_URL (.server/pg/db-pool.ts).
+// every stage's worker declares HYPERDRIVE, and the db opens on its connection
+// string with no fallback (.server/pg/db-pool.ts).
 export interface IWorkerEnv {
-  HYPERDRIVE?: { connectionString: string };
+  HYPERDRIVE: { connectionString: string };
 }
 
 export interface ICloudflare {

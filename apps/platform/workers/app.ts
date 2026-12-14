@@ -39,11 +39,11 @@ const app = withSentry(sentry_options, {
 export default {
   async fetch(request: Request, env: IWorkerEnv, ctx: IWorkerCtx) {
     // before the route handler, and before the build is loaded
-    // IWorkerEnv and IWorkerCtx declare no bindings or exports
-    // (cloudflare.ts); the limiter reads its own optional ones
+    // IWorkerEnv and IWorkerCtx do not declare the limiter's bindings or
+    // exports (cloudflare.ts); the limiter reads its own optional ones
     const limited = await check_rate_limit(
       request,
-      env as IRateLimitEnv,
+      env as IWorkerEnv & IRateLimitEnv,
       ctx as IRateLimitCtx
     );
     if (limited) return limited;
