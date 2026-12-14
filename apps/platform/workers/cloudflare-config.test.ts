@@ -300,13 +300,24 @@ describe("cloudflare.config.ts stages", () => {
     expect(JSON.stringify((await load()).env)).not.toContain(
       "sentinel-not-a-secret"
     );
+    expect((await load()).env.HYPERDRIVE).not.toHaveProperty("dev");
     vi.stubEnv("HYPERDRIVE_LOCAL_URL", "postgres://local@localhost/db");
     expect((await load()).env.HYPERDRIVE).toMatchObject({
       dev: { connectionString: "postgres://local@localhost/db" },
     });
-    expect(JSON.stringify((await load("production")).env)).not.toContain(
-      "localhost"
+    const production = await load("production");
+    expect(JSON.stringify(production.env)).not.toContain("localhost");
+    expect(production.env.HYPERDRIVE).not.toHaveProperty("dev");
+  });
+
+  // the local url lands in the build's worker.config.json, so no build task may
+  // carry it: the shared build env list is what would pass it through
+  test("no build task passes HYPERDRIVE_LOCAL_URL through", () => {
+    const tasks = readFileSync(
+      new URL("../../../vite.tasks.ts", import.meta.url),
+      "utf8"
     );
+    expect(tasks).not.toContain("HYPERDRIVE_LOCAL_URL");
   });
 
   // a swap would put private documents behind the public domain
