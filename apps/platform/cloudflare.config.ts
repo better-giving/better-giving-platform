@@ -363,12 +363,12 @@ const HYPERDRIVE_IDS = {
 };
 
 // one shape for both stages, so only the id differs. `cf dev` runs the staging
-// stage, so a developer exports HYPERDRIVE_LOCAL_URL (the dev database's
-// direct url) for the local binding to reach it, so only the staging
-// declaration passes it. that url lands in the build's worker.config.json, so
-// no build env passes the name through (vite.tasks.ts build_env) and it is
-// never DATABASE_URL_UNPOOLED, which the build task does carry. unset, the
-// binding has no connection string and the app fails on its first query.
+// stage, so only the staging declaration takes HYPERDRIVE_LOCAL_URL (the dev
+// database's direct url) for the local binding. that url lands in the build's
+// worker.config.json, so no build env passes the name through
+// (vite.tasks.ts build_env), and it is never DATABASE_URL_UNPOOLED, which the
+// build task does carry. unset, the binding has no connection string and the
+// app fails on its first query.
 const hyperdrive_binding = (id: string, local_url?: string) =>
   bindings.hyperdrive({
     id,
