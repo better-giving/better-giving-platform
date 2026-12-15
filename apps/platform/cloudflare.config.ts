@@ -370,9 +370,16 @@ const HYPERDRIVE_IDS = {
 // write one into worker.config.json.
 const hyperdrive_binding = (id: string) => bindings.hyperdrive({ id });
 
-export default defineConfig({
+// a preview is uploaded under the real worker's name, which is the name Workers
+// Builds expects: staging's name there is overridden with a warning. it keeps
+// the bindings its stage resolves to, so a preview built under the staging
+// stage still holds staging's.
+export default defineConfig(({ isPreview }) => ({
   worker: {
-    name: is_production ? "better-giving-platform" : "bg-platform-staging",
+    name:
+      is_production || isPreview
+        ? "better-giving-platform"
+        : "bg-platform-staging",
     // the newest date the pinned workerd supports
     compatibilityDate: "2026-12-01",
     // fetch_redirect_error: `redirect: "error"` (blob reads, site-auth,
@@ -408,11 +415,19 @@ export default defineConfig({
     // holds to this list; CRON_JOBS decides which of them run.
     // "*/10 * * * *" (partner-events) is a placeholder: qstash's schedule for
     // it is not in the repo.
-    triggers: [
-      triggers.scheduled({ schedule: "0 0 2,5,8,11,14,17,20,23,26,29 * *" }),
-      triggers.scheduled({ schedule: "0 0 1 1,2,3,4,6,8,9,11 *" }),
-      triggers.scheduled({ schedule: "*/10 * * * *" }),
-    ],
+    // a preview carries none: crons belong to the real worker, and a preview
+    // upload rejects the field.
+    ...(isPreview
+      ? {}
+      : {
+          triggers: [
+            triggers.scheduled({
+              schedule: "0 0 2,5,8,11,14,17,20,23,26,29 * *",
+            }),
+            triggers.scheduled({ schedule: "0 0 1 1,2,3,4,6,8,9,11 *" }),
+            triggers.scheduled({ schedule: "*/10 * * * *" }),
+          ],
+        }),
     // the paid plan's ceiling, 5 min of cpu (default 30 s). worker-wide, so it
     // also bounds a request; a cron's wall time is 15 min, over the jobs'
     // 800 s maxDuration (developers.cloudflare.com/workers/platform/limits/)
@@ -462,4 +477,4 @@ export default defineConfig({
       ...text_bindings,
     },
   },
-});
+}));

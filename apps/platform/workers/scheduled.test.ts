@@ -135,10 +135,13 @@ test("the loaded cloudflare config's crons are exactly the scheduled jobs' crons
   vi.doMock("./app.ts", () => ({ default: {} }));
   vi.stubEnv("CLOUDFLARE_ENV", "production");
   try {
-    const mod = (await import("../cloudflare.config.ts")) as {
-      default: { worker: { triggers?: { schedule?: string }[] } };
+    const mod = (await import("../cloudflare.config.ts")) as unknown as {
+      default: (ctx: { isPreview: boolean }) => {
+        worker: { triggers?: { schedule?: string }[] };
+      };
     };
-    const crons = (mod.default.worker.triggers ?? []).map((t) => t.schedule);
+    const config = mod.default({ isPreview: false });
+    const crons = (config.worker.triggers ?? []).map((t) => t.schedule);
     expect(crons.length).toBeGreaterThan(0);
     expect([...crons].sort()).toEqual(Object.keys(SCHEDULE).sort());
   } finally {

@@ -32,16 +32,19 @@ interface IConfig {
 
 // the stage is picked by CLOUDFLARE_ENV when the config is evaluated. the whole
 // returned config, not just its worker: it is what a build writes out
-const import_config = async (): Promise<IConfig> => {
+const import_config = async (is_preview = false): Promise<IConfig> => {
   vi.resetModules();
   const mod = (await import("../cloudflare.config.ts")) as {
-    default: IConfig;
+    default: (ctx: { isPreview: boolean; mode?: string }) => IConfig;
   };
-  return mod.default;
+  return mod.default({ isPreview: is_preview });
 };
-const load_config = async (stage?: string): Promise<IConfig> => {
+const load_config = async (
+  stage?: string,
+  is_preview = false
+): Promise<IConfig> => {
   vi.stubEnv("CLOUDFLARE_ENV", stage ?? "");
-  return import_config();
+  return import_config(is_preview);
 };
 
 // the config as a build writes it out: `entrypoint` is the worker module
@@ -111,6 +114,24 @@ describe("cloudflare.config.ts stages", () => {
   // a fetch span records url.path, and the photo upload token is in the path
   // (`/photo/<token>` out, `/photo-upload/<token>` in); redactQueryString does
   // not touch paths
+  // a preview upload rejects `triggers`, and is uploaded under the real
+  // worker's name; every binding stays the one its stage resolves to
+  test("a preview carries no crons, takes the real worker's name and keeps its stage's bindings", async () => {
+    const staging = (await load_config(undefined, true)).worker;
+    expect(staging).not.toHaveProperty("triggers");
+    expect(staging.name).toBe("better-giving-platform");
+    expect(texts(staging).STAGE).toBe("staging");
+    expect(staging.env.HYPERDRIVE).toMatchObject({
+      id: "2cf3ba18b52e4d5c8aeda999b63ffbac",
+    });
+    expect(bucket(staging, "UPLOADS_BUCKET")).toBe(
+      "bg-platform-blob-public-staging"
+    );
+    const production = (await load_config("production", true)).worker;
+    expect(production).not.toHaveProperty("triggers");
+    expect(production.name).toBe("better-giving-platform");
+  });
+
   test("logs are on and traces are off on both stages, and the compatibility flags hold", async () => {
     for (const w of [await load(), await load("production")]) {
       expect(w.observability?.enabled).toBe(true);
