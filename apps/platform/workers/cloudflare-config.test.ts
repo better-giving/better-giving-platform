@@ -111,9 +111,6 @@ describe("cloudflare.config.ts stages", () => {
     expect(texts(production).STAGE).toBe("production");
   });
 
-  // a fetch span records url.path, and the photo upload token is in the path
-  // (`/photo/<token>` out, `/photo-upload/<token>` in); redactQueryString does
-  // not touch paths
   // a preview upload rejects `triggers`, and is uploaded under the real
   // worker's name; every binding stays the one its stage resolves to
   test("a preview carries no crons, takes the real worker's name and keeps its stage's bindings", async () => {
@@ -132,6 +129,9 @@ describe("cloudflare.config.ts stages", () => {
     expect(production.name).toBe("better-giving-platform");
   });
 
+  // a fetch span records url.path, and the photo upload token is in the path
+  // (`/photo/<token>` out, `/photo-upload/<token>` in); redactQueryString does
+  // not touch paths
   test("logs are on and traces are off on both stages, and the compatibility flags hold", async () => {
     for (const w of [await load(), await load("production")]) {
       expect(w.observability?.enabled).toBe(true);
