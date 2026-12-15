@@ -11,8 +11,11 @@ export interface IWorkerCtx {
 // the worker's own bindings. vars and secrets stay out: workerd mirrors them
 // onto process.env, which is where .server/env.ts reads every key on both
 // targets.
-// empty until cloudflare.config.ts gains bindings.
-export interface IWorkerEnv {}
+// every stage's worker declares HYPERDRIVE, and the db opens on its connection
+// string with no fallback (.server/pg/db-pool.ts).
+export interface IWorkerEnv {
+  HYPERDRIVE: { connectionString: string };
+}
 
 export interface ICloudflare {
   env: IWorkerEnv;

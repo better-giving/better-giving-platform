@@ -354,6 +354,22 @@ const text_bindings = Object.fromEntries(
   }).map(([name, value]) => [name, bindings.text(value)])
 );
 
+// each stage's Hyperdrive config: an account-level config on neon's direct
+// host (not the pooler), with query caching off. ids are references, not
+// secrets.
+const HYPERDRIVE_IDS = {
+  staging: "2cf3ba18b52e4d5c8aeda999b63ffbac",
+  production: "c016e85fa44e49d1bffac9e77c05e3c5",
+};
+
+// one shape for both stages, so only the id differs. `cf dev` runs the staging
+// stage and does not start without a dev connection string for the binding: a
+// developer exports CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
+// (the dev database's direct url) in the shell, and `cf dev` reads it from
+// there. the config never holds a dev url, so no build, however it is run, can
+// write one into worker.config.json.
+const hyperdrive_binding = (id: string) => bindings.hyperdrive({ id });
+
 export default defineConfig({
   worker: {
     name: is_production ? "better-giving-platform" : "bg-platform-staging",
@@ -429,6 +445,12 @@ export default defineConfig({
       // E_SENDER_DOMAIN_NOT_* and is logged; off production it is skipped, as
       // a missing SMTP password is.
       EMAIL: bindings.sendEmail(),
+      // the database, on both stages: .server/pg/db-pool.ts opens a
+      // node-postgres pool on this binding's connectionString and fails when
+      // it is missing, with no other route to the database.
+      HYPERDRIVE: hyperdrive_binding(
+        is_production ? HYPERDRIVE_IDS.production : HYPERDRIVE_IDS.staging
+      ),
       ...rate_limit_bindings,
       ...secret_bindings,
       // every text var is declared here and the dashboard is not their

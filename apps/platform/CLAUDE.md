@@ -2,6 +2,11 @@
 
 Paths here are relative to `apps/platform/`. Layers, path aliases and the database split are root `AGENTS.md` → Architecture.
 
+## Local dev
+
+- `pnpm dev` runs `cf dev`, which refuses to start unless the `HYPERDRIVE` binding has a local connection string. Export `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` in the shell before it, with the **whole** value of `DATABASE_URL_UNPOOLED` (the dev database's direct, unpooled Neon url: user, password, database and `sslmode=require`, not just the host). On a fresh checkout that value is in `.env`, so from `apps/platform`: `export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="$(sed -n 's/^DATABASE_URL_UNPOOLED=//p' .env)"`. `cloudflare.config.ts` never holds a dev url, so no build can write one into `worker.config.json`; never set the variable in `.env` or any other file.
+- the request db is node-postgres on that binding (`.server/pg/db-pool.ts`), with no fallback to `DATABASE_URL`; node scripts and tests still read `DATABASE_URL`.
+
 ## Testing
 
 - two vitest projects in `vite.config.ts`, picked by extension: `browser` takes every `*.test.tsx`; `node` (forks, no chromium) takes every `*.test.ts` under `src/`, `lib/` and `.server/` plus `jobs/**/*.node.test.ts`. `jobs/` has no browser project at all. `src/setup-tests-node.ts` carries the node polyfills (`PageTransitionEvent`).
