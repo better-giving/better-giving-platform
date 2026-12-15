@@ -161,12 +161,12 @@ test("staging's CRON_JOBS names every job in SCHEDULE, and production sets none"
     vi.doMock("./app.ts", () => ({ default: {} }));
     vi.stubEnv("CLOUDFLARE_ENV", stage);
     try {
-      const mod = (await import("../cloudflare.config.ts")) as {
-        default: {
+      const mod = (await import("../cloudflare.config.ts")) as unknown as {
+        default: (ctx: { isPreview: boolean }) => {
           worker: { env: Record<string, { type: string; value?: string }> };
         };
       };
-      return mod.default.worker.env.CRON_JOBS?.value;
+      return mod.default({ isPreview: false }).worker.env.CRON_JOBS?.value;
     } finally {
       vi.unstubAllEnvs();
       vi.doUnmock("./app.ts");
