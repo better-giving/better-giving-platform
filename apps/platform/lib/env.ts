@@ -151,7 +151,7 @@ export type OptionalKey = (typeof OPTIONAL_KEYS)[number];
 export const is_optional = (k: string): k is OptionalKey =>
   (OPTIONAL_KEYS as readonly string[]).includes(k);
 
-// the optional keys a serve still requires, declared by the stage in
+// the optional keys a serve requires, declared by the stage in
 // REQUIRED_KEYS as a comma-separated list of names. the check reads the list by
 // name: it requires exactly what the deployment declares rather than inferring
 // it from STAGE, and production declares its three in cloudflare.config.ts. a

@@ -23,9 +23,9 @@ describe("origin_of", () => {
     expect(origin_of("demo")).toBe("https://demo.better.giving");
   });
 
-  // the overrides are the declared per-stage value, not a stage exception: a
-  // production-labelled env reads them like any other
-  test("a production STAGE no longer skips the declared overrides", () => {
+  // the overrides are a declared per-stage value: a production-labelled env
+  // reads them like any other
+  test("a production STAGE does not skip the declared overrides", () => {
     vi.stubEnv("STAGE", "production");
     vi.stubEnv(
       "HOSTED_SITE_ORIGIN_OVERRIDES",

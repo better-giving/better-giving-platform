@@ -19,7 +19,7 @@ describe("connector_return_url", () => {
 
   // production is a stage like any other: what it returns is what its deploy
   // config declares, and nothing here asks which stage it is
-  test("a production STAGE no longer overrides the declaration", () => {
+  test("a production STAGE does not override the declaration", () => {
     vi.stubEnv("STAGE", "production");
     vi.stubEnv("CONNECTOR_RETURN_URL", DECLARED);
     expect(connector_return_url()).toBe(DECLARED);

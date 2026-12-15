@@ -588,10 +588,9 @@ describe("missing_keys", () => {
     ]);
   });
 
-  // the optional keys a serve requires are declared by the stage, not inferred
-  // from STAGE: the three production required before this change are named in
-  // its deploy config (cloudflare.config.ts REQUIRED_KEYS), and the stage that
-  // declares none requires none
+  // the optional keys a serve requires come from the stage's REQUIRED_KEYS,
+  // not from STAGE: production names its three in cloudflare.config.ts, and a
+  // stage that declares none requires none
   test.each(["SLACK_BOT_TOKEN", "SMTP_PASSWORD", "HUBSPOT_ACCESS_TOKEN"])(
     "%s is required when the deployment declares it, on any stage",
     (key) => {
@@ -602,7 +601,7 @@ describe("missing_keys", () => {
       expect(missing_keys(vars)).toEqual([key]);
       vars.STAGE = "production";
       expect(missing_keys(vars)).toEqual([key]);
-      // the stage alone no longer requires it
+      // STAGE alone requires nothing optional
       vars.REQUIRED_KEYS = "";
       expect(missing_keys(vars)).toEqual([]);
     }

@@ -204,17 +204,15 @@ describe("cloudflare.config.ts stages", () => {
     ]);
   });
 
-  // the declared url, not merely that one exists: it is the url production
-  // serves, held to the server's own constant so a wrong one fails here
+  // production's declared value is the constant the server serves
   test("production declares the connector return url the server serves", async () => {
     expect(texts(await load("production")).CONNECTOR_RETURN_URL).toBe(
       PRODUCTION_RETURN_URL
     );
   });
 
-  // the list's entries, not just the var's name: a credential dropped from it
-  // would stop being required and the test above would stay green
-  test("production's REQUIRED_KEYS names exactly the keys its serve cannot drop", async () => {
+  // the optional keys a production serve requires, declared by name
+  test("production's REQUIRED_KEYS names the optional keys its serve requires", async () => {
     const declared = String(texts(await load("production")).REQUIRED_KEYS)
       .split(",")
       .map((k) => k.trim())

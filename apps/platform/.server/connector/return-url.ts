@@ -7,9 +7,8 @@ export const PRODUCTION_RETURN_URL =
 
 /**
  * The return URL is declared, not derived from the stage: the deploy config
- * sets `CONNECTOR_RETURN_URL` and production declares the real app, so a
- * dashboard value cannot move the browser off it. A missing or non-http(s)
- * value falls back to the production constant.
+ * sets `CONNECTOR_RETURN_URL`, and production declares the real app. A
+ * missing or non-http(s) value falls back to the production constant.
  */
 export function connector_return_url(env: Env = process.env): string {
   const configured = env.CONNECTOR_RETURN_URL?.trim();
