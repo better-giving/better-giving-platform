@@ -30,7 +30,8 @@ interface IConfig {
   };
 }
 
-// the stage is picked by CLOUDFLARE_ENV when the config is evaluated. the whole
+// the stage is picked by CLOUDFLARE_ENV when the config is evaluated, and a
+// preview by the isPreview context or the CF_PREVIEW=1 build var. the whole
 // returned config, not just its worker: it is what a build writes out
 const import_config = async (is_preview = false): Promise<IConfig> => {
   vi.resetModules();
@@ -41,9 +42,11 @@ const import_config = async (is_preview = false): Promise<IConfig> => {
 };
 const load_config = async (
   stage?: string,
-  is_preview = false
+  is_preview = false,
+  cf_preview = false
 ): Promise<IConfig> => {
   vi.stubEnv("CLOUDFLARE_ENV", stage ?? "");
+  vi.stubEnv("CF_PREVIEW", cf_preview ? "1" : "");
   return import_config(is_preview);
 };
 
@@ -112,21 +115,34 @@ describe("cloudflare.config.ts stages", () => {
   });
 
   // a preview upload rejects `triggers`, and is uploaded under the real
-  // worker's name; every binding stays the one its stage resolves to
+  // worker's name; every binding stays the one its stage resolves to. both
+  // marks count: the config's own isPreview, and the CF_PREVIEW=1 build var
+  // Workers Builds sets, because the Build Output `cf previews deploy`
+  // uploads is built with isPreview false
   test("a preview carries no crons, takes the real worker's name and keeps its stage's bindings", async () => {
-    const staging = (await load_config(undefined, true)).worker;
-    expect(staging).not.toHaveProperty("triggers");
-    expect(staging.name).toBe("better-giving-platform");
-    expect(texts(staging).STAGE).toBe("staging");
-    expect(staging.env.HYPERDRIVE).toMatchObject({
-      id: "2cf3ba18b52e4d5c8aeda999b63ffbac",
-    });
-    expect(bucket(staging, "UPLOADS_BUCKET")).toBe(
-      "bg-platform-blob-public-staging"
-    );
-    const production = (await load_config("production", true)).worker;
-    expect(production).not.toHaveProperty("triggers");
-    expect(production.name).toBe("better-giving-platform");
+    const staging = [
+      (await load_config(undefined, true)).worker,
+      (await load_config(undefined, false, true)).worker,
+    ];
+    for (const w of staging) {
+      expect(w).not.toHaveProperty("triggers");
+      expect(w.name).toBe("better-giving-platform");
+      expect(texts(w).STAGE).toBe("staging");
+      expect(w.env.HYPERDRIVE).toMatchObject({
+        id: "2cf3ba18b52e4d5c8aeda999b63ffbac",
+      });
+      expect(bucket(w, "UPLOADS_BUCKET")).toBe(
+        "bg-platform-blob-public-staging"
+      );
+    }
+    const production = [
+      (await load_config("production", true)).worker,
+      (await load_config("production", false, true)).worker,
+    ];
+    for (const w of production) {
+      expect(w).not.toHaveProperty("triggers");
+      expect(w.name).toBe("better-giving-platform");
+    }
   });
 
   // a fetch span records url.path, and the photo upload token is in the path
@@ -380,12 +396,14 @@ describe("cloudflare.config.ts stages", () => {
   });
 
   // the test above plants a url in named variables, so one nobody listed would
-  // be empty during it. this holds what the config reads instead: the stage and
-  // the build's commit, and nothing else. WATCH_REPORT_DEPENDENCIES is read by
-  // a dependency while it loads, not by the config
-  test("the config's evaluation reads no environment variable beyond the stage and the commit", async () => {
+  // be empty during it. this holds what the config reads instead: the stage,
+  // the build's commit and the preview build var, and nothing else.
+  // WATCH_REPORT_DEPENDENCIES is read by a dependency while it loads, not by
+  // the config
+  test("the config's evaluation reads no environment variable beyond the stage, the commit and the preview build var", async () => {
     const allowed = [
       "CLOUDFLARE_ENV",
+      "CF_PREVIEW",
       "WORKERS_CI_COMMIT_SHA",
       "WATCH_REPORT_DEPENDENCIES",
     ];

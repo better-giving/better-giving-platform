@@ -374,107 +374,114 @@ const hyperdrive_binding = (id: string) => bindings.hyperdrive({ id });
 // Builds expects: staging's name there is overridden with a warning. it keeps
 // the bindings its stage resolves to, so a preview built under the staging
 // stage still holds staging's.
-export default defineConfig(({ isPreview }) => ({
-  worker: {
-    name:
-      is_production || isPreview
-        ? "better-giving-platform"
-        : "bg-platform-staging",
-    // the newest date the pinned workerd supports
-    compatibilityDate: "2026-12-01",
-    // fetch_redirect_error: `redirect: "error"` (blob reads, site-auth,
-    // connector) rejects without it until the 2026-12-22 default
-    compatibilityFlags: ["nodejs_compat", "fetch_redirect_error"],
-    entrypoint,
-    // logs persist to Workers Observability next to bugsink, which stays the
-    // error tracker. errors/report.ts logs one json object per report, so its
-    // fields are indexed there. redactQueryString drops query strings from
-    // logged urls: finnhub calls carry the api key in `?token=`
-    // (.server/kit/finnhub.ts), as inbound magic-link urls carry a sign-in
-    // token (src/.server/auth/resume-link.ts). traces stay off until no traced
-    // url carries a token in its path: a fetch span records `url.path`, which
-    // holds the photo upload credential in the outgoing
-    // `https://<site>/photo/<token>` (.server/connector/hosted-photo.ts) and
-    // the incoming `/photo-upload/<token>`, and redactQueryString leaves paths
-    // alone. the per-request log row (invocationLogs, on by default) also
-    // records the incoming path, with only id-like segments redacted. server
-    // source maps need no field here: vite.config.ts sets the ssr
-    // environment's build.sourcemap, and
-    // `cf deploy` scans the bundle folder, marks every `.map` a `sourcemap`
-    // module (@cloudflare/build-output-utils scanModules) and uploads them as
-    // `application/source-map` parts with the Worker (cf@1.0.0, on unless the
-    // deploy is a temporary-account one). the client's maps are deleted at
-    // build.
-    observability: {
-      enabled: true,
-      redactQueryString: true,
-      logs: { enabled: true },
-      traces: { enabled: false },
-    },
-    // the jobs on each cron are SCHEDULE in workers/scheduled.ts, which a test
-    // holds to this list; CRON_JOBS decides which of them run.
-    // "*/10 * * * *" (partner-events) is a placeholder: qstash's schedule for
-    // it is not in the repo.
-    // a preview carries none: crons belong to the real worker, and a preview
-    // upload rejects the field.
-    ...(isPreview
-      ? {}
-      : {
-          triggers: [
-            triggers.scheduled({
-              schedule: "0 0 2,5,8,11,14,17,20,23,26,29 * *",
-            }),
-            triggers.scheduled({ schedule: "0 0 1 1,2,3,4,6,8,9,11 *" }),
-            triggers.scheduled({ schedule: "*/10 * * * *" }),
-          ],
+export default defineConfig(({ isPreview }) => {
+  // cf marks a preview build with isPreview. Workers Builds runs the preview's
+  // build_command before cf previews deploy uploads that Build Output, and
+  // that build has isPreview false, so the preview's non-secret CF_PREVIEW=1
+  // build var marks it too.
+  const is_preview = isPreview || process.env.CF_PREVIEW === "1";
+  return {
+    worker: {
+      name:
+        is_production || is_preview
+          ? "better-giving-platform"
+          : "bg-platform-staging",
+      // the newest date the pinned workerd supports
+      compatibilityDate: "2026-12-01",
+      // fetch_redirect_error: `redirect: "error"` (blob reads, site-auth,
+      // connector) rejects without it until the 2026-12-22 default
+      compatibilityFlags: ["nodejs_compat", "fetch_redirect_error"],
+      entrypoint,
+      // logs persist to Workers Observability next to bugsink, which stays the
+      // error tracker. errors/report.ts logs one json object per report, so its
+      // fields are indexed there. redactQueryString drops query strings from
+      // logged urls: finnhub calls carry the api key in `?token=`
+      // (.server/kit/finnhub.ts), as inbound magic-link urls carry a sign-in
+      // token (src/.server/auth/resume-link.ts). traces stay off until no traced
+      // url carries a token in its path: a fetch span records `url.path`, which
+      // holds the photo upload credential in the outgoing
+      // `https://<site>/photo/<token>` (.server/connector/hosted-photo.ts) and
+      // the incoming `/photo-upload/<token>`, and redactQueryString leaves paths
+      // alone. the per-request log row (invocationLogs, on by default) also
+      // records the incoming path, with only id-like segments redacted. server
+      // source maps need no field here: vite.config.ts sets the ssr
+      // environment's build.sourcemap, and
+      // `cf deploy` scans the bundle folder, marks every `.map` a `sourcemap`
+      // module (@cloudflare/build-output-utils scanModules) and uploads them as
+      // `application/source-map` parts with the Worker (cf@1.0.0, on unless the
+      // deploy is a temporary-account one). the client's maps are deleted at
+      // build.
+      observability: {
+        enabled: true,
+        redactQueryString: true,
+        logs: { enabled: true },
+        traces: { enabled: false },
+      },
+      // the jobs on each cron are SCHEDULE in workers/scheduled.ts, which a test
+      // holds to this list; CRON_JOBS decides which of them run.
+      // "*/10 * * * *" (partner-events) is a placeholder: qstash's schedule for
+      // it is not in the repo.
+      // a preview carries none: crons belong to the real worker, and a preview
+      // upload rejects the field.
+      ...(is_preview
+        ? {}
+        : {
+            triggers: [
+              triggers.scheduled({
+                schedule: "0 0 2,5,8,11,14,17,20,23,26,29 * *",
+              }),
+              triggers.scheduled({ schedule: "0 0 1 1,2,3,4,6,8,9,11 *" }),
+              triggers.scheduled({ schedule: "*/10 * * * *" }),
+            ],
+          }),
+      // the paid plan's ceiling, 5 min of cpu (default 30 s). worker-wide, so it
+      // also bounds a request; a cron's wall time is 15 min, over the jobs'
+      // 800 s maxDuration (developers.cloudflare.com/workers/platform/limits/)
+      limits: { cpuMs: 300000 },
+      // the one host-wide limit, workers/rate-limit-window.ts. the worker
+      // reaches it through `ctx.exports`, so it needs no binding; this entry is
+      // its migration: a new sqlite-backed class
+      exports: {
+        RateLimitWindow: exports.durableObject({ storage: "sqlite" }),
+      },
+      env: {
+        // two buckets (.server/blob-store.ts), so a public domain can never
+        // reach a document: UPLOADS_BUCKET holds the `u/` uploads and is the one
+        // UPLOADS_PUBLIC_URL serves; DOCS_BUCKET holds the private documents,
+        // gets no public domain or r2.dev url, and is read only through
+        // /api/docs.
+        UPLOADS_BUCKET: bindings.r2({
+          name: is_production
+            ? "bg-platform-blob-public"
+            : "bg-platform-blob-public-staging",
         }),
-    // the paid plan's ceiling, 5 min of cpu (default 30 s). worker-wide, so it
-    // also bounds a request; a cron's wall time is 15 min, over the jobs'
-    // 800 s maxDuration (developers.cloudflare.com/workers/platform/limits/)
-    limits: { cpuMs: 300000 },
-    // the one host-wide limit, workers/rate-limit-window.ts. the worker
-    // reaches it through `ctx.exports`, so it needs no binding; this entry is
-    // its migration: a new sqlite-backed class
-    exports: {
-      RateLimitWindow: exports.durableObject({ storage: "sqlite" }),
+        DOCS_BUCKET: bindings.r2({
+          name: is_production
+            ? "bg-platform-blob-private"
+            : "bg-platform-blob-private-staging",
+        }),
+        // mail (.server/email-transport.ts), sent through Cloudflare Email
+        // Service. until the sending domain (the one in packages/brand EMAILS.hi)
+        // is onboarded and verified there, every send fails with
+        // E_SENDER_DOMAIN_NOT_* and is logged; off production it is skipped, as
+        // a missing SMTP password is.
+        EMAIL: bindings.sendEmail(),
+        // the database, on both stages: .server/pg/db-pool.ts opens a
+        // node-postgres pool on this binding's connectionString and fails when
+        // it is missing, with no other route to the database.
+        HYPERDRIVE: hyperdrive_binding(
+          is_production ? HYPERDRIVE_IDS.production : HYPERDRIVE_IDS.staging
+        ),
+        ...rate_limit_bindings,
+        ...secret_bindings,
+        // every text var is declared here and the dashboard is not their
+        // source: cf has no `keep_vars` equivalent, so a deploy replaces the
+        // worker's text variables with exactly these. a new var goes in
+        // STAGING_VARS and PRODUCTION_VARS (SHARED_VARS when both take the same
+        // value); workers/cloudflare-config.test.ts holds the two stages to the
+        // same keys.
+        ...text_bindings,
+      },
     },
-    env: {
-      // two buckets (.server/blob-store.ts), so a public domain can never
-      // reach a document: UPLOADS_BUCKET holds the `u/` uploads and is the one
-      // UPLOADS_PUBLIC_URL serves; DOCS_BUCKET holds the private documents,
-      // gets no public domain or r2.dev url, and is read only through
-      // /api/docs.
-      UPLOADS_BUCKET: bindings.r2({
-        name: is_production
-          ? "bg-platform-blob-public"
-          : "bg-platform-blob-public-staging",
-      }),
-      DOCS_BUCKET: bindings.r2({
-        name: is_production
-          ? "bg-platform-blob-private"
-          : "bg-platform-blob-private-staging",
-      }),
-      // mail (.server/email-transport.ts), sent through Cloudflare Email
-      // Service. until the sending domain (the one in packages/brand EMAILS.hi)
-      // is onboarded and verified there, every send fails with
-      // E_SENDER_DOMAIN_NOT_* and is logged; off production it is skipped, as
-      // a missing SMTP password is.
-      EMAIL: bindings.sendEmail(),
-      // the database, on both stages: .server/pg/db-pool.ts opens a
-      // node-postgres pool on this binding's connectionString and fails when
-      // it is missing, with no other route to the database.
-      HYPERDRIVE: hyperdrive_binding(
-        is_production ? HYPERDRIVE_IDS.production : HYPERDRIVE_IDS.staging
-      ),
-      ...rate_limit_bindings,
-      ...secret_bindings,
-      // every text var is declared here and the dashboard is not their
-      // source: cf has no `keep_vars` equivalent, so a deploy replaces the
-      // worker's text variables with exactly these. a new var goes in
-      // STAGING_VARS and PRODUCTION_VARS (SHARED_VARS when both take the same
-      // value); workers/cloudflare-config.test.ts holds the two stages to the
-      // same keys.
-      ...text_bindings,
-    },
-  },
-}));
+  };
+});
