@@ -79,11 +79,12 @@ export async function site_exists(
 
 /** where a site lives. only for a test site that has no hosting layer, so it
  * sits at its own origin: `HOSTED_SITE_ORIGIN_OVERRIDES` is `label=https://host`
- * pairs, comma separated. production never reads it, whatever it holds, and a
- * pair that is not a label and an https origin is skipped */
+ * pairs, comma separated, declared by the stage that needs them — production
+ * declares none — and a pair that is not a label and an https origin is
+ * skipped */
 export function origin_of(label: string): string {
   const raw = process.env.HOSTED_SITE_ORIGIN_OVERRIDES;
-  if (raw && process.env.STAGE !== "production") {
+  if (raw) {
     for (const pair of raw.split(",")) {
       const at = pair.indexOf("=");
       if (at < 1 || pair.slice(0, at).trim() !== label) continue;

@@ -16,11 +16,11 @@
 // are secrets. a secret is declared by name; its value is set outside the
 // config, with `cf workers secrets update <NAME> --worker <worker>`. declare
 // one on a stage only when that stage's worker holds it. lib/env.ts
-// OPTIONAL_KEYS says what an optional one's absence does; production requires
-// SLACK_BOT_TOKEN, SMTP_PASSWORD and HUBSPOT_ACCESS_TOKEN. keys the server
-// reads but no stage sets (CRON_JOBS, so no cron job runs; HOSTING_URL,
-// HOSTING_TOKEN, STRIPE_CONNECT_ROUTING, CONNECTOR_*, AGENT_DONATION_TOKEN)
-// are off until added here.
+// OPTIONAL_KEYS says what an optional one's absence does; production declares
+// REQUIRED_KEYS naming SLACK_BOT_TOKEN, SMTP_PASSWORD and HUBSPOT_ACCESS_TOKEN,
+// which its serve requires. keys the server reads but no stage sets (CRON_JOBS,
+// so no cron job runs; HOSTING_URL, HOSTING_TOKEN, STRIPE_CONNECT_ROUTING,
+// CONNECTOR_ORIGINS, AGENT_DONATION_TOKEN) are off until added here.
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 import * as entrypoint from "./workers/app.ts" with { type: "cf-worker" };
 
@@ -288,6 +288,9 @@ const PRODUCTION_VARS = {
   ANVIL_ORG_SLUG: "angel-protocol",
   BASE_URL: "https://better.giving",
   CHARIOT_API_URL: "https://api.givechariot.com",
+  // where the connector allow screen returns the browser: declared here
+  // rather than honoured only off production (.server/connector/return-url.ts)
+  CONNECTOR_RETURN_URL: "https://app.connect.better.giving/connect/return",
   GOOGLE_CLIENT_ID:
     "963505153395-nt6adrhdbenk9l05ir1btbg4hil53mp4.apps.googleusercontent.com",
   NOWPAYMENTS_API_URL: "https://api.nowpayments.io/v1",
@@ -297,6 +300,12 @@ const PRODUCTION_VARS = {
     "AZqmhZ0gvsk9j-97OhOPMUWtA2hL1e0JK7UfOvfXYYs5ZxbD1Hzs52_Laq9ZXG1jov4wyBoX2198aUK_",
   PAYPAL_PRODUCT_ID: "PROD-9UC45044WN0618257",
   PAYPAL_WEBHOOK_ID: "30545633DX4877836",
+  // the optional keys a serve in this stage still requires (lib/env.ts
+  // declared_required_keys, read by utils/check-env.ts by name). the worker
+  // never reads this list: it is the stage's declaration of what its
+  // configuration cannot run without, the same three it needed before STAGE
+  // was read for it.
+  REQUIRED_KEYS: "SLACK_BOT_TOKEN,SMTP_PASSWORD,HUBSPOT_ACCESS_TOKEN",
   STRIPE_SUBS_PRODUCT_ID: "prod_PW6kMSVO5VIITC",
   UPLOADS_PUBLIC_URL: "https://cdn.better.giving",
   WISE_API_URL: "https://api.wise.com",

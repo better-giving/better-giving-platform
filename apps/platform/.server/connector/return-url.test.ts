@@ -1,28 +1,40 @@
-import { describe, expect, test } from "vitest";
-import { connector_return_url } from "./return-url";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { connector_return_url, PRODUCTION_RETURN_URL } from "./return-url";
 
-const PRODUCTION = "https://app.connect.better.giving/connect/return";
+const DECLARED = "https://staging.connector.example/connect/return";
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("connector_return_url", () => {
-  test("production ignores CONNECTOR_RETURN_URL", () => {
-    expect(
-      connector_return_url({
-        STAGE: "production",
-        CONNECTOR_RETURN_URL: "https://evil.example/steal",
-      })
-    ).toBe(PRODUCTION);
+  // the declaration is the whole answer, on every stage
+  test("returns the declared absolute url", () => {
+    expect(connector_return_url({ CONNECTOR_RETURN_URL: DECLARED })).toBe(
+      DECLARED
+    );
   });
 
-  test("staging returns the configured absolute url", () => {
-    expect(
-      connector_return_url({
-        STAGE: "staging",
-        CONNECTOR_RETURN_URL: "https://evil.example/steal",
-      })
-    ).toBe("https://evil.example/steal");
+  test("an unset declaration returns the production url", () => {
+    expect(connector_return_url({})).toBe(PRODUCTION_RETURN_URL);
   });
 
-  test("an unset override and an unset STAGE return the production url", () => {
-    expect(connector_return_url({})).toBe(PRODUCTION);
+  // production is a stage like any other: what it returns is what its deploy
+  // config declares, and nothing here asks which stage it is
+  test("a production STAGE no longer overrides the declaration", () => {
+    vi.stubEnv("STAGE", "production");
+    vi.stubEnv("CONNECTOR_RETURN_URL", DECLARED);
+    expect(connector_return_url()).toBe(DECLARED);
   });
+
+  test.each([
+    ["blank", "   "],
+    ["not a url", "not-a-url"],
+    ["not http(s)", "ftp://staging.example/return"],
+  ])(
+    "a declaration that is %s falls back to the production url",
+    (_case, value) => {
+      expect(connector_return_url({ CONNECTOR_RETURN_URL: value })).toBe(
+        PRODUCTION_RETURN_URL
+      );
+    }
+  );
 });

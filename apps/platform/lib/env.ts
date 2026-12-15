@@ -120,12 +120,12 @@ export const OPTIONAL_KEYS = [
   "STRIPE_CONNECT_WEBHOOK_SECRET",
   // the routing switch, off unless "on"
   "STRIPE_CONNECT_ROUTING",
-  // connector allow screen: production ignores the return URL, and the origin
-  // list may be empty
+  // connector allow screen: the return URL is declared by the stage that needs
+  // one, and the origin list may be empty
   "CONNECTOR_RETURN_URL",
   "CONNECTOR_ORIGINS",
-  // ops alerts, mail and crm: off production each sender skips without its
-  // credential; production requires them (PRODUCTION_KEYS)
+  // ops alerts, mail and crm: each sender skips without its credential; the
+  // stage that cannot do without them declares them in REQUIRED_KEYS
   "SLACK_BOT_TOKEN",
   "SMTP_PASSWORD",
   "HUBSPOT_ACCESS_TOKEN",
@@ -143,14 +143,6 @@ export const OPTIONAL_KEYS = [
   "DASH_BYPASS_KEY",
 ] as const satisfies readonly ServerKey[];
 
-// optional keys a serve (dev or start) still requires when STAGE is
-// production; a build checks client keys only
-export const PRODUCTION_KEYS = [
-  "SLACK_BOT_TOKEN",
-  "SMTP_PASSWORD",
-  "HUBSPOT_ACCESS_TOKEN",
-] as const satisfies readonly OptionalKey[];
-
 export type OptionalKey = (typeof OPTIONAL_KEYS)[number];
 
 // OPTIONAL_KEYS is a literal tuple, so `.includes` rejects any argument wider
@@ -158,6 +150,29 @@ export type OptionalKey = (typeof OPTIONAL_KEYS)[number];
 // caller, which is also the only place it can carry the guard's return type.
 export const is_optional = (k: string): k is OptionalKey =>
   (OPTIONAL_KEYS as readonly string[]).includes(k);
+
+// the optional keys a serve still requires, declared by the stage in
+// REQUIRED_KEYS as a comma-separated list of names. the check reads the list by
+// name: it requires exactly what the deployment declares rather than inferring
+// it from STAGE, and production declares its three in cloudflare.config.ts. a
+// name that is not an optional key can only be a deploy-config typo, so it
+// throws instead of quietly requiring nothing; a build reads no list, since it
+// checks client keys only.
+export function declared_required_keys(env: {
+  REQUIRED_KEYS?: string;
+}): readonly OptionalKey[] {
+  const declared = (env.REQUIRED_KEYS ?? "")
+    .split(",")
+    .map((k) => k.trim())
+    .filter(Boolean);
+  const unknown = declared.filter((k) => !is_optional(k));
+  if (unknown.length) {
+    throw new Error(
+      `REQUIRED_KEYS names keys that are not optional: ${unknown.join(", ")}`
+    );
+  }
+  return declared as readonly OptionalKey[];
+}
 
 // sourcemaps are all-or-nothing across two config files that cannot import one
 // another: vite.config.ts emits the maps and installs the upload plugin,

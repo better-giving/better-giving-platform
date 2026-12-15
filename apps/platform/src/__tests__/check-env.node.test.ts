@@ -3,6 +3,7 @@ import { chdir, cwd } from "node:process";
 import { describe, expect, test, vi } from "vitest";
 import {
   CLIENT_KEYS,
+  declared_required_keys,
   is_optional,
   OPTIONAL_KEYS,
   SERVER_KEYS,
@@ -436,6 +437,32 @@ describe("is_optional", () => {
   );
 });
 
+describe("declared_required_keys", () => {
+  test("reads the comma-separated names, trimmed", () => {
+    expect(
+      declared_required_keys({
+        REQUIRED_KEYS: " SLACK_BOT_TOKEN , SMTP_PASSWORD ",
+      })
+    ).toEqual(["SLACK_BOT_TOKEN", "SMTP_PASSWORD"]);
+  });
+
+  test("an absent or blank list declares nothing", () => {
+    expect(declared_required_keys({})).toEqual([]);
+    expect(declared_required_keys({ REQUIRED_KEYS: "  " })).toEqual([]);
+  });
+
+  // only optional keys need declaring, so any other name is a typo in the
+  // deploy config
+  test("a name that is not an optional key throws", () => {
+    expect(() =>
+      declared_required_keys({ REQUIRED_KEYS: "SMTP_PASSWROD" })
+    ).toThrow(/SMTP_PASSWROD/);
+    expect(() =>
+      declared_required_keys({ REQUIRED_KEYS: "DATABASE_URL" })
+    ).toThrow(/not optional/);
+  });
+});
+
 describe("uploads_sourcemaps", () => {
   const terms = [
     "SENTRY_AUTH_TOKEN",
@@ -561,19 +588,40 @@ describe("missing_keys", () => {
     ]);
   });
 
-  // optional off production only: a preview or local start without these
-  // boots, and the senders skip; production still refuses to start without them
+  // the optional keys a serve requires are declared by the stage, not inferred
+  // from STAGE: the three production required before this change are named in
+  // its deploy config (cloudflare.config.ts REQUIRED_KEYS), and the stage that
+  // declares none requires none
   test.each(["SLACK_BOT_TOKEN", "SMTP_PASSWORD", "HUBSPOT_ACCESS_TOKEN"])(
-    "%s is required on production only",
+    "%s is required when the deployment declares it, on any stage",
     (key) => {
       const vars = full();
       delete vars[key];
+      vars.REQUIRED_KEYS = key;
       vars.STAGE = "staging";
-      expect(missing_keys(vars)).toEqual([]);
+      expect(missing_keys(vars)).toEqual([key]);
       vars.STAGE = "production";
       expect(missing_keys(vars)).toEqual([key]);
+      // the stage alone no longer requires it
+      vars.REQUIRED_KEYS = "";
+      expect(missing_keys(vars)).toEqual([]);
     }
   );
+
+  test("every name the deployment declares is required", () => {
+    const vars = full();
+    delete vars.SLACK_BOT_TOKEN;
+    delete vars.SMTP_PASSWORD;
+    vars.REQUIRED_KEYS = "SLACK_BOT_TOKEN, SMTP_PASSWORD";
+    expect(missing_keys(vars)).toEqual(["SLACK_BOT_TOKEN", "SMTP_PASSWORD"]);
+  });
+
+  // a typo in the declared list would otherwise require nothing and pass
+  test("a declared name that is not an optional key fails the serve", () => {
+    expect(() =>
+      missing_keys({ ...full(), REQUIRED_KEYS: "SMTP_PASSWROD" })
+    ).toThrow(/SMTP_PASSWROD/);
+  });
 
   // one case per key rather than a shared loop: a loop's failure names no key
   // and aborts before the later ones run.

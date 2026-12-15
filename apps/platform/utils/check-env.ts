@@ -3,10 +3,10 @@ import { loadEnv } from "vite";
 import {
   CLIENT_KEYS,
   type ClientKey,
+  declared_required_keys,
   is_optional,
   OPTIONAL_KEYS,
   type OptionalKey,
-  PRODUCTION_KEYS,
   SERVER_KEYS,
   type ServerKey,
 } from "../lib/env";
@@ -103,12 +103,12 @@ export function missing_keys(
 ) {
   const required =
     command === "build" ? CLIENT_KEYS : [...SERVER_KEYS, ...CLIENT_KEYS];
-  const prod = command === "serve" && env.STAGE === "production";
+  // a serve requires the optional keys its deployment declares in
+  // REQUIRED_KEYS, whatever its STAGE is; a build checks client keys only and
+  // declares no list
+  const declared = command === "serve" ? declared_required_keys(env) : [];
   return required.filter(
-    (k) =>
-      (!is_optional(k) ||
-        (prod && (PRODUCTION_KEYS as readonly string[]).includes(k))) &&
-      !env[k]?.trim()
+    (k) => (!is_optional(k) || declared.includes(k)) && !env[k]?.trim()
   );
 }
 

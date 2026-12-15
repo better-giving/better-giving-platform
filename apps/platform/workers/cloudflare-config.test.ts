@@ -190,14 +190,16 @@ describe("cloudflare.config.ts stages", () => {
   });
 
   // a deploy replaces the worker's text vars with exactly what is declared
-  test("both stages declare the same text vars, bar the two that belong to one", async () => {
+  test("both stages declare the same text vars, bar the ones that belong to one", async () => {
     const staging = Object.keys(texts(await load())).sort();
     const production = Object.keys(texts(await load("production"))).sort();
     expect(staging.filter((k) => !production.includes(k))).toEqual([
       "HOSTED_SITE_ORIGIN_OVERRIDES",
     ]);
     expect(production.filter((k) => !staging.includes(k))).toEqual([
+      "CONNECTOR_RETURN_URL",
       "OWED_DEDUCTIONS",
+      "REQUIRED_KEYS",
     ]);
   });
 
