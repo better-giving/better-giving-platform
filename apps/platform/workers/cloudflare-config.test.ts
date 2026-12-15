@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { PRODUCTION_RETURN_URL } from "../.server/connector/return-url";
 
 // the config imports the worker entry for its build; the entry's own graph is
 // not what is under test
@@ -200,6 +201,28 @@ describe("cloudflare.config.ts stages", () => {
       "CONNECTOR_RETURN_URL",
       "OWED_DEDUCTIONS",
       "REQUIRED_KEYS",
+    ]);
+  });
+
+  // the declared url, not merely that one exists: it is the url production
+  // serves, held to the server's own constant so a wrong one fails here
+  test("production declares the connector return url the server serves", async () => {
+    expect(texts(await load("production")).CONNECTOR_RETURN_URL).toBe(
+      PRODUCTION_RETURN_URL
+    );
+  });
+
+  // the list's entries, not just the var's name: a credential dropped from it
+  // would stop being required and the test above would stay green
+  test("production's REQUIRED_KEYS names exactly the keys its serve cannot drop", async () => {
+    const declared = String(texts(await load("production")).REQUIRED_KEYS)
+      .split(",")
+      .map((k) => k.trim())
+      .sort();
+    expect(declared).toEqual([
+      "HUBSPOT_ACCESS_TOKEN",
+      "SLACK_BOT_TOKEN",
+      "SMTP_PASSWORD",
     ]);
   });
 
