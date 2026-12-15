@@ -109,3 +109,11 @@ export const resources: Resource[] = [
     size: "5.9 MB",
   },
 ];
+
+/** the file name a resource is served under, taken from its catalogue url */
+export const resource_file = (resource: Resource) =>
+  resource.url.slice(resource.url.lastIndexOf("/") + 1);
+
+/** the catalogue's resource for an exact file name, never a supplied address */
+export const resource_for_file = (file: string) =>
+  resources.find((resource) => resource_file(resource) === file);
