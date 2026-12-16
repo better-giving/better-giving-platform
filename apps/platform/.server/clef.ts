@@ -1,5 +1,10 @@
 import { report_degraded } from "#/errors/report";
-import { ai_runtime, run_gateway_json } from "./cloudflare-ai";
+import {
+  AiGatewayError,
+  ai_runtime,
+  run_gateway_json,
+  unwrap_gateway_json,
+} from "./cloudflare-ai";
 import { ai_gateway } from "./env";
 
 /**
@@ -68,10 +73,20 @@ async function run_clef_rest(
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(timeout_ms),
   });
-  if (!res.ok) throw new Error(`clef ${res.status}`);
-  const body = (await res.json()) as { success?: boolean; result?: unknown };
-  if (body?.success === false) throw new Error("clef gateway error");
-  return body?.success === true && "result" in body ? body.result : body;
+  if (!res.ok) {
+    let detail = "";
+    try {
+      const text = await res.text();
+      if (text) detail = `: ${text.slice(0, 200)}`;
+    } catch {
+      // ignore body read error
+    }
+    throw new AiGatewayError(`${CLEF_MODEL} ${res.status}${detail}`, {
+      status: res.status,
+    });
+  }
+  const body = await res.json();
+  return unwrap_gateway_json(CLEF_MODEL, body, res.status);
 }
 
 function parse_choice_answer<K extends string>(

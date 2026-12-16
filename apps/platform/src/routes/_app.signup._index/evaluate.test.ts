@@ -123,6 +123,56 @@ describe("signup spam evaluation", () => {
         "Remove links or promotional text from the organization name.",
       field: "o_name",
     });
+
+    clef_choices.mockResolvedValueOnce({
+      verdict: { choice: "reject", probabilities: { reject: 0.91 } },
+      category: { choice: "profanity", probabilities: {} },
+      field: { choice: "last_name", probabilities: {} },
+    });
+    expect(
+      await evaluate({
+        first_name: "John",
+        last_name: "Badword",
+        email: "john@example.com",
+      })
+    ).toMatchObject({
+      is_spam: true,
+      field: "last_name",
+      explanation: "Remove inappropriate language from your last name.",
+    });
+
+    clef_choices.mockResolvedValueOnce({
+      verdict: { choice: "reject", probabilities: { reject: 0.88 } },
+      category: { choice: "test_account", probabilities: {} },
+      field: { choice: "email", probabilities: {} },
+    });
+    expect(
+      await evaluate({
+        first_name: "Test",
+        last_name: "User",
+        email: "test@test.com",
+      })
+    ).toMatchObject({
+      is_spam: true,
+      field: "email",
+      explanation: "Enter a valid email address.",
+    });
+
+    clef_choices.mockResolvedValueOnce({
+      verdict: { choice: "reject", probabilities: { reject: 0.9 } },
+      category: { choice: "fake_name", probabilities: {} },
+      field: { choice: "o_name", probabilities: {} },
+    });
+    expect(
+      await evaluate_org({
+        o_name: "qwerqwer12345",
+        email: "hello@gmail.com",
+      })
+    ).toMatchObject({
+      is_spam: true,
+      field: "o_name",
+      explanation: "Enter your organization's real name.",
+    });
   });
 
   it("returns undefined (fails open) when Clef has no answer", async () => {

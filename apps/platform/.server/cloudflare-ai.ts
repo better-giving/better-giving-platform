@@ -4,6 +4,7 @@ import { ai_gateway } from "./env";
 export interface IAiRunOptions {
   gateway?: { id: string };
   returnRawResponse?: boolean;
+  signal?: AbortSignal;
 }
 
 /** the subset of the Workers AI binding this app calls */
@@ -44,7 +45,7 @@ export function ai_runtime(): { ai: IAiBinding; gateway_id: string } | null {
 const is_record = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-function unwrap_gateway_json(
+export function unwrap_gateway_json(
   model: string,
   body: unknown,
   status?: number
@@ -73,17 +74,19 @@ function unwrap_gateway_json(
 
 async function with_timeout<T>(
   timeout_ms: number,
-  run: () => Promise<T>
+  run: (signal: AbortSignal) => Promise<T>
 ): Promise<T> {
+  const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timed_out = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new DOMException("Timed out", "TimeoutError")),
-      timeout_ms
-    );
+    timer = setTimeout(() => {
+      const err = new DOMException("Timed out", "TimeoutError");
+      controller.abort(err);
+      reject(err);
+    }, timeout_ms);
   });
   try {
-    return await Promise.race([run(), timed_out]);
+    return await Promise.race([run(controller.signal), timed_out]);
   } finally {
     clearTimeout(timer);
   }
@@ -107,27 +110,27 @@ export async function run_gateway_json(
     returnRawResponse: true,
   };
 
-  const raw = await with_timeout(opts.timeout_ms, () =>
-    runtime.ai.run(model, input, run_opts)
-  );
+  return with_timeout(opts.timeout_ms, async (signal) => {
+    const raw = await runtime.ai.run(model, input, { ...run_opts, signal });
 
-  if (raw instanceof Response) {
-    if (!raw.ok) {
-      let detail = "";
-      try {
-        const text = await raw.text();
-        if (text) detail = `: ${text.slice(0, 200)}`;
-      } catch {
-        // ignore body read error
+    if (raw instanceof Response) {
+      if (!raw.ok) {
+        let detail = "";
+        try {
+          const text = await raw.text();
+          if (text) detail = `: ${text.slice(0, 200)}`;
+        } catch {
+          // ignore body read error
+        }
+        throw new AiGatewayError(`${model} ${raw.status}${detail}`, {
+          status: raw.status,
+          retryable: is_retryable_status(raw.status),
+        });
       }
-      throw new AiGatewayError(`${model} ${raw.status}${detail}`, {
-        status: raw.status,
-        retryable: is_retryable_status(raw.status),
-      });
+      const body = await raw.json();
+      return unwrap_gateway_json(model, body, raw.status);
     }
-    const body = await raw.json();
-    return unwrap_gateway_json(model, body, raw.status);
-  }
 
-  return unwrap_gateway_json(model, raw);
+    return unwrap_gateway_json(model, raw);
+  });
 }

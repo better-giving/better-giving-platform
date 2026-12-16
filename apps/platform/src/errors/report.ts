@@ -12,6 +12,15 @@ import { redact, redact_text } from "./redact";
 function is_user_error(err: unknown): boolean {
   if (err instanceof HttpError) return err.refused;
   if (err instanceof Response) return err.status >= 400 && err.status < 500;
+  // upstream AI Gateway 4xx (quota, auth, bad gateway id, rate limit) is an
+  // operational error, not a visitor's invalid request
+  if (
+    err &&
+    typeof err === "object" &&
+    (err as { name?: unknown }).name === "AiGatewayError"
+  ) {
+    return false;
+  }
   if (err && typeof err === "object" && "status" in err) {
     const s = (err as { status: unknown }).status;
     return typeof s === "number" && s >= 400 && s < 500;
