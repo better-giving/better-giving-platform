@@ -45,6 +45,7 @@ const call = () =>
 const row = (o: { npo_id?: number; status: string }) => ({
   id: String(BANK_ID),
   npo_id: OWN_NPO,
+  bank_summary: "USD account ending in 4417",
   ...o,
 });
 
@@ -72,7 +73,14 @@ describe("set default payout method", () => {
 
     expect(q.bapp_set_default).toHaveBeenCalledWith(String(BANK_ID), OWN_NPO);
     expect(q.enqueue).toHaveBeenCalledWith(
-      expect.objectContaining({ payload: { npo_id: OWN_NPO } })
+      expect.objectContaining({
+        payload: {
+          npo_id: OWN_NPO,
+          bank_id: String(BANK_ID),
+          bank_summary: "USD account ending in 4417",
+          changed_at: expect.any(String),
+        },
+      })
     );
   });
 

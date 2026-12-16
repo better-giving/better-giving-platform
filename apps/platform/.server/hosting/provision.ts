@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { site_live } from "emails";
+import { send_email_or_throw } from "../email";
 import { mint_key, revoke_key, seal } from "../partner/keys";
 import { MAX_MEMBERS, member_list } from "../partner/members";
 import { send_test } from "../partner/webhook-deliveries";
@@ -23,6 +25,7 @@ import {
   type ITenant,
   scrub,
 } from "./client";
+import { partner_key_live } from "./key-live";
 import { site_host } from "./label";
 import {
   client_of,
@@ -473,6 +476,7 @@ async function finish_endpoint(
     const done =
       (await update_site_if_same_live(db, site, {
         ready_at: sql`now()`,
+        opened_at: sql`coalesce(${hosted_sites.opened_at}, now())`,
         last_error: null,
       })) ?? (await get_site(db, site.npo_id))!;
     return {
@@ -482,4 +486,58 @@ async function finish_endpoint(
   }
   const got = tested?.status ?? tested?.reason ?? "no answer";
   return keep(`event endpoint test was not answered 204 (${got})`);
+}
+
+/** The welcome email replaces the acceptance email for a hosted applicant.
+ * Claim the send before contacting the mail service so concurrent runs cannot
+ * both send. A refusal releases the claim for retry. If the worker stops
+ * abruptly, the claim may remain even though the email never went out. */
+export async function send_welcome(db: DbOrTx, npo_id: number): Promise<void> {
+  const [site] = await db
+    .update(hosted_sites)
+    .set({ welcomed_at: sql`now()` })
+    .where(
+      and(
+        eq(hosted_sites.npo_id, npo_id),
+        hosted_sites.from_application,
+        eq(hosted_sites.state, "live"),
+        isNotNull(hosted_sites.ready_at),
+        partner_key_live,
+        isNotNull(hosted_sites.opened_at),
+        isNull(hosted_sites.welcomed_at)
+      )
+    )
+    .returning();
+  if (!site) return;
+
+  try {
+    const [to] = await db
+      .select({
+        email: registrations.r_id,
+        first_name: registrations.r_first_name,
+        npo_name: npos.name,
+      })
+      .from(registrations)
+      .innerJoin(npos, eq(npos.id, registrations.status_approved_npo_id))
+      .where(eq(registrations.status_approved_npo_id, npo_id))
+      .orderBy(
+        sql`${registrations.updated_at} desc nulls last`,
+        desc(registrations.id)
+      )
+      .limit(1);
+    if (!to) throw new Error(`no application for nonprofit ${npo_id}`);
+    const { node, subject } = site_live.template({
+      first_name: to.first_name || "there",
+      npo_name: to.npo_name,
+      site_host: site_host(site.label),
+      email: to.email,
+    });
+    await send_email_or_throw({ node, subject, to: [to.email] });
+  } catch (err) {
+    await db
+      .update(hosted_sites)
+      .set({ welcomed_at: null })
+      .where(eq(hosted_sites.npo_id, npo_id));
+    throw err;
+  }
 }

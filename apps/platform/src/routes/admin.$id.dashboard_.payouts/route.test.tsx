@@ -207,16 +207,25 @@ async function bank(status: "default" | "under-review" = "default") {
   });
 }
 
-async function render_page() {
+async function render_page(hosted = false) {
   const Stub = createRoutesStub([
     {
-      path: "/admin/:id/dashboard/payouts",
-      Component: Page as any,
-      loader: loader as any,
-      middleware: [
-        async ({ context }, next) => {
-          context.set(admin_ctx, npo_id);
-          return next();
+      // the layout's id, so the page reads its data as the app does
+      id: "routes/admin.$id",
+      path: "/admin/:id",
+      HydrateFallback: () => null,
+      loader: () => ({ site_menu: hosted }),
+      children: [
+        {
+          path: "dashboard/payouts",
+          Component: Page as any,
+          loader: loader as any,
+          middleware: [
+            async ({ context }, next) => {
+              context.set(admin_ctx, npo_id);
+              return next();
+            },
+          ],
         },
       ],
     },
@@ -240,6 +249,24 @@ const no_wise = (screen: Awaited<ReturnType<typeof render_page>>) =>
   expect(screen.container.textContent).not.toMatch(/\bwise\b|money-transfer/i);
 
 describe("the payouts page", () => {
+  // each nonprofit's landing has its own name, and the page is named for the
+  // list it opens from there
+  test.for([
+    { hosted: false, parent: "Dashboard", title: "Payouts" },
+    { hosted: true, parent: "Payouts", title: "Grant items" },
+  ])("reads $parent › $title when hosted is $hosted", async (c) => {
+    await npo();
+
+    const screen = await render_page(c.hosted);
+
+    await expect
+      .element(screen.getByRole("heading", { level: 1, name: c.title }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("link", { name: c.parent, exact: true }))
+      .toHaveAttribute("href", `/admin/${npo_id}/dashboard`);
+  });
+
   test("a nonprofit not on Connect still has the empty payouts table", async () => {
     await npo();
 
@@ -537,7 +564,7 @@ describe("the payouts page", () => {
     const table = screen.getByRole("region", { name: "Payouts", exact: true });
     await expect.element(table.getByText("$77.00")).toBeVisible();
     expect(table.getByText("Pending").query()).toBeNull();
-    expect(table.getByRole("row").elements()).toHaveLength(2);
+    expect(table.element().querySelectorAll("tbody tr")).toHaveLength(1);
     // no bank on file: the heading stays over the paid history, the lead
     // promising a bank payout does not
     expect(screen.getByText(BANK_SUBHEAD).query()).toBeNull();

@@ -11,6 +11,7 @@ import { handle_npo } from "../api.q-don-dist.$npo_id/npo";
 import { handle_lock_tx_created } from "./handle-bal-tx";
 import {
   handle_banking_approved,
+  handle_banking_deleted,
   handle_banking_new_account,
   handle_banking_rejected,
   handle_banking_set_default,
@@ -41,6 +42,7 @@ export { recover_npo } from "../api.q-don-dist.$npo_id/npo";
 export const handlers: Handlers = {
   "banking-approved": handle_banking_approved,
   "banking-default": handle_banking_set_default,
+  "banking-deleted": handle_banking_deleted,
   "banking-new": handle_banking_new_account,
   "banking-rejected": handle_banking_rejected,
   "connect-transfer": transfer_routed_dist,

@@ -74,7 +74,14 @@ describe("new banking application", () => {
       expect.objectContaining({ npo_id: OWN_NPO, status: "under-review" })
     );
     expect(q.enqueue).toHaveBeenCalledWith(
-      expect.objectContaining({ payload: { npo_id: OWN_NPO } })
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          npo_id: OWN_NPO,
+          bank_id: "40000001",
+          bank_summary: "USD account ending in 1234",
+          changed_at: q.bapp_put.mock.calls[0]![1].date_created,
+        }),
+      })
     );
   });
 
@@ -84,13 +91,22 @@ describe("new banking application", () => {
       id: "40000001",
       npo_id: OWN_NPO,
       status: "under-review",
+      bank_summary: "EUR account",
+      date_created: "2026-12-09T18:42:00.000Z",
     });
 
     const res: Response = await call(body(OWN_NPO));
 
     expect(res.status).toBe(302);
     expect(q.enqueue).toHaveBeenCalledWith(
-      expect.objectContaining({ payload: { npo_id: OWN_NPO } })
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          npo_id: OWN_NPO,
+          bank_id: "40000001",
+          bank_summary: "EUR account",
+          changed_at: "2026-12-09T18:42:00.000Z",
+        }),
+      })
     );
   });
 

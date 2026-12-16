@@ -9,12 +9,17 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
-import { revoke_key } from "../partner/keys";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_sites } from "../pg/schema/hosted-sites";
 import { partner_keys, partner_members } from "../pg/schema/partner";
 import { partner_key_live } from "./key-live";
 import { type ILabelSource, label_base, label_candidates } from "./label";
+
+/** the key code uses node:crypto: loaded only when a key is revoked, so a
+ * browser-mode test that approves an application never pulls it in */
+const revoke_key: typeof import("../partner/keys").revoke_key = async (
+  ...args
+) => (await import("../partner/keys")).revoke_key(...args);
 
 export type SiteRow = typeof hosted_sites.$inferSelect;
 type Insertable = Omit<
@@ -64,10 +69,13 @@ export async function sites_with_live_key(
 /** the nonprofit's row, created on first call. the unique indexes are the
  * lock: an insert that conflicts on the label tries the next candidate, one
  * that conflicts on the nonprofit means a concurrent call won and its row is
- * returned. no row is ever overwritten, so a rerun keeps the first label */
+ * returned. no row is ever overwritten, so a rerun keeps the first label.
+ * `from_application` is the acceptance's call: it holds the nonprofit's admin
+ * shut until the site is ready */
 export async function reserve_site(
   db: DbOrTx,
-  src: ILabelSource
+  src: ILabelSource,
+  opts: { from_application: boolean } = { from_application: false }
 ): Promise<SiteRow> {
   for (const label of label_candidates(label_base(src))) {
     const existing = await get_site(db, src.npo_id);
@@ -78,7 +86,7 @@ export async function reserve_site(
     const row = await db.transaction(async (tx) => {
       const [made] = await tx
         .insert(hosted_sites)
-        .values({ npo_id: src.npo_id, label })
+        .values({ npo_id: src.npo_id, label, ...opts })
         .onConflictDoNothing()
         .returning();
       if (made) {
@@ -127,9 +135,8 @@ export async function update_site_if_unchanged(
   return row ?? null;
 }
 
-/** `patch` written only while the row is still live on the partner key `read`
- * holds; null once it failed or a new attempt replaced the key. other writes
- * since (a refresh recording a new version) do not stand in its way */
+/** A successful event test opens the site only if the same payment key
+ * is still valid. An adopted site can answer the test before it has a key. */
 export async function update_site_if_same_live(
   db: DbOrTx,
   read: SiteRow,
@@ -142,8 +149,8 @@ export async function update_site_if_same_live(
       and(
         eq(hosted_sites.npo_id, read.npo_id),
         eq(hosted_sites.state, "live"),
-        // an adopted tenant's row may hold no key
-        sql`${hosted_sites.partner_key_id} is not distinct from ${read.partner_key_id}`
+        partner_key_live,
+        sql`${hosted_sites.partner_key_id} = ${read.partner_key_id}`
       )
     )
     .returning();

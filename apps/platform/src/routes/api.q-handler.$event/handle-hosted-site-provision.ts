@@ -1,14 +1,22 @@
 import { report_error } from "#/errors/report";
 import type { IAttempt, IHostedSiteProvisionPayload } from "@/queue";
 import { hosting_client, type IHostingClient } from "$/hosting/client";
-import { ProvisionError, provision_site } from "$/hosting/provision";
+import {
+  ProvisionError,
+  provision_site,
+  send_welcome,
+} from "$/hosting/provision";
 import type { DbOrTx } from "$/pg/queries/helpers";
+import { is_held_shut } from "$/pg/queries/npo-access";
 
 /**
  * stands up the approved nonprofit's hosted site. every answer is the queue's
  * to read: a return acks, a throw retries.
  *
- * - hosting off by delivery time: acked, nothing written.
+ * - hosting off by delivery time: acked, nothing written. a nonprofit accepted
+ *   with a site stays shut without one, so that is reported for staff.
+ * - ready: the welcome email goes out, once. a refused send is thrown, and the
+ *   retry finds the site ready and only sends.
  * - no such nonprofit, no member to hand the site to, or no email to notify:
  *   reported once and acked; a retry would find the same thing.
  * - a final hosting refusal: provision has left the row `failed` with its
@@ -29,7 +37,15 @@ export async function handle_hosted_site_provision(
   attempt: IAttempt = { last: false },
   hosting: IHostingClient | null = hosting_client()
 ) {
-  if (!hosting) return;
+  if (!hosting) {
+    if (await is_held_shut(db, p.npo_id)) {
+      report_error(new Error("hosting is off for an accepted nonprofit"), {
+        npo_id: p.npo_id,
+        during: "hosted site provision",
+      });
+    }
+    return;
+  }
 
   let result: Awaited<ReturnType<typeof provision_site>>;
   try {
@@ -43,7 +59,7 @@ export async function handle_hosted_site_provision(
   }
 
   const { site, ready } = result;
-  if (ready) return;
+  if (ready) return send_welcome(db, p.npo_id);
   const ctx = { npo_id: p.npo_id, during: "hosted site provision" };
   if (site.state === "failed") {
     report_error(new Error(`hosted site ${site.label} failed`), {

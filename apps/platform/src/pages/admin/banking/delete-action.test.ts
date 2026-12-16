@@ -6,8 +6,10 @@ const q = vi.hoisted(() => ({
   bapp_get: vi.fn(),
   bapp_delete_guarded: vi.fn(),
 }));
+const enqueue = vi.hoisted(() => vi.fn());
 
 vi.mock("$/pg/queries/banking", () => q);
+vi.mock("$/kit/queue", () => ({ enqueue }));
 vi.mock("#/.server/auth", async () =>
   (await import("$/auth/test-utils")).make_auth_mock()
 );
@@ -35,6 +37,7 @@ const call = () =>
   });
 
 beforeEach(() => {
+  enqueue.mockReset();
   q.bapp_get.mockReset();
   q.bapp_delete_guarded.mockReset();
   q.bapp_delete_guarded.mockResolvedValue("deleted");
@@ -48,10 +51,15 @@ describe("delete payout method", () => {
     const res = await call();
 
     expect(res).toEqual({ error: expect.stringMatching(/not found/i) });
+    expect(enqueue).not.toHaveBeenCalled();
   });
 
-  it("deletes a method of the member's own nonprofit", async () => {
-    q.bapp_get.mockResolvedValue({ id: String(BANK_ID), npo_id: OWN_NPO });
+  it("deletes a method of the member's own nonprofit and tells its people which", async () => {
+    q.bapp_get.mockResolvedValue({
+      id: String(BANK_ID),
+      npo_id: OWN_NPO,
+      bank_summary: "USD account ending in 4417",
+    });
 
     const res: Response = await call();
 
@@ -59,6 +67,17 @@ describe("delete payout method", () => {
     expect(q.bapp_delete_guarded).toHaveBeenCalledWith(
       String(BANK_ID),
       OWN_NPO
+    );
+    expect(enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "banking-deleted",
+        payload: {
+          npo_id: OWN_NPO,
+          bank_id: String(BANK_ID),
+          bank_summary: "USD account ending in 4417",
+          changed_at: expect.any(String),
+        },
+      })
     );
   });
 
@@ -71,6 +90,7 @@ describe("delete payout method", () => {
     expect(res).toEqual({
       error: expect.stringMatching(/another payout method as default/i),
     });
+    expect(enqueue).not.toHaveBeenCalled();
   });
 
   it("tells the admin another nonprofit's method is not found and deletes nothing", async () => {

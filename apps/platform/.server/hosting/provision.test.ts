@@ -722,6 +722,22 @@ describe("attempt-scoped idempotency keys", () => {
   });
 });
 
+// an accepted nonprofit's admin opens on this stamp. `ready_at` empties again
+// when a later attempt starts, and must not shut a nonprofit already let in
+test("a site that went ready once stays open through a failed rebuild", async () => {
+  const npo = await seed_site_npo("hope-water");
+  const hosting = new FakeHosting();
+  const first = await run(hosting, npo.id);
+  expect(first.site.opened_at).not.toBeNull();
+
+  hosting.lose_tenant("hope-water");
+  await refresh_site(as_db(t.db), hosting, npo.id);
+  const rebuilt = await run(hosting, npo.id, { transport: answer(500) });
+
+  expect(rebuilt.ready).toBe(false);
+  expect(rebuilt.site.opened_at).toEqual(first.site.opened_at);
+});
+
 describe("a write during the signed test", () => {
   test("a failure recorded while the test is out is not erased and the site is not ready", async () => {
     const npo = await seed_site_npo("hope-water");
@@ -852,6 +868,12 @@ describe("rerun", () => {
     expect(r.site.release_id).toBe("rel-1");
     expect(hosting.count("put_tenant")).toBe(0);
     expect(await keys(npo.id)).toHaveLength(0);
+    expect(r.ready).toBe(false);
+    expect(r.site.opened_at).toBeNull();
+
+    const fixed = await run(hosting, npo.id);
+    expect(fixed.ready).toBe(true);
+    expect(fixed.site.opened_at).not.toBeNull();
   });
 
   test("a tenant hosting is still creating is adopted as creating", async () => {

@@ -30,6 +30,11 @@ interface IDashboardFrame {
   brand?: ReactNode;
   /** the bar's title */
   title?: ReactNode;
+  /** the bar's title under 768px in place of the section's name */
+  phone_title?: string;
+  /** what sits at the bar's end, at every width: from 768px a page with no
+   *  title draws its bar for it */
+  actions?: ReactNode;
 }
 
 /** the whole dashboard page: the registry's app shell (sidebar, phone drawer,
@@ -46,6 +51,8 @@ export function DashboardFrame({
   site_session,
   brand,
   title,
+  phone_title,
+  actions,
 }: IDashboardFrame) {
   const path = useLocation().pathname;
   const submit = useSubmit();
@@ -78,7 +85,7 @@ export function DashboardFrame({
           items: g.links.map((l) => ({
             label: l.title,
             to: l.to,
-            icon: <l.icon.fn />,
+            icon: <l.icon.fn style={{ inlineSize: "1em", blockSize: "1em" }} />,
             current: active?.link === l,
           })),
         }))}
@@ -114,10 +121,12 @@ export function DashboardFrame({
         bar={{
           title: title ?? undefined,
           // the phone's only sign of where you are: the sidebar is a drawer
-          // there. from md the marked row says it, so a page with no title
-          // draws no bar at all, and a page under an `end` link
+          // there. from md the marked row says it, so a page with no title and
+          // no actions draws no bar at all, and a page under an `end` link
           // (campaigns/new) names itself with its own breadcrumb
-          phone_title: title == null ? section?.link.title : undefined,
+          phone_title:
+            title == null ? (phone_title ?? section?.link.title) : undefined,
+          actions,
         }}
         collapsed={collapsed}
         onCollapsedChange={(c) => {

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   index,
   integer,
@@ -63,6 +64,16 @@ export const hosted_sites = pgTable(
     // set once the site's event endpoint passed its signed test
     ready_at: timestamptz("ready_at"),
     refreshed_at: timestamptz("refreshed_at"),
+    // true when accepting an application created the row. the nonprofit then
+    // has no admin, and its applicant sees the application in review, until
+    // `opened_at` is set; the welcome email is its acceptance email. false for
+    // a nonprofit that had its admin before it had a site
+    from_application: boolean("from_application").notNull().default(false),
+    // the first time the site was ready. unlike `ready_at` it is never cleared,
+    // so a later repair takes nobody's admin away
+    opened_at: timestamptz("opened_at"),
+    // claimed just before the welcome email is sent, so it is sent once
+    welcomed_at: timestamptz("welcomed_at"),
     created_at: timestamptz_now("created_at"),
     updated_at: timestamptz_now("updated_at"),
   },
@@ -129,7 +140,11 @@ export const site_sessions = pgTable(
   (t) => [index("site_sessions_npo_id_idx").on(t.npo_id)]
 );
 
-/** the emailed code a site session needs before a bank-detail change. one row
+/** no longer read or written: a bank-detail change needs no emailed code. the
+ * table goes in a later release than this one, since the deployment it replaces
+ * still uses it.
+ *
+ * the emailed code a site session needed before a bank-detail change. one row
  * per code sent; the newest of a session is the current one. `code_hash` is a
  * hash of the row id and the code, so the table holds no code. `wrong_tries`
  * only ever counts up, and a row stops working at five. `verified_at` opens
