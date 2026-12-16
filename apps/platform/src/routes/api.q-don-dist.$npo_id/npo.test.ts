@@ -16,6 +16,15 @@ const test_db = vi.hoisted(() => ({
   /** the next `db.transaction` rejects with this instead of running */
   fail_next_tx: null as Error | null,
 }));
+const sent = vi.hoisted(() => vi.fn());
+const dead_letters = vi.hoisted(() => vi.fn());
+vi.mock("$/cloudflare", async (original) => ({
+  ...(await original<typeof import("$/cloudflare")>()),
+  worker_bindings: () => ({
+    QUEUE: { send: sent },
+    QUEUE_DLQ: { send: dead_letters },
+  }),
+}));
 const enqueue_mock = vi.hoisted(() => vi.fn());
 const report_error_mock = vi.hoisted(() => vi.fn());
 const report_degraded_mock = vi.hoisted(() => vi.fn());
@@ -30,6 +39,7 @@ vi.mock("$/env", async (importOriginal) => {
   return { ...real, stripe: { ...real.stripe, connect_routing: true } };
 });
 vi.mock("$/pg/db", () => ({
+  with_db_scope: (_ctx: unknown, fn: () => Promise<void>) => fn(),
   db: new Proxy(
     {},
     {
@@ -155,6 +165,93 @@ beforeEach(async () => {
 });
 
 describe("handle_npo", () => {
+  it("books an unstarted redelivery once even if a new message repeats that share", async () => {
+    const { run_queue } = await import("../../../workers/queue");
+    const ctx = { waitUntil: vi.fn(), passThroughOnException: vi.fn() };
+    const { don_dist } =
+      await vi.importActual<typeof import("$/kit/queue")>("$/kit/queue");
+    await don_dist([make_input(npo_id)]);
+    expect(sent).toHaveBeenCalledOnce();
+    const body = JSON.parse(JSON.stringify(sent.mock.calls[0]![0]));
+    const deliver = async (id: string, attempts: number) => {
+      const m = { id, body, attempts, ack: vi.fn(), retry: vi.fn() };
+      await run_queue({ queue: "test", messages: [m] }, ctx);
+      expect(m.ack).toHaveBeenCalledOnce();
+      expect(m.retry).not.toHaveBeenCalled();
+    };
+    await deliver("first", 2);
+    expect(dead_letters).not.toHaveBeenCalled();
+    expect(await db().select().from(dists)).toHaveLength(1);
+    const balances = await db().select().from(bal_txs);
+    const pending = await db().select().from(payouts);
+    expect(pending).toMatchObject([{ npo_id, amount: 100 }]);
+
+    await db().execute(
+      sql`update queue_dedupe set claimed_at=now()-interval '29 days' where key like 'split:%'`
+    );
+    await deliver("first", 3);
+    await deliver("second", 1);
+    expect(dead_letters).not.toHaveBeenCalled();
+    expect(enqueue_mock).toHaveBeenCalledTimes(3);
+    for (const followups of enqueue_mock.mock.calls.slice(1)) {
+      expect(followups).toMatchObject([{ id: "don-dist" }]);
+    }
+    // After a start record expires the ledger must still refuse a second payout.
+    expect(report_degraded_mock).not.toHaveBeenCalled();
+    await db().execute(
+      sql`update queue_dedupe set claimed_at=now()-interval '31 days' where key like 'split:%'`
+    );
+    await deliver("expired", 1);
+    expect(report_degraded_mock).toHaveBeenCalledOnce();
+    expect(dead_letters).not.toHaveBeenCalled();
+    expect(await db().select().from(dists)).toHaveLength(1);
+    expect(await db().select().from(bal_txs)).toEqual(balances);
+    expect(await db().select().from(payouts)).toEqual(pending);
+  });
+
+  it("rechecks a concurrent booking that was invisible on the first read", async () => {
+    const { recover_npo } = await import("./npo");
+    const queries = await import("$/pg/queries/dist");
+    const input = make_input(npo_id);
+    await handle_npo(input);
+    const recorded = await db().select().from(payouts);
+    const [dist] = await db().select().from(dists);
+    enqueue_mock.mockClear();
+    // The original transaction becomes visible between the two reads.
+    const lookup = vi
+      .spyOn(queries, "dist_of")
+      .mockResolvedValueOnce(undefined);
+    try {
+      await recover_npo(input);
+      expect(await db().select().from(payouts)).toEqual(recorded);
+      expect(await db().select().from(dists)).toEqual([dist]);
+      expect(enqueue_mock).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          id: "don-dist",
+          payload: expect.objectContaining({ id: dist!.id }),
+        })
+      );
+    } finally {
+      lookup.mockRestore();
+    }
+  });
+
+  it("parks an unresolved start without booking on replay", async () => {
+    const { run_queue } = await import("../../../workers/queue");
+    const ctx = { waitUntil: vi.fn(), passThroughOnException: vi.fn() };
+    const body = { kind: "npo-don-dist", payload: make_input(npo_id) };
+    test_db.fail_next_tx = new Error("booking interrupted");
+    for (const id of ["initial", "replay"]) {
+      const m = { id, body, attempts: 1, ack: vi.fn(), retry: vi.fn() };
+      await run_queue({ queue: "test", messages: [m] }, ctx);
+      expect(m.ack).toHaveBeenCalledOnce();
+    }
+    expect(dead_letters).toHaveBeenCalledTimes(2);
+    expect(await db().select().from(dists)).toHaveLength(0);
+    expect(await db().select().from(payouts)).toHaveLength(0);
+    expect(enqueue_mock).not.toHaveBeenCalled();
+  });
+
   it("resends the don-dist of a settlement whose first enqueue was lost, keyed to its dist", async () => {
     enqueue_mock.mockRejectedValueOnce(new Error("qstash down"));
     await expect(handle_npo(make_input(npo_id))).rejects.toThrow(/qstash down/);
@@ -364,6 +461,47 @@ describe("handle_npo on a share routed to a connected account", () => {
         stripe_details_submitted: true,
       })
       .where(eq(npos.id, npo_id));
+  });
+
+  it("recovers a lost transfer from the committed split without booking again", async () => {
+    const { run_queue } = await import("../../../workers/queue");
+    const ctx = { waitUntil: vi.fn(), passThroughOnException: vi.fn() };
+    const body = { kind: "npo-don-dist", payload: make_input(npo_id) };
+    const deliver = async (id: string) => {
+      const m = { id, body, attempts: 1, ack: vi.fn(), retry: vi.fn() };
+      await run_queue({ queue: "test", messages: [m] }, ctx);
+      expect(m.ack).toHaveBeenCalledOnce();
+      expect(m.retry).not.toHaveBeenCalled();
+    };
+    enqueue_mock.mockRejectedValueOnce(new Error("send refused"));
+    await deliver("initial");
+    expect(dead_letters).toHaveBeenCalledOnce();
+    const [dist] = await db().select().from(dists);
+    expect(dist!.stripe_routed_to).toBe(ACCT);
+    await deliver("recover");
+    expect(dead_letters).toHaveBeenCalledOnce();
+    expect(enqueue_mock.mock.calls[1]).toMatchObject([
+      { id: "don-dist" },
+      {
+        id: "connect-transfer",
+        dedupe: `connect.transfer_${dist!.id}`,
+        payload: { dist_id: dist!.id },
+      },
+    ]);
+    await db()
+      .update(dists)
+      .set({ stripe_transfer_id: "tr_paid" })
+      .where(eq(dists.id, dist!.id));
+    await deliver("paid");
+    expect(enqueue_mock.mock.calls[2]).toMatchObject([{ id: "don-dist" }]);
+    await db()
+      .update(donations)
+      .set({ status: reversed_statuses[0] })
+      .where(eq(donations.id, DON_ID));
+    await deliver("reversed");
+    expect(enqueue_mock).toHaveBeenCalledTimes(3);
+    expect(await db().select().from(dists)).toHaveLength(1);
+    expect(await db().select().from(payouts)).toHaveLength(0);
   });
 
   it("resends the transfer of a routed share whose first enqueue was lost", async () => {
