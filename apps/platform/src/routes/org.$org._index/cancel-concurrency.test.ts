@@ -575,24 +575,38 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
       scope_id = id;
     };
 
+    let mark_site_started!: () => void;
+    const site_started = new Promise<void>((r) => {
+      mark_site_started = r;
+    });
+    let mark_campaign_failed!: () => void;
+    const campaign_failed = new Promise<void>((r) => {
+      mark_campaign_failed = r;
+    });
     let release_site!: () => void;
     const site_gate = new Promise<void>((r) => {
       release_site = r;
     });
-    let closed_when_site_finished: boolean | undefined;
+    let closed_after_site: boolean | undefined;
     const real_hosted_site_of = hosting_queries.hosted_site_of;
     vi.spyOn(hosting_queries, "hosted_site_of").mockImplementationOnce(
       async (...args) => {
+        mark_site_started();
         await site_gate;
-        closed_when_site_finished = scope_state.closed.has(scope_id);
-        return real_hosted_site_of(...args);
+        const result = await real_hosted_site_of(...args);
+        closed_after_site = scope_state.closed.has(scope_id);
+        return result;
       }
     );
     const boom = make_query_terminated_error(
       'select * from "campaigns" where "owner_npo_id" = $1'
     );
-    vi.spyOn(campaign_queries, "campaign_live_for_npo").mockRejectedValueOnce(
-      boom
+    vi.spyOn(campaign_queries, "campaign_live_for_npo").mockImplementationOnce(
+      async () => {
+        await site_started;
+        mark_campaign_failed();
+        throw boom;
+      }
     );
 
     const run = with_db_scope(ctx, () =>
@@ -601,15 +615,26 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
         ...doc_args(make_req("GET")),
       } as never)
     );
-    // give the rejected campaign_live_for_npo a turn to reach catch() before releasing site
-    await Promise.resolve();
-    await Promise.resolve();
+
+    await Promise.all([site_started, campaign_failed]);
+    // let campaign_live_for_npo's rejection reach Promise.all's catch block
+    await new Promise((r) => setTimeout(r, 5));
+    // without the catch drain, with_db_scope would already have rejected and closed the pool
+    const state = await Promise.race([
+      run.then(
+        () => "fulfilled",
+        () => "rejected"
+      ),
+      Promise.resolve("pending"),
+    ]);
+    expect(state).toBe("pending");
     expect(scope_state.closed.has(scope_id)).toBe(false);
+
     release_site();
 
     await expect(run).rejects.toBe(boom);
     await settled();
-    expect(closed_when_site_finished).toBe(false);
+    expect(closed_after_site).toBe(false);
     expect(scope_state.closed.has(scope_id)).toBe(true);
     expect(report_error).not.toHaveBeenCalled();
   });
