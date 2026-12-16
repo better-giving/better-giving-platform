@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vitest";
-import { BLOB_STORE_HOST } from "#/constants/urls";
 import { own_image } from "./campaign-writes";
 
 const R2 = "https://uploads.example.org";
@@ -8,15 +7,6 @@ describe("own_image", () => {
   test("restores a saved r2 upload when UPLOADS_PUBLIC_URL is set", () => {
     expect(own_image(`${R2}/u/hero-Ab1.png`, R2)).toBe(true);
     expect(own_image(`${R2}/u/hero-Ab1.png`, `${R2}/`)).toBe(true);
-  });
-
-  test("still accepts the vercel blob store's uploads", () => {
-    expect(own_image(`https://${BLOB_STORE_HOST}/u/hero-Ab1.png`, R2)).toBe(
-      true
-    );
-    expect(
-      own_image(`https://${BLOB_STORE_HOST}/u/hero-Ab1.png`, undefined)
-    ).toBe(true);
   });
 
   test("rejects an unrelated host", () => {

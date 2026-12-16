@@ -223,8 +223,7 @@ import StartScreen from "../routes/_app.register._index/route";
 
 /** a document the signed-in test user uploaded: the only kind a registration
  * accepts in a document field */
-const doc = (name: string) =>
-  `https://testprivate.private.blob.vercel-storage.com/docs/test-user-id/${name}`;
+const doc = (name: string) => `r2://private/docs/test-user-id/${name}`;
 const mock_get_session = vi.mocked(get_session);
 const TEST_EMAIL = "test@example.com";
 

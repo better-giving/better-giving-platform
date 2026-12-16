@@ -294,8 +294,8 @@ describe("cloudflare.config.ts stages", () => {
   test("the secrets each stage holds beyond the shared ones", async () => {
     const staging = of_type(await load(), "secret");
     const production = of_type(await load("production"), "secret");
-    expect(staging).toHaveLength(26);
-    expect(production).toHaveLength(33);
+    expect(staging).toHaveLength(24);
+    expect(production).toHaveLength(31);
     expect(staging).toContain("DATABASE_URL_UNPOOLED");
     expect(production).not.toContain("DATABASE_URL_UNPOOLED");
     for (const k of [
@@ -306,8 +306,6 @@ describe("cloudflare.config.ts stages", () => {
       expect(production).toContain(k);
       expect(staging).not.toContain(k);
     }
-    expect(staging).toContain("BLOB_PRIVATE_READ_WRITE_TOKEN");
-    expect(production).toContain("BLOB_PRIVATE_READ_WRITE_TOKEN");
   });
 
   // literals, not the config's own SECRETS list: a name dropped from it must
