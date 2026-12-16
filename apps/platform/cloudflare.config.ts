@@ -415,30 +415,27 @@ export default defineConfig(({ isPreview }) => {
       // connector) rejects without it until the 2026-12-22 default
       compatibilityFlags: ["nodejs_compat", "fetch_redirect_error"],
       entrypoint,
-      // logs persist to Workers Observability next to bugsink, which stays the
-      // error tracker. errors/report.ts logs one json object per report, so its
-      // fields are indexed there. redactQueryString drops query strings from
-      // logged urls: finnhub calls carry the api key in `?token=`
-      // (.server/kit/finnhub.ts), as inbound magic-link urls carry a sign-in
-      // token (src/.server/auth/resume-link.ts). traces stay off until no traced
-      // url carries a token in its path: a fetch span records `url.path`, which
-      // holds the photo upload credential in the outgoing
-      // `https://<site>/photo/<token>` (.server/connector/hosted-photo.ts) and
-      // the incoming `/photo-upload/<token>`, and redactQueryString leaves paths
-      // alone. the per-request log row (invocationLogs, on by default) also
-      // records the incoming path, with only id-like segments redacted. server
-      // source maps need no field here: vite.config.ts sets the ssr
-      // environment's build.sourcemap, and
-      // `cf deploy` scans the bundle folder, marks every `.map` a `sourcemap`
-      // module (@cloudflare/build-output-utils scanModules) and uploads them as
-      // `application/source-map` parts with the Worker (cf@1.0.0, on unless the
-      // deploy is a temporary-account one). the client's maps are deleted at
-      // build.
+      // logs and traces persist to Workers Observability next to bugsink, which
+      // stays the error tracker. errors/report.ts logs one json object per
+      // report, so its fields are indexed there. redactQueryString drops query
+      // strings from logged and traced urls: finnhub calls carry the api key in
+      // `?token=` (.server/kit/finnhub.ts), and inbound magic-link
+      // (src/.server/auth/resume-link.ts), password-reset
+      // (src/.server/auth/password-reset.ts) and photo-upload
+      // (src/routes/photo-upload.tsx) urls carry their tokens in query params;
+      // outgoing hosted photo uploads pass the site token in the Authorization
+      // header (.server/connector/hosted-photo.ts). server source maps need no
+      // field here: vite.config.ts sets the ssr environment's build.sourcemap,
+      // and `cf deploy` scans the bundle folder, marks every `.map` a
+      // `sourcemap` module (@cloudflare/build-output-utils scanModules) and
+      // uploads them as `application/source-map` parts with the Worker
+      // (cf@1.0.0, on unless the deploy is a temporary-account one). the
+      // client's maps are deleted at build.
       observability: {
         enabled: true,
         redactQueryString: true,
         logs: { enabled: true },
-        traces: { enabled: false },
+        traces: { enabled: true },
       },
       // a preview carries none: crons and the consumer belong to the real
       // worker, and a preview upload rejects the field.

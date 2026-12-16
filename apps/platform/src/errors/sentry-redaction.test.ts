@@ -24,12 +24,12 @@ vi.mock("#/errors/report", () => ({ report_error, report_unhandled: vi.fn() }));
 vi.mock("react-dom/client", () => ({ hydrateRoot: vi.fn() }));
 
 const TOKEN = "Ab1_Cd2-Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv1Wx2Yz3ab";
-const PATH = `/photo-upload/${TOKEN}`;
+const PATH = `/photo-upload?token=${TOKEN}`;
 
-/** an event carrying the token everywhere a page's path lands */
+/** an event carrying the token everywhere a page's url lands */
 const event = () => ({
   message: `failed on ${PATH}`,
-  request: { url: `https://bg.test${PATH}?x=1` },
+  request: { url: `https://bg.test${PATH}&x=1` },
   exception: { values: [{ value: `POST ${PATH} 500` }] },
   breadcrumbs: [{ category: "navigation", data: { to: PATH } }],
 });
@@ -62,8 +62,22 @@ function expect_redacting(options: Options) {
       hook === "beforeBreadcrumb" ? event().breadcrumbs[0] : event();
     const out = JSON.stringify(fn(input, {}));
     expect(out, hook).not.toContain(TOKEN);
-    expect(out, hook).toContain("/photo-upload/[redacted]");
+    expect(out, hook).toContain("/photo-upload?token=[redacted]");
   }
+  const reset_event = {
+    message: `failed on /login/reset?type=set-password&email=a%40b.co&token=${TOKEN}`,
+    request: {
+      url: `https://bg.test/login/reset?type=set-password&email=a%40b.co&token=${TOKEN}`,
+    },
+  };
+  const reset_out = JSON.stringify(
+    (options.beforeSend as (x: unknown, hint?: unknown) => unknown)(
+      reset_event,
+      {}
+    )
+  );
+  expect(reset_out).not.toContain(TOKEN);
+  expect(reset_out).toContain("token=[redacted]");
 }
 
 /** both hooks a server event leaves through must filter the request's

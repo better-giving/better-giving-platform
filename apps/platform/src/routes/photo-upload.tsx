@@ -1,6 +1,7 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { data } from "react-router";
 import { PhotoUploadPage, type PhotoView } from "#/components/photo-upload";
+import { report_error } from "#/errors/report";
 import {
   photo_too_large,
   photo_types,
@@ -9,19 +10,22 @@ import {
 } from "@/constants/upload";
 import { read_photo_page, save_photo } from "$/connector/photo-page";
 import { db } from "$/pg/db";
-import type { Route } from "./+types/photo-upload.$token";
+import type { Route } from "./+types/photo-upload";
 
-// signed out by design: the token in the path is the whole credential
-export async function loader({ params }: Route.LoaderArgs) {
-  const { page, status } = await read_photo_page(db, params.token);
+const token_of = (request: Request): string =>
+  new URL(request.url).searchParams.get("token") ?? "";
+
+// signed out by design: the token in the query string is the whole credential
+export async function loader({ request }: Route.LoaderArgs) {
+  const { page, status } = await read_photo_page(db, token_of(request));
   return data(page, { status });
 }
 
 // every status explicit: the loader reruns after the action and reads a
 // spent link that saved nothing as 404, and a 200 left implicit would let
 // that status win
-export async function action({ request, params }: Route.ActionArgs) {
-  const { page, status } = await save_photo(db, request, params.token);
+export async function action({ request }: Route.ActionArgs) {
+  const { page, status } = await save_photo(db, request, token_of(request));
   return data(page, { status });
 }
 
@@ -35,17 +39,21 @@ const PRIVATE = {
 /** the page's own upload script asks for the page as json, so it can show
  * progress; same function and statuses as the form's native post, which still
  * renders through the action */
-const upload_as_json: Route.MiddlewareFunction = async (
-  { request, params },
-  next
-) => {
+const upload_as_json: Route.MiddlewareFunction = async ({ request }, next) => {
   const wants_json = request.headers
     .get("accept")
-    ?.startsWith("application/json");
+    ?.toLowerCase()
+    .startsWith("application/json");
   if (request.method !== "POST" || !wants_json) return next();
-  const { page, status } = await save_photo(db, request, params.token);
-  // built here, so the `headers` export never reaches it
-  return Response.json(page, { status, headers: PRIVATE });
+  try {
+    const { page, status } = await save_photo(db, request, token_of(request));
+    // built here, so the `headers` export never reaches it
+    return Response.json(page, { status, headers: PRIVATE });
+  } catch (err) {
+    // a throw before `next()` bypasses this route's `headers()` export
+    report_error(err, { where: "photo upload" });
+    return new Response(null, { status: 500, headers: PRIVATE });
+  }
 };
 
 export const middleware = [upload_as_json];

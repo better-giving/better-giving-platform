@@ -13,6 +13,7 @@ import {
   LOGIN_LINK_TTL_COPY,
   login_link_plugin,
 } from "./options";
+import { reset_password_url } from "./password-reset";
 import { revoke_sessions_on_set_password } from "./set-password";
 
 const deps = {
@@ -37,10 +38,10 @@ export const auth = betterAuth({
 
   emailAndPassword: {
     ...base.emailAndPassword,
-    async sendResetPassword({ user, url }) {
+    async sendResetPassword({ user, url, token }) {
       const { node, subject } = reset_password.template({
         first_name: user.name.split(" ")[0] || user.name,
-        url,
+        url: reset_password_url(url, token),
       });
       await send_email({ node, to: [user.email], subject });
     },

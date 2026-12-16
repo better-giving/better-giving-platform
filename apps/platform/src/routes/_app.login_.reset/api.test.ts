@@ -1,9 +1,23 @@
-import { describe, expect, it } from "vitest";
-import { loader } from "./api";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const thrown = (fn: () => unknown) => {
+const find_verification = vi.hoisted(() => vi.fn());
+const reset_password = vi.hoisted(() => vi.fn());
+const request_password_reset = vi.hoisted(() => vi.fn());
+vi.mock("#/.server/auth", () => ({
+  auth: {
+    $context: Promise.resolve({
+      internalAdapter: { findVerificationValue: find_verification },
+    }),
+    api: { resetPassword: reset_password },
+  },
+  request_password_reset,
+}));
+
+import { action, loader } from "./api";
+
+const thrown = async (fn: () => Promise<unknown>) => {
   try {
-    fn();
+    await fn();
   } catch (e) {
     return e as Response;
   }
@@ -13,26 +27,118 @@ const thrown = (fn: () => unknown) => {
 const call = (request: Request, url: URL) =>
   loader({ request, url, params: {} } as never);
 
+beforeEach(() => {
+  find_verification.mockReset();
+  reset_password.mockReset();
+  request_password_reset.mockReset();
+});
+
+const expect_private = (res: Response) => {
+  expect(res.headers.get("cache-control")).toBe("no-store");
+  expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+  expect(res.headers.get("x-robots-tag")).toBe("noindex");
+};
+
 describe("reset link that expired", () => {
   const q = "type=set-password&email=a%40b.co&token=t1&error=INVALID_TOKEN";
 
-  it("sends the visitor to the expired step without the token", () => {
+  it("sends the visitor to the expired step without the token", async () => {
     const href = `https://x/login/reset?${q}`;
-    const res = thrown(() => call(new Request(href), new URL(href)));
+    const res = await thrown(() => call(new Request(href), new URL(href)));
     expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(
+      "/login/reset?type=expired&email=a%40b.co"
+    );
+    expect_private(res);
+  });
+
+  it("redirects a data request to the same place as the document", async () => {
+    // a client navigation arrives raw: `.data` suffix and `_routes` left in
+    const raw = new Request(
+      `https://x/login/reset.data?${q}&_routes=routes%2F_app.login_.reset`
+    );
+    const res = await thrown(() =>
+      call(raw, new URL(`https://x/login/reset?${q}`))
+    );
     expect(res.headers.get("location")).toBe(
       "/login/reset?type=expired&email=a%40b.co"
     );
   });
 
-  it("redirects a data request to the same place as the document", () => {
-    // a client navigation arrives raw: `.data` suffix and `_routes` left in
-    const raw = new Request(
-      `https://x/login/reset.data?${q}&_routes=routes%2F_app.login_.reset`
-    );
-    const res = thrown(() => call(raw, new URL(`https://x/login/reset?${q}`)));
-    expect(res.headers.get("location")).toBe(
+  it("redirects a direct link whose token is unknown or expired", async () => {
+    const href =
+      "https://x/login/reset?type=set-password&email=a%40b.co&token=dead-tok";
+    find_verification.mockResolvedValueOnce(null);
+    const missing = await thrown(() => call(new Request(href), new URL(href)));
+    expect(missing.status).toBe(302);
+    expect(missing.headers.get("location")).toBe(
       "/login/reset?type=expired&email=a%40b.co"
     );
+    expect(missing.headers.get("cache-control")).toBe("no-store");
+    expect(missing.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(missing.headers.get("x-robots-tag")).toBe("noindex");
+    expect(find_verification).toHaveBeenCalledWith("reset-password:dead-tok");
+
+    find_verification.mockResolvedValueOnce({
+      expiresAt: new Date(Date.now() - 1000),
+    });
+    const stale = await thrown(() => call(new Request(href), new URL(href)));
+    expect(stale.status).toBe(302);
+    expect(stale.headers.get("location")).toBe(
+      "/login/reset?type=expired&email=a%40b.co"
+    );
+  });
+
+  it("keeps a direct link whose token is live", async () => {
+    const href =
+      "https://x/login/reset?type=set-password&email=a%40b.co&token=live-tok";
+    find_verification.mockResolvedValueOnce({
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    const data = await call(new Request(href), new URL(href));
+    expect(data).toEqual({
+      redirect: "/",
+      step: { type: "set-password", email: "a@b.co", token: "live-tok" },
+    });
+  });
+
+  it("strips token and sets private headers on action redirects", async () => {
+    const init_url = new URL(
+      "https://x/login/reset?token=stale-tok&error=INVALID_TOKEN"
+    );
+    const init_fd = new FormData();
+    init_fd.set("email", "a@b.co");
+    request_password_reset.mockResolvedValueOnce(undefined);
+    const init_res = (await action({
+      request: new Request(init_url, { method: "POST", body: init_fd }),
+      url: init_url,
+      params: {},
+    } as never)) as Response;
+    expect(init_res.status).toBe(302);
+    expect(init_res.headers.get("location")).toBe(
+      "/login/reset?type=set-password&email=a%40b.co"
+    );
+    expect_private(init_res);
+
+    const confirm_url = new URL(
+      "https://x/login/reset?type=set-password&email=a%40b.co&token=live-tok"
+    );
+    const confirm_fd = new FormData();
+    confirm_fd.set("intent", "confirm");
+    confirm_fd.set("email", "a@b.co");
+    confirm_fd.set("token", "live-tok");
+    confirm_fd.set("password", "ValidPass1!");
+    confirm_fd.set("password_confirmation", "ValidPass1!");
+    reset_password.mockResolvedValueOnce({ status: true });
+    const ok_res = (await action({
+      request: new Request(confirm_url, { method: "POST", body: confirm_fd }),
+      url: confirm_url,
+      params: {},
+    } as never)) as Response;
+    expect(ok_res.status).toBe(302);
+    expect(ok_res.headers.get("location")).toBe(
+      "/login/reset?type=success&email=a%40b.co"
+    );
+    expect_private(ok_res);
   });
 });

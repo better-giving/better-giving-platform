@@ -85,7 +85,7 @@ export async function create_photo_upload_link(
   }
   return json(
     {
-      url: absolute(`/photo-upload/${issued.token}`),
+      url: absolute(`/photo-upload?token=${issued.token}`),
       expires_at: issued.expires_at,
     },
     201

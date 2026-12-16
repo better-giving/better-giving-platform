@@ -135,7 +135,7 @@ describe("create_photo_upload_link", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     const body = (await res.json()) as { url: string; expires_at: string };
     expect(Object.keys(body).sort()).toEqual(["expires_at", "url"]);
-    const prefix = absolute("/photo-upload/");
+    const prefix = absolute("/photo-upload?token=");
     expect(body.url.startsWith(prefix)).toBe(true);
     const token = body.url.slice(prefix.length);
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);

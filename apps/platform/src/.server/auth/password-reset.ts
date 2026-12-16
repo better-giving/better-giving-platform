@@ -4,6 +4,19 @@ import { auth } from "./auth";
 import { LINK_PER_EMAIL, LINK_PER_IP } from "./login-link";
 import { client_ip, reserve } from "./rate-limit";
 
+/** rewrites better-auth's `/api/auth/reset-password/<token>?callbackURL=...`
+ * link into the same-origin callback url with `token` in its query string, so
+ * no live password-reset token sits in a logged or traced url path */
+export function reset_password_url(url: string, token: string): string {
+  const parsed = new URL(url);
+  const callback = parsed.searchParams.get("callbackURL");
+  if (!callback) return url;
+  const target = new URL(callback, parsed.origin);
+  if (target.origin !== parsed.origin) return url;
+  target.searchParams.set("token", token);
+  return target.toString();
+}
+
 /** mail a password-reset link that lands on the set-password step.
  *
  * Throttled at the login link's quota sizes but in its own buckets, so an

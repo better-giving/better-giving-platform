@@ -22,7 +22,7 @@ import {
 } from "./photo-links";
 import { campaign_status, ended_sql } from "./reads";
 
-/** what `/photo-upload/:token` shows. `gone` is one shape for an unknown,
+/** what `/photo-upload?token=<token>` shows. `gone` is one shape for an unknown,
  * malformed or expired link, a spent one that saved nothing, or one whose
  * campaign was deleted or has ended, so the page tells a guesser nothing. A
  * link that saved its photo shows it as `saved` until `PHOTO_LINK_KEEP_MS`

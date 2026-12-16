@@ -40,7 +40,7 @@ import { campaigns } from "$/pg/schema/campaign";
 import { connector_photo_links } from "$/pg/schema/connector";
 import { npos } from "$/pg/schema/npo";
 import { create_test_db, type TestDb } from "$/pg/test-utils/pglite";
-import * as route from "./photo-upload.$token";
+import * as route from "./photo-upload";
 
 const MIB = 1024 * 1024;
 const DAY = 24 * 60 * 60 * 1000;
@@ -132,11 +132,15 @@ const used_at_of = async () => {
 
 type Result = { data: Record<string, unknown>; init: { status: number } };
 
-const get = async (token: string) => {
-  const request = new Request(`https://bg.test/photo-upload/${token}`);
+const get = async (token?: string) => {
+  const url =
+    token === undefined
+      ? "https://bg.test/photo-upload"
+      : `https://bg.test/photo-upload?token=${encodeURIComponent(token)}`;
+  const request = new Request(url);
   return (await route.loader({
     request,
-    params: { token },
+    params: {},
     context: {},
   } as unknown as Parameters<typeof route.loader>[0])) as unknown as Result;
 };
@@ -176,7 +180,7 @@ const build_of = (mod: object) =>
     routes: {
       photo: {
         id: "photo",
-        path: "photo-upload/:token",
+        path: "photo-upload",
         module: mod,
         children: [],
       },
@@ -212,8 +216,11 @@ const poster =
   ): Promise<Result> => {
     const form = new FormData();
     if (file !== null) form.set("photo", file);
+    const url = token
+      ? `https://bg.test/photo-upload?token=${encodeURIComponent(token)}`
+      : "https://bg.test/photo-upload";
     const res = await serve(
-      new Request(`https://bg.test/photo-upload/${token}`, {
+      new Request(url, {
         method: "POST",
         body: form,
         headers: {
@@ -273,7 +280,7 @@ const markup = (router: ReturnType<typeof router_of>) =>
 const html_of = (loaderData: unknown, actionData?: unknown) =>
   markup(router_of(loaderData, actionData));
 
-describe("GET /photo-upload/:token", () => {
+describe("GET /photo-upload?token=<token>", () => {
   test("a live link shows the campaign and a single image field, never the token", async () => {
     const { token } = await seed();
 
@@ -299,8 +306,9 @@ describe("GET /photo-upload/:token", () => {
     expect(html).not.toContain(token);
   });
 
-  test("unknown, malformed, expired and spent links that saved nothing are one identical 404", async () => {
+  test("missing, unknown, malformed, expired and spent links that saved nothing are one identical 404", async () => {
     const { token } = await seed();
+    const missing = await get(undefined);
     const unknown = await get("A".repeat(43));
     const malformed = await get("not a token");
 
@@ -321,7 +329,7 @@ describe("GET /photo-upload/:token", () => {
       .where(eq(connector_photo_links.campaign_id, fresh.campaign_id));
     const used = await get(fresh.token);
 
-    for (const res of [unknown, malformed, expired, used]) {
+    for (const res of [missing, unknown, malformed, expired, used]) {
       expect(res.init.status).toBe(404);
       expect(res.data).toEqual({ state: "gone" });
     }
@@ -423,7 +431,7 @@ async function seed2() {
 }
 
 describe.each(["document", "script"] as const)(
-  "POST /photo-upload/:token, sent by the %s",
+  "POST /photo-upload?token=<token>, sent by the %s",
   (mode) => {
     const submit = poster(mode);
 
@@ -577,8 +585,8 @@ describe.each(["document", "script"] as const)(
       expect(put).not.toHaveBeenCalled();
     });
 
-    test("unknown and malformed links are the same 404, and store nothing", async () => {
-      for (const token of ["A".repeat(43), "not a token"]) {
+    test("missing, unknown and malformed links are the same 404, and store nothing", async () => {
+      for (const token of ["", "A".repeat(43), "not a token"]) {
         const res = await submit(token, photo([PNG], "image/png", "a.png"));
         expect(res.init.status).toBe(404);
         expect(res.data).toEqual({ state: "gone" });
@@ -978,7 +986,7 @@ describe("the upload script", () => {
     vi.unstubAllGlobals();
   });
 
-  const URL_ = "https://bg.test/photo-upload/tok";
+  const URL_ = "https://bg.test/photo-upload?token=tok";
 
   test("posts the form as json, reports bytes sent, and answers with the server's page", async () => {
     const form = new FormData();
@@ -1117,7 +1125,7 @@ describe("as a document request", () => {
   const handler = createStaticHandler([
     {
       id: "photo",
-      path: "/photo-upload/:token",
+      path: "/photo-upload",
       loader: route.loader as any,
       action: route.action as any,
     },
@@ -1129,7 +1137,7 @@ describe("as a document request", () => {
     form.set("photo", photo([PNG], "image/png", "a.png"));
 
     const context = await handler.query(
-      new Request(`https://bg.test/photo-upload/${token}`, {
+      new Request(`https://bg.test/photo-upload?token=${token}`, {
         method: "POST",
         body: form,
       })
@@ -1160,19 +1168,24 @@ describe("every response from this page", () => {
   });
 
   test("the generic 404 for a dead link carries them", async () => {
-    const res = await serve(new Request("https://bg.test/photo-upload/nope"));
+    const res = await serve(
+      new Request("https://bg.test/photo-upload?token=nope")
+    );
 
     expect(res.status).toBe(404);
     no_leak(res);
   });
 
   test("a loader that throws lands on this route's boundary, with them", async () => {
-    const res = await serve(new Request("https://bg.test/photo-upload/any"), {
-      ...route,
-      loader: () => {
-        throw new Error("db down");
-      },
-    });
+    const res = await serve(
+      new Request("https://bg.test/photo-upload?token=any"),
+      {
+        ...route,
+        loader: () => {
+          throw new Error("db down");
+        },
+      }
+    );
 
     expect(res.status).toBe(500);
     no_leak(res);
@@ -1182,7 +1195,7 @@ describe("every response from this page", () => {
     const { token } = await seed();
 
     const res = await serve(
-      new Request(`https://bg.test/photo-upload/${token}`, {
+      new Request(`https://bg.test/photo-upload?token=${token}`, {
         headers: { accept: "application/json" },
       })
     );
@@ -1195,5 +1208,49 @@ describe("every response from this page", () => {
       campaign: "Library drive",
     });
     expect(await used_at_of()).toBeNull();
+  });
+
+  test("an uppercase Accept: Application/JSON upload still takes the json path, and a middleware throw keeps no-leak headers", async () => {
+    const { token } = await seed();
+    const form = new FormData();
+    form.set("photo", photo([PNG], "image/png", "a.png"));
+
+    const ok = await serve(
+      new Request(`https://bg.test/photo-upload?token=${token}`, {
+        method: "POST",
+        body: form,
+        headers: {
+          accept: "Application/JSON",
+          "x-forwarded-for": "203.0.113.77",
+        },
+      })
+    );
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("content-type")).toContain("application/json");
+    no_leak(ok);
+
+    const err_spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const sel_spy = vi.spyOn(db(), "select").mockImplementationOnce(() => {
+      throw new Error("db down");
+    });
+    try {
+      const form2 = new FormData();
+      form2.set("photo", photo([PNG], "image/png", "a.png"));
+      const boom = await serve(
+        new Request(`https://bg.test/photo-upload?token=${"A".repeat(43)}`, {
+          method: "POST",
+          body: form2,
+          headers: {
+            accept: "application/json",
+            "x-forwarded-for": "203.0.113.78",
+          },
+        })
+      );
+      expect(boom.status).toBe(500);
+      no_leak(boom);
+    } finally {
+      sel_spy.mockRestore();
+      err_spy.mockRestore();
+    }
   });
 });

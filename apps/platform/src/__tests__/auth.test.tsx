@@ -139,6 +139,7 @@ import { betterAuth } from "better-auth/minimal";
 import { admin } from "better-auth/plugins/admin";
 import { eq } from "drizzle-orm";
 import { auth_options, login_link_plugin } from "#/.server/auth/options";
+import { reset_password_url } from "#/.server/auth/password-reset";
 import { reset_rate_limits } from "#/.server/auth/rate-limit";
 import { seed_password_user } from "#/__tests__/fixtures/password-user";
 import { referral_id } from "#/helpers/referral";
@@ -225,8 +226,12 @@ beforeAll(async () => {
     database: drizzleAdapter(test_db.current.db, { provider: "pg", schema }),
     emailAndPassword: {
       ...auth_options(deps).emailAndPassword,
-      async sendResetPassword({ user, url }) {
-        mock_send_email({ type: "reset", email: user.email, url });
+      async sendResetPassword({ user, url, token }) {
+        mock_send_email({
+          type: "reset",
+          email: user.email,
+          url: reset_password_url(url, token),
+        });
       },
     },
   });
@@ -662,13 +667,14 @@ describe("password reset flow", () => {
     await expect.element(screen.getByText(/check your email/i)).toBeVisible();
 
     // extract token from send_email mock
-    // url format: {baseURL}/reset-password/{token}?callbackURL={encoded}
+    // url format: {baseURL}/login/reset?type=set-password&email=...&token={token}
     const reset_call = mock_send_email.mock.calls.find(
       (c: any[]) => c[0]?.type === "reset"
     );
     expect(reset_call).toBeTruthy();
     const reset_url = new URL(reset_call![0].url);
-    const token = reset_url.pathname.split("/reset-password/")[1];
+    expect(reset_url.pathname).toBe("/login/reset");
+    const token = reset_url.searchParams.get("token");
     expect(token).toBeTruthy();
 
     // step 3: navigate to set-password with token (simulates clicking email link)
