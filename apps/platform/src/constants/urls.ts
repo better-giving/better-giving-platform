@@ -35,10 +35,8 @@ export const BLOB_STORE_HOST =
 export const STATIC_ORIGIN = "https://cdn.better.giving";
 
 /**
- * object keys are stored with literal escape sequences in some names
- * (`F%20-%20…`), so each path segment is encoded: a `%` sent as-is would be
- * read by the browser as an escape and the object would 404. separators and
- * ordinary keys come through untouched.
+ * some object names contain a literal `%20`. encode each segment so the
+ * CDN receives that name with its percent sign and the slashes stay intact.
  */
 const encode_key = (path: string) =>
   path.split("/").map(encodeURIComponent).join("/");

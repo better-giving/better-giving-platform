@@ -2,10 +2,8 @@ import type { LoaderFunction } from "react-router";
 import { resource_file, resource_for_file } from "./_app.resources/data";
 
 /**
- * the ten resource downloads are public but their CDN responses carry no
- * cross-origin header, so a browser fetch from this origin is refused. the hub
- * asks this same-origin route for the bytes instead: it takes only a catalogue
- * file name, and reads only that resource's own url.
+ * the CDN does not allow cross-origin reads from the Resource Hub.
+ * serve downloads here using only URLs from the resource catalogue.
  */
 export const resource_download = async (file: string | undefined) => {
   const resource = file ? resource_for_file(file) : undefined;

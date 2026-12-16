@@ -60,7 +60,6 @@ describe("resource_download", () => {
     expect(res.headers.get("content-disposition")).toBe(
       `attachment; filename="${file}"`
     );
-    // the upstream stream is passed through, not read into a buffer
     expect(res.body).toBe(upstream.body);
     expect(await res.text()).toBe("%PDF-1.7\nbody\n");
   });

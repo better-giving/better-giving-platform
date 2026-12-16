@@ -43,8 +43,6 @@ export function ResourceCard({ resource }: { resource: Resource }) {
               const res = await fetch(
                 `/api/resources/download/${encodeURIComponent(file)}`
               );
-              // a failed response is not saved as a PDF; the route answers
-              // with an error status rather than a document
               if (!res.ok) return;
               const blob = await res.blob();
               const a = document.createElement("a");
