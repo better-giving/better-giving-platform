@@ -7,8 +7,6 @@ interface IFeatureTable {
   numbers: Map<string, number>;
 }
 
-// only Better Giving's column is tinted, with the ledger's tinted-component
-// step; the other platform's is neutral, not muted.
 const td_cls = "align-top px-4 py-3";
 
 function Cells({
@@ -26,6 +24,8 @@ function Cells({
       >
         {row.feature}
       </th>
+      {/* only Better Giving's column is tinted, with the ledger's
+          tinted-component step; the other platform's is neutral, not muted */}
       <td className={`${td_cls} bg-secondary`}>
         {row.better_giving}
         <SupRefs ids={row.better_giving_sources} numbers={numbers} />

@@ -62,6 +62,8 @@ describe("recurring donations table", () => {
           .element(screen.getByRole("columnheader", { name, exact: true }))
           .toBeVisible();
       }
+      const recipient = screen.getByRole("columnheader", { name: "Recipient" });
+      expect(recipient.element().clientWidth).toBeGreaterThanOrEqual(160);
       const cancel = screen.getByRole("link", {
         name: "Cancel Casa Esperanza Foundation",
       });

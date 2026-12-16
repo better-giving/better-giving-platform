@@ -31,7 +31,7 @@ export function WiresTable({ rows, on_mark }: IWiresTable) {
             <th scope="col" className="w-1/4 min-w-40">
               Bank account
             </th>
-            <th scope="col">
+            <th scope="col" className="min-w-40">
               <span className="sr-only">Actions</span>
             </th>
           </tr>

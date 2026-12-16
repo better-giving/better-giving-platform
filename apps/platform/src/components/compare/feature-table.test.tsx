@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 import { page } from "vitest/browser";
+import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { FeatureTable } from "./feature-table";
 
 const rows = [
@@ -29,9 +30,7 @@ const render_table = () =>
 
 const border_top = (el: Element) => getComputedStyle(el).borderTopWidth;
 
-afterEach(async () => {
-  await page.viewport(1440, 900);
-});
+afterEach(reset_viewport);
 
 describe("FeatureTable", () => {
   test("the extra rows open under a column-group header, not a value cell", async () => {
@@ -42,7 +41,7 @@ describe("FeatureTable", () => {
   });
 
   test.each([375, 1440])(
-    "at %i it keeps its three columns, dividers, and scrolls in its own box",
+    "at %i it keeps its three columns and dividers, and the page does not scroll sideways",
     async (width) => {
       await page.viewport(width, 800);
       const screen = await render_table();
@@ -50,6 +49,10 @@ describe("FeatureTable", () => {
         await expect
           .element(screen.getByRole("columnheader", { name, exact: true }))
           .toBeVisible();
+      }
+      for (const name of ["Better Giving", "Givebutter"]) {
+        const header = screen.getByRole("columnheader", { name, exact: true });
+        expect(header.element().clientWidth).toBeGreaterThanOrEqual(240);
       }
       const feature = screen.getByRole("rowheader", { name: "Platform fee" });
       const ours = screen.getByRole("cell", { name: "None", exact: true });

@@ -164,6 +164,7 @@ function CancelLink({ sub_id, to_name }: ICancelLink) {
   return (
     <Link
       to={`cancel/${sub_id}`}
+      preventScrollReset
       aria-label={`Cancel ${to_name}`}
       className="inline-block px-2 py-1 rounded text-xs font-bold text-destructive-subtle-fg hover:bg-destructive-4 active:bg-destructive-subtle-active focus-visible:outline-2 focus-visible:outline-ring"
     >

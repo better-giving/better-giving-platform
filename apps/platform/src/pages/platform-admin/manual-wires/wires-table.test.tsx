@@ -157,6 +157,10 @@ describe("manual wires table", () => {
         .element(screen.getByRole("columnheader", { name, exact: true }))
         .toBeVisible();
     }
+    for (const name of ["Nonprofit", "Bank account", "Actions"]) {
+      const header = screen.getByRole("columnheader", { name, exact: true });
+      expect(header.element().clientWidth).toBeGreaterThanOrEqual(160);
+    }
     const cells = screen.container.querySelectorAll("tbody tr:first-child td");
     expect(cells).toHaveLength(5);
     const tops = [...cells].map((c) => c.getBoundingClientRect().top);
