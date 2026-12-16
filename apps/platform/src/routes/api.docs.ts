@@ -46,36 +46,15 @@ export const loader: LoaderFunction = async ({ request, url }) => {
     return not_found();
   }
 
-  let body: ReadableStream<Uint8Array> | null;
-  let type: string | null;
-  if (src.source === "private") {
-    // a url off our store reads as an error, which is the same miss
-    const r = await read_doc(ref).catch(() => null);
-    if (r?.statusCode !== 200) return not_found();
-    body = r.stream;
-    type = r.blob.contentType;
-  } else {
-    // a file from before documents went private. once the job has copied it,
-    // the private copy is read, so the original can go without this link
-    // dying; otherwise the original is read here, for a caller already
-    // checked, rather than redirected to
-    const copy = await moved_copy(ref);
-    if (copy && doc_source(copy)?.source === "private") {
-      const r = await read_doc(copy).catch(() => null);
-      if (r?.statusCode !== 200) return not_found();
-      body = r.stream;
-      type = r.blob.contentType;
-    } else {
-      const r = await fetch(ref, { redirect: "error" }).catch(() => null);
-      if (!r?.ok) return not_found();
-      body = r.body;
-      type = r.headers.get("content-type");
-    }
-  }
-
-  const mime = type?.split(";")[0]?.trim().toLowerCase() ?? "";
+  // Old public links are lookup keys only. Both copied private URLs and
+  // new references name an object in the same private bucket.
+  const target = src.source === "legacy" ? await moved_copy(ref) : ref;
+  if (!target || doc_source(target)?.source !== "private") return not_found();
+  const file = await read_doc(target).catch(() => null);
+  if (!file) return not_found();
+  const mime = file.blob.contentType.split(";")[0]?.trim().toLowerCase() ?? "";
   const inline = INLINE.has(mime);
-  return new Response(body, {
+  return new Response(file.stream, {
     headers: {
       "content-type": inline ? mime : "application/octet-stream",
       "content-disposition": inline ? "inline" : "attachment",

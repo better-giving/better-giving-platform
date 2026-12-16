@@ -22,12 +22,7 @@ export const PUBLIC_IMAGE_TYPES: UploadTypes = Object.fromEntries(
   Object.entries(upload_limits.types).filter(([t]) => t.startsWith("image/"))
 );
 
-/** where user uploads live. While ASSET_BASE_URL is a blob host the build
- * mirrors content-hashed client assets into the same blob store under
- * `assets/` (`utils/upload-client-assets.ts`; r2 otherwise), and html cached
- * from those deploys still points at them, so an upload that could pick its
- * own pathname could replace a live js chunk. One prefix, applied here, keeps
- * the two sets from ever addressing the same object. */
+/** Keep user uploads in a separate namespace from static assets. */
 const PREFIX = "u/";
 
 /** the caller names the file, so treat it as a name and not a path: no
@@ -102,7 +97,7 @@ export const store_upload = (name: string, file: Blob, type: string) =>
 export const DOC_PREFIX = "docs/";
 
 /** stores a checked document in the private store; `type` is what `sniff`
- * confirmed. the url it returns opens nothing without the store's token —
+ * confirmed. its reference is not a public URL —
  * `read_doc` is how it is read. */
 export const store_doc = (
   user_id: string,

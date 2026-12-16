@@ -14,8 +14,6 @@ vi.mock("#/.server/auth", () => ({
 
 vi.mock("$/env", () => ({
   app: { session_secret: "test-session-secret" },
-  blob: { read_write_token: "blob-token" },
-  blob_private: { read_write_token: "private-blob-token" },
   wise: {
     api_url: "https://wise.test",
     api_token: "wise-token",

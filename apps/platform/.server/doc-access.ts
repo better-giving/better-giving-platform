@@ -1,26 +1,15 @@
-import { BLOB_STORE_HOST } from "#/constants/urls";
+import { createHash } from "node:crypto";
 import { owns_ref } from "$/blob-store";
 import { DOC_PREFIX } from "./blob-upload";
-import { blob, blob_private } from "./env";
+import origins from "./legacy-doc-origins.json";
 import { doc_holders, is_npo_member } from "./pg/queries/doc-holders";
 
 /** where a stored document reference points */
 export type DocSource = "private" | "legacy";
 
-/** the host of the store a read-write token belongs to. a token reads
- * `vercel_blob_rw_<store id>_<secret>`, which is how `@vercel/blob` finds it;
- * hostnames compare lowercased. */
-const store_host = (
-  token: string | undefined,
-  access: "private" | "public"
-) => {
-  const id = token?.split("_")[3]?.toLowerCase();
-  return id ? `${id}.${access}.blob.vercel-storage.com` : undefined;
-};
-
-/** a stored reference is a url into our private store (under `docs/`) or an
- * older url in one of our public stores. anything else is no document of ours,
- * so nothing is ever fetched from it — and the store token is never sent to it. */
+/** Private references name bucket keys. Public links require a saved alias.
+ * Historical origins only identify saved records. They are never fetched or
+ * used for new uploads. Reads always use the worker's own bucket. */
 export const doc_source = (
   ref: string
 ): { source: DocSource; path: string } | undefined => {
@@ -32,35 +21,23 @@ export const doc_source = (
   } catch {
     return undefined;
   }
-  // `owns_ref`: a reference only the cloudflare build's bucket writes (`r2:`)
   const own = owns_ref(u);
-  if (!own && u.protocol !== "https:" && u.protocol !== "http:") {
-    return undefined;
-  }
+  if (!own && u.protocol !== "https:") return undefined;
+  if (u.username || u.password || u.port) return undefined;
   // records hold the bare url, and holders are matched on the exact string: a
   // query or fragment would pass the folder check below with no holder found
   if (u.search || u.hash) return undefined;
   // an encoded dot segment decodes past the url parser's own normalising
   if (path.split("/").some((s) => s === "." || s === "..")) return undefined;
-  if (own) {
+  // Match the original stores exactly without publishing their addresses.
+  // Each entry is the SHA-256 hex digest of URL.origin, with no trailing slash.
+  const digest = own ? "" : createHash("sha256").update(u.origin).digest("hex");
+  if (own || origins.private.includes(digest)) {
     return path.startsWith(DOC_PREFIX)
       ? { source: "private", path }
       : undefined;
   }
-  // the local blob emulator the verification stub runs stands in for the store
-  const emulator = process.env.VERCEL_BLOB_API_URL;
-  const private_host =
-    (u.protocol === "https:" &&
-      u.hostname === store_host(blob_private.read_write_token, "private")) ||
-    (!!emulator && u.origin === new URL(emulator).origin);
-  if (private_host && path.startsWith(DOC_PREFIX)) {
-    return { source: "private", path };
-  }
-  const legacy_hosts = [
-    BLOB_STORE_HOST,
-    store_host(blob.read_write_token, "public"),
-  ];
-  if (u.protocol === "https:" && legacy_hosts.includes(u.hostname)) {
+  if (origins.public.includes(digest)) {
     return { source: "legacy", path };
   }
   return undefined;
@@ -90,7 +67,9 @@ export async function can_read_doc(
   if (await is_npo_member(viewer.id, h.npo_ids)) return true;
   // only until a record holds it: after that, who may open it is the record's
   // call, and an uploader no longer on the nonprofit is not on it
-  return !held && path.startsWith(own_folder(viewer.id));
+  return (
+    !held && owns_ref(new URL(ref)) && path.startsWith(own_folder(viewer.id))
+  );
 }
 
 /** where a user's own uploads land: `store_doc` files them by uploader */
@@ -109,7 +88,9 @@ export const may_store_doc = (
   if (next === stored) return true;
   const src = doc_source(next);
   return (
-    src?.source === "private" && src.path.startsWith(own_folder(writer_id))
+    src?.source === "private" &&
+    owns_ref(new URL(next)) &&
+    src.path.startsWith(own_folder(writer_id))
   );
 };
 

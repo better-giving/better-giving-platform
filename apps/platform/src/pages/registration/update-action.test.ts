@@ -44,8 +44,8 @@ import { type IUpdateActionOpts, update_action } from "./update-action";
 const RID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const EMAIL = "jane@test.com";
 const SEEN_AT = "2026-09-01T00:00:00.000Z";
-/** the private store `.env.test`'s token names */
-const STORE = "https://testprivate.private.blob.vercel-storage.com";
+/** the private R2 reference prefix */
+const STORE = "r2://private";
 const OWN_DOC = `${STORE}/docs/u-1/statement-abc.pdf`;
 const OTHERS_DOC = `${STORE}/docs/u-2/passport-xyz.pdf`;
 

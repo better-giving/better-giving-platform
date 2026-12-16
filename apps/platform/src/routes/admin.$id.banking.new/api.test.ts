@@ -32,8 +32,8 @@ import { action } from "./api";
 const OWN_NPO = 11;
 const OTHER_NPO = 22;
 const MEMBER = { id: "u-1", email: "member@test.com" };
-/** the private store `.env.test`'s token names */
-const STORE = "https://testprivate.private.blob.vercel-storage.com";
+/** the private R2 reference prefix */
+const STORE = "r2://private";
 const OWN_STATEMENT = `${STORE}/docs/u-1/statement-abc.pdf`;
 
 const call = (body: object) =>

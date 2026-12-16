@@ -1,10 +1,9 @@
 import { ArrowRight } from "lucide-react";
 import { motion } from "motion/react";
 import { href, Link } from "react-router";
-import { BOOK_A_DEMO } from "#/constants/urls";
+import { BOOK_A_DEMO, STATIC_ORIGIN } from "#/constants/urls";
 
-const hero_img =
-  "https://cnfc6hjkztdschkg.public.blob.vercel-storage.com/landing/fsa-hero.webp";
+const hero_img = `${STATIC_ORIGIN}/landing/fsa-hero.webp`;
 
 export function Hero() {
   return (
@@ -44,7 +43,7 @@ export function Hero() {
               className="btn md:btn-lg btn-primary text-nowrap capitalize inline-flex items-center gap-2"
             >
               Join us today!
-              <ArrowRight className="icon-lg" />
+              <ArrowRight className="icon-sm md:icon-lg" />
             </Link>
             <Link
               to={BOOK_A_DEMO}

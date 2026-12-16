@@ -31,20 +31,15 @@ const fake_bucket = () => {
 
 const text_of = async (s: ReadableStream<Uint8Array>) => new Response(s).text();
 
-const VERCEL_REF =
-  "https://abc.private.blob.vercel-storage.com/docs/u/a-xyz.png";
+const COPIED = "https://old.example/docs/u/a-xyz.png";
 
-const setup = (
-  over: { token?: string; fetch?: typeof fetch; base?: string } = {}
-) => {
+const setup = (over: { base?: string } = {}) => {
   const pub = fake_bucket();
   const priv = fake_bucket();
   const store = r2_store({
     public_bucket: () => pub.bucket,
     private_bucket: () => priv.bucket,
     public_base: () => over.base ?? "https://uploads.example.org",
-    legacy_token: () => over.token,
-    fetch: over.fetch,
   });
   return { store, pub: pub.objects, priv: priv.objects };
 };
@@ -57,7 +52,6 @@ describe("r2 store", () => {
       public_bucket: () => bucket,
       private_bucket: () => bucket,
       public_base: () => "https://uploads.example.org",
-      legacy_token: () => undefined,
     });
     await store.put_public("u/a.svg", new Blob(["<svg/>"]), "image/svg+xml");
     await store.put_public("u/a.png", new Blob(["x"]), "image/png");
@@ -105,7 +99,6 @@ describe("r2 store", () => {
         public_bucket: () => bucket,
         private_bucket: () => bucket,
         public_base: () => base,
-        legacy_token: () => undefined,
       });
       await expect(
         store.put_public("u/a.png", new Blob(["a"]), "image/png")
@@ -126,9 +119,7 @@ describe("r2 store", () => {
     expect(priv.size).toBe(1);
     expect(pub.size).toBe(0);
     expect(store.owns_ref(new URL(url))).toBe(true);
-    expect(
-      store.owns_ref(new URL("https://x.private.blob.vercel-storage.com/a"))
-    ).toBe(false);
+    expect(store.owns_ref(new URL("https://old.example/a"))).toBe(false);
     const r = await store.get_private(url);
     expect(r?.statusCode).toBe(200);
     expect(r?.blob.contentType).toBe("application/pdf");
@@ -144,55 +135,21 @@ describe("r2 store", () => {
     expect(await store.get_private("r2://private/docs/u/x.pdf")).toBeNull();
   });
 
-  test("an r2 reference with no object reads as a miss, with no network call", async () => {
-    const fetch_spy = vi.fn();
-    const { store } = setup({ token: "t", fetch: fetch_spy as never });
-    expect(await store.get_private("r2://private/docs/u/gone.pdf")).toBeNull();
-    expect(fetch_spy).not.toHaveBeenCalled();
-  });
+  test.each([COPIED, "r2://private/docs/u/gone.pdf"])(
+    "a missing key returns null for %s",
+    async (ref) => {
+      expect(await setup().store.get_private(ref)).toBeNull();
+    }
+  );
 
-  test("a vercel url not copied yet falls back to the old store with its token", async () => {
-    const fetch_spy = vi.fn(
-      async () =>
-        new Response("old bytes", { headers: { "content-type": "image/png" } })
-    );
-    const { store } = setup({ token: "tok", fetch: fetch_spy as never });
-    const r = await store.get_private(VERCEL_REF);
-    expect(await text_of(r!.stream)).toBe("old bytes");
-    expect(r?.blob.contentType).toBe("image/png");
-    expect(fetch_spy).toHaveBeenCalledWith(VERCEL_REF, {
-      headers: { authorization: "Bearer tok" },
-      redirect: "error",
-    });
-  });
-
-  test("the old store's token goes only to a vercel blob host", async () => {
-    const fetch_spy = vi.fn();
-    const { store } = setup({ token: "tok", fetch: fetch_spy as never });
-    expect(
-      await store.get_private("https://evil.example.com/docs/u/a.png")
-    ).toBeNull();
-    expect(fetch_spy).not.toHaveBeenCalled();
-  });
-
-  test("a copied file is read from the bucket by the url's pathname, not the old store", async () => {
-    const fetch_spy = vi.fn();
-    const { store, priv } = setup({ token: "tok", fetch: fetch_spy as never });
+  test("a copied file is read using the complete suffixed pathname", async () => {
+    const { store, priv } = setup();
     priv.set("docs/u/a-xyz.png", {
       body: new Blob(["copied"]),
       type: "image/png",
     });
-    const r = await store.get_private(VERCEL_REF);
+    const r = await store.get_private(COPIED);
     expect(await text_of(r!.stream)).toBe("copied");
-    expect(fetch_spy).not.toHaveBeenCalled();
-  });
-
-  test("the fallback is a miss when the old store refuses or no token is set", async () => {
-    const refused = vi.fn(async () => new Response("no", { status: 404 }));
-    const a = setup({ token: "t", fetch: refused as never });
-    expect(await a.store.get_private(VERCEL_REF)).toBeNull();
-    const none = setup();
-    expect(await none.store.get_private(VERCEL_REF)).toBeNull();
   });
 
   test("discarding removes the public upload by its url", async () => {

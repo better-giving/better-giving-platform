@@ -401,7 +401,7 @@ describe("new banking action", () => {
     bankSummary: "USD account ending in 5678",
     bankStatementFile: {
       name: "stmt.pdf",
-      publicUrl: `https://testprivate.private.blob.vercel-storage.com/docs/${USER_ID}/stmt.pdf`,
+      publicUrl: `r2://private/docs/${USER_ID}/stmt.pdf`,
     },
   });
 
