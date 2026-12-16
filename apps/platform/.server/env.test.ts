@@ -10,6 +10,7 @@ const load = async (o: Record<string, string>) => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.resetModules();
 });
 
 describe("env: nowpayments host", () => {
@@ -53,8 +54,16 @@ describe("env: BASE_URL", () => {
 });
 
 describe("env: SITE_DOMAIN", () => {
+  it("absent SITE_DOMAIN refuses to boot", async () => {
+    vi.stubEnv("SITE_DOMAIN", undefined);
+    vi.resetModules();
+    await expect(import("./env")).rejects.toThrow(/SITE_DOMAIN is not set/);
+  });
+
   it.each(["", "   "])("missing or blank (%j) refuses to boot", async (raw) => {
-    await expect(load({ SITE_DOMAIN: raw })).rejects.toThrow(/SITE_DOMAIN/);
+    await expect(load({ SITE_DOMAIN: raw })).rejects.toThrow(
+      /SITE_DOMAIN is not set/
+    );
   });
 
   it.each([
@@ -65,10 +74,13 @@ describe("env: SITE_DOMAIN", () => {
     ".better-giving.dev",
     "better-giving.dev.",
     "better-giving.dev:443",
+    "127.0.0.1",
     "localhost",
     "a..b",
   ])("%j refuses to boot: must be a bare domain", async (raw) => {
-    await expect(load({ SITE_DOMAIN: raw })).rejects.toThrow(/SITE_DOMAIN/);
+    await expect(load({ SITE_DOMAIN: raw })).rejects.toThrow(
+      /SITE_DOMAIN must be a bare domain/
+    );
   });
 
   it.each([

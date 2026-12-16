@@ -239,7 +239,9 @@ describe("cloudflare.config.ts stages", () => {
   test("production holds no sandbox or staging host in any value", async () => {
     const production = await load("production");
     for (const [key, value] of Object.entries(texts(production))) {
-      expect(String(value), key).not.toMatch(/sandbox|staging/i);
+      expect(String(value), key).not.toMatch(
+        /sandbox|staging|better-giving\.dev/i
+      );
     }
     expect(texts(production)).toMatchObject({
       BASE_URL: "https://better.giving",
@@ -459,9 +461,9 @@ describe("cloudflare.config.ts stages", () => {
     expect(bucket(staging, "DOCS_BUCKET")).toBe(
       "bg-platform-blob-private-staging"
     );
-    // a sandbox endpoint must not survive into production
+    // a sandbox or staging endpoint must not survive into production
     for (const value of Object.values(texts(production))) {
-      expect(value).not.toMatch(/sandbox|staging/i);
+      expect(value).not.toMatch(/sandbox|staging|better-giving\.dev/i);
     }
   });
 });

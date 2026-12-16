@@ -163,6 +163,24 @@ describe("/login ?redirect=", () => {
     expect(res).toEqual({ to: "/marketplace", site_domain: "better.giving" });
   });
 
+  it("exposes a non-default SITE_DOMAIN from the loader", async () => {
+    vi.stubEnv("SITE_DOMAIN", "better-giving.dev");
+    vi.resetModules();
+    try {
+      const { loader: fresh_loader } = await import("./route");
+      const res = await fresh_loader({
+        ...doc_args(new Request("https://app.test/login")),
+      } as any);
+      expect(res).toEqual({
+        to: "/marketplace",
+        site_domain: "better-giving.dev",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
   it("sends a signed-in submitter home, not off-site", async () => {
     session.user = { id: "u1" };
     const res = await action({

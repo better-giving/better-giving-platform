@@ -8,7 +8,10 @@ import {
   slugify,
 } from "./label";
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.resetModules();
+});
 
 const pick = (
   slug: string | null,

@@ -20,7 +20,7 @@ export const base_url = required("BASE_URL", process.env.BASE_URL).replace(
 
 // bare domain hosted sites live under (e.g. "better.giving", "better-giving.dev")
 const BARE_DOMAIN_RE =
-  /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
+  /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:[a-z]{2,}|xn--[a-z0-9-]+)$/;
 const raw_site_domain = required(
   "SITE_DOMAIN",
   process.env.SITE_DOMAIN?.trim()

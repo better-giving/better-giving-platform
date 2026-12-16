@@ -10,6 +10,7 @@ vi.mock("$/site-auth/flow", () => ({
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.resetModules();
   site_exists_mock.mockReset();
 });
 
