@@ -36,16 +36,8 @@ vi.mock("#/.server/auth", async () => ({
   consume: (await import("#/.server/auth/rate-limit")).consume,
   to_auth: vi.fn(() => new Response(null, { status: 302 })),
 }));
-// the bank page's code mail and its queue
-const fail = vi.hoisted(() => ({ mail: false }));
-const mails = vi.hoisted(
-  () => [] as Array<{ to: string[]; subject: string; node: unknown }>
-);
 vi.mock("$/email", () => ({
-  send_email_or_throw: vi.fn(async (m: never) => {
-    if (fail.mail) throw new Error("smtp down");
-    mails.push(m);
-  }),
+  send_email_or_throw: vi.fn(async () => {}),
   sender: "t <t@t.com>",
 }));
 vi.mock("$/kit/queue", () => ({
@@ -110,7 +102,6 @@ vi.mock("./auth", () => ({ auth: { api: { getSession: vi.fn() } } }));
 
 import { eq } from "drizzle-orm";
 import * as jose from "jose";
-import { render } from "react-email";
 import { RouterContextProvider } from "react-router";
 import { admin_ctx, user_ctx as mock_user_ctx, site_ctx } from "#/.server/auth";
 import { verify_recipient } from "#/.server/wise-grant";
@@ -118,10 +109,7 @@ import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { doc_args } from "#/__tests__/fixtures/route-args";
 import { loader as login_loader } from "#/routes/_app.login/route";
 import { action as slug_action } from "#/routes/_app.login_.site/route";
-import {
-  loader as bank_page,
-  action as bank_post,
-} from "#/routes/admin.$id.banking.new/api";
+import { action as bank_post } from "#/routes/admin.$id.banking.new/api";
 import { loader as docs_loader } from "#/routes/api.docs";
 import { action as upload_action } from "#/routes/api.file-upload";
 import { loader as stripe_callback } from "#/routes/api.stripe-connect.callback/route";
@@ -142,30 +130,11 @@ import { npo_owned_by_regnum } from "$/pg/queries/npo";
 import { npo_admin_member, npo_admins, user_npos } from "$/pg/queries/user";
 import { user as user_table } from "$/pg/schema/auth";
 import { banking_apps } from "$/pg/schema/banking";
-import {
-  hosted_sites,
-  site_bank_codes,
-  site_sessions,
-} from "$/pg/schema/hosted-sites";
+import { hosted_sites, site_sessions } from "$/pg/schema/hosted-sites";
 import { npos } from "$/pg/schema/npo";
 import { partner_members } from "$/pg/schema/partner";
 import { user_invites, user_npo_memberships } from "$/pg/schema/user";
 import { create_test_db } from "$/pg/test-utils/pglite";
-import {
-  bank_post_of,
-  CODE_TTL_MS,
-  consume_unlock,
-  is_unlocked,
-  MAX_WRONG,
-  RESEND_MS,
-  read_finish,
-  release_unlock,
-  send_code,
-  sign_finish,
-  step_of,
-  UNLOCK_MS,
-  verify_code,
-} from "$/site-auth/bank-code";
 import { begin_sign_in, finish_sign_in, site_exists } from "$/site-auth/flow";
 import {
   create_site_session,
@@ -379,6 +348,59 @@ describe("a hosted nonprofit's member list", () => {
     ]);
 
     expect(await user_npos(jane.id)).toEqual([{ id: npo.id }]);
+  });
+});
+
+describe("a nonprofit accepted with a site that has not been ready yet", () => {
+  const held = async () => {
+    const npo = await nonprofit(true);
+    await db()
+      .update(hosted_sites)
+      .set({ from_application: true, opened_at: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
+    return npo;
+  };
+  const open = (npo_id: number) =>
+    db()
+      .update(hosted_sites)
+      .set({ opened_at: new Date().toISOString() })
+      .where(eq(hosted_sites.npo_id, npo_id));
+
+  it("opens for nobody, by a membership row or by its site's list, until the site is ready", async () => {
+    const npo = await held();
+    const member = await person("ada@hope.test");
+    await hold(member.id, npo.id);
+    expect(await mdlwr(member, npo.id)).toBe(403);
+    expect(await user_npos(member.id)).toEqual([]);
+
+    await put_members(db() as never, npo.id, 1, [
+      { email: "ada@hope.test", money: true },
+    ]);
+    expect(await mdlwr(member, npo.id)).toBe(403);
+
+    await open(npo.id);
+    expect(await mdlwr(member, npo.id)).toBe(200);
+  });
+
+  it("refuses a person signed in through the site until then", async () => {
+    const npo = await held();
+    await put_members(db() as never, npo.id, 1, [
+      { email: "ada@hope.test", money: true },
+    ]);
+    const { token } = await create_site_session(db() as never, {
+      npo_id: npo.id,
+      email: "ada@hope.test",
+    });
+    const asks = () =>
+      read_site_session(
+        db() as never,
+        new Request("https://app.test", {
+          headers: { cookie: `${SITE_SESSION_COOKIE}=${token}` },
+        })
+      );
+    expect(await asks()).toBeNull();
+    await open(npo.id);
+    expect(await asks()).not.toBeNull();
   });
 });
 
@@ -645,19 +667,6 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
       id: site_row(token),
     };
   }
-  /** the emailed code, sent and then entered right */
-  async function verify(session_id: string) {
-    let code = "";
-    await send_code(db() as never, {
-      session_id,
-      mail: async (c) => {
-        code = c;
-      },
-    });
-    expect(await verify_code(db() as never, { session_id, code })).toEqual({
-      state: "ok",
-    });
-  }
 
   const wise = (
     path: string,
@@ -699,35 +708,46 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  /** who the proxy takes the caller for: the one user a recipient it creates
+   * is granted to */
+  const granted_to = async (cookie: string, referer?: string) => {
+    const res = await wise("v1/accounts", {
+      cookie,
+      referer,
+      method: "POST",
+      body: "{}",
+    });
+    expect(res.status).toBe(200);
+    const { bg_grant } = await res.json();
+    const ids = [
+      ...(await db().select({ id: site_sessions.id }).from(site_sessions)).map(
+        site_user_id
+      ),
+      current.user.id,
+    ];
+    for (const id of ids) {
+      if (await verify_recipient(id, 4242, bg_grant)) return id;
+    }
+    return null;
+  };
+
   describe("the Wise proxy behind the bank form", () => {
     it("refuses a caller with no session at all, as it always did", async () => {
       expect((await wise("v1/currencies")).status).toBe(401);
       expect(wise_calls()).toHaveLength(0);
     });
 
-    it("refuses a site session until its emailed code is verified", async () => {
+    it("answers a site session", async () => {
       const m = await member();
-      const res = await wise("v1/currencies", { cookie: m.cookie });
-      expect(res.status).toBe(403);
-      expect(wise_calls()).toHaveLength(0);
-    });
-
-    it("answers a site session once its code is verified, and leaves the code unspent", async () => {
-      const m = await member();
-      await verify(m.id);
-
       const res = await wise("v1/currencies", { cookie: m.cookie });
 
       expect(res.status).toBe(200);
       expect(wise_calls()).toHaveLength(1);
       expect(String(wise_calls()[0][0])).toMatch(/\/v1\/currencies$/);
-      // the banking post is what spends it
-      expect(await is_unlocked(db() as never, m.id)).toBe(true);
     });
 
     it("keeps its own list of what it forwards for a site session too", async () => {
       const m = await member();
-      await verify(m.id);
       const res = await wise("v1/profiles", { cookie: m.cookie });
       expect(res.status).toBe(403);
       expect(wise_calls()).toHaveLength(0);
@@ -735,8 +755,6 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
 
     it("hands a created recipient a grant that is the site session's own", async () => {
       const m = await member();
-      await verify(m.id);
-
       const res = await wise("v1/accounts", {
         cookie: m.cookie,
         method: "POST",
@@ -751,9 +769,8 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
       );
     });
 
-    it("refuses a member whose Money access is off, even with a verified code", async () => {
+    it("refuses a member whose Money access is off", async () => {
       const m = await member();
-      await verify(m.id);
       await put_members(db() as never, m.npo.id, 2, [
         { email: "ada@hope.test", money: false },
       ]);
@@ -764,21 +781,8 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
       expect(wise_calls()).toHaveLength(0);
     });
 
-    it("refuses another session of the same person whose own code is not verified", async () => {
-      const first = await member();
-      await verify(first.id);
-      // the same email, signed in through another hosted nonprofit
-      const other = await member(true, "ada@hope.test");
-
-      const res = await wise("v1/currencies", { cookie: other.cookie });
-
-      expect(res.status).toBe(403);
-      expect(wise_calls()).toHaveLength(0);
-    });
-
     it("refuses a site session once its site is no longer live", async () => {
       const m = await member();
-      await verify(m.id);
       await db()
         .update(hosted_sites)
         .set({ state: "paused" })
@@ -789,29 +793,12 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
       );
     });
 
-    it("refuses a site session whose code has been spent by the banking post", async () => {
-      const m = await member();
-      await verify(m.id);
-      expect(await consume_unlock(db() as never, m.id)).not.toBeNull();
-
-      expect((await wise("v1/currencies", { cookie: m.cookie })).status).toBe(
-        403
-      );
-      expect(wise_calls()).toHaveLength(0);
-    });
-
     it("goes by the site session when an account that does not reach the nonprofit is signed in beside it", async () => {
       const m = await member();
       current.user = { id: "u-donor", email: "donor@x.test", role: "user" };
 
       // the layout reads this person as the site session, so the form does too
-      expect((await wise("v1/currencies", { cookie: m.cookie })).status).toBe(
-        403
-      );
-      await verify(m.id);
-      expect((await wise("v1/currencies", { cookie: m.cookie })).status).toBe(
-        200
-      );
+      expect(await granted_to(m.cookie)).toBe(site_user_id({ id: m.id }));
     });
 
     it("goes by the account when it reaches the nonprofit, whatever site cookie it carries", async () => {
@@ -824,10 +811,7 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
       ]);
       current.user = admin;
 
-      // no code verified, and still answered: the account is acting
-      expect((await wise("v1/currencies", { cookie: m.cookie })).status).toBe(
-        200
-      );
+      expect(await granted_to(m.cookie)).toBe(admin.id);
     });
 
     it("goes by the account on a page of a nonprofit it reaches, though the site cookie is for another", async () => {
@@ -841,27 +825,20 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
       const page = `https://app.test/admin/${other.id}/banking/new`;
 
       // the page is the other nonprofit's, and the account reaches it
-      expect(
-        (await wise("v1/currencies", { cookie: m.cookie, referer: page }))
-          .status
-      ).toBe(200);
+      expect(await granted_to(m.cookie, page)).toBe(boss.id);
       // from the site's own page the site session is who is acting
       expect(
-        (
-          await wise("v1/currencies", {
-            cookie: m.cookie,
-            referer: `https://app.test/admin/${m.npo.id}/banking/new`,
-          })
-        ).status
-      ).toBe(403);
+        await granted_to(
+          m.cookie,
+          `https://app.test/admin/${m.npo.id}/banking/new`
+        )
+      ).toBe(site_user_id({ id: m.id }));
     });
 
     it("goes by the account for staff, whatever site cookie it carries", async () => {
       const m = await member();
       current.user = { id: "u-staff", email: "s@x.test", role: "admin" };
-      expect((await wise("v1/currencies", { cookie: m.cookie })).status).toBe(
-        200
-      );
+      expect(await granted_to(m.cookie)).toBe("u-staff");
     });
 
     it("goes by the account on a page that is not an admin page, such as the referral payout", async () => {
@@ -869,15 +846,13 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
       const donor = { id: "u-donor", email: "donor@x.test", role: "user" };
       current.user = donor;
 
-      // no code verified, and answered: the site has no part in that page
+      // the site has no part in that page
       expect(
-        (
-          await wise("v1/currencies", {
-            cookie: m.cookie,
-            referer: "https://app.test/dashboard/referrals/payout",
-          })
-        ).status
-      ).toBe(200);
+        await granted_to(
+          m.cookie,
+          "https://app.test/dashboard/referrals/payout"
+        )
+      ).toBe(donor.id);
     });
 
     it("ignores a referer from another site", async () => {
@@ -888,15 +863,16 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
         { email: "boss@other.test", money: true },
       ]);
       current.user = boss;
-      const res = await wise("v1/currencies", {
-        cookie: m.cookie,
-        referer: `https://elsewhere.test/admin/${other.id}/banking/new`,
-      });
       // no page to go by: the site session's own nonprofit stands in
-      expect(res.status).toBe(403);
+      expect(
+        await granted_to(
+          m.cookie,
+          `https://elsewhere.test/admin/${other.id}/banking/new`
+        )
+      ).toBe(site_user_id({ id: m.id }));
     });
 
-    it("leaves an account session as it was: no code, no site lookup", async () => {
+    it("leaves an account session as it was: no site lookup", async () => {
       current.user = { id: "u-acct", email: "acct@hope.test", role: "user" };
       const res = await wise("v1/currencies");
       expect(res.status).toBe(200);
@@ -935,26 +911,16 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
       expect(blob_put).not.toHaveBeenCalled();
     });
 
-    it("refuses a site session until its code is verified", async () => {
+    it("files a site session's document in its own folder, so its bank post can name it", async () => {
       const m = await member();
-      expect(status_of(await upload(m.cookie))).toBe(403);
-      expect(blob_put).not.toHaveBeenCalled();
-    });
-
-    it("files a verified site session's document in its own folder, so its bank post can name it", async () => {
-      const m = await member();
-      await verify(m.id);
-
       expect(status_of(await upload(m.cookie))).toBe(200);
 
       const [path] = blob_put.mock.calls[0];
       expect(path.startsWith(`docs/${site_user_id({ id: m.id })}/`)).toBe(true);
-      expect(await is_unlocked(db() as never, m.id)).toBe(true);
     });
 
     it("files under the site session when an account that does not reach the nonprofit is signed in beside it", async () => {
       const m = await member();
-      await verify(m.id);
       current.user = { id: "u-donor", email: "donor@x.test", role: "user" };
 
       expect(status_of(await upload(m.cookie))).toBe(200);
@@ -965,14 +931,12 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
 
     it("gives a site session no way into the public image store", async () => {
       const m = await member();
-      await verify(m.id);
       expect(status_of(await upload(m.cookie, "image"))).toBe(403);
       expect(blob_put).not.toHaveBeenCalled();
     });
 
     it("refuses a member whose Money access is off", async () => {
       const m = await member();
-      await verify(m.id);
       await put_members(db() as never, m.npo.id, 2, [
         { email: "ada@hope.test", money: false },
       ]);
@@ -1143,329 +1107,12 @@ describe("the site sign-in routes", () => {
   });
 });
 
-describe("the emailed bank code", () => {
-  const as_db = (x: unknown) => x as DbOrTx;
-  let t: TestDb;
-  let sid: string;
-  let sent: string[];
-  const T0 = new Date("2026-12-07T12:00:00Z");
-  const at = (ms: number) => new Date(T0.getTime() + ms);
-
-  beforeAll(async () => {
-    t = await create_test_db();
-  }, 30_000);
-  afterAll(async () => {
-    await t?.client.close();
-  });
-
-  beforeEach(async () => {
-    await t.db.delete(site_bank_codes);
-    await t.db.delete(site_sessions);
-    await t.db.delete(hosted_sites);
-    await t.db.delete(npos);
-    const npo = await seed_npo(t.db, {
-      slug: "l",
-      registration_number: "EIN-C",
-    });
-    sid = createHash("sha256").update("tok").digest("hex");
-    await t.db.insert(site_sessions).values({
-      id: sid,
-      npo_id: npo.id,
-      email: "ada@l.test",
-      expires_at: at(12 * 3_600_000).toISOString(),
-    });
-    sent = [];
-  });
-
-  const send = (now = T0) =>
-    send_code(as_db(t.db), {
-      session_id: sid,
-      now,
-      mail: async (code) => {
-        sent.push(code);
-      },
-    });
-  const verify = (code: string, now = T0) =>
-    verify_code(as_db(t.db), { session_id: sid, code, now });
-  const wrong_of = (code: string) => (code === "000000" ? "111111" : "000000");
-
-  describe("sending a code", () => {
-    test("emails six digits and stores no code", async () => {
-      expect(await send()).toEqual({ sent: true, wait_s: 30 });
-      expect(sent).toHaveLength(1);
-      expect(sent[0]).toMatch(/^\d{6}$/);
-      const rows = await t.db.select().from(site_bank_codes);
-      expect(JSON.stringify(rows)).not.toContain(sent[0]);
-    });
-
-    test("a second code inside thirty seconds is refused with the seconds left; at thirty it goes", async () => {
-      await send();
-      expect(await send(at(10_000))).toEqual({ sent: false, wait_s: 20 });
-      expect(await send(at(RESEND_MS - 1))).toMatchObject({ sent: false });
-      expect(sent).toHaveLength(1);
-      expect(await send(at(RESEND_MS))).toMatchObject({ sent: true });
-      expect(sent).toHaveLength(2);
-    });
-
-    test("two sends at once make one code", async () => {
-      const [a, b] = await Promise.all([send(), send()]);
-      expect([a.sent, b.sent].sort()).toEqual([false, true]);
-      expect(sent).toHaveLength(1);
-    });
-  });
-
-  describe("checking a code", () => {
-    test("the right code opens the form", async () => {
-      await send();
-      expect(await verify(sent[0], at(1000))).toEqual({ state: "ok" });
-      expect(await is_unlocked(as_db(t.db), sid, at(2000))).toBe(true);
-    });
-
-    test("a wrong code says so and counts down the tries", async () => {
-      await send();
-      expect(await verify(wrong_of(sent[0]))).toEqual({
-        state: "wrong",
-        tries_left: 4,
-      });
-      expect(await verify(wrong_of(sent[0]))).toEqual({
-        state: "wrong",
-        tries_left: 3,
-      });
-      expect(await is_unlocked(as_db(t.db), sid)).toBe(false);
-    });
-
-    test("the fifth wrong code kills that code: the right one no longer works", async () => {
-      await send();
-      for (let i = 1; i < MAX_WRONG; i++) await verify(wrong_of(sent[0]));
-      expect(await verify(wrong_of(sent[0]))).toEqual({ state: "too_many" });
-      expect(await verify(sent[0])).toEqual({ state: "too_many" });
-      expect(await is_unlocked(as_db(t.db), sid, at(1000))).toBe(false);
-      expect((await step_of(as_db(t.db), sid, at(1000))).state).toBe(
-        "too_many"
-      );
-      // a new code, once the wait is over, starts clean
-      await send(at(RESEND_MS));
-      expect(await verify(sent[1], at(RESEND_MS + 1000))).toEqual({
-        state: "ok",
-      });
-    });
-
-    test("many wrong codes at once count to five and no further, and the right code loses", async () => {
-      await send();
-      const wrongs = Array.from({ length: 12 }, () =>
-        verify(wrong_of(sent[0]))
-      );
-      const right = verify(sent[0]);
-      await Promise.all([...wrongs, right]);
-      const [row] = await t.db.select().from(site_bank_codes);
-      expect(row.wrong_tries).toBeLessThanOrEqual(MAX_WRONG);
-      // however the race fell, never five wrong tries and an open form together
-      if (row.wrong_tries >= MAX_WRONG) expect(row.verified_at).toBeNull();
-    });
-
-    test("a code is good for ten minutes and not a second more; an expired one is no use", async () => {
-      await send();
-      expect(await verify(sent[0], at(CODE_TTL_MS - 1000))).toEqual({
-        state: "ok",
-      });
-      await t.db.delete(site_bank_codes);
-      await send();
-      expect(await verify(sent[0], at(CODE_TTL_MS))).toEqual({
-        state: "expired",
-      });
-      expect(await is_unlocked(as_db(t.db), sid, at(CODE_TTL_MS))).toBe(false);
-    });
-
-    test("once a code has opened the form it answers only to itself", async () => {
-      await send();
-      await verify(sent[0]);
-      expect(await verify(sent[0], at(1000))).toEqual({ state: "ok" });
-      expect(await verify(wrong_of(sent[0]), at(1000))).toEqual({
-        state: "none",
-      });
-    });
-
-    test("a code that was used is spent: it is not in hand, and typing it asks for a new one", async () => {
-      await send();
-      await verify(sent[0]);
-      await consume_unlock(as_db(t.db), sid, at(1000));
-      expect((await step_of(as_db(t.db), sid, at(2000))).live).toBe(false);
-      expect(await verify(sent[0], at(2000))).toEqual({ state: "expired" });
-    });
-
-    test("the stored hash is keyed: the same id and code do not hash to a bare sha-256", async () => {
-      await send();
-      const [row] = await t.db.select().from(site_bank_codes);
-      const bare = createHash("sha256")
-        .update(`${row.id}:${sent[0]}`)
-        .digest("hex");
-      expect(row.code_hash).not.toBe(bare);
-    });
-
-    test("no code sent yet", async () => {
-      expect(await verify("123456")).toEqual({ state: "none" });
-    });
-
-    test("only the session's own code counts", async () => {
-      await send();
-      const other = createHash("sha256").update("other").digest("hex");
-      const [s] = await t.db.select().from(site_sessions);
-      await t.db.insert(site_sessions).values({ ...s, id: other });
-      expect(
-        await verify_code(as_db(t.db), {
-          session_id: other,
-          code: sent[0],
-          now: T0,
-        })
-      ).toEqual({ state: "none" });
-    });
-  });
-
-  describe("one change per code", () => {
-    test("the open form is spent once, and a second change needs a new code", async () => {
-      await send();
-      await verify(sent[0]);
-      expect(await consume_unlock(as_db(t.db), sid, at(1000))).not.toBeNull();
-      expect(await consume_unlock(as_db(t.db), sid, at(1000))).toBeNull();
-      expect(await is_unlocked(as_db(t.db), sid, at(1000))).toBe(false);
-    });
-
-    test("a refund gives back the code its request claimed and no other: a second code spent meanwhile stays spent", async () => {
-      await send();
-      await verify(sent[0]);
-      const first = await consume_unlock(as_db(t.db), sid, at(1000));
-      // another tab asks for a second code, verifies it and spends it
-      await send(at(RESEND_MS + 1000));
-      await verify(sent[1], at(RESEND_MS + 2000));
-      const second = await consume_unlock(
-        as_db(t.db),
-        sid,
-        at(RESEND_MS + 3000)
-      );
-      expect(first).not.toBeNull();
-      expect(second).not.toBeNull();
-      expect(second?.id).not.toBe(first?.id);
-
-      // the first request is refused and gives its own code back
-      expect(
-        await release_unlock(as_db(t.db), first!, at(RESEND_MS + 4000))
-      ).toBe(true);
-      const rows = await t.db.select().from(site_bank_codes);
-      const spent = rows.filter((r) => r.spent_at !== null).map((r) => r.id);
-      expect(spent).toEqual([second?.id]);
-      // what comes back is the first code, and only that: the session is open
-      // on it once, and the second code cannot be used a second time
-      expect(
-        await consume_unlock(as_db(t.db), sid, at(RESEND_MS + 5000))
-      ).toMatchObject({ id: first?.id });
-      expect(
-        await consume_unlock(as_db(t.db), sid, at(RESEND_MS + 6000))
-      ).toBeNull();
-    });
-
-    test("with two codes open, a claim spends exactly one, so its refund gives back all it spent", async () => {
-      await send();
-      await verify(sent[0]);
-      // a second verified, unspent code in the same session (a stale tab)
-      const [open_one] = await t.db.select().from(site_bank_codes);
-      await t.db
-        .insert(site_bank_codes)
-        .values({ ...open_one, id: crypto.randomUUID() });
-      const when = at(RESEND_MS + 3000);
-
-      const a = await consume_unlock(as_db(t.db), sid, when);
-      expect(await release_unlock(as_db(t.db), a!, when)).toBe(true);
-      const again = await consume_unlock(as_db(t.db), sid, when);
-      const b = await consume_unlock(as_db(t.db), sid, when);
-      expect([again, b].every(Boolean)).toBe(true);
-      expect(again?.id).not.toBe(b?.id);
-      expect(await consume_unlock(as_db(t.db), sid, when)).toBeNull();
-    });
-
-    test("a refund does nothing once its code is claimed again, expired, or already given back", async () => {
-      await send();
-      await verify(sent[0]);
-      const first = await consume_unlock(as_db(t.db), sid, at(1000));
-      expect(await release_unlock(as_db(t.db), first!, at(2000))).toBe(true);
-      // given back once: a second refund of the same claim is nothing
-      expect(await release_unlock(as_db(t.db), first!, at(2000))).toBe(false);
-
-      // claimed again by another request: the first claim's stamp no longer fits
-      const again = await consume_unlock(as_db(t.db), sid, at(3000));
-      expect(again?.id).toBe(first?.id);
-      expect(await release_unlock(as_db(t.db), first!, at(4000))).toBe(false);
-      expect(await is_unlocked(as_db(t.db), sid, at(4000))).toBe(false);
-
-      // its window closed before the refund: it stays spent
-      expect(
-        await release_unlock(as_db(t.db), again!, at(UNLOCK_MS + 5000))
-      ).toBe(false);
-    });
-
-    test("two changes at once spend it once", async () => {
-      await send();
-      await verify(sent[0]);
-      const results = await Promise.all([
-        consume_unlock(as_db(t.db), sid, at(1000)),
-        consume_unlock(as_db(t.db), sid, at(1000)),
-      ]);
-      expect(results.filter(Boolean)).toHaveLength(1);
-    });
-
-    test("with no verified code, nothing is spent", async () => {
-      await send();
-      expect(await consume_unlock(as_db(t.db), sid, at(1000))).toBeNull();
-    });
-
-    test("an unspent open form closes after thirty minutes", async () => {
-      await send();
-      await verify(sent[0]);
-      expect(await is_unlocked(as_db(t.db), sid, at(UNLOCK_MS - 1000))).toBe(
-        true
-      );
-      expect(await is_unlocked(as_db(t.db), sid, at(UNLOCK_MS + 1000))).toBe(
-        false
-      );
-      expect(
-        await consume_unlock(as_db(t.db), sid, at(UNLOCK_MS + 1000))
-      ).toBeNull();
-    });
-
-    test("the codes go with the session", async () => {
-      await send();
-      await t.db.delete(site_sessions).where(eq(site_sessions.id, sid));
-      expect(await t.db.select().from(site_bank_codes)).toHaveLength(0);
-    });
-  });
-
-  describe("what the page shows", () => {
-    test("a fresh session asks; a recent send shows the wait", async () => {
-      expect(await step_of(as_db(t.db), sid, T0)).toEqual({
-        state: "ask",
-        live: false,
-        wait_s: 0,
-      });
-      await send();
-      expect(await step_of(as_db(t.db), sid, at(6000))).toEqual({
-        state: "ask",
-        live: true,
-        wait_s: 24,
-      });
-    });
-  });
-});
-
-describe("the bank page and its posts for a site session", () => {
-  const action = bank_post;
-  const loader = bank_page;
-
+describe("filing a bank account as a site session", () => {
   const sid = createHash("sha256").update("tok").digest("hex");
   const site = { id: sid, npo_id: 0, email: "marisol@lanternstreet.org" };
 
   beforeEach(async () => {
-    mails.length = 0;
-    fail.mail = false;
-    await db().delete(site_bank_codes);
+    await db().delete(banking_apps);
     await db().delete(site_sessions);
     await db().delete(hosted_sites);
     await db().delete(npos);
@@ -1484,289 +1131,83 @@ describe("the bank page and its posts for a site session", () => {
       });
   });
 
-  const ctx = (as_site: boolean) => {
+  /** the private store `.env.test`'s token names */
+  const STORE = "https://testprivate.private.blob.vercel-storage.com";
+  const mine = () => `${STORE}/docs/${site_user_id(site)}/statement-abc.pdf`;
+
+  /** the post that files a new account, as the layout leaves the request */
+  const file = (recipient: string, statement = mine()) => {
     const context = new RouterContextProvider();
-    if (as_site) context.set(site_ctx, site as never);
-    return context;
+    context.set(site_ctx, site as never);
+    context.set(admin_ctx, site.npo_id);
+    context.set(mock_user_ctx, { id: site_user_id(site) } as never);
+    return (bank_post as any)({
+      request: new Request(
+        `https://app.test/admin/${site.npo_id}/banking/new`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            wiseRecipientID: recipient,
+            endowmentID: site.npo_id,
+            bankSummary: "USD account ending in 1234",
+            bankStatementFile: { name: "s.pdf", publicUrl: statement },
+          }),
+        }
+      ),
+      params: { id: String(site.npo_id) },
+      context,
+    }) as Promise<Response>;
   };
-  const code_of = async () => {
-    const html = await render(mails.at(-1)!.node as never);
-    return html.match(/>(\d{6})</)![1];
-  };
-  const form = (fields: Record<string, string>) =>
-    new Request("https://app.test/admin/1/banking/new", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams(fields),
-    });
-  const act = (fields: Record<string, string>) =>
-    (action as any)({ request: form(fields), context: ctx(true) });
-
-  describe("the bank page for a site session", () => {
-    it("emails a code to the person's address on arrival, and shows the step", async () => {
-      const res: any = await (loader as any)({ context: ctx(true) });
-      expect(mails).toHaveLength(1);
-      expect(mails[0].to).toEqual([site.email]);
-      expect(mails[0].subject).toContain("bank account code");
-      expect(res.step).toMatchObject({ state: "ask", email: site.email });
-      expect(res.step.wait_s).toBeGreaterThan(0);
-      // a reload inside the wait sends nothing more
-      await (loader as any)({ context: ctx(true) });
-      expect(mails).toHaveLength(1);
-    });
-
-    it("hands the page what a Set Default, a Delete or Stripe was doing, only when it is signed for this session", async () => {
-      const page = (token: string) =>
-        (loader as any)({
-          context: ctx(true),
-          request: new Request(
-            `https://app.test/admin/1/banking/new?finish=${encodeURIComponent(token)}`
-          ),
-        });
-
-      const asked: any = await page(sign_finish(sid, "delete:30000001"));
-      expect(asked.finish).toBe("delete:30000001");
-      expect(asked.step).toMatchObject({ state: "ask" });
-      // a link made up, or signed for another session, finishes nothing
-      expect(
-        (await page(sign_finish("another", "delete:30000001"))).finish
-      ).toBeNull();
-      expect((await page("delete:30000001")).finish).toBeNull();
-
-      // once the code is in, the step is gone and the intent is still there to run
-      await (loader as any)({ context: ctx(true) });
-      const code = await code_of();
-      expect(await act({ intent: "verify", code })).toEqual({ state: "ok" });
-      const done: any = await page(sign_finish(sid, "default:30000001"));
-      expect(done).toEqual({ step: null, finish: "default:30000001" });
-    });
-
-    it("a person with a Better Giving account (no site session) gets no step and no mail", async () => {
-      const res: any = await (loader as any)({ context: ctx(false) });
-      expect(res).toEqual({ step: null });
-      expect(mails).toHaveLength(0);
-    });
-
-    it("a wrong code, then the right one, opens the form and the step is gone", async () => {
-      await (loader as any)({ context: ctx(true) });
-      const code = await code_of();
-      const wrong: any = await act({
-        intent: "verify",
-        code: code === "000000" ? "111111" : "000000",
-      });
-      expect(wrong).toMatchObject({ state: "wrong", tries_left: 4 });
-      expect(await act({ intent: "verify", code })).toEqual({ state: "ok" });
-      expect(await is_unlocked(db() as never, sid)).toBe(true);
-      expect(
-        ((await (loader as any)({ context: ctx(true) })) as any).step
-      ).toBeNull();
-    });
-
-    it("five wrong codes lock it, and the page then shows only Send a new code", async () => {
-      await (loader as any)({ context: ctx(true) });
-      const code = await code_of();
-      const bad = code === "000000" ? "111111" : "000000";
-      let last: any;
-      for (let i = 0; i < 5; i++)
-        last = await act({ intent: "verify", code: bad });
-      expect(last).toEqual({ state: "too_many" });
-      expect(await act({ intent: "verify", code })).toEqual({
-        state: "too_many",
-      });
-      const page: any = await (loader as any)({ context: ctx(true) });
-      expect(page.step.state).toBe("too_many");
-    });
-
-    it("an expired code is answered as expired and a new one is emailed", async () => {
-      await (loader as any)({ context: ctx(true) });
-      const code = await code_of();
-      await db()
-        .update(site_bank_codes)
-        .set({
-          sent_at: new Date(Date.now() - 11 * 60_000).toISOString(),
-          expires_at: new Date(Date.now() - 60_000).toISOString(),
-        });
-      const res: any = await act({ intent: "verify", code });
-      expect(res.state).toBe("expired");
-      expect(mails).toHaveLength(2);
-      expect(await code_of()).not.toBe(code);
-    });
-
-    it("a code that could not be emailed is not a code: no wait starts and the next press sends", async () => {
-      fail.mail = true;
-      const failed: any = await act({ intent: "send" });
-      expect(failed).toMatchObject({ sent: false, failed: true });
-      expect(await db().select().from(site_bank_codes)).toHaveLength(0);
-      fail.mail = false;
-      expect(await act({ intent: "send" })).toMatchObject({ sent: true });
-      expect(mails).toHaveLength(1);
-    });
-
-    it("an expired code whose replacement cannot be emailed says so instead of failing the page", async () => {
-      await (loader as any)({ context: ctx(true) });
-      const code = await code_of();
-      await db()
-        .update(site_bank_codes)
-        .set({
-          sent_at: new Date(Date.now() - 11 * 60_000).toISOString(),
-          expires_at: new Date(Date.now() - 60_000).toISOString(),
-        });
-      fail.mail = true;
-      const res: any = await act({ intent: "verify", code });
-      expect(res).toMatchObject({ state: "expired", failed: true });
-    });
-
-    it("a wrong entry after the wait reruns the page without emailing a new code over the one in hand", async () => {
-      await (loader as any)({ context: ctx(true) });
-      await db()
-        .update(site_bank_codes)
-        .set({
-          sent_at: new Date(Date.now() - 40_000).toISOString(),
-        });
-      await act({ intent: "verify", code: "000000" });
-      await (loader as any)({ context: ctx(true) });
-      expect(mails).toHaveLength(1);
-    });
-
-    it("asking for another code inside thirty seconds is turned down", async () => {
-      await (loader as any)({ context: ctx(true) });
-      const res: any = await act({ intent: "send" });
-      expect(res.sent).toBe(false);
-      expect(res.wait_s).toBeGreaterThan(0);
-      expect(mails).toHaveLength(1);
-    });
-
-    it("the code is in the mail and nowhere in an answer", async () => {
-      const page: any = await (loader as any)({ context: ctx(true) });
-      const code = await code_of();
-      const answers = [
-        page,
-        await act({ intent: "send" }),
-        await act({ intent: "verify", code: "999999" }),
-      ];
-      expect(JSON.stringify(answers)).not.toContain(code);
-    });
-
-    it("a form post with no site session is refused", async () => {
-      const res: any = await (action as any)({
-        request: form({ intent: "send" }),
-        context: ctx(false),
-      });
-      expect(res.init?.status ?? res.status).toBeGreaterThanOrEqual(400);
-      expect(mails).toHaveLength(0);
-    });
+  const status_of = (r: Response | any) => r.init?.status ?? r.status;
+  const row = (id: string) => ({
+    id,
+    bank_summary: "USD account ending in 1234",
+    bank_statement_url: "https://x/y.pdf",
+    rejection_reason: "",
+    status: "under-review" as const,
+    date_created: new Date().toISOString(),
   });
 
-  describe("filing a bank account as a site session", () => {
-    /** the private store `.env.test`'s token names */
-    const STORE = "https://testprivate.private.blob.vercel-storage.com";
-    const mine = () => `${STORE}/docs/${site_user_id(site)}/statement-abc.pdf`;
+  it("refuses a statement that is not the member's own", async () => {
+    const res = await file("40000001", `${STORE}/docs/someone-else/s.pdf`);
+    expect(status_of(res)).toBe(400);
+  });
 
-    /** the emailed code, sent and entered right */
-    const unlock = async () => {
-      let code = "";
-      await send_code(db() as never, {
-        session_id: sid,
-        mail: async (c) => {
-          code = c;
-        },
-      });
-      expect(
-        await verify_code(db() as never, { session_id: sid, code })
-      ).toEqual({ state: "ok" });
-    };
-    /** the post that files a new account, as the layout leaves the request */
-    const file = (recipient: string, statement = mine()) => {
-      const context = ctx(true);
-      context.set(admin_ctx, site.npo_id);
-      context.set(mock_user_ctx, { id: site_user_id(site) } as never);
-      return (action as any)({
-        request: new Request(
-          `https://app.test/admin/${site.npo_id}/banking/new`,
-          {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              wiseRecipientID: recipient,
-              endowmentID: site.npo_id,
-              bankSummary: "USD account ending in 1234",
-              bankStatementFile: { name: "s.pdf", publicUrl: statement },
-            }),
-          }
-        ),
-        params: { id: String(site.npo_id) },
-        context,
-      }) as Promise<Response>;
-    };
-    const status_of = (r: Response | any) => r.init?.status ?? r.status;
-    const row = (id: string) => ({
-      id,
-      bank_summary: "USD account ending in 1234",
-      bank_statement_url: "https://x/y.pdf",
-      rejection_reason: "",
-      status: "under-review" as const,
-      date_created: new Date().toISOString(),
+  it("refuses a recipient already on file for another nonprofit", async () => {
+    const other = await seed_npo(db(), {
+      slug: "o",
+      registration_number: "EIN-O",
     });
+    await bapp_put(db() as never, { ...row("40000001"), npo_id: other.id });
 
-    beforeEach(async () => {
-      await db().delete(banking_apps);
-      await unlock();
-    });
+    expect(status_of(await file("40000001"))).toBe(409);
+  });
 
-    it("a post refused on the way leaves the code valid: a statement that is not the member's own", async () => {
-      const res = await file("40000001", `${STORE}/docs/someone-else/s.pdf`);
-      expect(status_of(res)).toBe(400);
-      expect(await is_unlocked(db() as never, sid)).toBe(true);
-    });
-
-    it("... a recipient already on file for another nonprofit", async () => {
-      const other = await seed_npo(db(), {
-        slug: "o",
-        registration_number: "EIN-O",
-      });
-      await bapp_put(db() as never, { ...row("40000001"), npo_id: other.id });
-
-      expect(status_of(await file("40000001"))).toBe(409);
-      expect(await is_unlocked(db() as never, sid)).toBe(true);
-    });
-
-    it("... the ten-account cap", async () => {
-      for (let i = 0; i < 10; i++) {
-        await bapp_put(db() as never, {
-          ...row(`3000000${i}`),
-          npo_id: site.npo_id,
-        });
-      }
-      expect(status_of(await file("40000001"))).toBe(400);
-      expect(await is_unlocked(db() as never, sid)).toBe(true);
-    });
-
-    it("a post that files the account spends the code, and the next post is refused", async () => {
-      expect(status_of(await file("40000001"))).toBe(302);
-      expect((await bapp_get("40000001"))?.npo_id).toBe(site.npo_id);
-      expect(await is_unlocked(db() as never, sid)).toBe(false);
-
-      expect(status_of(await file("40000002"))).toBe(403);
-      expect(await bapp_get("40000002")).toBeFalsy();
-    });
-
-    it("two posts racing for one code file one account", async () => {
-      const both = await Promise.all([file("40000001"), file("40000002")]);
-
-      expect(both.map(status_of).sort()).toEqual([302, 403]);
-      const filed = (await bapp_get("40000001")) ? 1 : 0;
-      expect(filed + ((await bapp_get("40000002")) ? 1 : 0)).toBe(1);
-    });
-
-    it("a retried submit of an account already on file succeeds and gives the code back", async () => {
+  it("refuses the eleventh account", async () => {
+    for (let i = 0; i < 10; i++) {
       await bapp_put(db() as never, {
-        ...row("40000001"),
+        ...row(`3000000${i}`),
         npo_id: site.npo_id,
       });
+    }
+    expect(status_of(await file("40000001"))).toBe(400);
+  });
 
-      expect(status_of(await file("40000001"))).toBe(302);
-      expect(await is_unlocked(db() as never, sid)).toBe(true);
+  it("files the account, and another one after it", async () => {
+    expect(status_of(await file("40000001"))).toBe(302);
+    expect((await bapp_get("40000001"))?.npo_id).toBe(site.npo_id);
+    expect(status_of(await file("40000002"))).toBe(302);
+    expect((await bapp_get("40000002"))?.npo_id).toBe(site.npo_id);
+  });
+
+  it("a retried submit of an account already on file succeeds", async () => {
+    await bapp_put(db() as never, {
+      ...row("40000001"),
+      npo_id: site.npo_id,
     });
+
+    expect(status_of(await file("40000001"))).toBe(302);
   });
 });
 
@@ -1785,16 +1226,6 @@ describe("connecting Stripe and opening a statement from a site session", () => 
       id: createHash("sha256").update(token).digest("hex"),
     };
   }
-  const verify_code_for = async (session_id: string) => {
-    let code = "";
-    await send_code(db() as never, {
-      session_id,
-      mail: async (c) => {
-        code = c;
-      },
-    });
-    await verify_code(db() as never, { session_id, code });
-  };
   const get = (route: any, url: string, cookie?: string) =>
     route({
       ...doc_args(new Request(url, { headers: cookie ? { cookie } : {} })),
@@ -1818,19 +1249,8 @@ describe("connecting Stripe and opening a statement from a site session", () => 
         cookie
       );
 
-    it("sends a site session with no code through the code step, carrying that it was connecting Stripe", async () => {
+    it("sends a site session on to Stripe as its own stand-in user", async () => {
       const m = await listed();
-      const res = await start(m.npo.id, m.cookie);
-      expect(res.status).toBe(302);
-      expect(location(res).pathname).toBe(`/admin/${m.npo.id}/banking/new`);
-      expect(read_finish(m.id, location(res).searchParams.get("finish"))).toBe(
-        "stripe"
-      );
-    });
-
-    it("sends it on to Stripe once the code is verified, as its own stand-in user", async () => {
-      const m = await listed();
-      await verify_code_for(m.id);
       const res = await start(m.npo.id, m.cookie);
       expect(location(res).origin).toBe("https://connect.stripe.test");
       const read = read_state(location(res).searchParams.get("state"));
@@ -1842,7 +1262,6 @@ describe("connecting Stripe and opening a statement from a site session", () => 
 
     it("refuses another nonprofit, a member with no money access, and no session", async () => {
       const m = await listed();
-      await verify_code_for(m.id);
       const other = await nonprofit(true);
       expect((await start(other.id, m.cookie)).status).toBe(403);
 
@@ -1855,7 +1274,7 @@ describe("connecting Stripe and opening a statement from a site session", () => 
       );
     });
 
-    it("leaves an account as it was: staff go straight on, with no code", async () => {
+    it("leaves an account as it was: staff go straight on", async () => {
       const npo = await nonprofit(true);
       current.user = { id: "u-staff", email: "s@x.test", role: "admin" };
       expect(location(await start(npo.id)).origin).toBe(
@@ -1877,10 +1296,8 @@ describe("connecting Stripe and opening a statement from a site session", () => 
       (await db().select().from(npos).where(eq(npos.id, npo_id)))[0]
         .stripe_account_id;
 
-    it("connects for a site session whose code is verified, and spends the code with the connect", async () => {
+    it("connects for a site session", async () => {
       const m = await listed();
-      await verify_code_for(m.id);
-
       const res = await call_back(
         state_for(m.npo.id, site_user_id({ id: m.id })),
         m.cookie
@@ -1890,25 +1307,10 @@ describe("connecting Stripe and opening a statement from a site session", () => 
         "connected"
       );
       expect(await held(m.npo.id)).toBe("acct_site_1");
-      expect(await is_unlocked(db() as never, m.id)).toBe(false);
     });
 
-    it("connects nothing with no code verified", async () => {
+    it("connects nothing when the account is already another nonprofit's", async () => {
       const m = await listed();
-      const res = await call_back(
-        state_for(m.npo.id, site_user_id({ id: m.id })),
-        m.cookie
-      );
-      expect(location(res).searchParams.get("stripe_connect_reason")).toBe(
-        "forbidden"
-      );
-      expect(await held(m.npo.id)).toBeNull();
-    });
-
-    it("a connect that does not land leaves the code valid", async () => {
-      const m = await listed();
-      await verify_code_for(m.id);
-      // the account is already another nonprofit's
       await db()
         .update(npos)
         .set({ stripe_account_id: "acct_site_1" })
@@ -1923,12 +1325,10 @@ describe("connecting Stripe and opening a statement from a site session", () => 
         "already_linked"
       );
       expect(await held(m.npo.id)).toBeNull();
-      expect(await is_unlocked(db() as never, m.id)).toBe(true);
     });
 
     it("refuses a state someone else started, and another nonprofit's", async () => {
       const m = await listed();
-      await verify_code_for(m.id);
       const other = await nonprofit(true);
 
       const foreign = await call_back(
@@ -1946,10 +1346,9 @@ describe("connecting Stripe and opening a statement from a site session", () => 
         location(elsewhere).searchParams.get("stripe_connect_reason")
       ).toBe("forbidden");
       expect(await held(other.id)).toBeNull();
-      expect(await is_unlocked(db() as never, m.id)).toBe(true);
     });
 
-    it("leaves an account as it was: staff connect with no code", async () => {
+    it("leaves an account as it was: staff connect", async () => {
       const npo = await nonprofit(true);
       current.user = { id: "u-staff", email: "s@x.test", role: "admin" };
       const res = await call_back(state_for(npo.id, "u-staff"));
@@ -2014,54 +1413,6 @@ describe("connecting Stripe and opening a statement from a site session", () => 
       await file(npo.id, statement("held"));
       current.user = { id: "u-donor", email: "d@x.test", role: "user" };
       expect((await open(statement("held"))).status).toBe(404);
-    });
-  });
-
-  describe("what the code step hands the page, and the pieces behind it", () => {
-    it("a spent code can be given back, once, and only if one was spent", async () => {
-      const m = await listed();
-      await verify_code_for(m.id);
-      const claim = await consume_unlock(db() as never, m.id);
-      expect(claim).not.toBeNull();
-      expect(await is_unlocked(db() as never, m.id)).toBe(false);
-      expect(await release_unlock(db() as never, claim!)).toBe(true);
-      expect(await is_unlocked(db() as never, m.id)).toBe(true);
-      expect(await release_unlock(db() as never, claim!)).toBe(false);
-    });
-
-    it("names the two posts of a bank account's own pages and nothing else under banking", () => {
-      expect(bank_post_of(7, "/admin/7/banking/30000001")).toEqual({
-        kind: "default",
-        bank_id: "30000001",
-      });
-      expect(bank_post_of(7, "/admin/7/banking/30000001/delete")).toEqual({
-        kind: "delete",
-        bank_id: "30000001",
-      });
-      for (const other of [
-        "/admin/7/banking/new",
-        "/admin/7/banking",
-        "/admin/8/banking/30000001",
-        "/admin/7/banking/30000001/more",
-        "/admin/7/banking/abc",
-      ]) {
-        expect(bank_post_of(7, other), other).toBeNull();
-      }
-    });
-
-    it("a signed intent is good for its own session until it runs out, and for nothing else", () => {
-      const now = new Date("2026-12-07T12:00:00Z");
-      const token = sign_finish("s1", "delete:30000001", now);
-      expect(read_finish("s1", token, now)).toBe("delete:30000001");
-      expect(read_finish("s2", token, now)).toBeNull();
-      expect(
-        read_finish("s1", token, new Date(now.getTime() + UNLOCK_MS + 1))
-      ).toBeNull();
-      expect(read_finish("s1", "delete:30000001", now)).toBeNull();
-      expect(
-        read_finish("s1", sign_finish("s1", "nuke:1", now), now)
-      ).toBeNull();
-      expect(read_finish("s1", null, now)).toBeNull();
     });
   });
 });

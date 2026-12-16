@@ -9,6 +9,7 @@ import { msg } from "@/queue";
 import type { Progress, TStatus } from "@/reg";
 import { org_slug } from "@/schemas";
 import { hosting_client } from "$/hosting/client";
+import { get_site, reserve_site } from "$/hosting/registry";
 import { enqueue, in_dedupe_window, schedule } from "$/kit/queue";
 import { wise } from "$/kit/wise";
 import { db } from "$/pg/db";
@@ -18,6 +19,7 @@ import type { Tx } from "$/pg/queries/helpers";
 import { reg_update, reg_update_from } from "$/pg/queries/registration";
 import { userxnpo_put } from "$/pg/queries/user";
 import { user } from "$/pg/schema/auth";
+import { banking_apps } from "$/pg/schema/banking";
 import { npos } from "$/pg/schema/npo";
 import { sync_npo_account } from "$/stripe-connect/sync";
 import { held_elsewhere, lock_acct } from "$/stripe-connect/target";
@@ -52,25 +54,48 @@ interface IApprovedRow {
   status_approved_npo_id?: number | null;
 }
 
+/** the bank account filed with the application, as the notice about it names it */
+const bank_added = async (npo_id: number, bank_id: string) => {
+  const [bank] = await db
+    .select({
+      summary: banking_apps.bank_summary,
+      changed_at: banking_apps.date_created,
+    })
+    .from(banking_apps)
+    .where(eq(banking_apps.id, bank_id));
+  return msg("banking-new", {
+    npo_id,
+    bank_id,
+    bank_summary: bank?.summary ?? undefined,
+    changed_at: bank?.changed_at ?? undefined,
+  });
+};
+
 /** enqueues what an approval announces, for a row an approval settled: this
  * call's, or an earlier one's. inside qstash's dedupe window the repeat
  * carries the same keys (npo id; id+status+updated_at), so it reaches the
  * queue only if the first enqueue never did. past the window it enqueues
- * nothing, since the same keys would mail again. with hosting on it also
- * schedules the nonprofit's site provision, under the same rule. anything but
- * an approved row is a conflicting state. */
+ * nothing, since the same keys would mail again. a nonprofit accepted with a
+ * hosted site gets no bank notice, since it has no admin yet, and its site's
+ * provision is scheduled under the same rule. anything but an approved row is a
+ * conflicting state. */
 export async function announce_approval(row: IApprovedRow | null) {
   const npo_id = row?.status === "03" ? row.status_approved_npo_id : null;
   if (!row || npo_id == null)
     throw resp.status(409, "registration not in review");
   if (in_dedupe_window(row.updated_at)) {
+    const site = await get_site(db, npo_id);
+    const hosted = !!site?.from_application;
     await enqueue(
-      ...(row.o_bank_id ? [msg("banking-new", { npo_id })] : []),
+      ...(row.o_bank_id && !hosted
+        ? [await bank_added(npo_id, row.o_bank_id)]
+        : []),
       msg("reg-updated", row)
     );
-    // hosting off: nothing to provision, approval is as it was. scheduled, not
-    // enqueued: a site failing on its retries must not hold the notice lane
-    if (hosting_client()) {
+    // hosting off at approval: no site row, and approval is as it was.
+    // scheduled, not enqueued: a site failing on its retries must not hold the
+    // notice lane
+    if (hosted) {
       try {
         await schedule(msg("hosted-site-provision", { npo_id }));
       } catch (err) {
@@ -86,18 +111,23 @@ export async function announce_approval(row: IApprovedRow | null) {
 /** a slug a nonprofit holds by now, case aside (applications don't reserve
  * one), leaves the new nonprofit without: it can set one in Manage. Runs in
  * a savepoint, since the unique violation would abort the approval's
- * transaction */
-async function slug_put(tx: Tx, id: number, slug: string) {
+ * transaction. the answer is the slug it now holds */
+async function slug_put(
+  tx: Tx,
+  id: number,
+  slug: string
+): Promise<string | null> {
   try {
     await tx.transaction((sp) =>
       sp.update(npos).set({ slug }).where(eq(npos.id, id))
     );
+    return slug;
   } catch (err) {
     if (
       is_unique_violation(err, "npos_slug_unique") ||
       is_unique_violation(err, "npos_slug_lower_idx")
     )
-      return;
+      return null;
     throw err;
   }
 }
@@ -218,8 +248,17 @@ export const npo_new = async (r: NonNullable<Progress["banking"]>) => {
         throw resp.status(409, `bank ${bank.id} is already registered`);
       }
     }
-    if (slug) await slug_put(tx, id, slug);
+    const held_slug = slug ? await slug_put(tx, id, slug) : null;
     await userxnpo_put(tx, id, registrant_id);
+    // in this transaction, so there is no moment the nonprofit exists without
+    // the row that holds its admin shut until the site is ready
+    if (hosting_client()) {
+      await reserve_site(
+        tx,
+        { npo_id: id, slug: held_slug, name: r.o_name },
+        { from_application: true }
+      );
+    }
     return reg_update(tx, r.id, { status_approved_npo_id: id });
   });
 

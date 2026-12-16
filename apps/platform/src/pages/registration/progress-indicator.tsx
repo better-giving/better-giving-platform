@@ -52,7 +52,7 @@ export function ProgressIndicator({ step, o_type, classes = "" }: Props) {
   return (
     <div
       style={{ "--gutter": "2.5rem" } as React.CSSProperties}
-      className={`pb-4 pt-4 md:pt-2 max-md:pr-(--gutter) pl-12 md:pl-14 max-md:border-b border-hairline ${classes}`}
+      className={`py-4 md:pt-0 max-md:pr-(--gutter) pl-12 md:pl-14 max-md:border-b border-hairline ${classes}`}
     >
       <Steps.Root
         step={Math.max(active_index, 0)}
@@ -88,7 +88,7 @@ export function ProgressIndicator({ step, o_type, classes = "" }: Props) {
                     aria-label={is_expanded ? "Collapse steps" : "Expand steps"}
                     aria-expanded={is_expanded}
                   >
-                    <DrawerIcon is_open={is_expanded} className="icon-xl" />
+                    <DrawerIcon is_open={is_expanded} className="icon-sm" />
                   </button>
                 )}
               </div>

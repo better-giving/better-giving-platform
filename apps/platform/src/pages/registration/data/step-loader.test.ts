@@ -7,6 +7,11 @@ import {
   test,
   vi,
 } from "vitest";
+import { seed_npo } from "#/__tests__/fixtures/funds";
+import { reserve_site, update_site } from "$/hosting/registry";
+import type { DbOrTx } from "$/pg/queries/helpers";
+import { hosted_sites } from "$/pg/schema/hosted-sites";
+import { npos } from "$/pg/schema/npo";
 import { registrations } from "$/pg/schema/registration";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -44,8 +49,11 @@ vi.mock("#/.server/auth", async () =>
 );
 
 import { get_session } from "#/.server/auth";
+import { loader as success_loader } from "#/routes/_app.register.success/route";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { reg_loader, step_loader } from "./step-loader";
+
+const as_db = (x: unknown) => x as DbOrTx;
 
 const RID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const EMAIL = "jane@test.com";
@@ -76,6 +84,8 @@ afterAll(async () => {
 beforeEach(async () => {
   routing.on = true;
   await test_db.current!.db.delete(registrations);
+  await test_db.current!.db.delete(hosted_sites);
+  await test_db.current!.db.delete(npos);
   await test_db
     .current!.db.insert(registrations)
     .values({ id: RID, r_id: EMAIL, status: "01", ...STRIPE_ONLY });
@@ -139,6 +149,68 @@ describe("step_loader", () => {
 
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe(`/register/${RID}/5`);
+  });
+});
+
+describe("an accepted application", () => {
+  /** accepted, with the site its nonprofit waits for when `with_site` */
+  const accept = async (with_site: boolean) => {
+    const d = test_db.current!.db;
+    const npo = (await seed_npo(d, { slug: "test-org", name: "Test Org" }))!;
+    if (with_site) {
+      await reserve_site(
+        as_db(d),
+        { npo_id: npo.id, name: npo.name, slug: npo.slug },
+        { from_application: true }
+      );
+    }
+    await d
+      .update(registrations)
+      .set({ status: "03", status_approved_npo_id: npo.id });
+    return npo.id;
+  };
+
+  test("still reads as in review until its site is ready", async () => {
+    await accept(true);
+
+    expect(await step_loader(5)(args("5"))).toMatchObject({ status: "02" });
+    const res = (await step_loader(4)(args("4"))) as Response;
+    expect(res.headers.get("location")).toBe(`/register/${RID}/5`);
+  });
+
+  test("goes to the success page once its site is ready", async () => {
+    const npo_id = await accept(true);
+    await update_site(as_db(test_db.current!.db), npo_id, {
+      opened_at: new Date().toISOString(),
+    });
+
+    const res = (await step_loader(5)(args("5"))) as Response;
+
+    expect(res.headers.get("location")).toMatch(/^\/register\/success\?/);
+  });
+
+  test("goes to the success page at once when it waits for no site", async () => {
+    await accept(false);
+
+    const res = (await step_loader(5)(args("5"))) as Response;
+
+    expect(res.headers.get("location")).toMatch(/^\/register\/success\?/);
+  });
+
+  // the success page is a plain link anyone can keep or retype
+  test("shows no success page before its site is ready", async () => {
+    const npo_id = await accept(true);
+    const url = new URL(`http://localhost/register/success?id=${npo_id}`);
+    const open = () =>
+      success_loader({ request: new Request(url), url, params: {} } as never);
+
+    const held = (await open()) as Response;
+    expect(held.headers.get("location")).toBe(`/register/${RID}/5`);
+
+    await update_site(as_db(test_db.current!.db), npo_id, {
+      opened_at: new Date().toISOString(),
+    });
+    expect(await open()).toBeNull();
   });
 });
 

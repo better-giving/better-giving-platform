@@ -3,7 +3,9 @@ import * as v from "valibot";
 import { admin_ctx } from "#/.server/auth";
 import { dataWithError, redirectWithSuccess } from "#/.server/toast";
 import { resp } from "@/helpers/https";
+import { msg } from "@/queue";
 import { $int_gte1 } from "@/schemas";
+import { enqueue } from "$/kit/queue";
 import {
   bapp_delete_guarded,
   bapp_get,
@@ -56,5 +58,13 @@ export const delete_action = async (x: TArgs) => {
   if (result === "not_found") {
     return dataWithError(null, "Payout method not found");
   }
+  await enqueue(
+    msg("banking-deleted", {
+      npo_id: ba.npo_id,
+      bank_id: ba.id,
+      bank_summary: ba.bank_summary,
+      changed_at: new Date().toISOString(),
+    })
+  );
   return redirectWithSuccess("../..", "Payout method deleted");
 };

@@ -1,7 +1,8 @@
 import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
+import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import type { IPayout, PayoutStatus } from "@/payouts";
 import { PayoutsTable } from "./payouts-table";
 
@@ -185,5 +186,56 @@ describe("payouts table — reversed payout", () => {
     expect(
       screen.getByText("Bounced", { exact: true }).elements()
     ).toHaveLength(2);
+  });
+});
+
+describe("payouts table — narrow", () => {
+  afterEach(reset_viewport);
+
+  const middle = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    return r.top + r.height / 2;
+  };
+
+  test("at 375 a payout is two lines inside the table's width: amount and status, then date", async () => {
+    await page.viewport(375, 800);
+    const screen = await render_table(ITEMS);
+    const amount = screen.getByText("$250", { exact: false });
+    await expect.element(amount).toBeVisible();
+    const row = amount.element().closest("tr")!;
+    const status = screen.getByText("Returned", { exact: true }).element();
+    const date = [...row.querySelectorAll("td")].find((td) =>
+      td.textContent?.includes("2026")
+    )!;
+
+    expect(Math.abs(middle(status) - middle(amount.element()))).toBeLessThan(4);
+    expect(date.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      amount.element().getBoundingClientRect().bottom
+    );
+    const wrap = screen.container.querySelector(".table-scroll")!;
+    expect(wrap.scrollWidth).toBe(wrap.clientWidth);
+    // hidden, not read out as headers of a row that has no columns
+    await expect
+      .element(screen.getByText("Amount", { exact: true }))
+      .not.toBeVisible();
+  });
+
+  test("at 375 the empty row spans the table", async () => {
+    await page.viewport(375, 800);
+    const screen = await render_table([]);
+    const empty = screen.getByText("No payouts yet", { exact: true });
+    await expect.element(empty).toBeVisible();
+    const wrap = screen.container.querySelector(".table-scroll")!;
+    expect(
+      empty.element().closest("td")!.getBoundingClientRect().width
+    ).toBeGreaterThan(wrap.clientWidth - 4);
+  });
+
+  test("from 640 it is a table with its headers", async () => {
+    await page.viewport(640, 800);
+    const screen = await render_table(ITEMS);
+    await expect
+      .element(screen.getByText("Amount", { exact: true }))
+      .toBeVisible();
   });
 });
