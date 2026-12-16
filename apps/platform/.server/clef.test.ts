@@ -20,7 +20,12 @@ vi.mock("./env", () => ({
 vi.mock("#/errors/report", () => ({ report_degraded: vi.fn() }));
 
 import { report_degraded } from "#/errors/report";
-import { CLEF_MODEL, CLEF_MODEL_INPUT, clef_choice } from "./clef";
+import {
+  CLEF_MODEL,
+  CLEF_MODEL_INPUT,
+  clef_choice,
+  clef_choices,
+} from "./clef";
 
 const question = {
   instructions: "Which layout?",
@@ -170,6 +175,108 @@ describe("clef_choice", () => {
     const waited = performance.now() - started;
     expect(waited).toBeGreaterThanOrEqual(780);
     expect(waited).toBeLessThan(1500);
+    expect(report_degraded).toHaveBeenCalledOnce();
+  });
+});
+
+describe("clef_choices", () => {
+  beforeEach(() => {
+    state.ai = { run: vi.fn() };
+    state.gateway_id = "bg-platform-staging";
+    vi.mocked(report_degraded).mockClear();
+  });
+
+  it("evaluates multiple questions in one pass and returns probabilities and confidence", async () => {
+    state.ai = {
+      run: vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              model: "clef-2",
+              answers: {
+                verdict: {
+                  type: "choice",
+                  choice: "reject",
+                  probabilities: {
+                    allow: 0.01,
+                    reject: 0.99,
+                    unknown_key: 0.5,
+                  },
+                  confidence: 0.97,
+                },
+                field: {
+                  type: "choice",
+                  choice: "email",
+                  probabilities: { name: 0.05, email: 0.95 },
+                  confidence: 0.9,
+                },
+              },
+            }),
+            { status: 200 }
+          )
+      ),
+    };
+
+    const out = await clef_choices(
+      { name: "Sarah", email: "a@mailinator.com" },
+      {
+        verdict: {
+          instructions: "Allow or reject?",
+          criteria: { allow: "ok", reject: "spam" },
+        },
+        field: {
+          instructions: "Which field?",
+          criteria: { name: "bad name", email: "bad email" },
+        },
+      },
+      3000
+    );
+
+    expect(out).toEqual({
+      verdict: {
+        choice: "reject",
+        probabilities: { allow: 0.01, reject: 0.99 },
+        confidence: 0.97,
+      },
+      field: {
+        choice: "email",
+        probabilities: { name: 0.05, email: 0.95 },
+        confidence: 0.9,
+      },
+    });
+  });
+
+  it("returns null and reports degraded if any question answers outside its criteria", async () => {
+    state.ai = {
+      run: vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              answers: {
+                verdict: { type: "choice", choice: "allow" },
+                field: { type: "choice", choice: "bogus" },
+              },
+            }),
+            { status: 200 }
+          )
+      ),
+    };
+
+    const out = await clef_choices(
+      {},
+      {
+        verdict: {
+          instructions: "Allow or reject?",
+          criteria: { allow: "ok", reject: "spam" },
+        },
+        field: {
+          instructions: "Which field?",
+          criteria: { name: "bad name", email: "bad email" },
+        },
+      }
+    );
+
+    expect(out).toBeNull();
     expect(report_degraded).toHaveBeenCalledOnce();
   });
 });

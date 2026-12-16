@@ -3,18 +3,33 @@ import { ai_runtime, run_gateway_json } from "./cloudflare-ai";
 import { ai_gateway } from "./env";
 
 /**
- * Cloudflare Workers AI decision model replacing Jev, routed through
- * Cloudflare AI Gateway via `env.AI.run`.
+ * Cloudflare Workers AI decision model (`@cf/cloudflare/clef-2`), routed
+ * through Cloudflare AI Gateway via `env.AI.run`.
  */
 export const CLEF_MODEL = "@cf/cloudflare/clef-2";
 export const CLEF_MODEL_INPUT = "clef-2";
 const TIMEOUT_MS = 800;
 
-export interface IClefChoice<K extends string> {
+export interface IClefChoice<K extends string = string> {
   instructions: string;
   /** option name -> what it means */
   criteria: Record<K, string>;
 }
+
+export interface IClefChoiceAnswer<K extends string = string> {
+  choice: K;
+  probabilities: Partial<Record<K, number>>;
+  confidence?: number;
+}
+
+type TChoiceKey<T> = T extends IClefChoice<infer K> ? K : never;
+
+export type TClefAnswers<Q extends Record<string, IClefChoice<string>>> = {
+  [P in keyof Q]: IClefChoiceAnswer<TChoiceKey<Q[P]>>;
+};
+
+const is_record = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** optional CLI-only REST credentials for `jobs/layout-review.ts` outside workerd */
 function rest_credentials(): { account_id: string; api_token: string } | null {
@@ -32,7 +47,7 @@ function rest_credentials(): { account_id: string; api_token: string } | null {
   return { account_id, api_token };
 }
 
-/** whether `clef_choice` has a runtime transport configured in this process */
+/** whether Clef has a runtime transport configured in this process */
 export const clef_configured = (): boolean =>
   ai_runtime() !== null || (!!ai_gateway.id && rest_credentials() !== null);
 
@@ -59,6 +74,94 @@ async function run_clef_rest(
   return body?.success === true && "result" in body ? body.result : body;
 }
 
+function parse_choice_answer<K extends string>(
+  key: string,
+  question: IClefChoice<K>,
+  raw: unknown
+): IClefChoiceAnswer<K> {
+  const entry = is_record(raw) ? raw : null;
+  const choice = entry?.choice;
+  if (typeof choice !== "string" || !Object.hasOwn(question.criteria, choice)) {
+    throw new Error(
+      `clef answered outside criteria for ${key}: ${String(choice)}`
+    );
+  }
+
+  const probabilities: Partial<Record<K, number>> = {};
+  if (is_record(entry?.probabilities)) {
+    for (const [opt, prob] of Object.entries(entry.probabilities)) {
+      if (
+        Object.hasOwn(question.criteria, opt) &&
+        typeof prob === "number" &&
+        Number.isFinite(prob)
+      ) {
+        probabilities[opt as K] = prob;
+      }
+    }
+  }
+
+  const confidence =
+    typeof entry?.confidence === "number" && Number.isFinite(entry.confidence)
+      ? entry.confidence
+      : undefined;
+
+  return {
+    choice: choice as K,
+    probabilities,
+    ...(confidence !== undefined ? { confidence } : {}),
+  };
+}
+
+/**
+ * asks Clef 2 one or more choice questions about `state` in a single forward
+ * pass. resolves to the validated answers map, or null when unbound, on
+ * timeout, on error, or on an answer outside `criteria` — every caller has its
+ * own fallback, so this never throws.
+ */
+export async function clef_choices<
+  Q extends Record<string, IClefChoice<string>>,
+>(
+  state: string | Record<string, unknown>,
+  questions: Q,
+  timeout_ms = TIMEOUT_MS
+): Promise<TClefAnswers<Q> | null> {
+  const runtime = ai_runtime();
+  const creds = runtime ? null : rest_credentials();
+  const gateway_id = runtime?.gateway_id ?? ai_gateway.id;
+  if (!runtime && (!creds || !gateway_id)) return null;
+
+  const payload = {
+    model: CLEF_MODEL_INPUT,
+    state,
+    questions: Object.fromEntries(
+      Object.entries(questions).map(([key, question]) => [
+        key,
+        { type: "choice", ...question },
+      ])
+    ),
+  };
+
+  try {
+    const body = (
+      runtime
+        ? await run_gateway_json(CLEF_MODEL, payload, { timeout_ms, runtime })
+        : await run_clef_rest(payload, creds!, gateway_id!, timeout_ms)
+    ) as { answers?: Record<string, unknown> } | null;
+
+    const raw_answers = is_record(body?.answers) ? body.answers : null;
+    if (!raw_answers) throw new Error("clef returned no answers");
+
+    const parsed: Record<string, IClefChoiceAnswer<string>> = {};
+    for (const [key, question] of Object.entries(questions)) {
+      parsed[key] = parse_choice_answer(key, question, raw_answers[key]);
+    }
+    return parsed as TClefAnswers<Q>;
+  } catch (err) {
+    report_degraded(err, { model: CLEF_MODEL });
+    return null;
+  }
+}
+
 /**
  * asks Clef 2 one choice question about `state`. resolves to the picked
  * option, or null when unbound, on timeout, on error, or on an answer outside
@@ -69,34 +172,6 @@ export async function clef_choice<K extends string>(
   question: IClefChoice<K>,
   timeout_ms = TIMEOUT_MS
 ): Promise<K | null> {
-  const runtime = ai_runtime();
-  const creds = runtime ? null : rest_credentials();
-  const gateway_id = runtime?.gateway_id ?? ai_gateway.id;
-  if (!runtime && (!creds || !gateway_id)) return null;
-
-  const payload = {
-    model: CLEF_MODEL_INPUT,
-    state,
-    questions: { q: { type: "choice", ...question } },
-  };
-
-  try {
-    const body = (
-      runtime
-        ? await run_gateway_json(CLEF_MODEL, payload, { timeout_ms, runtime })
-        : await run_clef_rest(payload, creds!, gateway_id!, timeout_ms)
-    ) as { answers?: { q?: { choice?: unknown } } } | null;
-
-    const choice = body?.answers?.q?.choice;
-    if (
-      typeof choice === "string" &&
-      Object.hasOwn(question.criteria, choice)
-    ) {
-      return choice as K;
-    }
-    throw new Error(`clef answered outside criteria: ${String(choice)}`);
-  } catch (err) {
-    report_degraded(err, { model: CLEF_MODEL });
-    return null;
-  }
+  const answers = await clef_choices(state, { q: question }, timeout_ms);
+  return answers ? answers.q.choice : null;
 }

@@ -1,22 +1,31 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const generate_json = vi.hoisted(() => vi.fn());
-vi.mock("$/cloudflare-ai", () => ({ generate_json }));
+const clef_choices = vi.hoisted(() => vi.fn());
+vi.mock("$/clef", () => ({
+  CLEF_MODEL: "@cf/cloudflare/clef-2",
+  clef_choices,
+}));
 
-import { evaluate, evaluate_org, SPAM_MODEL } from "./evaluate";
+import {
+  evaluate,
+  evaluate_org,
+  SPAM_MODEL,
+  SPAM_TIMEOUT_MS,
+} from "./evaluate";
 
 describe("signup spam evaluation", () => {
-  beforeEach(() => generate_json.mockReset());
+  beforeEach(() => clef_choices.mockReset());
 
-  it("routes person signup checks through Cloudflare AI Gateway with SPAM_MODEL", async () => {
-    const verdict = {
-      is_spam: true,
-      spam_score: 0.94,
-      category: "fake_name",
-      explanation: "Please enter your real first name",
-      field: "first_name",
-    };
-    generate_json.mockResolvedValueOnce(verdict);
+  it("uses Clef-2 through Cloudflare AI Gateway and maps rejected person signups", async () => {
+    clef_choices.mockResolvedValueOnce({
+      verdict: {
+        choice: "reject",
+        probabilities: { allow: 0.04, reject: 0.96 },
+        confidence: 0.92,
+      },
+      category: { choice: "fake_name", probabilities: { fake_name: 0.9 } },
+      field: { choice: "first_name", probabilities: { first_name: 0.95 } },
+    });
 
     const out = await evaluate({
       first_name: "asdfasdf",
@@ -24,38 +33,106 @@ describe("signup spam evaluation", () => {
       email: "a@example.com",
     });
 
-    expect(out).toEqual(verdict);
-    expect(SPAM_MODEL).toBe("@cf/meta/llama-3.3-70b-instruct-fp8-fast");
-    expect(generate_json).toHaveBeenCalledWith(
+    expect(SPAM_MODEL).toBe("@cf/cloudflare/clef-2");
+    expect(out).toEqual({
+      is_spam: true,
+      spam_score: 0.96,
+      category: "fake_name",
+      explanation: "Enter your real first name.",
+      field: "first_name",
+    });
+    expect(clef_choices).toHaveBeenCalledWith(
+      { first_name: "asdfasdf", last_name: "Smith", email: "a@example.com" },
       expect.objectContaining({
-        model: SPAM_MODEL,
-        prompt: "First: asdfasdf\nLast: Smith\nEmail: a@example.com",
-      })
+        verdict: expect.any(Object),
+        category: expect.any(Object),
+        field: expect.any(Object),
+      }),
+      SPAM_TIMEOUT_MS
     );
   });
 
-  it("routes organization lead checks through Cloudflare AI Gateway with SPAM_MODEL", async () => {
-    const verdict = {
+  it("ignores Clef category and field answers when a person signup is allowed", async () => {
+    clef_choices.mockResolvedValueOnce({
+      verdict: {
+        choice: "allow",
+        probabilities: { allow: 0.98, reject: 0.02 },
+        confidence: 0.96,
+      },
+      category: { choice: "suspicious_email", probabilities: {} },
+      field: { choice: "email", probabilities: {} },
+    });
+
+    const out = await evaluate({
+      first_name: "Maria",
+      last_name: "Santos",
+      email: "maria.santos@gmail.com",
+    });
+
+    expect(out).toEqual({
       is_spam: false,
       spam_score: 0.02,
       category: null,
-      explanation: "Valid nonprofit organization",
+      explanation: "",
       field: null,
-    };
-    generate_json.mockResolvedValueOnce(verdict);
+    });
+  });
 
-    const out = await evaluate_org({
-      o_name: "Hope Community Trust",
-      email: "director@hopecommunity.org",
+  it("maps disposable email and ad-copy rejections to field-specific messages", async () => {
+    clef_choices.mockResolvedValueOnce({
+      verdict: {
+        choice: "reject",
+        probabilities: { allow: 0.05, reject: 0.95 },
+      },
+      category: { choice: "suspicious_email", probabilities: {} },
+      field: { choice: "email", probabilities: {} },
     });
 
-    expect(out).toEqual(verdict);
-    expect(generate_json).toHaveBeenCalledWith(
-      expect.objectContaining({
-        model: SPAM_MODEL,
-        prompt:
-          "Organization: Hope Community Trust\nEmail: director@hopecommunity.org",
+    expect(
+      await evaluate_org({
+        o_name: "Green Earth Relief",
+        email: "apply@guerrillamail.com",
       })
-    );
+    ).toEqual({
+      is_spam: true,
+      spam_score: 0.95,
+      category: "suspicious_email",
+      explanation: "Use a personal or work email address.",
+      field: "email",
+    });
+
+    clef_choices.mockResolvedValueOnce({
+      verdict: {
+        choice: "reject",
+        probabilities: { allow: 0.01, reject: 0.99 },
+      },
+      category: { choice: "spam", probabilities: {} },
+      field: { choice: "o_name", probabilities: {} },
+    });
+
+    expect(
+      await evaluate_org({
+        o_name: "Best SEO Backlinks $49 https://rankfast.io",
+        email: "sales@rankfast.io",
+      })
+    ).toEqual({
+      is_spam: true,
+      spam_score: 0.99,
+      category: "spam",
+      explanation:
+        "Remove links or promotional text from the organization name.",
+      field: "o_name",
+    });
+  });
+
+  it("returns undefined (fails open) when Clef has no answer", async () => {
+    clef_choices.mockResolvedValueOnce(null);
+    expect(
+      await evaluate({
+        first_name: "Maria",
+        last_name: "Santos",
+        email: "maria@example.org",
+      })
+    ).toBeUndefined();
   });
 });

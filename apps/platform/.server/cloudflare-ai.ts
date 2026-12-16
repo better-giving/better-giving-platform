@@ -1,12 +1,9 @@
-import { toJsonSchema } from "@valibot/to-json-schema";
-import * as v from "valibot";
 import { worker_bindings } from "./cloudflare";
 import { ai_gateway } from "./env";
 
 export interface IAiRunOptions {
   gateway?: { id: string };
   returnRawResponse?: boolean;
-  signal?: AbortSignal;
 }
 
 /** the subset of the Workers AI binding this app calls */
@@ -76,20 +73,19 @@ function unwrap_gateway_json(
 
 async function with_timeout<T>(
   timeout_ms: number,
-  run: (signal: AbortSignal) => Promise<T>
+  run: () => Promise<T>
 ): Promise<T> {
-  const signal = AbortSignal.timeout(timeout_ms);
-  let on_abort: (() => void) | undefined;
-  const aborted = new Promise<never>((_, reject) => {
-    on_abort = () =>
-      reject(signal.reason ?? new DOMException("Timed out", "TimeoutError"));
-    if (signal.aborted) on_abort();
-    else signal.addEventListener("abort", on_abort, { once: true });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timed_out = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new DOMException("Timed out", "TimeoutError")),
+      timeout_ms
+    );
   });
   try {
-    return await Promise.race([run(signal), aborted]);
+    return await Promise.race([run(), timed_out]);
   } finally {
-    if (on_abort) signal.removeEventListener("abort", on_abort);
+    clearTimeout(timer);
   }
 }
 
@@ -111,8 +107,8 @@ export async function run_gateway_json(
     returnRawResponse: true,
   };
 
-  const raw = await with_timeout(opts.timeout_ms, (signal) =>
-    runtime.ai.run(model, input, { ...run_opts, signal })
+  const raw = await with_timeout(opts.timeout_ms, () =>
+    runtime.ai.run(model, input, run_opts)
   );
 
   if (raw instanceof Response) {
@@ -134,108 +130,4 @@ export async function run_gateway_json(
   }
 
   return unwrap_gateway_json(model, raw);
-}
-
-function extract_chat_payload(body: unknown): unknown {
-  if (!is_record(body)) return undefined;
-  if (Array.isArray(body.choices) && is_record(body.choices[0])) {
-    const msg = body.choices[0].message;
-    if (is_record(msg)) {
-      if (typeof msg.content === "string") return msg.content;
-      if (Array.isArray(msg.content)) {
-        const text = msg.content
-          .map((part) =>
-            is_record(part) && typeof part.text === "string" ? part.text : ""
-          )
-          .join("");
-        if (text) return text;
-      }
-    }
-  }
-  if ("response" in body) return body.response;
-  return undefined;
-}
-
-function strip_json_fence(text: string): string {
-  const trimmed = text.trim();
-  const match = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  return match ? match[1]!.trim() : trimmed;
-}
-
-export interface IGenerateJsonOptions<
-  TSchema extends v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>,
-> {
-  model: string;
-  schema: TSchema;
-  system: string;
-  prompt: string;
-  temperature?: number;
-  max_tokens?: number;
-  timeout_ms?: number;
-  max_retries?: number;
-}
-
-/** generates and validates structured JSON via Workers AI JSON Mode through Cloudflare AI Gateway */
-export async function generate_json<
-  TSchema extends v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>,
->(
-  opts: IGenerateJsonOptions<TSchema>
-): Promise<v.InferOutput<TSchema> | undefined> {
-  const runtime = ai_runtime();
-  if (!runtime) {
-    if (process.env.VITEST) return undefined;
-    throw new AiGatewayError("Cloudflare AI binding or AI_GATEWAY_ID not set");
-  }
-
-  const { $schema: _, ...json_schema } = toJsonSchema(opts.schema) as Record<
-    string,
-    unknown
-  >;
-  const input: Record<string, unknown> = {
-    messages: [
-      { role: "system", content: opts.system },
-      { role: "user", content: opts.prompt },
-    ],
-    temperature: opts.temperature ?? 0,
-    max_tokens: opts.max_tokens ?? 512,
-    response_format: {
-      type: "json_schema",
-      json_schema,
-    },
-  };
-
-  const max_retries = opts.max_retries ?? 1;
-  const timeout_ms = opts.timeout_ms ?? 15_000;
-  let last_error: unknown;
-
-  for (let attempt = 0; attempt <= max_retries; attempt++) {
-    try {
-      const body = await run_gateway_json(opts.model, input, {
-        timeout_ms,
-        runtime,
-      });
-      const payload = extract_chat_payload(body);
-      if (payload === undefined) {
-        throw new AiGatewayError(`${opts.model} returned no message content`);
-      }
-      const parsed =
-        typeof payload === "string"
-          ? JSON.parse(strip_json_fence(payload))
-          : payload;
-      return v.parse(opts.schema, parsed);
-    } catch (err) {
-      last_error = err;
-      const is_abort =
-        err instanceof DOMException &&
-        (err.name === "AbortError" || err.name === "TimeoutError");
-      const retryable =
-        !is_abort &&
-        (err instanceof AiGatewayError
-          ? err.retryable
-          : err instanceof TypeError);
-      if (!retryable || attempt === max_retries) throw err;
-    }
-  }
-
-  throw last_error;
 }

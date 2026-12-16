@@ -421,7 +421,7 @@ describe("layout review summary", () => {
     expect(summarize([ok(null), ok(null)], true)).toEqual({
       lines: [
         "layout-review: 2 orgs · 0 disagree · 0 agree · 2 with no answer from Clef",
-        "layout-review: Clef answered none of 2 orgs with credentials set — check CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN",
+        "layout-review: Clef answered none of 2 orgs with credentials set — check AI_GATEWAY_ID / CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN",
       ],
       code: 1,
     });

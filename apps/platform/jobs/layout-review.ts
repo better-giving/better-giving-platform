@@ -169,6 +169,7 @@ export const clef_enabled = (
   api_token: string | undefined
 ): boolean =>
   !!gateway_id &&
+  gateway_id !== PLACEHOLDER &&
   !!account_id &&
   account_id !== PLACEHOLDER &&
   !!api_token &&
@@ -288,7 +289,7 @@ export function summarize(
   const clef_silent = clef && measured > 0 && unanswered === measured;
   if (clef_silent) {
     lines.push(
-      `layout-review: Clef answered none of ${measured} orgs with credentials set — check CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN`
+      `layout-review: Clef answered none of ${measured} orgs with credentials set — check AI_GATEWAY_ID / CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN`
     );
   }
   return { lines, code: failed || clef_silent ? 1 : 0 };
