@@ -48,7 +48,7 @@ describe("Bank transfer form", () => {
       .toBeVisible();
     await expect.element(screen.getByRole("combobox")).not.toBeInTheDocument();
     await expect
-      .element(screen.getByPlaceholder(/enter amount/i))
+      .element(screen.getByRole("textbox", { name: /donation amount.*USD/i }))
       .toHaveValue("");
 
     await expect
@@ -64,6 +64,14 @@ describe("Bank transfer form", () => {
         screen.container.querySelectorAll('[data-testid="incrementer"]').length
       ).toBe(4)
     );
+
+    await expect
+      .element(
+        screen.getByText(
+          "0.8% fee, capped at $5. Saves vs. card (2.2% + $0.30)."
+        )
+      )
+      .toBeVisible();
 
     // no express checkout / paypal
     await expect
@@ -115,7 +123,7 @@ describe("Bank transfer form", () => {
     don_set_mock.mockReset();
   });
 
-  test("a saved USD gift retains its amount", async () => {
+  test("a saved USD gift retains its amount and custom tip", async () => {
     const init: Init = {
       base_url: "",
       source: "bg-marketplace",
@@ -130,8 +138,8 @@ describe("Bank transfer form", () => {
       currency: mock_usd,
       frequency: "one-time",
       cover_processing_fee: true,
-      tip: "",
-      tip_format: "20",
+      tip: "15",
+      tip_format: "custom",
     };
 
     const screen = await render(
@@ -141,6 +149,11 @@ describe("Bank transfer form", () => {
     await expect
       .element(screen.getByPlaceholder(/enter amount/i))
       .toHaveValue("100");
+    await expect
+      .element(
+        screen.getByRole("textbox", { name: /contribution amount.*USD/i })
+      )
+      .toHaveValue("15");
   });
 
   test("correct error and submit", async () => {
@@ -179,27 +192,6 @@ describe("Bank transfer form", () => {
     await screen.getByRole("button", { name: /continue/i }).click();
     await vi.waitFor(() => expect(don_set_mock).toHaveBeenCalledOnce());
     don_set_mock.mockReset();
-  });
-
-  test("fee info line visible", async () => {
-    const init: Init = {
-      base_url: "",
-      source: "bg-marketplace",
-      config: null,
-      recipient: donation_recipient_init(),
-      mode: "live",
-    };
-    don_mock.value = init;
-
-    const screen = await render(<Form step="form" type="stripe_bank" />);
-
-    await expect
-      .element(
-        screen.getByText(
-          "0.8% fee, capped at $5. Saves vs. card (2.2% + $0.30)."
-        )
-      )
-      .toBeVisible();
   });
 
   test("a pinned mount insets the fields and sticks the button", async () => {

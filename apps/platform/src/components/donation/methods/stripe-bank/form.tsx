@@ -59,7 +59,9 @@ export function Form(props: TMethodState<"stripe_bank">) {
       <TokenField
         ref={rhf.amount.ref}
         combobox={
-          <span className="px-2.5 py-2.5 text-sm">{usd_option.code}</span>
+          <label htmlFor="amount" className="px-2.5 py-2.5 text-sm">
+            {usd_option.code}
+          </label>
         }
         amount={rhf.amount.value}
         places={2}
@@ -96,6 +98,7 @@ export function Form(props: TMethodState<"stripe_bank">) {
                   inputMode="decimal"
                   className="w-full text-sm pl-1 focus:outline-none"
                   placeholder="Enter contribution amount"
+                  aria-label="Contribution amount in USD"
                   aria-invalid={!!rhf.errors.tip?.message}
                 />
                 <span className="right-6 text-xs text-destructive-subtle-fg text-right absolute top-1/2 -translate-y-1/2 empty:hidden">

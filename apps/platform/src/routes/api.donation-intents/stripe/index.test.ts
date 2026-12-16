@@ -4,6 +4,7 @@ import type { Ctx } from "../types";
 
 const pi_create_mock = vi.hoisted(() => vi.fn());
 const si_create_mock = vi.hoisted(() => vi.fn());
+const customer_mock = vi.hoisted(() => vi.fn(async () => "cus_1"));
 const npo_get_mock = vi.hoisted(() => vi.fn());
 const routing = vi.hoisted(() => ({ on: false }));
 
@@ -28,7 +29,7 @@ vi.mock("#/.server/unit-per-usd", () => ({
   },
 }));
 vi.mock("./customer-with-currency", () => ({
-  customer_with_currency: async () => "cus_1",
+  customer_with_currency: customer_mock,
 }));
 vi.mock("$/pg/db", () => ({ db: {} }));
 vi.mock("$/pg/queries/npo", () => ({ npo_get: npo_get_mock }));
@@ -259,6 +260,7 @@ describe("US bank transfers", () => {
       );
 
       const params = pi_create_mock.mock.calls[0]![0];
+      expect(customer_mock).toHaveBeenCalledOnce();
       expect(params.amount).toBe(cents);
       expect(params.currency).toBe("usd");
       expect(params.payment_method_types).toEqual(["us_bank_account"]);
@@ -297,6 +299,7 @@ describe("US bank transfers", () => {
       expect(await res.text()).toBe(
         "Bank transfers require a US bank account and USD. To donate in another currency, choose Card."
       );
+      expect(customer_mock).not.toHaveBeenCalled();
       expect(donation_put_mock).not.toHaveBeenCalled();
       expect(pi_create_mock).not.toHaveBeenCalled();
       expect(si_create_mock).not.toHaveBeenCalled();
@@ -336,6 +339,9 @@ describe("recurring setup: dynamic methods", () => {
   it("excludes no bank method for a USD order among dynamic methods", async () => {
     await stripe_intent(ctx({ frequency: "monthly", currency: "USD" }, "card"));
 
+    expect(setup_params().payment_method_options.acss_debit.currency).toBe(
+      "usd"
+    );
     expect(setup_params().excluded_payment_method_types).toBeUndefined();
   });
 });
