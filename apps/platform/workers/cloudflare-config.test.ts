@@ -305,8 +305,10 @@ describe("cloudflare.config.ts stages", () => {
   test("the secrets each stage holds beyond the shared ones", async () => {
     const staging = of_type(await load(), "secret");
     const production = of_type(await load("production"), "secret");
-    expect(staging).toHaveLength(24);
-    expect(production).toHaveLength(31);
+    expect(staging).toHaveLength(23);
+    expect(production).toHaveLength(30);
+    expect(staging).not.toContain("AI_GATEWAY_API_KEY");
+    expect(production).not.toContain("AI_GATEWAY_API_KEY");
     expect(staging).toContain("DATABASE_URL_UNPOOLED");
     expect(production).not.toContain("DATABASE_URL_UNPOOLED");
     for (const k of [
@@ -317,6 +319,15 @@ describe("cloudflare.config.ts stages", () => {
       expect(production).toContain(k);
       expect(staging).not.toContain(k);
     }
+  });
+
+  test("each stage binds Cloudflare AI and declares its own AI_GATEWAY_ID", async () => {
+    const staging = await load();
+    const production = await load("production");
+    expect(of_type(staging, "ai")).toEqual(["AI"]);
+    expect(of_type(production, "ai")).toEqual(["AI"]);
+    expect(texts(staging).AI_GATEWAY_ID).toBe("bg-platform-staging");
+    expect(texts(production).AI_GATEWAY_ID).toBe("better-giving-platform");
   });
 
   // literals, not the config's own SECRETS list: a name dropped from it must

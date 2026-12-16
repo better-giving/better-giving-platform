@@ -4,6 +4,7 @@
 // binding in cloudflare.config.ts.
 declare module "cloudflare:workers" {
   export const env: {
+    AI: import("./cloudflare-ai").IAiBinding;
     UPLOADS_BUCKET: import("./r2-store").IR2Bucket;
     DOCS_BUCKET: import("./r2-store").IR2Bucket;
     EMAIL: import("./email-binding").IEmailBinding;

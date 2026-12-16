@@ -57,7 +57,7 @@ export const app = {
 } as const;
 
 export const ai_gateway = {
-  api_key: process.env.AI_GATEWAY_API_KEY,
+  id: process.env.AI_GATEWAY_ID?.trim() || undefined,
 } as const;
 
 export const anvil = {
