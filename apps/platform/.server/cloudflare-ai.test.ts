@@ -62,6 +62,10 @@ describe("run_gateway_json", () => {
     await expect(
       run_gateway_json("@cf/cloudflare/clef-2", {}, { timeout_ms: 800 })
     ).rejects.toBeInstanceOf(AiGatewayError);
+    state.gateway_id = "placeholder";
+    await expect(
+      run_gateway_json("@cf/cloudflare/clef-2", {}, { timeout_ms: 800 })
+    ).rejects.toBeInstanceOf(AiGatewayError);
     expect(state.ai.run).not.toHaveBeenCalled();
   });
 

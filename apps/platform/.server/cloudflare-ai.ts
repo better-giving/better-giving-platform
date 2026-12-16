@@ -128,29 +128,19 @@ export async function run_gateway_json(
   };
 
   return with_timeout(opts.timeout_ms, async (signal) => {
-    let response: Response | undefined;
-    const cancel_body = () => {
-      void response?.body?.cancel().catch(() => {});
-    };
-    signal.addEventListener("abort", cancel_body, { once: true });
-    try {
-      const raw = await runtime.ai.run(model, input, { ...run_opts, signal });
+    const raw = await runtime.ai.run(model, input, { ...run_opts, signal });
 
-      if (raw instanceof Response) {
-        response = raw;
-        if (signal.aborted) {
-          cancel_body();
-          throw signal.reason;
-        }
-        if (!raw.ok) throw await http_gateway_error(model, raw);
-        const body = await raw.json();
-        return unwrap_gateway_json(model, body, raw.status);
+    if (raw instanceof Response) {
+      if (signal.aborted) {
+        void raw.body?.cancel().catch(() => {});
+        throw signal.reason;
       }
-
-      if (signal.aborted) throw signal.reason;
-      return unwrap_gateway_json(model, raw);
-    } finally {
-      signal.removeEventListener("abort", cancel_body);
+      if (!raw.ok) throw await http_gateway_error(model, raw);
+      const body = await raw.json();
+      return unwrap_gateway_json(model, body, raw.status);
     }
+
+    if (signal.aborted) throw signal.reason;
+    return unwrap_gateway_json(model, raw);
   });
 }
