@@ -32,8 +32,17 @@ const app = withSentry(sentry_options, {
     // a pool of its own: workerd hangs a request that reuses another's socket
     return with_db_scope(ctx, () => handler(request, context));
   },
-  scheduled(controller: { cron: string }, _env: IWorkerEnv, ctx: IWorkerCtx) {
-    return run_scheduled(controller.cron, ctx);
+  scheduled(
+    controller: { cron: string; scheduledTime?: number },
+    _env: IWorkerEnv,
+    ctx: IWorkerCtx
+  ) {
+    return run_scheduled(
+      controller.cron,
+      ctx,
+      process.env.CRON_JOBS,
+      controller.scheduledTime
+    );
   },
   queue(batch: IQueueBatch, _env: IWorkerEnv, ctx: IWorkerCtx) {
     return run_queue(batch, ctx);
@@ -58,7 +67,7 @@ export default {
     return app.fetch(request, env, ctx);
   },
   async scheduled(
-    controller: { cron: string },
+    controller: { cron: string; scheduledTime?: number },
     env: IWorkerEnv,
     ctx: IWorkerCtx
   ) {

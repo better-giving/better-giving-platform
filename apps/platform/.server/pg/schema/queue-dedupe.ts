@@ -1,12 +1,9 @@
 import { index, pgTable, text } from "drizzle-orm/pg-core";
 import { timestamptz_now } from "./columns";
 
-/** the at-most-once record for the job queue: one row per
- * dedupe key (`msg().dedupe`), stamped when a send claimed it. cloudflare
- * queues has no dedupe of its own, so a send inserts here first and is dropped
- * when a row younger than the window is already there. rows past the window
- * are dead weight that `queue_dedupe_sweep` deletes, and a send re-claims one
- * in place before then. */
+/** Producers use a hash of the send key. Consumers prefix their claims
+ * to record the start of work that cannot run twice. Both are swept after
+ * the longer window, independently of the ledger's unique payment key. */
 export const queue_dedupe = pgTable(
   "queue_dedupe",
   {

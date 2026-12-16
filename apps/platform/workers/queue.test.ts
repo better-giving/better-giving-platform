@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+const claims = vi.hoisted(() => new Set<string>());
+const claim = vi.hoisted(() => vi.fn());
+vi.mock("$/pg/queries/queue-dedupe", () => ({
+  queue_dedupe_claim: claim,
+  START_WINDOW_MS: 30 * 24 * 60 * 60 * 1000,
+}));
+
 const run_handler = vi.hoisted(() => vi.fn());
 const report_error = vi.hoisted(() => vi.fn());
 const send_envelope = vi.hoisted(() => vi.fn());
@@ -8,10 +15,16 @@ const with_db_scope = vi.hoisted(() =>
   vi.fn(async (_ctx: unknown, fn: () => Promise<unknown>) => fn())
 );
 
-vi.mock("#/routes/api.q-handler.$event/handlers", () => ({ run_handler }));
+vi.mock("#/routes/api.q-handler.$event/handlers", () => ({
+  run_handler,
+  recover_npo: async () => {
+    throw new Error("no committed distribution");
+  },
+}));
 vi.mock("#/errors/report", () => ({ report_error }));
 vi.mock("$/pg/db", () => ({ with_db_scope }));
-vi.mock("$/kit/queue-cf", () => ({
+vi.mock("$/kit/queue-cf", async (original) => ({
+  ...(await original<typeof import("$/kit/queue-cf")>()),
   send_envelope,
   queue_binding: (name: string) => {
     if (name !== "QUEUE_DLQ") throw new Error(`unexpected binding ${name}`);
@@ -38,6 +51,12 @@ const run = (m: ReturnType<typeof message>) =>
 beforeEach(() => {
   vi.useRealTimers();
   vi.clearAllMocks();
+  claims.clear();
+  claim.mockImplementation(async (key: string) => {
+    if (claims.has(key)) return false;
+    claims.add(key);
+    return true;
+  });
   run_handler.mockResolvedValue(undefined);
   send_envelope.mockResolvedValue(undefined);
   dlq_send.mockResolvedValue(undefined);
@@ -134,35 +153,84 @@ describe("run_queue", () => {
     expect(JSON.stringify([err.message, context])).not.toContain("a@b.test");
   });
 
-  // the queue redelivers a message whose consumer died before acking; the
-  // handler may have run, so no kind runs past its own attempts
-  test("a delivery past the kind's attempts is dead-lettered without running", async () => {
-    for (const [kind, attempts] of [
-      ["reg-updated", 2],
-      ["npo-don-dist", 2],
-      ["tip-received", retries_of("tip-received") + 2],
-    ] as const) {
-      const m = message({ kind, payload: {} }, attempts);
-
-      await run(m);
-
-      expect(m.ack, kind).toHaveBeenCalledOnce();
-      expect(m.retry, kind).not.toHaveBeenCalled();
-    }
-    expect(run_handler).not.toHaveBeenCalled();
-    expect(dlq_send).toHaveBeenCalledTimes(3);
-    expect(report_error).toHaveBeenCalledTimes(3);
+  test("a settlement untouched by an interrupted batch starts on redelivery", async () => {
+    const body = {
+      kind: "npo-don-dist",
+      payload: { id: 7, prnt: { id: "d1" } },
+    };
+    const m = message(body, 2);
+    await run(m);
+    expect(run_handler).toHaveBeenCalledWith(body.kind, body.payload, {
+      last: true,
+    });
+    expect(m.ack).toHaveBeenCalledOnce();
+    expect(dlq_send).not.toHaveBeenCalled();
+    await run(message(body, 3));
+    await run({ ...message(body), id: "different-id" });
+    expect(run_handler).toHaveBeenCalledOnce();
+    expect(dlq_send).toHaveBeenCalledTimes(2);
   });
 
-  test("a redelivery whose dead letter send also fails is retried, not run", async () => {
-    dlq_send.mockRejectedValue(new Error("dlq down"));
-    const m = message({ kind: "reg-updated", payload: {} }, 2);
+  test("a different destination of the same donation still runs", async () => {
+    for (const id of [7, 8]) {
+      await run(
+        message(
+          { kind: "npo-don-dist", payload: { id, prnt: { id: "d1" } } },
+          2
+        )
+      );
+    }
+    expect(run_handler).toHaveBeenCalledTimes(2);
+    expect(dlq_send).not.toHaveBeenCalled();
+  });
 
+  test("a failed start claim retries without invoking settlement", async () => {
+    claim.mockRejectedValueOnce(new Error("unavailable"));
+    const body = {
+      kind: "npo-don-dist",
+      payload: { id: 7, prnt: { id: "d1" } },
+    };
+    const m = message(body);
     await run(m);
-
-    expect(run_handler).not.toHaveBeenCalled();
-    expect(m.ack).not.toHaveBeenCalled();
     expect(m.retry).toHaveBeenCalledWith({ delaySeconds: 60 });
+    expect(m.ack).not.toHaveBeenCalled();
+    expect(run_handler).not.toHaveBeenCalled();
+    await run(message(body, 2));
+    expect(run_handler).toHaveBeenCalledOnce();
+  });
+
+  test("missing settlement identity cannot take a claim or run", async () => {
+    await run(message({ kind: "npo-don-dist", payload: { id: 7 } }));
+    expect(claim).not.toHaveBeenCalled();
+    expect(run_handler).not.toHaveBeenCalled();
+    expect(dlq_send).toHaveBeenCalledOnce();
+  });
+
+  test("a retryable job past its budget is dead-lettered", async () => {
+    await run(
+      message(
+        { kind: "tip-received", payload: {} },
+        retries_of("tip-received") + 2
+      )
+    );
+    expect(run_handler).not.toHaveBeenCalled();
+    expect(dlq_send).toHaveBeenCalledOnce();
+    expect(report_error).toHaveBeenCalledOnce();
+  });
+
+  test("a prior start blocks replay even if dead lettering failed", async () => {
+    const body = { kind: "reg-updated", payload: {} };
+    run_handler.mockRejectedValueOnce(new Error("interrupted"));
+    dlq_send.mockRejectedValueOnce(new Error("dlq down"));
+    const first = message(body);
+    await run(first);
+    expect(first.ack).not.toHaveBeenCalled();
+    expect(first.retry).toHaveBeenCalledWith({ delaySeconds: 60 });
+    const second = message(body, 2);
+    await run(second);
+    expect(run_handler).toHaveBeenCalledOnce();
+    expect(dlq_send).toHaveBeenCalledTimes(2);
+    expect(second.ack).toHaveBeenCalledOnce();
   });
 
   test("a kind with no retries is dead-lettered on its first failure", async () => {
@@ -178,7 +246,10 @@ describe("run_queue", () => {
 
   test("the npo split is at-most-once as on its qstash queue", async () => {
     run_handler.mockRejectedValue(new Error("boom"));
-    const m = message({ kind: "npo-don-dist", payload: { id: 7 } }, 1);
+    const m = message(
+      { kind: "npo-don-dist", payload: { id: 7, prnt: { id: "d1" } } },
+      1
+    );
 
     await run(m);
 
@@ -284,6 +355,12 @@ describe("run_queue", () => {
     await run_queue({ queue: "q", messages: [bad, good] }, ctx);
 
     expect(bad.ack).toHaveBeenCalledOnce();
+    expect(run_handler).toHaveBeenNthCalledWith(
+      2,
+      "tip-received",
+      {},
+      { last: false }
+    );
     expect(good.ack).toHaveBeenCalledOnce();
   });
 });
@@ -291,6 +368,7 @@ describe("run_queue", () => {
 test("retry_delay_s steps through the table, holds its last step, and honours a kind's own", async () => {
   const { retry_delay_s } = await import("@/queue/registry");
 
+  expect(DEFAULT_BACKOFF_S).toEqual([30, 300, 1800, 7200, 21600]);
   expect(
     DEFAULT_BACKOFF_S.map((_, i) => retry_delay_s("tip-received", i + 1))
   ).toEqual(DEFAULT_BACKOFF_S);

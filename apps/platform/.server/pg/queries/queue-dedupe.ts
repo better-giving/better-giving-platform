@@ -1,7 +1,11 @@
-import { eq, lte, sql } from "drizzle-orm";
+import { and, lte, sql } from "drizzle-orm";
 import { db } from "../db";
 import { queue_dedupe as t } from "../schema/queue-dedupe";
 import type { DbOrTx } from "./helpers";
+
+// Keep handler starts across delayed redelivery. The permanent payment
+// constraint lives on the distribution, independently of queue retention.
+export const START_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** claims `key` for a send: true when no row held it inside `window_ms`, so the
  * caller sends; false when a send already did, so the caller drops its own.
@@ -24,13 +28,23 @@ export async function queue_dedupe_claim(
   return rows.length > 0;
 }
 
-/** hands a claim back, for a send that failed after taking it: the producer's
- * own retry must not be dropped as a repeat of a message that never left */
-export async function queue_dedupe_release(
+/** Only a confirmed send commits its claim. A concurrent retry waits for
+ * that decision. A lost connection rolls back an uncommitted claim without
+ * requiring another query against the same unavailable database.
+ *
+ * The queue can accept a message before the database commit fails. The
+ * consumer still has to protect settlement against duplicate envelopes. */
+export function queue_send_once(
   key: string,
+  window_ms: number,
+  send: () => Promise<void>,
   conn: DbOrTx = db
-): Promise<void> {
-  await conn.delete(t).where(eq(t.key, key));
+): Promise<boolean> {
+  return conn.transaction(async (tx) => {
+    if (!(await queue_dedupe_claim(key, window_ms, tx))) return false;
+    await send();
+    return true;
+  });
 }
 
 /** deletes up to `batch` claims stamped at or before `before`, and returns how
@@ -47,7 +61,8 @@ export async function queue_dedupe_sweep(
     .limit(batch);
   const gone = await conn
     .delete(t)
-    .where(sql`${t.key} in (${old})`)
+    // A sender may have renewed a selected key while the delete waited.
+    .where(and(lte(t.claimed_at, before), sql`${t.key} in (${old})`))
     .returning({ key: t.key });
   return gone.length;
 }

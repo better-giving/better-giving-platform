@@ -133,6 +133,7 @@ test("every grants notice's execution day has a grants-execute cron, and no othe
 test("the loaded cloudflare config's crons are exactly the scheduled jobs' crons", async () => {
   vi.resetModules();
   vi.doMock("./app.ts", () => ({ default: {} }));
+  vi.stubEnv("CF_PREVIEW", "");
   vi.stubEnv("CLOUDFLARE_ENV", "production");
   try {
     const mod = (await import("../cloudflare.config.ts")) as unknown as {
@@ -159,6 +160,7 @@ test("staging's CRON_JOBS names every job in SCHEDULE, and production sets none"
   const cron_jobs = async (stage: string) => {
     vi.resetModules();
     vi.doMock("./app.ts", () => ({ default: {} }));
+    vi.stubEnv("CF_PREVIEW", "");
     vi.stubEnv("CLOUDFLARE_ENV", stage);
     try {
       const mod = (await import("../cloudflare.config.ts")) as unknown as {

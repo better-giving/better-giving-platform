@@ -9,8 +9,8 @@ import { MAX_DELAY_S } from "@/queue/registry";
 import type { IMsg } from "@/queue/types";
 import { worker_bindings } from "../cloudflare";
 import {
-  queue_dedupe_claim,
-  queue_dedupe_release,
+  START_WINDOW_MS,
+  queue_send_once,
   queue_dedupe_sweep,
 } from "../pg/queries/queue-dedupe";
 
@@ -32,8 +32,6 @@ export const queue_binding = (name: "QUEUE" | "QUEUE_DLQ"): IQueueBinding => {
   return bound as IQueueBinding;
 };
 
-/** a claim past a day is long past any window, and the sweep takes it */
-const SWEEP_AFTER_MS = 24 * 60 * 60 * 1000;
 /** one send in this many pays for a sweep, so the table stays small without a
  * cron of its own */
 const SWEEP_ONE_IN = 50;
@@ -75,12 +73,6 @@ export async function dedupe_key(dedupe: string): Promise<string> {
   ).join("");
 }
 
-/**
- * sends each message once per `window_ms` of its dedupe key: the key is
- * claimed in postgres first (cloudflare queues has no dedupe of its own), and a
- * message whose key a send already holds is dropped, as qstash drops it. a send
- * that fails gives its claim back, so the producer's own retry goes out.
- */
 export async function send_cf(
   msgs: IMsg[],
   window_ms: number,
@@ -88,25 +80,18 @@ export async function send_cf(
 ): Promise<void> {
   for (const m of msgs) {
     const key = await dedupe_key(m.dedupe);
-    if (!(await queue_dedupe_claim(key, window_ms))) {
+    const sent = await queue_send_once(key, window_ms, () =>
+      send_envelope(m.id as EnvelopeKind, m.payload, delayed ? m.delay_s : 0)
+    );
+    if (!sent) {
       console.info(`${m.id}: dropped, its dedupe key is in the window`);
       continue;
-    }
-    try {
-      await send_envelope(
-        m.id as EnvelopeKind,
-        m.payload,
-        delayed ? m.delay_s : 0
-      );
-    } catch (err) {
-      await queue_dedupe_release(key).catch(() => {});
-      throw err;
     }
     console.info(`${m.id}: sent${delayed ? ` in ${m.delay_s ?? 0}s` : ""}`);
   }
   if (Math.random() * SWEEP_ONE_IN < 1) {
     await queue_dedupe_sweep(
-      new Date(Date.now() - SWEEP_AFTER_MS).toISOString()
+      new Date(Date.now() - START_WINDOW_MS).toISOString()
     ).catch((err: unknown) => console.warn("queue_dedupe sweep failed", err));
   }
 }

@@ -6,12 +6,21 @@
 // last failure is written to the dead letter queue by hand, so a kind with no
 // retries still ends there on its first.
 import { report_error } from "#/errors/report";
-import { run_handler } from "#/routes/api.q-handler.$event/handlers";
-import { type EnvelopeKind, NPO_DIST, parse_envelope } from "@/queue/envelope";
+import {
+  recover_npo,
+  run_handler,
+} from "#/routes/api.q-handler.$event/handlers";
+import {
+  CRON_TICK,
+  type EnvelopeKind,
+  NPO_DIST,
+  parse_envelope,
+} from "@/queue/envelope";
 import { retries_of, retry_delay_s } from "@/queue/registry";
 import type { IWorkerCtx } from "$/cloudflare";
-import { queue_binding, send_envelope } from "$/kit/queue-cf";
+import { dedupe_key, queue_binding, send_envelope } from "$/kit/queue-cf";
 import { with_db_scope } from "$/pg/db";
+import { queue_dedupe_claim, START_WINDOW_MS } from "$/pg/queries/queue-dedupe";
 
 /** the slice of workerd's `Message` this consumer calls */
 export interface IQueueMessage {
@@ -33,7 +42,7 @@ export interface IQueueBatch {
  * `dead_letter`, runs the queue's own retries out into the config's dead
  * letter queue */
 export const retries_for = (kind: EnvelopeKind): number =>
-  kind === NPO_DIST ? 0 : retries_of(kind);
+  kind === NPO_DIST || kind === CRON_TICK ? 0 : retries_of(kind);
 
 /** how long a message waits before the consumer tries to put it on again, when
  * handing it on for the time it has left fails */
@@ -48,6 +57,24 @@ export async function run_queue(
       await run_message(batch.queue, message);
     }
   });
+}
+
+// The transport can deliver a whole batch twice without ever reaching its
+// tail. Mark admission before starting work that cannot safely be repeated.
+// A second producer can have a new message id for the same donation share,
+// so use the same identity as the settlement ledger for those jobs.
+async function start_key(kind: EnvelopeKind, payload: unknown, id: string) {
+  if (kind !== NPO_DIST) return `run:${kind}:${id}`;
+  const split = payload as { prnt?: { id?: unknown }; id?: unknown } | null;
+  const donation = split?.prnt?.id;
+  if (
+    typeof donation !== "string" ||
+    !donation ||
+    typeof split?.id !== "number"
+  ) {
+    return null;
+  }
+  return `split:${await dedupe_key(JSON.stringify([donation, split.id]))}`;
 }
 
 async function run_message(queue: string, m: IQueueMessage): Promise<void> {
@@ -78,12 +105,62 @@ async function run_message(queue: string, m: IQueueMessage): Promise<void> {
     return;
   }
 
+  if (kind === CRON_TICK) {
+    const { tick, allowed } = await import("./cron-tick");
+    const t = tick(payload);
+    if (!t || !allowed(t)) {
+      await dead_letter(m, envelope, new Error("disabled or invalid schedule"));
+      return;
+    }
+    // A fourth failed poll is final. If parking it failed, retry only
+    // the dead-letter write on subsequent deliveries.
+    if (m.attempts > 4) {
+      await dead_letter(m, envelope, new Error("schedule attempts exhausted"));
+      return;
+    }
+    try {
+      const poll = await import("#/routes/api.cron.owed-notices/handler");
+      await poll.index();
+      m.ack();
+    } catch (err) {
+      if (m.attempts <= 3) m.retry({ delaySeconds: HAND_ON_RETRY_S });
+      else await dead_letter(m, envelope, err);
+    }
+    return;
+  }
   const retries = retries_for(kind);
-  // this driver gives a message `retries + 1` deliveries and dead-letters it on
-  // the last. one past that is the queue redelivering a message whose consumer
-  // died before acking (a deploy, a cpu kill): the handler may have run, and
-  // qstash never redelivered an at-most-once kind, so it is not run again
-  if (m.attempts > retries + 1) {
+  if (retries === 0) {
+    const key = await start_key(kind, payload, m.id);
+    if (!key) {
+      await dead_letter(m, envelope, new Error("invalid settlement identity"));
+      return;
+    }
+    let first: boolean;
+    try {
+      first = await queue_dedupe_claim(key, START_WINDOW_MS);
+    } catch {
+      // No handler has started here. Recheck the claim on redelivery.
+      report_error(new Error("queue start claim failed"), {
+        event: kind,
+        message_id: m.id,
+      });
+      m.retry({ delaySeconds: HAND_ON_RETRY_S });
+      return;
+    }
+    if (!first) {
+      if (kind !== NPO_DIST) {
+        await dead_letter(m, envelope, new Error("queue job already started"));
+        return;
+      }
+      try {
+        await recover_npo(payload);
+        m.ack();
+      } catch (err) {
+        await dead_letter(m, envelope, err);
+      }
+      return;
+    }
+  } else if (m.attempts > retries + 1) {
     await dead_letter(m, envelope, new Error("redelivered past its attempts"));
     return;
   }

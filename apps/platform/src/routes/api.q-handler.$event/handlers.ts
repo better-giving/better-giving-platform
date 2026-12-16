@@ -36,6 +36,8 @@ import {
   handle_sub_deactivated,
 } from "./handle-subscription";
 
+export { recover_npo } from "../api.q-don-dist.$npo_id/npo";
+
 export const handlers: Handlers = {
   "banking-approved": handle_banking_approved,
   "banking-default": handle_banking_set_default,

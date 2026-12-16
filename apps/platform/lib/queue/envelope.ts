@@ -4,7 +4,8 @@ import { KINDS, type Kind } from "./registry";
  * notice but the settlement itself, on a route of its own (`api.q-don-dist`) */
 export const NPO_DIST = "npo-don-dist";
 
-export type EnvelopeKind = Kind | typeof NPO_DIST;
+export const CRON_TICK = "cron-tick";
+export type EnvelopeKind = Kind | typeof NPO_DIST | typeof CRON_TICK;
 
 /** the body of a cloudflare queue message: what qstash carried in the url
  * (`/api/q-handler/<kind>`) and the body, in one json value */
@@ -20,7 +21,7 @@ export interface IEnvelope {
 /** cloudflare queues' message limit is 128 KB, about 100 bytes of it metadata */
 export const MAX_BODY_BYTES = 120_000;
 
-const KIND_SET = new Set<string>([...KINDS, NPO_DIST]);
+const KIND_SET = new Set<string>([...KINDS, NPO_DIST, CRON_TICK]);
 
 /** the envelope in `body`, or null when it is not one this app sent */
 export function parse_envelope(body: unknown): IEnvelope | null {

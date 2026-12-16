@@ -23,6 +23,7 @@
 // staging's alone, so production runs no cron job.
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 import * as entrypoint from "./workers/app.ts" with { type: "cf-worker" };
+import { handoff_crons } from "./workers/cron-plan";
 
 // the secrets every stage holds: names only.
 const SECRETS = [
@@ -252,17 +253,15 @@ const plans = (p: typeof STAGING_PLANS) => ({
   PAYPAL_PLANS_ANNUAL: JSON.stringify(p.ANNUAL),
 });
 
-// staging's sandbox hosts and accounts, and the only stage that overrides a
-// hosted site's origin or runs cron jobs. CRON_JOBS is every job in
-// workers/scheduled.ts SCHEDULE, which a test holds it to: both run against
-// staging's sandboxes (wise, stripe test mode, no slack or smtp credential).
-// production sets none: grants-execute moves money, and running it there is a
-// decision of its own, not a side effect of the queue
+// Leave each new schedule off until the matching QStash job has stopped.
+const production_jobs: string[] = [];
+const staging_jobs = ["grants-execute", "partner-events"];
+
 const STAGING_VARS = {
   ...SHARED_VARS,
   ...plans(STAGING_PLANS),
   STAGE: "staging",
-  CRON_JOBS: "grants-execute,partner-events",
+
   ANVIL_FSA_TEMPLATE_ID: "p4zqMt8s35dvsVkitVr4",
   ANVIL_ORG_SLUG: "better-giving",
   BASE_URL: "https://staging.better.giving",
@@ -360,6 +359,7 @@ const QUEUE_DLQ = is_production
   ? "better-giving-platform-dlq"
   : "bg-platform-staging-dlq";
 
+const cron_jobs = (is_production ? production_jobs : staging_jobs).join(",");
 const secret_bindings = Object.fromEntries(
   [...SECRETS, ...(is_production ? PRODUCTION_SECRETS : STAGING_SECRETS)].map(
     (name) => [name, bindings.secret()]
@@ -368,6 +368,7 @@ const secret_bindings = Object.fromEntries(
 const text_bindings = Object.fromEntries(
   Object.entries({
     ...(is_production ? PRODUCTION_VARS : STAGING_VARS),
+    ...(cron_jobs ? { CRON_JOBS: cron_jobs } : {}),
     ...(RELEASE ? { RELEASE } : {}),
   }).map(([name, value]) => [name, bindings.text(value)])
 );
@@ -435,16 +436,17 @@ export default defineConfig(({ isPreview }) => {
         logs: { enabled: true },
         traces: { enabled: false },
       },
-      // the jobs on each cron are SCHEDULE in workers/scheduled.ts, which a test
-      // holds to this list; CRON_JOBS decides which of them run.
-      // "*/10 * * * *" (partner-events) is a placeholder: qstash's schedule for
-      // it is not in the repo.
+      // Only register a replacement cron once its stage opts in.
+      // The three existing triggers also check CRON_JOBS on delivery.
       // a preview carries none: crons and the consumer belong to the real
       // worker, and a preview upload rejects the field.
       ...(is_preview
         ? {}
         : {
             triggers: [
+              ...handoff_crons(cron_jobs).map((schedule) =>
+                triggers.scheduled({ schedule })
+              ),
               triggers.scheduled({
                 schedule: "0 0 2,5,8,11,14,17,20,23,26,29 * *",
               }),

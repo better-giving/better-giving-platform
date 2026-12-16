@@ -335,8 +335,7 @@ const delivery: Partial<{ [K in Kind]: IDelivery }> = {
   // the dist's notice lease (`claim_dist_notice`) answers a redelivery after
   // the notice is sent with a 200, and one that finds another holder's claim
   // inside the 15 min lease with a throw. a holder that dies keeps its claim
-  // until the lease expires, and on the default backoff only retries 3 (~33
-  // min) and 4 (~6.7 h) land after it — 4, so recovery has two attempts.
+  // until the lease expires. Retries 3 and 4 arrive after the lease.
   "don-dist": { retries: 4 },
   // an instruction to ops that has no other record once the work behind it is
   // done. `send_alert` throws on a refused post, as `send_email_or_throw` does.
@@ -345,11 +344,8 @@ const delivery: Partial<{ [K in Kind]: IDelivery }> = {
   // a retryable hosting failure answers with a throw and the queue tries
   // again; provision is idempotent per attempt, so a redelivery after hosting
   // already acted adopts the tenant instead of creating a second one. a retry
-  // inside the attempt's 2 min lease (the default backoff's first, ~12s) finds
-  // the attempt in flight, makes no call and throws again, so the fourth is
-  // what covers an outage that outlasts the first three. sent through
-  // `schedule` right after the approval, so a site that keeps failing on its
-  // backoff never holds the notice lane's mail behind it
+  // inside the attempt's 2 min lease finds the attempt in flight, makes no
+  // call and throws again. Later retries can take over the expired lease.
   "hosted-site-provision": { retries: 4, delay_s: 0 },
   "invite-email": { retries: 3 },
   "lock-tx-created": { retries: 3 },

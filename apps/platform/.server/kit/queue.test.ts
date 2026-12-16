@@ -35,14 +35,17 @@ vi.mock("../cloudflare", () => ({
     ),
 }));
 vi.mock("../pg/queries/queue-dedupe", () => ({
-  queue_dedupe_claim: async (key: string, window_ms: number) => {
+  START_WINDOW_MS: 30 * 24 * 60 * 60 * 1000,
+  queue_send_once: async (
+    key: string,
+    window_ms: number,
+    send: () => Promise<void>
+  ) => {
     const at = cf.claims.get(key);
     if (at !== undefined && Date.now() - at < window_ms) return false;
+    await send();
     cf.claims.set(key, Date.now());
     return true;
-  },
-  queue_dedupe_release: async (key: string) => {
-    cf.claims.delete(key);
   },
   queue_dedupe_sweep: async () => 0,
 }));
@@ -229,7 +232,7 @@ describe("the queue producer", () => {
     expect(cf.sent).toHaveLength(3);
   });
 
-  test("a failed send gives its dedupe key back, so the producer's retry goes out", async () => {
+  test("retry sends after a rejected push without a cleanup query", async () => {
     cf.fail_send = true;
     await expect(enqueue(notice("e1"))).rejects.toThrow("queue down");
 
@@ -298,7 +301,7 @@ describe("the queue producer", () => {
   });
 
   test("don_dist sends the npo's split as an npo-don-dist envelope, deduped on its sttl and npo", async () => {
-    const dest = { id: 7, sttl: { id: "s1" }, name: "npo" };
+    const dest = { id: 7, sttl: { id: "s1" }, prnt: { id: "d1" }, name: "npo" };
 
     await don_dist([dest]);
     await don_dist([dest]);

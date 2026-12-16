@@ -6,13 +6,14 @@ import {
   describe,
   expect,
   test,
+  vi,
 } from "vitest";
 import { queue_dedupe } from "../schema/queue-dedupe";
 import { create_test_db, type TestDb } from "../test-utils/pglite";
 import type { DbOrTx } from "./helpers";
 import {
   queue_dedupe_claim,
-  queue_dedupe_release,
+  queue_send_once,
   queue_dedupe_sweep,
 } from "./queue-dedupe";
 
@@ -69,14 +70,49 @@ describe("queue_dedupe_claim", () => {
   });
 });
 
-describe("queue_dedupe_release", () => {
-  test("hands the key back, so the next claim wins", async () => {
+describe("queue_send_once", () => {
+  test("a failed send rolls back even when the database refuses cleanup", async () => {
     const db = as_db(test_db.db);
-    await queue_dedupe_claim("k", WINDOW_MS, db);
+    await test_db.db
+      .execute(sql`create function refuse_cleanup() returns trigger language plpgsql as $$
+      begin raise exception 'cleanup unavailable'; end $$`);
+    await test_db.db
+      .execute(sql`create trigger refuse_cleanup before delete on queue_dedupe
+      for each statement execute function refuse_cleanup()`);
+    try {
+      const send = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("queue down"))
+        .mockResolvedValue(undefined);
+      await expect(queue_send_once("k", WINDOW_MS, send, db)).rejects.toThrow(
+        "queue down"
+      );
+      expect(await test_db.db.select().from(queue_dedupe)).toHaveLength(0);
+      expect(await queue_send_once("k", WINDOW_MS, send, db)).toBe(true);
+      expect(await queue_send_once("k", WINDOW_MS, send, db)).toBe(false);
+      expect(send).toHaveBeenCalledTimes(2);
+    } finally {
+      await test_db.db.execute(sql`drop function refuse_cleanup() cascade`);
+    }
+  });
 
-    await queue_dedupe_release("k", db);
-
-    expect(await queue_dedupe_claim("k", WINDOW_MS, db)).toBe(true);
+  test("a waiting producer sends when the first attempt rolls back", async () => {
+    const db = as_db(test_db.db);
+    const results = await Promise.allSettled([
+      queue_send_once(
+        "k",
+        WINDOW_MS,
+        async () => {
+          throw new Error("rejected");
+        },
+        db
+      ),
+      queue_send_once("k", WINDOW_MS, async () => {}, db),
+    ]);
+    expect(results).toMatchObject([
+      { status: "rejected" },
+      { status: "fulfilled", value: true },
+    ]);
   });
 });
 
