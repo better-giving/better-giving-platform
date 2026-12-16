@@ -71,8 +71,8 @@ const READY = {
   o_registration_number: "before",
 } as const;
 
-/** the private store `.env.test`'s token names; u-1 is the registrant */
-const STORE = "https://testprivate.private.blob.vercel-storage.com";
+/** the private R2 reference prefix; u-1 is the registrant */
+const STORE = "r2://private";
 
 const DOCS: IFsaDocs = {
   o_registration_number: "after",

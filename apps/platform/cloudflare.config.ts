@@ -49,8 +49,6 @@ const SECRETS = [
   "QSTASH_TOKEN",
   "QSTASH_CURRENT_SIGNING_KEY",
   "QSTASH_NEXT_SIGNING_KEY",
-  "BLOB_READ_WRITE_TOKEN",
-  "BLOB_PRIVATE_READ_WRITE_TOKEN",
   // workers/rate-limit.ts: a request carrying it in `x-dash-bypass` skips the
   // /api/auth limit. lib/env.ts OPTIONAL_KEYS: the app runs without it, but a
   // deploy that declares a secret expects the worker to hold it, so set it on
@@ -388,7 +386,7 @@ export default defineConfig(({ isPreview }) => {
           : "bg-platform-staging",
       // the newest date the pinned workerd supports
       compatibilityDate: "2026-12-01",
-      // fetch_redirect_error: `redirect: "error"` (blob reads, site-auth,
+      // fetch_redirect_error: `redirect: "error"` (site-auth,
       // connector) rejects without it until the 2026-12-22 default
       compatibilityFlags: ["nodejs_compat", "fetch_redirect_error"],
       entrypoint,

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { OLD_PRIVATE, OLD_PUBLIC } from "#/__tests__/fixtures/doc-origins";
 import { doc_args } from "#/__tests__/fixtures/route-args";
 
 const session = vi.hoisted(() => ({
@@ -20,11 +21,6 @@ vi.mock("#/.server/auth", async () => {
 });
 vi.mock("$/blob-upload", () => ({ DOC_PREFIX: "docs/", read_doc }));
 vi.mock("$/pg/queries/doc-holders", () => holders);
-// a token names its store: `vercel_blob_rw_<store id>_<secret>`
-vi.mock("$/env", () => ({
-  blob: { read_write_token: "vercel_blob_rw_Legacy1_secret" },
-  blob_private: { read_write_token: "vercel_blob_rw_Store1_secret" },
-}));
 
 import { doc_href } from "@/docs";
 import { loader } from "./api.docs";
@@ -34,10 +30,8 @@ const STAFF = { id: "u-staff", email: "staff@example.com", role: "admin" };
 const OTHER = { id: "u-other", email: "other@example.com" };
 const MEMBER = { id: "u-member", email: "member@example.com" };
 
-const PRIVATE =
-  "https://store1.private.blob.vercel-storage.com/docs/u-x/id-abc.pdf";
-const LEGACY =
-  "https://legacy1.public.blob.vercel-storage.com/u/statement-abc.pdf";
+const PRIVATE = "r2://private/docs/u-x/id-abc.pdf";
+const LEGACY = OLD_PUBLIC + "/u/statement-abc.pdf";
 
 /** the records that name a document: a registration owned by OWNER, and a
  * banking application of nonprofit 7 */
@@ -80,15 +74,7 @@ beforeEach(() => {
       async (id: string, npo_ids: number[]) =>
         id === MEMBER.id && npo_ids.includes(7)
     );
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(
-      async () =>
-        new Response("legacy-bytes", {
-          headers: { "content-type": "application/pdf" },
-        })
-    )
-  );
+  vi.stubGlobal("fetch", vi.fn());
 });
 
 describe("signed out", () => {
@@ -164,7 +150,7 @@ describe("a private document", () => {
   test("opens for staff their own upload before any record holds it", async () => {
     session.user = STAFF;
     hold(PRIVATE, "none");
-    const own = `https://store1.private.blob.vercel-storage.com/docs/${STAFF.id}/statement-abc.pdf`;
+    const own = `r2://private/docs/${STAFF.id}/statement-abc.pdf`;
     expect((await open(own)).status).toBe(200);
   });
 
@@ -185,7 +171,7 @@ describe("a private document", () => {
   ])("cannot reach another uploader's folder through %s", async (_, hop) => {
     session.user = OTHER;
     hold(PRIVATE, "none");
-    const sneaky = `https://store1.private.blob.vercel-storage.com/docs/${OTHER.id}/${hop}/id-abc.pdf`;
+    const sneaky = `r2://private/docs/${OTHER.id}/${hop}/id-abc.pdf`;
     expect((await open(sneaky)).status).toBe(404);
     expect(read_doc).not.toHaveBeenCalled();
   });
@@ -200,7 +186,7 @@ describe("a private document", () => {
   test("is a 404 when the store refuses the reference", async () => {
     session.user = OWNER;
     hold(PRIVATE, "reg");
-    read_doc.mockRejectedValue(new Error("not a blob url"));
+    read_doc.mockRejectedValue(new Error("object missing"));
     expect((await open(PRIVATE)).status).toBe(404);
   });
 
@@ -244,59 +230,25 @@ describe("a reference that names nothing", () => {
     ["a file url", "file:///etc/passwd"],
     [
       "a held url with a fragment added",
-      "https://store1.private.blob.vercel-storage.com/docs/u-owner/id-abc.pdf#a",
+      "r2://private/docs/u-owner/id-abc.pdf#a",
     ],
     [
       "a held url with a query added",
-      "https://store1.private.blob.vercel-storage.com/docs/u-owner/id-abc.pdf?a=1",
+      "r2://private/docs/u-owner/id-abc.pdf?a=1",
     ],
+    ["a malformed escape", OLD_PUBLIC + "/u/%E0.pdf"],
+    ["another private store", "https://other.example/docs/u-owner/x.pdf"],
+    ["another public store", "https://other.example/u/x.pdf"],
+    ["a similar host", OLD_PRIVATE + ".example/docs/u-owner/x.pdf"],
+    ["a public store over http", LEGACY.replace("https:", "http:")],
     [
-      "a malformed escape",
-      "https://legacy1.public.blob.vercel-storage.com/u/%E0.pdf",
+      "a private store over http",
+      OLD_PRIVATE.replace("https:", "http:") + "/docs/u-owner/x.pdf",
     ],
-    [
-      "another private store",
-      "https://other.private.blob.vercel-storage.com/docs/u-owner/x.pdf",
-    ],
-    [
-      "another public store",
-      "https://other.public.blob.vercel-storage.com/u/x.pdf",
-    ],
-    [
-      "a host that only starts like our private store",
-      "https://evil-store1.private.blob.vercel-storage.com/docs/u-owner/x.pdf",
-    ],
-    [
-      "our private store's host as a subdomain of another",
-      "https://store1.private.blob.vercel-storage.com.evil.example/docs/u-owner/x.pdf",
-    ],
-    [
-      "a host that only starts like our public store",
-      "https://evil-legacy1.public.blob.vercel-storage.com/u/x.pdf",
-    ],
-    [
-      "our public store's host as a subdomain of another",
-      "https://legacy1.public.blob.vercel-storage.com.evil.example/u/x.pdf",
-    ],
-    [
-      "the app's own public store's host as a subdomain of another",
-      "https://cnfc6hjkztdschkg.public.blob.vercel-storage.com.evil.example/u/x.pdf",
-    ],
-    [
-      "our private store over http",
-      "http://store1.private.blob.vercel-storage.com/docs/u-owner/x.pdf",
-    ],
-    [
-      "a legacy store over http",
-      "http://legacy1.public.blob.vercel-storage.com/u/x.pdf",
-    ],
-    [
-      "a private-store path outside docs/",
-      "https://store1.private.blob.vercel-storage.com/u/u-owner/x.pdf",
-    ],
+    ["a private-store path outside docs/", "r2://private/u/u-owner/x.pdf"],
     [
       "a private-store path that only starts like docs/",
-      "https://store1.private.blob.vercel-storage.com/docs-x/u-owner/x.pdf",
+      "r2://private/docs-x/u-owner/x.pdf",
     ],
   ])("is a 404: %s", async (_, ref) => {
     session.user = OWNER;
@@ -308,24 +260,17 @@ describe("a reference that names nothing", () => {
   });
 });
 
-describe("a row still holding an older stored url", () => {
-  test("opens for the registrant, read server-side", async () => {
-    session.user = OWNER;
-    hold(LEGACY, "reg");
-    const res = await open(LEGACY);
-    expect(res.status).toBe(200);
-    expect(await res.text()).toBe("legacy-bytes");
-    expect(fetch).toHaveBeenCalledWith(LEGACY, { redirect: "error" });
-    expect(read_doc).not.toHaveBeenCalled();
-    expect(res.headers.get("cache-control")).toBe("private, no-store");
+describe("an old link", () => {
+  beforeEach(() => {
+    holders.moved_copy.mockResolvedValue(PRIVATE);
   });
 
-  test("reads the private copy once the job has made one, not the original", async () => {
+  test("reads its private copy from the bucket", async () => {
     session.user = OWNER;
     hold(LEGACY, "reg");
-    holders.moved_copy.mockResolvedValue(PRIVATE);
     const res = await open(LEGACY);
     expect(res.status).toBe(200);
+    expect(holders.moved_copy).toHaveBeenCalledWith(LEGACY);
     expect(read_doc).toHaveBeenCalledWith(PRIVATE);
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -353,33 +298,23 @@ describe("a row still holding an older stored url", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  test("opens from the app's own public store too", async () => {
-    session.user = OWNER;
-    const own =
-      "https://cnfc6hjkztdschkg.public.blob.vercel-storage.com/u/a.pdf";
-    hold(own, "reg");
-    expect((await open(own)).status).toBe(200);
-  });
+  test.each([undefined, LEGACY, "https://other.example/docs/x.pdf"])(
+    "a missing or invalid alias returns 404 without a network call (%s)",
+    async (target) => {
+      session.user = OWNER;
+      hold(LEGACY, "reg");
+      holders.moved_copy.mockResolvedValue(target);
+      expect((await open(LEGACY)).status).toBe(404);
+      expect(read_doc).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+    }
+  );
 
-  test("is a 404 when the old store can't be reached", async () => {
+  test("a missing private copy never falls back to the old link", async () => {
     session.user = OWNER;
     hold(LEGACY, "reg");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => {
-        throw new TypeError("fetch failed");
-      })
-    );
+    read_doc.mockResolvedValue(null);
     expect((await open(LEGACY)).status).toBe(404);
-  });
-
-  test("is a 404 when the old file is gone", async () => {
-    session.user = OWNER;
-    hold(LEGACY, "reg");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response("", { status: 404 }))
-    );
-    expect((await open(LEGACY)).status).toBe(404);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

@@ -59,7 +59,6 @@
     "@tailwindcss/vite": "4.3.1",
     "@upstash/qstash": "2.10.1",
     "@valibot/to-json-schema": "1.6.0",
-    "@vercel/blob": "2.9.0",
     "ai": "6.0.176",
     "aws4fetch": "1.0.20",
     "better-auth": "1.6.22",

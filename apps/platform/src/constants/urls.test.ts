@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { resources } from "#/routes/_app.resources/data";
 import { mental_health } from "#/routes/nonprofits.$slug/contexts/mental-health";
-import { BLOB_STORE_HOST, STATIC_ORIGIN, static_url } from "./urls";
+import { STATIC_ORIGIN, static_url } from "./urls";
 
 const ORIGIN = "https://cdn.better.giving";
 
@@ -31,13 +31,6 @@ describe("static_url", () => {
     expect(new URL(mental_health.hero).pathname).toBe(
       "/migrated/static/F%2520-%2520Mental%2520Health%2520%2526%2520Crisis%2520Intervention.webp"
     );
-  });
-
-  it("leaves the legacy blob host as it was", () => {
-    expect(BLOB_STORE_HOST).toBe(
-      "cnfc6hjkztdschkg.public.blob.vercel-storage.com"
-    );
-    expect(mental_health.hero).not.toContain(BLOB_STORE_HOST);
   });
 });
 

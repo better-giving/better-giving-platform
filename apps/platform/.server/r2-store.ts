@@ -30,9 +30,6 @@ export interface IR2Deps {
   private_bucket: () => IR2Bucket;
   /** the public origin `public_bucket` is served from, with no path */
   public_base: () => string | undefined;
-  /** the private vercel store's token, for documents not yet copied */
-  legacy_token: () => string | undefined;
-  fetch?: typeof fetch;
 }
 
 /** where a private document reference points. the host is a label, not a
@@ -60,7 +57,7 @@ const key_of = (ref: string) =>
   decodeURIComponent(new URL(ref).pathname.replace(/^\//, ""));
 
 /** the caller's name with a random suffix before the extension: the filename is
- * not unique and not ours to trust, the same reason vercel blob adds one */
+ * not unique and not ours to trust */
 const suffixed = (path: string) => {
   const dot = path.lastIndexOf(".");
   const at = dot > path.lastIndexOf("/") ? dot : path.length;
@@ -69,8 +66,6 @@ const suffixed = (path: string) => {
 };
 
 export const r2_store = (deps: IR2Deps) => {
-  const http = deps.fetch ?? fetch;
-
   const put = async (
     bucket: IR2Bucket,
     key: string,
@@ -80,7 +75,7 @@ export const r2_store = (deps: IR2Deps) => {
     // never replace an object: a miss on the condition returns null
     const stored = await bucket.put(key, file, {
       // an svg opened at its own url would run its script on the uploads
-      // origin; vercel blob forced a download, so keep that
+      // origin, so force a download
       httpMetadata: {
         contentType: type,
         ...(type.startsWith("image/svg") && {
@@ -124,48 +119,16 @@ export const r2_store = (deps: IR2Deps) => {
       };
     },
 
-    /** the bucket first; a vercel store url the copy has not reached yet is read
-     * from the store it came from. the bucket key of a copied file is the url's
-     * pathname, so the same lookup serves both reference shapes. */
+    /** Copied files retain the entire decoded pathname, including the suffix. */
     get_private: async (ref: string): Promise<IDocRead | null> => {
       const hit = await deps.private_bucket().get(key_of(ref));
-      if (hit) {
-        return {
-          statusCode: 200,
-          stream: hit.body,
-          blob: {
-            contentType:
-              hit.httpMetadata?.contentType ?? "application/octet-stream",
-          },
-        };
-      }
-      const token = deps.legacy_token();
-      // the token goes only to a vercel private blob store host, whoever the
-      // caller is. `doc_source` has already pinned the exact store.
-      const on_vercel_blob = (() => {
-        try {
-          const u = new URL(ref);
-          return (
-            u.protocol === "https:" &&
-            u.hostname.endsWith(".private.blob.vercel-storage.com")
-          );
-        } catch {
-          return false;
-        }
-      })();
-      if (!on_vercel_blob || !token) return null;
-      // `redirect: "error"`: the token goes to the store url and nowhere else
-      const r = await http(ref, {
-        headers: { authorization: `Bearer ${token}` },
-        redirect: "error",
-      });
-      if (!r.ok || !r.body) return null;
+      if (!hit) return null;
       return {
         statusCode: 200,
-        stream: r.body,
+        stream: hit.body,
         blob: {
           contentType:
-            r.headers.get("content-type") ?? "application/octet-stream",
+            hit.httpMetadata?.contentType ?? "application/octet-stream",
         },
       };
     },

@@ -45,7 +45,7 @@ export default defineConfig((config) => {
     config.command === "build" ? "build" : "serve"
   );
   // vite base for content-hashed client assets: "/" locally, the durable
-  // asset origin (r2 or blob) on deployed stages (skew protection). MUST end
+  // R2 asset origin on deployed stages (skew protection). MUST end
   // in "/" — vite concatenates `base + filename` for ssr-manifest module urls.
   // the fallback covers the runs that stood the guard down — neither typegen
   // nor vitest resolves an asset url, so neither needs a real base.

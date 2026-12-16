@@ -59,8 +59,8 @@ vi.mock("$/kit/queue", () => ({
 // the upload route's store; nothing leaves the machine
 const blob_put = vi.hoisted(() => vi.fn());
 const blob_get = vi.hoisted(() => vi.fn());
-vi.mock("$/blob-store", () => ({
-  owns_ref: () => false,
+vi.mock("$/blob-store", async (orig) => ({
+  ...(await orig<typeof import("$/blob-store")>()),
   put_public: (...args: unknown[]) => blob_put(...args),
   put_private: (...args: unknown[]) => blob_put(...args),
   get_private: (...args: unknown[]) => blob_get(...args),
@@ -927,7 +927,7 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
     beforeEach(() => {
       blob_put.mockReset();
       blob_put.mockResolvedValue({
-        url: "https://blob.test/docs/x/statement.pdf",
+        url: "r2://private/docs/x/statement.pdf",
       });
     });
 
@@ -1661,8 +1661,8 @@ describe("the bank page and its posts for a site session", () => {
   });
 
   describe("filing a bank account as a site session", () => {
-    /** the private store `.env.test`'s token names */
-    const STORE = "https://testprivate.private.blob.vercel-storage.com";
+    /** the private R2 reference prefix */
+    const STORE = "r2://private";
     const mine = () => `${STORE}/docs/${site_user_id(site)}/statement-abc.pdf`;
 
     /** the emailed code, sent and entered right */
@@ -1964,7 +1964,7 @@ describe("connecting Stripe and opening a statement from a site session", () => 
   });
 
   describe("opening a saved statement", () => {
-    const STORE = "https://testprivate.private.blob.vercel-storage.com";
+    const STORE = "r2://private";
     const statement = (tag: string) => `${STORE}/docs/x/${tag}.pdf`;
     const file = async (npo_id: number, url: string) =>
       bapp_put(db() as never, {

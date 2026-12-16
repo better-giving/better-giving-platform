@@ -1,15 +1,8 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { BlobNotFoundError, head, put } from "@vercel/blob";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { upload_client_assets } from "../../utils/upload-client-assets";
-
-vi.mock("@vercel/blob", () => ({
-  BlobNotFoundError: class BlobNotFoundError extends Error {},
-  head: vi.fn(),
-  put: vi.fn(),
-}));
 
 const ENV = {
   ASSETS_S3_ENDPOINT: "https://acct.r2.cloudflarestorage.com",
@@ -18,7 +11,6 @@ const ENV = {
   ASSETS_S3_SECRET_ACCESS_KEY: "secret",
 };
 const BASE = "https://assets.better.giving/";
-const BLOB_BASE = "https://abc123.public.blob.vercel-storage.com/";
 
 let dir: string;
 const fetch_mock =
@@ -33,8 +25,6 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.unstubAllGlobals();
   fetch_mock.mockReset();
-  vi.mocked(head).mockReset();
-  vi.mocked(put).mockReset();
   await rm(dir, { recursive: true, force: true });
 });
 
@@ -442,7 +432,7 @@ describe("r2", () => {
   });
 });
 
-describe("backend choice", () => {
+describe("R2 configuration", () => {
   test("an r2 base with a partial env throws naming the missing vars", async () => {
     const {
       ASSETS_S3_BUCKET: _b,
@@ -457,32 +447,6 @@ describe("backend choice", () => {
   test("an r2 base with no S3 env throws", async () => {
     await expect(upload_client_assets(BASE, { dir, env: {} })).rejects.toThrow(
       /missing ASSETS_S3_ENDPOINT/
-    );
-  });
-
-  test("a blob base with no S3 env uses blob", async () => {
-    await writeFile(path.join(dir, "a-1.xyz"), "x");
-    vi.mocked(head).mockRejectedValue(new BlobNotFoundError());
-    await upload_client_assets(BLOB_BASE, { dir, env: {} });
-    expect(head).toHaveBeenCalledWith(`${BLOB_BASE}assets/a-1.xyz`);
-    expect(put).toHaveBeenCalledTimes(1);
-    expect(put).toHaveBeenCalledWith("assets/a-1.xyz", expect.any(Buffer), {
-      access: "public",
-      addRandomSuffix: false,
-      allowOverwrite: true,
-      cacheControlMaxAge: 31_536_000,
-    });
-    expect(fetch_mock).not.toHaveBeenCalled();
-  });
-
-  test("a blob base with the full S3 env still uses blob and says so", async () => {
-    await writeFile(path.join(dir, "a-1.js"), "x");
-    vi.mocked(head).mockResolvedValue({} as never);
-    await upload_client_assets(BLOB_BASE, { dir, env: ENV });
-    expect(head).toHaveBeenCalledTimes(1);
-    expect(fetch_mock).not.toHaveBeenCalled();
-    expect(console.log).toHaveBeenCalledWith(
-      expect.stringContaining("ASSETS_S3_* ignored")
     );
   });
 });

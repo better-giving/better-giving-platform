@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
 import { check, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
 
-/** a document url a record held before `jobs/migrate-private-docs.ts` moved
- * the file, and the copy it moved to. `/api/docs?ref=<old_url>` links already
+/** a document url a record held before the file moved and the
+ * private copy it moved to. `/api/docs?ref=<old_url>` links already
  * handed out keep resolving to whoever holds the copy. an old url can have more
  * than one copy when a rerun copied it again, so the pair is the key. */
 export const doc_url_aliases = pgTable(

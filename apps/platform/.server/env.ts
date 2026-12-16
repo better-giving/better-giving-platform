@@ -60,17 +60,10 @@ export const better_auth = {
 } as const;
 
 export const blob = {
-  read_write_token: process.env.BLOB_READ_WRITE_TOKEN,
   // the public origin of the uploads bucket's `u/` uploads: uploads are written
   // through it (blob-store.ts) and connector photo links saved on it are
   // recognised (connector/campaign-writes.ts).
   public_base_url: process.env.UPLOADS_PUBLIC_URL,
-} as const;
-
-// the private store holds uploaded documents; a store is private or public
-// for its whole life, so it is a second store with its own token
-export const blob_private = {
-  read_write_token: process.env.BLOB_PRIVATE_READ_WRITE_TOKEN,
 } as const;
 
 // optional: a chain without its key fails only its own webhook, which 500s
