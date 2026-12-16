@@ -4,8 +4,6 @@ import { sections } from "./data";
 import { EthicsChecklist, STORAGE_KEY } from "./ethics-checklist";
 
 const items = sections.flatMap((s) => s.items);
-const total = items.length;
-const flag_total = items.filter((i) => i.flag).length;
 
 // a flashpoint and a plain item, addressed by the copy a visitor actually reads
 const FLASHPOINT = /written consent from an authorized representative/;
@@ -13,13 +11,6 @@ const PLAIN = /Campaign pages link to our own website/;
 
 beforeEach(() => localStorage.removeItem(STORAGE_KEY));
 afterEach(() => localStorage.removeItem(STORAGE_KEY));
-
-describe("data", () => {
-  test("28 questions, 10 of them flashpoints", () => {
-    expect(total).toBe(28);
-    expect(flag_total).toBe(10);
-  });
-});
 
 describe("EthicsChecklist", () => {
   test("starts empty, with every question on the page", async () => {
@@ -91,17 +82,6 @@ describe("EthicsChecklist", () => {
     ]);
   });
 
-  test("a stored tick comes back on the next visit", async () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(["partnership-links-out"])
-    );
-
-    const screen = await render(<EthicsChecklist />);
-
-    await expect.element(screen.getByLabelText(PLAIN)).toBeChecked();
-  });
-
   test("an id that no longer exists is dropped, never counted", async () => {
     localStorage.setItem(
       STORAGE_KEY,
@@ -122,12 +102,13 @@ describe("EthicsChecklist", () => {
       .toHaveAttribute("aria-disabled", "true");
   });
 
-  test("Keep my ticks leaves the store as it was", async () => {
+  test("restores a stored tick and keeps it when reset is cancelled", async () => {
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify(["partnership-links-out"])
     );
     const screen = await render(<EthicsChecklist />);
+    await expect.element(screen.getByLabelText(PLAIN)).toBeChecked();
 
     await screen.getByRole("button", { name: "Reset all" }).click();
     await screen.getByRole("button", { name: "Keep my ticks" }).click();

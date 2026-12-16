@@ -158,6 +158,8 @@ describe("handle_npo", () => {
   it("resends the don-dist of a settlement whose first enqueue was lost, keyed to its dist", async () => {
     enqueue_mock.mockRejectedValueOnce(new Error("qstash down"));
     await expect(handle_npo(make_input(npo_id))).rejects.toThrow(/qstash down/);
+    // Let the route error handler report the failed enqueue once.
+    expect(report_error_mock).not.toHaveBeenCalled();
     const [dist] = await db().select().from(dists);
 
     await expect(handle_npo(make_input(npo_id))).resolves.toBeUndefined();
@@ -331,14 +333,6 @@ describe("handle_npo", () => {
     expect(enqueue_mock).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ id: "don-dist" })
     );
-  });
-
-  // a redelivery then finds the dist and resends what this one lost
-  it("rethrows an enqueue that fails after the commit, not reporting it as settled", async () => {
-    enqueue_mock.mockRejectedValueOnce(new Error("qstash down"));
-
-    await expect(handle_npo(make_input(npo_id))).rejects.toThrow(/qstash down/);
-    expect(report_error_mock).not.toHaveBeenCalled();
   });
 
   it("rethrows a codeless failure when nothing was settled", async () => {

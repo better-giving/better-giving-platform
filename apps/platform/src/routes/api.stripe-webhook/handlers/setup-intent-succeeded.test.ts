@@ -239,13 +239,12 @@ const order_row = () =>
 const sub_rows = () => test_db.current!.db.select().from(subscriptions);
 
 describe("handle_setup_intent_succeeded - redelivery", () => {
-  test("a redelivered setup intent leaves the donor on one subscription", async () => {
+  test("a redelivered setup intent creates only one subscription and one price", async () => {
     await handle_setup_intent_succeeded(intent("seti_1") as any);
     await handle_setup_intent_succeeded(intent("seti_1") as any);
 
-    // two live subscriptions bills the donor twice every period, and nothing
-    // downstream would notice
     expect(subs.current.minted).toHaveLength(1);
+    expect(prices.current.minted).toHaveLength(1);
   });
 
   test("bills the gift's exact total each period, cents included", async () => {
@@ -265,23 +264,9 @@ describe("handle_setup_intent_succeeded - redelivery", () => {
     expect((await sub_rows())[0]!.amount).toBe(101.43);
   });
 
-  test("a redelivered setup intent does not mint a second price", async () => {
-    await handle_setup_intent_succeeded(intent("seti_1") as any);
-    await handle_setup_intent_succeeded(intent("seti_1") as any);
-
-    expect(prices.current.minted).toHaveLength(1);
-  });
-
-  test("the order row records the subscription it was put on", async () => {
-    await handle_setup_intent_succeeded(intent("seti_1") as any);
-
-    // the guard below is only as durable as this write. until the first
-    // invoice settles nothing else records it on the order row.
-    expect((await order_row()).subscription_id).toBe("sub_1");
-  });
-
   test("a redelivery past the idempotency window is stopped by the order row", async () => {
     await handle_setup_intent_succeeded(intent("seti_1") as any);
+    expect((await order_row()).subscription_id).toBe("sub_1");
 
     // stripe prunes idempotency keys once they are 24h old. a us_bank_account
     // donor's first invoice takes days, so nothing else has written the

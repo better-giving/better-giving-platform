@@ -530,7 +530,7 @@ describe("program editor -- edit milestone", () => {
 });
 
 describe("program editor -- submit button states", () => {
-  it("program info save disabled when not dirty", async () => {
+  it("program info save is enabled only between editing and submitting", async () => {
     const npo = await seed_npo();
     const prog = await seed_program(npo.id);
 
@@ -541,22 +541,11 @@ describe("program editor -- submit button states", () => {
 
     const save_btns = screen.getByRole("button", { name: /save changes/i });
     await expect.element(save_btns.nth(0)).toBeDisabled();
-  });
-
-  it("enabled when dirty, disabled after submit", async () => {
-    const npo = await seed_npo();
-    const prog = await seed_program(npo.id);
-
-    const screen = await render_editor(npo.id, prog.id);
-    await expect
-      .element(screen.getByLabelText(/title of program/i))
-      .toBeVisible();
 
     const title = screen.getByLabelText(/title of program/i);
     await title.clear();
     await title.fill("Changed");
 
-    const save_btns = screen.getByRole("button", { name: /save changes/i });
     await expect.element(save_btns.nth(0)).toBeEnabled();
 
     await save_btns.nth(0).click();
