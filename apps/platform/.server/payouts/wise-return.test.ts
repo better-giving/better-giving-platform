@@ -16,7 +16,6 @@ const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
 const report_error = vi.hoisted(() => vi.fn());
 const send_alert = vi.hoisted(() => vi.fn());
 const deductions = vi.hoisted(() => ({ on: false }));
-const verify_qstash = vi.hoisted(() => vi.fn());
 const schedule = vi.hoisted(() => vi.fn(async (..._msgs: unknown[]) => {}));
 const transfer_get = vi.hoisted(() =>
   vi.fn(
@@ -44,7 +43,6 @@ vi.mock("@/terms", async (io) => ({
   TERMS_POSTED: "",
 }));
 vi.mock("../kit/queue", () => ({
-  verify_qstash,
   schedule,
 }));
 vi.mock("../kit/wise", () => ({ wise: { transfer_get } }));
@@ -66,8 +64,6 @@ vi.mock("../pg/db", () => ({
 }));
 
 const { poll_wise_returns, return_settlement } = await import("./wise-return");
-const { action: cron_action } =
-  await import("#/routes/api.cron.wise-returns/route");
 const { settle_npo_payouts } = await import("./settle");
 const { partner_events, partner_tenants } =
   await import("../pg/schema/partner");
@@ -1348,26 +1344,9 @@ describe("poll_wise_returns", () => {
       const { run_tick } = await import("../../workers/cron-tick");
       await run_tick({ job: "wise-returns", at: Date.UTC(2025, 0, 1, 2, 30) });
     };
-    const deliver = async () =>
-      (await cron_action({
-        request: new Request("https://bg.test/api/cron/wise-returns", {
-          method: "POST",
-        }),
-      } as any)) as Response;
 
     beforeEach(() => {
-      verify_qstash.mockReset();
       transfer_get.mockClear();
-    });
-
-    test("a signed QStash callback cannot start a second poll", async () => {
-      const npo = await seed_npo(0);
-      await seed_settlement(npo.id, "1001");
-
-      expect((await deliver()).status).toBe(204);
-      expect(verify_qstash).toHaveBeenCalledOnce();
-      expect(transfer_get).not.toHaveBeenCalled();
-      expect(await status_of("1001")).toBe("");
     });
 
     test("the Cloudflare job reads each transfer's state from Wise", async () => {
@@ -1379,15 +1358,6 @@ describe("poll_wise_returns", () => {
       expect(transfer_get).toHaveBeenCalledOnce();
       expect(transfer_get).toHaveBeenCalledWith(2449407370);
       expect(await status_of("2449407370")).toBe("returned");
-    });
-
-    test("a tick qstash did not sign polls nothing", async () => {
-      const npo = await seed_npo(0);
-      await seed_settlement(npo.id, "1001");
-      verify_qstash.mockRejectedValueOnce(new Response(null, { status: 401 }));
-
-      await expect(deliver()).rejects.toBeInstanceOf(Response);
-      expect(transfer_get).not.toHaveBeenCalled();
     });
 
     test("a transfer wise answers without a state is not taken for a change", async () => {

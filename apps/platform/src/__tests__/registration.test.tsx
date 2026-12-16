@@ -13,7 +13,10 @@ import {
 } from "vitest";
 import { render } from "vitest-browser-react";
 import { page } from "vitest/browser";
-import { clear_qstash_events, get_qstash_events } from "#/setup-tests-browser";
+import {
+  clear_queue_events,
+  get_queue_events,
+} from "#/__tests__/fixtures/queue";
 import { registrations } from "$/pg/schema/registration";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -34,30 +37,12 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 
-vi.mock("$/kit/queue", () => {
-  const qstash_url = import.meta.env.QSTASH_URL;
-  const base_url = import.meta.env.BASE_URL_OVERRIDE || "http://localhost";
-  return {
-    receiver: {},
-    client: {},
-    enqueue: vi.fn(async (...msgs: { id: string; payload: any }[]) => {
-      for (const m of msgs) {
-        await fetch(
-          `${qstash_url}/v2/publish/${base_url}/api/q-handler/${m.id}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(m.payload),
-          }
-        );
-      }
-    }),
-    don_dist: vi.fn(),
-    verify_qstash: vi.fn(),
-    // every write here is fresh, so every repeat is still inside the window
-    in_dedupe_window: () => true,
-  };
-});
+vi.mock("$/kit/queue", async () =>
+  // every write here is fresh, so every repeat is still inside the window
+  (await import("#/__tests__/fixtures/queue")).make_queue_mock({
+    in_dedupe_window: true,
+  })
+);
 
 vi.mock("#/.server/auth", async () =>
   (await import("$/auth/test-utils")).make_auth_mock({ session: true })
@@ -315,7 +300,7 @@ async function get_reg(id: string) {
 }
 
 function get_outbox_events() {
-  return get_qstash_events();
+  return get_queue_events();
 }
 
 async function seed_reg(
@@ -455,7 +440,7 @@ describe("E2E: US path (501c3)", () => {
 
   it("threads contact → org → banking → review → submit, skipping the agreement", async () => {
     const id = await create_reg();
-    clear_qstash_events();
+    clear_queue_events();
     const screen = await render_registration(id);
 
     // --- step 1: contact details ---
@@ -555,6 +540,7 @@ describe("E2E: US path (501c3)", () => {
     expect(window.dataLayer).toEqual([]);
 
     // submit application
+    clear_queue_events();
     await screen.getByRole("button", { name: "Continue", exact: true }).click();
 
     await vi.waitFor(async () => {
@@ -566,18 +552,25 @@ describe("E2E: US path (501c3)", () => {
     await expect
       .element(screen.getByText(/submitted for review/i))
       .toBeInTheDocument();
-    expect(window.dataLayer).toEqual([{ event: "nonprofit_signup" }]);
+    await vi.waitFor(() => {
+      expect(window.dataLayer).toEqual([{ event: "nonprofit_signup" }]);
+    });
 
-    // outbox event
+    // outbox event for the submitted application
     const events = await get_outbox_events();
-    expect(events.some((e) => e.id === "reg-updated")).toBe(true);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        id: "reg-updated",
+        payload: expect.objectContaining({ id, status: "02" }),
+      })
+    );
   }, 60_000);
 });
 
 describe("E2E: non-US path (FSA)", () => {
   it("threads contact → org → FSA docs → sign → banking → review → submit", async () => {
     const id = await create_reg(INTL_IDENTITY);
-    clear_qstash_events();
+    clear_queue_events();
     const screen = await render_registration(id);
 
     // --- step 1: contact details ---
@@ -1046,7 +1039,7 @@ describe("E2E: dashboard update", () => {
       ...ORG_FIELDS,
       ...BANKING_FIELDS,
     });
-    clear_qstash_events();
+    clear_queue_events();
     const screen = await render_registration(id, "5");
 
     // dashboard renders

@@ -49,11 +49,8 @@ vi.mock("$/email", () => ({
   sender: "t <t@t.com>",
 }));
 vi.mock("$/kit/queue", () => ({
-  receiver: {},
-  client: {},
   enqueue: vi.fn(async () => {}),
   don_dist: vi.fn(),
-  verify_qstash: vi.fn(),
 }));
 // the sign-in page's loader, for where it lands a person
 // the upload route's store; nothing leaves the machine

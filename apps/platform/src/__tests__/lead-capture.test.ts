@@ -87,11 +87,8 @@ vi.mock("#/pages/registration/new-application", async (orig) => {
 });
 
 vi.mock("$/kit/queue", () => ({
-  receiver: {},
-  client: {},
   enqueue: vi.fn(),
   don_dist: vi.fn(),
-  verify_qstash: vi.fn(),
 }));
 
 vi.mock("#/.server/cookie", () => ({

@@ -31,21 +31,16 @@ vi.mock("$/pg/db", () => ({
       return (test_db.current!.db as any)[prop];
     },
   }),
+  with_db_scope: (_ctx: unknown, fn: () => unknown) => fn(),
 }));
 const report_error = vi.hoisted(() => vi.fn());
 vi.mock("#/errors/report", () => ({ report_error }));
-// a valid delivery stands in for qstash's signature; without it the real
-// check runs, so the 401 cases stay real
-const signed = vi.hoisted(() => ({ ok: false }));
-vi.mock("$/kit/queue", async (orig) => {
-  const real = await orig<typeof import("$/kit/queue")>();
-  return {
-    ...real,
-    verify_qstash: (request: Request) =>
-      signed.ok ? request.text() : real.verify_qstash(request),
-  };
-});
-// the client the route's handler reads when it runs
+vi.mock("$/kit/queue-cf", () => ({
+  queue_binding: () => ({ send: vi.fn() }),
+  dedupe_key: vi.fn(),
+  send_envelope: vi.fn(),
+}));
+// the client the handler reads when it runs
 const site_host = vi.hoisted(() => ({ client: null as unknown }));
 vi.mock("$/hosting/client", async (orig) => ({
   ...(await orig<typeof import("$/hosting/client")>()),
@@ -59,8 +54,8 @@ vi.mock("$/partner/webhook-deliveries", async (orig) => ({
 
 import { send_test } from "$/partner/webhook-deliveries";
 import { create_test_db } from "$/pg/test-utils/pglite";
+import { run_queue } from "../../../workers/queue";
 import { handle_hosted_site_provision } from "./handle-hosted-site-provision";
-import { action } from "./route";
 
 beforeAll(async () => {
   test_db.current = await create_test_db();
@@ -339,71 +334,53 @@ describe("handle_hosted_site_provision", () => {
   });
 });
 
-describe("the queue route", () => {
+describe("the queue consumer", () => {
   afterEach(() => {
-    signed.ok = false;
     site_host.client = null;
   });
 
-  const post = (
-    headers: Record<string, string>,
-    npo_id = 1
-  ): Promise<Response> =>
-    (action as (a: never) => Promise<Response>)({
-      request: new Request(
-        "http://localhost/api/q-handler/hosted-site-provision",
-        { method: "POST", body: JSON.stringify({ npo_id }), headers }
-      ),
-      params: { event: "hosted-site-provision" },
-      context: {},
-    } as never);
-
-  test("a missing signature is refused with 401", async () => {
-    const res = await post({}).catch((r) => r);
-    expect(res).toBeInstanceOf(Response);
-    expect(res.status).toBe(401);
-  });
-
-  test("a bad signature is refused with 401 and provisions nothing", async () => {
-    const res = await post({ "upstash-signature": "not.a.jwt" }).catch(
-      (r) => r
+  const deliver = async (npo_id: number, attempts = 1) => {
+    const ack = vi.fn();
+    const retry = vi.fn();
+    await run_queue(
+      {
+        queue: "test",
+        messages: [
+          {
+            id: `msg-${npo_id}-${attempts}`,
+            attempts,
+            body: { kind: "hosted-site-provision", payload: { npo_id } },
+            ack,
+            retry,
+          },
+        ],
+      },
+      { waitUntil: vi.fn(), passThroughOnException: vi.fn() }
     );
-    expect(res).toBeInstanceOf(Response);
-    expect(res.status).toBe(401);
-  });
+    return { ack, retry };
+  };
 
-  test("a bad signature provisions nothing, though hosting is on and the nonprofit is real", async () => {
+  test("provisions the site and acks the message", async () => {
     const npo_id = await approved_npo();
     const hosting = new FakeHosting();
     site_host.client = hosting;
 
-    await post({ "upstash-signature": "not.a.jwt" }, npo_id).catch((r) => r);
+    const { ack, retry } = await deliver(npo_id, 1);
 
-    expect(hosting.calls).toEqual([]);
-    expect(await get_site(db(), npo_id)).toBeNull();
-  });
-
-  test("a signed delivery provisions the site and answers 200", async () => {
-    const npo_id = await approved_npo();
-    const hosting = new FakeHosting();
-    site_host.client = hosting;
-    signed.ok = true;
-
-    const res = await post({ "upstash-retried": "0" }, npo_id);
-
-    expect(res.status).toBe(200);
+    expect(ack).toHaveBeenCalledOnce();
+    expect(retry).not.toHaveBeenCalled();
     expect(hosting.tenants.size).toBe(1);
   });
 
-  test("an early retry throws, and the last one (upstash-retried 4) reports and answers 200", async () => {
+  test("an early attempt retries without reporting, and the last attempt reports once and acks", async () => {
     const npo_id = await approved_npo();
     const hosting = new FakeHosting();
     site_host.client = hosting;
-    signed.ok = true;
     hosting.fail_next_on("put_tenant", retryable);
 
-    const out = await retried(post({ "upstash-retried": "3" }, npo_id));
-    expect(out.text).toMatch(/not ready/);
+    const early = await deliver(npo_id, 4);
+    expect(early.retry).toHaveBeenCalledOnce();
+    expect(early.ack).not.toHaveBeenCalled();
     expect(report_error).not.toHaveBeenCalled();
 
     await test_db
@@ -411,9 +388,10 @@ describe("the queue route", () => {
       .set({ updated_at: sql`now() - interval '10 minutes'` })
       .where(eq(hosted_sites.npo_id, npo_id));
     hosting.fail_next_on("put_tenant", retryable);
-    const res = await post({ "upstash-retried": "4" }, npo_id);
+    const last = await deliver(npo_id, 5);
 
-    expect(res.status).toBe(200);
+    expect(last.ack).toHaveBeenCalledOnce();
+    expect(last.retry).not.toHaveBeenCalled();
     expect(report_error).toHaveBeenCalledOnce();
   });
 });

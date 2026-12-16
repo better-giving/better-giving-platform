@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import ts from "typescript";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 // the config imports the worker entry for its build; the entry's own graph is
@@ -174,7 +175,8 @@ describe("cloudflare.config.ts stages", () => {
     }
   });
 
-  test("a production deployment registers all seven schedules without runtime switches", async () => {
+  test("a production deployment registers all scheduled jobs without runtime switches", async () => {
+    const { HANDOFF, PARTNER_CRON } = await import("./cron-plan");
     const prod = await load("production");
     const staging = await load();
     const schedules = [
@@ -185,16 +187,72 @@ describe("cloudflare.config.ts stages", () => {
       "0 */6 * * *",
       "0 6 * * *",
       "0 0 * * *",
+      "0 3 * * *",
     ];
     for (const w of [prod, staging]) {
       expect(w.compatibilityDate).toBe("2026-12-01");
       expect(w.env).not.toHaveProperty("CRON_JOBS");
       expect(w.env).not.toHaveProperty("QSTASH_TOKEN");
+      expect(w.env).not.toHaveProperty("QSTASH_CURRENT_SIGNING_KEY");
+      expect(w.env).not.toHaveProperty("QSTASH_NEXT_SIGNING_KEY");
     }
     expect(crons_of(prod)).toEqual(schedules.sort());
-    expect(crons_of(staging)).toEqual(
-      [...schedules, "1,11,21,31,41,51 * * * *"].sort()
+    expect(crons_of(prod)).toEqual(Object.keys(HANDOFF).sort());
+    expect(crons_of(staging)).toEqual([...schedules, PARTNER_CRON].sort());
+  });
+
+  // @cloudflare/vite-plugin puts every file cloudflare.config.ts imports into
+  // Vite's server.fs.deny, breaking local dev for shared app/worker modules.
+  // only the cf-worker entrypoint (intercepted without loading) is allowed.
+  test("cloudflare.config.ts imports no local files beyond the cf-worker entrypoint", () => {
+    const src = readFileSync(
+      new URL("../cloudflare.config.ts", import.meta.url),
+      "utf8"
     );
+    const sf = ts.createSourceFile(
+      "cloudflare.config.ts",
+      src,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TS
+    );
+    const is_local = (spec: string) => /^(?:\.|\/|[#$@]\/)/.test(spec);
+    const refs: { specifier: string; cf_worker: boolean }[] = [];
+    const visit = (node: ts.Node) => {
+      if (
+        (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+        node.moduleSpecifier &&
+        ts.isStringLiteral(node.moduleSpecifier)
+      ) {
+        const specifier = node.moduleSpecifier.text;
+        if (is_local(specifier)) {
+          const cf_worker =
+            ts.isImportDeclaration(node) &&
+            Boolean(
+              node.attributes?.elements.some(
+                (el) =>
+                  el.name.text === "type" &&
+                  ts.isStringLiteral(el.value) &&
+                  el.value.text === "cf-worker"
+              )
+            );
+          refs.push({ specifier, cf_worker });
+        }
+      } else if (
+        ts.isCallExpression(node) &&
+        (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+          (ts.isIdentifier(node.expression) &&
+            node.expression.text === "require"))
+      ) {
+        const arg = node.arguments[0];
+        if (arg && ts.isStringLiteralLike(arg) && is_local(arg.text)) {
+          refs.push({ specifier: arg.text, cf_worker: false });
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    expect(refs).toEqual([{ specifier: "./workers/app.ts", cf_worker: true }]);
   });
 
   // finnhub's api key rides `?token=`; magic-link urls carry a sign-in token
@@ -305,8 +363,8 @@ describe("cloudflare.config.ts stages", () => {
   test("the secrets each stage holds beyond the shared ones", async () => {
     const staging = of_type(await load(), "secret");
     const production = of_type(await load("production"), "secret");
-    expect(staging).toHaveLength(24);
-    expect(production).toHaveLength(31);
+    expect(staging).toHaveLength(22);
+    expect(production).toHaveLength(29);
     expect(staging).toContain("DATABASE_URL_UNPOOLED");
     expect(production).not.toContain("DATABASE_URL_UNPOOLED");
     for (const k of [
@@ -329,8 +387,6 @@ describe("cloudflare.config.ts stages", () => {
       "APP_SESSION_SECRET",
       "DATABASE_URL",
       "NOWPAYMENTS_IPN_SECRET",
-      "QSTASH_CURRENT_SIGNING_KEY",
-      "QSTASH_NEXT_SIGNING_KEY",
       "STRIPE_SECRET_KEY",
       "STRIPE_WEBHOOK_SECRET",
       "WISE_API_TOKEN",

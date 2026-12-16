@@ -184,11 +184,6 @@ export const paypal = {
   },
 } as const;
 
-export const qstash = {
-  current_signing_key: process.env.QSTASH_CURRENT_SIGNING_KEY,
-  next_signing_key: process.env.QSTASH_NEXT_SIGNING_KEY,
-} as const;
-
 export const sentry = {
   dsn: process.env.SENTRY_DSN,
 } as const;
