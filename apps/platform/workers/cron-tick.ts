@@ -73,12 +73,19 @@ export function replayable(t: Tick) {
 }
 export async function run_tick({ job, at }: Tick) {
   switch (job) {
-    case "grants":
-      await (
-        await import("#/routes/api.cron.grants/notif")
-      ).index({ require_delivery: true });
+    case "grants": {
+      const notice = await import("#/routes/api.cron.grants/notif");
+      const result = await notice.index({ require_delivery: true });
+      if (result === "empty") {
+        // The payment run normally checks stuck claims. No run will follow.
+        const grants = await import("#/routes/api.cron.grants/handler");
+        await grants.alert_unsettled_claims();
+        return;
+      }
+      if (result !== "sent") throw new Error("grant notice delivery failed");
       await submit_tick("grants-execute", at);
       return;
+    }
     case "grants-execute":
     case "commissions": {
       const handler =

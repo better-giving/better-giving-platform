@@ -168,6 +168,9 @@ describe("enqueue", () => {
     // a send to qstash would reach fetch
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("qstash used"));
   });
+  afterEach(() => {
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
 
   // fixture wide enough for every dedupe recipe
   const payload = {
@@ -202,6 +205,9 @@ describe("the queue producer", () => {
     vi.spyOn(console, "info").mockImplementation(() => {});
     // a send to qstash would reach fetch
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("qstash used"));
+  });
+  afterEach(() => {
+    expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
   test("enqueue puts one envelope per message on QUEUE, with no delay", async () => {

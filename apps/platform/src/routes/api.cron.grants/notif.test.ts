@@ -176,6 +176,15 @@ const row_cells = (text: string, first: string) =>
 const sent_text = () => send_mail.mock.calls[0]![0].text as string;
 
 describe("grants schedule notice", () => {
+  test("an empty cycle sends no notice", async () => {
+    await expect(index({ require_delivery: true })).resolves.toBe("empty");
+    expect(send_mail).not.toHaveBeenCalled();
+  });
+  test("reports a sent notice only after the mail provider accepts it", async () => {
+    await seed_npo("Pending", { amount: 100 });
+    await expect(index({ require_delivery: true })).resolves.toBe("sent");
+    expect(send_mail).toHaveBeenCalledOnce();
+  });
   test("a skipped notice cannot schedule a payment", async () => {
     await seed_npo("Pending", { amount: 100 });
     send_mail.mockRejectedValueOnce({ code: "E_SENDER_NOT_VERIFIED" });
@@ -184,7 +193,7 @@ describe("grants schedule notice", () => {
     );
     expect(send_mail).toHaveBeenCalledOnce();
   });
-  test("a failed notification blocks automatic execution without breaking the signed fallback", async () => {
+  test("a failed send rejects only when delivery is required", async () => {
     await seed_npo("Pending", { amount: 100 });
     send_mail.mockRejectedValue(new Error("offline"));
     await expect(index({ require_delivery: true })).rejects.toBeDefined();

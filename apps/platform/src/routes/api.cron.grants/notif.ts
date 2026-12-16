@@ -80,7 +80,7 @@ export async function index({ require_delivery = false } = {}) {
     const grants = await pending_payouts();
     if (grants.length === 0) {
       console.info("No pending grants to process");
-      return;
+      return "empty";
     }
 
     const by_npo = group_by(grants, (g) => g.npo_id);
@@ -142,9 +142,12 @@ export async function index({ require_delivery = false } = {}) {
       to: [emails.tim, emails.chauncey, emails.jms],
     });
 
-    if (require_delivery && (!res.data || res.data.id === "skipped"))
-      throw new Error("grant notice delivery failed");
+    if (!res.data?.id || res.data.id === "skipped") {
+      if (require_delivery) throw new Error("grant notice delivery failed");
+      return;
+    }
     console.info("sent report", res);
+    return "sent";
   } catch (err) {
     if (require_delivery) throw err;
     report_error(err);

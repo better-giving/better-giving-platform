@@ -31,6 +31,7 @@ vi.mock("#/routes/api.cron.savings-snapshot/handler", () => ({
 }));
 const send = vi.hoisted(() => vi.fn());
 const paid = vi.hoisted(() => vi.fn());
+const alert_claims = vi.hoisted(() => vi.fn());
 const notify = vi.hoisted(() => vi.fn());
 const dead = vi.hoisted(() => vi.fn());
 vi.mock("$/kit/queue", () => ({ schedule: send }));
@@ -38,7 +39,10 @@ vi.mock("$/kit/queue-cf", () => ({ queue_binding: () => ({ send: dead }) }));
 vi.mock("$/pg/db", () => ({
   with_db_scope: (_ctx: unknown, fn: () => unknown) => fn(),
 }));
-vi.mock("#/routes/api.cron.grants/handler", () => ({ index: paid }));
+vi.mock("#/routes/api.cron.grants/handler", () => ({
+  index: paid,
+  alert_unsettled_claims: alert_claims,
+}));
 vi.mock("#/routes/api.cron.grants/notif", () => ({ index: notify }));
 vi.mock("#/routes/api.cron.partner-events/tick", () => ({
   partner_events_tick: vi.fn(),
@@ -69,7 +73,7 @@ const observed = [
   ["0 0 * * *", "savings-snapshot"],
 ] as const;
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   claim.mockResolvedValue(true);
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(at + 86400000);
@@ -103,6 +107,7 @@ const consume = async (job: string, attempts = 1, at = slot(job)) => {
   return m;
 };
 test("a grant notice schedules one 24-hour follow-up, with no independent payment trigger", async () => {
+  notify.mockResolvedValueOnce("sent");
   expect((await consume("grants")).ack).toHaveBeenCalledOnce();
   expect(notify).toHaveBeenCalledOnce();
   expect(send).toHaveBeenCalledExactlyOnceWith({
@@ -115,6 +120,14 @@ test("a grant notice schedules one 24-hour follow-up, with no independent paymen
   paid.mockResolvedValueOnce({ statusCode: 200 });
   expect((await consume("grants-execute")).ack).toHaveBeenCalledOnce();
   expect(paid).toHaveBeenCalledOnce();
+});
+test("an empty grant cycle checks unsettled claims without scheduling payment", async () => {
+  notify.mockResolvedValueOnce("empty");
+  expect((await consume("grants")).ack).toHaveBeenCalledOnce();
+  expect(alert_claims).toHaveBeenCalledOnce();
+  expect(send).not.toHaveBeenCalled();
+  expect(paid).not.toHaveBeenCalled();
+  expect(dead).not.toHaveBeenCalled();
 });
 test("failed notice does not enqueue payment", async () => {
   notify.mockRejectedValueOnce(new Error("offline"));
