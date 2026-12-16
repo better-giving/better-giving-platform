@@ -10,6 +10,23 @@ const { report_error } = await import("./report");
 
 let console_error: ReturnType<typeof vi.spyOn>;
 
+// JSON.stringify omits non-enumerable Error fields; expand them so a leak in
+// Error.message, stack or cause cannot slip past leak assertions
+const serialize = () =>
+  JSON.stringify(
+    [console_error.mock.calls, capture_exception.mock.calls],
+    (_, v) =>
+      v instanceof Error
+        ? {
+            ...v,
+            name: v.name,
+            message: v.message,
+            stack: v.stack,
+            cause: v.cause,
+          }
+        : v
+  );
+
 describe("report_error preserves sanitized PG and driver codes", () => {
   const email = "donor@example.com";
   const query = 'select "label" from "hosted_sites" where "npo_id" = $1';
@@ -34,6 +51,8 @@ describe("report_error preserves sanitized PG and driver codes", () => {
     expect(capture_exception).toHaveBeenCalledOnce();
     const [sent, scope] = capture_exception.mock.calls[0]!;
     expect(sent).toBeInstanceOf(Error);
+    expect((sent as Error).message).toBe(`Failed query: ${query}`);
+    expect((sent as Error).cause).toBeUndefined();
     expect(scope).toMatchObject({
       level: "error",
       tags: { report: "bug", pg_code: "23505" },
@@ -54,11 +73,7 @@ describe("report_error preserves sanitized PG and driver codes", () => {
       table: "donations",
     });
 
-    const all = JSON.stringify([
-      console_error.mock.calls,
-      capture_exception.mock.calls,
-    ]);
-    expect(all).not.toContain(email);
+    expect(serialize()).not.toContain(email);
   });
 
   test("classifies known pg and workerd driver errors that carry no .code", () => {
@@ -103,15 +118,11 @@ describe("report_error preserves sanitized PG and driver codes", () => {
       expect(console_error.mock.calls[0]![0].error.code, cause.message).toBe(
         expected_code
       );
-      const all = JSON.stringify([
-        console_error.mock.calls,
-        capture_exception.mock.calls,
-      ]);
-      expect(all).not.toContain(email);
+      expect(serialize()).not.toContain(email);
     }
   });
 
-  test("extracts a nested socket error code without leaking raw host or params", () => {
+  test("extracts a nested socket error code via cause or Neon sourceError without leaking raw host or params", () => {
     const socket_err = Object.assign(
       new Error("connect ETIMEDOUT 198.51.100.7:5432"),
       { code: "ETIMEDOUT", syscall: "connect" }
@@ -126,21 +137,40 @@ describe("report_error preserves sanitized PG and driver codes", () => {
     expect(scope.tags.pg_code).toBe("ETIMEDOUT");
     expect(scope.extra.pg).toEqual({ code: "ETIMEDOUT" });
     expect(console_error.mock.calls[0]![0].error.code).toBe("ETIMEDOUT");
+    expect(serialize()).not.toContain("198.51.100.7");
+    expect(serialize()).not.toContain(email);
 
-    const all = JSON.stringify([
-      console_error.mock.calls,
-      capture_exception.mock.calls,
-    ]);
-    expect(all).not.toContain("198.51.100.7");
-    expect(all).not.toContain(email);
+    // NeonDbError attaches transport failures on `.sourceError` instead of `.cause`
+    capture_exception.mockClear();
+    console_error.mockClear();
+    const neon_err = Object.assign(new Error("fetch failed"), {
+      sourceError: Object.assign(new Error("connect ECONNREFUSED 10.0.0.1"), {
+        code: "ECONNREFUSED",
+      }),
+    });
+    report_error(new DrizzleQueryError(query, [email], neon_err));
+    expect(capture_exception.mock.calls[0]![1].tags.pg_code).toBe(
+      "ECONNREFUSED"
+    );
+    expect(serialize()).not.toContain("10.0.0.1");
+    expect(serialize()).not.toContain(email);
+  });
+
+  test("classifies unwrapped pg pool/driver errors outside DrizzleQueryError", () => {
+    report_error(new Error("timeout exceeded when trying to connect"));
+
+    const [, scope] = capture_exception.mock.calls[0]!;
+    expect(scope.tags.pg_code).toBe("PG_CONNECT_TIMEOUT");
+    expect(scope.extra.pg).toEqual({ code: "PG_CONNECT_TIMEOUT" });
+    expect(console_error.mock.calls[0]![0].error.code).toBe(
+      "PG_CONNECT_TIMEOUT"
+    );
   });
 
   test("forwards PG fields to Bugsink when a DrizzleQueryError is wrapped as another error's cause", () => {
     const pg = Object.assign(
       new Error("canceling statement due to user request"),
-      {
-        code: "57014",
-      }
+      { code: "57014" }
     );
     report_error(
       new Error("profile load failed", {
@@ -153,21 +183,28 @@ describe("report_error preserves sanitized PG and driver codes", () => {
     expect(scope.extra.pg).toEqual({ code: "57014" });
   });
 
-  test("does not leak an unrecognized cause message or malformed code", () => {
+  test("rejects malformed code/schema fields and prototype keys without leaking PII", () => {
     const unknown = Object.assign(new Error(`secret for ${email}`), {
       code: `bad ${email}`,
+      table: `bad table ${email}`,
+      constraint: `key=(${email})`,
     });
     report_error(new DrizzleQueryError(query, [email], unknown));
 
-    const [, scope] = capture_exception.mock.calls[0]!;
+    const [sent, scope] = capture_exception.mock.calls[0]!;
+    expect((sent as Error).message).toBe(`Failed query: ${query}`);
+    expect((sent as Error).cause).toBeUndefined();
     expect(scope.tags.pg_code).toBeUndefined();
     expect(scope.extra).toBeUndefined();
     expect(console_error.mock.calls[0]![0].error.code).toBeUndefined();
+    expect(console_error.mock.calls[0]![0].error.table).toBeUndefined();
+    expect(serialize()).not.toContain(email);
 
-    const all = JSON.stringify([
-      console_error.mock.calls,
-      capture_exception.mock.calls,
-    ]);
-    expect(all).not.toContain(email);
+    // Object.prototype keys like "toString" or "constructor" must not match DRIVER_CODES
+    capture_exception.mockClear();
+    console_error.mockClear();
+    report_error(new DrizzleQueryError(query, [email], new Error("toString")));
+    expect(capture_exception.mock.calls[0]![1].tags.pg_code).toBeUndefined();
+    expect(console_error.mock.calls[0]![0].error.code).toBeUndefined();
   });
 });

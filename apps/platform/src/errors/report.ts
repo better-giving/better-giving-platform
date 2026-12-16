@@ -106,7 +106,9 @@ const PG_FIELDS = ["code", "constraint", "table", "column", "routine"] as const;
 
 // safe identifier for sqlstate (`23505`, `57014`), node errno (`ETIMEDOUT`),
 // or a static driver code below: never free-form text or row values
-const SAFE_CODE = /^[A-Za-z0-9_]{2,64}$/;
+const SAFE_CODE = /^[A-Z0-9_]{2,64}$/;
+// safe postgres catalog identifier or C routine name (`donations`, `don_email`)
+const SAFE_IDENT = /^[A-Za-z_][A-Za-z0-9_.$]{0,127}$/;
 
 // known static messages thrown by `pg`, `pg-pool`, and `workerd` with no `.code`
 // property. exact allowlist only: an arbitrary postgres message can echo input.
@@ -133,8 +135,14 @@ function safe_code(value: unknown): string | undefined {
   return typeof value === "string" && SAFE_CODE.test(value) ? value : undefined;
 }
 
-// walk `err.cause` (bounded) to recover a sanitized sqlstate, socket errno, or
-// allowlisted pg/workerd driver code without ever copying arbitrary messages
+function safe_ident(value: unknown): string | undefined {
+  return typeof value === "string" && SAFE_IDENT.test(value)
+    ? value
+    : undefined;
+}
+
+// walk `err.cause` / `sourceError` (bounded) to recover a sanitized sqlstate,
+// socket errno, or allowlisted pg/workerd driver code without copying messages
 function driver_code_of(root: unknown): string | undefined {
   const seen = new Set<unknown>();
   let fallback: string | undefined;
@@ -146,13 +154,19 @@ function driver_code_of(root: unknown): string | undefined {
     const explicit = safe_code(obj.code);
     if (explicit) return explicit;
     if (!fallback) {
-      if (typeof obj.message === "string" && obj.message in DRIVER_CODES) {
+      if (
+        typeof obj.message === "string" &&
+        Object.hasOwn(DRIVER_CODES, obj.message)
+      ) {
         fallback = DRIVER_CODES[obj.message];
-      } else if (typeof obj.name === "string" && obj.name in DRIVER_NAMES) {
+      } else if (
+        typeof obj.name === "string" &&
+        Object.hasOwn(DRIVER_NAMES, obj.name)
+      ) {
         fallback = DRIVER_NAMES[obj.name];
       }
     }
-    cur = obj.cause;
+    cur = obj.cause ?? obj.sourceError;
   }
   return fallback;
 }
@@ -173,10 +187,8 @@ function scrub_query_error(err: DrizzleQueryError): Error {
   if (pg && typeof pg === "object") {
     for (const f of PG_FIELDS) {
       if (f === "code") continue;
-      const val = (pg as Record<string, unknown>)[f];
-      if (typeof val === "string" && val.length > 0) {
-        Object.assign(scrubbed, { [f]: val });
-      }
+      const val = safe_ident((pg as Record<string, unknown>)[f]);
+      if (val) Object.assign(scrubbed, { [f]: val });
     }
   }
   const code = driver_code_of(pg);
@@ -229,12 +241,8 @@ function pg_fields(err: object | undefined): Record<string, unknown> {
   for (const f of PG_FIELDS) {
     if (!(f in err)) continue;
     const v = (err as Record<string, unknown>)[f];
-    if (f === "code") {
-      const code = safe_code(v);
-      if (code) pg[f] = code;
-    } else if (typeof v === "string" && v.length > 0) {
-      pg[f] = v;
-    }
+    const safe = f === "code" ? safe_code(v) : safe_ident(v);
+    if (safe) pg[f] = safe;
   }
   return pg;
 }
@@ -244,7 +252,8 @@ function first_pg_fields(e: Error, chain: Error[]): Record<string, unknown> {
     const pg = pg_fields(link);
     if (Object.keys(pg).length > 0) return pg;
   }
-  return {};
+  const code = driver_code_of(e);
+  return code ? { code } : {};
 }
 
 // context keys Workers Logs should index at the top level of the entry

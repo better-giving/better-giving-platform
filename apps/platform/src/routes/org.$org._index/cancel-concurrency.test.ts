@@ -413,6 +413,9 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
     await head_ctx.settled();
 
     expect(head_result.status).toBe("rejected");
+    if (head_result.status === "rejected") {
+      expect(head_result.reason).toBe(head_ac.signal.reason);
+    }
     expect(get_result.status).toBe("fulfilled");
     if (get_result.status !== "fulfilled") return;
 
@@ -476,6 +479,11 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
       }
     );
 
+    const opened_ids: number[] = [];
+    scope_state.on_scope_open = (id) => {
+      opened_ids.push(id);
+    };
+
     const aborted_promise = with_db_scope(aborted_ctx.ctx, async () => {
       try {
         return await loader({
@@ -508,9 +516,20 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
     await Promise.all([aborted_ctx.settled(), completed_ctx.settled()]);
 
     expect(aborted_result.status).toBe("rejected");
+    if (aborted_result.status === "rejected") {
+      expect(aborted_result.reason).toBe(aborted_ac.signal.reason);
+    }
     expect(completed_result.status).toBe("fulfilled");
     if (completed_result.status !== "fulfilled") return;
     const completed = completed_result.value;
+
+    const [aborted_scope_id, completed_scope_id] = opened_ids;
+    expect(scope_state.closes.get(aborted_scope_id!)).toHaveBeenCalledTimes(1);
+    expect(scope_state.closes.get(completed_scope_id!)).toHaveBeenCalledTimes(
+      1
+    );
+    expect(scope_state.closed.has(aborted_scope_id!)).toBe(true);
+    expect(scope_state.closed.has(completed_scope_id!)).toBe(true);
 
     expect(report_error).not.toHaveBeenCalled();
     expect(jev_choice).toHaveBeenCalledTimes(1);
@@ -522,6 +541,77 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
       programs: false,
       videos: false,
     });
+  });
+
+  it("abort during campaign_live_for_npo skips launching campaign_donor_counts", async () => {
+    const ac = new AbortController();
+    const abort_reason = new DOMException("Client disconnected", "AbortError");
+    const { ctx, settled } = make_ctx();
+    const counts_spy = vi.spyOn(campaign_queries, "campaign_donor_counts");
+    vi.spyOn(campaign_queries, "campaign_live_for_npo").mockImplementationOnce(
+      async () => {
+        ac.abort(abort_reason);
+        return [];
+      }
+    );
+
+    const run = with_db_scope(ctx, () =>
+      loader({
+        params: { org: seeded.slug },
+        ...doc_args(make_req("GET", ac.signal)),
+      } as never)
+    );
+
+    await expect(run).rejects.toBe(abort_reason);
+    await settled();
+    expect(counts_spy).not.toHaveBeenCalled();
+    expect(report_error).not.toHaveBeenCalled();
+  });
+
+  it("non-aborted campaign_live_for_npo failure drains sibling reads before db scope closes", async () => {
+    const { ctx, settled } = make_ctx();
+    let scope_id = 0;
+    scope_state.on_scope_open = (id) => {
+      scope_id = id;
+    };
+
+    let release_site!: () => void;
+    const site_gate = new Promise<void>((r) => {
+      release_site = r;
+    });
+    let closed_when_site_finished: boolean | undefined;
+    const real_hosted_site_of = hosting_queries.hosted_site_of;
+    vi.spyOn(hosting_queries, "hosted_site_of").mockImplementationOnce(
+      async (...args) => {
+        await site_gate;
+        closed_when_site_finished = scope_state.closed.has(scope_id);
+        return real_hosted_site_of(...args);
+      }
+    );
+    const boom = make_query_terminated_error(
+      'select * from "campaigns" where "owner_npo_id" = $1'
+    );
+    vi.spyOn(campaign_queries, "campaign_live_for_npo").mockRejectedValueOnce(
+      boom
+    );
+
+    const run = with_db_scope(ctx, () =>
+      loader({
+        params: { org: seeded.slug },
+        ...doc_args(make_req("GET")),
+      } as never)
+    );
+    // give the rejected campaign_live_for_npo a turn to reach catch() before releasing site
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(scope_state.closed.has(scope_id)).toBe(false);
+    release_site();
+
+    await expect(run).rejects.toBe(boom);
+    await settled();
+    expect(closed_when_site_finished).toBe(false);
+    expect(scope_state.closed.has(scope_id)).toBe(true);
+    expect(report_error).not.toHaveBeenCalled();
   });
 
   it("non-aborted campaign_donor_counts failure still degrades gracefully and reports once", async () => {
