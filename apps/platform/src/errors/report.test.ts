@@ -421,7 +421,8 @@ describe("report_degraded", () => {
       event: "report",
       level: "warning",
       tag: "degraded",
-      model: "@cf/cloudflare/clef-2",
+      error: { name: "AiGatewayError", message: "@cf/cloudflare/clef-2 429" },
+      context: { model: "@cf/cloudflare/clef-2" },
     });
     expect(capture_exception).toHaveBeenCalledOnce();
     expect(report()).toBe("degraded");
