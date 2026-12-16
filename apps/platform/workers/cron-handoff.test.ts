@@ -13,6 +13,7 @@ const other = vi.hoisted(() => ({
   commissions: vi.fn(async () => ({ statusCode: 200 })),
   "nav-update": vi.fn(),
   "savings-snapshot": vi.fn(),
+  "connector-sweep": vi.fn(),
 }));
 vi.mock("#/routes/api.cron.wise-returns/handler", () => ({
   index: other["wise-returns"],
@@ -29,6 +30,9 @@ vi.mock("#/routes/api.cron.nav-update/handler", () => ({
 vi.mock("#/routes/api.cron.savings-snapshot/handler", () => ({
   index: other["savings-snapshot"],
 }));
+vi.mock("$/connector/keys", () => ({
+  sweep: other["connector-sweep"],
+}));
 const send = vi.hoisted(() => vi.fn());
 const paid = vi.hoisted(() => vi.fn());
 const alert_claims = vi.hoisted(() => vi.fn());
@@ -37,6 +41,7 @@ const dead = vi.hoisted(() => vi.fn());
 vi.mock("$/kit/queue", () => ({ schedule: send }));
 vi.mock("$/kit/queue-cf", () => ({ queue_binding: () => ({ send: dead }) }));
 vi.mock("$/pg/db", () => ({
+  db: {},
   with_db_scope: (_ctx: unknown, fn: () => unknown) => fn(),
 }));
 vi.mock("#/routes/api.cron.grants/handler", () => ({
@@ -60,9 +65,11 @@ const slot = (job: string) =>
     ? Date.UTC(2026, 11, 1)
     : job === "wise-returns"
       ? at + 150 * 60000
-      : job === "nav-update"
-        ? at + 360 * 60000
-        : at;
+      : job === "connector-sweep"
+        ? at + 180 * 60000
+        : job === "nav-update"
+          ? at + 360 * 60000
+          : at;
 const observed = [
   ["30 2 * * *", "wise-returns"],
   ["*/15 * * * *", "owed-notices"],
@@ -71,6 +78,7 @@ const observed = [
   ["0 */6 * * *", "currencies"],
   ["0 6 * * *", "nav-update"],
   ["0 0 * * *", "savings-snapshot"],
+  ["0 3 * * *", "connector-sweep"],
 ] as const;
 beforeEach(() => {
   vi.resetAllMocks();

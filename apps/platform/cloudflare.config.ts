@@ -22,7 +22,23 @@
 // CONNECTOR_*, AGENT_DONATION_TOKEN) are off until added here.
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 import * as entrypoint from "./workers/app.ts" with { type: "cf-worker" };
-import { HANDOFF, PARTNER_CRON } from "./workers/cron-plan.ts";
+
+// Scheduled cron expressions deployed on both stages, plus the staging-only
+// partner sweep. Kept as literals here instead of importing workers/cron-plan.ts
+// because @cloudflare/vite-plugin puts every config dependency on Vite's
+// server.fs.deny, which blocks app/SSR imports of shared modules in local dev.
+// workers/cloudflare-config.test.ts holds these equal to workers/cron-plan.ts.
+const CRON_SCHEDULES = [
+  "30 2 * * *",
+  "*/15 * * * *",
+  "0 0 */3 * *",
+  "0 0 1 * *",
+  "0 */6 * * *",
+  "0 6 * * *",
+  "0 0 * * *",
+  "0 3 * * *",
+] as const;
+const PARTNER_CRON = "1,11,21,31,41,51 * * * *";
 
 // the secrets every stage holds: names only.
 const SECRETS = [
@@ -46,8 +62,6 @@ const SECRETS = [
   "COINGECKO_API_KEY",
   "FINNHUB_API_KEY",
   "OPENEXCHANGE_APP_ID",
-  "QSTASH_CURRENT_SIGNING_KEY",
-  "QSTASH_NEXT_SIGNING_KEY",
   // workers/rate-limit.ts: a request carrying it in `x-dash-bypass` skips the
   // /api/auth limit. lib/env.ts OPTIONAL_KEYS: the app runs without it, but a
   // deploy that declares a secret expects the worker to hold it, so set it on
@@ -434,7 +448,7 @@ export default defineConfig(({ isPreview }) => {
         ? {}
         : {
             triggers: [
-              ...Object.keys(HANDOFF).map((schedule) =>
+              ...CRON_SCHEDULES.map((schedule) =>
                 triggers.scheduled({ schedule })
               ),
               ...(is_production

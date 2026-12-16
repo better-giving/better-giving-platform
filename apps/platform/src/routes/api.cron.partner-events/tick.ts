@@ -17,8 +17,8 @@ import { db } from "$/pg/db";
  * expire), then every event whose push is due goes out again. the retries for
  * a down site are this tick; the pull covers whatever it hasn't reached.
  *
- * run by the qstash route (route.ts) and, on the cloudflare target, by its
- * cron trigger (workers/scheduled.ts). false when a pass failed.
+ * run by the worker's cron trigger (`workers/scheduled.ts`). false when a pass
+ * failed.
  */
 export async function partner_events_tick(): Promise<boolean> {
   // a pass that throws is reported and the rest still run, so one failing

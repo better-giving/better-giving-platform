@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { toJsonSchema } from "@valibot/to-json-schema";
 import { eq } from "drizzle-orm";
 import {
@@ -115,12 +115,19 @@ const refs_in = (action: string, table: "QUERY_PARAMS" | "BODY_KEYS") => {
   );
 };
 
+/** whether a folder under src/routes holds a React Router route module */
+const has_route_module = (dir: string) =>
+  ["route.ts", "route.tsx", "index.ts", "index.tsx"].some((f) =>
+    existsSync(new URL(`${dir}/${f}`, ROUTES_DIR))
+  );
+
 /** route ids under the documented prefixes: a file's name without its
  * extension, or a folder route's name */
 const api_route_ids = () =>
   readdirSync(ROUTES_DIR, { withFileTypes: true })
     .filter((e) => /^(api|connector\.v1)\./.test(e.name))
     .filter((e) => !/\.test\.tsx?$/.test(e.name))
+    .filter((e) => !e.isDirectory() || has_route_module(e.name))
     .map((e) => (e.isDirectory() ? e.name : e.name.replace(/\.tsx?$/, "")));
 
 /** operations whose route never refuses a request, so their only error is a

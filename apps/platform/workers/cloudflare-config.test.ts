@@ -174,7 +174,8 @@ describe("cloudflare.config.ts stages", () => {
     }
   });
 
-  test("a production deployment registers all seven schedules without runtime switches", async () => {
+  test("a production deployment registers all scheduled jobs without runtime switches", async () => {
+    const { HANDOFF, PARTNER_CRON } = await import("./cron-plan");
     const prod = await load("production");
     const staging = await load();
     const schedules = [
@@ -185,16 +186,40 @@ describe("cloudflare.config.ts stages", () => {
       "0 */6 * * *",
       "0 6 * * *",
       "0 0 * * *",
+      "0 3 * * *",
     ];
     for (const w of [prod, staging]) {
       expect(w.compatibilityDate).toBe("2026-12-01");
       expect(w.env).not.toHaveProperty("CRON_JOBS");
       expect(w.env).not.toHaveProperty("QSTASH_TOKEN");
+      expect(w.env).not.toHaveProperty("QSTASH_CURRENT_SIGNING_KEY");
+      expect(w.env).not.toHaveProperty("QSTASH_NEXT_SIGNING_KEY");
     }
     expect(crons_of(prod)).toEqual(schedules.sort());
-    expect(crons_of(staging)).toEqual(
-      [...schedules, "1,11,21,31,41,51 * * * *"].sort()
+    expect(crons_of(prod)).toEqual(Object.keys(HANDOFF).sort());
+    expect(crons_of(staging)).toEqual([...schedules, PARTNER_CRON].sort());
+  });
+
+  // @cloudflare/vite-plugin puts every file cloudflare.config.ts imports into
+  // Vite's server.fs.deny; importing any local file the app or worker also
+  // loads breaks local dev with a 500 deny-list error. Only the cf-worker
+  // entrypoint (intercepted by @cloudflare/config without loading) is allowed.
+  test("cloudflare.config.ts imports no local files beyond the cf-worker entrypoint", () => {
+    const src = readFileSync(
+      new URL("../cloudflare.config.ts", import.meta.url),
+      "utf8"
     );
+    const local_imports = [
+      ...src.matchAll(
+        /^\s*import\s+[^\n;]*from\s+["'](\.[^"']+)["']([^\n;]*)/gm
+      ),
+    ].map(([, specifier, tail]) => ({ specifier, tail: tail?.trim() ?? "" }));
+    expect(local_imports).toEqual([
+      {
+        specifier: "./workers/app.ts",
+        tail: 'with { type: "cf-worker" }',
+      },
+    ]);
   });
 
   // finnhub's api key rides `?token=`; magic-link urls carry a sign-in token
@@ -305,8 +330,8 @@ describe("cloudflare.config.ts stages", () => {
   test("the secrets each stage holds beyond the shared ones", async () => {
     const staging = of_type(await load(), "secret");
     const production = of_type(await load("production"), "secret");
-    expect(staging).toHaveLength(24);
-    expect(production).toHaveLength(31);
+    expect(staging).toHaveLength(22);
+    expect(production).toHaveLength(29);
     expect(staging).toContain("DATABASE_URL_UNPOOLED");
     expect(production).not.toContain("DATABASE_URL_UNPOOLED");
     for (const k of [
@@ -329,8 +354,6 @@ describe("cloudflare.config.ts stages", () => {
       "APP_SESSION_SECRET",
       "DATABASE_URL",
       "NOWPAYMENTS_IPN_SECRET",
-      "QSTASH_CURRENT_SIGNING_KEY",
-      "QSTASH_NEXT_SIGNING_KEY",
       "STRIPE_SECRET_KEY",
       "STRIPE_WEBHOOK_SECRET",
       "WISE_API_TOKEN",

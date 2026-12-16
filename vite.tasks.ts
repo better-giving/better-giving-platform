@@ -69,8 +69,6 @@ const build_env = [
   "FINNHUB_API_KEY",
   "OPENEXCHANGE_APP_ID",
   "SMTP_PASSWORD",
-  "QSTASH_CURRENT_SIGNING_KEY",
-  "QSTASH_NEXT_SIGNING_KEY",
   "ASSET_BASE_URL",
   "DATABASE_URL",
   "DATABASE_URL_UNPOOLED",
@@ -85,7 +83,6 @@ const build_env = [
   "VITE_STRIPE_PK",
   "VITE_PAYPAL_CLIENT_ID",
   "VITE_CHARIOT_CONNECT_ID",
-  "QSTASH_URL",
 ];
 
 // reach the task but never the cache key: they say where the build runs, not

@@ -10,9 +10,9 @@ import {
   vi,
 } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
+import { get_queue_events } from "#/__tests__/fixtures/queue";
 import { doc_args } from "#/__tests__/fixtures/route-args";
 import { ErrorModal } from "#/components/error";
-import { get_qstash_events } from "#/setup-tests-browser";
 import { banking_apps } from "$/pg/schema/banking";
 import { npos } from "$/pg/schema/npo";
 import { payouts, settlements } from "$/pg/schema/payout";
@@ -35,28 +35,9 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 
-vi.mock("$/kit/queue", () => {
-  const qstash_url = import.meta.env.QSTASH_URL;
-  const base_url = import.meta.env.BASE_URL_OVERRIDE || "http://localhost";
-  return {
-    receiver: {},
-    client: {},
-    enqueue: vi.fn(async (...msgs: { id: string; payload: any }[]) => {
-      for (const m of msgs) {
-        await fetch(
-          `${qstash_url}/v2/publish/${base_url}/api/q-handler/${m.id}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(m.payload),
-          }
-        );
-      }
-    }),
-    don_dist: vi.fn(),
-    verify_qstash: vi.fn(),
-  };
-});
+vi.mock("$/kit/queue", async () =>
+  (await import("#/__tests__/fixtures/queue")).make_queue_mock()
+);
 
 vi.mock("#/.server/auth", async () =>
   (await import("$/auth/test-utils")).make_auth_mock()
@@ -175,7 +156,7 @@ async function get_bapp(id: string) {
 }
 
 function get_outbox_events() {
-  return get_qstash_events();
+  return get_queue_events();
 }
 
 async function render_detail(bapp_id: string, ba: any) {

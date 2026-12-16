@@ -21,7 +21,6 @@ const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
 const report_error = vi.hoisted(() => vi.fn());
 const send_alert = vi.hoisted(() => vi.fn());
 const deductions = vi.hoisted(() => ({ on: false }));
-const verify_qstash = vi.hoisted(() => vi.fn());
 const transfer_get = vi.hoisted(() => vi.fn());
 const schedule = vi.hoisted(() => vi.fn(async () => {}));
 
@@ -40,7 +39,6 @@ vi.mock("@/terms", async (io) => ({
   TERMS_POSTED: "",
 }));
 vi.mock("../kit/queue", () => ({
-  verify_qstash,
   schedule,
 }));
 vi.mock("../kit/wise", () => ({ wise: { transfer_get } }));
