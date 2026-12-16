@@ -68,6 +68,10 @@ export interface IHostingClient {
     cursor?: string;
     limit?: number;
   }): Promise<ITenantPage>;
+  put_notification_address(
+    label: string,
+    body: { version: number; email: string | null }
+  ): Promise<void>;
   /** null on 404 */
   get_release(id: string): Promise<IRelease | null>;
   list_releases(limit?: number): Promise<IRelease[]>;
@@ -106,6 +110,7 @@ export class HostingOffError extends Error {
 /** the idempotency-key header of each keyed call; the fake builds its keys
  * here too, so a test asserting a key holds the client to it */
 export const idempotency_key = {
+  notification_address: (version: number) => `notification-address-${version}`,
   put_tenant: (npo_id: number, attempt: string) => `site-${npo_id}-${attempt}`,
   stop_release: (release_id: string) => `stop-${release_id}`,
 };
@@ -244,6 +249,27 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
       if (page.limit) q.set("limit", String(page.limit));
       const res = await call("GET", `/v1/tenants?${q}`);
       return await read<ITenantPage>(res);
+    },
+    async put_notification_address(label, { version, email }) {
+      const res = await call(
+        "PUT",
+        `/v1/tenants/${seg(label)}/notification-address`,
+        {
+          body: { version, email },
+          idempotency_key: idempotency_key.notification_address(version),
+          secret: email ?? undefined,
+        }
+      );
+      // Only an empty 200 confirms durable storage. A queued update is insufficient.
+      if (res.status !== 200 || (await res.text()) !== "") {
+        await res.body?.cancel().catch(() => {});
+        throw new HostingError({
+          status: res.status,
+          retryable: false,
+          code: "invalid_ack",
+          message: "Unexpected notification address acknowledgement",
+        });
+      }
     },
     async get_release(id) {
       const res = await call_or_404("GET", `/v1/releases/${seg(id)}`);
