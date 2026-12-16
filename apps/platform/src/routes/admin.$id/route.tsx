@@ -33,9 +33,8 @@ export const loader = async ({ context, request }: Route.LoaderArgs) => {
   const npo = await npo_get(id);
   if (!npo) throw new Response("Not found", { status: 404 });
 
-  // the layout sends an account's other urls to the landing when the site's
-  // stored list governs the nonprofit (whatever state the site is in), staff
-  // aside, so the menu shows the same pages and no more
+  // Staff keep the full menu. Other accounts see the same pages as the
+  // site's members once the site opens or supplies its membership list.
   const site_menu =
     !!site || (user.role !== "admin" && (await has_hosted_admin(db, id)));
 

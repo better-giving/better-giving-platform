@@ -84,7 +84,7 @@ export function ProgressIndicator({ step, o_type, classes = "" }: Props) {
                     type="button"
                     onClick={() => set_expanded((p) => !p)}
                     style={{ marginRight: "calc(var(--gutter) * -0.5)" }}
-                    className="md:hidden ml-auto p-2 -my-2"
+                    className="md:hidden ml-auto grid size-11 place-items-center -my-3"
                     aria-label={is_expanded ? "Collapse steps" : "Expand steps"}
                     aria-expanded={is_expanded}
                   >

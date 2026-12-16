@@ -21,10 +21,13 @@ export default function Banking() {
 
   const submit: OnSubmit = async (recipient, bankStatementUrl) => {
     const { id, details, currency } = recipient;
-    //creating account return V1Recipient and doesn't have longAccount summary field
-    const bankSummary = `${currency.toUpperCase()} account ending in ${
-      details.accountNumber?.slice(-4) || "0000"
-    } `;
+    // Some recipients have no account number in the response.
+    const account = `${currency.toUpperCase()} account`;
+    const number = details.accountNumber?.trim();
+    const bankSummary =
+      number && number.length >= 4
+        ? `${account} ending in ${number.slice(-4)}`
+        : account;
 
     fetcher.submit(
       {

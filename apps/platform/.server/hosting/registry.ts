@@ -135,9 +135,8 @@ export async function update_site_if_unchanged(
   return row ?? null;
 }
 
-/** `patch` written only while the row is still live on the partner key `read`
- * holds; null once it failed or a new attempt replaced the key. other writes
- * since (a refresh recording a new version) do not stand in its way */
+/** A successful event test opens the site only if the same payment key
+ * is still valid. An adopted site can answer the test before it has a key. */
 export async function update_site_if_same_live(
   db: DbOrTx,
   read: SiteRow,
@@ -150,8 +149,8 @@ export async function update_site_if_same_live(
       and(
         eq(hosted_sites.npo_id, read.npo_id),
         eq(hosted_sites.state, "live"),
-        // an adopted tenant's row may hold no key
-        sql`${hosted_sites.partner_key_id} is not distinct from ${read.partner_key_id}`
+        partner_key_live,
+        sql`${hosted_sites.partner_key_id} = ${read.partner_key_id}`
       )
     )
     .returning();

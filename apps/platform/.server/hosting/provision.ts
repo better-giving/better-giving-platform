@@ -25,6 +25,7 @@ import {
   type ITenant,
   scrub,
 } from "./client";
+import { partner_key_live } from "./key-live";
 import { site_host } from "./label";
 import {
   client_of,
@@ -487,14 +488,10 @@ async function finish_endpoint(
   return keep(`event endpoint test was not answered 204 (${got})`);
 }
 
-/** tells the applicant their site is live, once: the acceptance email of a
- * nonprofit accepted with a hosted site. sends nothing for any other site, for
- * one that is not ready yet, or on a repeat.
- *
- * the send is claimed on the row first, so two runs at once send one mail. a
- * refused send gives the claim back and throws, for the queue to retry. a run
- * that dies between the two has claimed a mail it never sent: no mail is the
- * better of the two mistakes, and staff can see `welcomed_at` */
+/** The welcome email replaces the acceptance email for a hosted applicant.
+ * Claim the send before contacting the mail service so concurrent runs cannot
+ * both send. A refusal releases the claim for retry. If the worker stops
+ * abruptly, the claim may remain even though the email never went out. */
 export async function send_welcome(db: DbOrTx, npo_id: number): Promise<void> {
   const [site] = await db
     .update(hosted_sites)
@@ -503,6 +500,9 @@ export async function send_welcome(db: DbOrTx, npo_id: number): Promise<void> {
       and(
         eq(hosted_sites.npo_id, npo_id),
         hosted_sites.from_application,
+        eq(hosted_sites.state, "live"),
+        isNotNull(hosted_sites.ready_at),
+        partner_key_live,
         isNotNull(hosted_sites.opened_at),
         isNull(hosted_sites.welcomed_at)
       )

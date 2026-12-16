@@ -7,12 +7,13 @@ import {
   test,
   vi,
 } from "vitest";
-import { seed_npo } from "#/__tests__/fixtures/funds";
+import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { reserve_site, update_site } from "$/hosting/registry";
 import type { DbOrTx } from "$/pg/queries/helpers";
 import { hosted_sites } from "$/pg/schema/hosted-sites";
 import { npos } from "$/pg/schema/npo";
 import { registrations } from "$/pg/schema/registration";
+import { user_npo_memberships } from "$/pg/schema/user";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
@@ -198,8 +199,12 @@ describe("an accepted application", () => {
   });
 
   // the success page is a plain link anyone can keep or retype
-  test("shows no success page before its site is ready", async () => {
+  test("takes a hosted applicant from review to Payouts once the site is ready", async () => {
     const npo_id = await accept(true);
+    const d = test_db.current!.db;
+    const member = (await seed_user(d, EMAIL))!;
+    await d.insert(user_npo_memberships).values({ user_id: member.id, npo_id });
+    vi.mocked(get_session).mockResolvedValue({ user: member } as never);
     const url = new URL(`http://localhost/register/success?id=${npo_id}`);
     const open = () =>
       success_loader({ request: new Request(url), url, params: {} } as never);
@@ -210,7 +215,20 @@ describe("an accepted application", () => {
     await update_site(as_db(test_db.current!.db), npo_id, {
       opened_at: new Date().toISOString(),
     });
-    expect(await open()).toBeNull();
+    const live = (await open()) as Response;
+    expect(live.headers.get("location")).toBe(`/admin/${npo_id}/dashboard`);
+  });
+
+  test("keeps the profile prompt for an approval without a hosted site", async () => {
+    const id = await accept(false);
+    const url = new URL(`http://localhost/register/success?id=${id}`);
+    expect(
+      await success_loader({
+        request: new Request(url),
+        url,
+        params: {},
+      } as never)
+    ).toBeNull();
   });
 });
 

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { render } from "react-email";
 import {
   afterAll,
   afterEach,
@@ -10,6 +11,12 @@ import {
   test,
   vi,
 } from "vitest";
+import {
+  handle_banking_new_account,
+  handle_banking_set_default,
+  handle_banking_deleted,
+} from "#/routes/api.q-handler.$event/handle-banking";
+import { send_email_or_throw } from "$/email";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
@@ -35,6 +42,9 @@ vi.mock("#/.server/auth", async () => ({
   request_password_reset: vi.fn(),
   consume: (await import("#/.server/auth/rate-limit")).consume,
   to_auth: vi.fn(() => new Response(null, { status: 302 })),
+}));
+vi.mock("$/payouts/resend-returned", () => ({
+  resend_returned: async () => ({ status: "none" }),
 }));
 vi.mock("$/email", () => ({
   send_email_or_throw: vi.fn(async () => {}),
@@ -476,6 +486,40 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
       "noaccount@hope.test",
     ]);
   });
+
+  it.each([
+    ["added", handle_banking_new_account],
+    ["default", handle_banking_set_default],
+    ["removed", handle_banking_deleted],
+  ] as const)(
+    "emails the money team when a bank account is %s",
+    async (change, send) => {
+      const npo = await nonprofit(true);
+      const former = await person("former@hope.test");
+      await hold(former.id, npo.id);
+      await put_members(db(), npo.id, 1, [
+        { email: "money@hope.test", money: true },
+        { email: "other@hope.test", money: false },
+      ]);
+      const mail = vi.mocked(send_email_or_throw);
+      mail.mockClear();
+
+      await send({
+        npo_id: npo.id,
+        bank_id: "10001",
+        bank_summary: "USD account ending in 1234",
+        changed_at: "2026-12-09T18:42:00.000Z",
+      });
+
+      expect(mail).toHaveBeenCalledOnce();
+      const { node, to } = mail.mock.calls[0]![0];
+      expect(to).toEqual(["money@hope.test"]);
+      const text = await render(node as never, { plainText: true });
+      expect(text).toContain("USD account ending in 1234");
+      expect(text).toContain(change);
+      expect(text).toContain("10:42 AM Pacific Time");
+    }
+  );
 
   it("are the membership rows while no list is stored", async () => {
     const npo = await nonprofit(true);

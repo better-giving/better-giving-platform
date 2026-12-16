@@ -4,20 +4,32 @@ import { safeParse } from "valibot";
 import { get_session } from "#/.server/auth";
 import { steps } from "#/pages/registration/routes";
 import { $int_gte1 } from "@/npo/schema";
+import { landing_of } from "@/site-pages";
 import { db } from "$/pg/db";
-import { held_application } from "$/pg/queries/npo-access";
+import {
+  has_hosted_admin,
+  held_application,
+  user_reaches_npo,
+} from "$/pg/queries/npo-access";
 import type { Route } from "./+types/route";
 
-/** every way out of an accepted application ends here. one whose hosted site is
- * not ready yet has no account to announce: its applicant goes back to the
- * application, which still reads as in review */
+/** An applicant can revisit this link during setup or after launch. Only
+ * nonprofits with the classic dashboard can follow the profile prompt. */
 export const loader = async ({ request, url }: Route.LoaderArgs) => {
   const id = safeParse($int_gte1, url.searchParams.get("id"));
   if (!id.success) return null;
   const { user } = await get_session(request);
   if (!user) return null;
   const reg_id = await held_application(db, id.output, user.email);
-  return reg_id ? redirect(`/register/${reg_id}/${steps.summary}`) : null;
+  if (reg_id) return redirect(`/register/${reg_id}/${steps.summary}`);
+  if (
+    user.role !== "admin" &&
+    (await has_hosted_admin(db, id.output)) &&
+    (await user_reaches_npo(db, user.id, id.output))
+  ) {
+    return redirect(landing_of(id.output));
+  }
+  return null;
 };
 
 export default function Page() {

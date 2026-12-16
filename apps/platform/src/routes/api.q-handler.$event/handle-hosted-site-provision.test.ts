@@ -14,7 +14,8 @@ import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { HostingError } from "$/hosting/client";
 import { FakeHosting } from "$/hosting/fake";
 import { site_host as host_of } from "$/hosting/label";
-import { get_site, reserve_site } from "$/hosting/registry";
+import { send_welcome } from "$/hosting/provision";
+import { get_site, reserve_site, update_site } from "$/hosting/registry";
 import type { DbOrTx } from "$/pg/queries/helpers";
 import { user } from "$/pg/schema/auth";
 import { hosted_sites } from "$/pg/schema/hosted-sites";
@@ -395,6 +396,25 @@ describe("the welcome email", () => {
     const text = await render(node as never, { plainText: true });
     expect(text).toContain(host_of(site.label));
     expect(site.welcomed_at).not.toBeNull();
+  });
+
+  test("withholds a retry while the site is being repaired", async () => {
+    const npo_id = await accepted_npo();
+    send_email_or_throw.mockRejectedValueOnce(new Error("mail unavailable"));
+    await expect(
+      handle_hosted_site_provision(
+        db(),
+        { npo_id },
+        NOT_LAST,
+        new FakeHosting()
+      )
+    ).rejects.toThrow("mail unavailable");
+    await update_site(db(), npo_id, { ready_at: null });
+
+    await send_welcome(db(), npo_id);
+
+    expect(send_email_or_throw).toHaveBeenCalledOnce();
+    expect((await get_site(db(), npo_id))!.welcomed_at).toBeNull();
   });
 
   test("a repeat delivery sends no second one", async () => {

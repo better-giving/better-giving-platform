@@ -868,6 +868,12 @@ describe("rerun", () => {
     expect(r.site.release_id).toBe("rel-1");
     expect(hosting.count("put_tenant")).toBe(0);
     expect(await keys(npo.id)).toHaveLength(0);
+    expect(r.ready).toBe(false);
+    expect(r.site.opened_at).toBeNull();
+
+    const fixed = await run(hosting, npo.id);
+    expect(fixed.ready).toBe(true);
+    expect(fixed.site.opened_at).not.toBeNull();
   });
 
   test("a tenant hosting is still creating is adopted as creating", async () => {

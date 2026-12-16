@@ -85,7 +85,7 @@ export function DashboardFrame({
           items: g.links.map((l) => ({
             label: l.title,
             to: l.to,
-            icon: <l.icon.fn />,
+            icon: <l.icon.fn style={{ inlineSize: "1em", blockSize: "1em" }} />,
             current: active?.link === l,
           })),
         }))}
