@@ -133,6 +133,7 @@ import {
 import { loader as site_start } from "#/routes/auth.site.$label";
 import { loader as site_callback } from "#/routes/auth.site.callback";
 import { is_site_page, landing_of, next_of, site_user_id } from "@/site-pages";
+import { base_url } from "$/env";
 import { stored_client } from "$/hosting/platform-client";
 import { put_members } from "$/partner/members";
 import { bapp_get, bapp_put } from "$/pg/queries/banking";
@@ -1128,6 +1129,73 @@ describe("the site sign-in routes", () => {
     expect(none.headers.get("location")).toBe(
       "https://app.test/login?site_error=no_site"
     );
+  });
+
+  describe("a test site at its own origin", () => {
+    const LABEL = "lantern-street";
+    const OVER = "https://demo.example.test";
+    const DISCOVERY = "/.well-known/openid-configuration";
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    });
+
+    const start = async () => {
+      const asked: string[] = [];
+      vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+        const url = String(input);
+        asked.push(url);
+        if (url !== `${OVER}${DISCOVERY}`) {
+          return new Response("", { status: 404 });
+        }
+        return Response.json({
+          issuer: OVER,
+          authorization_endpoint: `${OVER}/oauth2/authorize`,
+          token_endpoint: `${OVER}/oauth2/token`,
+          jwks_uri: `${OVER}/oauth2/jwks`,
+          code_challenge_methods_supported: ["S256"],
+        });
+      });
+      const res: Response = await site_call(
+        site_start,
+        `https://app.test/auth/site/${LABEL}`
+      );
+      expect(res.status).toBe(302);
+      return { asked, target: new URL(res.headers.get("location")!) };
+    };
+
+    test.each(["staging", "production"])(
+      "the declared origin controls discovery and sign-in with STAGE=%s",
+      async (stage) => {
+        vi.stubEnv("STAGE", stage);
+        vi.stubEnv(
+          "HOSTED_SITE_ORIGIN_OVERRIDES",
+          `other=https://x.test,${LABEL}=${OVER}`
+        );
+        const { asked, target } = await start();
+        expect(asked).toEqual([`${OVER}${DISCOVERY}`]);
+        expect(target.origin).toBe(OVER);
+        expect(target.pathname).toBe("/oauth2/authorize");
+        expect(target.searchParams.get("redirect_uri")).toBe(
+          `${base_url}/auth/site/callback`
+        );
+      }
+    );
+
+    test.each([
+      undefined,
+      "garbage",
+      `${LABEL}=not a url`,
+      `${LABEL}=http://plain.test`,
+      `=${OVER}`,
+    ])("override %s falls back to the site host", async (value) => {
+      vi.stubEnv("HOSTED_SITE_ORIGIN_OVERRIDES", value);
+      const { asked, target } = await start();
+      expect(asked).toEqual([`https://${LABEL}.better.giving${DISCOVERY}`]);
+      expect(target.pathname).toBe("/login");
+      expect(target.searchParams.get("site_error")).toBe("failed");
+    });
   });
 
   it("a callback with no flow goes back to sign in with what to say, and clears the flow cookie", async () => {
@@ -2699,72 +2767,6 @@ describe("a site sign-in, start to session", () => {
       const cookie = cookie_of((await go(p)).done);
       await t.db.delete(hosted_sites).where(eq(hosted_sites.npo_id, npo_id));
       expect(await read(cookie)).toBeNull();
-    });
-  });
-
-  describe("a test site at its own origin", () => {
-    const OVER = "https://demo.example.test";
-    /** the site answers discovery at OVER only; asking ORIGIN is a failure */
-    const site_at_over = (asked: string[]) =>
-      (async (input: RequestInfo | URL) => {
-        const url = String(input);
-        asked.push(url);
-        if (url !== `${OVER}/.well-known/openid-configuration`) {
-          return new Response("", { status: 404 });
-        }
-        return Response.json({
-          issuer: OVER,
-          authorization_endpoint: `${OVER}/oauth/authorize`,
-          token_endpoint: `${OVER}/oauth/token`,
-          jwks_uri: `${OVER}/oauth/jwks`,
-          code_challenge_methods_supported: ["S256"],
-        });
-      }) as typeof fetch;
-    const begin = (f: typeof fetch) =>
-      begin_sign_in(
-        { db: as_db(t.db), base_url: BASE, fetch: f },
-        {
-          label: LABEL,
-          next: null,
-          url: new URL(`${BASE}/auth/site/${LABEL}`),
-        }
-      );
-
-    afterEach(() => vi.unstubAllEnvs());
-
-    test("outside production the override is the site's origin, for discovery and its endpoints", async () => {
-      vi.stubEnv("STAGE", "staging");
-      vi.stubEnv(
-        "HOSTED_SITE_ORIGIN_OVERRIDES",
-        `other=https://x.test,${LABEL}=${OVER}`
-      );
-      const asked: string[] = [];
-      const begun = await begin(site_at_over(asked));
-      expect(asked).toEqual([`${OVER}/.well-known/openid-configuration`]);
-      if (begun.kind !== "redirect") throw new Error(begun.kind);
-      expect(new URL(begun.to).origin).toBe(OVER);
-    });
-
-    test("production ignores it, whatever it holds", async () => {
-      vi.stubEnv("STAGE", "production");
-      vi.stubEnv("HOSTED_SITE_ORIGIN_OVERRIDES", `${LABEL}=${OVER}`);
-      const asked: string[] = [];
-      const begun = await begin(site_at_over(asked));
-      expect(asked).toEqual([`${ORIGIN}/.well-known/openid-configuration`]);
-      expect(begun.kind).toBe("failed");
-    });
-
-    test.each([
-      "garbage",
-      `${LABEL}=not a url`,
-      `${LABEL}=http://plain.test`,
-      `=${OVER}`,
-    ])("a malformed value (%s) is ignored", async (value) => {
-      vi.stubEnv("STAGE", "staging");
-      vi.stubEnv("HOSTED_SITE_ORIGIN_OVERRIDES", value);
-      const asked: string[] = [];
-      await begin(site_at_over(asked));
-      expect(asked).toEqual([`${ORIGIN}/.well-known/openid-configuration`]);
     });
   });
 });
