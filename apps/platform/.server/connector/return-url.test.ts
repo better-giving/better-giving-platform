@@ -6,11 +6,12 @@ const DECLARED = "https://staging.connector.example/connect/return";
 afterEach(() => vi.unstubAllEnvs());
 
 describe("connector_return_url", () => {
-  test("returns the configured absolute URL", () => {
-    expect(connector_return_url({ CONNECTOR_RETURN_URL: DECLARED })).toBe(
-      DECLARED
-    );
-  });
+  test.each([DECLARED, "http://localhost:4200/connect/return"])(
+    "returns the configured URL %s",
+    (url) => {
+      expect(connector_return_url({ CONNECTOR_RETURN_URL: url })).toBe(url);
+    }
+  );
 
   test("defaults to the production URL", () => {
     expect(connector_return_url({})).toBe(PRODUCTION_RETURN_URL);

@@ -119,11 +119,11 @@ export const OPTIONAL_KEYS = [
   "STRIPE_CONNECT_WEBHOOK_SECRET",
   // the routing switch, off unless "on"
   "STRIPE_CONNECT_ROUTING",
-  // The connector defaults to the production URL with no extra origins.
+  // the connector defaults to the production URL with no extra origins
   "CONNECTOR_RETURN_URL",
   "CONNECTOR_ORIGINS",
-  // Each sender skips delivery without its credential. List it in
-  // REQUIRED_KEYS to catch a missing credential at startup.
+  // previews can skip alerts, mail and CRM calls without credentials.
+  // list these keys in REQUIRED_KEYS to require them for local startup.
   "SLACK_BOT_TOKEN",
   "SMTP_PASSWORD",
   "HUBSPOT_ACCESS_TOKEN",
@@ -149,7 +149,7 @@ export type OptionalKey = (typeof OPTIONAL_KEYS)[number];
 export const is_optional = (k: string): k is OptionalKey =>
   (OPTIONAL_KEYS as readonly string[]).includes(k);
 
-// Reject unknown names so a typo cannot silently disable a required check.
+// reject unknown names so a typo cannot silently disable a required check
 export function declared_required_keys(env: {
   REQUIRED_KEYS?: string;
 }): readonly OptionalKey[] {

@@ -338,6 +338,29 @@ describe("check_env", () => {
       }
     });
 
+    test("serve reports only the missing settings in REQUIRED_KEYS", () => {
+      const restore = snapshot_env();
+      local_layer.value = {
+        STAGE: "production",
+        REQUIRED_KEYS: "SLACK_BOT_TOKEN,SMTP_PASSWORD",
+        SLACK_BOT_TOKEN: "test-slack",
+        SMTP_PASSWORD: "test-mail",
+        HUBSPOT_ACCESS_TOKEN: "",
+      };
+      try {
+        const loaded = check_env("test", true, "serve");
+        expect(loaded.SLACK_BOT_TOKEN).toBe("test-slack");
+        expect(loaded.SMTP_PASSWORD).toBe("test-mail");
+
+        local_layer.value.SMTP_PASSWORD = "   ";
+        expect(() => check_env("test", true, "serve")).toThrow(
+          /^missing env vars \(1\):\n  - SMTP_PASSWORD$/
+        );
+      } finally {
+        restore();
+      }
+    });
+
     test("serve throws on the same missing server keys", () => {
       const restore = snapshot_env();
       local_layer.value = blank(["DATABASE_URL", "QSTASH_CURRENT_SIGNING_KEY"]);
