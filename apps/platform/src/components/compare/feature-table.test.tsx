@@ -50,9 +50,13 @@ describe("FeatureTable", () => {
           .element(screen.getByRole("columnheader", { name, exact: true }))
           .toBeVisible();
       }
-      for (const name of ["Better Giving", "Givebutter"]) {
+      for (const [name, min] of [
+        ["Feature", 144],
+        ["Better Giving", 240],
+        ["Givebutter", 240],
+      ] as const) {
         const header = screen.getByRole("columnheader", { name, exact: true });
-        expect(header.element().clientWidth).toBeGreaterThanOrEqual(240);
+        expect(header.element().clientWidth).toBeGreaterThanOrEqual(min);
       }
       const feature = screen.getByRole("rowheader", { name: "Platform fee" });
       const ours = screen.getByRole("cell", { name: "None", exact: true });
