@@ -13,7 +13,10 @@ import { ai_gateway } from "./env";
  */
 export const CLEF_MODEL = "@cf/cloudflare/clef-2";
 export const CLEF_MODEL_INPUT = "clef-2";
-const TIMEOUT_MS = 800;
+// uncached Workers AI calls through Cloudflare AI Gateway need headroom for the
+// Worker-to-Gateway round-trip on top of inference time; 2000 ms avoids false
+// threshold fallbacks on cold shapes while still bounding page render latency
+const TIMEOUT_MS = 2000;
 
 export interface IClefChoice<K extends string = string> {
   instructions: string;

@@ -159,23 +159,28 @@ describe("clef_choice", () => {
     expect(report_degraded).toHaveBeenCalledOnce();
   });
 
-  it("gives up after 800 ms when the caller sets no timeout", async () => {
-    state.ai = {
-      run: vi.fn(
-        (_model: string, _input: unknown, opts?: { signal?: AbortSignal }) =>
-          new Promise((_, reject) =>
-            opts?.signal?.addEventListener("abort", () =>
-              reject(opts.signal?.reason)
+  it("gives up after 2000 ms when the caller sets no timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      state.ai = {
+        run: vi.fn(
+          (_model: string, _input: unknown, opts?: { signal?: AbortSignal }) =>
+            new Promise((_, reject) =>
+              opts?.signal?.addEventListener("abort", () =>
+                reject(opts.signal?.reason)
+              )
             )
-          )
-      ),
-    };
-    const started = performance.now();
-    expect(await clef_choice({}, question)).toBeNull();
-    const waited = performance.now() - started;
-    expect(waited).toBeGreaterThanOrEqual(780);
-    expect(waited).toBeLessThan(1500);
-    expect(report_degraded).toHaveBeenCalledOnce();
+        ),
+      };
+      const pending = clef_choice({}, question);
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(report_degraded).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await pending).toBeNull();
+      expect(report_degraded).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
