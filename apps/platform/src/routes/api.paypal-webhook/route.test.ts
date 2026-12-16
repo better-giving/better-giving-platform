@@ -21,6 +21,7 @@ import {
 } from "vitest";
 import type { DbOrTx } from "$/pg/queries/helpers";
 import type { TestDb } from "$/pg/test-utils/pglite";
+import { is_current } from "./cert-dates";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
 const enqueue_mock = vi.hoisted(() => vi.fn());
@@ -1143,6 +1144,17 @@ describe("a lookup paypal refuses for good", () => {
 });
 
 describe("PAYMENT.SALE.COMPLETED", () => {
+  it("settles once across a fresh cert and a cached redelivery", async () => {
+    await seed_donation({ frequency: "monthly" });
+    const headers = { "paypal-cert-url": `${CERT_URL}-sale-retry` };
+    const event = sale_ev();
+
+    expect((await deliver(event, headers)).status).toBe(200);
+    expect((await deliver(event, headers)).status).toBe(200);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(await settlements()).toHaveLength(1);
+  });
+
   it("re-queues a settled sale's messages on redelivery", async () => {
     await seed_donation({ frequency: "monthly" });
     await deliver(sale_ev());
@@ -4634,6 +4646,28 @@ describe("a dispute on a paid-grant $100 gift, on the real entry", () => {
       owed.map(({ outstanding_usd }) => ({ outstanding_usd }))
     );
     expect((await donation_get(id))?.status).toBe("refunded_loss");
+  });
+});
+
+describe("signing certificate dates on workerd", () => {
+  const cert = {
+    validFrom: "Dec  1 00:00:00 2026 GMT",
+    validTo: "Dec 31 23:59:59 2026 GMT",
+  };
+  const start = Date.UTC(2026, 11, 1);
+  const end = Date.UTC(2026, 11, 31, 23, 59, 59);
+
+  it("accepts only the inclusive validity interval using GMT strings", () => {
+    expect(is_current(cert, start - 1)).toBe(false);
+    expect(is_current(cert, start)).toBe(true);
+    expect(is_current(cert, start + 1)).toBe(true);
+    expect(is_current(cert, end)).toBe(true);
+    expect(is_current(cert, end + 1)).toBe(false);
+  });
+
+  it("rejects an unreadable bound", () => {
+    expect(is_current({ ...cert, validFrom: "" }, start)).toBe(false);
+    expect(is_current({ ...cert, validTo: "invalid" }, start)).toBe(false);
   });
 });
 
