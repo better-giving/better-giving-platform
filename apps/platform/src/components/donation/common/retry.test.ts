@@ -18,7 +18,7 @@ describe("retry_once", () => {
     expect(fn).toHaveBeenCalledTimes(2);
   });
 
-  test("a blocked origin still fails, carrying the second error", async () => {
+  test("stops after one retry and reports the second error", async () => {
     // the caller degrades on this, so it has to be the real reason and not the
     // swallowed first one
     const fn = vi
@@ -27,14 +27,6 @@ describe("retry_once", () => {
       .mockRejectedValueOnce(new Error("second"));
 
     await expect(retry_once(fn, 0)).rejects.toThrow("second");
-    expect(fn).toHaveBeenCalledTimes(2);
-  });
-
-  test("gives up after one retry — never a loop", async () => {
-    const fn = vi.fn(async () => {
-      throw new Error("blocked");
-    });
-    await expect(retry_once(fn, 0)).rejects.toThrow("blocked");
     expect(fn).toHaveBeenCalledTimes(2);
   });
 

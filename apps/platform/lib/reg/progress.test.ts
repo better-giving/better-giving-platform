@@ -69,11 +69,6 @@ describe("Progress.step", () => {
     expect(progress(reg(us_identity, contact)).step).toBe(2);
   });
 
-  it("puts a 501(c)(3) with org details straight on banking — there is no step 3 for it", () => {
-    const r = progress(reg(us_identity, contact, org));
-    expect(r.step).toBe(4);
-  });
-
   it("holds an international org at the agreement until it is signed", () => {
     expect(progress(reg(intl_identity, contact, org)).step).toBe(3);
 
@@ -142,7 +137,7 @@ describe("Progress.banking", () => {
     expect(banked.banking_with(false)).toMatchObject({ o_bank_id: "999" });
   });
 
-  it("stays on banking with neither a bank nor stripe", () => {
+  it("a 501(c)(3) skips to banking without a bank or Stripe", () => {
     const r = progress(reg(us_identity, contact, org));
     expect(r.step).toBe(4);
     expect(r.banking).toBeUndefined();

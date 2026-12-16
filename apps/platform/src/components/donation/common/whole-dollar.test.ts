@@ -1,28 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { whole_dollar_amounts } from "./amounts";
 
-// the DAF form takes a whole-dollar gift only (`daf_donation_details`), so
-// every base below is whole; the tip and fee allowance are what a tip percent
-// and the fee estimate leave with cents
+// The DAF form requires a whole-dollar base. Other callers can pass cents.
 describe("whole_dollar_amounts", () => {
-  test("a donor covering fees takes the top-up on the fee allowance", () => {
-    expect(
-      whole_dollar_amounts({ base: 100, tip: 15, fee_allowance: 3.43 })
-    ).toEqual({ base: 100, tip: 15, fee_allowance: 4 });
-  });
-
-  test("without fee cover the top-up lands on the contribution", () => {
-    expect(
-      whole_dollar_amounts({ base: 100, tip: 15.4, fee_allowance: 0 })
-    ).toEqual({ base: 100, tip: 16, fee_allowance: 0 });
-  });
-
-  test("with neither a contribution nor fee cover the whole-dollar gift is as entered", () => {
-    expect(
-      whole_dollar_amounts({ base: 25, tip: 0, fee_allowance: 0 })
-    ).toEqual({ base: 25, tip: 0, fee_allowance: 0 });
-  });
-
   // pins today's pass-through: the function does not round a fractional base,
   // `daf_donation_details` is what keeps one out
   test("with neither a contribution nor fee cover a fractional base comes back unchanged", () => {
@@ -45,13 +25,29 @@ describe("whole_dollar_amounts", () => {
 
   test("a total already on a whole dollar is left as it is", () => {
     expect(
+      whole_dollar_amounts({ base: 25, tip: 0, fee_allowance: 0 })
+    ).toEqual({ base: 25, tip: 0, fee_allowance: 0 });
+    expect(
       whole_dollar_amounts({ base: 50, tip: 10, fee_allowance: 0 })
     ).toEqual({ base: 50, tip: 10, fee_allowance: 0 });
+    expect(
+      whole_dollar_amounts({ base: 50, tip: 0, fee_allowance: 2 })
+    ).toEqual({ base: 50, tip: 0, fee_allowance: 2 });
   });
 
   // totals and results written out by hand, each total a float trap in
   // dollars (7.7, 3.3, 108.9) that must still land on an exact whole dollar
   test.each([
+    {
+      name: "a $15 tip stays whole when the donor covers fees",
+      in: { base: 100, tip: 15, fee_allowance: 3.43 },
+      out: { base: 100, tip: 15, fee_allowance: 4 },
+    },
+    {
+      name: "a $15.40 tip rounds up to $16 without fee cover",
+      in: { base: 100, tip: 15.4, fee_allowance: 0 },
+      out: { base: 100, tip: 16, fee_allowance: 0 },
+    },
     {
       name: "10% tip on $7: 7.70 up to 8.00",
       in: { base: 7, tip: 0.7, fee_allowance: 0 },
@@ -86,11 +82,6 @@ describe("whole_dollar_amounts", () => {
       name: "fee cover with the total already whole: 100 + 3 + 0.50 + 1.50 is 105.00, no top-up",
       in: { base: 100, tip: 3.5, fee_allowance: 1.5 },
       out: { base: 100, tip: 3.5, fee_allowance: 1.5 },
-    },
-    {
-      name: "fee cover with the total already whole and no tip: 50 + 2.00 stays",
-      in: { base: 50, tip: 0, fee_allowance: 2 },
-      out: { base: 50, tip: 0, fee_allowance: 2 },
     },
     {
       name: "tip and allowance both carrying cents: 20 + 2.35 + 0.97 is 23.32, the allowance takes 0.68 to 1.65",

@@ -200,29 +200,6 @@ describe("rich text editor — keyboard shortcuts", () => {
 });
 
 describe("rich text editor — lists", () => {
-  it("bulleted list button creates ul > li", async () => {
-    const on_change = vi.fn();
-    const screen = await render(<EditorHarness on_change={on_change} />);
-
-    const editor = await wait_for_editor(screen);
-    await userEvent.click(editor);
-
-    // toolbar order: strong, em, number, bullet, link → bullet is index 3
-    const toolbar = screen.container.querySelector(
-      ".border-b.border-hairline"
-    )!;
-    const list_btn = toolbar.querySelectorAll(
-      ":scope > button"
-    )[3] as HTMLElement;
-    list_btn.click();
-    await userEvent.keyboard("item");
-
-    await vi.waitFor(() => {
-      const last = on_change.mock.calls.at(-1)?.[0];
-      expect(last?.value).toContain('"listItem":"bullet"');
-    });
-  });
-
   it("numbered list button creates ol > li", async () => {
     const on_change = vi.fn();
     const screen = await render(<EditorHarness on_change={on_change} />);
@@ -246,7 +223,7 @@ describe("rich text editor — lists", () => {
     });
   });
 
-  it("toggle list off reverts to plain block", async () => {
+  it("toggles a bulleted list on and back to a plain block", async () => {
     const on_change = vi.fn();
     const screen = await render(<EditorHarness on_change={on_change} />);
 

@@ -1,12 +1,19 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
-import { nav_log_date } from "./log-date";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+let nav_log_date: typeof import("./log-date").nav_log_date;
+
+beforeEach(async () => {
+  // The module remembers the last timestamp, so each test needs a fresh copy.
+  vi.resetModules();
+  ({ nav_log_date } = await import("./log-date"));
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 describe("nav_log_date", () => {
-  test("hands out distinct stamps inside one millisecond", () => {
+  test("hands out distinct stamps in order within one millisecond", () => {
     // a fund settling three lock-allocating members inside one transaction —
     // the clock does not move between them, and `nav_logs.date` is the primary
     // key, so identical stamps are a 23505 that fails the whole settlement
@@ -15,12 +22,6 @@ describe("nav_log_date", () => {
     const stamps = [nav_log_date(), nav_log_date(), nav_log_date()];
 
     expect(new Set(stamps).size).toBe(3);
-  });
-
-  test("the stamps stay in the order they were handed out", () => {
-    vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
-
-    const stamps = [nav_log_date(), nav_log_date(), nav_log_date()];
 
     // the column orders as well as identifies — `nav_log_append` reads the head
     // by `date desc` for the snapshot its price invariant is checked against
