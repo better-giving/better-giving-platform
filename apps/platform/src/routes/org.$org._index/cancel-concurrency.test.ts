@@ -80,8 +80,7 @@ const msg_queries = await import("$/pg/queries/donation-message");
 const hosting_queries = await import("$/hosting/public");
 const funds_queries = await import("#/.server/funds");
 const { loader } = await import("./api");
-const { default: handle_request, handleError } =
-  await import("#/entry.server");
+const { default: handle_request, handleError } = await import("#/entry.server");
 
 interface ISeededOrg {
   npo_id: number;
@@ -434,7 +433,9 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
     expect(report_error).not.toHaveBeenCalled();
 
     // concurrent completed GET has every section and count intact
-    expect(get_loaded.data.donate_url).toBe("https://hope-school.better.giving");
+    expect(get_loaded.data.donate_url).toBe(
+      "https://hope-school.better.giving"
+    );
     expect(get_loaded.data.donors).toBe(2);
     expect(get_loaded.data.ein).toBe("12-3456789");
     expect(get_loaded.data.messages).toHaveLength(1);
