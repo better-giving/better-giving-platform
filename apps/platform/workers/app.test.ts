@@ -27,17 +27,27 @@ vi.mock("$/pg/db", async () => {
   return { ...create_db_scope(() => ({ db: {}, close })) };
 });
 vi.mock("#/routes/api.cron.grants/handler", () => ({ index: grants_execute }));
-vi.mock("#/routes/api.cron.partner-events/tick", () => ({
-  partner_events_tick,
-}));
+const loaded_jobs = vi.hoisted(() => new Set<string>());
+vi.mock("#/routes/api.cron.partner-events/tick", () => {
+  loaded_jobs.add("partner sweep");
+  return { partner_events_tick };
+});
 // the consumer's own graph (every queue handler) is not what is under test
 const run_queue = vi.hoisted(() => vi.fn());
-vi.mock("./queue", () => ({ run_queue }));
+vi.mock("./queue", () => {
+  loaded_jobs.add("queue");
+  return { run_queue };
+});
 
 const { cloudflare_context } = await import("$/cloudflare");
 const submit_tick = vi.hoisted(() => vi.fn());
 vi.mock("./cron-tick", () => ({ submit_tick }));
 const worker = (await import("./app")).default;
+const startup_jobs = [...loaded_jobs];
+
+test("worker startup leaves background jobs unloaded", () => {
+  expect(startup_jobs).toEqual([]);
+});
 
 const make_ctx = () => {
   const pending: Promise<unknown>[] = [];
