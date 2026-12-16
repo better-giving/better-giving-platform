@@ -17,13 +17,11 @@ vi.mock("#/routes/api.cron.partner-events/tick", () => ({
 const ctx = { waitUntil: vi.fn() };
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubEnv("STAGE", "production");
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Date.UTC(2029, 0, 3));
 });
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllEnvs();
 });
 test("missing time cannot become a new run on redelivery", async () => {
   await expect(run_scheduled(GRANTS_CRON, ctx)).rejects.toThrow(
@@ -35,7 +33,6 @@ test.each([
   "0 0 2,5,8,11,14,17,20,23,26,29 * *",
   "0 0 1 1,2,3,4,6,8,9,11 *",
   "1 2 3 4 5",
-  PARTNER_CRON,
 ])("no production job for obsolete or unknown trigger %s", async (cron) => {
   await expect(run_scheduled(cron, ctx, Date.now())).rejects.toThrow(/no job/);
   expect(scope).not.toHaveBeenCalled();
@@ -49,7 +46,6 @@ test("producer failure reaches the scheduler", async () => {
   expect(scope).toHaveBeenCalledWith(ctx, expect.any(Function));
 });
 test("staging partner errors reach the scheduler", async () => {
-  vi.stubEnv("STAGE", "staging");
   partner_events_tick.mockResolvedValueOnce(false);
   await expect(run_scheduled(PARTNER_CRON, ctx)).rejects.toThrow(
     /a pass failed/

@@ -10,7 +10,7 @@ export async function run_scheduled(
   ctx: IWaitUntil,
   at?: number
 ): Promise<void> {
-  if (cron === PARTNER_CRON && process.env.STAGE === "staging") {
+  if (cron === PARTNER_CRON) {
     await with_db_scope(ctx, async () => {
       if (!(await partner_events_tick()))
         throw new Error("partner-events: a pass failed");

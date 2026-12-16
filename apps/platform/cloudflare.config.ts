@@ -22,7 +22,7 @@
 // CONNECTOR_*, AGENT_DONATION_TOKEN) are off until added here.
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 import * as entrypoint from "./workers/app.ts" with { type: "cf-worker" };
-import { HANDOFF, PARTNER_CRON } from "./workers/cron-plan";
+import { HANDOFF, PARTNER_CRON } from "./workers/cron-plan.ts";
 
 // the secrets every stage holds: names only.
 const SECRETS = [

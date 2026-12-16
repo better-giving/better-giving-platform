@@ -142,7 +142,7 @@ export async function index({ require_delivery = false } = {}) {
       to: [emails.tim, emails.chauncey, emails.jms],
     });
 
-    if (require_delivery && !res.data)
+    if (require_delivery && (!res.data || res.data.id === "skipped"))
       throw new Error("grant notice delivery failed");
     console.info("sent report", res);
   } catch (err) {

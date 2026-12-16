@@ -1,4 +1,4 @@
-import { GRANTS_CRON } from "../lib/constants/grants";
+import { GRANTS_CRON } from "../lib/constants/grants.ts";
 
 // UTC, matched against the seven enabled EU schedules on 16 December.
 // Share the mapping between the deployment and the dispatcher.

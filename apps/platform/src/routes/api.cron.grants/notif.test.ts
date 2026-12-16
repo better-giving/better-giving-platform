@@ -176,6 +176,14 @@ const row_cells = (text: string, first: string) =>
 const sent_text = () => send_mail.mock.calls[0]![0].text as string;
 
 describe("grants schedule notice", () => {
+  test("a skipped notice cannot schedule a payment", async () => {
+    await seed_npo("Pending", { amount: 100 });
+    send_mail.mockRejectedValueOnce({ code: "E_SENDER_NOT_VERIFIED" });
+    await expect(index({ require_delivery: true })).rejects.toThrow(
+      "grant notice delivery failed"
+    );
+    expect(send_mail).toHaveBeenCalledOnce();
+  });
   test("a failed notification blocks automatic execution without breaking the signed fallback", async () => {
     await seed_npo("Pending", { amount: 100 });
     send_mail.mockRejectedValue(new Error("offline"));

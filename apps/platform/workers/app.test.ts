@@ -157,13 +157,7 @@ describe("worker entry scheduled", () => {
     expect(grants_execute).not.toHaveBeenCalled();
     expect(close).toHaveBeenCalledOnce();
   });
-  test("partner check is staging only", async () => {
-    vi.stubEnv("STAGE", "production");
-    await expect(
-      worker.scheduled({ cron: "*/10 * * * *" }, {} as never, make_ctx().ctx)
-    ).rejects.toThrow(/no job/);
-    expect(partner_events_tick).not.toHaveBeenCalled();
-    vi.stubEnv("STAGE", "staging");
+  test("the staging partner trigger runs one reconciliation", async () => {
     const { ctx, settled } = make_ctx();
     await worker.scheduled({ cron: "*/10 * * * *" }, {} as never, ctx);
     await settled();

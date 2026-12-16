@@ -277,6 +277,28 @@ describe("the queue producer", () => {
     expect(cf.sent[0]?.body).not.toHaveProperty("not_before");
   });
 
+  test("the grant payment reaches the queue with a full day of delay", async () => {
+    const { submit_tick, tick, allowed } =
+      await import("../../workers/cron-tick");
+    const at = Date.UTC(2026, 11, 31);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(at);
+    await submit_tick("grants-execute", at);
+    expect(cf.sent).toEqual([
+      {
+        name: "QUEUE",
+        body: { kind: "cron-tick", payload: { job: "grants-execute", at } },
+        options: { contentType: "json", delaySeconds: 86400 },
+      },
+    ]);
+    const payment = tick(cf.sent[0]?.body.payload);
+    if (!payment) throw new Error("invalid payment envelope");
+    vi.setSystemTime(at + 86399999);
+    expect(allowed(payment)).toBe(false);
+    vi.setSystemTime(at + 86400000);
+    expect(allowed(payment)).toBe(true);
+  });
+
   test("a delay past queues' 24 hours goes with the longest hop and its due time", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2027-01-01T00:00:00Z"));

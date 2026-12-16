@@ -1,10 +1,6 @@
-// the cloudflare queues consumer: the `queue()` export of the worker entry.
-// every message is an envelope (lib/queue/envelope.ts) that `send_cf` put on
-// the QUEUE binding, and runs the same handler the qstash route runs
-// (`run_handler`). retries are the registry's own per kind, driven here with
-// `retry({ delaySeconds })` rather than the queue's single max_retries; the
-// last failure is written to the dead letter queue by hand, so a kind with no
-// retries still ends there on its first.
+// The Worker and the signed QStash receivers share application handlers
+// while accepted jobs drain. Scheduled runs and donation splits have their
+// own recovery rules.
 import { report_error } from "#/errors/report";
 import {
   recover_npo,
@@ -37,10 +33,7 @@ export interface IQueueBatch {
   messages: readonly IQueueMessage[];
 }
 
-/** the retries a message is driven through here; the config's max_retries sits
- * at the registry's highest, so only a crash or a timeout, which never reaches
- * `dead_letter`, runs the queue's own retries out into the config's dead
- * letter queue */
+// Cloudflare's batch retries also cover crashes before acknowledgement.
 export const retries_for = (kind: EnvelopeKind): number =>
   kind === NPO_DIST || kind === CRON_TICK ? 0 : retries_of(kind);
 
