@@ -204,6 +204,13 @@ describe("payouts table — narrow", () => {
     expect(cells).toHaveLength(5);
     const tops = [...cells].map((c) => c.getBoundingClientRect().top);
     expect(new Set(tops).size).toBe(1);
+    // From and Date don't wrap
+    for (const cell of [cells[2], cells[3]]) {
+      const text = document.createRange();
+      text.selectNodeContents(cell);
+      const line = Number.parseFloat(getComputedStyle(cell).lineHeight);
+      expect(text.getBoundingClientRect().height).toBeLessThan(line * 1.5);
+    }
 
     const wrap = screen.container.querySelector(".table-scroll")!;
     expect(wrap.scrollWidth).toBeGreaterThan(wrap.clientWidth);
