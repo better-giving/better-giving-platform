@@ -75,6 +75,7 @@ export const EXCLUDED: Record<string, string> = {
   "api.paypal-webhook": "webhook",
   "api.q-don-dist.$npo_id": "queue",
   "api.q-handler.$event": "queue",
+  "api.resources.download.$file": "internal",
   "api.session": "session",
   "api.stripe-connect.callback": "auth",
   "api.stripe-connect.start": "auth",
