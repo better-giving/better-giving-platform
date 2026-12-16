@@ -1,12 +1,5 @@
 import { describe, expect, test } from "vitest";
-import {
-  KINDS,
-  type Kind,
-  lane_of,
-  type MsgInput,
-  msg,
-  retries_of,
-} from "./registry";
+import { KINDS, type Kind, type MsgInput, msg, retries_of } from "./registry";
 
 describe("msg() — dedupe keys are wire-format and must not drift", () => {
   // per-row payload shape varies; rely on the test calling msg() to enforce
@@ -339,6 +332,13 @@ describe("msg() — delivery is wire-format too", () => {
           "id": "partner-event",
         },
         "paypal-order-capture": {
+          "backoff_s": [
+            60,
+            600,
+            3600,
+            14400,
+            86400,
+          ],
           "dedupe": "paypal.order-capture_O-1",
           "delay_s": 300,
           "id": "paypal-order-capture",
@@ -370,21 +370,5 @@ describe("msg() — delivery is wire-format too", () => {
         },
       }
     `);
-  });
-});
-
-describe("lane_of", () => {
-  test("every kind takes exactly one lane", () => {
-    for (const k of KINDS) expect(["money", "notice"]).toContain(lane_of(k));
-  });
-
-  // a kind moving lanes changes which queue a failing notification can hold up
-  test("money is the kinds that move funds or stop a charge", () => {
-    expect(KINDS.filter((k) => lane_of(k) === "money").sort()).toEqual([
-      "connect-transfer",
-      "don-sttl-dist",
-      "paypal-order-capture",
-      "sub-deactivated",
-    ]);
   });
 });

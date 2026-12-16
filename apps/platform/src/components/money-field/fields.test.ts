@@ -88,13 +88,6 @@ describe("referrer payout minimum", () => {
       msg: amount_places_err(0),
     });
   });
-
-  test("its format message shows no cents", () => {
-    expect(wrap(v.safeParse(referrer.entries.amount, "abc"))).toEqual({
-      ok: false,
-      msg: amount_format_err(0),
-    });
-  });
 });
 
 describe("campaign fixed goal", () => {

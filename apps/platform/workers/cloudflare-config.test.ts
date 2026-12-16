@@ -16,7 +16,15 @@ interface IConfig {
   worker: {
     name: string;
     compatibilityDate?: string;
-    triggers?: { type?: string; schedule?: string }[];
+    triggers?: {
+      type?: string;
+      schedule?: string;
+      name?: string;
+      deadLetterQueue?: string;
+      maxConcurrency?: number;
+      maxRetries?: number;
+      maxBatchSize?: number;
+    }[];
     compatibilityFlags?: string[];
     observability?: {
       enabled?: boolean;
@@ -98,7 +106,12 @@ const texts = (w: IConfig["worker"]) =>
       .map(([k, b]) => [k, b.value])
   );
 const crons_of = (w: IConfig["worker"]) =>
-  (w.triggers ?? []).map((t) => t.schedule).sort();
+  (w.triggers ?? [])
+    .filter((t) => t.type === "scheduled")
+    .map((t) => t.schedule)
+    .sort();
+const consumers_of = (w: IConfig["worker"]) =>
+  (w.triggers ?? []).filter((t) => t.type === "queue");
 const bucket = (w: IConfig["worker"], binding: string) => w.env[binding]?.name;
 
 afterEach(() => vi.unstubAllEnvs());
@@ -161,15 +174,27 @@ describe("cloudflare.config.ts stages", () => {
     }
   });
 
-  test("both stages pin the compatibility date and run the three crons", async () => {
-    for (const w of [await load(), await load("production")]) {
+  test("a production deployment registers all seven schedules without runtime switches", async () => {
+    const prod = await load("production");
+    const staging = await load();
+    const schedules = [
+      "30 2 * * *",
+      "*/15 * * * *",
+      "0 0 */3 * *",
+      "0 0 1 * *",
+      "0 */6 * * *",
+      "0 6 * * *",
+      "0 0 * * *",
+    ];
+    for (const w of [prod, staging]) {
       expect(w.compatibilityDate).toBe("2026-12-01");
-      expect(crons_of(w)).toEqual([
-        "*/10 * * * *",
-        "0 0 1 1,2,3,4,6,8,9,11 *",
-        "0 0 2,5,8,11,14,17,20,23,26,29 * *",
-      ]);
+      expect(w.env).not.toHaveProperty("CRON_JOBS");
+      expect(w.env).not.toHaveProperty("QSTASH_TOKEN");
     }
+    expect(crons_of(prod)).toEqual(schedules.sort());
+    expect(crons_of(staging)).toEqual(
+      [...schedules, "1,11,21,31,41,51 * * * *"].sort()
+    );
   });
 
   // finnhub's api key rides `?token=`; magic-link urls carry a sign-in token
@@ -269,8 +294,8 @@ describe("cloudflare.config.ts stages", () => {
   test("the secrets each stage holds beyond the shared ones", async () => {
     const staging = of_type(await load(), "secret");
     const production = of_type(await load("production"), "secret");
-    expect(staging).toHaveLength(27);
-    expect(production).toHaveLength(34);
+    expect(staging).toHaveLength(26);
+    expect(production).toHaveLength(33);
     expect(staging).toContain("DATABASE_URL_UNPOOLED");
     expect(production).not.toContain("DATABASE_URL_UNPOOLED");
     for (const k of [
@@ -431,5 +456,61 @@ describe("cloudflare.config.ts stages", () => {
     for (const value of Object.values(texts(production))) {
       expect(value).not.toMatch(/sandbox|staging/i);
     }
+  });
+});
+
+describe("cloudflare.config.ts queues", () => {
+  test("each stage binds its own queue and dead letter queue, and consumes the first", async () => {
+    const staging = await load();
+    const production = await load("production");
+    for (const w of [staging, production]) {
+      expect(of_type(w, "queue")).toEqual(["QUEUE", "QUEUE_DLQ"]);
+      const [consumer, ...rest] = consumers_of(w);
+      expect(rest).toEqual([]);
+      expect(consumer?.name).toBe(w.env.QUEUE?.name);
+      expect(consumer?.deadLetterQueue).toBe(w.env.QUEUE_DLQ?.name);
+      expect(w.env.QUEUE?.name).not.toBe(w.env.QUEUE_DLQ?.name);
+    }
+    expect(staging.env.QUEUE?.name).toBe("bg-platform-staging-queue");
+    expect(staging.env.QUEUE_DLQ?.name).toBe("bg-platform-staging-dlq");
+    expect(production.env.QUEUE?.name).toBe("better-giving-platform-queue");
+    expect(production.env.QUEUE_DLQ?.name).toBe("better-giving-platform-dlq");
+  });
+
+  test("no queue name is shared between the stages", async () => {
+    const names = async (stage?: string) => {
+      const w = await load(stage);
+      return [w.env.QUEUE?.name, w.env.QUEUE_DLQ?.name];
+    };
+    const [staging, production] = [await names(), await names("production")];
+    expect(staging.filter((n) => production.includes(n))).toEqual([]);
+  });
+
+  // the nav ledger and the weekly country totals are written without a lock
+  test("each stage runs one batch at a time", async () => {
+    for (const w of [await load(), await load("production")]) {
+      expect(consumers_of(w)[0]?.maxConcurrency).toBe(1);
+    }
+  });
+
+  // a kind's retries are driven by the consumer; the queue's own max_retries
+  // only bounds a message the consumer never acked
+  test("the consumer's max_retries covers the most retries any kind takes", async () => {
+    const { KINDS, retries_of } = await import("../lib/queue/registry");
+    const most = Math.max(...KINDS.map(retries_of));
+    for (const w of [await load(), await load("production")]) {
+      expect(consumers_of(w)[0]?.maxRetries).toBeGreaterThanOrEqual(most);
+    }
+  });
+
+  // one code path: the stages differ in values, never in which producer runs
+  test("no stage carries a switch between producers", async () => {
+    for (const w of [await load(), await load("production")]) {
+      expect(texts(w)).not.toHaveProperty("QUEUE_TRANSPORT");
+    }
+  });
+
+  test("a bare build, with no stage named, is the staging queue", async () => {
+    expect((await load()).env.QUEUE?.name).toBe("bg-platform-staging-queue");
   });
 });

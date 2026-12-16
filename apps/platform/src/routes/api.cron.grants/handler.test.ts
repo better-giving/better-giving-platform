@@ -40,6 +40,13 @@ vi.mock("@/terms", async (io) => ({
   TERMS_POSTED: "",
 }));
 vi.mock("$/kit/slack", () => ({ aws_monitor: { send_alert } }));
+const verify_qstash = vi.hoisted(() => vi.fn(async () => ""));
+vi.mock("$/kit/queue", () => ({ verify_qstash }));
+vi.mock("#/routes/api.q-handler.$event/handlers", () => ({
+  run_handler: vi.fn(),
+  recover_npo: vi.fn(),
+}));
+vi.mock("$/kit/queue-cf", () => ({ queue_binding: () => ({ send: vi.fn() }) }));
 // wise at its http boundary; `wise_pay` runs for real over it unless a test
 // replaces `wise_pay_mock`'s implementation
 const wise = vi.hoisted(() => ({
@@ -78,6 +85,8 @@ vi.mock("$/pg/queries/payout", async (io) => {
   };
 });
 vi.mock("$/pg/db", () => ({
+  with_db_scope: async (_ctx: unknown, callback: () => Promise<void>) =>
+    callback(),
   db: new Proxy(
     {},
     {
@@ -256,6 +265,87 @@ const npo_cash = async (id: number) =>
     ?.cash;
 
 describe("grants cron execute", () => {
+  test.each(["QStash", "Cloudflare"] as const)(
+    "a QStash delivery and a Cloudflare tick make one transfer when %s reads first",
+    async (first_provider) => {
+      const { action } = await import("../api.cron.grants-execute/route");
+      const { run_queue } = await import("../../../workers/queue");
+      const ack = vi.fn();
+      const retry = vi.fn();
+      const body = {
+        kind: "cron-tick",
+        payload: {
+          job: "grants-execute",
+          at: Date.UTC(2025, 0, first_provider === "Cloudflare" ? 1 : 4),
+        },
+      };
+      const npo_id = await seed_npo({ cash: 500 });
+      await seed_payout(npo_id, "overlap", 100);
+      verify_qstash.mockClear();
+      function barrier() {
+        let resolve!: () => void;
+        const promise = new Promise<void>((ready) => {
+          resolve = ready;
+        });
+        return { promise, resolve };
+      }
+      const first_snapshot = barrier();
+      const both_snapshots = barrier();
+      let snapshot_count = 0;
+      after_snapshot.current = async () => {
+        snapshot_count += 1;
+        if (snapshot_count === 1) first_snapshot.resolve();
+        if (snapshot_count === 2) both_snapshots.resolve();
+        await both_snapshots.promise;
+      };
+
+      const legacy_request = new Request(
+        "https://example.test/api/cron/grants-execute",
+        { method: "POST" }
+      );
+      const start_legacy = async () =>
+        action({
+          request: legacy_request,
+          url: new URL(legacy_request.url),
+          pattern: "/api/cron/grants-execute",
+          params: {},
+          context: {} as never,
+        });
+      const start_scheduled = () =>
+        run_queue(
+          {
+            queue: "synthetic",
+            messages: [{ id: "test-grant", body, attempts: 1, ack, retry }],
+          },
+          { waitUntil: vi.fn(), passThroughOnException: vi.fn() }
+        );
+      const [start_first, start_second] =
+        first_provider === "QStash"
+          ? [start_legacy, start_scheduled]
+          : [start_scheduled, start_legacy];
+      const first = start_first();
+      await Promise.race([
+        first_snapshot.promise,
+        first.then(() => {
+          throw new Error("The first delivery returned before reading payouts");
+        }),
+      ]);
+      const results = await Promise.all([first, start_second()]);
+      const response = results.find((value) => value instanceof Response);
+
+      expect(ack).toHaveBeenCalledOnce();
+      expect(retry).not.toHaveBeenCalled();
+      expect(response).toMatchObject({ status: 200 });
+      expect(verify_qstash).toHaveBeenCalledWith(legacy_request);
+      expect(snapshot_count).toBe(2);
+      expect(wise_pay_mock).toHaveBeenCalledTimes(1);
+      expect(wise.transfer).toHaveBeenCalledTimes(1);
+      expect(await db().select().from(settlements)).toHaveLength(1);
+      expect(report_error_mock).not.toHaveBeenCalled();
+      expect(await npo_cash(npo_id)).toBe(400);
+    }
+  );
+
   test("pays the npo its full pending total and settles every payout", async () => {
     const npo_id = await seed_npo({ cash: 500 });
     await seed_payout(npo_id, "p-1", 60);
