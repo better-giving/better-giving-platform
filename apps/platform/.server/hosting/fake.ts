@@ -1,7 +1,6 @@
 import {
   HostingError,
   type IHostingClient,
-  type IPutEvents,
   type IPutTenant,
   type IRelease,
   type ITenant,
@@ -25,8 +24,6 @@ export class FakeHosting implements IHostingClient {
   tenants = new Map<string, ITenant>();
   releases = new Map<string, IRelease>();
   calls: IFakeCall[] = [];
-  /** the `partner_key` each tenant was created with, as the site stores it */
-  stored_keys = new Map<string, string>();
   /** the `connector_key` each tenant was created with */
   stored_connector_keys = new Map<string, string>();
   /** the `platform_client` each tenant was last sent */
@@ -37,8 +34,6 @@ export class FakeHosting implements IHostingClient {
   /** the `org` (address and notification email included) each tenant was last
    * sent */
   stored_orgs = new Map<string, IPutTenant["org"]>();
-  stored_events = new Map<string, IPutEvents>();
-  private seen_event_keys = new Set<string>();
   /** state a new tenant answers with; `creating` models a slow creation */
   create_state: ITenant["state"] = "live";
   /** a tenant that exists but that `get_tenant` answers 404 for, as a read
@@ -63,7 +58,6 @@ export class FakeHosting implements IHostingClient {
    * a request repeating an old idempotency key still replays its old answer */
   lose_tenant(label: string): void {
     this.tenants.delete(label);
-    this.stored_events.delete(label);
   }
 
   count(op: keyof IHostingClient): number {
@@ -104,7 +98,6 @@ export class FakeHosting implements IHostingClient {
       updated_at: now,
     };
     this.tenants.set(label, tenant);
-    if (body.partner_key) this.stored_keys.set(label, body.partner_key);
     if (body.connector_key)
       this.stored_connector_keys.set(label, body.connector_key);
     if (body.platform_client) {
@@ -138,24 +131,6 @@ export class FakeHosting implements IHostingClient {
       items,
       next_cursor: more ? items[items.length - 1].label : null,
     };
-  }
-
-  async put_events(label: string, body: IPutEvents, attempt: string) {
-    const key = idempotency_key.put_events(body.npo_id, attempt);
-    this.enter({ op: "put_events", label, idempotency_key: key });
-    if (!this.tenants.has(label)) {
-      throw new HostingError({
-        status: 404,
-        retryable: false,
-        code: "not_found",
-        message: "no such tenant",
-      });
-    }
-    // a repeat of a key changes nothing; a new key replaces what the site holds
-    const seen = `${label}/${key}`;
-    if (this.seen_event_keys.has(seen)) return;
-    this.seen_event_keys.add(seen);
-    this.stored_events.set(label, body);
   }
 
   async get_release(id: string) {

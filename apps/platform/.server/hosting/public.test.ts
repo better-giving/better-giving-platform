@@ -9,8 +9,6 @@ import {
   vi,
 } from "vitest";
 import { seed_fund, seed_npo, seed_user } from "#/__tests__/fixtures/funds";
-import { seed_site_key } from "#/__tests__/fixtures/hosted-site";
-import { revoke_key } from "../partner/keys";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { fund_members, funds } from "../pg/schema/fund";
 import { hosted_sites } from "../pg/schema/hosted-sites";
@@ -54,7 +52,6 @@ beforeEach(async () => {
   await db().delete(npos);
 });
 
-/** a site that went ready holds the live partner key it was given */
 const site = async (
   npo_id: number,
   label: string,
@@ -65,9 +62,6 @@ const site = async (
     .values({
       npo_id,
       label,
-      ...(patch.ready_at && {
-        partner_key_id: await seed_site_key(db(), npo_id),
-      }),
       ...patch,
     });
 
@@ -98,28 +92,15 @@ describe("hosted_site_of", () => {
     expect(await hosted_site_of(db() as unknown as DbOrTx, npo.id)).toBeNull();
   });
 
-  test("a ready site whose partner key was revoked is not hosted, and its nonprofit is not listed", async () => {
-    const npo = await seed_npo(db(), { registration_number: "H-6" });
-    await site(npo.id, "keyless", ready);
-    const [row] = await db().select().from(hosted_sites);
-    await revoke_key(db() as unknown as DbOrTx, {
-      id: row!.partner_key_id!,
-      npo_id: npo.id,
-      revoked_by: null,
-    });
-
-    expect(await hosted_site_of(db() as unknown as DbOrTx, npo.id)).toBeNull();
-    expect(
-      (await hosted_sites_of(db() as unknown as DbOrTx, [npo.id])).size
-    ).toBe(0);
-    expect((await npo_search({})).items.map((i) => i.id)).not.toContain(npo.id);
-  });
-
-  test("a ready site that holds no partner key is not hosted", async () => {
+  test("a ready site with no partner_key_id is hosted (Service Binding auth)", async () => {
     const npo = await seed_npo(db(), { registration_number: "H-7" });
-    await site(npo.id, "no-key", { ...ready, partner_key_id: null });
+    await site(npo.id, "binding-site", { ...ready, partner_key_id: null });
 
-    expect(await hosted_site_of(db() as unknown as DbOrTx, npo.id)).toBeNull();
+    expect(await hosted_site_of(db() as unknown as DbOrTx, npo.id)).toEqual({
+      label: "binding-site",
+      host: "binding-site.better.giving",
+      url: "https://binding-site.better.giving",
+    });
   });
 
   test("the batch form answers for the hosted, ready ones only", async () => {
@@ -201,10 +182,7 @@ describe("the directory and search", () => {
     const { setting_up } = await seed();
     await db()
       .update(hosted_sites)
-      .set({
-        ...ready,
-        partner_key_id: await seed_site_key(db(), setting_up.id),
-      })
+      .set(ready)
       .where(eq(hosted_sites.npo_id, setting_up.id));
 
     const { items } = await npo_search({ query: "Setting Up Org" });

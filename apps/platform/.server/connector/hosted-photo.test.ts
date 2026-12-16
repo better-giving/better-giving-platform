@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { env as worker_env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import {
   afterAll,
@@ -82,6 +83,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  delete (worker_env as Record<string, unknown>).TENANT_INGRESS;
   vi.unstubAllGlobals();
 });
 
@@ -608,5 +610,29 @@ describe("the upload page", () => {
     const res = await upload(token_of(url));
     // the constant the classic page's own refusal is built from
     expect(res.page).toMatchObject({ error: PHOTO_TYPE_REFUSED });
+  });
+
+  test("routes hosted photo upload over TENANT_INGRESS when bound", async () => {
+    await hosted_npo();
+    const { url } = await (await make_link()).json();
+    const token = token_of(url);
+    fetch_mock.mockClear();
+    const ingress = {
+      fetch: vi.fn(async () => new Response("ok", { status: 200 })),
+    };
+    (worker_env as Record<string, unknown>).TENANT_INGRESS = ingress;
+
+    const res = await upload(token);
+
+    expect(res.status).toBe(200);
+    expect(res.page.state).toBe("saved");
+    expect(fetch_mock).not.toHaveBeenCalled();
+    expect(ingress.fetch).toHaveBeenCalledOnce();
+    const [target, init] = ingress.fetch.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(target).toBe(SITE_LINK);
+    expect(init.method).toBe("POST");
   });
 });

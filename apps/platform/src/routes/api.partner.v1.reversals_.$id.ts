@@ -8,8 +8,8 @@ import type { Route } from "./+types/api.partner.v1.reversals_.$id";
 /** `GET /reversals/{id}`: the reversal as its newest event holds it. another
  * nonprofit's reversal is `not_found` */
 export const loader = partner_route(
-  async ({ request, params }: Route.LoaderArgs) => {
-    const live = await open_key(db, request, "read");
+  async ({ request, params, context }: Route.LoaderArgs) => {
+    const live = await open_key(db, request, "read", context);
     if (live instanceof Response) return live;
     const body = await reversal_get(db, live.npo_id, params.id);
     if (!body) return problem("not_found");
