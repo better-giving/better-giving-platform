@@ -32,6 +32,7 @@ test("missing time cannot become a new run on redelivery", async () => {
 test.each([
   "0 0 2,5,8,11,14,17,20,23,26,29 * *",
   "0 0 1 1,2,3,4,6,8,9,11 *",
+  "*/10 * * * *",
   "1 2 3 4 5",
 ])("no production job for obsolete or unknown trigger %s", async (cron) => {
   await expect(run_scheduled(cron, ctx, Date.now())).rejects.toThrow(/no job/);

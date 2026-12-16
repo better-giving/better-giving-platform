@@ -159,7 +159,11 @@ describe("worker entry scheduled", () => {
   });
   test("the staging partner trigger runs one reconciliation", async () => {
     const { ctx, settled } = make_ctx();
-    await worker.scheduled({ cron: "*/10 * * * *" }, {} as never, ctx);
+    await worker.scheduled(
+      { cron: "1,11,21,31,41,51 * * * *" },
+      {} as never,
+      ctx
+    );
     await settled();
     expect(partner_events_tick).toHaveBeenCalledOnce();
     expect(close).toHaveBeenCalledOnce();

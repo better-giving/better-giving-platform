@@ -191,7 +191,9 @@ describe("cloudflare.config.ts stages", () => {
       expect(w.env).not.toHaveProperty("QSTASH_TOKEN");
     }
     expect(crons_of(prod)).toEqual(schedules.sort());
-    expect(crons_of(staging)).toEqual([...schedules, "*/10 * * * *"].sort());
+    expect(crons_of(staging)).toEqual(
+      [...schedules, "1,11,21,31,41,51 * * * *"].sort()
+    );
   });
 
   // finnhub's api key rides `?token=`; magic-link urls carry a sign-in token
