@@ -72,10 +72,12 @@ async function seed_site(slug: string, n: number, state: "live" | "creating") {
   return { npo, site };
 }
 
-/** a creation attempt whose key is out to hosting, written just now */
+/** a creation attempt whose connector key is out to hosting, written just now */
 async function seed_attempt(slug: string, n: number) {
   const seeded = await seed_site(slug, n, "creating");
-  await update_site(db(), seeded.npo.id, { partner_key_id: `key-${n}` });
+  await update_site(db(), seeded.npo.id, {
+    connector_key_sealed: `sealed-${n}`,
+  });
   return seeded;
 }
 

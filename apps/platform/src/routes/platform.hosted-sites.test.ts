@@ -629,7 +629,7 @@ describe("hosting fails", () => {
 });
 
 describe("provision succeeds", () => {
-  test("a new site is 200, live and ready once its signed test is answered 204, with the staff user on the key", async () => {
+  test("a new site is 200, live and ready once its test delivery is answered 204, with the staff user on the webhook endpoint", async () => {
     const npo = await seed_member_npo();
 
     const res = await hit("POST", { op: "provision", npo_id: npo.id });

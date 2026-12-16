@@ -120,6 +120,38 @@ describe("requests", () => {
     expect(releases).toEqual([{ id: "rel-1", version: "1", state: "running" }]);
     expect(seen[1].url).toBe(`${HOSTING_CONTROL_ORIGIN}/v1/releases?limit=10`);
     expect(seen[1].headers.authorization).toBeUndefined();
+    expect(seen[0].redirect).toBe("error");
+    expect(seen[1].redirect).toBe("error");
+  });
+
+  test("Service Binding mode scrubs echoed secrets on 422 and maps TimeoutError to retryable HostingError", async () => {
+    const connector_key = "bgc_Qw3rTy9uIoP1aSdF5gHjK7lZxC2vBn4MqWeRtYuIoPa";
+    const err_client = create_hosting_client({
+      binding: {
+        fetch: vi.fn(async () =>
+          problem(422, `bad connector_key ${connector_key}`)
+        ),
+      },
+    });
+    const err = await err_client
+      .put_tenant("hope", { ...BODY, connector_key }, "k1")
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(HostingError);
+    expect(err.status).toBe(422);
+    expect(err.retryable).toBe(false);
+    expect(err.message).not.toContain(connector_key);
+
+    const timeout_client = create_hosting_client({
+      binding: {
+        fetch: vi.fn(async () => {
+          throw new DOMException("timed out", "TimeoutError");
+        }),
+      },
+    });
+    const t_err = await timeout_client.get_tenant("hope").catch((e) => e);
+    expect(t_err).toBeInstanceOf(HostingError);
+    expect(t_err.status).toBeNull();
+    expect(t_err.retryable).toBe(true);
   });
 
   test("a refusal that echoes the connector key is cleaned of it", async () => {
@@ -321,6 +353,7 @@ describe("hosting off", () => {
     expect(
       hosting_client({ url: "https://h.test", token: "t" })
     ).not.toBeNull();
+    expect(hosting_client({ binding: { fetch: vi.fn() } })).not.toBeNull();
   });
 
   test("names the one key a half-set pair lacks", () => {

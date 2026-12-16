@@ -10,7 +10,7 @@ import {
   vi,
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
-import { unseal } from "../partner/keys";
+import { mint_key, unseal } from "../partner/keys";
 import { put_members } from "../partner/members";
 import { create_endpoint } from "../partner/webhook-endpoints";
 import type { ISendResult } from "../partner/webhook-send";
@@ -821,8 +821,42 @@ describe("rerun", () => {
     expect(r.site.version).toBe("2.3.0");
     expect(r.site.migration).toBe("0007_x");
     expect(r.site.release_id).toBe("rel-1");
+    expect(r.ready).toBe(false);
+    expect(r.site.ready_at).toBeNull();
     expect(hosting.count("put_tenant")).toBe(0);
     expect(await keys(npo.id)).toHaveLength(0);
+    const [tenant_row] = await t.db
+      .select()
+      .from(partner_tenants)
+      .where(eq(partner_tenants.npo_id, npo.id));
+    expect(tenant_row).toBeDefined();
+  });
+
+  test("adopting a creating tenant still ensures a partner_tenants row", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    hosting.tenants.set("hope-water", {
+      label: "hope-water",
+      host: "hope-water.better.giving",
+      npo_id: npo.id,
+      state: "creating",
+      version: null,
+      migration: null,
+      release_id: null,
+      error: null,
+      created_at: "2026-12-01T00:00:00Z",
+      updated_at: "2026-12-01T00:00:00Z",
+    });
+
+    const r = await run(hosting, npo.id);
+
+    expect(r.site.state).toBe("creating");
+    expect(r.ready).toBe(false);
+    const [tenant_row] = await t.db
+      .select()
+      .from(partner_tenants)
+      .where(eq(partner_tenants.npo_id, npo.id));
+    expect(tenant_row).toBeDefined();
   });
 
   test("a tenant hosting is still creating is adopted as creating", async () => {
@@ -1680,7 +1714,7 @@ describe("platform client", () => {
     };
   };
 
-  test("an attempt that mints a partner key sends Platform's client and every member with money access", async () => {
+  test("a new creation sends Platform's client and every member with money access", async () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
 
@@ -1722,7 +1756,7 @@ describe("platform client", () => {
     expect(kept.secret).toBe(second.client_secret);
   });
 
-  test("a repeat that mints no key sends no client and keeps the one there", async () => {
+  test("a repeat on a live site with credentials sends no client and keeps the one there", async () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
     await run(hosting, npo.id);
@@ -1874,5 +1908,106 @@ describe("a stored member list and a new site", () => {
     expect(hosting.count("put_tenant")).toBe(2);
     const [list] = await lists(npo.id);
     expect(list).toMatchObject({ version: 3, emails: ["site@hope.test"] });
+  });
+});
+
+describe("in-flight repair and legacy partner key cleanup", () => {
+  test("a retry while a repair is in flight does not adopt hosting's live tenant or mark it ready, and re-enters repair once the lease expires", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    // drop connector key so the live site needs repair
+    await t.db
+      .update(hosted_sites)
+      .set({ connector_key_sealed: null, ready_at: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
+
+    // first repair times out after moving the row to creating + repair_key_ids
+    hosting.fail_next_on(
+      "put_tenant",
+      () =>
+        new HostingError({ status: null, message: "timeout", retryable: true })
+    );
+    const timed_out = await run(hosting, npo.id);
+    expect(timed_out.site.state).toBe("creating");
+    expect(timed_out.site.repair_key_ids).toHaveLength(1);
+    expect(timed_out.ready).toBe(false);
+
+    // immediate retry inside the lease must NOT adopt hosting's live tenant
+    const during_lease = await run(hosting, npo.id);
+    expect(during_lease.site.state).toBe("creating");
+    expect(during_lease.site.ready_at).toBeNull();
+    expect(during_lease.ready).toBe(false);
+    expect(during_lease.site.repair_key_ids).toHaveLength(1);
+    expect(hosting.count("put_tenant")).toBe(2);
+
+    // once the repair token is past the lease, a retry runs a fresh repair
+    const expired_epoch = Math.floor(Date.now() / 1000) - 300;
+    const old_uuid = timed_out.site.repair_key_ids[0].split("@")[0];
+    await t.db
+      .update(hosted_sites)
+      .set({ repair_key_ids: [`${old_uuid}@${expired_epoch}`] })
+      .where(eq(hosted_sites.npo_id, npo.id));
+
+    const repaired = await run(hosting, npo.id);
+    expect(repaired.site.state).toBe("live");
+    expect(repaired.ready).toBe(true);
+    expect(repaired.site.connector_key_sealed).toBeTruthy();
+    expect(repaired.site.repair_key_ids).toEqual([]);
+    expect(hosting.count("put_tenant")).toBe(3);
+  });
+
+  test("repairing a legacy site revokes partner_key_id and legacy repair_key_ids on success, and keeps partner_key_id on 422 refusal", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    const legacy_main = await mint_key(as_db(t.db), {
+      npo_id: npo.id,
+      minted_by: null,
+    });
+    const legacy_repair = await mint_key(as_db(t.db), {
+      npo_id: npo.id,
+      minted_by: null,
+    });
+    await t.db
+      .update(hosted_sites)
+      .set({
+        connector_key_sealed: null,
+        partner_key_id: legacy_main.id,
+        repair_key_ids: [legacy_repair.id],
+      })
+      .where(eq(hosted_sites.npo_id, npo.id));
+    // age legacy_repair so it is past the 120s lease
+    await t.db
+      .update(partner_keys)
+      .set({ created_at: sql`now() - interval '10 minutes'` })
+      .where(eq(partner_keys.id, legacy_repair.id));
+
+    // a 422 refusal leaves legacy_main unrevoked
+    hosting.fail_next_on(
+      "put_tenant",
+      () => new HostingError({ status: 422, message: "bad", retryable: false })
+    );
+    const refused = await run(hosting, npo.id);
+    expect(refused.site.state).toBe("failed");
+    const [still_live] = await t.db
+      .select()
+      .from(partner_keys)
+      .where(eq(partner_keys.id, legacy_main.id));
+    expect(still_live.revoked_at).toBeNull();
+
+    // restore live state and run a successful repair
+    await t.db
+      .update(hosted_sites)
+      .set({ state: "live" })
+      .where(eq(hosted_sites.npo_id, npo.id));
+    const fixed = await run(hosting, npo.id);
+    expect(fixed.site.state).toBe("live");
+    expect(fixed.site.partner_key_id).toBeNull();
+    expect(fixed.site.repair_key_ids).toEqual([]);
+    const rows = await keys(npo.id);
+    for (const row of rows) {
+      expect(row.revoked_at).not.toBeNull();
+    }
   });
 });

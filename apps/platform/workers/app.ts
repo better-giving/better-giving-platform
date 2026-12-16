@@ -1,4 +1,5 @@
 // the worker entry (`worker.entrypoint` in cloudflare.config.ts).
+import { AsyncLocalStorage } from "node:async_hooks";
 import { withSentry } from "@sentry/cloudflare";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { createRequestHandler, RouterContextProvider } from "react-router";
@@ -41,6 +42,17 @@ function dispatch_router(
   return with_db_scope(ctx, () => handler(request, context));
 }
 
+const partner_npo_als = new AsyncLocalStorage<number>();
+
+// Hoisted once at module scope so `@sentry/cloudflare`'s `withSentry` does not
+// re-install its global AsyncLocalStorage context strategy per RPC call (which
+// breaks scope isolation for concurrent requests).
+const partner_app = withSentry(sentry_options, {
+  fetch(request: Request, env: IWorkerEnv, ctx: IWorkerCtx) {
+    return dispatch_router(request, env, ctx, partner_npo_als.getStore());
+  },
+});
+
 /** Service Binding entrypoint for hosted tenants' Partner API requests
  * (`TenantPartner` in `hosting-dispatcher` and `hosting-platform`). authenticates
  * `npoId` via an unforgeable RouterContextProvider entry instead of a bearer
@@ -51,16 +63,16 @@ export class PartnerInternal extends WorkerEntrypoint<IWorkerEnv> {
       return new Response(null, { status: 403 });
     }
     const url = new URL(request.url);
-    if (!url.pathname.startsWith(PARTNER_PATH_PREFIX)) {
+    if (
+      !url.pathname.startsWith(PARTNER_PATH_PREFIX) ||
+      url.pathname.endsWith(".data")
+    ) {
       return new Response(null, { status: 404 });
     }
     await server_build();
-    const internal = withSentry(sentry_options, {
-      fetch(req: Request, env: IWorkerEnv, ctx: IWorkerCtx) {
-        return dispatch_router(req, env, ctx, npoId);
-      },
-    });
-    return internal.fetch(request, this.env, this.ctx);
+    return partner_npo_als.run(npoId, () =>
+      partner_app.fetch(request, this.env, this.ctx)
+    );
   }
 }
 

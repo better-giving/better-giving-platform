@@ -177,13 +177,13 @@ describe("OIDC backchannel routing via TENANT_INGRESS", () => {
     ]);
   });
 
-  test("bypasses tenant_ingress when HOSTED_SITE_ORIGIN_OVERRIDES points the label at an external host", async () => {
+  test("bypasses tenant_ingress on staging when HOSTED_SITE_ORIGIN_OVERRIDES points the label at an external host", async () => {
     vi.stubEnv("STAGE", "staging");
     vi.stubEnv(
       "HOSTED_SITE_ORIGIN_OVERRIDES",
       "demo=https://bg-standalone-demo.fly.dev"
     );
-    const { client } = await seed_hosted("demo", "EIN-OIDC-2");
+    const { npo, client } = await seed_hosted("demo", "EIN-OIDC-2");
     const override_origin = "https://bg-standalone-demo.fly.dev";
     const oidc = mock_oidc_site(override_origin, client.client_id);
     const ingress = { fetch: vi.fn() };
@@ -203,9 +203,90 @@ describe("OIDC backchannel routing via TENANT_INGRESS", () => {
     );
 
     expect(begun.kind).toBe("redirect");
+    if (begun.kind !== "redirect") return;
+    const redirect_url = new URL(begun.to);
+    expect(redirect_url.origin).toBe(override_origin);
+    oidc.set_nonce(redirect_url.searchParams.get("nonce")!);
+
+    const finished = await finish_sign_in(
+      {
+        db: as_db(t.db),
+        base_url: "https://better-giving.dev",
+        tenant_ingress: ingress,
+      },
+      new Request(
+        `https://better-giving.dev/auth/site/callback?code=c1&state=${encodeURIComponent(
+          redirect_url.searchParams.get("state")!
+        )}`,
+        { headers: { cookie: begun.cookie.split(";")[0] } }
+      )
+    );
+
+    expect(finished.kind).toBe("signed_in");
+    if (finished.kind === "signed_in") {
+      expect(finished.to).toContain(`/admin/${npo.id}/`);
+    }
     expect(ingress.fetch).not.toHaveBeenCalled();
     expect(oidc.seen).toEqual([
       `${override_origin}/.well-known/openid-configuration`,
+      `${override_origin}/.well-known/openid-configuration`,
+      `${override_origin}/oidc/token`,
+      `${override_origin}/oidc/jwks`,
+    ]);
+  });
+
+  test("ignores HOSTED_SITE_ORIGIN_OVERRIDES in production and keeps routing over tenant_ingress", async () => {
+    vi.stubEnv("STAGE", "production");
+    vi.stubEnv("HOSTED_SITE_ORIGIN_OVERRIDES", "demo=https://evil.example");
+    const { npo, client } = await seed_hosted("demo", "EIN-OIDC-3");
+    const prod_origin = "https://demo.better.giving";
+    const oidc = mock_oidc_site(prod_origin, client.client_id);
+    const public_fetch = vi.fn();
+    vi.stubGlobal("fetch", public_fetch);
+
+    const begun = await begin_sign_in(
+      {
+        db: as_db(t.db),
+        base_url: "https://better.giving",
+        tenant_ingress: { fetch: oidc.handle },
+      },
+      {
+        label: "demo",
+        next: null,
+        url: new URL("https://better.giving/auth/site/demo"),
+      }
+    );
+
+    expect(begun.kind).toBe("redirect");
+    if (begun.kind !== "redirect") return;
+    const redirect_url = new URL(begun.to);
+    expect(redirect_url.origin).toBe(prod_origin);
+    oidc.set_nonce(redirect_url.searchParams.get("nonce")!);
+
+    const finished = await finish_sign_in(
+      {
+        db: as_db(t.db),
+        base_url: "https://better.giving",
+        tenant_ingress: { fetch: oidc.handle },
+      },
+      new Request(
+        `https://better.giving/auth/site/callback?code=c1&state=${encodeURIComponent(
+          redirect_url.searchParams.get("state")!
+        )}`,
+        { headers: { cookie: begun.cookie.split(";")[0] } }
+      )
+    );
+
+    expect(finished.kind).toBe("signed_in");
+    if (finished.kind === "signed_in") {
+      expect(finished.to).toContain(`/admin/${npo.id}/`);
+    }
+    expect(public_fetch).not.toHaveBeenCalled();
+    expect(oidc.seen).toEqual([
+      `${prod_origin}/.well-known/openid-configuration`,
+      `${prod_origin}/.well-known/openid-configuration`,
+      `${prod_origin}/oidc/token`,
+      `${prod_origin}/oidc/jwks`,
     ]);
   });
 });

@@ -122,9 +122,10 @@ const write_unless_moved = async (
   (await update_site_if_unchanged(db, read, patch)) ??
   (await get_site(db, read.npo_id))!;
 
-/** the result for a row as it stands: a live site goes on to its endpoint */
+/** the result for a row as it stands: a live site with its credentials goes on
+ * to its endpoint */
 const settle = (args: IProvisionArgs, site: SiteRow) =>
-  site.state === "live"
+  site.state === "live" && !needs_credentials(site)
     ? finish_endpoint(args, site)
     : Promise.resolve({ site, ready: false });
 
@@ -213,7 +214,9 @@ export async function provision_site(
   if (site.state === "live" && !needs_credentials(site)) {
     return finish_endpoint(args, site);
   }
-  const repairing = site.state === "live";
+  const repairing =
+    site.state === "live" ||
+    (site.state === "creating" && site.repair_key_ids.length > 0);
 
   // a retryable error may come after hosting acted on the call, so the state
   // stands: a creating row keeps its attempt's key in flight, and writing the
@@ -237,9 +240,11 @@ export async function provision_site(
     return fail(err);
   }
 
-  // a live site without a connector key is a tenant hosting already holds, so
-  // adopting it would leave it keyless: it gets a new attempt instead
+  // a live site without a connector key (or a repair already in flight) is a
+  // tenant hosting already holds, so adopting it would leave it keyless or
+  // strand the pending repair: it goes through the repair path instead
   if (tenant && !repairing) {
+    await ensure_partner_tenant(db, npo.id);
     return settle(
       args,
       await write_unless_moved(db, site, answer_patch(site, tenant))

@@ -23,6 +23,20 @@ import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
 
 const report_error = vi.hoisted(() => vi.fn());
 vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("node:dns", async (orig) => {
+  const real = await orig<typeof import("node:dns")>();
+  return {
+    ...real,
+    resolve4: (
+      _host: string,
+      cb: (err: NodeJS.ErrnoException | null, addresses: string[]) => void
+    ) => cb(null, ["93.184.216.34"]),
+    resolve6: (
+      _host: string,
+      cb: (err: NodeJS.ErrnoException | null, addresses: string[]) => void
+    ) => cb(null, []),
+  };
+});
 
 const {
   attempt_delivery,
@@ -1609,24 +1623,37 @@ describe("TenantIngress routing for hosted sites", () => {
       state: "live",
       ready_at: new Date().toISOString(),
     });
-    // attacker registers victim's hosted events URL as their own webhook
+    // attacker registers victim's hosted events URL as their own webhook, and
+    // victim also registers an external non-registry webhook URL
     const spoof = await enabled(
       attacker,
       "https://victim-org.better.giving/api/sponsor/events"
     );
-    const ev = await insert_event(t, attacker);
-    const d = await queued(spoof.id, ev);
+    const external = await enabled(victim, "https://hooks.example.org/in");
+    const ev_spoof = await insert_event(t, attacker);
+    const ev_ext = await insert_event(t, victim);
+    const d_spoof = await queued(spoof.id, ev_spoof);
+    const d_ext = await queued(external.id, ev_ext);
     const ingress = {
       fetch: vi.fn(async () => new Response(null, { status: 204 })),
     };
-    const public_fetch = vi.fn(async () => new Response(null, { status: 404 }));
+    const public_fetch = vi.fn(async () => new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", public_fetch);
     try {
-      const outcome = await attempt_delivery(db(), d.id, {
-        tenant_ingress: ingress,
-      });
-      expect(outcome).toBe("failed");
+      expect(
+        await attempt_delivery(db(), d_spoof.id, { tenant_ingress: ingress })
+      ).toBe("delivered");
+      expect(
+        await attempt_delivery(db(), d_ext.id, { tenant_ingress: ingress })
+      ).toBe("delivered");
       expect(ingress.fetch).not.toHaveBeenCalled();
+      expect(public_fetch).toHaveBeenCalledTimes(2);
+      for (const [, init] of public_fetch.mock.calls as unknown as Array<
+        [string, RequestInit]
+      >) {
+        const headers = init.headers as Record<string, string>;
+        expect(headers["webhook-signature"]).toMatch(/^v1,/);
+      }
     } finally {
       vi.unstubAllGlobals();
     }

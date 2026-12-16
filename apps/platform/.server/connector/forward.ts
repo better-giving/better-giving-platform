@@ -67,9 +67,14 @@ async function ask_site(
       detail: "This nonprofit's site did not answer. Try again in a moment.",
     });
   }
-  if (res.status >= 500) report_fault(site.npo_id, res.status);
+  const held_migration =
+    res.status === 503 &&
+    res.headers.has("retry-after") &&
+    !res.headers.get("content-type")?.includes("json");
+  if (res.status >= 500 && !held_migration)
+    report_fault(site.npo_id, res.status);
   // a healthy answer re-arms the report for the next outage
-  else faulted.delete(site.npo_id);
+  else if (res.status < 500) faulted.delete(site.npo_id);
   if (res.status !== 401) return res;
   await res.body?.cancel().catch(() => {});
   if (reported.get(site.npo_id) !== site.connector_key_sealed) {

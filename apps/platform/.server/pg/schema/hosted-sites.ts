@@ -39,13 +39,15 @@ export const hosted_sites = pgTable(
     version: text("version"),
     migration: text("migration"),
     release_id: text("release_id"),
-    // the id of the partner key minted for the site, never the key
+    // legacy partner key id minted before hosted sites switched to the
+    // `PartnerInternal` Service Binding; kept nullable for existing rows
     partner_key_id: text("partner_key_id"),
-    // the partner keys repairs of a live site without a connector key have
-    // minted and not yet settled, oldest first. the newest is the repair that
-    // owns the row while it is within the lease, and it writes its keys only
-    // while that is still its own id; a success revokes the rest, a refusal
-    // only its own
+    // pending repair attempt tokens (`<attempt_uuid>@<epoch_s>`, plus any
+    // legacy partner key ids from before the Service Binding switch), oldest
+    // first. the newest entry owns the row while within the lease, and the
+    // repair writes its credentials only while that entry is still last; a
+    // success clears the list and revokes any legacy partner keys, a refusal
+    // drops only its own entry
     repair_key_ids: text("repair_key_ids")
       .array()
       .notNull()

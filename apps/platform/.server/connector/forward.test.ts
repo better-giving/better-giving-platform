@@ -496,5 +496,43 @@ describe("TENANT_INGRESS Service Binding", () => {
     expect(res.status).toBe(503);
     expect(res.headers.get("retry-after")).toBe("30");
     expect(await res.json()).toMatchObject({ code: "site_unavailable" });
+    expect(report_error).not.toHaveBeenCalled();
+  });
+
+  test("maps 503 without retry-after and TenantIngress rejection to 502 site_unavailable", async () => {
+    const { npo } = await hosted_npo();
+    (worker_env as Record<string, unknown>).TENANT_INGRESS = {
+      fetch: vi.fn(
+        async () =>
+          new Response("upstream unavailable", {
+            status: 503,
+            headers: { "content-type": "text/plain" },
+          })
+      ),
+    };
+
+    const res_503 = (await forward_if_hosted(
+      as_db(t.db),
+      req("/connector/v1/campaigns"),
+      npo.id
+    )) as Response;
+    expect(res_503.status).toBe(502);
+    expect(await res_503.json()).toMatchObject({ code: "site_unavailable" });
+    expect(report_error).toHaveBeenCalledTimes(1);
+
+    report_error.mockClear();
+    (worker_env as Record<string, unknown>).TENANT_INGRESS = {
+      fetch: vi.fn(async () => {
+        throw new DOMException("timed out", "TimeoutError");
+      }),
+    };
+
+    const res_err = (await forward_if_hosted(
+      as_db(t.db),
+      req("/connector/v1/campaigns"),
+      npo.id
+    )) as Response;
+    expect(res_err.status).toBe(502);
+    expect(await res_err.json()).toMatchObject({ code: "site_unavailable" });
   });
 });
