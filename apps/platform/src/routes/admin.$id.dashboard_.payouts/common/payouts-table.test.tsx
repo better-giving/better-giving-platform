@@ -192,32 +192,23 @@ describe("payouts table — reversed payout", () => {
 describe("payouts table — narrow", () => {
   afterEach(reset_viewport);
 
-  const middle = (el: Element) => {
-    const r = el.getBoundingClientRect();
-    return r.top + r.height / 2;
-  };
-
-  test("at 375 a payout is two lines inside the table's width: amount and status, then date", async () => {
+  test("at 375 it keeps its columns on one line and scrolls inside its own box", async () => {
     await page.viewport(375, 800);
     const screen = await render_table(ITEMS);
-    const amount = screen.getByText("$250", { exact: false });
-    await expect.element(amount).toBeVisible();
-    const row = amount.element().closest("tr")!;
-    const status = screen.getByText("Returned", { exact: true }).element();
-    const date = [...row.querySelectorAll("td")].find((td) =>
-      td.textContent?.includes("2026")
-    )!;
+    for (const name of ["Amount", "From", "Date", "Status"]) {
+      await expect
+        .element(screen.getByText(name, { exact: true }))
+        .toBeVisible();
+    }
+    const cells = screen.container.querySelectorAll("tbody tr:first-child td");
+    expect(cells).toHaveLength(5);
+    const tops = [...cells].map((c) => c.getBoundingClientRect().top);
+    expect(new Set(tops).size).toBe(1);
 
-    expect(Math.abs(middle(status) - middle(amount.element()))).toBeLessThan(4);
-    expect(date.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-      amount.element().getBoundingClientRect().bottom
-    );
     const wrap = screen.container.querySelector(".table-scroll")!;
-    expect(wrap.scrollWidth).toBe(wrap.clientWidth);
-    // hidden, not read out as headers of a row that has no columns
-    await expect
-      .element(screen.getByText("Amount", { exact: true }))
-      .not.toBeVisible();
+    expect(wrap.scrollWidth).toBeGreaterThan(wrap.clientWidth);
+    const root = document.documentElement;
+    expect(root.scrollWidth).toBe(root.clientWidth);
   });
 
   test("at 375 the empty row spans the table", async () => {
@@ -229,13 +220,5 @@ describe("payouts table — narrow", () => {
     expect(
       empty.element().closest("td")!.getBoundingClientRect().width
     ).toBeGreaterThan(wrap.clientWidth - 4);
-  });
-
-  test("from 640 it is a table with its headers", async () => {
-    await page.viewport(640, 800);
-    const screen = await render_table(ITEMS);
-    await expect
-      .element(screen.getByText("Amount", { exact: true }))
-      .toBeVisible();
   });
 });
