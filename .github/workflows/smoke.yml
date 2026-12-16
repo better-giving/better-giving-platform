@@ -47,7 +47,7 @@ jobs:
         run: |
           case "$CHECK_NAME" in
             "Workers Builds: better-giving-platform") echo "base=https://better.giving" >> "$GITHUB_OUTPUT"; echo "context=smoke (production)" >> "$GITHUB_OUTPUT" ;;
-            "Workers Builds: bg-platform-staging") echo "base=https://staging.better.giving" >> "$GITHUB_OUTPUT"; echo "context=smoke (staging)" >> "$GITHUB_OUTPUT" ;;
+            "Workers Builds: bg-platform-staging") echo "base=https://better-giving.dev" >> "$GITHUB_OUTPUT"; echo "context=smoke (staging)" >> "$GITHUB_OUTPUT" ;;
             *) echo "::error::unexpected check $CHECK_NAME"; exit 1 ;;
           esac
 

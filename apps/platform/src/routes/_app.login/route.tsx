@@ -28,6 +28,7 @@ import type { IFormInvalid } from "#/types/action";
 import { type ISignIn, sign_in } from "#/types/auth";
 import { search } from "@/helpers/https";
 import { safe_redirect } from "@/helpers/safe-redirect";
+import { site_domain } from "$/env";
 import { db } from "$/pg/db";
 import { user_npos } from "$/pg/queries/user";
 import { account, user as userTable } from "$/pg/schema/auth";
@@ -210,7 +211,7 @@ export const loader = async ({ request, url }: Route.LoaderArgs) => {
   const told =
     url.searchParams.has("site_denied") || url.searchParams.has("site_error");
   if (user && !told) return redirect(to ?? (await post_auth_destination(user)));
-  return to || href("/marketplace");
+  return { to: to || href("/marketplace"), site_domain };
 };
 
 export const meta: Route.MetaFunction = () => [
@@ -223,7 +224,13 @@ const SITE_LABEL = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 /** what the site's sign-in said when it sent the person back: they proved who
  * they are but are not admitted here (`site_denied`), or it did not finish
  * (`site_error`). the address is shown only when it has a site's shape */
-function SiteNotice({ params }: { params: URLSearchParams }) {
+function SiteNotice({
+  params,
+  site_domain,
+}: {
+  params: URLSearchParams;
+  site_domain: string;
+}) {
   const denied = params.get("site_denied");
   const site = params.get("site") ?? "";
   if (params.get("site_error")) {
@@ -249,7 +256,7 @@ function SiteNotice({ params }: { params: URLSearchParams }) {
     >
       You're signed in to{" "}
       <strong className="font-semibold whitespace-nowrap">
-        {site}.better.giving
+        {site}.{site_domain}
       </strong>
       , but{" "}
       {denied === "not_on_team"
@@ -282,7 +289,9 @@ function OAuthError({ code, to }: IOAuthError) {
 }
 
 export { ErrorBoundary } from "#/components/error";
-export default function Page({ loaderData: to }: Route.ComponentProps) {
+export default function Page({
+  loaderData: { to, site_domain },
+}: Route.ComponentProps) {
   const nav = useNavigation();
   const [params] = useSearchParams();
   const oauth_error = params.get("error");
@@ -308,7 +317,7 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
         <p className="text-center max-sm:text-sm mt-2">
           Log in to support great causes or register and manage your nonprofit.
         </p>
-        <SiteNotice params={params} />
+        <SiteNotice params={params} site_domain={site_domain} />
         {oauth_error && (
           <p
             role="alert"

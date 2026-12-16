@@ -1,6 +1,7 @@
 export const SERVER_KEYS = [
   "STAGE",
   "BASE_URL",
+  "SITE_DOMAIN",
   "APP_SLUG",
   "APP_NPO_ID",
   "APP_API_ENCRYPTION_KEY",

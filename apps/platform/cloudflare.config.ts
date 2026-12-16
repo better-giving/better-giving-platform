@@ -256,7 +256,7 @@ const STAGING_VARS = {
 
   ANVIL_FSA_TEMPLATE_ID: "p4zqMt8s35dvsVkitVr4",
   ANVIL_ORG_SLUG: "better-giving",
-  BASE_URL: "https://staging.better.giving",
+  BASE_URL: "https://better-giving.dev",
   CHARIOT_API_URL: "https://sandboxapi.givechariot.com",
   GOOGLE_CLIENT_ID:
     "963505153395-9rh7vlbol867fu1picvn6cn7ol5akspv.apps.googleusercontent.com",
@@ -267,6 +267,7 @@ const STAGING_VARS = {
     "AZb9ieHtIxeQj6itSB34o51Ek23wcg6h27Zmk378ECnIpyoREXn8wK3rEODuxySBcHntAwhnaqOOsVg5",
   PAYPAL_PRODUCT_ID: "PROD-42J36310AP627180G",
   PAYPAL_WEBHOOK_ID: "94W26743WM454803T",
+  SITE_DOMAIN: "better-giving.dev",
   STRIPE_SUBS_PRODUCT_ID: "prod_UkfMlhVhKp1OfO",
   UPLOADS_PUBLIC_URL: "https://cdn.staging.better.giving",
   WISE_API_URL: "https://api.wise-sandbox.com",
@@ -293,6 +294,7 @@ const PRODUCTION_VARS = {
     "AZqmhZ0gvsk9j-97OhOPMUWtA2hL1e0JK7UfOvfXYYs5ZxbD1Hzs52_Laq9ZXG1jov4wyBoX2198aUK_",
   PAYPAL_PRODUCT_ID: "PROD-9UC45044WN0618257",
   PAYPAL_WEBHOOK_ID: "30545633DX4877836",
+  SITE_DOMAIN: "better.giving",
   STRIPE_SUBS_PRODUCT_ID: "prod_PW6kMSVO5VIITC",
   UPLOADS_PUBLIC_URL: "https://cdn.better.giving",
   WISE_API_URL: "https://api.wise.com",
