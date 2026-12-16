@@ -1,3 +1,5 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { chdir, cwd } from "node:process";
 import { describe, expect, test, vi } from "vitest";
@@ -30,6 +32,7 @@ const env = process.env as Partial<NodeJS.ProcessEnv>;
 // check_env another value for an already-declared key, and writes no file a
 // crashed run would leave behind overriding the whole suite.
 const local_layer = vi.hoisted(() => ({
+  dir: undefined as string | undefined,
   value: null as Record<string, string> | null,
 }));
 
@@ -38,7 +41,7 @@ vi.mock("vite", async (original) => {
   return {
     ...vite,
     loadEnv: (...args: Parameters<typeof vite.loadEnv>) => ({
-      ...vite.loadEnv(...args),
+      ...vite.loadEnv(args[0], local_layer.dir ?? args[1], args[2]),
       ...local_layer.value,
     }),
   };
@@ -50,6 +53,7 @@ vi.mock("vite", async (original) => {
 function snapshot_env() {
   const prev = { ...process.env };
   return () => {
+    local_layer.dir = undefined;
     local_layer.value = null;
     for (const k of Object.keys(process.env)) if (!(k in prev)) delete env[k];
     Object.assign(process.env, prev);
@@ -57,6 +61,42 @@ function snapshot_env() {
 }
 
 describe("check_env", () => {
+  test("a blank export cannot clear the file's list of required settings", () => {
+    const restore = snapshot_env();
+    const dir = mkdtempSync(resolve(tmpdir(), "platform-env-"));
+    try {
+      local_layer.dir = dir;
+      writeFileSync(
+        resolve(dir, ".env.test"),
+        "REQUIRED_KEYS=OWED_DEDUCTIONS\n"
+      );
+      env.REQUIRED_KEYS = "";
+      delete env.OWED_DEDUCTIONS;
+      expect(missing_keys(check_env("test", false))).toContain(
+        "OWED_DEDUCTIONS"
+      );
+    } finally {
+      restore();
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  test("a deployment without files can still declare required settings", () => {
+    const restore = snapshot_env();
+    const dir = mkdtempSync(resolve(tmpdir(), "platform-env-"));
+    try {
+      local_layer.dir = dir;
+      env.REQUIRED_KEYS = "OWED_DEDUCTIONS";
+      delete env.OWED_DEDUCTIONS;
+      expect(missing_keys(check_env("test", false))).toContain(
+        "OWED_DEDUCTIONS"
+      );
+    } finally {
+      restore();
+      rmSync(dir, { recursive: true });
+    }
+  });
+
   test("resolves .env.test from the platform package, not the launch directory", () => {
     const restore = snapshot_env();
     const prev_cwd = cwd();
@@ -620,6 +660,12 @@ describe("missing_keys", () => {
     expect(() =>
       missing_keys({ ...full(), REQUIRED_KEYS: "SMTP_PASSWROD" })
     ).toThrow(/SMTP_PASSWROD/);
+  });
+
+  test("client builds ignore the server's optional key list", () => {
+    expect(
+      missing_keys({ ...full(), REQUIRED_KEYS: "SMTP_PASSWROD" }, "build")
+    ).toEqual([]);
   });
 
   // one case per key rather than a shared loop: a loop's failure names no key

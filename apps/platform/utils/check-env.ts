@@ -49,7 +49,8 @@ const ambient = process.env as Partial<NodeJS.ProcessEnv>;
 // no file uses `${}` today; one that needs a shell value has to spell it out.
 function load_env(mode: string) {
   const shell = { ...process.env };
-  for (const k of [...SERVER_KEYS, ...CLIENT_KEYS]) delete ambient[k];
+  for (const k of [...SERVER_KEYS, ...CLIENT_KEYS, "REQUIRED_KEYS"])
+    delete ambient[k];
   try {
     const files = loadEnv(mode, pkg_dir, "");
     // a one-off `CHARIOT_API_KEY=<prod> pnpm dev` loses to the files,
