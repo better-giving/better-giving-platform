@@ -13,20 +13,13 @@ export interface IWiresTable {
 
 const COLS = 5;
 
-// below md each row is a card: the cells stack and the header row gives way to
-// a label inside each cell
-const row_cls =
-  "max-md:block max-md:p-4 max-md:border-t max-md:border-hairline max-md:first:border-t-0";
-const cell_cls = "max-md:block max-md:p-0 max-md:border-0";
-const card_label_cls = "md:hidden block text-xs font-medium text-gray-11";
-
 export function WiresTable({ rows, on_mark }: IWiresTable) {
   return (
     <div className="table-scroll">
-      <table className="table max-md:block" data-wires-table>
-        <thead className="max-md:hidden">
+      <table className="table" data-wires-table>
+        <thead>
           <tr>
-            <th scope="col" className="w-1/4">
+            <th scope="col" className="w-1/4 min-w-40">
               Nonprofit
             </th>
             <th scope="col" className="num w-1/6">
@@ -35,48 +28,39 @@ export function WiresTable({ rows, on_mark }: IWiresTable) {
             <th scope="col" className="w-1/6">
               Payouts
             </th>
-            <th scope="col" className="w-1/4">
+            <th scope="col" className="w-1/4 min-w-40">
               Bank account
             </th>
-            <th scope="col">
+            <th scope="col" className="min-w-40">
               <span className="sr-only">Actions</span>
             </th>
           </tr>
         </thead>
-        <tbody className="max-md:block">
+        <tbody>
           {rows.map((r, index) => {
             const under_min = r.net < r.minimum;
             const reason_id = `wire-min-${r.npo_id}`;
             return (
-              <tr key={r.npo_id} data-row-id={r.npo_id} className={row_cls}>
-                <td className={cell_cls}>
+              <tr key={r.npo_id} data-row-id={r.npo_id}>
+                <td>
                   <span className="block font-semibold">{r.name}</span>
                   <span className="block text-xs text-gray-11">
                     ID {r.npo_id}
                   </span>
                 </td>
-                <td
-                  className={`num whitespace-nowrap max-md:text-start max-md:mt-3 ${cell_cls}`}
-                >
-                  <span className={card_label_cls}>Amount due</span>
-                  <span className="block font-bold figures max-md:text-base max-md:mt-0.5">
-                    {usd(r.net)}
-                  </span>
+                <td className="num whitespace-nowrap">
+                  <span className="block font-bold figures">{usd(r.net)}</span>
                   {r.owed > 0 && (
                     <span className="block text-xs text-gray-11">
                       after {usd(r.owed)} owed
                     </span>
                   )}
                 </td>
-                <td className={`max-md:mt-3 ${cell_cls}`}>
-                  <span className={card_label_cls}>Payouts</span>
+                <td className="whitespace-nowrap">
                   {r.payouts.length} payout{r.payouts.length === 1 ? "" : "s"}
                 </td>
-                <td className={`max-md:mt-3 ${cell_cls}`}>
-                  <span className={card_label_cls}>Bank account</span>
-                  {r.bank}
-                </td>
-                <td className={`max-md:mt-4 ${cell_cls}`}>
+                <td>{r.bank}</td>
+                <td>
                   <button
                     type="button"
                     data-action="mark"

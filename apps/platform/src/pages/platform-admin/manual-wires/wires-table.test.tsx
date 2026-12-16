@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { page } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
@@ -94,8 +94,6 @@ const props = (o: Partial<IWiresTable> = {}): IWiresTable => ({
 });
 
 describe("manual wires table", () => {
-  // the runner's phone-width viewport draws stacked cards with no header
-  beforeEach(() => page.viewport(1440, 900));
   afterEach(reset_viewport);
 
   test("one row per nonprofit with its amount due, payout count and bank; Mark wired calls back with the row and where it sat", async () => {
@@ -149,6 +147,29 @@ describe("manual wires table", () => {
     await expect
       .element(screen.getByRole("columnheader", { name: "Amount due" }))
       .toBeInTheDocument();
+  });
+
+  test("at 375 it keeps its columns on one line and scrolls in its own box", async () => {
+    await page.viewport(375, 800);
+    const screen = await render(<WiresTable {...props()} />);
+    for (const name of ["Nonprofit", "Amount due", "Payouts", "Bank account"]) {
+      await expect
+        .element(screen.getByRole("columnheader", { name, exact: true }))
+        .toBeVisible();
+    }
+    for (const name of ["Nonprofit", "Bank account", "Actions"]) {
+      const header = screen.getByRole("columnheader", { name, exact: true });
+      expect(header.element().clientWidth).toBeGreaterThanOrEqual(160);
+    }
+    const cells = screen.container.querySelectorAll("tbody tr:first-child td");
+    expect(cells).toHaveLength(5);
+    const tops = [...cells].map((c) => c.getBoundingClientRect().top);
+    expect(new Set(tops).size).toBe(1);
+
+    const wrap = screen.container.querySelector(".table-scroll")!;
+    expect(wrap.scrollWidth).toBeGreaterThan(wrap.clientWidth);
+    const root = document.documentElement;
+    expect(root.scrollWidth).toBe(root.clientWidth);
   });
 
   test("a gone row's return target: the same row, the next, the nearest above, then the empty state", async () => {

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 import { page } from "vitest/browser";
+import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { FeatureTable } from "./feature-table";
 
 const rows = [
@@ -29,52 +30,49 @@ const render_table = () =>
 
 const border_top = (el: Element) => getComputedStyle(el).borderTopWidth;
 
-afterEach(async () => {
-  await page.viewport(1440, 900);
-});
+afterEach(reset_viewport);
 
 describe("FeatureTable", () => {
   test("the extra rows open under a column-group header, not a value cell", async () => {
     const screen = await render_table();
-    await expect
-      .element(screen.getByRole("columnheader", { name: "More on Givebutter" }))
-      .toHaveAttribute("scope", "colgroup");
-    expect(
-      screen.getByRole("cell", { name: "More on Givebutter" }).query()
-    ).toBeNull();
+    const header = screen.getByText("More on Givebutter", { exact: true });
+    await expect.element(header).toHaveAttribute("scope", "colgroup");
+    expect(header.element().tagName).toBe("TH");
   });
 
-  test("stacked below md: one rule per block, values named once", async () => {
-    await page.viewport(375, 800);
-    const screen = await render_table();
+  test.each([375, 1440])(
+    "at %i it keeps its three columns and dividers, and the page does not scroll sideways",
+    async (width) => {
+      await page.viewport(width, 800);
+      const screen = await render_table();
+      for (const name of ["Feature", "Better Giving", "Givebutter"]) {
+        await expect
+          .element(screen.getByRole("columnheader", { name, exact: true }))
+          .toBeVisible();
+      }
+      for (const [name, min] of [
+        ["Feature", 144],
+        ["Better Giving", 240],
+        ["Givebutter", 240],
+      ] as const) {
+        const header = screen.getByRole("columnheader", { name, exact: true });
+        expect(header.element().clientWidth).toBeGreaterThanOrEqual(min);
+      }
+      const feature = screen.getByRole("rowheader", { name: "Platform fee" });
+      const ours = screen.getByRole("cell", { name: "None", exact: true });
+      const theirs = screen.getByRole("cell", {
+        name: "Optional tip",
+        exact: true,
+      });
+      const top = (el: Element) => el.getBoundingClientRect().top;
+      expect(top(ours.element())).toBe(top(feature.element()));
+      expect(top(theirs.element())).toBe(top(feature.element()));
+      expect(border_top(ours.element())).toBe("1px");
 
-    const feature = screen.getByRole("rowheader", { name: "Platform fee" });
-    await expect.element(feature).toBeVisible();
-    await expect.element(screen.getByRole("table")).toBeVisible();
-    // the visible "Better Giving" / "Givebutter" labels stay out of the name
-    const ours = screen.getByRole("cell", { name: "None", exact: true });
-    const theirs = screen.getByRole("cell", {
-      name: "Optional tip",
-      exact: true,
-    });
-    await expect.element(ours).toBeVisible();
-    await expect
-      .element(screen.getByText("Better Giving").last())
-      .toBeVisible();
-
-    expect(border_top(feature.element())).toBe("0px");
-    expect(border_top(ours.element())).toBe("0px");
-    expect(border_top(theirs.element())).toBe("0px");
-    // the second block's own rule is the one divider left
-    const second = screen.getByRole("row").nth(3).element();
-    expect(border_top(second)).toBe("1px");
-  });
-
-  test("from md the table keeps its row dividers", async () => {
-    await page.viewport(1440, 900);
-    const screen = await render_table();
-    const ours = screen.getByRole("cell", { name: "None", exact: true });
-    await expect.element(ours).toBeVisible();
-    expect(border_top(ours.element())).toBe("1px");
-  });
+      const wrap = screen.container.querySelector(".table-scroll")!;
+      expect(wrap.scrollWidth > wrap.clientWidth).toBe(width === 375);
+      const root = document.documentElement;
+      expect(root.scrollWidth).toBe(root.clientWidth);
+    }
+  );
 });

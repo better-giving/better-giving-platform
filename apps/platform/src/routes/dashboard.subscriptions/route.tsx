@@ -77,24 +77,13 @@ function Page({ loaderData: { subs } }: Route.ComponentProps) {
               {format(new Date(s.updated_at), "PP")}
             </div>
           )}
-          {/* a narrow table folds the actions column in here, so Cancel is
-              never past the scroller's edge */}
-          {can_cancel && (
-            <div className="@lg:hidden">
-              <CancelLink
-                sub_id={s.id}
-                to_name={s.to_name}
-                classes="-ml-2 mt-1"
-              />
-            </div>
-          )}
         </td>
 
-        <td className="text-sm">
+        <td className="text-sm whitespace-nowrap">
           {s.status === "active" ? format(new Date(s.next_billing), "PP") : "—"}
         </td>
 
-        <td className="text-sm @max-lg:hidden">
+        <td className="text-sm">
           {can_cancel ? <CancelLink sub_id={s.id} to_name={s.to_name} /> : null}
         </td>
       </tr>
@@ -136,13 +125,13 @@ function Page({ loaderData: { subs } }: Route.ComponentProps) {
           <table className="table">
             <thead>
               <tr>
-                <th scope="col">Recipient</th>
+                <th scope="col" className="min-w-40">
+                  Recipient
+                </th>
                 <th scope="col">Amount</th>
                 <th scope="col">Status</th>
                 <th scope="col">Next payment</th>
-                <th scope="col" className="@max-lg:hidden">
-                  Actions
-                </th>
+                <th scope="col">Actions</th>
               </tr>
             </thead>
             <tbody>{rows}</tbody>
@@ -169,15 +158,15 @@ interface ICancelLink {
   sub_id: string;
   /** names the row's recipient, so each row's Cancel is told apart */
   to_name: string;
-  classes?: string;
 }
 
-function CancelLink({ sub_id, to_name, classes = "" }: ICancelLink) {
+function CancelLink({ sub_id, to_name }: ICancelLink) {
   return (
     <Link
       to={`cancel/${sub_id}`}
+      preventScrollReset
       aria-label={`Cancel ${to_name}`}
-      className={`${classes} inline-block px-2 py-1 rounded text-xs font-bold text-destructive-subtle-fg hover:bg-destructive-4 active:bg-destructive-subtle-active focus-visible:outline-2 focus-visible:outline-ring`}
+      className="inline-block px-2 py-1 rounded text-xs font-bold text-destructive-subtle-fg hover:bg-destructive-4 active:bg-destructive-subtle-active focus-visible:outline-2 focus-visible:outline-ring"
     >
       Cancel
     </Link>
