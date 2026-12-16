@@ -4,6 +4,7 @@ import type { Ctx } from "../types";
 
 const pi_create_mock = vi.hoisted(() => vi.fn());
 const si_create_mock = vi.hoisted(() => vi.fn());
+const customer_mock = vi.hoisted(() => vi.fn(async () => "cus_1"));
 const npo_get_mock = vi.hoisted(() => vi.fn());
 const routing = vi.hoisted(() => ({ on: false }));
 
@@ -28,7 +29,7 @@ vi.mock("#/.server/unit-per-usd", () => ({
   },
 }));
 vi.mock("./customer-with-currency", () => ({
-  customer_with_currency: async () => "cus_1",
+  customer_with_currency: customer_mock,
 }));
 vi.mock("$/pg/db", () => ({ db: {} }));
 vi.mock("$/pg/queries/npo", () => ({ npo_get: npo_get_mock }));
@@ -95,9 +96,9 @@ describe("stripe_intent stored currency and rate", () => {
   it.each([
     ["NZD", "card", "one-time", 1.78],
     ["NZD", "card", "monthly", 1.78],
-    ["EUR", "bank", "one-time", 0.92],
+    ["EUR", "card", "one-time", 0.92],
     ["PHP", "card", "one-time", 58.5],
-    ["CAD", "bank", "one-time", 1.37],
+    ["CAD", "card", "one-time", 1.37],
   ] as const)(
     "%s over %s, %s: stored as that currency at %s per usd",
     async (currency, via, frequency, rate) => {
@@ -118,6 +119,24 @@ describe("stripe_intent stored currency and rate", () => {
       });
     }
   );
+
+  it("keeps large CAD gifts in CAD on the Card tab", async () => {
+    await stripe_intent(
+      ctx(
+        {
+          currency: "CAD",
+          amount: { base: 15_000, tip: 0, fee_allowance: 0 },
+        },
+        "card"
+      )
+    );
+
+    expect(pi_create_mock.mock.calls[0]![0]).toMatchObject({
+      amount: 1_500_000,
+      currency: "cad",
+      automatic_payment_methods: { enabled: true },
+    });
+  });
 });
 
 describe("stripe_intent refusals", () => {
@@ -221,49 +240,79 @@ describe("stripe_intent refusals", () => {
   });
 });
 
-describe("recurring setup: acss mandate currency", () => {
+describe("US bank transfers", () => {
+  beforeEach(() => {
+    pi_create_mock.mockResolvedValue({ client_secret: "pi_secret" });
+    si_create_mock.mockResolvedValue({ client_secret: "seti_secret" });
+  });
+
+  it.each([
+    [9_999.99, 0, 0, 999_999],
+    [10_000, 0, 0, 1_000_000],
+    [10_000, 0.01, 0, 1_000_001],
+    [9_999, 0, 5, 1_000_400],
+    [25_000, 0, 0, 2_500_000],
+  ])(
+    "requests ACH alone for $%d plus tip %d and fees %d",
+    async (base, tip, fee_allowance, cents) => {
+      await stripe_intent(
+        ctx({ amount: { base, tip, fee_allowance } }, "bank")
+      );
+
+      const params = pi_create_mock.mock.calls[0]![0];
+      expect(customer_mock).toHaveBeenCalledOnce();
+      expect(params.amount).toBe(cents);
+      expect(params.currency).toBe("usd");
+      expect(params.payment_method_types).toEqual(["us_bank_account"]);
+      expect(params).not.toHaveProperty("payment_method_options");
+    }
+  );
+
+  it("sets up a large monthly gift with only a US bank mandate", async () => {
+    await stripe_intent(
+      ctx(
+        {
+          frequency: "monthly",
+          amount: { base: 25_000, tip: 0, fee_allowance: 0 },
+        },
+        "bank"
+      )
+    );
+
+    const params = si_create_mock.mock.calls[0]![0];
+    expect(params.payment_method_types).toEqual(["us_bank_account"]);
+    expect(params).not.toHaveProperty("payment_method_options");
+  });
+
+  it.each([
+    ["CAD", "one-time"],
+    ["CAD", "monthly"],
+    ["EUR", "monthly"],
+  ] as const)(
+    "refuses %s %s before saving or starting a bank gift",
+    async (currency, frequency) => {
+      const res = (await stripe_intent(
+        ctx({ currency, frequency }, "bank")
+      )) as Response;
+      expect(res.status).toBe(400);
+      expect(res.headers.get("x-refusal")).toBe("1");
+      expect(await res.text()).toBe(
+        "Bank transfers require a US bank account and USD. To donate in another currency, choose Card."
+      );
+      expect(customer_mock).not.toHaveBeenCalled();
+      expect(donation_put_mock).not.toHaveBeenCalled();
+      expect(pi_create_mock).not.toHaveBeenCalled();
+      expect(si_create_mock).not.toHaveBeenCalled();
+    }
+  );
+});
+
+describe("recurring setup: dynamic methods", () => {
   beforeEach(() => {
     si_create_mock.mockResolvedValue({ client_secret: "seti_secret" });
   });
 
   const setup_params = () => si_create_mock.mock.calls[0]![0];
-
-  it("mandates acss in the order's currency", async () => {
-    await stripe_intent(ctx({ frequency: "monthly", currency: "USD" }));
-
-    expect(setup_params().payment_method_options.acss_debit.currency).toBe(
-      "usd"
-    );
-    expect(setup_params().payment_method_types).toContain("acss_debit");
-  });
-
-  it("offers both bank methods for a USD order on the bank tab", async () => {
-    await stripe_intent(ctx({ frequency: "monthly", currency: "USD" }, "bank"));
-
-    expect(setup_params().payment_method_types).toEqual([
-      "us_bank_account",
-      "acss_debit",
-    ]);
-  });
-
-  it("offers only acss for a CAD order on the bank tab", async () => {
-    await stripe_intent(ctx({ frequency: "monthly", currency: "CAD" }, "bank"));
-
-    expect(setup_params().payment_method_types).toEqual(["acss_debit"]);
-  });
-
-  it("refuses a EUR order on the bank tab before any setup intent exists", async () => {
-    const res = (await stripe_intent(
-      ctx({ frequency: "monthly", currency: "EUR" }, "bank")
-    )) as Response;
-
-    expect(res.status).toBe(400);
-    expect(res.headers.get("x-refusal")).toBe("1");
-    expect(await res.text()).toBe(
-      "Recurring bank payments are available in USD and CAD. Choose one of those currencies or pay by card."
-    );
-    expect(si_create_mock).not.toHaveBeenCalled();
-  });
 
   it("excludes both bank methods for a EUR order among dynamic methods", async () => {
     await stripe_intent(ctx({ frequency: "monthly", currency: "EUR" }, "card"));
@@ -276,9 +325,12 @@ describe("recurring setup: acss mandate currency", () => {
     ]);
   });
 
-  it("excludes us bank accounts for a CAD order among dynamic methods", async () => {
+  it("keeps the CAD mandate in CAD and excludes US ACH on the Card tab", async () => {
     await stripe_intent(ctx({ frequency: "monthly", currency: "CAD" }, "card"));
 
+    expect(setup_params().payment_method_options.acss_debit.currency).toBe(
+      "cad"
+    );
     expect(setup_params().excluded_payment_method_types).toEqual([
       "us_bank_account",
     ]);
@@ -287,6 +339,9 @@ describe("recurring setup: acss mandate currency", () => {
   it("excludes no bank method for a USD order among dynamic methods", async () => {
     await stripe_intent(ctx({ frequency: "monthly", currency: "USD" }, "card"));
 
+    expect(setup_params().payment_method_options.acss_debit.currency).toBe(
+      "usd"
+    );
     expect(setup_params().excluded_payment_method_types).toBeUndefined();
   });
 });

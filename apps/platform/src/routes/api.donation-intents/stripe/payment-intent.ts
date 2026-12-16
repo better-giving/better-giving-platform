@@ -29,22 +29,23 @@ export async function payment_intent(i: IInput): Promise<string> {
     currency: i.currency.toLowerCase(),
     customer: i.customer_id,
     metadata: { order_id: i.order_id } satisfies IMetadata,
-    // options for a method the intent doesn't list would be options for
-    // nothing: a card-only intent carries none
-    ...(!i.card_only && {
-      payment_method_options: {
-        acss_debit: {
-          mandate_options: {
-            payment_schedule: "sporadic",
-            transaction_type: "business",
+    // Only dynamic checkout can offer Canadian debit. Listing it alongside
+    // US ACH can cause Stripe to apply its lower limit to the entire intent.
+    ...(!i.card_only &&
+      !i.bank_only && {
+        payment_method_options: {
+          acss_debit: {
+            mandate_options: {
+              payment_schedule: "sporadic",
+              transaction_type: "business",
+            },
+            setup_future_usage: "on_session",
+            verification_method: "automatic",
           },
-          setup_future_usage: "on_session",
-          verification_method: "automatic",
         },
-      },
-    }),
+      }),
     ...(i.bank_only
-      ? { payment_method_types: ["us_bank_account", "acss_debit"] }
+      ? { payment_method_types: ["us_bank_account"] }
       : i.card_only
         ? { payment_method_types: ["card"] }
         : { automatic_payment_methods: { enabled: true } }),

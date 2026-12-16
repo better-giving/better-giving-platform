@@ -11,7 +11,7 @@ import { customer_with_currency } from "./customer-with-currency";
 import { npo_descriptor_suffix } from "./descriptor-suffix";
 import { donor_refusal } from "./donor-refusal";
 import { payment_intent } from "./payment-intent";
-import { recurring_bank_methods, setup_intent } from "./setup-intent";
+import { setup_intent } from "./setup-intent";
 
 /** the intent for card, wallets and bank, refusals as data: checkout words
  * them as a response (`stripe_intent`), the partner API as problem codes */
@@ -26,6 +26,14 @@ export const stripe_create = async ({
   card_only,
   intent,
 }: Ctx): Promise<Refusal | IntentResult> => {
+  const bank_only = via === "bank";
+  if (bank_only && intent.currency.toUpperCase() !== "USD") {
+    return refuse(
+      "unsupported",
+      "Bank transfers require a US bank account and USD. To donate in another currency, choose Card."
+    );
+  }
+
   const upusd = await unit_per_usd(intent.currency);
   const base_usd = rd2num(intent.amount.base / upusd, 1);
   if (base_usd < MIN_DONATION_USD) {
@@ -34,18 +42,6 @@ export const stripe_create = async ({
       `The minimum donation is $${MIN_DONATION_USD}. Try a larger amount.`,
       400,
       { minimum_usd: MIN_DONATION_USD, upusd }
-    );
-  }
-
-  const bank_only = via === "bank";
-  if (
-    bank_only &&
-    intent.frequency !== "one-time" &&
-    recurring_bank_methods(intent.currency).length === 0
-  ) {
-    return refuse(
-      "unsupported",
-      "Recurring bank payments are available in USD and CAD. Choose one of those currencies or pay by card."
     );
   }
 
