@@ -18,6 +18,18 @@ export const base_url = required("BASE_URL", process.env.BASE_URL).replace(
   ""
 );
 
+// bare domain hosted sites live under (e.g. "better.giving", "better-giving.dev")
+const BARE_DOMAIN_RE =
+  /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
+const raw_site_domain = required(
+  "SITE_DOMAIN",
+  process.env.SITE_DOMAIN?.trim()
+).toLowerCase();
+if (!BARE_DOMAIN_RE.test(raw_site_domain)) {
+  throw new Error("SITE_DOMAIN must be a bare domain");
+}
+export const site_domain = raw_site_domain;
+
 // the app's own crypto keys, checked where they are produced so a miss names
 // itself. an absent signing secret is otherwise silent: `secrets: [undefined]`
 // is a non-empty array, so react-router reads the cookie as signed and no

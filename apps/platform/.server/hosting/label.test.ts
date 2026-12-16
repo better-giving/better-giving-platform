@@ -1,11 +1,14 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   is_valid_label,
   label_base,
   pick_label,
   RESERVED_LABELS,
+  site_host,
   slugify,
 } from "./label";
+
+afterEach(() => vi.unstubAllEnvs());
 
 const pick = (
   slug: string | null,
@@ -107,5 +110,16 @@ describe("pick_label", () => {
       held.push(l);
     }
     expect(new Set(held).size).toBe(3);
+  });
+});
+
+describe("site_host", () => {
+  test("joins the label with the configured SITE_DOMAIN", async () => {
+    expect(site_host("demo")).toBe("demo.better.giving");
+
+    vi.stubEnv("SITE_DOMAIN", "better-giving.dev");
+    vi.resetModules();
+    const mod = await import("./label");
+    expect(mod.site_host("demo")).toBe("demo.better-giving.dev");
   });
 });

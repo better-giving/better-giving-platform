@@ -594,7 +594,7 @@ describe("an account signed in when the site sends them back", () => {
       "?site_error=failed",
     ]) {
       const res = await load(q);
-      expect(typeof res).toBe("string");
+      expect(res).toEqual({ to: "/marketplace", site_domain: "better.giving" });
     }
   });
 

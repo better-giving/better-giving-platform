@@ -1,3 +1,5 @@
+import { site_domain } from "../env";
+
 /** first labels a hosted site may never take: hostnames the platform, its mail
  * and its tooling already use, plus the first label of a deeper host the
  * hosting layer serves under */
@@ -50,10 +52,8 @@ export const RESERVED_LABELS: readonly string[] = [
 
 const RESERVED = new Set(RESERVED_LABELS);
 
-/** the domain hosted sites live under */
-export const SITE_DOMAIN = "better.giving";
-
-export const site_host = (label: string) => `${label}.${SITE_DOMAIN}`;
+/** the hostname for a hosted site label under the configured domain */
+export const site_host = (label: string) => `${label}.${site_domain}`;
 
 export const LABEL_MIN = 3;
 export const LABEL_MAX = 30;

@@ -52,6 +52,35 @@ describe("env: BASE_URL", () => {
   });
 });
 
+describe("env: SITE_DOMAIN", () => {
+  it.each(["", "   "])("missing or blank (%j) refuses to boot", async (raw) => {
+    await expect(load({ SITE_DOMAIN: raw })).rejects.toThrow(/SITE_DOMAIN/);
+  });
+
+  it.each([
+    "https://better-giving.dev",
+    "http://better-giving.dev",
+    "better-giving.dev/",
+    "better-giving.dev/path",
+    ".better-giving.dev",
+    "better-giving.dev.",
+    "better-giving.dev:443",
+    "localhost",
+    "a..b",
+  ])("%j refuses to boot: must be a bare domain", async (raw) => {
+    await expect(load({ SITE_DOMAIN: raw })).rejects.toThrow(/SITE_DOMAIN/);
+  });
+
+  it.each([
+    ["better.giving", "better.giving"],
+    ["better-giving.dev", "better-giving.dev"],
+    ["  BETTER-GIVING.DEV ", "better-giving.dev"],
+  ])("%j reads as %s", async (raw, expected) => {
+    const env = await load({ SITE_DOMAIN: raw });
+    expect(env.site_domain).toBe(expected);
+  });
+});
+
 describe("env: alchemy signing keys", () => {
   it.each(Object.entries(ALCHEMY_CHAINS))(
     "%s reads its key from the env var its chain names",

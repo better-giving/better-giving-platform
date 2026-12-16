@@ -242,9 +242,18 @@ describe("cloudflare.config.ts stages", () => {
       expect(String(value), key).not.toMatch(/sandbox|staging/i);
     }
     expect(texts(production)).toMatchObject({
+      BASE_URL: "https://better.giving",
+      SITE_DOMAIN: "better.giving",
       PAYPAL_API_URL: "https://api-m.paypal.com",
       WISE_API_URL: "https://api.wise.com",
       NOWPAYMENTS_API_URL: "https://api.nowpayments.io/v1",
+    });
+  });
+
+  test("staging declares better-giving.dev as BASE_URL and SITE_DOMAIN", async () => {
+    expect(texts(await load())).toMatchObject({
+      BASE_URL: "https://better-giving.dev",
+      SITE_DOMAIN: "better-giving.dev",
     });
   });
 

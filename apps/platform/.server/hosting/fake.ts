@@ -7,6 +7,7 @@ import {
   type ITenant,
   idempotency_key,
 } from "./client";
+import { site_host } from "./label";
 
 export interface IFakeCall {
   op: keyof IHostingClient;
@@ -92,7 +93,7 @@ export class FakeHosting implements IHostingClient {
     const now = new Date().toISOString();
     const tenant: ITenant = held ?? {
       label,
-      host: `${label}.better.giving`,
+      host: site_host(label),
       npo_id: body.npo_id,
       state: this.create_state,
       version: this.create_state === "live" ? "1.0.0" : null,
