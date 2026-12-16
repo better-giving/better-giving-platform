@@ -34,7 +34,7 @@ export class AiGatewayError extends Error {
 const is_retryable_status = (status: number) =>
   status === 408 || status === 429 || status >= 500;
 
-/** Worker AI binding plus configured Cloudflare AI Gateway id, or null outside Workers */
+/** Workers AI binding plus configured Cloudflare AI Gateway ID, or null outside Workers */
 export function ai_runtime(): { ai: IAiBinding; gateway_id: string } | null {
   const ai = worker_bindings()?.AI;
   const gateway_id = ai_gateway.id;

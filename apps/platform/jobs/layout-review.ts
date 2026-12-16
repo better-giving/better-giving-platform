@@ -160,7 +160,7 @@ const describe = (err: unknown): string => {
   return `${e?.message ?? err}${cause}`;
 };
 
-/** the key's value in `.env.example` */
+/** stand-in value treated as unset when checking Clef env vars */
 const PLACEHOLDER = "placeholder";
 
 export const clef_enabled = (

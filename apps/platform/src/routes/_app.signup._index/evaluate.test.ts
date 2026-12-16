@@ -119,8 +119,7 @@ describe("signup spam evaluation", () => {
       is_spam: true,
       spam_score: 0.99,
       category: "spam",
-      explanation:
-        "Remove links or promotional text from the organization name.",
+      explanation: "Remove links or promotional text.",
       field: "o_name",
     });
 
@@ -138,7 +137,24 @@ describe("signup spam evaluation", () => {
     ).toMatchObject({
       is_spam: true,
       field: "last_name",
-      explanation: "Remove inappropriate language from your last name.",
+      explanation: "Remove inappropriate language.",
+    });
+
+    clef_choices.mockResolvedValueOnce({
+      verdict: { choice: "reject", probabilities: { reject: 0.89 } },
+      category: { choice: "fake_name", probabilities: {} },
+      field: { choice: "last_name", probabilities: {} },
+    });
+    expect(
+      await evaluate({
+        first_name: "John",
+        last_name: "asdfasdf",
+        email: "john@example.com",
+      })
+    ).toMatchObject({
+      is_spam: true,
+      field: "last_name",
+      explanation: "Enter your real last name.",
     });
 
     clef_choices.mockResolvedValueOnce({
@@ -176,12 +192,18 @@ describe("signup spam evaluation", () => {
   });
 
   it("returns undefined (fails open) when Clef has no answer", async () => {
-    clef_choices.mockResolvedValueOnce(null);
+    clef_choices.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
     expect(
       await evaluate({
         first_name: "Maria",
         last_name: "Santos",
         email: "maria@example.org",
+      })
+    ).toBeUndefined();
+    expect(
+      await evaluate_org({
+        o_name: "Hope Community Trust",
+        email: "director@hopecommunity.org",
       })
     ).toBeUndefined();
   });

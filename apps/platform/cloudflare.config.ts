@@ -472,7 +472,7 @@ export default defineConfig(({ isPreview }) => {
       },
       env: {
         // Cloudflare Workers AI + AI Gateway binding (.server/cloudflare-ai.ts,
-        // .server/clef.ts): routes Clef-2 layout decisions and spam checks
+        // .server/clef.ts): routes Clef 2 layout decisions and spam checks
         // through the stage's AI_GATEWAY_ID with no gateway token secret.
         AI: bindings.ai(),
         // two buckets (.server/blob-store.ts), so a public domain can never

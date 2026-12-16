@@ -122,17 +122,8 @@ function explain_rejection(
       : "Enter a valid email address.";
   }
 
-  const label =
-    field === "first_name"
-      ? "your first name"
-      : field === "last_name"
-        ? "your last name"
-        : "the organization name";
-
-  if (category === "profanity")
-    return `Remove inappropriate language from ${label}.`;
-  if (category === "spam")
-    return `Remove links or promotional text from ${label}.`;
+  if (category === "profanity") return "Remove inappropriate language.";
+  if (category === "spam") return "Remove links or promotional text.";
 
   if (field === "first_name") return "Enter your real first name.";
   if (field === "last_name") return "Enter your real last name.";
