@@ -21,7 +21,7 @@ const MANDATE_CURRENCIES: Record<BankMethod, readonly string[]> = {
 const BANK_METHODS = Object.keys(MANDATE_CURRENCIES) as BankMethod[];
 
 /** the bank debits a recurring gift in `currency` can be billed through */
-export const recurring_bank_methods = (currency: string): BankMethod[] => {
+const recurring_bank_methods = (currency: string): BankMethod[] => {
   const c = currency.toLowerCase();
   return BANK_METHODS.filter((m) => MANDATE_CURRENCIES[m].includes(c));
 };
@@ -33,7 +33,9 @@ export async function setup_intent(
   bank_only?: boolean
 ): Promise<string> {
   const c = order_currency.toLowerCase();
-  const billable = recurring_bank_methods(c);
+  const billable: BankMethod[] = bank_only
+    ? ["us_bank_account"]
+    : recurring_bank_methods(c);
   const excluded = BANK_METHODS.filter((m) => !billable.includes(m));
 
   const { client_secret } = await stripe.setupIntents.create({
