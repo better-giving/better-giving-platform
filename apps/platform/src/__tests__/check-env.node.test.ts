@@ -491,9 +491,7 @@ describe("declared_required_keys", () => {
     expect(declared_required_keys({ REQUIRED_KEYS: "  " })).toEqual([]);
   });
 
-  // only optional keys need declaring, so any other name is a typo in the
-  // deploy config
-  test("a name that is not an optional key throws", () => {
+  test("rejects misspellings and keys that are already required", () => {
     expect(() =>
       declared_required_keys({ REQUIRED_KEYS: "SMTP_PASSWROD" })
     ).toThrow(/SMTP_PASSWROD/);
@@ -628,9 +626,6 @@ describe("missing_keys", () => {
     ]);
   });
 
-  // the optional keys a serve requires come from the stage's REQUIRED_KEYS,
-  // not from STAGE: production names its three in cloudflare.config.ts, and a
-  // stage that declares none requires none
   test.each(["SLACK_BOT_TOKEN", "SMTP_PASSWORD", "HUBSPOT_ACCESS_TOKEN"])(
     "%s is required when the deployment declares it, on any stage",
     (key) => {
@@ -641,7 +636,6 @@ describe("missing_keys", () => {
       expect(missing_keys(vars)).toEqual([key]);
       vars.STAGE = "production";
       expect(missing_keys(vars)).toEqual([key]);
-      // STAGE alone requires nothing optional
       vars.REQUIRED_KEYS = "";
       expect(missing_keys(vars)).toEqual([]);
     }
@@ -655,8 +649,7 @@ describe("missing_keys", () => {
     expect(missing_keys(vars)).toEqual(["SLACK_BOT_TOKEN", "SMTP_PASSWORD"]);
   });
 
-  // a typo in the declared list would otherwise require nothing and pass
-  test("a declared name that is not an optional key fails the serve", () => {
+  test("a typo in REQUIRED_KEYS stops the server from starting", () => {
     expect(() =>
       missing_keys({ ...full(), REQUIRED_KEYS: "SMTP_PASSWROD" })
     ).toThrow(/SMTP_PASSWROD/);

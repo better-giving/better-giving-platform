@@ -23,9 +23,7 @@ describe("origin_of", () => {
     expect(origin_of("demo")).toBe("https://demo.better.giving");
   });
 
-  // the overrides are a declared per-stage value: a production-labelled env
-  // reads them like any other
-  test("a production STAGE does not skip the declared overrides", () => {
+  test("STAGE=production still honors a matching override", () => {
     vi.stubEnv("STAGE", "production");
     vi.stubEnv(
       "HOSTED_SITE_ORIGIN_OVERRIDES",
@@ -34,7 +32,7 @@ describe("origin_of", () => {
     expect(origin_of("demo")).toBe("https://bg-standalone-demo.fly.dev");
   });
 
-  test("a pair that is not a label and an https origin is skipped", () => {
+  test("skips pairs without a label or an HTTPS origin", () => {
     vi.stubEnv(
       "HOSTED_SITE_ORIGIN_OVERRIDES",
       "demo=http://insecure.example,=https://no-label.example,other=https://ok.example"

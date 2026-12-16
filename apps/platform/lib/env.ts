@@ -119,12 +119,11 @@ export const OPTIONAL_KEYS = [
   "STRIPE_CONNECT_WEBHOOK_SECRET",
   // the routing switch, off unless "on"
   "STRIPE_CONNECT_ROUTING",
-  // connector allow screen: the return URL is declared by the stage that needs
-  // one, and the origin list may be empty
+  // The connector defaults to the production URL with no extra origins.
   "CONNECTOR_RETURN_URL",
   "CONNECTOR_ORIGINS",
-  // ops alerts, mail and crm: each sender skips without its credential; the
-  // stage that cannot do without them declares them in REQUIRED_KEYS
+  // Each sender skips delivery without its credential. List it in
+  // REQUIRED_KEYS to catch a missing credential at startup.
   "SLACK_BOT_TOKEN",
   "SMTP_PASSWORD",
   "HUBSPOT_ACCESS_TOKEN",
