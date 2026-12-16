@@ -42,12 +42,22 @@ describe("static_url", () => {
 });
 
 describe("resources", () => {
-  it("serves every download from the static origin", () => {
-    expect(resources).toHaveLength(10);
-    for (const resource of resources) {
-      expect(resource.url).toMatch(
-        /^https:\/\/cdn\.better\.giving\/resources\/[a-z0-9-]+\.pdf$/
-      );
-    }
+  it("keeps each published PDF at its original filename on the CDN", () => {
+    const root = `${ORIGIN}/resources`;
+    const urls = Object.fromEntries(
+      resources.map(({ name, url }) => [name, url])
+    );
+    expect(urls).toEqual({
+      "Giving Tuesday Donor Email Template": `${root}/giving-tuesday-donor-email-template.pdf`,
+      "Marketplace Page Description Template": `${root}/marketplace-page-description-template.pdf`,
+      "Partnership Email Template": `${root}/partnership-email-template.pdf`,
+      "Press Release Template": `${root}/press-release-template.pdf`,
+      "Social Media Partnership Announcement": `${root}/social-media-partnership-announcement-template.pdf`,
+      "Campaign info templates": `${root}/fundraiser-info-templates.pdf`,
+      "AI campaign guide (experienced)": `${root}/ai-fundraiser-campaign-guide-experienced.pdf`,
+      "AI campaign guide (beginners)": `${root}/ai-fundraiser-campaign-guide-beginners.pdf`,
+      "Nonprofit Support & Marketing Guide": `${root}/nonprofit-support-marketing-guide.pdf`,
+      "The Power of Better Giving for Trustees": `${root}/power-of-better-giving-trustees.pdf`,
+    });
   });
 });
