@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const qstash_env = vi.hoisted(() => ({
-  token: "t",
   current_signing_key: "sig_current" as string | undefined,
   next_signing_key: "sig_next" as string | undefined,
 }));

@@ -19,11 +19,10 @@
 // OPTIONAL_KEYS says what an optional one's absence does; production requires
 // SLACK_BOT_TOKEN, SMTP_PASSWORD and HUBSPOT_ACCESS_TOKEN. keys the server
 // reads but no stage sets (HOSTING_URL, HOSTING_TOKEN, STRIPE_CONNECT_ROUTING,
-// CONNECTOR_*, AGENT_DONATION_TOKEN) are off until added here. CRON_JOBS is
-// staging's alone, so production runs no cron job.
+// CONNECTOR_*, AGENT_DONATION_TOKEN) are off until added here.
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 import * as entrypoint from "./workers/app.ts" with { type: "cf-worker" };
-import { handoff_crons } from "./workers/cron-plan";
+import { HANDOFF, PARTNER_CRON } from "./workers/cron-plan";
 
 // the secrets every stage holds: names only.
 const SECRETS = [
@@ -47,7 +46,6 @@ const SECRETS = [
   "COINGECKO_API_KEY",
   "FINNHUB_API_KEY",
   "OPENEXCHANGE_APP_ID",
-  "QSTASH_TOKEN",
   "QSTASH_CURRENT_SIGNING_KEY",
   "QSTASH_NEXT_SIGNING_KEY",
   "BLOB_READ_WRITE_TOKEN",
@@ -253,10 +251,6 @@ const plans = (p: typeof STAGING_PLANS) => ({
   PAYPAL_PLANS_ANNUAL: JSON.stringify(p.ANNUAL),
 });
 
-// Leave each new schedule off until the matching QStash job has stopped.
-const production_jobs: string[] = [];
-const staging_jobs = ["grants-execute", "partner-events"];
-
 const STAGING_VARS = {
   ...SHARED_VARS,
   ...plans(STAGING_PLANS),
@@ -359,7 +353,6 @@ const QUEUE_DLQ = is_production
   ? "better-giving-platform-dlq"
   : "bg-platform-staging-dlq";
 
-const cron_jobs = (is_production ? production_jobs : staging_jobs).join(",");
 const secret_bindings = Object.fromEntries(
   [...SECRETS, ...(is_production ? PRODUCTION_SECRETS : STAGING_SECRETS)].map(
     (name) => [name, bindings.secret()]
@@ -368,7 +361,6 @@ const secret_bindings = Object.fromEntries(
 const text_bindings = Object.fromEntries(
   Object.entries({
     ...(is_production ? PRODUCTION_VARS : STAGING_VARS),
-    ...(cron_jobs ? { CRON_JOBS: cron_jobs } : {}),
     ...(RELEASE ? { RELEASE } : {}),
   }).map(([name, value]) => [name, bindings.text(value)])
 );
@@ -436,22 +428,18 @@ export default defineConfig(({ isPreview }) => {
         logs: { enabled: true },
         traces: { enabled: false },
       },
-      // Only register a replacement cron once its stage opts in.
-      // The three existing triggers also check CRON_JOBS on delivery.
       // a preview carries none: crons and the consumer belong to the real
       // worker, and a preview upload rejects the field.
       ...(is_preview
         ? {}
         : {
             triggers: [
-              ...handoff_crons(cron_jobs).map((schedule) =>
+              ...Object.keys(HANDOFF).map((schedule) =>
                 triggers.scheduled({ schedule })
               ),
-              triggers.scheduled({
-                schedule: "0 0 2,5,8,11,14,17,20,23,26,29 * *",
-              }),
-              triggers.scheduled({ schedule: "0 0 1 1,2,3,4,6,8,9,11 *" }),
-              triggers.scheduled({ schedule: "*/10 * * * *" }),
+              ...(is_production
+                ? []
+                : [triggers.scheduled({ schedule: PARTNER_CRON })]),
               // batches of 10 are run one message at a time, in one db scope.
               // concurrency is capped so a backlog cannot open 250 pools on
               // neon at once; a message that was never acked is retried after

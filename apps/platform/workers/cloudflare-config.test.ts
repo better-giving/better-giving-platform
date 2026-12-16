@@ -173,15 +173,25 @@ describe("cloudflare.config.ts stages", () => {
     }
   });
 
-  test("both stages pin the compatibility date and run the three crons", async () => {
-    for (const w of [await load(), await load("production")]) {
+  test("a production deployment registers all seven schedules without runtime switches", async () => {
+    const prod = await load("production");
+    const staging = await load();
+    const schedules = [
+      "30 2 * * *",
+      "*/15 * * * *",
+      "0 0 */3 * *",
+      "0 0 1 * *",
+      "0 */6 * * *",
+      "0 6 * * *",
+      "0 0 * * *",
+    ];
+    for (const w of [prod, staging]) {
       expect(w.compatibilityDate).toBe("2026-12-01");
-      expect(crons_of(w)).toEqual([
-        "*/10 * * * *",
-        "0 0 1 1,2,3,4,6,8,9,11 *",
-        "0 0 2,5,8,11,14,17,20,23,26,29 * *",
-      ]);
+      expect(w.env).not.toHaveProperty("CRON_JOBS");
+      expect(w.env).not.toHaveProperty("QSTASH_TOKEN");
     }
+    expect(crons_of(prod)).toEqual(schedules.sort());
+    expect(crons_of(staging)).toEqual([...schedules, "*/10 * * * *"].sort());
   });
 
   // finnhub's api key rides `?token=`; magic-link urls carry a sign-in token
@@ -202,11 +212,10 @@ describe("cloudflare.config.ts stages", () => {
   });
 
   // a deploy replaces the worker's text vars with exactly what is declared
-  test("both stages declare the same text vars, bar the three that belong to one", async () => {
+  test("both stages declare the same text vars, bar the two that belong to one", async () => {
     const staging = Object.keys(texts(await load())).sort();
     const production = Object.keys(texts(await load("production"))).sort();
     expect(staging.filter((k) => !production.includes(k))).toEqual([
-      "CRON_JOBS",
       "HOSTED_SITE_ORIGIN_OVERRIDES",
     ]);
     expect(production.filter((k) => !staging.includes(k))).toEqual([
@@ -282,8 +291,8 @@ describe("cloudflare.config.ts stages", () => {
   test("the secrets each stage holds beyond the shared ones", async () => {
     const staging = of_type(await load(), "secret");
     const production = of_type(await load("production"), "secret");
-    expect(staging).toHaveLength(27);
-    expect(production).toHaveLength(34);
+    expect(staging).toHaveLength(26);
+    expect(production).toHaveLength(33);
     expect(staging).toContain("DATABASE_URL_UNPOOLED");
     expect(production).not.toContain("DATABASE_URL_UNPOOLED");
     for (const k of [

@@ -37,12 +37,7 @@ const app = withSentry(sentry_options, {
     _env: IWorkerEnv,
     ctx: IWorkerCtx
   ) {
-    return run_scheduled(
-      controller.cron,
-      ctx,
-      process.env.CRON_JOBS,
-      controller.scheduledTime
-    );
+    return run_scheduled(controller.cron, ctx, controller.scheduledTime);
   },
   queue(batch: IQueueBatch, _env: IWorkerEnv, ctx: IWorkerCtx) {
     return run_queue(batch, ctx);

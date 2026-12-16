@@ -38,7 +38,7 @@ import { donations } from "$/pg/schema/donation";
 import { npos } from "$/pg/schema/npo";
 import { owed_amounts } from "$/pg/schema/owed";
 import { create_test_db } from "$/pg/test-utils/pglite";
-import { action } from "./route";
+import { index as tick } from "./handler";
 
 const db = () => test_db.current!.db;
 const as_db = (x: unknown) => x as DbOrTx;
@@ -92,13 +92,6 @@ const refunded_gift = async (id: string, created_at: string) => {
   });
 };
 
-const tick = () =>
-  action({
-    request: new Request("https://bg.test/api/cron/owed-notices", {
-      method: "POST",
-    }),
-  } as any) as Promise<Response>;
-
 const enqueued = () => enqueue.mock.calls.flat();
 
 describe("api.cron.owed-notices", () => {
@@ -108,7 +101,7 @@ describe("api.cron.owed-notices", () => {
     const ids = (await owed_notices_due(50, as_db(db()))).map((n) => n.id);
     expect(ids).toHaveLength(2);
 
-    expect((await tick()).status).toBe(200);
+    await tick();
     await tick();
 
     expect(enqueued().map((m) => [m.id, m.payload, m.dedupe])).toEqual(

@@ -106,24 +106,38 @@ async function run_message(queue: string, m: IQueueMessage): Promise<void> {
   }
 
   if (kind === CRON_TICK) {
-    const { tick, allowed } = await import("./cron-tick");
+    const { tick, allowed, replayable, run_tick } = await import("./cron-tick");
     const t = tick(payload);
     if (!t || !allowed(t)) {
-      await dead_letter(m, envelope, new Error("disabled or invalid schedule"));
+      await dead_letter(m, envelope, new Error("early or invalid schedule"));
       return;
     }
-    // A fourth failed poll is final. If parking it failed, retry only
-    // the dead-letter write on subsequent deliveries.
-    if (m.attempts > 4) {
+    const repeat = replayable(t);
+    if (repeat && m.attempts > 4) {
       await dead_letter(m, envelope, new Error("schedule attempts exhausted"));
       return;
     }
+    if (!repeat) {
+      let first: boolean;
+      try {
+        first = await queue_dedupe_claim(
+          `tick:${t.job}:${t.at}`,
+          START_WINDOW_MS
+        );
+      } catch {
+        m.retry({ delaySeconds: HAND_ON_RETRY_S });
+        return;
+      }
+      if (!first) {
+        await dead_letter(m, envelope, new Error("schedule already started"));
+        return;
+      }
+    }
     try {
-      const poll = await import("#/routes/api.cron.owed-notices/handler");
-      await poll.index();
+      await run_tick(t);
       m.ack();
     } catch (err) {
-      if (m.attempts <= 3) m.retry({ delaySeconds: HAND_ON_RETRY_S });
+      if (repeat && m.attempts <= 3) m.retry({ delaySeconds: HAND_ON_RETRY_S });
       else await dead_letter(m, envelope, err);
     }
     return;

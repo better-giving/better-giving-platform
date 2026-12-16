@@ -1,15 +1,18 @@
-// The notice poll is the first schedule to move. Register it only after
-// the previous scheduler has stopped handing off new polls.
-export const HANDOFF = { "*/15 * * * *": "owed-notices" } as const;
-export type TickJob = (typeof HANDOFF)[keyof typeof HANDOFF];
+import { GRANTS_CRON } from "../lib/constants/grants";
 
-export function enabled_jobs(enabled?: string) {
-  return new Set((enabled ?? "").split(",").map((x) => x.trim()));
-}
+// UTC, matched against the seven enabled EU schedules on 16 December.
+// Share the mapping between the deployment and the dispatcher.
+export const HANDOFF = {
+  "30 2 * * *": "wise-returns",
+  "*/15 * * * *": "owed-notices",
+  [GRANTS_CRON]: "grants",
+  "0 0 1 * *": "commissions",
+  "0 */6 * * *": "currencies",
+  "0 6 * * *": "nav-update",
+  "0 0 * * *": "savings-snapshot",
+} as const;
+export type HandoffJob = (typeof HANDOFF)[keyof typeof HANDOFF];
+export type TickJob = HandoffJob | "grants-execute";
 
-export function handoff_crons(enabled?: string) {
-  const on = enabled_jobs(enabled);
-  return Object.entries(HANDOFF)
-    .filter(([, job]) => on.has(job))
-    .map(([cron]) => cron);
-}
+// Existing staging-only partner reconciliation has no production schedule.
+export const PARTNER_CRON = "*/10 * * * *";

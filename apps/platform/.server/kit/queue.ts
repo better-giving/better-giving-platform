@@ -1,4 +1,4 @@
-import { Client, Receiver, SignatureError } from "@upstash/qstash";
+import { Receiver, SignatureError } from "@upstash/qstash";
 import { NPO_DIST } from "@/queue/envelope";
 import type { IMsg } from "@/queue/types";
 import { qstash } from "../env";
@@ -8,10 +8,6 @@ export const receiver = new Receiver({
   currentSigningKey: qstash.current_signing_key,
   nextSigningKey: qstash.next_signing_key,
 });
-
-/** no longer a producer for the job queue: the grants cron route still
- * publishes its 24 hour follow-up through it */
-export const client = new Client({ token: qstash.token });
 
 /** how long a dedupe key holds a send: qstash's own window, kept so a repeat
  * means what it always did. past it the same key sends again. */

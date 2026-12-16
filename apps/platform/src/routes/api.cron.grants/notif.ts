@@ -75,7 +75,7 @@ function gross_wire_row(
 /**
  * 1 day before the 3-day cycle
  */
-export async function index() {
+export async function index({ require_delivery = false } = {}) {
   try {
     const grants = await pending_payouts();
     if (grants.length === 0) {
@@ -142,8 +142,11 @@ export async function index() {
       to: [emails.tim, emails.chauncey, emails.jms],
     });
 
+    if (require_delivery && !res.data)
+      throw new Error("grant notice delivery failed");
     console.info("sent report", res);
   } catch (err) {
+    if (require_delivery) throw err;
     report_error(err);
   }
 }

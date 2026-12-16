@@ -283,7 +283,7 @@ describe("check_env", () => {
   // at runtime, so a build must pass without them while dev still refuses.
   describe("build vs serve", () => {
     // pinned literal: a key moved in or out of the optional set changes it
-    const SERVE_REQUIRED_COUNT = 56;
+    const SERVE_REQUIRED_COUNT = 55;
     const blank = (keys: readonly string[]) =>
       Object.fromEntries(keys.map((k) => [k, ""]));
 
@@ -299,10 +299,10 @@ describe("check_env", () => {
 
     test("serve throws on the same missing server keys", () => {
       const restore = snapshot_env();
-      local_layer.value = blank(["DATABASE_URL", "QSTASH_TOKEN"]);
+      local_layer.value = blank(["DATABASE_URL", "QSTASH_CURRENT_SIGNING_KEY"]);
       try {
         expect(() => check_env("test", true, "serve")).toThrow(
-          /missing env vars \(2\)(?=[\s\S]*DATABASE_URL)(?=[\s\S]*QSTASH_TOKEN)/
+          /missing env vars \(2\)(?=[\s\S]*DATABASE_URL)(?=[\s\S]*QSTASH_CURRENT_SIGNING_KEY)/
         );
         // serve is the default
         expect(() => check_env("test", true)).toThrow(/missing env vars/);
@@ -392,7 +392,7 @@ describe("check_env", () => {
         expect.arrayContaining([
           "STAGE",
           "DATABASE_URL",
-          "QSTASH_TOKEN",
+          "QSTASH_CURRENT_SIGNING_KEY",
           "STRIPE_SECRET_KEY",
         ])
       );

@@ -35,11 +35,9 @@ const run_queue = vi.hoisted(() => vi.fn());
 vi.mock("./queue", () => ({ run_queue }));
 
 const { cloudflare_context } = await import("$/cloudflare");
-const { SCHEDULE } = await import("./scheduled");
+const submit_tick = vi.hoisted(() => vi.fn());
+vi.mock("./cron-tick", () => ({ submit_tick }));
 const worker = (await import("./app")).default;
-
-const cron_of = (job: string) =>
-  Object.entries(SCHEDULE).find(([, j]) => j === job)?.[0] as string;
 
 const make_ctx = () => {
   const pending: Promise<unknown>[] = [];
@@ -142,34 +140,34 @@ describe("worker entry queue", () => {
 });
 
 describe("worker entry scheduled", () => {
-  test("runs only the jobs CRON_JOBS names, each in its own pool", async () => {
-    vi.stubEnv("CRON_JOBS", "partner-events");
-    const grants = make_ctx();
+  test("the production worker forwards the original grant tick, never a direct payment", async () => {
+    vi.stubEnv("STAGE", "production");
+    const { ctx, settled } = make_ctx();
+    const scheduledTime = Date.UTC(2026, 11, 16);
     await worker.scheduled(
-      { cron: cron_of("grants-execute") },
+      { cron: "0 0 */3 * *", scheduledTime },
       {} as never,
-      grants.ctx
+      ctx
+    );
+    await settled();
+    expect(submit_tick).toHaveBeenCalledExactlyOnceWith(
+      "grants",
+      scheduledTime
     );
     expect(grants_execute).not.toHaveBeenCalled();
-    expect(close).not.toHaveBeenCalled();
-
-    const events = make_ctx();
-    await worker.scheduled(
-      { cron: cron_of("partner-events") },
-      {} as never,
-      events.ctx
-    );
-    await events.settled();
-    expect(partner_events_tick).toHaveBeenCalledTimes(1);
-    expect(close).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledOnce();
   });
-
-  test("with CRON_JOBS empty nothing runs", async () => {
-    vi.stubEnv("CRON_JOBS", "");
-    for (const cron of Object.keys(SCHEDULE)) {
-      await worker.scheduled({ cron }, {} as never, make_ctx().ctx);
-    }
-    expect(grants_execute).not.toHaveBeenCalled();
+  test("partner check is staging only", async () => {
+    vi.stubEnv("STAGE", "production");
+    await expect(
+      worker.scheduled({ cron: "*/10 * * * *" }, {} as never, make_ctx().ctx)
+    ).rejects.toThrow(/no job/);
     expect(partner_events_tick).not.toHaveBeenCalled();
+    vi.stubEnv("STAGE", "staging");
+    const { ctx, settled } = make_ctx();
+    await worker.scheduled({ cron: "*/10 * * * *" }, {} as never, ctx);
+    await settled();
+    expect(partner_events_tick).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
   });
 });
