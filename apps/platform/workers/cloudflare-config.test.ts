@@ -202,9 +202,8 @@ describe("cloudflare.config.ts stages", () => {
   });
 
   // @cloudflare/vite-plugin puts every file cloudflare.config.ts imports into
-  // Vite's server.fs.deny; importing any local file the app or worker also
-  // loads breaks local dev with a 500 deny-list error. Only the cf-worker
-  // entrypoint (intercepted by @cloudflare/config without loading) is allowed.
+  // Vite's server.fs.deny, breaking local dev for shared app/worker modules.
+  // only the cf-worker entrypoint (intercepted without loading) is allowed.
   test("cloudflare.config.ts imports no local files beyond the cf-worker entrypoint", () => {
     const src = readFileSync(
       new URL("../cloudflare.config.ts", import.meta.url),
@@ -246,7 +245,7 @@ describe("cloudflare.config.ts stages", () => {
             node.expression.text === "require"))
       ) {
         const arg = node.arguments[0];
-        if (arg && ts.isStringLiteral(arg) && is_local(arg.text)) {
+        if (arg && ts.isStringLiteralLike(arg) && is_local(arg.text)) {
           refs.push({ specifier: arg.text, cf_worker: false });
         }
       }

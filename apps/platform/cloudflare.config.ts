@@ -23,11 +23,9 @@
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 import * as entrypoint from "./workers/app.ts" with { type: "cf-worker" };
 
-// Scheduled cron expressions deployed on both stages, plus the staging-only
-// partner sweep. Kept as literals here instead of importing workers/cron-plan.ts
-// because @cloudflare/vite-plugin puts every config dependency on Vite's
-// server.fs.deny, which blocks app/SSR imports of shared modules in local dev.
-// workers/cloudflare-config.test.ts holds these equal to workers/cron-plan.ts.
+// kept as literals instead of importing workers/cron-plan.ts:
+// @cloudflare/vite-plugin adds every config dependency to Vite's
+// server.fs.deny, blocking shared app/SSR imports in local dev.
 const CRON_SCHEDULES = [
   "30 2 * * *",
   "*/15 * * * *",

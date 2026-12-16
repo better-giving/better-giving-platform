@@ -12,7 +12,7 @@ globs:
 
 Two vitest projects, and the **file extension picks the project**: `*.test.ts` runs in the `node` project (forks, no browser — server modules, helpers, PGlite, sweeps), `*.test.tsx` runs in the `browser` project (real headless Chromium via `@vitest/browser` + Playwright, rendered with `vitest-browser-react`). A component test is `.tsx` and earns chromium by rendering; a test that never renders is `.ts`. No jsdom, no happy-dom, no `@testing-library/*` — a jsdom + RTL project was piloted on 5 files 2026-09-06 and reverted: no speedup (chromium amortizes one startup, jsdom pays setup per file), Ark UI's combobox does not type under user-event, and Tailwind 4's stylesheet fails jsdom's CSS parser so `hidden` passes `toBeVisible`.
 
-Setup is **two** files: `src/setup-tests-browser.ts` (MSW worker, qstash capture) and `src/__tests__/mocks/payment.tsx` (global payment-provider mocks — where a stripe/paypal mock you didn't write comes from).
+Setup is **two** files: `src/setup-tests-browser.ts` (MSW worker, queue event reset) and `src/__tests__/mocks/payment.tsx` (global payment-provider mocks — where a stripe/paypal mock you didn't write comes from).
 Config: `vite.config.ts` → `test.browser`. Env comes from `.env.test`.
 
 `check_env` (`utils/check-env.ts`) resolves `.env*` from the platform package

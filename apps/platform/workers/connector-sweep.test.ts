@@ -44,9 +44,7 @@ import {
   connector_codes,
   connector_idempotency,
   connector_keys,
-  connector_photo_links,
 } from "$/pg/schema/connector";
-import { hosted_photo_links } from "$/pg/schema/hosted-sites";
 import { npos } from "$/pg/schema/npo";
 import { queue_dedupe } from "$/pg/schema/queue-dedupe";
 import { create_test_db } from "$/pg/test-utils/pglite";
@@ -71,8 +69,6 @@ beforeEach(async () => {
   sent.length = 0;
   vi.spyOn(console, "info").mockImplementation(() => {});
   await db().delete(queue_dedupe);
-  await db().delete(connector_photo_links);
-  await db().delete(hosted_photo_links);
   await db().delete(connector_idempotency);
   await db().delete(connector_keys);
   await db().delete(connector_codes);
