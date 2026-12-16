@@ -62,17 +62,24 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
     throw moved(`${org_href(npo)}${url.search}`);
   }
 
+  // a client-canceled request aborts in-flight queries on workerd; match
+  // entry.server's handleError and skip reporting them as server bugs
+  const report = (err: unknown) => {
+    if (request.signal.aborted) return;
+    report_error(err, { endow_id: npo.id });
+  };
+
   // each read fails soft (settled below, flagged in `lists.failed`), so nothing else reports it
   const reported = <T>(deferred: Promise<T>) =>
     deferred.catch((err) => {
-      report_error(err, { endow_id: npo.id });
+      report(err);
       throw err;
     });
 
   // a count or the ein is garnish: the profile serves without it
   const or_null = <T>(garnish: Promise<T>) =>
     garnish.catch((err) => {
-      report_error(err, { endow_id: npo.id });
+      report(err);
       return null;
     });
 
@@ -143,12 +150,15 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
         messages_next: page.next ?? null,
       }))
       .catch((err) => {
-        report_error(err, { endow_id: npo.id });
+        report(err);
         return { messages: [], messages_next: null };
       }),
     // the layout needs the lists' counts; a rejected read flags its section as failed
     Promise.allSettled([funds, media, programs]),
   ]);
+
+  // do not pick a layout or return a degraded 200 for a client-canceled request
+  request.signal.throwIfAborted();
 
   const now = new Date();
   const lists = layout_lists({
@@ -168,12 +178,14 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
     ...shape_counts(lists),
   };
   const { layout, by } = await pick_layout(shape);
+  const donate_url = (await site)?.url;
+  request.signal.throwIfAborted();
 
   return data(
     {
       npo: npo_public(npo),
       /** the nonprofit's own site once hosted and ready; absent otherwise */
-      donate_url: (await site)?.url,
+      donate_url,
       url: new URL(org_href(npo), url).toString(),
       donors,
       /** an approved 501(c)(3) registration's ein */
