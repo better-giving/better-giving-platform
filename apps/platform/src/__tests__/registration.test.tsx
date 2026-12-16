@@ -540,6 +540,7 @@ describe("E2E: US path (501c3)", () => {
     expect(window.dataLayer).toEqual([]);
 
     // submit application
+    clear_queue_events();
     await screen.getByRole("button", { name: "Continue", exact: true }).click();
 
     await vi.waitFor(async () => {
@@ -555,9 +556,14 @@ describe("E2E: US path (501c3)", () => {
       expect(window.dataLayer).toEqual([{ event: "nonprofit_signup" }]);
     });
 
-    // outbox event
+    // outbox event for the submitted application
     const events = await get_outbox_events();
-    expect(events.some((e) => e.id === "reg-updated")).toBe(true);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        id: "reg-updated",
+        payload: expect.objectContaining({ id, status: "02" }),
+      })
+    );
   }, 60_000);
 });
 

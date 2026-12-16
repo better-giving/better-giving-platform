@@ -44,7 +44,10 @@ vi.mock("#/routes/api.q-handler.$event/handlers", () => ({
   run_handler: vi.fn(),
   recover_npo: vi.fn(),
 }));
-vi.mock("$/kit/queue-cf", () => ({ queue_binding: () => ({ send: vi.fn() }) }));
+vi.mock("$/kit/queue-cf", async (orig) => ({
+  ...(await orig<typeof import("$/kit/queue-cf")>()),
+  queue_binding: () => ({ send: vi.fn() }),
+}));
 // wise at its http boundary; `wise_pay` runs for real over it unless a test
 // replaces `wise_pay_mock`'s implementation
 const wise = vi.hoisted(() => ({

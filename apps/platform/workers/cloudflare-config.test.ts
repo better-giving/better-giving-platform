@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import ts from "typescript";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 // the config imports the worker entry for its build; the entry's own graph is
@@ -209,17 +210,50 @@ describe("cloudflare.config.ts stages", () => {
       new URL("../cloudflare.config.ts", import.meta.url),
       "utf8"
     );
-    const local_imports = [
-      ...src.matchAll(
-        /^\s*import\s+[^\n;]*from\s+["'](\.[^"']+)["']([^\n;]*)/gm
-      ),
-    ].map(([, specifier, tail]) => ({ specifier, tail: tail?.trim() ?? "" }));
-    expect(local_imports).toEqual([
-      {
-        specifier: "./workers/app.ts",
-        tail: 'with { type: "cf-worker" }',
-      },
-    ]);
+    const sf = ts.createSourceFile(
+      "cloudflare.config.ts",
+      src,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TS
+    );
+    const is_local = (spec: string) => /^(?:\.|\/|[#$@]\/)/.test(spec);
+    const refs: { specifier: string; cf_worker: boolean }[] = [];
+    const visit = (node: ts.Node) => {
+      if (
+        (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+        node.moduleSpecifier &&
+        ts.isStringLiteral(node.moduleSpecifier)
+      ) {
+        const specifier = node.moduleSpecifier.text;
+        if (is_local(specifier)) {
+          const cf_worker =
+            ts.isImportDeclaration(node) &&
+            Boolean(
+              node.attributes?.elements.some(
+                (el) =>
+                  el.name.text === "type" &&
+                  ts.isStringLiteral(el.value) &&
+                  el.value.text === "cf-worker"
+              )
+            );
+          refs.push({ specifier, cf_worker });
+        }
+      } else if (
+        ts.isCallExpression(node) &&
+        (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+          (ts.isIdentifier(node.expression) &&
+            node.expression.text === "require"))
+      ) {
+        const arg = node.arguments[0];
+        if (arg && ts.isStringLiteral(arg) && is_local(arg.text)) {
+          refs.push({ specifier: arg.text, cf_worker: false });
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    expect(refs).toEqual([{ specifier: "./workers/app.ts", cf_worker: true }]);
   });
 
   // finnhub's api key rides `?token=`; magic-link urls carry a sign-in token

@@ -44,7 +44,9 @@ import {
   connector_codes,
   connector_idempotency,
   connector_keys,
+  connector_photo_links,
 } from "$/pg/schema/connector";
+import { hosted_photo_links } from "$/pg/schema/hosted-sites";
 import { npos } from "$/pg/schema/npo";
 import { queue_dedupe } from "$/pg/schema/queue-dedupe";
 import { create_test_db } from "$/pg/test-utils/pglite";
@@ -69,6 +71,8 @@ beforeEach(async () => {
   sent.length = 0;
   vi.spyOn(console, "info").mockImplementation(() => {});
   await db().delete(queue_dedupe);
+  await db().delete(connector_photo_links);
+  await db().delete(hosted_photo_links);
   await db().delete(connector_idempotency);
   await db().delete(connector_keys);
   await db().delete(connector_codes);
@@ -107,6 +111,16 @@ describe("scheduled connector-sweep", () => {
           revoked_at: new Date(at - 31 * DAY).toISOString(),
         },
         {
+          id: "key-revoked-recent",
+          npo_id: npo.id,
+          key_hash: sha256_hex("revoked-recent"),
+          prefix: "bgc_rec0",
+          last4: "rec0",
+          allowed_by: owner.id,
+          created_at: new Date(at - 40 * DAY).toISOString(),
+          revoked_at: new Date(at - 10 * DAY).toISOString(),
+        },
+        {
           id: "key-idle",
           npo_id: npo.id,
           key_hash: sha256_hex("idle"),
@@ -115,6 +129,16 @@ describe("scheduled connector-sweep", () => {
           allowed_by: owner.id,
           created_at: new Date(at).toISOString(),
           last_used_at: new Date(at - 91 * DAY).toISOString(),
+        },
+        {
+          id: "key-unused-idle",
+          npo_id: npo.id,
+          key_hash: sha256_hex("unused-idle"),
+          prefix: "bgc_un00",
+          last4: "un00",
+          allowed_by: owner.id,
+          created_at: new Date(at - 91 * DAY).toISOString(),
+          last_used_at: null,
         },
         {
           id: "key-live",
@@ -185,9 +209,20 @@ describe("scheduled connector-sweep", () => {
     expect(retry).not.toHaveBeenCalled();
 
     const keys = await db().select().from(connector_keys);
-    expect(keys.map((row) => row.id).sort()).toEqual(["key-idle", "key-live"]);
+    expect(keys.map((row) => row.id).sort()).toEqual([
+      "key-idle",
+      "key-live",
+      "key-revoked-recent",
+      "key-unused-idle",
+    ]);
     expect(
       keys.find((row) => row.id === "key-idle")?.revoked_at
+    ).not.toBeNull();
+    expect(
+      keys.find((row) => row.id === "key-unused-idle")?.revoked_at
+    ).not.toBeNull();
+    expect(
+      keys.find((row) => row.id === "key-revoked-recent")?.revoked_at
     ).not.toBeNull();
     expect(keys.find((row) => row.id === "key-live")?.revoked_at).toBeNull();
 

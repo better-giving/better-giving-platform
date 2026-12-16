@@ -1,7 +1,5 @@
-// the handler of every queue kind, shared by both ways in: the cloudflare
-// consumer (workers/queue.ts) and the qstash route (route.ts), which still
-// takes messages sent before the producer moved. one set of functions, so a
-// delivery means the same work whichever carried it.
+// the handler of every queue kind, called by the Cloudflare queue consumer
+// in workers/queue.ts.
 import type { Handlers, IAttempt, Kind } from "@/queue";
 import { NPO_DIST } from "@/queue/envelope";
 import { deliver_event } from "$/partner/deliver";
@@ -64,10 +62,6 @@ export const handlers: Handlers = {
   "sub-deactivated": handle_sub_deactivated,
   "tip-received": handle_tip_received,
 };
-
-/** whether `event` names a handler; the route's 400 for one that does not */
-export const is_kind = (event: string): event is Kind =>
-  Object.hasOwn(handlers, event);
 
 /**
  * runs the handler for `event`. the payload's shape is the producer's promise,

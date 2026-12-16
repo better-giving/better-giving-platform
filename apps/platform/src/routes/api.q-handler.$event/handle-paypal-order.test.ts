@@ -96,7 +96,7 @@ describe("handle_paypal_order_capture", () => {
       "a capture call the sdk timed out",
       new DOMException("signal timed out", "TimeoutError"),
     ],
-  ])("throws on %s, so qstash retries", async (_, err) => {
+  ])("throws on %s, so the queue retries", async (_, err) => {
     capture_order_mock.mockRejectedValue(err);
 
     await expect(handle_paypal_order_capture(job)).rejects.toBe(err);
@@ -115,7 +115,7 @@ describe("a capture that keeps failing", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("stays quiet on its first attempt, which qstash retries", async () => {
+  it("stays quiet on its first attempt, which the queue retries", async () => {
     at(5 * 60 + 2);
 
     await expect(

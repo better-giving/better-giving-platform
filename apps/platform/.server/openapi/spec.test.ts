@@ -115,10 +115,15 @@ const refs_in = (action: string, table: "QUERY_PARAMS" | "BODY_KEYS") => {
   );
 };
 
+/** route module extensions recognized by `@react-router/fs-routes` */
+const ROUTE_MODULE_EXTS = [".js", ".jsx", ".ts", ".tsx", ".md", ".mdx"];
+
 /** whether a folder under src/routes holds a React Router route module */
 const has_route_module = (dir: string) =>
-  ["route.ts", "route.tsx", "index.ts", "index.tsx"].some((f) =>
-    existsSync(new URL(`${dir}/${f}`, ROUTES_DIR))
+  ROUTE_MODULE_EXTS.some(
+    (ext) =>
+      existsSync(new URL(`${dir}/route${ext}`, ROUTES_DIR)) ||
+      existsSync(new URL(`${dir}/index${ext}`, ROUTES_DIR))
   );
 
 /** route ids under the documented prefixes: a file's name without its
