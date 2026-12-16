@@ -1,6 +1,7 @@
 import { DrizzleQueryError } from "drizzle-orm/errors";
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -87,7 +88,6 @@ interface ISeededOrg {
   slug: string;
   campaign_id: string;
   fund_id: string;
-  program_id: string;
 }
 
 let seeded: ISeededOrg;
@@ -225,7 +225,6 @@ beforeAll(async () => {
     slug: "hope-school-test",
     campaign_id,
     fund_id: "fund-cancel-1",
-    program_id: "prog-cancel-1",
   };
 }, 30_000);
 
@@ -239,6 +238,10 @@ beforeEach(() => {
   scope_state.closes.clear();
   scope_state.closed.clear();
   scope_state.on_scope_open = null;
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 function make_ctx() {
@@ -544,10 +547,74 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
     });
   });
 
-  it("abort during campaign_live_for_npo skips launching campaign_donor_counts", async () => {
+  it("abort before optional reads skips launching downstream profile queries", async () => {
+    const pre_ac = new AbortController();
+    const pre_reason = new DOMException("Already aborted", "AbortError");
+    pre_ac.abort(pre_reason);
+
+    const npo_spy = vi.spyOn(npo_queries, "npo_by_slug");
+    const campaign_spy = vi.spyOn(campaign_queries, "campaign_live_for_npo");
+    const site_spy = vi.spyOn(hosting_queries, "hosted_site_of");
+
+    const pre_ctx = make_ctx();
+    await expect(
+      with_db_scope(pre_ctx.ctx, () =>
+        loader({
+          params: { org: seeded.slug },
+          ...doc_args(make_req("GET", pre_ac.signal)),
+        } as never)
+      )
+    ).rejects.toBe(pre_reason);
+    await pre_ctx.settled();
+    expect(npo_spy).not.toHaveBeenCalled();
+    expect(campaign_spy).not.toHaveBeenCalled();
+    expect(site_spy).not.toHaveBeenCalled();
+
+    // abort arriving during the initial npo_by_slug read stops before optional reads launch
+    const mid_ac = new AbortController();
+    const mid_reason = new DOMException("Aborted during lookup", "AbortError");
+    const real_npo_by_slug = npo_queries.npo_by_slug;
+    npo_spy.mockImplementationOnce(async (...args) => {
+      const row = await real_npo_by_slug(...args);
+      mid_ac.abort(mid_reason);
+      return row;
+    });
+
+    const mid_ctx = make_ctx();
+    await expect(
+      with_db_scope(mid_ctx.ctx, () =>
+        loader({
+          params: { org: seeded.slug },
+          ...doc_args(make_req("GET", mid_ac.signal)),
+        } as never)
+      )
+    ).rejects.toBe(mid_reason);
+    await mid_ctx.settled();
+    expect(campaign_spy).not.toHaveBeenCalled();
+    expect(site_spy).not.toHaveBeenCalled();
+    expect(report_error).not.toHaveBeenCalled();
+  });
+
+  it("abort during campaign_live_for_npo skips campaign_donor_counts and does not wait on hung sibling reads", async () => {
     const ac = new AbortController();
     const abort_reason = new DOMException("Client disconnected", "AbortError");
     const { ctx, settled } = make_ctx();
+    let scope_id = 0;
+    scope_state.on_scope_open = (id) => {
+      scope_id = id;
+    };
+
+    let release_site!: () => void;
+    const site_gate = new Promise<void>((r) => {
+      release_site = r;
+    });
+    vi.spyOn(hosting_queries, "hosted_site_of").mockImplementationOnce(
+      async () => {
+        await site_gate;
+        return null;
+      }
+    );
+
     const counts_spy = vi.spyOn(campaign_queries, "campaign_donor_counts");
     vi.spyOn(campaign_queries, "campaign_live_for_npo").mockImplementationOnce(
       async () => {
@@ -555,6 +622,37 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
         return [];
       }
     );
+
+    try {
+      const run = with_db_scope(ctx, () =>
+        loader({
+          params: { org: seeded.slug },
+          ...doc_args(make_req("GET", ac.signal)),
+        } as never)
+      );
+
+      // must reject and close scope without waiting for the hung sibling read
+      await expect(run).rejects.toBe(abort_reason);
+      await settled();
+      expect(scope_state.closed.has(scope_id)).toBe(true);
+      expect(counts_spy).not.toHaveBeenCalled();
+      expect(report_error).not.toHaveBeenCalled();
+    } finally {
+      release_site();
+    }
+  });
+
+  it("abort during pick_layout rejects instead of returning a 200 response", async () => {
+    const ac = new AbortController();
+    const abort_reason = new DOMException(
+      "Aborted during layout",
+      "AbortError"
+    );
+    const { ctx, settled } = make_ctx();
+    jev_choice.mockImplementationOnce(async () => {
+      ac.abort(abort_reason);
+      return "hub";
+    });
 
     const run = with_db_scope(ctx, () =>
       loader({
@@ -565,7 +663,6 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
 
     await expect(run).rejects.toBe(abort_reason);
     await settled();
-    expect(counts_spy).not.toHaveBeenCalled();
     expect(report_error).not.toHaveBeenCalled();
   });
 
@@ -618,8 +715,8 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
     );
 
     await Promise.all([site_started, campaign_failed]);
-    // let campaign_live_for_npo's rejection reach Promise.all's catch block
-    await new Promise((r) => setTimeout(r, 5));
+    // flush microtasks so campaign_live_for_npo's rejection reaches Promise.all's catch block
+    for (let i = 0; i < 6; i++) await Promise.resolve();
     // without the catch drain, with_db_scope would already have rejected and closed the pool
     const state = await Promise.race([
       run.then(
@@ -640,12 +737,19 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
     expect(report_error).not.toHaveBeenCalled();
   });
 
-  it("non-aborted campaign_donor_counts failure still degrades gracefully and reports once", async () => {
+  it("non-aborted soft-fail reads still degrade gracefully and report once", async () => {
     const { ctx, settled } = make_ctx();
+    const counts_err = make_query_terminated_error(
+      'select "donations"."campaign_id" from "donations"'
+    );
+    const programs_err = make_query_terminated_error(
+      'select * from "programs" where "npo_id" = $1'
+    );
     vi.spyOn(campaign_queries, "campaign_donor_counts").mockRejectedValueOnce(
-      make_query_terminated_error(
-        'select "donations"."campaign_id" from "donations"'
-      )
+      counts_err
+    );
+    vi.spyOn(program_queries, "npo_programs").mockRejectedValueOnce(
+      programs_err
     );
 
     const loaded = await with_db_scope(ctx, () =>
@@ -657,6 +761,17 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
     await settled();
 
     expect(loaded.data.campaigns[0]?.supporters).toBeNull();
-    expect(report_error).toHaveBeenCalledTimes(1);
+    expect(loaded.data.lists.failed).toEqual({
+      give: false,
+      programs: true,
+      videos: false,
+    });
+    expect(report_error).toHaveBeenCalledTimes(2);
+    expect(report_error).toHaveBeenCalledWith(counts_err, {
+      endow_id: seeded.npo_id,
+    });
+    expect(report_error).toHaveBeenCalledWith(programs_err, {
+      endow_id: seeded.npo_id,
+    });
   });
 });

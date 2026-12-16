@@ -1,5 +1,5 @@
 import { DrizzleQueryError } from "drizzle-orm/errors";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const capture_exception = vi.fn();
 vi.mock("@sentry/core", () => ({
@@ -36,6 +36,10 @@ describe("report_error preserves sanitized PG and driver codes", () => {
     console_error = vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
+  afterEach(() => {
+    console_error.mockRestore();
+  });
+
   test("sends schema-only PG fields to both Workers Logs and Bugsink while keeping params and detail out", () => {
     const pg = Object.assign(
       new Error('duplicate key value violates unique constraint "don_email"'),
@@ -43,6 +47,8 @@ describe("report_error preserves sanitized PG and driver codes", () => {
         code: "23505",
         constraint: "don_email",
         table: "donations",
+        column: "email",
+        routine: "_bt_check_unique",
         detail: `Key (email)=(${email}) already exists.`,
       }
     );
@@ -62,6 +68,8 @@ describe("report_error preserves sanitized PG and driver codes", () => {
           code: "23505",
           constraint: "don_email",
           table: "donations",
+          column: "email",
+          routine: "_bt_check_unique",
         },
       },
     });
@@ -71,6 +79,8 @@ describe("report_error preserves sanitized PG and driver codes", () => {
       code: "23505",
       constraint: "don_email",
       table: "donations",
+      column: "email",
+      routine: "_bt_check_unique",
     });
 
     expect(serialize()).not.toContain(email);
@@ -83,9 +93,15 @@ describe("report_error preserves sanitized PG and driver codes", () => {
         "PG_CONNECTION_TERMINATED_UNEXPECTEDLY",
       ],
       [
+        new Error("Connection terminated due to connection timeout"),
+        "PG_CONNECTION_TIMEOUT",
+      ],
+      [new Error("Connection terminated"), "PG_CONNECTION_TERMINATED"],
+      [
         new Error("timeout exceeded when trying to connect"),
         "PG_CONNECT_TIMEOUT",
       ],
+      [new Error("timeout expired"), "PG_TIMEOUT_EXPIRED"],
       [new Error("Query read timeout"), "PG_QUERY_READ_TIMEOUT"],
       [
         new Error("Cannot use a pool after calling end on the pool"),
@@ -97,10 +113,15 @@ describe("report_error preserves sanitized PG and driver codes", () => {
         ),
         "PG_CLIENT_CONNECTION_ERROR",
       ],
+      [new Error("Client was closed and is not queryable"), "PG_CLIENT_CLOSED"],
       [new Error("Network connection lost"), "WORKERD_NETWORK_CONNECTION_LOST"],
       [
         new DOMException("The operation was aborted.", "AbortError"),
         "ABORT_ERR",
+      ],
+      [
+        new DOMException("The operation timed out.", "TimeoutError"),
+        "TIMEOUT_ERR",
       ],
     ];
 
@@ -149,14 +170,15 @@ describe("report_error preserves sanitized PG and driver codes", () => {
       }),
     });
     report_error(new DrizzleQueryError(query, [email], neon_err));
-    expect(capture_exception.mock.calls[0]![1].tags.pg_code).toBe(
-      "ECONNREFUSED"
-    );
+    const [, neon_scope] = capture_exception.mock.calls[0]!;
+    expect(neon_scope.tags.pg_code).toBe("ECONNREFUSED");
+    expect(neon_scope.extra.pg).toEqual({ code: "ECONNREFUSED" });
+    expect(console_error.mock.calls[0]![0].error.code).toBe("ECONNREFUSED");
     expect(serialize()).not.toContain("10.0.0.1");
     expect(serialize()).not.toContain(email);
   });
 
-  test("classifies unwrapped pg pool/driver errors outside DrizzleQueryError", () => {
+  test("classifies unwrapped pg pool/driver errors and sourceError outside DrizzleQueryError", () => {
     report_error(new Error("timeout exceeded when trying to connect"));
 
     const [, scope] = capture_exception.mock.calls[0]!;
@@ -165,6 +187,23 @@ describe("report_error preserves sanitized PG and driver codes", () => {
     expect(console_error.mock.calls[0]![0].error.code).toBe(
       "PG_CONNECT_TIMEOUT"
     );
+
+    capture_exception.mockClear();
+    console_error.mockClear();
+    const unwrapped_neon = Object.assign(new Error("fetch failed"), {
+      sourceError: Object.assign(new Error("connect ECONNREFUSED 10.0.0.2"), {
+        code: "ECONNREFUSED",
+      }),
+    });
+    report_error(unwrapped_neon);
+
+    const [, unwrapped_scope] = capture_exception.mock.calls[0]!;
+    expect(unwrapped_scope.tags.pg_code).toBe("ECONNREFUSED");
+    expect(unwrapped_scope.extra.pg).toEqual({ code: "ECONNREFUSED" });
+    expect(console_error.mock.calls[0]![0].error.code).toBe("ECONNREFUSED");
+    expect(
+      JSON.stringify([console_error.mock.calls, unwrapped_scope])
+    ).not.toContain("10.0.0.2");
   });
 
   test("forwards PG fields to Bugsink when a DrizzleQueryError is wrapped as another error's cause", () => {
@@ -188,6 +227,8 @@ describe("report_error preserves sanitized PG and driver codes", () => {
       code: `bad ${email}`,
       table: `bad table ${email}`,
       constraint: `key=(${email})`,
+      column: `bad col ${email}`,
+      routine: `bad fn(${email})`,
     });
     report_error(new DrizzleQueryError(query, [email], unknown));
 
@@ -198,13 +239,31 @@ describe("report_error preserves sanitized PG and driver codes", () => {
     expect(scope.extra).toBeUndefined();
     expect(console_error.mock.calls[0]![0].error.code).toBeUndefined();
     expect(console_error.mock.calls[0]![0].error.table).toBeUndefined();
+    expect(console_error.mock.calls[0]![0].error.column).toBeUndefined();
+    expect(console_error.mock.calls[0]![0].error.routine).toBeUndefined();
     expect(serialize()).not.toContain(email);
 
-    // Object.prototype keys like "toString" or "constructor" must not match DRIVER_CODES
+    // Object.prototype keys like "toString" or "constructor" must not match DRIVER_CODES / DRIVER_NAMES
     capture_exception.mockClear();
     console_error.mockClear();
     report_error(new DrizzleQueryError(query, [email], new Error("toString")));
-    expect(capture_exception.mock.calls[0]![1].tags.pg_code).toBeUndefined();
+    const [proto_sent, proto_scope] = capture_exception.mock.calls[0]!;
+    expect((proto_sent as { code?: unknown }).code).toBeUndefined();
+    expect(proto_scope.tags.pg_code).toBeUndefined();
+    expect(proto_scope.extra).toBeUndefined();
     expect(console_error.mock.calls[0]![0].error.code).toBeUndefined();
+
+    for (const proto_err of [
+      new Error("toString"),
+      Object.assign(new Error("x"), { name: "constructor" }),
+    ]) {
+      capture_exception.mockClear();
+      console_error.mockClear();
+      report_error(proto_err);
+      const [, unwrapped_proto_scope] = capture_exception.mock.calls[0]!;
+      expect(unwrapped_proto_scope.tags.pg_code).toBeUndefined();
+      expect(unwrapped_proto_scope.extra).toBeUndefined();
+      expect(console_error.mock.calls[0]![0].error.code).toBeUndefined();
+    }
   });
 });
