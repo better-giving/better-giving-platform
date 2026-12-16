@@ -36,7 +36,9 @@ const { npos } = await import("$/pg/schema/npo");
 const { partner_events, partner_keys, partner_payments, partner_tenants } =
   await import("$/pg/schema/partner");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
-const { mint_key } = await import("$/partner/keys");
+const { RouterContextProvider } = await import("react-router");
+const { partner_internal_npo_context } = await import("$/cloudflare");
+const { ensure_partner_tenant, mint_key } = await import("$/partner/keys");
 const { emit_event } = await import("$/partner/events");
 const { emit_reversal_event } = await import("$/partner/payment-events");
 const events = await import("./api.partner.v1.events");
@@ -195,6 +197,31 @@ describe("GET /api/partner/v1/events", () => {
     expect(body.code).toBe("cursor_expired");
     expect(body.detail).toBe(expired_detail(2));
     expect(body.error.message).toBe(expired_detail(2));
+  });
+
+  test("authenticates via PartnerInternal context without a bearer key", async () => {
+    const mine = (await seed_npo(db(), { registration_number: "EIN-BIND-1" }))!;
+    const theirs = (await seed_npo(db(), {
+      registration_number: "EIN-BIND-2",
+    }))!;
+    await ensure_partner_tenant(as_db(db()), mine.id);
+    await ensure_partner_tenant(as_db(db()), theirs.id);
+    await put(mine.id, "mine-bound");
+    await put(theirs.id, "theirs-bound");
+
+    const context = new RouterContextProvider();
+    context.set(partner_internal_npo_context, mine.id);
+    const res = await events.loader({
+      request: new Request("https://app.test/api/partner/v1/events"),
+      params: {},
+      context,
+    } as never);
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(
+      body.events.map((e: { data: { key: string } }) => e.data.key)
+    ).toEqual(["mine-bound"]);
   });
 });
 

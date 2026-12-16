@@ -39,10 +39,13 @@ vi.mock("./queue", () => {
   return { run_queue };
 });
 
-const { cloudflare_context } = await import("$/cloudflare");
+const { cloudflare_context, partner_internal_npo_context } =
+  await import("$/cloudflare");
 const submit_tick = vi.hoisted(() => vi.fn());
 vi.mock("./cron-tick", () => ({ submit_tick }));
-const worker = (await import("./app")).default;
+const app_mod = await import("./app");
+const worker = app_mod.default;
+const { PartnerInternal } = app_mod;
 const startup_jobs = [...loaded_jobs];
 
 test("worker startup leaves background jobs unloaded", () => {
@@ -69,12 +72,13 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("worker entry fetch", () => {
-  test("the worker's env and ctx reach the router context", async () => {
+  test("the worker's env and ctx reach the router context and partner internal npo is null", async () => {
     const { ctx } = make_ctx();
     const env = { EMAIL: {} };
     await worker.fetch(new Request("https://x.test/"), env as never, ctx);
     const context = handled.context as { get: (k: unknown) => unknown };
     expect(context.get(cloudflare_context)).toEqual({ env, ctx });
+    expect(context.get(partner_internal_npo_context)).toBeNull();
   });
 
   test("a request over a rate limit is answered before the route handler runs", async () => {
@@ -177,5 +181,62 @@ describe("worker entry scheduled", () => {
     await settled();
     expect(partner_events_tick).toHaveBeenCalledOnce();
     expect(close).toHaveBeenCalledOnce();
+  });
+});
+
+describe("PartnerInternal entrypoint", () => {
+  test.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    "rejects invalid npoId %s with 403 before routing",
+    async (bad) => {
+      handled.context = undefined;
+      const { ctx } = make_ctx();
+      const entry = new PartnerInternal(ctx, {} as never);
+
+      const res = await entry.fetchForNpo(
+        bad,
+        new Request("https://partner.internal/api/partner/v1/balance")
+      );
+
+      expect(res.status).toBe(403);
+      expect(handled.context).toBeUndefined();
+      expect(ctx.waitUntil).not.toHaveBeenCalled();
+    }
+  );
+
+  test.each([
+    "https://partner.internal/",
+    "https://partner.internal/login",
+    "https://partner.internal/api/partner/v1",
+    "https://partner.internal/api/partner/v2/balance",
+  ])("rejects non-partner path %s with 404 before routing", async (url) => {
+    handled.context = undefined;
+    const { ctx } = make_ctx();
+    const entry = new PartnerInternal(ctx, {} as never);
+
+    const res = await entry.fetchForNpo(42, new Request(url));
+
+    expect(res.status).toBe(404);
+    expect(handled.context).toBeUndefined();
+    expect(ctx.waitUntil).not.toHaveBeenCalled();
+  });
+
+  test("dispatches /api/partner/v1/* inside db scope with trusted npoId in router context", async () => {
+    handled.context = undefined;
+    const { ctx, settled } = make_ctx();
+    const env = { HYPERDRIVE: { connectionString: "pg://x" } };
+    const entry = new PartnerInternal(ctx, env as never);
+
+    const res = await entry.fetchForNpo(
+      42,
+      new Request("https://partner.internal/api/partner/v1/readiness")
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("page");
+    const context = handled.context as { get: (k: unknown) => unknown };
+    expect(context.get(cloudflare_context)).toEqual({ env, ctx });
+    expect(context.get(partner_internal_npo_context)).toBe(42);
+    await settled();
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });

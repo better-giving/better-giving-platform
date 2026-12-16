@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   create_hosting_client,
+  HOSTING_CONTROL_ORIGIN,
   HostingError,
   hosting_client,
   hosting_off_reason,
@@ -78,11 +79,47 @@ const BODY = {
 describe("requests", () => {
   test("sends the bearer token and a site idempotency key on put_tenant", async () => {
     const { c, seen } = client(() => json(TENANT, 201));
-    const r = await c.put_tenant("hope", { ...BODY, partner_key: KEY }, "k1");
+    const r = await c.put_tenant("hope", BODY, "k1");
     expect(r.created).toBe(true);
     expect(seen[0].url).toBe("https://hosting.test/v1/tenants/hope");
     expect(seen[0].headers.authorization).toBe(`Bearer ${TOKEN}`);
     expect(seen[0].headers["idempotency-key"]).toBe("site-1-k1");
+  });
+
+  test("Service Binding mode calls HOSTING_CONTROL with placeholder origin and no Authorization header", async () => {
+    const seen: ISeen[] = [];
+    const binding = {
+      fetch: vi.fn(
+        async (input: string | URL | Request, init?: RequestInit) => {
+          const url = typeof input === "string" ? input : input.toString();
+          seen.push({
+            url,
+            method: init?.method ?? "GET",
+            headers: (init?.headers ?? {}) as Record<string, string>,
+            body: init?.body ? JSON.parse(init.body as string) : undefined,
+            redirect: init?.redirect,
+          });
+          if (url.endsWith("/v1/releases?limit=10")) {
+            return json({
+              items: [{ id: "rel-1", version: "1", state: "running" }],
+            });
+          }
+          return json(TENANT, 201);
+        }
+      ),
+    };
+    const c = create_hosting_client({ binding });
+
+    const put = await c.put_tenant("hope", BODY, "k1");
+    const releases = await c.list_releases(10);
+
+    expect(put.created).toBe(true);
+    expect(seen[0].url).toBe(`${HOSTING_CONTROL_ORIGIN}/v1/tenants/hope`);
+    expect(seen[0].headers.authorization).toBeUndefined();
+    expect(seen[0].headers["idempotency-key"]).toBe("site-1-k1");
+    expect(releases).toEqual([{ id: "rel-1", version: "1", state: "running" }]);
+    expect(seen[1].url).toBe(`${HOSTING_CONTROL_ORIGIN}/v1/releases?limit=10`);
+    expect(seen[1].headers.authorization).toBeUndefined();
   });
 
   test("a refusal that echoes the connector key is cleaned of it", async () => {
@@ -103,50 +140,16 @@ describe("requests", () => {
     expect((await c.put_tenant("hope", BODY, "k1")).created).toBe(false);
   });
 
-  test("put_events and stop_release carry their idempotency keys", async () => {
-    const { c, seen } = client((s) =>
-      s.url.endsWith("/events") ? new Response(null, { status: 204 }) : json({})
-    );
-    await c.put_events(
-      "hope",
-      { npo_id: 9, url: "https://x", secret: "s" },
-      "ep1"
-    );
+  test("stop_release carries its idempotency key", async () => {
+    const { c, seen } = client(() => json({}));
     await c.stop_release("rel-1");
-    expect(seen[0].headers["idempotency-key"]).toBe("events-9-ep1");
-    expect(seen[1].headers["idempotency-key"]).toBe("stop-rel-1");
-    expect(seen[1].method).toBe("POST");
-  });
-
-  // an unread body holds its connection until GC (undici)
-  test("put_events releases the body of the answer it does not read", async () => {
-    let cancelled = false;
-    const { c } = client(
-      () =>
-        new Response(
-          new ReadableStream({
-            cancel() {
-              cancelled = true;
-            },
-          }),
-          { status: 200 }
-        )
-    );
-    await c.put_events(
-      "hope",
-      { npo_id: 9, url: "https://x", secret: "s" },
-      "ep1"
-    );
-    expect(cancelled).toBe(true);
+    expect(seen[0].headers["idempotency-key"]).toBe("stop-rel-1");
+    expect(seen[0].method).toBe("POST");
   });
 
   // tests asserting a key against the fake prove the client only while the two agree
   test("the fake records the idempotency key the client sends, on every keyed call", async () => {
-    const { c, seen } = client((s) =>
-      s.url.endsWith("/events")
-        ? new Response(null, { status: 204 })
-        : json(TENANT)
-    );
+    const { c, seen } = client(() => json(TENANT));
     const fake = new FakeHosting();
     fake.releases.set("rel-1", {
       id: "rel-1",
@@ -158,10 +161,8 @@ describe("requests", () => {
       started_at: null,
       stopped_at: null,
     });
-    const events = { npo_id: 1, url: "https://x", secret: "s" };
     for (const h of [c, fake]) {
       await h.put_tenant("hope", BODY, "k1");
-      await h.put_events("hope", events, "ep1");
       await h.stop_release("rel-1");
     }
     expect(fake.calls.map((f) => f.idempotency_key)).toEqual(
@@ -232,9 +233,7 @@ describe("errors", () => {
     const { c } = client(() =>
       problem(422, `bad ${KEY} with Bearer ${TOKEN} and whsec_abc123+/=`)
     );
-    const err = await c
-      .put_tenant("hope", { ...BODY, partner_key: KEY }, "k1")
-      .catch((e) => e);
+    const err = await c.put_tenant("hope", BODY, "k1").catch((e) => e);
     const text = `${err.message} ${err.code} ${err.stack}`;
     expect(text).not.toContain(TOKEN);
     expect(text).not.toContain(KEY);
@@ -286,6 +285,30 @@ describe("hosting_client", () => {
     expect((init.headers as Record<string, string>).authorization).toBe(
       "Bearer t0k"
     );
+  });
+
+  test("prefers the HOSTING_CONTROL binding over HOSTING_URL and HOSTING_TOKEN", async () => {
+    const fetcher = vi.fn(async () => json(TENANT));
+    vi.stubGlobal("fetch", fetcher);
+    const binding = { fetch: vi.fn(async () => json(TENANT)) };
+
+    const c = hosting_client({
+      url: "https://h.test",
+      token: "t0k",
+      binding,
+    })!;
+    await c.get_tenant("hope");
+
+    expect(binding.fetch).toHaveBeenCalledOnce();
+    expect(fetcher).not.toHaveBeenCalled();
+    const [url, init] = binding.fetch.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe(`${HOSTING_CONTROL_ORIGIN}/v1/tenants/hope`);
+    expect(
+      (init.headers as Record<string, string>).authorization
+    ).toBeUndefined();
   });
 });
 

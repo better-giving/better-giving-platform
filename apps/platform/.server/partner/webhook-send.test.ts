@@ -7,6 +7,7 @@ import {
   is_delivered,
   is_public_address,
   post_signed,
+  post_via_ingress,
   reason_of,
   sign,
   type Transport,
@@ -605,5 +606,51 @@ describe("fetch_transport", () => {
         answering(() => new Response("no", { status: 403 }))
       )
     ).toEqual({ status: 403, reason: null, excerpt: "no" });
+  });
+});
+
+describe("post_via_ingress", () => {
+  test("posts to https://<label>.<site_domain>/api/sponsor/events with webhook-id and webhook-timestamp and no signature", async () => {
+    const binding = {
+      fetch: vi.fn(async () => new Response(null, { status: 204 })),
+    };
+    const res = await post_via_ingress("hope-water", "evt_1", '{"ok":true}', {
+      binding,
+      now: () => 1_700_000_000_000,
+    });
+
+    expect(res).toEqual({ status: 204, reason: null, excerpt: "" });
+    expect(binding.fetch).toHaveBeenCalledOnce();
+    const [url, init] = binding.fetch.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe("https://hope-water.better.giving/api/sponsor/events");
+    expect(init.method).toBe("POST");
+    expect(init.redirect).toBe("manual");
+    const headers = init.headers as Record<string, string>;
+    expect(headers["content-type"]).toBe("application/json");
+    expect(headers["webhook-id"]).toBe("evt_1");
+    expect(headers["webhook-timestamp"]).toBe("1700000000");
+    expect(headers["webhook-signature"]).toBeUndefined();
+    expect(init.body).toBe('{"ok":true}');
+  });
+
+  test("marks a 3xx redirect as reason redirect and maps timeouts cleanly", async () => {
+    const redirected = await post_via_ingress("hope-water", "evt_2", "{}", {
+      binding: {
+        fetch: vi.fn(async () => new Response(null, { status: 302 })),
+      },
+    });
+    expect(redirected).toMatchObject({ status: 302, reason: "redirect" });
+
+    const timed_out = await post_via_ingress("hope-water", "evt_3", "{}", {
+      binding: {
+        fetch: vi.fn(async () => {
+          throw new DOMException("aborted", "TimeoutError");
+        }),
+      },
+    });
+    expect(timed_out).toEqual({ status: null, reason: "timeout", excerpt: "" });
   });
 });

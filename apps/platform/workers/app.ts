@@ -1,11 +1,13 @@
 // the worker entry (`worker.entrypoint` in cloudflare.config.ts).
 import { withSentry } from "@sentry/cloudflare";
+import { WorkerEntrypoint } from "cloudflare:workers";
 import { createRequestHandler, RouterContextProvider } from "react-router";
 import { sentry_options } from "#/errors/sentry.server";
 import {
   cloudflare_context,
   type IWorkerCtx,
   type IWorkerEnv,
+  partner_internal_npo_context,
 } from "$/cloudflare";
 import { with_db_scope } from "$/pg/db";
 import type { IQueueBatch } from "./queue";
@@ -19,17 +21,52 @@ import {
 // declaration is in cloudflare.config.ts
 export { RateLimitWindow } from "./rate-limit-window";
 
+const PARTNER_PATH_PREFIX = "/api/partner/v1/";
+
 const server_build = () => import("virtual:react-router/server-build");
 const handler = createRequestHandler(server_build, import.meta.env.MODE);
 
+function dispatch_router(
+  request: Request,
+  env: IWorkerEnv,
+  ctx: IWorkerCtx,
+  partner_npo_id?: number
+) {
+  const context = new RouterContextProvider();
+  context.set(cloudflare_context, { env, ctx });
+  if (partner_npo_id !== undefined) {
+    context.set(partner_internal_npo_context, partner_npo_id);
+  }
+  // a pool of its own: workerd hangs a request that reuses another's socket
+  return with_db_scope(ctx, () => handler(request, context));
+}
+
+/** Service Binding entrypoint for hosted tenants' Partner API requests
+ * (`TenantPartner` in `hosting-dispatcher` and `hosting-platform`). authenticates
+ * `npoId` via an unforgeable RouterContextProvider entry instead of a bearer
+ * key, and refuses any path outside `/api/partner/v1/`. */
+export class PartnerInternal extends WorkerEntrypoint<IWorkerEnv> {
+  async fetchForNpo(npoId: number, request: Request): Promise<Response> {
+    if (!Number.isInteger(npoId) || npoId <= 0) {
+      return new Response(null, { status: 403 });
+    }
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith(PARTNER_PATH_PREFIX)) {
+      return new Response(null, { status: 404 });
+    }
+    await server_build();
+    const internal = withSentry(sentry_options, {
+      fetch(req: Request, env: IWorkerEnv, ctx: IWorkerCtx) {
+        return dispatch_router(req, env, ctx, npoId);
+      },
+    });
+    return internal.fetch(request, this.env, this.ctx);
+  }
+}
+
 const app = withSentry(sentry_options, {
   fetch(request: Request, env: IWorkerEnv, ctx: IWorkerCtx) {
-    // the load context is a RouterContextProvider
-    const context = new RouterContextProvider(
-      new Map([[cloudflare_context, { env, ctx }]])
-    );
-    // a pool of its own: workerd hangs a request that reuses another's socket
-    return with_db_scope(ctx, () => handler(request, context));
+    return dispatch_router(request, env, ctx);
   },
   // Loading the job handlers at startup pulls in payment and email clients
   // before the Worker receives its first event.

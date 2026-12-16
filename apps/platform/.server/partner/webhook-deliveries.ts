@@ -1,5 +1,8 @@
 import { and, eq, lte, sql } from "drizzle-orm";
 import { report_error } from "#/errors/report";
+import { tenant_ingress_binding } from "../hosting/ingress";
+import { site_host } from "../hosting/label";
+import { get_site } from "../hosting/registry";
 import { is_foreign_key_violation } from "../pg/errors";
 import type { DbOrTx } from "../pg/queries/helpers";
 import {
@@ -25,6 +28,8 @@ import {
   type IPostOpts,
   is_delivered,
   post_signed,
+  post_via_ingress,
+  SPONSOR_EVENTS_PATH,
   type SendReason,
 } from "./webhook-send";
 
@@ -93,6 +98,37 @@ const still_taken = sql`exists (select 1 from partner_webhook_endpoints w where 
 /** failures are counted at most once per endpoint per this long: a burst of
  * queued events failing together is one outage, not fourteen */
 export const FAILURE_COUNT_EVERY_S = 60;
+
+/** delivers an event or test ping to `endpoint`. routes over `TENANT_INGRESS`
+ * (host-authenticated, no HMAC) ONLY when `endpoint.url` matches this
+ * nonprofit's own registry-derived hosted site events URL and no custom
+ * `transport` was supplied; external/self-hosted URLs always stay on signed
+ * public HTTPS */
+async function post_endpoint(
+  db: DbOrTx,
+  endpoint: EndpointRow,
+  id: string,
+  body: string,
+  opts: IPostOpts
+) {
+  if (!opts.transport) {
+    const binding = opts.tenant_ingress ?? tenant_ingress_binding();
+    if (binding) {
+      const site = await get_site(db, endpoint.npo_id);
+      if (
+        site &&
+        endpoint.url ===
+          `https://${site_host(site.label)}${SPONSOR_EVENTS_PATH}`
+      ) {
+        return post_via_ingress(site.label, id, body, {
+          binding,
+          now: opts.now,
+        });
+      }
+    }
+  }
+  return post_signed(endpoint.url, id, body, secrets_of(endpoint), opts);
+}
 
 /** one attempt of one delivery, claimed first so a push and the sweep never
  * send it at once (`claimed_until` holds while it is in flight). the event is
@@ -186,13 +222,7 @@ async function attempt(
     created_at: new Date(event.created_at).toISOString(),
     data: event.data,
   });
-  const res = await post_signed(
-    endpoint.url,
-    event.id,
-    body,
-    secrets_of(endpoint),
-    opts
-  );
+  const res = await post_endpoint(db, endpoint, event.id, body, opts);
 
   if (is_delivered(res.status)) {
     await db
@@ -540,13 +570,7 @@ export async function send_test(
     created_at: at,
     data: {},
   });
-  const res = await post_signed(
-    endpoint.url,
-    test_id,
-    body,
-    secrets_of(endpoint),
-    opts
-  );
+  const res = await post_endpoint(db, endpoint, test_id, body, opts);
   const delivered = is_delivered(res.status);
   try {
     await db.insert(deliveries).values({

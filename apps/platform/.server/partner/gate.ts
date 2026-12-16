@@ -1,5 +1,7 @@
+import type { RouterContextProvider } from "react-router";
 import { limit_shared, type Quota } from "#/.server/auth/rate-limit";
 import { report_error } from "#/errors/report";
+import { partner_internal_npo_context } from "../cloudflare";
 import type { Db } from "../pg/db";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { find_live_key } from "./keys";
@@ -13,8 +15,11 @@ const QUOTA = { list_write: LIST_WRITE_QUOTA, read: READ_QUOTA } as const;
 export type Bucket = keyof typeof QUOTA;
 
 /** the key's id and nonprofit — the only source of the tenant a request
- * acts on */
+ * acts on. for `PartnerInternal` Service Binding calls, `id` is
+ * `binding:<npo_id>` */
 export type LiveKey = { id: string; npo_id: number };
+
+type PartnerContext = Pick<Readonly<RouterContextProvider>, "get">;
 
 /** one charge against this key's bucket, null when it had room. the shared
  * counter, so the quota holds across instances and the 429 can say when the
@@ -34,8 +39,19 @@ export async function charge(
 
 export async function require_live_key(
   db: DbOrTx,
-  request: Request
+  request: Request,
+  context?: PartnerContext
 ): Promise<LiveKey | Response> {
+  const internal_npo =
+    typeof context?.get === "function"
+      ? context.get(partner_internal_npo_context)
+      : null;
+  if (internal_npo !== null) {
+    if (!Number.isInteger(internal_npo) || internal_npo <= 0) {
+      return problem("key_invalid");
+    }
+    return { id: `binding:${internal_npo}`, npo_id: internal_npo };
+  }
   const token = bearer_token(request);
   const live = token ? await find_live_key(db, token) : null;
   return live ?? problem("key_invalid");
@@ -51,9 +67,10 @@ function bearer_token(request: Request): string | null {
 export async function open_key(
   db: Db,
   request: Request,
-  bucket: Bucket
+  bucket: Bucket,
+  context?: PartnerContext
 ): Promise<LiveKey | Response> {
-  const live = await require_live_key(db, request);
+  const live = await require_live_key(db, request, context);
   if (live instanceof Response) return live;
   return (await charge(db, live.id, bucket)) ?? live;
 }

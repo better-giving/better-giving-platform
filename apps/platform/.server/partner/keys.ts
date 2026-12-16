@@ -67,6 +67,20 @@ async function insert_key(
   return { ...row, key };
 }
 
+/** ensures the nonprofit has a `partner_tenants` row without minting an
+ * external `spk_` partner key. used for hosted sites, which authenticate
+ * through `PartnerInternal` instead of a bearer key */
+export async function ensure_partner_tenant(
+  db: DbOrTx,
+  npo_id: number
+): Promise<void> {
+  const secret = `whsec_${randomBytes(32).toString("base64")}`;
+  await db
+    .insert(partner_tenants)
+    .values({ npo_id, event_secret: seal(secret) })
+    .onConflictDoNothing();
+}
+
 /** a new key for the nonprofit. the first mint also creates its tenant, and
  * only that mint returns the tenant's `whsec_` event secret — every later one
  * returns null, since the secret is stored sealed and never shown again. that

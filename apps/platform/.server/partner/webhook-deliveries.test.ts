@@ -10,6 +10,7 @@ import {
 } from "vitest";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { user } from "../pg/schema/auth";
+import { hosted_sites } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
 import {
   partner_webhook_deliveries as deliveries,
@@ -54,6 +55,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   report_error.mockReset();
+  await t.db.delete(hosted_sites);
   await t.db.delete(partner_events);
   await t.db.delete(endpoints);
   await t.db.delete(partner_keys);
@@ -1557,5 +1559,76 @@ describe("expire", () => {
       (await load(db(), npo, ep.id))?.previous_secret_sealed
     ).not.toBeNull();
     expect(secrets_of((await load(db(), npo, ep.id))!)).toHaveLength(2);
+  });
+});
+
+describe("TenantIngress routing for hosted sites", () => {
+  test("routes the nonprofit's own hosted site events URL over tenant_ingress without HMAC for delivery and test", async () => {
+    const npo = await tenant();
+    await t.db.insert(hosted_sites).values({
+      npo_id: npo,
+      label: "hope-water",
+      state: "live",
+      ready_at: new Date().toISOString(),
+    });
+    const ep = await enabled(
+      npo,
+      "https://hope-water.better.giving/api/sponsor/events"
+    );
+    const ev = await insert_event(t, npo);
+    const d = await queued(ep.id, ev);
+    const ingress = {
+      fetch: vi.fn(async () => new Response(null, { status: 204 })),
+    };
+
+    expect(
+      await attempt_delivery(db(), d.id, { tenant_ingress: ingress })
+    ).toBe("delivered");
+    const test_res = await send_test(db(), npo, ep.id, {
+      tenant_ingress: ingress,
+    });
+    expect(test_res?.delivered).toBe(true);
+    expect(ingress.fetch).toHaveBeenCalledTimes(2);
+    for (const [url, init] of ingress.fetch.mock.calls as unknown as Array<
+      [string, RequestInit]
+    >) {
+      expect(url).toBe("https://hope-water.better.giving/api/sponsor/events");
+      const headers = init.headers as Record<string, string>;
+      expect(headers["webhook-id"]).toBeTruthy();
+      expect(headers["webhook-timestamp"]).toMatch(/^\d+$/);
+      expect(headers["webhook-signature"]).toBeUndefined();
+    }
+  });
+
+  test("never routes an external endpoint or another nonprofit's hosted site URL over tenant_ingress", async () => {
+    const victim = await tenant();
+    const attacker = await tenant();
+    await t.db.insert(hosted_sites).values({
+      npo_id: victim,
+      label: "victim-org",
+      state: "live",
+      ready_at: new Date().toISOString(),
+    });
+    // attacker registers victim's hosted events URL as their own webhook
+    const spoof = await enabled(
+      attacker,
+      "https://victim-org.better.giving/api/sponsor/events"
+    );
+    const ev = await insert_event(t, attacker);
+    const d = await queued(spoof.id, ev);
+    const ingress = {
+      fetch: vi.fn(async () => new Response(null, { status: 204 })),
+    };
+    const public_fetch = vi.fn(async () => new Response(null, { status: 404 }));
+    vi.stubGlobal("fetch", public_fetch);
+    try {
+      const outcome = await attempt_delivery(db(), d.id, {
+        tenant_ingress: ingress,
+      });
+      expect(outcome).toBe("failed");
+      expect(ingress.fetch).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
