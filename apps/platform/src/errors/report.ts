@@ -192,6 +192,7 @@ const INDEXED = [
   "dist_id",
   "order_id",
   "provider",
+  "model",
   "where",
 ] as const;
 

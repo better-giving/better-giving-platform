@@ -38,8 +38,25 @@ const is_retryable_status = (status: number) =>
 export function ai_runtime(): { ai: IAiBinding; gateway_id: string } | null {
   const ai = worker_bindings()?.AI;
   const gateway_id = ai_gateway.id;
-  if (!ai || !gateway_id) return null;
+  if (!ai || !gateway_id || gateway_id === "placeholder") return null;
   return { ai, gateway_id };
+}
+
+export async function http_gateway_error(
+  model: string,
+  res: Response
+): Promise<AiGatewayError> {
+  let detail = "";
+  try {
+    const text = await res.text();
+    if (text) detail = `: ${text.slice(0, 200)}`;
+  } catch {
+    // ignore body read error
+  }
+  return new AiGatewayError(`${model} ${res.status}${detail}`, {
+    status: res.status,
+    retryable: is_retryable_status(res.status),
+  });
 }
 
 const is_record = (value: unknown): value is Record<string, unknown> =>
@@ -111,26 +128,29 @@ export async function run_gateway_json(
   };
 
   return with_timeout(opts.timeout_ms, async (signal) => {
-    const raw = await runtime.ai.run(model, input, { ...run_opts, signal });
+    let response: Response | undefined;
+    const cancel_body = () => {
+      void response?.body?.cancel().catch(() => {});
+    };
+    signal.addEventListener("abort", cancel_body, { once: true });
+    try {
+      const raw = await runtime.ai.run(model, input, { ...run_opts, signal });
 
-    if (raw instanceof Response) {
-      if (!raw.ok) {
-        let detail = "";
-        try {
-          const text = await raw.text();
-          if (text) detail = `: ${text.slice(0, 200)}`;
-        } catch {
-          // ignore body read error
+      if (raw instanceof Response) {
+        response = raw;
+        if (signal.aborted) {
+          cancel_body();
+          throw signal.reason;
         }
-        throw new AiGatewayError(`${model} ${raw.status}${detail}`, {
-          status: raw.status,
-          retryable: is_retryable_status(raw.status),
-        });
+        if (!raw.ok) throw await http_gateway_error(model, raw);
+        const body = await raw.json();
+        return unwrap_gateway_json(model, body, raw.status);
       }
-      const body = await raw.json();
-      return unwrap_gateway_json(model, body, raw.status);
-    }
 
-    return unwrap_gateway_json(model, raw);
+      if (signal.aborted) throw signal.reason;
+      return unwrap_gateway_json(model, raw);
+    } finally {
+      signal.removeEventListener("abort", cancel_body);
+    }
   });
 }

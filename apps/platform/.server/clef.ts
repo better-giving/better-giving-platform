@@ -1,7 +1,7 @@
 import { report_degraded } from "#/errors/report";
 import {
-  AiGatewayError,
   ai_runtime,
+  http_gateway_error,
   run_gateway_json,
   unwrap_gateway_json,
 } from "./cloudflare-ai";
@@ -55,9 +55,13 @@ function rest_credentials(): { account_id: string; api_token: string } | null {
   return { account_id, api_token };
 }
 
+const configured_gateway_id = (): string | undefined =>
+  ai_gateway.id && ai_gateway.id !== "placeholder" ? ai_gateway.id : undefined;
+
 /** whether Clef has a runtime transport configured in this process */
 export const clef_configured = (): boolean =>
-  ai_runtime() !== null || (!!ai_gateway.id && rest_credentials() !== null);
+  ai_runtime() !== null ||
+  (!!configured_gateway_id() && rest_credentials() !== null);
 
 async function run_clef_rest(
   payload: Record<string, unknown>,
@@ -76,18 +80,7 @@ async function run_clef_rest(
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(timeout_ms),
   });
-  if (!res.ok) {
-    let detail = "";
-    try {
-      const text = await res.text();
-      if (text) detail = `: ${text.slice(0, 200)}`;
-    } catch {
-      // ignore body read error
-    }
-    throw new AiGatewayError(`${CLEF_MODEL} ${res.status}${detail}`, {
-      status: res.status,
-    });
-  }
+  if (!res.ok) throw await http_gateway_error(CLEF_MODEL, res);
   const body = await res.json();
   return unwrap_gateway_json(CLEF_MODEL, body, res.status);
 }
@@ -145,7 +138,7 @@ export async function clef_choices<
 ): Promise<TClefAnswers<Q> | null> {
   const runtime = ai_runtime();
   const creds = runtime ? null : rest_credentials();
-  const gateway_id = runtime?.gateway_id ?? ai_gateway.id;
+  const gateway_id = runtime?.gateway_id ?? configured_gateway_id();
   if (!runtime && (!creds || !gateway_id)) return null;
 
   const payload = {

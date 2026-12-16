@@ -113,4 +113,32 @@ describe("run_gateway_json", () => {
     ).rejects.toThrow();
     expect(Date.now() - started).toBeLessThan(1000);
   });
+
+  it("cancels the response stream if a late Response resolves after timeout", async () => {
+    let resolve_run!: (value: Response) => void;
+    state.ai!.run.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolve_run = resolve;
+        })
+    );
+
+    await expect(
+      run_gateway_json("@cf/cloudflare/clef-2", {}, { timeout_ms: 20 })
+    ).rejects.toThrow();
+
+    const cancel = vi.fn(async () => {});
+    const late = new Response(
+      new ReadableStream({
+        cancel,
+      }),
+      { status: 200 }
+    );
+    const json_spy = vi.spyOn(late, "json");
+    resolve_run(late);
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(json_spy).not.toHaveBeenCalled();
+  });
 });
