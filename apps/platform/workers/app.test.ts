@@ -27,16 +27,27 @@ vi.mock("$/pg/db", async () => {
   return { ...create_db_scope(() => ({ db: {}, close })) };
 });
 vi.mock("#/routes/api.cron.grants/handler", () => ({ index: grants_execute }));
-vi.mock("#/routes/api.cron.partner-events/tick", () => ({
-  partner_events_tick,
-}));
+const loaded_jobs = vi.hoisted(() => new Set<string>());
+vi.mock("#/routes/api.cron.partner-events/tick", () => {
+  loaded_jobs.add("partner sweep");
+  return { partner_events_tick };
+});
+// the consumer's own graph (every queue handler) is not what is under test
+const run_queue = vi.hoisted(() => vi.fn());
+vi.mock("./queue", () => {
+  loaded_jobs.add("queue");
+  return { run_queue };
+});
 
 const { cloudflare_context } = await import("$/cloudflare");
-const { SCHEDULE } = await import("./scheduled");
+const submit_tick = vi.hoisted(() => vi.fn());
+vi.mock("./cron-tick", () => ({ submit_tick }));
 const worker = (await import("./app")).default;
+const startup_jobs = [...loaded_jobs];
 
-const cron_of = (job: string) =>
-  Object.entries(SCHEDULE).find(([, j]) => j === job)?.[0] as string;
+test("worker startup leaves background jobs unloaded", () => {
+  expect(startup_jobs).toEqual([]);
+});
 
 const make_ctx = () => {
   const pending: Promise<unknown>[] = [];
@@ -127,35 +138,44 @@ describe("worker entry fetch", () => {
   });
 });
 
-describe("worker entry scheduled", () => {
-  test("runs only the jobs CRON_JOBS names, each in its own pool", async () => {
-    vi.stubEnv("CRON_JOBS", "partner-events");
-    const grants = make_ctx();
-    await worker.scheduled(
-      { cron: cron_of("grants-execute") },
-      {} as never,
-      grants.ctx
-    );
-    expect(grants_execute).not.toHaveBeenCalled();
-    expect(close).not.toHaveBeenCalled();
+describe("worker entry queue", () => {
+  test("hands the batch and the ctx to the consumer", async () => {
+    const { ctx } = make_ctx();
+    const batch = { queue: "q", messages: [] };
 
-    const events = make_ctx();
-    await worker.scheduled(
-      { cron: cron_of("partner-events") },
-      {} as never,
-      events.ctx
-    );
-    await events.settled();
-    expect(partner_events_tick).toHaveBeenCalledTimes(1);
-    expect(close).toHaveBeenCalledTimes(1);
+    await worker.queue(batch, {} as never, ctx);
+
+    expect(run_queue).toHaveBeenCalledWith(batch, ctx);
   });
+});
 
-  test("with CRON_JOBS empty nothing runs", async () => {
-    vi.stubEnv("CRON_JOBS", "");
-    for (const cron of Object.keys(SCHEDULE)) {
-      await worker.scheduled({ cron }, {} as never, make_ctx().ctx);
-    }
+describe("worker entry scheduled", () => {
+  test("the production worker forwards the original grant tick, never a direct payment", async () => {
+    vi.stubEnv("STAGE", "production");
+    const { ctx, settled } = make_ctx();
+    const scheduledTime = Date.UTC(2026, 11, 16);
+    await worker.scheduled(
+      { cron: "0 0 */3 * *", scheduledTime },
+      {} as never,
+      ctx
+    );
+    await settled();
+    expect(submit_tick).toHaveBeenCalledExactlyOnceWith(
+      "grants",
+      scheduledTime
+    );
     expect(grants_execute).not.toHaveBeenCalled();
-    expect(partner_events_tick).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledOnce();
+  });
+  test("the staging partner trigger runs one reconciliation", async () => {
+    const { ctx, settled } = make_ctx();
+    await worker.scheduled(
+      { cron: "1,11,21,31,41,51 * * * *" },
+      {} as never,
+      ctx
+    );
+    await settled();
+    expect(partner_events_tick).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
   });
 });

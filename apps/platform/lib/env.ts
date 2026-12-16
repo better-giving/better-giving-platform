@@ -52,7 +52,6 @@ export const SERVER_KEYS = [
   "FINNHUB_API_KEY",
   "OPENEXCHANGE_APP_ID",
   "SMTP_PASSWORD",
-  "QSTASH_TOKEN",
   "QSTASH_CURRENT_SIGNING_KEY",
   "QSTASH_NEXT_SIGNING_KEY",
   "BLOB_READ_WRITE_TOKEN",
@@ -151,13 +150,7 @@ export type OptionalKey = (typeof OPTIONAL_KEYS)[number];
 export const is_optional = (k: string): k is OptionalKey =>
   (OPTIONAL_KEYS as readonly string[]).includes(k);
 
-// the optional keys a serve requires, declared by the stage in
-// REQUIRED_KEYS as a comma-separated list of names. the check reads the list by
-// name: it requires exactly what the deployment declares rather than inferring
-// it from STAGE, and production declares its three in cloudflare.config.ts. a
-// name that is not an optional key can only be a deploy-config typo, so it
-// throws instead of quietly requiring nothing; a build reads no list, since it
-// checks client keys only.
+// Reject unknown names so a typo cannot silently disable a required check.
 export function declared_required_keys(env: {
   REQUIRED_KEYS?: string;
 }): readonly OptionalKey[] {

@@ -19,10 +19,15 @@ const deductions = vi.hoisted(() => ({ on: false }));
 const verify_qstash = vi.hoisted(() => vi.fn());
 const schedule = vi.hoisted(() => vi.fn(async (..._msgs: unknown[]) => {}));
 const transfer_get = vi.hoisted(() =>
-  vi.fn(async (id: number): Promise<{ id: number; status?: string }> => ({
-    id,
-    status: "funds_refunded",
-  }))
+  vi.fn(
+    async (
+      id: number
+    ): Promise<{ id: number; status?: string; targetAccount?: number }> => ({
+      id,
+      status: "funds_refunded",
+      targetAccount: 555,
+    })
+  )
 );
 
 vi.mock("#/errors/report", () => ({ report_error }));
@@ -1338,7 +1343,11 @@ describe("poll_wise_returns", () => {
     });
   });
 
-  describe("the daily cron route", () => {
+  describe("the daily Wise returns check", () => {
+    const poll = async () => {
+      const { run_tick } = await import("../../workers/cron-tick");
+      await run_tick({ job: "wise-returns", at: Date.UTC(2025, 0, 1, 2, 30) });
+    };
     const deliver = async () =>
       (await cron_action({
         request: new Request("https://bg.test/api/cron/wise-returns", {
@@ -1351,14 +1360,23 @@ describe("poll_wise_returns", () => {
       transfer_get.mockClear();
     });
 
-    test("a verified tick reads each transfer's state from wise", async () => {
+    test("a signed QStash callback cannot start a second poll", async () => {
+      const npo = await seed_npo(0);
+      await seed_settlement(npo.id, "1001");
+
+      expect((await deliver()).status).toBe(204);
+      expect(verify_qstash).toHaveBeenCalledOnce();
+      expect(transfer_get).not.toHaveBeenCalled();
+      expect(await status_of("1001")).toBe("");
+    });
+
+    test("the Cloudflare job reads each transfer's state from Wise", async () => {
       const npo = await seed_npo(0);
       await seed_settlement(npo.id, "2449407370");
 
-      const res = await deliver();
+      await poll();
 
-      expect(res.status).toBe(200);
-      expect(verify_qstash).toHaveBeenCalledOnce();
+      expect(transfer_get).toHaveBeenCalledOnce();
       expect(transfer_get).toHaveBeenCalledWith(2449407370);
       expect(await status_of("2449407370")).toBe("returned");
     });
@@ -1377,8 +1395,9 @@ describe("poll_wise_returns", () => {
       await seed_settlement(npo.id, "1001");
       transfer_get.mockResolvedValueOnce({ id: 1001 });
 
-      await deliver();
+      await poll();
 
+      expect(transfer_get).toHaveBeenCalledWith(1001);
       expect(await status_of("1001")).toBe("");
       expect(report_error).toHaveBeenCalledWith(
         expect.objectContaining({

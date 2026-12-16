@@ -75,12 +75,12 @@ function gross_wire_row(
 /**
  * 1 day before the 3-day cycle
  */
-export async function index() {
+export async function index({ require_delivery = false } = {}) {
   try {
     const grants = await pending_payouts();
     if (grants.length === 0) {
       console.info("No pending grants to process");
-      return;
+      return "empty";
     }
 
     const by_npo = group_by(grants, (g) => g.npo_id);
@@ -142,8 +142,14 @@ export async function index() {
       to: [emails.tim, emails.chauncey, emails.jms],
     });
 
+    if (!res.data?.id || res.data.id === "skipped") {
+      if (require_delivery) throw new Error("grant notice delivery failed");
+      return;
+    }
     console.info("sent report", res);
+    return "sent";
   } catch (err) {
+    if (require_delivery) throw err;
     report_error(err);
   }
 }

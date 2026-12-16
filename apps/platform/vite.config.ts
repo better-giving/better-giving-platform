@@ -188,6 +188,8 @@ export default defineConfig((config) => {
           // when unset, production when "production". a build for one must
           // never serve a cache hit for the other.
           "CLOUDFLARE_ENV",
+          // A preview omits scheduled triggers and the live consumer.
+          "CF_PREVIEW",
           // workers builds' commit sha: cloudflare.config.ts declares its first
           // 8 characters as the worker's RELEASE, and the sourcemap upload above
           // names its release and gates on it. keyed, not passed through,

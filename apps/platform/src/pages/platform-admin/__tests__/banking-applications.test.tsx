@@ -309,7 +309,7 @@ describe("application detail", () => {
       .not.toHaveAttribute("aria-disabled", "true");
   });
 
-  it("shows approved badge when already approved", async () => {
+  it("shows the approved badge and disables both verdicts", async () => {
     const npo = await seed_npo();
     const bapp_id = await seed_bapp(npo.id, { status: "approved" });
     const row = await get_bapp(bapp_id);
@@ -499,32 +499,6 @@ describe("approve flow", () => {
       expect(updated.status).toBe("default");
     }
   );
-
-  it("approve button disabled after verdict", async () => {
-    const npo = await seed_npo();
-    const bapp_id = await seed_bapp(npo.id, { status: "approved" });
-    const row = await get_bapp(bapp_id);
-
-    const Stub = createRoutesStub([
-      {
-        path: "/platform/banking-applications/:id",
-        Component: DetailPage,
-        HydrateFallback: () => null,
-        loader: () => ({ ...WISE_FIXTURE, ba: row }),
-      },
-    ]);
-
-    const screen = await render(
-      <Stub initialEntries={[`/platform/banking-applications/${bapp_id}`]} />
-    );
-
-    await expect
-      .element(screen.getByText("Approved", { exact: true }))
-      .toBeVisible();
-    await expect
-      .element(screen.getByRole("link", { name: /approve/i }))
-      .toHaveAttribute("aria-disabled", "true");
-  });
 });
 
 describe("reject flow", () => {

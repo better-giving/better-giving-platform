@@ -60,7 +60,7 @@ export async function index(event?: IInput) {
  * wise's delivery under its transfer. `pending_payouts` never returns these
  * rows, so without this they sit unpaid and unannounced
  */
-async function alert_unsettled_claims() {
+export async function alert_unsettled_claims() {
   try {
     const stuck = await processing_payouts();
     if (stuck.length === 0) return;

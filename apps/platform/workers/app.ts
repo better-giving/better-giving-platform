@@ -8,12 +8,12 @@ import {
   type IWorkerEnv,
 } from "$/cloudflare";
 import { with_db_scope } from "$/pg/db";
+import type { IQueueBatch } from "./queue";
 import {
   check_rate_limit,
   type IRateLimitCtx,
   type IRateLimitEnv,
 } from "./rate-limit";
-import { run_scheduled } from "./scheduled";
 
 // a Durable Object class is found by its export from the entry; its
 // declaration is in cloudflare.config.ts
@@ -31,8 +31,19 @@ const app = withSentry(sentry_options, {
     // a pool of its own: workerd hangs a request that reuses another's socket
     return with_db_scope(ctx, () => handler(request, context));
   },
-  scheduled(controller: { cron: string }, _env: IWorkerEnv, ctx: IWorkerCtx) {
-    return run_scheduled(controller.cron, ctx);
+  // Loading the job handlers at startup pulls in payment and email clients
+  // before the Worker receives its first event.
+  async scheduled(
+    controller: { cron: string; scheduledTime?: number },
+    _env: IWorkerEnv,
+    ctx: IWorkerCtx
+  ) {
+    const { run_scheduled } = await import("./scheduled");
+    return run_scheduled(controller.cron, ctx, controller.scheduledTime);
+  },
+  async queue(batch: IQueueBatch, _env: IWorkerEnv, ctx: IWorkerCtx) {
+    const { run_queue } = await import("./queue");
+    return run_queue(batch, ctx);
   },
 });
 
@@ -54,11 +65,15 @@ export default {
     return app.fetch(request, env, ctx);
   },
   async scheduled(
-    controller: { cron: string },
+    controller: { cron: string; scheduledTime?: number },
     env: IWorkerEnv,
     ctx: IWorkerCtx
   ) {
     await server_build();
     return app.scheduled(controller, env, ctx);
+  },
+  async queue(batch: IQueueBatch, env: IWorkerEnv, ctx: IWorkerCtx) {
+    await server_build();
+    return app.queue(batch, env, ctx);
   },
 };

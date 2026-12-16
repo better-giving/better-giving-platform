@@ -31,5 +31,15 @@ export const referrals_hub = `${INTERCOM_HELP}/collections/13341032-referral-pro
 export const BLOB_STORE_HOST =
   "cnfc6hjkztdschkg.public.blob.vercel-storage.com";
 
+/** the CDN that serves the public static assets (images, videos, downloads) */
+export const STATIC_ORIGIN = "https://cdn.better.giving";
+
+/**
+ * some object names contain a literal `%20`. encode each segment so the
+ * CDN receives that name with its percent sign and the slashes stay intact.
+ */
+const encode_key = (path: string) =>
+  path.split("/").map(encodeURIComponent).join("/");
+
 export const static_url = (path: string) =>
-  `https://${BLOB_STORE_HOST}/migrated/static/${path}`;
+  `${STATIC_ORIGIN}/migrated/static/${encode_key(path)}`;

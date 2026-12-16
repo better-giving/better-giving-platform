@@ -1,7 +1,12 @@
 import { Badge } from "@better-giving/ui";
 import { Download, ExternalLink, FileText } from "lucide-react";
 import { useState } from "react";
-import { type Resource, type ResourceType, TYPE_LABELS } from "./data";
+import {
+  type Resource,
+  resource_file,
+  type ResourceType,
+  TYPE_LABELS,
+} from "./data";
 
 const badge_variants: Record<ResourceType, "neutral" | "success" | "primary"> =
   {
@@ -15,7 +20,7 @@ export function ResourceCard({ resource }: { resource: Resource }) {
   return (
     <div className="card grid grid-rows-[auto_auto_1fr_auto_auto] gap-3">
       <div className="flex items-center gap-3">
-        <FileText className="text-primary shrink-0 icon-xl" />
+        <FileText className="text-primary shrink-0 icon-xs" />
         <Badge variant={badge_variants[resource.type]}>
           {TYPE_LABELS[resource.type]}
         </Badge>
@@ -34,11 +39,15 @@ export function ResourceCard({ resource }: { resource: Resource }) {
           onClick={async () => {
             set_pending(true);
             try {
-              const res = await fetch(resource.url);
+              const file = resource_file(resource);
+              const res = await fetch(
+                `/api/resources/download/${encodeURIComponent(file)}`
+              );
+              if (!res.ok) return;
               const blob = await res.blob();
               const a = document.createElement("a");
               a.href = URL.createObjectURL(blob);
-              a.download = resource.url.split("/").pop() || "download.pdf";
+              a.download = file;
               a.click();
               URL.revokeObjectURL(a.href);
             } finally {
@@ -47,7 +56,7 @@ export function ResourceCard({ resource }: { resource: Resource }) {
           }}
           className="btn btn-sm btn-primary gap-1.5"
         >
-          <Download className="icon-sm" />
+          <Download className="icon-xs" />
           {pending ? "Downloading..." : "Download"}
         </button>
         <a
@@ -56,7 +65,7 @@ export function ResourceCard({ resource }: { resource: Resource }) {
           rel="noopener noreferrer"
           className="btn btn-sm btn-secondary gap-1.5"
         >
-          <ExternalLink className="icon-sm" />
+          <ExternalLink className="icon-xs" />
           View
         </a>
       </div>

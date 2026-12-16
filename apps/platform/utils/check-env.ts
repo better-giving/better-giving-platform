@@ -104,9 +104,7 @@ export function missing_keys(
 ) {
   const required =
     command === "build" ? CLIENT_KEYS : [...SERVER_KEYS, ...CLIENT_KEYS];
-  // a serve requires the optional keys its deployment declares in
-  // REQUIRED_KEYS, whatever its STAGE is; a build checks client keys only and
-  // declares no list
+  // Client builds can run without any server settings.
   const declared = command === "serve" ? declared_required_keys(env) : [];
   return required.filter(
     (k) => (!is_optional(k) || declared.includes(k)) && !env[k]?.trim()

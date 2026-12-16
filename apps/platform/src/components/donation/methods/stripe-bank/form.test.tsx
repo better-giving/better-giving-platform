@@ -66,6 +66,14 @@ describe("Bank transfer form", () => {
       ).toBe(4)
     );
 
+    await expect
+      .element(
+        screen.getByText(
+          "0.8% fee, capped at $5. Saves vs. card (2.2% + $0.30)."
+        )
+      )
+      .toBeVisible();
+
     // no express checkout / paypal
     await expect
       .element(screen.getByText(/express checkout/i))
@@ -266,27 +274,6 @@ describe("Bank transfer form", () => {
     await screen.getByRole("button", { name: /continue/i }).click();
     await vi.waitFor(() => expect(don_set_mock).toHaveBeenCalledOnce());
     don_set_mock.mockReset();
-  });
-
-  test("fee info line visible", async () => {
-    const init: Init = {
-      base_url: "",
-      source: "bg-marketplace",
-      config: null,
-      recipient: donation_recipient_init(),
-      mode: "live",
-    };
-    don_mock.value = init;
-
-    const screen = await render(<Form step="form" type="stripe_bank" />);
-
-    await expect
-      .element(
-        screen.getByText(
-          "0.8% fee, capped at $5. Saves vs. card (2.2% + $0.30)."
-        )
-      )
-      .toBeVisible();
   });
 
   test("a pinned mount insets the fields and sticks the button", async () => {

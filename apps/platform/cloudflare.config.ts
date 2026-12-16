@@ -16,14 +16,12 @@
 // are secrets. a secret is declared by name; its value is set outside the
 // config, with `cf workers secrets update <NAME> --worker <worker>`. declare
 // one on a stage only when that stage's worker holds it. lib/env.ts
-// OPTIONAL_KEYS says what an optional one's absence does; production declares
-// REQUIRED_KEYS naming SLACK_BOT_TOKEN, SMTP_PASSWORD and HUBSPOT_ACCESS_TOKEN,
-// the optional keys a check_env serve of that stage requires. keys the server
-// reads but no stage sets (CRON_JOBS, so no cron job runs; HOSTING_URL,
-// HOSTING_TOKEN, STRIPE_CONNECT_ROUTING, CONNECTOR_ORIGINS,
-// AGENT_DONATION_TOKEN) are off until added here.
+// OPTIONAL_KEYS describes the defaults for missing settings. Neither stage
+// sets HOSTING_URL, HOSTING_TOKEN, STRIPE_CONNECT_ROUTING, CONNECTOR_ORIGINS
+// or AGENT_DONATION_TOKEN.
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 import * as entrypoint from "./workers/app.ts" with { type: "cf-worker" };
+import { HANDOFF, PARTNER_CRON } from "./workers/cron-plan.ts";
 
 // the secrets every stage holds: names only.
 const SECRETS = [
@@ -47,7 +45,6 @@ const SECRETS = [
   "COINGECKO_API_KEY",
   "FINNHUB_API_KEY",
   "OPENEXCHANGE_APP_ID",
-  "QSTASH_TOKEN",
   "QSTASH_CURRENT_SIGNING_KEY",
   "QSTASH_NEXT_SIGNING_KEY",
   "BLOB_READ_WRITE_TOKEN",
@@ -253,12 +250,11 @@ const plans = (p: typeof STAGING_PLANS) => ({
   PAYPAL_PLANS_ANNUAL: JSON.stringify(p.ANNUAL),
 });
 
-// staging's sandbox hosts and accounts, and the only stage that overrides a
-// hosted site's origin
 const STAGING_VARS = {
   ...SHARED_VARS,
   ...plans(STAGING_PLANS),
   STAGE: "staging",
+
   ANVIL_FSA_TEMPLATE_ID: "p4zqMt8s35dvsVkitVr4",
   ANVIL_ORG_SLUG: "better-giving",
   BASE_URL: "https://staging.better.giving",
@@ -289,8 +285,6 @@ const PRODUCTION_VARS = {
   ANVIL_ORG_SLUG: "angel-protocol",
   BASE_URL: "https://better.giving",
   CHARIOT_API_URL: "https://api.givechariot.com",
-  // where the connector allow screen returns the browser: declared here and
-  // read by .server/connector/return-url.ts
   CONNECTOR_RETURN_URL: "https://app.connect.better.giving/connect/return",
   GOOGLE_CLIENT_ID:
     "963505153395-nt6adrhdbenk9l05ir1btbg4hil53mp4.apps.googleusercontent.com",
@@ -301,10 +295,8 @@ const PRODUCTION_VARS = {
     "AZqmhZ0gvsk9j-97OhOPMUWtA2hL1e0JK7UfOvfXYYs5ZxbD1Hzs52_Laq9ZXG1jov4wyBoX2198aUK_",
   PAYPAL_PRODUCT_ID: "PROD-9UC45044WN0618257",
   PAYPAL_WEBHOOK_ID: "30545633DX4877836",
-  // the optional keys a serve in this stage requires (lib/env.ts
-  // declared_required_keys, read by utils/check-env.ts by name). the worker
-  // never reads this list: it is the stage's declaration of which optional
-  // keys its deployment must supply.
+  // check_env enforces this list when serving locally with these settings.
+  // The deployed Worker gets the same three secrets from PRODUCTION_SECRETS.
   REQUIRED_KEYS: "SLACK_BOT_TOKEN,SMTP_PASSWORD,HUBSPOT_ACCESS_TOKEN",
   STRIPE_SUBS_PRODUCT_ID: "prod_PW6kMSVO5VIITC",
   UPLOADS_PUBLIC_URL: "https://cdn.better.giving",
@@ -350,6 +342,19 @@ const rate_limit_bindings = Object.fromEntries(
     }),
   ])
 );
+
+// each stage's own queue and dead letter queue, created by `cf deploy` from
+// the bindings and the consumer below. the consumer's retries live in the
+// registry, per kind (workers/queue.ts); the queue's max_retries only has to
+// sit at the highest of them (5, a test holds it there), because a message the
+// consumer acked or dead-lettered by hand never reaches it. one worker holds
+// the producer, the consumer and the dead letter queue's producer
+const QUEUE = is_production
+  ? "better-giving-platform-queue"
+  : "bg-platform-staging-queue";
+const QUEUE_DLQ = is_production
+  ? "better-giving-platform-dlq"
+  : "bg-platform-staging-dlq";
 
 const secret_bindings = Object.fromEntries(
   [...SECRETS, ...(is_production ? PRODUCTION_SECRETS : STAGING_SECRETS)].map(
@@ -426,21 +431,35 @@ export default defineConfig(({ isPreview }) => {
         logs: { enabled: true },
         traces: { enabled: false },
       },
-      // the jobs on each cron are SCHEDULE in workers/scheduled.ts, which a test
-      // holds to this list; CRON_JOBS decides which of them run.
-      // "*/10 * * * *" (partner-events) is a placeholder: qstash's schedule for
-      // it is not in the repo.
-      // a preview carries none: crons belong to the real worker, and a preview
-      // upload rejects the field.
+      // a preview carries none: crons and the consumer belong to the real
+      // worker, and a preview upload rejects the field.
       ...(is_preview
         ? {}
         : {
             triggers: [
-              triggers.scheduled({
-                schedule: "0 0 2,5,8,11,14,17,20,23,26,29 * *",
+              ...Object.keys(HANDOFF).map((schedule) =>
+                triggers.scheduled({ schedule })
+              ),
+              ...(is_production
+                ? []
+                : [triggers.scheduled({ schedule: PARTNER_CRON })]),
+              // batches of 10 are run one message at a time, in one db scope,
+              // and one batch at a time. the nav ledger (splits, refused
+              // transfers, the daily nav update) and the weekly country totals
+              // read a shared row and write from it with no lock, so two at
+              // once would lose one's units or amount: lock them all before
+              // raising this, and keep a cap so a backlog cannot open 250 pools
+              // on neon. a message that was never acked is retried after a
+              // minute
+              triggers.queue({
+                name: QUEUE,
+                deadLetterQueue: QUEUE_DLQ,
+                maxBatchSize: 10,
+                maxBatchTimeout: 5,
+                maxConcurrency: 1,
+                maxRetries: 5,
+                retryDelay: 60,
               }),
-              triggers.scheduled({ schedule: "0 0 1 1,2,3,4,6,8,9,11 *" }),
-              triggers.scheduled({ schedule: "*/10 * * * *" }),
             ],
           }),
       // the paid plan's ceiling, 5 min of cpu (default 30 s). worker-wide, so it
@@ -482,6 +501,9 @@ export default defineConfig(({ isPreview }) => {
           is_production ? HYPERDRIVE_IDS.production : HYPERDRIVE_IDS.staging
         ),
         ...rate_limit_bindings,
+        // producers (.server/kit/queue-cf.ts, workers/queue.ts)
+        QUEUE: bindings.queue({ name: QUEUE }),
+        QUEUE_DLQ: bindings.queue({ name: QUEUE_DLQ }),
         ...secret_bindings,
         // every text var is declared here and the dashboard is not their
         // source: cf has no `keep_vars` equivalent, so a deploy replaces the

@@ -99,20 +99,13 @@ const count_of_form = async () => {
   return page.items.find((f) => f.id === FORM_ID)?.donation_count;
 };
 
-test("a gift through a 5-member fund form counts once", async () => {
+test("the form counts a five-member fund gift once and removes it once on refund", async () => {
   await seed_gift("don-fund", member_ids);
   expect(await count_of_form()).toBe(1);
-});
 
-test("each parent donation on the form counts once", async () => {
-  await seed_gift("don-fund", member_ids);
   await seed_gift("don-single", [owner_id]);
   expect(await count_of_form()).toBe(2);
-});
 
-test("a refunded fund gift leaves the count, once, not once per member", async () => {
-  await seed_gift("don-fund", member_ids);
-  await seed_gift("don-single", [owner_id]);
   await test_db
     .current!.db.update(dists)
     .set({ status: "refunded" })

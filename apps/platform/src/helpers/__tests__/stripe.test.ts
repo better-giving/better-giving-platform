@@ -11,14 +11,6 @@ describe("to_atomic_c", () => {
     expect(to_atomic_c("USD")(19.99)).toBe(1999);
   });
 
-  test("leaves a zero-decimal currency at its face amount", () => {
-    expect(to_atomic_c("JPY")(1000)).toBe(1000);
-    expect(to_atomic_c("KRW")(5000)).toBe(5000);
-    expect(to_atomic_c("VND")(100)).toBe(100);
-    expect(to_atomic_c("CLP")(1)).toBe(1);
-    expect(to_atomic_c("XOF")(250)).toBe(250);
-  });
-
   test("handles currency code case insensitivity", () => {
     expect(to_atomic_c("usd")(10.5)).toBe(1050);
     expect(to_atomic_c("USD")(10.5)).toBe(1050);
@@ -85,7 +77,7 @@ describe("to_atomic_c", () => {
     expect(to_atomic_c("UNKNOWN")(100)).toBe(10000);
   });
 
-  test("handles all zero-decimal currencies", () => {
+  test("leaves every zero-decimal currency at its face amount", () => {
     const zeroCurrencies = [
       "BIF",
       "CLP",
@@ -104,8 +96,12 @@ describe("to_atomic_c", () => {
       "XPF",
     ];
     for (const currency of zeroCurrencies) {
-      expect(to_atomic_c(currency)(100)).toBe(100);
+      expect(to_atomic_c(currency)(100), currency).toBe(100);
     }
+    expect(to_atomic_c("JPY")(1000)).toBe(1000);
+    expect(to_atomic_c("KRW")(5000)).toBe(5000);
+    expect(to_atomic_c("CLP")(1)).toBe(1);
+    expect(to_atomic_c("XOF")(250)).toBe(250);
   });
 
   test("handles special case currencies", () => {
@@ -150,22 +146,14 @@ describe("to_atomic_c", () => {
     expect(to_atomic_c("TWD")(100.6)).toBe(10100);
   });
 
-  test("handles three-decimal currencies", () => {
-    // the atomic unit is a thousandth, so 10.50 KWD is 10500 fils
-    expect(to_atomic_c("KWD")(10.5)).toBe(10500);
-    expect(to_atomic_c("TND")(2.92)).toBe(2920);
-    expect(to_atomic_c("BHD")(1)).toBe(1000);
+  test("scales three-decimal currencies to thousandths in multiples of 10", () => {
+    // Keep the 100 JOD case above the sweep's 50-unit limit.
     expect(to_atomic_c("JOD")(100)).toBe(100000);
-    expect(to_atomic_c("OMR")(0.01)).toBe(10);
-  });
-
-  test("three-decimal amounts are always a multiple of 10", () => {
-    // stripe rejects one that is not
-    const uncharged: number[] = [];
+    const uncharged: string[] = [];
     for (const c of ["BHD", "JOD", "KWD", "OMR", "TND"]) {
       for (let cents = 1; cents <= 5000; cents++) {
         const atomic = to_atomic_c(c)(cents / 100);
-        if (atomic % 10 !== 0 || atomic !== cents * 10) uncharged.push(cents);
+        if (atomic !== cents * 10) uncharged.push(`${c} ${cents / 100}`);
       }
     }
     expect(uncharged).toEqual([]);

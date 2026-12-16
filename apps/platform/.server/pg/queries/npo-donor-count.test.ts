@@ -93,11 +93,6 @@ async function seed_gift(id: string, email: string, shares: IShare[]) {
   );
 }
 
-test("a settled gift counts its donor", async () => {
-  await seed_gift("don-1", "jane@x.com", [{ to_id: npo_id }]);
-  expect(await npo_donor_count(npo_id)).toBe(1);
-});
-
 test("refunded and refunded_loss gifts don't count", async () => {
   await seed_gift("don-1", "jane@x.com", [{ to_id: npo_id }]);
   await seed_gift("don-2", "bob@x.com", [
@@ -109,8 +104,10 @@ test("refunded and refunded_loss gifts don't count", async () => {
   expect(await npo_donor_count(npo_id)).toBe(1);
 });
 
-test("a repeat donor counts once", async () => {
+test("the nonprofit counts a donor once across two settled gifts", async () => {
   await seed_gift("don-1", "jane@x.com", [{ to_id: npo_id }]);
+  expect(await npo_donor_count(npo_id)).toBe(1);
+
   await seed_gift("don-2", "jane@x.com", [{ to_id: npo_id }]);
   expect(await npo_donor_count(npo_id)).toBe(1);
 });

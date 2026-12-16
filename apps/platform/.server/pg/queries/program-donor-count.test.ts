@@ -96,11 +96,6 @@ async function seed_gift(id: string, email: string, gift: IGift) {
   });
 }
 
-test("a settled gift to the program counts its donor", async () => {
-  await seed_gift("don-1", "jane@x.com", { program_id: PROG });
-  expect(await program_donor_count(PROG)).toBe(1);
-});
-
 test("refunded and refunded_loss gifts don't count", async () => {
   await seed_gift("don-1", "jane@x.com", { program_id: PROG });
   await seed_gift("don-2", "bob@x.com", {
@@ -114,8 +109,10 @@ test("refunded and refunded_loss gifts don't count", async () => {
   expect(await program_donor_count(PROG)).toBe(1);
 });
 
-test("a repeat donor counts once", async () => {
+test("the program counts a donor once across two settled gifts", async () => {
   await seed_gift("don-1", "jane@x.com", { program_id: PROG });
+  expect(await program_donor_count(PROG)).toBe(1);
+
   await seed_gift("don-2", "jane@x.com", { program_id: PROG });
   expect(await program_donor_count(PROG)).toBe(1);
 });
