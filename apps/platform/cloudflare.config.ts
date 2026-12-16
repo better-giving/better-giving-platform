@@ -440,16 +440,20 @@ export default defineConfig(({ isPreview }) => {
               ...(is_production
                 ? []
                 : [triggers.scheduled({ schedule: PARTNER_CRON })]),
-              // batches of 10 are run one message at a time, in one db scope.
-              // concurrency is capped so a backlog cannot open 250 pools on
-              // neon at once; a message that was never acked is retried after
-              // a minute
+              // batches of 10 are run one message at a time, in one db scope,
+              // and one batch at a time. the nav ledger (splits, refused
+              // transfers, the daily nav update) and the weekly country totals
+              // read a shared row and write from it with no lock, so two at
+              // once would lose one's units or amount: lock them all before
+              // raising this, and keep a cap so a backlog cannot open 250 pools
+              // on neon. a message that was never acked is retried after a
+              // minute
               triggers.queue({
                 name: QUEUE,
                 deadLetterQueue: QUEUE_DLQ,
                 maxBatchSize: 10,
                 maxBatchTimeout: 5,
-                maxConcurrency: 5,
+                maxConcurrency: 1,
                 maxRetries: 5,
                 retryDelay: 60,
               }),

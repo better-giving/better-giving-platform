@@ -21,6 +21,7 @@ interface IConfig {
       schedule?: string;
       name?: string;
       deadLetterQueue?: string;
+      maxConcurrency?: number;
       maxRetries?: number;
       maxBatchSize?: number;
     }[];
@@ -483,6 +484,13 @@ describe("cloudflare.config.ts queues", () => {
     };
     const [staging, production] = [await names(), await names("production")];
     expect(staging.filter((n) => production.includes(n))).toEqual([]);
+  });
+
+  // the nav ledger and the weekly country totals are written without a lock
+  test("each stage runs one batch at a time", async () => {
+    for (const w of [await load(), await load("production")]) {
+      expect(consumers_of(w)[0]?.maxConcurrency).toBe(1);
+    }
   });
 
   // a kind's retries are driven by the consumer; the queue's own max_retries

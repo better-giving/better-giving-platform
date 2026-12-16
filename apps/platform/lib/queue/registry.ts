@@ -389,7 +389,7 @@ const delivery: Partial<{ [K in Kind]: IDelivery }> = {
     backoff_s: [60, 10 * 60, 60 * 60, 4 * 60 * 60, 24 * 60 * 60],
   },
   // the first push of an event, sent through `schedule` right after its commit
-  // so a tenant host that is slow or down never holds a queue lane. a failed
+  // so a tenant host that is slow or down never holds up that write. a failed
   // attempt is recorded on the row and retried by the partner-events sweep for
   // 72 hours, so this carries no qstash retries of its own
   "partner-event": { delay_s: 0 },
