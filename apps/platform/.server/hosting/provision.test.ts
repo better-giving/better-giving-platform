@@ -1926,7 +1926,12 @@ describe("in-flight repair and legacy partner key cleanup", () => {
     hosting.fail_next_on(
       "put_tenant",
       () =>
-        new HostingError({ status: null, message: "timeout", retryable: true })
+        new HostingError({
+          status: null,
+          code: "unreachable",
+          message: "timeout",
+          retryable: true,
+        })
     );
     const timed_out = await run(hosting, npo.id);
     expect(timed_out.site.state).toBe("creating");
@@ -1986,7 +1991,13 @@ describe("in-flight repair and legacy partner key cleanup", () => {
     // a 422 refusal leaves legacy_main unrevoked
     hosting.fail_next_on(
       "put_tenant",
-      () => new HostingError({ status: 422, message: "bad", retryable: false })
+      () =>
+        new HostingError({
+          status: 422,
+          code: "invalid",
+          message: "bad",
+          retryable: false,
+        })
     );
     const refused = await run(hosting, npo.id);
     expect(refused.site.state).toBe("failed");
