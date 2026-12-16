@@ -1,6 +1,5 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { BlobNotFoundError, head, put } from "@vercel/blob";
 import { AwsClient } from "aws4fetch";
 
 // asset_base_url is expected to end in "/" (vite base convention).
@@ -8,12 +7,7 @@ import { AwsClient } from "aws4fetch";
 // mirror content-hashed client assets to the deploy-independent store behind
 // ASSET_BASE_URL so html cached from a rotated-out deployment can still load
 // its assets (see vite.config.ts `base` + entry.server.tsx skew-protection note).
-// the base url picks the store: a vercel blob host (*.blob.vercel-storage.com)
-// uploads to blob, any other base uploads to cloudflare r2 (S3 api, behind
-// cloudflare's cache) and needs all four ASSETS_S3_* vars. the base is what the
-// html points at, so the upload can never target a store the html doesn't read
-// — preview/staging may carry the ASSETS_S3_* vars while their base is still
-// blob, and those vars are then ignored.
+// ASSET_BASE_URL must serve the R2 bucket configured by ASSETS_S3_*.
 //
 // only the client build's assets/** folder is uploaded: every file there is
 // content-hashed and immutable, so the upload is append-only and safe to skip
@@ -28,11 +22,7 @@ import { AwsClient } from "aws4fetch";
 // already uploads them out-of-band. they're as numerous as the js chunks and
 // larger, and churn on every content-hash change, so mirroring them is pure
 // waste — the bulk of the per-deploy re-upload volume.
-//
-// blob path: reads BLOB_READ_WRITE_TOKEN from env (via @vercel/blob); the
-// asset base url must point at the same blob store that token writes to.
-// r2 path: the base url must be the custom domain in front of ASSETS_S3_BUCKET.
-const BLOB_HOST = ".blob.vercel-storage.com";
+
 const CONCURRENCY = 12;
 const IMMUTABLE_MAX_AGE = 31_536_000; // 1y — hashed assets never change
 const PROBE_TRIES = 5;
@@ -94,7 +84,7 @@ function r2_from_env(env: Env): R2 {
   const missing = S3_KEYS.filter((k) => !env[k]);
   if (missing.length > 0) {
     throw new Error(
-      `[upload-client-assets] ASSET_BASE_URL is not a vercel blob host, so assets upload to R2 — missing ${missing.join(", ")}`
+      `[upload-client-assets] R2 asset upload — missing ${missing.join(", ")}`
     );
   }
   return {
@@ -120,14 +110,8 @@ export async function upload_client_assets(
 ) {
   const { dir } = opts;
   const env = opts.env ?? process.env;
-  const is_blob = new URL(asset_base_url).hostname.endsWith(BLOB_HOST);
-  if (is_blob && S3_KEYS.some((k) => env[k])) {
-    console.log(
-      "[upload-client-assets] ASSET_BASE_URL is a vercel blob host; ASSETS_S3_* ignored"
-    );
-  }
-  const r2 = is_blob ? null : r2_from_env(env);
-  if (r2 && opts.probe_delay_ms !== undefined) {
+  const r2 = r2_from_env(env);
+  if (opts.probe_delay_ms !== undefined) {
     r2.retry_ms = opts.probe_delay_ms;
   }
   const entries = await readdir(dir, {
@@ -138,7 +122,7 @@ export async function upload_client_assets(
     .filter((e) => e.isFile() && !e.name.endsWith(".map"))
     .map((e) => path.relative(dir, path.join(e.parentPath, e.name)));
   // fail on an unmapped extension before anything is uploaded
-  if (r2) for (const rel of rel_paths) content_type(rel);
+  for (const rel of rel_paths) content_type(rel);
 
   const fresh: string[] = [];
   let uploaded = 0;
@@ -147,9 +131,7 @@ export async function upload_client_assets(
     await Promise.all(
       rel_paths.slice(i, i + CONCURRENCY).map(async (rel) => {
         const pathname = `assets/${rel.split(path.sep).join("/")}`;
-        const did_upload = r2
-          ? await put_r2(r2, pathname, path.join(dir, rel), rel)
-          : await put_blob(asset_base_url, pathname, path.join(dir, rel));
+        const did_upload = await put_r2(r2, pathname, path.join(dir, rel), rel);
         if (did_upload) {
           uploaded++;
           fresh.push(rel);
@@ -157,20 +139,18 @@ export async function upload_client_assets(
       })
     );
   }
-  if (r2) {
-    const delay = opts.probe_delay_ms ?? PROBE_DELAY_MS;
-    await probe_sentinel(r2, asset_base_url, delay);
-    await probe_asset(
-      r2,
-      asset_base_url,
-      dir,
-      probe_rel(fresh.length ? fresh : rel_paths),
-      app_origin(env),
-      delay
-    );
-  }
+  const delay = opts.probe_delay_ms ?? PROBE_DELAY_MS;
+  await probe_sentinel(r2, asset_base_url, delay);
+  await probe_asset(
+    r2,
+    asset_base_url,
+    dir,
+    probe_rel(fresh.length ? fresh : rel_paths),
+    app_origin(env),
+    delay
+  );
   console.log(
-    `[upload-client-assets] ${r2 ? "r2" : "blob"}: ${uploaded} uploaded, ${skipped} already present`
+    `[upload-client-assets] r2: ${uploaded} uploaded, ${skipped} already present`
   );
 }
 
@@ -326,19 +306,6 @@ async function probe_asset(
   if (why !== null) throw probe_error(r2, base, url, why);
 }
 
-async function put_blob(base: string, pathname: string, file: string) {
-  if (await blob_exists(`${base}${pathname}`)) return false;
-  await put(pathname, await readFile(file), {
-    access: "public",
-    addRandomSuffix: false,
-    // concurrent deploys may upload the same new (hashed) file; bytes are
-    // identical so overwrite is harmless and avoids a race failure.
-    allowOverwrite: true,
-    cacheControlMaxAge: IMMUTABLE_MAX_AGE,
-  });
-  return true;
-}
-
 async function put_r2(r2: R2, key: string, file: string, rel: string) {
   const url = object_url(r2, key);
   const probe = await r2_fetch(r2, url, { method: "HEAD" });
@@ -360,14 +327,4 @@ async function put_r2(r2: R2, key: string, file: string, rel: string) {
     throw new Error(`[upload-client-assets] PUT ${key} answered ${res.status}`);
   }
   return true;
-}
-
-async function blob_exists(url: string): Promise<boolean> {
-  try {
-    await head(url);
-    return true;
-  } catch (err) {
-    if (err instanceof BlobNotFoundError) return false;
-    throw err;
-  }
 }

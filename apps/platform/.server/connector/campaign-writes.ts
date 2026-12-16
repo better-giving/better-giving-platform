@@ -1,5 +1,4 @@
 import { and, eq, not, sql } from "drizzle-orm";
-import { BLOB_STORE_HOST } from "#/constants/urls";
 import { fund_closes_at } from "@/campaign/is-open";
 import { IMAGE_TYPES } from "../blob-upload";
 import { blob } from "../env";
@@ -340,14 +339,13 @@ async function uploaded_here(
   return !!row;
 }
 
-/** a store link: the vercel blob host, or the r2 uploads host once
- * UPLOADS_PUBLIC_URL is a usable origin (the cloudflare build's uploads) */
+/** Only photos saved under the configured public uploads origin. */
 export const own_image = (value: string, uploads_url: string | undefined) => {
   try {
     const url = new URL(value);
     return (
       url.protocol === "https:" &&
-      (url.host === BLOB_STORE_HOST || url.host === public_host(uploads_url)) &&
+      url.host === public_host(uploads_url) &&
       UPLOADED_PHOTO.test(url.pathname)
     );
   } catch {

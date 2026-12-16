@@ -25,15 +25,15 @@ import { user_npo_memberships } from "../schema/user";
 import { create_test_db } from "../test-utils/pglite";
 import { doc_holders, is_npo_member } from "./doc-holders";
 
-const POI = "https://s.private.blob.vercel-storage.com/docs/u1/poi-a.pdf";
-const POR = "https://s.public.blob.vercel-storage.com/u/por-b.pdf";
-const BANK = "https://s.private.blob.vercel-storage.com/docs/u1/bank-c.pdf";
+const POI = "r2://private/docs/u1/poi-a.pdf";
+const POR = "https://old.example/u/por-b.pdf";
+const BANK = "r2://private/docs/u1/bank-c.pdf";
 /** where the identity document lived before the job moved it to `POI` */
-const OLD_POI = "https://s.public.blob.vercel-storage.com/u/poi-a.pdf";
+const OLD_POI = "https://old.example/u/poi-a.pdf";
 /** moved to a copy the row no longer holds: the row was edited since */
-const OLD_STALE = "https://s.public.blob.vercel-storage.com/u/stale.pdf";
-const BANK_B = "https://s.private.blob.vercel-storage.com/docs/u2/bank-b.pdf";
-const OLD_BANK_B = "https://s.public.blob.vercel-storage.com/bank-b.pdf";
+const OLD_STALE = "https://old.example/u/stale.pdf";
+const BANK_B = "r2://private/docs/u2/bank-b.pdf";
+const OLD_BANK_B = "https://old.example/bank-b.pdf";
 
 let npo_id = 0;
 let npo_b = 0;

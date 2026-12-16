@@ -27,10 +27,6 @@ export const socials = {
 
 export const referrals_hub = `${INTERCOM_HELP}/collections/13341032-referral-program-resource-hub`;
 
-/** the app's own vercel blob store */
-export const BLOB_STORE_HOST =
-  "cnfc6hjkztdschkg.public.blob.vercel-storage.com";
-
 /** the CDN that serves the public static assets (images, videos, downloads) */
 export const STATIC_ORIGIN = "https://cdn.better.giving";
 
