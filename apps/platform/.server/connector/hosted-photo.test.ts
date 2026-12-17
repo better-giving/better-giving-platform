@@ -63,7 +63,8 @@ afterAll(async () => {
 
 const fetch_mock = vi.fn();
 const SITE_TOKEN = "S".repeat(43);
-const SITE_LINK = `https://hope-water.better.giving/photo/${SITE_TOKEN}`;
+const SITE_UPLOAD = "https://hope-water.better.giving/photo";
+const SITE_LINK = `${SITE_UPLOAD}/${SITE_TOKEN}`;
 const minutes = (n: number) => new Date(Date.now() + n * 60_000).toISOString();
 
 beforeEach(async () => {
@@ -119,7 +120,12 @@ async function make_link(
 ) {
   fetch_mock.mockResolvedValueOnce(
     Response.json(
-      { url: SITE_LINK, expires_at: minutes(30), ...site_answer },
+      {
+        url: SITE_LINK,
+        token: SITE_TOKEN,
+        expires_at: minutes(30),
+        ...site_answer,
+      },
       { status: 201 }
     )
   );
@@ -137,7 +143,7 @@ async function make_link(
   return res;
 }
 
-const token_of = (url: string) => url.split("/photo-upload/")[1];
+const token_of = (url: string) => new URL(url).searchParams.get("token") ?? "";
 
 const PNG = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4,
@@ -147,7 +153,7 @@ const upload = (token: string) => {
   form.set("photo", new File([PNG], "banner.png", { type: "image/png" }));
   return save_photo(
     as_db(t.db),
-    new Request(`https://bg.test/photo-upload/${token}`, {
+    new Request(`https://bg.test/photo-upload?token=${token}`, {
       method: "POST",
       body: form,
       headers: { "x-forwarded-for": "198.51.100.7" },
@@ -163,9 +169,10 @@ describe("the link the connector is given", () => {
     const res = await make_link();
 
     expect(res.status).toBe(201);
+    expect(res.headers.get("cache-control")).toBe("no-store");
     const text = await res.text();
     const body = JSON.parse(text);
-    expect(body.url).toMatch(/\/photo-upload\/[A-Za-z0-9_-]{43}$/);
+    expect(body.url).toMatch(/\/photo-upload\?token=[A-Za-z0-9_-]{43}$/);
     expect(new URL(body.url).host).not.toContain("better.giving");
     expect(text).not.toContain("hope-water");
     expect(text).not.toContain(SITE_TOKEN);
@@ -214,18 +221,64 @@ describe("the link the connector is given", () => {
         })
       )) as Response;
       expect(res.status).toBe(201);
-      expect((await res.json()).url).toContain("/photo-upload/");
+      expect((await res.json()).url).toContain("/photo-upload?token=");
     }
   });
 
-  test("an answer naming another host is not handed on", async () => {
+  test("prefers an explicit token field and falls back to the url path when omitted", async () => {
+    await hosted_npo();
+    const explicit_token = "E".repeat(43);
+
+    // when both `url` and `token` are present, the explicit `token` wins
+    const with_both = await make_link({
+      url: SITE_LINK,
+      token: explicit_token,
+    });
+    expect(with_both.status).toBe(201);
+    const first_url = (await with_both.json()).url;
+    fetch_mock.mockClear();
+    fetch_mock.mockResolvedValueOnce(
+      Response.json({ placed: true }, { status: 200 })
+    );
+    await upload(token_of(first_url));
+    expect(fetch_mock.mock.calls[0]![0]).toBe(SITE_UPLOAD);
+    expect(
+      new Headers(fetch_mock.mock.calls[0]![1].headers).get("authorization")
+    ).toBe(`Bearer ${explicit_token}`);
+
+    const token_only = await make_link({
+      url: undefined,
+      token: explicit_token,
+    });
+    expect(token_only.status).toBe(201);
+
+    const legacy = await make_link({ token: undefined });
+    expect(legacy.status).toBe(201);
+    const legacy_url = (await legacy.json()).url;
+    fetch_mock.mockClear();
+    fetch_mock.mockResolvedValueOnce(
+      Response.json({ placed: true }, { status: 200 })
+    );
+    await upload(token_of(legacy_url));
+    expect(fetch_mock.mock.calls[0]![0]).toBe(SITE_UPLOAD);
+    expect(
+      new Headers(fetch_mock.mock.calls[0]![1].headers).get("authorization")
+    ).toBe(`Bearer ${SITE_TOKEN}`);
+  });
+
+  test("an answer naming another host or a malformed token is not handed on", async () => {
     await hosted_npo();
 
-    const res = await make_link({
+    const wrong_host = await make_link({
       url: `https://evil.example/photo/${SITE_TOKEN}`,
     });
+    expect(wrong_host.status).toBe(502);
 
-    expect(res.status).toBe(502);
+    // wrong_host failed before the campaign read, so drop its queued mock
+    fetch_mock.mockReset();
+    const bad_token = await make_link({ token: "bad token\r\n" });
+    expect(bad_token.status).toBe(502);
+
     expect(await t.db.select().from(hosted_photo_links)).toHaveLength(0);
   });
 
@@ -363,7 +416,11 @@ describe("the upload page", () => {
     expect(first.status).toBe(200);
     expect(first.page).toMatchObject({ state: "saved", photo: null });
     const [site_url, init] = fetch_mock.mock.calls[0];
-    expect(site_url).toBe(SITE_LINK);
+    expect(site_url).toBe(SITE_UPLOAD);
+    expect(site_url).not.toContain(SITE_TOKEN);
+    expect(new Headers(init.headers).get("authorization")).toBe(
+      `Bearer ${SITE_TOKEN}`
+    );
     expect(init.method).toBe("POST");
     const sent = (init.body as FormData).get("file") as File;
     expect(sent).toBeInstanceOf(File);
@@ -408,7 +465,7 @@ describe("the upload page", () => {
 
     const res = await save_photo(
       as_db(t.db),
-      new Request(`https://bg.test/photo-upload/${token}`, {
+      new Request(`https://bg.test/photo-upload?token=${token}`, {
         method: "POST",
         body: form,
         headers: { "x-forwarded-for": "198.51.100.8" },
@@ -421,18 +478,6 @@ describe("the upload page", () => {
     expect((await read_photo_page(as_db(t.db), token)).page.state).toBe(
       "ready"
     );
-  });
-
-  test("a site that spent its link shows the link gone", async () => {
-    await hosted_npo();
-    const { url } = await (await make_link()).json();
-    fetch_mock.mockClear();
-    fetch_mock.mockResolvedValueOnce(new Response("gone", { status: 410 }));
-
-    const res = await upload(token_of(url));
-
-    expect(res.status).toBe(404);
-    expect(res.page.state).toBe("gone");
   });
 
   test.each([404, 410])(
@@ -632,7 +677,11 @@ describe("the upload page", () => {
       string,
       RequestInit,
     ];
-    expect(target).toBe(SITE_LINK);
+    expect(target).toBe(SITE_UPLOAD);
+    expect(target).not.toContain(SITE_TOKEN);
+    expect(new Headers(init.headers).get("authorization")).toBe(
+      `Bearer ${SITE_TOKEN}`
+    );
     expect(init.method).toBe("POST");
   });
 });

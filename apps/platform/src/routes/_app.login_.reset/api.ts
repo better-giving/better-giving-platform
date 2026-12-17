@@ -15,21 +15,46 @@ import {
 } from "./schema";
 import { type LoaderData, step } from "./types";
 
-export const loader = ({ url }: Route.LoaderArgs) => {
+export const PRIVATE = {
+  "Cache-Control": "no-store",
+  // the reset link carries a token in its query string
+  "Referrer-Policy": "no-referrer",
+  "X-Robots-Tag": "noindex",
+};
+
+const private_redirect = (to: URL) =>
+  redirect(to.pathname + to.search, { headers: PRIVATE });
+
+export const loader = async ({ url }: Route.LoaderArgs) => {
   const { redirect: redir = "/", error, ..._step } = search(url);
 
-  // better-auth appends ?error=INVALID_TOKEN when reset link expires
+  // better-auth appends ?error=INVALID_TOKEN when a legacy reset link expires
   if (error && _step.type === "set-password" && _step.email) {
     const to = new URL(url);
     to.searchParams.set("type", "expired");
     to.searchParams.set("email", _step.email);
     to.searchParams.delete("token");
     to.searchParams.delete("error");
-    throw redirect(to.pathname + to.search);
+    throw private_redirect(to);
   }
 
   const p = safeParse(step, _step);
   if (p.issues) throw resp.status(400, p.issues[0].message);
+
+  if (p.output.type === "set-password" && p.output.token) {
+    const ctx = await auth.$context;
+    const verification = await ctx.internalAdapter.findVerificationValue(
+      `reset-password:${p.output.token}`
+    );
+    if (!verification || verification.expiresAt < new Date()) {
+      const to = new URL(url);
+      to.searchParams.set("type", "expired");
+      to.searchParams.set("email", p.output.email);
+      to.searchParams.delete("token");
+      throw private_redirect(to);
+    }
+  }
+
   return {
     redirect: redir,
     step: p.output,
@@ -59,12 +84,13 @@ export const action: ActionFunction = async ({ request, url }) => {
       to.searchParams.set("type", "expired");
       to.searchParams.set("email", email);
       to.searchParams.delete("token");
-      return redirect(to.toString());
+      return private_redirect(to);
     }
 
     const to = new URL(url);
     to.searchParams.set("type", "success");
-    return redirect(to.toString());
+    to.searchParams.delete("token");
+    return private_redirect(to);
   }
 
   // default: init step — send reset email
@@ -88,6 +114,8 @@ export const action: ActionFunction = async ({ request, url }) => {
   const to = new URL(url);
   to.searchParams.set("type", "set-password");
   to.searchParams.set("email", email);
+  to.searchParams.delete("token");
+  to.searchParams.delete("error");
   // token will arrive via email link
-  return redirect(to.toString());
+  return private_redirect(to);
 };

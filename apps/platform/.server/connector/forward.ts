@@ -162,9 +162,10 @@ async function forward_photo_link(
   if (!res.ok) return passed_on(res);
   const made = (await res.json().catch(() => null)) as {
     url?: unknown;
+    token?: unknown;
     expires_at?: unknown;
   } | null;
-  const site_token = site_token_of(site.label, made?.url);
+  const site_token = site_token_of(site.label, made);
   const issued =
     site_token && typeof made?.expires_at === "string"
       ? await issue_hosted_link(db, {
@@ -181,7 +182,7 @@ async function forward_photo_link(
   }
   return Response.json(
     {
-      url: absolute(`/photo-upload/${issued.token}`),
+      url: absolute(`/photo-upload?token=${issued.token}`),
       expires_at: issued.expires_at,
     },
     { status: 201, headers: { "cache-control": "no-store" } }

@@ -39,8 +39,8 @@ if (stage === "production") {
         include: { cookies: false, data: false },
       }),
     ],
-    // the request url, breadcrumbs and messages can all carry a photo-upload token in a page's path;
-    // the request's headers, cookies and query carry Vercel's proxy secrets and sessions
+    // the request url, breadcrumbs and messages can all carry a photo-upload or reset token;
+    // the request's headers, cookies and query carry proxy secrets and sessions
     beforeSend: (event) => redact(scrub_event(event)),
     beforeSendTransaction: (event) => redact(scrub_event(event)),
   });

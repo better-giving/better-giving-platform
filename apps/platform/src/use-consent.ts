@@ -192,11 +192,12 @@ const load = (url: string) =>
 export const useConsent = () => {
   useEffect(() => {
     if (stage !== "production") return;
-    const path = window.location.pathname;
+    const path = window.location.pathname.toLowerCase();
     if (path.startsWith("/forms")) return;
     if (path.startsWith("/donate-widget")) return;
-    // the url carries a live upload token; no third-party script may read it
+    // these urls carry live tokens; no third-party script may read them
     if (path.startsWith("/photo-upload")) return;
+    if (path.startsWith("/login/reset")) return;
 
     // initialize dataLayer
     window.dataLayer = window.dataLayer || [];

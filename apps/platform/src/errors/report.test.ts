@@ -438,7 +438,7 @@ describe("a photo upload token", () => {
   });
 
   test("never reaches the console or sentry, in the context or the error", () => {
-    const url = `https://bg.test/photo-upload/${TOKEN}?x=1`;
+    const url = `https://bg.test/photo-upload?token=${TOKEN}&x=1`;
     report_error(new Error(`loader failed at ${url}`), {
       method: "POST",
       url,
@@ -457,14 +457,14 @@ describe("a photo upload token", () => {
       expect(text).not.toContain(TOKEN);
     }
     expect((sent as Error).message).toBe(
-      "loader failed at https://bg.test/photo-upload/[redacted]?x=1"
+      "loader failed at https://bg.test/photo-upload?token=[redacted]&x=1"
     );
     expect((sent as Error).stack).toMatch(
-      /^Error: loader failed at https:\/\/bg\.test\/photo-upload\/\[redacted\]\?x=1\n\s+at /
+      /^Error: loader failed at https:\/\/bg\.test\/photo-upload\?token=\[redacted\]&x=1\n\s+at /
     );
     expect(opts.extra).toEqual({
       method: "POST",
-      url: "https://bg.test/photo-upload/[redacted]?x=1",
+      url: "https://bg.test/photo-upload?token=[redacted]&x=1",
     });
   });
 
@@ -474,7 +474,7 @@ describe("a photo upload token", () => {
     class Upload {
       constructor(readonly link: string) {}
     }
-    const href = `https://bg.test/photo-upload/${TOKEN}`;
+    const href = `https://bg.test/photo-upload?token=${TOKEN}`;
     report_error(new Error("upload failed"), {
       url: new URL(href),
       upload: new Upload(href),
@@ -484,8 +484,8 @@ describe("a photo upload token", () => {
     expect(JSON.stringify(entry)).not.toContain(TOKEN);
     expect(JSON.stringify(opts)).not.toContain(TOKEN);
     expect(entry.context).toEqual({
-      url: "https://bg.test/photo-upload/[redacted]",
-      upload: { link: "https://bg.test/photo-upload/[redacted]" },
+      url: "https://bg.test/photo-upload?token=[redacted]",
+      upload: { link: "https://bg.test/photo-upload?token=[redacted]" },
     });
   });
 
@@ -495,7 +495,7 @@ describe("a photo upload token", () => {
     class Failure {
       constructor(readonly link: string) {}
     }
-    report_error(new Failure(`https://bg.test/photo-upload/${TOKEN}`));
+    report_error(new Failure(`https://bg.test/photo-upload?token=${TOKEN}`));
     expect(JSON.stringify(console_error.mock.calls[0])).not.toContain(TOKEN);
     const [sent, opts] = capture_exception.mock.calls[0]!;
     expect((sent as Error).message).not.toContain(TOKEN);

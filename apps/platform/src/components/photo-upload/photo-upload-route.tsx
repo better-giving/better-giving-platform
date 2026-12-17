@@ -1,66 +1,23 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
-import { data } from "react-router";
-import { PhotoUploadPage, type PhotoView } from "#/components/photo-upload";
 import {
   photo_too_large,
   photo_types,
   photo_wrong_type,
   upload_limits,
 } from "@/constants/upload";
-import { read_photo_page, save_photo } from "$/connector/photo-page";
-import { db } from "$/pg/db";
-import type { Route } from "./+types/photo-upload.$token";
+import { PhotoUploadPage, type PhotoView } from "./photo-upload-page";
 
-// signed out by design: the token in the path is the whole credential
-export async function loader({ params }: Route.LoaderArgs) {
-  const { page, status } = await read_photo_page(db, params.token);
-  return data(page, { status });
-}
-
-// every status explicit: the loader reruns after the action and reads a
-// spent link that saved nothing as 404, and a 200 left implicit would let
-// that status win
-export async function action({ request, params }: Route.ActionArgs) {
-  const { page, status } = await save_photo(db, request, params.token);
-  return data(page, { status });
-}
-
-const PRIVATE = {
+export const PHOTO_UPLOAD_PRIVATE = {
   "Cache-Control": "no-store",
   // the token is in the url; a referer would hand it to the next host
   "Referrer-Policy": "no-referrer",
   "X-Robots-Tag": "noindex",
 };
 
-/** the page's own upload script asks for the page as json, so it can show
- * progress; same function and statuses as the form's native post, which still
- * renders through the action */
-const upload_as_json: Route.MiddlewareFunction = async (
-  { request, params },
-  next
-) => {
-  const wants_json = request.headers
-    .get("accept")
-    ?.startsWith("application/json");
-  if (request.method !== "POST" || !wants_json) return next();
-  const { page, status } = await save_photo(db, request, params.token);
-  // built here, so the `headers` export never reaches it
-  return Response.json(page, { status, headers: PRIVATE });
-};
-
-export const middleware = [upload_as_json];
-
-/** static, so a thrown error answered by this route's boundary carries them too */
-export function headers() {
-  return PRIVATE;
-}
-
-export function meta() {
-  return [
-    { title: "Add a campaign photo - Better Giving" },
-    { name: "robots", content: "noindex" },
-  ];
-}
+export const PHOTO_UPLOAD_META = [
+  { title: "Add a campaign photo - Better Giving" },
+  { name: "robots", content: "noindex" },
+];
 
 type PhotoInput = Pick<HTMLInputElement, "setCustomValidity"> & {
   files: ArrayLike<Pick<File, "size" | "type" | "name">> | null;
@@ -75,9 +32,9 @@ const is_photo_type = ({ type, name }: Pick<File, "type" | "name">) =>
     ? PHOTO_TYPES.includes(type)
     : PHOTO_EXTENSIONS.some((ext) => name.toLowerCase().endsWith(ext));
 
-/** holds a pick or drop the server would refuse, before it is sent: Vercel
- * answers a body over its 4.5 MB limit with its own error page before the
- * action runs. Sets the input's validity and leaves showing it to the page.
+/** holds a pick or drop the server would refuse, before it is sent, so the
+ * visitor gets an immediate refusal instead of uploading a file the action
+ * will reject. Sets the input's validity and leaves showing it to the page.
  * true when it held the pick */
 export function hold_unfit(input: PhotoInput): boolean {
   const file = input.files?.[0];
@@ -145,10 +102,13 @@ export function send_photo(
   });
 }
 
-export default function PhotoUpload({
+export function PhotoUploadView({
   loaderData,
   actionData,
-}: Route.ComponentProps) {
+}: {
+  loaderData: PhotoView;
+  actionData?: PhotoView;
+}) {
   const [view, set_view] = useState<PhotoView>(actionData ?? loaderData);
 
   const preview = view.state === "uploading" ? view.preview_url : null;
@@ -201,7 +161,7 @@ function Shell({ title, children }: IShell) {
   );
 }
 
-export function ErrorBoundary() {
+export function PhotoUploadErrorBoundary() {
   return (
     <Shell title="Something went wrong">
       <p className="text-gray-11">Reload the page to try again.</p>

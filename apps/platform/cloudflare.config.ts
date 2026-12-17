@@ -419,22 +419,24 @@ export default defineConfig(({ isPreview }) => {
       // logs persist to Workers Observability next to bugsink, which stays the
       // error tracker. errors/report.ts logs one json object per report, so its
       // fields are indexed there. redactQueryString drops query strings from
-      // logged urls: finnhub calls carry the api key in `?token=`
-      // (.server/kit/finnhub.ts), as inbound magic-link urls carry a sign-in
-      // token (src/.server/auth/resume-link.ts). traces stay off until no traced
-      // url carries a token in its path: a fetch span records `url.path`, which
-      // holds the photo upload credential in the outgoing
-      // `https://<site>/photo/<token>` (.server/connector/hosted-photo.ts) and
-      // the incoming `/photo-upload/<token>`, and redactQueryString leaves paths
-      // alone. the per-request log row (invocationLogs, on by default) also
-      // records the incoming path, with only id-like segments redacted. server
-      // source maps need no field here: vite.config.ts sets the ssr
-      // environment's build.sourcemap, and
-      // `cf deploy` scans the bundle folder, marks every `.map` a `sourcemap`
-      // module (@cloudflare/build-output-utils scanModules) and uploads them as
-      // `application/source-map` parts with the Worker (cf@1.0.0, on unless the
-      // deploy is a temporary-account one). the client's maps are deleted at
-      // build.
+      // logged and traced urls: finnhub calls carry the api key in `?token=`
+      // (.server/kit/finnhub.ts), and newly minted magic-link
+      // (src/.server/auth/resume-link.ts), password-reset
+      // (src/.server/auth/password-reset.ts) and photo-upload
+      // (src/routes/photo-upload.tsx) urls carry their tokens in query params;
+      // outgoing hosted photo uploads pass the site token in the Authorization
+      // header (.server/connector/hosted-photo.ts). traces stay off until
+      // pre-rollout `/api/auth/reset-password/<token>` (1-hour ttl) and
+      // `/photo-upload/<token>` (15-minute upload ttl, 24-hour saved view)
+      // links have expired and the temporary `photo-upload_.$token` route is
+      // removed in the follow-up deploy, because fetch spans record `url.path`
+      // and redactQueryString leaves path segments intact. server source maps
+      // need no field here: vite.config.ts sets the ssr environment's
+      // build.sourcemap, and `cf deploy` scans the bundle folder, marks every
+      // `.map` a `sourcemap` module (@cloudflare/build-output-utils
+      // scanModules) and uploads them as `application/source-map` parts with
+      // the Worker (cf@1.0.0, on unless the deploy is a temporary-account one).
+      // the client's maps are deleted at build.
       observability: {
         enabled: true,
         redactQueryString: true,

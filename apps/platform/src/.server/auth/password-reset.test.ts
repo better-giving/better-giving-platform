@@ -1,4 +1,12 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
@@ -46,12 +54,18 @@ import { account, session, user as user_table } from "$/pg/schema/auth";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { LINK_PER_EMAIL, LINK_PER_IP } from "./login-link";
 import { auth_options } from "./options";
-import { request_password_reset } from "./password-reset";
+import { request_password_reset, reset_password_url } from "./password-reset";
 import { reset_rate_limits } from "./rate-limit";
 
 beforeAll(async () => {
   test_db.current = await create_test_db();
-  const base = auth_options({ send_login_link: async () => {}, referral_id });
+  const base = auth_options({
+    send_login_link: async () => {},
+    send_reset_password: async ({ user, url }) => {
+      sent_resets.push({ email: user.email, url });
+    },
+    referral_id,
+  });
   test_auth_ref.current = betterAuth({
     ...base,
     secret: "test-secret-at-least-32-characters-long!!",
@@ -61,13 +75,11 @@ beforeAll(async () => {
     // better-auth skips its origin checks when it detects a test run; the
     // emailed link's callbackURL is only checked in production without this
     advanced: { ...base.advanced, disableOriginCheck: false },
-    emailAndPassword: {
-      ...base.emailAndPassword,
-      async sendResetPassword({ user, url }) {
-        sent_resets.push({ email: user.email, url });
-      },
-    },
   });
+});
+
+afterAll(async () => {
+  await test_db.current?.client.close();
 });
 
 beforeEach(async () => {
@@ -100,22 +112,21 @@ const from_ip = (ip: string, origin = ORIGIN) =>
   });
 
 describe("request_password_reset", () => {
-  it("mails a reset link that lands back on the set-password step", async () => {
+  it("mails a direct reset link with the token in the query string, not the path", async () => {
     await seed_users(["donor@example.com"]);
 
     await request_password_reset("Donor@Example.com", from_ip("203.0.113.7"));
 
     expect(sent_resets).toHaveLength(1);
     expect(sent_resets[0]!.email).toBe("donor@example.com");
-    const callback = new URL(sent_resets[0]!.url).searchParams.get(
-      "callbackURL"
-    );
-    expect(callback).toBe(
-      `${ORIGIN}/login/reset?type=set-password&email=donor%40example.com`
-    );
+    const link = new URL(sent_resets[0]!.url);
+    expect(`${link.origin}${link.pathname}`).toBe(`${ORIGIN}/login/reset`);
+    expect(link.searchParams.get("type")).toBe("set-password");
+    expect(link.searchParams.get("email")).toBe("donor@example.com");
+    expect(link.searchParams.get("token")).toMatch(/^[A-Za-z0-9_-]{24,}$/);
   });
 
-  it("mails a callback on BASE_URL's origin when asked from another host", async () => {
+  it("mails a link on BASE_URL's origin when asked from another host", async () => {
     await seed_users(["donor@example.com"]);
 
     await request_password_reset(
@@ -123,12 +134,18 @@ describe("request_password_reset", () => {
       from_ip("203.0.113.7", OTHER_HOST)
     );
 
-    const callback = new URL(sent_resets[0]!.url).searchParams.get(
-      "callbackURL"
-    );
-    expect(callback).toBe(
-      `${ORIGIN}/login/reset?type=set-password&email=donor%40example.com`
-    );
+    const link = new URL(sent_resets[0]!.url);
+    expect(`${link.origin}${link.pathname}`).toBe(`${ORIGIN}/login/reset`);
+    expect(link.searchParams.get("type")).toBe("set-password");
+    expect(link.searchParams.get("email")).toBe("donor@example.com");
+    expect(link.searchParams.get("token")).toBeTruthy();
+  });
+
+  it("reset_password_url keeps raw url when callbackURL is missing or another origin", () => {
+    const cross = `${ORIGIN}/api/auth/reset-password/tok123?callbackURL=${encodeURIComponent("https://evil.example/login/reset")}`;
+    expect(reset_password_url(cross, "tok123")).toBe(cross);
+    const bare = `${ORIGIN}/api/auth/reset-password/tok123`;
+    expect(reset_password_url(bare, "tok123")).toBe(bare);
   });
 
   it("stops mailing one address once its quota is spent, silently", async () => {
@@ -250,14 +267,16 @@ describe("POST /api/auth/request-password-reset", () => {
     expect(sent_resets).toHaveLength(1);
   });
 
-  it("still serves the emailed link, handing its token to the set-password step", async () => {
+  it("still serves a legacy path-token reset link during rollout", async () => {
     await seed_users(["donor@example.com"]);
     await request_password_reset("donor@example.com", from_ip("203.0.113.7"));
-    const link = sent_resets[0]!.url;
-    const token = new URL(link).pathname.split("/reset-password/")[1];
+    const direct = new URL(sent_resets[0]!.url);
+    const token = direct.searchParams.get("token")!;
+    const callback = `${ORIGIN}/login/reset?type=set-password&email=donor%40example.com`;
+    const legacy = `${ORIGIN}/api/auth/reset-password/${token}?callbackURL=${encodeURIComponent(callback)}`;
 
     const res: Response = await test_auth_ref.current.handler(
-      new Request(link)
+      new Request(legacy)
     );
 
     expect(res.status).toBe(302);
@@ -267,20 +286,16 @@ describe("POST /api/auth/request-password-reset", () => {
     expect(to.searchParams.get("token")).toBe(token);
   });
 
-  it("serves the link mailed to a reset started on another host", async () => {
+  it("serves a reset started on another host with a BASE_URL link", async () => {
     await seed_users(["donor@example.com"]);
     await request_password_reset(
       "donor@example.com",
       from_ip("203.0.113.7", OTHER_HOST)
     );
 
-    const res: Response = await test_auth_ref.current.handler(
-      new Request(sent_resets[0]!.url)
-    );
-
-    expect(res.status).toBe(302);
-    const to = new URL(res.headers.get("location")!);
+    const to = new URL(sent_resets[0]!.url);
     expect(`${to.origin}${to.pathname}`).toBe(`${ORIGIN}/login/reset`);
+    expect(to.searchParams.get("token")).toBeTruthy();
   });
 });
 
@@ -302,9 +317,7 @@ async function sign_in(email: string, password: string): Promise<Headers> {
 /** resets `email` through the emailed link, as the set-password step does */
 async function reset_via_link(email: string, new_pw: string) {
   await request_password_reset(email, from_ip("203.0.113.7"));
-  const token = new URL(sent_resets.at(-1)!.url).pathname.split(
-    "/reset-password/"
-  )[1];
+  const token = new URL(sent_resets.at(-1)!.url).searchParams.get("token")!;
   await test_auth_ref.current.api.resetPassword({
     body: { newPassword: new_pw, token },
   });

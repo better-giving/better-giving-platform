@@ -24,6 +24,19 @@ const deps = {
     });
     await send_email({ node, to: [email], subject });
   },
+  async send_reset_password({
+    user,
+    url,
+  }: {
+    user: { name: string; email: string };
+    url: string;
+  }) {
+    const { node, subject } = reset_password.template({
+      first_name: user.name.split(" ")[0] || user.name,
+      url,
+    });
+    await send_email({ node, to: [user.email], subject });
+  },
 };
 
 const base = auth_options(deps);
@@ -34,17 +47,6 @@ export const auth = betterAuth({
   baseURL: base_url,
   basePath: "/api/auth",
   database: drizzleAdapter(db, { provider: "pg", schema }),
-
-  emailAndPassword: {
-    ...base.emailAndPassword,
-    async sendResetPassword({ user, url }) {
-      const { node, subject } = reset_password.template({
-        first_name: user.name.split(" ")[0] || user.name,
-        url,
-      });
-      await send_email({ node, to: [user.email], subject });
-    },
-  },
 
   socialProviders: {
     google: {

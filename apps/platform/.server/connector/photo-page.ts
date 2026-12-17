@@ -22,7 +22,7 @@ import {
 } from "./photo-links";
 import { campaign_status, ended_sql } from "./reads";
 
-/** what `/photo-upload/:token` shows. `gone` is one shape for an unknown,
+/** what `/photo-upload?token=<token>` shows. `gone` is one shape for an unknown,
  * malformed or expired link, a spent one that saved nothing, or one whose
  * campaign was deleted or has ended, so the page tells a guesser nothing. A
  * link that saved its photo shows it as `saved` until `PHOTO_LINK_KEEP_MS`
@@ -194,5 +194,22 @@ export async function save_photo(
     }
     await release_photo_link(db, claim.id, claim.used_at).catch(() => false);
     return failed;
+  }
+}
+
+/** json response for scripted and connector uploads, keeping `headers` even if
+ * a throw happens before the route's own `headers()` export can run */
+export async function save_photo_json(
+  db: DbOrTx,
+  request: Request,
+  token: string,
+  headers: HeadersInit
+): Promise<Response> {
+  try {
+    const { page, status } = await save_photo(db, request, token);
+    return Response.json(page, { status, headers });
+  } catch (err) {
+    report_error(err, { where: "photo upload" });
+    return new Response(null, { status: 500, headers });
   }
 }

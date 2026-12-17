@@ -159,9 +159,10 @@ describe("cloudflare.config.ts stages", () => {
     }
   });
 
-  // a fetch span records url.path, and the photo upload token is in the path
-  // (`/photo/<token>` out, `/photo-upload/<token>` in); redactQueryString does
-  // not touch paths
+  // traces stay off until pre-rollout `/api/auth/reset-password/<token>` and
+  // `/photo-upload/<token>` links have expired and the temporary legacy route
+  // is removed; fetch spans record url.path and redactQueryString only strips
+  // query strings
   test("logs are on and traces are off on both stages, and the compatibility flags hold", async () => {
     for (const w of [await load(), await load("production")]) {
       expect(w.observability?.enabled).toBe(true);
@@ -255,8 +256,9 @@ describe("cloudflare.config.ts stages", () => {
     expect(refs).toEqual([{ specifier: "./workers/app.ts", cf_worker: true }]);
   });
 
-  // finnhub's api key rides `?token=`; magic-link urls carry a sign-in token
-  test("query strings, which carry api keys and tokens, stay out of logged urls", async () => {
+  // finnhub's api key rides `?token=`; magic-link, password-reset and
+  // photo-upload urls carry their tokens in query params
+  test("query strings, which carry api keys and tokens, stay out of logged and traced urls", async () => {
     for (const w of [await load(), await load("production")]) {
       expect(w.observability?.redactQueryString).toBe(true);
     }
