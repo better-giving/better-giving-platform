@@ -8,8 +8,8 @@ export const tenant_ingress_binding = (): IFetcherBinding | undefined =>
 
 /** fetches a hosted tenant identified strictly by its registry `label`
  * (`site_host(label)`). routes over `TENANT_INGRESS` when bound, falling back
- * to public HTTPS `fetch` when unbound (local dev, tests, or before hosting
- * deploys). `label` must come from `hosted_sites.label`, never caller input */
+ * to public HTTPS `fetch` when unbound (unit tests and non-worker callers).
+ * `label` must come from `hosted_sites.label`, never caller input */
 export function tenant_fetch(
   label: string,
   path: string,
