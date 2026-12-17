@@ -1,6 +1,7 @@
 import { createRoutesStub, Link, Outlet } from "react-router";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import type { ISettlementPreview } from "./types";
 
 // the real action and loader are exercised in api.test.ts; here they stand in
@@ -9,16 +10,90 @@ vi.mock("./api", () => ({ action: vi.fn(), loader: vi.fn() }));
 
 import Page, { ErrorBoundary } from "./route";
 
-const preview = {
+const legacy_preview = {
   npo_name: "Test NPO",
   fiscal_sponsored: false,
   nav_price: 1,
   txs: [],
 } as ISettlementPreview;
 
-function setup() {
+const wire_preview = {
+  npo_name: "Freegan Food Foundation",
+  fiscal_sponsored: true,
+  nav_price: 1,
+  txs: [
+    {
+      _record: "distribution",
+      gross: 1000,
+      net: 951.75,
+      currency: "USD",
+      fees: { processing: 4.25, base: 15, fsa: 29 },
+      fee_allowance: 0,
+      fee_allowance_excess: 0,
+    },
+    {
+      _record: "revenue_log",
+      status: "final",
+      type: "base-fee",
+      gross: 15,
+      commission: 0,
+      revenue: 15,
+    },
+    {
+      _record: "revenue_log",
+      status: "final",
+      type: "fsa-fee",
+      gross: 29,
+      commission: 0,
+      revenue: 29,
+    },
+    {
+      _record: "balance_tx",
+      status: "final",
+      account: "liq",
+      account_other: "donation",
+      bal_begin: 0,
+      bal_end: 951.75,
+      amount: 951.75,
+    },
+  ],
+} as ISettlementPreview;
+
+const ach_pending_preview = {
+  npo_name: "Sunrise Clinic",
+  fiscal_sponsored: false,
+  nav_price: 1,
+  txs: [
+    {
+      _record: "distribution",
+      gross: 123.45,
+      net: 123.45,
+      currency: "USD",
+      fees: { processing: 0, base: 0, fsa: 0 },
+      fee_allowance: 0,
+      fee_allowance_excess: 0,
+    },
+    {
+      _record: "payout",
+      type: "pending",
+      amount: 123.45,
+      recipient: 42,
+    },
+  ],
+} as ISettlementPreview;
+
+function setup(opts?: {
+  fail_first_500?: boolean;
+  duplicate_first_ref?: boolean;
+  preview_data?: ISettlementPreview;
+}) {
   const keys: string[] = [];
-  let fail_next = true;
+  const posted: Record<string, string>[] = [];
+  const preview_params: Record<string, string>[] = [];
+  let fail_500 = opts?.fail_first_500 ?? true;
+  let dup_ref = opts?.duplicate_first_ref ?? false;
+  const active_preview = opts?.preview_data ?? legacy_preview;
+
   const Stub = createRoutesStub([
     {
       path: "/settlements",
@@ -34,17 +109,36 @@ function setup() {
           Component: Page as any,
           ErrorBoundary,
           loader: ({ request }) => {
-            const net = Number(new URL(request.url).searchParams.get("net"));
-            return net > 0
-              ? { preview, previews: [preview], error: null }
-              : { preview: null, previews: [], error: null };
+            const sp = new URL(request.url).searchParams;
+            const net = Number(sp.get("net"));
+            if (net > 0) {
+              preview_params.push(Object.fromEntries(sp));
+              return {
+                preview: active_preview,
+                previews: [active_preview],
+                error: null,
+              };
+            }
+            return { preview: null, previews: [], error: null };
           },
           action: async ({ request }) => {
             const fd = await request.formData();
-            keys.push(String(fd.get("idempotency_key")));
-            if (fail_next) {
-              fail_next = false;
+            const obj = Object.fromEntries(
+              [...fd.entries()].map(([k, val]) => [k, String(val)])
+            );
+            keys.push(obj.idempotency_key ?? "");
+            posted.push(obj);
+            if (fail_500) {
+              fail_500 = false;
               throw new Response("boom", { status: 500 });
+            }
+            if (dup_ref) {
+              dup_ref = false;
+              return {
+                ok: false as const,
+                error:
+                  "A donation with this bank transfer reference is already recorded.",
+              };
             }
             return { ok: true as const };
           },
@@ -52,7 +146,7 @@ function setup() {
       ],
     },
   ]);
-  return { Stub, keys };
+  return { Stub, keys, posted, preview_params };
 }
 
 type Screen = Awaited<ReturnType<typeof render>>;
@@ -65,16 +159,42 @@ const press = (screen: Screen, name: string) =>
   ).click();
 
 // the control shows the label; the action still receives the machine value
-async function choose_from(screen: Screen, label: string) {
-  await screen.getByRole("combobox", { name: /^From/ }).click();
+async function choose_method(screen: Screen, label: string) {
+  await screen.getByRole("combobox", { name: /^Method/ }).click();
   await screen.getByRole("option", { name: label, exact: true }).click();
+}
+
+async function pick_npo(screen: Screen, query: string, option_name: string) {
+  const box = screen.getByRole("combobox", { name: /^Nonprofit/ });
+  await box.click();
+  await box.fill(query);
+  await expect
+    .element(screen.getByRole("option", { name: option_name }))
+    .toBeVisible();
+  await screen.getByRole("option", { name: option_name }).click();
+}
+
+async function fill_bank_date(
+  screen: Screen,
+  month: string,
+  day: string,
+  year: string
+) {
+  const segments = screen.getByRole("spinbutton");
+  await segments.nth(2).click();
+  await userEvent.keyboard(year);
+  await segments.nth(0).click();
+  await userEvent.keyboard(month);
+  await segments.nth(1).click();
+  await userEvent.keyboard(day);
+  await userEvent.tab();
 }
 
 async function preview_and_confirm(screen: Screen, net: string) {
   await expect
     .element(screen.getByRole("heading", { name: "New settlement" }))
     .toBeVisible();
-  await choose_from(screen, "Employer match");
+  await choose_method(screen, "Employer match");
   await screen.getByLabelText("For donation ID").fill("gift-1");
   await screen.getByLabelText("Net amount (USD)").fill(net);
   await screen.getByLabelText("Reference / Grant ID").fill("ACME #42");
@@ -100,7 +220,27 @@ async function fail_and_reopen(screen: Screen) {
   ).click();
 }
 
-beforeEach(() => sessionStorage.clear());
+const orig_fetch = globalThis.fetch;
+
+beforeEach(() => {
+  sessionStorage.clear();
+  globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes("/api/npos")) {
+      return new Response(
+        JSON.stringify({
+          items: [{ id: 42, name: "Freegan Food Foundation" }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    }
+    return orig_fetch(input);
+  }) as typeof fetch;
+});
+
+afterEach(() => {
+  globalThis.fetch = orig_fetch;
+});
 
 describe("settlement create — a confirm that never answered", () => {
   test("previewing the same settlement again confirms under the same key", async () => {
@@ -148,7 +288,7 @@ describe("settlement create — source-specific fields", () => {
       .element(screen.getByRole("heading", { name: "New settlement" }))
       .toBeVisible();
 
-    await choose_from(screen, "Employer match");
+    await choose_method(screen, "Employer match");
     await expect
       .element(screen.getByLabelText("For donation ID"))
       .toBeVisible();
@@ -156,12 +296,261 @@ describe("settlement create — source-specific fields", () => {
       .element(screen.getByLabelText("Reference / Grant ID"))
       .toHaveAttribute("placeholder", "e.g. Fidelity deposit #123");
 
-    await choose_from(screen, "Stocks");
+    await choose_method(screen, "Stocks");
     await expect
       .element(screen.getByLabelText("For donation ID"))
       .not.toBeInTheDocument();
     await expect
       .element(screen.getByLabelText("Reference / Grant ID"))
       .toHaveAttribute("placeholder", "e.g. AAPL 10 shares, Schwab");
+  });
+});
+
+describe("settlement create — offline ACH and wire 3-step flow", () => {
+  test("wire auto-fills gross, derives intermediary deduction, validates step 2, and handles duplicate reference recovery", async () => {
+    const { Stub, posted, preview_params } = setup({
+      fail_first_500: false,
+      duplicate_first_ref: true,
+      preview_data: wire_preview,
+    });
+    const screen = await render(
+      <Stub initialEntries={["/settlements/create"]} />
+    );
+
+    await choose_method(screen, "Wire transfer");
+    await expect
+      .element(screen.getByRole("navigation", { name: "Settlement steps" }))
+      .toBeVisible();
+
+    await pick_npo(screen, "Freegan", "Freegan Food Foundation");
+    await fill_bank_date(screen, "11", "30", "2026");
+    await screen
+      .getByLabelText(/^Bank transfer reference/)
+      .fill("TRANSFER-401");
+    await screen.getByLabelText(/^Posted deposit/).fill("995.75");
+    await screen.getByLabelText(/^Incoming bank fee/).fill("3.99");
+
+    // Gross gift auto-fills to 999.74; editing higher to 1000.00 derives 0.26 intermediary
+    await expect
+      .element(screen.getByLabelText(/^Gross gift/))
+      .toHaveValue("999.74");
+    await screen.getByLabelText(/^Gross gift/).fill("1000.00");
+    await expect
+      .element(screen.getByLabelText("Intermediary deduction"))
+      .toHaveTextContent("$0.26");
+
+    press(screen, "Continue");
+
+    // Step 2: no receipt default selected; submitting without a choice errors
+    await expect
+      .element(screen.getByRole("group", { name: /^Tax receipt/ }))
+      .toBeVisible();
+    press(screen, "Preview");
+    await expect
+      .element(
+        screen.getByText("Choose whether to send the donor a tax receipt.")
+      )
+      .toBeVisible();
+
+    // Choosing send requires donor name & email
+    await screen.getByLabelText(/Send tax receipt to named donor/).click();
+    press(screen, "Preview");
+    await expect
+      .element(screen.getByText("Enter the donor's name."))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText("Enter the donor's email."))
+      .toBeVisible();
+
+    await screen.getByLabelText(/^Donor name/).fill("Example Foundation");
+    await screen.getByLabelText(/^Donor email/).fill("finance@example.org");
+    press(screen, "Preview");
+
+    // Step 3: Confirm shows waterfall, notifications, and sends exact derived amounts
+    await expect
+      .element(screen.getByRole("heading", { name: "Confirm settlement" }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText("Deposit to nonprofit credit"))
+      .toBeVisible();
+    expect(preview_params[0]).toMatchObject({
+      from: "wire",
+      npo_id: "42",
+      gross: "1000.00",
+      incoming_fee: "3.99",
+      intermediary_fee: "0.26",
+      net: "995.75",
+    });
+
+    // First confirm triggers duplicate reference -> jump back keeps entries and focuses reference
+    press(screen, "Confirm");
+    await expect
+      .element(
+        screen.getByText(
+          "A donation with this bank transfer reference is already recorded."
+        )
+      )
+      .toBeVisible();
+    press(screen, "Edit bank transfer reference");
+
+    const ref_input = screen.getByLabelText(/^Bank transfer reference/);
+    await expect.element(ref_input).toHaveValue("TRANSFER-401");
+    await expect.element(ref_input).toHaveFocus();
+    await ref_input.fill("TRANSFER-401-B");
+
+    // Continue -> Step 2 still holds donor + receipt choice -> Preview -> Confirm succeeds
+    press(screen, "Continue");
+    await expect
+      .element(screen.getByLabelText(/^Donor name/))
+      .toHaveValue("Example Foundation");
+    press(screen, "Preview");
+    await expect
+      .element(screen.getByRole("heading", { name: "Confirm settlement" }))
+      .toBeVisible();
+    // Stale duplicate error must not reappear on fresh preview
+    await expect
+      .element(
+        screen.getByText(
+          "A donation with this bank transfer reference is already recorded."
+        )
+      )
+      .not.toBeInTheDocument();
+
+    press(screen, "Confirm");
+    await expect
+      .element(screen.getByRole("heading", { name: "Settlement created" }))
+      .toBeVisible();
+    expect(posted.at(-1)).toMatchObject({
+      from: "wire",
+      npo_id: "42",
+      gross: "1000.00",
+      incoming_fee: "3.99",
+      intermediary_fee: "0.26",
+      net: "995.75",
+      received_on: "2026-11-30",
+      receipt_to: "donor",
+      reference: "TRANSFER-401-B",
+      donor_name: "Example Foundation",
+      donor_email: "finance@example.org",
+    });
+  });
+
+  test("progressive error disclosure separates empty required from invalid values and pins balance errors to the edited field", async () => {
+    const { Stub } = setup({ fail_first_500: false });
+    const screen = await render(
+      <Stub initialEntries={["/settlements/create"]} />
+    );
+
+    await choose_method(screen, "Wire transfer");
+    press(screen, "Continue");
+
+    // Empty required messages only
+    await expect
+      .element(screen.getByText("Enter the date the bank received the gift."))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText("Enter the posted deposit."))
+      .toBeVisible();
+
+    // Filled future date shows only what is invalid
+    await fill_bank_date(screen, "12", "24", "2099");
+    await screen.getByLabelText(/^Posted deposit/).fill("1005.75");
+    await screen.getByLabelText(/^Incoming bank fee/).fill("3.99");
+    await screen.getByLabelText(/^Gross gift/).fill("1000.00");
+    press(screen, "Continue");
+
+    await expect
+      .element(screen.getByText("Date can't be later than today."))
+      .toBeVisible();
+    await expect
+      .element(
+        screen.getByText(
+          "Gross gift can't be less than Posted deposit plus Incoming fee ($1,009.74)."
+        )
+      )
+      .toBeVisible();
+  });
+
+  test("fee-free ACH keeps auto-filled gross, skips donor receipt without requiring donor fields, and confirms pending grant", async () => {
+    const { Stub, posted, preview_params } = setup({
+      fail_first_500: false,
+      preview_data: ach_pending_preview,
+    });
+    const screen = await render(
+      <Stub initialEntries={["/settlements/create"]} />
+    );
+
+    await choose_method(screen, "ACH");
+    await pick_npo(screen, "Freegan", "Freegan Food Foundation");
+    await fill_bank_date(screen, "12", "02", "2026");
+    await screen.getByLabelText(/^Bank transfer reference/).fill("ACH-902");
+    await screen.getByLabelText(/^Posted deposit/).fill("123.45");
+    await screen.getByLabelText(/^Incoming bank fee/).fill("0.00");
+
+    // Gross auto-fills to 123.45 with $0.00 intermediary
+    await expect
+      .element(screen.getByLabelText(/^Gross gift/))
+      .toHaveValue("123.45");
+    await expect
+      .element(screen.getByLabelText("Intermediary deduction"))
+      .toHaveTextContent("$0.00");
+
+    // Editing Gross manually then clicking Reset restores the auto sum
+    await screen.getByLabelText(/^Gross gift/).fill("130.00");
+    await expect
+      .element(screen.getByLabelText("Intermediary deduction"))
+      .toHaveTextContent("$6.55");
+    press(screen, "Reset to $123.45");
+    await expect
+      .element(screen.getByLabelText(/^Gross gift/))
+      .toHaveValue("123.45");
+    await expect
+      .element(screen.getByLabelText("Intermediary deduction"))
+      .toHaveTextContent("$0.00");
+
+    press(screen, "Continue");
+    await screen.getByLabelText(/Do not send a tax receipt/).click();
+    // Donor name and email stay optional when not sending a receipt
+    press(screen, "Preview");
+
+    await expect
+      .element(screen.getByRole("heading", { name: "Confirm settlement" }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText(/held for payout scheduling/))
+      .toBeVisible();
+    await expect
+      .element(
+        screen.getByText(
+          "No tax receipt: non-direct gift or pending finance review."
+        )
+      )
+      .toBeVisible();
+    expect(preview_params[0]).toMatchObject({
+      from: "ach",
+      npo_id: "42",
+      gross: "123.45",
+      incoming_fee: "0.00",
+      intermediary_fee: "0.00",
+      net: "123.45",
+    });
+
+    press(screen, "Confirm");
+    await expect
+      .element(screen.getByRole("heading", { name: "Settlement created" }))
+      .toBeVisible();
+    expect(posted[0]).toMatchObject({
+      from: "ach",
+      npo_id: "42",
+      gross: "123.45",
+      incoming_fee: "0.00",
+      intermediary_fee: "0.00",
+      net: "123.45",
+      received_on: "2026-12-02",
+      receipt_to: "none",
+      reference: "ACH-902",
+      donor_name: "",
+      donor_email: "",
+    });
   });
 });

@@ -182,13 +182,26 @@ function payment(fields: {
  * for every gift would tie them, and the donation lists page on a strict
  * `created_at <`, so ties can fall between pages.
  */
-function received_at(day: string | undefined, now: string): string | undefined {
-  if (!v.is(v.pipe(v.string(), v.isoDate()), day)) return;
-  const at = new Date(day + now.slice(10));
+function received_at(
+  day: string | undefined,
+  now: string
+): { at: string } | { error: string } {
+  const trimmed = day?.trim() ?? "";
+  if (!trimmed) {
+    return { error: "Enter the date the bank received the gift." };
+  }
+  if (!v.is(v.pipe(v.string(), v.isoDate()), trimmed)) {
+    return { error: "Enter a valid date." };
+  }
+  const at = new Date(trimmed + now.slice(10));
   // an impossible day either fails to parse or rolls into the next month
-  if (Number.isNaN(+at) || !at.toISOString().startsWith(day)) return;
-  if (day > now.slice(0, 10)) return;
-  return at.toISOString();
+  if (Number.isNaN(+at) || !at.toISOString().startsWith(trimmed)) {
+    return { error: "Enter a valid date." };
+  }
+  if (trimmed > now.slice(0, 10)) {
+    return { error: "Date can't be later than today." };
+  }
+  return { at: at.toISOString() };
 }
 
 // builds the IInput used by both loader (preview) and action (execute)
@@ -457,13 +470,12 @@ export const action = async ({ request }: Route.ActionArgs) => {
   if (typeof money === "string") return { ok: false as const, error: money };
 
   const now = new Date().toISOString();
-  const given_at = bank ? received_at(parsed.received_on, now) : now;
-  if (!given_at)
-    return {
-      ok: false as const,
-      error:
-        "Enter the date the bank received the gift. It can't be later than today.",
-    };
+  let given_at = now;
+  if (bank) {
+    const rec = received_at(parsed.received_on, now);
+    if ("error" in rec) return { ok: false as const, error: rec.error };
+    given_at = rec.at;
+  }
   if (bank && !parsed.receipt_to)
     return {
       ok: false as const,

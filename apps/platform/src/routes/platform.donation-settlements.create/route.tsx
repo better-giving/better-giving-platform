@@ -4,9 +4,10 @@ import { useFetcher, useNavigate } from "react-router";
 import { RouteModal } from "#/components/route-modal";
 import type { Route } from "./+types/route";
 import type { action, loader } from "./api";
+import { HOUSE_EMAIL, resolved_bank_fields } from "./bank-amounts";
 import { SettleForm } from "./form";
 import { Preview } from "./preview";
-import type { IFormValues } from "./types";
+import { type IFormValues, is_bank_method, type TBankStep } from "./types";
 
 export { ErrorModal as ErrorBoundary } from "#/components/error";
 export { action, loader } from "./api";
@@ -17,22 +18,46 @@ const defaults: IFormValues = {
   from: "cheque",
   npo: undefined,
   donor_name: "",
-  donor_email: "settlement@better.giving",
+  donor_email: HOUSE_EMAIL,
   net: "",
+  gross: "",
+  gross_manual: false,
+  incoming_fee: "",
+  received_on: "",
+  receipt_to: "",
   reference: "",
   for_donation_id: "",
 };
 
 /** exactly what the confirm posts, less the key — so the key can be found by it */
-const confirm_body = (form: IFormValues) => ({
-  from: form.from,
-  npo_id: form.npo?.id.toString() ?? "",
-  donor_name: form.donor_name || "",
-  donor_email: form.donor_email,
-  net: form.net,
-  reference: form.reference,
-  for_donation_id: form.for_donation_id,
-});
+const confirm_body = (form: IFormValues): Record<string, string> => {
+  if (is_bank_method(form.from)) {
+    const money = resolved_bank_fields(form);
+    return {
+      from: form.from,
+      npo_id: form.npo?.id.toString() ?? "",
+      donor_name: form.donor_name.trim(),
+      donor_email: form.donor_email.trim(),
+      gross: money.gross,
+      incoming_fee: money.incoming_fee,
+      intermediary_fee: money.intermediary_fee,
+      net: money.net,
+      received_on: form.received_on,
+      receipt_to: form.receipt_to,
+      reference: form.reference.trim(),
+      for_donation_id: "",
+    };
+  }
+  return {
+    from: form.from,
+    npo_id: form.npo?.id.toString() ?? "",
+    donor_name: form.donor_name || "",
+    donor_email: form.donor_email,
+    net: form.net,
+    reference: form.reference,
+    for_donation_id: form.for_donation_id,
+  };
+};
 type IConfirmBody = ReturnType<typeof confirm_body>;
 
 /**
@@ -90,6 +115,9 @@ function Content({ on_close }: { on_close: () => void }) {
   const preview_fetcher = useFetcher<typeof loader>();
   const awaiting_preview = useRef(false);
   const [step, set_step] = useState<Step>("form");
+  const [bank_step, set_bank_step] = useState<TBankStep>("bank");
+  const [focus_reference, set_focus_reference] = useState(false);
+  const [show_submit_error, set_show_submit_error] = useState(false);
   const [form, set_form] = useState<IFormValues>(defaults);
   // one per previewed set of values: every confirm of it, retries and reopened
   // dialogs included, is the same settlement to the server
@@ -120,13 +148,24 @@ function Content({ on_close }: { on_close: () => void }) {
   // nonprofit may legitimately be unset — the loader resolves it from the id
   const handle_preview = (values: IFormValues) => {
     set_form(values);
-    const for_donation_id =
-      values.from === "match" ? values.for_donation_id.trim() : "";
+    set_focus_reference(false);
+    set_show_submit_error(false);
     const params = new URLSearchParams({
       npo_id: values.npo?.id.toString() ?? "",
-      net: values.net,
-      ...(for_donation_id ? { for_donation_id } : {}),
     });
+    if (is_bank_method(values.from)) {
+      const money = resolved_bank_fields(values);
+      params.set("from", values.from);
+      params.set("gross", money.gross);
+      params.set("incoming_fee", money.incoming_fee);
+      params.set("intermediary_fee", money.intermediary_fee);
+      params.set("net", money.net);
+    } else {
+      const for_donation_id =
+        values.from === "match" ? values.for_donation_id.trim() : "";
+      params.set("net", values.net);
+      if (for_donation_id) params.set("for_donation_id", for_donation_id);
+    }
     awaiting_preview.current = true;
     preview_fetcher.load(`?${params}`);
   };
@@ -167,17 +206,30 @@ function Content({ on_close }: { on_close: () => void }) {
         previews={previews}
         submitting={submitting}
         error={
-          submit_fetcher.data && !submit_fetcher.data.ok
+          show_submit_error && submit_fetcher.data && !submit_fetcher.data.ok
             ? submit_fetcher.data.error
             : null
         }
-        on_back={() => set_step("form")}
-        on_confirm={() =>
+        on_back={() => {
+          set_bank_step("donor");
+          set_focus_reference(false);
+          set_show_submit_error(false);
+          set_step("form");
+        }}
+        on_edit_step={(target, opts) => {
+          set_bank_step(target);
+          set_focus_reference(!!opts?.focus_reference);
+          set_show_submit_error(false);
+          set_step("form");
+        }}
+        on_close={on_close}
+        on_confirm={() => {
+          set_show_submit_error(true);
           submit_fetcher.submit(
             { ...confirm_body(form), idempotency_key },
             { method: "post" }
-          )
-        }
+          );
+        }}
       />
     );
   }
@@ -185,6 +237,8 @@ function Content({ on_close }: { on_close: () => void }) {
   return (
     <SettleForm
       defaults={form}
+      initial_step={bank_step}
+      focus_reference={focus_reference}
       loading={loading_preview}
       // why the last load came back with nothing; a load still in flight has
       // not failed yet, so it says nothing
