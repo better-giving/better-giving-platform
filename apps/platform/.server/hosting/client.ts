@@ -110,10 +110,11 @@ export const idempotency_key = {
   stop_release: (release_id: string) => `stop-${release_id}`,
 };
 
-const SECRET_SHAPES = /(spk_|whsec_|bgcs_)[A-Za-z0-9+/_=-]+/g;
+const SECRET_SHAPES = /(spk_|whsec_|bgcs_|bgc_)[A-Za-z0-9+/_=-]+/g;
 
 /** text that may come from the far side or from a caller, with the bearer
- * token and anything shaped like a partner key or event secret removed */
+ * token and anything shaped like a partner key, connector key, client secret,
+ * or event secret removed */
 export function scrub(
   text: string,
   ...tokens: Array<string | undefined>
@@ -127,6 +128,11 @@ export function scrub(
 
 export const DEFAULT_TIMEOUT_MS = 15_000;
 
+/** `put_tenant` runs cold D1 creation, migrations, Worker upload, and site
+ * provisioning synchronously inside hosting; 90 s stays well inside the 120 s
+ * attempt lease */
+export const PUT_TENANT_TIMEOUT_MS = 90_000;
+
 /** placeholder origin used when calling `HostingControl` over a Service
  * Binding (`hosting-platform` routes by pathname and search only) */
 export const HOSTING_CONTROL_ORIGIN = "https://hosting.internal";
@@ -135,12 +141,14 @@ export type IHostingOpts =
   | {
       binding: IFetcherBinding;
       timeout_ms?: number;
+      put_timeout_ms?: number;
     }
   | {
       url: string;
       token: string;
       fetch?: typeof fetch;
       timeout_ms?: number;
+      put_timeout_ms?: number;
     };
 
 export function create_hosting_client(opts: IHostingOpts): IHostingClient {
@@ -153,11 +161,18 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
     ? (input, init) => opts.binding.fetch(input, init)
     : (opts.fetch ?? fetch);
   const timeout_ms = opts.timeout_ms ?? DEFAULT_TIMEOUT_MS;
+  const put_timeout_ms =
+    opts.put_timeout_ms ?? opts.timeout_ms ?? PUT_TENANT_TIMEOUT_MS;
 
   async function call(
     method: string,
     path: string,
-    init: { body?: unknown; idempotency_key?: string; secret?: string } = {}
+    init: {
+      body?: unknown;
+      idempotency_key?: string;
+      secret?: string;
+      timeout_ms?: number;
+    } = {}
   ): Promise<Response> {
     const headers: Record<string, string> = {
       accept: "application/json, application/problem+json",
@@ -172,7 +187,7 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
         headers,
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
         redirect: "error",
-        signal: AbortSignal.timeout(timeout_ms),
+        signal: AbortSignal.timeout(init.timeout_ms ?? timeout_ms),
       });
     } catch (err) {
       // the cause can carry the url or headers; only its kind is kept
@@ -209,9 +224,10 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
       const res = await call("PUT", `/v1/tenants/${seg(label)}`, {
         body,
         idempotency_key: idempotency_key.put_tenant(body.npo_id, attempt),
-        // the connector key has no prefix to recognise: an error that echoes
-        // the request is cleaned of it by value
+        // also pass the connector key by value so non-prefixed test or legacy
+        // keys echoed in an error are scrubbed too
         secret: body.connector_key,
+        timeout_ms: put_timeout_ms,
       });
       return {
         tenant: await read<ITenant>(res),

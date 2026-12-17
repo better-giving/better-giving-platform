@@ -22,7 +22,8 @@ interface ISeen {
 
 function client(
   answer: (seen: ISeen) => Response | Promise<Response>,
-  timeout_ms?: number
+  timeout_ms?: number,
+  put_timeout_ms?: number
 ) {
   const seen: ISeen[] = [];
   const fetcher = (async (url: string, init: RequestInit) => {
@@ -47,6 +48,7 @@ function client(
       token: TOKEN,
       fetch: fetcher,
       timeout_ms,
+      put_timeout_ms,
     }),
   };
 }
@@ -247,6 +249,84 @@ describe("errors", () => {
     expect(err).toMatchObject({ retryable: true, code: "timeout" });
   });
 
+  test("put_tenant defaults to 90s while fast read and stop calls stay at 15s", async () => {
+    const spy = vi.spyOn(AbortSignal, "timeout");
+    try {
+      const { c } = client((s) =>
+        s.url.includes("/v1/tenants?")
+          ? json({ items: [], next_cursor: null })
+          : s.url.endsWith("/v1/releases")
+            ? json({ items: [] })
+            : json(TENANT, s.method === "PUT" ? 201 : 200)
+      );
+      await c.put_tenant("hope", BODY, "k1");
+      await c.get_tenant("hope");
+      await c.list_tenants();
+      await c.get_release("rel-1");
+      await c.list_releases();
+      await c.stop_release("rel-1");
+
+      expect(spy.mock.calls.map(([ms]) => ms)).toEqual([
+        90_000, 15_000, 15_000, 15_000, 15_000, 15_000,
+      ]);
+
+      spy.mockClear();
+      const binding_client = create_hosting_client({
+        binding: { fetch: vi.fn(async () => json(TENANT, 201)) },
+      });
+      await binding_client.put_tenant("hope", BODY, "k2");
+      await binding_client.get_tenant("hope");
+      expect(spy.mock.calls.map(([ms]) => ms)).toEqual([90_000, 15_000]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("timeout_ms and put_timeout_ms overrides apply independently in both URL and Service Binding modes", async () => {
+    const spy = vi.spyOn(AbortSignal, "timeout");
+    try {
+      const { c: put_only } = client(
+        (s) => json(TENANT, s.method === "PUT" ? 201 : 200),
+        undefined,
+        45_000
+      );
+      await put_only.put_tenant("hope", BODY, "k1");
+      await put_only.get_tenant("hope");
+      expect(spy.mock.calls.map(([ms]) => ms)).toEqual([45_000, 15_000]);
+
+      spy.mockClear();
+      const { c: global_cap } = client(
+        (s) => json(TENANT, s.method === "PUT" ? 201 : 200),
+        3_000
+      );
+      await global_cap.put_tenant("hope", BODY, "k2");
+      await global_cap.get_tenant("hope");
+      expect(spy.mock.calls.map(([ms]) => ms)).toEqual([3_000, 3_000]);
+
+      spy.mockClear();
+      const binding_both = create_hosting_client({
+        binding: { fetch: vi.fn(async () => json(TENANT, 201)) },
+        timeout_ms: 4_000,
+        put_timeout_ms: 60_000,
+      });
+      await binding_both.put_tenant("hope", BODY, "k3");
+      await binding_both.get_tenant("hope");
+      expect(spy.mock.calls.map(([ms]) => ms)).toEqual([60_000, 4_000]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("a hanging put_tenant aborts at put_timeout_ms as a retryable timeout", async () => {
+    const { c } = client(() => new Promise(() => {}), 5_000, 20);
+    const err = await c.put_tenant("hope", BODY, "k1").catch((e) => e);
+    expect(err).toMatchObject({
+      status: null,
+      retryable: true,
+      code: "timeout",
+    });
+  });
+
   test("an unreachable host is retryable and its message holds no url", async () => {
     const c = create_hosting_client({
       url: "https://hosting.test",
@@ -292,8 +372,10 @@ describe("errors", () => {
     });
   });
 
-  test("scrub removes a token anywhere in the text", () => {
+  test("scrub removes a token anywhere in the text and redacts prefixed connector keys", () => {
     expect(scrub(`a ${TOKEN} b`, TOKEN)).toBe("a [redacted] b");
+    const connector = `bgc_${"B".repeat(43)}`;
+    expect(scrub(`failed with ${connector}`)).toBe("failed with [redacted]");
   });
 });
 

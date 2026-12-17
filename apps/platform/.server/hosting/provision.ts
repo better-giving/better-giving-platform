@@ -137,11 +137,13 @@ const needs_credentials = (site: SiteRow) =>
 
 /** safe to run again at any point. a live site that is ready and holds its
  * connector key and platform client is answered with no call; a live one
- * without either starts a new attempt, which mints and sends them; a tenant
- * hosting already holds on a row that is not live is adopted with no new
- * credentials (a later run repairs a live one missing them); only a tenant
- * hosting does not know is created. nothing already made (payments, events,
- * endpoints) is rolled back or touched */
+ * without either starts a new attempt, which mints and sends them; a settled
+ * tenant (`live` or `paused`) or label conflict hosting already holds on a
+ * non-repairing row is adopted with no new credentials (a later run repairs a
+ * live one missing them); a missing tenant, or one hosting holds for this
+ * nonprofit in `creating` or `failed`, runs `put_tenant` so hosting creates or
+ * resumes from its recorded `creation_step`. nothing already made (payments,
+ * events, endpoints) is rolled back or touched */
 export async function provision_site(
   args: IProvisionArgs
 ): Promise<IProvisionResult> {
@@ -240,10 +242,19 @@ export async function provision_site(
     return fail(err);
   }
 
-  // a live site without a connector key (or a repair already in flight) is a
-  // tenant hosting already holds, so adopting it would leave it keyless or
-  // strand the pending repair: it goes through the repair path instead
-  if (tenant && !repairing) {
+  // adopt a tenant hosting already holds when it is settled (`live` or
+  // `paused`) or belongs to another nonprofit (conflict). a live site without
+  // credentials (or a repair already in flight) goes through the repair path
+  // instead. a matching `creating` or `failed` tenant falls through to
+  // `put_tenant` (once any in-flight attempt's lease ends) so hosting resumes
+  // from its recorded `creation_step`
+  const adopt =
+    tenant !== null &&
+    !repairing &&
+    (tenant.npo_id !== npo.id ||
+      tenant.state === "live" ||
+      tenant.state === "paused");
+  if (adopt) {
     await ensure_partner_tenant(db, npo.id);
     return settle(
       args,

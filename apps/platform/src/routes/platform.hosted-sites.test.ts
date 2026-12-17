@@ -523,7 +523,10 @@ describe("hosting fails", () => {
     });
   });
 
-  const tenant = (o: { npo_id: number; state: "live" | "failed" }) => ({
+  const tenant = (o: {
+    npo_id: number;
+    state: "live" | "creating" | "failed";
+  }) => ({
     label: "hope-water",
     host: "hope-water.better.giving",
     npo_id: o.npo_id,
@@ -581,10 +584,11 @@ describe("hosting fails", () => {
 
   test("provision of a tenant hosting reports failed is 409, carrying hosting's error", async () => {
     const npo = await seed_member_npo();
-    fake.current!.tenants.set(
-      "hope-water",
-      tenant({ npo_id: npo.id, state: "failed" })
-    );
+    fake.current!.create_state = "failed";
+    fake.current!.create_error = {
+      code: "migrate_failed",
+      message: "the first migration failed",
+    };
 
     const res = await hit("POST", { op: "provision", npo_id: npo.id });
 
@@ -600,10 +604,8 @@ describe("hosting fails", () => {
 
   test("provision of a tenant hosting reports failed with no error is 409 with a message, never a null error", async () => {
     const npo = await seed_member_npo();
-    fake.current!.tenants.set("hope-water", {
-      ...tenant({ npo_id: npo.id, state: "failed" }),
-      error: null,
-    });
+    fake.current!.create_state = "failed";
+    fake.current!.create_error = null;
 
     const res = await hit("POST", { op: "provision", npo_id: npo.id });
 
@@ -613,6 +615,28 @@ describe("hosting fails", () => {
       site: { state: "failed", last_error: null },
     });
   });
+
+  test.each(["creating", "failed"] as const)(
+    "provision resumes a pre-existing %s tenant for the same nonprofit to 200 live",
+    async (state) => {
+      const npo = await seed_member_npo();
+      fake.current!.tenants.set(
+        "hope-water",
+        tenant({ npo_id: npo.id, state })
+      );
+
+      const res = await hit("POST", { op: "provision", npo_id: npo.id });
+
+      expect(res.status).toBe(200);
+      expect(fake.current!.count("put_tenant")).toBe(1);
+      expect(await res.json()).toMatchObject({
+        npo_id: npo.id,
+        state: "live",
+        ready: true,
+        last_error: null,
+      });
+    }
+  );
 
   test("refresh with hosting unreachable is 503 and retryable", async () => {
     const npo = await seed_site("creating");
