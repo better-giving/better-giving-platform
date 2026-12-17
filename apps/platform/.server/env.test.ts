@@ -15,6 +15,7 @@ afterEach(() => {
 
 const live_providers = {
   ALLOW_TEST_KEYS: "",
+  AUTH_RATE_LIMIT: "",
   ANVIL_TEST_MODE: "",
   CHARIOT_API_URL: "https://api.givechariot.com",
   NOWPAYMENTS_API_URL: "https://api.nowpayments.io",
@@ -118,6 +119,13 @@ describe("env: nowpayments and paypal configuration", () => {
         ANVIL_TEST_MODE: "on",
       })
     ).rejects.toThrow(/ANVIL_TEST_MODE/);
+
+    await expect(
+      load({
+        ...live_providers,
+        AUTH_RATE_LIMIT: "off",
+      })
+    ).rejects.toThrow(/AUTH_RATE_LIMIT/);
   });
 
   it("a missing BASE_URL refuses to boot", async () => {

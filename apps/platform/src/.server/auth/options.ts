@@ -43,6 +43,8 @@ export const hash_link_token = async (token: string): Promise<string> => {
 export interface AuthOptionDeps {
   /** renders + sends the one email that carries a login/verification link */
   send_login_link(a: { email: string; url: string }): Promise<void>;
+  /** whether Better Auth's built-in /api/auth/* rate limiter is enabled */
+  auth_rate_limit?: boolean;
   /** renders + sends the password-reset email with the rewritten link */
   send_reset_password?(a: {
     user: { name: string; email: string };
@@ -199,7 +201,7 @@ export const auth_options = (deps: AuthOptionDeps) => ({
    * Storage stays the default in-memory one, per-instance on serverless — see
    * `./rate-limit` for the same caveat. */
   rateLimit: {
-    enabled: process.env.AUTH_RATE_LIMIT !== "off",
+    enabled: deps.auth_rate_limit ?? process.env.AUTH_RATE_LIMIT !== "off",
     customRules: {
       // token guessing. the token is 32 random chars, so this is only a brake
       // on volume, not the thing making the token unguessable.

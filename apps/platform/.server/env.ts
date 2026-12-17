@@ -41,6 +41,11 @@ export const site_domain = raw_site_domain;
 // warning fires — the miss lands later and elsewhere as `DataError: HMAC key
 // data must not be empty` out of `crypto.subtle.importKey`.
 // this runs on every server boot; `check_env` only guards build and dev.
+const auth_rate_limit = process.env.AUTH_RATE_LIMIT !== "off";
+if (!allow_test_keys && !auth_rate_limit) {
+  throw new Error("AUTH_RATE_LIMIT cannot be off when ALLOW_TEST_KEYS is off");
+}
+
 export const app = {
   slug: process.env.APP_SLUG,
   npo_id: process.env.APP_NPO_ID,
@@ -62,7 +67,7 @@ export const app = {
   // whether the cookie consent banner and third-party tracking scripts load
   cookie_consent: process.env.COOKIE_CONSENT === "on",
   // whether Better Auth's built-in /api/auth/* rate limiter runs (on by default)
-  auth_rate_limit: process.env.AUTH_RATE_LIMIT !== "off",
+  auth_rate_limit,
 } as const;
 
 export const ai_gateway = {
@@ -103,7 +108,7 @@ const chariot_api_url = process.env.CHARIOT_API_URL;
 if (
   !allow_test_keys &&
   chariot_api_url &&
-  URL.parse(chariot_api_url)?.hostname.includes("sandbox")
+  URL.parse(chariot_api_url.trim())?.hostname.includes("sandbox")
 ) {
   throw new Error(
     "CHARIOT_API_URL cannot use a sandbox host when ALLOW_TEST_KEYS is off"
@@ -182,7 +187,10 @@ const np_api_url = required(
   process.env.NOWPAYMENTS_API_URL
 );
 const np_simulate = process.env.NOWPAYMENTS_SIMULATE === "on";
-if (!allow_test_keys && URL.parse(np_api_url)?.hostname.includes("sandbox")) {
+if (
+  !allow_test_keys &&
+  URL.parse(np_api_url.trim())?.hostname.includes("sandbox")
+) {
   throw new Error(
     "NOWPAYMENTS_API_URL cannot use a sandbox host when ALLOW_TEST_KEYS is off"
   );
@@ -215,7 +223,7 @@ export const openexchange = {
 const paypal_api_url = required("PAYPAL_API_URL", process.env.PAYPAL_API_URL);
 if (
   !allow_test_keys &&
-  URL.parse(paypal_api_url)?.hostname.includes("sandbox")
+  URL.parse(paypal_api_url.trim())?.hostname.includes("sandbox")
 ) {
   throw new Error(
     "PAYPAL_API_URL cannot use a sandbox host when ALLOW_TEST_KEYS is off"
@@ -326,7 +334,7 @@ const wise_api_url = process.env.WISE_API_URL;
 if (
   !allow_test_keys &&
   wise_api_url &&
-  URL.parse(wise_api_url)?.hostname.includes("sandbox")
+  URL.parse(wise_api_url.trim())?.hostname.includes("sandbox")
 ) {
   throw new Error(
     "WISE_API_URL cannot use a sandbox host when ALLOW_TEST_KEYS is off"

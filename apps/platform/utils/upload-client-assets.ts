@@ -161,7 +161,7 @@ const probe_rel = (rel_paths: string[]) =>
 
 // the origin a browser sends for the app's own pages.
 const app_origin = (env: Env) => {
-  const raw = (env.BASE_URL ?? env.VITE_BASE_URL ?? "").trim();
+  const raw = env.BASE_URL?.trim() || env.VITE_BASE_URL?.trim() || "";
   const parsed = URL.parse(raw);
   if (
     !parsed ||

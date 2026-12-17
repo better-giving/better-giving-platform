@@ -1,4 +1,12 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 // --- hoisted refs ---
@@ -293,6 +301,10 @@ describe("POST /api/auth/sign-up/email", () => {
 describe("auth_options rateLimit", () => {
   const deps = { send_login_link: async () => {}, referral_id };
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("enables rateLimit unless AUTH_RATE_LIMIT is off, independent of NODE_ENV", () => {
     vi.stubEnv("NODE_ENV", "development");
     vi.stubEnv("AUTH_RATE_LIMIT", "");
@@ -302,6 +314,11 @@ describe("auth_options rateLimit", () => {
     vi.stubEnv("AUTH_RATE_LIMIT", "off");
     expect(auth_options(deps).rateLimit.enabled).toBe(false);
 
-    vi.unstubAllEnvs();
+    expect(
+      auth_options({ ...deps, auth_rate_limit: true }).rateLimit.enabled
+    ).toBe(true);
+    expect(
+      auth_options({ ...deps, auth_rate_limit: false }).rateLimit.enabled
+    ).toBe(false);
   });
 });

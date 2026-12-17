@@ -311,7 +311,20 @@ describe("r2", () => {
         dir,
         env: { ...without_base, VITE_BASE_URL: "https://client.example/path" },
       });
-      expect(seen).toEqual(["https://app.example", "https://client.example"]);
+      await upload_client_assets(BASE, {
+        ...opts,
+        dir,
+        env: {
+          ...without_base,
+          BASE_URL: "   ",
+          VITE_BASE_URL: "https://blank-base.example/path",
+        },
+      });
+      expect(seen).toEqual([
+        "https://app.example",
+        "https://client.example",
+        "https://blank-base.example",
+      ]);
     });
 
     test("throws before uploading when neither BASE_URL nor VITE_BASE_URL is a valid http(s) URL", async () => {
