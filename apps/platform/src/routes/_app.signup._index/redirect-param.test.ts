@@ -15,6 +15,10 @@ vi.mock("#/.server/auth/login-link", () => ({
 }));
 vi.mock("#/errors/report", () => ({ report_undefined: vi.fn() }));
 vi.mock("./evaluate", () => ({ evaluate: vi.fn() }));
+vi.mock("$/turnstile", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$/turnstile")>()),
+  verify_turnstile: vi.fn().mockResolvedValue({ ok: true }),
+}));
 
 import { action } from "./api";
 

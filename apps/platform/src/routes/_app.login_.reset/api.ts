@@ -6,6 +6,11 @@ import { auth, request_password_reset } from "#/.server/auth";
 import { report_error } from "#/errors/report";
 import type { IFormInvalid } from "#/types/action";
 import { resp, search } from "@/helpers/https";
+import {
+  read_turnstile_token,
+  TURNSTILE_ERROR_MSG,
+  verify_turnstile,
+} from "$/turnstile";
 import type { Route } from "./+types/route";
 import {
   email_schema,
@@ -96,6 +101,20 @@ export const action: ActionFunction = async ({ request, url }) => {
   // default: init step — send reset email
   const payload = await getValidatedFormData(fv, valibotResolver(email_schema));
   if (payload.errors) return payload;
+
+  const turnstile = await verify_turnstile({
+    token: read_turnstile_token(fv),
+    request,
+    action: "password-reset",
+  });
+  if (!turnstile.ok) {
+    return {
+      errors: {
+        email: { message: TURNSTILE_ERROR_MSG, type: "value" },
+      },
+      receivedValues: payload.receivedValues,
+    } satisfies IFormInvalid<IEmailSchema>;
+  }
 
   const email = payload.data.email;
 

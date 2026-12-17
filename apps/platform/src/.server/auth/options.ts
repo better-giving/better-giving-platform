@@ -179,12 +179,16 @@ export const auth_options = (deps: AuthOptionDeps) => ({
   user: { additionalFields: user_additional_fields },
 
   /** checked only by the router's `onRequest`, so a server-side `auth.api.*`
-   * call still reaches these. the only anonymous reset and sign-in-link routes
-   * are the app's own, through `request_password_reset` and
-   * `request_login_link`, whose per-email quotas the router's per-ip limiter
-   * has no equivalent of. `/magic-link/verify` stays open: the mailed link
+   * call still reaches these. anonymous password sign-in, reset, and
+   * sign-in-link requests must go through the app's own routes (`/login`,
+   * `/login/reset`, `/check-email`), where Turnstile verification and
+   * per-email quotas live. `/magic-link/verify` stays open: the mailed link
    * lands there. */
-  disabledPaths: ["/request-password-reset", "/sign-in/magic-link"],
+  disabledPaths: [
+    "/request-password-reset",
+    "/sign-in/magic-link",
+    "/sign-in/email",
+  ],
 
   /** covers the public `/api/auth/*` surface only — better-auth runs this from
    * its router's `onRequest`, which a server-side `auth.api.*` call never

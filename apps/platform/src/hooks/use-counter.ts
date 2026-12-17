@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 export function use_counter(count_from: number) {
   const [counter, set_counter] = useState(count_from);
@@ -18,5 +18,9 @@ export function use_counter(count_from: number) {
     };
   }, [counter]);
 
-  return { counter, reset_counter: () => set_counter(count_from) };
+  const reset_counter = useCallback(
+    () => set_counter(count_from),
+    [count_from]
+  );
+  return { counter, reset_counter };
 }

@@ -9,6 +9,11 @@ import type { IFormInvalid } from "#/types/action";
 import { type ISignUp, sign_up } from "#/types/auth";
 import { resp } from "@/helpers/https";
 import { safe_redirect } from "@/helpers/safe-redirect";
+import {
+  read_turnstile_token,
+  TURNSTILE_ERROR_MSG,
+  verify_turnstile,
+} from "$/turnstile";
 import { evaluate } from "./evaluate";
 
 export const action: ActionFunction = async ({ request, url }) => {
@@ -52,6 +57,20 @@ export const action: ActionFunction = async ({ request, url }) => {
     console.warn("Honeypot triggered - potential bot submission detected");
     // a bare 400 rather than a field message, to avoid revealing the honeypot
     throw resp.status(400);
+  }
+
+  const turnstile = await verify_turnstile({
+    token: read_turnstile_token(fv),
+    request,
+    action: "signup",
+  });
+  if (!turnstile.ok) {
+    return {
+      receivedValues: p.receivedValues,
+      errors: {
+        root: { server: { type: "value", message: TURNSTILE_ERROR_MSG } },
+      },
+    } satisfies IFormInvalid<ISignUp>;
   }
 
   const evl = await evaluate({

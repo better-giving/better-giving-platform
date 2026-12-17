@@ -1,11 +1,22 @@
 import { ExtLink, Image, Input, RmxForm, Separator } from "@better-giving/ui";
+import { valibotResolver } from "@hookform/resolvers/valibot";
 import { Mail } from "lucide-react";
-import { href, Link, type MetaDescriptor, useNavigation } from "react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  href,
+  Link,
+  type MetaDescriptor,
+  useActionData,
+  useNavigation,
+} from "react-router";
 import { useRemixForm } from "remix-hook-form";
 import googleIcon from "#/assets/icons/google.svg";
+import { Turnstile } from "#/components/turnstile";
 import { app_name } from "#/constants/env";
 import { login_url } from "#/helpers/login-url";
-import type { ISignUp } from "#/types/auth";
+import { FormNotice } from "#/pages/@sections/form-notice";
+import { type ISignUp, sign_up } from "#/types/auth";
+import { TURNSTILE_FIELD } from "@/turnstile";
 import type { Route } from "./+types/route";
 
 export { ErrorBoundary } from "#/components/error";
@@ -94,11 +105,39 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
   const terms_1 = ctx.terms[1];
 
   const nav = useNavigation();
+  const action_data = useActionData();
+  const [turnstile_token, set_turnstile_token] = useState("");
+  const [submit_gen, set_submit_gen] = useState(0);
+  const was_submitting = useRef(false);
+  const notice_ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (nav.state === "submitting") {
+      was_submitting.current = true;
+    } else if (nav.state === "idle" && was_submitting.current) {
+      was_submitting.current = false;
+      set_submit_gen((n) => n + 1);
+    }
+  }, [nav.state]);
+
+  const submit_data = useMemo(
+    () =>
+      turnstile_token ? { [TURNSTILE_FIELD]: turnstile_token } : undefined,
+    [turnstile_token]
+  );
   const {
     register,
     handleSubmit,
     formState: { errors },
-  } = useRemixForm<ISignUp>({});
+  } = useRemixForm<ISignUp>({
+    resolver: valibotResolver(sign_up),
+    submitData: submit_data,
+  });
+
+  const root_error = errors.root?.server?.message;
+  useEffect(() => {
+    if (root_error) notice_ref.current?.focus();
+  }, [root_error, action_data]);
 
   const form_id = "sign-up-form";
   const is_submitting = nav.state !== "idle";
@@ -168,6 +207,12 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
             icon={Mail}
             error={errors.email_confirmation?.message}
           />
+          <Turnstile
+            action="signup"
+            on_token={set_turnstile_token}
+            reset_key={action_data ?? submit_gen}
+          />
+          {root_error && <FormNotice ref={notice_ref}>{root_error}</FormNotice>}
         </RmxForm>
 
         <p className="text-center max-sm:text-sm text-gray-11 mt-4">

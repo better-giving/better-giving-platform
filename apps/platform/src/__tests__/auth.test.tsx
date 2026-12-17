@@ -1,6 +1,7 @@
-import { createRoutesStub } from "react-router";
+import { createRoutesStub, Outlet } from "react-router";
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -9,6 +10,7 @@ import {
   vi,
 } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
+import { TurnstileProvider } from "#/components/turnstile";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 // --- hoisted refs ---
@@ -24,6 +26,9 @@ const mock_evaluate = vi.hoisted(() =>
     explanation: "ok",
     field: "email",
   })
+);
+const mock_verify_turnstile = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ ok: true })
 );
 
 // --- mocks ---
@@ -110,6 +115,11 @@ vi.mock("#/.server/cookie", () => ({
 vi.mock("#/routes/_app.signup._index/evaluate", () => ({
   evaluate: mock_evaluate,
   evaluate_org: mock_evaluate,
+}));
+
+vi.mock("$/turnstile", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$/turnstile")>()),
+  verify_turnstile: mock_verify_turnstile,
 }));
 
 vi.mock("#/.server/toast", () => ({
@@ -238,6 +248,12 @@ beforeAll(async () => {
   await test_auth.$context;
 }, 30_000);
 
+let turnstile_seq = 0;
+let turnstile_callbacks = new Map<string, (token: string) => void>();
+const turnstile_reset = vi.fn((id: string) => {
+  turnstile_callbacks.get(id)?.(`tok_${++turnstile_seq}`);
+});
+
 beforeEach(async () => {
   reset_rate_limits();
   await test_db.current!.db.delete(verification);
@@ -253,6 +269,28 @@ beforeEach(async () => {
     explanation: "ok",
     field: "email",
   });
+  mock_verify_turnstile.mockReset();
+  mock_verify_turnstile.mockResolvedValue({ ok: true });
+  turnstile_seq = 0;
+  turnstile_callbacks = new Map();
+  turnstile_reset.mockClear();
+  window.turnstile = {
+    render: vi.fn((_el, opts) => {
+      const id = `w-${opts.action}-${turnstile_callbacks.size + 1}`;
+      turnstile_callbacks.set(id, opts.callback);
+      opts.callback(`tok_${++turnstile_seq}`);
+      return id;
+    }),
+    reset: turnstile_reset,
+    remove: vi.fn((id: string) => {
+      turnstile_callbacks.delete(id);
+    }),
+  };
+});
+
+afterEach(async () => {
+  await cleanup();
+  window.turnstile = undefined;
 });
 
 afterAll(async () => {
@@ -261,34 +299,47 @@ afterAll(async () => {
 
 // --- route stubs ---
 
+function TurnstileLayout() {
+  return (
+    <TurnstileProvider site_key="0xTEST">
+      <Outlet />
+    </TurnstileProvider>
+  );
+}
+
 function signup_stub() {
   return createRoutesStub([
     {
-      path: "/signup",
-      Component: SignupPage,
-      ErrorBoundary: () => <div data-testid="error-boundary">error</div>,
-      action: signup_action,
-      loader: signup_loader,
-    },
-    {
-      path: "/check-email",
-      Component: CheckEmailPage,
-      action: check_email_action,
-      loader: check_email_loader,
-    },
-    {
-      path: "/signup/success",
-      Component: SuccessPage,
-      loader: signup_loader,
-    },
-    {
-      // login redirect target — just a sentinel
-      path: "/login",
-      Component: () => <div data-testid="login-page">login</div>,
-    },
-    {
-      path: "/marketplace",
-      Component: () => <div data-testid="marketplace">marketplace</div>,
+      Component: TurnstileLayout,
+      children: [
+        {
+          path: "/signup",
+          Component: SignupPage,
+          ErrorBoundary: () => <div data-testid="error-boundary">error</div>,
+          action: signup_action,
+          loader: signup_loader,
+        },
+        {
+          path: "/check-email",
+          Component: CheckEmailPage,
+          action: check_email_action,
+          loader: check_email_loader,
+        },
+        {
+          path: "/signup/success",
+          Component: SuccessPage,
+          loader: signup_loader,
+        },
+        {
+          // login redirect target — just a sentinel
+          path: "/login",
+          Component: () => <div data-testid="login-page">login</div>,
+        },
+        {
+          path: "/marketplace",
+          Component: () => <div data-testid="marketplace">marketplace</div>,
+        },
+      ],
     },
   ]);
 }
@@ -296,26 +347,33 @@ function signup_stub() {
 function login_stub() {
   return createRoutesStub([
     {
-      path: "/login",
-      Component: LoginPage,
-      action: login_action,
-      loader: login_loader,
-    },
-    {
-      path: "/check-email",
-      Component: () => <div data-testid="check-email-page">check email</div>,
-    },
-    {
-      path: "/login/reset",
-      Component: () => <div data-testid="reset-page">reset</div>,
-    },
-    {
-      path: "/marketplace",
-      Component: () => <div data-testid="marketplace">marketplace</div>,
-    },
-    {
-      path: "/dashboard",
-      Component: () => <div data-testid="dashboard">dashboard</div>,
+      Component: TurnstileLayout,
+      children: [
+        {
+          path: "/login",
+          Component: LoginPage,
+          action: login_action,
+          loader: login_loader,
+        },
+        {
+          path: "/check-email",
+          Component: () => (
+            <div data-testid="check-email-page">check email</div>
+          ),
+        },
+        {
+          path: "/login/reset",
+          Component: () => <div data-testid="reset-page">reset</div>,
+        },
+        {
+          path: "/marketplace",
+          Component: () => <div data-testid="marketplace">marketplace</div>,
+        },
+        {
+          path: "/dashboard",
+          Component: () => <div data-testid="dashboard">dashboard</div>,
+        },
+      ],
     },
   ]);
 }
@@ -323,14 +381,19 @@ function login_stub() {
 function reset_stub() {
   return createRoutesStub([
     {
-      path: "/login/reset",
-      Component: ResetPage,
-      action: reset_action,
-      loader: reset_loader,
-    },
-    {
-      path: "/login",
-      Component: () => <div data-testid="login-page">login</div>,
+      Component: TurnstileLayout,
+      children: [
+        {
+          path: "/login/reset",
+          Component: ResetPage,
+          action: reset_action,
+          loader: reset_loader,
+        },
+        {
+          path: "/login",
+          Component: () => <div data-testid="login-page">login</div>,
+        },
+      ],
     },
   ]);
 }
@@ -479,6 +542,41 @@ describe("signup → verification link", () => {
     const to = (link.element() as HTMLAnchorElement).getAttribute("href") ?? "";
     const redirect = new URL(to, BASE_URL).searchParams.get("redirect");
     expect(redirect).toBe(target);
+  });
+
+  it("forwards the Turnstile token, blocks before Clef 2 on failure, resets, and succeeds on retry", async () => {
+    mock_verify_turnstile.mockResolvedValueOnce({
+      ok: false,
+      reason: "rejected",
+    });
+
+    const Stub = signup_stub();
+    const screen = await render(<Stub initialEntries={["/signup"]} />);
+    await vi.waitFor(() => expect(turnstile_seq).toBe(1));
+
+    await screen.getByPlaceholder("First Name").fill("Jane");
+    await screen.getByPlaceholder("Last Name").fill("Doe");
+    await screen.getByPlaceholder("Email address").fill("jane@example.org");
+    await screen.getByPlaceholder("Confirm email").fill("jane@example.org");
+    await screen.getByRole("button", { name: "Sign Up", exact: true }).click();
+
+    await expect
+      .element(screen.getByRole("alert"))
+      .toHaveTextContent("Security check failed. Try again.");
+    expect(mock_verify_turnstile).toHaveBeenCalledWith(
+      expect.objectContaining({ token: "tok_1", action: "signup" })
+    );
+    expect(mock_evaluate).not.toHaveBeenCalled();
+    expect(sent_links).toHaveLength(0);
+    expect(await test_db.current!.db.select().from(user_table)).toHaveLength(0);
+
+    await vi.waitFor(() => expect(turnstile_reset).toHaveBeenCalledTimes(1));
+    await screen.getByRole("button", { name: "Sign Up", exact: true }).click();
+
+    await expect.element(screen.getByText(/check your inbox/i)).toBeVisible();
+    expect(mock_verify_turnstile).toHaveBeenLastCalledWith(
+      expect.objectContaining({ token: "tok_2", action: "signup" })
+    );
   });
 });
 
@@ -644,6 +742,65 @@ describe("login flow", () => {
 
     await expect.element(screen.getByTestId("dashboard")).toBeVisible();
   });
+
+  it("forwards the Turnstile token on login, blocks on failure, resets, and succeeds on retry", async () => {
+    await create_verified_user();
+    mock_verify_turnstile.mockResolvedValueOnce({
+      ok: false,
+      reason: "rejected",
+    });
+
+    const Stub = login_stub();
+    const screen = await render(<Stub initialEntries={["/login"]} />);
+    await vi.waitFor(() => expect(turnstile_seq).toBe(1));
+
+    await screen.getByLabelText("Email", { exact: true }).fill(TEST_EMAIL);
+    await screen.getByPlaceholder("Password").fill(TEST_PW);
+    await screen.getByRole("button", { name: "Log in", exact: true }).click();
+
+    await expect
+      .element(screen.getByRole("alert"))
+      .toHaveTextContent("Security check failed. Try again.");
+    expect(mock_verify_turnstile).toHaveBeenCalledWith(
+      expect.objectContaining({ token: "tok_1", action: "login" })
+    );
+
+    await vi.waitFor(() => expect(turnstile_reset).toHaveBeenCalledTimes(1));
+    await screen.getByRole("button", { name: "Log in", exact: true }).click();
+
+    await expect.element(screen.getByTestId("marketplace")).toBeVisible();
+    expect(mock_verify_turnstile).toHaveBeenLastCalledWith(
+      expect.objectContaining({ token: "tok_2", action: "login" })
+    );
+  });
+
+  it("resets the spent Turnstile token after a wrong-password refusal so retry sends a fresh token", async () => {
+    await create_verified_user();
+
+    const Stub = login_stub();
+    const screen = await render(<Stub initialEntries={["/login"]} />);
+    await vi.waitFor(() => expect(turnstile_seq).toBe(1));
+
+    await screen.getByLabelText("Email", { exact: true }).fill(TEST_EMAIL);
+    await screen.getByPlaceholder("Password").fill("wrong-password");
+    await screen.getByRole("button", { name: "Log in", exact: true }).click();
+
+    await expect
+      .element(screen.getByText(/invalid email or password/i))
+      .toBeVisible();
+    expect(mock_verify_turnstile).toHaveBeenCalledWith(
+      expect.objectContaining({ token: "tok_1", action: "login" })
+    );
+
+    await vi.waitFor(() => expect(turnstile_reset).toHaveBeenCalledTimes(1));
+    await screen.getByPlaceholder("Password").fill(TEST_PW);
+    await screen.getByRole("button", { name: "Log in", exact: true }).click();
+
+    await expect.element(screen.getByTestId("marketplace")).toBeVisible();
+    expect(mock_verify_turnstile).toHaveBeenLastCalledWith(
+      expect.objectContaining({ token: "tok_2", action: "login" })
+    );
+  });
 });
 
 describe("password reset flow", () => {
@@ -725,5 +882,65 @@ describe("password reset flow", () => {
     await expect
       .element(screen.getByText(/reset your password/i))
       .toBeVisible();
+  });
+
+  it("forwards Turnstile on reset init and expired resend, resets on failure, and retries", async () => {
+    await create_verified_user();
+    mock_send_email.mockClear();
+    mock_verify_turnstile.mockResolvedValueOnce({
+      ok: false,
+      reason: "rejected",
+    });
+
+    const Stub = reset_stub();
+    const screen = await render(<Stub initialEntries={["/login/reset"]} />);
+    await vi.waitFor(() => expect(turnstile_seq).toBe(1));
+
+    await screen.getByPlaceholder(/email address/i).fill(TEST_EMAIL);
+    await screen.getByRole("button", { name: /send code/i }).click();
+
+    await expect
+      .element(screen.getByText("Security check failed. Try again."))
+      .toBeVisible();
+    expect(mock_verify_turnstile).toHaveBeenCalledWith(
+      expect.objectContaining({ token: "tok_1", action: "password-reset" })
+    );
+
+    await vi.waitFor(() => expect(turnstile_reset).toHaveBeenCalledTimes(1));
+    await screen.getByRole("button", { name: /send code/i }).click();
+    await expect.element(screen.getByText(/check your email/i)).toBeVisible();
+    expect(mock_verify_turnstile).toHaveBeenLastCalledWith(
+      expect.objectContaining({ token: "tok_2", action: "password-reset" })
+    );
+
+    // Expired resend step also forwards, resets on failure, and retries
+    await cleanup();
+    mock_verify_turnstile.mockResolvedValueOnce({
+      ok: false,
+      reason: "rejected",
+    });
+    const screen2 = await render(
+      <Stub
+        initialEntries={[
+          `/login/reset?type=expired&email=${encodeURIComponent(TEST_EMAIL)}`,
+        ]}
+      />
+    );
+    await vi.waitFor(() => expect(turnstile_seq).toBe(3));
+
+    await screen2.getByRole("button", { name: /resend reset email/i }).click();
+    await expect
+      .element(screen2.getByRole("alert"))
+      .toHaveTextContent("Security check failed. Try again.");
+    expect(mock_verify_turnstile).toHaveBeenLastCalledWith(
+      expect.objectContaining({ token: "tok_3", action: "password-reset" })
+    );
+
+    await vi.waitFor(() => expect(turnstile_reset).toHaveBeenCalledTimes(2));
+    await screen2.getByRole("button", { name: /resend reset email/i }).click();
+    await expect.element(screen2.getByText(/check your email/i)).toBeVisible();
+    expect(mock_verify_turnstile).toHaveBeenLastCalledWith(
+      expect.objectContaining({ token: "tok_4", action: "password-reset" })
+    );
   });
 });

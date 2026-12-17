@@ -1,6 +1,7 @@
 import { EMAILS } from "@better-giving/brand";
 import { useEffect } from "react";
 import { href, NavLink, useFetcher } from "react-router";
+import { Turnstile } from "#/components/turnstile";
 import { use_counter } from "#/hooks/use-counter";
 import type { Route } from "./+types/route";
 
@@ -18,7 +19,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
     if (fetcher.data?.time_remaining) reset_counter();
   }, [fetcher.data, reset_counter]);
 
-  const sending = fetcher.state === "submitting";
+  const sending = fetcher.state !== "idle";
   /* the counter starts on mount because arriving here normally means a link
    * was just mailed. an expired one mailed nothing, so the first press is free
    * — every press after it is throttled the same as any other. */
@@ -55,6 +56,11 @@ export default function Page({ loaderData }: Route.ComponentProps) {
             value={redirect_to}
             className="hidden"
           />
+          <Turnstile
+            action="resend-login-link"
+            reset_key={fetcher.data}
+            classes="mt-4"
+          />
           <button
             type="submit"
             disabled={sending || throttled}
@@ -63,6 +69,15 @@ export default function Page({ loaderData }: Route.ComponentProps) {
             {sending ? "Sending…" : "Send a new link"}
           </button>
         </fetcher.Form>
+
+        {fetcher.data?.error && (
+          <p
+            role="alert"
+            className="text-center text-xs sm:text-sm text-destructive-subtle-fg mt-3"
+          >
+            {fetcher.data.error}
+          </p>
+        )}
 
         {resent && (
           <p
@@ -74,7 +89,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
         )}
 
         {throttled && (
-          <p className="text-center text-xs sm:text-sm text-gray-11 mt-3">
+          <p className="text-center text-xs sm:text-sm text-gray-11 tabular-nums mt-3">
             Available again in 00:{String(counter).padStart(2, "0")}
           </p>
         )}

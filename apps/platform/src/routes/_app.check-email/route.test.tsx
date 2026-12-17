@@ -1,15 +1,22 @@
-import { describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render } from "vitest-browser-react";
 
 // the screen is what's under test; its loader/action pull the server auth
 // surface in, which has no business in a component test.
 vi.mock("./api", () => ({ loader: vi.fn(), action: vi.fn() }));
 
 import { createRoutesStub } from "react-router";
+import { TurnstileProvider } from "#/components/turnstile";
+import { TURNSTILE_FIELD } from "@/turnstile";
 import Page from "./route";
 
 const EMAIL = "lead@example.org";
 const REDIRECT = "/register/abc123/2";
+
+afterEach(async () => {
+  await cleanup();
+  window.turnstile = undefined;
+});
 
 async function screen_for(stale: boolean) {
   const Stub = createRoutesStub([
@@ -46,5 +53,56 @@ describe("check-email", () => {
     await expect
       .element(screen.getByRole("link", { name: /wrong address/i }))
       .toHaveAttribute("href", "/signup");
+  });
+
+  it("posts the Turnstile token, resets on security refusal, and keeps resend retryable", async () => {
+    let cb: ((t: string) => void) | undefined;
+    let seq = 0;
+    const reset = vi.fn(() => cb?.(`tok_${++seq}`));
+    window.turnstile = {
+      render: vi.fn((_el, opts) => {
+        cb = opts.callback;
+        cb?.(`tok_${++seq}`);
+        return "w-check";
+      }),
+      reset,
+      remove: vi.fn(),
+    };
+
+    const tokens: string[] = [];
+    const Stub = createRoutesStub([
+      {
+        path: "/check-email",
+        Component: Page as any,
+        loader: () => ({ email: EMAIL, redirect_to: REDIRECT, stale: true }),
+        action: async ({ request }) => {
+          const fd = await request.formData();
+          tokens.push(fd.get(TURNSTILE_FIELD)?.toString() ?? "");
+          return tokens.length === 1
+            ? { error: "Security check failed. Try again." }
+            : { time_remaining: 30 };
+        },
+        HydrateFallback: () => null,
+      },
+    ]);
+    const screen = await render(
+      <TurnstileProvider site_key="0xTEST">
+        <Stub initialEntries={["/check-email"]} />
+      </TurnstileProvider>
+    );
+
+    const btn = screen.getByRole("button", { name: /send a new link/i });
+    await vi.waitFor(() => expect(seq).toBe(1));
+
+    await btn.click();
+    await expect
+      .element(screen.getByRole("alert"))
+      .toHaveTextContent("Security check failed. Try again.");
+    await vi.waitFor(() => expect(reset).toHaveBeenCalledWith("w-check"));
+    await expect.element(btn).toBeEnabled();
+
+    await btn.click();
+    await expect.element(screen.getByRole("status")).toBeVisible();
+    expect(tokens).toEqual(["tok_1", "tok_2"]);
   });
 });

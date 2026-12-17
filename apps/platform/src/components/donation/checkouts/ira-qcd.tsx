@@ -3,7 +3,9 @@ import { Copier, LoadText } from "@better-giving/ui";
 import { CircleCheck } from "lucide-react";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { href } from "react-router";
+import { Turnstile } from "#/components/turnstile";
 import { emails } from "@/constants/common";
+import { TURNSTILE_ERROR_MSG } from "@/turnstile";
 import { BackBtn } from "../common/back-btn";
 import { use_donation } from "../context";
 import {
@@ -41,6 +43,10 @@ export function IraQcdCheckout(props: IraQcdDonationDetails) {
   const [status, set_status] = useState<"idle" | "loading" | "ok" | "error">(
     "idle"
   );
+  const [turnstile_token, set_turnstile_token] = useState("");
+  const [turnstile_reset, set_turnstile_reset] = useState(0);
+  const [turnstile_err, set_turnstile_err] = useState<string>();
+  const turnstile_err_id = useId();
   /** the server's reason for refusing the custodian, from its 400 */
   const [custodian_err, set_custodian_err] = useState<string>();
   const custodian_err_id = useId();
@@ -107,7 +113,7 @@ export function IraQcdCheckout(props: IraQcdDonationDetails) {
 
       {status === "ok" ? (
         <p className="mt-6 text-sm inline-flex items-center gap-1.5 text-success-subtle-fg">
-          <CircleCheck className="icon-md" />
+          <CircleCheck className="icon-md" aria-hidden="true" />
           Thanks! We'll look out for it.
         </p>
       ) : custodian_err ? (
@@ -133,43 +139,76 @@ export function IraQcdCheckout(props: IraQcdDonationDetails) {
           Something went wrong. Please email {emails.hi} instead.
         </p>
       ) : (
-        <button
-          type="button"
-          disabled={status === "loading"}
-          onClick={async () => {
-            set_status("loading");
-            try {
-              const res = await fetch(href("/api/donation-notifications"), {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  type: "ira_qcd",
-                  recipient_id: id,
-                  ...(don.config?.campaign_id
-                    ? { campaign_id: don.config.campaign_id }
-                    : {}),
-                  details: {
-                    amount: String(total),
-                    ...(props.custodian ? { custodian: props.custodian } : {}),
-                  },
-                }),
-              });
-              if (res.status === 400) {
-                const body = await res.json().catch(() => null);
-                const reason = body?.errors?.custodian;
-                if (typeof reason === "string") set_custodian_err(reason);
-              }
-              set_status(res.ok ? "ok" : "error");
-            } catch {
-              set_status("error");
+        <>
+          <Turnstile
+            action="donation-notification"
+            on_token={set_turnstile_token}
+            reset_key={turnstile_reset}
+            classes="mt-4"
+          />
+          <p
+            id={turnstile_err_id}
+            role="alert"
+            className={
+              turnstile_err ? "mt-3 text-sm text-destructive-subtle-fg" : ""
             }
-          }}
-          className="btn btn-primary w-full mt-6"
-        >
-          <LoadText is_loading={status === "loading"}>
-            I've Submitted My IRA Request
-          </LoadText>
-        </button>
+          >
+            {turnstile_err}
+          </p>
+          <button
+            type="button"
+            disabled={status === "loading"}
+            aria-describedby={turnstile_err ? turnstile_err_id : undefined}
+            onClick={async () => {
+              set_status("loading");
+              set_turnstile_err(undefined);
+              try {
+                const res = await fetch(href("/api/donation-notifications"), {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    type: "ira_qcd",
+                    recipient_id: id,
+                    ...(don.config?.campaign_id
+                      ? { campaign_id: don.config.campaign_id }
+                      : {}),
+                    ...(turnstile_token ? { turnstile_token } : {}),
+                    details: {
+                      amount: String(total),
+                      ...(props.custodian
+                        ? { custodian: props.custodian }
+                        : {}),
+                    },
+                  }),
+                });
+                if (res.status === 403) {
+                  const body = await res.json().catch(() => null);
+                  set_turnstile_err(
+                    typeof body?.error === "string"
+                      ? body.error
+                      : TURNSTILE_ERROR_MSG
+                  );
+                  set_turnstile_reset((n) => n + 1);
+                  set_status("idle");
+                  return;
+                }
+                if (res.status === 400) {
+                  const body = await res.json().catch(() => null);
+                  const reason = body?.errors?.custodian;
+                  if (typeof reason === "string") set_custodian_err(reason);
+                }
+                set_status(res.ok ? "ok" : "error");
+              } catch {
+                set_status("error");
+              }
+            }}
+            className="btn btn-primary w-full mt-6"
+          >
+            <LoadText is_loading={status === "loading"}>
+              I've Submitted My IRA Request
+            </LoadText>
+          </button>
+        </>
       )}
 
       <DonationTerms

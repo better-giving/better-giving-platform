@@ -38,9 +38,9 @@ const RESERVATION = Symbol("sign-in email reservation");
 const held = (ctx: { context: object }) =>
   ctx.context as { [RESERVATION]?: Reservation };
 
-/** runs from `dispatchAuthEndpoint`, which the router and every `auth.api.*`
- * call both go through — so it binds `/api/auth/sign-in/email` and the
- * `/login` action alike. */
+/** runs from `dispatchAuthEndpoint`, which every `auth.api.*` call goes
+ * through — binding `/login`'s `auth.api.signInEmail` call while direct HTTP
+ * `/api/auth/sign-in/email` stays closed via `disabledPaths`. */
 export const sign_in_hooks = {
   before: createAuthMiddleware(async (ctx) => {
     if (ctx.path !== PATH) return;

@@ -44,6 +44,7 @@ import {
 } from "$/pg/schema/auth";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { auth_options, login_link_plugin } from "./options";
+import { reset_rate_limits } from "./rate-limit";
 
 const BASE_URL = "http://localhost:4200";
 const TEST_SECRET = "test-secret-at-least-32-characters-long!!";
@@ -71,6 +72,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  reset_rate_limits();
   sent_links.length = 0;
   const db = test_db.current!.db;
   await db.delete(verification);
@@ -228,6 +230,41 @@ describe("POST /api/auth/sign-in/magic-link", () => {
     expect(verified.status).toBe(302);
     expect(verified.headers.get("location")).toBe(`${BASE_URL}/marketplace`);
     expect(verified.headers.getSetCookie().join()).toMatch(/session_token=/);
+  });
+});
+
+describe("POST /api/auth/sign-in/email", () => {
+  it("is refused over http so password checks cannot skip /login Turnstile, while server-side auth.api.signInEmail still signs in", async () => {
+    await seed_password_user(test_auth_ref.current, {
+      email: TEST_EMAIL,
+      password: TEST_PW,
+      name: "Jane Doe",
+      first_name: "Jane",
+      last_name: "Doe",
+    });
+    await test_db
+      .current!.db.update(user_table)
+      .set({ emailVerified: true })
+      .where(eq(user_table.email, TEST_EMAIL));
+
+    const res: Response = await test_auth_ref.current.handler(
+      new Request(`${BASE_URL}/api/auth/sign-in/email`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: BASE_URL },
+        body: JSON.stringify({ email: TEST_EMAIL, password: TEST_PW }),
+      })
+    );
+    expect(res.status).toBe(404);
+    expect(res.headers.getSetCookie()).toHaveLength(0);
+    expect(await test_db.current!.db.select().from(session)).toHaveLength(0);
+
+    const server_res: Response = await test_auth_ref.current.api.signInEmail({
+      body: { email: TEST_EMAIL, password: TEST_PW },
+      headers: new Headers(),
+      asResponse: true,
+    });
+    expect(server_res.status).toBe(200);
+    expect(server_res.headers.getSetCookie().join()).toMatch(/session_token=/);
   });
 });
 

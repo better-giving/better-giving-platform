@@ -5,6 +5,7 @@ import { report_error } from "#/errors/report";
 import { email_subs, type IEmailSubs } from "#/types/hubspot-subscription";
 import { hubspot as hubspot_env } from "$/env";
 import { hubspot_form_submit } from "$/kit/hubspot";
+import { read_turnstile_token, verify_turnstile } from "$/turnstile";
 
 export const action: ActionFunction = async ({ request }) => {
   // a json, bodiless or malformed post (multipart with no boundary) throws here
@@ -20,6 +21,13 @@ export const action: ActionFunction = async ({ request }) => {
       valibotResolver(email_subs)
     );
     if (fv.errors) return fv;
+
+    const turnstile = await verify_turnstile({
+      token: read_turnstile_token(form),
+      request,
+      action: "newsletter",
+    });
+    if (!turnstile.ok) return "turnstile-error";
 
     try {
       await hubspot_form_submit(

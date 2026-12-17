@@ -1,7 +1,14 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 const report_error = vi.hoisted(() => vi.fn());
+const verify_turnstile = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ ok: true })
+);
 vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("$/turnstile", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$/turnstile")>()),
+  verify_turnstile,
+}));
 vi.mock("$/env", () => ({
   hubspot: {
     access_token: "pat-1",
@@ -33,6 +40,12 @@ const form = (fields: Record<string, string>) =>
 beforeEach(() => {
   fetch_mock.mockReset();
   report_error.mockReset();
+  verify_turnstile.mockReset();
+  verify_turnstile.mockResolvedValue({ ok: true });
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
 });
 
 describe("root action", () => {
@@ -139,5 +152,23 @@ describe("root action", () => {
       expect.objectContaining({ name: "HubspotError", code: 500 }),
       { during: "newsletter signup" }
     );
+  });
+
+  test("rejects subscribe and calls nothing when Turnstile fails", async () => {
+    verify_turnstile.mockResolvedValueOnce({ ok: false, reason: "rejected" });
+
+    await expect(
+      run(
+        form({
+          intent: "subscribe",
+          email: "a@b.co",
+          "cf-turnstile-response": "tok_news",
+        })
+      )
+    ).resolves.toBe("turnstile-error");
+    expect(verify_turnstile).toHaveBeenCalledWith(
+      expect.objectContaining({ token: "tok_news", action: "newsletter" })
+    );
+    expect(fetch_mock).not.toHaveBeenCalled();
   });
 });
