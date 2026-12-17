@@ -1332,15 +1332,20 @@ describe("temporary legacy /photo-upload/:token route", () => {
     expect(missing_get.status).toBe(404);
     no_leak(missing_get);
 
-    const missing_post = await serve_legacy(
-      new Request("https://bg.test/photo-upload/nope", {
+    const { token: live_token } = await seed();
+    const bad_post = await serve_legacy(
+      new Request(`https://bg.test/photo-upload/${live_token}`, {
         method: "POST",
         body: new FormData(),
         headers: { "x-forwarded-for": "203.0.113.83" },
       })
     );
-    expect(missing_post.status).toBe(404);
-    no_leak(missing_post);
+    expect(bad_post.status).toBe(400);
+    no_leak(bad_post);
+
+    expect(
+      renderToStaticMarkup(createElement(legacy_route.ErrorBoundary))
+    ).toContain("Something went wrong");
 
     const loader_boom = await serve_legacy(
       new Request("https://bg.test/photo-upload/any"),
