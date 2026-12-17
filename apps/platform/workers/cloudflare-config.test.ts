@@ -159,11 +159,15 @@ describe("cloudflare.config.ts stages", () => {
     }
   });
 
-  test("logs and traces are on on both stages, and the compatibility flags hold", async () => {
+  // traces stay off until pre-rollout `/api/auth/reset-password/<token>` and
+  // `/photo-upload/<token>` links have expired and the temporary legacy route
+  // is removed; fetch spans record url.path and redactQueryString only strips
+  // query strings
+  test("logs are on and traces are off on both stages, and the compatibility flags hold", async () => {
     for (const w of [await load(), await load("production")]) {
       expect(w.observability?.enabled).toBe(true);
       expect(w.observability?.logs?.enabled).toBe(true);
-      expect(w.observability?.traces?.enabled).toBe(true);
+      expect(w.observability?.traces?.enabled).toBe(false);
       expect(w.limits?.cpuMs).toBe(300000);
       expect(w.compatibilityFlags).toEqual([
         "nodejs_compat",
