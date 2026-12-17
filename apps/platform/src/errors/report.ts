@@ -141,8 +141,8 @@ function safe_ident(value: unknown): string | undefined {
     : undefined;
 }
 
-// walk `err.cause` / `sourceError` (bounded) to recover a sanitized sqlstate,
-// socket errno, or allowlisted pg/workerd driver code without copying messages
+// NeonDbError attaches transport failures on `sourceError`, not `cause`;
+// keep walking past a message/name fallback so a deeper explicit `.code` wins
 function driver_code_of(root: unknown): string | undefined {
   const seen = new Set<unknown>();
   let fallback: string | undefined;

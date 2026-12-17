@@ -243,7 +243,6 @@ describe("report_error preserves sanitized PG and driver codes", () => {
     expect(console_error.mock.calls[0]![0].error.routine).toBeUndefined();
     expect(serialize()).not.toContain(email);
 
-    // Object.prototype keys like "toString" or "constructor" must not match DRIVER_CODES / DRIVER_NAMES
     capture_exception.mockClear();
     console_error.mockClear();
     report_error(new DrizzleQueryError(query, [email], new Error("toString")));

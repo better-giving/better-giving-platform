@@ -181,7 +181,6 @@ beforeAll(async () => {
     created_at: "2026-02-01T00:00:00.000Z",
   });
 
-  // two distinct settled donors on the campaign + one donor message
   for (const [don_id, email] of [
     ["don-cancel-1", "alice@example.com"],
     ["don-cancel-2", "bob@example.com"],
@@ -281,7 +280,6 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
         params: { org: seeded.slug },
         ...doc_args(req),
       } as never);
-      // pool must still be open right after loader returns and before HEAD Response is built
       expect(scope_state.closed.has(scope_id)).toBe(false);
       expect(loaded.data.campaigns[0]?.supporters).toBe(2);
       expect(loaded.data.donors).toBe(2);
@@ -422,7 +420,6 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
     if (get_result.status !== "fulfilled") return;
 
     const [head_scope_id, get_scope_id] = opened_ids;
-    // HEAD's scope closed on abort while GET's streamed scope is still open
     expect(scope_state.closed.has(head_scope_id!)).toBe(true);
     expect(scope_state.closed.has(get_scope_id!)).toBe(false);
 
@@ -432,10 +429,8 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
     await get_ctx.settled();
     expect(scope_state.closed.has(get_scope_id!)).toBe(true);
 
-    // zero false bug reports from the client-aborted HEAD
     expect(report_error).not.toHaveBeenCalled();
 
-    // concurrent completed GET has every section and count intact
     expect(get_loaded.data.donate_url).toBe(
       "https://hope-school.better.giving"
     );
@@ -472,7 +467,6 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
       release_count_abort = r;
     });
 
-    // simulate a GET aborted while campaign_donor_counts is in flight
     vi.spyOn(campaign_queries, "campaign_donor_counts").mockImplementationOnce(
       async () => {
         count_started();
@@ -502,7 +496,6 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
 
     await count_in_flight;
 
-    // concurrent completed GET starts while the first GET is being canceled
     const completed_promise = with_db_scope(completed_ctx.ctx, () =>
       loader({
         params: { org: seeded.slug },
@@ -570,7 +563,6 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
     expect(campaign_spy).not.toHaveBeenCalled();
     expect(site_spy).not.toHaveBeenCalled();
 
-    // abort arriving during the initial npo_by_slug read stops before optional reads launch
     const mid_ac = new AbortController();
     const mid_reason = new DOMException("Aborted during lookup", "AbortError");
     const real_npo_by_slug = npo_queries.npo_by_slug;
@@ -631,7 +623,6 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
         } as never)
       );
 
-      // must reject and close scope without waiting for the hung sibling read
       await expect(run).rejects.toBe(abort_reason);
       await settled();
       expect(scope_state.closed.has(scope_id)).toBe(true);
