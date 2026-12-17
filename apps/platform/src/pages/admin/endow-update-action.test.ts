@@ -8,7 +8,7 @@ import {
   test,
   vi,
 } from "vitest";
-import { npos } from "$/pg/schema/npo";
+import { npo_status_audit, npos } from "$/pg/schema/npo";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
@@ -43,7 +43,7 @@ vi.mock("$/pg/queries/npo", async (importOriginal) => {
   };
 });
 
-import { admin_ctx, site_ctx } from "#/.server/auth";
+import { admin_ctx, site_ctx, user_ctx } from "#/.server/auth";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { endowUpdate } from "./endow-update-action";
 
@@ -60,6 +60,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   collide.on = false;
+  await db().delete(npo_status_audit);
   await db().delete(npos);
 });
 
@@ -171,5 +172,94 @@ describe("endowUpdate for a person signed in through the site", () => {
     const npo = await seed("site-b");
     const res = await as_site(npo.id, { payout_minimum: 100 });
     expect(res.init?.status ?? res.status ?? 200).not.toBe(403);
+  });
+});
+
+describe("endowUpdate status audit", () => {
+  const post_update = (
+    npo_id: number,
+    body: object,
+    user?: { email: string }
+  ) =>
+    (action as any)({
+      request: new Request(`http://localhost/admin/${npo_id}/organization`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+      params: { id: String(npo_id) },
+      context: {
+        get: (key: unknown) =>
+          key === admin_ctx ? npo_id : key === user_ctx ? user : undefined,
+      },
+    });
+
+  test("records the signed-in actor and source when published changes", async () => {
+    const npo = await seed("pub-audit");
+    await db().delete(npo_status_audit);
+
+    const res = await post_update(
+      npo.id,
+      { published: true },
+      { email: "ops@better.giving" }
+    );
+    expect(res).toEqual({ ok: true });
+
+    const rows = await db()
+      .select()
+      .from(npo_status_audit)
+      .where(eq(npo_status_audit.npo_id, npo.id));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      npo_id: npo.id,
+      field: "published",
+      old_value: false,
+      new_value: true,
+      actor: "ops@better.giving",
+      source: "admin:endow-update",
+    });
+  });
+
+  test("writes no audit row for unrelated fields or a no-op published write", async () => {
+    const npo = await seed("pub-noop");
+    await db().delete(npo_status_audit);
+
+    await post_update(
+      npo.id,
+      { tagline: "after" },
+      { email: "ops@better.giving" }
+    );
+    await post_update(
+      npo.id,
+      { published: false },
+      { email: "ops@better.giving" }
+    );
+
+    const rows = await db()
+      .select()
+      .from(npo_status_audit)
+      .where(eq(npo_status_audit.npo_id, npo.id));
+    expect(rows).toEqual([]);
+  });
+
+  test("still logs source with null actor when user_ctx is absent", async () => {
+    const npo = await seed("pub-no-actor");
+    await db().delete(npo_status_audit);
+
+    await post_update(npo.id, { published: true });
+
+    const rows = await db()
+      .select()
+      .from(npo_status_audit)
+      .where(eq(npo_status_audit.npo_id, npo.id));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      npo_id: npo.id,
+      field: "published",
+      old_value: false,
+      new_value: true,
+      actor: null,
+      source: "admin:endow-update",
+    });
   });
 });

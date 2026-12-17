@@ -15,6 +15,7 @@ import { db } from "$/pg/db";
 import { is_unique_violation } from "$/pg/errors";
 import { bapp_put } from "$/pg/queries/banking";
 import type { Tx } from "$/pg/queries/helpers";
+import { set_npo_audit_context } from "$/pg/queries/npo";
 import { reg_update, reg_update_from } from "$/pg/queries/registration";
 import { userxnpo_put } from "$/pg/queries/user";
 import { user } from "$/pg/schema/auth";
@@ -102,7 +103,10 @@ async function slug_put(tx: Tx, id: number, slug: string) {
   }
 }
 
-export const npo_new = async (r: NonNullable<Progress["banking"]>) => {
+export const npo_new = async (
+  r: NonNullable<Progress["banking"]>,
+  actor?: string
+) => {
   const rid = referral_id("NPO");
   const ecfr: EndowContentFromReg = {
     active_in_countries: r.o_activity_countries ?? [],
@@ -187,6 +191,11 @@ export const npo_new = async (r: NonNullable<Progress["banking"]>) => {
     // own npo holding the account. any other holder approves nothing.
     if (acct && (await held_elsewhere(acct, { kind: "reg", reg_id: r.id }, tx)))
       throw acct_taken();
+
+    await set_npo_audit_context(tx, {
+      actor,
+      source: "platform:application-approve",
+    });
 
     const [inserted] = await tx
       .insert(npos)
