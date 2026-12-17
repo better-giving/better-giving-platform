@@ -37,7 +37,6 @@ beforeEach(() => {
   fetch_mock.mockReset();
   report_error.mockReset();
   vi.stubEnv("TURNSTILE_SECRET_KEY", "live-secret-key");
-  vi.stubEnv("STAGE", "staging");
 });
 
 afterEach(() => {
@@ -254,8 +253,7 @@ describe("verify_turnstile", () => {
     expect(res).toEqual({ ok: false, reason: "rejected" });
   });
 
-  test("accepts Cloudflare's dummy test secret off production when siteverify returns example.com", async () => {
-    vi.stubEnv("STAGE", "local");
+  test("accepts Cloudflare's dummy test secret when siteverify returns example.com", async () => {
     vi.stubEnv("TURNSTILE_SECRET_KEY", TURNSTILE_TEST_SECRET_PASS);
     fetch_mock.mockResolvedValueOnce(
       siteverify_response({
@@ -272,26 +270,6 @@ describe("verify_turnstile", () => {
     });
 
     expect(res).toEqual({ ok: true });
-  });
-
-  test("refuses the dummy test secret bypass on production", async () => {
-    vi.stubEnv("STAGE", "production");
-    vi.stubEnv("TURNSTILE_SECRET_KEY", TURNSTILE_TEST_SECRET_PASS);
-    fetch_mock.mockResolvedValueOnce(
-      siteverify_response({
-        success: true,
-        hostname: "example.com",
-        action: "",
-      })
-    );
-
-    const res = await verify_turnstile({
-      token: "XXXX.DUMMY.TOKEN.XXXX",
-      request: req("https://better.giving/signup"),
-      action: "signup",
-    });
-
-    expect(res).toEqual({ ok: false, reason: "rejected" });
   });
 
   test("fails closed and reports on network error", async () => {

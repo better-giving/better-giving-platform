@@ -3,6 +3,7 @@ import { OPTIONAL_KEYS, SERVER_KEYS } from "@/env";
 import { ALCHEMY_CHAINS } from "./alchemy-webhook/types";
 
 const load = async (o: Record<string, string>) => {
+  vi.unstubAllEnvs();
   for (const [k, v] of Object.entries(o)) vi.stubEnv(k, v);
   vi.resetModules();
   return import("./env");
@@ -13,28 +14,46 @@ afterEach(() => {
   vi.resetModules();
 });
 
-describe("env: nowpayments host", () => {
-  it("sandbox is read off the api host, not the stage", async () => {
-    const prod = await load({
-      STAGE: "production",
-      NOWPAYMENTS_API_URL: "https://api.nowpayments.io",
+describe("env: nowpayments and paypal configuration", () => {
+  it("requires NOWPAYMENTS_API_URL and trims NOWPAYMENTS_IPN_SECRET", async () => {
+    const env = await load({
+      NOWPAYMENTS_IPN_SECRET: "  ipn-secret\n",
+      NOWPAYMENTS_SIMULATE: "on",
     });
-    expect(prod.nowpayments.is_sandbox).toBe(false);
+    expect(env.nowpayments.ipn_secret).toBe("ipn-secret");
+    expect(env.nowpayments.simulate).toBe(true);
 
-    const staging = await load({
-      STAGE: "staging",
-      NOWPAYMENTS_API_URL: "https://api-sandbox.nowpayments.io/v1",
-    });
-    expect(staging.nowpayments.is_sandbox).toBe(true);
+    await expect(load({ NOWPAYMENTS_API_URL: "" })).rejects.toThrow(
+      /NOWPAYMENTS_API_URL/
+    );
+    await expect(load({ NOWPAYMENTS_IPN_SECRET: "   " })).rejects.toThrow(
+      /NOWPAYMENTS_IPN_SECRET/
+    );
   });
 
-  it("production on the sandbox host refuses to boot", async () => {
+  it("validates PAYPAL_API_URL, PAYPAL_WEB_URL, and PAYPAL_SDK_ENV presence and format", async () => {
+    const env = await load({
+      PAYPAL_WEB_URL: "https://www.paypal.com/",
+      PAYPAL_SDK_ENV: "production",
+    });
+    expect(env.paypal.web_url).toBe("https://www.paypal.com");
+    expect(env.paypal.sdk_env).toBe("production");
+
+    await expect(load({ PAYPAL_API_URL: "" })).rejects.toThrow(
+      /PAYPAL_API_URL/
+    );
+    await expect(load({ PAYPAL_WEB_URL: "   " })).rejects.toThrow(
+      /PAYPAL_WEB_URL/
+    );
     await expect(
-      load({
-        STAGE: "production",
-        NOWPAYMENTS_API_URL: "https://api-sandbox.nowpayments.io",
-      })
-    ).rejects.toThrow(/sandbox/);
+      load({ PAYPAL_WEB_URL: "http://www.paypal.com" })
+    ).rejects.toThrow(/PAYPAL_WEB_URL/);
+    await expect(load({ PAYPAL_SDK_ENV: "   " })).rejects.toThrow(
+      /PAYPAL_SDK_ENV/
+    );
+    await expect(load({ PAYPAL_SDK_ENV: "staging" })).rejects.toThrow(
+      /PAYPAL_SDK_ENV/
+    );
   });
 
   it("a missing BASE_URL refuses to boot", async () => {
@@ -212,24 +231,61 @@ describe("env: Turnstile", () => {
     const env = await load({ TURNSTILE_SECRET_KEY: "   " });
     expect(env.turnstile.secret_key).toBeUndefined();
   });
+});
 
-  it("refuses Cloudflare dummy test keys in production", async () => {
-    await expect(
-      load({
-        STAGE: "production",
-        NOWPAYMENTS_API_URL: "https://api.nowpayments.io",
-        TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
-        TURNSTILE_SECRET_KEY: "real-secret",
-      })
-    ).rejects.toThrow(/test keys/i);
+describe("env: stage-agnostic behavior flags", () => {
+  it("reads EMAIL_SENDER_NAME and refuses blank", async () => {
+    const env = await load({ EMAIL_SENDER_NAME: "  Better Giving 😇  " });
+    expect(env.email.sender_name).toBe("Better Giving 😇");
+    await expect(load({ EMAIL_SENDER_NAME: "   " })).rejects.toThrow(
+      /EMAIL_SENDER_NAME/
+    );
+  });
 
-    await expect(
-      load({
-        STAGE: "production",
-        NOWPAYMENTS_API_URL: "https://api.nowpayments.io",
-        TURNSTILE_SITE_KEY: "0x4AAAAAAGmL8kyiJ5jSFbFz",
-        TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA",
-      })
-    ).rejects.toThrow(/test keys/i);
+  it("reads optional flags only for exact value on", async () => {
+    const on = await load({
+      EMAIL_OPTIONAL: "on",
+      HUBSPOT_OPTIONAL: "on",
+      SLACK_OPTIONAL: "on",
+      ANVIL_TEST_MODE: "on",
+      COOKIE_CONSENT: "on",
+    });
+    expect(on.email.optional).toBe(true);
+    expect(on.hubspot.optional).toBe(true);
+    expect(on.slack.optional).toBe(true);
+    expect(on.anvil.test_mode).toBe(true);
+    expect(on.app.cookie_consent).toBe(true);
+
+    const off = await load({
+      EMAIL_OPTIONAL: "",
+      HUBSPOT_OPTIONAL: "true",
+      SLACK_OPTIONAL: "ON",
+      ANVIL_TEST_MODE: "1",
+      COOKIE_CONSENT: "off",
+    });
+    expect(off.email.optional).toBe(false);
+    expect(off.hubspot.optional).toBe(false);
+    expect(off.slack.optional).toBe(false);
+    expect(off.anvil.test_mode).toBe(false);
+    expect(off.app.cookie_consent).toBe(false);
+  });
+
+  it("enables AUTH_RATE_LIMIT by default and disables only for off", async () => {
+    expect((await load({ AUTH_RATE_LIMIT: "" })).app.auth_rate_limit).toBe(
+      true
+    );
+    expect((await load({ AUTH_RATE_LIMIT: "on" })).app.auth_rate_limit).toBe(
+      true
+    );
+    expect((await load({ AUTH_RATE_LIMIT: "off" })).app.auth_rate_limit).toBe(
+      false
+    );
+  });
+
+  it("reads SENTRY_DSN trimmed and treats blank as undefined", async () => {
+    expect((await load({ SENTRY_DSN: " https://k@host/1 " })).sentry.dsn).toBe(
+      "https://k@host/1"
+    );
+    expect((await load({ SENTRY_DSN: "   " })).sentry.dsn).toBeUndefined();
   });
 });

@@ -19,6 +19,7 @@ vi.mock("cloudflare:workers", () => ({ env: { EMAIL: { send: send_mail } } }));
 
 vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
 vi.mock("$/env", () => ({
+  email: { sender_name: "Better Giving 🧪", optional: true },
   wise: { profile_id: "1", balance_id_usd: "2" },
   stage: "test",
   get owed_deductions() {

@@ -1,6 +1,7 @@
-import { is_dummy_turnstile_key } from "@/turnstile";
 import type { TAlchemyChainId } from "./alchemy-webhook/types";
 
+// opaque deployment tag used only for alert sender labels and error-tracker
+// environment tags — never branch behavior on it.
 export const stage = process.env.STAGE;
 
 // the value is passed in rather than looked up by name: the browser test
@@ -55,6 +56,10 @@ export const app = {
   // optional. absent (or blank) leaves the agent IRS fallback off. never call
   // the Nonprofits API without it — a missing key is not an anonymous client.
   nonprofits_api_key: process.env.NONPROFITS_API_KEY,
+  // whether the cookie consent banner and third-party tracking scripts load
+  cookie_consent: process.env.COOKIE_CONSENT === "on",
+  // whether Better Auth's built-in /api/auth/* rate limiter runs (on by default)
+  auth_rate_limit: process.env.AUTH_RATE_LIMIT !== "off",
 } as const;
 
 export const ai_gateway = {
@@ -65,6 +70,7 @@ export const anvil = {
   api_key: process.env.ANVIL_API_KEY,
   fsa_template_id: process.env.ANVIL_FSA_TEMPLATE_ID,
   org_slug: process.env.ANVIL_ORG_SLUG,
+  test_mode: process.env.ANVIL_TEST_MODE === "on",
   webhook_token: process.env.ANVIL_WEBHOOK_TOKEN,
 } as const;
 
@@ -122,6 +128,15 @@ export const database = {
 
 export const slack = {
   bot_token: process.env.SLACK_BOT_TOKEN,
+  optional: process.env.SLACK_OPTIONAL === "on",
+} as const;
+
+export const email = {
+  sender_name: required(
+    "EMAIL_SENDER_NAME",
+    process.env.EMAIL_SENDER_NAME?.trim()
+  ),
+  optional: process.env.EMAIL_OPTIONAL === "on",
 } as const;
 
 export const finnhub = {
@@ -136,27 +151,17 @@ export const google = {
 export const hubspot = {
   access_token: process.env.HUBSPOT_ACCESS_TOKEN,
   forms_api: process.env.HUBSPOT_FORMS_API,
+  optional: process.env.HUBSPOT_OPTIONAL === "on",
   portal_id: process.env.HUBSPOT_PORTAL_ID,
   subs_form_id: process.env.HUBSPOT_SUBS_FORM_ID,
   owner_id: process.env.HUBSPOT_OWNER_ID,
   deal_stage_id: process.env.HUBSPOT_DEAL_STAGE_ID,
 } as const;
 
-const np_api_url = required(
-  "NOWPAYMENTS_API_URL",
-  process.env.NOWPAYMENTS_API_URL
-);
-// sandbox is a separate account on its own host; the host, not STAGE, decides
-// whether payments are simulated
-const np_is_sandbox = new URL(np_api_url).hostname.startsWith("api-sandbox");
-if (stage === "production" && np_is_sandbox) {
-  throw new Error("NOWPAYMENTS_API_URL is the sandbox host in production");
-}
-
 export const nowpayments = {
   api_key: process.env.NOWPAYMENTS_API_KEY,
-  api_url: np_api_url,
-  is_sandbox: np_is_sandbox,
+  api_url: required("NOWPAYMENTS_API_URL", process.env.NOWPAYMENTS_API_URL),
+  simulate: process.env.NOWPAYMENTS_SIMULATE === "on",
   // trimmed: a pasted trailing newline fails every signature, silently
   ipn_secret: required(
     "NOWPAYMENTS_IPN_SECRET",
@@ -172,8 +177,27 @@ export const openexchange = {
   app_id: process.env.OPENEXCHANGE_APP_ID,
 } as const;
 
+const raw_paypal_web_url = required(
+  "PAYPAL_WEB_URL",
+  process.env.PAYPAL_WEB_URL?.trim()
+).replace(/\/+$/, "");
+const parsed_paypal_web_url = URL.parse(raw_paypal_web_url);
+if (!parsed_paypal_web_url || parsed_paypal_web_url.protocol !== "https:") {
+  throw new Error("PAYPAL_WEB_URL must be an https URL");
+}
+
+const raw_paypal_sdk_env = required(
+  "PAYPAL_SDK_ENV",
+  process.env.PAYPAL_SDK_ENV?.trim()
+);
+if (raw_paypal_sdk_env !== "sandbox" && raw_paypal_sdk_env !== "production") {
+  throw new Error('PAYPAL_SDK_ENV must be "sandbox" or "production"');
+}
+
 export const paypal = {
-  api_url: process.env.PAYPAL_API_URL,
+  api_url: required("PAYPAL_API_URL", process.env.PAYPAL_API_URL),
+  web_url: raw_paypal_web_url,
+  sdk_env: raw_paypal_sdk_env,
   client_id: process.env.PAYPAL_CLIENT_ID,
   client_secret: process.env.PAYPAL_CLIENT_SECRET,
   product_id: process.env.PAYPAL_PRODUCT_ID,
@@ -186,7 +210,7 @@ export const paypal = {
 } as const;
 
 export const sentry = {
-  dsn: process.env.SENTRY_DSN,
+  dsn: process.env.SENTRY_DSN?.trim() || undefined,
 } as const;
 
 /** the running build's release: RELEASE where the worker declares it as a
@@ -213,27 +237,14 @@ export const stripe = {
   connect_routing: process.env.STRIPE_CONNECT_ROUTING === "on",
 } as const;
 
-const turnstile_site_key = required(
-  "TURNSTILE_SITE_KEY",
-  process.env.TURNSTILE_SITE_KEY?.trim()
-);
-const turnstile_secret_key =
-  process.env.TURNSTILE_SECRET_KEY?.trim() || undefined;
-if (
-  stage === "production" &&
-  (is_dummy_turnstile_key(turnstile_site_key) ||
-    (turnstile_secret_key && is_dummy_turnstile_key(turnstile_secret_key)))
-) {
-  throw new Error(
-    "Cloudflare Turnstile test keys are not allowed in production"
-  );
-}
-
 export const turnstile = {
-  site_key: turnstile_site_key,
+  site_key: required(
+    "TURNSTILE_SITE_KEY",
+    process.env.TURNSTILE_SITE_KEY?.trim()
+  ),
   // read at verification time so a missing secret fails closed on protected
   // actions without taking down unrelated webhooks or scheduled jobs
-  secret_key: turnstile_secret_key,
+  secret_key: process.env.TURNSTILE_SECRET_KEY?.trim() || undefined,
 } as const;
 
 export const wise = {

@@ -1,11 +1,20 @@
 import { AskHost, Toaster } from "@better-giving/ui";
 import { MotionConfig } from "motion/react";
-import type { PropsWithChildren } from "react";
+import { type PropsWithChildren, useContext, useEffect } from "react";
 import { preconnect } from "react-dom";
-import { Links, Meta, Scripts, ScrollRestoration } from "react-router";
+import {
+  Links,
+  Meta,
+  Scripts,
+  ScrollRestoration,
+  useRouteLoaderData,
+} from "react-router";
 import { NavProgress } from "#/components/nav-progress";
 import { STATIC_ORIGIN } from "#/constants/urls";
+import { SentryConfigContext } from "#/errors/sentry-config";
+import { init_client_sentry } from "#/errors/sentry.client";
 import { asset_origin } from "@/asset-origin";
+import type { loader as root_loader } from "./root-loader";
 import { useConsent } from "./use-consent";
 
 export function Layout({ children }: PropsWithChildren<{ classes?: string }>) {
@@ -23,13 +32,30 @@ export function Layout({ children }: PropsWithChildren<{ classes?: string }>) {
     preconnect(assets, { crossOrigin: "anonymous" });
   }
 
-  useConsent();
+  const root_data = useRouteLoaderData<typeof root_loader>("root");
+  const sentry_config = useContext(SentryConfigContext);
+  const sentry_dsn = sentry_config?.dsn?.trim() || null;
+  const sentry_environment = sentry_config?.environment?.trim() || undefined;
+  useConsent(root_data?.cookie_consent ?? false);
+  useEffect(() => {
+    if (sentry_dsn) {
+      init_client_sentry(sentry_dsn, sentry_environment);
+    }
+  }, [sentry_dsn, sentry_environment]);
 
   return (
     <html lang="en">
       <head>
         <meta charSet="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        {sentry_dsn && (
+          <>
+            <meta name="sentry-dsn" content={sentry_dsn} />
+            {sentry_environment && (
+              <meta name="sentry-environment" content={sentry_environment} />
+            )}
+          </>
+        )}
         {/* blocking, pre-paint: mirrors the dismissed banner from localStorage
             onto <html> so the css variant in announcement-banner.tsx empties
             the bar before first paint. must stay synchronous and inline —

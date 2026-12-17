@@ -18,7 +18,7 @@ import { hosted_sites, site_sessions } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
 import { partner_members } from "../pg/schema/partner";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
-import { begin_sign_in, finish_sign_in } from "./flow";
+import { begin_sign_in, finish_sign_in, origin_of } from "./flow";
 
 let t: TestDb;
 const as_db = (x: unknown) => x as DbOrTx;
@@ -121,6 +121,36 @@ function mock_oidc_site(origin: string, client_id: string) {
   };
 }
 
+describe("origin_of", () => {
+  test("a declared override puts the site at that origin", () => {
+    vi.stubEnv(
+      "HOSTED_SITE_ORIGIN_OVERRIDES",
+      "demo=https://bg-standalone-demo.fly.dev, other=https://other.example"
+    );
+    expect(origin_of("demo")).toBe("https://bg-standalone-demo.fly.dev");
+    expect(origin_of("other")).toBe("https://other.example");
+  });
+
+  test("with no declared match the site sits at its own host", () => {
+    vi.stubEnv(
+      "HOSTED_SITE_ORIGIN_OVERRIDES",
+      "demo=https://bg-standalone-demo.fly.dev"
+    );
+    expect(origin_of("another")).toBe("https://another.better.giving");
+    vi.stubEnv("HOSTED_SITE_ORIGIN_OVERRIDES", "");
+    expect(origin_of("demo")).toBe("https://demo.better.giving");
+  });
+
+  test("skips pairs without a label or an HTTPS origin", () => {
+    vi.stubEnv(
+      "HOSTED_SITE_ORIGIN_OVERRIDES",
+      "demo=http://insecure.example,=https://no-label.example,other=https://ok.example"
+    );
+    expect(origin_of("demo")).toBe("https://demo.better.giving");
+    expect(origin_of("other")).toBe("https://ok.example");
+  });
+});
+
 describe("OIDC backchannel routing via TENANT_INGRESS", () => {
   test("routes discovery, token exchange and JWKS through tenant_ingress while redirecting browser to public host", async () => {
     const { npo, client } = await seed_hosted("hope-water", "EIN-OIDC-1");
@@ -177,8 +207,7 @@ describe("OIDC backchannel routing via TENANT_INGRESS", () => {
     ]);
   });
 
-  test("bypasses tenant_ingress on staging when HOSTED_SITE_ORIGIN_OVERRIDES points the label at an external host", async () => {
-    vi.stubEnv("STAGE", "staging");
+  test("bypasses tenant_ingress when HOSTED_SITE_ORIGIN_OVERRIDES points the label at an external host", async () => {
     vi.stubEnv(
       "HOSTED_SITE_ORIGIN_OVERRIDES",
       "demo=https://bg-standalone-demo.fly.dev"
@@ -235,12 +264,14 @@ describe("OIDC backchannel routing via TENANT_INGRESS", () => {
     ]);
   });
 
-  test("ignores HOSTED_SITE_ORIGIN_OVERRIDES in production and keeps routing over tenant_ingress", async () => {
-    vi.stubEnv("STAGE", "production");
-    vi.stubEnv("HOSTED_SITE_ORIGIN_OVERRIDES", "demo=https://evil.example");
+  test("keeps routing over tenant_ingress when HOSTED_SITE_ORIGIN_OVERRIDES has no match for the label", async () => {
+    vi.stubEnv(
+      "HOSTED_SITE_ORIGIN_OVERRIDES",
+      "other=https://other.example,demo=http://insecure.example"
+    );
     const { npo, client } = await seed_hosted("demo", "EIN-OIDC-3");
-    const prod_origin = "https://demo.better.giving";
-    const oidc = mock_oidc_site(prod_origin, client.client_id);
+    const registry_origin = "https://demo.better.giving";
+    const oidc = mock_oidc_site(registry_origin, client.client_id);
     const public_fetch = vi.fn();
     vi.stubGlobal("fetch", public_fetch);
 
@@ -260,7 +291,7 @@ describe("OIDC backchannel routing via TENANT_INGRESS", () => {
     expect(begun.kind).toBe("redirect");
     if (begun.kind !== "redirect") return;
     const redirect_url = new URL(begun.to);
-    expect(redirect_url.origin).toBe(prod_origin);
+    expect(redirect_url.origin).toBe(registry_origin);
     oidc.set_nonce(redirect_url.searchParams.get("nonce")!);
 
     const finished = await finish_sign_in(
@@ -283,10 +314,10 @@ describe("OIDC backchannel routing via TENANT_INGRESS", () => {
     }
     expect(public_fetch).not.toHaveBeenCalled();
     expect(oidc.seen).toEqual([
-      `${prod_origin}/.well-known/openid-configuration`,
-      `${prod_origin}/.well-known/openid-configuration`,
-      `${prod_origin}/oidc/token`,
-      `${prod_origin}/oidc/jwks`,
+      `${registry_origin}/.well-known/openid-configuration`,
+      `${registry_origin}/.well-known/openid-configuration`,
+      `${registry_origin}/oidc/token`,
+      `${registry_origin}/oidc/jwks`,
     ]);
   });
 });

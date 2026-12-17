@@ -15,7 +15,7 @@ export async function handle_confirming(
 
   return write_on(order.id, payment, { repeat: false }, "confirm", {
     status: "confirmed",
-    amount: paid_amount(payment, order, nowpayments.is_sandbox),
+    amount: paid_amount(payment, order, nowpayments.simulate),
     currency: order.currency,
     upusd: 1 / usdpu,
   });

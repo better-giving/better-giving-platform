@@ -37,8 +37,8 @@ export async function np_deposit(o: IDepositOrder): Promise<NP.NewPayment> {
     iid: invoice.id,
     pay_currency: o.pay_currency,
     order_description: o.description,
-    // simulated outcome; only the sandbox host accepts it
-    case: nowpayments.is_sandbox ? "success" : undefined,
+    // simulated outcome when NOWPAYMENTS_SIMULATE=on
+    case: nowpayments.simulate ? "success" : undefined,
   });
 }
 

@@ -130,8 +130,10 @@ import {
 import { loader as site_start } from "#/routes/auth.site.$label";
 import { loader as site_callback } from "#/routes/auth.site.callback";
 import { is_site_page, landing_of, next_of, site_user_id } from "@/site-pages";
+import { base_url } from "$/env";
 import { stored_client } from "$/hosting/platform-client";
 import { put_members } from "$/partner/members";
+import { db as route_db } from "$/pg/db";
 import { bapp_get, bapp_put } from "$/pg/queries/banking";
 import { is_npo_member } from "$/pg/queries/doc-holders";
 import type { DbOrTx } from "$/pg/queries/helpers";
@@ -253,7 +255,7 @@ describe("a hosted nonprofit's member list", () => {
   it("lets a listed person with a verified email in", async () => {
     const npo = await nonprofit(true);
     const jane = await person("jane@hope.test");
-    await put_members(db(), npo.id, 1, [
+    await put_members(route_db, npo.id, 1, [
       { email: "jane@hope.test", money: true },
     ]);
 
@@ -266,7 +268,7 @@ describe("a hosted nonprofit's member list", () => {
   it("keeps out a listed person whose money access is off, and lets them in when it is on", async () => {
     const npo = await nonprofit(true);
     const jane = await person("jane@hope.test");
-    await put_members(db(), npo.id, 1, [
+    await put_members(route_db, npo.id, 1, [
       { email: "jane@hope.test", money: false },
     ]);
 
@@ -274,7 +276,7 @@ describe("a hosted nonprofit's member list", () => {
     expect(await user_npos(jane.id)).toEqual([]);
     expect((await npo_admins(npo.id)).map((a) => a.email)).toEqual([]);
 
-    await put_members(db(), npo.id, 2, [
+    await put_members(route_db, npo.id, 2, [
       { email: "jane@hope.test", money: true },
     ]);
     expect(await mdlwr(jane, npo.id)).toBe(200);
@@ -283,7 +285,7 @@ describe("a hosted nonprofit's member list", () => {
   it("matches the email whatever its case", async () => {
     const npo = await nonprofit(true);
     const jane = await person("Jane@Hope.test");
-    await put_members(db(), npo.id, 1, [
+    await put_members(route_db, npo.id, 1, [
       { email: "jane@hope.test", money: true },
     ]);
     expect(await mdlwr(jane, npo.id)).toBe(200);
@@ -292,7 +294,7 @@ describe("a hosted nonprofit's member list", () => {
   it("refuses the same email when it is not verified", async () => {
     const npo = await nonprofit(true);
     const jane = await person("jane@hope.test", false);
-    await put_members(db(), npo.id, 1, [
+    await put_members(route_db, npo.id, 1, [
       { email: "jane@hope.test", money: true },
     ]);
 
@@ -306,12 +308,12 @@ describe("a hosted nonprofit's member list", () => {
   it("loses access on the next request once the list drops them", async () => {
     const npo = await nonprofit(true);
     const jane = await person("jane@hope.test");
-    await put_members(db(), npo.id, 1, [
+    await put_members(route_db, npo.id, 1, [
       { email: "jane@hope.test", money: true },
     ]);
     expect(await mdlwr(jane, npo.id)).toBe(200);
 
-    await put_members(db(), npo.id, 2, [
+    await put_members(route_db, npo.id, 2, [
       { email: "someone@hope.test", money: true },
     ]);
 
@@ -322,7 +324,7 @@ describe("a hosted nonprofit's member list", () => {
   it("is judged by the email the person has now", async () => {
     const npo = await nonprofit(true);
     const jane = await person("jane@hope.test");
-    await put_members(db(), npo.id, 1, [
+    await put_members(route_db, npo.id, 1, [
       { email: "jane@hope.test", money: true },
     ]);
     await db()
@@ -348,7 +350,7 @@ describe("a hosted nonprofit's member list", () => {
     const npo = await nonprofit(true);
     const member = await person("member@hope.test");
     await hold(member.id, npo.id);
-    await put_members(db(), npo.id, 1, [
+    await put_members(route_db, npo.id, 1, [
       { email: "jane@hope.test", money: true },
     ]);
 
@@ -363,7 +365,7 @@ describe("a hosted nonprofit's member list", () => {
     const npo = await nonprofit(true);
     const member = await person("member@hope.test");
     await hold(member.id, npo.id);
-    await put_members(db(), npo.id, 1, []);
+    await put_members(route_db, npo.id, 1, []);
     expect(await mdlwr(member, npo.id)).toBe(403);
   });
 
@@ -371,7 +373,7 @@ describe("a hosted nonprofit's member list", () => {
     const npo = await nonprofit(true);
     const jane = await person("jane@hope.test");
     await hold(jane.id, npo.id);
-    await put_members(db(), npo.id, 1, [
+    await put_members(route_db, npo.id, 1, [
       { email: "jane@hope.test", money: true },
     ]);
 
@@ -385,7 +387,7 @@ describe("what the list does not change", () => {
     const member = await person("member@plain.test");
     const listed = await person("listed@plain.test");
     await hold(member.id, npo.id);
-    await put_members(db(), npo.id, 1, [
+    await put_members(route_db, npo.id, 1, [
       { email: "listed@plain.test", money: true },
     ]);
 
@@ -396,7 +398,7 @@ describe("what the list does not change", () => {
   it("platform staff get in anywhere", async () => {
     const npo = await nonprofit(true);
     const staff = await person("staff@bg.test", true, "admin");
-    await put_members(db(), npo.id, 1, [
+    await put_members(route_db, npo.id, 1, [
       { email: "jane@hope.test", money: true },
     ]);
     expect(await mdlwr(staff, npo.id)).toBe(200);
@@ -411,10 +413,10 @@ describe("the org switcher and the landing agree with the middleware", () => {
     const jane = await person("jane@hope.test");
     await hold(jane.id, hosted_removed.id);
     await hold(jane.id, plain.id);
-    await put_members(db(), hosted.id, 1, [
+    await put_members(route_db, hosted.id, 1, [
       { email: "jane@hope.test", money: true },
     ]);
-    await put_members(db(), hosted_removed.id, 1, [
+    await put_members(route_db, hosted_removed.id, 1, [
       { email: "other@hope.test", money: true },
     ]);
 
@@ -436,7 +438,7 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
     await person("added@hope.test");
     await hold(kept.id, npo.id);
     await hold(dropped.id, npo.id);
-    await put_members(db(), npo.id, 1, [
+    await put_members(route_db, npo.id, 1, [
       { email: "kept@hope.test", money: true },
       { email: "added@hope.test", money: true },
       { email: "noaccount@hope.test", money: true },
@@ -478,7 +480,7 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
 
   it("a hosted nonprofit's list decides, invites included: a pending invite the list omits or sets to no money gets no mail, one with money does", async () => {
     const npo = await nonprofit(true);
-    await put_members(db(), npo.id, 1, [
+    await put_members(route_db, npo.id, 1, [
       { email: "money@hope.test", money: true },
       { email: "nomoney@hope.test", money: false },
     ]);
@@ -513,13 +515,13 @@ describe("the other places that ask whether a person may act for a nonprofit", (
     const plain = await nonprofit(false);
     const jane = await person("jane@hope.test");
     await hold(jane.id, plain.id);
-    await put_members(db(), hosted.id, 1, [
+    await put_members(route_db, hosted.id, 1, [
       { email: "jane@hope.test", money: true },
     ]);
 
     expect(await is_npo_member(jane.id, [hosted.id])).toBe(true);
     expect(await is_npo_member(jane.id, [plain.id])).toBe(true);
-    await put_members(db(), hosted.id, 2, []);
+    await put_members(route_db, hosted.id, 2, []);
     expect(await is_npo_member(jane.id, [hosted.id])).toBe(false);
   });
 });
@@ -537,7 +539,7 @@ describe("ownership by registration number", () => {
   it("a hosted nonprofit with a non-empty stored list is owned, with no rows at all", async () => {
     const npo = await nonprofit(true);
     expect(await owned(npo)).toBeUndefined();
-    await put_members(db(), npo.id, 1, [
+    await put_members(route_db, npo.id, 1, [
       { email: "jane@hope.test", money: true },
     ]);
     expect((await owned(npo))?.id).toBe(npo.id);
@@ -545,11 +547,11 @@ describe("ownership by registration number", () => {
 
   it("a list with nobody holding money access owns nothing; one with somebody does", async () => {
     const npo = await nonprofit(true);
-    await put_members(db(), npo.id, 1, [
+    await put_members(route_db, npo.id, 1, [
       { email: "a@hope.test", money: false },
     ]);
     expect(await owned(npo)).toBeUndefined();
-    await put_members(db(), npo.id, 2, [
+    await put_members(route_db, npo.id, 2, [
       { email: "a@hope.test", money: false },
       { email: "b@hope.test", money: true },
     ]);
@@ -559,8 +561,8 @@ describe("ownership by registration number", () => {
   it("an empty list, or a list for a nonprofit with no site, owns nothing", async () => {
     const hosted = await nonprofit(true);
     const plain = await nonprofit(false);
-    await put_members(db(), hosted.id, 1, []);
-    await put_members(db(), plain.id, 1, [
+    await put_members(route_db, hosted.id, 1, []);
+    await put_members(route_db, plain.id, 1, [
       { email: "jane@x.test", money: true },
     ]);
     expect(await owned(hosted)).toBeUndefined();
@@ -605,7 +607,7 @@ describe("where sign-in lands a person of a hosted nonprofit", () => {
   it("a listed person with no membership row goes to its dashboard", async () => {
     const npo = await nonprofit(true);
     const jane = await person("jane@hope.test");
-    await put_members(db() as never, npo.id, 1, [
+    await put_members(route_db, npo.id, 1, [
       { email: "jane@hope.test", money: true },
     ]);
 
@@ -616,7 +618,7 @@ describe("where sign-in lands a person of a hosted nonprofit", () => {
     const npo = await nonprofit(true);
     const jane = await person("jane@hope.test");
     await hold(jane.id, npo.id);
-    await put_members(db() as never, npo.id, 1, [
+    await put_members(route_db, npo.id, 1, [
       { email: "someone@hope.test", money: true },
     ]);
 
@@ -631,7 +633,7 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
   /** a hosted nonprofit with one listed person signed in through it */
   async function member(money = true, email = "ada@hope.test") {
     const npo = await nonprofit(true);
-    await put_members(db() as never, npo.id, 1, [{ email, money }]);
+    await put_members(route_db, npo.id, 1, [{ email, money }]);
     const { token } = await create_site_session(db() as never, {
       npo_id: npo.id,
       email,
@@ -751,7 +753,7 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
     it("refuses a member whose Money access is off, even with a verified code", async () => {
       const m = await member();
       await verify(m.id);
-      await put_members(db() as never, m.npo.id, 2, [
+      await put_members(route_db, m.npo.id, 2, [
         { email: "ada@hope.test", money: false },
       ]);
 
@@ -815,7 +817,7 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
       const m = await member();
       // a hosted nonprofit is reached by its stored list, so the account is on it
       const admin = await person("boss@hope.test");
-      await put_members(db() as never, m.npo.id, 2, [
+      await put_members(route_db, m.npo.id, 2, [
         { email: "ada@hope.test", money: true },
         { email: "boss@hope.test", money: true },
       ]);
@@ -831,7 +833,7 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
       const m = await member();
       const other = await nonprofit(true);
       const boss = await person("boss@other.test");
-      await put_members(db() as never, other.id, 1, [
+      await put_members(route_db, other.id, 1, [
         { email: "boss@other.test", money: true },
       ]);
       current.user = boss;
@@ -881,7 +883,7 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
       const m = await member();
       const other = await nonprofit(true);
       const boss = await person("boss@other.test");
-      await put_members(db() as never, other.id, 1, [
+      await put_members(route_db, other.id, 1, [
         { email: "boss@other.test", money: true },
       ]);
       current.user = boss;
@@ -970,7 +972,7 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
     it("refuses a member whose Money access is off", async () => {
       const m = await member();
       await verify(m.id);
-      await put_members(db() as never, m.npo.id, 2, [
+      await put_members(route_db, m.npo.id, 2, [
         { email: "ada@hope.test", money: false },
       ]);
       expect(status_of(await upload(m.cookie))).toBe(401);
@@ -1025,7 +1027,7 @@ describe("the routes a hosted site's pages call outside the admin layout", () =>
       const m = await member();
       // sent to sign in, as any route that did not opt in always did
       expect(await check(m.cookie, m.npo.id, false)).toBe(302);
-      await put_members(db() as never, m.npo.id, 2, [
+      await put_members(route_db, m.npo.id, 2, [
         { email: "ada@hope.test", money: false },
       ]);
       expect(await check(m.cookie, m.npo.id)).toBe(302);
@@ -1057,7 +1059,9 @@ describe("the site sign-in routes", () => {
         state: "live",
         ...stored_client({ client_id: "bgp_x", client_secret: "bgcs_y" }),
       });
-    await put_members(db(), npo.id, 1, [{ email: "a@l.test", money: true }]);
+    await put_members(route_db, npo.id, 1, [
+      { email: "a@l.test", money: true },
+    ]);
   });
 
   const site_call = (fn: any, url: string, init?: RequestInit) =>
@@ -1125,6 +1129,69 @@ describe("the site sign-in routes", () => {
     expect(none.headers.get("location")).toBe(
       "https://app.test/login?site_error=no_site"
     );
+  });
+
+  describe("a test site at its own origin", () => {
+    const LABEL = "lantern-street";
+    const OVER = "https://demo.example.test";
+    const DISCOVERY = "/.well-known/openid-configuration";
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    });
+
+    const start = async () => {
+      const asked: string[] = [];
+      vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+        const url = String(input);
+        asked.push(url);
+        if (url !== `${OVER}${DISCOVERY}`) {
+          return new Response("", { status: 404 });
+        }
+        return Response.json({
+          issuer: OVER,
+          authorization_endpoint: `${OVER}/oauth2/authorize`,
+          token_endpoint: `${OVER}/oauth2/token`,
+          jwks_uri: `${OVER}/oauth2/jwks`,
+          code_challenge_methods_supported: ["S256"],
+        });
+      });
+      const res: Response = await site_call(
+        site_start,
+        `https://app.test/auth/site/${LABEL}`
+      );
+      expect(res.status).toBe(302);
+      return { asked, target: new URL(res.headers.get("location")!) };
+    };
+
+    test("the declared origin controls discovery and sign-in", async () => {
+      vi.stubEnv(
+        "HOSTED_SITE_ORIGIN_OVERRIDES",
+        `other=https://x.test,${LABEL}=${OVER}`
+      );
+      const { asked, target } = await start();
+      expect(asked).toEqual([`${OVER}${DISCOVERY}`]);
+      expect(target.origin).toBe(OVER);
+      expect(target.pathname).toBe("/oauth2/authorize");
+      expect(target.searchParams.get("redirect_uri")).toBe(
+        `${base_url}/auth/site/callback`
+      );
+    });
+
+    test.each([
+      undefined,
+      "garbage",
+      `${LABEL}=not a url`,
+      `${LABEL}=http://plain.test`,
+      `=${OVER}`,
+    ])("override %s falls back to the site host", async (value) => {
+      vi.stubEnv("HOSTED_SITE_ORIGIN_OVERRIDES", value);
+      const { asked, target } = await start();
+      expect(asked).toEqual([`https://${LABEL}.better.giving${DISCOVERY}`]);
+      expect(target.pathname).toBe("/login");
+      expect(target.searchParams.get("site_error")).toBe("failed");
+    });
   });
 
   it("a callback with no flow goes back to sign in with what to say, and clears the flow cookie", async () => {
@@ -1771,7 +1838,7 @@ describe("connecting Stripe and opening a statement from a site session", () => 
   /** a hosted nonprofit with one listed person signed in through it */
   async function listed(money = true) {
     const npo = await nonprofit(true);
-    await put_members(db(), npo.id, 1, [{ email: "ada@hope.test", money }]);
+    await put_members(route_db, npo.id, 1, [{ email: "ada@hope.test", money }]);
     const { token } = await create_site_session(db() as never, {
       npo_id: npo.id,
       email: "ada@hope.test",
@@ -2696,72 +2763,6 @@ describe("a site sign-in, start to session", () => {
       const cookie = cookie_of((await go(p)).done);
       await t.db.delete(hosted_sites).where(eq(hosted_sites.npo_id, npo_id));
       expect(await read(cookie)).toBeNull();
-    });
-  });
-
-  describe("a test site at its own origin", () => {
-    const OVER = "https://demo.example.test";
-    /** the site answers discovery at OVER only; asking ORIGIN is a failure */
-    const site_at_over = (asked: string[]) =>
-      (async (input: RequestInfo | URL) => {
-        const url = String(input);
-        asked.push(url);
-        if (url !== `${OVER}/.well-known/openid-configuration`) {
-          return new Response("", { status: 404 });
-        }
-        return Response.json({
-          issuer: OVER,
-          authorization_endpoint: `${OVER}/oauth/authorize`,
-          token_endpoint: `${OVER}/oauth/token`,
-          jwks_uri: `${OVER}/oauth/jwks`,
-          code_challenge_methods_supported: ["S256"],
-        });
-      }) as typeof fetch;
-    const begin = (f: typeof fetch) =>
-      begin_sign_in(
-        { db: as_db(t.db), base_url: BASE, fetch: f },
-        {
-          label: LABEL,
-          next: null,
-          url: new URL(`${BASE}/auth/site/${LABEL}`),
-        }
-      );
-
-    afterEach(() => vi.unstubAllEnvs());
-
-    test("outside production the override is the site's origin, for discovery and its endpoints", async () => {
-      vi.stubEnv("STAGE", "staging");
-      vi.stubEnv(
-        "HOSTED_SITE_ORIGIN_OVERRIDES",
-        `other=https://x.test,${LABEL}=${OVER}`
-      );
-      const asked: string[] = [];
-      const begun = await begin(site_at_over(asked));
-      expect(asked).toEqual([`${OVER}/.well-known/openid-configuration`]);
-      if (begun.kind !== "redirect") throw new Error(begun.kind);
-      expect(new URL(begun.to).origin).toBe(OVER);
-    });
-
-    test("production ignores it, whatever it holds", async () => {
-      vi.stubEnv("STAGE", "production");
-      vi.stubEnv("HOSTED_SITE_ORIGIN_OVERRIDES", `${LABEL}=${OVER}`);
-      const asked: string[] = [];
-      const begun = await begin(site_at_over(asked));
-      expect(asked).toEqual([`${ORIGIN}/.well-known/openid-configuration`]);
-      expect(begun.kind).toBe("failed");
-    });
-
-    test.each([
-      "garbage",
-      `${LABEL}=not a url`,
-      `${LABEL}=http://plain.test`,
-      `=${OVER}`,
-    ])("a malformed value (%s) is ignored", async (value) => {
-      vi.stubEnv("STAGE", "staging");
-      vi.stubEnv("HOSTED_SITE_ORIGIN_OVERRIDES", value);
-      const asked: string[] = [];
-      await begin(site_at_over(asked));
-      expect(asked).toEqual([`${ORIGIN}/.well-known/openid-configuration`]);
     });
   });
 });

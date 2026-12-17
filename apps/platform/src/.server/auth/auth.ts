@@ -17,6 +17,7 @@ import { revoke_sessions_on_set_password } from "./set-password";
 
 const deps = {
   referral_id,
+  auth_rate_limit: app.auth_rate_limit,
   async send_login_link({ email, url }: { email: string; url: string }) {
     const { node, subject } = login_link.template({
       url,

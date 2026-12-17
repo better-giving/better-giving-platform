@@ -12,8 +12,23 @@ import {
 import { jsx } from "react/jsx-runtime";
 import { describe, expect, test, vi } from "vitest";
 import { report_error } from "#/errors/report";
+import { Layout } from "#/root-layout";
 import * as entry from "./entry.server";
 import * as pricing from "./routes/_landing.pricing/route";
+
+const server_env = vi.hoisted(() => ({
+  sentry: { dsn: undefined as string | undefined },
+  stage: "staging" as string | undefined,
+}));
+vi.mock("$/env", async (original) => ({
+  ...(await original<typeof import("$/env")>()),
+  get sentry() {
+    return server_env.sentry;
+  },
+  get stage() {
+    return server_env.stage;
+  },
+}));
 
 vi.mock("#/errors/report", async (original) => ({
   ...(await original<typeof import("#/errors/report")>()),
@@ -342,5 +357,92 @@ describe("markdown negotiation in the document entry", () => {
     const res = await serve("/missing", "text/markdown");
     expect(res.status).toBe(404);
     expect(res.headers.get("content-type")).toBe("text/html");
+  });
+});
+
+describe("browser sentry config delivery in the document entry", () => {
+  const serve_failing_root = () =>
+    createRequestHandler(
+      {
+        entry: { module: entry },
+        routes: {
+          root: {
+            id: "root",
+            path: "",
+            module: {
+              Layout,
+              loader: () => {
+                throw new Error("root loader failed");
+              },
+              default: () => h("div", null, "ok"),
+              ErrorBoundary: () => h("main", null, "Something went wrong"),
+            },
+          },
+        },
+        assets: {
+          entry: { imports: [], module: "/entry.client.js" },
+          routes: {
+            root: {
+              ...entry_route("root", "", undefined, true),
+              hasErrorBoundary: true,
+            },
+          },
+          url: "/manifest.js",
+          version: "test",
+        },
+        publicPath: "/",
+        assetsBuildDirectory: "build",
+        future: {},
+        ssr: true,
+        isSpaMode: false,
+        prerender: [],
+        routeDiscovery: { mode: "initial", manifestPath: "/__manifest" },
+      } as unknown as ServerBuild,
+      "production"
+    )(new Request(`${ORIGIN}/`, { headers: { accept: BROWSER } }));
+
+  test("delivers sentry-dsn and trimmed sentry-environment meta tags even when the root loader throws", async () => {
+    server_env.sentry = { dsn: "https://key@bugsink.test/1" };
+    server_env.stage = "  production  ";
+    try {
+      const res = await serve_failing_root();
+      expect(res.status).toBe(500);
+      const html = await res.text();
+      expect(html).toContain("Something went wrong");
+      expect(html).toContain(
+        '<meta name="sentry-dsn" content="https://key@bugsink.test/1"/>'
+      );
+      expect(html).toContain(
+        '<meta name="sentry-environment" content="production"/>'
+      );
+    } finally {
+      server_env.sentry = { dsn: undefined };
+      server_env.stage = "staging";
+    }
+  });
+
+  test("omits sentry-environment when stage is whitespace-only and omits both tags when dsn is absent", async () => {
+    server_env.sentry = { dsn: "https://key@bugsink.test/1" };
+    server_env.stage = "   ";
+    try {
+      const with_blank_stage = await serve_failing_root();
+      expect(with_blank_stage.status).toBe(500);
+      const html = await with_blank_stage.text();
+      expect(html).toContain(
+        '<meta name="sentry-dsn" content="https://key@bugsink.test/1"/>'
+      );
+      expect(html).not.toContain('name="sentry-environment"');
+
+      server_env.sentry = { dsn: undefined };
+      server_env.stage = "production";
+      const without_dsn = await serve_failing_root();
+      expect(without_dsn.status).toBe(500);
+      const unconfigured_html = await without_dsn.text();
+      expect(unconfigured_html).not.toContain('name="sentry-dsn"');
+      expect(unconfigured_html).not.toContain('name="sentry-environment"');
+    } finally {
+      server_env.sentry = { dsn: undefined };
+      server_env.stage = "staging";
+    }
   });
 });

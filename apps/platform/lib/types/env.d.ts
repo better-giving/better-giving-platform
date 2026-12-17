@@ -10,11 +10,7 @@ declare global {
     interface ProcessEnv
       extends
         Record<Exclude<ServerKey, OptionalKey>, string>,
-        Partial<Record<OptionalKey, string>> {
-      STAGE: "staging" | "production" | "local";
-    }
+        Partial<Record<OptionalKey, string>> {}
   }
-  interface ImportMetaEnv extends Record<ClientKey, string> {
-    readonly VITE_STAGE: "staging" | "production" | "local";
-  }
+  interface ImportMetaEnv extends Record<ClientKey, string> {}
 }

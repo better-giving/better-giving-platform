@@ -3,18 +3,14 @@ import { cleanup, render } from "vitest-browser-react";
 
 const when_idle = vi.hoisted(() => vi.fn());
 
-vi.mock("./constants/env", () => ({
-  stage: "production",
-}));
-
 vi.mock("./when-idle", () => ({
   when_idle,
 }));
 
 import { useConsent } from "./use-consent";
 
-function Harness() {
-  useConsent();
+function Harness({ enabled = true }: { enabled?: boolean }) {
+  useConsent(enabled);
   return <div data-testid="consent-harness" />;
 }
 
@@ -39,14 +35,24 @@ describe("useConsent", () => {
     window.history.replaceState({}, "", "/");
   });
 
-  it("loads cookie consent on ordinary production routes", async () => {
+  it("loads cookie consent on ordinary routes when enabled", async () => {
     window.history.replaceState({}, "", "/marketplace");
-    await render(<Harness />);
+    await render(<Harness enabled />);
 
     await vi.waitFor(() => expect(when_idle).toHaveBeenCalledOnce());
     const added = consent_links().filter((el) => !initial_links.has(el));
     expect(added).toHaveLength(2);
     expect(window.dataLayer).toEqual([]);
+  });
+
+  it("loads nothing when disabled", async () => {
+    window.history.replaceState({}, "", "/marketplace");
+    await render(<Harness enabled={false} />);
+
+    expect(when_idle).not.toHaveBeenCalled();
+    const added = consent_links().filter((el) => !initial_links.has(el));
+    expect(added).toHaveLength(0);
+    expect(window.dataLayer).toBeUndefined();
   });
 
   it.each([
@@ -56,7 +62,7 @@ describe("useConsent", () => {
     "/Login/Reset?type=set-password&token=secret-reset-tok",
   ])("never loads third-party consent scripts on %s", async (path) => {
     window.history.replaceState({}, "", path);
-    await render(<Harness />);
+    await render(<Harness enabled />);
 
     expect(when_idle).not.toHaveBeenCalled();
     const added = consent_links().filter((el) => !initial_links.has(el));

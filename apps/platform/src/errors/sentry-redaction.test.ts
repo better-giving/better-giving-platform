@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   FILTERED_HEADERS,
   SECRETS,
@@ -13,10 +13,13 @@ const requestDataIntegration = vi.hoisted(() =>
 );
 vi.mock("@sentry/react-router", () => ({ init, requestDataIntegration }));
 vi.mock("#/errors/sentry.server", () => ({ init, requestDataIntegration }));
-vi.mock("$/env", () => ({
-  sentry: { dsn: "https://key@o0.ingest.sentry.io/0" },
+const server_env = vi.hoisted(() => ({
+  sentry: {
+    dsn: "https://key@o0.ingest.sentry.io/0" as string | undefined,
+  },
   stage: "production",
 }));
+vi.mock("$/env", () => server_env);
 // what `handleError` hands on, captured instead of sent
 const report_error = vi.hoisted(() => vi.fn());
 vi.mock("#/errors/report", () => ({ report_error, report_unhandled: vi.fn() }));
@@ -38,6 +41,7 @@ type Options = Record<string, unknown>;
 
 async function options_of(entry: () => Promise<unknown>): Promise<Options> {
   init.mockClear();
+  vi.resetModules();
   await entry();
   expect(init).toHaveBeenCalledOnce();
   return init.mock.calls[0]![0] as Options;
@@ -104,13 +108,15 @@ function expect_scrubbing_request(options: Options) {
 }
 
 describe("every Sentry setup strips photo upload tokens before sending", () => {
-  afterAll(() => {
-    vi.unstubAllEnvs();
+  afterEach(() => {
     vi.unstubAllGlobals();
   });
 
   test("the server's, which also filters request headers, cookies and credential query params", async () => {
+    server_env.sentry.dsn = "https://key@o0.ingest.sentry.io/0";
     const options = await options_of(() => import("../entry.server"));
+    expect(options.dsn).toBe("https://key@o0.ingest.sentry.io/0");
+    expect(options.environment).toBe("production");
     expect_redacting(options);
     expect(options.sendDefaultPii).toBe(false);
     expect_scrubbing_request(options);
@@ -121,6 +127,18 @@ describe("every Sentry setup strips photo upload tokens before sending", () => {
         include: expect.objectContaining({ cookies: false, data: false }),
       },
     });
+  });
+
+  test("the server skips Sentry.init when SENTRY_DSN is absent", async () => {
+    server_env.sentry.dsn = undefined;
+    try {
+      init.mockClear();
+      vi.resetModules();
+      await import("../entry.server");
+      expect(init).not.toHaveBeenCalled();
+    } finally {
+      server_env.sentry.dsn = "https://key@o0.ingest.sentry.io/0";
+    }
   });
 
   test("the server's handleError reports the url with credential params filtered", async () => {
@@ -136,10 +154,15 @@ describe("every Sentry setup strips photo upload tokens before sending", () => {
   });
 
   test("the browser's", async () => {
-    vi.stubEnv("VITE_STAGE", "production");
-    vi.stubEnv("VITE_SENTRY_DSN", "https://key@o0.ingest.sentry.io/0");
     vi.stubGlobal("window", { addEventListener: vi.fn() });
-    vi.stubGlobal("document", {});
+    vi.stubGlobal("document", {
+      querySelector: (selector: string) =>
+        selector === 'meta[name="sentry-dsn"]'
+          ? { getAttribute: () => "https://key@o0.ingest.sentry.io/0" }
+          : selector === 'meta[name="sentry-environment"]'
+            ? { getAttribute: () => "production" }
+            : null,
+    });
     const options = await options_of(() => import("../entry.client"));
     expect(options.sendDefaultPii).toBe(false);
     expect_redacting(options);

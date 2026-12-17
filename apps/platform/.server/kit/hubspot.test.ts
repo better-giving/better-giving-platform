@@ -4,8 +4,8 @@ const env = vi.hoisted(() => ({
   hubspot: {
     access_token: "pat-stale" as string | undefined,
     forms_api: "https://api.hsforms.com" as string | undefined,
+    optional: true,
   },
-  stage: "test",
 }));
 vi.mock("../env", () => env);
 
@@ -43,7 +43,7 @@ beforeEach(() => {
 afterEach(() => {
   env.hubspot.access_token = "pat-stale";
   env.hubspot.forms_api = "https://api.hsforms.com";
-  env.stage = "test";
+  env.hubspot.optional = true;
   vi.restoreAllMocks();
 });
 
@@ -213,7 +213,7 @@ describe("hubspot_form_submit", () => {
 });
 
 describe("crm", () => {
-  test("off production, a 401 resolves null", async () => {
+  test("when HUBSPOT_OPTIONAL is on, a 401 resolves null", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
 
     await expect(
@@ -221,7 +221,7 @@ describe("crm", () => {
     ).resolves.toBeNull();
   });
 
-  test("off production, a missing token resolves null without calling", async () => {
+  test("when HUBSPOT_OPTIONAL is on, a missing token resolves null without calling", async () => {
     env.hubspot.access_token = undefined;
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const call = vi.fn();
@@ -230,7 +230,7 @@ describe("crm", () => {
     expect(call).not.toHaveBeenCalled();
   });
 
-  test("off production, any other failure throws", async () => {
+  test("when HUBSPOT_OPTIONAL is on, any other failure throws", async () => {
     const outage = Object.assign(new Error("HTTP-Code: 502"), { code: 502 });
 
     await expect(crm("deal", () => Promise.reject(outage))).rejects.toBe(
@@ -238,16 +238,16 @@ describe("crm", () => {
     );
   });
 
-  test("on production, a 401 throws", async () => {
-    env.stage = "production";
+  test("when HUBSPOT_OPTIONAL is off, a 401 throws", async () => {
+    env.hubspot.optional = false;
 
     await expect(
       crm("deal", () => Promise.reject(unauthorized()))
     ).rejects.toThrow("401");
   });
 
-  test("on production, a missing token still calls and throws", async () => {
-    env.stage = "production";
+  test("when HUBSPOT_OPTIONAL is off, a missing token still calls and throws", async () => {
+    env.hubspot.optional = false;
     env.hubspot.access_token = undefined;
 
     await expect(

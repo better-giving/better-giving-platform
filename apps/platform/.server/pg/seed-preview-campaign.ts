@@ -1,10 +1,10 @@
 /**
- * staging only. the sql is the file seed.sql
- * includes for the local verify fixture.
+ * opt-in fixture seed. the sql is the file seed.sql includes for the local
+ * verify fixture.
  *
- * any STAGE but "staging", or none, exits 0 without connecting. a database
- * with neither VERIFY0001 nor VERIFY0003 logs one line and inserts nothing:
- * this script does not create nonprofits.
+ * requires `SEED_PREVIEW_CAMPAIGN=on`; anything else exits 0 without
+ * connecting. a database with neither VERIFY0001 nor VERIFY0003 logs one line
+ * and inserts nothing: this script does not create nonprofits.
  *
  * plain node, like migrate.ts: erasable TS, neon Client on the unpooled url.
  */
@@ -36,7 +36,7 @@ export interface SeedSession {
 }
 
 export interface SeedPreview {
-  stage: string | undefined;
+  enabled: boolean;
   url: string | undefined;
   /** the supporter-fundraiser script, the same text psql includes */
   sql: string;
@@ -96,13 +96,13 @@ function url_problem(url: string | undefined): string | undefined {
 
 /** exit code of one preview seed. 0 is "wrote nothing" as well as "wrote" */
 export async function seed_preview_campaign({
-  stage,
+  enabled,
   url,
   sql,
   client: open,
   log = console,
 }: SeedPreview): Promise<number> {
-  if (stage !== "staging") return 0;
+  if (!enabled) return 0;
   const bad_url = url_problem(url);
   if (!url || bad_url) {
     log.error(`seed-preview-campaign: ${bad_url}; not seeding`);
@@ -165,7 +165,7 @@ const is_entry =
 if (is_entry) {
   process.exit(
     await seed_preview_campaign({
-      stage: process.env.STAGE,
+      enabled: process.env.SEED_PREVIEW_CAMPAIGN === "on",
       url: process.env.DATABASE_URL_UNPOOLED,
       sql: readFileSync(SUPPORTER_SQL, "utf8"),
       client: session,

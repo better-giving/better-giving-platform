@@ -1,8 +1,13 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { app } from "../env";
 
 export type ListCursor = { v: string; id: string };
 
-const secret = () => process.env.CONNECTOR_CURSOR_SECRET || "connector-cursor";
+const sign = (body: string) =>
+  createHmac("sha256", app.cookie_secret)
+    .update("connector-cursor:")
+    .update(body)
+    .digest("base64url");
 
 /** Signed keyset cursor. `order` is part of the payload so a campaigns cursor cannot page gifts. */
 export function encode_list_cursor(
@@ -14,7 +19,7 @@ export function encode_list_cursor(
     JSON.stringify({ o: order, v, i: id }),
     "utf8"
   ).toString("base64url");
-  const sig = createHmac("sha256", secret()).update(body).digest("base64url");
+  const sig = sign(body);
   return `${body}.${sig}`;
 }
 
@@ -27,9 +32,7 @@ export function decode_list_cursor(
   if (dot <= 0) return null;
   const body = token.slice(0, dot);
   const sig = token.slice(dot + 1);
-  const expected = createHmac("sha256", secret())
-    .update(body)
-    .digest("base64url");
+  const expected = sign(body);
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;

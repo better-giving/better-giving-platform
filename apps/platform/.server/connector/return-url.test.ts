@@ -1,28 +1,35 @@
 import { describe, expect, test } from "vitest";
 import { connector_return_url } from "./return-url";
 
-const PRODUCTION = "https://app.connect.better.giving/connect/return";
+const DECLARED = "https://staging.connector.example/connect/return";
 
 describe("connector_return_url", () => {
-  test("production ignores CONNECTOR_RETURN_URL", () => {
+  test.each([DECLARED, "http://localhost:4200/connect/return"])(
+    "returns the configured URL %s",
+    (url) => {
+      expect(connector_return_url({ CONNECTOR_RETURN_URL: url })).toBe(url);
+    }
+  );
+
+  test("trims surrounding whitespace on a configured URL", () => {
     expect(
-      connector_return_url({
-        STAGE: "production",
-        CONNECTOR_RETURN_URL: "https://evil.example/steal",
-      })
-    ).toBe(PRODUCTION);
+      connector_return_url({ CONNECTOR_RETURN_URL: `  ${DECLARED}  ` })
+    ).toBe(DECLARED);
   });
 
-  test("staging returns the configured absolute url", () => {
-    expect(
-      connector_return_url({
-        STAGE: "staging",
-        CONNECTOR_RETURN_URL: "https://evil.example/steal",
-      })
-    ).toBe("https://evil.example/steal");
-  });
-
-  test("an unset override and an unset STAGE return the production url", () => {
-    expect(connector_return_url({})).toBe(PRODUCTION);
+  test.each([
+    ["absent", undefined],
+    ["empty", ""],
+    ["blank", "   "],
+    ["not a URL", "not-a-url"],
+    ["not http(s)", "ftp://staging.example/return"],
+    [
+      "a URL with embedded credentials",
+      "https://user:pass@staging.example/return",
+    ],
+  ])("throws when CONNECTOR_RETURN_URL is %s", (_case, value) => {
+    expect(() => connector_return_url({ CONNECTOR_RETURN_URL: value })).toThrow(
+      /CONNECTOR_RETURN_URL/
+    );
   });
 });

@@ -20,12 +20,12 @@ const DATE = "2026-09-15T00:00:00.000Z";
 
 describe("paid_amount", () => {
   it.each([
-    { is_sandbox: true, base: 1 },
-    { is_sandbox: false, base: 0.4 },
+    { simulate: true, base: 1 },
+    { simulate: false, base: 0.4 },
   ])(
-    "credits the order's own amount only on the sandbox host (sandbox: $is_sandbox)",
-    ({ is_sandbox, base }) => {
-      expect(paid_amount(payment(), order, is_sandbox).base).toBe(base);
+    "credits the order's own amount only when simulation is enabled (simulate: $simulate)",
+    ({ simulate, base }) => {
+      expect(paid_amount(payment(), order, simulate).base).toBe(base);
     }
   );
 });

@@ -106,7 +106,7 @@ export async function handle_repeat(
       const sttl = to_settlement(payment, rates, new Date().toISOString());
       await alert_all(sttl.warnings);
 
-      const amount = paid_amount(payment, order, nowpayments.is_sandbox);
+      const amount = paid_amount(payment, order, nowpayments.simulate);
       const result = calc_donation_settle({
         kind: "redeposit",
         order_id: order.id,

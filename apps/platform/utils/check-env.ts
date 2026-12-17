@@ -3,16 +3,13 @@ import { loadEnv } from "vite";
 import {
   CLIENT_KEYS,
   type ClientKey,
+  declared_required_keys,
   is_optional,
   OPTIONAL_KEYS,
   type OptionalKey,
-  PRODUCTION_KEYS,
   SERVER_KEYS,
   type ServerKey,
 } from "../lib/env";
-
-const STAGES = ["staging", "production", "local"] as const;
-type Stage = (typeof STAGES)[number];
 
 // the `.env*` files live in this package and nowhere else in the monorepo, so
 // resolution has to be anchored here rather than at the launch directory —
@@ -49,7 +46,8 @@ const ambient = process.env as Partial<NodeJS.ProcessEnv>;
 // no file uses `${}` today; one that needs a shell value has to spell it out.
 function load_env(mode: string) {
   const shell = { ...process.env };
-  for (const k of [...SERVER_KEYS, ...CLIENT_KEYS]) delete ambient[k];
+  for (const k of [...SERVER_KEYS, ...CLIENT_KEYS, "REQUIRED_KEYS"])
+    delete ambient[k];
   try {
     const files = loadEnv(mode, pkg_dir, "");
     // a one-off `CHARIOT_API_KEY=<prod> pnpm dev` loses to the files,
@@ -103,34 +101,15 @@ export function missing_keys(
 ) {
   const required =
     command === "build" ? CLIENT_KEYS : [...SERVER_KEYS, ...CLIENT_KEYS];
-  const prod = command === "serve" && env.STAGE === "production";
+  // Client builds can run without any server settings.
+  const declared = command === "serve" ? declared_required_keys(env) : [];
   return required.filter(
-    (k) =>
-      (!is_optional(k) ||
-        (prod && (PRODUCTION_KEYS as readonly string[]).includes(k))) &&
-      !env[k]?.trim()
-  );
-}
-
-// the other half of validation, named so it is testable the same way. STAGE is
-// the Worker's runtime stage, so a build only answers for VITE_STAGE.
-export function invalid_stages(
-  env: Record<string, string | undefined>,
-  command: Command = "serve"
-) {
-  const keys =
-    command === "build"
-      ? (["VITE_STAGE"] as const)
-      : (["STAGE", "VITE_STAGE"] as const);
-  return keys.filter(
-    (k) => !(STAGES as readonly string[]).includes(env[k] ?? "")
+    (k) => (!is_optional(k) || declared.includes(k)) && !env[k]?.trim()
   );
 }
 
 type Validated = Record<Exclude<RequiredKey, OptionalKey>, string> &
   Partial<Record<OptionalKey, string>> & {
-    STAGE: Stage;
-    VITE_STAGE: Stage;
     WORKERS_CI_COMMIT_SHA?: string;
     VITEST?: string;
   };
@@ -145,10 +124,10 @@ type Validated = Record<Exclude<RequiredKey, OptionalKey>, string> &
 // return type follows it: without the assertions nothing has established that a
 // required key is there, so the view is Partial and a caller handles absence.
 //
-// `command` is vite's: "build" checks only what the bundle needs (client keys,
-// VITE_STAGE, the build-time pair guards), "serve" checks everything. a build's
-// view is typed as the full shape all the same — the caller reads optional
-// build keys from it and never a server key.
+// `command` is vite's: "build" checks only what the bundle needs (client keys
+// and the build-time pair guards), "serve" checks everything. a build's view is
+// typed as the full shape all the same — the caller reads optional build keys
+// from it and never a server key.
 export function check_env(
   mode: string,
   validate?: true,
@@ -172,13 +151,6 @@ export function check_env(
     if (missing.length) {
       throw new Error(
         `missing env vars (${missing.length}):\n  - ${missing.join("\n  - ")}`
-      );
-    }
-
-    const [bad_stage] = invalid_stages(env, command);
-    if (bad_stage) {
-      throw new Error(
-        `${bad_stage}=${env[bad_stage]} must be one of ${STAGES.join(",")}`
       );
     }
 
@@ -210,7 +182,5 @@ export function check_env(
   // already written its values into the ambient environment.
   Object.assign(process.env, env);
 
-  // STAGE/VITE_STAGE narrowed to the validated union (checked above) so the
-  // returned view satisfies test.env's Partial<ProcessEnv> in vite.config.ts.
   return env as unknown as Validated;
 }

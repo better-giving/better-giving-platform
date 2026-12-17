@@ -59,6 +59,7 @@ const paypal_env = vi.hoisted(() => ({
   client_id: "c",
   client_secret: "s",
   api_url: "https://api-m.sandbox.paypal.com",
+  web_url: "https://www.sandbox.paypal.com",
 }));
 vi.mock("$/env", () => ({
   paypal: paypal_env,
@@ -3781,7 +3782,7 @@ describe("a dispute on a paid-grant $100 gift, on the real entry", () => {
           note: "PayPal reported no chargeback fee.\nDonation stays settled until a chargeback reverses it; what's owed comes out of next grants and is credited back if we win.",
           action: {
             text: "Respond in the PayPal Resolution Center by Dec 10, 2026, 23:59 UTC.",
-            // the mocked api_url is the sandbox's
+            // built from mocked PAYPAL_WEB_URL
             url: "https://www.sandbox.paypal.com/resolutioncenter/",
           },
           context: [
@@ -3790,6 +3791,21 @@ describe("a dispute on a paid-grant $100 gift, on the real entry", () => {
         },
       ]);
     });
+  });
+
+  it("builds the resolution center action URL from paypal_env.web_url, independent of api_url", async () => {
+    const { sttl_id } = await paypal_gift();
+    enqueue_mock.mockClear();
+    const prev = paypal_env.web_url;
+    paypal_env.web_url = "https://www.paypal.com";
+    try {
+      await deliver(created_ev(sttl_id));
+      expect(notices()[0].action?.url).toBe(
+        "https://www.paypal.com/resolutioncenter/"
+      );
+    } finally {
+      paypal_env.web_url = prev;
+    }
   });
 
   it.each([

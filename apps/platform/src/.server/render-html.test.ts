@@ -12,6 +12,8 @@ import {
 import { jsx } from "react/jsx-runtime";
 import { describe, expect, test, vi } from "vitest";
 import { report_error } from "#/errors/report";
+import type { ISentryConfig } from "#/errors/sentry-config";
+import { Layout } from "#/root-layout";
 import { render_html } from "./render-html";
 
 vi.mock("#/errors/report", async (original) => ({
@@ -215,5 +217,87 @@ describe("document render", () => {
     expect(report_error).toHaveBeenCalledWith(
       expect.objectContaining({ message: "late boundary failed" })
     );
+  });
+
+  const serve_failing_root = (sentry_config: ISentryConfig) =>
+    createRequestHandler(
+      {
+        entry: {
+          module: {
+            default: (
+              request: Request,
+              status: number,
+              headers: Headers,
+              context: EntryContext
+            ) =>
+              render(request, status, headers, context, 5_000, sentry_config),
+            handleError: () => {},
+          },
+        },
+        routes: {
+          root: {
+            id: "root",
+            path: "",
+            module: {
+              Layout,
+              loader: () => {
+                throw new Error("root loader failed");
+              },
+              default: () => h("div", null, "ok"),
+              ErrorBoundary: () => h("main", null, "Something went wrong"),
+            },
+          },
+        },
+        assets: {
+          entry: { imports: [], module: "/entry.client.js" },
+          routes: {
+            root: {
+              ...asset("root", "", true),
+              hasErrorBoundary: true,
+            },
+          },
+          url: "/manifest.js",
+          version: "test",
+        },
+        publicPath: "/",
+        assetsBuildDirectory: "build",
+        future: {},
+        ssr: true,
+        isSpaMode: false,
+        prerender: [],
+        routeDiscovery: { mode: "initial", manifestPath: "/__manifest" },
+      } as unknown as ServerBuild,
+      "production"
+    )(
+      new Request("https://www.better.giving/", {
+        headers: { "user-agent": BOT },
+      })
+    );
+
+  test("emits sentry meta tags on a 500 error document when the root loader throws", async () => {
+    const configured = await serve_failing_root({
+      dsn: "https://key@bugsink.test/1",
+      environment: "production",
+    });
+    expect(configured.status).toBe(500);
+    const configured_html = await configured.text();
+    expect(configured_html).toContain("Something went wrong");
+    expect(configured_html).toContain(
+      '<meta name="sentry-dsn" content="https://key@bugsink.test/1"/>'
+    );
+    expect(configured_html).toContain(
+      '<meta name="sentry-environment" content="production"/>'
+    );
+  });
+
+  test("omits sentry meta tags on a 500 error document when sentry is unconfigured", async () => {
+    const unconfigured = await serve_failing_root({
+      dsn: null,
+      environment: "staging",
+    });
+    expect(unconfigured.status).toBe(500);
+    const unconfigured_html = await unconfigured.text();
+    expect(unconfigured_html).not.toContain('name="sentry-dsn"');
+    expect(unconfigured_html).not.toContain('name="sentry-environment"');
   });
 });

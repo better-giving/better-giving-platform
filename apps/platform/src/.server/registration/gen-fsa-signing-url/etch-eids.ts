@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import type { IFsaSigner } from "@/reg";
-import { anvil as anvil_env, stage } from "$/env";
+import { anvil as anvil_env } from "$/env";
 import { anvil } from "$/kit/anvil";
 
 interface Eids {
@@ -63,7 +63,7 @@ export const etch_eids = async (
   const res = await anvil.createEtchPacket({
     variables: {
       isDraft: false,
-      isTest: stage === "staging",
+      isTest: anvil_env.test_mode,
       files: [file_data],
       signers: [signer_data],
       data: {

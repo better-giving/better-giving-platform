@@ -35,7 +35,7 @@ vi.mock("$/env", async (importOriginal) => {
     nowpayments: {
       ...m.nowpayments,
       ipn_secret: "ipn-secret",
-      is_sandbox: false,
+      simulate: false,
     },
   };
 });

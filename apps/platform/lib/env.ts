@@ -7,6 +7,10 @@ export const SERVER_KEYS = [
   "APP_API_ENCRYPTION_KEY",
   "APP_SESSION_SECRET",
   "APP_COOKIE_SECRET",
+  "AUTH_RATE_LIMIT",
+  "AGENT_DONATION_TOKEN",
+  "NONPROFITS_API_KEY",
+  "UPLOADS_PUBLIC_URL",
   "STRIPE_SECRET_KEY",
   "STRIPE_WEBHOOK_SECRET",
   "STRIPE_SUBS_PRODUCT_ID",
@@ -14,6 +18,8 @@ export const SERVER_KEYS = [
   "STRIPE_CONNECT_WEBHOOK_SECRET",
   "STRIPE_CONNECT_ROUTING",
   "PAYPAL_API_URL",
+  "PAYPAL_WEB_URL",
+  "PAYPAL_SDK_ENV",
   "PAYPAL_CLIENT_ID",
   "PAYPAL_CLIENT_SECRET",
   "PAYPAL_PRODUCT_ID",
@@ -28,6 +34,7 @@ export const SERVER_KEYS = [
   "ANVIL_API_KEY",
   "ANVIL_FSA_TEMPLATE_ID",
   "ANVIL_ORG_SLUG",
+  "ANVIL_TEST_MODE",
   "ANVIL_WEBHOOK_TOKEN",
   "CHARIOT_API_KEY",
   "CHARIOT_API_URL",
@@ -35,10 +42,12 @@ export const SERVER_KEYS = [
   "NOWPAYMENTS_API_KEY",
   "NOWPAYMENTS_API_URL",
   "NOWPAYMENTS_IPN_SECRET",
+  "NOWPAYMENTS_SIMULATE",
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
   "HUBSPOT_ACCESS_TOKEN",
   "HUBSPOT_FORMS_API",
+  "HUBSPOT_OPTIONAL",
   "HUBSPOT_PORTAL_ID",
   "HUBSPOT_SUBS_FORM_ID",
   "HUBSPOT_OWNER_ID",
@@ -50,8 +59,11 @@ export const SERVER_KEYS = [
   "BETTER_AUTH_API_KEY",
   "COINGECKO_API_KEY",
   "SLACK_BOT_TOKEN",
+  "SLACK_OPTIONAL",
   "FINNHUB_API_KEY",
   "OPENEXCHANGE_APP_ID",
+  "EMAIL_SENDER_NAME",
+  "EMAIL_OPTIONAL",
   "SMTP_PASSWORD",
   // vite base for content-hashed client assets: "/" locally, the durable
   // R2 asset origin on deployed stages (skew protection — see
@@ -75,16 +87,16 @@ export const SERVER_KEYS = [
   "CONNECTOR_ORIGINS",
   "HOSTING_URL",
   "HOSTING_TOKEN",
+  "HOSTED_SITE_ORIGIN_OVERRIDES",
   "DASH_BYPASS_KEY",
   "TURNSTILE_SITE_KEY",
   "TURNSTILE_SECRET_KEY",
+  "COOKIE_CONSENT",
 ] as const;
 
 export const CLIENT_KEYS = [
   "VITE_APP_NAME",
   "VITE_BASE_URL",
-  "VITE_STAGE",
-  "VITE_SENTRY_DSN",
   "VITE_STRIPE_PK",
   "VITE_PAYPAL_CLIENT_ID",
   "VITE_CHARIOT_CONNECT_ID",
@@ -100,6 +112,8 @@ export type ClientKey = (typeof CLIENT_KEYS)[number];
 // expressed over ServerKey, so a client key here would widen nothing while
 // ImportMetaEnv went on declaring it `string`.
 export const OPTIONAL_KEYS = [
+  // error reporting: absent leaves Bugsink/Sentry off on server and browser
+  "SENTRY_DSN",
   // gates sourcemap upload in vite.config.ts
   "SENTRY_AUTH_TOKEN",
   // optional alone — staging sets it with no token — but check_env refuses the
@@ -117,15 +131,20 @@ export const OPTIONAL_KEYS = [
   "STRIPE_CONNECT_WEBHOOK_SECRET",
   // the routing switch, off unless "on"
   "STRIPE_CONNECT_ROUTING",
-  // connector allow screen: production ignores the return URL, and the origin
-  // list may be empty
-  "CONNECTOR_RETURN_URL",
+  // extra origins allowed to receive a connector code
   "CONNECTOR_ORIGINS",
-  // ops alerts, mail and crm: off production each sender skips without its
-  // credential; production requires them (PRODUCTION_KEYS)
+  // alerts, mail and CRM credentials; list in REQUIRED_KEYS to require at startup
   "SLACK_BOT_TOKEN",
   "SMTP_PASSWORD",
   "HUBSPOT_ACCESS_TOKEN",
+  // set to "on" to skip missing or refused credentials instead of throwing
+  "EMAIL_OPTIONAL",
+  "HUBSPOT_OPTIONAL",
+  "SLACK_OPTIONAL",
+  // set to "on" to send Anvil Etch and Weld requests with isTest: true
+  "ANVIL_TEST_MODE",
+  // set to "on" to load the cookie consent banner and third-party tracking scripts
+  "COOKIE_CONSENT",
   // r2 asset upload: the uploader requires all four for a non-local base
   "ASSETS_S3_ENDPOINT",
   "ASSETS_S3_BUCKET",
@@ -135,18 +154,22 @@ export const OPTIONAL_KEYS = [
   // other and a non-https url
   "HOSTING_URL",
   "HOSTING_TOKEN",
+  // comma-separated label=https://origin overrides for external hosted sites
+  "HOSTED_SITE_ORIGIN_OVERRIDES",
   // a request carrying it in `x-dash-bypass` skips the /api/auth rate limit
   // (workers/rate-limit.ts); absent, nothing is bypassed
   "DASH_BYPASS_KEY",
+  // set to "off" to disable Better Auth's built-in rate limiter (enabled by default)
+  "AUTH_RATE_LIMIT",
+  // optional shared bearer for agent donate calls
+  "AGENT_DONATION_TOKEN",
+  // optional IRS lookup key behind find_nonprofit
+  "NONPROFITS_API_KEY",
+  // public origin of the uploads bucket's u/ uploads
+  "UPLOADS_PUBLIC_URL",
+  // set to "on" to send simulated NOWPayments cases and credit order amounts
+  "NOWPAYMENTS_SIMULATE",
 ] as const satisfies readonly ServerKey[];
-
-// optional keys a serve (dev or start) still requires when STAGE is
-// production; a build checks client keys only
-export const PRODUCTION_KEYS = [
-  "SLACK_BOT_TOKEN",
-  "SMTP_PASSWORD",
-  "HUBSPOT_ACCESS_TOKEN",
-] as const satisfies readonly OptionalKey[];
 
 export type OptionalKey = (typeof OPTIONAL_KEYS)[number];
 
@@ -155,6 +178,23 @@ export type OptionalKey = (typeof OPTIONAL_KEYS)[number];
 // caller, which is also the only place it can carry the guard's return type.
 export const is_optional = (k: string): k is OptionalKey =>
   (OPTIONAL_KEYS as readonly string[]).includes(k);
+
+// reject unknown names so a typo cannot silently disable a required check
+export function declared_required_keys(env: {
+  REQUIRED_KEYS?: string;
+}): readonly OptionalKey[] {
+  const declared = (env.REQUIRED_KEYS ?? "")
+    .split(",")
+    .map((k) => k.trim())
+    .filter(Boolean);
+  const unknown = declared.filter((k) => !is_optional(k));
+  if (unknown.length) {
+    throw new Error(
+      `REQUIRED_KEYS names keys that are not optional: ${unknown.join(", ")}`
+    );
+  }
+  return declared as readonly OptionalKey[];
+}
 
 // sourcemaps are all-or-nothing across two config files that cannot import one
 // another: vite.config.ts emits the maps and installs the upload plugin,

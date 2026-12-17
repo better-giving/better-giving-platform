@@ -10,7 +10,9 @@ const workers = vi.hoisted(() => ({
 }));
 vi.mock("cloudflare:workers", () => workers);
 
-const env = vi.hoisted(() => ({ stage: "test" }));
+const env = vi.hoisted(() => ({
+  email: { sender_name: "Better Giving 🧪", optional: true },
+}));
 vi.mock("./env", () => env);
 
 vi.mock("react-email", () => ({ render: async () => "<p>hi</p>" }));
@@ -20,7 +22,7 @@ vi.mock("#/errors/report", () => ({ report_error }));
 
 // --- imports (after mocks) ---
 
-import { send_email, send_email_or_throw } from "./email";
+import { send_email, send_email_or_throw, sender } from "./email";
 
 // --- setup ---
 
@@ -38,11 +40,31 @@ const refusal = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   workers.env.EMAIL = { send };
-  env.stage = "test";
+  env.email.sender_name = "Better Giving 🧪";
+  env.email.optional = true;
   send.mockResolvedValue({ messageId: "<m-1@bg>" });
 });
 
 describe("send_email", () => {
+  test("forwards configured EMAIL_SENDER_NAME in from header and sender export", async () => {
+    expect(sender).toBe("Better Giving 🧪 <hi@better.giving>");
+
+    await send_email(input());
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        from: { name: "Better Giving 🧪", email: "hi@better.giving" },
+      })
+    );
+
+    env.email.sender_name = "Better Giving 😇";
+    await send_email(input());
+    expect(send).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        from: { name: "Better Giving 😇", email: "hi@better.giving" },
+      })
+    );
+  });
+
   test("a refusal is reported rather than left in a log nobody reads", async () => {
     send.mockRejectedValueOnce(refusal());
 
@@ -89,7 +111,7 @@ const sender_refusal = () =>
     code: "E_SENDER_NOT_VERIFIED",
   });
 
-describe("off production, a sender that can't send", () => {
+describe("when EMAIL_OPTIONAL is on, a sender that can't send", () => {
   test("a sender-domain refusal resolves both sends without a report", async () => {
     send.mockRejectedValue(sender_refusal());
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -117,9 +139,9 @@ describe("off production, a sender that can't send", () => {
   });
 });
 
-describe("on production, a sender that can't send", () => {
+describe("when EMAIL_OPTIONAL is off, a sender that can't send", () => {
   beforeEach(() => {
-    env.stage = "production";
+    env.email.optional = false;
   });
 
   test("a sender-domain refusal throws for the queue's retry", async () => {

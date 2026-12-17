@@ -1,4 +1,4 @@
-import { anvil as anvil_env, stage } from "$/env";
+import { anvil as anvil_env } from "$/env";
 import { anvil } from "$/kit/anvil";
 
 interface WeldData {
@@ -61,9 +61,7 @@ export async function weld_data_create(weld_eid: string): Promise<NewWeldData> {
           continueURL
         }
       }`,
-    // only production files a real submission — every other stage, local
-    // included, mints against anvil's test environment
-    variables: { weldEid: weld_eid, isTest: stage !== "production" },
+    variables: { weldEid: weld_eid, isTest: anvil_env.test_mode },
   });
 
   if (!response.data) throw response.errors;

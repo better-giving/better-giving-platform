@@ -275,14 +275,64 @@ describe("cloudflare.config.ts stages", () => {
   });
 
   // a deploy replaces the worker's text vars with exactly what is declared
-  test("both stages declare the same text vars, bar the two that belong to one", async () => {
+  test("only the expected settings differ by stage in the list of text vars", async () => {
     const staging = Object.keys(texts(await load())).sort();
     const production = Object.keys(texts(await load("production"))).sort();
     expect(staging.filter((k) => !production.includes(k))).toEqual([
+      "ANVIL_TEST_MODE",
+      "EMAIL_OPTIONAL",
       "HOSTED_SITE_ORIGIN_OVERRIDES",
+      "HUBSPOT_OPTIONAL",
+      "NOWPAYMENTS_SIMULATE",
+      "SLACK_OPTIONAL",
     ]);
     expect(production.filter((k) => !staging.includes(k))).toEqual([
+      "COOKIE_CONSENT",
       "OWED_DEDUCTIONS",
+      "REQUIRED_KEYS",
+      "SENTRY_DSN",
+    ]);
+  });
+
+  test("staging declares demo override, test flags, and staging email sender", async () => {
+    const vars = texts(await load());
+    expect(vars).toMatchObject({
+      ANVIL_TEST_MODE: "on",
+      CONNECTOR_RETURN_URL: "https://app.connect.better.giving/connect/return",
+      EMAIL_OPTIONAL: "on",
+      EMAIL_SENDER_NAME: "Better Giving 🧪",
+      HOSTED_SITE_ORIGIN_OVERRIDES: "demo=https://bg-standalone-demo.fly.dev",
+      HUBSPOT_OPTIONAL: "on",
+      NOWPAYMENTS_SIMULATE: "on",
+      PAYPAL_SDK_ENV: "sandbox",
+      PAYPAL_WEB_URL: "https://www.sandbox.paypal.com",
+      SLACK_OPTIONAL: "on",
+    });
+  });
+
+  test("production declares connector return URL, cookie consent, owed deductions, error reporting, and live sender", async () => {
+    const vars = texts(await load("production"));
+    expect(vars).toMatchObject({
+      CONNECTOR_RETURN_URL: "https://app.connect.better.giving/connect/return",
+      COOKIE_CONSENT: "on",
+      EMAIL_SENDER_NAME: "Better Giving 😇",
+      OWED_DEDUCTIONS: "on",
+      PAYPAL_SDK_ENV: "production",
+      PAYPAL_WEB_URL: "https://www.paypal.com",
+      SENTRY_DSN:
+        "https://ead2ababab4f46419de70f8fbe9911c0@bugsink-justin.fly.dev/1",
+    });
+  });
+
+  test("production requires Slack, SMTP and HubSpot credentials", async () => {
+    const declared = String(texts(await load("production")).REQUIRED_KEYS)
+      .split(",")
+      .map((k) => k.trim())
+      .sort();
+    expect(declared).toEqual([
+      "HUBSPOT_ACCESS_TOKEN",
+      "SLACK_BOT_TOKEN",
+      "SMTP_PASSWORD",
     ]);
   });
 

@@ -1,14 +1,17 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { chdir, cwd } from "node:process";
 import { describe, expect, test, vi } from "vitest";
 import {
   CLIENT_KEYS,
+  declared_required_keys,
   is_optional,
   OPTIONAL_KEYS,
   SERVER_KEYS,
   uploads_sourcemaps,
 } from "../../lib/env";
-import { check_env, invalid_stages, missing_keys } from "../../utils/check-env";
+import { check_env, missing_keys } from "../../utils/check-env";
 
 // node project, not browser: check_env reads `.env*` off disk, and this drives
 // `chdir` (main-thread only — see the node project's `pool` in vite.config.ts).
@@ -29,6 +32,7 @@ const env = process.env as Partial<NodeJS.ProcessEnv>;
 // check_env another value for an already-declared key, and writes no file a
 // crashed run would leave behind overriding the whole suite.
 const local_layer = vi.hoisted(() => ({
+  dir: undefined as string | undefined,
   value: null as Record<string, string> | null,
 }));
 
@@ -37,7 +41,7 @@ vi.mock("vite", async (original) => {
   return {
     ...vite,
     loadEnv: (...args: Parameters<typeof vite.loadEnv>) => ({
-      ...vite.loadEnv(...args),
+      ...vite.loadEnv(args[0], local_layer.dir ?? args[1], args[2]),
       ...local_layer.value,
     }),
   };
@@ -49,6 +53,7 @@ vi.mock("vite", async (original) => {
 function snapshot_env() {
   const prev = { ...process.env };
   return () => {
+    local_layer.dir = undefined;
     local_layer.value = null;
     for (const k of Object.keys(process.env)) if (!(k in prev)) delete env[k];
     Object.assign(process.env, prev);
@@ -56,6 +61,42 @@ function snapshot_env() {
 }
 
 describe("check_env", () => {
+  test("a blank export cannot clear the file's list of required settings", () => {
+    const restore = snapshot_env();
+    const dir = mkdtempSync(resolve(tmpdir(), "platform-env-"));
+    try {
+      local_layer.dir = dir;
+      writeFileSync(
+        resolve(dir, ".env.test"),
+        "REQUIRED_KEYS=OWED_DEDUCTIONS\n"
+      );
+      env.REQUIRED_KEYS = "";
+      delete env.OWED_DEDUCTIONS;
+      expect(missing_keys(check_env("test", false))).toContain(
+        "OWED_DEDUCTIONS"
+      );
+    } finally {
+      restore();
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  test("a deployment without files can still declare required settings", () => {
+    const restore = snapshot_env();
+    const dir = mkdtempSync(resolve(tmpdir(), "platform-env-"));
+    try {
+      local_layer.dir = dir;
+      env.REQUIRED_KEYS = "OWED_DEDUCTIONS";
+      delete env.OWED_DEDUCTIONS;
+      expect(missing_keys(check_env("test", false))).toContain(
+        "OWED_DEDUCTIONS"
+      );
+    } finally {
+      restore();
+      rmSync(dir, { recursive: true });
+    }
+  });
+
   test("resolves .env.test from the platform package, not the launch directory", () => {
     const restore = snapshot_env();
     const prev_cwd = cwd();
@@ -283,15 +324,37 @@ describe("check_env", () => {
   // at runtime, so a build must pass without them while dev still refuses.
   describe("build vs serve", () => {
     // pinned literal: a key moved in or out of the optional set changes it
-    const SERVE_REQUIRED_COUNT = 55;
+    const SERVE_REQUIRED_COUNT = 58;
     const blank = (keys: readonly string[]) =>
       Object.fromEntries(keys.map((k) => [k, ""]));
 
-    test("build passes with every server key and STAGE blank", () => {
+    test("build passes with every server key blank", () => {
       const restore = snapshot_env();
-      local_layer.value = blank([...SERVER_KEYS, "STAGE"]);
+      local_layer.value = blank(SERVER_KEYS);
       try {
         expect(() => check_env("test", true, "build")).not.toThrow();
+      } finally {
+        restore();
+      }
+    });
+
+    test("serve reports only the missing settings in REQUIRED_KEYS", () => {
+      const restore = snapshot_env();
+      local_layer.value = {
+        REQUIRED_KEYS: "SLACK_BOT_TOKEN,SMTP_PASSWORD",
+        SLACK_BOT_TOKEN: "test-slack",
+        SMTP_PASSWORD: "test-mail",
+        HUBSPOT_ACCESS_TOKEN: "",
+      };
+      try {
+        const loaded = check_env("test", true, "serve");
+        expect(loaded.SLACK_BOT_TOKEN).toBe("test-slack");
+        expect(loaded.SMTP_PASSWORD).toBe("test-mail");
+
+        local_layer.value.SMTP_PASSWORD = "   ";
+        expect(() => check_env("test", true, "serve")).toThrow(
+          /^missing env vars \(1\):\n  - SMTP_PASSWORD$/
+        );
       } finally {
         restore();
       }
@@ -317,20 +380,6 @@ describe("check_env", () => {
       try {
         expect(() => check_env("test", true, "build")).toThrow(
           /VITE_STRIPE_PK/
-        );
-      } finally {
-        restore();
-      }
-    });
-
-    test("build throws on an invalid VITE_STAGE but not an invalid STAGE", () => {
-      const restore = snapshot_env();
-      try {
-        local_layer.value = { STAGE: "prod" };
-        expect(() => check_env("test", true, "build")).not.toThrow();
-        local_layer.value = { VITE_STAGE: "prod" };
-        expect(() => check_env("test", true, "build")).toThrow(
-          /VITE_STAGE=prod/
         );
       } finally {
         restore();
@@ -369,7 +418,7 @@ describe("check_env", () => {
     test("validate=false skips every assertion even with a command", () => {
       const restore = snapshot_env();
       local_layer.value = {
-        VITE_STAGE: "prod",
+        VITE_STRIPE_PK: "",
         SENTRY_AUTH_TOKEN: "sntrys_real_token",
         SENTRY_PROJECT: "",
       };
@@ -381,7 +430,7 @@ describe("check_env", () => {
       }
     });
 
-    test("missing_keys and invalid_stages scope by command", () => {
+    test("missing_keys scopes by command", () => {
       const vars = Object.fromEntries(CLIENT_KEYS.map((k) => [k, "x"]));
       expect(missing_keys(vars, "build")).toEqual([]);
       expect(missing_keys({ ...vars, VITE_STRIPE_PK: "" }, "build")).toEqual([
@@ -392,18 +441,23 @@ describe("check_env", () => {
         expect.arrayContaining([
           "STAGE",
           "SITE_DOMAIN",
+          "CONNECTOR_RETURN_URL",
+          "EMAIL_SENDER_NAME",
           "DATABASE_URL",
           "WISE_API_TOKEN",
           "STRIPE_SECRET_KEY",
         ])
       );
       // optional keys are never reported, whatever the command
-      for (const k of ["HOSTING_URL", "SLACK_BOT_TOKEN", "OWED_DEDUCTIONS"]) {
+      for (const k of [
+        "HOSTING_URL",
+        "SLACK_BOT_TOKEN",
+        "OWED_DEDUCTIONS",
+        "SENTRY_DSN",
+      ]) {
         expect(serve).not.toContain(k);
       }
       expect(serve).toHaveLength(SERVE_REQUIRED_COUNT);
-      expect(invalid_stages({ VITE_STAGE: "local" }, "build")).toEqual([]);
-      expect(invalid_stages({ VITE_STAGE: "local" })).toEqual(["STAGE"]);
     });
   });
 
@@ -429,12 +483,39 @@ describe("is_optional", () => {
 
   // the guard widens its argument to `string`, so anything can be asked — a
   // required key, a client key, a name in no registry at all.
-  test.each(["SENTRY_DSN", "STAGE", "VITE_SENTRY_DSN", "NOT_A_KEY"])(
-    "%s is not",
-    (k) => {
-      expect(is_optional(k)).toBe(false);
-    }
-  );
+  test.each([
+    "CONNECTOR_RETURN_URL",
+    "EMAIL_SENDER_NAME",
+    "STAGE",
+    "VITE_STRIPE_PK",
+    "NOT_A_KEY",
+  ])("%s is not", (k) => {
+    expect(is_optional(k)).toBe(false);
+  });
+});
+
+describe("declared_required_keys", () => {
+  test("reads the comma-separated names, trimmed", () => {
+    expect(
+      declared_required_keys({
+        REQUIRED_KEYS: " SLACK_BOT_TOKEN , SMTP_PASSWORD ",
+      })
+    ).toEqual(["SLACK_BOT_TOKEN", "SMTP_PASSWORD"]);
+  });
+
+  test("an absent or blank list declares nothing", () => {
+    expect(declared_required_keys({})).toEqual([]);
+    expect(declared_required_keys({ REQUIRED_KEYS: "  " })).toEqual([]);
+  });
+
+  test("rejects misspellings and keys that are already required", () => {
+    expect(() =>
+      declared_required_keys({ REQUIRED_KEYS: "SMTP_PASSWROD" })
+    ).toThrow(/SMTP_PASSWROD/);
+    expect(() =>
+      declared_required_keys({ REQUIRED_KEYS: "DATABASE_URL" })
+    ).toThrow(/not optional/);
+  });
 });
 
 describe("uploads_sourcemaps", () => {
@@ -494,21 +575,6 @@ describe("uploads_sourcemaps", () => {
   });
 });
 
-describe("invalid_stages", () => {
-  test.each(["local", "staging", "production"])("%s is a stage", (stage) => {
-    expect(invalid_stages({ STAGE: stage, VITE_STAGE: stage })).toEqual([]);
-  });
-
-  // both keys are reported, so one fixed value does not hide the other.
-  test.each([
-    ["an unknown value", { STAGE: "prod", VITE_STAGE: "staging" }, ["STAGE"]],
-    ["an absent key", { STAGE: "local" }, ["VITE_STAGE"]],
-    ["a blank value", { STAGE: "", VITE_STAGE: "" }, ["STAGE", "VITE_STAGE"]],
-  ] as const)("names the key carrying %s", (_case, vars, expected) => {
-    expect(invalid_stages(vars)).toEqual(expected);
-  });
-});
-
 // the deploy platform decides how an unset key reaches the build: vercel's
 // dashboard rejects a blank value, so an optional key can only be expressed
 // there by leaving it out. a build that refused to start over one cost a
@@ -539,6 +605,7 @@ describe("missing_keys", () => {
   // here, deliberately.
   test("the optional registry holds exactly these keys", () => {
     expect([...OPTIONAL_KEYS]).toEqual([
+      "SENTRY_DSN",
       "SENTRY_AUTH_TOKEN",
       "SENTRY_PROJECT",
       "ALCHEMY_SIGNING_KEY_ETH_MAINNET",
@@ -547,34 +614,62 @@ describe("missing_keys", () => {
       "STRIPE_CONNECT_CLIENT_ID",
       "STRIPE_CONNECT_WEBHOOK_SECRET",
       "STRIPE_CONNECT_ROUTING",
-      "CONNECTOR_RETURN_URL",
       "CONNECTOR_ORIGINS",
       "SLACK_BOT_TOKEN",
       "SMTP_PASSWORD",
       "HUBSPOT_ACCESS_TOKEN",
+      "EMAIL_OPTIONAL",
+      "HUBSPOT_OPTIONAL",
+      "SLACK_OPTIONAL",
+      "ANVIL_TEST_MODE",
+      "COOKIE_CONSENT",
       "ASSETS_S3_ENDPOINT",
       "ASSETS_S3_BUCKET",
       "ASSETS_S3_ACCESS_KEY_ID",
       "ASSETS_S3_SECRET_ACCESS_KEY",
       "HOSTING_URL",
       "HOSTING_TOKEN",
+      "HOSTED_SITE_ORIGIN_OVERRIDES",
       "DASH_BYPASS_KEY",
+      "AUTH_RATE_LIMIT",
+      "AGENT_DONATION_TOKEN",
+      "NONPROFITS_API_KEY",
+      "UPLOADS_PUBLIC_URL",
+      "NOWPAYMENTS_SIMULATE",
     ]);
   });
 
-  // optional off production only: a preview or local start without these
-  // boots, and the senders skip; production still refuses to start without them
   test.each(["SLACK_BOT_TOKEN", "SMTP_PASSWORD", "HUBSPOT_ACCESS_TOKEN"])(
-    "%s is required on production only",
+    "%s is required when the deployment declares it",
     (key) => {
       const vars = full();
       delete vars[key];
-      vars.STAGE = "staging";
-      expect(missing_keys(vars)).toEqual([]);
-      vars.STAGE = "production";
+      vars.REQUIRED_KEYS = key;
       expect(missing_keys(vars)).toEqual([key]);
+      vars.REQUIRED_KEYS = "";
+      expect(missing_keys(vars)).toEqual([]);
     }
   );
+
+  test("every name the deployment declares is required", () => {
+    const vars = full();
+    delete vars.SLACK_BOT_TOKEN;
+    delete vars.SMTP_PASSWORD;
+    vars.REQUIRED_KEYS = "SLACK_BOT_TOKEN, SMTP_PASSWORD";
+    expect(missing_keys(vars)).toEqual(["SLACK_BOT_TOKEN", "SMTP_PASSWORD"]);
+  });
+
+  test("a typo in REQUIRED_KEYS stops the server from starting", () => {
+    expect(() =>
+      missing_keys({ ...full(), REQUIRED_KEYS: "SMTP_PASSWROD" })
+    ).toThrow(/SMTP_PASSWROD/);
+  });
+
+  test("client builds ignore REQUIRED_KEYS", () => {
+    expect(
+      missing_keys({ ...full(), REQUIRED_KEYS: "SMTP_PASSWROD" }, "build")
+    ).toEqual([]);
+  });
 
   // one case per key rather than a shared loop: a loop's failure names no key
   // and aborts before the later ones run.

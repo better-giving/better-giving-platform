@@ -4,19 +4,26 @@ import { isbot } from "isbot";
 import { renderToReadableStream } from "react-dom/server";
 import { type EntryContext, ServerRouter } from "react-router";
 import { report_error } from "#/errors/report";
+import {
+  type ISentryConfig,
+  SentryConfigContext,
+} from "#/errors/sentry-config";
 
 export async function render_html(
   request: Request,
   response_status_code: number,
   response_headers: Headers,
   router_context: EntryContext,
-  stream_timeout: number
+  stream_timeout: number,
+  sentry_config?: ISentryConfig
 ): Promise<Response> {
   let shell_rendered = false;
   const user_agent = request.headers.get("user-agent");
   // a shell error rejects here and reaches rr's handleError
   const stream = await renderToReadableStream(
-    <ServerRouter context={router_context} url={request.url} />,
+    <SentryConfigContext value={sentry_config ?? null}>
+      <ServerRouter context={router_context} url={request.url} />
+    </SentryConfigContext>,
     {
       signal: AbortSignal.timeout(stream_timeout + 1000),
       onError(error: unknown) {

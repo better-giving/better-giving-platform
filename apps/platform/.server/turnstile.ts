@@ -167,9 +167,7 @@ export async function verify_turnstile(
   const verified_host =
     typeof body.hostname === "string" ? body.hostname.toLowerCase() : "";
   const is_dummy_pass =
-    process.env.STAGE !== "production" &&
-    secret === TURNSTILE_TEST_SECRET_PASS &&
-    verified_host === "example.com";
+    secret === TURNSTILE_TEST_SECRET_PASS && verified_host === "example.com";
 
   if (!is_dummy_pass) {
     const expected_host = new URL(input.request.url).hostname.toLowerCase();

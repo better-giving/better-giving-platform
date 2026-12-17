@@ -1,4 +1,12 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 // --- hoisted refs ---
@@ -287,5 +295,28 @@ describe("POST /api/auth/sign-up/email", () => {
     expect(res.status).toBe(400);
     expect((await res.json()).code).toBe("EMAIL_PASSWORD_SIGN_UP_DISABLED");
     expect(await test_db.current!.db.select().from(user_table)).toHaveLength(0);
+  });
+});
+
+describe("auth_options rateLimit", () => {
+  const deps = { send_login_link: async () => {}, referral_id };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("enables rateLimit unless AUTH_RATE_LIMIT is off", () => {
+    vi.stubEnv("AUTH_RATE_LIMIT", "");
+    expect(auth_options(deps).rateLimit.enabled).toBe(true);
+
+    vi.stubEnv("AUTH_RATE_LIMIT", "off");
+    expect(auth_options(deps).rateLimit.enabled).toBe(false);
+
+    expect(
+      auth_options({ ...deps, auth_rate_limit: true }).rateLimit.enabled
+    ).toBe(true);
+    expect(
+      auth_options({ ...deps, auth_rate_limit: false }).rateLimit.enabled
+    ).toBe(false);
   });
 });

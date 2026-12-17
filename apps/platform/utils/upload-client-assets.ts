@@ -111,6 +111,7 @@ export async function upload_client_assets(
   const { dir } = opts;
   const env = opts.env ?? process.env;
   const r2 = r2_from_env(env);
+  const origin = app_origin(env);
   if (opts.probe_delay_ms !== undefined) {
     r2.retry_ms = opts.probe_delay_ms;
   }
@@ -146,7 +147,7 @@ export async function upload_client_assets(
     asset_base_url,
     dir,
     probe_rel(fresh.length ? fresh : rel_paths),
-    app_origin(env),
+    origin,
     delay
   );
   console.log(
@@ -158,13 +159,19 @@ const probe_rel = (rel_paths: string[]) =>
   rel_paths.find((r) => /^entry\.client-.*\.js$/.test(path.basename(r))) ??
   rel_paths[0];
 
-// the origin a browser sends for the app's own pages; BASE_URL is the app url.
+// the origin a browser sends for the app's own pages.
 const app_origin = (env: Env) => {
-  try {
-    return new URL(env.BASE_URL ?? "").origin;
-  } catch {
-    return "https://better.giving";
+  const raw = env.BASE_URL?.trim() || env.VITE_BASE_URL?.trim() || "";
+  const parsed = URL.parse(raw);
+  if (
+    !parsed ||
+    (parsed.protocol !== "http:" && parsed.protocol !== "https:")
+  ) {
+    throw new Error(
+      "[upload-client-assets] BASE_URL or VITE_BASE_URL must be an http(s) URL"
+    );
   }
+  return parsed.origin;
 };
 
 // a build makes ~800 signed calls and one reset or DNS blip must not fail it:

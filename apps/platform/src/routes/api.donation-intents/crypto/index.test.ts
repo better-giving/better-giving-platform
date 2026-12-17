@@ -27,7 +27,7 @@ const env_mock = vi.hoisted(() => ({
   nowpayments: {
     api_key: "k",
     api_url: "https://api-sandbox.nowpayments.io",
-    is_sandbox: true,
+    simulate: true,
     ipn_secret: "s",
   },
 }));
