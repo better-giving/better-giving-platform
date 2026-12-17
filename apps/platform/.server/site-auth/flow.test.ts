@@ -161,60 +161,64 @@ describe("origin_of", () => {
 });
 
 describe("OIDC backchannel routing via TENANT_INGRESS", () => {
-  test("routes discovery, token exchange and JWKS through tenant_ingress while redirecting browser to public host", async () => {
-    const { npo, client } = await seed_hosted("hope-water", "EIN-OIDC-1");
-    const origin = "https://hope-water.better.giving";
-    const oidc = mock_oidc_site(origin, client.client_id);
-    const public_fetch = vi.fn();
-    vi.stubGlobal("fetch", public_fetch);
+  test.each(["staging", "production"])(
+    "routes discovery, token exchange and JWKS through tenant_ingress while redirecting browser to public host when STAGE=%s",
+    async (stage) => {
+      vi.stubEnv("STAGE", stage);
+      const { npo, client } = await seed_hosted("hope-water", "EIN-OIDC-1");
+      const origin = "https://hope-water.better.giving";
+      const oidc = mock_oidc_site(origin, client.client_id);
+      const public_fetch = vi.fn();
+      vi.stubGlobal("fetch", public_fetch);
 
-    const begun = await begin_sign_in(
-      {
-        db: as_db(t.db),
-        base_url: "https://better.giving",
-        tenant_ingress: { fetch: oidc.handle },
-      },
-      {
-        label: "hope-water",
-        next: null,
-        url: new URL("https://better.giving/auth/site/hope-water"),
+      const begun = await begin_sign_in(
+        {
+          db: as_db(t.db),
+          base_url: "https://better.giving",
+          tenant_ingress: { fetch: oidc.handle },
+        },
+        {
+          label: "hope-water",
+          next: null,
+          url: new URL("https://better.giving/auth/site/hope-water"),
+        }
+      );
+
+      expect(begun.kind).toBe("redirect");
+      if (begun.kind !== "redirect") return;
+      const redirect_url = new URL(begun.to);
+      expect(redirect_url.origin).toBe(origin);
+      expect(redirect_url.pathname).toBe("/oidc/authorize");
+      const state = redirect_url.searchParams.get("state")!;
+      const nonce = redirect_url.searchParams.get("nonce")!;
+      oidc.set_nonce(nonce);
+
+      const cookie_pair = begun.cookie.split(";")[0];
+      const finished = await finish_sign_in(
+        {
+          db: as_db(t.db),
+          base_url: "https://better.giving",
+          tenant_ingress: { fetch: oidc.handle },
+        },
+        new Request(
+          `https://better.giving/auth/site/callback?code=c1&state=${encodeURIComponent(state)}`,
+          { headers: { cookie: cookie_pair } }
+        )
+      );
+
+      expect(finished.kind).toBe("signed_in");
+      if (finished.kind === "signed_in") {
+        expect(finished.to).toContain(`/admin/${npo.id}/`);
       }
-    );
-
-    expect(begun.kind).toBe("redirect");
-    if (begun.kind !== "redirect") return;
-    const redirect_url = new URL(begun.to);
-    expect(redirect_url.origin).toBe(origin);
-    expect(redirect_url.pathname).toBe("/oidc/authorize");
-    const state = redirect_url.searchParams.get("state")!;
-    const nonce = redirect_url.searchParams.get("nonce")!;
-    oidc.set_nonce(nonce);
-
-    const cookie_pair = begun.cookie.split(";")[0];
-    const finished = await finish_sign_in(
-      {
-        db: as_db(t.db),
-        base_url: "https://better.giving",
-        tenant_ingress: { fetch: oidc.handle },
-      },
-      new Request(
-        `https://better.giving/auth/site/callback?code=c1&state=${encodeURIComponent(state)}`,
-        { headers: { cookie: cookie_pair } }
-      )
-    );
-
-    expect(finished.kind).toBe("signed_in");
-    if (finished.kind === "signed_in") {
-      expect(finished.to).toContain(`/admin/${npo.id}/`);
+      expect(public_fetch).not.toHaveBeenCalled();
+      expect(oidc.seen).toEqual([
+        `${origin}/.well-known/openid-configuration`,
+        `${origin}/.well-known/openid-configuration`,
+        `${origin}/oidc/token`,
+        `${origin}/oidc/jwks`,
+      ]);
     }
-    expect(public_fetch).not.toHaveBeenCalled();
-    expect(oidc.seen).toEqual([
-      `${origin}/.well-known/openid-configuration`,
-      `${origin}/.well-known/openid-configuration`,
-      `${origin}/oidc/token`,
-      `${origin}/oidc/jwks`,
-    ]);
-  });
+  );
 
   test("bypasses tenant_ingress when HOSTED_SITE_ORIGIN_OVERRIDES points the label at an external host, regardless of STAGE", async () => {
     vi.stubEnv("STAGE", "production");

@@ -304,6 +304,10 @@ describe("cloudflare.config.ts stages", () => {
     );
   });
 
+  test("production enables owed deductions", async () => {
+    expect(texts(await load("production")).OWED_DEDUCTIONS).toBe("on");
+  });
+
   test("production requires Slack, SMTP and HubSpot credentials", async () => {
     const declared = String(texts(await load("production")).REQUIRED_KEYS)
       .split(",")
