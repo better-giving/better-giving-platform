@@ -14,10 +14,10 @@ or production; `neon-local.mjs` refuses a non-localhost `DATABASE_URL`.
 
 ```bash
 export PATH=~/.local/node24/bin:$PATH
-VERIFY_OUT=/tmp/verify-$(date +%s) .claude/skills/verify-platform/scripts/run.sh            # all flows
-VERIFY_OUT=... .claude/skills/verify-platform/scripts/run.sh home donate-card               # some flows
-node .claude/skills/verify-platform/scripts/drive.mjs --list                                # flow list
-node .claude/skills/verify-platform/scripts/drive.mjs --check-map                           # features/ ↔ README ↔ FLOWS
+VERIFY_OUT=/tmp/verify-$(date +%s) .agents/skills/verify-platform/scripts/run.sh            # all flows
+VERIFY_OUT=... .agents/skills/verify-platform/scripts/run.sh home donate-card               # some flows
+node .agents/skills/verify-platform/scripts/drive.mjs --list                                # flow list
+node .agents/skills/verify-platform/scripts/drive.mjs --check-map                           # features/ ↔ README ↔ FLOWS
 ```
 
 Exit: `0` all pass · `1` a flow failed · `2` only blocked flows (need secrets) · `3` launch/doctor failed.

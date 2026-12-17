@@ -1,0 +1,27 @@
+<!-- kru v0.287.0 · derived 2026-12-17 · `skills/setup/SKILL.md` to re-derive -->
+## Team
+
+Load **`skills/lead/SKILL.md`** before building, reviewing, or dispatching a seat — it carries how the
+team works.
+
+- **routes** → `kru:react-router-builder` — `react-router` 8.5.4 + `@react-router/fs-routes` 8.5.4: `apps/platform/src/routes/`, `apps/docs/src/routes/`, `packages/emails/` (a React Email template belongs to the sending seat, not the UI builder)
+- **ui** → `kru:react-ui-builder` — `@ark-ui/react` 5.37.2 + `tailwindcss` 4.3.1: `packages/ui/`, `apps/platform/src/components/`, `apps/platform/src/pages/`, `apps/docs/src/components/`, `apps/design-sync/`
+- **data** → `kru:postgres-architect` — `drizzle-orm` 0.45.2 + `@neondatabase/serverless` 1.1.0 + `drizzle-kit` 0.31.10 + `pg` 8.20.0, `@electric-sql/pglite` 0.4.5 in tests: `apps/platform/.server/pg/`
+- **auth** → `kru:better-auth-specialist` — `better-auth` 1.6.22 (`@better-auth/infra` 0.3.2): `apps/platform/src/.server/auth/`, `apps/platform/.server/auth/`
+- **card payments** → `kru:stripe-specialist` — `stripe` 22.6.0 + `@stripe/react-stripe-js` 6.3.0: `apps/platform/lib/stripe.ts`, `apps/platform/.server/stripe-connect/`, `apps/platform/.server/stripe-close.ts`, `apps/platform/src/routes/api.stripe-webhook/`, `apps/platform/src/routes/api.donation-intents/stripe/`, `apps/platform/src/components/donation/checkouts/stripe/`
+- **paypal/venmo** → `kru:paypal-specialist` — `@paypal/paypal-js` 10.0.3 over `@better-giving/paypal`: `packages/paypal/`, `apps/platform/src/routes/api.paypal-webhook/`, `apps/platform/src/routes/api.donation-intents/paypal/`, `apps/platform/src/components/donation/methods/paypal.tsx`
+- **DAF grants** → `kru:chariot-specialist` — `<chariot-connect>` (`cdn.givechariot.com`), `@better-giving/chariot`, and the webhook listener: `apps/platform/src/components/donation/checkouts/daf/`, `packages/chariot/`, `apps/platform/src/routes/api.donation-intents/chariot/`, `apps/platform/src/routes/api.chariot-webhook.ts` (event-subscription CRUD stays with `.agents/skills/chariot-webhooks`)
+- **crypto payments** → `kru:nowpayments-specialist` — NOWPayments REST client (hand-written, no SDK): `apps/platform/lib/nowpayments/`, `apps/platform/src/routes/api.nowpayments-webhook/` (`packages/crypto/` is app-curated token data, not this seat's)
+- **zapier** → `kru:zapier-specialist` — app-side endpoints only (no Platform CLI project): `apps/platform/src/routes/api.zapier.me.ts`, `apps/platform/src/routes/api.zapier.triggers.new-donation.ts`, `apps/platform/src/routes/api.zapier.generate.$id.ts`, `apps/platform/src/routes/api.q-handler.$event/handle-don-dist.ts`
+- **cms** → `kru:sanity-builder` — `sanity` 6.1.0 + `@sanity/client` 7.22.1: `apps/blog/`, `packages/types/blog/`
+- **workers** → `kru:cloudflare-builder` — `cf` 1.0.0 + `@cloudflare/vite-plugin` 2.0.1 + `cloudflare.config.ts` (Hyperdrive, R2, Queues, Durable Objects, Workers AI, Email Service, Crons): `apps/platform/cloudflare.config.ts`, `apps/platform/workers/`, `apps/docs/cloudflare.config.ts`, `apps/docs/workers/`, `apps/blog/cloudflare.config.ts`
+- **platform** → `kru:vercel-platform-engineer` — disconnected Vercel preview config and CI workflows: `apps/emails-preview/vercel.json`, `.github/workflows/`
+- **toolchain** → `kru:toolchain-engineer` — `vite-plus` 1.10.0 (`vp run`, `vp check` = Oxlint + Oxfmt, `vp staged`, `vp test`, `vp pack`), `pnpm` 12.4.2: `vite.config.ts`, `vite.tasks.ts`, `pnpm-workspace.yaml`, `.vite-hooks/`
+- **skills** → `kru:drizzle`, `neon`, `vite-plus`, `tailwind`, `react-hook-form`, `valibot`, `vitest`, `msw`, `react-email`, `api-design` — `drizzle-orm` 0.45.2 on `@neondatabase/serverless` 1.1.0 (driver seam answers separately from ORM); `vite-plus` 1.10.0 at root and members; `tailwindcss` 4.3.1 (v4, not `v3-lts`); `react-hook-form` 7.75.0 (+ `remix-hook-form` 7.1.1); `valibot` 1.5.0 (`platform` + `@better-giving/ui` peer); `vitest` 5.1.2 everywhere (`browser.locators.exact: false` pins substring matching against the v5 default); `msw` 2.14.5 in `platform` tests (skill targets v3); `react-email` 6.9.5 in `emails` + `emails-preview` (`platform` is on 6.1.1, outside `emails-preview`'s `>=6.9.0` pin); `api-design` for the Zapier surface (minted `x-api-key`s and outbound donation webhooks)
+- **project seats** — `.agents/skills/`: `platform-tests`, `db-admin`, `chariot-webhooks`, `upstash-manager`, `wise`, `verify`, `verify-platform` (headless-browser proof of platform's user flows, when the task names it), `ship`. Prefer these over a plugin seat wherever they overlap; `platform-tests` outranks `test-writer` on platform's tests
+- **uncovered** — `packages/stocks/` (ticker/broker data), `packages/crypto/` (curated token/chain data), `packages/brand/` (legal identity and flat-hex palette mirror), `apps/platform/src/routes/api.wise.$.ts` + `apps/platform/.server/payouts/` (Wise payouts — covered by `.agents/skills/wise`, no plugin seat). `next` 16.3.3 in `apps/emails-preview` is `email build`'s throwaway toolchain into `.react-email/` (no App Router source; do not route to `nextjs-builder`)
+- **verify** — `pnpm check && pnpm typecheck` (CI `checks` job; root `package.json`, mirrored in `.agents/skills/verify/SKILL.md`)
+- **mcp** — `ark-ui`, `better-auth`, `neon`, `sanity`, `cloudflare` — required by seats (`SOURCES.md`); wire per harness and keep local config out of VCS
+
+A slice reaching a stack no seat above covers is a question for the user, naming the seat it would
+need — never a nearby seat pressed into the gap.
