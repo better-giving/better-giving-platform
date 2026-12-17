@@ -14,6 +14,7 @@ vi.mock("#/.server/auth", () => ({
 }));
 
 import { action, loader } from "./api";
+import { headers as route_headers, meta as route_meta } from "./route";
 
 const thrown = async (fn: () => Promise<unknown>) => {
   try {
@@ -63,6 +64,7 @@ describe("reset link that expired", () => {
     expect(res.headers.get("location")).toBe(
       "/login/reset?type=expired&email=a%40b.co"
     );
+    expect_private(res);
   });
 
   it("redirects a direct link whose token is unknown or expired", async () => {
@@ -87,6 +89,7 @@ describe("reset link that expired", () => {
     expect(stale.headers.get("location")).toBe(
       "/login/reset?type=expired&email=a%40b.co"
     );
+    expect_private(stale);
   });
 
   it("keeps a direct link whose token is live", async () => {
@@ -140,5 +143,34 @@ describe("reset link that expired", () => {
       "/login/reset?type=success&email=a%40b.co"
     );
     expect_private(ok_res);
+
+    const fail_fd = new FormData();
+    fail_fd.set("intent", "confirm");
+    fail_fd.set("email", "a@b.co");
+    fail_fd.set("token", "stale-tok");
+    fail_fd.set("password", "ValidPass1!");
+    fail_fd.set("password_confirmation", "ValidPass1!");
+    reset_password.mockRejectedValueOnce(new Error("INVALID_TOKEN"));
+    const fail_res = (await action({
+      request: new Request(confirm_url, { method: "POST", body: fail_fd }),
+      url: confirm_url,
+      params: {},
+    } as never)) as Response;
+    expect(fail_res.status).toBe(302);
+    expect(fail_res.headers.get("location")).toBe(
+      "/login/reset?type=expired&email=a%40b.co"
+    );
+    expect_private(fail_res);
+  });
+
+  it("marks document responses no-store, no-referrer, and noindex", () => {
+    const h = new Headers((route_headers as () => HeadersInit)());
+    expect(h.get("cache-control")).toBe("no-store");
+    expect(h.get("referrer-policy")).toBe("no-referrer");
+    expect(h.get("x-robots-tag")).toBe("noindex");
+    expect((route_meta as () => unknown[])()).toContainEqual({
+      name: "robots",
+      content: "noindex",
+    });
   });
 });

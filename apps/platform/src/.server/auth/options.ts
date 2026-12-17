@@ -43,7 +43,25 @@ export const hash_link_token = async (token: string): Promise<string> => {
 export interface AuthOptionDeps {
   /** renders + sends the one email that carries a login/verification link */
   send_login_link(a: { email: string; url: string }): Promise<void>;
+  /** renders + sends the password-reset email with the rewritten link */
+  send_reset_password?(a: {
+    user: { name: string; email: string };
+    url: string;
+  }): Promise<void>;
   referral_id(): string;
+}
+
+/** rewrites better-auth's `/api/auth/reset-password/<token>?callbackURL=...`
+ * link into the same-origin callback url with `token` in its query string, so
+ * no live password-reset token sits in a logged or traced url path */
+export function reset_password_url(url: string, token: string): string {
+  const parsed = new URL(url);
+  const callback = parsed.searchParams.get("callbackURL");
+  if (!callback) return url;
+  const target = new URL(callback, parsed.origin);
+  if (target.origin !== parsed.origin) return url;
+  target.searchParams.set("token", token);
+  return target.toString();
 }
 
 /** the whole verification story: single-use, ttl-bound, and it both proves the
@@ -131,6 +149,22 @@ export const auth_options = (deps: AuthOptionDeps) => ({
     // `create_unverified_user`, where the abuse checks are. this closes
     // `/sign-up/email` to server-side `auth.api` calls too.
     disableSignUp: true,
+    sendResetPassword: deps.send_reset_password
+      ? async ({
+          user,
+          url,
+          token,
+        }: {
+          user: { name: string; email: string };
+          url: string;
+          token: string;
+        }) => {
+          await deps.send_reset_password!({
+            user,
+            url: reset_password_url(url, token),
+          });
+        }
+      : undefined,
   },
 
   session: {

@@ -169,6 +169,7 @@ describe("the link the connector is given", () => {
     const res = await make_link();
 
     expect(res.status).toBe(201);
+    expect(res.headers.get("cache-control")).toBe("no-store");
     const text = await res.text();
     const body = JSON.parse(text);
     expect(body.url).toMatch(/\/photo-upload\?token=[A-Za-z0-9_-]{43}$/);
@@ -477,18 +478,6 @@ describe("the upload page", () => {
     expect((await read_photo_page(as_db(t.db), token)).page.state).toBe(
       "ready"
     );
-  });
-
-  test("a site that spent its link shows the link gone", async () => {
-    await hosted_npo();
-    const { url } = await (await make_link()).json();
-    fetch_mock.mockClear();
-    fetch_mock.mockResolvedValueOnce(new Response("gone", { status: 410 }));
-
-    const res = await upload(token_of(url));
-
-    expect(res.status).toBe(404);
-    expect(res.page.state).toBe("gone");
   });
 
   test.each([404, 410])(

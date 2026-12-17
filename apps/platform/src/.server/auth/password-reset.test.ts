@@ -59,7 +59,13 @@ import { reset_rate_limits } from "./rate-limit";
 
 beforeAll(async () => {
   test_db.current = await create_test_db();
-  const base = auth_options({ send_login_link: async () => {}, referral_id });
+  const base = auth_options({
+    send_login_link: async () => {},
+    send_reset_password: async ({ user, url }) => {
+      sent_resets.push({ email: user.email, url });
+    },
+    referral_id,
+  });
   test_auth_ref.current = betterAuth({
     ...base,
     secret: "test-secret-at-least-32-characters-long!!",
@@ -69,15 +75,6 @@ beforeAll(async () => {
     // better-auth skips its origin checks when it detects a test run; the
     // emailed link's callbackURL is only checked in production without this
     advanced: { ...base.advanced, disableOriginCheck: false },
-    emailAndPassword: {
-      ...base.emailAndPassword,
-      async sendResetPassword({ user, url, token }) {
-        sent_resets.push({
-          email: user.email,
-          url: reset_password_url(url, token),
-        });
-      },
-    },
   });
 });
 

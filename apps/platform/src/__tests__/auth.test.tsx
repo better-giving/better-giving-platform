@@ -139,7 +139,6 @@ import { betterAuth } from "better-auth/minimal";
 import { admin } from "better-auth/plugins/admin";
 import { eq } from "drizzle-orm";
 import { auth_options, login_link_plugin } from "#/.server/auth/options";
-import { reset_password_url } from "#/.server/auth/password-reset";
 import { reset_rate_limits } from "#/.server/auth/rate-limit";
 import { seed_password_user } from "#/__tests__/fixtures/password-user";
 import { referral_id } from "#/helpers/referral";
@@ -215,6 +214,15 @@ beforeAll(async () => {
       sent_links.push(a);
       mock_send_email({ type: "link", ...a });
     },
+    send_reset_password: async ({
+      user,
+      url,
+    }: {
+      user: { name: string; email: string };
+      url: string;
+    }) => {
+      mock_send_email({ type: "reset", email: user.email, url });
+    },
   };
 
   const test_auth = betterAuth({
@@ -224,16 +232,6 @@ beforeAll(async () => {
     baseURL: BASE_URL,
     basePath: "/api/auth",
     database: drizzleAdapter(test_db.current.db, { provider: "pg", schema }),
-    emailAndPassword: {
-      ...auth_options(deps).emailAndPassword,
-      async sendResetPassword({ user, url, token }) {
-        mock_send_email({
-          type: "reset",
-          email: user.email,
-          url: reset_password_url(url, token),
-        });
-      },
-    },
   });
 
   test_auth_ref.current = test_auth;
