@@ -44,7 +44,8 @@ export function ai_runtime(): { ai: IAiBinding; gateway_id: string } | null {
 
 async function read_response_text(
   res: Response,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  max_chars?: number
 ): Promise<string> {
   if (signal?.aborted) {
     void res.body?.cancel(signal.reason).catch(() => {});
@@ -58,16 +59,24 @@ async function read_response_text(
   signal?.addEventListener("abort", on_abort, { once: true });
   const decoder = new TextDecoder();
   let text = "";
+  let finished = false;
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (signal?.aborted) throw signal.reason;
-      if (done) break;
+      if (done) {
+        finished = true;
+        break;
+      }
       text += decoder.decode(value, { stream: true });
+      if (max_chars !== undefined && text.length >= max_chars) {
+        return text.slice(0, max_chars);
+      }
     }
     return text + decoder.decode();
   } finally {
     signal?.removeEventListener("abort", on_abort);
+    if (!finished && !signal?.aborted) void reader.cancel().catch(() => {});
     reader.releaseLock();
   }
 }
@@ -79,8 +88,8 @@ export async function http_gateway_error(
 ): Promise<AiGatewayError> {
   let detail = "";
   try {
-    const text = await read_response_text(res, signal);
-    if (text) detail = `: ${text.slice(0, 200)}`;
+    const text = await read_response_text(res, signal, 200);
+    if (text) detail = `: ${text}`;
   } catch (err) {
     if (signal?.aborted) throw err;
     // ignore body read error

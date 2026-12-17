@@ -70,6 +70,7 @@ async function run_clef_rest(
   timeout_ms: number
 ): Promise<unknown> {
   const url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(creds.account_id)}/ai/run/${CLEF_MODEL}`;
+  const signal = AbortSignal.timeout(timeout_ms);
   const res = await fetch(url, {
     method: "POST",
     headers: {
@@ -78,9 +79,9 @@ async function run_clef_rest(
       "content-type": "application/json",
     },
     body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(timeout_ms),
+    signal,
   });
-  if (!res.ok) throw await http_gateway_error(CLEF_MODEL, res);
+  if (!res.ok) throw await http_gateway_error(CLEF_MODEL, res, signal);
   const body = await res.json();
   return unwrap_gateway_json(CLEF_MODEL, body, res.status);
 }
