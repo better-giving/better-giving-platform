@@ -1,6 +1,6 @@
 import { AskHost, Toaster } from "@better-giving/ui";
 import { MotionConfig } from "motion/react";
-import { type PropsWithChildren, useEffect } from "react";
+import { type PropsWithChildren, useContext, useEffect } from "react";
 import { preconnect } from "react-dom";
 import {
   Links,
@@ -11,6 +11,7 @@ import {
 } from "react-router";
 import { NavProgress } from "#/components/nav-progress";
 import { STATIC_ORIGIN } from "#/constants/urls";
+import { SentryConfigContext } from "#/errors/sentry-config";
 import { init_client_sentry } from "#/errors/sentry.client";
 import { asset_origin } from "@/asset-origin";
 import type { loader as root_loader } from "./root-loader";
@@ -32,29 +33,26 @@ export function Layout({ children }: PropsWithChildren<{ classes?: string }>) {
   }
 
   const root_data = useRouteLoaderData<typeof root_loader>("root");
+  const sentry_config = useContext(SentryConfigContext);
+  const sentry_dsn = sentry_config?.dsn?.trim() || null;
+  const sentry_environment = sentry_config?.environment?.trim() || undefined;
   useConsent(root_data?.cookie_consent ?? false);
   useEffect(() => {
-    if (root_data?.sentry_dsn) {
-      init_client_sentry(
-        root_data.sentry_dsn,
-        root_data.sentry_environment ?? undefined
-      );
+    if (sentry_dsn) {
+      init_client_sentry(sentry_dsn, sentry_environment);
     }
-  }, [root_data?.sentry_dsn, root_data?.sentry_environment]);
+  }, [sentry_dsn, sentry_environment]);
 
   return (
     <html lang="en">
       <head>
         <meta charSet="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        {root_data?.sentry_dsn && (
+        {sentry_dsn && (
           <>
-            <meta name="sentry-dsn" content={root_data.sentry_dsn} />
-            {root_data.sentry_environment && (
-              <meta
-                name="sentry-environment"
-                content={root_data.sentry_environment}
-              />
+            <meta name="sentry-dsn" content={sentry_dsn} />
+            {sentry_environment && (
+              <meta name="sentry-environment" content={sentry_environment} />
             )}
           </>
         )}

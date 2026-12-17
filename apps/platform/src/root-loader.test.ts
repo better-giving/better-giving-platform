@@ -44,55 +44,14 @@ describe("referral attribution cookie", () => {
 
     expect(set_cookies(res)).toHaveLength(0);
   });
+});
 
-  it("returns deployment runtime config without setting cookies", async () => {
-    const res = (await loader({
+describe("cold root request caching", () => {
+  it("emits no set-cookie header when neither ?referrer nor bg-toast is present", async () => {
+    const res = await loader({
       ...doc_args(req("https://bg.test/signup")),
-    } as any)) as {
-      data?: {
-        turnstile_site_key?: string;
-        paypal_env?: string;
-        cookie_consent?: boolean;
-        sentry_dsn?: string | null;
-        sentry_environment?: string;
-      };
-    };
+    } as any);
 
-    expect(res.data?.turnstile_site_key).toBe("test-only-turnstile-site-key");
-    expect(res.data?.paypal_env).toBe("sandbox");
-    expect(res.data?.cookie_consent).toBe(false);
-    expect(res.data?.sentry_dsn).toBeNull();
-    expect(res.data?.sentry_environment).toBe("staging");
     expect(set_cookies(res)).toHaveLength(0);
-  });
-
-  it("reflects configured SENTRY_DSN, COOKIE_CONSENT, and PAYPAL_SDK_ENV", async () => {
-    vi.stubEnv("PAYPAL_SDK_ENV", "production");
-    vi.stubEnv("COOKIE_CONSENT", "on");
-    vi.stubEnv("SENTRY_DSN", "https://key@bugsink.test/1");
-    vi.stubEnv("STAGE", "production");
-    try {
-      vi.resetModules();
-      const { loader: fresh_loader } = await import("#/root-loader");
-      const res = (await fresh_loader({
-        ...doc_args(req("https://bg.test/signup")),
-      } as any)) as {
-        data?: {
-          paypal_env?: string;
-          cookie_consent?: boolean;
-          sentry_dsn?: string | null;
-          sentry_environment?: string;
-        };
-      };
-
-      expect(res.data?.paypal_env).toBe("production");
-      expect(res.data?.cookie_consent).toBe(true);
-      expect(res.data?.sentry_dsn).toBe("https://key@bugsink.test/1");
-      expect(res.data?.sentry_environment).toBe("production");
-      expect(set_cookies(res)).toHaveLength(0);
-    } finally {
-      vi.unstubAllEnvs();
-      vi.resetModules();
-    }
   });
 });

@@ -6,7 +6,7 @@ import { report_error, report_unhandled } from "./report";
 let initialized = false;
 
 /** Idempotent browser Sentry setup; safe to call both before hydration and
- * after an SPA recovery from a 404 or root-loader error. */
+ * when Layout mounts. */
 export function init_client_sentry(dsn: string, environment?: string): void {
   const clean_dsn = dsn.trim();
   if (!clean_dsn || initialized) return;

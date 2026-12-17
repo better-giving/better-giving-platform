@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   FILTERED_HEADERS,
   SECRETS,
@@ -41,6 +41,7 @@ type Options = Record<string, unknown>;
 
 async function options_of(entry: () => Promise<unknown>): Promise<Options> {
   init.mockClear();
+  vi.resetModules();
   await entry();
   expect(init).toHaveBeenCalledOnce();
   return init.mock.calls[0]![0] as Options;
@@ -107,8 +108,7 @@ function expect_scrubbing_request(options: Options) {
 }
 
 describe("every Sentry setup strips photo upload tokens before sending", () => {
-  afterAll(() => {
-    vi.unstubAllEnvs();
+  afterEach(() => {
     vi.unstubAllGlobals();
   });
 
@@ -131,11 +131,14 @@ describe("every Sentry setup strips photo upload tokens before sending", () => {
 
   test("the server skips Sentry.init when SENTRY_DSN is absent", async () => {
     server_env.sentry.dsn = undefined;
-    init.mockClear();
-    vi.resetModules();
-    await import("../entry.server");
-    expect(init).not.toHaveBeenCalled();
-    server_env.sentry.dsn = "https://key@o0.ingest.sentry.io/0";
+    try {
+      init.mockClear();
+      vi.resetModules();
+      await import("../entry.server");
+      expect(init).not.toHaveBeenCalled();
+    } finally {
+      server_env.sentry.dsn = "https://key@o0.ingest.sentry.io/0";
+    }
   });
 
   test("the server's handleError reports the url with credential params filtered", async () => {

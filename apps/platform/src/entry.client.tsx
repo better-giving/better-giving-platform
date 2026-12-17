@@ -10,27 +10,26 @@
 import { StrictMode, startTransition } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { HydratedRouter } from "react-router/dom";
+import { read_sentry_meta, SentryConfigContext } from "#/errors/sentry-config";
 import { init_client_sentry } from "#/errors/sentry.client";
 
-// report whenever the server emits a sentry-dsn meta tag for this deployment.
-const dsn = document
-  .querySelector?.('meta[name="sentry-dsn"]')
-  ?.getAttribute("content")
-  ?.trim();
-const environment =
-  document
-    .querySelector?.('meta[name="sentry-environment"]')
-    ?.getAttribute("content")
-    ?.trim() || undefined;
-if (dsn) {
-  init_client_sentry(dsn, environment);
+export function hydrate_client() {
+  const sentry_config = read_sentry_meta();
+  // report whenever the server emits a sentry-dsn meta tag for this deployment.
+  if (sentry_config.dsn) {
+    init_client_sentry(sentry_config.dsn, sentry_config.environment);
+  }
+
+  startTransition(() => {
+    hydrateRoot(
+      document,
+      <StrictMode>
+        <SentryConfigContext value={sentry_config}>
+          <HydratedRouter />
+        </SentryConfigContext>
+      </StrictMode>
+    );
+  });
 }
 
-startTransition(() => {
-  hydrateRoot(
-    document,
-    <StrictMode>
-      <HydratedRouter />
-    </StrictMode>
-  );
-});
+hydrate_client();

@@ -20,14 +20,23 @@ import { render_html } from "#/.server/render-html";
 import { redact } from "#/errors/redact";
 import { report_error } from "#/errors/report";
 import { scrub_event, scrub_url } from "#/errors/scrub-event";
+import {
+  type ISentryConfig,
+  SentryConfigContext,
+} from "#/errors/sentry-config";
 import * as Sentry from "#/errors/sentry.server";
 import { sentry, stage } from "$/env";
+
+const sentry_config = (): ISentryConfig => ({
+  dsn: sentry.dsn ?? null,
+  environment: stage?.trim() || undefined,
+});
 
 // report whenever SENTRY_DSN is configured for this deployment.
 if (sentry.dsn) {
   Sentry.init({
     dsn: sentry.dsn,
-    environment: stage,
+    environment: stage?.trim() || undefined,
     sendDefaultPii: false,
     tracesSampleRate: 0,
     // cookies are a session; dropping them here also drops the `cookie` header.
@@ -97,7 +106,8 @@ export default async function handle_request(
     response_status_code,
     response_headers,
     router_context,
-    streamTimeout
+    streamTimeout,
+    sentry_config()
   );
 }
 
@@ -136,7 +146,9 @@ async function render_markdown(
   const before_shell: unknown[] = [];
   let shell_rendered = false;
   const stream = await renderToReadableStream(
-    <ServerRouter context={router_context} url={request.url} />,
+    <SentryConfigContext value={sentry_config()}>
+      <ServerRouter context={router_context} url={request.url} />
+    </SentryConfigContext>,
     {
       signal: AbortSignal.timeout(streamTimeout + 1000),
       // React outlines a boundary above this many bytes into a hidden div the converter strips
