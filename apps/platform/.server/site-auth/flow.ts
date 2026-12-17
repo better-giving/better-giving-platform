@@ -2,6 +2,8 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { eq } from "drizzle-orm";
 import * as jose from "jose";
 import { next_of } from "@/site-pages";
+import type { IFetcherBinding } from "../cloudflare";
+import { tenant_ingress_binding } from "../hosting/ingress";
 import { site_host } from "../hosting/label";
 import { client_of } from "../hosting/platform-client";
 import { seal, unseal } from "../partner/keys";
@@ -30,6 +32,9 @@ export interface IFlowDeps {
   base_url: string;
   /** the transport, so a test can stand in for the site */
   fetch?: typeof fetch;
+  /** `TenantIngress` Service Binding override (defaults to
+   * `worker_bindings()?.TENANT_INGRESS`) */
+  tenant_ingress?: IFetcherBinding;
   now?: Date;
 }
 
@@ -94,6 +99,18 @@ export function origin_of(label: string): string {
     }
   }
   return `https://${site_host(label)}`;
+}
+
+/** the server-to-server transport for OIDC discovery, token exchange and JWKS:
+ * routes over `TENANT_INGRESS` when the site uses its registry host (no
+ * `HOSTED_SITE_ORIGIN_OVERRIDES` override) and the binding is present */
+function backchannel_fetch(label: string, deps: IFlowDeps): typeof fetch {
+  if (deps.fetch) return deps.fetch;
+  if (origin_of(label) === `https://${site_host(label)}`) {
+    const binding = deps.tenant_ingress ?? tenant_ingress_binding();
+    if (binding) return (input, init) => binding.fetch(input, init);
+  }
+  return fetch;
 }
 
 async function discover(label: string, f: typeof fetch): Promise<IDiscovery> {
@@ -175,7 +192,7 @@ export async function begin_sign_in(
   if (!site || !client) return { kind: "no_site" };
   const now = deps.now ?? new Date();
   try {
-    const disc = await discover(label, deps.fetch ?? fetch);
+    const disc = await discover(label, backchannel_fetch(label, deps));
     const state = b64url(randomBytes(24));
     const nonce = b64url(randomBytes(24));
     const verifier = b64url(randomBytes(32));
@@ -244,7 +261,7 @@ export async function finish_sign_in(
   const client = site ? client_of(site) : null;
   if (!site || !client || site.npo_id !== flow.npo_id) return failed;
 
-  const f = deps.fetch ?? fetch;
+  const f = backchannel_fetch(flow.label, deps);
   let email: string;
   try {
     const disc = await discover(flow.label, f);

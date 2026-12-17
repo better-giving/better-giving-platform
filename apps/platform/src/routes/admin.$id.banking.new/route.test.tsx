@@ -19,11 +19,8 @@ vi.mock("$/pg/db", () => ({
 }));
 
 vi.mock("$/kit/queue", () => ({
-  receiver: {},
-  client: {},
   enqueue: vi.fn(async () => {}),
   don_dist: vi.fn(),
-  verify_qstash: vi.fn(),
 }));
 
 vi.mock("#/.server/auth", async () =>

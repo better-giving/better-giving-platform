@@ -1,6 +1,7 @@
 import { ExtLink, Field } from "@better-giving/ui";
 import { Form, href, Link, redirect, useNavigation } from "react-router";
 import { app_name } from "#/constants/env";
+import { site_domain } from "$/env";
 import { db } from "$/pg/db";
 import { site_exists } from "$/site-auth/flow";
 import type { Route } from "./+types/route";
@@ -14,20 +15,25 @@ export const meta: Route.MetaFunction = () => [
 
 const SITE_LABEL = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-/** the address as typed: a bare label, or the full `<label>.better.giving` */
-const label_of = (raw: string) =>
-  raw
+/** the address as typed: a bare label, or the full `<label>.<site_domain>` */
+const label_of = (raw: string, domain: string) => {
+  const clean = raw
     .trim()
     .toLowerCase()
     .replace(/^https?:\/\//, "")
-    .replace(/\.better\.giving\/?$/, "");
+    .replace(/\/+$/, "");
+  const suffix = `.${domain}`;
+  return clean.endsWith(suffix) ? clean.slice(0, -suffix.length) : clean;
+};
+
+export const loader = () => ({ site_domain });
 
 /** the first step of signing in through a site: a live site at that address
  * sends the person to its sign-in (`/auth/site/<label>`); none says so */
 export const action = async ({ request }: Route.ActionArgs) => {
   const form = await request.formData();
   const typed = String(form.get("site") ?? "");
-  const label = label_of(typed);
+  const label = label_of(typed, site_domain);
   const found = SITE_LABEL.test(label) ? await site_exists(db, label) : null;
   if (!found) {
     return {
@@ -38,7 +44,7 @@ export const action = async ({ request }: Route.ActionArgs) => {
   return redirect(href("/auth/site/:label", { label: found }));
 };
 
-export default function Page({ actionData }: Route.ComponentProps) {
+export default function Page({ loaderData, actionData }: Route.ComponentProps) {
   const nav = useNavigation();
   const busy = nav.state !== "idle";
   return (
@@ -57,7 +63,7 @@ export default function Page({ actionData }: Route.ComponentProps) {
           name="site"
           id="site-address"
           placeholder="lantern-street"
-          suffix=".better.giving"
+          suffix={`.${loaderData.site_domain}`}
           defaultValue={actionData?.site}
           error={actionData?.error}
           autoComplete="off"

@@ -1,3 +1,4 @@
+import { env as worker_env } from "cloudflare:workers";
 import {
   afterAll,
   afterEach,
@@ -70,6 +71,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  delete (worker_env as Record<string, unknown>).TENANT_INGRESS;
   vi.unstubAllGlobals();
 });
 
@@ -435,5 +437,102 @@ describe("a nonprofit with no site", () => {
 
     expect(res).toEqual({ id: "k1", npo_id: npo.id, allowed_by: "u1" });
     expect(fetch_mock).not.toHaveBeenCalled();
+  });
+});
+
+describe("TENANT_INGRESS Service Binding", () => {
+  test("routes connector calls over TENANT_INGRESS when bound instead of global fetch", async () => {
+    const { npo, key } = await hosted_npo();
+    const ingress = {
+      fetch: vi.fn(async () => Response.json({ items: ["via-binding"] })),
+    };
+    (worker_env as Record<string, unknown>).TENANT_INGRESS = ingress;
+
+    const res = (await forward_if_hosted(
+      as_db(t.db),
+      req("/connector/v1/campaigns?limit=5"),
+      npo.id
+    )) as Response;
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ items: ["via-binding"] });
+    expect(fetch_mock).not.toHaveBeenCalled();
+    expect(ingress.fetch).toHaveBeenCalledOnce();
+    const [url, init] = ingress.fetch.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe(
+      "https://hope-water.better.giving/connector/v1/campaigns?limit=5"
+    );
+    expect((init.headers as Headers).get("authorization")).toBe(
+      `Bearer ${key}`
+    );
+  });
+
+  test("preserves 503 Retry-After when TenantIngress answers held for migration", async () => {
+    const { npo } = await hosted_npo();
+    const ingress = {
+      fetch: vi.fn(
+        async () =>
+          new Response("This site is being updated. Try again in a moment.", {
+            status: 503,
+            headers: {
+              "content-type": "text/plain",
+              "cache-control": "no-store",
+              "retry-after": "30",
+            },
+          })
+      ),
+    };
+    (worker_env as Record<string, unknown>).TENANT_INGRESS = ingress;
+
+    const res = (await forward_if_hosted(
+      as_db(t.db),
+      req("/connector/v1/campaigns"),
+      npo.id
+    )) as Response;
+
+    expect(res.status).toBe(503);
+    expect(res.headers.get("retry-after")).toBe("30");
+    expect(await res.json()).toMatchObject({ code: "site_unavailable" });
+    expect(report_error).not.toHaveBeenCalled();
+  });
+
+  test("maps 503 without retry-after and TenantIngress rejection to 502 site_unavailable", async () => {
+    const { npo } = await hosted_npo();
+    (worker_env as Record<string, unknown>).TENANT_INGRESS = {
+      fetch: vi.fn(
+        async () =>
+          new Response("upstream unavailable", {
+            status: 503,
+            headers: { "content-type": "text/plain" },
+          })
+      ),
+    };
+
+    const res_503 = (await forward_if_hosted(
+      as_db(t.db),
+      req("/connector/v1/campaigns"),
+      npo.id
+    )) as Response;
+    expect(res_503.status).toBe(502);
+    expect(await res_503.json()).toMatchObject({ code: "site_unavailable" });
+    expect(report_error).toHaveBeenCalledTimes(1);
+
+    report_error.mockClear();
+    (worker_env as Record<string, unknown>).TENANT_INGRESS = {
+      fetch: vi.fn(async () => {
+        throw new DOMException("timed out", "TimeoutError");
+      }),
+    };
+
+    const res_err = (await forward_if_hosted(
+      as_db(t.db),
+      req("/connector/v1/campaigns"),
+      npo.id
+    )) as Response;
+    expect(res_err.status).toBe(502);
+    expect(await res_err.json()).toMatchObject({ code: "site_unavailable" });
   });
 });

@@ -1,10 +1,6 @@
-import { HttpResponse, http } from "msw";
-import { href } from "react-router";
-import { SWRConfig } from "swr";
 import { afterAll, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { mock_usd } from "#/services/api/mock";
-import { mswWorker } from "#/setup-tests-browser";
 import { donor_fv_blank } from "@/donations/schema";
 import {
   donation_recipient_init,
@@ -47,9 +43,12 @@ describe("Bank transfer form", () => {
       .element(screen.getByRole("radio", { name: /give monthly/i }))
       .not.toBeChecked();
 
-    await expect.element(screen.getByRole("combobox")).toHaveValue("USD");
     await expect
-      .element(screen.getByPlaceholder(/enter amount/i))
+      .element(screen.getByText("USD", { exact: true }))
+      .toBeVisible();
+    await expect.element(screen.getByRole("combobox")).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("textbox", { name: /donation amount.*USD/i }))
       .toHaveValue("");
 
     await expect
@@ -81,94 +80,50 @@ describe("Bank transfer form", () => {
     await expect.element(screen.getByText(/paypal/i)).not.toBeInTheDocument();
   });
 
-  test("currencies that fail to load still offer USD", async () => {
-    const init: Init = {
+  test("a previous CAD gift cannot become a USD debit without a new amount", async () => {
+    don_mock.value = {
       base_url: "",
       source: "bg-marketplace",
       config: null,
       recipient: donation_recipient_init(),
       mode: "live",
     };
-    don_mock.value = init;
-    mswWorker.use(
-      http.get(href("/api/currencies"), () =>
-        HttpResponse.text("Too many requests", { status: 429 })
-      )
-    );
-
-    // a selection is always kept in the list, so a persisted non-USD one is
-    // what shows whether USD is offered beside it
     const fv: StripeDonationDetails = {
-      amount: "100",
+      amount: "15000",
       currency: { code: "CAD", rate: 1.37, min: 1.37 },
       frequency: "one-time",
       cover_processing_fee: false,
-      tip: "",
-      tip_format: "none",
+      tip: "50",
+      tip_format: "custom",
     };
 
-    // fresh cache: an earlier test's cached currencies would skip the request
     const screen = await render(
-      <SWRConfig value={{ provider: () => new Map() }}>
-        <Form fv={fv} step="form" type="stripe_bank" />
-      </SWRConfig>
+      <Form fv={fv} step="form" type="stripe_bank" />
     );
-
-    await expect.element(screen.getByRole("combobox")).toHaveValue("CAD");
-    // via ark's trigger: it sits over the input and would intercept a click there
-    await screen.getByRole("button", { name: "Toggle suggestions" }).click();
+    const amount = screen.getByPlaceholder(/enter amount/i);
+    await expect.element(amount).toHaveValue("");
     await expect
-      .element(screen.getByRole("option", { name: "USD" }))
+      .element(screen.getByText("USD", { exact: true }))
       .toBeVisible();
-
-    // the fallback is the way forward, so the donor can still continue
-    await screen.getByRole("option", { name: "USD" }).click();
-    await expect.element(screen.getByRole("combobox")).toHaveValue("USD");
-    await screen.getByPlaceholder(/enter amount/i).fill("10");
-    const cont = screen.getByRole("button", { name: /continue/i });
-    await expect.element(cont).toBeEnabled();
-    await cont.click();
+    await screen.getByText("Give monthly").click();
+    await amount.fill("10000.01");
+    await screen.getByRole("button", { name: /continue/i }).click();
     await vi.waitFor(() => expect(don_set_mock).toHaveBeenCalledOnce());
+    const next = don_set_mock.mock.calls[0]![0](don_mock.value);
+    expect(next.stripe_bank).toMatchObject({
+      step: "donor",
+      fv: {
+        amount: "10000.01",
+        frequency: "monthly",
+        currency: { code: "USD" },
+        tip: "",
+        tip_format: "none",
+      },
+    });
     don_set_mock.mockReset();
   });
 
-  test("currencies that fail to load are not re-requested", async () => {
-    const init: Init = {
-      base_url: "",
-      source: "bg-marketplace",
-      config: null,
-      recipient: donation_recipient_init(),
-      mode: "live",
-    };
-    don_mock.value = init;
-    // a retry re-asks an endpoint that is already refusing
-    let calls = 0;
-    mswWorker.use(
-      http.get(href("/api/currencies"), () => {
-        calls++;
-        return HttpResponse.text("Too many requests", { status: 429 });
-      })
-    );
-
-    // fast retry interval so a retry, if one were allowed, lands in the test
-    await render(
-      <SWRConfig
-        value={{
-          provider: () => new Map(),
-          errorRetryInterval: 10,
-          dedupingInterval: 0,
-        }}
-      >
-        <Form step="form" type="stripe_bank" />
-      </SWRConfig>
-    );
-
-    await vi.waitFor(() => expect(calls).toBe(1));
-    await new Promise((r) => setTimeout(r, 300));
-    expect(calls).toBe(1);
-  });
-
-  test("persisted details rehydrate the currency", async () => {
+  test("a saved USD gift retains its amount and custom tip", async () => {
     const init: Init = {
       base_url: "",
       source: "bg-marketplace",
@@ -183,8 +138,8 @@ describe("Bank transfer form", () => {
       currency: mock_usd,
       frequency: "one-time",
       cover_processing_fee: true,
-      tip: "",
-      tip_format: "20",
+      tip: "15",
+      tip_format: "custom",
     };
 
     const screen = await render(
@@ -192,8 +147,13 @@ describe("Bank transfer form", () => {
     );
 
     await expect
-      .element(screen.getByRole("combobox"))
-      .toHaveValue(fv.currency.code);
+      .element(screen.getByPlaceholder(/enter amount/i))
+      .toHaveValue("100");
+    await expect
+      .element(
+        screen.getByRole("textbox", { name: /contribution amount.*USD/i })
+      )
+      .toHaveValue("15");
   });
 
   test("correct error and submit", async () => {
@@ -229,48 +189,6 @@ describe("Bank transfer form", () => {
       .element(screen.getByText(/minimum of/i))
       .not.toBeInTheDocument();
 
-    await screen.getByRole("button", { name: /continue/i }).click();
-    await vi.waitFor(() => expect(don_set_mock).toHaveBeenCalledOnce());
-    don_set_mock.mockReset();
-  });
-
-  test("user changes currency to CAD, sync filter narrows options, value persists", async () => {
-    const init: Init = {
-      base_url: "",
-      source: "bg-marketplace",
-      config: null,
-      recipient: donation_recipient_init(),
-      mode: "live",
-    };
-    don_mock.value = init;
-
-    const screen = await render(<Form type="stripe_bank" step="form" />);
-
-    await expect.element(screen.getByRole("combobox")).toHaveValue("USD");
-
-    // via ark's trigger: it sits over the input and would intercept a click there
-    await screen.getByRole("button", { name: "Toggle suggestions" }).click();
-    // stripe-bank narrows to USD/CAD only — EUR/GBP filtered out at form level
-    await expect
-      .element(screen.getByRole("option", { name: "CAD" }))
-      .toBeVisible();
-    expect(screen.getByRole("option", { name: "EUR" }).query()).toBeNull();
-
-    // the seam's client-side filter narrows to CAD, and the selected USD is
-    // rehydrated alongside it — a selection the query drops has no label left
-    // for the input to fall back to (`internal/use-collection`)
-    await screen.getByRole("combobox").fill("CA");
-    await expect
-      .element(screen.getByRole("option", { name: "CAD" }))
-      .toBeVisible();
-    await expect
-      .element(screen.getByRole("option", { name: "USD" }))
-      .toBeVisible();
-
-    await screen.getByRole("option", { name: "CAD" }).click();
-    await expect.element(screen.getByRole("combobox")).toHaveValue("CAD");
-
-    await screen.getByPlaceholder(/enter amount/i).fill("10");
     await screen.getByRole("button", { name: /continue/i }).click();
     await vi.waitFor(() => expect(don_set_mock).toHaveBeenCalledOnce());
     don_set_mock.mockReset();

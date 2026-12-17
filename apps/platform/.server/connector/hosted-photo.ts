@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { report_error } from "#/errors/report";
 import { photo_too_large } from "@/constants/upload";
+import { tenant_fetch } from "../hosting/ingress";
 import { site_host } from "../hosting/label";
 import { get_site } from "../hosting/registry";
 import { seal, unseal } from "../partner/keys";
@@ -16,6 +17,7 @@ import {
 } from "./photo-links";
 import type { PhotoResult } from "./photo-page";
 
+const SITE_TOKEN_RE = /^[A-Za-z0-9_-]{16,128}$/;
 /** the site's own link: `/photo/<token>` on its origin, single use */
 const SITE_LINK_RE = /^\/photo\/([A-Za-z0-9_-]{16,128})$/;
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -29,12 +31,28 @@ const refused = new Set<number>();
 
 const GONE: PhotoResult = { page: { state: "gone" }, status: 404 };
 
-/** the site's link token out of the url its answer named, or null when the
- * answer is not a link on the site's own host */
-export function site_token_of(label: string, url: unknown): string | null {
-  if (typeof url !== "string") return null;
-  const parsed = URL.parse(url);
-  if (!parsed || parsed.origin !== `https://${site_host(label)}`) return null;
+/** the site's upload token from its upload-link answer: prefers an explicit
+ * `token` field while still refusing an answer whose `url` names another host,
+ * and falls back to `/photo/<token>` on the site's own host */
+export function site_token_of(
+  label: string,
+  answer: { url?: unknown; token?: unknown } | null | undefined
+): string | null {
+  if (!answer) return null;
+  const expected_origin = `https://${site_host(label)}`;
+  const parsed = typeof answer.url === "string" ? URL.parse(answer.url) : null;
+  if (
+    answer.url !== undefined &&
+    (!parsed || parsed.origin !== expected_origin)
+  ) {
+    return null;
+  }
+  if (answer.token !== undefined) {
+    return typeof answer.token === "string" && SITE_TOKEN_RE.test(answer.token)
+      ? answer.token
+      : null;
+  }
+  if (!parsed) return null;
   return SITE_LINK_RE.exec(parsed.pathname)?.[1] ?? null;
 }
 
@@ -188,15 +206,15 @@ export async function save_hosted_photo(
   );
   let res: Response;
   try {
-    res = await fetch(
-      `https://${site_host(site.label)}/photo/${unseal(link.site_token_sealed)}`,
-      {
-        method: "POST",
-        body: form,
-        redirect: "error",
-        signal: AbortSignal.timeout(HOSTED_UPLOAD_TIMEOUT_MS),
-      }
-    );
+    res = await tenant_fetch(site.label, "/photo", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${unseal(link.site_token_sealed)}`,
+      },
+      body: form,
+      redirect: "error",
+      signal: AbortSignal.timeout(HOSTED_UPLOAD_TIMEOUT_MS),
+    });
   } catch (err) {
     // the link id, never the token: the token is the credential
     report_error(err, { where: "hosted photo upload", link: link.id });

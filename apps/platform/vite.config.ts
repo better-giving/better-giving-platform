@@ -45,7 +45,7 @@ export default defineConfig((config) => {
     config.command === "build" ? "build" : "serve"
   );
   // vite base for content-hashed client assets: "/" locally, the durable
-  // asset origin (r2 or blob) on deployed stages (skew protection). MUST end
+  // R2 asset origin on deployed stages (skew protection). MUST end
   // in "/" — vite concatenates `base + filename` for ssr-manifest module urls.
   // the fallback covers the runs that stood the guard down — neither typegen
   // nor vitest resolves an asset url, so neither needs a real base.
@@ -381,10 +381,9 @@ export default defineConfig((config) => {
           "src/routes/_app.terms-of-use-sms/**",
 
           // static display components (no logic)
-          // footer is excluded file-by-file: footer.tsx branches on variant and
-          // is covered; the rest is markup
+          // footer is excluded file-by-file: footer.tsx and newsletter-form.tsx
+          // carry state/branching and are covered; the rest is static markup
           "src/components/footer/index.ts",
-          "src/components/footer/newsletter-form.tsx",
           "src/components/footer/socials.tsx",
           "src/components/header/**",
           "src/components/video/**",

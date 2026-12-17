@@ -98,13 +98,40 @@ export const $num_gt0_fn = ({
   });
 };
 
+const HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const TLD_LABEL = /^(?:[a-z]{2,}|xn--[a-z0-9-]{2,})$/;
+
+// chromium percent-encodes spaces and forbidden host chars instead of
+// rejecting them, whereas workerd/node reject per whatwg. check the parsed
+// host so client and server refuse the same inputs.
+const has_valid_host = (raw: string): boolean => {
+  if (/^https:\/\/(?:\/|[^/?#]*@)/.test(raw)) return false;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:" || u.username || u.password) return false;
+    const host = u.hostname;
+    if (!host || host.length > 253) return false;
+    const labels = host.split(".");
+    if (labels.length < 2) return false;
+    const tld = labels.at(-1)!;
+    return labels.every((l) => HOST_LABEL.test(l)) && TLD_LABEL.test(tld);
+  } catch {
+    return false;
+  }
+};
+
 export const https_url = (opts?: { required?: boolean }) => {
   return lazy((x) => {
-    if (!x) return (opts?.required ?? false) ? $req : $;
+    if (typeof x === "string" ? !x.trim() : !x) {
+      return (opts?.required ?? false) ? $req : $;
+    }
     return pipe(
       $,
-      transform((x) => (x.startsWith("https://") ? x : `https://${x}`)),
-      url("invalid url")
+      transform((v) =>
+        /^https:\/\//i.test(v) ? `https://${v.slice(8)}` : `https://${v}`
+      ),
+      check((v) => !/\s/.test(v), "enter a web address without spaces"),
+      check(has_valid_host, "invalid url")
     );
   });
 };

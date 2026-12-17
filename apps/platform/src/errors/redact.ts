@@ -1,14 +1,46 @@
-// a photo upload link's token is its whole credential (`/photo-upload/:token`
-// needs no sign-in), so no log line or error report of ours may carry it.
-// Vercel's own request log records the path before any of this code runs.
-// A hosted site's own link (`https://<site>/photo/:token`) is the same
-// credential, and Platform's fetch to it is recorded by the error reporter's
-// fetch breadcrumbs; only a full url matches, so a source path stays readable.
-const PHOTO_TOKEN =
-  /(\/photo-upload\/|https?:\/\/[^/\s"'<>]+\/photo\/)[^/?#\s"'<>\\]+/g;
+// photo upload (`/photo-upload?token=<token>`) and password reset
+// (`/login/reset?...&token=<token>`) urls carry live credentials, so no log
+// line or error report of ours may carry them. legacy path forms
+// (`/photo-upload/<token>`, `https://<site>/photo/<token>`,
+// `/api/auth/reset-password/<token>`) stay redacted too so old breadcrumbs,
+// in-flight links and hosted-site errors cannot leak them; only a full url
+// matches `/photo/`, so a source path stays readable.
+const PATH_TOKEN =
+  /(\/photo-upload\/(?!_\.data(?=[?#\s"'<>\\]|$))|\/api\/auth\/reset-password\/|https?:\/\/[^/\s"'<>]+\/photo\/)[^/?#\s"'<>\\]+/gi;
+
+const TOKEN_QUERY_URL =
+  /(\/(?:photo-upload|login\/reset)(?:\/(?:_\.data)?|\.data)?\?)([^#\s"'<>\\]+)/gi;
+
+const is_token_param = (name: string): boolean => {
+  try {
+    return (
+      decodeURIComponent(name.replace(/\+/g, " ")).toLowerCase() === "token"
+    );
+  } catch {
+    return name.toLowerCase() === "token";
+  }
+};
+
+const redact_token_query = (query: string): string =>
+  query
+    .split("&")
+    .map((pair) => {
+      const eq = pair.indexOf("=");
+      if (eq === -1) return pair;
+      const name = pair.slice(0, eq);
+      const value = pair.slice(eq + 1);
+      return value && is_token_param(name) ? `${name}=[redacted]` : pair;
+    })
+    .join("&");
 
 export const redact_text = (text: string): string =>
-  text.replace(PHOTO_TOKEN, "$1[redacted]");
+  text
+    .replace(
+      TOKEN_QUERY_URL,
+      (_, prefix: string, query: string) =>
+        `${prefix}${redact_token_query(query)}`
+    )
+    .replace(PATH_TOKEN, "$1[redacted]");
 
 /** `value` with every string in it redacted. Plain objects, arrays and errors
  * that held a token are copied, never mutated, and anything that held none is

@@ -12,9 +12,9 @@ export const loader = partner_route(async () => problem("not_found"));
  * delivered event is sent again when asked; the attempt goes out on the next
  * sweep, so the answer is 202 */
 export const action = partner_route(
-  async ({ request, params }: Route.ActionArgs) => {
+  async ({ request, params, context }: Route.ActionArgs) => {
     if (request.method !== "POST") return problem("not_found");
-    const live = await open_key(db, request, "list_write");
+    const live = await open_key(db, request, "list_write", context);
     if (live instanceof Response) return live;
     const r = await resend_delivery(
       db,

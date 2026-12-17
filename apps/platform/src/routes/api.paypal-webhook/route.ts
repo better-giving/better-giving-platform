@@ -80,6 +80,7 @@ import {
   WHOLE,
 } from "$/refund/reverse";
 import type { Route } from "./+types/route";
+import { is_current } from "./cert-dates";
 
 type TIntervalFrom = "DAY" | "WEEK" | "MONTH" | "YEAR";
 const to_interval = (from: TIntervalFrom): TInterval => {
@@ -334,11 +335,6 @@ const is_paypal_signing_cert = (cert: crypto.X509Certificate) =>
         rdn.startsWith("CN=messageverificationcerts") &&
         rdn.endsWith(".paypal.com")
     );
-
-const is_current = (cert: crypto.X509Certificate) => {
-  const now = new Date();
-  return cert.validFromDate <= now && now <= cert.validToDate;
-};
 
 const CERT_FETCH_TIMEOUT_MS = 5_000;
 

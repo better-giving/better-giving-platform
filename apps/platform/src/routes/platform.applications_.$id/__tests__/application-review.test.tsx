@@ -12,7 +12,10 @@ import {
 import { cleanup, render } from "vitest-browser-react";
 import { userEvent } from "vitest/browser";
 import { layer_ready } from "#/__tests__/fixtures/layer-ready";
-import { clear_qstash_events, get_qstash_events } from "#/setup-tests-browser";
+import {
+  clear_queue_events,
+  get_queue_events,
+} from "#/__tests__/fixtures/queue";
 import { user } from "$/pg/schema/auth";
 import { banking_apps } from "$/pg/schema/banking";
 import { npos } from "$/pg/schema/npo";
@@ -36,32 +39,12 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 
-vi.mock("$/kit/queue", () => {
-  const qstash_url = import.meta.env.QSTASH_URL;
-  const base_url = import.meta.env.BASE_URL_OVERRIDE || "http://localhost";
-  return {
-    receiver: {},
-    client: {},
-    enqueue: vi.fn(async (...msgs: { id: string; payload: any }[]) => {
-      for (const m of msgs) {
-        await fetch(
-          `${qstash_url}/v2/publish/${base_url}/api/q-handler/${m.id}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(m.payload),
-          }
-        );
-      }
-    }),
-    // hosting is off here, so the provision is never scheduled
-    schedule: vi.fn(),
-    don_dist: vi.fn(),
-    verify_qstash: vi.fn(),
-    // every write here is fresh, so every repeat is still inside the window
-    in_dedupe_window: () => true,
-  };
-});
+vi.mock("$/kit/queue", async () =>
+  // every write here is fresh, so every repeat is still inside the window
+  (await import("#/__tests__/fixtures/queue")).make_queue_mock({
+    in_dedupe_window: true,
+  })
+);
 
 vi.mock("$/kit/wise", () => ({
   wise: {
@@ -372,13 +355,13 @@ describe("rejection", () => {
       .element(screen.getByRole("link", { name: /reject/i }))
       .toHaveAttribute("aria-disabled", "true");
 
-    // qstash events
-    const events = get_qstash_events();
+    // queue events
+    const events = get_queue_events();
     expect(events.some((e: any) => e.id === "reg-updated")).toBe(true);
 
     // --- registrant side: sees rejection + can resubmit ---
     await cleanup();
-    clear_qstash_events();
+    clear_queue_events();
     screen = await render_registration(id);
 
     // dashboard shows rejected message
@@ -591,8 +574,8 @@ describe("approval", () => {
       .element(screen.getByRole("link", { name: /reject/i }))
       .toHaveAttribute("aria-disabled", "true");
 
-    // qstash events
-    const events = get_qstash_events();
+    // queue events
+    const events = get_queue_events();
     expect(events.some((e: any) => e.id === "banking-new")).toBe(true);
     expect(events.some((e) => e.id === "reg-updated")).toBe(true);
 

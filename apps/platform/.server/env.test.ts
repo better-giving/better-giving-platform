@@ -10,6 +10,7 @@ const load = async (o: Record<string, string>) => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.resetModules();
 });
 
 describe("env: nowpayments host", () => {
@@ -49,6 +50,46 @@ describe("env: BASE_URL", () => {
   ])("%s reads as %s", async (raw, expected) => {
     const env = await load({ BASE_URL: raw });
     expect(env.base_url).toBe(expected);
+  });
+});
+
+describe("env: SITE_DOMAIN", () => {
+  it("absent SITE_DOMAIN refuses to boot", async () => {
+    vi.stubEnv("SITE_DOMAIN", undefined);
+    vi.resetModules();
+    await expect(import("./env")).rejects.toThrow(/SITE_DOMAIN is not set/);
+  });
+
+  it.each(["", "   "])("missing or blank (%j) refuses to boot", async (raw) => {
+    await expect(load({ SITE_DOMAIN: raw })).rejects.toThrow(
+      /SITE_DOMAIN is not set/
+    );
+  });
+
+  it.each([
+    "https://better-giving.dev",
+    "http://better-giving.dev",
+    "better-giving.dev/",
+    "better-giving.dev/path",
+    ".better-giving.dev",
+    "better-giving.dev.",
+    "better-giving.dev:443",
+    "127.0.0.1",
+    "localhost",
+    "a..b",
+  ])("%j refuses to boot: must be a bare domain", async (raw) => {
+    await expect(load({ SITE_DOMAIN: raw })).rejects.toThrow(
+      /SITE_DOMAIN must be a bare domain/
+    );
+  });
+
+  it.each([
+    ["better.giving", "better.giving"],
+    ["better-giving.dev", "better-giving.dev"],
+    ["  BETTER-GIVING.DEV ", "better-giving.dev"],
+  ])("%j reads as %s", async (raw, expected) => {
+    const env = await load({ SITE_DOMAIN: raw });
+    expect(env.site_domain).toBe(expected);
   });
 });
 
@@ -134,5 +175,17 @@ describe("env: HOSTING_URL", () => {
   it("blank leaves hosting off", async () => {
     const env = await load({ HOSTING_URL: " " });
     expect(env.hosting.url).toBeUndefined();
+  });
+});
+
+describe("env: AI_GATEWAY_ID", () => {
+  it("reads the gateway id trimmed", async () => {
+    const env = await load({ AI_GATEWAY_ID: "  bg-platform-staging  " });
+    expect(env.ai_gateway.id).toBe("bg-platform-staging");
+  });
+
+  it.each(["", "   "])("blank (%j) reads as undefined", async (raw) => {
+    const env = await load({ AI_GATEWAY_ID: raw });
+    expect(env.ai_gateway.id).toBeUndefined();
   });
 });

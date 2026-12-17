@@ -21,7 +21,21 @@
 // or AGENT_DONATION_TOKEN.
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 import * as entrypoint from "./workers/app.ts" with { type: "cf-worker" };
-import { HANDOFF, PARTNER_CRON } from "./workers/cron-plan.ts";
+
+// kept as literals instead of importing workers/cron-plan.ts:
+// @cloudflare/vite-plugin adds every config dependency to Vite's
+// server.fs.deny, blocking shared app/SSR imports in local dev.
+const CRON_SCHEDULES = [
+  "30 2 * * *",
+  "*/15 * * * *",
+  "0 0 */3 * *",
+  "0 0 1 * *",
+  "0 */6 * * *",
+  "0 6 * * *",
+  "0 0 * * *",
+  "0 3 * * *",
+] as const;
+const PARTNER_CRON = "1,11,21,31,41,51 * * * *";
 
 // the secrets every stage holds: names only.
 const SECRETS = [
@@ -40,15 +54,10 @@ const SECRETS = [
   "NOWPAYMENTS_API_KEY",
   "NOWPAYMENTS_IPN_SECRET",
   "GOOGLE_CLIENT_SECRET",
-  "AI_GATEWAY_API_KEY",
   "BETTER_AUTH_API_KEY",
   "COINGECKO_API_KEY",
   "FINNHUB_API_KEY",
   "OPENEXCHANGE_APP_ID",
-  "QSTASH_CURRENT_SIGNING_KEY",
-  "QSTASH_NEXT_SIGNING_KEY",
-  "BLOB_READ_WRITE_TOKEN",
-  "BLOB_PRIVATE_READ_WRITE_TOKEN",
   // workers/rate-limit.ts: a request carrying it in `x-dash-bypass` skips the
   // /api/auth limit. lib/env.ts OPTIONAL_KEYS: the app runs without it, but a
   // deploy that declares a secret expects the worker to hold it, so set it on
@@ -255,9 +264,10 @@ const STAGING_VARS = {
   ...plans(STAGING_PLANS),
   STAGE: "staging",
 
+  AI_GATEWAY_ID: "bg-platform-staging",
   ANVIL_FSA_TEMPLATE_ID: "p4zqMt8s35dvsVkitVr4",
   ANVIL_ORG_SLUG: "better-giving",
-  BASE_URL: "https://staging.better.giving",
+  BASE_URL: "https://better-giving.dev",
   CHARIOT_API_URL: "https://sandboxapi.givechariot.com",
   GOOGLE_CLIENT_ID:
     "963505153395-9rh7vlbol867fu1picvn6cn7ol5akspv.apps.googleusercontent.com",
@@ -268,6 +278,7 @@ const STAGING_VARS = {
     "AZb9ieHtIxeQj6itSB34o51Ek23wcg6h27Zmk378ECnIpyoREXn8wK3rEODuxySBcHntAwhnaqOOsVg5",
   PAYPAL_PRODUCT_ID: "PROD-42J36310AP627180G",
   PAYPAL_WEBHOOK_ID: "94W26743WM454803T",
+  SITE_DOMAIN: "better-giving.dev",
   STRIPE_SUBS_PRODUCT_ID: "prod_UkfMlhVhKp1OfO",
   UPLOADS_PUBLIC_URL: "https://cdn.staging.better.giving",
   WISE_API_URL: "https://api.wise-sandbox.com",
@@ -281,6 +292,7 @@ const PRODUCTION_VARS = {
   ...SHARED_VARS,
   ...plans(PRODUCTION_PLANS),
   STAGE: "production",
+  AI_GATEWAY_ID: "better-giving-platform",
   ANVIL_FSA_TEMPLATE_ID: "zy0JTn2i5BDrGldfef7H",
   ANVIL_ORG_SLUG: "angel-protocol",
   BASE_URL: "https://better.giving",
@@ -298,6 +310,7 @@ const PRODUCTION_VARS = {
   // check_env enforces this list when serving locally with these settings.
   // The deployed Worker gets the same three secrets from PRODUCTION_SECRETS.
   REQUIRED_KEYS: "SLACK_BOT_TOKEN,SMTP_PASSWORD,HUBSPOT_ACCESS_TOKEN",
+  SITE_DOMAIN: "better.giving",
   STRIPE_SUBS_PRODUCT_ID: "prod_PW6kMSVO5VIITC",
   UPLOADS_PUBLIC_URL: "https://cdn.better.giving",
   WISE_API_URL: "https://api.wise.com",
@@ -402,29 +415,31 @@ export default defineConfig(({ isPreview }) => {
           : "bg-platform-staging",
       // the newest date the pinned workerd supports
       compatibilityDate: "2026-12-01",
-      // fetch_redirect_error: `redirect: "error"` (blob reads, site-auth,
+      // fetch_redirect_error: `redirect: "error"` (site-auth,
       // connector) rejects without it until the 2026-12-22 default
       compatibilityFlags: ["nodejs_compat", "fetch_redirect_error"],
       entrypoint,
       // logs persist to Workers Observability next to bugsink, which stays the
       // error tracker. errors/report.ts logs one json object per report, so its
       // fields are indexed there. redactQueryString drops query strings from
-      // logged urls: finnhub calls carry the api key in `?token=`
-      // (.server/kit/finnhub.ts), as inbound magic-link urls carry a sign-in
-      // token (src/.server/auth/resume-link.ts). traces stay off until no traced
-      // url carries a token in its path: a fetch span records `url.path`, which
-      // holds the photo upload credential in the outgoing
-      // `https://<site>/photo/<token>` (.server/connector/hosted-photo.ts) and
-      // the incoming `/photo-upload/<token>`, and redactQueryString leaves paths
-      // alone. the per-request log row (invocationLogs, on by default) also
-      // records the incoming path, with only id-like segments redacted. server
-      // source maps need no field here: vite.config.ts sets the ssr
-      // environment's build.sourcemap, and
-      // `cf deploy` scans the bundle folder, marks every `.map` a `sourcemap`
-      // module (@cloudflare/build-output-utils scanModules) and uploads them as
-      // `application/source-map` parts with the Worker (cf@1.0.0, on unless the
-      // deploy is a temporary-account one). the client's maps are deleted at
-      // build.
+      // logged and traced urls: finnhub calls carry the api key in `?token=`
+      // (.server/kit/finnhub.ts), and newly minted magic-link
+      // (src/.server/auth/resume-link.ts), password-reset
+      // (src/.server/auth/password-reset.ts) and photo-upload
+      // (src/routes/photo-upload.tsx) urls carry their tokens in query params;
+      // outgoing hosted photo uploads pass the site token in the Authorization
+      // header (.server/connector/hosted-photo.ts). traces stay off until
+      // pre-rollout `/api/auth/reset-password/<token>` (1-hour ttl) and
+      // `/photo-upload/<token>` (15-minute upload ttl, 24-hour saved view)
+      // links have expired and the temporary `photo-upload_.$token` route is
+      // removed in the follow-up deploy, because fetch spans record `url.path`
+      // and redactQueryString leaves path segments intact. server source maps
+      // need no field here: vite.config.ts sets the ssr environment's
+      // build.sourcemap, and `cf deploy` scans the bundle folder, marks every
+      // `.map` a `sourcemap` module (@cloudflare/build-output-utils
+      // scanModules) and uploads them as `application/source-map` parts with
+      // the Worker (cf@1.0.0, on unless the deploy is a temporary-account one).
+      // the client's maps are deleted at build.
       observability: {
         enabled: true,
         redactQueryString: true,
@@ -437,7 +452,7 @@ export default defineConfig(({ isPreview }) => {
         ? {}
         : {
             triggers: [
-              ...Object.keys(HANDOFF).map((schedule) =>
+              ...CRON_SCHEDULES.map((schedule) =>
                 triggers.scheduled({ schedule })
               ),
               ...(is_production
@@ -473,6 +488,10 @@ export default defineConfig(({ isPreview }) => {
         RateLimitWindow: exports.durableObject({ storage: "sqlite" }),
       },
       env: {
+        // Cloudflare Workers AI + AI Gateway binding (.server/cloudflare-ai.ts,
+        // .server/clef.ts): routes Clef 2 layout decisions and spam checks
+        // through the stage's AI_GATEWAY_ID with no gateway token secret.
+        AI: bindings.ai(),
         // two buckets (.server/blob-store.ts), so a public domain can never
         // reach a document: UPLOADS_BUCKET holds the `u/` uploads and is the one
         // UPLOADS_PUBLIC_URL serves; DOCS_BUCKET holds the private documents,

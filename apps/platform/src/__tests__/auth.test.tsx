@@ -214,6 +214,15 @@ beforeAll(async () => {
       sent_links.push(a);
       mock_send_email({ type: "link", ...a });
     },
+    send_reset_password: async ({
+      user,
+      url,
+    }: {
+      user: { name: string; email: string };
+      url: string;
+    }) => {
+      mock_send_email({ type: "reset", email: user.email, url });
+    },
   };
 
   const test_auth = betterAuth({
@@ -223,12 +232,6 @@ beforeAll(async () => {
     baseURL: BASE_URL,
     basePath: "/api/auth",
     database: drizzleAdapter(test_db.current.db, { provider: "pg", schema }),
-    emailAndPassword: {
-      ...auth_options(deps).emailAndPassword,
-      async sendResetPassword({ user, url }) {
-        mock_send_email({ type: "reset", email: user.email, url });
-      },
-    },
   });
 
   test_auth_ref.current = test_auth;
@@ -662,13 +665,14 @@ describe("password reset flow", () => {
     await expect.element(screen.getByText(/check your email/i)).toBeVisible();
 
     // extract token from send_email mock
-    // url format: {baseURL}/reset-password/{token}?callbackURL={encoded}
+    // url format: {baseURL}/login/reset?type=set-password&email=...&token={token}
     const reset_call = mock_send_email.mock.calls.find(
       (c: any[]) => c[0]?.type === "reset"
     );
     expect(reset_call).toBeTruthy();
     const reset_url = new URL(reset_call![0].url);
-    const token = reset_url.pathname.split("/reset-password/")[1];
+    expect(reset_url.pathname).toBe("/login/reset");
+    const token = reset_url.searchParams.get("token");
     expect(token).toBeTruthy();
 
     // step 3: navigate to set-password with token (simulates clicking email link)

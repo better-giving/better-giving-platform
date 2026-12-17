@@ -8,13 +8,23 @@ export interface IWorkerCtx {
   passThroughOnException(): void;
 }
 
+// the subset of workerd's Fetcher service binding server code calls
+export interface IFetcherBinding {
+  fetch(input: string | URL | Request, init?: RequestInit): Promise<Response>;
+}
+
 // the worker's own bindings. vars and secrets stay out: workerd mirrors them
 // onto process.env, which is where .server/env.ts reads every key on both
 // targets.
 // every stage's worker declares HYPERDRIVE, and the db opens on its connection
 // string with no fallback (.server/pg/db-pool.ts).
+// HOSTING_CONTROL and TENANT_INGRESS are optional Service Bindings to the
+// hosting layer (hosting-platform's HostingControl and hosting-dispatcher's
+// TenantIngress); absent on local dev, previews, or before hosting deploys.
 export interface IWorkerEnv {
   HYPERDRIVE: { connectionString: string };
+  HOSTING_CONTROL?: IFetcherBinding;
+  TENANT_INGRESS?: IFetcherBinding;
 }
 
 export interface ICloudflare {
@@ -34,3 +44,7 @@ export const worker_bindings = () => workers?.env;
 
 /** set by workers/app.ts on every request; reading it outside one throws */
 export const cloudflare_context = createContext<ICloudflare>();
+
+/** trusted nonprofit id set only by `PartnerInternal.fetchForNpo` in
+ * `workers/app.ts`. unforgeable from HTTP headers; null on public requests */
+export const partner_internal_npo_context = createContext<number | null>(null);

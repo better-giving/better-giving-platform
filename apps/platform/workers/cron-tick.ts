@@ -24,6 +24,8 @@ function valid_slot(job: TickJob, at: number): boolean {
       return minutes === 0;
     case "wise-returns":
       return minutes === 150;
+    case "connector-sweep":
+      return minutes === 180;
     case "commissions":
       return minutes === 0 && date.getUTCDate() === 1;
     case "grants":
@@ -66,10 +68,15 @@ export function allowed(t: Tick) {
   );
 }
 
-// Only refreshes and the owed-notice poll are safe to repeat automatically.
-// A crash after starting a financial write requires reconciliation.
+// Only refreshes, the owed-notice poll, and the connector sweep are safe to
+// repeat automatically. A crash after starting a financial write requires
+// reconciliation.
 export function replayable(t: Tick) {
-  return t.job === "currencies" || t.job === "owed-notices";
+  return (
+    t.job === "currencies" ||
+    t.job === "owed-notices" ||
+    t.job === "connector-sweep"
+  );
 }
 export async function run_tick({ job, at }: Tick) {
   switch (job) {
@@ -113,5 +120,13 @@ export async function run_tick({ job, at }: Tick) {
     case "owed-notices":
       await (await import("#/routes/api.cron.owed-notices/handler")).index();
       return;
+    case "connector-sweep": {
+      const [{ sweep }, { db }] = await Promise.all([
+        import("$/connector/keys"),
+        import("$/pg/db"),
+      ]);
+      await sweep(db);
+      return;
+    }
   }
 }

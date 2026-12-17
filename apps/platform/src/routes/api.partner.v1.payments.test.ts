@@ -1249,10 +1249,8 @@ describe("POST /api/partner/v1/payments", () => {
     await post(key.key, body({ method: "ach" }));
 
     const params = pi_create.mock.calls[0]![0];
-    expect(params.payment_method_types).toEqual([
-      "us_bank_account",
-      "acss_debit",
-    ]);
+    expect(params.payment_method_types).toEqual(["us_bank_account"]);
+    expect(params).not.toHaveProperty("payment_method_options");
     expect(params).not.toHaveProperty("automatic_payment_methods");
   });
 

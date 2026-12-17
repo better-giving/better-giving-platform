@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { RouterContextProvider } from "react-router";
 import {
   afterAll,
   afterEach,
@@ -10,6 +11,7 @@ import {
   vi,
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { partner_internal_npo_context } from "../cloudflare";
 
 const report_error = vi.hoisted(() => vi.fn());
 vi.mock("#/errors/report", () => ({ report_error }));
@@ -162,6 +164,76 @@ describe("open_key", () => {
 
     expect(live).toEqual({ id: key.id, npo_id: expect.any(Number) });
     expect((await charge(as_db(t.db), key.id, "list_write"))?.status).toBe(429);
+  });
+
+  test("authenticates PartnerInternal context without a Bearer header on its own per-npo quota bucket", async () => {
+    const { mine, theirs, key } = await seed_two();
+    const ctx = new RouterContextProvider();
+    ctx.set(partner_internal_npo_context, mine.id);
+
+    const live = await open_key(as_db(t.db), call(null), "list_write", ctx);
+
+    expect(live).toEqual({ id: `binding:${mine.id}`, npo_id: mine.id });
+    // spending the external key's bucket does not affect the binding bucket
+    for (let i = 0; i < LIST_WRITE_QUOTA.max; i++) {
+      await charge(as_db(t.db), key.id, "list_write");
+    }
+    expect(await open_key(as_db(t.db), call(null), "list_write", ctx)).toEqual({
+      id: `binding:${mine.id}`,
+      npo_id: mine.id,
+    });
+    // spending mine's binding bucket hits 429 for mine without touching theirs
+    const already_charged = 2;
+    for (let i = already_charged; i < LIST_WRITE_QUOTA.max; i++) {
+      const ok = await open_key(as_db(t.db), call(null), "list_write", ctx);
+      expect(ok).not.toBeInstanceOf(Response);
+    }
+    const limited = await open_key(as_db(t.db), call(null), "list_write", ctx);
+    expect(limited).toBeInstanceOf(Response);
+    expect((limited as Response).status).toBe(429);
+
+    const other_ctx = new RouterContextProvider();
+    other_ctx.set(partner_internal_npo_context, theirs.id);
+    expect(
+      await open_key(as_db(t.db), call(null), "list_write", other_ctx)
+    ).toEqual({ id: `binding:${theirs.id}`, npo_id: theirs.id });
+  });
+
+  test("invalid PartnerInternal context refuses without falling back to Bearer auth", async () => {
+    const { key } = await seed_two();
+    for (const bad of [0, -1, 1.5]) {
+      const bad_ctx = new RouterContextProvider();
+      bad_ctx.set(partner_internal_npo_context, bad);
+      const res = await open_key(as_db(t.db), call(key.key), "read", bad_ctx);
+      expect(res).toBeInstanceOf(Response);
+      expect((res as Response).status).toBe(401);
+    }
+  });
+
+  test("PartnerInternal context takes precedence over any Bearer header", async () => {
+    const { mine, theirs } = await seed_two();
+    const other_key = await mint_key(as_db(t.db), {
+      npo_id: theirs.id,
+      minted_by: null,
+    });
+    const ctx = new RouterContextProvider();
+    ctx.set(partner_internal_npo_context, mine.id);
+
+    const live = await open_key(as_db(t.db), call(other_key.key), "read", ctx);
+
+    expect(live).toEqual({ id: `binding:${mine.id}`, npo_id: mine.id });
+  });
+
+  test("an empty RouterContextProvider falls back to Bearer auth", async () => {
+    const { mine, key } = await seed_two();
+    const empty_ctx = new RouterContextProvider();
+
+    const rejected = await open_key(as_db(t.db), call(null), "read", empty_ctx);
+    expect(rejected).toBeInstanceOf(Response);
+    expect((rejected as Response).status).toBe(401);
+
+    const live = await open_key(as_db(t.db), call(key.key), "read", empty_ctx);
+    expect(live).toEqual({ id: key.id, npo_id: mine.id });
   });
 });
 

@@ -12,7 +12,7 @@ globs:
 
 Two vitest projects, and the **file extension picks the project**: `*.test.ts` runs in the `node` project (forks, no browser — server modules, helpers, PGlite, sweeps), `*.test.tsx` runs in the `browser` project (real headless Chromium via `@vitest/browser` + Playwright, rendered with `vitest-browser-react`). A component test is `.tsx` and earns chromium by rendering; a test that never renders is `.ts`. No jsdom, no happy-dom, no `@testing-library/*` — a jsdom + RTL project was piloted on 5 files 2026-09-06 and reverted: no speedup (chromium amortizes one startup, jsdom pays setup per file), Ark UI's combobox does not type under user-event, and Tailwind 4's stylesheet fails jsdom's CSS parser so `hidden` passes `toBeVisible`.
 
-Setup is **two** files: `src/setup-tests-browser.ts` (MSW worker, qstash capture) and `src/__tests__/mocks/payment.tsx` (global payment-provider mocks — where a stripe/paypal mock you didn't write comes from).
+Setup is **two** files: `src/setup-tests-browser.ts` (MSW worker, queue event reset) and `src/__tests__/mocks/payment.tsx` (global payment-provider mocks — where a stripe/paypal mock you didn't write comes from).
 Config: `vite.config.ts` → `test.browser`. Env comes from `.env.test`.
 
 `check_env` (`utils/check-env.ts`) resolves `.env*` from the platform package
@@ -375,20 +375,15 @@ Reset `before_update` to a no-op in `afterEach`. Freezing the clock instead make
 
 Files importing `$/kit/queue` transitively read `process.env` (via `$/env`). Server modules read `process.env.X` at module scope because they also run on node, and vitest defines each `test.env` key only as `import.meta.env.X`. The browser project therefore adds a `process.env.<KEY>` define per key (`vite.config.ts`), so those reads are literals in the bundle — there is no `process` polyfill, and a `process.env: {}` catch-all sits under the per-key defines so a key absent from `env` reads `undefined` rather than throwing `ReferenceError: process is not defined`; this skill typically still mocks the queue itself to assert enqueued payloads:
 
-`$/kit/queue` has **no `queue` export** — its exports are flat and named (`receiver`, `client`, `enqueue`, `schedule`, `don_dist`, `verify_qstash`). Mock the ones the SUT imports:
+`$/kit/queue` has **no `queue` export** — its exports are flat and named (`enqueue`, `schedule`, `don_dist`, `DEDUPE_WINDOW_MS`, `in_dedupe_window`). Mock the ones the SUT imports, or use `make_queue_mock` from `#/__tests__/fixtures/queue`:
 
 ```tsx
 vi.mock("$/kit/queue", () => ({ enqueue: vi.fn() }));
 
-// a route that pulls the whole module needs the rest stubbed too
-vi.mock("$/kit/queue", () => ({
-  receiver: {},
-  client: {},
-  enqueue: vi.fn(),
-  schedule: vi.fn(),
-  don_dist: vi.fn(),
-  verify_qstash: vi.fn(),
-}));
+// browser integration tests capturing Cloudflare queue envelopes
+vi.mock("$/kit/queue", async () =>
+  (await import("#/__tests__/fixtures/queue")).make_queue_mock()
+);
 ```
 
 ## Signed cookies — don't mock the secret away
@@ -431,15 +426,15 @@ vi.spyOn(globalThis, "fetch").mockImplementationOnce(() =>
 );
 ```
 
-### QStash event capture
+### Queue event capture
 
 ```tsx
-import { clear_qstash_events, get_qstash_events } from "#/setup-tests-browser";
+import { clear_queue_events, get_queue_events } from "#/__tests__/fixtures/queue";
 
 // assert queue jobs fired
-const events = get_qstash_events();
+const events = get_queue_events();
 expect(events).toContainEqual(
-  expect.objectContaining({ id: "process-donation" })
+  expect.objectContaining({ id: "reg-updated" })
 );
 ```
 

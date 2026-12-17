@@ -1,10 +1,6 @@
 import { report_error } from "#/errors/report";
-import { site_host } from "../hosting/label";
-import {
-  get_site,
-  type SiteRow,
-  sites_with_live_key,
-} from "../hosting/registry";
+import { tenant_fetch } from "../hosting/ingress";
+import { get_site, type SiteRow } from "../hosting/registry";
 import { unseal } from "../partner/keys";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { issue_hosted_link, site_token_of } from "./hosted-photo";
@@ -58,25 +54,27 @@ async function ask_site(
   headers.set("authorization", `Bearer ${unseal(site.connector_key_sealed)}`);
   let res: Response;
   try {
-    res = await fetch(
-      `https://${site_host(site.label)}${url.pathname}${url.search}`,
-      {
-        method: request.method,
-        headers,
-        body,
-        redirect: "error",
-        signal: AbortSignal.timeout(SITE_TIMEOUT_MS),
-      }
-    );
+    res = await tenant_fetch(site.label, `${url.pathname}${url.search}`, {
+      method: request.method,
+      headers,
+      body,
+      redirect: "error",
+      signal: AbortSignal.timeout(SITE_TIMEOUT_MS),
+    });
   } catch {
     report_fault(site.npo_id, null);
     return problem(502, "site_unavailable", {
       detail: "This nonprofit's site did not answer. Try again in a moment.",
     });
   }
-  if (res.status >= 500) report_fault(site.npo_id, res.status);
+  const held_migration =
+    res.status === 503 &&
+    res.headers.has("retry-after") &&
+    !res.headers.get("content-type")?.includes("json");
+  if (res.status >= 500 && !held_migration)
+    report_fault(site.npo_id, res.status);
   // a healthy answer re-arms the report for the next outage
-  else faulted.delete(site.npo_id);
+  else if (res.status < 500) faulted.delete(site.npo_id);
   if (res.status !== 401) return res;
   await res.body?.cancel().catch(() => {});
   if (reported.get(site.npo_id) !== site.connector_key_sealed) {
@@ -94,9 +92,18 @@ async function ask_site(
 
 const passed_on = (res: Response) => {
   // a host's own error page (html from an edge in front of a site that is
-  // down) is not the contract's problem JSON
+  // down) is not the contract's problem JSON. preserve `503` with `retry-after`
+  // from `TenantIngress` when a tenant is held for a migration.
   if (res.status >= 500 && !res.headers.get("content-type")?.includes("json")) {
+    const retry_after = res.headers.get("retry-after");
     void res.body?.cancel().catch(() => {});
+    if (res.status === 503 && retry_after) {
+      return problem(503, "site_unavailable", {
+        detail:
+          "This nonprofit's site is being updated. Try again in a moment.",
+        headers: { "retry-after": retry_after },
+      });
+    }
     return problem(502, "site_unavailable", {
       detail: "This nonprofit's site did not answer. Try again in a moment.",
     });
@@ -155,9 +162,10 @@ async function forward_photo_link(
   if (!res.ok) return passed_on(res);
   const made = (await res.json().catch(() => null)) as {
     url?: unknown;
+    token?: unknown;
     expires_at?: unknown;
   } | null;
-  const site_token = site_token_of(site.label, made?.url);
+  const site_token = site_token_of(site.label, made);
   const issued =
     site_token && typeof made?.expires_at === "string"
       ? await issue_hosted_link(db, {
@@ -174,7 +182,7 @@ async function forward_photo_link(
   }
   return Response.json(
     {
-      url: absolute(`/photo-upload/${issued.token}`),
+      url: absolute(`/photo-upload?token=${issued.token}`),
       expires_at: issued.expires_at,
     },
     { status: 201, headers: { "cache-control": "no-store" } }
@@ -195,10 +203,7 @@ export async function forward_if_hosted(
   const site = await get_site(db, npo_id);
   if (!site) return null;
 
-  const ready =
-    site.state === "live" &&
-    site.ready_at !== null &&
-    (await sites_with_live_key(db, [npo_id])).has(npo_id);
+  const ready = site.state === "live" && site.ready_at !== null;
   if (!ready || !site.connector_key_sealed) {
     return unavailable(
       "This nonprofit's site is not available yet. Better Giving staff must provision the site again."

@@ -4,6 +4,8 @@ import { auth } from "./auth";
 import { LINK_PER_EMAIL, LINK_PER_IP } from "./login-link";
 import { client_ip, reserve } from "./rate-limit";
 
+export { reset_password_url } from "./options";
+
 /** mail a password-reset link that lands on the set-password step.
  *
  * Throttled at the login link's quota sizes but in its own buckets, so an

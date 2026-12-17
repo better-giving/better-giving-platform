@@ -13,12 +13,10 @@ vi.mock("#/routes/admin.$id.banking.$bank_id/api", () => ({
 import AdminBankDetail from "#/routes/admin.$id.banking.$bank_id/route";
 
 /** what a record stores for an uploaded document, and the link a reviewer must
- * get for it: through `/api/docs`, never the private url itself (which opens
- * nothing without the store's token) */
-const stored = (name: string) =>
-  `https://store1.private.blob.vercel-storage.com/docs/u1/${name}`;
+ * get for it: through `/api/docs`, never the private reference itself */
+const stored = (name: string) => `r2://private/docs/u1/${name}`;
 const through_docs = (name: string) =>
-  `/api/docs?ref=https%3A%2F%2Fstore1.private.blob.vercel-storage.com%2Fdocs%2Fu1%2F${name}`;
+  `/api/docs?ref=r2%3A%2F%2Fprivate%2Fdocs%2Fu1%2F${name}`;
 
 const FSA = "https://sign.example.com/envelopes/abc/signed.pdf";
 

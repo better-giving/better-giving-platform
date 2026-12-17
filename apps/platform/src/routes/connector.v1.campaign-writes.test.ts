@@ -810,7 +810,7 @@ describe("update_campaign_settings", () => {
 describe("update_campaign_blocks", () => {
   const patch = (id: string, key: string | undefined, body: unknown) =>
     send(blocks_action, "PATCH", id, "/blocks", key, body);
-  const BLOB = "https://cnfc6hjkztdschkg.public.blob.vercel-storage.com";
+  const UPLOADS = "https://uploads.test";
   const RICH = JSON.stringify([
     {
       _type: "block",
@@ -833,7 +833,7 @@ describe("update_campaign_blocks", () => {
     const a = await pair("Alpha", "EIN-A", "a@test.com");
     const id = await seed_campaign(a);
     const { slug } = await row_of(id);
-    const image = `${BLOB}/u/hero-Xk2Lm9.webp`;
+    const image = `${UPLOADS}/u/hero-Xk2Lm9.webp`;
     await uploaded(a.npo.id, id, image);
 
     const res = await patch(id, a.key, {
@@ -923,7 +923,7 @@ describe("update_campaign_blocks", () => {
   test("null clears the image and the goal", async () => {
     const a = await pair("Alpha", "EIN-A", "a@test.com");
     const id = await seed_campaign(a, {
-      banner: `${BLOB}/x.png`,
+      banner: `${UPLOADS}/x.png`,
       target_number: 10,
     });
     const blocks = await blocks_of(id, a.key);
@@ -981,7 +981,7 @@ describe("update_campaign_blocks", () => {
           story,
           {
             type: "hero",
-            image_url: `http://cnfc6hjkztdschkg.public.blob.vercel-storage.com/a.png`,
+            image_url: `http://uploads.test/a.png`,
           },
           goal,
         ],
@@ -993,7 +993,7 @@ describe("update_campaign_blocks", () => {
           story,
           {
             type: "hero",
-            image_url: `https://cnfc6hjkztdschkg.public.blob.vercel-storage.com.evil.example/a.png`,
+            image_url: `https://uploads.test.evil.example/a.png`,
           },
           goal,
         ],
@@ -1008,7 +1008,7 @@ describe("update_campaign_blocks", () => {
         "/u/logo-x.svg",
         "/u/photo.png.html",
       ].map((path): [unknown, string] => [
-        [title, story, { type: "hero", image_url: `${BLOB}${path}` }, goal],
+        [title, story, { type: "hero", image_url: `${UPLOADS}${path}` }, goal],
         "blocks[2].image_url",
       ]),
       [
@@ -1053,7 +1053,7 @@ describe("update_campaign_blocks", () => {
       "a-1.jpg",
       "b-2.WebP",
     ]) {
-      const image = `${BLOB}/u/${encodeURIComponent(name)}`;
+      const image = `${UPLOADS}/u/${encodeURIComponent(name)}`;
       await uploaded(a.npo.id, id, image);
       blocks[2] = { type: "hero", image_url: image };
       const res = await patch(id, a.key, { blocks });
@@ -1066,7 +1066,7 @@ describe("update_campaign_blocks", () => {
     const a = await pair("Alpha", "EIN-A", "a@test.com");
     const id = await seed_campaign(a);
     const blocks = await blocks_of(id, a.key);
-    const image = `${BLOB}/u/old-hero-Qz9.png`;
+    const image = `${UPLOADS}/u/old-hero-Qz9.png`;
     await uploaded(a.npo.id, id, image);
     await sweep(as_db(db()), new Date(Date.now() + 3 * 24 * 60 * 60 * 1000));
 
@@ -1082,9 +1082,9 @@ describe("update_campaign_blocks", () => {
     const id = await seed_campaign(a);
     const sibling = await seed_campaign(a);
     const foreign = await seed_campaign(b);
-    const theirs = `${BLOB}/u/sibling-Ab1.png`;
-    const others = `${BLOB}/u/foreign-Cd2.png`;
-    const loose = `${BLOB}/u/never-linked-Ef3.png`;
+    const theirs = `${UPLOADS}/u/sibling-Ab1.png`;
+    const others = `${UPLOADS}/u/foreign-Cd2.png`;
+    const loose = `${UPLOADS}/u/never-linked-Ef3.png`;
     await uploaded(a.npo.id, sibling, theirs);
     await uploaded(b.npo.id, foreign, others);
     const before = await row_of(id);
@@ -1104,7 +1104,7 @@ describe("update_campaign_blocks", () => {
 
   test("the current banner sent back unchanged passes, though no link stored it", async () => {
     const a = await pair("Alpha", "EIN-A", "a@test.com");
-    const banner = `${BLOB}/u/from-dashboard-Gh4.png`;
+    const banner = `${UPLOADS}/u/from-dashboard-Gh4.png`;
     const id = await seed_campaign(a, { banner });
     const blocks = await blocks_of(id, a.key);
     blocks[0] = { type: "title", text: "Renamed" };

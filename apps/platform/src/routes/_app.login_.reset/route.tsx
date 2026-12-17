@@ -1,5 +1,6 @@
 import { app_name } from "#/constants/env";
 import type { Route } from "./+types/route";
+import { PRIVATE } from "./api";
 import { CheckEmail } from "./check-email";
 import { Expired } from "./expired";
 import { InitForm } from "./init-form";
@@ -9,6 +10,8 @@ import { Success } from "./success";
 
 export { ErrorBoundary } from "#/components/error";
 export { action, loader } from "./api";
+
+export const headers: Route.HeadersFunction = () => PRIVATE;
 
 export const meta: Route.MetaFunction = () => [
   { title: `Reset Password - ${app_name}` },

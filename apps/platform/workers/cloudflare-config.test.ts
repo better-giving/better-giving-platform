@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import ts from "typescript";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { PRODUCTION_RETURN_URL } from "../.server/connector/return-url";
 
@@ -159,9 +160,10 @@ describe("cloudflare.config.ts stages", () => {
     }
   });
 
-  // a fetch span records url.path, and the photo upload token is in the path
-  // (`/photo/<token>` out, `/photo-upload/<token>` in); redactQueryString does
-  // not touch paths
+  // traces stay off until pre-rollout `/api/auth/reset-password/<token>` and
+  // `/photo-upload/<token>` links have expired and the temporary legacy route
+  // is removed; fetch spans record url.path and redactQueryString only strips
+  // query strings
   test("logs are on and traces are off on both stages, and the compatibility flags hold", async () => {
     for (const w of [await load(), await load("production")]) {
       expect(w.observability?.enabled).toBe(true);
@@ -175,7 +177,8 @@ describe("cloudflare.config.ts stages", () => {
     }
   });
 
-  test("a production deployment registers all seven schedules without runtime switches", async () => {
+  test("a production deployment registers all scheduled jobs without runtime switches", async () => {
+    const { HANDOFF, PARTNER_CRON } = await import("./cron-plan");
     const prod = await load("production");
     const staging = await load();
     const schedules = [
@@ -186,20 +189,77 @@ describe("cloudflare.config.ts stages", () => {
       "0 */6 * * *",
       "0 6 * * *",
       "0 0 * * *",
+      "0 3 * * *",
     ];
     for (const w of [prod, staging]) {
       expect(w.compatibilityDate).toBe("2026-12-01");
       expect(w.env).not.toHaveProperty("CRON_JOBS");
       expect(w.env).not.toHaveProperty("QSTASH_TOKEN");
+      expect(w.env).not.toHaveProperty("QSTASH_CURRENT_SIGNING_KEY");
+      expect(w.env).not.toHaveProperty("QSTASH_NEXT_SIGNING_KEY");
     }
     expect(crons_of(prod)).toEqual(schedules.sort());
-    expect(crons_of(staging)).toEqual(
-      [...schedules, "1,11,21,31,41,51 * * * *"].sort()
-    );
+    expect(crons_of(prod)).toEqual(Object.keys(HANDOFF).sort());
+    expect(crons_of(staging)).toEqual([...schedules, PARTNER_CRON].sort());
   });
 
-  // finnhub's api key rides `?token=`; magic-link urls carry a sign-in token
-  test("query strings, which carry api keys and tokens, stay out of logged urls", async () => {
+  // @cloudflare/vite-plugin puts every file cloudflare.config.ts imports into
+  // Vite's server.fs.deny, breaking local dev for shared app/worker modules.
+  // only the cf-worker entrypoint (intercepted without loading) is allowed.
+  test("cloudflare.config.ts imports no local files beyond the cf-worker entrypoint", () => {
+    const src = readFileSync(
+      new URL("../cloudflare.config.ts", import.meta.url),
+      "utf8"
+    );
+    const sf = ts.createSourceFile(
+      "cloudflare.config.ts",
+      src,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TS
+    );
+    const is_local = (spec: string) => /^(?:\.|\/|[#$@]\/)/.test(spec);
+    const refs: { specifier: string; cf_worker: boolean }[] = [];
+    const visit = (node: ts.Node) => {
+      if (
+        (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+        node.moduleSpecifier &&
+        ts.isStringLiteral(node.moduleSpecifier)
+      ) {
+        const specifier = node.moduleSpecifier.text;
+        if (is_local(specifier)) {
+          const cf_worker =
+            ts.isImportDeclaration(node) &&
+            Boolean(
+              node.attributes?.elements.some(
+                (el) =>
+                  el.name.text === "type" &&
+                  ts.isStringLiteral(el.value) &&
+                  el.value.text === "cf-worker"
+              )
+            );
+          refs.push({ specifier, cf_worker });
+        }
+      } else if (
+        ts.isCallExpression(node) &&
+        (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+          (ts.isIdentifier(node.expression) &&
+            node.expression.text === "require"))
+      ) {
+        const arg = node.arguments[0];
+        if (arg && ts.isStringLiteralLike(arg) && is_local(arg.text)) {
+          refs.push({ specifier: arg.text, cf_worker: false });
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    expect(refs).toEqual([{ specifier: "./workers/app.ts", cf_worker: true }]);
+  });
+
+  // finnhub's api key rides `?token=`; magic-link, password-reset and
+  // photo-upload urls carry their tokens in query params
+  test("query strings, which carry api keys and tokens, stay out of logged and traced urls", async () => {
     for (const w of [await load(), await load("production")]) {
       expect(w.observability?.redactQueryString).toBe(true);
     }
@@ -269,12 +329,23 @@ describe("cloudflare.config.ts stages", () => {
   test("production holds no sandbox or staging host in any value", async () => {
     const production = await load("production");
     for (const [key, value] of Object.entries(texts(production))) {
-      expect(String(value), key).not.toMatch(/sandbox|staging/i);
+      expect(String(value), key).not.toMatch(
+        /sandbox|staging|better-giving\.dev/i
+      );
     }
     expect(texts(production)).toMatchObject({
+      BASE_URL: "https://better.giving",
+      SITE_DOMAIN: "better.giving",
       PAYPAL_API_URL: "https://api-m.paypal.com",
       WISE_API_URL: "https://api.wise.com",
       NOWPAYMENTS_API_URL: "https://api.nowpayments.io/v1",
+    });
+  });
+
+  test("staging declares better-giving.dev as BASE_URL and SITE_DOMAIN", async () => {
+    expect(texts(await load())).toMatchObject({
+      BASE_URL: "https://better-giving.dev",
+      SITE_DOMAIN: "better-giving.dev",
     });
   });
 
@@ -324,8 +395,10 @@ describe("cloudflare.config.ts stages", () => {
   test("the secrets each stage holds beyond the shared ones", async () => {
     const staging = of_type(await load(), "secret");
     const production = of_type(await load("production"), "secret");
-    expect(staging).toHaveLength(26);
-    expect(production).toHaveLength(33);
+    expect(staging).toHaveLength(21);
+    expect(production).toHaveLength(28);
+    expect(staging).not.toContain("AI_GATEWAY_API_KEY");
+    expect(production).not.toContain("AI_GATEWAY_API_KEY");
     expect(staging).toContain("DATABASE_URL_UNPOOLED");
     expect(production).not.toContain("DATABASE_URL_UNPOOLED");
     for (const k of [
@@ -336,8 +409,15 @@ describe("cloudflare.config.ts stages", () => {
       expect(production).toContain(k);
       expect(staging).not.toContain(k);
     }
-    expect(staging).toContain("BLOB_PRIVATE_READ_WRITE_TOKEN");
-    expect(production).toContain("BLOB_PRIVATE_READ_WRITE_TOKEN");
+  });
+
+  test("each stage binds Cloudflare AI and declares its own AI_GATEWAY_ID", async () => {
+    const staging = await load();
+    const production = await load("production");
+    expect(of_type(staging, "ai")).toEqual(["AI"]);
+    expect(of_type(production, "ai")).toEqual(["AI"]);
+    expect(texts(staging).AI_GATEWAY_ID).toBe("bg-platform-staging");
+    expect(texts(production).AI_GATEWAY_ID).toBe("better-giving-platform");
   });
 
   // literals, not the config's own SECRETS list: a name dropped from it must
@@ -350,8 +430,6 @@ describe("cloudflare.config.ts stages", () => {
       "APP_SESSION_SECRET",
       "DATABASE_URL",
       "NOWPAYMENTS_IPN_SECRET",
-      "QSTASH_CURRENT_SIGNING_KEY",
-      "QSTASH_NEXT_SIGNING_KEY",
       "STRIPE_SECRET_KEY",
       "STRIPE_WEBHOOK_SECRET",
       "WISE_API_TOKEN",
@@ -482,9 +560,9 @@ describe("cloudflare.config.ts stages", () => {
     expect(bucket(staging, "DOCS_BUCKET")).toBe(
       "bg-platform-blob-private-staging"
     );
-    // a sandbox endpoint must not survive into production
+    // a sandbox or staging endpoint must not survive into production
     for (const value of Object.values(texts(production))) {
-      expect(value).not.toMatch(/sandbox|staging/i);
+      expect(value).not.toMatch(/sandbox|staging|better-giving\.dev/i);
     }
   });
 });

@@ -144,19 +144,41 @@ describe("/login ?redirect=", () => {
   });
 
   it("hands the page a safe return path to forward to signup and reset", async () => {
-    expect(await loader({ ...doc_args(req("//evil.example")) } as any)).toBe(
-      "/marketplace"
+    expect(await loader({ ...doc_args(req("//evil.example")) } as any)).toEqual(
+      {
+        to: "/marketplace",
+        site_domain: "better.giving",
+      }
     );
-    expect(await loader({ ...doc_args(req("/dashboard")) } as any)).toBe(
-      "/dashboard"
-    );
+    expect(await loader({ ...doc_args(req("/dashboard")) } as any)).toEqual({
+      to: "/dashboard",
+      site_domain: "better.giving",
+    });
   });
 
   it("forwards the same default a sign-in lands on when none is asked", async () => {
     const res = await loader({
       ...doc_args(new Request("https://app.test/login")),
     } as any);
-    expect(res).toBe("/marketplace");
+    expect(res).toEqual({ to: "/marketplace", site_domain: "better.giving" });
+  });
+
+  it("exposes a non-default SITE_DOMAIN from the loader", async () => {
+    vi.stubEnv("SITE_DOMAIN", "better-giving.dev");
+    vi.resetModules();
+    try {
+      const { loader: fresh_loader } = await import("./route");
+      const res = await fresh_loader({
+        ...doc_args(new Request("https://app.test/login")),
+      } as any);
+      expect(res).toEqual({
+        to: "/marketplace",
+        site_domain: "better-giving.dev",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 
   it("sends a signed-in submitter home, not off-site", async () => {

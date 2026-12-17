@@ -39,8 +39,8 @@ if (stage === "production") {
         include: { cookies: false, data: false },
       }),
     ],
-    // the request url, breadcrumbs and messages can all carry a photo-upload token in a page's path;
-    // the request's headers, cookies and query carry Vercel's proxy secrets and sessions
+    // the request url, breadcrumbs and messages can all carry a photo-upload or reset token;
+    // the request's headers, cookies and query carry proxy secrets and sessions
     beforeSend: (event) => redact(scrub_event(event)),
     beforeSendTransaction: (event) => redact(scrub_event(event)),
   });
@@ -50,7 +50,7 @@ export const streamTimeout = 5_000;
 
 // skew protection has two layers:
 //   1. content-hashed client assets are served from a deploy-independent
-//      origin (cloudflare r2, or vercel blob — see vite.config.ts `base` +
+//      origin (cloudflare r2 — see vite.config.ts `base` +
 //      utils/upload-client-assets.ts), so cached html from a rotated-out
 //      deployment never 404s on its js/css/images.
 //   2. no .data pinning — loader/action contracts are kept additive-only so

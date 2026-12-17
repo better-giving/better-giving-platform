@@ -36,9 +36,8 @@ vi.mock("$/pg/db", () => ({
 
 vi.mock("#/errors/report", () => ({ report_error }));
 
-// .env.test carries a gateway key, so an unmocked pick would call the real gateway
-const jev_choice = vi.hoisted(() => vi.fn(async () => null as string | null));
-vi.mock("$/jev", () => ({ jev_choice }));
+const clef_choice = vi.hoisted(() => vi.fn(async () => null as string | null));
+vi.mock("$/clef", () => ({ clef_choice }));
 
 vi.mock("#/.server/auth", async () => ({
   ...(await import("$/auth/test-utils")).make_auth_mock(),
@@ -803,7 +802,7 @@ describe("profile shape", () => {
       programs: 1,
       videos: 2,
     });
-    // a short story and six items, with no word from Jev
+    // a short story and six items, with no word from Clef
     expect([d.page_layout, d.layout_by]).toEqual(["hub", "threshold"]);
   });
 
@@ -912,7 +911,7 @@ describe("profile shape", () => {
     ]);
   });
 
-  it("gives an org with no story and nothing listed the intro, with no word from Jev", async () => {
+  it("gives an org with no story and nothing listed the intro, with no word from Clef", async () => {
     const npo = await seed_npo({ tagline: "Water first" });
 
     const d = await load(npo.slug!);
@@ -923,10 +922,10 @@ describe("profile shape", () => {
     expect(d.layout).toBe("card");
   });
 
-  it("takes the layout Jev picks from the measures", async () => {
+  it("takes the layout Clef picks from the measures", async () => {
     // no story and no items: the thresholds would say intro
     const npo = await seed_npo();
-    jev_choice.mockClear().mockResolvedValueOnce("article");
+    clef_choice.mockClear().mockResolvedValueOnce("article");
 
     const d = await load(npo.slug!);
     await Promise.all([d.funds, d.media, d.programs]);
@@ -934,9 +933,9 @@ describe("profile shape", () => {
     expect([d.page_layout, d.layout, d.layout_by]).toEqual([
       "article",
       "letter",
-      "jev",
+      "clef",
     ]);
-    expect(jev_choice).toHaveBeenCalledWith(d.shape, expect.anything());
+    expect(clef_choice).toHaveBeenCalledWith(d.shape, expect.anything());
   });
 });
 

@@ -46,7 +46,7 @@ export function Cover(props: IOrgLayout) {
           />
           {story_chars > 0 && (
             <div className="pt-2">
-              {/* the size rules give Cover a short story; Jev can give it
+              {/* the size rules give Cover a short story; Clef can give it
                   a long one, which is cut as Article cuts it */}
               <Story
                 json={npo.overview_pt}

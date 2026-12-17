@@ -18,6 +18,18 @@ export const base_url = required("BASE_URL", process.env.BASE_URL).replace(
   ""
 );
 
+// bare domain hosted sites live under (e.g. "better.giving", "better-giving.dev")
+const BARE_DOMAIN_RE =
+  /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:[a-z]{2,}|xn--[a-z0-9-]+)$/;
+const raw_site_domain = required(
+  "SITE_DOMAIN",
+  process.env.SITE_DOMAIN?.trim()
+).toLowerCase();
+if (!BARE_DOMAIN_RE.test(raw_site_domain)) {
+  throw new Error("SITE_DOMAIN must be a bare domain");
+}
+export const site_domain = raw_site_domain;
+
 // the app's own crypto keys, checked where they are produced so a miss names
 // itself. an absent signing secret is otherwise silent: `secrets: [undefined]`
 // is a non-empty array, so react-router reads the cookie as signed and no
@@ -45,7 +57,7 @@ export const app = {
 } as const;
 
 export const ai_gateway = {
-  api_key: process.env.AI_GATEWAY_API_KEY,
+  id: process.env.AI_GATEWAY_ID?.trim() || undefined,
 } as const;
 
 export const anvil = {
@@ -60,17 +72,10 @@ export const better_auth = {
 } as const;
 
 export const blob = {
-  read_write_token: process.env.BLOB_READ_WRITE_TOKEN,
   // the public origin of the uploads bucket's `u/` uploads: uploads are written
   // through it (blob-store.ts) and connector photo links saved on it are
   // recognised (connector/campaign-writes.ts).
   public_base_url: process.env.UPLOADS_PUBLIC_URL,
-} as const;
-
-// the private store holds uploaded documents; a store is private or public
-// for its whole life, so it is a second store with its own token
-export const blob_private = {
-  read_write_token: process.env.BLOB_PRIVATE_READ_WRITE_TOKEN,
 } as const;
 
 // optional: a chain without its key fails only its own webhook, which 500s
@@ -177,11 +182,6 @@ export const paypal = {
     monthly: process.env.PAYPAL_PLANS_MONTHLY,
     annual: process.env.PAYPAL_PLANS_ANNUAL,
   },
-} as const;
-
-export const qstash = {
-  current_signing_key: process.env.QSTASH_CURRENT_SIGNING_KEY,
-  next_signing_key: process.env.QSTASH_NEXT_SIGNING_KEY,
 } as const;
 
 export const sentry = {

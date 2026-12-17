@@ -1,6 +1,7 @@
 export const SERVER_KEYS = [
   "STAGE",
   "BASE_URL",
+  "SITE_DOMAIN",
   "APP_SLUG",
   "APP_NPO_ID",
   "APP_API_ENCRYPTION_KEY",
@@ -45,23 +46,18 @@ export const SERVER_KEYS = [
   "SENTRY_DSN",
   "SENTRY_AUTH_TOKEN",
   "SENTRY_PROJECT",
-  "AI_GATEWAY_API_KEY",
+  "AI_GATEWAY_ID",
   "BETTER_AUTH_API_KEY",
   "COINGECKO_API_KEY",
   "SLACK_BOT_TOKEN",
   "FINNHUB_API_KEY",
   "OPENEXCHANGE_APP_ID",
   "SMTP_PASSWORD",
-  "QSTASH_CURRENT_SIGNING_KEY",
-  "QSTASH_NEXT_SIGNING_KEY",
-  "BLOB_READ_WRITE_TOKEN",
   // vite base for content-hashed client assets: "/" locally, the durable
-  // asset origin (r2 or blob) on deployed stages (skew protection — see
+  // R2 asset origin on deployed stages (skew protection — see
   // vite.config.ts).
   "ASSET_BASE_URL",
-  // r2 upload target for those assets (utils/upload-client-assets.ts): used
-  // when ASSET_BASE_URL is not a vercel blob host, ignored when it is.
-  // build-time only.
+  // Build-time R2 upload target for these assets.
   "ASSETS_S3_ENDPOINT",
   "ASSETS_S3_BUCKET",
   "ASSETS_S3_ACCESS_KEY_ID",
@@ -127,7 +123,7 @@ export const OPTIONAL_KEYS = [
   "SLACK_BOT_TOKEN",
   "SMTP_PASSWORD",
   "HUBSPOT_ACCESS_TOKEN",
-  // r2 asset upload: the uploader requires all four when the base is not blob
+  // r2 asset upload: the uploader requires all four for a non-local base
   "ASSETS_S3_ENDPOINT",
   "ASSETS_S3_BUCKET",
   "ASSETS_S3_ACCESS_KEY_ID",

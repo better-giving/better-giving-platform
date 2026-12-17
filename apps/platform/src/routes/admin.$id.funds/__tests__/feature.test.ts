@@ -26,11 +26,8 @@ vi.mock("$/pg/db", () => ({
 }));
 
 vi.mock("$/kit/queue", () => ({
-  receiver: {},
-  client: {},
   enqueue: vi.fn(),
   don_dist: vi.fn(),
-  verify_qstash: vi.fn(),
 }));
 
 // the real middleware is under test; only the session it reads is faked

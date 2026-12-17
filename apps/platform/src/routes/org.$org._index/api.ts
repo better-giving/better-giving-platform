@@ -44,9 +44,11 @@ export const headers: Route.HeadersFunction = ({
 export const MAX_VIDEOS = 4;
 
 export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
+  request.signal.throwIfAborted();
   const id = npo_id(params.org);
   const npo = await (typeof id === "number" ? npo_get(id) : npo_by_slug(id));
   if (!npo || npo.active === false) throw new Response(null, { status: 404 });
+  request.signal.throwIfAborted();
   // the session is read only here, so a published profile stays anonymous
   if (!npo.published && !(await can_preview(request, npo.id))) {
     throw new Response(null, { status: 404, headers: PRIVATE });
@@ -61,18 +63,26 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
   ) {
     throw moved(`${org_href(npo)}${url.search}`);
   }
+  request.signal.throwIfAborted();
+
+  // a client-canceled request aborts in-flight queries on workerd; match
+  // entry.server's handleError and skip reporting them as server bugs
+  const report = (err: unknown) => {
+    if (request.signal.aborted) return;
+    report_error(err, { endow_id: npo.id });
+  };
 
   // each read fails soft (settled below, flagged in `lists.failed`), so nothing else reports it
   const reported = <T>(deferred: Promise<T>) =>
     deferred.catch((err) => {
-      report_error(err, { endow_id: npo.id });
+      report(err);
       throw err;
     });
 
   // a count or the ein is garnish: the profile serves without it
   const or_null = <T>(garnish: Promise<T>) =>
     garnish.catch((err) => {
-      report_error(err, { endow_id: npo.id });
+      report(err);
       return null;
     });
 
@@ -87,68 +97,108 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
     }).then((x) => x.items)
   );
   const programs = reported(npo_programs(npo.id));
+  const donors_read = or_null(npo_donor_count(npo.id));
+  // only a published profile describes itself to crawlers
+  const reg_read = npo.published ? or_null(reg_public_ein(npo.id)) : null;
+  const messages_read = donation_message_list(String(npo.id), {
+    limit: 10,
+    with_message: true,
+  })
+    .then((page) => ({
+      messages: page.items
+        .filter((m) => m.donor_message?.trim())
+        .map((m) => ({
+          id: m.id,
+          name: m.donor_name || "Donor",
+          message: m.donor_message as string,
+        })),
+      // a cursor into the messages-only feed: resume it with /api/npo/:id/donors?with_message=1&next=
+      messages_next: page.next ?? null,
+    }))
+    .catch((err) => {
+      report(err);
+      return { messages: [], messages_next: null };
+    });
 
-  const [
-    campaigns,
-    donors,
-    registration,
-    { messages, messages_next },
-    [funds_read, media_read, programs_read],
-  ] = await Promise.all([
-    campaign_live_for_npo(npo.id).then(async (rows) => {
-      const supporters = await or_null(
-        campaign_donor_counts(rows.map((c) => c.id))
-      );
-      return rows.map((c) => {
-        // a campaign page lives under its owner's slug, else its owner's id
-        const to = href("/org/:org/:campaign", {
-          org: c.owner_slug ?? String(c.owner_npo_id),
-          campaign: c.slug,
-        });
-        const official = c.owner_npo_id === npo.id;
-        return {
-          id: c.id,
-          name: c.name,
-          to,
-          image: c.hero ?? null,
-          // its own, without the org's in its place
-          banner: c.banner ?? null,
-          raised: c.raised,
-          target: c.target,
-          official,
-          // the owner's name, on a campaign this org joined but doesn't run
-          with_org: official ? null : c.owner_name,
-          ends_at: c.ends_at,
-          mark: c.mark,
-          excerpt: to_excerpt(c.description_pt),
-          supporters: supporters?.get(c.id) ?? null,
-          // the campaign page carries the donation form
-          donate_to: to,
-        };
+  const campaigns_read = campaign_live_for_npo(npo.id).then(async (rows) => {
+    request.signal.throwIfAborted();
+    const supporters = await or_null(
+      campaign_donor_counts(rows.map((c) => c.id))
+    );
+    return rows.map((c) => {
+      // a campaign page lives under its owner's slug, else its owner's id
+      const to = href("/org/:org/:campaign", {
+        org: c.owner_slug ?? String(c.owner_npo_id),
+        campaign: c.slug,
       });
-    }),
-    or_null(npo_donor_count(npo.id)),
-    // only a published profile describes itself to crawlers
-    npo.published ? or_null(reg_public_ein(npo.id)) : null,
-    donation_message_list(String(npo.id), { limit: 10, with_message: true })
-      .then((page) => ({
-        messages: page.items
-          .filter((m) => m.donor_message?.trim())
-          .map((m) => ({
-            id: m.id,
-            name: m.donor_name || "Donor",
-            message: m.donor_message as string,
-          })),
-        // a cursor into the messages-only feed: resume it with /api/npo/:id/donors?with_message=1&next=
-        messages_next: page.next ?? null,
-      }))
-      .catch((err) => {
-        report_error(err, { endow_id: npo.id });
-        return { messages: [], messages_next: null };
-      }),
-    // the layout needs the lists' counts; a rejected read flags its section as failed
-    Promise.allSettled([funds, media, programs]),
-  ]);
+      const official = c.owner_npo_id === npo.id;
+      return {
+        id: c.id,
+        name: c.name,
+        to,
+        image: c.hero ?? null,
+        // its own, without the org's in its place
+        banner: c.banner ?? null,
+        raised: c.raised,
+        target: c.target,
+        official,
+        // the owner's name, on a campaign this org joined but doesn't run
+        with_org: official ? null : c.owner_name,
+        ends_at: c.ends_at,
+        mark: c.mark,
+        excerpt: to_excerpt(c.description_pt),
+        supporters: supporters?.get(c.id) ?? null,
+        // the campaign page carries the donation form
+        donate_to: to,
+      };
+    });
+  });
+
+  // the layout needs the lists' counts; a rejected read flags its section as failed
+  const settled_lists = Promise.allSettled([funds, media, programs]);
+
+  let campaigns: Awaited<typeof campaigns_read>;
+  let donors: Awaited<typeof donors_read>;
+  let registration: Awaited<typeof reg_read>;
+  let messages: { id: string; name: string; message: string }[];
+  let messages_next: string | null;
+  let funds_read: Awaited<typeof settled_lists>[0];
+  let media_read: Awaited<typeof settled_lists>[1];
+  let programs_read: Awaited<typeof settled_lists>[2];
+  let resolved_site: Awaited<typeof site>;
+  try {
+    [
+      campaigns,
+      donors,
+      registration,
+      { messages, messages_next },
+      [funds_read, media_read, programs_read],
+      resolved_site,
+    ] = await Promise.all([
+      campaigns_read,
+      donors_read,
+      reg_read,
+      messages_read,
+      settled_lists,
+      site,
+    ]);
+  } catch (err) {
+    // on a non-aborted failure (e.g. campaign_live_for_npo), drain sibling reads
+    // before with_db_scope ends the pool so queued queries are not stranded
+    if (!request.signal.aborted) {
+      await Promise.allSettled([
+        site,
+        donors_read,
+        reg_read,
+        messages_read,
+        settled_lists,
+      ]);
+    }
+    throw err;
+  }
+
+  // do not pick a layout or return a degraded 200 for a client-canceled request
+  request.signal.throwIfAborted();
 
   const now = new Date();
   const lists = layout_lists({
@@ -168,12 +218,13 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
     ...shape_counts(lists),
   };
   const { layout, by } = await pick_layout(shape);
+  request.signal.throwIfAborted();
 
   return data(
     {
       npo: npo_public(npo),
       /** the nonprofit's own site once hosted and ready; absent otherwise */
-      donate_url: (await site)?.url,
+      donate_url: resolved_site?.url,
       url: new URL(org_href(npo), url).toString(),
       donors,
       /** an approved 501(c)(3) registration's ein */

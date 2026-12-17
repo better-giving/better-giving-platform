@@ -63,15 +63,12 @@ const build_env = [
   "SENTRY_DSN",
   "SENTRY_AUTH_TOKEN",
   "SENTRY_PROJECT",
-  "AI_GATEWAY_API_KEY",
+  "AI_GATEWAY_ID",
   "BETTER_AUTH_API_KEY",
   "COINGECKO_API_KEY",
   "FINNHUB_API_KEY",
   "OPENEXCHANGE_APP_ID",
   "SMTP_PASSWORD",
-  "QSTASH_CURRENT_SIGNING_KEY",
-  "QSTASH_NEXT_SIGNING_KEY",
-  "BLOB_READ_WRITE_TOKEN",
   "ASSET_BASE_URL",
   "DATABASE_URL",
   "DATABASE_URL_UNPOOLED",
@@ -86,7 +83,6 @@ const build_env = [
   "VITE_STRIPE_PK",
   "VITE_PAYPAL_CLIENT_ID",
   "VITE_CHARIOT_CONNECT_ID",
-  "QSTASH_URL",
 ];
 
 // reach the task but never the cache key: they say where the build runs, not

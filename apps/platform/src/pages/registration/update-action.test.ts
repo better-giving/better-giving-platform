@@ -44,8 +44,8 @@ import { type IUpdateActionOpts, update_action } from "./update-action";
 const RID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const EMAIL = "jane@test.com";
 const SEEN_AT = "2026-09-01T00:00:00.000Z";
-/** the private store `.env.test`'s token names */
-const STORE = "https://testprivate.private.blob.vercel-storage.com";
+/** the private R2 reference prefix */
+const STORE = "r2://private";
 const OWN_DOC = `${STORE}/docs/u-1/statement-abc.pdf`;
 const OTHERS_DOC = `${STORE}/docs/u-2/passport-xyz.pdf`;
 
@@ -456,6 +456,32 @@ describe("update_action — org slug", () => {
 
       expect(res.status).toBe(302);
       expect((await reg_get(RID))?.o_slug).toBeNull();
+    }
+  );
+
+  test.each([
+    [
+      "spaced",
+      "Kebenei Foundation Official",
+      "enter a web address without spaces",
+    ],
+    ["dotless", "N/A", "invalid url"],
+    ["http scheme", "http://kebenei.org", "invalid url"],
+    ["blank", "   ", "required"],
+  ])(
+    "refuses a %s website and saves nothing",
+    async (_, o_website, message) => {
+      await seed("01");
+
+      const res = await save_org({ o_website });
+
+      expect(res.status).toBe(400);
+      expect((await res.json()).message).toBe(message);
+      expect(await reg_get(RID)).toMatchObject({
+        o_website: "https://before.org",
+        updated_at: SEEN_AT,
+      });
+      expect(enqueue).not.toHaveBeenCalled();
     }
   );
 });
