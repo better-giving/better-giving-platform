@@ -186,7 +186,7 @@ async function fill_form_and_preview(
       match: "Employer match",
     }[opts.from];
     // the control shows the label; the action still receives the machine value
-    await screen.getByRole("combobox", { name: /^From/ }).click();
+    await screen.getByRole("combobox", { name: /^Method/ }).click();
     await screen.getByRole("option", { name: label, exact: true }).click();
   }
 
