@@ -32,6 +32,7 @@ import { account, session, user as user_table } from "$/pg/schema/auth";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { auth_options } from "./options";
 import { reset_rate_limits } from "./rate-limit";
+import { is_sign_in_throttled } from "./sign-in";
 
 const BASE_URL = "http://localhost:4200";
 const VICTIM = "victim@example.com";
@@ -77,57 +78,81 @@ beforeEach(async () => {
     .where(eq(user_table.email, VICTIM));
 });
 
-/** straight at the public better-auth route, skipping /login */
-const post = (email: string, password: string, ip = "203.0.113.7") =>
-  auth.handler(
-    new Request(`${BASE_URL}/api/auth/sign-in/email`, {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-      headers: {
-        "content-type": "application/json",
-        origin: BASE_URL,
-        "x-forwarded-for": ip,
-      },
-    })
-  );
+/** through the server-side seam `/login` calls after Turnstile passes */
+const attempt = async (
+  email: string,
+  password: string,
+  ip = "203.0.113.7"
+): Promise<{ status: number; message?: string }> => {
+  try {
+    const res = await auth.api.signInEmail({
+      body: { email, password },
+      headers: new Headers({ "x-forwarded-for": ip }),
+      asResponse: true,
+    });
+    return { status: res.status };
+  } catch (err) {
+    if (is_sign_in_throttled(err)) {
+      return { status: 429, message: err.message };
+    }
+    throw err;
+  }
+};
 
 describe("password sign-in throttle", () => {
-  it("refuses a direct POST to /sign-in/email after five wrong passwords", async () => {
+  it("refuses a direct HTTP POST to /api/auth/sign-in/email with 404", async () => {
+    const res = await auth.handler(
+      new Request(`${BASE_URL}/api/auth/sign-in/email`, {
+        method: "POST",
+        body: JSON.stringify({ email: VICTIM, password: RIGHT_PW }),
+        headers: {
+          "content-type": "application/json",
+          origin: BASE_URL,
+          "x-forwarded-for": "203.0.113.7",
+        },
+      })
+    );
+
+    expect(res.status).toBe(404);
+    expect(await test_db.current!.db.select().from(session)).toHaveLength(0);
+  });
+
+  it("refuses sign-in after five wrong passwords", async () => {
     for (let i = 0; i < 5; i++) {
-      expect((await post(VICTIM, "wrong-guess")).status).toBe(401);
+      expect((await attempt(VICTIM, "wrong-guess")).status).toBe(401);
     }
 
-    const sixth = await post(VICTIM, RIGHT_PW);
+    const sixth = await attempt(VICTIM, RIGHT_PW);
 
     expect(sixth.status).toBe(429);
-    expect((await sixth.json()).message).toBe(THROTTLED);
+    expect(sixth.message).toBe(THROTTLED);
   });
 
   it("refuses the 21st attempt from one ip, across addresses", async () => {
     for (let i = 0; i < 20; i++) {
-      expect((await post(`user${i}@example.com`, "guess")).status).toBe(401);
+      expect((await attempt(`user${i}@example.com`, "guess")).status).toBe(401);
     }
 
-    expect((await post(VICTIM, RIGHT_PW)).status).toBe(429);
-    expect((await post(VICTIM, RIGHT_PW, "198.51.100.9")).status).toBe(200);
+    expect((await attempt(VICTIM, RIGHT_PW)).status).toBe(429);
+    expect((await attempt(VICTIM, RIGHT_PW, "198.51.100.9")).status).toBe(200);
   });
 
   it("spends no address's quota on attempts its ip was refused", async () => {
-    for (let i = 0; i < 20; i++) await post(`user${i}@example.com`, "guess");
+    for (let i = 0; i < 20; i++) await attempt(`user${i}@example.com`, "guess");
     for (let i = 0; i < 5; i++) {
-      expect((await post(VICTIM, "guess")).status).toBe(429);
+      expect((await attempt(VICTIM, "guess")).status).toBe(429);
     }
 
     const elsewhere = "198.51.100.9";
     for (let i = 0; i < 5; i++) {
-      expect((await post(VICTIM, "guess", elsewhere)).status).toBe(401);
+      expect((await attempt(VICTIM, "guess", elsewhere)).status).toBe(401);
     }
-    expect((await post(VICTIM, RIGHT_PW, elsewhere)).status).toBe(429);
+    expect((await attempt(VICTIM, RIGHT_PW, elsewhere)).status).toBe(429);
   });
 
   it("lets only five of a parallel burst of wrong passwords reach the password check", async () => {
     const burst = Array.from({ length: 12 }, (_, i) =>
-      post(VICTIM, "wrong-guess", `198.51.100.${i + 1}`)
+      attempt(VICTIM, "wrong-guess", `198.51.100.${i + 1}`)
     );
 
     const statuses = (await Promise.all(burst)).map((r) => r.status);
@@ -138,7 +163,7 @@ describe("password sign-in throttle", () => {
 
   it("does not count a successful sign-in against the email", async () => {
     for (let i = 0; i < 6; i++) {
-      expect((await post(VICTIM, RIGHT_PW)).status).toBe(200);
+      expect((await attempt(VICTIM, RIGHT_PW)).status).toBe(200);
     }
   });
 
@@ -153,7 +178,7 @@ describe("password sign-in throttle", () => {
     });
 
     for (let i = 0; i < 6; i++) {
-      expect((await post(unverified, RIGHT_PW)).status).toBe(403);
+      expect((await attempt(unverified, RIGHT_PW)).status).toBe(403);
     }
   });
 });
