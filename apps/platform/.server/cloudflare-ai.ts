@@ -42,15 +42,47 @@ export function ai_runtime(): { ai: IAiBinding; gateway_id: string } | null {
   return { ai, gateway_id };
 }
 
+async function read_response_text(
+  res: Response,
+  signal?: AbortSignal
+): Promise<string> {
+  if (signal?.aborted) {
+    void res.body?.cancel(signal.reason).catch(() => {});
+    throw signal.reason;
+  }
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const on_abort = () => {
+    void reader.cancel(signal?.reason).catch(() => {});
+  };
+  signal?.addEventListener("abort", on_abort, { once: true });
+  const decoder = new TextDecoder();
+  let text = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (signal?.aborted) throw signal.reason;
+      if (done) break;
+      text += decoder.decode(value, { stream: true });
+    }
+    return text + decoder.decode();
+  } finally {
+    signal?.removeEventListener("abort", on_abort);
+    reader.releaseLock();
+  }
+}
+
 export async function http_gateway_error(
   model: string,
-  res: Response
+  res: Response,
+  signal?: AbortSignal
 ): Promise<AiGatewayError> {
   let detail = "";
   try {
-    const text = await res.text();
+    const text = await read_response_text(res, signal);
     if (text) detail = `: ${text.slice(0, 200)}`;
-  } catch {
+  } catch (err) {
+    if (signal?.aborted) throw err;
     // ignore body read error
   }
   return new AiGatewayError(`${model} ${res.status}${detail}`, {
@@ -132,11 +164,11 @@ export async function run_gateway_json(
 
     if (raw instanceof Response) {
       if (signal.aborted) {
-        void raw.body?.cancel().catch(() => {});
+        void raw.body?.cancel(signal.reason).catch(() => {});
         throw signal.reason;
       }
-      if (!raw.ok) throw await http_gateway_error(model, raw);
-      const body = await raw.json();
+      if (!raw.ok) throw await http_gateway_error(model, raw, signal);
+      const body = JSON.parse(await read_response_text(raw, signal));
       return unwrap_gateway_json(model, body, raw.status);
     }
 

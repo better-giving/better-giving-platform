@@ -145,4 +145,30 @@ describe("run_gateway_json", () => {
     expect(cancel).toHaveBeenCalledOnce();
     expect(json_spy).not.toHaveBeenCalled();
   });
+
+  it("cancels the active reader when headers arrive promptly but a 200 body stalls", async () => {
+    const cancel = vi.fn(async () => {});
+    state.ai!.run.mockResolvedValueOnce(
+      new Response(new ReadableStream({ cancel }), { status: 200 })
+    );
+
+    await expect(
+      run_gateway_json("@cf/cloudflare/clef-2", {}, { timeout_ms: 20 })
+    ).rejects.toThrow();
+
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("cancels the active reader when headers arrive promptly but an error body stalls", async () => {
+    const cancel = vi.fn(async () => {});
+    state.ai!.run.mockResolvedValueOnce(
+      new Response(new ReadableStream({ cancel }), { status: 503 })
+    );
+
+    await expect(
+      run_gateway_json("@cf/cloudflare/clef-2", {}, { timeout_ms: 20 })
+    ).rejects.toThrow();
+
+    expect(cancel).toHaveBeenCalledOnce();
+  });
 });
