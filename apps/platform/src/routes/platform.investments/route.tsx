@@ -55,7 +55,7 @@ function Page({ loaderData }: Route.ComponentProps) {
   const top_holders = top_holders_fn(ltd.holders);
 
   return (
-    <div className="px-4 py-4 md:px-10 md:py-8 w-full max-w-4xl grid content-start gap-6">
+    <div className="px-4 py-4 md:px-10 md:py-8 w-full max-w-4xl grid content-start gap-8">
       <h1 className="sr-only">Investments</h1>
       <div className="grid grid-cols-1 @xl:grid-cols-2 @4xl:grid-cols-4 gap-6">
         <div className="card">
@@ -119,8 +119,8 @@ function Page({ loaderData }: Route.ComponentProps) {
         )}
       </section>
 
-      <section className="card">
-        <div className="flex items-center justify-between mb-4">
+      <section>
+        <div className="flex items-center justify-between mb-2">
           <h2 className="text-lg">Recent changes</h2>
           {recent_logs.next && (
             <Link to="nav-history" className="text-sm link">
@@ -131,8 +131,8 @@ function Page({ loaderData }: Route.ComponentProps) {
         <HistoryTable items={recent_logs.items} />
       </section>
 
-      <section className="card">
-        <div className="flex items-center gap-x-2 mb-4">
+      <section>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-2 mb-2">
           <h2 className="font-bold text-lg">Portfolio composition</h2>
           <NavLink
             replace
@@ -152,28 +152,30 @@ function Page({ loaderData }: Route.ComponentProps) {
           </NavLink>
         </div>
 
-        {pie_data.length > 0 && (
-          <ResponsiveContainer width="100%" height={300}>
-            <PieChart>
-              <Pie
-                data={pie_data}
-                dataKey="value"
-                nameKey="id"
-                cx="50%"
-                cy="50%"
-                innerRadius={60}
-                outerRadius={100}
-                label={({ name }) => name}
-              >
-                {pie_data.map((p) => (
-                  <Cell
-                    key={p.id}
-                    fill={ticker_colors[p.id] || unmapped_ticker_color}
-                  />
-                ))}
-              </Pie>
-            </PieChart>
-          </ResponsiveContainer>
+        {pie_data.some((p) => p.value > 0) && (
+          <div className="card mb-3">
+            <ResponsiveContainer width="100%" height={300}>
+              <PieChart>
+                <Pie
+                  data={pie_data}
+                  dataKey="value"
+                  nameKey="id"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={60}
+                  outerRadius={100}
+                  label={({ name }) => name}
+                >
+                  {pie_data.map((p) => (
+                    <Cell
+                      key={p.id}
+                      fill={ticker_colors[p.id] || unmapped_ticker_color}
+                    />
+                  ))}
+                </Pie>
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
         )}
         <div className="table-scroll">
           <table className="table">
@@ -218,11 +220,13 @@ function Page({ loaderData }: Route.ComponentProps) {
             </tbody>
           </table>
         </div>
+      </section>
 
-        <h3 className="font-bold text-base mt-8 mb-2">
+      <section>
+        <h2 className="font-bold text-lg mb-2">
           Top Holders{" "}
           <span className="text-sm text-gray-11">( of {num_holders} )</span>
-        </h3>
+        </h2>
         <div className="table-scroll">
           <table className="table">
             <thead>

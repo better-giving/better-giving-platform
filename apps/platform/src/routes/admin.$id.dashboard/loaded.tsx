@@ -161,8 +161,8 @@ export function Loaded({ classes = "", ...props }: Props) {
       </div>
 
       {/** div scopes when the sticky header ends */}
-      <div className="@container/period mt-10 grid gap-6">
-        <section className="card">
+      <div className="@container/period mt-10 grid gap-8">
+        <section>
           <div className="flex items-center gap-x-2 mb-2">
             <h4 className="text-lg">Grant items</h4>
             {props.recent_payouts.items.length > 0 && (
@@ -173,38 +173,39 @@ export function Loaded({ classes = "", ...props }: Props) {
           </div>
 
           {props.recent_payouts.items.length > 0 ? (
-            <PayoutsTable
-              classes="mt-2 mb-3"
-              items={props.recent_payouts.items}
-            />
+            <PayoutsTable items={props.recent_payouts.items} />
           ) : (
-            <EmptyState classes="mt-2 mb-3">No grant items yet</EmptyState>
+            <div className="bg-card rounded border border-hairline px-4">
+              <EmptyState>No grant items yet</EmptyState>
+            </div>
           )}
 
           {/* no bank: what is held is news before any payout exists */}
           {(props.recent_payouts.items.length > 0 ||
-            props.payout_to.kind !== "bank") &&
-            (props.payout_to.kind === "bank" && props.charged_back ? (
-              <ChargedBackHold />
-            ) : props.payout_to.kind === "bank" &&
-              ((props.return_hold && !props.bounce_hold) ||
-                (props.bounce_hold && props.returned)) ? (
-              <ReturnHold />
-            ) : props.payout_to.kind === "bank" && props.bounce_hold ? (
-              <BounceHold count={props.bounced?.count ?? 1} />
-            ) : (
-              <Payout
-                next_payout={props.next_payout}
-                bal_cash={props.bal_cash}
-                threshold={payout_min}
-                to={props.payout_to}
-                bank_pending={props.bank_pending}
-                classes=""
-              />
-            ))}
+            props.payout_to.kind !== "bank") && (
+            <div className="mt-3">
+              {props.payout_to.kind === "bank" && props.charged_back ? (
+                <ChargedBackHold />
+              ) : props.payout_to.kind === "bank" &&
+                ((props.return_hold && !props.bounce_hold) ||
+                  (props.bounce_hold && props.returned)) ? (
+                <ReturnHold />
+              ) : props.payout_to.kind === "bank" && props.bounce_hold ? (
+                <BounceHold count={props.bounced?.count ?? 1} />
+              ) : (
+                <Payout
+                  next_payout={props.next_payout}
+                  bal_cash={props.bal_cash}
+                  threshold={payout_min}
+                  to={props.payout_to}
+                  bank_pending={props.bank_pending}
+                />
+              )}
+            </div>
+          )}
         </section>
 
-        <section className="card">
+        <section>
           <div className="flex items-center gap-x-2 mb-2">
             <h4 className="text-lg">Payout history</h4>
             {props.recent_settlements.next &&
@@ -217,7 +218,9 @@ export function Loaded({ classes = "", ...props }: Props) {
           {props.recent_settlements.items.length > 0 ? (
             <GrantsTable items={props.recent_settlements.items} />
           ) : (
-            <EmptyState>No payout records yet</EmptyState>
+            <div className="bg-card rounded border border-hairline px-4">
+              <EmptyState>No payout records yet</EmptyState>
+            </div>
           )}
         </section>
       </div>
