@@ -202,19 +202,30 @@ describe("0109 npo_status_audit trigger", () => {
         as_db(tx),
         id,
         { published: true },
-        { source: "admin:endow-update" }
+        { actor: "staff@better.giving", source: "admin:endow-update" }
       );
+      // a later untagged status write in the same outer tx must not inherit
+      // the inner npo_update's actor or source
+      await tx.update(npos).set({ active: false }).where(eq(npos.id, id));
     });
     const rows = await audit_rows(id);
-    expect(rows).toHaveLength(1);
+    expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({
       npo_id: id,
       field: "published",
       old_value: false,
       new_value: true,
-      actor: null,
+      actor: "staff@better.giving",
       source: "admin:endow-update",
     });
+    expect(rows[1]).toMatchObject({
+      npo_id: id,
+      field: "active",
+      old_value: true,
+      new_value: false,
+      actor: null,
+    });
+    expect(rows[1]!.source).not.toBe("admin:endow-update");
   });
 
   test("leaves no audit rows or leaked settings when npo_update rejects", async () => {

@@ -444,8 +444,22 @@ export async function npo_update(
     (update.active !== undefined || update.published !== undefined)
   ) {
     await db.transaction(async (tx) => {
+      // save and restore prior transaction-local settings so a nested call
+      // inside an outer tx does not leak its actor/source to later writes;
+      // on error, rollback/savepoint rollback reverts set_config automatically
+      const prev = await tx.execute<{
+        actor: string | null;
+        source: string | null;
+      }>(
+        sql`select current_setting('app.actor', true) as actor, current_setting('app.source', true) as source`
+      );
       await set_npo_audit_context(tx, audit);
       await run(tx);
+      const row = prev.rows[0];
+      await set_npo_audit_context(tx, {
+        actor: row?.actor ?? "",
+        source: row?.source ?? "",
+      });
     });
     return;
   }
