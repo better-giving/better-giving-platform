@@ -9,6 +9,7 @@ import { to_id } from "@/donations/schema";
 import { send_email } from "$/email";
 import { base_url } from "$/env";
 import { campaign_by_id } from "$/pg/queries/campaign";
+import { TURNSTILE_ERROR_MSG, verify_turnstile } from "$/turnstile";
 
 const positive_decimal = v.pipe(
   v.string(),
@@ -71,12 +72,14 @@ const schema = v.variant("type", [
     type: v.literal("stocks"),
     recipient_id: to_id,
     campaign_id,
+    turnstile_token: v.optional(v.string()),
     details: stocks_details,
   }),
   v.object({
     type: v.literal("ira_qcd"),
     recipient_id: to_id,
     campaign_id,
+    turnstile_token: v.optional(v.string()),
     details: ira_qcd_details,
   }),
 ]);
@@ -97,7 +100,19 @@ export const action: ActionFunction = async ({ request }) => {
     );
   }
 
-  const data = result.output;
+  const { turnstile_token, ...data } = result.output;
+
+  const turnstile = await verify_turnstile({
+    token: turnstile_token,
+    request,
+    action: "donation-notification",
+  });
+  if (!turnstile.ok) {
+    return Response.json(
+      { ok: false, error: TURNSTILE_ERROR_MSG },
+      { status: 403 }
+    );
+  }
 
   // resolves against the live record, so an id naming nothing — or naming a
   // deactivated npo, which `to_fn` also refuses — never reaches an inbox. the

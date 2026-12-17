@@ -1,11 +1,21 @@
 import { ExtLink, Image, Input, RmxForm, Separator } from "@better-giving/ui";
 import { Mail } from "lucide-react";
-import { href, Link, type MetaDescriptor, useNavigation } from "react-router";
+import { useMemo, useState } from "react";
+import {
+  href,
+  Link,
+  type MetaDescriptor,
+  useActionData,
+  useNavigation,
+} from "react-router";
 import { useRemixForm } from "remix-hook-form";
 import googleIcon from "#/assets/icons/google.svg";
+import { Turnstile } from "#/components/turnstile";
 import { app_name } from "#/constants/env";
 import { login_url } from "#/helpers/login-url";
+import { FormNotice } from "#/pages/@sections/form-notice";
 import type { ISignUp } from "#/types/auth";
+import { TURNSTILE_FIELD } from "@/turnstile";
 import type { Route } from "./+types/route";
 
 export { ErrorBoundary } from "#/components/error";
@@ -94,11 +104,18 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
   const terms_1 = ctx.terms[1];
 
   const nav = useNavigation();
+  const action_data = useActionData();
+  const [turnstile_token, set_turnstile_token] = useState("");
+  const submit_data = useMemo(
+    () =>
+      turnstile_token ? { [TURNSTILE_FIELD]: turnstile_token } : undefined,
+    [turnstile_token]
+  );
   const {
     register,
     handleSubmit,
     formState: { errors },
-  } = useRemixForm<ISignUp>({});
+  } = useRemixForm<ISignUp>({ submitData: submit_data });
 
   const form_id = "sign-up-form";
   const is_submitting = nav.state !== "idle";
@@ -168,6 +185,15 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
             icon={Mail}
             error={errors.email_confirmation?.message}
           />
+          <Turnstile
+            action="signup"
+            on_token={set_turnstile_token}
+            reset_key={action_data}
+            classes="empty:hidden"
+          />
+          {errors.root?.server?.message && (
+            <FormNotice>{errors.root.server.message}</FormNotice>
+          )}
         </RmxForm>
 
         <p className="text-center max-sm:text-sm text-gray-11 mt-4">

@@ -47,4 +47,22 @@ describe("check-email", () => {
       .element(screen.getByRole("link", { name: /wrong address/i }))
       .toHaveAttribute("href", "/signup");
   });
+
+  it("shows an alert when the resend action refuses a failed security check", async () => {
+    const Stub = createRoutesStub([
+      {
+        path: "/check-email",
+        Component: Page as any,
+        loader: () => ({ email: EMAIL, redirect_to: REDIRECT, stale: true }),
+        action: () => ({ error: "Security check failed. Please try again." }),
+        HydrateFallback: () => null,
+      },
+    ]);
+    const screen = await render(<Stub initialEntries={["/check-email"]} />);
+
+    await screen.getByRole("button", { name: /send a new link/i }).click();
+    await expect
+      .element(screen.getByRole("alert"))
+      .toHaveTextContent("Security check failed. Please try again.");
+  });
 });

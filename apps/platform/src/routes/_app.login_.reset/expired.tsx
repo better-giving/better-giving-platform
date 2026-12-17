@@ -1,5 +1,6 @@
 import { CircleAlert } from "lucide-react";
 import { Link, useFetcher } from "react-router";
+import { Turnstile } from "#/components/turnstile";
 import { login_url } from "#/helpers/login-url";
 
 type Props = { email: string; to: string };
@@ -24,6 +25,11 @@ export function Expired(props: Props) {
 
       <fetcher.Form method="POST" className="w-full mt-6">
         <input type="hidden" name="email" value={props.email} />
+        <Turnstile
+          action="password-reset"
+          reset_key={fetcher.data}
+          classes="mb-4 empty:hidden"
+        />
         <button
           disabled={fetcher.state !== "idle"}
           type="submit"
@@ -31,6 +37,14 @@ export function Expired(props: Props) {
         >
           {fetcher.state !== "idle" ? "Sending..." : "Resend reset email"}
         </button>
+        {fetcher.data?.errors?.email?.message && (
+          <p
+            role="alert"
+            className="text-center text-xs sm:text-sm text-destructive-subtle-fg mt-3"
+          >
+            {fetcher.data.errors.email.message}
+          </p>
+        )}
       </fetcher.Form>
 
       <Link

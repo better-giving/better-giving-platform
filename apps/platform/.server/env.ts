@@ -212,6 +212,14 @@ export const stripe = {
   connect_routing: process.env.STRIPE_CONNECT_ROUTING === "on",
 } as const;
 
+export const turnstile = {
+  site_key: required("TURNSTILE_SITE_KEY", process.env.TURNSTILE_SITE_KEY),
+  secret_key: required(
+    "TURNSTILE_SECRET_KEY",
+    process.env.TURNSTILE_SECRET_KEY
+  ),
+} as const;
+
 export const wise = {
   api_token: process.env.WISE_API_TOKEN,
   api_url: process.env.WISE_API_URL,

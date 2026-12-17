@@ -132,4 +132,35 @@ describe("ira qcd checkout", () => {
       screen.getByRole("button", { name: "Edit custodian" }).query()
     ).toBeNull();
   });
+
+  test("a 403 security check refusal shows an alert and keeps the button retryable", async () => {
+    let calls = 0;
+    mswWorker.use(
+      http.post("*/api/donation-notifications", () => {
+        calls += 1;
+        return calls === 1
+          ? HttpResponse.json(
+              { ok: false, error: "Security check failed. Please try again." },
+              { status: 403 }
+            )
+          : HttpResponse.json({ ok: true }, { status: 200 });
+      })
+    );
+
+    const screen = await render(<IraQcdCheckout {...fv} />);
+    await notify(screen);
+
+    await expect
+      .element(screen.getByText("Security check failed. Please try again."))
+      .toBeVisible();
+    const retry = screen.getByRole("button", {
+      name: /i've submitted my ira request/i,
+    });
+    await expect.element(retry).toBeEnabled();
+
+    await retry.click();
+    await expect
+      .element(screen.getByText(/thanks! we'll look out for it/i))
+      .toBeVisible();
+  });
 });

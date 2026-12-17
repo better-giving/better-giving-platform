@@ -35,6 +35,10 @@ vi.mock("#/.server/toast", () => ({
 }));
 
 vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("$/turnstile", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$/turnstile")>()),
+  verify_turnstile: vi.fn().mockResolvedValue({ ok: true }),
+}));
 
 // --- imports (after mocks hoisted) ---
 

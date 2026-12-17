@@ -9,10 +9,12 @@ import {
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { eq } from "drizzle-orm";
 import { Globe, Mail } from "lucide-react";
+import { useMemo, useState } from "react";
 import {
   href,
   Link,
   redirect,
+  useActionData,
   useNavigation,
   useSearchParams,
 } from "react-router";
@@ -22,16 +24,24 @@ import { check_email_url, request_login_link } from "#/.server/auth/login-link";
 import { is_sign_in_throttled } from "#/.server/auth/sign-in";
 import { dataWithError } from "#/.server/toast";
 import googleIcon from "#/assets/icons/google.svg";
+import { Turnstile } from "#/components/turnstile";
 import { report_error } from "#/errors/report";
 import { login_url, signup_url } from "#/helpers/login-url";
+import { FormNotice } from "#/pages/@sections/form-notice";
 import type { IFormInvalid } from "#/types/action";
 import { type ISignIn, sign_in } from "#/types/auth";
 import { search } from "@/helpers/https";
 import { safe_redirect } from "@/helpers/safe-redirect";
+import { TURNSTILE_FIELD } from "@/turnstile";
 import { site_domain } from "$/env";
 import { db } from "$/pg/db";
 import { user_npos } from "$/pg/queries/user";
 import { account, user as userTable } from "$/pg/schema/auth";
+import {
+  read_turnstile_token,
+  TURNSTILE_ERROR_MSG,
+  verify_turnstile,
+} from "$/turnstile";
 import type { Route } from "./+types/route";
 import { retry_form_action } from "./oauth-error";
 
@@ -74,6 +84,21 @@ export const action = async ({ request, url }: Route.ActionArgs) => {
       valibotResolver(sign_in)
     );
     if (payload.errors) return payload;
+
+    const turnstile = await verify_turnstile({
+      token: read_turnstile_token(fv),
+      request,
+      action: "login",
+    });
+    if (!turnstile.ok) {
+      return {
+        errors: {
+          root: { server: { type: "value", message: TURNSTILE_ERROR_MSG } },
+        },
+        receivedValues: payload.receivedValues,
+      } satisfies IFormInvalid<ISignIn>;
+    }
+
     const email = payload.data.email.toLowerCase();
 
     let res: Response;
@@ -293,9 +318,16 @@ export default function Page({
   loaderData: { to, site_domain },
 }: Route.ComponentProps) {
   const nav = useNavigation();
+  const action_data = useActionData();
   const [params] = useSearchParams();
   const oauth_error = params.get("error");
   const form_action = retry_form_action(params);
+  const [turnstile_token, set_turnstile_token] = useState("");
+  const submit_data = useMemo(
+    () =>
+      turnstile_token ? { [TURNSTILE_FIELD]: turnstile_token } : undefined,
+    [turnstile_token]
+  );
 
   const {
     handleSubmit,
@@ -303,6 +335,7 @@ export default function Page({
     formState: { errors },
   } = useRemixForm<ISignIn>({
     resolver: valibotResolver(sign_in),
+    submitData: submit_data,
   });
 
   const form_id = "signin-form";
@@ -386,6 +419,15 @@ export default function Page({
           >
             Forgot password?
           </Link>
+          <Turnstile
+            action="login"
+            on_token={set_turnstile_token}
+            reset_key={action_data}
+            classes="empty:hidden"
+          />
+          {errors.root?.server?.message && (
+            <FormNotice>{errors.root.server.message}</FormNotice>
+          )}
         </RmxForm>
         <button
           disabled={is_submitting}

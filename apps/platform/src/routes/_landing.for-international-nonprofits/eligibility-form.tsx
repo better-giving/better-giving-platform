@@ -1,6 +1,7 @@
 import { ExtLink, Honeypot, LoadText, RmxForm } from "@better-giving/ui";
 import { useEffect, useRef, useState } from "react";
 import { CountryCombo } from "#/components/country-combo";
+import { Turnstile } from "#/components/turnstile";
 import { BOOK_A_DEMO } from "#/constants/urls";
 import { FormNotice } from "#/pages/@sections/form-notice";
 import { SignedInNotice } from "#/pages/@sections/signed-in-notice";
@@ -200,6 +201,12 @@ export function EligibilityForm({
             {errors?.email}
           </p>
         </div>
+
+        <Turnstile
+          action="lead-application"
+          reset_key={errors ?? message ?? signed_in_as}
+          classes="empty:hidden"
+        />
 
         {message && <FormNotice ref={message_ref}>{message}</FormNotice>}
 

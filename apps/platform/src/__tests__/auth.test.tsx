@@ -25,6 +25,9 @@ const mock_evaluate = vi.hoisted(() =>
     field: "email",
   })
 );
+const mock_verify_turnstile = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ ok: true })
+);
 
 // --- mocks ---
 
@@ -110,6 +113,11 @@ vi.mock("#/.server/cookie", () => ({
 vi.mock("#/routes/_app.signup._index/evaluate", () => ({
   evaluate: mock_evaluate,
   evaluate_org: mock_evaluate,
+}));
+
+vi.mock("$/turnstile", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$/turnstile")>()),
+  verify_turnstile: mock_verify_turnstile,
 }));
 
 vi.mock("#/.server/toast", () => ({
@@ -253,6 +261,8 @@ beforeEach(async () => {
     explanation: "ok",
     field: "email",
   });
+  mock_verify_turnstile.mockReset();
+  mock_verify_turnstile.mockResolvedValue({ ok: true });
 });
 
 afterAll(async () => {
@@ -724,6 +734,55 @@ describe("password reset flow", () => {
 
     await expect
       .element(screen.getByText(/reset your password/i))
+      .toBeVisible();
+  });
+
+  it("blocks signup before Clef 2 or account creation when Turnstile fails", async () => {
+    mock_verify_turnstile.mockResolvedValueOnce({
+      ok: false,
+      reason: "rejected",
+    });
+
+    const Stub = signup_stub();
+    const screen = await render(<Stub initialEntries={["/signup"]} />);
+
+    await screen.getByPlaceholder("First Name").fill("Jane");
+    await screen.getByPlaceholder("Last Name").fill("Doe");
+    await screen.getByPlaceholder("Email address").fill("jane@example.org");
+    await screen.getByPlaceholder("Confirm email").fill("jane@example.org");
+    await screen.getByRole("button", { name: /^sign up$/i }).click();
+
+    await expect
+      .element(screen.getByText("Security check failed. Please try again."))
+      .toBeVisible();
+    expect(mock_evaluate).not.toHaveBeenCalled();
+    expect(sent_links).toHaveLength(0);
+    expect(await test_db.current!.db.select().from(user_table)).toHaveLength(0);
+  });
+
+  it("blocks password login when Turnstile fails", async () => {
+    mock_verify_turnstile.mockResolvedValueOnce({
+      ok: false,
+      reason: "rejected",
+    });
+
+    const Stub = createRoutesStub([
+      {
+        path: "/login",
+        Component: LoginPage,
+        action: login_action,
+        loader: login_loader,
+      },
+      { path: "/marketplace", Component: () => <p>Marketplace</p> },
+    ]);
+    const screen = await render(<Stub initialEntries={["/login"]} />);
+
+    await screen.getByLabelText("Email").fill("jane@example.org");
+    await screen.getByPlaceholder("Password").fill("ValidPass1!");
+    await screen.getByRole("button", { name: /^log in$/i }).click();
+
+    await expect
+      .element(screen.getByText("Security check failed. Please try again."))
       .toBeVisible();
   });
 });

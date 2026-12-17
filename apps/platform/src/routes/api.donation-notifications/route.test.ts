@@ -4,6 +4,9 @@ const send_email_mock = vi.hoisted(() => vi.fn());
 const get_session_mock = vi.hoisted(() => vi.fn());
 const to_fn_mock = vi.hoisted(() => vi.fn());
 const campaign_by_id_mock = vi.hoisted(() => vi.fn());
+const verify_turnstile_mock = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ ok: true })
+);
 const template_mock = vi.hoisted(() =>
   vi.fn((_d: any) => ({ node: null, subject: "transfer notif" }))
 );
@@ -28,6 +31,10 @@ vi.mock("$/pg/queries/campaign", () => ({
 }));
 vi.mock("$/email", () => ({ send_email: send_email_mock }));
 vi.mock("$/env", () => ({ base_url: "https://bg.test" }));
+vi.mock("$/turnstile", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$/turnstile")>()),
+  verify_turnstile: verify_turnstile_mock,
+}));
 vi.mock("#/errors/report", () => ({ report_null: vi.fn() }));
 
 // re-imported per test (see beforeEach) — the route's dedup map is module
@@ -74,6 +81,7 @@ beforeEach(async () => {
   template_mock.mockReturnValue({ node: null, subject: "transfer notif" });
   now = 1_700_000_000_000;
   vi.spyOn(Date, "now").mockImplementation(() => now);
+  verify_turnstile_mock.mockResolvedValue({ ok: true });
   get_session_mock.mockResolvedValue({ user: { email: "a@b.co" } });
   send_email_mock.mockResolvedValue(undefined);
   to_fn_mock.mockResolvedValue({
@@ -384,14 +392,35 @@ describe("api.donation-notifications dedup guard", () => {
     expect(second.status).toBe(200);
   });
 
-  it("still suppresses a repeat within the window on the same instance", async () => {
-    const first = await invoke(post(notif("AAPL")));
+  it("still suppresses a repeat within the window on the same instance even with a fresh Turnstile token", async () => {
+    const first = await invoke(
+      post({ ...notif("AAPL"), turnstile_token: "tok-1" })
+    );
 
     now += 60_000;
-    const second = await invoke(post(notif("AAPL")));
+    const second = await invoke(
+      post({ ...notif("AAPL"), turnstile_token: "tok-2" })
+    );
 
     expect(send_email_mock).toHaveBeenCalledOnce();
     expect(first.status).toBe(200);
     expect(second.status).toBe(200);
+  });
+
+  it("refuses with 403 and sends nothing when Turnstile verification fails", async () => {
+    verify_turnstile_mock.mockResolvedValueOnce({
+      ok: false,
+      reason: "rejected",
+    });
+
+    const res = await invoke(post(notif("AAPL")));
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({
+      ok: false,
+      error: "Security check failed. Please try again.",
+    });
+    expect(to_fn_mock).not.toHaveBeenCalled();
+    expect(send_email_mock).not.toHaveBeenCalled();
   });
 });

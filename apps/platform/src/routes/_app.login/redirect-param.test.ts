@@ -34,6 +34,10 @@ vi.mock("#/.server/auth", () => ({
 vi.mock("#/.server/auth/login-link", () => login_link);
 vi.mock("#/.server/toast", () => ({ dataWithError: vi.fn() }));
 vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("$/turnstile", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$/turnstile")>()),
+  verify_turnstile: vi.fn().mockResolvedValue({ ok: true }),
+}));
 
 import { account, user as user_table } from "$/pg/schema/auth";
 import { npos } from "$/pg/schema/npo";

@@ -20,6 +20,11 @@ import { resp } from "@/helpers/https";
 import type { IRegStartFv } from "@/reg";
 import type { ILeadErrors, ILeadInvalid, ILeadValues } from "@/reg/lead";
 import { reg_start_fv } from "@/reg/schema";
+import {
+  read_turnstile_token,
+  TURNSTILE_ERROR_MSG,
+  verify_turnstile,
+} from "$/turnstile";
 
 export type { ILeadErrors, ILeadInvalid, ILeadValues };
 
@@ -160,6 +165,15 @@ export async function lead_application(
     // no field is wrong, so no field is marked — the mismatch is reported as
     // itself and the form words the two ways out of it
     return invalid({}, values, { signed_in_as: signed_in.email });
+  }
+
+  const turnstile = await verify_turnstile({
+    token: read_turnstile_token(fd),
+    request,
+    action: "lead-application",
+  });
+  if (!turnstile.ok) {
+    return invalid({}, values, { message: TURNSTILE_ERROR_MSG });
   }
 
   /* Everything past here costs: an external spam call, a registrations row,

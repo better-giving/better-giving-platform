@@ -19,6 +19,9 @@ const mock_evaluate = vi.hoisted(() =>
     field: "email",
   })
 );
+const mock_verify_turnstile = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ ok: true })
+);
 
 // --- mocks ---
 
@@ -103,6 +106,11 @@ vi.mock("#/.server/cookie", () => ({
 vi.mock("#/routes/_app.signup._index/evaluate", () => ({
   evaluate: mock_evaluate,
   evaluate_org: mock_evaluate,
+}));
+
+vi.mock("$/turnstile", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$/turnstile")>()),
+  verify_turnstile: mock_verify_turnstile,
 }));
 
 vi.mock("emails", () => ({
@@ -195,6 +203,8 @@ beforeEach(async () => {
     explanation: "ok",
     field: "email",
   });
+  mock_verify_turnstile.mockReset();
+  mock_verify_turnstile.mockResolvedValue({ ok: true });
   // the throttle counters are module-global and outlive a request by design
   reset_rate_limits();
 });
@@ -588,6 +598,22 @@ describe("marketing lead → application", () => {
     expect(await all_regs()).toHaveLength(0);
     // the screen never ran, so nothing was spent on it either
     expect(mock_evaluate).not.toHaveBeenCalled();
+  }, 30_000);
+
+  it("blocks lead submission before Clef 2 or DB writes when Turnstile fails", async () => {
+    mock_verify_turnstile.mockResolvedValueOnce({
+      ok: false,
+      reason: "rejected",
+    });
+
+    const res: any = await us_action({ ...doc_args(post(US_LEAD)) } as any);
+
+    expect(res.init?.status).toBe(400);
+    expect(res.data?.message).toBe("Security check failed. Please try again.");
+    expect(res.data?.values?.o_name).toBe(US_LEAD.o_name);
+    expect(mock_evaluate).not.toHaveBeenCalled();
+    expect(await all_users()).toHaveLength(0);
+    expect(await all_regs()).toHaveLength(0);
   }, 30_000);
 
   it("faults a spam verdict on the field it names, creating nothing", async () => {

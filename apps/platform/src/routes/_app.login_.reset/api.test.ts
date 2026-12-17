@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const find_verification = vi.hoisted(() => vi.fn());
 const reset_password = vi.hoisted(() => vi.fn());
 const request_password_reset = vi.hoisted(() => vi.fn());
+const verify_turnstile = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ ok: true })
+);
 vi.mock("#/.server/auth", () => ({
   auth: {
     $context: Promise.resolve({
@@ -11,6 +14,10 @@ vi.mock("#/.server/auth", () => ({
     api: { resetPassword: reset_password },
   },
   request_password_reset,
+}));
+vi.mock("$/turnstile", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$/turnstile")>()),
+  verify_turnstile,
 }));
 
 import { action, loader } from "./api";
@@ -32,6 +39,8 @@ beforeEach(() => {
   find_verification.mockReset();
   reset_password.mockReset();
   request_password_reset.mockReset();
+  verify_turnstile.mockReset();
+  verify_turnstile.mockResolvedValue({ ok: true });
 });
 
 const expect_private = (res: Response) => {
@@ -172,5 +181,39 @@ describe("reset link that expired", () => {
       name: "robots",
       content: "noindex",
     });
+  });
+
+  it("blocks password reset emails when Turnstile fails, without gating confirm", async () => {
+    verify_turnstile.mockResolvedValueOnce({ ok: false, reason: "rejected" });
+    const init_url = new URL("https://x/login/reset");
+    const init_fd = new FormData();
+    init_fd.set("email", "a@b.co");
+    const init_res = (await action({
+      request: new Request(init_url, { method: "POST", body: init_fd }),
+      url: init_url,
+      params: {},
+    } as never)) as { errors?: { email?: { message?: string } } };
+
+    expect(init_res.errors?.email?.message).toBe(
+      "Security check failed. Please try again."
+    );
+    expect(request_password_reset).not.toHaveBeenCalled();
+
+    verify_turnstile.mockClear();
+    const confirm_url = new URL("https://x/login/reset");
+    const confirm_fd = new FormData();
+    confirm_fd.set("intent", "confirm");
+    confirm_fd.set("token", "valid-tok");
+    confirm_fd.set("password", "ValidPass1!");
+    confirm_fd.set("password_confirmation", "ValidPass1!");
+    reset_password.mockResolvedValueOnce(undefined);
+    const confirm_res = (await action({
+      request: new Request(confirm_url, { method: "POST", body: confirm_fd }),
+      url: confirm_url,
+      params: {},
+    } as never)) as Response;
+
+    expect(confirm_res.status).toBe(302);
+    expect(verify_turnstile).not.toHaveBeenCalled();
   });
 });

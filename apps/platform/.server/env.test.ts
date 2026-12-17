@@ -189,3 +189,28 @@ describe("env: AI_GATEWAY_ID", () => {
     expect(env.ai_gateway.id).toBeUndefined();
   });
 });
+
+describe("env: Turnstile", () => {
+  it("reads site_key and secret_key", async () => {
+    const env = await load({
+      TURNSTILE_SITE_KEY: "0xSITE",
+      TURNSTILE_SECRET_KEY: "0xSECRET",
+    });
+    expect(env.turnstile).toEqual({
+      site_key: "0xSITE",
+      secret_key: "0xSECRET",
+    });
+  });
+
+  it("refuses to boot when TURNSTILE_SITE_KEY is missing", async () => {
+    await expect(load({ TURNSTILE_SITE_KEY: "" })).rejects.toThrow(
+      /TURNSTILE_SITE_KEY/
+    );
+  });
+
+  it("refuses to boot when TURNSTILE_SECRET_KEY is missing", async () => {
+    await expect(load({ TURNSTILE_SECRET_KEY: "" })).rejects.toThrow(
+      /TURNSTILE_SECRET_KEY/
+    );
+  });
+});

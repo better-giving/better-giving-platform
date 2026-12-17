@@ -44,4 +44,13 @@ describe("referral attribution cookie", () => {
 
     expect(set_cookies(res)).toHaveLength(0);
   });
+
+  it("returns turnstile_site_key without setting cookies", async () => {
+    const res = (await loader({
+      ...doc_args(req("https://bg.test/signup")),
+    } as any)) as { data?: { turnstile_site_key?: string } };
+
+    expect(res.data?.turnstile_site_key).toBeTruthy();
+    expect(set_cookies(res)).toHaveLength(0);
+  });
 });

@@ -1,6 +1,7 @@
 import { EMAILS } from "@better-giving/brand";
 import { useEffect } from "react";
 import { href, NavLink, useFetcher } from "react-router";
+import { Turnstile } from "#/components/turnstile";
 import { use_counter } from "#/hooks/use-counter";
 import type { Route } from "./+types/route";
 
@@ -55,6 +56,11 @@ export default function Page({ loaderData }: Route.ComponentProps) {
             value={redirect_to}
             className="hidden"
           />
+          <Turnstile
+            action="resend-login-link"
+            reset_key={fetcher.data}
+            classes="mt-4 empty:hidden"
+          />
           <button
             type="submit"
             disabled={sending || throttled}
@@ -63,6 +69,15 @@ export default function Page({ loaderData }: Route.ComponentProps) {
             {sending ? "Sending…" : "Send a new link"}
           </button>
         </fetcher.Form>
+
+        {fetcher.data?.error && (
+          <p
+            role="alert"
+            className="text-center text-xs sm:text-sm text-destructive-subtle-fg mt-3"
+          >
+            {fetcher.data.error}
+          </p>
+        )}
 
         {resent && (
           <p

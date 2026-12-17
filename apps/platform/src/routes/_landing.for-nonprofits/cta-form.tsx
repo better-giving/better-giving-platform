@@ -8,6 +8,7 @@ import {
 } from "@better-giving/ui";
 import { ein } from "@better-giving/ui/masks";
 import { useEffect, useRef, useState } from "react";
+import { Turnstile } from "#/components/turnstile";
 import { BOOK_A_DEMO } from "#/constants/urls";
 import { FormNotice } from "#/pages/@sections/form-notice";
 import { SignedInNotice } from "#/pages/@sections/signed-in-notice";
@@ -155,6 +156,12 @@ export function CtaForm({
           required
           placeholder="you@yourorg.org"
           error={errors?.email}
+        />
+
+        <Turnstile
+          action="lead-application"
+          reset_key={errors ?? message ?? signed_in_as}
+          classes="empty:hidden"
         />
 
         {message && <FormNotice ref={message_ref}>{message}</FormNotice>}
