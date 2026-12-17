@@ -31,11 +31,15 @@ export class FakeHosting implements IHostingClient {
     string,
     NonNullable<IPutTenant["platform_client"]>
   >();
+  /** the `attempt_key` (idempotency key) each tenant was last provisioned with */
+  stored_attempt_keys = new Map<string, string>();
   /** the `org` (address and notification email included) each tenant was last
    * sent */
   stored_orgs = new Map<string, IPutTenant["org"]>();
-  /** state a new tenant answers with; `creating` models a slow creation */
+  /** state a new or resumed tenant answers with; `creating` models a slow creation */
   create_state: ITenant["state"] = "live";
+  /** error reported when `create_state` is `"failed"` */
+  create_error: ITenant["error"] = null;
   /** a tenant that exists but that `get_tenant` answers 404 for, as a read
    * racing a creation would */
   hide_from_get = false;
@@ -85,26 +89,32 @@ export class FakeHosting implements IHostingClient {
       });
     }
     const now = new Date().toISOString();
-    const tenant: ITenant = held ?? {
-      label,
-      host: site_host(label),
-      npo_id: body.npo_id,
-      state: this.create_state,
-      version: this.create_state === "live" ? "1.0.0" : null,
-      migration: this.create_state === "live" ? "0001_init" : null,
-      release_id: null,
-      error: null,
-      created_at: now,
-      updated_at: now,
-    };
+    const resuming = held?.state === "creating" || held?.state === "failed";
+    const tenant: ITenant =
+      held && !resuming
+        ? held
+        : {
+            label,
+            host: held?.host ?? site_host(label),
+            npo_id: body.npo_id,
+            state: this.create_state,
+            version: this.create_state === "live" ? "1.0.0" : null,
+            migration: this.create_state === "live" ? "0001_init" : null,
+            release_id: null,
+            error: this.create_state === "failed" ? this.create_error : null,
+            created_at: held?.created_at ?? now,
+            updated_at: now,
+          };
     this.tenants.set(label, tenant);
+    this.stored_attempt_keys.set(label, key);
     if (body.connector_key)
       this.stored_connector_keys.set(label, body.connector_key);
     if (body.platform_client) {
       this.stored_platform_clients.set(label, body.platform_client);
     }
     this.stored_orgs.set(label, body.org);
-    const answer = { tenant, created: !held };
+    // mirrors hosting's API: 201 when new or resuming from creating, 200 otherwise
+    const answer = { tenant, created: !held || held.state === "creating" };
     this.answers.set(key, answer);
     const lost = this.lost_put_answers.shift();
     if (lost) throw lost();

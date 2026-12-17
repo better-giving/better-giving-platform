@@ -832,7 +832,36 @@ describe("rerun", () => {
     expect(tenant_row).toBeDefined();
   });
 
-  test("adopting a creating tenant still ensures a partner_tenants row", async () => {
+  test("adopting a paused tenant makes no put_tenant call and still ensures a partner_tenants row", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    hosting.tenants.set("hope-water", {
+      label: "hope-water",
+      host: "hope-water.better.giving",
+      npo_id: npo.id,
+      state: "paused",
+      version: "1.0.0",
+      migration: "0001_init",
+      release_id: null,
+      error: null,
+      created_at: "2026-12-01T00:00:00Z",
+      updated_at: "2026-12-01T00:00:00Z",
+    });
+
+    const r = await run(hosting, npo.id);
+
+    expect(r.site.state).toBe("paused");
+    expect(r.ready).toBe(false);
+    expect(hosting.count("put_tenant")).toBe(0);
+    expect(await endpoints(npo.id)).toHaveLength(0);
+    const [tenant_row] = await t.db
+      .select()
+      .from(partner_tenants)
+      .where(eq(partner_tenants.npo_id, npo.id));
+    expect(tenant_row).toBeDefined();
+  });
+
+  test("resuming a creating tenant for the same nonprofit calls put_tenant and finishes live", async () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
     hosting.tenants.set("hope-water", {
@@ -850,8 +879,15 @@ describe("rerun", () => {
 
     const r = await run(hosting, npo.id);
 
-    expect(r.site.state).toBe("creating");
-    expect(r.ready).toBe(false);
+    expect(r.site.state).toBe("live");
+    expect(r.ready).toBe(true);
+    expect(hosting.count("put_tenant")).toBe(1);
+    expect(unseal(r.site.connector_key_sealed!)).toBe(
+      hosting.stored_connector_keys.get("hope-water")
+    );
+    expect(r.site.platform_client_id).toBe(
+      hosting.stored_platform_clients.get("hope-water")!.client_id
+    );
     const [tenant_row] = await t.db
       .select()
       .from(partner_tenants)
@@ -859,7 +895,173 @@ describe("rerun", () => {
     expect(tenant_row).toBeDefined();
   });
 
-  test("a tenant hosting is still creating is adopted as creating", async () => {
+  test("resuming a failed tenant for the same nonprofit calls put_tenant with fresh credentials and clears the error", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    hosting.create_state = "failed";
+    hosting.create_error = {
+      code: "provisioning_refused",
+      message: "site refused first facts",
+    };
+
+    const first = await run(hosting, npo.id);
+    expect(first.site.state).toBe("failed");
+    expect(first.site.last_error).toBe(
+      "provisioning_refused: site refused first facts"
+    );
+    expect(first.ready).toBe(false);
+    const first_key = hosting.stored_attempt_keys.get("hope-water")!;
+    const first_connector = hosting.stored_connector_keys.get("hope-water")!;
+
+    hosting.create_state = "live";
+    hosting.create_error = null;
+    const resumed = await run(hosting, npo.id);
+
+    expect(resumed.site.state).toBe("live");
+    expect(resumed.site.last_error).toBeNull();
+    expect(resumed.ready).toBe(true);
+    expect(hosting.count("put_tenant")).toBe(2);
+    const second_key = hosting.stored_attempt_keys.get("hope-water")!;
+    expect(second_key).not.toBe(first_key);
+    const second_connector = hosting.stored_connector_keys.get("hope-water")!;
+    expect(second_connector).not.toBe(first_connector);
+    expect(unseal(resumed.site.connector_key_sealed!)).toBe(second_connector);
+    expect(resumed.site.platform_client_id).toBe(
+      hosting.stored_platform_clients.get("hope-water")!.client_id
+    );
+  });
+
+  test("a timed-out create that left hosting in creating waits inside the lease, then resumes past it with a replacement attempt key", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    hosting.create_state = "creating";
+    hosting.lose_next_put_answer(timed_out);
+
+    const first = await run(hosting, npo.id);
+    expect(first.site.state).toBe("creating");
+    expect(first.site.last_error).toBe("hosting timed out");
+    expect(first.ready).toBe(false);
+    expect(hosting.tenants.get("hope-water")?.state).toBe("creating");
+    const first_attempt_key = hosting.stored_attempt_keys.get("hope-water")!;
+    const first_connector = hosting.stored_connector_keys.get("hope-water")!;
+    const first_client_id = first.site.platform_client_id!;
+    const first_updated_at = first.site.updated_at;
+
+    // inside the lease, a retry sees hosting's creating tenant without
+    // starting a racing put_tenant or extending the lease
+    hosting.create_state = "live";
+    const during_lease = await run(hosting, npo.id);
+    expect(during_lease.site.state).toBe("creating");
+    expect(during_lease.ready).toBe(false);
+    expect(hosting.count("put_tenant")).toBe(1);
+    expect(during_lease.site.platform_client_id).toBe(first_client_id);
+    expect(during_lease.site.updated_at).toBe(first_updated_at);
+
+    // past the lease, a retry resumes via put_tenant with a new attempt key
+    // and replacement credentials, matching hosting's attempt_key replacement rule
+    await age_attempt(npo.id);
+    const resumed = await run(hosting, npo.id);
+    expect(resumed.site.state).toBe("live");
+    expect(resumed.site.last_error).toBeNull();
+    expect(resumed.ready).toBe(true);
+    expect(hosting.count("put_tenant")).toBe(2);
+    const second_attempt_key = hosting.stored_attempt_keys.get("hope-water")!;
+    expect(second_attempt_key).not.toBe(first_attempt_key);
+    const second_connector = hosting.stored_connector_keys.get("hope-water")!;
+    expect(second_connector).not.toBe(first_connector);
+    expect(unseal(resumed.site.connector_key_sealed!)).toBe(second_connector);
+    expect(resumed.site.platform_client_id).toBe(
+      hosting.stored_platform_clients.get("hope-water")!.client_id
+    );
+  });
+
+  test("a timed-out create whose hosting tenant became failed waits inside the lease, then resumes past it", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    hosting.create_state = "failed";
+    hosting.create_error = {
+      code: "migration_failed",
+      message: "d1 migration failed",
+    };
+    hosting.lose_next_put_answer(timed_out);
+
+    const first = await run(hosting, npo.id);
+    expect(first.site.state).toBe("creating");
+    expect(first.site.last_error).toBe("hosting timed out");
+    const first_attempt_key = hosting.stored_attempt_keys.get("hope-water")!;
+    const first_client_id = first.site.platform_client_id!;
+
+    hosting.create_state = "live";
+    hosting.create_error = null;
+    const during_lease = await run(hosting, npo.id);
+    expect(during_lease.site.state).toBe("creating");
+    expect(during_lease.ready).toBe(false);
+    expect(hosting.count("put_tenant")).toBe(1);
+    expect(during_lease.site.platform_client_id).toBe(first_client_id);
+
+    await age_attempt(npo.id);
+    const resumed = await run(hosting, npo.id);
+    expect(resumed.site.state).toBe("live");
+    expect(resumed.site.last_error).toBeNull();
+    expect(resumed.ready).toBe(true);
+    expect(hosting.count("put_tenant")).toBe(2);
+    expect(hosting.stored_attempt_keys.get("hope-water")).not.toBe(
+      first_attempt_key
+    );
+    expect(unseal(resumed.site.connector_key_sealed!)).toBe(
+      hosting.stored_connector_keys.get("hope-water")
+    );
+  });
+
+  test("a timed-out create whose hosting tenant became paused is adopted inside the lease without put_tenant", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    hosting.create_state = "paused";
+    hosting.lose_next_put_answer(timed_out);
+
+    const first = await run(hosting, npo.id);
+    expect(first.site.state).toBe("creating");
+
+    const adopted = await run(hosting, npo.id);
+    expect(adopted.site.state).toBe("paused");
+    expect(adopted.ready).toBe(false);
+    expect(hosting.count("put_tenant")).toBe(1);
+  });
+
+  test.each(["creating", "failed", "paused"] as const)(
+    "a %s tenant held for another nonprofit is rejected as label_taken with no put_tenant",
+    async (state) => {
+      const npo = await seed_site_npo("hope-water");
+      const other = await seed_site_npo("other-org");
+      const hosting = new FakeHosting();
+      hosting.tenants.set("hope-water", {
+        label: "hope-water",
+        host: "hope-water.better.giving",
+        npo_id: other.id,
+        state,
+        version: null,
+        migration: null,
+        release_id: null,
+        error:
+          state === "failed"
+            ? { code: "migration_failed", message: "boom" }
+            : null,
+        created_at: "2026-12-01T00:00:00Z",
+        updated_at: "2026-12-01T00:00:00Z",
+      });
+
+      const r = await run(hosting, npo.id);
+
+      expect(r.ready).toBe(false);
+      expect(r.site.state).toBe("failed");
+      expect(r.site.last_error).toContain("label_taken");
+      expect(hosting.count("put_tenant")).toBe(0);
+      expect(await keys(npo.id)).toHaveLength(0);
+      expect(await endpoints(npo.id)).toHaveLength(0);
+    }
+  );
+
+  test("a put_tenant returning creating records creating without registering an endpoint", async () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
     hosting.create_state = "creating";
