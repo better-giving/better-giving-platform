@@ -15,6 +15,9 @@ vi.mock("#/errors/report", () => ({
   report_degraded: () => {},
   report_degraded_null: () => null,
 }));
+vi.mock("#/.server/auth", async () =>
+  (await import("$/auth/test-utils")).make_auth_mock()
+);
 vi.mock("./npo-new", () => ({ npo_new: vi.fn(), announce_approval: vi.fn() }));
 const routing = vi.hoisted(() => ({ on: true }));
 vi.mock("$/env", () => ({

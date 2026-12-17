@@ -4,7 +4,7 @@ import { vi } from "vitest";
 export interface AuthMockOpts {
   /** include get_session. pass object to set return value */
   session?: boolean | { user: any };
-  /** include user_ctx */
+  /** include user_ctx (default true) */
   user_ctx?: boolean;
   /** include auth_mdlwr, admin_mdlwr, npo_admin_mdlwr as vi.fn() */
   middleware?: boolean;
@@ -31,7 +31,7 @@ export function make_auth_mock(opts: AuthMockOpts = {}) {
     account_of: vi.fn(),
   };
 
-  if (opts.user_ctx) mock.user_ctx = _user_ctx;
+  if (opts.user_ctx !== false) mock.user_ctx = _user_ctx;
 
   if (opts.session) {
     mock.get_session =

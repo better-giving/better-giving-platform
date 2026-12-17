@@ -1,5 +1,6 @@
 import { type ActionFunction, href, redirect } from "react-router";
 import { literal, object, safeParse, variant } from "valibot";
+import { user_ctx } from "#/.server/auth";
 import { review_get } from "#/routes/platform.applications_.$id/api";
 import { lost_payout } from "#/routes/platform.applications_.$id/approvable";
 import { resp } from "@/helpers/https";
@@ -36,7 +37,7 @@ export const loader = async (args: Route.LoaderArgs) => {
   return null;
 };
 
-export const action: ActionFunction = async ({ request, params }) => {
+export const action: ActionFunction = async ({ request, params, context }) => {
   const fv: { reason?: string } | null | undefined = await request
     .json()
     .catch(() => undefined);
@@ -98,7 +99,13 @@ export const action: ActionFunction = async ({ request, params }) => {
   }
   const r = new Progress(reg, routing_on).banking_with(routing_on);
   if (!r) throw resp.status(400, "registration has incomplete steps");
-  const npo = await npo_new(r);
+  let actor: string | undefined;
+  try {
+    actor = context.get(user_ctx)?.email;
+  } catch {
+    // unit tests that omit user_ctx from a stubbed context
+  }
+  const npo = await npo_new(r, actor);
   console.info("NPO approved:", npo);
   return redirect(success);
 };
