@@ -1251,6 +1251,7 @@ describe("every response from this page", () => {
         })
       );
       expect(boom.status).toBe(500);
+      expect(boom.headers.has(RENDERED)).toBe(false);
       no_leak(boom);
     } finally {
       sel_spy.mockRestore();
@@ -1377,6 +1378,7 @@ describe("temporary legacy /photo-upload/:token route", () => {
         })
       );
       expect(mw_boom.status).toBe(500);
+      expect(mw_boom.headers.has(RENDERED)).toBe(false);
       no_leak(mw_boom);
     } finally {
       sel_spy.mockRestore();
