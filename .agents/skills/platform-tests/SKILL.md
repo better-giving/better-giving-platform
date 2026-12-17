@@ -20,9 +20,9 @@ Tests live under `src/`, `lib/` and `.server/`; `jobs/` has only `*.node.test.ts
 
 `src/__tests__/fixtures/` holds fixtures shared by two or more test files (`settlement.ts`, `funds.ts` take `db` first). A `vi.mock` factory cannot move there: hoisting lifts it above imports, causing a TDZ error if it closes over an import. Keep `vi.mock` blocks in each test file and pass `db` and captured-event arrays as arguments. Wrap seeds locally when defaults differ per file (`const seed_npo = (o) => insert_npo(db(), { registration_number: "EIN-FUNDS", ...o })`).
 
-Sibling components with the same shape share a **behavior contract** instead: `lead-form-contract.tsx` exports `describe_lead_form(Component, case)`, called at top level with each file's labels, values, and error map. A behavior belongs there only when both files assert it today; single-file behavior stays local. For the six donation method forms, `src/components/donation/methods/form-contract.test.tsx` runs `test.each` over shared behavior (error surface, amount rehydration, tip default and rehydration), while each method's `form.test.tsx` keeps what is unique to it.
+Sibling components with the same shape share a **behavior contract** instead: `src/__tests__/fixtures/lead-form-contract.tsx` exports `describe_lead_form(Component, case)`, called at top level with each file's labels, values, and error map. A behavior belongs there only when both files assert it today; single-file behavior stays local. For the six donation method forms, `src/components/donation/methods/form-contract.test.tsx` runs `test.each` over shared behavior (error surface, amount rehydration, tip default and rehydration), while each method's `form.test.tsx` keeps what is unique to it.
 
-`src/__tests__/conformance/walk.ts` feeds the seven `*-conformance.node.test.ts` sweeps: `sources_of(import.meta.url)` yields `{ file, text }` for every `.ts`/`.tsx`/`.css` file under `apps/platform/src` and `packages/ui/src`, skipping the caller. Pass a second argument to transform text first (elevation and motion sweeps strip comments because the token file's prose quotes those classes).
+`src/__tests__/conformance/walk.ts` feeds the `*-conformance.node.test.ts` sweeps: `sources_of(import.meta.url)` yields `{ file, text }` for every `.ts`/`.tsx`/`.css` file under `apps/platform/src` and `packages/ui/src`, skipping the caller. Pass a second argument to transform text first (elevation and motion sweeps strip comments because the token file's prose quotes those classes).
 
 ## Running Tests
 
@@ -121,7 +121,7 @@ Test a single press, as a person makes it. When one press on a new route is inte
 
 ### Dialog backdrop blocking clicks
 
-Modals are **Ark UI** — `src/components/route-modal.tsx` renders `Dialog.Backdrop` as `fixed inset-0 z-50`, which Playwright's actionability check flags as intercepting pointer events. (Older test comments blame a "base-ui inert overlay"; Base UI is not a dependency, though the workaround is right.) For buttons/links inside dialogs, use a native DOM click:
+Modals are **Ark UI** — `src/components/route-modal.tsx` renders `Dialog.Backdrop` as `fixed inset-0 bg-overlay z-scrim`, which Playwright's actionability check flags as intercepting pointer events. (Older test comments blame a "base-ui inert overlay"; Base UI is not a dependency, though the workaround is right.) For buttons/links inside dialogs, use a native DOM click:
 
 ```tsx
 (screen.getByRole("button", { name: /proceed/i }).element() as HTMLElement).click();
@@ -144,13 +144,13 @@ Full copy-paste templates for `createRoutesStub`, v8 middleware context (`future
 - **DB mock:** defer property access via a `Proxy` over a `vi.hoisted()` ref populated in `beforeAll` via `create_test_db()`. Inside `.server/`, import relative sibling paths (`../pg/db`, `../pg/test-utils/pglite`) instead of `$/pg/*`.
 - **Two-writer races (dedupe keys, compare-and-set):** concurrent writes in the same millisecond share a timestamped dedupe key even without compare-and-set. Fake only `Date` (`vi.useFakeTimers({ toFake: ["Date"], … })`) and advance 1ms on each `update` through the DB proxy (reset in `afterEach`). Freezing the clock makes the test unable to fail.
 - **Queue mock:** `vite.config.ts` injects per-key `process.env.<KEY>` defines plus a `process.env: {}` catch-all for browser tests (no `process` polyfill), so importing `$/kit/queue` works without `ReferenceError`, though tests typically mock `$/kit/queue` to assert payloads. `$/kit/queue` has **no `queue` export** — mock its flat named exports (`enqueue`, `schedule`, `don_dist`, `DEDUPE_WINDOW_MS`, `in_dedupe_window`) or use `make_queue_mock` from `#/__tests__/fixtures/queue`.
-- **MSW in Browser Mode:** global handlers live in `src/setup-tests-browser.ts` via `setupWorker` (not `setupServer`), reset in `afterEach`. Override per test with `mswWorker.use(handler)`. Reach for `vi.spyOn(globalThis, "fetch")` only when a call bypasses MSW (`src/__tests__/registration.test.tsx:221`).
+- **MSW in Browser Mode:** global handlers live in `src/setup-tests-browser.ts` via `setupWorker` (not `setupServer`), reset in `afterEach`. Override per test with `mswWorker.use(handler)`. Reach for `vi.spyOn(globalThis, "fetch")` only when a call bypasses MSW (`src/__tests__/registration.test.tsx`).
 
 ## Signed Cookies — Don't Mock the Secret Away
 
 `.server/env.ts` throws at module load if `APP_SESSION_SECRET`, `APP_COOKIE_SECRET`, or `APP_API_ENCRYPTION_KEY` is missing, so consumers read `app.session_secret` directly. Without that guard, `secrets: [undefined]` lets React Router treat the cookie as signed and fails 15s later with `DataError: HMAC key data must not be empty` on a missing heading.
 
-Consequence: a file importing `$/env` transitively without mocking it fails at **import** when a key is unset; `vi.mock("$/env", factory)` bypasses evaluation. Most route tests mock `#/.server/toast` (~20 files) or `$/env`. `src/__tests__/donation-settlement.test.tsx` and `src/__tests__/fund-donation-settlement.test.tsx` deliberately mock neither — they are the suite's only real browser coverage of cookie signing. Leave them unmocked.
+Consequence: a file importing `$/env` transitively without mocking it fails at **import** when a key is unset; `vi.mock("$/env", factory)` bypasses evaluation. Most route tests mock `#/.server/toast` or `$/env`. `src/__tests__/donation-settlement.test.tsx` and `src/__tests__/fund-donation-settlement.test.tsx` deliberately mock neither — they are the suite's only real browser coverage of cookie signing. Leave them unmocked.
 
 ## Integration & Flow Principles
 

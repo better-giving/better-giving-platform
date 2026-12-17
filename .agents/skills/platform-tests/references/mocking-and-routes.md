@@ -74,7 +74,7 @@ const screen = await render(<Component />);
 
 ### DB mock (PGLite proxy)
 
-Paths below are for a test in `src/`; from a test **inside `.server/`**, use relative sibling paths (`../pg/db`, `../pg/test-utils/pglite`) per `apps/platform/CLAUDE.md`:
+Paths below are for a test in `src/`; from a test **inside `.server/`**, use relative sibling paths (`../pg/db`, `../pg/test-utils/pglite`) per root `AGENTS.md` → Architecture:
 
 ```tsx
 import type { TestDb } from "$/pg/test-utils/pglite";
@@ -128,7 +128,7 @@ vi.mock("$/kit/queue", async () =>
 
 ## MSW Overrides, Fetch Spy, and Queue Capture
 
-Override global browser MSW handlers per test (`setup-tests-browser.ts:67-68` resets handlers in `afterEach`):
+Override global browser MSW handlers per test (`src/setup-tests-browser.ts` resets handlers in `afterEach`):
 
 ```tsx
 import { mswWorker } from "#/setup-tests-browser";
@@ -136,7 +136,7 @@ import { mswWorker } from "#/setup-tests-browser";
 mswWorker.use(don_intents_error_handler);
 ```
 
-Reach for a fetch spy only when the call bypasses MSW (`src/__tests__/registration.test.tsx:221`):
+Reach for a fetch spy only when the call bypasses MSW (`src/__tests__/registration.test.tsx`):
 
 ```tsx
 vi.spyOn(globalThis, "fetch").mockImplementationOnce(() =>
