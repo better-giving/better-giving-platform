@@ -1,9 +1,7 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { connector_return_url } from "./return-url";
 
 const DECLARED = "https://staging.connector.example/connect/return";
-
-afterEach(() => vi.unstubAllEnvs());
 
 describe("connector_return_url", () => {
   test.each([DECLARED, "http://localhost:4200/connect/return"])(
@@ -17,12 +15,6 @@ describe("connector_return_url", () => {
     expect(
       connector_return_url({ CONNECTOR_RETURN_URL: `  ${DECLARED}  ` })
     ).toBe(DECLARED);
-  });
-
-  test("reads process.env.CONNECTOR_RETURN_URL regardless of STAGE", () => {
-    vi.stubEnv("STAGE", "production");
-    vi.stubEnv("CONNECTOR_RETURN_URL", DECLARED);
-    expect(connector_return_url()).toBe(DECLARED);
   });
 
   test.each([

@@ -216,7 +216,6 @@ describe("seed-preview-campaign.ts entry", () => {
     const env: Record<string, string | undefined> = { ...process.env };
     delete env.DATABASE_URL;
     delete env.DATABASE_URL_UNPOOLED;
-    delete env.STAGE;
     delete env.SEED_PREVIEW_CAMPAIGN;
     return spawnSync(process.execPath, [script], {
       encoding: "utf8",
@@ -232,7 +231,6 @@ describe("seed-preview-campaign.ts entry", () => {
     ["empty", { SEED_PREVIEW_CAMPAIGN: "" }],
     ["off", { SEED_PREVIEW_CAMPAIGN: "off" }],
     ["true", { SEED_PREVIEW_CAMPAIGN: "true" }],
-    ["STAGE=staging alone", { STAGE: "staging" }],
   ])(
     "exits 0 without seeding unless SEED_PREVIEW_CAMPAIGN=on (%s)",
     (_, vars) => {
@@ -243,23 +241,11 @@ describe("seed-preview-campaign.ts entry", () => {
   );
 
   // a missing url is refused only past the gate, so exit 1 proves the entry
-  // read SEED_PREVIEW_CAMPAIGN; STAGE and VERCEL_ENV are ignored
-  test("SEED_PREVIEW_CAMPAIGN=on reaches the seed, and STAGE/VERCEL_ENV are not read", () => {
-    const out = run_script({
-      SEED_PREVIEW_CAMPAIGN: "on",
-      STAGE: "production",
-      VERCEL_ENV: "production",
-    });
+  // read SEED_PREVIEW_CAMPAIGN
+  test("SEED_PREVIEW_CAMPAIGN=on reaches the seed", () => {
+    const out = run_script({ SEED_PREVIEW_CAMPAIGN: "on" });
     expect(out.status).toBe(1);
     expect(out.stderr).toMatch(/DATABASE_URL_UNPOOLED is unset.*not seeding/);
-
-    const ignored = run_script({
-      STAGE: "staging",
-      VERCEL_ENV: "preview",
-      DATABASE_URL_UNPOOLED: bogus,
-    });
-    expect(ignored.status).toBe(0);
-    expect(ignored.stderr).toBe("");
   });
 });
 

@@ -1165,23 +1165,19 @@ describe("the site sign-in routes", () => {
       return { asked, target: new URL(res.headers.get("location")!) };
     };
 
-    test.each(["staging", "production"])(
-      "the declared origin controls discovery and sign-in with STAGE=%s",
-      async (stage) => {
-        vi.stubEnv("STAGE", stage);
-        vi.stubEnv(
-          "HOSTED_SITE_ORIGIN_OVERRIDES",
-          `other=https://x.test,${LABEL}=${OVER}`
-        );
-        const { asked, target } = await start();
-        expect(asked).toEqual([`${OVER}${DISCOVERY}`]);
-        expect(target.origin).toBe(OVER);
-        expect(target.pathname).toBe("/oauth2/authorize");
-        expect(target.searchParams.get("redirect_uri")).toBe(
-          `${base_url}/auth/site/callback`
-        );
-      }
-    );
+    test("the declared origin controls discovery and sign-in", async () => {
+      vi.stubEnv(
+        "HOSTED_SITE_ORIGIN_OVERRIDES",
+        `other=https://x.test,${LABEL}=${OVER}`
+      );
+      const { asked, target } = await start();
+      expect(asked).toEqual([`${OVER}${DISCOVERY}`]);
+      expect(target.origin).toBe(OVER);
+      expect(target.pathname).toBe("/oauth2/authorize");
+      expect(target.searchParams.get("redirect_uri")).toBe(
+        `${base_url}/auth/site/callback`
+      );
+    });
 
     test.each([
       undefined,

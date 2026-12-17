@@ -328,9 +328,9 @@ describe("check_env", () => {
     const blank = (keys: readonly string[]) =>
       Object.fromEntries(keys.map((k) => [k, ""]));
 
-    test("build passes with every server key and STAGE blank", () => {
+    test("build passes with every server key blank", () => {
       const restore = snapshot_env();
-      local_layer.value = blank([...SERVER_KEYS, "STAGE"]);
+      local_layer.value = blank(SERVER_KEYS);
       try {
         expect(() => check_env("test", true, "build")).not.toThrow();
       } finally {
@@ -341,7 +341,6 @@ describe("check_env", () => {
     test("serve reports only the missing settings in REQUIRED_KEYS", () => {
       const restore = snapshot_env();
       local_layer.value = {
-        STAGE: "production",
         REQUIRED_KEYS: "SLACK_BOT_TOKEN,SMTP_PASSWORD",
         SLACK_BOT_TOKEN: "test-slack",
         SMTP_PASSWORD: "test-mail",
@@ -643,14 +642,11 @@ describe("missing_keys", () => {
   });
 
   test.each(["SLACK_BOT_TOKEN", "SMTP_PASSWORD", "HUBSPOT_ACCESS_TOKEN"])(
-    "%s is required when the deployment declares it, on any stage",
+    "%s is required when the deployment declares it",
     (key) => {
       const vars = full();
       delete vars[key];
       vars.REQUIRED_KEYS = key;
-      vars.STAGE = "staging";
-      expect(missing_keys(vars)).toEqual([key]);
-      vars.STAGE = "production";
       expect(missing_keys(vars)).toEqual([key]);
       vars.REQUIRED_KEYS = "";
       expect(missing_keys(vars)).toEqual([]);

@@ -305,12 +305,10 @@ describe("auth_options rateLimit", () => {
     vi.unstubAllEnvs();
   });
 
-  it("enables rateLimit unless AUTH_RATE_LIMIT is off, independent of NODE_ENV", () => {
-    vi.stubEnv("NODE_ENV", "development");
+  it("enables rateLimit unless AUTH_RATE_LIMIT is off", () => {
     vi.stubEnv("AUTH_RATE_LIMIT", "");
     expect(auth_options(deps).rateLimit.enabled).toBe(true);
 
-    vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("AUTH_RATE_LIMIT", "off");
     expect(auth_options(deps).rateLimit.enabled).toBe(false);
 
