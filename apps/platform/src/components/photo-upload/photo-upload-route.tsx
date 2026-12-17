@@ -32,9 +32,9 @@ const is_photo_type = ({ type, name }: Pick<File, "type" | "name">) =>
     ? PHOTO_TYPES.includes(type)
     : PHOTO_EXTENSIONS.some((ext) => name.toLowerCase().endsWith(ext));
 
-/** holds a pick or drop the server would refuse, before it is sent: Vercel
- * answers a body over its 4.5 MB limit with its own error page before the
- * action runs. Sets the input's validity and leaves showing it to the page.
+/** holds a pick or drop the server would refuse, before it is sent, so the
+ * visitor gets an immediate refusal instead of uploading a file the action
+ * will reject. Sets the input's validity and leaves showing it to the page.
  * true when it held the pick */
 export function hold_unfit(input: PhotoInput): boolean {
   const file = input.files?.[0];
