@@ -283,6 +283,7 @@ export function Turnstile({
       <div
         ref={container_ref}
         aria-hidden={!interactive || undefined}
+        inert={!interactive || undefined}
         className={interactive ? classes : OFFSCREEN}
       />
     </>

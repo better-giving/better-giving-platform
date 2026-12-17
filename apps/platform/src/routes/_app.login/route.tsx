@@ -95,7 +95,7 @@ export const action = async ({ request, url }: Route.ActionArgs) => {
         errors: {
           root: { server: { type: "value", message: TURNSTILE_ERROR_MSG } },
         },
-        receivedValues: payload.receivedValues,
+        receivedValues: { email: payload.receivedValues.email },
       } satisfies IFormInvalid<ISignIn>;
     }
 

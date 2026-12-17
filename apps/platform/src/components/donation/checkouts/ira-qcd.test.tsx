@@ -169,6 +169,10 @@ describe("ira qcd checkout", () => {
       </TurnstileProvider>
     );
     await vi.waitFor(() => expect(seq).toBe(1));
+    expect(window.turnstile.render).toHaveBeenCalledWith(
+      expect.any(HTMLElement),
+      expect.objectContaining({ action: "donation-notification" })
+    );
     await notify(screen);
 
     await expect

@@ -35,7 +35,17 @@ export function InitForm(props: Props) {
   }, [fetcher.data, setFocus]);
 
   return (
-    <fetcher.Form method="POST" onSubmit={handleSubmit} className="solo-card">
+    <fetcher.Form
+      method="POST"
+      onSubmit={(e) => {
+        if (fetcher.state !== "idle") {
+          e.preventDefault();
+          return;
+        }
+        return handleSubmit(e);
+      }}
+      className="solo-card"
+    >
       <h1 className="text-center text-xl sm:text-2xl font-bold">
         Reset your password
       </h1>
@@ -43,28 +53,30 @@ export function InitForm(props: Props) {
         Enter your registered email to reset password
       </p>
 
-      <Input
-        {...register("email")}
-        placeholder="Email address"
-        classes={{ container: "mt-6" }}
-        icon={Mail}
-        error={errors.email?.message}
-      />
+      <fieldset disabled={fetcher.state !== "idle"} className="contents">
+        <Input
+          {...register("email")}
+          placeholder="Email address"
+          classes={{ container: "mt-6" }}
+          icon={Mail}
+          error={errors.email?.message}
+        />
 
-      <Turnstile
-        action="password-reset"
-        on_token={set_turnstile_token}
-        reset_key={fetcher.data}
-        classes="mt-4"
-      />
+        <Turnstile
+          action="password-reset"
+          on_token={set_turnstile_token}
+          reset_key={fetcher.data}
+          classes="mt-4"
+        />
 
-      <button
-        disabled={fetcher.state !== "idle"}
-        type="submit"
-        className="mt-6 w-full btn btn-lg btn-primary"
-      >
-        {fetcher.state !== "idle" ? "Sending..." : "Send Code"}
-      </button>
+        <button
+          disabled={fetcher.state !== "idle"}
+          type="submit"
+          className="mt-6 w-full btn btn-lg btn-primary"
+        >
+          {fetcher.state !== "idle" ? "Sending..." : "Send Code"}
+        </button>
+      </fieldset>
 
       <Link
         to={login_url(props.to)}

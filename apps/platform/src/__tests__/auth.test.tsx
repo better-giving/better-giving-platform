@@ -773,6 +773,34 @@ describe("login flow", () => {
       expect.objectContaining({ token: "tok_2", action: "login" })
     );
   });
+
+  it("resets the spent Turnstile token after a wrong-password refusal so retry sends a fresh token", async () => {
+    await create_verified_user();
+
+    const Stub = login_stub();
+    const screen = await render(<Stub initialEntries={["/login"]} />);
+    await vi.waitFor(() => expect(turnstile_seq).toBe(1));
+
+    await screen.getByLabelText("Email", { exact: true }).fill(TEST_EMAIL);
+    await screen.getByPlaceholder("Password").fill("wrong-password");
+    await screen.getByRole("button", { name: "Log in", exact: true }).click();
+
+    await expect
+      .element(screen.getByText(/invalid email or password/i))
+      .toBeVisible();
+    expect(mock_verify_turnstile).toHaveBeenCalledWith(
+      expect.objectContaining({ token: "tok_1", action: "login" })
+    );
+
+    await vi.waitFor(() => expect(turnstile_reset).toHaveBeenCalledTimes(1));
+    await screen.getByPlaceholder("Password").fill(TEST_PW);
+    await screen.getByRole("button", { name: "Log in", exact: true }).click();
+
+    await expect.element(screen.getByTestId("marketplace")).toBeVisible();
+    expect(mock_verify_turnstile).toHaveBeenLastCalledWith(
+      expect.objectContaining({ token: "tok_2", action: "login" })
+    );
+  });
 });
 
 describe("password reset flow", () => {

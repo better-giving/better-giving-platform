@@ -125,9 +125,9 @@ describe("verify_turnstile", () => {
 
     expect(res).toEqual({ ok: true });
     const [, init] = fetch_mock.mock.calls[0]!;
-    expect((init.body as URLSearchParams).get("secret")).toBe(
-      "override-secret"
-    );
+    const params = init.body as URLSearchParams;
+    expect(params.get("secret")).toBe("override-secret");
+    expect(params.has("remoteip")).toBe(false);
   });
 
   test("rejects missing, blank, or oversized tokens without calling siteverify", async () => {

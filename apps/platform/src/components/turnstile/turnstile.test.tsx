@@ -1,6 +1,8 @@
+import { HttpResponse, http } from "msw";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
+import { mswWorker } from "#/setup-tests-browser";
 import { TURNSTILE_FIELD, TURNSTILE_SCRIPT_SRC } from "@/turnstile";
 import {
   _reset_turnstile_loader,
@@ -69,11 +71,13 @@ describe("Turnstile component", () => {
 
     const box = screen.container.querySelector<HTMLDivElement>("div");
     expect(box?.getAttribute("aria-hidden")).toBe("true");
+    expect(box?.inert).toBe(true);
     expect(box?.className).toContain("size-0");
 
     last_options!["before-interactive-callback"]();
     await vi.waitFor(() => {
       expect(box?.getAttribute("aria-hidden")).toBeNull();
+      expect(box?.inert).toBe(false);
       expect(box?.className).toBe("mt-4");
     });
 
@@ -84,6 +88,7 @@ describe("Turnstile component", () => {
       );
       expect(input?.value).toBe("tok_abc");
       expect(box?.getAttribute("aria-hidden")).toBe("true");
+      expect(box?.inert).toBe(true);
     });
     expect(on_token).toHaveBeenLastCalledWith("tok_abc");
 
@@ -98,22 +103,40 @@ describe("Turnstile component", () => {
 
     last_options!.callback("tok_2");
     await vi.waitFor(() => expect(on_token).toHaveBeenLastCalledWith("tok_2"));
+    last_options!["before-interactive-callback"]();
+    await vi.waitFor(() => expect(box?.getAttribute("aria-hidden")).toBeNull());
     last_options!["error-callback"]();
     await vi.waitFor(() => {
       const input = screen.container.querySelector<HTMLInputElement>(
         `input[name="${TURNSTILE_FIELD}"]`
       );
       expect(input?.value).toBe("");
+      expect(box?.getAttribute("aria-hidden")).toBe("true");
+      expect(box?.inert).toBe(true);
     });
+    expect(on_token).toHaveBeenLastCalledWith("");
 
     last_options!.callback("tok_3");
     await vi.waitFor(() => expect(on_token).toHaveBeenLastCalledWith("tok_3"));
+    last_options!["before-interactive-callback"]();
+    await vi.waitFor(() => expect(box?.getAttribute("aria-hidden")).toBeNull());
     last_options!["timeout-callback"]();
     await vi.waitFor(() => {
       const input = screen.container.querySelector<HTMLInputElement>(
         `input[name="${TURNSTILE_FIELD}"]`
       );
       expect(input?.value).toBe("");
+      expect(box?.getAttribute("aria-hidden")).toBe("true");
+      expect(box?.inert).toBe(true);
+    });
+    expect(on_token).toHaveBeenLastCalledWith("");
+
+    last_options!["before-interactive-callback"]();
+    await vi.waitFor(() => expect(box?.getAttribute("aria-hidden")).toBeNull());
+    last_options!["after-interactive-callback"]();
+    await vi.waitFor(() => {
+      expect(box?.getAttribute("aria-hidden")).toBe("true");
+      expect(box?.inert).toBe(true);
     });
   });
 
@@ -152,14 +175,20 @@ describe("Turnstile component", () => {
     expect(api_mock.remove).toHaveBeenCalledWith("widget-1");
   });
 
-  test("defers rendering until active becomes true", async () => {
+  test("defers rendering until active becomes true and removes widget when deactivated", async () => {
+    const on_token = vi.fn();
     function Harness() {
       const [active, set_active] = useState(false);
       return (
         <TurnstileProvider site_key="0xSITEKEY">
-          <Turnstile action="newsletter" active={active} theme="dark" />
-          <button type="button" onClick={() => set_active(true)}>
-            Activate
+          <Turnstile
+            action="newsletter"
+            active={active}
+            theme="dark"
+            on_token={on_token}
+          />
+          <button type="button" onClick={() => set_active((a) => !a)}>
+            Toggle
           </button>
         </TurnstileProvider>
       );
@@ -168,63 +197,63 @@ describe("Turnstile component", () => {
     const screen = await render(<Harness />);
     expect(api_mock.render).not.toHaveBeenCalled();
 
-    await screen.getByRole("button", { name: "Activate", exact: true }).click();
+    const toggle = screen.getByRole("button", { name: "Toggle", exact: true });
+    await toggle.click();
     await vi.waitFor(() => expect(api_mock.render).toHaveBeenCalledTimes(1));
     expect(last_options).toMatchObject({
       action: "newsletter",
       theme: "dark",
     });
+
+    last_options!.callback("tok_active");
+    await vi.waitFor(() =>
+      expect(on_token).toHaveBeenLastCalledWith("tok_active")
+    );
+
+    await toggle.click();
+    await vi.waitFor(() =>
+      expect(api_mock.remove).toHaveBeenCalledWith("widget-1")
+    );
+    expect(on_token).toHaveBeenLastCalledWith("");
   });
 
-  test("injects script tag, cleans up on load error, and retries on reset_key change", async () => {
+  test("injects script tag, removes it from head on load error, and retries on reset_key change", async () => {
     window.turnstile = undefined;
-    const orig_append = document.head.appendChild.bind(document.head);
-    const scripts: HTMLScriptElement[] = [];
-    const append_spy = vi
-      .spyOn(document.head, "appendChild")
-      .mockImplementation(<T extends Node>(node: T): T => {
-        if (
-          node instanceof HTMLScriptElement &&
-          node.src === TURNSTILE_SCRIPT_SRC
-        ) {
-          // Avoid hitting the network in test; let the test drive load/error events.
-          const fake = document.createElement("script");
-          fake.setAttribute("src", TURNSTILE_SCRIPT_SRC);
-          scripts.push(node);
-          return node;
-        }
-        return orig_append(node);
-      });
+    const script_selector = `script[src^="${TURNSTILE_SCRIPT_SRC.split("?")[0]}"]`;
+    let attempts = 0;
+    mswWorker.use(
+      http.get(TURNSTILE_SCRIPT_SRC.split("?")[0]!, () => {
+        attempts += 1;
+        if (attempts === 1) return HttpResponse.error();
+        window.turnstile = api_mock;
+        return HttpResponse.text("", {
+          headers: { "content-type": "application/javascript" },
+        });
+      })
+    );
 
-    try {
-      function Harness() {
-        const [reset_key, set_reset] = useState(0);
-        return (
-          <TurnstileProvider site_key="0xSITEKEY">
-            <Turnstile action="signup" reset_key={reset_key} />
-            <button type="button" onClick={() => set_reset((n) => n + 1)}>
-              Retry
-            </button>
-          </TurnstileProvider>
-        );
-      }
-
-      const screen = await render(<Harness />);
-      await vi.waitFor(() => expect(scripts).toHaveLength(1));
-
-      // First script load fails
-      scripts[0]!.dispatchEvent(new Event("error"));
-      await vi.waitFor(() => expect(api_mock.render).not.toHaveBeenCalled());
-
-      // Retry via reset_key triggers a fresh script tag
-      await screen.getByRole("button", { name: "Retry", exact: true }).click();
-      await vi.waitFor(() => expect(scripts).toHaveLength(2));
-
-      window.turnstile = api_mock;
-      scripts[1]!.dispatchEvent(new Event("load"));
-      await vi.waitFor(() => expect(api_mock.render).toHaveBeenCalledTimes(1));
-    } finally {
-      append_spy.mockRestore();
+    function Harness() {
+      const [reset_key, set_reset] = useState(0);
+      return (
+        <TurnstileProvider site_key="0xSITEKEY">
+          <Turnstile action="signup" reset_key={reset_key} />
+          <button type="button" onClick={() => set_reset((n) => n + 1)}>
+            Retry
+          </button>
+        </TurnstileProvider>
+      );
     }
+
+    const screen = await render(<Harness />);
+    await vi.waitFor(() => {
+      expect(attempts).toBe(1);
+      expect(document.querySelector(script_selector)).toBeNull();
+    });
+    expect(api_mock.render).not.toHaveBeenCalled();
+
+    await screen.getByRole("button", { name: "Retry", exact: true }).click();
+    await vi.waitFor(() => expect(api_mock.render).toHaveBeenCalledTimes(1));
+    expect(attempts).toBe(2);
+    expect(document.querySelector(script_selector)).not.toBeNull();
   });
 });
