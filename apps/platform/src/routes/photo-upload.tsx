@@ -1,14 +1,17 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { data } from "react-router";
 import { PhotoUploadPage, type PhotoView } from "#/components/photo-upload";
-import { report_error } from "#/errors/report";
 import {
   photo_too_large,
   photo_types,
   photo_wrong_type,
   upload_limits,
 } from "@/constants/upload";
-import { read_photo_page, save_photo } from "$/connector/photo-page";
+import {
+  read_photo_page,
+  save_photo,
+  save_photo_json,
+} from "$/connector/photo-page";
 import { db } from "$/pg/db";
 import type { Route } from "./+types/photo-upload";
 
@@ -45,15 +48,8 @@ const upload_as_json: Route.MiddlewareFunction = async ({ request }, next) => {
     ?.toLowerCase()
     .startsWith("application/json");
   if (request.method !== "POST" || !wants_json) return next();
-  try {
-    const { page, status } = await save_photo(db, request, token_of(request));
-    // built here, so the `headers` export never reaches it
-    return Response.json(page, { status, headers: PRIVATE });
-  } catch (err) {
-    // a throw before `next()` bypasses this route's `headers()` export
-    report_error(err, { where: "photo upload" });
-    return new Response(null, { status: 500, headers: PRIVATE });
-  }
+  // built here, so the `headers` export never reaches it
+  return save_photo_json(db, request, token_of(request), PRIVATE);
 };
 
 export const middleware = [upload_as_json];

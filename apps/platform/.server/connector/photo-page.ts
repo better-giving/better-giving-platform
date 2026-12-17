@@ -196,3 +196,20 @@ export async function save_photo(
     return failed;
   }
 }
+
+/** json response for scripted and connector uploads, keeping `headers` even if
+ * a throw happens before the route's own `headers()` export can run */
+export async function save_photo_json(
+  db: DbOrTx,
+  request: Request,
+  token: string,
+  headers: HeadersInit
+): Promise<Response> {
+  try {
+    const { page, status } = await save_photo(db, request, token);
+    return Response.json(page, { status, headers });
+  } catch (err) {
+    report_error(err, { where: "photo upload" });
+    return new Response(null, { status: 500, headers });
+  }
+}
