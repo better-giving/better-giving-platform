@@ -142,7 +142,7 @@ describe("ira qcd checkout", () => {
     window.turnstile = {
       render: vi.fn((_el, opts) => {
         cb = opts.callback;
-        cb(`tok_${++seq}`);
+        cb?.(`tok_${++seq}`);
         return "w-ira";
       }),
       reset,

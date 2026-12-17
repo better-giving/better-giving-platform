@@ -62,7 +62,7 @@ describe("check-email", () => {
     window.turnstile = {
       render: vi.fn((_el, opts) => {
         cb = opts.callback;
-        cb(`tok_${++seq}`);
+        cb?.(`tok_${++seq}`);
         return "w-check";
       }),
       reset,
