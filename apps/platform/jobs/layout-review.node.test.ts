@@ -33,11 +33,10 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 
-// .env.test carries a gateway key, so an unmocked pick would call the real gateway
-const jev_choice = vi.hoisted(() =>
+const clef_choice = vi.hoisted(() =>
   vi.fn(async (_state: Record<string, unknown>) => null as string | null)
 );
-vi.mock("$/jev", () => ({ jev_choice }));
+vi.mock("$/clef", () => ({ clef_choice }));
 
 // one org's fund read fails when its id is named here
 const fail_funds_for = vi.hoisted(() => ({ id: null as number | null }));
@@ -56,9 +55,8 @@ vi.mock("#/.server/funds", async (real: () => Promise<object>) => {
   };
 });
 
-const { jev_enabled, parse_cli, review_rows, summarize, to_csv } = await import(
-  "./layout-review"
-);
+const { clef_enabled, parse_cli, review_rows, summarize, to_csv } =
+  await import("./layout-review");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 
 const ORIGIN = "https://staging.example";
@@ -74,7 +72,7 @@ afterAll(async () => {
 // each test reads every published org, so each starts from none
 beforeEach(async () => {
   await test_db.current!.client.exec("truncate npos cascade");
-  jev_choice.mockReset().mockResolvedValue(null);
+  clef_choice.mockReset().mockResolvedValue(null);
   fail_funds_for.id = null;
 });
 
@@ -145,7 +143,7 @@ async function seed_campaign(owner_npo_id: number, id: string) {
 }
 
 describe("layout review rows", () => {
-  it("measures each published, active org as its page does, with no Jev column when Jev gives no answer", async () => {
+  it("measures each published, active org as its page does, with no Clef column when Clef gives no answer", async () => {
     const npo = await seed_npo({
       name: " Shape Org ",
       tagline: "  Water first ",
@@ -178,14 +176,30 @@ describe("layout review rows", () => {
       .values(
         [
           // the page lists featured videos only, and plays YouTube links only
-          { id: "review-v1", url: "https://youtu.be/review-v1xx", featured: true },
-          { id: "review-v2", url: "https://youtu.be/review-v2xx", featured: true },
-          { id: "review-v3", url: "https://youtu.be/review-v3xx", featured: false },
-          { id: "review-v4", url: "https://vimeo.com/123456789", featured: true },
+          {
+            id: "review-v1",
+            url: "https://youtu.be/review-v1xx",
+            featured: true,
+          },
+          {
+            id: "review-v2",
+            url: "https://youtu.be/review-v2xx",
+            featured: true,
+          },
+          {
+            id: "review-v3",
+            url: "https://youtu.be/review-v3xx",
+            featured: false,
+          },
+          {
+            id: "review-v4",
+            url: "https://vimeo.com/123456789",
+            featured: true,
+          },
         ].map((v) => ({ ...v, npo_id: npo.id, type: "video" as const }))
       );
 
-    const rows = await review_rows({ origin: ORIGIN, jev: true });
+    const rows = await review_rows({ origin: ORIGIN, clef: true });
 
     expect(rows).toEqual([
       {
@@ -203,49 +217,49 @@ describe("layout review rows", () => {
         videos: 2,
         items_total: 6,
         threshold: "hub",
-        jev: null,
+        clef: null,
         error: null,
       },
     ]);
   });
 
-  it("puts the orgs where Jev and the thresholds disagree first, then the rest by name", async () => {
+  it("puts the orgs where Clef and the thresholds disagree first, then the rest by name", async () => {
     // no story and no items: the thresholds say intro for all three
     await seed_npo({ name: "Bravo Org" });
     await seed_npo({ name: "Charlie Group" });
     await seed_npo({ name: "Alpha" });
-    // Jev sees measures only, so the name's length tells the orgs apart
+    // Clef sees measures only, so the name's length tells the orgs apart
     const by_name_chars: Record<number, string | null> = {
       5: null,
       9: "intro",
       13: "cover",
     };
-    jev_choice.mockImplementation(
+    clef_choice.mockImplementation(
       async (state) => by_name_chars[state.name_chars as number]!
     );
 
-    const rows = await review_rows({ origin: ORIGIN, jev: true });
+    const rows = await review_rows({ origin: ORIGIN, clef: true });
 
     expect(rows).toMatchObject([
-      { name: "Charlie Group", threshold: "intro", jev: "cover" },
-      { name: "Alpha", threshold: "intro", jev: null },
-      { name: "Bravo Org", threshold: "intro", jev: "intro" },
+      { name: "Charlie Group", threshold: "intro", clef: "cover" },
+      { name: "Alpha", threshold: "intro", clef: null },
+      { name: "Bravo Org", threshold: "intro", clef: "intro" },
     ]);
   });
 
-  it("asks Jev about at most four orgs at once", async () => {
-    // distinct shapes: Jev's answers are kept per shape
+  it("asks Clef about at most four orgs at once", async () => {
+    // distinct shapes: Clef's answers are kept per shape
     for (let i = 0; i < 7; i++) await seed_npo({ name: "Q".repeat(30 + i) });
     let in_flight = 0;
     let peak = 0;
-    jev_choice.mockImplementation(async () => {
+    clef_choice.mockImplementation(async () => {
       peak = Math.max(peak, ++in_flight);
       await new Promise((r) => setTimeout(r, 20));
       in_flight--;
       return "cover";
     });
 
-    const rows = await review_rows({ origin: ORIGIN, jev: true });
+    const rows = await review_rows({ origin: ORIGIN, clef: true });
 
     expect(rows).toHaveLength(7);
     expect(peak).toBe(4);
@@ -256,7 +270,7 @@ describe("layout review rows", () => {
     await seed_npo({ name: "Alpha" });
     await seed_npo({ name: "Charlie Group" });
 
-    const rows = await review_rows({ origin: ORIGIN, limit: 2, jev: true });
+    const rows = await review_rows({ origin: ORIGIN, limit: 2, clef: true });
 
     expect(rows.map((r) => r.name)).toEqual(["Alpha", "Bravo Org"]);
   });
@@ -266,7 +280,7 @@ describe("layout review rows", () => {
     const broken = await seed_npo({ name: "Bravo Org" });
     fail_funds_for.id = broken.id;
 
-    const rows = await review_rows({ origin: ORIGIN, jev: true });
+    const rows = await review_rows({ origin: ORIGIN, clef: true });
 
     expect(rows).toEqual([
       {
@@ -283,26 +297,27 @@ describe("layout review rows", () => {
     ]);
   });
 
-  it("asks Jev nothing when it is disabled", async () => {
+  it("asks Clef nothing when it is disabled", async () => {
     await seed_npo();
-    jev_choice.mockResolvedValue("cover");
+    clef_choice.mockResolvedValue("cover");
 
-    const rows = await review_rows({ origin: ORIGIN, jev: false });
+    const rows = await review_rows({ origin: ORIGIN, clef: false });
 
-    expect(rows.map((r) => "jev" in r && r.jev)).toEqual([null]);
-    expect(jev_choice).not.toHaveBeenCalled();
+    expect(rows.map((r) => "clef" in r && r.clef)).toEqual([null]);
+    expect(clef_choice).not.toHaveBeenCalled();
   });
 });
 
-describe("layout review jev key", () => {
+describe("layout review clef credentials", () => {
   it.each([
-    [undefined, false],
-    ["", false],
-    // what .env.example ships
-    ["placeholder", false],
-    ["vck_real", true],
-  ])("treats %j as Jev enabled: %s", (key, enabled) => {
-    expect(jev_enabled(key)).toBe(enabled);
+    [undefined, "acct", "tok", false],
+    ["bg-platform-staging", undefined, "tok", false],
+    ["bg-platform-staging", "acct", undefined, false],
+    ["bg-platform-staging", "placeholder", "tok", false],
+    ["bg-platform-staging", "acct", "placeholder", false],
+    ["bg-platform-staging", "acct", "tok", true],
+  ])("treats %j / %j / %j as Clef enabled: %s", (gw, acct, tok, enabled) => {
+    expect(clef_enabled(gw, acct, tok)).toBe(enabled);
   });
 });
 
@@ -322,20 +337,20 @@ describe("layout review csv", () => {
     videos: 0,
     items_total: 3,
     threshold: "article",
-    jev: "cover",
+    clef: "cover",
     error: null,
   } as const;
 
-  it("writes one header line and one quoted line per org, agree left blank without a Jev answer", () => {
+  it("writes one header line and one quoted line per org, agree left blank without a Clef answer", () => {
     const csv = to_csv([
       row,
-      { ...row, id: 8, name: "=HYPERLINK(1)", jev: null },
-      { ...row, id: 9, name: "Same", jev: "article" },
+      { ...row, id: 8, name: "=HYPERLINK(1)", clef: null },
+      { ...row, id: 9, name: "Same", clef: "article" },
     ]);
 
     expect(csv).toBe(
       [
-        "id,name,link,story_chars,tagline_chars,name_chars,has_banner,has_logo,campaigns,supporters,programs,videos,items_total,threshold,jev,agree,error",
+        "id,name,link,story_chars,tagline_chars,name_chars,has_banner,has_logo,campaigns,supporters,programs,videos,items_total,threshold,clef,agree,error",
         `7,"Wells, ""Water"" & Co",${ORIGIN}/org/wells,400,0,19,false,true,1,0,2,0,3,article,cover,false,`,
         // a spreadsheet would run a name that opens like a formula
         `8,'=HYPERLINK(1),${ORIGIN}/org/wells,400,0,19,false,true,1,0,2,0,3,article,,,`,
@@ -362,7 +377,7 @@ describe("layout review csv", () => {
 });
 
 describe("layout review summary", () => {
-  const ok = (jev: "intro" | null) =>
+  const ok = (clef: "intro" | null) =>
     ({
       id: 1,
       name: "A",
@@ -378,15 +393,15 @@ describe("layout review summary", () => {
       videos: 0,
       items_total: 0,
       threshold: "intro",
-      jev,
+      clef,
       error: null,
     }) as const;
   const failed = { id: 2, name: "B", link: `${ORIGIN}/org/b`, error: "x" };
 
-  it("counts the picks and exits 0 when Jev answered", () => {
+  it("counts the picks and exits 0 when Clef answered", () => {
     expect(summarize([ok("intro"), ok(null)], true)).toEqual({
       lines: [
-        "layout-review: 2 orgs · 0 disagree · 1 agree · 1 with no answer from Jev",
+        "layout-review: 2 orgs · 0 disagree · 1 agree · 1 with no answer from Clef",
       ],
       code: 0,
     });
@@ -395,24 +410,24 @@ describe("layout review summary", () => {
   it("exits 1 with the count when any org failed, the rest still counted", () => {
     expect(summarize([ok("intro"), failed, failed], true)).toEqual({
       lines: [
-        "layout-review: 3 orgs · 0 disagree · 1 agree · 0 with no answer from Jev · 2 failed",
+        "layout-review: 3 orgs · 0 disagree · 1 agree · 0 with no answer from Clef · 2 failed",
         "layout-review: 2 orgs failed to read; their error column says why",
       ],
       code: 1,
     });
   });
 
-  it("exits 1 when Jev answered none of the orgs with a key set", () => {
+  it("exits 1 when Clef answered none of the orgs with credentials set", () => {
     expect(summarize([ok(null), ok(null)], true)).toEqual({
       lines: [
-        "layout-review: 2 orgs · 0 disagree · 0 agree · 2 with no answer from Jev",
-        "layout-review: Jev answered none of 2 orgs with a key set — check AI_GATEWAY_API_KEY",
+        "layout-review: 2 orgs · 0 disagree · 0 agree · 2 with no answer from Clef",
+        "layout-review: Clef answered none of 2 orgs with credentials set — check AI_GATEWAY_ID / CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN",
       ],
       code: 1,
     });
   });
 
-  it("exits 0 with no Jev answers when Jev was disabled", () => {
+  it("exits 0 with no Clef answers when Clef was disabled", () => {
     expect(summarize([ok(null)], false).code).toBe(0);
   });
 });
@@ -509,7 +524,7 @@ function run_job(
 
 /** stands in for the modules that reach Neon and the gateway, so the job runs
  * end to end with no network: `FAKE_ORGS` orgs, `FAKE_FAIL_ID`'s read throws,
- * `FAKE_JEV=answer` makes Jev answer */
+ * `FAKE_CLEF=answer` makes Clef answer */
 const FAKES = `
 import { plugin } from "bun";
 const stub = (b, re, contents) =>
@@ -541,7 +556,7 @@ plugin({
     stub(b, /\\/org\\.\\$org\\._index\\/api\\.ts$/, "export const MAX_VIDEOS = 3;");
     stub(b, /\\/\\.server\\/org-layout\\.ts$/, \`
       export const pick_layout = async () =>
-        process.env.FAKE_JEV === "answer" ? { layout: "intro", by: "jev" } : { layout: "intro", by: "threshold" };
+        process.env.FAKE_CLEF === "answer" ? { layout: "intro", by: "clef" } : { layout: "intro", by: "threshold" };
     \`);
   },
 });
@@ -579,7 +594,12 @@ describe.skipIf(!has_bun)("layout review as a bun process", () => {
   it("delivers a csv past the pipe buffer whole to a slow reader, then closes the pool and exits", async () => {
     const r = await run_job(
       faked,
-      { FAKE_ORGS: "3000", FAKE_JEV: "answer" },
+      {
+        FAKE_ORGS: "3000",
+        FAKE_CLEF: "answer",
+        CLOUDFLARE_ACCOUNT_ID: "acct-test",
+        CLOUDFLARE_API_TOKEN: "tok-test",
+      },
       1
     );
 
@@ -595,7 +615,9 @@ describe.skipIf(!has_bun)("layout review as a bun process", () => {
     const r = await run_job(faked, {
       FAKE_ORGS: "3",
       FAKE_FAIL_ID: "2",
-      FAKE_JEV: "answer",
+      FAKE_CLEF: "answer",
+      CLOUDFLARE_ACCOUNT_ID: "acct-test",
+      CLOUDFLARE_API_TOKEN: "tok-test",
     });
 
     expect(r.code).toBe(1);
@@ -606,30 +628,36 @@ describe.skipIf(!has_bun)("layout review as a bun process", () => {
     expect(r.stderr).toContain("layout-review: 1 org failed to read");
   }, 30_000);
 
-  it("says once, before running, that Jev is disabled when the key is the placeholder", async () => {
+  it("says once, before running, that Clef is disabled when Cloudflare credentials are absent", async () => {
     const r = await run_job(faked, {
       FAKE_ORGS: "2",
-      AI_GATEWAY_API_KEY: "placeholder",
+      CLOUDFLARE_ACCOUNT_ID: "",
+      CLOUDFLARE_API_TOKEN: "",
     });
 
     expect(r.code).toBe(0);
     expect(
-      r.stderr.match(/Jev disabled: no key — size rules only/g)
+      r.stderr.match(
+        /Clef disabled: no Cloudflare credentials — size rules only/g
+      )
     ).toHaveLength(1);
-    expect(r.stderr.indexOf("Jev disabled")).toBeLessThan(
+    expect(r.stderr.indexOf("Clef disabled")).toBeLessThan(
       r.stderr.indexOf(" orgs · ")
     );
   }, 30_000);
 
-  it("exits 1 when a key is set and Jev answered no org", async () => {
+  it("exits 1 when Cloudflare credentials are set and Clef answered no org", async () => {
     const r = await run_job(faked, {
       FAKE_ORGS: "2",
-      AI_GATEWAY_API_KEY: "a-key-that-is-set",
+      CLOUDFLARE_ACCOUNT_ID: "acct-test",
+      CLOUDFLARE_API_TOKEN: "tok-test",
     });
 
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain("Jev answered none of 2 orgs with a key set");
-    expect(r.stderr).not.toContain("Jev disabled");
+    expect(r.stderr).toContain(
+      "Clef answered none of 2 orgs with credentials set"
+    );
+    expect(r.stderr).not.toContain("Clef disabled");
   }, 30_000);
 
   it("exits 1 on an unreachable database, and does exit", async () => {

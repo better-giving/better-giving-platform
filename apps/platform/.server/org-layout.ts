@@ -9,9 +9,9 @@ import {
   type TOrgLayout,
   threshold_layout,
 } from "@/org-shape";
-import { type IJevChoice, jev_choice } from "./jev";
+import { type IClefChoice, clef_choice } from "./clef";
 
-const LAYOUT_QUESTION: IJevChoice<TOrgLayout> = {
+const LAYOUT_QUESTION: IClefChoice<TOrgLayout> = {
   instructions:
     "Which layout should this nonprofit's Better Giving page use, given how much room its content takes? Story length is plain-text characters. Items are its campaigns (supporter campaigns included, as one kind), programs and videos together; a kind is one of campaigns, programs, videos. The logo lives in the page header in every layout; banner, tagline and name length shape the page inside any layout, not the choice between them. The first matching option wins.",
   criteria: {
@@ -23,7 +23,7 @@ const LAYOUT_QUESTION: IJevChoice<TOrgLayout> = {
   },
 };
 
-type TPick = { layout: TOrgLayout; by: "jev" | "threshold" };
+type TPick = { layout: TOrgLayout; by: "clef" | "threshold" };
 
 interface IPickerOpts {
   /** shapes remembered; past this the oldest answer goes first */
@@ -33,10 +33,10 @@ interface IPickerOpts {
 }
 
 /**
- * Jev picks the layout from the measures; with no answer from Jev (no key,
- * timeout, error), the size rules do for that render. Jev's answer is kept per
+ * Clef picks the layout from the measures; with no answer from Clef (unbound,
+ * timeout, error), the size rules do for that render. Clef's answer is kept per
  * shape so the same shape renders the same layout on every render this server
- * instance serves; a fallback is never kept, so the next render asks Jev again.
+ * instance serves; a fallback is never kept, so the next render asks Clef again.
  */
 export function make_layout_picker({
   max = 500,
@@ -52,7 +52,7 @@ export function make_layout_picker({
     // spread: an interface has no index signature, so isn't a Record
     // a retired name maps to its successor, so no answer can leave a page blank
     const answer = normalize_layout(
-      await jev_choice({ ...shape }, LAYOUT_QUESTION)
+      await clef_choice({ ...shape }, LAYOUT_QUESTION)
     );
     // intro has no story or item slot: taking it for an org with either would hide them
     const layout =
@@ -74,7 +74,7 @@ export function make_layout_picker({
     // read back through the four: an answer kept under an old name still lands
     const kept_layout = normalize_layout(kept?.layout);
     if (kept && kept_layout && now() - kept.at < ttl_ms) {
-      return { layout: kept_layout, by: "jev" };
+      return { layout: kept_layout, by: "clef" };
     }
     answers.delete(key);
 
@@ -85,7 +85,7 @@ export function make_layout_picker({
     }
     const layout = await pending;
     if (!layout) return { layout: threshold_layout(shape), by: "threshold" };
-    return { layout, by: "jev" };
+    return { layout, by: "clef" };
   };
 }
 

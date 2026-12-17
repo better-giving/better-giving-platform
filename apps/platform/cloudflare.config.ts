@@ -55,7 +55,6 @@ const SECRETS = [
   "NOWPAYMENTS_API_KEY",
   "NOWPAYMENTS_IPN_SECRET",
   "GOOGLE_CLIENT_SECRET",
-  "AI_GATEWAY_API_KEY",
   "BETTER_AUTH_API_KEY",
   "COINGECKO_API_KEY",
   "FINNHUB_API_KEY",
@@ -266,6 +265,7 @@ const STAGING_VARS = {
   ...plans(STAGING_PLANS),
   STAGE: "staging",
 
+  AI_GATEWAY_ID: "bg-platform-staging",
   ANVIL_FSA_TEMPLATE_ID: "p4zqMt8s35dvsVkitVr4",
   ANVIL_ORG_SLUG: "better-giving",
   BASE_URL: "https://better-giving.dev",
@@ -293,6 +293,7 @@ const PRODUCTION_VARS = {
   ...SHARED_VARS,
   ...plans(PRODUCTION_PLANS),
   STAGE: "production",
+  AI_GATEWAY_ID: "better-giving-platform",
   ANVIL_FSA_TEMPLATE_ID: "zy0JTn2i5BDrGldfef7H",
   ANVIL_ORG_SLUG: "angel-protocol",
   BASE_URL: "https://better.giving",
@@ -482,6 +483,10 @@ export default defineConfig(({ isPreview }) => {
         RateLimitWindow: exports.durableObject({ storage: "sqlite" }),
       },
       env: {
+        // Cloudflare Workers AI + AI Gateway binding (.server/cloudflare-ai.ts,
+        // .server/clef.ts): routes Clef 2 layout decisions and spam checks
+        // through the stage's AI_GATEWAY_ID with no gateway token secret.
+        AI: bindings.ai(),
         // two buckets (.server/blob-store.ts), so a public domain can never
         // reach a document: UPLOADS_BUCKET holds the `u/` uploads and is the one
         // UPLOADS_PUBLIC_URL serves; DOCS_BUCKET holds the private documents,

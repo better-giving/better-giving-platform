@@ -1,8 +1,8 @@
 import { parseArgs } from "node:util";
 import { and, asc, eq } from "drizzle-orm";
 import { to_text } from "#/components/rich-text/helpers";
-import { org_href } from "#/helpers/org-href";
 import { extract_youtube_id } from "#/components/youtube-player";
+import { org_href } from "#/helpers/org-href";
 import { fund_item_is_open } from "@/campaign/is-open";
 import {
   type IOrgShape,
@@ -14,26 +14,26 @@ import { npos } from "$/pg/schema/npo";
 
 /**
  * the layout review list: each published, active org's measures, the layout
- * the thresholds give, the one Jev gives, and its page link — as csv, failed
- * reads first, then Jev and the thresholds disagreeing. `--help` has the flags.
+ * the thresholds give, the one Clef gives, and its page link — as csv, failed
+ * reads first, then Clef and the thresholds disagreeing. `--help` has the flags.
  *
  * read-only, and reads whichever database the loaded env points at, so name
  * the env file: `bun --env-file=.env.staging jobs/layout-review.ts`. the shell
  * beats the file, so a stale `export DATABASE_URL` wins — the db host and the
  * link origin go to stderr first for that reason.
  *
- * Jev is asked through `pick_layout`, the page's own call with the page's
- * timeout, so an empty `jev` is what the page would get too: no key, a
- * timeout or an error, and the thresholds deciding.
+ * Clef is asked through `pick_layout`, the page's own call with the page's
+ * timeout, so an empty `clef` is what the page would get too: no credentials,
+ * a timeout or an error, and the thresholds deciding.
  *
  * the modules that reach the db or the gateway read the app env as they load,
  * so they are imported only after the arguments parse: `--help` and a usage
  * error need no env file.
  */
 
-/** orgs measured and put to Jev at once; low, so the gateway's rate limit
+/** orgs measured and put to Clef at once; low, so the gateway's rate limit
  * isn't hammered */
-const JEV_CONCURRENCY = 4;
+const CLEF_CONCURRENCY = 4;
 
 interface IOrgRef {
   id: number;
@@ -44,8 +44,8 @@ interface IOrgRef {
 export interface IReviewRow extends IOrgRef, IOrgShape {
   items_total: number;
   threshold: TOrgLayout;
-  /** null when Jev gave no answer (no key, timeout, error) */
-  jev: TOrgLayout | null;
+  /** null when Clef gave no answer (no credentials, timeout, error) */
+  clef: TOrgLayout | null;
   error: null;
 }
 
@@ -127,7 +127,7 @@ async function org_shape(
 interface IRunCtx {
   origin: string;
   now: Date;
-  jev: boolean;
+  clef: boolean;
   server: TServer;
 }
 
@@ -139,13 +139,13 @@ async function review_row(npo: TOrg, ctx: IRunCtx): Promise<TRow> {
   };
   try {
     const shape = await org_shape(npo, ctx.now, ctx.server);
-    const pick = ctx.jev ? await ctx.server.pick_layout(shape) : null;
+    const pick = ctx.clef ? await ctx.server.pick_layout(shape) : null;
     return {
       ...ref,
       ...shape,
       items_total: items_total(shape),
       threshold: threshold_layout(shape),
-      jev: pick?.by === "jev" ? pick.layout : null,
+      clef: pick?.by === "clef" ? pick.layout : null,
       error: null,
     };
   } catch (err) {
@@ -160,20 +160,29 @@ const describe = (err: unknown): string => {
   return `${e?.message ?? err}${cause}`;
 };
 
-/** the key's value in `.env.example` */
-const PLACEHOLDER_KEY = "placeholder";
+/** stand-in value treated as unset when checking Clef env vars */
+const PLACEHOLDER = "placeholder";
 
-export const jev_enabled = (key: string | undefined): boolean =>
-  !!key && key !== PLACEHOLDER_KEY;
+export const clef_enabled = (
+  gateway_id: string | undefined,
+  account_id: string | undefined,
+  api_token: string | undefined
+): boolean =>
+  !!gateway_id &&
+  gateway_id !== PLACEHOLDER &&
+  !!account_id &&
+  account_id !== PLACEHOLDER &&
+  !!api_token &&
+  api_token !== PLACEHOLDER;
 
 /** every published, active org with its measures and both layout picks — or,
  * for an org whose reads failed, the error. failures first, then the orgs
- * where Jev and the thresholds disagree, then the rest, each by name. */
+ * where Clef and the thresholds disagree, then the rest, each by name. */
 export async function review_rows(opts: {
   origin: string;
   limit?: number;
-  /** false: ask Jev nothing, every `jev` null */
-  jev: boolean;
+  /** false: ask Clef nothing, every `clef` null */
+  clef: boolean;
 }): Promise<TRow[]> {
   const server = await load_server();
   const q = server.db
@@ -191,9 +200,9 @@ export async function review_rows(opts: {
     .orderBy(asc(npos.name), asc(npos.id));
   const orgs = await (opts.limit ? q.limit(opts.limit) : q);
 
-  const ctx = { origin: opts.origin, now: new Date(), jev: opts.jev, server };
+  const ctx = { origin: opts.origin, now: new Date(), clef: opts.clef, server };
   // by index, so the rows keep the query's order whatever finishes first
-  const rows = new Array<TRow>(orgs.length);
+  const rows = Array.from<TRow>({ length: orgs.length });
   let next = 0;
   const worker = async () => {
     while (next < orgs.length) {
@@ -201,7 +210,7 @@ export async function review_rows(opts: {
       rows[i] = await review_row(orgs[i]!, ctx);
     }
   };
-  await Promise.all(Array.from({ length: JEV_CONCURRENCY }, worker));
+  await Promise.all(Array.from({ length: CLEF_CONCURRENCY }, worker));
   // stable, so each group keeps the query's name order
   return rows.sort((a, b) => rank(a) - rank(b));
 }
@@ -209,7 +218,7 @@ export async function review_rows(opts: {
 const rank = (r: TRow): number => (r.error !== null ? 0 : disagrees(r) ? 1 : 2);
 
 const disagrees = (r: TRow): boolean =>
-  r.error === null && r.jev !== null && r.jev !== r.threshold;
+  r.error === null && r.clef !== null && r.clef !== r.threshold;
 
 const COLUMNS = [
   "id",
@@ -226,7 +235,7 @@ const COLUMNS = [
   "videos",
   "items_total",
   "threshold",
-  "jev",
+  "clef",
   "agree",
   "error",
 ] as const satisfies readonly (keyof IReviewRow | "agree")[];
@@ -246,29 +255,29 @@ export function to_csv(rows: TRow[]): string {
         cell(c in r ? r[c as keyof IFailedRow] : null)
       ).join(",");
     }
-    const agree = r.jev === null ? null : !disagrees(r);
+    const agree = r.clef === null ? null : !disagrees(r);
     return COLUMNS.map((c) => cell(c === "agree" ? agree : r[c])).join(",");
   });
   return `${[COLUMNS.join(","), ...lines].join("\n")}\n`;
 }
 
 /** the stderr summary, and the exit code the run earns: 1 when an org failed
- * to read, or when Jev, with a key to ask with, answered none */
+ * to read, or when Clef, with credentials set, answered none */
 export function summarize(
   rows: TRow[],
-  jev: boolean
+  clef: boolean
 ): { lines: string[]; code: 0 | 1 } {
   const failed = rows.filter((r) => r.error !== null).length;
   const disagree = rows.filter(disagrees).length;
   const unanswered = rows.filter(
-    (r) => r.error === null && r.jev === null
+    (r) => r.error === null && r.clef === null
   ).length;
   const measured = rows.length - failed;
   const counts = [
     `${rows.length} orgs`,
     `${disagree} disagree`,
     `${measured - disagree - unanswered} agree`,
-    `${unanswered} with no answer from Jev`,
+    `${unanswered} with no answer from Clef`,
     ...(failed ? [`${failed} failed`] : []),
   ];
   const lines = [`layout-review: ${counts.join(" · ")}`];
@@ -277,22 +286,22 @@ export function summarize(
       `layout-review: ${failed} ${failed === 1 ? "org" : "orgs"} failed to read; their error column says why`
     );
   }
-  const jev_silent = jev && measured > 0 && unanswered === measured;
-  if (jev_silent) {
+  const clef_silent = clef && measured > 0 && unanswered === measured;
+  if (clef_silent) {
     lines.push(
-      `layout-review: Jev answered none of ${measured} orgs with a key set — check AI_GATEWAY_API_KEY`
+      `layout-review: Clef answered none of ${measured} orgs with credentials set — check AI_GATEWAY_ID / CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN`
     );
   }
-  return { lines, code: failed || jev_silent ? 1 : 0 };
+  return { lines, code: failed || clef_silent ? 1 : 0 };
 }
 
 const USAGE = `usage: bun --env-file=<env file> jobs/layout-review.ts [--origin=<url>] [--limit=<n>]
 
   writes a csv to stdout: every published, active org with its measures, the
-  threshold layout and Jev's — failed reads first, then disagreements, then by
+  threshold layout and Clef's — failed reads first, then disagreements, then by
   name. a summary goes to stderr. read-only; reads whichever database the
-  loaded env points at. exits 1 when an org failed to read or Jev, with a key
-  set, answered none; 2 on a usage error.
+  loaded env points at. exits 1 when an org failed to read or Clef, with
+  credentials set, answered none; 2 on a usage error.
 
   --origin=<url>  origin for each row's page link (default: the env's BASE_URL)
   --limit=<n>     only the first n orgs by name, for a quick sample
@@ -360,22 +369,28 @@ async function main(): Promise<number> {
 
   const { ai_gateway, base_url, database } = await import("$/env");
   const origin = cli.origin ?? new URL(base_url).origin;
-  const jev = jev_enabled(ai_gateway.api_key);
+  const clef = clef_enabled(
+    ai_gateway.id,
+    process.env.CLOUDFLARE_ACCOUNT_ID?.trim(),
+    process.env.CLOUDFLARE_API_TOKEN?.trim()
+  );
   const host = URL.parse(database.url ?? "")?.hostname || "(no DATABASE_URL)";
   console.error(`layout-review: reading ${host}, links on ${origin}`);
-  if (!jev)
-    console.error("layout-review: Jev disabled: no key — size rules only");
+  if (!clef)
+    console.error(
+      "layout-review: Clef disabled: no Cloudflare credentials — size rules only"
+    );
 
   const { db } = await import("$/pg/db");
   let rows: TRow[];
   try {
-    rows = await review_rows({ origin, limit: cli.limit, jev });
+    rows = await review_rows({ origin, limit: cli.limit, clef });
   } finally {
     // the open pool would keep the process up once the csv is out
     await db.$client.end();
   }
   process.stdout.write(to_csv(rows));
-  const { lines, code } = summarize(rows, jev);
+  const { lines, code } = summarize(rows, clef);
   for (const line of lines) console.error(line);
   return code;
 }

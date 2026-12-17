@@ -37,7 +37,7 @@ export const kinds_total = (s: IOrgShape): number =>
   Number(s.programs > 0) +
   Number(s.videos > 0);
 
-/** the layout the size rules give, without Jev. the first row that matches wins */
+/** the layout the size rules give, without Clef. the first row that matches wins */
 export function threshold_layout(s: IOrgShape): TOrgLayout {
   const items = items_total(s);
   // a tagline is the hero's, not a story: it doesn't lift an empty page out of intro

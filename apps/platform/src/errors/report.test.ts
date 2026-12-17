@@ -408,6 +408,25 @@ describe("report_degraded", () => {
     });
     expect(report()).toBe("degraded");
   });
+
+  test("still reports upstream 4xx AiGatewayError as degraded rather than dropping as a user error", () => {
+    capture_exception.mockClear();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const err = Object.assign(new Error("@cf/cloudflare/clef-2 429"), {
+      name: "AiGatewayError",
+      status: 429,
+    });
+    report_degraded(err, { model: "@cf/cloudflare/clef-2" });
+    expect(warn.mock.calls[0]![0]).toMatchObject({
+      event: "report",
+      level: "warning",
+      tag: "degraded",
+      error: { name: "AiGatewayError", message: "@cf/cloudflare/clef-2 429" },
+      context: { model: "@cf/cloudflare/clef-2" },
+    });
+    expect(capture_exception).toHaveBeenCalledOnce();
+    expect(report()).toBe("degraded");
+  });
 });
 
 describe("a photo upload token", () => {

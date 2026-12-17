@@ -177,3 +177,15 @@ describe("env: HOSTING_URL", () => {
     expect(env.hosting.url).toBeUndefined();
   });
 });
+
+describe("env: AI_GATEWAY_ID", () => {
+  it("reads the gateway id trimmed", async () => {
+    const env = await load({ AI_GATEWAY_ID: "  bg-platform-staging  " });
+    expect(env.ai_gateway.id).toBe("bg-platform-staging");
+  });
+
+  it.each(["", "   "])("blank (%j) reads as undefined", async (raw) => {
+    const env = await load({ AI_GATEWAY_ID: raw });
+    expect(env.ai_gateway.id).toBeUndefined();
+  });
+});

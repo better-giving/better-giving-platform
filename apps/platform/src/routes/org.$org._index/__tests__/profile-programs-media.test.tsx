@@ -24,8 +24,7 @@ const programs_failure = vi.hoisted(() => ({ current: null as Error | null }));
 const media_failure = vi.hoisted(() => ({ current: null as Error | null }));
 const report_error_mock = vi.hoisted(() => vi.fn());
 
-// .env.test carries a gateway key, so an unmocked layout pick would call the real gateway
-vi.mock("$/jev", () => ({ jev_choice: async () => null }));
+vi.mock("$/clef", () => ({ clef_choice: async () => null }));
 
 vi.mock("$/pg/db", () => ({
   db: new Proxy(
