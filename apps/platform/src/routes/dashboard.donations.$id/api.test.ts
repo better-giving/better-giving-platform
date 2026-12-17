@@ -41,10 +41,12 @@ const store = vi.hoisted(() => ({
     active: boolean;
     receipt_msg?: string;
   }[],
+  receipt_sent: false,
   refund_statuses: [] as ("completed" | "loss" | "failed" | null)[],
 }));
 vi.mock("$/pg/queries/donation", () => ({
   donation_get: async () => store.don,
+  receipt_was_sent: async () => store.receipt_sent,
 }));
 vi.mock("$/pg/queries/npo", () => ({
   npo_get: async (id: number) => store.npos.find((n) => n.id === id),
@@ -407,5 +409,33 @@ describe("whose donation it is", () => {
     expect(send_email_or_throw.mock.calls[0]![0].to).toEqual([
       "Donor@Test.COM",
     ]);
+  });
+});
+
+describe("send_receipts - resending a bank gift's receipt", () => {
+  const wire_don = {
+    ...fund_don([]),
+    via: "wire",
+    from_name: "Example Foundation",
+  };
+  beforeEach(() => {
+    send_email_or_throw.mockClear();
+    store.don = wire_don;
+  });
+
+  test("names the recorded donor, not the person signed in", async () => {
+    store.receipt_sent = true;
+    await resend();
+    expect(send_email_or_throw).toHaveBeenCalledOnce();
+    const { from } = send_email_or_throw.mock.calls[0]![0].node.props;
+    expect(from).toMatchObject({ full_name: "Example Foundation" });
+  });
+
+  test("is refused when staff never sent a first one", async () => {
+    store.receipt_sent = false;
+    expect(await resend()).toEqual({
+      error: expect.stringMatching(/contact support/i),
+    });
+    expect(send_email_or_throw).not.toHaveBeenCalled();
   });
 });

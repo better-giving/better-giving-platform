@@ -4,6 +4,7 @@ import {
   type IAmount,
   type IDonor,
 } from "emails";
+import { bank_transfer_name } from "../donations/helpers";
 import type { IDonation } from "../donations/interfaces";
 import { to_pretty_utc } from "./date";
 import { amount_decimals, rd_amount, rd2num } from "./decimal/utils";
@@ -171,6 +172,7 @@ export const to_receipt = (
     is_bg,
     is_fund: d.to_type === "fund",
     is_securities: d.via === "stocks",
+    bank_transfer: bank_transfer_name(d.via),
     tax_receipt_id: ctx.tax_receipt_id,
     from: ctx.from,
     lines,

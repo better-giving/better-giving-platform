@@ -38,7 +38,9 @@ export const to_row = (x: IUserDonation): IRow => ({
   program_id: x.program_id ?? undefined,
   program_name: x.program_name ?? undefined,
   via_id: x.via,
-  via_extra: x.via_extra ?? undefined,
+  // Only unfinished payments use this to resume checkout. A settled bank
+  // transfer carries Finance's reconciliation reference here.
+  via_extra: x.status === "intent" ? (x.via_extra ?? undefined) : undefined,
 });
 
 /** human-readable status labels */

@@ -9,6 +9,14 @@ import {
   vi,
 } from "vitest";
 import { doc_args } from "#/__tests__/fixtures/route-args";
+import { to_row } from "#/routes/dashboard.donations._index/helpers";
+import { loader as history } from "#/routes/platform.donation-settlements/api";
+import { via_name } from "@/donations/helpers";
+import { list_donations } from "$/connector/reads";
+import { db } from "$/pg/db";
+import { npo_donations } from "$/pg/queries/dist";
+import { user_donations_page } from "$/pg/queries/donation";
+import { held_money } from "$/pg/queries/held-money";
 import { user } from "$/pg/schema/auth";
 import { bal_txs } from "$/pg/schema/bal-tx";
 import { dists } from "$/pg/schema/dist";
@@ -252,9 +260,15 @@ type Fields = {
   npo_id?: string;
   donor_name?: string;
   donor_email?: string;
+  gross?: string;
+  incoming_fee?: string;
+  intermediary_fee?: string;
   net?: string;
   reference?: string;
   for_donation_id?: string;
+  /** a bank gift's; default to today and no receipt, dropped when null */
+  received_on?: string | null;
+  receipt_to?: string | null;
   /** the confirm's idempotency key; a fresh one per call unless named, and
    * left off the body when null, as a page loaded before the key existed posts */
   key?: string | null;
@@ -263,7 +277,14 @@ type Fields = {
 function settle(f: Fields) {
   const body = new URLSearchParams({
     npo_id: (f.npo_id ?? npo_id).toString(),
-    net: f.net ?? "50",
+    ...(f.gross !== undefined ? { gross: f.gross } : {}),
+    ...(f.net !== undefined || f.gross === undefined
+      ? { net: f.net ?? "50" }
+      : {}),
+    ...(f.incoming_fee !== undefined ? { incoming_fee: f.incoming_fee } : {}),
+    ...(f.intermediary_fee !== undefined
+      ? { intermediary_fee: f.intermediary_fee }
+      : {}),
     reference: f.reference ?? "Employer cheque #1",
     ...(f.from ? { from: f.from } : {}),
     // sent whenever the field is named, blank included — the form posts every
@@ -272,6 +293,11 @@ function settle(f: Fields) {
     ...(f.donor_email !== undefined ? { donor_email: f.donor_email } : {}),
     ...(f.for_donation_id ? { for_donation_id: f.for_donation_id } : {}),
   });
+  if (f.from === "ach" || f.from === "wire" || f.receipt_to) {
+    const today = new Date().toISOString().slice(0, 10);
+    if (f.received_on !== null) body.set("received_on", f.received_on ?? today);
+    if (f.receipt_to !== null) body.set("receipt_to", f.receipt_to ?? "none");
+  }
   if (f.key !== null) body.set("idempotency_key", f.key ?? crypto.randomUUID());
   const url = "http://localhost/platform/donation-settlements/create";
   return action({
@@ -979,6 +1005,307 @@ describe("settlement create — a confirm sent twice", () => {
 });
 
 describe("settlement create — fees on a manual settlement", () => {
+  test("a wire previews and credits the same amount while preserving the full gift", async () => {
+    await test_db
+      .current!.db.update(npos)
+      .set({ fiscal_sponsored: true, hide_bg_tip: true })
+      .where(eq(npos.id, npo_id));
+    const input = {
+      from: "wire",
+      npo_id: String(npo_id),
+      gross: "1000",
+      incoming_fee: "3.99",
+      intermediary_fee: "0.26",
+      net: "995.75",
+      reference: "TRANSFER-401",
+    };
+    const res = await preview(input);
+    expect(res.preview?.txs[0]).toMatchObject({
+      net: 951.75,
+      fees: { processing: 4.25, base: 15, fsa: 29 },
+    });
+    expect(await dons()).toHaveLength(0);
+    const key = crypto.randomUUID();
+    expect(await settle({ ...input, key })).toEqual({ ok: true });
+    expect(await settle({ ...input, key })).toEqual({
+      ok: true,
+      replayed: true,
+    });
+    expect(await dons()).toMatchObject([{ via: "wire", amount_base: 1000 }]);
+    expect(
+      await test_db.current!.db.select().from(donation_settlements)
+    ).toMatchObject([
+      { net: 995.75, fee: 4.25, fee_parts: { wise: 3.99, intermediary: 0.26 } },
+    ]);
+    expect((await npo_donations(npo_id)).items).toMatchObject([
+      {
+        via: "wire",
+        amount: 1000,
+        net: 951.75,
+        fee_processing: 4.25,
+        fee_base: 15,
+        fee_fsa: 29,
+        sttl_id: expect.stringMatching(/^bank-[a-f0-9]{64}$/),
+      },
+    ]);
+    expect(await bal_tx_rows()).toMatchObject([{ amount: 951.75 }]);
+    expect(enqueued("don-dist")).toMatchObject([
+      { payload: { to_id: npo_id, amount: 1000, net: 951.75 } },
+    ]);
+  });
+
+  test.each([
+    ["ach", "0", "123.45", 123.45],
+    ["wire", "6.11", "117.34", 117.34],
+  ] as const)(
+    "%s creates a pending grant under the correct method for the cash allocation",
+    async (from, incoming_fee, net, credit) => {
+      await test_db
+        .current!.db.update(npos)
+        .set({ allocation: { liq: 0, lock: 0, cash: 100 } })
+        .where(eq(npos.id, npo_id));
+      const input = {
+        from,
+        npo_id: String(npo_id),
+        gross: "123.45",
+        incoming_fee,
+        net,
+        reference: "TRANSFER-402",
+        donor_email: "finance@example.org",
+        donor_name: "Example Foundation",
+      };
+      const res = await preview(input);
+      expect(res.preview?.txs).toContainEqual(
+        expect.objectContaining({ _record: "payout", amount: credit })
+      );
+      expect(await settle(input)).toEqual({ ok: true });
+      expect(await dons()).toMatchObject([{ via: from, amount_base: 123.45 }]);
+      const gifts = await user_donations_page(input.donor_email);
+      const listed = await list_donations(
+        db,
+        npo_id,
+        new URL("http://localhost/connector/v1/donations")
+      );
+      expect(await listed.json()).toMatchObject({
+        data: [
+          {
+            method: from,
+            amount_minor: 12345,
+            donor_name: "Example Foundation",
+          },
+        ],
+      });
+      expect(gifts.items.map(to_row)).toMatchObject([
+        {
+          via_id: from,
+          amount: 123.45,
+          status: "settled",
+          via_extra: undefined,
+        },
+      ]);
+      expect(await payout_rows()).toMatchObject([
+        { type: "pending", amount: credit },
+      ]);
+      expect((await held_money(db, npo_id)).by_rail).toEqual([
+        { rail: from, amount: credit },
+      ]);
+      expect(await bal_tx_rows()).toHaveLength(0);
+      expect(enqueued("don-dist")).toMatchObject([
+        { payload: { to_id: npo_id, net: credit } },
+      ]);
+    }
+  );
+
+  test.each(["", "93.88", "87.78", "93.891", "100"])(
+    "the posted deposit '%s' must equal the gift less fees exactly once",
+    async (net) => {
+      const input = {
+        from: "wire",
+        npo_id: String(npo_id),
+        gross: "100.00",
+        incoming_fee: "6.11",
+        net,
+      };
+      const res = await preview(input);
+      expect(res.preview).toBeNull();
+      expect(res.error).toMatch(/deposit/i);
+      expect(await settle(input)).toEqual({ ok: false, error: res.error });
+      expect(await dons()).toHaveLength(0);
+      expect(enqueue).not.toHaveBeenCalled();
+    }
+  );
+
+  test("a posted credit can only settle once across new forms and methods", async () => {
+    const input = {
+      from: "wire",
+      gross: "100",
+      incoming_fee: "6.11",
+      net: "93.89",
+      reference: "TRANSFER-403",
+    };
+    expect(await settle({ ...input, reference: "  " })).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/reference/i),
+    });
+    expect(await settle(input)).toEqual({ ok: true });
+    expect(
+      await settle({
+        ...input,
+        from: "ach",
+        reference: " transfer-403 ",
+        npo_id: String(other_npo_id),
+      })
+    ).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/already recorded/i),
+    });
+    expect(await dons()).toHaveLength(1);
+    expect(await bal_tx_rows()).toMatchObject([{ amount: 93.89 }]);
+    expect(enqueued("don-dist")).toHaveLength(1);
+    expect(
+      await settle({
+        from: "ach",
+        gross: "100",
+        net: "100",
+        incoming_fee: "0",
+        reference: "TRANSFER-404",
+      })
+    ).toEqual({ ok: true });
+    const result = await history(
+      doc_args(
+        new Request("http://localhost/platform/donation-settlements")
+      ) as Parameters<typeof history>[0]
+    );
+    expect(
+      result.settlements.map((row) => [
+        via_name(row.via),
+        row.reference,
+        row.net,
+      ])
+    ).toEqual(
+      expect.arrayContaining([
+        ["Wire transfer", "TRANSFER-403", 93.89],
+        ["ACH", "TRANSFER-404", 100],
+      ])
+    );
+  });
+
+  test.each(["", "-1", "1.001", "100", "99"])(
+    "a wire fee of '%s' cannot settle an invalid or depleted gift",
+    async (incoming_fee) => {
+      await test_db
+        .current!.db.update(npos)
+        .set({ fiscal_sponsored: true })
+        .where(eq(npos.id, npo_id));
+      const input = {
+        from: "wire",
+        npo_id: String(npo_id),
+        gross: "100",
+        incoming_fee,
+        net: "1",
+      };
+      const res = await preview(input);
+      expect(res.preview).toBeNull();
+      expect(res.error).toMatch(/fee/i);
+      expect(await settle(input)).toEqual({ ok: false, error: res.error });
+      expect(await dons()).toHaveLength(0);
+      expect(enqueue).not.toHaveBeenCalled();
+    }
+  );
+
+  const bank_gift = {
+    from: "wire",
+    gross: "1000",
+    incoming_fee: "3.99",
+    intermediary_fee: "0.26",
+    net: "995.75",
+    donor_name: "Example Foundation",
+    donor_email: "finance@example.org",
+  };
+
+  test("a direct donor's receipt covers the full gift, dated the day the bank received it", async () => {
+    const started = new Date().toISOString();
+    expect(
+      await settle({
+        ...bank_gift,
+        received_on: "2026-11-30",
+        receipt_to: "donor",
+      })
+    ).toEqual({ ok: true });
+
+    const [don] = await dons();
+    expect(don!.created_at).toMatch(/^2026-11-30/);
+    // the money is booked the day it was settled, not back in a closed month
+    const [sttl] = await test_db
+      .current!.db.select()
+      .from(donation_settlements);
+    expect(+new Date(sttl!.date)).toBeGreaterThanOrEqual(+new Date(started));
+
+    const [receipt, ...rest] = enqueued("don-sttl-receipt");
+    expect(rest).toEqual([]);
+    expect(receipt).toMatchObject({
+      payload: {
+        id: don!.id,
+        via: "wire",
+        created_at: expect.stringMatching(/^2026-11-30T/),
+        amount: { base: 1000, tip: 0, fee_allowance: 0 },
+        from_name: "Example Foundation",
+        from_email: "finance@example.org",
+      },
+    });
+  });
+
+  test("a gift not confirmed as the donor's own sends the nonprofit's notice and no receipt", async () => {
+    expect(await settle({ ...bank_gift, receipt_to: "none" })).toEqual({
+      ok: true,
+    });
+    expect(enqueued("don-sttl-receipt")).toEqual([]);
+    expect(enqueued("don-dist")).toHaveLength(1);
+  });
+
+  test("a replayed confirm queues no second receipt", async () => {
+    const input = {
+      ...bank_gift,
+      receipt_to: "donor",
+      key: crypto.randomUUID(),
+    };
+    await settle(input);
+    expect(await settle(input)).toEqual({ ok: true, replayed: true });
+    expect(enqueued("don-sttl-receipt")).toHaveLength(1);
+  });
+
+  test("a cheque ignores the receipt choice", async () => {
+    const res = await settle({
+      ...bank_gift,
+      from: "cheque",
+      receipt_to: "donor",
+    });
+    expect(res).toEqual({ ok: true });
+    expect(enqueued("don-sttl-receipt")).toEqual([]);
+  });
+
+  test.each([
+    ["no receipt choice", { receipt_to: null }, /tax receipt/i],
+    ["no donor name", { receipt_to: "donor", donor_name: "" }, /donor's name/i],
+    ["no donor email", { receipt_to: "donor", donor_email: "" }, /email/i],
+    ["no received date", { received_on: null }, /date/i],
+    ["a future date", { received_on: "2999-01-01" }, /later than today/i],
+    ["an impossible date", { received_on: "2026-02-30" }, /date/i],
+  ])("a bank gift with %s records nothing", async (_, fields, error) => {
+    expect(await settle({ ...bank_gift, ...fields })).toEqual({
+      ok: false,
+      error: expect.stringMatching(error),
+    });
+    expect(await dons()).toHaveLength(0);
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  test("a bank gift needs a gross amount even if the old net field is present", async () => {
+    const res = await settle({ from: "ach", net: "100", incoming_fee: "0" });
+    expect(res).toEqual({ ok: false, error: "Enter the gross gift in USD" });
+    expect(await dons()).toHaveLength(0);
+  });
+
   test("a fiscally sponsored nonprofit's cheque is charged on the net it settled", async () => {
     await test_db
       .current!.db.update(npos)

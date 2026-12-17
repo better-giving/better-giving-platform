@@ -82,4 +82,12 @@ describe("donation receipt mail", () => {
       expect(text).not.toContain("Gift type");
     }
   );
+
+  test.each([
+    ["ach", "Donation by ACH transfer"],
+    ["wire", "Donation by wire transfer"],
+    ["stripe:card", "Online donation"],
+  ])("a %s gift's item reads '%s'", async (via, item) => {
+    expect(await receipt_text(via)).toContain(`Item: ${item}`);
+  });
 });

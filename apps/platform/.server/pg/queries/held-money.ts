@@ -13,6 +13,8 @@ const RAILS: HeldRail[] = [
   "paypal",
   "daf",
   "crypto",
+  "ach",
+  "wire",
   "stock_cheque",
   "withdrawal",
 ];
@@ -30,6 +32,7 @@ const rail = sql<HeldRail | null>`case
   when ${donations.via} like 'paypal%' or ${donations.via} = 'venmo' then 'paypal'
   when ${donations.via} like 'chariot%' or ${donations.via} = 'daf' then 'daf'
   when ${donations.via} like 'crypto%' then 'crypto'
+  when ${donations.via} in ('ach', 'wire') then ${donations.via}
   else 'stock_cheque'
 end`;
 

@@ -1,8 +1,11 @@
 import * as v from "valibot";
 import { partition_destinations } from "#/routes/api.q-handler.$event/partition-destinations";
 import type { IDonation, IDonationSettled } from "@/donations";
+import { bank_transfer_name } from "@/donations/helpers";
+import { msg } from "@/queue";
 import type { IMsg } from "@/queue/types";
-import type { IInput, IParts } from "@/types/donation-dist";
+import { npo_share, settled_parts } from "@/settlement/plan";
+import type { IInput } from "@/types/donation-dist";
 import { enqueue } from "$/kit/queue";
 import { db } from "$/pg/db";
 import { is_unique_violation } from "$/pg/errors";
@@ -10,6 +13,7 @@ import { donation_get, donation_put } from "$/pg/queries/donation";
 import { claim_match_arrival, match_event_get } from "$/pg/queries/match";
 import { nav_ltd } from "$/pg/queries/nav";
 import { npo_get } from "$/pg/queries/npo";
+import { DONATION_SETTLEMENTS_STTL_ID_IDX } from "$/pg/schema/donation";
 import type { MatchEvent } from "$/pg/schema/match";
 import type { ISettlementPreview } from "$/settlement/preview";
 import { preview_settlement } from "$/settlement/preview";
@@ -40,8 +44,14 @@ const text = (fallback: string) =>
  */
 const stale_page_msg = "This page is out of date. Reload it and confirm again.";
 
+const no_name = "Anonymous";
+const house_email = "settlement@better.giving";
+
 const schema = v.object({
-  from: v.optional(v.picklist(["cheque", "daf", "stocks", "match"]), "cheque"),
+  from: v.optional(
+    v.picklist(["cheque", "daf", "stocks", "match", "ach", "wire"]),
+    "cheque"
+  ),
   /**
    * the nonprofit the admin picked. absent when a matched gift names the
    * recipient instead — a fund gift has no nonprofit of its own to pick.
@@ -57,11 +67,22 @@ const schema = v.object({
       )
     )
   ),
-  donor_name: text("Anonymous"),
+  donor_name: text(no_name),
   /** checked after the blank is folded away, so an untouched box still passes
    * on the house address while a typed one has to be an address */
-  donor_email: v.pipe(text("settlement@better.giving"), v.email()),
-  net: v.pipe(v.string(), v.transform(Number), v.minValue(0.01)),
+  donor_email: v.pipe(text(house_email), v.email()),
+  net: v.optional(v.string()),
+  gross: v.optional(v.string()),
+  incoming_fee: v.optional(v.string()),
+  intermediary_fee: v.optional(v.string()),
+  /** YYYY-MM-DD, the day the bank posted the deposit */
+  received_on: v.optional(v.string()),
+  /**
+   * who a bank gift is receipted to. `donor`: the admin confirmed the named
+   * donor gave it directly. `none`: a DAF, another charity, an employer match,
+   * or not known yet, so no tax receipt may go out.
+   */
+  receipt_to: v.optional(v.picklist(["donor", "none"])),
   reference: v.pipe(v.string(), v.nonEmpty()),
   /**
    * the donor's original gift this payment matches — the id the employer was
@@ -96,11 +117,85 @@ const schema = v.object({
  */
 class MatchRefusedError extends Error {}
 
+interface IPayment {
+  gross: number;
+  net: number;
+  fee: number;
+  fee_parts?: Record<string, number>;
+}
+
+function cents(value = "") {
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(value.trim());
+  if (!match) return NaN;
+  return Number(match[1] + (match[2] ?? "").padEnd(2, "0"));
+}
+
+const is_bank = (from = "") => bank_transfer_name(from) !== undefined;
+const no_credit = "Fees leave no money for the nonprofit";
+
+// A new form has a new key, but the posted credit still has one reference.
+// Settlement IDs appear in nonprofit exports, so keep the bank reference private.
+async function bank_settlement_id(reference: string) {
+  const input = new TextEncoder().encode(reference.toUpperCase());
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", input));
+  return (
+    "bank-" +
+    Array.from(digest, (x) => x.toString(16).padStart(2, "0")).join("")
+  );
+}
+
+// Bank statements distinguish the gift from the deposit. An explicit zero
+// records a fee-free transfer without assuming a rate for either method.
+function payment(fields: {
+  from?: string;
+  gross?: string;
+  incoming_fee?: string;
+  intermediary_fee?: string;
+  net?: string;
+}): IPayment | string {
+  if (!is_bank(fields.from)) {
+    const net = Number(fields.net);
+    if (!Number.isFinite(net) || net < 0.01) return "net: Enter a valid amount";
+    return { gross: net, net, fee: 0 };
+  }
+  const gross = cents(fields.gross);
+  const wise = cents(fields.incoming_fee);
+  const intermediary = cents(fields.intermediary_fee?.trim() || "0");
+  const fee = wise + intermediary;
+  const net = cents(fields.net);
+  if (!Number.isSafeInteger(gross) || gross < 1)
+    return "Enter the gross gift in USD";
+  if (!Number.isSafeInteger(fee) || fee >= gross)
+    return "Enter valid bank fees in USD. The total must be less than the gift.";
+  if (net !== gross - fee)
+    return "The posted deposit must equal the gross gift minus the bank fees.";
+  return {
+    gross: gross / 100,
+    net: net / 100,
+    fee: fee / 100,
+    fee_parts: { wise: wise / 100, intermediary: intermediary / 100 },
+  };
+}
+
+/**
+ * the gift's timestamp: the bank's day at the clock time it was keyed. midnight
+ * for every gift would tie them, and the donation lists page on a strict
+ * `created_at <`, so ties can fall between pages.
+ */
+function received_at(day: string | undefined, now: string): string | undefined {
+  if (!v.is(v.pipe(v.string(), v.isoDate()), day)) return;
+  const at = new Date(day + now.slice(10));
+  // an impossible day either fails to parse or rolls into the next month
+  if (Number.isNaN(+at) || !at.toISOString().startsWith(day)) return;
+  if (day > now.slice(0, 10)) return;
+  return at.toISOString();
+}
+
 // builds the IInput used by both loader (preview) and action (execute)
 function build_input(
   npo_id: number,
   npo_name: string,
-  net: number,
+  money: IPayment,
   nav_price: number,
   sttl_id: string,
   parent_id: string,
@@ -108,19 +203,13 @@ function build_input(
   via: string,
   parsed: { donor_email: string; donor_name: string; reference: string }
 ): IInput {
-  const zero = { base: 0, tip: 0, fee_allowance: 0 } as const;
-  const ps: IParts = {
-    amnt: { base: net, tip: 0, fee_allowance: 0 },
-    amnt_usd: { base: net, tip: 0, fee_allowance: 0 },
-    fa: { ...zero },
-    sttl: { base: net, tip: 0, fee_allowance: 0 },
-    sttl_fee: { ...zero },
-    sttl_fa: { ...zero },
-  };
-
   return {
     id: npo_id,
-    ps,
+    ps: settled_parts(
+      { base: money.gross, tip: 0, fee_allowance: 0 },
+      1,
+      money
+    ),
     sttl: { id: sttl_id, date: now, currency: "USD" },
     prnt: {
       id: parent_id,
@@ -163,19 +252,20 @@ type ITo = Pick<
 function build_parent(
   id: string,
   sttl_id: string,
-  net: number,
+  money: IPayment,
   now: string,
   via: string,
   to: ITo,
-  parsed: { donor_email: string; donor_name: string; reference: string }
+  parsed: { donor_email: string; donor_name: string; reference: string },
+  given_at = now
 ): IDonationSettled {
   return {
     id,
     upusd: 1,
     status: "settled",
-    created_at: now,
+    created_at: given_at,
     updated_at: now,
-    amount: { base: net, tip: 0, fee_allowance: 0 },
+    amount: { base: money.gross, tip: 0, fee_allowance: 0 },
     currency: "USD",
     source: "bg-marketplace",
     frequency: "one-time",
@@ -189,8 +279,9 @@ function build_parent(
       id: sttl_id,
       date: now,
       currency: "USD",
-      net,
-      fee: 0,
+      net: money.net,
+      fee: money.fee,
+      fee_parts: money.fee_parts,
     },
   };
 }
@@ -236,13 +327,15 @@ const fund_gift_npo_msg = (gift: { id: string; to_name: string }) =>
 export const loader = async ({ url }: Route.LoaderArgs) => {
   const { searchParams: s } = url;
   const npo_id = Number(s.get("npo_id"));
-  const gross = Number(s.get("net"));
+  const fields = Object.fromEntries(s);
+  const bank = is_bank(fields.from);
+  const money = payment(fields);
   /**
    * the gift an employer's payment matches. added alongside `npo_id`/`net`,
    * never in place of them — a preview keyed on a nonprofit still works on its
    * own, which is the only thing older bundles know how to ask for.
    */
-  const for_id = (s.get("for_donation_id") ?? "").trim();
+  const for_id = bank ? "" : (s.get("for_donation_id") ?? "").trim();
 
   /**
    * `error` says why a *completed* load produced no records — a null preview on
@@ -254,7 +347,7 @@ export const loader = async ({ url }: Route.LoaderArgs) => {
     previews: [] as ISettlementPreview[],
     error,
   });
-  if (!gross || gross <= 0) return none();
+  if (typeof money === "string") return none(bank ? money : null);
 
   const now = new Date().toISOString();
 
@@ -273,9 +366,9 @@ export const loader = async ({ url }: Route.LoaderArgs) => {
     const parent = build_parent(
       "preview",
       "preview",
-      gross,
+      money,
       now,
-      "cheque",
+      "match",
       {
         to_id: gift.to_id,
         to_name: gift.to_name,
@@ -310,12 +403,12 @@ export const loader = async ({ url }: Route.LoaderArgs) => {
   const input = build_input(
     npo_id,
     npo.name,
-    gross,
+    money,
     nav.price,
     "preview",
     "preview",
     now,
-    "cheque",
+    bank ? fields.from! : "cheque",
     {
       donor_email: "",
       donor_name: "",
@@ -323,6 +416,8 @@ export const loader = async ({ url }: Route.LoaderArgs) => {
     }
   );
 
+  if (money.fee > 0 && npo_share(input.ps, npo).net <= 0)
+    return none(no_credit);
   const preview = await preview_settlement(input);
   return { preview, previews: preview ? [preview] : [], error: null };
 };
@@ -349,6 +444,40 @@ export const action = async ({ request }: Route.ActionArgs) => {
     };
   }
   const parsed = result.output;
+  const bank = is_bank(parsed.from);
+  if (bank) {
+    parsed.reference = parsed.reference.trim();
+    if (!parsed.reference)
+      return {
+        ok: false as const,
+        error: "Enter the bank transfer reference.",
+      };
+  }
+  const money = payment(parsed);
+  if (typeof money === "string") return { ok: false as const, error: money };
+
+  const now = new Date().toISOString();
+  const given_at = bank ? received_at(parsed.received_on, now) : now;
+  if (!given_at)
+    return {
+      ok: false as const,
+      error:
+        "Enter the date the bank received the gift. It can't be later than today.",
+    };
+  if (bank && !parsed.receipt_to)
+    return {
+      ok: false as const,
+      error: "Choose whether to send the donor a tax receipt.",
+    };
+  const send_receipt = bank && parsed.receipt_to === "donor";
+  if (
+    send_receipt &&
+    (parsed.donor_name === no_name || parsed.donor_email === house_email)
+  )
+    return {
+      ok: false as const,
+      error: "Enter the donor's name and email to send a tax receipt.",
+    };
 
   // only a match attaches to anything; the field is inert for the other
   // sources, and an empty box is the same as an unnamed employer cheque, not a
@@ -410,8 +539,6 @@ export const action = async ({ request }: Route.ActionArgs) => {
     return { ok: false as const, error: inactive_npo_msg(npo) };
   }
 
-  const now = new Date().toISOString();
-
   const via = parsed.from;
   // the employer's name as the donor typed it, falling back to whatever the
   // admin read off the payment. the employer is not a donor: `donor_email`
@@ -420,12 +547,14 @@ export const action = async ({ request }: Route.ActionArgs) => {
     ? gift.from_company_name || parsed.reference
     : parsed.donor_name;
   const parent_id = parsed.idempotency_key;
-  const sttl_id = `${parsed.from}-${parsed.idempotency_key}`;
+  const sttl_id = bank
+    ? await bank_settlement_id(parsed.reference)
+    : `${parsed.from}-${parsed.idempotency_key}`;
 
   const parent_don = build_parent(
     parent_id,
     sttl_id,
-    parsed.net,
+    money,
     now,
     via,
     npo
@@ -443,7 +572,8 @@ export const action = async ({ request }: Route.ActionArgs) => {
           to_tip_allowed: gift!.to_tip_allowed,
           to_members: gift!.to_members,
         },
-    { ...parsed, donor_name: from_name }
+    { ...parsed, donor_name: from_name },
+    given_at
   );
 
   // a matched gift settles through the same fan-out the queue runs for the gift
@@ -462,7 +592,7 @@ export const action = async ({ request }: Route.ActionArgs) => {
       build_input(
         npo_id!,
         npo!.name,
-        parsed.net,
+        money,
         nav.price,
         sttl_id,
         parent_id,
@@ -472,6 +602,9 @@ export const action = async ({ request }: Route.ActionArgs) => {
       ),
     ];
   }
+
+  if (!gift && money.fee > 0 && npo_share(inputs[0]!.ps, npo!).net <= 0)
+    return { ok: false as const, error: no_credit };
 
   // a fund whose members have all gone inactive has nowhere to put the money.
   // refused rather than recorded against no recipient: an employer's row with
@@ -512,6 +645,13 @@ export const action = async ({ request }: Route.ActionArgs) => {
     if (is_unique_violation(err, "donations_pkey")) {
       return { ok: true as const, replayed: true as const };
     }
+    if (bank && is_unique_violation(err, DONATION_SETTLEMENTS_STTL_ID_IDX)) {
+      return {
+        ok: false as const,
+        error:
+          "A donation with this bank transfer reference is already recorded.",
+      };
+    }
     if (!(err instanceof MatchRefusedError)) throw err;
     // the claim gates on two things and says which by way of the row it left
     // behind — a null return can only come from a row that already existed,
@@ -533,7 +673,7 @@ export const action = async ({ request }: Route.ActionArgs) => {
   // the employer gets nothing at all — no receipt, no acknowledgement. they are
   // not the donor, we hold no address or consent for them, and the gift is not
   // theirs to deduct. that is deliberate; it is not an omission to fix.
-  if (matched && gift) await send_match_arrived(gift, parsed.net);
+  if (matched && gift) await send_match_arrived(gift, money.net);
 
   /**
    * the same handover the queue path makes after settling a nonprofit: without
@@ -549,6 +689,7 @@ export const action = async ({ request }: Route.ActionArgs) => {
    * `send_match_arrived` above needs no such wrapper: `send_email` never
    * throws, and it already logs its own provider refusals.
    */
+  if (send_receipt) msgs.push(msg("don-sttl-receipt", parent_don));
   if (msgs.length) {
     try {
       await enqueue(...msgs);
