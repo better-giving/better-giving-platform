@@ -107,19 +107,21 @@ export function Earnings({
               {w_form && <ExtLink download href={`/api/anvil-doc/${w_form}`} />}
             </div>
           )}
-
-          {earnings.items.length > 0 ? (
-            <EarningsHistory
-              items={earnings.items}
-              load_next={earnings.load_next}
-              see_all={earnings.see_all}
-              classes="mt-6"
-            />
-          ) : (
-            <EmptyState classes="mt-6">No earnings yet</EmptyState>
-          )}
         </div>
       </div>
+
+      {earnings.items.length > 0 ? (
+        <EarningsHistory
+          items={earnings.items}
+          load_next={earnings.load_next}
+          see_all={earnings.see_all}
+          classes="mt-3"
+        />
+      ) : (
+        <div className="bg-card rounded border border-hairline px-4 mt-3">
+          <EmptyState>No earnings yet</EmptyState>
+        </div>
+      )}
       {/** payout min form */}
       <Outlet />
     </div>
