@@ -179,3 +179,55 @@ describe("DateField server render", () => {
     expect(field("2026-03-12", {})).toBe("3/12/2026");
   });
 });
+
+describe("DateField sub and error description wiring", () => {
+  test("links string sub via aria-describedby and omits whitespace-only sub", async () => {
+    const screen = await render(
+      <>
+        <DateField
+          label="Received"
+          sub="Sets donor receipt date."
+          value=""
+          onChange={() => {}}
+        />
+        <DateField label="Blank sub" sub="   " value="" onChange={() => {}} />
+      </>
+    );
+
+    const groups = screen.container.querySelectorAll(
+      "[data-part='segment-group']"
+    );
+    const with_sub = groups[0]!;
+    const sub_id = with_sub.getAttribute("aria-describedby");
+    expect(sub_id).toBeTruthy();
+    const sub_el = document.getElementById(sub_id!);
+    expect(sub_el?.tagName).toBe("P");
+    expect(sub_el?.textContent).toBe("Sets donor receipt date.");
+
+    const blank_sub = groups[1]!;
+    expect(blank_sub.getAttribute("aria-describedby")).toBeNull();
+  });
+
+  test("wraps ReactNode sub in a div and orders sub before error in aria-describedby", async () => {
+    const screen = await render(
+      <DateField
+        label="Received"
+        sub={<p>Calendar day only.</p>}
+        error="Date can't be later than today."
+        value=""
+        onChange={() => {}}
+      />
+    );
+
+    const group = screen.container.querySelector(
+      "[data-part='segment-group']"
+    )!;
+    const ids = (group.getAttribute("aria-describedby") ?? "").split(" ");
+    expect(ids).toHaveLength(2);
+    const sub_el = document.getElementById(ids[0]!);
+    const err_el = document.getElementById(ids[1]!);
+    expect(sub_el?.tagName).toBe("DIV");
+    expect(sub_el?.textContent).toBe("Calendar day only.");
+    expect(err_el?.textContent).toBe("Date can't be later than today.");
+  });
+});

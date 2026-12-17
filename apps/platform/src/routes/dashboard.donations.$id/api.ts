@@ -5,11 +5,12 @@ import { user_ctx } from "#/.server/auth";
 import { dataWithError, redirectWithSuccess } from "#/.server/toast";
 import { report_error } from "#/errors/report";
 import { is_reversed } from "@/donations";
+import { bank_transfer_name } from "@/donations/helpers";
 import { resp } from "@/helpers/https";
 import { send_email_or_throw } from "$/email";
 import { stripe } from "$/kit/stripe";
 import { donation_refund_started } from "$/pg/queries/dist";
-import { donation_get } from "$/pg/queries/donation";
+import { donation_get, receipt_was_sent } from "$/pg/queries/donation";
 import { user_get } from "$/pg/queries/user";
 import { build_receipt, NpoNotFoundError } from "$/receipt";
 import type { Route } from "./+types/route";
@@ -95,6 +96,16 @@ export const action = async ({
     );
   }
 
+  // staff decide whether a bank gift gets a tax receipt (a DAF's must not), and
+  // a first one having gone out is the record that they said yes
+  const is_bank_gift = bank_transfer_name(don.via) !== undefined;
+  if (is_bank_gift && !(await receipt_was_sent(don.id))) {
+    return dataWithError(
+      null,
+      "We haven't sent a tax receipt for this donation. Please contact support."
+    );
+  }
+
   const addr = [
     fv.data.address.street,
     fv.data.address.complement,
@@ -112,6 +123,13 @@ export const action = async ({
     first_name: fv.data.name.first,
     address: addr,
   };
+
+  // the recorded donor can be an organization, and the form holds only the name
+  // of the person signed in: a copy has to name who the original named
+  if (is_bank_gift && don.from_name) {
+    donor.full_name = don.from_name;
+    donor.first_name = don.from_name;
+  }
 
   const data = await build_receipt(don, donor).catch((e) => {
     if (!(e instanceof NpoNotFoundError)) throw e;

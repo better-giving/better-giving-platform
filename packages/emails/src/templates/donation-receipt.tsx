@@ -131,7 +131,12 @@ function Jsx(d: IData) {
       <KeyValue label="Non-profit Organization" value={APP_NAME} />
       <KeyValue label="Full name" value={d.from.full_name} />
       {d.from.address && <KeyValue label="Address" value={d.from.address} />}
-      <KeyValue label="Item" value="Online donation" />
+      <KeyValue
+        label="Item"
+        value={
+          d.bank_transfer ? `Donation by ${d.bank_transfer}` : "Online donation"
+        }
+      />
       {n_grants > 0 && (
         <h3 style={subheading_style}>
           {d.is_fund

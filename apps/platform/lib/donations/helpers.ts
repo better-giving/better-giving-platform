@@ -96,11 +96,19 @@ export const status_flags: { [key in TStatus]: string } = {
   expired: "00",
 };
 
+/** how a gift sent straight to our bank arrived; undefined for every other via */
+export const bank_transfer_name = (via: string): string | undefined => {
+  if (via === "ach") return "ACH transfer";
+  if (via === "wire") return "wire transfer";
+};
+
 export const via_name = (via: string): string => {
   if (via.startsWith("crypto")) return "Crypto";
   if (via.startsWith("chariot") || via === "daf") return "DAF";
   if (via.startsWith("paypal")) return "PayPal";
   if (via === "cash") return "Cash";
+  if (via === "ach") return "ACH";
+  if (via === "wire") return "Wire transfer";
   if (via === "cheque" || via === "check") return "Cheque";
   // the employer's own gift, not the donor's. named rather than left as the raw
   // token because this label reaches the donor, the nonprofit and zapier — the

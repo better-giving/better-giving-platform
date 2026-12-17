@@ -115,15 +115,16 @@ export interface INpoPayoutsOptions {
 /**
  * the rail a pending payout's money came in by. `stripe` is a stripe gift
  * settled into the balance rather than routed to the connected account;
- * `stock_cheque` is every gift a platform admin records by hand (stocks,
- * cheques, cash, employer matches); `withdrawal` is a Savings or Investments
- * withdrawal.
+ * `ach` and `wire` are direct bank transfers. `stock_cheque` groups stocks,
+ * cheques, cash and employer matches. `withdrawal` is a Savings or Investments withdrawal.
  */
 export type HeldRail =
   | "stripe"
   | "paypal"
   | "daf"
   | "crypto"
+  | "ach"
+  | "wire"
   | "stock_cheque"
   | "withdrawal";
 

@@ -676,4 +676,25 @@ describe("send_receipt - the mail the donor reads", () => {
     expect(text).toContain("is a US 501(c)(3) tax-exempt nonprofit");
     expect(text).not.toContain("charitable contribution");
   });
+
+  test.each([
+    ["wire", "Donation by wire transfer"],
+    ["ach", "Donation by ACH transfer"],
+  ])(
+    "a %s gift from an organization greets the full name instead of splitting on space",
+    async (via, item_label) => {
+      await handle_don_receipt({
+        ...don(),
+        via,
+        from_name: "Example Foundation",
+      });
+
+      expect(send_email_or_throw).toHaveBeenCalledOnce();
+      const text = await render(send_email_or_throw.mock.calls[0]![0].node, {
+        plainText: true,
+      });
+      expect(text).toContain("Hi Example Foundation");
+      expect(text).toContain(`Item: ${item_label}`);
+    }
+  );
 });

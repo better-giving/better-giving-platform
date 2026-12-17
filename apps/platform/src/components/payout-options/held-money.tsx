@@ -10,6 +10,8 @@ const rail_labels: Record<HeldRail, string> = {
   paypal: "PayPal donations",
   daf: "DAF grants",
   crypto: "Crypto donations",
+  ach: "ACH donations",
+  wire: "Wire transfers",
   stock_cheque: "Stock and cheque donations",
   withdrawal: "Savings and Investments withdrawals",
 };
@@ -20,6 +22,8 @@ const item_labels: Record<HeldRail, string> = {
   paypal: "PayPal donation",
   daf: "DAF grant",
   crypto: "Crypto donation",
+  ach: "ACH donation",
+  wire: "Wire transfer",
   stock_cheque: "Stock or cheque donation",
   withdrawal: "Savings or Investments withdrawal",
 };
