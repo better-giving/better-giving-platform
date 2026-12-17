@@ -458,4 +458,30 @@ describe("update_action — org slug", () => {
       expect((await reg_get(RID))?.o_slug).toBeNull();
     }
   );
+
+  test.each([
+    [
+      "spaced",
+      "Kebenei Foundation Official",
+      "enter a web address without spaces",
+    ],
+    ["dotless", "N/A", "invalid url"],
+    ["http scheme", "http://kebenei.org", "invalid url"],
+    ["blank", "   ", "required"],
+  ])(
+    "refuses a %s website and saves nothing",
+    async (_, o_website, message) => {
+      await seed("01");
+
+      const res = await save_org({ o_website });
+
+      expect(res.status).toBe(400);
+      expect((await res.json()).message).toBe(message);
+      expect(await reg_get(RID)).toMatchObject({
+        o_website: "https://before.org",
+        updated_at: SEEN_AT,
+      });
+      expect(enqueue).not.toHaveBeenCalled();
+    }
+  );
 });
