@@ -17,7 +17,11 @@ vi.mock("./env", () => ({
   },
 }));
 
-import { AiGatewayError, run_gateway_json } from "./cloudflare-ai";
+import {
+  AiGatewayError,
+  http_gateway_error,
+  run_gateway_json,
+} from "./cloudflare-ai";
 
 describe("run_gateway_json", () => {
   beforeEach(() => {
@@ -114,7 +118,7 @@ describe("run_gateway_json", () => {
     const started = Date.now();
     await expect(
       run_gateway_json("@cf/cloudflare/clef-2", {}, { timeout_ms: 40 })
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ name: "TimeoutError" });
     expect(Date.now() - started).toBeLessThan(1000);
   });
 
@@ -129,7 +133,7 @@ describe("run_gateway_json", () => {
 
     await expect(
       run_gateway_json("@cf/cloudflare/clef-2", {}, { timeout_ms: 20 })
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ name: "TimeoutError" });
 
     const cancel = vi.fn(async () => {});
     const late = new Response(
@@ -138,37 +142,68 @@ describe("run_gateway_json", () => {
       }),
       { status: 200 }
     );
-    const json_spy = vi.spyOn(late, "json");
+    const get_reader_spy = vi.spyOn(late.body!, "getReader");
     resolve_run(late);
     await new Promise((r) => setTimeout(r, 10));
 
     expect(cancel).toHaveBeenCalledOnce();
-    expect(json_spy).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "TimeoutError" })
+    );
+    expect(get_reader_spy).not.toHaveBeenCalled();
   });
 
-  it("cancels the active reader when headers arrive promptly but a 200 body stalls", async () => {
+  it("cancels the active reader when headers arrive promptly but a 200 body stalls mid-stream", async () => {
     const cancel = vi.fn(async () => {});
-    state.ai!.run.mockResolvedValueOnce(
-      new Response(new ReadableStream({ cancel }), { status: 200 })
-    );
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"success":true,'));
+      },
+      cancel,
+    });
+    state.ai!.run.mockResolvedValueOnce(new Response(stream, { status: 200 }));
 
     await expect(
       run_gateway_json("@cf/cloudflare/clef-2", {}, { timeout_ms: 20 })
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ name: "TimeoutError" });
 
     expect(cancel).toHaveBeenCalledOnce();
+    expect(cancel).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "TimeoutError" })
+    );
+    expect(stream.locked).toBe(false);
   });
 
   it("cancels the active reader when headers arrive promptly but an error body stalls", async () => {
     const cancel = vi.fn(async () => {});
-    state.ai!.run.mockResolvedValueOnce(
-      new Response(new ReadableStream({ cancel }), { status: 503 })
-    );
+    const stream = new ReadableStream({ cancel });
+    state.ai!.run.mockResolvedValueOnce(new Response(stream, { status: 503 }));
 
     await expect(
       run_gateway_json("@cf/cloudflare/clef-2", {}, { timeout_ms: 20 })
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ name: "TimeoutError" });
 
     expect(cancel).toHaveBeenCalledOnce();
+    expect(cancel).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "TimeoutError" })
+    );
+    expect(stream.locked).toBe(false);
+  });
+
+  it("rethrows abort reason from http_gateway_error when aborted mid-body", async () => {
+    const controller = new AbortController();
+    const cancel = vi.fn(async () => {});
+    const res = new Response(new ReadableStream({ cancel }), { status: 503 });
+    const err = new DOMException("Timed out", "TimeoutError");
+
+    const pending = http_gateway_error(
+      "@cf/cloudflare/clef-2",
+      res,
+      controller.signal
+    );
+    controller.abort(err);
+
+    await expect(pending).rejects.toBe(err);
+    expect(cancel).toHaveBeenCalledWith(err);
   });
 });
