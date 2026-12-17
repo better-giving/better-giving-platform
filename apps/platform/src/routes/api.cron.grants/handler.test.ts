@@ -101,6 +101,7 @@ vi.mock("$/pg/db", () => ({
 }));
 
 const { index } = await import("./handler");
+const { Slack } = await import("@/slack");
 const { NotFundedError } = await import("$/payouts/transfer");
 const { resend_returned } = await import("$/payouts/resend-returned");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
@@ -574,13 +575,13 @@ describe("grants cron execute", () => {
       expect.objectContaining({
         type: "ERROR",
         title: `Grant not paid for npo:${npo_id}: Grants Test NPO`,
-        body: expect.stringContaining(
-          "quote: error.route.not.supported: Sorry, you can't send between these currencies right now."
-        ),
+        body: [
+          "Payouts were released back to pending after a pre-funding refusal and will retry on the next run: quote: error.route.not.supported: Sorry, you can't send between these currencies right now.",
+          "Payout IDs (2): p-1, p-2",
+        ].join("\n"),
         fields: [
           { name: "amount", value: "100" },
           { name: "recipient", value: String(WISE_RECIPIENT) },
-          { name: "payout_ids", value: "p-1, p-2" },
           { name: "ref_id", value: ref },
         ],
       })
@@ -590,6 +591,62 @@ describe("grants cron execute", () => {
       "p-2": "pending",
     });
     expect(await npo_cash(npo_id)).toBe(500);
+  });
+
+  test("a refusal alert with many UUID payouts keeps every payout ID intact in the rendered Slack payload", async () => {
+    const npo_id = await seed_npo({ cash: 1000 });
+    const ids = Array.from(
+      { length: 10 },
+      (_, i) => `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`
+    );
+    for (const id of ids) {
+      await seed_payout(npo_id, id, 100);
+    }
+    wise_pay_mock.mockRejectedValue(
+      new NotFundedError(new Error("route paused"), "quote")
+    );
+
+    await index();
+
+    expect(send_alert).toHaveBeenCalledOnce();
+    const alert = send_alert.mock.calls[0]![0];
+    const fetch_spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json({ ok: true }));
+    try {
+      await new Slack("C-TEST", "xoxb-test").send_alert(alert);
+      const [, init] = fetch_spy.mock.calls[0]!;
+      const payload = JSON.parse(String(init?.body)) as {
+        attachments: {
+          blocks: {
+            type: string;
+            text?: { text: string };
+            fields?: { text: string }[];
+          }[];
+        }[];
+      };
+      const blocks = payload.attachments[0]!.blocks;
+      const body_text = blocks
+        .flatMap((b) => (b.type === "section" && b.text ? [b.text.text] : []))
+        .slice(1)
+        .join("");
+      for (const id of ids) {
+        expect(body_text).toContain(id);
+      }
+      expect(body_text).not.toContain("…");
+      const field_texts = blocks.flatMap((b) =>
+        b.type === "section" && b.fields ? b.fields.map((f) => f.text) : []
+      );
+      expect(field_texts).toEqual(
+        expect.arrayContaining([
+          "*amount*\n1000",
+          `*recipient*\n${WISE_RECIPIENT}`,
+        ])
+      );
+      expect(field_texts.every((t) => !t.includes("…"))).toBe(true);
+    } finally {
+      fetch_spy.mockRestore();
+    }
   });
 
   test("switched on, a pre-funding refusal reports the net amount, restores owed, and leaves payouts pending", async () => {
@@ -609,11 +666,13 @@ describe("grants cron execute", () => {
       expect.objectContaining({
         type: "ERROR",
         title: `Grant not paid for npo:${npo_id}: Grants Test NPO`,
-        body: expect.stringContaining("fund: insufficient balance"),
+        body: [
+          "Payouts were released back to pending after a pre-funding refusal and will retry on the next run: fund: insufficient balance",
+          "Payout IDs (1): p-1",
+        ].join("\n"),
         fields: [
           { name: "amount", value: "406.8" },
           { name: "recipient", value: String(WISE_RECIPIENT) },
-          { name: "payout_ids", value: "p-1" },
           { name: "ref_id", value: ref },
         ],
       })
