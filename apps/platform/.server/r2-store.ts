@@ -14,7 +14,11 @@ export interface IR2Bucket {
     key: string,
     value: Blob,
     options?: {
-      httpMetadata?: { contentType?: string; contentDisposition?: string };
+      httpMetadata?: {
+        contentType?: string;
+        contentDisposition?: string;
+        cacheControl?: string;
+      };
       onlyIf?: { etagDoesNotMatch?: string };
     }
   ): Promise<unknown | null>;
@@ -65,12 +69,17 @@ const suffixed = (path: string) => {
   return `${path.slice(0, at)}-${rand}${path.slice(at)}`;
 };
 
+/** public uploads carry a random 16-hex suffix and are never overwritten
+ * (`onlyIf: { etagDoesNotMatch: "*" }`), so every public key is immutable */
+const PUBLIC_CACHE_CONTROL = "public, max-age=31536000, immutable";
+
 export const r2_store = (deps: IR2Deps) => {
   const put = async (
     bucket: IR2Bucket,
     key: string,
     file: Blob,
-    type: string
+    type: string,
+    cache_control?: string
   ) => {
     // never replace an object: a miss on the condition returns null
     const stored = await bucket.put(key, file, {
@@ -78,6 +87,7 @@ export const r2_store = (deps: IR2Deps) => {
       // origin, so force a download
       httpMetadata: {
         contentType: type,
+        ...(cache_control && { cacheControl: cache_control }),
         ...(type.startsWith("image/svg") && {
           contentDisposition: "attachment",
         }),
@@ -102,7 +112,7 @@ export const r2_store = (deps: IR2Deps) => {
         throw new Error("UPLOADS_PUBLIC_URL is not set to an https origin");
       }
       const key = suffixed(path);
-      await put(deps.public_bucket(), key, file, type);
+      await put(deps.public_bucket(), key, file, type, PUBLIC_CACHE_CONTROL);
       const encoded = key.split("/").map(encodeURIComponent).join("/");
       return { url: `${base.replace(/\/$/, "")}/${encoded}` };
     },

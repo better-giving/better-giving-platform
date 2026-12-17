@@ -11,6 +11,7 @@ import {
   partner_internal_npo_context,
 } from "$/cloudflare";
 import { with_db_scope } from "$/pg/db";
+import { with_worker_cache } from "./cache";
 import type { IQueueBatch } from "./queue";
 import {
   check_rate_limit,
@@ -107,11 +108,13 @@ export default {
       ctx as IRateLimitCtx
     );
     if (limited) return limited;
-    // entry.server's Sentry.init, which runs when the build is first imported,
-    // is what sentry_options reads, and withSentry reads it before the handler
-    // (the scheduled handler below too)
-    await server_build();
-    return app.fetch(request, env, ctx);
+    return with_worker_cache(request, ctx, async () => {
+      // entry.server's Sentry.init, which runs when the build is first imported,
+      // is what sentry_options reads, and withSentry reads it before the handler
+      // (the scheduled handler below too)
+      await server_build();
+      return app.fetch(request, env, ctx);
+    });
   },
   async scheduled(
     controller: { cron: string; scheduledTime?: number },

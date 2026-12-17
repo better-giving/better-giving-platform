@@ -77,7 +77,10 @@ beforeEach(() => {
   grants_execute.mockResolvedValue({ statusCode: 200, body: "ok" });
   partner_events_tick.mockResolvedValue(true);
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 describe("worker entry fetch", () => {
   test("the worker's env and ctx reach the router context and partner internal npo is null", async () => {
@@ -133,6 +136,66 @@ describe("worker entry fetch", () => {
     expect(await res.text()).toBe("page");
     const context = handled.context as { get: (k: unknown) => unknown };
     expect(context.get(cloudflare_context)).toEqual({ env, ctx });
+  });
+
+  test("caches anonymous GET responses with public s-maxage in caches.default and bypasses on session cookie", async () => {
+    const stored = new Map<string, Response>();
+    vi.stubGlobal("caches", {
+      default: {
+        match: vi.fn(async (req: Request) => stored.get(req.url)?.clone()),
+        put: vi.fn(async (req: Request, res: Response) => {
+          const body = await res.arrayBuffer();
+          stored.set(
+            req.url,
+            new Response(body, { status: res.status, headers: res.headers })
+          );
+        }),
+      },
+    });
+
+    let renders = 0;
+    handled.on_request = async () =>
+      new Response(`public-page-${++renders}`, {
+        status: 200,
+        headers: {
+          "cache-control": "public, s-maxage=60, stale-while-revalidate=300",
+        },
+      });
+
+    const first = make_ctx();
+    const res1 = await worker.fetch(
+      new Request("https://x.test/marketplace"),
+      {} as never,
+      first.ctx
+    );
+    expect(await res1.text()).toBe("public-page-1");
+    await first.settled();
+
+    // Repeat anonymous request hits Worker cache without invoking the router
+    // or opening a DB scope.
+    handled.context = undefined;
+    const second = make_ctx();
+    const res2 = await worker.fetch(
+      new Request("https://x.test/marketplace"),
+      {} as never,
+      second.ctx
+    );
+    expect(await res2.text()).toBe("public-page-1");
+    expect(handled.context).toBeUndefined();
+    expect(renders).toBe(1);
+
+    // Signed-in request bypasses the cached entry and runs origin.
+    const authed = make_ctx();
+    const res3 = await worker.fetch(
+      new Request("https://x.test/marketplace", {
+        headers: { cookie: "__Secure-better-auth.session_token=tok" },
+      }),
+      {} as never,
+      authed.ctx
+    );
+    expect(await res3.text()).toBe("public-page-2");
+    await authed.settled();
+    expect(renders).toBe(2);
   });
 
   test("the request's pool closes through waitUntil only once the body is sent", async () => {
