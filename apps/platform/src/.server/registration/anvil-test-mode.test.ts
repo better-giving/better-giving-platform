@@ -4,7 +4,7 @@ const env = vi.hoisted(() => ({
   anvil: {
     fsa_template_id: "tpl-1",
     org_slug: "better-giving",
-    is_test: true,
+    test_mode: true,
   },
 }));
 const createEtchPacket = vi.hoisted(() => vi.fn());
@@ -54,24 +54,26 @@ beforeEach(() => {
 
 describe("Anvil test mode", () => {
   test.each([true, false])(
-    "etch_eids forwards anvil.is_test=%s",
-    async (is_test) => {
-      env.anvil.is_test = is_test;
+    "etch_eids forwards anvil.test_mode=%s",
+    async (test_mode) => {
+      env.anvil.test_mode = test_mode;
       await etch_eids("reg-1", signer, "https://bg.test/done");
       expect(createEtchPacket).toHaveBeenCalledOnce();
-      expect(createEtchPacket.mock.calls[0]![0].variables.isTest).toBe(is_test);
+      expect(createEtchPacket.mock.calls[0]![0].variables.isTest).toBe(
+        test_mode
+      );
     }
   );
 
   test.each([true, false])(
-    "weld_data_create forwards anvil.is_test=%s",
-    async (is_test) => {
-      env.anvil.is_test = is_test;
+    "weld_data_create forwards anvil.test_mode=%s",
+    async (test_mode) => {
+      env.anvil.test_mode = test_mode;
       await weld_data_create("weld-1");
       expect(requestGraphQL).toHaveBeenCalledOnce();
       expect(requestGraphQL.mock.calls[0]![0].variables).toEqual({
         weldEid: "weld-1",
-        isTest: is_test,
+        isTest: test_mode,
       });
     }
   );

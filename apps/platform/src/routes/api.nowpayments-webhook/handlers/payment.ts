@@ -45,10 +45,10 @@ export const log_ipn = (p: NP.PaymentPayload, msg: string): void =>
 export const paid_amount = (
   payment: NP.PaymentPayload,
   order: Pick<IDonation, "amount">,
-  is_sandbox: boolean
+  simulate: boolean
 ): IAmount => {
-  // sandbox simulations pay nothing real; credit the order's own amount
-  const paid = is_sandbox ? amnt_sum(order.amount) : payment.actually_paid;
+  // simulated payments pay nothing real; credit the order's own amount
+  const paid = simulate ? amnt_sum(order.amount) : payment.actually_paid;
   return partition(order.amount)(paid);
 };
 

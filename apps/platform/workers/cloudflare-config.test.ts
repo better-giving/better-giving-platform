@@ -284,6 +284,7 @@ describe("cloudflare.config.ts stages", () => {
       "EMAIL_OPTIONAL",
       "HOSTED_SITE_ORIGIN_OVERRIDES",
       "HUBSPOT_OPTIONAL",
+      "NOWPAYMENTS_SIMULATE",
       "SLACK_OPTIONAL",
     ]);
     expect(production.filter((k) => !staging.includes(k))).toEqual([
@@ -304,6 +305,9 @@ describe("cloudflare.config.ts stages", () => {
       EMAIL_SENDER_NAME: "Better Giving 🧪",
       HOSTED_SITE_ORIGIN_OVERRIDES: "demo=https://bg-standalone-demo.fly.dev",
       HUBSPOT_OPTIONAL: "on",
+      NOWPAYMENTS_SIMULATE: "on",
+      PAYPAL_SDK_ENV: "sandbox",
+      PAYPAL_WEB_URL: "https://www.sandbox.paypal.com",
       SLACK_OPTIONAL: "on",
     });
   });
@@ -315,6 +319,8 @@ describe("cloudflare.config.ts stages", () => {
       COOKIE_CONSENT: "on",
       EMAIL_SENDER_NAME: "Better Giving 😇",
       OWED_DEDUCTIONS: "on",
+      PAYPAL_SDK_ENV: "production",
+      PAYPAL_WEB_URL: "https://www.paypal.com",
       SENTRY_DSN:
         "https://ead2ababab4f46419de70f8fbe9911c0@bugsink-justin.fly.dev/1",
     });

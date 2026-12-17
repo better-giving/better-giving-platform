@@ -59,6 +59,7 @@ const paypal_env = vi.hoisted(() => ({
   client_id: "c",
   client_secret: "s",
   api_url: "https://api-m.sandbox.paypal.com",
+  web_url: "https://www.sandbox.paypal.com",
 }));
 vi.mock("$/env", () => ({
   paypal: paypal_env,

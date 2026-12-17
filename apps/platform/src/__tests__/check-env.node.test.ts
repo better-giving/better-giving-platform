@@ -324,7 +324,7 @@ describe("check_env", () => {
   // at runtime, so a build must pass without them while dev still refuses.
   describe("build vs serve", () => {
     // pinned literal: a key moved in or out of the optional set changes it
-    const SERVE_REQUIRED_COUNT = 56;
+    const SERVE_REQUIRED_COUNT = 58;
     const blank = (keys: readonly string[]) =>
       Object.fromEntries(keys.map((k) => [k, ""]));
 
@@ -634,6 +634,11 @@ describe("missing_keys", () => {
       "HOSTING_TOKEN",
       "HOSTED_SITE_ORIGIN_OVERRIDES",
       "DASH_BYPASS_KEY",
+      "AUTH_RATE_LIMIT",
+      "AGENT_DONATION_TOKEN",
+      "NONPROFITS_API_KEY",
+      "UPLOADS_PUBLIC_URL",
+      "NOWPAYMENTS_SIMULATE",
     ]);
   });
 

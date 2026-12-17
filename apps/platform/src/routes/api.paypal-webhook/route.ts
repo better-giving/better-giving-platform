@@ -935,10 +935,7 @@ const dispute_explainer = (partial: boolean) =>
     ? "Donation stays settled even if PayPal charges this part back; what's owed comes out of next grants and is credited back if we win."
     : "Donation stays settled until a chargeback reverses it; what's owed comes out of next grants and is credited back if we win.";
 
-// a sandbox dispute exists only in the sandbox's own resolution center
-const RESOLUTION_CENTER = paypal_env.api_url?.includes("sandbox")
-  ? "https://www.sandbox.paypal.com/resolutioncenter/"
-  : "https://www.paypal.com/resolutioncenter/";
+const resolution_center = () => `${paypal_env.web_url}/resolutioncenter/`;
 
 /** the one thing ops do on an opened dispute: asked whenever paypal names a
  * seller deadline, whatever the status, since a dispute that opened in another
@@ -950,7 +947,7 @@ const respond_action = (d: IDispute): Alert["action"] => {
   if (!due && d.status !== "WAITING_FOR_SELLER_RESPONSE") return undefined;
   return {
     text: `Respond in the PayPal Resolution Center${due ? ` by ${due}` : ""}.`,
-    url: RESOLUTION_CENTER,
+    url: resolution_center(),
   };
 };
 

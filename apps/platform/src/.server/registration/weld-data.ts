@@ -61,7 +61,7 @@ export async function weld_data_create(weld_eid: string): Promise<NewWeldData> {
           continueURL
         }
       }`,
-    variables: { weldEid: weld_eid, isTest: anvil_env.is_test },
+    variables: { weldEid: weld_eid, isTest: anvil_env.test_mode },
   });
 
   if (!response.data) throw response.errors;

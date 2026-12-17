@@ -289,3 +289,19 @@ describe("POST /api/auth/sign-up/email", () => {
     expect(await test_db.current!.db.select().from(user_table)).toHaveLength(0);
   });
 });
+
+describe("auth_options rateLimit", () => {
+  const deps = { send_login_link: async () => {}, referral_id };
+
+  it("enables rateLimit unless AUTH_RATE_LIMIT is off, independent of NODE_ENV", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("AUTH_RATE_LIMIT", "");
+    expect(auth_options(deps).rateLimit.enabled).toBe(true);
+
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("AUTH_RATE_LIMIT", "off");
+    expect(auth_options(deps).rateLimit.enabled).toBe(false);
+
+    vi.unstubAllEnvs();
+  });
+});

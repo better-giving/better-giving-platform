@@ -63,7 +63,7 @@ export const etch_eids = async (
   const res = await anvil.createEtchPacket({
     variables: {
       isDraft: false,
-      isTest: anvil_env.is_test,
+      isTest: anvil_env.test_mode,
       files: [file_data],
       signers: [signer_data],
       data: {

@@ -61,14 +61,16 @@ export const app = {
   nonprofits_api_key: process.env.NONPROFITS_API_KEY,
   // whether the cookie consent banner and third-party tracking scripts load
   cookie_consent: process.env.COOKIE_CONSENT === "on",
+  // whether Better Auth's built-in /api/auth/* rate limiter runs (on by default)
+  auth_rate_limit: process.env.AUTH_RATE_LIMIT !== "off",
 } as const;
 
 export const ai_gateway = {
   id: process.env.AI_GATEWAY_ID?.trim() || undefined,
 } as const;
 
-const anvil_is_test = process.env.ANVIL_TEST_MODE === "on";
-if (!allow_test_keys && anvil_is_test) {
+const anvil_test_mode = process.env.ANVIL_TEST_MODE === "on";
+if (!allow_test_keys && anvil_test_mode) {
   throw new Error("ANVIL_TEST_MODE cannot be on when ALLOW_TEST_KEYS is off");
 }
 
@@ -76,7 +78,7 @@ export const anvil = {
   api_key: process.env.ANVIL_API_KEY,
   fsa_template_id: process.env.ANVIL_FSA_TEMPLATE_ID,
   org_slug: process.env.ANVIL_ORG_SLUG,
-  is_test: anvil_is_test,
+  test_mode: anvil_test_mode,
   webhook_token: process.env.ANVIL_WEBHOOK_TOKEN,
 } as const;
 
@@ -179,19 +181,22 @@ const np_api_url = required(
   "NOWPAYMENTS_API_URL",
   process.env.NOWPAYMENTS_API_URL
 );
-// sandbox is a separate account on its own host; the host decides whether
-// payments are simulated, and ALLOW_TEST_KEYS=on is required to allow it
-const np_is_sandbox = new URL(np_api_url).hostname.includes("sandbox");
-if (!allow_test_keys && np_is_sandbox) {
+const np_simulate = process.env.NOWPAYMENTS_SIMULATE === "on";
+if (!allow_test_keys && URL.parse(np_api_url)?.hostname.includes("sandbox")) {
   throw new Error(
     "NOWPAYMENTS_API_URL cannot use a sandbox host when ALLOW_TEST_KEYS is off"
+  );
+}
+if (!allow_test_keys && np_simulate) {
+  throw new Error(
+    "NOWPAYMENTS_SIMULATE cannot be on when ALLOW_TEST_KEYS is off"
   );
 }
 
 export const nowpayments = {
   api_key: process.env.NOWPAYMENTS_API_KEY,
   api_url: np_api_url,
-  is_sandbox: np_is_sandbox,
+  simulate: np_simulate,
   // trimmed: a pasted trailing newline fails every signature, silently
   ipn_secret: required(
     "NOWPAYMENTS_IPN_SECRET",
@@ -208,18 +213,46 @@ export const openexchange = {
 } as const;
 
 const paypal_api_url = required("PAYPAL_API_URL", process.env.PAYPAL_API_URL);
-const paypal_is_sandbox = new URL(paypal_api_url).hostname.includes("sandbox");
-if (!allow_test_keys && paypal_is_sandbox) {
+if (
+  !allow_test_keys &&
+  URL.parse(paypal_api_url)?.hostname.includes("sandbox")
+) {
   throw new Error(
     "PAYPAL_API_URL cannot use a sandbox host when ALLOW_TEST_KEYS is off"
   );
 }
 
+const raw_paypal_web_url = required(
+  "PAYPAL_WEB_URL",
+  process.env.PAYPAL_WEB_URL?.trim()
+).replace(/\/+$/, "");
+const parsed_paypal_web_url = URL.parse(raw_paypal_web_url);
+if (!parsed_paypal_web_url || parsed_paypal_web_url.protocol !== "https:") {
+  throw new Error("PAYPAL_WEB_URL must be an https URL");
+}
+if (!allow_test_keys && parsed_paypal_web_url.hostname.includes("sandbox")) {
+  throw new Error(
+    "PAYPAL_WEB_URL cannot use a sandbox host when ALLOW_TEST_KEYS is off"
+  );
+}
+
+const raw_paypal_sdk_env = required(
+  "PAYPAL_SDK_ENV",
+  process.env.PAYPAL_SDK_ENV?.trim()
+);
+if (raw_paypal_sdk_env !== "sandbox" && raw_paypal_sdk_env !== "production") {
+  throw new Error('PAYPAL_SDK_ENV must be "sandbox" or "production"');
+}
+if (!allow_test_keys && raw_paypal_sdk_env === "sandbox") {
+  throw new Error(
+    'PAYPAL_SDK_ENV cannot be "sandbox" when ALLOW_TEST_KEYS is off'
+  );
+}
+
 export const paypal = {
   api_url: paypal_api_url,
-  sdk_env: (paypal_is_sandbox ? "sandbox" : "production") as
-    | "sandbox"
-    | "production",
+  web_url: raw_paypal_web_url,
+  sdk_env: raw_paypal_sdk_env,
   client_id: process.env.PAYPAL_CLIENT_ID,
   client_secret: process.env.PAYPAL_CLIENT_SECRET,
   product_id: process.env.PAYPAL_PRODUCT_ID,

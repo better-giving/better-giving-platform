@@ -9,6 +9,7 @@ const ENV = {
   ASSETS_S3_BUCKET: "bg-platform-assets",
   ASSETS_S3_ACCESS_KEY_ID: "id",
   ASSETS_S3_SECRET_ACCESS_KEY: "secret",
+  BASE_URL: "https://app.example",
 };
 const BASE = "https://assets.better.giving/";
 
@@ -224,23 +225,6 @@ describe("r2", () => {
       ).rejects.toThrow(/access-control-allow-origin missing.*"\*"/);
     });
 
-    test("sends better.giving as Origin when BASE_URL is absent", async () => {
-      await writeFile(path.join(dir, "a-1.js"), "x");
-      const seen: (string | null)[] = [];
-      let stored = "";
-      fetch_mock.mockImplementation(async (req, init) => {
-        if (typeof req !== "string") {
-          if (req.method === "PUT") stored = await req.text();
-          return res(req.method === "HEAD" ? 200 : 204);
-        }
-        if (req.includes("/_probe/")) return new Response(stored);
-        seen.push(new Headers(init?.headers).get("origin"));
-        return served("x", "text/javascript");
-      });
-      await upload_client_assets(BASE, { ...opts, dir });
-      expect(seen).toEqual(["https://better.giving"]);
-    });
-
     test("recovers when the base serves on a later try", async () => {
       await writeFile(path.join(dir, "a-1.js"), "x");
       let tries = 0;
@@ -303,7 +287,7 @@ describe("r2", () => {
       );
     });
 
-    test("sends the app origin from BASE_URL, else better.giving", async () => {
+    test("sends the app origin from BASE_URL or VITE_BASE_URL", async () => {
       await writeFile(path.join(dir, "a-1.js"), "x");
       const seen: (string | null)[] = [];
       let stored = "";
@@ -321,7 +305,29 @@ describe("r2", () => {
         dir,
         env: { ...ENV, BASE_URL: "https://app.example/path" },
       });
-      expect(seen).toEqual(["https://app.example"]);
+      const { BASE_URL: _b, ...without_base } = ENV;
+      await upload_client_assets(BASE, {
+        ...opts,
+        dir,
+        env: { ...without_base, VITE_BASE_URL: "https://client.example/path" },
+      });
+      expect(seen).toEqual(["https://app.example", "https://client.example"]);
+    });
+
+    test("throws before uploading when neither BASE_URL nor VITE_BASE_URL is a valid http(s) URL", async () => {
+      await writeFile(path.join(dir, "a-1.js"), "x");
+      const { BASE_URL: _b, ...without_base } = ENV;
+      await expect(
+        upload_client_assets(BASE, { ...opts, dir, env: without_base })
+      ).rejects.toThrow(/BASE_URL or VITE_BASE_URL/);
+      await expect(
+        upload_client_assets(BASE, {
+          ...opts,
+          dir,
+          env: { ...without_base, BASE_URL: "ftp://example.org" },
+        })
+      ).rejects.toThrow(/BASE_URL or VITE_BASE_URL/);
+      expect(fetch_mock).not.toHaveBeenCalled();
     });
 
     test("throws when access-control-allow-origin echoes the origin", async () => {

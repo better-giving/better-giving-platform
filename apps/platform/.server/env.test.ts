@@ -18,27 +18,44 @@ const live_providers = {
   ANVIL_TEST_MODE: "",
   CHARIOT_API_URL: "https://api.givechariot.com",
   NOWPAYMENTS_API_URL: "https://api.nowpayments.io",
+  NOWPAYMENTS_SIMULATE: "",
   PAYPAL_API_URL: "https://api-m.paypal.com",
+  PAYPAL_WEB_URL: "https://www.paypal.com",
+  PAYPAL_SDK_ENV: "production",
   STRIPE_SECRET_KEY: "sk_live_test-only-not-a-real-key",
   WISE_API_URL: "https://api.wise.com",
 };
 
-describe("env: nowpayments and paypal hosts", () => {
-  it("sandbox is read off the api host, not the stage", async () => {
+describe("env: nowpayments and paypal configuration", () => {
+  it("reads simulation and PayPal SDK/web settings from explicit env vars", async () => {
     const live = await load(live_providers);
-    expect(live.nowpayments.is_sandbox).toBe(false);
+    expect(live.nowpayments.simulate).toBe(false);
     expect(live.paypal.sdk_env).toBe("production");
+    expect(live.paypal.web_url).toBe("https://www.paypal.com");
 
     const sandbox = await load({
       ALLOW_TEST_KEYS: "on",
       NOWPAYMENTS_API_URL: "https://api-sandbox.nowpayments.io/v1",
+      NOWPAYMENTS_SIMULATE: "on",
       PAYPAL_API_URL: "https://api-m.sandbox.paypal.com",
+      PAYPAL_WEB_URL: "https://www.sandbox.paypal.com/",
+      PAYPAL_SDK_ENV: "sandbox",
     });
-    expect(sandbox.nowpayments.is_sandbox).toBe(true);
+    expect(sandbox.nowpayments.simulate).toBe(true);
     expect(sandbox.paypal.sdk_env).toBe("sandbox");
+    expect(sandbox.paypal.web_url).toBe("https://www.sandbox.paypal.com");
   });
 
-  it("refuses sandbox hosts, test keys, and Anvil test mode when ALLOW_TEST_KEYS is off", async () => {
+  it("refuses invalid PAYPAL_SDK_ENV or non-https PAYPAL_WEB_URL", async () => {
+    await expect(
+      load({ ...live_providers, PAYPAL_SDK_ENV: "staging" })
+    ).rejects.toThrow(/PAYPAL_SDK_ENV/);
+    await expect(
+      load({ ...live_providers, PAYPAL_WEB_URL: "http://www.paypal.com" })
+    ).rejects.toThrow(/PAYPAL_WEB_URL/);
+  });
+
+  it("refuses sandbox hosts, simulation, test keys, and Anvil test mode when ALLOW_TEST_KEYS is off", async () => {
     await expect(
       load({
         ...live_providers,
@@ -49,9 +66,30 @@ describe("env: nowpayments and paypal hosts", () => {
     await expect(
       load({
         ...live_providers,
+        NOWPAYMENTS_SIMULATE: "on",
+      })
+    ).rejects.toThrow(/NOWPAYMENTS_SIMULATE/);
+
+    await expect(
+      load({
+        ...live_providers,
         PAYPAL_API_URL: "https://api-m.sandbox.paypal.com",
       })
     ).rejects.toThrow(/PAYPAL_API_URL.*sandbox/);
+
+    await expect(
+      load({
+        ...live_providers,
+        PAYPAL_WEB_URL: "https://www.sandbox.paypal.com",
+      })
+    ).rejects.toThrow(/PAYPAL_WEB_URL.*sandbox/);
+
+    await expect(
+      load({
+        ...live_providers,
+        PAYPAL_SDK_ENV: "sandbox",
+      })
+    ).rejects.toThrow(/PAYPAL_SDK_ENV.*sandbox/);
 
     await expect(
       load({
@@ -297,7 +335,7 @@ describe("env: stage-agnostic behavior flags", () => {
     expect(on.email.optional).toBe(true);
     expect(on.hubspot.optional).toBe(true);
     expect(on.slack.optional).toBe(true);
-    expect(on.anvil.is_test).toBe(true);
+    expect(on.anvil.test_mode).toBe(true);
     expect(on.app.cookie_consent).toBe(true);
 
     const off = await load({
@@ -310,8 +348,20 @@ describe("env: stage-agnostic behavior flags", () => {
     expect(off.email.optional).toBe(false);
     expect(off.hubspot.optional).toBe(false);
     expect(off.slack.optional).toBe(false);
-    expect(off.anvil.is_test).toBe(false);
+    expect(off.anvil.test_mode).toBe(false);
     expect(off.app.cookie_consent).toBe(false);
+  });
+
+  it("enables AUTH_RATE_LIMIT by default and disables only for off", async () => {
+    expect((await load({ AUTH_RATE_LIMIT: "" })).app.auth_rate_limit).toBe(
+      true
+    );
+    expect((await load({ AUTH_RATE_LIMIT: "on" })).app.auth_rate_limit).toBe(
+      true
+    );
+    expect((await load({ AUTH_RATE_LIMIT: "off" })).app.auth_rate_limit).toBe(
+      false
+    );
   });
 
   it("reads SENTRY_DSN trimmed and treats blank as undefined", async () => {

@@ -26,7 +26,7 @@ const usd_rates = vi.hoisted(
 
 vi.mock("@sentry/core", () => ({ captureException: vi.fn() }));
 vi.mock("$/env", () => ({
-  nowpayments: { ipn_secret: "ipn-secret", is_sandbox: false },
+  nowpayments: { ipn_secret: "ipn-secret", simulate: false },
   stage: "production",
   base_url: "https://app.test",
 }));

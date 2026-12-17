@@ -58,6 +58,7 @@ const paypal_env = vi.hoisted(() => ({
   client_id: "c",
   client_secret: "s",
   api_url: "https://api-m.sandbox.paypal.com",
+  web_url: "https://www.sandbox.paypal.com",
 }));
 
 vi.mock("#/errors/report", () => ({
@@ -75,7 +76,7 @@ vi.mock("../env", async (importOriginal) => {
     ...real,
     stage: "production",
     paypal: paypal_env,
-    nowpayments: { ipn_secret: "ipn-secret", is_sandbox: false },
+    nowpayments: { ipn_secret: "ipn-secret", simulate: false },
     chariot: { signing_key: "whsec-test" },
     stripe: {
       ...real.stripe,

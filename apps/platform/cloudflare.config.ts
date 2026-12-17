@@ -283,7 +283,10 @@ const STAGING_VARS = {
   HOSTED_SITE_ORIGIN_OVERRIDES: "demo=https://bg-standalone-demo.fly.dev",
   HUBSPOT_OPTIONAL: "on",
   NOWPAYMENTS_API_URL: "https://api-sandbox.nowpayments.io/v1",
+  NOWPAYMENTS_SIMULATE: "on",
   PAYPAL_API_URL: "https://api-m.sandbox.paypal.com",
+  PAYPAL_SDK_ENV: "sandbox",
+  PAYPAL_WEB_URL: "https://www.sandbox.paypal.com",
   PAYPAL_CLIENT_ID:
     "AZb9ieHtIxeQj6itSB34o51Ek23wcg6h27Zmk378ECnIpyoREXn8wK3rEODuxySBcHntAwhnaqOOsVg5",
   PAYPAL_PRODUCT_ID: "PROD-42J36310AP627180G",
@@ -316,6 +319,8 @@ const PRODUCTION_VARS = {
   NOWPAYMENTS_API_URL: "https://api.nowpayments.io/v1",
   OWED_DEDUCTIONS: "on",
   PAYPAL_API_URL: "https://api-m.paypal.com",
+  PAYPAL_SDK_ENV: "production",
+  PAYPAL_WEB_URL: "https://www.paypal.com",
   PAYPAL_CLIENT_ID:
     "AZqmhZ0gvsk9j-97OhOPMUWtA2hL1e0JK7UfOvfXYYs5ZxbD1Hzs52_Laq9ZXG1jov4wyBoX2198aUK_",
   PAYPAL_PRODUCT_ID: "PROD-9UC45044WN0618257",

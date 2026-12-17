@@ -7,6 +7,10 @@ export const SERVER_KEYS = [
   "APP_API_ENCRYPTION_KEY",
   "APP_SESSION_SECRET",
   "APP_COOKIE_SECRET",
+  "AUTH_RATE_LIMIT",
+  "AGENT_DONATION_TOKEN",
+  "NONPROFITS_API_KEY",
+  "UPLOADS_PUBLIC_URL",
   "STRIPE_SECRET_KEY",
   "STRIPE_WEBHOOK_SECRET",
   "STRIPE_SUBS_PRODUCT_ID",
@@ -14,6 +18,8 @@ export const SERVER_KEYS = [
   "STRIPE_CONNECT_WEBHOOK_SECRET",
   "STRIPE_CONNECT_ROUTING",
   "PAYPAL_API_URL",
+  "PAYPAL_WEB_URL",
+  "PAYPAL_SDK_ENV",
   "PAYPAL_CLIENT_ID",
   "PAYPAL_CLIENT_SECRET",
   "PAYPAL_PRODUCT_ID",
@@ -36,6 +42,7 @@ export const SERVER_KEYS = [
   "NOWPAYMENTS_API_KEY",
   "NOWPAYMENTS_API_URL",
   "NOWPAYMENTS_IPN_SECRET",
+  "NOWPAYMENTS_SIMULATE",
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
   "HUBSPOT_ACCESS_TOKEN",
@@ -155,6 +162,16 @@ export const OPTIONAL_KEYS = [
   // a request carrying it in `x-dash-bypass` skips the /api/auth rate limit
   // (workers/rate-limit.ts); absent, nothing is bypassed
   "DASH_BYPASS_KEY",
+  // set to "off" to disable Better Auth's built-in rate limiter (enabled by default)
+  "AUTH_RATE_LIMIT",
+  // optional shared bearer for agent donate calls
+  "AGENT_DONATION_TOKEN",
+  // optional IRS lookup key behind find_nonprofit
+  "NONPROFITS_API_KEY",
+  // public origin of the uploads bucket's u/ uploads
+  "UPLOADS_PUBLIC_URL",
+  // set to "on" to send simulated NOWPayments cases and credit order amounts
+  "NOWPAYMENTS_SIMULATE",
 ] as const satisfies readonly ServerKey[];
 
 export type OptionalKey = (typeof OPTIONAL_KEYS)[number];

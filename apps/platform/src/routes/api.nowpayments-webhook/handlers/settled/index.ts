@@ -137,7 +137,7 @@ export const handle_settled = async (
   // underpayment is accepted as a donation of it too
   const rate = await settle_upusd(payment, prior);
   const paid = {
-    amount: paid_amount(payment, prior, nowpayments.is_sandbox),
+    amount: paid_amount(payment, prior, nowpayments.simulate),
     currency: prior.currency,
     upusd: rate.upusd,
   } satisfies IDonationUpdate;
