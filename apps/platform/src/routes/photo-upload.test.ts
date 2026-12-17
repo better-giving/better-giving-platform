@@ -1260,7 +1260,7 @@ describe("every response from this page", () => {
 });
 
 describe("temporary legacy /photo-upload/:token route", () => {
-  const serve_legacy = (request: Request) =>
+  const serve_legacy = (request: Request, mod: object = legacy_route) =>
     createRequestHandler(
       {
         ...build_of(route),
@@ -1268,7 +1268,7 @@ describe("temporary legacy /photo-upload/:token route", () => {
           photo: {
             id: "photo",
             path: "photo-upload/:token",
-            module: legacy_route,
+            module: mod,
             children: [],
           },
         },
@@ -1301,11 +1301,13 @@ describe("temporary legacy /photo-upload/:token route", () => {
     ).toEqual(["root", "routes/photo-upload_.$token"]);
   });
 
-  test("GET /photo-upload/:token keeps pre-rollout links readable with no-leak headers", async () => {
+  test("GET /photo-upload/:token keeps pre-rollout links readable with no-leak headers, and Accept: application/json still renders the document", async () => {
     const { token } = await seed();
 
     const res = await serve_legacy(
-      new Request(`https://bg.test/photo-upload/${token}`)
+      new Request(`https://bg.test/photo-upload/${token}`, {
+        headers: { accept: "application/json" },
+      })
     );
 
     expect(res.status).toBe(200);
@@ -1315,6 +1317,90 @@ describe("temporary legacy /photo-upload/:token route", () => {
       state: "ready",
       campaign: "Library drive",
     });
+    expect(await used_at_of()).toBeNull();
+  });
+
+  test("legacy route propagates non-200 statuses, noindex meta, actionData, and no-leak headers on loader and middleware throws", async () => {
+    expect((legacy_route.meta as () => unknown[])()).toContainEqual({
+      name: "robots",
+      content: "noindex",
+    });
+
+    const missing_get = await serve_legacy(
+      new Request("https://bg.test/photo-upload/nope")
+    );
+    expect(missing_get.status).toBe(404);
+    no_leak(missing_get);
+
+    const missing_post = await serve_legacy(
+      new Request("https://bg.test/photo-upload/nope", {
+        method: "POST",
+        body: new FormData(),
+        headers: { "x-forwarded-for": "203.0.113.83" },
+      })
+    );
+    expect(missing_post.status).toBe(404);
+    no_leak(missing_post);
+
+    const loader_boom = await serve_legacy(
+      new Request("https://bg.test/photo-upload/any"),
+      {
+        ...legacy_route,
+        loader: () => {
+          throw new Error("db down");
+        },
+      }
+    );
+    expect(loader_boom.status).toBe(500);
+    no_leak(loader_boom);
+
+    const err_spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const sel_spy = vi.spyOn(db(), "select").mockImplementationOnce(() => {
+      throw new Error("db down");
+    });
+    try {
+      const form = new FormData();
+      form.set("photo", photo([PNG], "image/png", "a.png"));
+      const mw_boom = await serve_legacy(
+        new Request(`https://bg.test/photo-upload/${"B".repeat(43)}`, {
+          method: "POST",
+          body: form,
+          headers: {
+            accept: "Application/JSON",
+            "x-forwarded-for": "203.0.113.84",
+          },
+        })
+      );
+      expect(mw_boom.status).toBe(500);
+      no_leak(mw_boom);
+    } finally {
+      sel_spy.mockRestore();
+      err_spy.mockRestore();
+    }
+
+    const html = renderToStaticMarkup(
+      createElement(RouterProvider, {
+        router: createMemoryRouter(
+          [
+            {
+              id: "legacy",
+              path: "/p",
+              Component: () =>
+                createElement(legacy_route.default as any, {
+                  loaderData: { state: "ready", campaign: "Library drive" },
+                  actionData: {
+                    state: "ready",
+                    campaign: "Library drive",
+                    error: photo_wrong_type,
+                  },
+                }),
+            },
+          ],
+          { initialEntries: ["/p"] }
+        ),
+      })
+    );
+    expect(html).toContain(photo_wrong_type.replaceAll("'", "&#x27;"));
   });
 
   test.each<Mode>(["document", "script"])(
