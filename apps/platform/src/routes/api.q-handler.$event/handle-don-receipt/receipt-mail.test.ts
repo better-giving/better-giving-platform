@@ -71,7 +71,7 @@ describe("donation receipt mail", () => {
     expect(text).not.toContain("the full amount you paid");
   });
 
-  test.each(["stripe:card", "cheque"])(
+  test.each(["stripe:card", "cheque", "ach", "wire"])(
     "a %s receipt keeps the full-amount deduction line and no gift type",
     async (via) => {
       const text = await receipt_text(via);

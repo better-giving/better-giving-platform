@@ -760,11 +760,17 @@ describe("handle_don_dist bank gift notice", () => {
     });
   };
 
-  test("a wire is named, and the notice says it isn't a payout", async () => {
-    const text = await notice_text("wire");
-    expect(text).toContain("Donation by wire transfer");
-    expect(text).toContain("It isn't a payout to your bank account.");
-  });
+  test.each([
+    ["wire", "Donation by wire transfer"],
+    ["ach", "Donation by ACH transfer"],
+  ])(
+    "a %s gift is named, and the notice says it isn't a payout",
+    async (via, item_label) => {
+      const text = await notice_text(via);
+      expect(text).toContain(item_label);
+      expect(text).toContain("It isn't a payout to your bank account.");
+    }
+  );
 
   test("a card gift's notice is unchanged", async () => {
     const text = await notice_text("stripe:card");

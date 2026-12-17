@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import {
   derive_bank_amounts,
+  format_iso_day,
+  local_today_iso,
   resolved_bank_fields,
   validate_bank_step,
   validate_donor_step,
@@ -78,9 +80,15 @@ describe("derive_bank_amounts", () => {
       gross: "1000.00",
       gross_manual: true,
     });
-    expect(d.intermediary_cents).toBeNull();
-    expect(d.shortage_cents).toBe(974);
-    expect(d.balanced).toBe(false);
+    expect(d).toEqual({
+      net_cents: 100575,
+      incoming_cents: 399,
+      auto_gross_cents: 100974,
+      gross_cents: 100000,
+      intermediary_cents: null,
+      shortage_cents: 974,
+      balanced: false,
+    });
   });
 });
 
@@ -106,14 +114,74 @@ describe("validate_bank_step — progressive error disclosure and field attribut
     });
   });
 
-  test("filled future date reports only what is invalid", () => {
-    const errs = validate_bank_step(
-      { ...base_wire, received_on: "2026-12-24" },
-      { today_iso: "2026-12-17", last_edited_amount: "net" }
-    );
-    expect(errs).toEqual({
+  test("filled future date reports only what is invalid, while today is accepted and impossible dates fail", () => {
+    expect(
+      validate_bank_step(
+        { ...base_wire, received_on: "2026-12-17" },
+        { today_iso: "2026-12-17", last_edited_amount: "net" }
+      )
+    ).toEqual({});
+
+    expect(
+      validate_bank_step(
+        { ...base_wire, received_on: "2026-12-18" },
+        { today_iso: "2026-12-17", last_edited_amount: "net" }
+      )
+    ).toEqual({
       received_on: "Date can't be later than today.",
     });
+
+    expect(
+      validate_bank_step(
+        { ...base_wire, received_on: "2026-02-30" },
+        { today_iso: "2026-12-17", last_edited_amount: "net" }
+      )
+    ).toEqual({
+      received_on: "Enter a valid date.",
+    });
+  });
+
+  test("rejects invalid amount strings, accepts explicit zero incoming fee, and suppresses shortage errors until inputs parse", () => {
+    expect(
+      validate_bank_step(
+        {
+          ...base_wire,
+          net: "0.00",
+          incoming_fee: "-1",
+          gross: "",
+          gross_manual: true,
+        },
+        { today_iso: "2026-12-17", last_edited_amount: "gross" }
+      )
+    ).toEqual({
+      net: "Enter an amount greater than $0.00.",
+      incoming_fee: "Enter a valid fee in USD.",
+      gross: "Enter the gross gift.",
+    });
+
+    expect(
+      validate_bank_step(
+        {
+          ...base_wire,
+          net: "12.345",
+          incoming_fee: "0",
+          gross: "0",
+          gross_manual: true,
+        },
+        { today_iso: "2026-12-17", last_edited_amount: "gross" }
+      )
+    ).toEqual({
+      net: "Enter a valid amount in USD.",
+      gross: "Enter an amount greater than $0.00.",
+    });
+
+    // Zero incoming fee is explicitly valid
+    expect(
+      validate_bank_step(
+        { ...base_wire, net: "100", incoming_fee: "0", gross_manual: false },
+        { today_iso: "2026-12-17", last_edited_amount: "net" }
+      )
+    ).toEqual({});
   });
 
   test("balance shortage attaches only to the field that caused it", () => {
@@ -132,7 +200,7 @@ describe("validate_bank_step — progressive error disclosure and field attribut
       })
     ).toEqual({
       gross:
-        "Gross gift can't be less than Posted deposit plus Incoming fee ($1,009.74).",
+        "Gross gift can't be less than Posted deposit plus Incoming bank fee ($1,009.74).",
     });
 
     expect(
@@ -141,7 +209,7 @@ describe("validate_bank_step — progressive error disclosure and field attribut
         last_edited_amount: "net",
       })
     ).toEqual({
-      net: "Posted deposit plus Incoming fee ($1,009.74) can't exceed Gross gift ($1,000.00).",
+      net: "Posted deposit plus Incoming bank fee ($1,009.74) can't exceed Gross gift ($1,000.00).",
     });
 
     expect(
@@ -151,7 +219,7 @@ describe("validate_bank_step — progressive error disclosure and field attribut
       })
     ).toEqual({
       incoming_fee:
-        "Incoming fee plus Posted deposit ($1,009.74) can't exceed Gross gift ($1,000.00).",
+        "Incoming bank fee plus Posted deposit ($1,009.74) can't exceed Gross gift ($1,000.00).",
     });
   });
 });
@@ -185,11 +253,28 @@ describe("validate_donor_step — receipt choice and conditional donor rules", (
         ...base_wire,
         receipt_to: "donor",
         donor_name: "Example Foundation",
-        donor_email: "settlement@better.giving",
+        donor_email: "  SETTLEMENT@BETTER.GIVING  ",
       })
     ).toEqual({
       donor_email: "Enter the donor's own email to send a tax receipt.",
     });
+
+    expect(
+      validate_donor_step({
+        ...base_wire,
+        receipt_to: "donor",
+        donor_name: "Anonymous",
+        donor_email: "donor@example.org",
+      })
+    ).toEqual({
+      donor_name: "Enter the donor's own name to send a tax receipt.",
+    });
+  });
+
+  test("formats calendar days without UTC drift and reads local today", () => {
+    expect(format_iso_day("2026-11-30")).toBe("Nov 30, 2026");
+    expect(format_iso_day("2026-02-30")).toBe("2026-02-30");
+    expect(local_today_iso(new Date(2026, 0, 5))).toBe("2026-01-05");
   });
 
   test("allows empty donor fields when no tax receipt is sent, but rejects malformed email", () => {

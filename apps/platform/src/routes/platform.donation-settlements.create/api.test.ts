@@ -1148,12 +1148,16 @@ describe("settlement create — fees on a manual settlement", () => {
       error: expect.stringMatching(/reference/i),
     });
     expect(await settle(input)).toEqual({ ok: true });
+    enqueue.mockClear();
     expect(
       await settle({
         ...input,
         from: "ach",
         reference: " transfer-403 ",
         npo_id: String(other_npo_id),
+        receipt_to: "donor",
+        donor_name: "Example Foundation",
+        donor_email: "finance@example.org",
       })
     ).toMatchObject({
       ok: false,
@@ -1161,7 +1165,7 @@ describe("settlement create — fees on a manual settlement", () => {
     });
     expect(await dons()).toHaveLength(1);
     expect(await bal_tx_rows()).toMatchObject([{ amount: 93.89 }]);
-    expect(enqueued("don-dist")).toHaveLength(1);
+    expect(enqueue).not.toHaveBeenCalled();
     expect(
       await settle({
         from: "ach",
@@ -1274,7 +1278,7 @@ describe("settlement create — fees on a manual settlement", () => {
     expect(enqueued("don-sttl-receipt")).toHaveLength(1);
   });
 
-  test("a cheque ignores the receipt choice", async () => {
+  test("a cheque ignores the receipt choice and books net rather than gross", async () => {
     const res = await settle({
       ...bank_gift,
       from: "cheque",
@@ -1282,15 +1286,38 @@ describe("settlement create — fees on a manual settlement", () => {
     });
     expect(res).toEqual({ ok: true });
     expect(enqueued("don-sttl-receipt")).toEqual([]);
+    const [don] = await dons();
+    expect(don!.amount_base).toBe(995.75);
   });
 
   test.each([
     ["no receipt choice", { receipt_to: null }, /tax receipt/i],
     ["no donor name", { receipt_to: "donor", donor_name: "" }, /donor's name/i],
+    [
+      "Anonymous donor name",
+      { receipt_to: "donor", donor_name: "anonymous" },
+      /donor's name/i,
+    ],
     ["no donor email", { receipt_to: "donor", donor_email: "" }, /email/i],
+    [
+      "house email in mixed case",
+      { receipt_to: "donor", donor_email: "Settlement@Better.Giving" },
+      /email/i,
+    ],
+    [
+      "malformed donor email",
+      { receipt_to: "donor", donor_email: "not-an-address" },
+      /email/i,
+    ],
     ["no received date", { received_on: null }, /date/i],
     ["a future date", { received_on: "2999-01-01" }, /later than today/i],
     ["an impossible date", { received_on: "2026-02-30" }, /date/i],
+    ["negative intermediary fee", { intermediary_fee: "-1" }, /intermediary/i],
+    [
+      "sub-cent intermediary fee",
+      { intermediary_fee: "1.001" },
+      /intermediary/i,
+    ],
   ])("a bank gift with %s records nothing", async (_, fields, error) => {
     expect(await settle({ ...bank_gift, ...fields })).toEqual({
       ok: false,
@@ -1300,9 +1327,32 @@ describe("settlement create — fees on a manual settlement", () => {
     expect(enqueue).not.toHaveBeenCalled();
   });
 
+  test("fees that leave no credit for the nonprofit are rejected in both preview and settle", async () => {
+    await test_db
+      .current!.db.update(npos)
+      .set({ fiscal_sponsored: true, hide_bg_tip: true })
+      .where(eq(npos.id, npo_id));
+    // $100 gross less $96 incoming = $4 net, while base (1.5%) + fsa (2.9%) = $4.40 > $4
+    const input = {
+      ...bank_gift,
+      npo_id: String(npo_id),
+      gross: "100",
+      incoming_fee: "96",
+      intermediary_fee: "0",
+      net: "4",
+      receipt_to: "none",
+    };
+    const prev = await preview(input);
+    expect(prev.preview).toBeNull();
+    expect(prev.error).toMatch(/leave nothing to credit/i);
+    expect(await settle(input)).toEqual({ ok: false, error: prev.error });
+    expect(await dons()).toHaveLength(0);
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
   test("a bank gift needs a gross amount even if the old net field is present", async () => {
     const res = await settle({ from: "ach", net: "100", incoming_fee: "0" });
-    expect(res).toEqual({ ok: false, error: "Enter the gross gift in USD" });
+    expect(res).toEqual({ ok: false, error: "Enter the gross gift." });
     expect(await dons()).toHaveLength(0);
   });
 

@@ -98,6 +98,8 @@ interface IFormProps {
   defaults: IFormValues;
   initial_step?: TBankStep;
   focus_reference?: boolean;
+  on_reference_focused?: () => void;
+  on_clear_preview_error?: () => void;
   loading: boolean;
   /** why the last preview came back empty — a donation id or nonprofit that led nowhere */
   error: string | null;
@@ -109,6 +111,8 @@ export function SettleForm({
   defaults,
   initial_step = "bank",
   focus_reference = false,
+  on_reference_focused,
+  on_clear_preview_error,
   loading,
   error,
   on_preview,
@@ -153,6 +157,9 @@ export function SettleForm({
     useState<TAmountField>("gross");
 
   const reference_el = useRef<HTMLInputElement | null>(null);
+  const net_el = useRef<HTMLInputElement | null>(null);
+  const incoming_el = useRef<HTMLInputElement | null>(null);
+  const gross_el = useRef<HTMLInputElement | null>(null);
   const { ref: reference_form_ref, ...reference_reg } = register("reference");
   const { ref: net_ref, ...net_reg } = register("net");
   const { ref: incoming_ref, ...incoming_reg } = register("incoming_fee");
@@ -168,8 +175,9 @@ export function SettleForm({
   useEffect(() => {
     if (focus_reference && bank && bank_step === "bank") {
       reference_el.current?.focus();
+      on_reference_focused?.();
     }
-  }, [focus_reference, bank, bank_step]);
+  }, [focus_reference, bank, bank_step, on_reference_focused]);
 
   const handle_from_change = (next: TFrom) => {
     const was_bank = is_bank_method(from);
@@ -177,6 +185,7 @@ export function SettleForm({
     from_field.onChange(next);
     set_bank_errors({});
     set_donor_errors({});
+    on_clear_preview_error?.();
     if (!was_bank && will_be_bank) {
       set_bank_step("bank");
       // never carry the legacy house placeholder into a bank donor receipt field
@@ -204,6 +213,13 @@ export function SettleForm({
       ? format_cents(derived.auto_gross_cents)
       : "";
 
+  const focus_first_bank_error = (errs: IBankStepErrors) => {
+    if (errs.reference) reference_el.current?.focus();
+    else if (errs.net) net_el.current?.focus();
+    else if (errs.incoming_fee) incoming_el.current?.focus();
+    else if (errs.gross) gross_el.current?.focus();
+  };
+
   const handle_bank_continue = () => {
     const current = getValues();
     const errs = validate_bank_step(current, {
@@ -211,7 +227,11 @@ export function SettleForm({
       last_edited_amount,
     });
     set_bank_errors(errs);
-    if (Object.keys(errs).length > 0) return;
+    if (Object.keys(errs).length > 0) {
+      if (!errs.npo && !errs.received_on) focus_first_bank_error(errs);
+      return;
+    }
+    on_clear_preview_error?.();
     set_bank_step("donor");
   };
 
@@ -251,10 +271,19 @@ export function SettleForm({
 
   const set_receipt_choice = (choice: TReceiptTo) => {
     setValue("receipt_to", choice);
+    on_clear_preview_error?.();
     set_donor_errors((prev) => ({
       ...prev,
       receipt_to: undefined,
-      ...(choice === "none" ? { donor_name: undefined } : {}),
+      ...(choice === "none"
+        ? {
+            donor_name: undefined,
+            donor_email: validate_donor_step({
+              ...getValues(),
+              receipt_to: "none",
+            }).donor_email,
+          }
+        : {}),
     }));
   };
 
@@ -267,7 +296,7 @@ export function SettleForm({
           <div className="flex items-start justify-between gap-4">
             <h3 className="text-lg font-bold text-gray-12">New settlement</h3>
             <BareIconButton
-              aria-label="Close"
+              aria-label="Close dialog"
               icon={<XIcon aria-hidden="true" />}
               size="sm"
               tip={false}
@@ -279,6 +308,7 @@ export function SettleForm({
               active={bank_step}
               on_select={(target) => {
                 set_donor_errors({});
+                on_clear_preview_error?.();
                 set_bank_step(target);
               }}
             />
@@ -381,7 +411,9 @@ export function SettleForm({
             )}
 
             {error && (
-              <p className="text-xs text-destructive-subtle-fg">{error}</p>
+              <p role="alert" className="text-xs text-destructive-subtle-fg">
+                {error}
+              </p>
             )}
           </div>
         )}
@@ -408,6 +440,7 @@ export function SettleForm({
                     value={npo_field.value}
                     on_change={(picked) => {
                       npo_field.onChange(picked);
+                      on_clear_preview_error?.();
                       set_bank_errors((prev) => ({ ...prev, npo: undefined }));
                     }}
                   />
@@ -450,7 +483,7 @@ export function SettleForm({
                   }}
                   label="Bank transfer reference"
                   sub={sub_line(
-                    "Unique wire ref or ACH trace from the bank. Private."
+                    "Unique wire reference or ACH trace from the bank. Private."
                   )}
                   required
                   mono
@@ -480,10 +513,14 @@ export function SettleForm({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
                 <Field
                   {...net_reg}
-                  ref={net_ref}
+                  ref={(el) => {
+                    net_ref(el);
+                    net_el.current = el instanceof HTMLInputElement ? el : null;
+                  }}
                   onChange={(e: ChangeEvent<HTMLInputElement>) => {
                     net_reg.onChange(e);
                     set_last_edited_amount("net");
+                    on_clear_preview_error?.();
                     set_bank_errors((prev) => ({
                       ...prev,
                       net: undefined,
@@ -505,10 +542,15 @@ export function SettleForm({
 
                 <Field
                   {...incoming_reg}
-                  ref={incoming_ref}
+                  ref={(el) => {
+                    incoming_ref(el);
+                    incoming_el.current =
+                      el instanceof HTMLInputElement ? el : null;
+                  }}
                   onChange={(e: ChangeEvent<HTMLInputElement>) => {
                     incoming_reg.onChange(e);
                     set_last_edited_amount("incoming_fee");
+                    on_clear_preview_error?.();
                     set_bank_errors((prev) => ({
                       ...prev,
                       incoming_fee: undefined,
@@ -537,31 +579,37 @@ export function SettleForm({
                     >
                       Gross gift
                     </label>
-                    {gross_manual && derived.auto_gross_cents !== null ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setValue("gross_manual", false);
-                          setValue(
-                            "gross",
-                            format_cents(derived.auto_gross_cents!)
-                          );
-                          set_bank_errors((prev) => ({
-                            ...prev,
-                            gross: undefined,
-                            net: undefined,
-                            incoming_fee: undefined,
-                          }));
-                        }}
-                        className="link text-xs font-medium cursor-pointer"
-                      >
-                        Reset to {format_usd(derived.auto_gross_cents)}
-                      </button>
+                    {gross_manual ? (
+                      derived.auto_gross_cents !== null ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setValue("gross_manual", false);
+                            setValue(
+                              "gross",
+                              format_cents(derived.auto_gross_cents!)
+                            );
+                            on_clear_preview_error?.();
+                            set_bank_errors((prev) => ({
+                              ...prev,
+                              gross: undefined,
+                              net: undefined,
+                              incoming_fee: undefined,
+                            }));
+                          }}
+                          className="link text-xs font-medium cursor-pointer"
+                        >
+                          Reset to {format_usd(derived.auto_gross_cents)}
+                        </button>
+                      ) : null
                     ) : (
                       <span className="badge-quiet bg-gray-4">Auto</span>
                     )}
                   </div>
-                  <p className="text-xs text-gray-11 mb-2">
+                  <p
+                    id={`${gross_input_id}-sub`}
+                    className="text-xs text-gray-11 mb-2"
+                  >
                     {gross_manual
                       ? "Full amount the donor sent. Edited from auto-sum."
                       : "Auto-filled from Posted + Incoming. Edit if donor sent more."}
@@ -574,6 +622,7 @@ export function SettleForm({
                       $
                     </span>
                     <input
+                      ref={gross_el}
                       id={gross_input_id}
                       name="gross"
                       type="text"
@@ -584,10 +633,19 @@ export function SettleForm({
                       value={gross_display}
                       aria-required="true"
                       aria-invalid={!!bank_errors.gross}
+                      aria-describedby={
+                        bank_errors.gross
+                          ? `${gross_input_id}-sub ${gross_input_id}-err`
+                          : `${gross_input_id}-sub`
+                      }
+                      aria-errormessage={
+                        bank_errors.gross ? `${gross_input_id}-err` : undefined
+                      }
                       onChange={(e) => {
                         setValue("gross_manual", true);
                         setValue("gross", e.target.value);
                         set_last_edited_amount("gross");
+                        on_clear_preview_error?.();
                         set_bank_errors((prev) => ({
                           ...prev,
                           gross: undefined,
@@ -598,7 +656,10 @@ export function SettleForm({
                       className="block min-inline-0 flex-1 border-0 bg-transparent py-2.5 ps-1 pe-2.5 outline-0 figures placeholder:text-gray-11"
                     />
                   </div>
-                  <p className="field-err mt-1 empty:hidden">
+                  <p
+                    id={`${gross_input_id}-err`}
+                    className="field-err mt-1 empty:hidden"
+                  >
                     {bank_errors.gross}
                   </p>
                 </div>
@@ -628,7 +689,7 @@ export function SettleForm({
                   >
                     {derived.shortage_cents !== null &&
                     derived.shortage_cents > 0 ? (
-                      <span>—</span>
+                      <span>Not calculated</span>
                     ) : (
                       <>
                         <span aria-hidden className="text-gray-11">
@@ -666,7 +727,7 @@ export function SettleForm({
                 </span>
                 <span>
                   {derived.shortage_cents !== null && derived.shortage_cents > 0
-                    ? "Check Posted deposit, Incoming fee, or Gross gift"
+                    ? "Check Posted deposit, Incoming bank fee, or Gross gift"
                     : from === "wire"
                       ? "No fixed wire fee applied"
                       : "Actual bank fees only"}
@@ -700,19 +761,34 @@ export function SettleForm({
               </div>
             </div>
 
-            <fieldset className="m-0 min-inline-0 border-0 p-0">
+            <fieldset
+              aria-describedby={
+                donor_errors.receipt_to
+                  ? `${receipt_group_id}-sub ${receipt_group_id}-err`
+                  : `${receipt_group_id}-sub`
+              }
+              className="m-0 min-inline-0 border-0 p-0"
+            >
               <legend className="text-base font-semibold text-gray-12 p-0">
                 Tax receipt
-                <span className="text-destructive-subtle-fg ms-0.5">*</span>
+                <span
+                  aria-hidden="true"
+                  className="text-destructive-subtle-fg ms-0.5"
+                >
+                  *
+                </span>
               </legend>
-              <p className="text-xs text-gray-11 mt-0.5 mb-3.5">
+              <p
+                id={`${receipt_group_id}-sub`}
+                className="text-xs text-gray-11 mt-0.5 mb-3.5"
+              >
                 The nonprofit receives a gift notice with either choice.
               </p>
 
               <div className="flex flex-col gap-2.5">
                 <label
                   htmlFor={`${receipt_group_id}-donor`}
-                  className={`grid grid-cols-[auto_1fr] items-start gap-x-3 gap-y-0.5 rounded border bg-surface px-3 py-2.5 cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring ${
+                  className={`grid grid-cols-[auto_1fr] items-start gap-x-3 gap-y-0.5 rounded border bg-surface px-3 py-2.5 cursor-pointer [&_input]:focus-visible:outline-0 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring ${
                     receipt_to === "donor"
                       ? "border-primary ring-1 ring-primary"
                       : donor_errors.receipt_to
@@ -742,7 +818,7 @@ export function SettleForm({
 
                 <label
                   htmlFor={`${receipt_group_id}-none`}
-                  className={`grid grid-cols-[auto_1fr] items-start gap-x-3 gap-y-0.5 rounded border bg-surface px-3 py-2.5 cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring ${
+                  className={`grid grid-cols-[auto_1fr] items-start gap-x-3 gap-y-0.5 rounded border bg-surface px-3 py-2.5 cursor-pointer [&_input]:focus-visible:outline-0 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring ${
                     receipt_to === "none"
                       ? "border-primary ring-1 ring-primary"
                       : donor_errors.receipt_to
@@ -772,7 +848,9 @@ export function SettleForm({
               </div>
 
               {donor_errors.receipt_to && (
-                <p className="field-err mt-2">{donor_errors.receipt_to}</p>
+                <p id={`${receipt_group_id}-err`} className="field-err mt-2">
+                  {donor_errors.receipt_to}
+                </p>
               )}
             </fieldset>
 
@@ -839,7 +917,9 @@ export function SettleForm({
             </div>
 
             {error && (
-              <p className="text-xs text-destructive-subtle-fg">{error}</p>
+              <p role="alert" className="text-xs text-destructive-subtle-fg">
+                {error}
+              </p>
             )}
           </>
         )}
@@ -852,6 +932,7 @@ export function SettleForm({
               type="button"
               onClick={() => {
                 set_donor_errors({});
+                on_clear_preview_error?.();
                 set_bank_step("bank");
               }}
               className="btn-secondary btn"

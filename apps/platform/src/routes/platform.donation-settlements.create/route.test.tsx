@@ -1,7 +1,10 @@
+import { HttpResponse, http } from "msw";
 import { createRoutesStub, Link, Outlet } from "react-router";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { userEvent } from "vitest/browser";
+import { mswWorker } from "#/setup-tests-browser";
+import { local_today_iso } from "./bank-amounts";
 import type { ISettlementPreview } from "./types";
 
 // the real action and loader are exercised in api.test.ts; here they stand in
@@ -85,6 +88,7 @@ const ach_pending_preview = {
 function setup(opts?: {
   fail_first_500?: boolean;
   duplicate_first_ref?: boolean;
+  preview_error?: string;
   preview_data?: ISettlementPreview;
 }) {
   const keys: string[] = [];
@@ -113,6 +117,13 @@ function setup(opts?: {
             const net = Number(sp.get("net"));
             if (net > 0) {
               preview_params.push(Object.fromEntries(sp));
+              if (opts?.preview_error) {
+                return {
+                  preview: null,
+                  previews: [],
+                  error: opts.preview_error,
+                };
+              }
               return {
                 preview: active_preview,
                 previews: [active_preview],
@@ -220,26 +231,25 @@ async function fail_and_reopen(screen: Screen) {
   ).click();
 }
 
-const orig_fetch = globalThis.fetch;
+function split_iso(iso: string): [string, string, string] {
+  const [y, m, d] = iso.split("-");
+  return [m!, d!, y!];
+}
+
+function add_days_iso(iso: string, days: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return local_today_iso(new Date(y!, m! - 1, d! + days));
+}
 
 beforeEach(() => {
   sessionStorage.clear();
-  globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
-    const url = String(input);
-    if (url.includes("/api/npos")) {
-      return new Response(
-        JSON.stringify({
-          items: [{ id: 42, name: "Freegan Food Foundation" }],
-        }),
-        { status: 200, headers: { "content-type": "application/json" } }
-      );
-    }
-    return orig_fetch(input);
-  }) as typeof fetch;
-});
-
-afterEach(() => {
-  globalThis.fetch = orig_fetch;
+  mswWorker.use(
+    http.get("/api/npos", () =>
+      HttpResponse.json({
+        items: [{ id: 42, name: "Freegan Food Foundation" }],
+      })
+    )
+  );
 });
 
 describe("settlement create — a confirm that never answered", () => {
@@ -323,7 +333,9 @@ describe("settlement create — offline ACH and wire 3-step flow", () => {
       .toBeVisible();
 
     await pick_npo(screen, "Freegan", "Freegan Food Foundation");
-    await fill_bank_date(screen, "11", "30", "2026");
+    const today = local_today_iso();
+    const [tm, td, ty] = split_iso(today);
+    await fill_bank_date(screen, tm, td, ty);
     await screen
       .getByLabelText(/^Bank transfer reference/)
       .fill("TRANSFER-401");
@@ -420,6 +432,13 @@ describe("settlement create — offline ACH and wire 3-step flow", () => {
     await expect
       .element(screen.getByRole("heading", { name: "Settlement created" }))
       .toBeVisible();
+    await expect
+      .element(
+        screen.getByText(
+          "Settlement for $995.75 to Freegan Food Foundation has been recorded."
+        )
+      )
+      .toBeVisible();
     expect(posted.at(-1)).toMatchObject({
       from: "wire",
       npo_id: "42",
@@ -427,7 +446,7 @@ describe("settlement create — offline ACH and wire 3-step flow", () => {
       incoming_fee: "3.99",
       intermediary_fee: "0.26",
       net: "995.75",
-      received_on: "2026-11-30",
+      received_on: today,
       receipt_to: "donor",
       reference: "TRANSFER-401-B",
       donor_name: "Example Foundation",
@@ -435,7 +454,7 @@ describe("settlement create — offline ACH and wire 3-step flow", () => {
     });
   });
 
-  test("progressive error disclosure separates empty required from invalid values and pins balance errors to the edited field", async () => {
+  test("progressive error disclosure separates empty required from invalid values and pins balance errors to whichever amount field caused the shortage", async () => {
     const { Stub } = setup({ fail_first_500: false });
     const screen = await render(
       <Stub initialEntries={["/settlements/create"]} />
@@ -452,20 +471,58 @@ describe("settlement create — offline ACH and wire 3-step flow", () => {
       .element(screen.getByText("Enter the posted deposit."))
       .toBeVisible();
 
-    // Filled future date shows only what is invalid
-    await fill_bank_date(screen, "12", "24", "2099");
-    await screen.getByLabelText(/^Posted deposit/).fill("1005.75");
-    await screen.getByLabelText(/^Incoming bank fee/).fill("3.99");
-    await screen.getByLabelText(/^Gross gift/).fill("1000.00");
+    // Tomorrow is rejected while today is accepted
+    const tomorrow = add_days_iso(local_today_iso(), 1);
+    const [fm, fd, fy] = split_iso(tomorrow);
+    await fill_bank_date(screen, fm, fd, fy);
+
+    const posted_input = screen.getByLabelText(/^Posted deposit/);
+    const incoming_input = screen.getByLabelText(/^Incoming bank fee/);
+    const gross_input = screen.getByLabelText(/^Gross gift/);
+
+    // 1) Gross edited lower -> error pinned to Gross gift
+    await posted_input.fill("1005.75");
+    await incoming_input.fill("3.99");
+    await gross_input.fill("1000.00");
     press(screen, "Continue");
 
     await expect
       .element(screen.getByText("Date can't be later than today."))
       .toBeVisible();
+    await expect.element(gross_input).toHaveAttribute("aria-invalid", "true");
+    await expect.element(posted_input).toHaveAttribute("aria-invalid", "false");
     await expect
       .element(
         screen.getByText(
-          "Gross gift can't be less than Posted deposit plus Incoming fee ($1,009.74)."
+          "Gross gift can't be less than Posted deposit plus Incoming bank fee ($1,009.74)."
+        )
+      )
+      .toBeVisible();
+
+    // 2) Posted deposit edited higher -> error pinned to Posted deposit
+    await posted_input.fill("1006.00");
+    press(screen, "Continue");
+    await expect.element(posted_input).toHaveAttribute("aria-invalid", "true");
+    await expect.element(gross_input).toHaveAttribute("aria-invalid", "false");
+    await expect
+      .element(
+        screen.getByText(
+          "Posted deposit plus Incoming bank fee ($1,009.99) can't exceed Gross gift ($1,000.00)."
+        )
+      )
+      .toBeVisible();
+
+    // 3) Incoming bank fee edited higher -> error pinned to Incoming bank fee
+    await incoming_input.fill("5.00");
+    press(screen, "Continue");
+    await expect
+      .element(incoming_input)
+      .toHaveAttribute("aria-invalid", "true");
+    await expect.element(posted_input).toHaveAttribute("aria-invalid", "false");
+    await expect
+      .element(
+        screen.getByText(
+          "Incoming bank fee plus Posted deposit ($1,011.00) can't exceed Gross gift ($1,000.00)."
         )
       )
       .toBeVisible();
@@ -480,9 +537,12 @@ describe("settlement create — offline ACH and wire 3-step flow", () => {
       <Stub initialEntries={["/settlements/create"]} />
     );
 
+    const today = local_today_iso();
+    const [tm, td, ty] = split_iso(today);
+
     await choose_method(screen, "ACH");
     await pick_npo(screen, "Freegan", "Freegan Food Foundation");
-    await fill_bank_date(screen, "12", "02", "2026");
+    await fill_bank_date(screen, tm, td, ty);
     await screen.getByLabelText(/^Bank transfer reference/).fill("ACH-902");
     await screen.getByLabelText(/^Posted deposit/).fill("123.45");
     await screen.getByLabelText(/^Incoming bank fee/).fill("0.00");
@@ -509,8 +569,42 @@ describe("settlement create — offline ACH and wire 3-step flow", () => {
       .toHaveTextContent("$0.00");
 
     press(screen, "Continue");
+    await expect
+      .element(screen.getByRole("button", { name: "Back", exact: true }))
+      .toBeVisible();
+
+    // Step 2 Back preserves Step 1 entries
+    press(screen, "Back");
+    await expect
+      .element(screen.getByLabelText(/^Bank transfer reference/))
+      .toHaveValue("ACH-902");
+    await expect
+      .element(screen.getByLabelText(/^Posted deposit/))
+      .toHaveValue("123.45");
+    press(screen, "Continue");
+    await expect
+      .element(screen.getByRole("group", { name: /^Tax receipt/ }))
+      .toBeVisible();
+
+    // Switching from Send (missing email error) to Do not send clears stale required email error
+    await screen.getByLabelText(/Send tax receipt to named donor/).click();
+    press(screen, "Preview");
+    await expect
+      .element(screen.getByText("Enter the donor's email."))
+      .toBeVisible();
     await screen.getByLabelText(/Do not send a tax receipt/).click();
-    // Donor name and email stay optional when not sending a receipt
+    await expect
+      .element(screen.getByText("Enter the donor's email."))
+      .not.toBeInTheDocument();
+
+    // Malformed email is still rejected even when not sending a receipt
+    await screen.getByLabelText(/^Donor email/).fill("bad-email");
+    press(screen, "Preview");
+    await expect
+      .element(screen.getByText("Enter a valid email."))
+      .toBeVisible();
+    await screen.getByLabelText(/^Donor email/).fill("");
+
     press(screen, "Preview");
 
     await expect
@@ -526,6 +620,20 @@ describe("settlement create — offline ACH and wire 3-step flow", () => {
         )
       )
       .toBeVisible();
+    await expect
+      .element(screen.getByText("Recorded as donation date"))
+      .toBeVisible();
+
+    // Step 3 Back preserves Step 2 receipt choice
+    press(screen, "Back");
+    await expect
+      .element(screen.getByLabelText(/Do not send a tax receipt/))
+      .toBeChecked();
+    press(screen, "Preview");
+    await expect
+      .element(screen.getByRole("heading", { name: "Confirm settlement" }))
+      .toBeVisible();
+
     expect(preview_params[0]).toMatchObject({
       from: "ach",
       npo_id: "42",
@@ -546,11 +654,117 @@ describe("settlement create — offline ACH and wire 3-step flow", () => {
       incoming_fee: "0.00",
       intermediary_fee: "0.00",
       net: "123.45",
-      received_on: "2026-12-02",
+      received_on: today,
       receipt_to: "none",
       reference: "ACH-902",
       donor_name: "",
       donor_email: "",
     });
+  });
+
+  test("switching Cheque -> Wire -> Cheque clears and restores the legacy house email and hides the stepper", async () => {
+    const { Stub } = setup({ fail_first_500: false });
+    const screen = await render(
+      <Stub initialEntries={["/settlements/create"]} />
+    );
+
+    // Cheque starts with house placeholder email and no stepper
+    await expect
+      .element(screen.getByLabelText("Donor email"))
+      .toHaveValue("settlement@better.giving");
+    await expect
+      .element(screen.getByRole("navigation", { name: "Settlement steps" }))
+      .not.toBeInTheDocument();
+
+    // Switching to Wire shows stepper and clears house email
+    await choose_method(screen, "Wire transfer");
+    await expect
+      .element(screen.getByRole("navigation", { name: "Settlement steps" }))
+      .toBeVisible();
+
+    // Switching back to Cheque hides stepper and restores house email
+    await choose_method(screen, "Cheque");
+    await expect
+      .element(screen.getByRole("navigation", { name: "Settlement steps" }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByLabelText("Donor email"))
+      .toHaveValue("settlement@better.giving");
+  });
+
+  test("bank preview errors surface on Step 2 and clear when stepping back to fix inputs", async () => {
+    const { Stub } = setup({
+      fail_first_500: false,
+      preview_error:
+        "Bank and platform fees leave nothing to credit the nonprofit. Check the posted deposit and incoming bank fee.",
+    });
+    const screen = await render(
+      <Stub initialEntries={["/settlements/create"]} />
+    );
+    const [tm, td, ty] = split_iso(local_today_iso());
+
+    await choose_method(screen, "Wire transfer");
+    await pick_npo(screen, "Freegan", "Freegan Food Foundation");
+    await fill_bank_date(screen, tm, td, ty);
+    await screen.getByLabelText(/^Bank transfer reference/).fill("WIRE-LOW");
+    await screen.getByLabelText(/^Posted deposit/).fill("4.00");
+    await screen.getByLabelText(/^Incoming bank fee/).fill("96.00");
+    press(screen, "Continue");
+    await screen.getByLabelText(/Do not send a tax receipt/).click();
+    press(screen, "Preview");
+
+    await expect
+      .element(screen.getByText(/leave nothing to credit/i))
+      .toBeVisible();
+
+    // Stepping back clears the stale preview error
+    press(screen, "Back");
+    await expect
+      .element(screen.getByRole("button", { name: "Continue", exact: true }))
+      .toBeVisible();
+    press(screen, "Continue");
+    await expect
+      .element(screen.getByRole("group", { name: /^Tax receipt/ }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText(/leave nothing to credit/i))
+      .not.toBeInTheDocument();
+  });
+
+  test("bank settlement confirm retry after 500 reuses the same idempotency key", async () => {
+    const { Stub, keys } = setup({
+      fail_first_500: true,
+      preview_data: ach_pending_preview,
+    });
+    const screen = await render(
+      <Stub initialEntries={["/settlements/create"]} />
+    );
+    const [tm, td, ty] = split_iso(local_today_iso());
+
+    const enter_ach = async () => {
+      await choose_method(screen, "ACH");
+      await pick_npo(screen, "Freegan", "Freegan Food Foundation");
+      await fill_bank_date(screen, tm, td, ty);
+      await screen.getByLabelText(/^Bank transfer reference/).fill("ACH-RETRY");
+      await screen.getByLabelText(/^Posted deposit/).fill("123.45");
+      await screen.getByLabelText(/^Incoming bank fee/).fill("0.00");
+      press(screen, "Continue");
+      await screen.getByLabelText(/Do not send a tax receipt/).click();
+      press(screen, "Preview");
+      await expect
+        .element(screen.getByRole("heading", { name: "Confirm settlement" }))
+        .toBeVisible();
+      press(screen, "Confirm");
+    };
+
+    await enter_ach();
+    await fail_and_reopen(screen);
+    await enter_ach();
+
+    await expect
+      .element(screen.getByRole("heading", { name: "Settlement created" }))
+      .toBeVisible();
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
   });
 });

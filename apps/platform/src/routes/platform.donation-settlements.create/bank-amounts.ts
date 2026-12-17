@@ -48,10 +48,12 @@ export function derive_bank_amounts(input: {
 }): IDerivedBankAmounts {
   const net_cents = parse_cents(input.net);
   const incoming_cents = parse_cents(input.incoming_fee);
-  const auto_gross_cents =
+  const raw_auto =
     net_cents !== null && incoming_cents !== null
       ? net_cents + incoming_cents
       : null;
+  const auto_gross_cents =
+    raw_auto !== null && Number.isSafeInteger(raw_auto) ? raw_auto : null;
   const gross_cents = input.gross_manual
     ? parse_cents(input.gross)
     : auto_gross_cents;
@@ -161,8 +163,10 @@ export function validate_bank_step(
 
   if (!values.net.trim()) {
     errors.net = "Enter the posted deposit.";
-  } else if (derived.net_cents === null || derived.net_cents < 1) {
+  } else if (derived.net_cents === null) {
     errors.net = "Enter a valid amount in USD.";
+  } else if (derived.net_cents < 1) {
+    errors.net = "Enter an amount greater than $0.00.";
   }
 
   if (!values.incoming_fee.trim()) {
@@ -174,13 +178,24 @@ export function validate_bank_step(
   if (values.gross_manual) {
     if (!values.gross.trim()) {
       errors.gross = "Enter the gross gift.";
-    } else if (derived.gross_cents === null || derived.gross_cents < 1) {
+    } else if (derived.gross_cents === null) {
       errors.gross = "Enter a valid amount in USD.";
+    } else if (derived.gross_cents < 1) {
+      errors.gross = "Enter an amount greater than $0.00.";
     }
   }
 
   // Only surface the balance error when individual inputs parsed cleanly
   if (
+    !errors.net &&
+    !errors.incoming_fee &&
+    !errors.gross &&
+    derived.net_cents !== null &&
+    derived.incoming_cents !== null &&
+    derived.auto_gross_cents === null
+  ) {
+    errors.net = "Enter a valid amount in USD.";
+  } else if (
     !errors.net &&
     !errors.incoming_fee &&
     !errors.gross &&
@@ -192,11 +207,11 @@ export function validate_bank_step(
     const min_gross = format_usd(derived.auto_gross_cents);
     const gross_str = format_usd(derived.gross_cents);
     if (opts.last_edited_amount === "net") {
-      errors.net = `Posted deposit plus Incoming fee (${min_gross}) can't exceed Gross gift (${gross_str}).`;
+      errors.net = `Posted deposit plus Incoming bank fee (${min_gross}) can't exceed Gross gift (${gross_str}).`;
     } else if (opts.last_edited_amount === "incoming_fee") {
-      errors.incoming_fee = `Incoming fee plus Posted deposit (${min_gross}) can't exceed Gross gift (${gross_str}).`;
+      errors.incoming_fee = `Incoming bank fee plus Posted deposit (${min_gross}) can't exceed Gross gift (${gross_str}).`;
     } else {
-      errors.gross = `Gross gift can't be less than Posted deposit plus Incoming fee (${min_gross}).`;
+      errors.gross = `Gross gift can't be less than Posted deposit plus Incoming bank fee (${min_gross}).`;
     }
   }
 
@@ -227,6 +242,8 @@ export function validate_donor_step(values: IFormValues): IDonorStepErrors {
   if (values.receipt_to === "donor") {
     if (!name) {
       errors.donor_name = "Enter the donor's name.";
+    } else if (name.toLowerCase() === "anonymous") {
+      errors.donor_name = "Enter the donor's own name to send a tax receipt.";
     }
     if (!email) {
       errors.donor_email = "Enter the donor's email.";

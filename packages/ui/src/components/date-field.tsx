@@ -80,6 +80,8 @@ export function DateField({
         <DateInput.SegmentGroup
           index={0}
           aria-describedby={described}
+          aria-invalid={error ? true : undefined}
+          aria-required={required || undefined}
           className="flex-1 min-w-0 flex items-center gap-0.5 px-2.5 py-2.5 rounded border border-input hover:border-input-hover bg-surface text-sm text-gray-12 data-invalid:border-destructive focus-within:outline-2 focus-within:outline-ring focus-within:outline-offset-2"
           data-invalid={error ? true : undefined}
         >

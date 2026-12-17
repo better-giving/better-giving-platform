@@ -413,23 +413,35 @@ describe("whose donation it is", () => {
 });
 
 describe("send_receipts - resending a bank gift's receipt", () => {
-  const wire_don = {
+  const bank_don = (via: "wire" | "ach") => ({
     ...fund_don([]),
-    via: "wire",
+    via,
     from_name: "Example Foundation",
-  };
+  });
   beforeEach(() => {
     send_email_or_throw.mockClear();
-    store.don = wire_don;
+    store.don = bank_don("wire");
+    store.receipt_sent = false;
+    store.refund_statuses = [];
+    charge.amount_refunded = 0;
   });
 
-  test("names the recorded donor, not the person signed in", async () => {
-    store.receipt_sent = true;
-    await resend();
-    expect(send_email_or_throw).toHaveBeenCalledOnce();
-    const { from } = send_email_or_throw.mock.calls[0]![0].node.props;
-    expect(from).toMatchObject({ full_name: "Example Foundation" });
-  });
+  test.each(["wire", "ach"] as const)(
+    "for %s, names the recorded donor for both full_name and first_name, not the person signed in",
+    async (via) => {
+      store.don = bank_don(via);
+      store.receipt_sent = true;
+      const res = await resend();
+      expect(res).toBeInstanceOf(Response);
+      expect((res as Response).status).toBe(302);
+      expect(send_email_or_throw).toHaveBeenCalledOnce();
+      const { from } = send_email_or_throw.mock.calls[0]![0].node.props;
+      expect(from).toMatchObject({
+        full_name: "Example Foundation",
+        first_name: "Example Foundation",
+      });
+    }
+  );
 
   test("is refused when staff never sent a first one", async () => {
     store.receipt_sent = false;

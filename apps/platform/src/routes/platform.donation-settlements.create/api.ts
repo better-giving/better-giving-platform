@@ -131,7 +131,8 @@ function cents(value = "") {
 }
 
 const is_bank = (from = "") => bank_transfer_name(from) !== undefined;
-const no_credit = "Fees leave no money for the nonprofit";
+const no_credit =
+  "Bank and platform fees leave nothing to credit the nonprofit. Check the posted deposit and incoming bank fee.";
 
 // A new form has a new key, but the posted credit still has one reference.
 // Settlement IDs appear in nonprofit exports, so keep the bank reference private.
@@ -158,17 +159,32 @@ function payment(fields: {
     if (!Number.isFinite(net) || net < 0.01) return "net: Enter a valid amount";
     return { gross: net, net, fee: 0 };
   }
-  const gross = cents(fields.gross);
-  const wise = cents(fields.incoming_fee);
-  const intermediary = cents(fields.intermediary_fee?.trim() || "0");
-  const fee = wise + intermediary;
-  const net = cents(fields.net);
+  const gross_raw = fields.gross?.trim() ?? "";
+  if (!gross_raw) return "Enter the gross gift.";
+  const gross = cents(gross_raw);
   if (!Number.isSafeInteger(gross) || gross < 1)
-    return "Enter the gross gift in USD";
+    return "Enter a valid gross gift in USD.";
+
+  const incoming_raw = fields.incoming_fee?.trim() ?? "";
+  if (!incoming_raw) return "Enter the incoming bank fee.";
+  const wise = cents(incoming_raw);
+  const intermediary_raw = fields.intermediary_fee?.trim() ?? "";
+  const intermediary = intermediary_raw ? cents(intermediary_raw) : 0;
+  if (!Number.isSafeInteger(wise))
+    return "Enter a valid incoming bank fee in USD.";
+  if (!Number.isSafeInteger(intermediary))
+    return "Enter a valid intermediary fee in USD.";
+  const fee = wise + intermediary;
   if (!Number.isSafeInteger(fee) || fee >= gross)
-    return "Enter valid bank fees in USD. The total must be less than the gift.";
+    return "Bank fees must be less than the gross gift.";
+
+  const net_raw = fields.net?.trim() ?? "";
+  if (!net_raw) return "Enter the posted deposit.";
+  const net = cents(net_raw);
+  if (!Number.isSafeInteger(net) || net < 1)
+    return "Enter a valid posted deposit in USD.";
   if (net !== gross - fee)
-    return "The posted deposit must equal the gross gift minus the bank fees.";
+    return "Posted deposit must equal Gross gift minus bank fees.";
   return {
     gross: gross / 100,
     net: net / 100,
@@ -198,7 +214,12 @@ function received_at(
   if (Number.isNaN(+at) || !at.toISOString().startsWith(trimmed)) {
     return { error: "Enter a valid date." };
   }
-  if (trimmed > now.slice(0, 10)) {
+  // server has no viewer timezone: allow up to UTC+14's today (matching DateField maxToday)
+  // so an east-of-UTC finance admin recording today's gift is not rejected at UTC midnight
+  const max_today = new Date(Date.parse(now) + 14 * 3_600_000)
+    .toISOString()
+    .slice(0, 10);
+  if (trimmed > max_today) {
     return { error: "Date can't be later than today." };
   }
   return { at: at.toISOString() };
@@ -482,14 +503,23 @@ export const action = async ({ request }: Route.ActionArgs) => {
       error: "Choose whether to send the donor a tax receipt.",
     };
   const send_receipt = bank && parsed.receipt_to === "donor";
-  if (
-    send_receipt &&
-    (parsed.donor_name === no_name || parsed.donor_email === house_email)
-  )
-    return {
-      ok: false as const,
-      error: "Enter the donor's name and email to send a tax receipt.",
-    };
+  if (send_receipt) {
+    const missing_name =
+      parsed.donor_name.toLowerCase() === no_name.toLowerCase();
+    const missing_email = parsed.donor_email.toLowerCase() === house_email;
+    if (missing_name && missing_email)
+      return {
+        ok: false as const,
+        error: "Enter the donor's name and email to send a tax receipt.",
+      };
+    if (missing_name)
+      return { ok: false as const, error: "Enter the donor's name." };
+    if (missing_email)
+      return {
+        ok: false as const,
+        error: "Enter the donor's own email to send a tax receipt.",
+      };
+  }
 
   // only a match attaches to anything; the field is inert for the other
   // sources, and an empty box is the same as an unnamed employer cheque, not a

@@ -2,9 +2,15 @@ import { CheckCircle2Icon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher, useNavigate } from "react-router";
 import { RouteModal } from "#/components/route-modal";
+import { humanize } from "@/helpers/decimal";
 import type { Route } from "./+types/route";
 import type { action, loader } from "./api";
-import { HOUSE_EMAIL, resolved_bank_fields } from "./bank-amounts";
+import {
+  format_usd,
+  HOUSE_EMAIL,
+  parse_cents,
+  resolved_bank_fields,
+} from "./bank-amounts";
 import { SettleForm } from "./form";
 import { Preview } from "./preview";
 import { type IFormValues, is_bank_method, type TBankStep } from "./types";
@@ -98,32 +104,45 @@ function release_key(body: IConfirmBody) {
   } catch {}
 }
 
+interface IContentProps {
+  on_close: () => void;
+  submit_fetcher: ReturnType<typeof useFetcher<typeof action>>;
+  submitting: boolean;
+}
+
 export default function Page(_: Route.ComponentProps) {
   const navigate = useNavigate();
-  const close = () =>
+  const submit_fetcher = useFetcher<typeof action>();
+  const submitting = submit_fetcher.state !== "idle";
+  const close = () => {
+    if (submitting) return;
     navigate("..", { preventScrollReset: true, replace: true });
+  };
 
   return (
-    <RouteModal size="lg" classes="bg-popover">
-      <Content on_close={close} />
+    <RouteModal size="lg" classes="bg-popover" busy={submitting}>
+      <Content
+        on_close={close}
+        submit_fetcher={submit_fetcher}
+        submitting={submitting}
+      />
     </RouteModal>
   );
 }
 
-function Content({ on_close }: { on_close: () => void }) {
-  const submit_fetcher = useFetcher<typeof action>();
+function Content({ on_close, submit_fetcher, submitting }: IContentProps) {
   const preview_fetcher = useFetcher<typeof loader>();
   const awaiting_preview = useRef(false);
   const [step, set_step] = useState<Step>("form");
   const [bank_step, set_bank_step] = useState<TBankStep>("bank");
   const [focus_reference, set_focus_reference] = useState(false);
   const [show_submit_error, set_show_submit_error] = useState(false);
+  const [show_preview_error, set_show_preview_error] = useState(false);
   const [form, set_form] = useState<IFormValues>(defaults);
   // one per previewed set of values: every confirm of it, retries and reopened
   // dialogs included, is the same settlement to the server
   const [idempotency_key, set_idempotency_key] = useState("");
 
-  const submitting = submit_fetcher.state !== "idle";
   const loading_preview = preview_fetcher.state !== "idle";
 
   useEffect(() => {
@@ -150,6 +169,7 @@ function Content({ on_close }: { on_close: () => void }) {
     set_form(values);
     set_focus_reference(false);
     set_show_submit_error(false);
+    set_show_preview_error(true);
     const params = new URLSearchParams({
       npo_id: values.npo?.id.toString() ?? "",
     });
@@ -178,16 +198,23 @@ function Content({ on_close }: { on_close: () => void }) {
     previews.map((p) => p.npo_name).join(", ") || (form.npo?.name ?? "");
 
   if (step === "done") {
+    const net_cents = parse_cents(form.net);
+    const amount_display =
+      net_cents !== null
+        ? format_usd(net_cents)
+        : Number.isFinite(Number(form.net))
+          ? `$${humanize(Number(form.net))}`
+          : `$${form.net}`;
     return (
       <div className="p-6 sm:p-8 text-center">
         <CheckCircle2Icon className="mx-auto mb-3 text-success pictogram-md" />
         <h3 className="text-lg font-bold mb-1">Settlement created</h3>
         <p className="text-sm text-gray-11 mb-4">
-          Settlement for ${form.net} to {recipients} has been recorded.
+          Settlement for {amount_display} to {recipients} has been recorded.
         </p>
         {submit_fetcher.data && "replayed" in submit_fetcher.data && (
           <p className="text-sm text-gray-11 mb-4">
-            It was already recorded by an earlier confirm, so nothing was added
+            This settlement was already recorded earlier, so nothing was added
             twice.
           </p>
         )}
@@ -206,7 +233,10 @@ function Content({ on_close }: { on_close: () => void }) {
         previews={previews}
         submitting={submitting}
         error={
-          show_submit_error && submit_fetcher.data && !submit_fetcher.data.ok
+          !submitting &&
+          show_submit_error &&
+          submit_fetcher.data &&
+          !submit_fetcher.data.ok
             ? submit_fetcher.data.error
             : null
         }
@@ -214,12 +244,14 @@ function Content({ on_close }: { on_close: () => void }) {
           set_bank_step("donor");
           set_focus_reference(false);
           set_show_submit_error(false);
+          set_show_preview_error(false);
           set_step("form");
         }}
         on_edit_step={(target, opts) => {
           set_bank_step(target);
           set_focus_reference(!!opts?.focus_reference);
           set_show_submit_error(false);
+          set_show_preview_error(false);
           set_step("form");
         }}
         on_close={on_close}
@@ -239,10 +271,16 @@ function Content({ on_close }: { on_close: () => void }) {
       defaults={form}
       initial_step={bank_step}
       focus_reference={focus_reference}
+      on_reference_focused={() => set_focus_reference(false)}
+      on_clear_preview_error={() => set_show_preview_error(false)}
       loading={loading_preview}
       // why the last load came back with nothing; a load still in flight has
       // not failed yet, so it says nothing
-      error={loading_preview ? null : (preview_fetcher.data?.error ?? null)}
+      error={
+        !loading_preview && show_preview_error
+          ? (preview_fetcher.data?.error ?? null)
+          : null
+      }
       on_preview={handle_preview}
       on_close={on_close}
     />

@@ -32,8 +32,8 @@ import {
 
 const LABELS: Record<string, string> = {
   tip: "Tip",
-  "base-fee": "Base Fee",
-  "fsa-fee": "FSA Fee",
+  "base-fee": "Base fee",
+  "fsa-fee": "FSA fee",
   lock: "Investment",
   liq: "Savings",
 };
@@ -94,18 +94,26 @@ export function Preview({
             </p>
           </div>
           <BareIconButton
-            aria-label="Close"
+            aria-label="Close dialog"
             icon={<XIcon aria-hidden="true" />}
             size="sm"
             tip={false}
+            disabled={submitting}
             onClick={on_close}
           />
         </div>
 
-        {error && <p className="text-xs text-destructive-subtle-fg">{error}</p>}
+        {error && (
+          <p role="alert" className="text-xs text-destructive-subtle-fg">
+            {error}
+          </p>
+        )}
 
         <RecordSection title="Donation">
-          <KV label="NPO" value={previews.map((p) => p.npo_name).join(", ")} />
+          <KV
+            label="Nonprofit"
+            value={previews.map((p) => p.npo_name).join(", ")}
+          />
           <KV label="Donor" value={form.donor_name || "Anonymous"} />
           <KV label="Email" value={form.donor_email} />
           <KV label="Reference" value={form.reference} />
@@ -202,14 +210,20 @@ function BankConfirm({
   const duplicate_ref = !!error && /already recorded/i.test(error);
   const send_receipt = form.receipt_to === "donor";
 
+  const credit_parts = bal_txs.map((tx) => {
+    const account = tx.account as string;
+    const acct = LABELS[account] ?? account;
+    if (account === "lock") {
+      return `${acct} balance: ${humanize(tx.bal_begin as number)} to ${humanize(tx.bal_end as number)} units`;
+    }
+    return `${acct} balance: $${humanize(tx.bal_begin as number)} to $${humanize(tx.bal_end as number)}`;
+  });
+  if (payout && bal_txs.length > 0) {
+    credit_parts.push(`Pending grant: $${humanize(payout.amount as number)}`);
+  }
   const credit_subtitle = is_pending_grant
     ? `${preview.npo_name} · held for payout scheduling`
-    : bal_txs
-        .map((tx) => {
-          const acct = LABELS[tx.account as string] ?? String(tx.account);
-          return `${acct} balance: ${humanize(tx.bal_begin as number)} to ${humanize(tx.bal_end as number)}`;
-        })
-        .join(" · ");
+    : credit_parts.join(" · ");
 
   return (
     <div>
@@ -226,16 +240,19 @@ function BankConfirm({
               </p>
             </div>
             <BareIconButton
-              aria-label="Close"
+              aria-label="Close dialog"
               icon={<XIcon aria-hidden="true" />}
               size="sm"
               tip={false}
+              disabled={submitting}
               onClick={on_close}
             />
           </div>
           <BankStepper
             active="confirm"
-            on_select={(target) => on_edit_step?.(target)}
+            on_select={
+              submitting ? undefined : (target) => on_edit_step?.(target)
+            }
           />
         </div>
 
@@ -434,7 +451,7 @@ function BankConfirm({
               ) : (
                 <span className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-11 shrink-0">
                   <MailXIcon aria-hidden className="icon-sm text-gray-11" />
-                  Not sent
+                  Will not send
                 </span>
               )}
             </div>
@@ -455,20 +472,28 @@ function BankConfirm({
             />
             <DetailItem
               label="Donor email"
-              value={form.donor_email.trim() || "—"}
+              value={form.donor_email.trim() || "Not provided"}
             />
             <DetailItem
               label="Date received at bank"
               value={<span className="figures">{received_label}</span>}
-              sub="Shown on donor receipt"
+              sub={
+                send_receipt
+                  ? "Shown on donor receipt"
+                  : "Recorded as donation date"
+              }
             />
             <DetailItem
               label="Settlement date"
               value={<span className="figures">{settlement_label}</span>}
-              sub="Date recorded in balances"
+              sub={
+                is_pending_grant
+                  ? "Date recorded for pending grant"
+                  : "Date recorded in balances"
+              }
             />
             <DetailItem
-              label="Bank reference"
+              label="Bank transfer reference"
               value={
                 <span className="inline-flex items-center gap-1.5 flex-wrap">
                   <span
@@ -533,7 +558,11 @@ function DetailItem({ label, value, sub }: IDetailItemProps) {
   );
 }
 
-function RecordsTabs({ preview }: { preview: ISettlementPreview }) {
+interface IRecordsTabsProps {
+  preview: ISettlementPreview;
+}
+
+function RecordsTabs({ preview }: IRecordsTabsProps) {
   return (
     <section>
       <Tabs defaultValue="table">
@@ -549,7 +578,7 @@ function RecordsTabs({ preview }: { preview: ISettlementPreview }) {
         </TabList>
         <TabPanel value="table" classes="pt-3">
           {/* bounded shell: inside a dialog, `.table` strips its own outer edge */}
-          <div className="bg-card border border-hairline rounded overflow-hidden">
+          <div className="bg-card border border-hairline rounded table-scroll">
             <table className="table w-full">
               <thead>
                 <tr>
@@ -580,13 +609,12 @@ function RecordsTabs({ preview }: { preview: ISettlementPreview }) {
   );
 }
 
-function TxRow({
-  tx,
-  nav_price,
-}: {
+interface ITxRowProps {
   tx: Record<string, unknown>;
   nav_price: number;
-}) {
+}
+
+function TxRow({ tx, nav_price }: ITxRowProps) {
   const r = tx._record;
   if (r === "distribution") {
     return (
@@ -660,13 +688,12 @@ function TxRow({
   return null;
 }
 
-function RecordSection({
-  title,
-  children,
-}: {
+interface IRecordSectionProps {
   title: string;
   children: React.ReactNode;
-}) {
+}
+
+function RecordSection({ title, children }: IRecordSectionProps) {
   return (
     <section>
       <h4 className="text-sm font-semibold text-gray-11 mb-2">{title}</h4>
@@ -675,7 +702,12 @@ function RecordSection({
   );
 }
 
-function KV({ label, value }: { label: string; value: string }) {
+interface IKvProps {
+  label: string;
+  value: string;
+}
+
+function KV({ label, value }: IKvProps) {
   return (
     <div className="flex gap-4 text-sm">
       <span className="text-gray-11 w-20 shrink-0">{label}</span>
