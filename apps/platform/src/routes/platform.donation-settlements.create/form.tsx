@@ -450,12 +450,13 @@ export function SettleForm({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5 sm:gap-y-0">
                 <DateField
                   name="received_on"
                   label="Date received at bank"
                   sub="Sets donor receipt date; balances use today."
                   required
+                  classes="grid sm:row-span-4 sm:grid-rows-subgrid"
                   value={received_on_field.value}
                   onChange={(val) => {
                     received_on_field.onChange(val);
@@ -488,7 +489,10 @@ export function SettleForm({
                   required
                   mono
                   placeholder="e.g. TRANSFER-401"
-                  classes={{ input: "w-full" }}
+                  classes={{
+                    container: "grid sm:row-span-4 sm:grid-rows-subgrid",
+                    input: "w-full",
+                  }}
                   error={bank_errors.reference}
                 />
               </div>
@@ -510,199 +514,216 @@ export function SettleForm({
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
-                <Field
-                  {...net_reg}
-                  ref={(el) => {
-                    net_ref(el);
-                    net_el.current = el instanceof HTMLInputElement ? el : null;
-                  }}
-                  onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                    net_reg.onChange(e);
-                    set_last_edited_amount("net");
-                    on_clear_preview_error?.();
-                    set_bank_errors((prev) => ({
-                      ...prev,
-                      net: undefined,
-                      gross: undefined,
-                      incoming_fee: undefined,
-                    }));
-                  }}
-                  label="Posted deposit"
-                  sub={sub_line(
-                    "Final amount that landed on our bank statement."
-                  )}
-                  prefix="$"
-                  inputMode="decimal"
-                  required
-                  placeholder="0.00"
-                  classes={{ input: "w-full figures" }}
-                  error={bank_errors.net}
-                />
-
-                <Field
-                  {...incoming_reg}
-                  ref={(el) => {
-                    incoming_ref(el);
-                    incoming_el.current =
-                      el instanceof HTMLInputElement ? el : null;
-                  }}
-                  onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                    incoming_reg.onChange(e);
-                    set_last_edited_amount("incoming_fee");
-                    on_clear_preview_error?.();
-                    set_bank_errors((prev) => ({
-                      ...prev,
-                      incoming_fee: undefined,
-                      net: undefined,
-                      gross: undefined,
-                    }));
-                  }}
-                  label="Incoming bank fee"
-                  sub={sub_line(
-                    "Fee our receiving bank charged. Enter 0.00 if none."
-                  )}
-                  prefix="$"
-                  inputMode="decimal"
-                  required
-                  placeholder="0.00"
-                  classes={{ input: "w-full figures" }}
-                  error={bank_errors.incoming_fee}
-                />
-
-                <div className="min-w-0">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <label
-                      htmlFor={gross_input_id}
-                      data-required="true"
-                      className="label"
-                    >
-                      Gross gift
-                    </label>
-                    {gross_manual ? (
-                      derived.auto_gross_cents !== null ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setValue("gross_manual", false);
-                            setValue(
-                              "gross",
-                              format_cents(derived.auto_gross_cents!)
-                            );
-                            on_clear_preview_error?.();
-                            set_bank_errors((prev) => ({
-                              ...prev,
-                              gross: undefined,
-                              net: undefined,
-                              incoming_fee: undefined,
-                            }));
-                          }}
-                          className="link text-xs font-medium cursor-pointer"
-                        >
-                          Reset to {format_usd(derived.auto_gross_cents)}
-                        </button>
-                      ) : null
-                    ) : (
-                      <span className="badge-quiet bg-gray-4">Auto</span>
+              <div className="flex flex-col gap-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5 sm:gap-y-0">
+                  <Field
+                    {...net_reg}
+                    ref={(el) => {
+                      net_ref(el);
+                      net_el.current =
+                        el instanceof HTMLInputElement ? el : null;
+                    }}
+                    onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                      net_reg.onChange(e);
+                      set_last_edited_amount("net");
+                      on_clear_preview_error?.();
+                      set_bank_errors((prev) => ({
+                        ...prev,
+                        net: undefined,
+                        gross: undefined,
+                        incoming_fee: undefined,
+                      }));
+                    }}
+                    label="Posted deposit"
+                    sub={sub_line(
+                      "Final amount that landed on our bank statement."
                     )}
-                  </div>
-                  <p
-                    id={`${gross_input_id}-sub`}
-                    className="text-xs text-gray-11 mb-2"
-                  >
-                    {gross_manual
-                      ? "Full amount the donor sent. Edited from auto-sum."
-                      : "Auto-filled from Posted + Incoming. Edit if donor sent more."}
-                  </p>
-                  <div className="field-input-container flex min-block-(--field-size) items-center-safe">
-                    <span
-                      aria-hidden
-                      className="shrink-0 select-none whitespace-nowrap text-gray-11 ps-2.5"
-                    >
-                      $
-                    </span>
-                    <input
-                      ref={gross_el}
-                      id={gross_input_id}
-                      name="gross"
-                      type="text"
-                      inputMode="decimal"
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder="0.00"
-                      value={gross_display}
-                      aria-required="true"
-                      aria-invalid={!!bank_errors.gross}
-                      aria-describedby={
-                        bank_errors.gross
-                          ? `${gross_input_id}-sub ${gross_input_id}-err`
-                          : `${gross_input_id}-sub`
-                      }
-                      aria-errormessage={
-                        bank_errors.gross ? `${gross_input_id}-err` : undefined
-                      }
-                      onChange={(e) => {
-                        setValue("gross_manual", true);
-                        setValue("gross", e.target.value);
-                        set_last_edited_amount("gross");
-                        on_clear_preview_error?.();
-                        set_bank_errors((prev) => ({
-                          ...prev,
-                          gross: undefined,
-                          net: undefined,
-                          incoming_fee: undefined,
-                        }));
-                      }}
-                      className="block min-inline-0 flex-1 border-0 bg-transparent py-2.5 ps-1 pe-2.5 outline-0 figures placeholder:text-gray-11"
-                    />
-                  </div>
-                  <p
-                    id={`${gross_input_id}-err`}
-                    className="field-err mt-1 empty:hidden"
-                  >
-                    {bank_errors.gross}
-                  </p>
+                    prefix="$"
+                    inputMode="decimal"
+                    required
+                    placeholder="0.00"
+                    classes={{
+                      container: "grid sm:row-span-4 sm:grid-rows-subgrid",
+                      input: "w-full figures",
+                    }}
+                    error={bank_errors.net}
+                  />
+
+                  <Field
+                    {...incoming_reg}
+                    ref={(el) => {
+                      incoming_ref(el);
+                      incoming_el.current =
+                        el instanceof HTMLInputElement ? el : null;
+                    }}
+                    onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                      incoming_reg.onChange(e);
+                      set_last_edited_amount("incoming_fee");
+                      on_clear_preview_error?.();
+                      set_bank_errors((prev) => ({
+                        ...prev,
+                        incoming_fee: undefined,
+                        net: undefined,
+                        gross: undefined,
+                      }));
+                    }}
+                    label="Incoming bank fee"
+                    sub={sub_line(
+                      "Fee our receiving bank charged. Enter 0.00 if none."
+                    )}
+                    prefix="$"
+                    inputMode="decimal"
+                    required
+                    placeholder="0.00"
+                    classes={{
+                      container: "grid sm:row-span-4 sm:grid-rows-subgrid",
+                      input: "w-full figures",
+                    }}
+                    error={bank_errors.incoming_fee}
+                  />
                 </div>
 
-                <div className="min-w-0">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <label htmlFor={intermediary_id} className="label">
-                      Intermediary deduction
-                    </label>
-                    <span className="badge-quiet bg-gray-4">Auto</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5 sm:gap-y-0">
+                  <div className="min-w-0 grid sm:row-span-4 sm:grid-rows-subgrid">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <label
+                        htmlFor={gross_input_id}
+                        data-required="true"
+                        className="label"
+                      >
+                        Gross gift
+                      </label>
+                      {gross_manual ? (
+                        derived.auto_gross_cents !== null ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setValue("gross_manual", false);
+                              setValue(
+                                "gross",
+                                format_cents(derived.auto_gross_cents!)
+                              );
+                              on_clear_preview_error?.();
+                              set_bank_errors((prev) => ({
+                                ...prev,
+                                gross: undefined,
+                                net: undefined,
+                                incoming_fee: undefined,
+                              }));
+                            }}
+                            className="link text-xs font-medium cursor-pointer"
+                          >
+                            Reset to {format_usd(derived.auto_gross_cents)}
+                          </button>
+                        ) : null
+                      ) : (
+                        <span className="badge-quiet bg-gray-4">Auto</span>
+                      )}
+                    </div>
+                    <p
+                      id={`${gross_input_id}-sub`}
+                      className="text-xs text-gray-11 mb-2"
+                    >
+                      {gross_manual
+                        ? "Full amount the donor sent. Edited from auto-sum."
+                        : "Auto-filled from Posted + Incoming. Edit if donor sent more."}
+                    </p>
+                    <div className="field-input-container flex min-block-(--field-size) items-center-safe">
+                      <span
+                        aria-hidden
+                        className="shrink-0 select-none whitespace-nowrap text-gray-11 ps-2.5"
+                      >
+                        $
+                      </span>
+                      <input
+                        ref={gross_el}
+                        id={gross_input_id}
+                        name="gross"
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder="0.00"
+                        value={gross_display}
+                        aria-required="true"
+                        aria-invalid={!!bank_errors.gross}
+                        aria-describedby={
+                          bank_errors.gross
+                            ? `${gross_input_id}-sub ${gross_input_id}-err`
+                            : `${gross_input_id}-sub`
+                        }
+                        aria-errormessage={
+                          bank_errors.gross
+                            ? `${gross_input_id}-err`
+                            : undefined
+                        }
+                        onChange={(e) => {
+                          setValue("gross_manual", true);
+                          setValue("gross", e.target.value);
+                          set_last_edited_amount("gross");
+                          on_clear_preview_error?.();
+                          set_bank_errors((prev) => ({
+                            ...prev,
+                            gross: undefined,
+                            net: undefined,
+                            incoming_fee: undefined,
+                          }));
+                        }}
+                        className="block min-inline-0 flex-1 border-0 bg-transparent py-2.5 ps-1 pe-2.5 outline-0 figures placeholder:text-gray-11"
+                      />
+                    </div>
+                    <p
+                      id={`${gross_input_id}-err`}
+                      className="field-err mt-1 empty:hidden"
+                    >
+                      {bank_errors.gross}
+                    </p>
                   </div>
-                  <p className="text-xs text-gray-11 mb-2">
-                    Middleman bank fee in transit (Gross - Incoming - Posted).
-                  </p>
-                  <output
-                    id={intermediary_id}
-                    aria-live="polite"
-                    className={`flex min-block-(--field-size) items-center gap-2 rounded border border-dashed border-hairline px-2.5 text-sm figures ${
-                      derived.shortage_cents !== null &&
-                      derived.shortage_cents > 0
-                        ? "text-destructive-subtle-fg"
-                        : derived.intermediary_cents &&
-                            derived.intermediary_cents > 0
-                          ? "text-gray-12"
-                          : "text-gray-11"
-                    }`}
-                  >
-                    {derived.shortage_cents !== null &&
-                    derived.shortage_cents > 0 ? (
-                      <span>Not calculated</span>
-                    ) : (
-                      <>
-                        <span aria-hidden className="text-gray-11">
-                          $
-                        </span>
-                        <span>
-                          {derived.intermediary_cents !== null
-                            ? format_cents(derived.intermediary_cents)
-                            : "0.00"}
-                        </span>
-                      </>
-                    )}
-                  </output>
+
+                  <div className="min-w-0 grid sm:row-span-4 sm:grid-rows-subgrid">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <label htmlFor={intermediary_id} className="label">
+                        Intermediary deduction
+                      </label>
+                      <span className="badge-quiet bg-gray-4">Auto</span>
+                    </div>
+                    <p className="text-xs text-gray-11 mb-2">
+                      Middleman bank fee in transit (Gross - Incoming - Posted).
+                    </p>
+                    <output
+                      id={intermediary_id}
+                      aria-live="polite"
+                      className={`flex min-block-(--field-size) items-center gap-2 rounded border border-dashed border-hairline px-2.5 text-sm figures ${
+                        derived.shortage_cents !== null &&
+                        derived.shortage_cents > 0
+                          ? "text-destructive-subtle-fg"
+                          : derived.intermediary_cents &&
+                              derived.intermediary_cents > 0
+                            ? "text-gray-12"
+                            : "text-gray-11"
+                      }`}
+                    >
+                      {derived.shortage_cents !== null &&
+                      derived.shortage_cents > 0 ? (
+                        <span>Not calculated</span>
+                      ) : (
+                        <>
+                          <span aria-hidden className="text-gray-11">
+                            $
+                          </span>
+                          <span>
+                            {derived.intermediary_cents !== null
+                              ? format_cents(derived.intermediary_cents)
+                              : "0.00"}
+                          </span>
+                        </>
+                      )}
+                    </output>
+                    <p
+                      aria-hidden="true"
+                      className="field-err mt-1 empty:hidden"
+                    />
+                  </div>
                 </div>
               </div>
 

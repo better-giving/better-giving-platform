@@ -2,7 +2,7 @@ import { HttpResponse, http } from "msw";
 import { createRoutesStub, Link, Outlet } from "react-router";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { mswWorker } from "#/setup-tests-browser";
 import { local_today_iso } from "./bank-amounts";
 import type { ISettlementPreview } from "./types";
@@ -766,5 +766,52 @@ describe("settlement create — offline ACH and wire 3-step flow", () => {
       .toBeVisible();
     expect(keys).toHaveLength(2);
     expect(keys[1]).toBe(keys[0]);
+  });
+
+  test("side-by-side bank step controls align horizontally via subgrid even when helper text wraps", async () => {
+    await page.viewport(1440, 900);
+    const { Stub } = setup({ fail_first_500: false });
+    const screen = await render(
+      <Stub initialEntries={["/settlements/create"]} />
+    );
+
+    await choose_method(screen, "Wire transfer");
+    await screen.getByLabelText(/^Posted deposit/).fill("995.75");
+    await screen.getByLabelText(/^Incoming bank fee/).fill("3.99");
+    await screen.getByLabelText(/^Gross gift/).fill("1000.00");
+
+    const gross_box = screen
+      .getByLabelText(/^Gross gift/)
+      .element()
+      .closest(".field-input-container")!
+      .getBoundingClientRect();
+    const inter_box = screen
+      .getByLabelText("Intermediary deduction")
+      .element()
+      .getBoundingClientRect();
+    expect(Math.abs(gross_box.top - inter_box.top)).toBeLessThan(1);
+    expect(Math.abs(gross_box.height - inter_box.height)).toBeLessThan(1);
+
+    const posted_box = screen
+      .getByLabelText(/^Posted deposit/)
+      .element()
+      .closest(".field-input-container")!
+      .getBoundingClientRect();
+    const incoming_box = screen
+      .getByLabelText(/^Incoming bank fee/)
+      .element()
+      .closest(".field-input-container")!
+      .getBoundingClientRect();
+    expect(Math.abs(posted_box.top - incoming_box.top)).toBeLessThan(1);
+
+    const date_box = screen
+      .getByRole("group", { name: /^Date received at bank/ })
+      .element()
+      .getBoundingClientRect();
+    const ref_box = screen
+      .getByLabelText(/^Bank transfer reference/)
+      .element()
+      .getBoundingClientRect();
+    expect(Math.abs(date_box.top - ref_box.top)).toBeLessThan(1);
   });
 });
