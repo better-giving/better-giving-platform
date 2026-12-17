@@ -632,6 +632,7 @@ describe("missing_keys", () => {
       "ASSETS_S3_SECRET_ACCESS_KEY",
       "HOSTING_URL",
       "HOSTING_TOKEN",
+      "HOSTED_SITE_ORIGIN_OVERRIDES",
       "DASH_BYPASS_KEY",
     ]);
   });

@@ -1,6 +1,6 @@
 import { AskHost, Toaster } from "@better-giving/ui";
 import { MotionConfig } from "motion/react";
-import type { PropsWithChildren } from "react";
+import { type PropsWithChildren, useEffect } from "react";
 import { preconnect } from "react-dom";
 import {
   Links,
@@ -11,6 +11,7 @@ import {
 } from "react-router";
 import { NavProgress } from "#/components/nav-progress";
 import { STATIC_ORIGIN } from "#/constants/urls";
+import { init_client_sentry } from "#/errors/sentry.client";
 import { asset_origin } from "@/asset-origin";
 import type { loader as root_loader } from "./root-loader";
 import { useConsent } from "./use-consent";
@@ -32,6 +33,14 @@ export function Layout({ children }: PropsWithChildren<{ classes?: string }>) {
 
   const root_data = useRouteLoaderData<typeof root_loader>("root");
   useConsent(root_data?.cookie_consent ?? false);
+  useEffect(() => {
+    if (root_data?.sentry_dsn) {
+      init_client_sentry(
+        root_data.sentry_dsn,
+        root_data.sentry_environment ?? undefined
+      );
+    }
+  }, [root_data?.sentry_dsn, root_data?.sentry_environment]);
 
   return (
     <html lang="en">

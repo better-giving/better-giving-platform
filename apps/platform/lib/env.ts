@@ -80,6 +80,7 @@ export const SERVER_KEYS = [
   "CONNECTOR_ORIGINS",
   "HOSTING_URL",
   "HOSTING_TOKEN",
+  "HOSTED_SITE_ORIGIN_OVERRIDES",
   "DASH_BYPASS_KEY",
   "TURNSTILE_SITE_KEY",
   "TURNSTILE_SECRET_KEY",
@@ -149,6 +150,8 @@ export const OPTIONAL_KEYS = [
   // other and a non-https url
   "HOSTING_URL",
   "HOSTING_TOKEN",
+  // comma-separated label=https://origin overrides for external hosted sites
+  "HOSTED_SITE_ORIGIN_OVERRIDES",
   // a request carrying it in `x-dash-bypass` skips the /api/auth rate limit
   // (workers/rate-limit.ts); absent, nothing is bypassed
   "DASH_BYPASS_KEY",

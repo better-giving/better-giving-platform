@@ -13,10 +13,13 @@ const requestDataIntegration = vi.hoisted(() =>
 );
 vi.mock("@sentry/react-router", () => ({ init, requestDataIntegration }));
 vi.mock("#/errors/sentry.server", () => ({ init, requestDataIntegration }));
-vi.mock("$/env", () => ({
-  sentry: { dsn: "https://key@o0.ingest.sentry.io/0" },
+const server_env = vi.hoisted(() => ({
+  sentry: {
+    dsn: "https://key@o0.ingest.sentry.io/0" as string | undefined,
+  },
   stage: "production",
 }));
+vi.mock("$/env", () => server_env);
 // what `handleError` hands on, captured instead of sent
 const report_error = vi.hoisted(() => vi.fn());
 vi.mock("#/errors/report", () => ({ report_error, report_unhandled: vi.fn() }));
@@ -110,7 +113,10 @@ describe("every Sentry setup strips photo upload tokens before sending", () => {
   });
 
   test("the server's, which also filters request headers, cookies and credential query params", async () => {
+    server_env.sentry.dsn = "https://key@o0.ingest.sentry.io/0";
     const options = await options_of(() => import("../entry.server"));
+    expect(options.dsn).toBe("https://key@o0.ingest.sentry.io/0");
+    expect(options.environment).toBe("production");
     expect_redacting(options);
     expect(options.sendDefaultPii).toBe(false);
     expect_scrubbing_request(options);
@@ -121,6 +127,15 @@ describe("every Sentry setup strips photo upload tokens before sending", () => {
         include: expect.objectContaining({ cookies: false, data: false }),
       },
     });
+  });
+
+  test("the server skips Sentry.init when SENTRY_DSN is absent", async () => {
+    server_env.sentry.dsn = undefined;
+    init.mockClear();
+    vi.resetModules();
+    await import("../entry.server");
+    expect(init).not.toHaveBeenCalled();
+    server_env.sentry.dsn = "https://key@o0.ingest.sentry.io/0";
   });
 
   test("the server's handleError reports the url with credential params filtered", async () => {

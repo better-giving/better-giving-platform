@@ -73,16 +73,10 @@ type Sdk = SdkInstance<typeof COMPONENTS>;
 
 // cache the namespace + sdk instance across mounts. v6 does not carry
 // currency in the script URL, so we don't re-init when currency changes.
-let _env: PaypalEnv | null = null;
 let _ns: Promise<PayPalV6Namespace | null> | null = null;
 let _sdk: Promise<Sdk> | null = null;
 const get_sdk = (environment: PaypalEnv): Promise<Sdk> => {
-  if (_sdk && _env === environment) return _sdk;
-  if (_env !== environment) {
-    _ns = null;
-    _sdk = null;
-    _env = environment;
-  }
+  if (_sdk) return _sdk;
   // dynamic import: @vercel/nft still mis-traces the `./sdk-v6` subpath and
   // resolves a static SSR import to the v5 entry on Vercel — even on 10.0.3,
   // which added the `default` export condition (that bump did NOT fix it; see
@@ -105,7 +99,6 @@ const get_sdk = (environment: PaypalEnv): Promise<Sdk> => {
     if (_sdk === sdk) {
       _sdk = null;
       _ns = null;
-      _env = null;
     }
   });
   _sdk = sdk;
@@ -170,8 +163,15 @@ export function Paypal({
     shown.current = false;
     root_ref.current?.classList.add("h-0", "overflow-hidden", "-mt-2");
 
+    if (!paypal_env) {
+      report_error(new Error("paypal_env is not configured"));
+      on_unavailable_ref.current(
+        "PayPal failed to load. Please try another payment method."
+      );
+      return;
+    }
+
     const init = async () => {
-      if (!paypal_env) throw new Error("paypal_env is not configured");
       // get_sdk clears its cache on failure, so the second call re-runs the
       // whole chain — chunk import, script tag, createInstance — rather than
       // handing back the first attempt's rejection. same for loadCoreSdkScript,

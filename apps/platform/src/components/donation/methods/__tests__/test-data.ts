@@ -28,17 +28,20 @@ const test_donate_data: DonateData = {
 };
 
 interface Data {
-  root?: Partial<AuthUser>;
+  root?: Partial<AuthUser> & { paypal_env?: "sandbox" | "production" };
   ldr?: DonateData;
 }
 export const stb = (node: ReactNode, data?: Data) => {
-  const { root = null, ldr = test_donate_data } = data || {};
+  const { root, ldr = test_donate_data } = data || {};
   return createRoutesStub([
     {
       path: "/",
       id: "root",
       loader: () =>
-        Promise.resolve({ paypal_env: "sandbox" as const, ...(root ?? {}) }),
+        Promise.resolve({
+          paypal_env: "sandbox" as const,
+          ...(root ?? {}),
+        }),
       children: [{ Component: () => node, index: true, loader: () => ldr }],
       Component: Outlet,
       HydrateFallback: () => null,

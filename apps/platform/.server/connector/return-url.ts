@@ -12,6 +12,7 @@ export function connector_return_url(env: Env = process.env): string {
 function is_http_url(value: string): boolean {
   try {
     const url = new URL(value);
+    if (url.username || url.password) return false;
     return url.protocol === "http:" || url.protocol === "https:";
   } catch {
     return false;

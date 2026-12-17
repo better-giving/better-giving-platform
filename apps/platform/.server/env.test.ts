@@ -13,13 +13,19 @@ afterEach(() => {
   vi.resetModules();
 });
 
+const live_providers = {
+  ALLOW_TEST_KEYS: "",
+  ANVIL_TEST_MODE: "",
+  CHARIOT_API_URL: "https://api.givechariot.com",
+  NOWPAYMENTS_API_URL: "https://api.nowpayments.io",
+  PAYPAL_API_URL: "https://api-m.paypal.com",
+  STRIPE_SECRET_KEY: "sk_live_test-only-not-a-real-key",
+  WISE_API_URL: "https://api.wise.com",
+};
+
 describe("env: nowpayments and paypal hosts", () => {
   it("sandbox is read off the api host, not the stage", async () => {
-    const live = await load({
-      ALLOW_TEST_KEYS: "",
-      NOWPAYMENTS_API_URL: "https://api.nowpayments.io",
-      PAYPAL_API_URL: "https://api-m.paypal.com",
-    });
+    const live = await load(live_providers);
     expect(live.nowpayments.is_sandbox).toBe(false);
     expect(live.paypal.sdk_env).toBe("production");
 
@@ -32,22 +38,48 @@ describe("env: nowpayments and paypal hosts", () => {
     expect(sandbox.paypal.sdk_env).toBe("sandbox");
   });
 
-  it("refuses sandbox payment hosts when ALLOW_TEST_KEYS is off", async () => {
+  it("refuses sandbox hosts, test keys, and Anvil test mode when ALLOW_TEST_KEYS is off", async () => {
     await expect(
       load({
-        ALLOW_TEST_KEYS: "",
+        ...live_providers,
         NOWPAYMENTS_API_URL: "https://api-sandbox.nowpayments.io",
-        PAYPAL_API_URL: "https://api-m.paypal.com",
       })
-    ).rejects.toThrow(/sandbox/);
+    ).rejects.toThrow(/NOWPAYMENTS_API_URL.*sandbox/);
 
     await expect(
       load({
-        ALLOW_TEST_KEYS: "",
-        NOWPAYMENTS_API_URL: "https://api.nowpayments.io",
+        ...live_providers,
         PAYPAL_API_URL: "https://api-m.sandbox.paypal.com",
       })
-    ).rejects.toThrow(/sandbox/);
+    ).rejects.toThrow(/PAYPAL_API_URL.*sandbox/);
+
+    await expect(
+      load({
+        ...live_providers,
+        WISE_API_URL: "https://api.wise-sandbox.com",
+      })
+    ).rejects.toThrow(/WISE_API_URL.*sandbox/);
+
+    await expect(
+      load({
+        ...live_providers,
+        CHARIOT_API_URL: "https://sandboxapi.givechariot.com",
+      })
+    ).rejects.toThrow(/CHARIOT_API_URL.*sandbox/);
+
+    await expect(
+      load({
+        ...live_providers,
+        STRIPE_SECRET_KEY: "sk_test_123",
+      })
+    ).rejects.toThrow(/STRIPE_SECRET_KEY.*test key/);
+
+    await expect(
+      load({
+        ...live_providers,
+        ANVIL_TEST_MODE: "on",
+      })
+    ).rejects.toThrow(/ANVIL_TEST_MODE/);
   });
 
   it("a missing BASE_URL refuses to boot", async () => {
@@ -229,9 +261,7 @@ describe("env: Turnstile", () => {
   it("refuses Cloudflare dummy test keys when ALLOW_TEST_KEYS is off", async () => {
     await expect(
       load({
-        ALLOW_TEST_KEYS: "",
-        NOWPAYMENTS_API_URL: "https://api.nowpayments.io",
-        PAYPAL_API_URL: "https://api-m.paypal.com",
+        ...live_providers,
         TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
         TURNSTILE_SECRET_KEY: "real-secret",
       })
@@ -239,9 +269,7 @@ describe("env: Turnstile", () => {
 
     await expect(
       load({
-        ALLOW_TEST_KEYS: "",
-        NOWPAYMENTS_API_URL: "https://api.nowpayments.io",
-        PAYPAL_API_URL: "https://api-m.paypal.com",
+        ...live_providers,
         TURNSTILE_SITE_KEY: "0x4AAAAAAGmL8kyiJ5jSFbFz",
         TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA",
       })

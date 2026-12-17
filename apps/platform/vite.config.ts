@@ -209,6 +209,7 @@ export default defineConfig((config) => {
           "CONNECTOR_ORIGINS",
           "HOSTING_URL",
           "HOSTING_TOKEN",
+          "HOSTED_SITE_ORIGIN_OVERRIDES",
           "EMAIL_SENDER_NAME",
           "EMAIL_OPTIONAL",
           "HUBSPOT_OPTIONAL",

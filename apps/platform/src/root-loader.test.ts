@@ -54,6 +54,7 @@ describe("referral attribution cookie", () => {
         paypal_env?: string;
         cookie_consent?: boolean;
         sentry_dsn?: string | null;
+        sentry_environment?: string;
       };
     };
 
@@ -61,6 +62,43 @@ describe("referral attribution cookie", () => {
     expect(res.data?.paypal_env).toBe("sandbox");
     expect(res.data?.cookie_consent).toBe(false);
     expect(res.data?.sentry_dsn).toBeNull();
+    expect(res.data?.sentry_environment).toBe("staging");
     expect(set_cookies(res)).toHaveLength(0);
+  });
+
+  it("reflects configured SENTRY_DSN, COOKIE_CONSENT, and live PAYPAL_API_URL", async () => {
+    vi.stubEnv("ALLOW_TEST_KEYS", "");
+    vi.stubEnv("ANVIL_TEST_MODE", "");
+    vi.stubEnv("CHARIOT_API_URL", "https://api.givechariot.com");
+    vi.stubEnv("NOWPAYMENTS_API_URL", "https://api.nowpayments.io/v1");
+    vi.stubEnv("PAYPAL_API_URL", "https://api-m.paypal.com");
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_live_test-only");
+    vi.stubEnv("WISE_API_URL", "https://api.wise.com");
+    vi.stubEnv("COOKIE_CONSENT", "on");
+    vi.stubEnv("SENTRY_DSN", "https://key@bugsink.test/1");
+    vi.stubEnv("STAGE", "production");
+    try {
+      vi.resetModules();
+      const { loader: fresh_loader } = await import("#/root-loader");
+      const res = (await fresh_loader({
+        ...doc_args(req("https://bg.test/signup")),
+      } as any)) as {
+        data?: {
+          paypal_env?: string;
+          cookie_consent?: boolean;
+          sentry_dsn?: string | null;
+          sentry_environment?: string;
+        };
+      };
+
+      expect(res.data?.paypal_env).toBe("production");
+      expect(res.data?.cookie_consent).toBe(true);
+      expect(res.data?.sentry_dsn).toBe("https://key@bugsink.test/1");
+      expect(res.data?.sentry_environment).toBe("production");
+      expect(set_cookies(res)).toHaveLength(0);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 });

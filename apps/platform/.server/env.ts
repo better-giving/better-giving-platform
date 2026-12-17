@@ -67,11 +67,16 @@ export const ai_gateway = {
   id: process.env.AI_GATEWAY_ID?.trim() || undefined,
 } as const;
 
+const anvil_is_test = process.env.ANVIL_TEST_MODE === "on";
+if (!allow_test_keys && anvil_is_test) {
+  throw new Error("ANVIL_TEST_MODE cannot be on when ALLOW_TEST_KEYS is off");
+}
+
 export const anvil = {
   api_key: process.env.ANVIL_API_KEY,
   fsa_template_id: process.env.ANVIL_FSA_TEMPLATE_ID,
   org_slug: process.env.ANVIL_ORG_SLUG,
-  is_test: process.env.ANVIL_TEST_MODE === "on",
+  is_test: anvil_is_test,
   webhook_token: process.env.ANVIL_WEBHOOK_TOKEN,
 } as const;
 
@@ -92,9 +97,20 @@ export const alchemy_signing_key = {
   "bnb-mainnet": process.env.ALCHEMY_SIGNING_KEY_BNB_MAINNET,
 } as const satisfies Record<TAlchemyChainId, string | undefined>;
 
+const chariot_api_url = process.env.CHARIOT_API_URL;
+if (
+  !allow_test_keys &&
+  chariot_api_url &&
+  URL.parse(chariot_api_url)?.hostname.includes("sandbox")
+) {
+  throw new Error(
+    "CHARIOT_API_URL cannot use a sandbox host when ALLOW_TEST_KEYS is off"
+  );
+}
+
 export const chariot = {
   api_key: process.env.CHARIOT_API_KEY,
-  api_url: process.env.CHARIOT_API_URL,
+  api_url: chariot_api_url,
   signing_key: process.env.CHARIOT_SIGNING_KEY,
 } as const;
 
@@ -165,7 +181,7 @@ const np_api_url = required(
 );
 // sandbox is a separate account on its own host; the host decides whether
 // payments are simulated, and ALLOW_TEST_KEYS=on is required to allow it
-const np_is_sandbox = new URL(np_api_url).hostname.startsWith("api-sandbox");
+const np_is_sandbox = new URL(np_api_url).hostname.includes("sandbox");
 if (!allow_test_keys && np_is_sandbox) {
   throw new Error(
     "NOWPAYMENTS_API_URL cannot use a sandbox host when ALLOW_TEST_KEYS is off"
@@ -231,8 +247,15 @@ export const smtp = {
   password: process.env.SMTP_PASSWORD,
 } as const;
 
+const stripe_secret_key = process.env.STRIPE_SECRET_KEY;
+if (!allow_test_keys && stripe_secret_key?.startsWith("sk_test_")) {
+  throw new Error(
+    "STRIPE_SECRET_KEY cannot use a test key when ALLOW_TEST_KEYS is off"
+  );
+}
+
 export const stripe = {
-  secret_key: process.env.STRIPE_SECRET_KEY,
+  secret_key: stripe_secret_key,
   webhook_secret: process.env.STRIPE_WEBHOOK_SECRET,
   subs_product_id: process.env.STRIPE_SUBS_PRODUCT_ID,
   // optional: an environment without connect still boots
@@ -266,9 +289,20 @@ export const turnstile = {
   secret_key: turnstile_secret_key,
 } as const;
 
+const wise_api_url = process.env.WISE_API_URL;
+if (
+  !allow_test_keys &&
+  wise_api_url &&
+  URL.parse(wise_api_url)?.hostname.includes("sandbox")
+) {
+  throw new Error(
+    "WISE_API_URL cannot use a sandbox host when ALLOW_TEST_KEYS is off"
+  );
+}
+
 export const wise = {
   api_token: process.env.WISE_API_TOKEN,
-  api_url: process.env.WISE_API_URL,
+  api_url: wise_api_url,
   profile_id: process.env.WISE_PROFILE_ID,
   balance_id_usd: process.env.WISE_BALANCE_ID_USD,
 } as const;

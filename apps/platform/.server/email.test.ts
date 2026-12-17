@@ -22,7 +22,7 @@ vi.mock("#/errors/report", () => ({ report_error }));
 
 // --- imports (after mocks) ---
 
-import { send_email, send_email_or_throw } from "./email";
+import { send_email, send_email_or_throw, sender } from "./email";
 
 // --- setup ---
 
@@ -46,6 +46,25 @@ beforeEach(() => {
 });
 
 describe("send_email", () => {
+  test("forwards configured EMAIL_SENDER_NAME in from header and sender export", async () => {
+    expect(sender).toBe("Better Giving 🧪 <hi@better.giving>");
+
+    await send_email(input());
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        from: { name: "Better Giving 🧪", email: "hi@better.giving" },
+      })
+    );
+
+    env.email.sender_name = "Better Giving 😇";
+    await send_email(input());
+    expect(send).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        from: { name: "Better Giving 😇", email: "hi@better.giving" },
+      })
+    );
+  });
+
   test("a refusal is reported rather than left in a log nobody reads", async () => {
     send.mockRejectedValueOnce(refusal());
 

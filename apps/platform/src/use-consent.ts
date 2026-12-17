@@ -243,16 +243,24 @@ export const useConsent = (enabled: boolean) => {
       }
     };
 
-    // inject cookie consent CSS (non-render-blocking)
+    // inject cookie consent CSS (non-render-blocking), skipping duplicates on remount
     for (const href of [ccbase, cc_css]) {
+      if (
+        document.head.querySelector(`link[rel="stylesheet"][href="${href}"]`)
+      ) {
+        continue;
+      }
       const link = document.createElement("link");
       link.rel = "stylesheet";
       link.href = href;
       document.head.appendChild(link);
     }
 
+    let cancelled = false;
     const init = async () => {
+      if (cancelled) return;
       cc = await import("vanilla-cookieconsent");
+      if (cancelled) return;
       cc.run({
         categories,
         language: {
@@ -271,5 +279,8 @@ export const useConsent = (enabled: boolean) => {
     };
 
     when_idle(init);
+    return () => {
+      cancelled = true;
+    };
   }, [enabled]);
 };

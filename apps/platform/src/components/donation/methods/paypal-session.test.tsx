@@ -93,6 +93,33 @@ afterEach(() => {
 });
 
 describe("paypal express: no eligible funding method", () => {
+  test("fails unavailable without loading the SDK when paypal_env is absent", async () => {
+    load_core_sdk.mockClear();
+    const on_error = vi.fn();
+    const on_unavailable = vi.fn();
+    const Stub = stb(
+      <Context {...init()}>
+        <Paypal
+          {...express}
+          frequency="one-time"
+          validate={async () => true}
+          on_error={on_error}
+          on_unavailable={on_unavailable}
+        />
+      </Context>,
+      { root: { paypal_env: undefined } }
+    );
+    await render(<Stub />);
+
+    await vi.waitFor(() =>
+      expect(on_unavailable).toHaveBeenCalledWith(
+        "PayPal failed to load. Please try another payment method."
+      )
+    );
+    expect(load_core_sdk).not.toHaveBeenCalled();
+    expect(on_error).not.toHaveBeenCalled();
+  });
+
   test("passes the root loader's paypal_env to loadCoreSdkScript", async () => {
     load_core_sdk.mockClear();
     const Stub = stb(
@@ -105,7 +132,7 @@ describe("paypal express: no eligible funding method", () => {
           on_unavailable={vi.fn()}
         />
       </Context>,
-      { root: { paypal_env: "production" } as never }
+      { root: { paypal_env: "production" } }
     );
     await render(<Stub />);
 
