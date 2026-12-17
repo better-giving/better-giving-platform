@@ -24,7 +24,12 @@ import { reverse_unfunded_payout_loss } from "../refund/unfunded";
 import { deduct, lock_run, owed_netting_on, undo_deductions } from "./owed-run";
 import { payout_plan } from "./payout-plan";
 import { type IReturnHold, npo_return_hold } from "./resend-returned";
-import { NotFundedError, recovered_run_ref, transfer_ref } from "./transfer";
+import {
+  NotFundedError,
+  not_funded_reason,
+  recovered_run_ref,
+  transfer_ref,
+} from "./transfer";
 
 /**
  * wires the money: returns the transfer id once funding was accepted. throws
@@ -43,7 +48,13 @@ export type SettleResult =
    * recipient the caller resolved earlier: nothing claimed, the next run pays
    * the current one */
   | { status: "recipient_changed"; ref_key: string }
-  | { status: "released"; ref: string }
+  | {
+      status: "released";
+      ref: string;
+      total: number;
+      payout_ids: string[];
+      reason: string;
+    }
   | { status: "unreleased"; ref: string }
   | { status: "fund_unknown"; ref: string }
   | { status: "unrecorded"; ref: string; transfer_id: string }
@@ -232,27 +243,29 @@ export async function settle_npo_payouts(
   } catch (err) {
     const ctx = { npo_id: npo.id, ref, payout_ids: ids };
     if (err instanceof NotFundedError) {
+      const reason = not_funded_reason(err.cause, err.step);
+      const err_ctx = { ...ctx, ...(err.step && { step: err.step }) };
       let released: IRelease;
       try {
         released = await db.transaction((tx) =>
           release(tx, ids, nets ? { npo_id: npo.id, ref } : undefined)
         );
       } catch (release_err) {
-        report_error(err.cause, ctx);
-        report_error(release_err, ctx);
+        report_error(err.cause, err_ctx);
+        report_error(release_err, err_ctx);
         const reset = nets
           ? `these payouts are safe to reset to pending only with this run's deductions taken back: ${undo_deductions({ npo_id: npo.id }, ref)}`
           : "these payouts are safe to reset to pending";
         await alert({
           title: `not funded, release failed for npo:${npo.id}`,
-          body: `the transfer was not funded (${String(err.cause)}); ${reset}. customerTransactionId ${ref}`,
+          body: `the transfer was not funded (${reason}); ${reset}. customerTransactionId ${ref}`,
           fields,
         });
         return { status: "unreleased", ref };
       }
       const { not_released, kept } = released;
       report_error(err.cause, {
-        ...ctx,
+        ...err_ctx,
         ...(not_released.length > 0 && { not_released }),
       });
       // ops undoes a refund from before the owed ledger another way
@@ -273,7 +286,7 @@ export async function settle_npo_payouts(
           ],
         });
       }
-      return { status: "released", ref };
+      return { status: "released", ref, total, payout_ids: ids, reason };
     }
     report_error(err, ctx);
     await alert({
