@@ -279,7 +279,6 @@ describe("cloudflare.config.ts stages", () => {
     const staging = Object.keys(texts(await load())).sort();
     const production = Object.keys(texts(await load("production"))).sort();
     expect(staging.filter((k) => !production.includes(k))).toEqual([
-      "ALLOW_TEST_KEYS",
       "ANVIL_TEST_MODE",
       "EMAIL_OPTIONAL",
       "HOSTED_SITE_ORIGIN_OVERRIDES",
@@ -298,7 +297,6 @@ describe("cloudflare.config.ts stages", () => {
   test("staging declares demo override, test flags, and staging email sender", async () => {
     const vars = texts(await load());
     expect(vars).toMatchObject({
-      ALLOW_TEST_KEYS: "on",
       ANVIL_TEST_MODE: "on",
       CONNECTOR_RETURN_URL: "https://app.connect.better.giving/connect/return",
       EMAIL_OPTIONAL: "on",

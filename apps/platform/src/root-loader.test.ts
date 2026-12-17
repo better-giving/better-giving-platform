@@ -67,17 +67,7 @@ describe("referral attribution cookie", () => {
   });
 
   it("reflects configured SENTRY_DSN, COOKIE_CONSENT, and PAYPAL_SDK_ENV", async () => {
-    vi.stubEnv("ALLOW_TEST_KEYS", "");
-    vi.stubEnv("AUTH_RATE_LIMIT", "");
-    vi.stubEnv("ANVIL_TEST_MODE", "");
-    vi.stubEnv("CHARIOT_API_URL", "https://api.givechariot.com");
-    vi.stubEnv("NOWPAYMENTS_API_URL", "https://api.nowpayments.io/v1");
-    vi.stubEnv("NOWPAYMENTS_SIMULATE", "");
-    vi.stubEnv("PAYPAL_API_URL", "https://api-m.paypal.com");
-    vi.stubEnv("PAYPAL_WEB_URL", "https://www.paypal.com");
     vi.stubEnv("PAYPAL_SDK_ENV", "production");
-    vi.stubEnv("STRIPE_SECRET_KEY", "sk_live_test-only");
-    vi.stubEnv("WISE_API_URL", "https://api.wise.com");
     vi.stubEnv("COOKIE_CONSENT", "on");
     vi.stubEnv("SENTRY_DSN", "https://key@bugsink.test/1");
     vi.stubEnv("STAGE", "production");

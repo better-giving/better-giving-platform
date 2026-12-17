@@ -91,7 +91,6 @@ export const SERVER_KEYS = [
   "DASH_BYPASS_KEY",
   "TURNSTILE_SITE_KEY",
   "TURNSTILE_SECRET_KEY",
-  "ALLOW_TEST_KEYS",
   "COOKIE_CONSENT",
 ] as const;
 
@@ -142,8 +141,6 @@ export const OPTIONAL_KEYS = [
   "EMAIL_OPTIONAL",
   "HUBSPOT_OPTIONAL",
   "SLACK_OPTIONAL",
-  // set to "on" to allow sandbox settings, simulation, test keys, Anvil test mode, and AUTH_RATE_LIMIT=off
-  "ALLOW_TEST_KEYS",
   // set to "on" to send Anvil Etch and Weld requests with isTest: true
   "ANVIL_TEST_MODE",
   // set to "on" to load the cookie consent banner and third-party tracking scripts

@@ -214,7 +214,6 @@ export default defineConfig((config) => {
           "EMAIL_OPTIONAL",
           "HUBSPOT_OPTIONAL",
           "SLACK_OPTIONAL",
-          "ALLOW_TEST_KEYS",
           "AUTH_RATE_LIMIT",
           "ANVIL_TEST_MODE",
           "COOKIE_CONSENT",

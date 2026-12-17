@@ -454,7 +454,6 @@ describe("check_env", () => {
         "SLACK_BOT_TOKEN",
         "OWED_DEDUCTIONS",
         "SENTRY_DSN",
-        "ALLOW_TEST_KEYS",
       ]) {
         expect(serve).not.toContain(k);
       }
@@ -622,7 +621,6 @@ describe("missing_keys", () => {
       "EMAIL_OPTIONAL",
       "HUBSPOT_OPTIONAL",
       "SLACK_OPTIONAL",
-      "ALLOW_TEST_KEYS",
       "ANVIL_TEST_MODE",
       "COOKIE_CONSENT",
       "ASSETS_S3_ENDPOINT",

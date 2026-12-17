@@ -269,7 +269,6 @@ const STAGING_VARS = {
   STAGE: "staging",
 
   AI_GATEWAY_ID: "bg-platform-staging",
-  ALLOW_TEST_KEYS: "on",
   ANVIL_FSA_TEMPLATE_ID: "p4zqMt8s35dvsVkitVr4",
   ANVIL_ORG_SLUG: "better-giving",
   ANVIL_TEST_MODE: "on",

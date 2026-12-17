@@ -1,11 +1,8 @@
-import { is_dummy_turnstile_key } from "@/turnstile";
 import type { TAlchemyChainId } from "./alchemy-webhook/types";
 
 // opaque deployment tag used only for alert sender labels and error-tracker
 // environment tags — never branch behavior on it.
 export const stage = process.env.STAGE;
-
-const allow_test_keys = process.env.ALLOW_TEST_KEYS === "on";
 
 // the value is passed in rather than looked up by name: the browser test
 // bundle gets these as per-key `process.env.X` defines (vite.config.ts), and a
@@ -35,11 +32,6 @@ if (!BARE_DOMAIN_RE.test(raw_site_domain)) {
 }
 export const site_domain = raw_site_domain;
 
-const auth_rate_limit = process.env.AUTH_RATE_LIMIT !== "off";
-if (!allow_test_keys && !auth_rate_limit) {
-  throw new Error("AUTH_RATE_LIMIT cannot be off when ALLOW_TEST_KEYS is off");
-}
-
 // the app's own crypto keys, checked where they are produced so a miss names
 // itself. an absent signing secret is otherwise silent: `secrets: [undefined]`
 // is a non-empty array, so react-router reads the cookie as signed and no
@@ -67,23 +59,18 @@ export const app = {
   // whether the cookie consent banner and third-party tracking scripts load
   cookie_consent: process.env.COOKIE_CONSENT === "on",
   // whether Better Auth's built-in /api/auth/* rate limiter runs (on by default)
-  auth_rate_limit,
+  auth_rate_limit: process.env.AUTH_RATE_LIMIT !== "off",
 } as const;
 
 export const ai_gateway = {
   id: process.env.AI_GATEWAY_ID?.trim() || undefined,
 } as const;
 
-const anvil_test_mode = process.env.ANVIL_TEST_MODE === "on";
-if (!allow_test_keys && anvil_test_mode) {
-  throw new Error("ANVIL_TEST_MODE cannot be on when ALLOW_TEST_KEYS is off");
-}
-
 export const anvil = {
   api_key: process.env.ANVIL_API_KEY,
   fsa_template_id: process.env.ANVIL_FSA_TEMPLATE_ID,
   org_slug: process.env.ANVIL_ORG_SLUG,
-  test_mode: anvil_test_mode,
+  test_mode: process.env.ANVIL_TEST_MODE === "on",
   webhook_token: process.env.ANVIL_WEBHOOK_TOKEN,
 } as const;
 
@@ -104,20 +91,9 @@ export const alchemy_signing_key = {
   "bnb-mainnet": process.env.ALCHEMY_SIGNING_KEY_BNB_MAINNET,
 } as const satisfies Record<TAlchemyChainId, string | undefined>;
 
-const chariot_api_url = process.env.CHARIOT_API_URL;
-if (
-  !allow_test_keys &&
-  chariot_api_url &&
-  URL.parse(chariot_api_url.trim())?.hostname.includes("sandbox")
-) {
-  throw new Error(
-    "CHARIOT_API_URL cannot use a sandbox host when ALLOW_TEST_KEYS is off"
-  );
-}
-
 export const chariot = {
   api_key: process.env.CHARIOT_API_KEY,
-  api_url: chariot_api_url,
+  api_url: process.env.CHARIOT_API_URL,
   signing_key: process.env.CHARIOT_SIGNING_KEY,
 } as const;
 
@@ -182,29 +158,10 @@ export const hubspot = {
   deal_stage_id: process.env.HUBSPOT_DEAL_STAGE_ID,
 } as const;
 
-const np_api_url = required(
-  "NOWPAYMENTS_API_URL",
-  process.env.NOWPAYMENTS_API_URL
-);
-const np_simulate = process.env.NOWPAYMENTS_SIMULATE === "on";
-if (
-  !allow_test_keys &&
-  URL.parse(np_api_url.trim())?.hostname.includes("sandbox")
-) {
-  throw new Error(
-    "NOWPAYMENTS_API_URL cannot use a sandbox host when ALLOW_TEST_KEYS is off"
-  );
-}
-if (!allow_test_keys && np_simulate) {
-  throw new Error(
-    "NOWPAYMENTS_SIMULATE cannot be on when ALLOW_TEST_KEYS is off"
-  );
-}
-
 export const nowpayments = {
   api_key: process.env.NOWPAYMENTS_API_KEY,
-  api_url: np_api_url,
-  simulate: np_simulate,
+  api_url: required("NOWPAYMENTS_API_URL", process.env.NOWPAYMENTS_API_URL),
+  simulate: process.env.NOWPAYMENTS_SIMULATE === "on",
   // trimmed: a pasted trailing newline fails every signature, silently
   ipn_secret: required(
     "NOWPAYMENTS_IPN_SECRET",
@@ -220,16 +177,6 @@ export const openexchange = {
   app_id: process.env.OPENEXCHANGE_APP_ID,
 } as const;
 
-const paypal_api_url = required("PAYPAL_API_URL", process.env.PAYPAL_API_URL);
-if (
-  !allow_test_keys &&
-  URL.parse(paypal_api_url.trim())?.hostname.includes("sandbox")
-) {
-  throw new Error(
-    "PAYPAL_API_URL cannot use a sandbox host when ALLOW_TEST_KEYS is off"
-  );
-}
-
 const raw_paypal_web_url = required(
   "PAYPAL_WEB_URL",
   process.env.PAYPAL_WEB_URL?.trim()
@@ -237,11 +184,6 @@ const raw_paypal_web_url = required(
 const parsed_paypal_web_url = URL.parse(raw_paypal_web_url);
 if (!parsed_paypal_web_url || parsed_paypal_web_url.protocol !== "https:") {
   throw new Error("PAYPAL_WEB_URL must be an https URL");
-}
-if (!allow_test_keys && parsed_paypal_web_url.hostname.includes("sandbox")) {
-  throw new Error(
-    "PAYPAL_WEB_URL cannot use a sandbox host when ALLOW_TEST_KEYS is off"
-  );
 }
 
 const raw_paypal_sdk_env = required(
@@ -251,14 +193,9 @@ const raw_paypal_sdk_env = required(
 if (raw_paypal_sdk_env !== "sandbox" && raw_paypal_sdk_env !== "production") {
   throw new Error('PAYPAL_SDK_ENV must be "sandbox" or "production"');
 }
-if (!allow_test_keys && raw_paypal_sdk_env === "sandbox") {
-  throw new Error(
-    'PAYPAL_SDK_ENV cannot be "sandbox" when ALLOW_TEST_KEYS is off'
-  );
-}
 
 export const paypal = {
-  api_url: paypal_api_url,
+  api_url: required("PAYPAL_API_URL", process.env.PAYPAL_API_URL),
   web_url: raw_paypal_web_url,
   sdk_env: raw_paypal_sdk_env,
   client_id: process.env.PAYPAL_CLIENT_ID,
@@ -288,15 +225,8 @@ export const smtp = {
   password: process.env.SMTP_PASSWORD,
 } as const;
 
-const stripe_secret_key = process.env.STRIPE_SECRET_KEY;
-if (!allow_test_keys && stripe_secret_key?.startsWith("sk_test_")) {
-  throw new Error(
-    "STRIPE_SECRET_KEY cannot use a test key when ALLOW_TEST_KEYS is off"
-  );
-}
-
 export const stripe = {
-  secret_key: stripe_secret_key,
+  secret_key: process.env.STRIPE_SECRET_KEY,
   webhook_secret: process.env.STRIPE_WEBHOOK_SECRET,
   subs_product_id: process.env.STRIPE_SUBS_PRODUCT_ID,
   // optional: an environment without connect still boots
@@ -307,43 +237,19 @@ export const stripe = {
   connect_routing: process.env.STRIPE_CONNECT_ROUTING === "on",
 } as const;
 
-const turnstile_site_key = required(
-  "TURNSTILE_SITE_KEY",
-  process.env.TURNSTILE_SITE_KEY?.trim()
-);
-const turnstile_secret_key =
-  process.env.TURNSTILE_SECRET_KEY?.trim() || undefined;
-if (
-  !allow_test_keys &&
-  (is_dummy_turnstile_key(turnstile_site_key) ||
-    (turnstile_secret_key && is_dummy_turnstile_key(turnstile_secret_key)))
-) {
-  throw new Error(
-    "Cloudflare Turnstile test keys are not allowed when ALLOW_TEST_KEYS is off"
-  );
-}
-
 export const turnstile = {
-  site_key: turnstile_site_key,
+  site_key: required(
+    "TURNSTILE_SITE_KEY",
+    process.env.TURNSTILE_SITE_KEY?.trim()
+  ),
   // read at verification time so a missing secret fails closed on protected
   // actions without taking down unrelated webhooks or scheduled jobs
-  secret_key: turnstile_secret_key,
+  secret_key: process.env.TURNSTILE_SECRET_KEY?.trim() || undefined,
 } as const;
-
-const wise_api_url = process.env.WISE_API_URL;
-if (
-  !allow_test_keys &&
-  wise_api_url &&
-  URL.parse(wise_api_url.trim())?.hostname.includes("sandbox")
-) {
-  throw new Error(
-    "WISE_API_URL cannot use a sandbox host when ALLOW_TEST_KEYS is off"
-  );
-}
 
 export const wise = {
   api_token: process.env.WISE_API_TOKEN,
-  api_url: wise_api_url,
+  api_url: process.env.WISE_API_URL,
   profile_id: process.env.WISE_PROFILE_ID,
   balance_id_usd: process.env.WISE_BALANCE_ID_USD,
 } as const;
