@@ -222,10 +222,7 @@ export function Footer({ classes = "", variant = "full", width }: Props) {
           </Link>
         </nav>
 
-        <div className="grid content-start gap-3">
-          <span className="text-sm font-bold text-primary-fg">
-            Stay in the loop
-          </span>
+        <div className="grid content-start justify-items-start gap-3">
           <NewsletterForm />
           <div className="flex flex-wrap gap-x-3.5 gap-y-1 mt-1.5">
             {social_links.map((s) => (

@@ -1,9 +1,13 @@
 import { EMAILS } from "@better-giving/brand";
 import { createRoutesStub } from "react-router";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { base_url } from "#/constants/env";
 import { Footer } from "./footer";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const stb = (variant: "full" | "minimal" | "app") =>
   createRoutesStub([
@@ -69,6 +73,31 @@ describe("footer legal links", () => {
         .toHaveAttribute("href", `${base_url}/terms-of-use-npo/`);
     }
   );
+});
+
+describe("footer newsletter trigger", () => {
+  test("full variant opens the newsletter dialog from the footer trigger", async () => {
+    vi.stubGlobal("hbspt", {
+      forms: {
+        create: vi.fn((opts: { onFormReady?: (f: unknown) => void }) => {
+          queueMicrotask(() => opts.onFormReady?.(null));
+          return {};
+        }),
+      },
+    });
+    const Stub = stb("full");
+    const screen = await render(<Stub />);
+
+    const trigger = screen.getByRole("button", {
+      name: "Subscribe to our newsletter",
+    });
+    await expect.element(trigger).toBeVisible();
+    await trigger.click();
+
+    await expect
+      .element(screen.getByRole("dialog", { name: "Stay in the loop" }))
+      .toBeVisible();
+  });
 });
 
 describe("app footer", () => {
