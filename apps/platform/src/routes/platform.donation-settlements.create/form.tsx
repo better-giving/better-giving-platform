@@ -189,12 +189,14 @@ export function SettleForm({
     if (!was_bank && will_be_bank) {
       set_bank_step("bank");
       // never carry the legacy house placeholder into a bank donor receipt field
-      if (getValues("donor_email").trim().toLowerCase() === HOUSE_EMAIL) {
+      if (
+        (getValues("donor_email") ?? "").trim().toLowerCase() === HOUSE_EMAIL
+      ) {
         setValue("donor_email", "");
       }
     } else if (was_bank && !will_be_bank) {
       set_bank_step("bank");
-      if (!getValues("donor_email").trim()) {
+      if (!(getValues("donor_email") ?? "").trim()) {
         setValue("donor_email", HOUSE_EMAIL);
       }
     }
@@ -259,7 +261,9 @@ export function SettleForm({
 
   const on_submit = handleSubmit((values) => {
     if (!is_bank_method(values.from)) {
-      on_preview(values);
+      // legacy valibot schemas strip bank-only keys; merge getValues() so
+      // going Back from a legacy preview and switching to ACH/Wire keeps them
+      on_preview({ ...getValues(), ...values });
       return;
     }
     if (bank_step === "bank") {

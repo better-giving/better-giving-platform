@@ -46,7 +46,17 @@ const send_email = vi.hoisted(() =>
     error: null,
   }))
 );
-vi.mock("$/email", () => ({ send_email, sender: "test@test.com" }));
+const send_email_or_throw = vi.hoisted(() =>
+  vi.fn(async (_i: { node: any; to: string[]; subject: string }) => ({
+    id: "email-receipt-1",
+    response: "250 ok",
+  }))
+);
+vi.mock("$/email", () => ({
+  send_email,
+  send_email_or_throw,
+  sender: "test@test.com",
+}));
 
 vi.mock("remix-client-cache", () => ({
   CacheRoute: (Component: any) => Component,

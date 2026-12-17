@@ -1,4 +1,6 @@
 import * as v from "valibot";
+import { report_error } from "#/errors/report";
+import { handle_don_receipt } from "#/routes/api.q-handler.$event/handle-don-receipt";
 import { partition_destinations } from "#/routes/api.q-handler.$event/partition-destinations";
 import type { IDonation, IDonationSettled } from "@/donations";
 import { bank_transfer_name } from "@/donations/helpers";
@@ -731,14 +733,60 @@ export const action = async ({ request }: Route.ActionArgs) => {
    * `send_match_arrived` above needs no such wrapper: `send_email` never
    * throws, and it already logs its own provider refusals.
    */
-  if (send_receipt) msgs.push(msg("don-sttl-receipt", parent_don));
   if (msgs.length) {
     try {
       await enqueue(...msgs);
     } catch (err) {
-      console.error("settlement msgs NOT enqueued:", sttl_id, err);
+      report_error(err, {
+        donation_id: parent_id,
+        sttl_id,
+        during: "settlement dist enqueue",
+      });
+      console.error("settlement msgs NOT enqueued:", parent_id, sttl_id, err);
     }
   }
 
-  return { ok: true as const };
+  let receipt_failed = false;
+  if (send_receipt) {
+    try {
+      await enqueue(msg("don-sttl-receipt", parent_don));
+    } catch (err) {
+      report_error(err, {
+        donation_id: parent_id,
+        sttl_id,
+        send_receipt: true,
+        during: "settlement receipt enqueue",
+      });
+      console.error(
+        "settlement receipt NOT enqueued:",
+        parent_id,
+        sttl_id,
+        err
+      );
+      // queue handoff failed after commit: run the idempotent receipt handler
+      // directly so the donor still receives the receipt and `receipt_sent_at`
+      // is stamped (avoiding an unrecoverable silent drop)
+      try {
+        await handle_don_receipt(parent_don);
+      } catch (fallback_err) {
+        receipt_failed = true;
+        report_error(fallback_err, {
+          donation_id: parent_id,
+          sttl_id,
+          send_receipt: true,
+          during: "settlement receipt fallback",
+        });
+        console.error(
+          "settlement receipt fallback FAILED:",
+          parent_id,
+          sttl_id,
+          fallback_err
+        );
+      }
+    }
+  }
+
+  return receipt_failed
+    ? { ok: true as const, receipt_unsent_id: parent_id }
+    : { ok: true as const };
 };

@@ -60,7 +60,20 @@ const send_email = vi.hoisted(() =>
     error: null,
   }))
 );
-vi.mock("$/email", () => ({ send_email, sender: "test@test.com" }));
+const send_email_or_throw = vi.hoisted(() =>
+  vi.fn(async (_i: { node: any; to: string[]; subject: string }) => ({
+    id: "email-receipt-1",
+    response: "250 ok",
+  }))
+);
+vi.mock("$/email", () => ({
+  send_email,
+  send_email_or_throw,
+  sender: "test@test.com",
+}));
+
+const report_error = vi.hoisted(() => vi.fn());
+vi.mock("#/errors/report", () => ({ report_error }));
 
 // the other faked seam: `enqueue` is a live qstash call, and constructing its
 // client at import time already needs credentials this suite has none of. what
@@ -90,6 +103,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  enqueue.mockReset();
+  enqueue.mockImplementation(async () => {});
   const db = test_db.current!.db;
   await db.delete(donation_match_events);
   await db.delete(payouts);
@@ -1370,5 +1385,83 @@ describe("settlement create — fees on a manual settlement", () => {
     expect(dist!.fee_fsa).toBeCloseTo(97.5 * 0.029, 10);
     expect(dist!.fee_base).toBeCloseTo(97.5 * 0.015, 10);
     expect(dist!.net).toBeCloseTo(97.5 * (1 - 0.029 - 0.015), 10);
+  });
+
+  test("when receipt enqueue fails, falls back to direct receipt delivery and stamps receipt_sent_at", async () => {
+    enqueue.mockImplementation(async (...msgs: any[]) => {
+      if (msgs.some((m) => m.id === "don-sttl-receipt")) {
+        throw new Error("queue down");
+      }
+    });
+
+    const res = await settle({ ...bank_gift, receipt_to: "donor" });
+
+    expect(res).toEqual({ ok: true });
+    expect(enqueued("don-dist")).toHaveLength(1);
+    expect(send_email_or_throw).toHaveBeenCalledTimes(1);
+    expect(send_email_or_throw.mock.calls[0]![0].to).toEqual([
+      "finance@example.org",
+    ]);
+    const [don] = await dons();
+    expect(don!.receipt_sent_at).not.toBeNull();
+    expect(report_error).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        donation_id: don!.id,
+        send_receipt: true,
+        during: "settlement receipt enqueue",
+      })
+    );
+  });
+
+  test("a don-dist enqueue failure does not skip enqueueing the donor receipt", async () => {
+    enqueue.mockImplementation(async (...msgs: any[]) => {
+      if (msgs.some((m) => m.id === "don-dist")) {
+        throw new Error("dist queue blip");
+      }
+    });
+
+    const res = await settle({ ...bank_gift, receipt_to: "donor" });
+
+    expect(res).toEqual({ ok: true });
+    expect(enqueued("don-sttl-receipt")).toHaveLength(1);
+    expect(send_email_or_throw).not.toHaveBeenCalled();
+    expect(report_error).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ during: "settlement dist enqueue" })
+    );
+  });
+
+  test("when both receipt enqueue and direct fallback fail, releases the lease, reports the donation id, and surfaces recovery info", async () => {
+    enqueue.mockImplementation(async (...msgs: any[]) => {
+      if (msgs.some((m) => m.id === "don-sttl-receipt")) {
+        throw new Error("queue down");
+      }
+    });
+    send_email_or_throw.mockRejectedValueOnce(new Error("smtp down"));
+
+    const res = await settle({ ...bank_gift, receipt_to: "donor" });
+
+    const [don] = await dons();
+    expect(res).toEqual({ ok: true, receipt_unsent_id: don!.id });
+    expect(enqueued("don-dist")).toHaveLength(1);
+    expect(don!.receipt_sent_at).toBeNull();
+    expect(don!.receipt_claimed_at).toBeNull();
+    expect(report_error).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        donation_id: don!.id,
+        send_receipt: true,
+        during: "settlement receipt enqueue",
+      })
+    );
+    expect(report_error).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        donation_id: don!.id,
+        send_receipt: true,
+        during: "settlement receipt fallback",
+      })
+    );
   });
 });

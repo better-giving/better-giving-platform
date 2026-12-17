@@ -166,24 +166,25 @@ function Content({ on_close, submit_fetcher, submitting }: IContentProps) {
   // a match that names a gift takes its recipient from that gift, so the
   // nonprofit may legitimately be unset — the loader resolves it from the id
   const handle_preview = (values: IFormValues) => {
-    set_form(values);
+    const next_form = { ...defaults, ...values };
+    set_form(next_form);
     set_focus_reference(false);
     set_show_submit_error(false);
     set_show_preview_error(true);
     const params = new URLSearchParams({
-      npo_id: values.npo?.id.toString() ?? "",
+      npo_id: next_form.npo?.id.toString() ?? "",
     });
-    if (is_bank_method(values.from)) {
-      const money = resolved_bank_fields(values);
-      params.set("from", values.from);
+    if (is_bank_method(next_form.from)) {
+      const money = resolved_bank_fields(next_form);
+      params.set("from", next_form.from);
       params.set("gross", money.gross);
       params.set("incoming_fee", money.incoming_fee);
       params.set("intermediary_fee", money.intermediary_fee);
       params.set("net", money.net);
     } else {
       const for_donation_id =
-        values.from === "match" ? values.for_donation_id.trim() : "";
-      params.set("net", values.net);
+        next_form.from === "match" ? next_form.for_donation_id.trim() : "";
+      params.set("net", next_form.net);
       if (for_donation_id) params.set("for_donation_id", for_donation_id);
     }
     awaiting_preview.current = true;
@@ -218,6 +219,21 @@ function Content({ on_close, submit_fetcher, submitting }: IContentProps) {
             twice.
           </p>
         )}
+        {submit_fetcher.data &&
+          "receipt_unsent_id" in submit_fetcher.data &&
+          submit_fetcher.data.receipt_unsent_id && (
+            <p
+              role="alert"
+              className="bg-warning-subtle border border-warning-6 rounded p-3.5 text-left text-xs text-warning-subtle-fg mb-4"
+            >
+              The settlement is recorded, but the donor tax receipt could not be
+              sent automatically. Contact support with donation ID{" "}
+              <span className="font-mono font-semibold">
+                {submit_fetcher.data.receipt_unsent_id}
+              </span>{" "}
+              to send it. Do not record this transfer again.
+            </p>
+          )}
         <button type="button" onClick={on_close} className="btn btn-primary">
           Close
         </button>
@@ -241,7 +257,7 @@ function Content({ on_close, submit_fetcher, submitting }: IContentProps) {
             : null
         }
         on_back={() => {
-          set_bank_step("donor");
+          set_bank_step(is_bank_method(form.from) ? "donor" : "bank");
           set_focus_reference(false);
           set_show_submit_error(false);
           set_show_preview_error(false);

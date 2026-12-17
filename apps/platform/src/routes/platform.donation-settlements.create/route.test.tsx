@@ -90,6 +90,7 @@ function setup(opts?: {
   duplicate_first_ref?: boolean;
   preview_error?: string;
   preview_data?: ISettlementPreview;
+  receipt_unsent_id?: string;
 }) {
   const keys: string[] = [];
   const posted: Record<string, string>[] = [];
@@ -149,6 +150,12 @@ function setup(opts?: {
                 ok: false as const,
                 error:
                   "A donation with this bank transfer reference is already recorded.",
+              };
+            }
+            if (opts?.receipt_unsent_id) {
+              return {
+                ok: true as const,
+                receipt_unsent_id: opts.receipt_unsent_id,
               };
             }
             return { ok: true as const };
@@ -768,50 +775,156 @@ describe("settlement create — offline ACH and wire 3-step flow", () => {
     expect(keys[1]).toBe(keys[0]);
   });
 
-  test("side-by-side bank step controls align horizontally via subgrid even when helper text wraps", async () => {
+  test("switching from a Cheque preview back to Wire preserves bank entries, clears house email, aligns side-by-side controls via subgrid, and completes the bank flow", async () => {
+    const orig_w = window.innerWidth;
+    const orig_h = window.innerHeight;
     await page.viewport(1440, 900);
-    const { Stub } = setup({ fail_first_500: false });
+    try {
+      const { Stub, posted } = setup({
+        fail_first_500: false,
+        preview_data: wire_preview,
+      });
+      const screen = await render(
+        <Stub initialEntries={["/settlements/create"]} />
+      );
+
+      // Start on Wire and enter a bank-only field, then switch to Cheque and preview
+      await choose_method(screen, "Wire transfer");
+      await screen.getByLabelText(/^Incoming bank fee/).fill("3.99");
+      await choose_method(screen, "Cheque");
+
+      await pick_npo(screen, "Freegan", "Freegan Food Foundation");
+      await screen.getByLabelText("Net amount (USD)").fill("995.75");
+      await screen.getByLabelText("Reference / Grant ID").fill("WIRE-SWAP-1");
+      press(screen, "Preview");
+
+      await expect
+        .element(screen.getByRole("heading", { name: "Confirm settlement" }))
+        .toBeVisible();
+
+      // Go Back and switch to Wire transfer: bank defaults and prior incoming_fee survive
+      press(screen, "Back");
+      await choose_method(screen, "Wire transfer");
+      await expect
+        .element(screen.getByLabelText(/^Incoming bank fee/))
+        .toHaveValue("3.99");
+      await expect
+        .element(screen.getByLabelText(/^Posted deposit/))
+        .toHaveValue("995.75");
+
+      // Continue without touching received_on validates cleanly instead of throwing
+      press(screen, "Continue");
+      await expect
+        .element(screen.getByText("Enter the date the bank received the gift."))
+        .toBeVisible();
+
+      // Side-by-side inputs stay horizontally aligned via CSS subgrid even with
+      // wrapped helper copy and an error on one side of the Date / Reference row
+      await screen.getByLabelText(/^Gross gift/).fill("1000.00");
+      const gross_box = screen
+        .getByLabelText(/^Gross gift/)
+        .element()
+        .parentElement!.getBoundingClientRect();
+      const inter_box = screen
+        .getByLabelText("Intermediary deduction")
+        .element()
+        .getBoundingClientRect();
+      expect(Math.abs(gross_box.top - inter_box.top)).toBeLessThan(1);
+      expect(Math.abs(gross_box.height - inter_box.height)).toBeLessThan(1);
+
+      const posted_box = screen
+        .getByLabelText(/^Posted deposit/)
+        .element()
+        .parentElement!.getBoundingClientRect();
+      const incoming_box = screen
+        .getByLabelText(/^Incoming bank fee/)
+        .element()
+        .parentElement!.getBoundingClientRect();
+      expect(Math.abs(posted_box.top - incoming_box.top)).toBeLessThan(1);
+
+      const date_box = screen
+        .getByRole("group", { name: /^Date received at bank/ })
+        .element()
+        .getBoundingClientRect();
+      const ref_box = screen
+        .getByLabelText(/^Bank transfer reference/)
+        .element()
+        .getBoundingClientRect();
+      expect(Math.abs(date_box.top - ref_box.top)).toBeLessThan(1);
+
+      // Complete the switched Wire flow and verify house email was cleared
+      const today = local_today_iso();
+      const [tm, td, ty] = split_iso(today);
+      await fill_bank_date(screen, tm, td, ty);
+      press(screen, "Continue");
+
+      await expect
+        .element(screen.getByLabelText(/^Donor email/))
+        .toHaveValue("");
+      await screen.getByLabelText(/Do not send a tax receipt/).click();
+      press(screen, "Preview");
+
+      await expect
+        .element(screen.getByRole("heading", { name: "Confirm settlement" }))
+        .toBeVisible();
+      press(screen, "Confirm");
+
+      await expect
+        .element(screen.getByRole("heading", { name: "Settlement created" }))
+        .toBeVisible();
+      expect(posted[0]).toMatchObject({
+        from: "wire",
+        net: "995.75",
+        incoming_fee: "3.99",
+        intermediary_fee: "0.26",
+        gross: "1000.00",
+        received_on: today,
+        receipt_to: "none",
+        reference: "WIRE-SWAP-1",
+      });
+    } finally {
+      await page.viewport(orig_w, orig_h);
+    }
+  });
+
+  test("shows a non-fatal receipt warning with the donation ID when automated receipt delivery fails", async () => {
+    const { Stub } = setup({
+      fail_first_500: false,
+      preview_data: wire_preview,
+      receipt_unsent_id: "don-receipt-fallback-1",
+    });
     const screen = await render(
       <Stub initialEntries={["/settlements/create"]} />
     );
+    const [tm, td, ty] = split_iso(local_today_iso());
 
     await choose_method(screen, "Wire transfer");
+    await pick_npo(screen, "Freegan", "Freegan Food Foundation");
+    await fill_bank_date(screen, tm, td, ty);
+    await screen.getByLabelText(/^Bank transfer reference/).fill("WIRE-WARN");
     await screen.getByLabelText(/^Posted deposit/).fill("995.75");
     await screen.getByLabelText(/^Incoming bank fee/).fill("3.99");
-    await screen.getByLabelText(/^Gross gift/).fill("1000.00");
+    press(screen, "Continue");
+    await screen.getByLabelText(/Send tax receipt to named donor/).click();
+    await screen.getByLabelText(/^Donor name/).fill("Example Foundation");
+    await screen.getByLabelText(/^Donor email/).fill("finance@example.org");
+    press(screen, "Preview");
 
-    const gross_box = screen
-      .getByLabelText(/^Gross gift/)
-      .element()
-      .closest(".field-input-container")!
-      .getBoundingClientRect();
-    const inter_box = screen
-      .getByLabelText("Intermediary deduction")
-      .element()
-      .getBoundingClientRect();
-    expect(Math.abs(gross_box.top - inter_box.top)).toBeLessThan(1);
-    expect(Math.abs(gross_box.height - inter_box.height)).toBeLessThan(1);
+    await expect
+      .element(screen.getByRole("heading", { name: "Confirm settlement" }))
+      .toBeVisible();
+    press(screen, "Confirm");
 
-    const posted_box = screen
-      .getByLabelText(/^Posted deposit/)
-      .element()
-      .closest(".field-input-container")!
-      .getBoundingClientRect();
-    const incoming_box = screen
-      .getByLabelText(/^Incoming bank fee/)
-      .element()
-      .closest(".field-input-container")!
-      .getBoundingClientRect();
-    expect(Math.abs(posted_box.top - incoming_box.top)).toBeLessThan(1);
-
-    const date_box = screen
-      .getByRole("group", { name: /^Date received at bank/ })
-      .element()
-      .getBoundingClientRect();
-    const ref_box = screen
-      .getByLabelText(/^Bank transfer reference/)
-      .element()
-      .getBoundingClientRect();
-    expect(Math.abs(date_box.top - ref_box.top)).toBeLessThan(1);
+    await expect
+      .element(screen.getByRole("heading", { name: "Settlement created" }))
+      .toBeVisible();
+    const alert = screen.getByRole("alert");
+    await expect.element(alert).toBeVisible();
+    await expect
+      .element(alert.getByText("don-receipt-fallback-1"))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText(/Do not record this transfer again/))
+      .toBeVisible();
   });
 });
