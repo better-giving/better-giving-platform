@@ -62,8 +62,8 @@ vi.mock("$/pg/db", async () => {
 const report_error = vi.hoisted(() => vi.fn());
 vi.mock("#/errors/report", () => ({ report_error }));
 
-const jev_choice = vi.hoisted(() => vi.fn(async () => null as string | null));
-vi.mock("$/jev", () => ({ jev_choice }));
+const clef_choice = vi.hoisted(() => vi.fn(async () => null as string | null));
+vi.mock("$/clef", () => ({ clef_choice }));
 
 vi.mock("#/.server/auth", async () => ({
   ...(await import("$/auth/test-utils")).make_auth_mock(),
@@ -233,7 +233,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   report_error.mockClear();
-  jev_choice.mockClear();
+  clef_choice.mockClear();
   scope_state.closes.clear();
   scope_state.closed.clear();
   scope_state.on_scope_open = null;
@@ -529,7 +529,7 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
     expect(scope_state.closed.has(completed_scope_id!)).toBe(true);
 
     expect(report_error).not.toHaveBeenCalled();
-    expect(jev_choice).toHaveBeenCalledTimes(1);
+    expect(clef_choice).toHaveBeenCalledTimes(1);
     expect(completed.data.campaigns).toHaveLength(1);
     expect(completed.data.campaigns[0]?.supporters).toBe(2);
     expect(completed.data.donors).toBe(2);
@@ -640,7 +640,7 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
       "AbortError"
     );
     const { ctx, settled } = make_ctx();
-    jev_choice.mockImplementationOnce(async () => {
+    clef_choice.mockImplementationOnce(async () => {
       ac.abort(abort_reason);
       return "hub";
     });
