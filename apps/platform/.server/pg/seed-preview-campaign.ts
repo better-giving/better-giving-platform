@@ -18,7 +18,7 @@ import { is_pooled_url } from "./migrate-lock.ts";
 // four levels up: pg, .server, platform, apps — then the repo root
 export const SUPPORTER_SQL = join(
   import.meta.dirname,
-  "../../../../.claude/skills/verify-platform/scripts/seed-supporter-fundraiser.sql"
+  "../../../../.agents/skills/verify-platform/scripts/seed-supporter-fundraiser.sql"
 );
 
 const FIXTURE_NPOS = ["VERIFY0001", "VERIFY0003"] as const;
