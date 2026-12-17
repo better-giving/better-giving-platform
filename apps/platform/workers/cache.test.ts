@@ -19,16 +19,35 @@ const make_ctx = () => {
 };
 
 const make_memory_cache = () => {
-  const entries = new Map<string, Response>();
+  const entries = new Map<
+    string,
+    { response: Response; vary: [string, string | null][] }
+  >();
   const cache: IWorkerCache = {
-    match: vi.fn(async (req: Request) => entries.get(req.url)?.clone()),
+    match: vi.fn(async (req: Request) => {
+      const entry = entries.get(req.url);
+      if (!entry) return undefined;
+      for (const [header, stored] of entry.vary) {
+        if (req.headers.get(header) !== stored) return undefined;
+      }
+      return entry.response.clone();
+    }),
     put: vi.fn(async (req: Request, res: Response) => {
-      // Simulate workerd reading the cloned body into cache storage.
+      // Simulate workerd reading the cloned body into cache storage and
+      // tracking Vary headers against the key Request.
       const body = await res.arrayBuffer();
-      entries.set(
-        req.url,
-        new Response(body, { status: res.status, headers: res.headers })
-      );
+      const vary = (res.headers.get("vary") ?? "")
+        .split(",")
+        .map((h) => h.trim().toLowerCase())
+        .filter(Boolean)
+        .map((h): [string, string | null] => [h, req.headers.get(h)]);
+      entries.set(req.url, {
+        response: new Response(body, {
+          status: res.status,
+          headers: res.headers,
+        }),
+        vary,
+      });
     }),
   };
   return { cache, entries };
@@ -85,6 +104,27 @@ describe("worker cache: miss -> store -> hit", () => {
     );
     expect(origin).toHaveBeenCalledTimes(1);
     expect(second_ctx.ctx.waitUntil).not.toHaveBeenCalled();
+    // Both match and put received a headerless canonical key Request.
+    const matched_key = (cache.match as ReturnType<typeof vi.fn>).mock
+      .calls[0]?.[0] as Request;
+    const put_key = (cache.put as ReturnType<typeof vi.fn>).mock
+      .calls[0]?.[0] as Request;
+    expect([...matched_key.headers.entries()]).toEqual([]);
+    expect([...put_key.headers.entries()]).toEqual([]);
+  });
+
+  test("cache_key_for strips incoming request headers so browsers share one cache key", () => {
+    const req = new Request("https://better.giving/marketplace?page=2", {
+      headers: {
+        accept: "text/html,application/xhtml+xml,*/*;q=0.8",
+        cookie: "cc_cookie=1; _ga=GA1.2.3",
+        "user-agent": "Mozilla/5.0",
+      },
+    });
+    const key = cache_key_for(req);
+    expect(key.method).toBe("GET");
+    expect(key.url).toBe("https://better.giving/marketplace?page=2");
+    expect([...key.headers.entries()]).toEqual([]);
   });
 
   test("keeps HTML documents and React Router .data responses in separate cache keys", async () => {
@@ -338,6 +378,9 @@ describe("worker cache: response cacheability rules", () => {
     ["public, s-maxage=0", false],
     ["public, s-maxage=-10", false],
     ["public, s-maxage=abc", false],
+    ["public, s-maxage", false],
+    ["public, s-maxage=", false],
+    ["public, s-maxage=9007199254740992", false],
     ["public, s-maxage=60, s-maxage=0", false],
     ["private, s-maxage=60", false],
     ["public, private, s-maxage=60", false],
@@ -425,13 +468,13 @@ describe("worker cache: runtime resilience", () => {
     expect(ctx.waitUntil).not.toHaveBeenCalled();
   });
 
-  test("fails open when cache.match or cache.put rejects", async () => {
+  test("fails open when cache.match or cache.put rejects or throws synchronously", async () => {
     const cache: IWorkerCache = {
       match: vi.fn(async () => {
         throw new Error("cache read failed");
       }),
-      put: vi.fn(async () => {
-        throw new Error("cache write failed");
+      put: vi.fn(() => {
+        throw new Error("cache write threw synchronously");
       }),
     };
     const { ctx, settled } = make_ctx();
@@ -447,5 +490,7 @@ describe("worker cache: runtime resilience", () => {
 
     expect(await res.text()).toBe("origin-ok");
     await expect(settled()).resolves.toEqual([undefined]);
+    expect(cache.match).toHaveBeenCalledTimes(1);
+    expect(cache.put).toHaveBeenCalledTimes(1);
   });
 });

@@ -60,16 +60,16 @@ describe("r2 store", () => {
       (
         put.mock.calls[i] as unknown as [string, Blob, { httpMetadata: object }]
       )[2].httpMetadata;
-    expect(meta(0)).toEqual({
+    expect(meta(0)).toStrictEqual({
       contentType: "image/svg+xml",
       cacheControl: "public, max-age=31536000, immutable",
       contentDisposition: "attachment",
     });
-    expect(meta(1)).toEqual({
+    expect(meta(1)).toStrictEqual({
       contentType: "image/png",
       cacheControl: "public, max-age=31536000, immutable",
     });
-    expect(meta(2)).toEqual({
+    expect(meta(2)).toStrictEqual({
       contentType: "application/pdf",
     });
   });

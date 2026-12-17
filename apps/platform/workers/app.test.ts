@@ -170,6 +170,7 @@ describe("worker entry fetch", () => {
     );
     expect(await res1.text()).toBe("public-page-1");
     await first.settled();
+    expect(close).toHaveBeenCalledTimes(1);
 
     // Repeat anonymous request hits Worker cache without invoking the router
     // or opening a DB scope.
@@ -181,7 +182,10 @@ describe("worker entry fetch", () => {
       second.ctx
     );
     expect(await res2.text()).toBe("public-page-1");
+    await second.settled();
     expect(handled.context).toBeUndefined();
+    expect(second.ctx.waitUntil).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledTimes(1);
     expect(renders).toBe(1);
 
     // Signed-in request bypasses the cached entry and runs origin.
