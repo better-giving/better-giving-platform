@@ -97,8 +97,8 @@ export async function send_email(i: IInput) {
  * the throw and tells the user it failed. it reports what it catches too: a
  * render error throws before `send_email`'s report.
  *
- * off production a missing or refused credential resolves, as `send_email`
- * does (`skipped`).
+ * when `EMAIL_OPTIONAL=on`, a missing or refused credential resolves, as
+ * `send_email` does (`skipped`).
  *
  * fire-and-forget callers keep `send_email` — a magic link, a webhook handler,
  * an action mailing on the side must not fail the flow that triggered them over

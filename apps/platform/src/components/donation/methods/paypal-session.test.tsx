@@ -93,7 +93,7 @@ afterEach(() => {
 });
 
 describe("paypal express: no eligible funding method", () => {
-  test("fails unavailable without loading the SDK when paypal_env is absent", async () => {
+  test("reports unavailable without loading the SDK when paypal_env is absent", async () => {
     load_core_sdk.mockClear();
     const on_error = vi.fn();
     const on_unavailable = vi.fn();

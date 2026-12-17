@@ -342,14 +342,45 @@ const PRODUCTION_VARS = {
 const RELEASE = (process.env.WORKERS_CI_COMMIT_SHA ?? "").trim().slice(0, 8);
 
 // the environment is picked when the app is built, not when it is deployed:
-// `CLOUDFLARE_ENV=production cf build` makes the worker `better-giving-platform`
-// and deploys carry that build's output. unset, or anything else, is the
-// staging worker, so a bare build and deploy can only ever be staging. vite's
-// own mode can't pick it: a bare build is mode "production" too, and the mode
-// also selects which `.env.<mode>` file the build reads (utils/check-env.ts).
-// cf does not merge stages, so each is complete: production restates every
-// binding and secret, carries no sandbox host, and names no staging bucket.
-const is_production = process.env.CLOUDFLARE_ENV === "production";
+// `CLOUDFLARE_ENV=production cf build` picks the production stage; unset, or
+// anything else, picks staging, so a bare build and deploy can only ever be
+// staging. vite's own mode can't pick it: a bare build is mode "production"
+// too, and the mode also selects which `.env.<mode>` file the build reads
+// (utils/check-env.ts). cf does not merge stages, so each stage entry is
+// complete.
+const STAGES = {
+  staging: {
+    worker_name: "bg-platform-staging",
+    rate_limit_prefix: 28300,
+    queue: "bg-platform-staging-queue",
+    queue_dlq: "bg-platform-staging-dlq",
+    crons: [...CRON_SCHEDULES, PARTNER_CRON],
+    uploads_bucket: "bg-platform-blob-public-staging",
+    docs_bucket: "bg-platform-blob-private-staging",
+    // account-level Hyperdrive config on neon's direct host (not the pooler),
+    // with query caching off. ids are references, not secrets.
+    hyperdrive_id: "2cf3ba18b52e4d5c8aeda999b63ffbac",
+    secrets: [...SECRETS, ...STAGING_SECRETS],
+    vars: STAGING_VARS,
+  },
+  production: {
+    worker_name: "better-giving-platform",
+    rate_limit_prefix: 28310,
+    queue: "better-giving-platform-queue",
+    queue_dlq: "better-giving-platform-dlq",
+    crons: [...CRON_SCHEDULES],
+    uploads_bucket: "bg-platform-blob-public",
+    docs_bucket: "bg-platform-blob-private",
+    hyperdrive_id: "c016e85fa44e49d1bffac9e77c05e3c5",
+    secrets: [...SECRETS, ...PRODUCTION_SECRETS],
+    vars: PRODUCTION_VARS,
+  },
+} as const;
+
+const stage =
+  process.env.CLOUDFLARE_ENV === "production"
+    ? STAGES.production
+    : STAGES.staging;
 
 // the rate limit bindings workers/rate-limit.ts reads: one per {limit, period}
 // pair its table uses, named RATE_LIMIT_<limit>_<period>, and keyed in code by
@@ -365,44 +396,21 @@ const rate_limit_bindings = Object.fromEntries(
   RATE_LIMIT_PAIRS.map(({ limit, period }, i) => [
     `RATE_LIMIT_${limit}_${period}`,
     bindings.rateLimit({
-      namespace: `${is_production ? 28310 : 28300}${i + 1}`,
+      namespace: `${stage.rate_limit_prefix}${i + 1}`,
       simple: { limit, period },
     }),
   ])
 );
 
-// each stage's own queue and dead letter queue, created by `cf deploy` from
-// the bindings and the consumer below. the consumer's retries live in the
-// registry, per kind (workers/queue.ts); the queue's max_retries only has to
-// sit at the highest of them (5, a test holds it there), because a message the
-// consumer acked or dead-lettered by hand never reaches it. one worker holds
-// the producer, the consumer and the dead letter queue's producer
-const QUEUE = is_production
-  ? "better-giving-platform-queue"
-  : "bg-platform-staging-queue";
-const QUEUE_DLQ = is_production
-  ? "better-giving-platform-dlq"
-  : "bg-platform-staging-dlq";
-
 const secret_bindings = Object.fromEntries(
-  [...SECRETS, ...(is_production ? PRODUCTION_SECRETS : STAGING_SECRETS)].map(
-    (name) => [name, bindings.secret()]
-  )
+  stage.secrets.map((name) => [name, bindings.secret()])
 );
 const text_bindings = Object.fromEntries(
   Object.entries({
-    ...(is_production ? PRODUCTION_VARS : STAGING_VARS),
+    ...stage.vars,
     ...(RELEASE ? { RELEASE } : {}),
   }).map(([name, value]) => [name, bindings.text(value)])
 );
-
-// each stage's Hyperdrive config: an account-level config on neon's direct
-// host (not the pooler), with query caching off. ids are references, not
-// secrets.
-const HYPERDRIVE_IDS = {
-  staging: "2cf3ba18b52e4d5c8aeda999b63ffbac",
-  production: "c016e85fa44e49d1bffac9e77c05e3c5",
-};
 
 // one shape for both stages, so only the id differs. `cf dev` runs the staging
 // stage and does not start without a dev connection string for the binding: a
@@ -421,13 +429,10 @@ export default defineConfig(({ isPreview }) => {
   // build_command before cf previews deploy uploads that Build Output, and
   // that build has isPreview false, so the preview's non-secret CF_PREVIEW=1
   // build var marks it too.
-  const is_preview = isPreview || process.env.CF_PREVIEW === "1";
+  const preview_upload = isPreview || process.env.CF_PREVIEW === "1";
   return {
     worker: {
-      name:
-        is_production || is_preview
-          ? "better-giving-platform"
-          : "bg-platform-staging",
+      name: preview_upload ? "better-giving-platform" : stage.worker_name,
       // the newest date the pinned workerd supports
       compatibilityDate: "2026-12-01",
       // fetch_redirect_error: `redirect: "error"` (site-auth,
@@ -463,16 +468,13 @@ export default defineConfig(({ isPreview }) => {
       },
       // a preview carries none: crons and the consumer belong to the real
       // worker, and a preview upload rejects the field.
-      ...(is_preview
+      ...(preview_upload
         ? {}
         : {
             triggers: [
-              ...CRON_SCHEDULES.map((schedule) =>
+              ...stage.crons.map((schedule) =>
                 triggers.scheduled({ schedule })
               ),
-              ...(is_production
-                ? []
-                : [triggers.scheduled({ schedule: PARTNER_CRON })]),
               // batches of 10 are run one message at a time, in one db scope,
               // and one batch at a time. the nav ledger (splits, refused
               // transfers, the daily nav update) and the weekly country totals
@@ -482,8 +484,8 @@ export default defineConfig(({ isPreview }) => {
               // on neon. a message that was never acked is retried after a
               // minute
               triggers.queue({
-                name: QUEUE,
-                deadLetterQueue: QUEUE_DLQ,
+                name: stage.queue,
+                deadLetterQueue: stage.queue_dlq,
                 maxBatchSize: 10,
                 maxBatchTimeout: 5,
                 maxConcurrency: 1,
@@ -512,32 +514,22 @@ export default defineConfig(({ isPreview }) => {
         // UPLOADS_PUBLIC_URL serves; DOCS_BUCKET holds the private documents,
         // gets no public domain or r2.dev url, and is read only through
         // /api/docs.
-        UPLOADS_BUCKET: bindings.r2({
-          name: is_production
-            ? "bg-platform-blob-public"
-            : "bg-platform-blob-public-staging",
-        }),
-        DOCS_BUCKET: bindings.r2({
-          name: is_production
-            ? "bg-platform-blob-private"
-            : "bg-platform-blob-private-staging",
-        }),
+        UPLOADS_BUCKET: bindings.r2({ name: stage.uploads_bucket }),
+        DOCS_BUCKET: bindings.r2({ name: stage.docs_bucket }),
         // mail (.server/email-transport.ts), sent through Cloudflare Email
         // Service. until the sending domain (the one in packages/brand EMAILS.hi)
         // is onboarded and verified there, every send fails with
-        // E_SENDER_DOMAIN_NOT_* and is logged; off production it is skipped, as
-        // a missing SMTP password is.
+        // E_SENDER_DOMAIN_NOT_* and is logged; when EMAIL_OPTIONAL=on it is
+        // skipped, as a missing SMTP password is.
         EMAIL: bindings.sendEmail(),
         // the database, on both stages: .server/pg/db-pool.ts opens a
         // node-postgres pool on this binding's connectionString and fails when
         // it is missing, with no other route to the database.
-        HYPERDRIVE: hyperdrive_binding(
-          is_production ? HYPERDRIVE_IDS.production : HYPERDRIVE_IDS.staging
-        ),
+        HYPERDRIVE: hyperdrive_binding(stage.hyperdrive_id),
         ...rate_limit_bindings,
         // producers (.server/kit/queue-cf.ts, workers/queue.ts)
-        QUEUE: bindings.queue({ name: QUEUE }),
-        QUEUE_DLQ: bindings.queue({ name: QUEUE_DLQ }),
+        QUEUE: bindings.queue({ name: stage.queue }),
+        QUEUE_DLQ: bindings.queue({ name: stage.queue_dlq }),
         ...secret_bindings,
         // every text var is declared here and the dashboard is not their
         // source: cf has no `keep_vars` equivalent, so a deploy replaces the

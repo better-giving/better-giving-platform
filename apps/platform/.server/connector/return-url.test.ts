@@ -31,7 +31,10 @@ describe("connector_return_url", () => {
     ["blank", "   "],
     ["not a URL", "not-a-url"],
     ["not http(s)", "ftp://staging.example/return"],
-    ["with embedded credentials", "https://user:pass@staging.example/return"],
+    [
+      "a URL with embedded credentials",
+      "https://user:pass@staging.example/return",
+    ],
   ])("throws when CONNECTOR_RETURN_URL is %s", (_case, value) => {
     expect(() => connector_return_url({ CONNECTOR_RETURN_URL: value })).toThrow(
       /CONNECTOR_RETURN_URL/

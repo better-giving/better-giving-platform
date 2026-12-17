@@ -3,7 +3,7 @@ import { slack_channels } from "@/slack-channels";
 import { slack } from "../env";
 
 // when `SLACK_OPTIONAL=on`, a missing or stale token skips with a warning
-// instead of failing the job posting; otherwise it throws.
+// instead of failing the job that posts the alert; otherwise it throws.
 const bot = (channel_id: string) =>
   new Slack(channel_id, slack.bot_token, slack.optional);
 

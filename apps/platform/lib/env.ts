@@ -135,7 +135,7 @@ export const OPTIONAL_KEYS = [
   "EMAIL_OPTIONAL",
   "HUBSPOT_OPTIONAL",
   "SLACK_OPTIONAL",
-  // set to "on" to allow sandbox payment hosts and Cloudflare Turnstile test keys
+  // set to "on" to allow sandbox hosts, test keys, and Anvil test mode
   "ALLOW_TEST_KEYS",
   // set to "on" to send Anvil Etch and Weld requests with isTest: true
   "ANVIL_TEST_MODE",
