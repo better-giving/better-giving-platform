@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 const report_error = vi.hoisted(() => vi.fn());
 const verify_turnstile = vi.hoisted(() =>
@@ -42,6 +42,10 @@ beforeEach(() => {
   report_error.mockReset();
   verify_turnstile.mockReset();
   verify_turnstile.mockResolvedValue({ ok: true });
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
 });
 
 describe("root action", () => {
@@ -154,8 +158,17 @@ describe("root action", () => {
     verify_turnstile.mockResolvedValueOnce({ ok: false, reason: "rejected" });
 
     await expect(
-      run(form({ intent: "subscribe", email: "a@b.co" }))
+      run(
+        form({
+          intent: "subscribe",
+          email: "a@b.co",
+          "cf-turnstile-response": "tok_news",
+        })
+      )
     ).resolves.toBe("turnstile-error");
+    expect(verify_turnstile).toHaveBeenCalledWith(
+      expect.objectContaining({ token: "tok_news", action: "newsletter" })
+    );
     expect(fetch_mock).not.toHaveBeenCalled();
   });
 });

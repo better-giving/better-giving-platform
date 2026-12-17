@@ -1,3 +1,4 @@
+import { is_dummy_turnstile_key } from "@/turnstile";
 import type { TAlchemyChainId } from "./alchemy-webhook/types";
 
 export const stage = process.env.STAGE;
@@ -212,12 +213,27 @@ export const stripe = {
   connect_routing: process.env.STRIPE_CONNECT_ROUTING === "on",
 } as const;
 
+const turnstile_site_key = required(
+  "TURNSTILE_SITE_KEY",
+  process.env.TURNSTILE_SITE_KEY?.trim()
+);
+const turnstile_secret_key =
+  process.env.TURNSTILE_SECRET_KEY?.trim() || undefined;
+if (
+  stage === "production" &&
+  (is_dummy_turnstile_key(turnstile_site_key) ||
+    (turnstile_secret_key && is_dummy_turnstile_key(turnstile_secret_key)))
+) {
+  throw new Error(
+    "Cloudflare Turnstile test keys are not allowed in production"
+  );
+}
+
 export const turnstile = {
-  site_key: required("TURNSTILE_SITE_KEY", process.env.TURNSTILE_SITE_KEY),
-  secret_key: required(
-    "TURNSTILE_SECRET_KEY",
-    process.env.TURNSTILE_SECRET_KEY
-  ),
+  site_key: turnstile_site_key,
+  // read at verification time so a missing secret fails closed on protected
+  // actions without taking down unrelated webhooks or scheduled jobs
+  secret_key: turnstile_secret_key,
 } as const;
 
 export const wise = {

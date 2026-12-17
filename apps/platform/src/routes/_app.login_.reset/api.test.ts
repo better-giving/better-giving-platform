@@ -183,23 +183,31 @@ describe("reset link that expired", () => {
     });
   });
 
-  it("blocks password reset emails when Turnstile fails, without gating confirm", async () => {
+  it("blocks password reset emails when Turnstile fails and forwards token and action", async () => {
     verify_turnstile.mockResolvedValueOnce({ ok: false, reason: "rejected" });
     const init_url = new URL("https://x/login/reset");
     const init_fd = new FormData();
     init_fd.set("email", "a@b.co");
+    init_fd.set("cf-turnstile-response", "tok_reset");
     const init_res = (await action({
       request: new Request(init_url, { method: "POST", body: init_fd }),
       url: init_url,
       params: {},
     } as never)) as { errors?: { email?: { message?: string } } };
 
+    expect(verify_turnstile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: "tok_reset",
+        action: "password-reset",
+      })
+    );
     expect(init_res.errors?.email?.message).toBe(
-      "Security check failed. Please try again."
+      "Security check failed. Try again."
     );
     expect(request_password_reset).not.toHaveBeenCalled();
+  });
 
-    verify_turnstile.mockClear();
+  it("does not gate password reset confirmation on Turnstile", async () => {
     const confirm_url = new URL("https://x/login/reset");
     const confirm_fd = new FormData();
     confirm_fd.set("intent", "confirm");

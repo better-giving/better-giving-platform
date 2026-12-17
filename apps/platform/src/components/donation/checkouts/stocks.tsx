@@ -1,7 +1,7 @@
 import { EIN, LEGAL_NAME } from "@better-giving/brand";
 import { Copier, LoadText } from "@better-giving/ui";
 import { CircleCheck } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { href } from "react-router";
 import { Turnstile } from "#/components/turnstile";
 import { BROKERAGE, emails } from "@/constants/common";
@@ -48,6 +48,7 @@ export function Stocks(props: StocksDonationDetails) {
   const [turnstile_token, set_turnstile_token] = useState("");
   const [turnstile_reset, set_turnstile_reset] = useState(0);
   const [turnstile_err, set_turnstile_err] = useState<string>();
+  const turnstile_err_id = useId();
 
   return (
     <div className="grid content-start p-4 @xl/steps:p-8">
@@ -103,7 +104,7 @@ export function Stocks(props: StocksDonationDetails) {
 
       {status === "ok" ? (
         <p className="mt-6 text-sm inline-flex items-center gap-1.5 text-success-subtle-fg">
-          <CircleCheck className="icon-md" />
+          <CircleCheck className="icon-md" aria-hidden="true" />
           Thanks! We'll look out for it.
         </p>
       ) : status === "error" ? (
@@ -114,21 +115,23 @@ export function Stocks(props: StocksDonationDetails) {
         <>
           <Turnstile
             action="donation-notification"
-            on_token={(t) => {
-              set_turnstile_token(t);
-              if (t) set_turnstile_err(undefined);
-            }}
+            on_token={set_turnstile_token}
             reset_key={turnstile_reset}
-            classes="mt-4 empty:hidden"
+            classes="mt-4"
           />
-          {turnstile_err && (
-            <p role="alert" className="mt-3 text-sm text-destructive-subtle-fg">
-              {turnstile_err}
-            </p>
-          )}
+          <p
+            id={turnstile_err_id}
+            role="alert"
+            className={
+              turnstile_err ? "mt-3 text-sm text-destructive-subtle-fg" : ""
+            }
+          >
+            {turnstile_err}
+          </p>
           <button
             type="button"
             disabled={status === "loading"}
+            aria-describedby={turnstile_err ? turnstile_err_id : undefined}
             onClick={async () => {
               set_status("loading");
               set_turnstile_err(undefined);

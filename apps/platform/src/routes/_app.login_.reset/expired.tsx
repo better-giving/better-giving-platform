@@ -28,7 +28,7 @@ export function Expired(props: Props) {
         <Turnstile
           action="password-reset"
           reset_key={fetcher.data}
-          classes="mb-4 empty:hidden"
+          classes="mb-4"
         />
         <button
           disabled={fetcher.state !== "idle"}

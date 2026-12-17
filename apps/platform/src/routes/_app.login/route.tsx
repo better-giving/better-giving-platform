@@ -9,7 +9,7 @@ import {
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { eq } from "drizzle-orm";
 import { Globe, Mail } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   href,
   Link,
@@ -323,6 +323,19 @@ export default function Page({
   const oauth_error = params.get("error");
   const form_action = retry_form_action(params);
   const [turnstile_token, set_turnstile_token] = useState("");
+  const [submit_gen, set_submit_gen] = useState(0);
+  const was_submitting = useRef(false);
+  const notice_ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (nav.state === "submitting") {
+      was_submitting.current = true;
+    } else if (nav.state === "idle" && was_submitting.current) {
+      was_submitting.current = false;
+      set_submit_gen((n) => n + 1);
+    }
+  }, [nav.state]);
+
   const submit_data = useMemo(
     () =>
       turnstile_token ? { [TURNSTILE_FIELD]: turnstile_token } : undefined,
@@ -337,6 +350,11 @@ export default function Page({
     resolver: valibotResolver(sign_in),
     submitData: submit_data,
   });
+
+  const root_error = errors.root?.server?.message;
+  useEffect(() => {
+    if (root_error) notice_ref.current?.focus();
+  }, [root_error, action_data]);
 
   const form_id = "signin-form";
   const is_submitting = nav.state !== "idle";
@@ -422,12 +440,9 @@ export default function Page({
           <Turnstile
             action="login"
             on_token={set_turnstile_token}
-            reset_key={action_data}
-            classes="empty:hidden"
+            reset_key={action_data ?? submit_gen}
           />
-          {errors.root?.server?.message && (
-            <FormNotice>{errors.root.server.message}</FormNotice>
-          )}
+          {root_error && <FormNotice ref={notice_ref}>{root_error}</FormNotice>}
         </RmxForm>
         <button
           disabled={is_submitting}

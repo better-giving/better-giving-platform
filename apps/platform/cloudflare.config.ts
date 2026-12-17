@@ -64,7 +64,9 @@ const SECRETS = [
   // deploy that declares a secret expects the worker to hold it, so set it on
   // both workers before this config deploys
   "DASH_BYPASS_KEY",
-  // .server/turnstile.ts: verifies public-form Turnstile tokens via siteverify
+  // .server/turnstile.ts: verifies public-form Turnstile tokens via siteverify.
+  // a deploy that declares a secret expects the worker to hold it, so bind it
+  // on both workers (`cf workers secrets update TURNSTILE_SECRET_KEY`) first
   "TURNSTILE_SECRET_KEY",
 ] as const;
 

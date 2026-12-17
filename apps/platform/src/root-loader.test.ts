@@ -50,7 +50,7 @@ describe("referral attribution cookie", () => {
       ...doc_args(req("https://bg.test/signup")),
     } as any)) as { data?: { turnstile_site_key?: string } };
 
-    expect(res.data?.turnstile_site_key).toBeTruthy();
+    expect(res.data?.turnstile_site_key).toBe("test-only-turnstile-site-key");
     expect(set_cookies(res)).toHaveLength(0);
   });
 });

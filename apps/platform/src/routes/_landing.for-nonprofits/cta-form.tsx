@@ -7,7 +7,7 @@ import {
   RmxForm,
 } from "@better-giving/ui";
 import { ein } from "@better-giving/ui/masks";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Turnstile } from "#/components/turnstile";
 import { BOOK_A_DEMO } from "#/constants/urls";
 import { FormNotice } from "#/pages/@sections/form-notice";
@@ -69,6 +69,11 @@ export function CtaForm({
   });
   const notice_ref = useRef<HTMLDivElement>(null);
   const message_ref = useRef<HTMLDivElement>(null);
+
+  const reset_key = useMemo(
+    () => ({ errors, message, signed_in_as }),
+    [errors, message, signed_in_as]
+  );
 
   // a refused submit round-trips as props, so the focus move is the component's:
   // the remedy is always above the button that was just pressed.
@@ -158,11 +163,7 @@ export function CtaForm({
           error={errors?.email}
         />
 
-        <Turnstile
-          action="lead-application"
-          reset_key={errors ?? message ?? signed_in_as}
-          classes="empty:hidden"
-        />
+        <Turnstile action="lead-application" reset_key={reset_key} />
 
         {message && <FormNotice ref={message_ref}>{message}</FormNotice>}
 

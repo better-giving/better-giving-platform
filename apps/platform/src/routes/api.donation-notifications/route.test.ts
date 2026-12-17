@@ -405,6 +405,29 @@ describe("api.donation-notifications dedup guard", () => {
     expect(send_email_mock).toHaveBeenCalledOnce();
     expect(first.status).toBe(200);
     expect(second.status).toBe(200);
+    expect(verify_turnstile_mock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: "tok-1",
+        action: "donation-notification",
+      })
+    );
+    expect(verify_turnstile_mock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: "tok-2",
+        action: "donation-notification",
+      })
+    );
+  });
+
+  it("does not dedup identical gift details submitted by two different donors", async () => {
+    get_session_mock.mockResolvedValueOnce({ user: { email: "donor1@b.co" } });
+    await invoke(post({ ...notif("AAPL"), turnstile_token: "tok-a" }));
+
+    now += 60_000;
+    get_session_mock.mockResolvedValueOnce({ user: { email: "donor2@b.co" } });
+    await invoke(post({ ...notif("AAPL"), turnstile_token: "tok-b" }));
+
+    expect(send_email_mock).toHaveBeenCalledTimes(2);
   });
 
   it("refuses with 403 and sends nothing when Turnstile verification fails", async () => {
@@ -413,12 +436,20 @@ describe("api.donation-notifications dedup guard", () => {
       reason: "rejected",
     });
 
-    const res = await invoke(post(notif("AAPL")));
+    const res = await invoke(
+      post({ ...notif("AAPL"), turnstile_token: "bad-tok" })
+    );
 
+    expect(verify_turnstile_mock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: "bad-tok",
+        action: "donation-notification",
+      })
+    );
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({
       ok: false,
-      error: "Security check failed. Please try again.",
+      error: "Security check failed. Try again.",
     });
     expect(to_fn_mock).not.toHaveBeenCalled();
     expect(send_email_mock).not.toHaveBeenCalled();

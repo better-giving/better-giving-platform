@@ -606,10 +606,18 @@ describe("marketing lead → application", () => {
       reason: "rejected",
     });
 
-    const res: any = await us_action({ ...doc_args(post(US_LEAD)) } as any);
+    const res: any = await us_action({
+      ...doc_args(post({ ...US_LEAD, "cf-turnstile-response": "tok_lead" })),
+    } as any);
 
+    expect(mock_verify_turnstile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: "tok_lead",
+        action: "lead-application",
+      })
+    );
     expect(res.init?.status).toBe(400);
-    expect(res.data?.message).toBe("Security check failed. Please try again.");
+    expect(res.data?.message).toBe("Security check failed. Try again.");
     expect(res.data?.values?.o_name).toBe(US_LEAD.o_name);
     expect(mock_evaluate).not.toHaveBeenCalled();
     expect(await all_users()).toHaveLength(0);

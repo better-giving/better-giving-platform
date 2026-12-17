@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 
 const report_error = vi.hoisted(() => vi.fn());
 vi.mock("#/errors/report", () => ({ report_error }));
@@ -19,7 +27,7 @@ const req = (
   headers: Record<string, string> = {}
 ) => new Request(url, { method: "POST", headers });
 
-const siteverify_response = (body: object, status = 200) =>
+const siteverify_response = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { "Content-Type": "application/json" },
@@ -29,10 +37,15 @@ beforeEach(() => {
   fetch_mock.mockReset();
   report_error.mockReset();
   vi.stubEnv("TURNSTILE_SECRET_KEY", "live-secret-key");
+  vi.stubEnv("STAGE", "staging");
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
 });
 
 describe("read_turnstile_token", () => {
@@ -48,6 +61,12 @@ describe("read_turnstile_token", () => {
     expect(read_turnstile_token(fd)).toBe("tok_rhf_456");
   });
 
+  test("keeps malformed quoted strings as raw trimmed text", () => {
+    const fd = new FormData();
+    fd.set(TURNSTILE_FIELD, '"bad\\quote"');
+    expect(read_turnstile_token(fd)).toBe('"bad\\quote"');
+  });
+
   test("returns empty string when absent or non-string", () => {
     const fd = new FormData();
     expect(read_turnstile_token(fd)).toBe("");
@@ -57,7 +76,7 @@ describe("read_turnstile_token", () => {
 });
 
 describe("verify_turnstile", () => {
-  test("accepts a valid token with matching hostname and action and forwards cf-connecting-ip", async () => {
+  test("accepts a valid token with matching hostname and action and forwards raw IPv6 cf-connecting-ip", async () => {
     fetch_mock.mockResolvedValueOnce(
       siteverify_response({
         success: true,
@@ -66,10 +85,11 @@ describe("verify_turnstile", () => {
       })
     );
 
+    const ipv6 = "2001:db8:85a3::8a2e:370:7334";
     const res = await verify_turnstile({
       token: "valid-token",
       request: req("https://better.giving/signup", {
-        "cf-connecting-ip": "198.51.100.42",
+        "cf-connecting-ip": ipv6,
       }),
       action: "signup",
     });
@@ -82,9 +102,32 @@ describe("verify_turnstile", () => {
     const params = init.body as URLSearchParams;
     expect(params.get("secret")).toBe("live-secret-key");
     expect(params.get("response")).toBe("valid-token");
-    expect(params.get("remoteip")).toBe("198.51.100.42");
+    expect(params.get("remoteip")).toBe(ipv6);
     expect(params.has("idempotency_key")).toBe(false);
     expect(report_error).not.toHaveBeenCalled();
+  });
+
+  test("honors an explicit secret override", async () => {
+    fetch_mock.mockResolvedValueOnce(
+      siteverify_response({
+        success: true,
+        hostname: "better.giving",
+        action: "login",
+      })
+    );
+
+    const res = await verify_turnstile({
+      token: "tok",
+      request: req("https://better.giving/login"),
+      action: "login",
+      secret: "override-secret",
+    });
+
+    expect(res).toEqual({ ok: true });
+    const [, init] = fetch_mock.mock.calls[0]!;
+    expect((init.body as URLSearchParams).get("secret")).toBe(
+      "override-secret"
+    );
   });
 
   test("rejects missing, blank, or oversized tokens without calling siteverify", async () => {
@@ -95,18 +138,35 @@ describe("verify_turnstile", () => {
       "   ",
       "a".repeat(MAX_TURNSTILE_TOKEN_LENGTH + 1),
     ]) {
-      const res = await verify_turnstile({ token, request: req() });
+      const res = await verify_turnstile({
+        token,
+        request: req(),
+        action: "signup",
+      });
       expect(res).toEqual({ ok: false, reason: "missing" });
     }
     expect(fetch_mock).not.toHaveBeenCalled();
   });
 
-  test("fails closed and reports when TURNSTILE_SECRET_KEY is absent", async () => {
-    vi.stubEnv("TURNSTILE_SECRET_KEY", "");
+  test("fails closed and reports when TURNSTILE_SECRET_KEY is absent or blank", async () => {
+    for (const bad of ["", "   "]) {
+      vi.stubEnv("TURNSTILE_SECRET_KEY", bad);
+      const res = await verify_turnstile({
+        token: "tok",
+        request: req(),
+        action: "login",
+      });
+      expect(res).toEqual({ ok: false, reason: "misconfigured" });
+    }
+    expect(fetch_mock).not.toHaveBeenCalled();
+    expect(report_error).toHaveBeenCalledTimes(2);
+  });
+
+  test("fails closed and reports when action is blank", async () => {
     const res = await verify_turnstile({
       token: "tok",
       request: req(),
-      action: "login",
+      action: "   ",
     });
 
     expect(res).toEqual({ ok: false, reason: "misconfigured" });
@@ -194,7 +254,8 @@ describe("verify_turnstile", () => {
     expect(res).toEqual({ ok: false, reason: "rejected" });
   });
 
-  test("accepts Cloudflare's official dummy test secret when siteverify returns example.com", async () => {
+  test("accepts Cloudflare's dummy test secret off production when siteverify returns example.com", async () => {
+    vi.stubEnv("STAGE", "local");
     vi.stubEnv("TURNSTILE_SECRET_KEY", TURNSTILE_TEST_SECRET_PASS);
     fetch_mock.mockResolvedValueOnce(
       siteverify_response({
@@ -213,24 +274,60 @@ describe("verify_turnstile", () => {
     expect(res).toEqual({ ok: true });
   });
 
-  test("fails closed and reports on network error, non-2xx status, or invalid JSON", async () => {
+  test("refuses the dummy test secret bypass on production", async () => {
+    vi.stubEnv("STAGE", "production");
+    vi.stubEnv("TURNSTILE_SECRET_KEY", TURNSTILE_TEST_SECRET_PASS);
+    fetch_mock.mockResolvedValueOnce(
+      siteverify_response({
+        success: true,
+        hostname: "example.com",
+        action: "",
+      })
+    );
+
+    const res = await verify_turnstile({
+      token: "XXXX.DUMMY.TOKEN.XXXX",
+      request: req("https://better.giving/signup"),
+      action: "signup",
+    });
+
+    expect(res).toEqual({ ok: false, reason: "rejected" });
+  });
+
+  test("fails closed and reports on network error", async () => {
     fetch_mock.mockRejectedValueOnce(new Error("network down"));
     expect(
       await verify_turnstile({ token: "tok", request: req(), action: "login" })
     ).toEqual({ ok: false, reason: "unavailable" });
+    expect(report_error).toHaveBeenCalledTimes(1);
+  });
 
-    fetch_mock.mockResolvedValueOnce(
-      new Response("bad gateway", { status: 502 })
-    );
+  test("fails closed, cancels response body, and reports on non-2xx status", async () => {
+    const cancel = vi.fn().mockResolvedValue(undefined);
+    fetch_mock.mockResolvedValueOnce({
+      ok: false,
+      status: 502,
+      body: { cancel },
+    } as unknown as Response);
+
     expect(
       await verify_turnstile({ token: "tok", request: req(), action: "login" })
     ).toEqual({ ok: false, reason: "unavailable" });
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(report_error).toHaveBeenCalledTimes(1);
+  });
 
+  test("fails closed and reports on invalid JSON or non-object JSON payload", async () => {
     fetch_mock.mockResolvedValueOnce(new Response("not-json", { status: 200 }));
     expect(
       await verify_turnstile({ token: "tok", request: req(), action: "login" })
     ).toEqual({ ok: false, reason: "unavailable" });
 
-    expect(report_error).toHaveBeenCalledTimes(3);
+    fetch_mock.mockResolvedValueOnce(siteverify_response(null, 200));
+    expect(
+      await verify_turnstile({ token: "tok", request: req(), action: "login" })
+    ).toEqual({ ok: false, reason: "unavailable" });
+
+    expect(report_error).toHaveBeenCalledTimes(2);
   });
 });

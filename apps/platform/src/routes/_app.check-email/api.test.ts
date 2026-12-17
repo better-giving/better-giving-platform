@@ -63,7 +63,7 @@ describe("/check-email resend action", () => {
     } as any)) as { data?: { error?: string }; init?: { status?: number } };
 
     expect(res.init?.status).toBe(403);
-    expect(res.data?.error).toBe("Security check failed. Please try again.");
+    expect(res.data?.error).toBe("Security check failed. Try again.");
     expect(request_login_link).not.toHaveBeenCalled();
   });
 });

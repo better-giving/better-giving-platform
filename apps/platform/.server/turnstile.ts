@@ -1,4 +1,3 @@
-import { client_ip } from "#/.server/auth/rate-limit";
 import { report_error } from "#/errors/report";
 import {
   TURNSTILE_ERROR_MSG,
@@ -60,7 +59,7 @@ export interface VerifyTurnstileInput {
   token: string | null | undefined;
   request: Request;
   /** Expected Turnstile widget `action` label; prevents cross-form replay. */
-  action?: string;
+  action: string;
   /** Optional secret override for unit tests; defaults to TURNSTILE_SECRET_KEY. */
   secret?: string;
 }
@@ -83,6 +82,12 @@ export async function verify_turnstile(
     return { ok: false, reason: "misconfigured" };
   }
 
+  const expected_action = input.action.trim();
+  if (!expected_action) {
+    report_error(new Error("verify_turnstile called without an action"));
+    return { ok: false, reason: "misconfigured" };
+  }
+
   const token = input.token?.trim() ?? "";
   if (!token || token.length > MAX_TURNSTILE_TOKEN_LENGTH) {
     return { ok: false, reason: "missing" };
@@ -91,8 +96,10 @@ export async function verify_turnstile(
   const form = new URLSearchParams();
   form.set("secret", secret);
   form.set("response", token);
-  const ip = client_ip(input.request.headers);
-  if (ip) form.set("remoteip", ip);
+  // Read Cloudflare's raw connecting IP directly rather than `client_ip()`,
+  // which masks IPv6 addresses to /64 for rate-limit bucketing.
+  const remote_ip = input.request.headers.get("cf-connecting-ip")?.trim();
+  if (remote_ip) form.set("remoteip", remote_ip);
 
   let res: Response;
   try {
@@ -103,32 +110,46 @@ export async function verify_turnstile(
       signal: AbortSignal.timeout(TURNSTILE_TIMEOUT_MS),
     });
   } catch (err) {
-    report_error(err, { during: "turnstile siteverify", action: input.action });
+    report_error(err, {
+      during: "turnstile siteverify",
+      action: expected_action,
+    });
     return { ok: false, reason: "unavailable" };
   }
 
   if (!res.ok) {
+    // Release workerd's outgoing fetch connection slot immediately.
+    await res.body?.cancel().catch(() => {});
     report_error(
       new Error(`turnstile siteverify returned HTTP ${res.status}`),
       {
         during: "turnstile siteverify",
-        action: input.action,
+        action: expected_action,
       }
     );
     return { ok: false, reason: "unavailable" };
   }
 
-  let body: SiteverifyPayload;
+  let raw_body: unknown;
   try {
-    body = (await res.json()) as SiteverifyPayload;
+    raw_body = await res.json();
   } catch (err) {
     report_error(err, {
       during: "turnstile siteverify parse",
-      action: input.action,
+      action: expected_action,
     });
     return { ok: false, reason: "unavailable" };
   }
 
+  if (!raw_body || typeof raw_body !== "object") {
+    report_error(new Error("turnstile siteverify returned non-object JSON"), {
+      during: "turnstile siteverify parse",
+      action: expected_action,
+    });
+    return { ok: false, reason: "unavailable" };
+  }
+
+  const body = raw_body as SiteverifyPayload;
   const codes = Array.isArray(body["error-codes"])
     ? body["error-codes"].filter((c): c is string => typeof c === "string")
     : undefined;
@@ -136,7 +157,7 @@ export async function verify_turnstile(
   if (body.success !== true) {
     if (codes?.includes("invalid-input-secret")) {
       report_error(new Error("TURNSTILE_SECRET_KEY rejected by Cloudflare"), {
-        action: input.action,
+        action: expected_action,
       });
       return { ok: false, reason: "misconfigured", codes };
     }
@@ -146,14 +167,16 @@ export async function verify_turnstile(
   const verified_host =
     typeof body.hostname === "string" ? body.hostname.toLowerCase() : "";
   const is_dummy_pass =
-    secret === TURNSTILE_TEST_SECRET_PASS && verified_host === "example.com";
+    process.env.STAGE !== "production" &&
+    secret === TURNSTILE_TEST_SECRET_PASS &&
+    verified_host === "example.com";
 
   if (!is_dummy_pass) {
     const expected_host = new URL(input.request.url).hostname.toLowerCase();
     if (!verified_host || verified_host !== expected_host) {
       return { ok: false, reason: "rejected" };
     }
-    if (input.action && body.action !== input.action) {
+    if (body.action !== expected_action) {
       return { ok: false, reason: "rejected" };
     }
   }

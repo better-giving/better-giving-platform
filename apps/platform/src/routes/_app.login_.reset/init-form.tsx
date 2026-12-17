@@ -1,7 +1,7 @@
 import { Input } from "@better-giving/ui";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { Mail } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useFetcher } from "react-router";
 import { useRemixForm } from "remix-hook-form";
 import { Turnstile } from "#/components/turnstile";
@@ -22,12 +22,17 @@ export function InitForm(props: Props) {
   const {
     handleSubmit,
     register,
+    setFocus,
     formState: { errors },
   } = useRemixForm<IEmailSchema>({
     fetcher,
     resolver: valibotResolver(email_schema),
     submitData: submit_data,
   });
+
+  useEffect(() => {
+    if (fetcher.data?.errors?.email) setFocus("email");
+  }, [fetcher.data, setFocus]);
 
   return (
     <fetcher.Form method="POST" onSubmit={handleSubmit} className="solo-card">
@@ -50,7 +55,7 @@ export function InitForm(props: Props) {
         action="password-reset"
         on_token={set_turnstile_token}
         reset_key={fetcher.data}
-        classes="mt-4 empty:hidden"
+        classes="mt-4"
       />
 
       <button

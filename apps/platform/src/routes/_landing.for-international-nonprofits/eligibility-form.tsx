@@ -1,5 +1,5 @@
 import { ExtLink, Honeypot, LoadText, RmxForm } from "@better-giving/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CountryCombo } from "#/components/country-combo";
 import { Turnstile } from "#/components/turnstile";
 import { BOOK_A_DEMO } from "#/constants/urls";
@@ -60,6 +60,11 @@ export function EligibilityForm({
   });
   const notice_ref = useRef<HTMLDivElement>(null);
   const message_ref = useRef<HTMLDivElement>(null);
+
+  const reset_key = useMemo(
+    () => ({ errors, message, signed_in_as }),
+    [errors, message, signed_in_as]
+  );
 
   // a refused submit re-renders with focus wherever the round trip left it —
   // usually the button, several fields below whatever has to change. one move
@@ -202,11 +207,7 @@ export function EligibilityForm({
           </p>
         </div>
 
-        <Turnstile
-          action="lead-application"
-          reset_key={errors ?? message ?? signed_in_as}
-          classes="empty:hidden"
-        />
+        <Turnstile action="lead-application" reset_key={reset_key} />
 
         {message && <FormNotice ref={message_ref}>{message}</FormNotice>}
 

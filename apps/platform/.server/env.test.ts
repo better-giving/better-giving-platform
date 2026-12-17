@@ -191,10 +191,10 @@ describe("env: AI_GATEWAY_ID", () => {
 });
 
 describe("env: Turnstile", () => {
-  it("reads site_key and secret_key", async () => {
+  it("reads trimmed site_key and secret_key", async () => {
     const env = await load({
-      TURNSTILE_SITE_KEY: "0xSITE",
-      TURNSTILE_SECRET_KEY: "0xSECRET",
+      TURNSTILE_SITE_KEY: " 0xSITE ",
+      TURNSTILE_SECRET_KEY: " 0xSECRET ",
     });
     expect(env.turnstile).toEqual({
       site_key: "0xSITE",
@@ -208,9 +208,28 @@ describe("env: Turnstile", () => {
     );
   });
 
-  it("refuses to boot when TURNSTILE_SECRET_KEY is missing", async () => {
-    await expect(load({ TURNSTILE_SECRET_KEY: "" })).rejects.toThrow(
-      /TURNSTILE_SECRET_KEY/
-    );
+  it("leaves secret_key undefined when blank so unrelated routes still boot", async () => {
+    const env = await load({ TURNSTILE_SECRET_KEY: "   " });
+    expect(env.turnstile.secret_key).toBeUndefined();
+  });
+
+  it("refuses Cloudflare dummy test keys in production", async () => {
+    await expect(
+      load({
+        STAGE: "production",
+        NOWPAYMENTS_API_URL: "https://api.nowpayments.io",
+        TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
+        TURNSTILE_SECRET_KEY: "real-secret",
+      })
+    ).rejects.toThrow(/test keys/i);
+
+    await expect(
+      load({
+        STAGE: "production",
+        NOWPAYMENTS_API_URL: "https://api.nowpayments.io",
+        TURNSTILE_SITE_KEY: "0x4AAAAAAGmL8kyiJ5jSFbFz",
+        TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA",
+      })
+    ).rejects.toThrow(/test keys/i);
   });
 });
