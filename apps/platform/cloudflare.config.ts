@@ -63,6 +63,10 @@ const SECRETS = [
   // deploy that declares a secret expects the worker to hold it, so set it on
   // both workers before this config deploys
   "DASH_BYPASS_KEY",
+  // .server/turnstile.ts: verifies public-form Turnstile tokens via siteverify.
+  // a deploy that declares a secret expects the worker to hold it, so bind it
+  // on both workers (`cf workers secrets update TURNSTILE_SECRET_KEY`) first
+  "TURNSTILE_SECRET_KEY",
 ] as const;
 
 // what only one stage's worker holds
@@ -93,6 +97,8 @@ const SHARED_VARS = {
   HUBSPOT_SUBS_FORM_ID: "6593339e-cc5d-4375-bd06-560a8c88879c",
   SENTRY_DSN:
     "https://ead2ababab4f46419de70f8fbe9911c0@bugsink-justin.fly.dev/1",
+  // public site key for the shared better-giving-platform managed widget
+  TURNSTILE_SITE_KEY: "0x4AAAAAAGmL8kyiJ5jSFbFz",
 };
 
 // each plan id is a paypal subscription plan, one per currency and interval,

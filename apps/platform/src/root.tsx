@@ -1,6 +1,7 @@
 import { show_toast } from "@better-giving/ui";
 import { useEffect } from "react";
 import { type LinksFunction, type MetaFunction, Outlet } from "react-router";
+import { TurnstileProvider } from "#/components/turnstile";
 import { metas } from "#/helpers/seo";
 import { use_route_focus } from "#/hooks/use-route-focus";
 import type { Route } from "./+types/root";
@@ -46,5 +47,9 @@ export default function Root({ loaderData: data }: Route.ComponentProps) {
       message,
     });
   }, [data?.toast]);
-  return <Outlet />;
+  return (
+    <TurnstileProvider site_key={data?.turnstile_site_key}>
+      <Outlet />
+    </TurnstileProvider>
+  );
 }

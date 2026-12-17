@@ -27,6 +27,10 @@ vi.mock("#/.server/auth/login-link", () => ({
   request_login_link: vi.fn(),
 }));
 vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("$/turnstile", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$/turnstile")>()),
+  verify_turnstile: vi.fn().mockResolvedValue({ ok: true }),
+}));
 
 import { action } from "./route";
 

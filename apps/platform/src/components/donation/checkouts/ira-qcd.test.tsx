@@ -3,6 +3,7 @@ import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { mailto_fields } from "#/__tests__/fixtures/mailto";
+import { TurnstileProvider } from "#/components/turnstile";
 import { mswWorker } from "#/setup-tests-browser";
 import { emails } from "@/constants/common";
 import type { IraQcdDonationDetails } from "../types";
@@ -40,6 +41,7 @@ describe("ira qcd checkout", () => {
   afterEach(() => {
     don_mock.recipient.name = NAME;
     don_mock.config = null;
+    window.turnstile = undefined;
   });
 
   test("a recipient named with &, # and % reaches the custodian email whole", async () => {
@@ -131,5 +133,61 @@ describe("ira qcd checkout", () => {
     expect(
       screen.getByRole("button", { name: "Edit custodian" }).query()
     ).toBeNull();
+  });
+
+  test("a 403 security check refusal shows an alert, resets Turnstile, and retries with the fresh token", async () => {
+    let cb: ((t: string) => void) | undefined;
+    let seq = 0;
+    const reset = vi.fn(() => cb?.(`tok_${++seq}`));
+    window.turnstile = {
+      render: vi.fn((_el, opts) => {
+        cb = opts.callback;
+        cb?.(`tok_${++seq}`);
+        return "w-ira";
+      }),
+      reset,
+      remove: vi.fn(),
+    };
+
+    const received_tokens: string[] = [];
+    mswWorker.use(
+      http.post("*/api/donation-notifications", async ({ request }) => {
+        const body = (await request.json()) as { turnstile_token?: string };
+        received_tokens.push(body.turnstile_token ?? "");
+        return received_tokens.length === 1
+          ? HttpResponse.json(
+              { ok: false, error: "Security check failed. Try again." },
+              { status: 403 }
+            )
+          : HttpResponse.json({ ok: true }, { status: 200 });
+      })
+    );
+
+    const screen = await render(
+      <TurnstileProvider site_key="0xTEST">
+        <IraQcdCheckout {...fv} />
+      </TurnstileProvider>
+    );
+    await vi.waitFor(() => expect(seq).toBe(1));
+    expect(window.turnstile.render).toHaveBeenCalledWith(
+      expect.any(HTMLElement),
+      expect.objectContaining({ action: "donation-notification" })
+    );
+    await notify(screen);
+
+    await expect
+      .element(screen.getByRole("alert"))
+      .toHaveTextContent("Security check failed. Try again.");
+    await vi.waitFor(() => expect(reset).toHaveBeenCalledWith("w-ira"));
+    const retry = screen.getByRole("button", {
+      name: /i've submitted my ira request/i,
+    });
+    await expect.element(retry).toBeEnabled();
+
+    await retry.click();
+    await expect
+      .element(screen.getByText(/thanks! we'll look out for it/i))
+      .toBeVisible();
+    expect(received_tokens).toEqual(["tok_1", "tok_2"]);
   });
 });

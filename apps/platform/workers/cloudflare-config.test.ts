@@ -399,8 +399,16 @@ describe("cloudflare.config.ts stages", () => {
   test("the secrets each stage holds beyond the shared ones", async () => {
     const staging = of_type(await load(), "secret");
     const production = of_type(await load("production"), "secret");
-    expect(staging).toHaveLength(21);
-    expect(production).toHaveLength(28);
+    expect(staging).toHaveLength(22);
+    expect(production).toHaveLength(29);
+    expect(staging).toContain("TURNSTILE_SECRET_KEY");
+    expect(production).toContain("TURNSTILE_SECRET_KEY");
+    expect(texts(await load()).TURNSTILE_SITE_KEY).toBe(
+      "0x4AAAAAAGmL8kyiJ5jSFbFz"
+    );
+    expect(texts(await load("production")).TURNSTILE_SITE_KEY).toBe(
+      "0x4AAAAAAGmL8kyiJ5jSFbFz"
+    );
     expect(staging).not.toContain("AI_GATEWAY_API_KEY");
     expect(production).not.toContain("AI_GATEWAY_API_KEY");
     expect(staging).toContain("DATABASE_URL_UNPOOLED");
@@ -436,6 +444,7 @@ describe("cloudflare.config.ts stages", () => {
       "NOWPAYMENTS_IPN_SECRET",
       "STRIPE_SECRET_KEY",
       "STRIPE_WEBHOOK_SECRET",
+      "TURNSTILE_SECRET_KEY",
       "WISE_API_TOKEN",
     ];
     for (const w of [await load(), await load("production")]) {

@@ -324,7 +324,7 @@ describe("check_env", () => {
   // at runtime, so a build must pass without them while dev still refuses.
   describe("build vs serve", () => {
     // pinned literal: a key moved in or out of the optional set changes it
-    const SERVE_REQUIRED_COUNT = 53;
+    const SERVE_REQUIRED_COUNT = 55;
     const blank = (keys: readonly string[]) =>
       Object.fromEntries(keys.map((k) => [k, ""]));
 

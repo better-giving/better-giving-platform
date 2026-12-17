@@ -2,6 +2,7 @@ import { donation_transfer_notif } from "emails";
 import { type ActionFunction, href } from "react-router";
 import * as v from "valibot";
 import { get_session } from "#/.server/auth";
+import { client_ip } from "#/.server/auth/rate-limit";
 import { to_fn } from "#/.server/donation-recipient";
 import { report_null } from "#/errors/report";
 import { emails } from "@/constants/common";
@@ -9,6 +10,7 @@ import { to_id } from "@/donations/schema";
 import { send_email } from "$/email";
 import { base_url } from "$/env";
 import { campaign_by_id } from "$/pg/queries/campaign";
+import { TURNSTILE_ERROR_MSG, verify_turnstile } from "$/turnstile";
 
 const positive_decimal = v.pipe(
   v.string(),
@@ -47,12 +49,10 @@ const ira_qcd_details = v.object({
   custodian: v.optional(custodian),
 });
 
-// best-effort, per-instance guard — not a global 5-minute dedup window. the app
-// deploys as vercel serverless functions, so every concurrent instance holds
-// its own map: this only collapses a rapid double-submit that lands on the same
-// warm instance, and a retry routed to another instance still sends a
-// duplicate. accepted trade-off — these notifications go to the internal team,
-// so an occasional duplicate is cheaper than a shared store on this path.
+// best-effort, per-isolate guard — not a global 5-minute dedup window. each
+// Cloudflare Worker isolate holds its own map, so this collapses rapid
+// double-submits landing on the same warm isolate while keying on caller
+// identity so distinct donors with matching gift details never collide.
 const DEDUP_TTL = 5 * 60 * 1000;
 const seen = new Map<string, number>();
 
@@ -71,12 +71,14 @@ const schema = v.variant("type", [
     type: v.literal("stocks"),
     recipient_id: to_id,
     campaign_id,
+    turnstile_token: v.optional(v.string()),
     details: stocks_details,
   }),
   v.object({
     type: v.literal("ira_qcd"),
     recipient_id: to_id,
     campaign_id,
+    turnstile_token: v.optional(v.string()),
     details: ira_qcd_details,
   }),
 ]);
@@ -97,7 +99,19 @@ export const action: ActionFunction = async ({ request }) => {
     );
   }
 
-  const data = result.output;
+  const { turnstile_token, ...data } = result.output;
+
+  const turnstile = await verify_turnstile({
+    token: turnstile_token,
+    request,
+    action: "donation-notification",
+  });
+  if (!turnstile.ok) {
+    return Response.json(
+      { ok: false, error: TURNSTILE_ERROR_MSG },
+      { status: 403 }
+    );
+  }
 
   // resolves against the live record, so an id naming nothing — or naming a
   // deactivated npo, which `to_fn` also refuses — never reaches an inbox. the
@@ -127,10 +141,14 @@ export const action: ActionFunction = async ({ request }) => {
     }
   }
 
+  const { user } = await get_session(request);
+  const donor_email = user?.email ?? "Anonymous";
+  const actor = user?.id ?? user?.email ?? client_ip(request.headers) ?? "anon";
+
   // after the lookup, so the map records what was mailed rather than what was
   // asked for — a rejected id must not hold a key that then suppresses the
   // same notification once the recipient resolves.
-  const key = JSON.stringify(data);
+  const key = JSON.stringify({ actor, data });
   const now = Date.now();
   const last = seen.get(key);
   if (last && now - last < DEDUP_TTL) {
@@ -148,9 +166,6 @@ export const action: ActionFunction = async ({ request }) => {
     to.to_type === "fund"
       ? href("/campaigns/:fund_id", { fund_id: to.to_id })
       : href("/org/:org", { org: to.to_id });
-
-  const { user } = await get_session(request);
-  const donor_email = user?.email ?? "Anonymous";
 
   const { node, subject } = donation_transfer_notif.template({
     type: data.type,

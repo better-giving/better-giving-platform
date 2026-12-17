@@ -76,6 +76,8 @@ export const SERVER_KEYS = [
   "HOSTING_URL",
   "HOSTING_TOKEN",
   "DASH_BYPASS_KEY",
+  "TURNSTILE_SITE_KEY",
+  "TURNSTILE_SECRET_KEY",
 ] as const;
 
 export const CLIENT_KEYS = [
