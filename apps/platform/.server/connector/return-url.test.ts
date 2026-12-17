@@ -34,7 +34,7 @@ describe("connector_return_url", () => {
   test.each([
     ["empty", ""],
     ["blank", "   "],
-    ["not a url", "not-a-url"],
+    ["not a URL", "not-a-url"],
     ["not http(s)", "ftp://staging.example/return"],
   ])("a value that is %s falls back to the production URL", (_case, value) => {
     expect(connector_return_url({ CONNECTOR_RETURN_URL: value })).toBe(

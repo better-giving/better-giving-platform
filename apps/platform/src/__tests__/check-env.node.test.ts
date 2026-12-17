@@ -679,7 +679,7 @@ describe("missing_keys", () => {
     ).toThrow(/SMTP_PASSWROD/);
   });
 
-  test("client builds ignore the server's optional key list", () => {
+  test("client builds ignore REQUIRED_KEYS", () => {
     expect(
       missing_keys({ ...full(), REQUIRED_KEYS: "SMTP_PASSWROD" }, "build")
     ).toEqual([]);
