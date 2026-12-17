@@ -642,7 +642,8 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
     const { ctx, settled } = make_ctx();
     clef_choice.mockImplementationOnce(async () => {
       ac.abort(abort_reason);
-      return "hub";
+      // return null so pick_layout does not cache this shape across tests
+      return null;
     });
 
     const run = with_db_scope(ctx, () =>
