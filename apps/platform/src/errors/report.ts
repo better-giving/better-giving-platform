@@ -113,11 +113,78 @@ function is_apple_pay_embed_refusal(err: unknown): boolean {
 // `message` are left behind: `Key (email)=(…) already exists` echoes the row.
 const PG_FIELDS = ["code", "constraint", "table", "column", "routine"] as const;
 
+// safe identifier for sqlstate (`23505`, `57014`), node errno (`ETIMEDOUT`),
+// or a static driver code below: never free-form text or row values
+const SAFE_CODE = /^[A-Z0-9_]{2,64}$/;
+// safe postgres catalog identifier or C routine name (`donations`, `don_email`)
+const SAFE_IDENT = /^[A-Za-z_][A-Za-z0-9_.$]{0,127}$/;
+
+// known static messages thrown by `pg`, `pg-pool`, and `workerd` with no `.code`
+// property. exact allowlist only: an arbitrary postgres message can echo input.
+const DRIVER_CODES: Readonly<Record<string, string>> = {
+  "Connection terminated unexpectedly": "PG_CONNECTION_TERMINATED_UNEXPECTEDLY",
+  "Connection terminated due to connection timeout": "PG_CONNECTION_TIMEOUT",
+  "Connection terminated": "PG_CONNECTION_TERMINATED",
+  "timeout exceeded when trying to connect": "PG_CONNECT_TIMEOUT",
+  "timeout expired": "PG_TIMEOUT_EXPIRED",
+  "Query read timeout": "PG_QUERY_READ_TIMEOUT",
+  "Cannot use a pool after calling end on the pool": "PG_POOL_ENDED",
+  "Client has encountered a connection error and is not queryable":
+    "PG_CLIENT_CONNECTION_ERROR",
+  "Client was closed and is not queryable": "PG_CLIENT_CLOSED",
+  "Network connection lost": "WORKERD_NETWORK_CONNECTION_LOST",
+};
+
+const DRIVER_NAMES: Readonly<Record<string, string>> = {
+  AbortError: "ABORT_ERR",
+  TimeoutError: "TIMEOUT_ERR",
+};
+
+function safe_code(value: unknown): string | undefined {
+  return typeof value === "string" && SAFE_CODE.test(value) ? value : undefined;
+}
+
+function safe_ident(value: unknown): string | undefined {
+  return typeof value === "string" && SAFE_IDENT.test(value)
+    ? value
+    : undefined;
+}
+
+// NeonDbError attaches transport failures on `sourceError`, not `cause`;
+// keep walking past a message/name fallback so a deeper explicit `.code` wins
+function driver_code_of(root: unknown): string | undefined {
+  const seen = new Set<unknown>();
+  let fallback: string | undefined;
+  let cur: unknown = root;
+  for (let i = 0; i < MAX_CAUSES && cur && typeof cur === "object"; i++) {
+    if (seen.has(cur)) break;
+    seen.add(cur);
+    const obj = cur as Record<string, unknown>;
+    const explicit = safe_code(obj.code);
+    if (explicit) return explicit;
+    if (!fallback) {
+      if (
+        typeof obj.message === "string" &&
+        Object.hasOwn(DRIVER_CODES, obj.message)
+      ) {
+        fallback = DRIVER_CODES[obj.message];
+      } else if (
+        typeof obj.name === "string" &&
+        Object.hasOwn(DRIVER_NAMES, obj.name)
+      ) {
+        fallback = DRIVER_NAMES[obj.name];
+      }
+    }
+    cur = obj.cause ?? obj.sourceError;
+  }
+  return fallback;
+}
+
 /**
  * a failed drizzle query's message ends in `params: …` — every bound value, a
  * donor's email, name and address included — and its stack header repeats it.
- * swapped for the query text plus the pg error's schema-only fields before
- * anything reaches the console or sentry.
+ * swapped for the query text plus the pg error's schema-only fields and a
+ * sanitized driver error code before anything reaches the console or sentry.
  */
 function scrub_query_error(err: DrizzleQueryError): Error {
   const scrubbed = new Error(`Failed query: ${err.query}`);
@@ -128,10 +195,13 @@ function scrub_query_error(err: DrizzleQueryError): Error {
   const pg: unknown = err.cause;
   if (pg && typeof pg === "object") {
     for (const f of PG_FIELDS) {
-      if (f in pg)
-        Object.assign(scrubbed, { [f]: (pg as Record<string, unknown>)[f] });
+      if (f === "code") continue;
+      const val = safe_ident((pg as Record<string, unknown>)[f]);
+      if (val) Object.assign(scrubbed, { [f]: val });
     }
   }
+  const code = driver_code_of(pg);
+  if (code) Object.assign(scrubbed, { code });
   return scrubbed;
 }
 
@@ -178,9 +248,21 @@ function pg_fields(err: object | undefined): Record<string, unknown> {
   const pg: Record<string, unknown> = {};
   if (!err) return pg;
   for (const f of PG_FIELDS) {
-    if (f in err) pg[f] = (err as Record<string, unknown>)[f];
+    if (!(f in err)) continue;
+    const v = (err as Record<string, unknown>)[f];
+    const safe = f === "code" ? safe_code(v) : safe_ident(v);
+    if (safe) pg[f] = safe;
   }
   return pg;
+}
+
+function first_pg_fields(e: Error, chain: Error[]): Record<string, unknown> {
+  for (const link of [e, ...chain]) {
+    const pg = pg_fields(link);
+    if (Object.keys(pg).length > 0) return pg;
+  }
+  const code = driver_code_of(e);
+  return code ? { code } : {};
 }
 
 // context keys Workers Logs should index at the top level of the entry
@@ -251,9 +333,7 @@ function log_entry(
 ): Record<string, unknown> {
   const e = normalize(error) as Error;
   const chain = cause_chain(e);
-  const pg = pg_fields(
-    [e, ...chain].find((link) => PG_FIELDS.some((f) => f in link))
-  );
+  const pg = first_pg_fields(e, chain);
   const causes = chain.map(redacted_fields);
   const indexed: Record<string, unknown> = {};
   for (const k of INDEXED) {
@@ -307,16 +387,23 @@ function capture(
     write(severity.level, log_entry(error, severity, context));
   } else write(severity.level, error, context);
   if (severity.tag === "user") return;
+  const pg =
+    error instanceof Error ? first_pg_fields(error, cause_chain(error)) : {};
+  const has_pg = Object.keys(pg).length > 0;
   // preserve the original non-Error value as extra context so opaque objects aren't lost.
-  const extra =
+  const base_extra =
     error instanceof Error || error instanceof Response
       ? context
       : { ...context, original_error: safe_redacted(error) };
+  const extra = has_pg ? { ...base_extra, pg } : base_extra;
   // bugsink stores and displays level but deliberately does not index it as a
   // searchable tag, so the error/degraded split is carried by a tag of our own.
   captureException(redact(normalize(error)), {
     level,
-    tags: { report: severity.tag },
+    tags: {
+      report: severity.tag,
+      ...(typeof pg.code === "string" ? { pg_code: pg.code } : {}),
+    },
     ...(extra ? { extra } : {}),
   });
 }
