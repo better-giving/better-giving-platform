@@ -18,7 +18,7 @@ Versions below are pinned in this repo. Do not bump them as part of unrelated wo
 
 - **Node** `24.x` (`.nvmrc`, `engines.node` in root and member `package.json`, no patch pin). **pnpm** `12.4.2` (`packageManager` in root `package.json`).
 - **Catalog (`pnpm-workspace.yaml`):** TypeScript `5.9.3`, `@types/node` `24.13.6`, `vite-plus` `1.10.0` (`vp run`, `vp check` = Oxlint `1.97.0` + Oxfmt `0.82.0`, `vp staged`, `vp test`, `vp pack`), `vite` (`@voidzero-dev/vite-plus-core` `8.4.2000`), and `vitest` `5.1.2`. `vite` and `vitest` carry `overrides` so every dependent resolves the same copy and move together with `vite-plus`. Members keep `vitest` as a devDependency because hundreds of tests import `"vitest"` directly rather than `"vite-plus/test"`.
-- **`apps/platform`:** React Router `8.5.4`, React `19.2.9`, Tailwind `4.3.1`, drizzle-orm `0.45.2`, drizzle-kit `0.31.10`, `@neondatabase/serverless` `1.1.0`, `@electric-sql/pglite` `0.4.5` (tests), better-auth `1.6.22`, Playwright `1.63.0`, `cf` `1.0.0`.
+- **`apps/platform`:** React Router `8.5.4`, React `19.2.9`, Tailwind `4.3.1`, drizzle-orm `0.45.2`, drizzle-kit `0.31.10`, `@neondatabase/serverless` `1.1.0`, `pg` `8.20.0` (Hyperdrive requests), `@electric-sql/pglite` `0.4.5` (tests), better-auth `1.6.22`, Playwright `1.63.0`, `cf` `1.0.0`.
 
 ## Layout
 
