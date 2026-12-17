@@ -172,8 +172,6 @@ describe("worker entry fetch", () => {
     await first.settled();
     expect(close).toHaveBeenCalledTimes(1);
 
-    // Repeat anonymous request hits Worker cache without invoking the router
-    // or opening a DB scope.
     handled.context = undefined;
     const second = make_ctx();
     const res2 = await worker.fetch(
@@ -188,7 +186,6 @@ describe("worker entry fetch", () => {
     expect(close).toHaveBeenCalledTimes(1);
     expect(renders).toBe(1);
 
-    // Signed-in request bypasses the cached entry and runs origin.
     const authed = make_ctx();
     const res3 = await worker.fetch(
       new Request("https://x.test/marketplace", {

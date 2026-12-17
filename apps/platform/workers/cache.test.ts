@@ -33,8 +33,8 @@ const make_memory_cache = () => {
       return entry.response.clone();
     }),
     put: vi.fn(async (req: Request, res: Response) => {
-      // Simulate workerd reading the cloned body into cache storage and
-      // tracking Vary headers against the key Request.
+      // simulate workerd consuming the cloned body and matching Vary against
+      // the key request
       const body = await res.arrayBuffer();
       const vary = (res.headers.get("vary") ?? "")
         .split(",")
@@ -88,7 +88,7 @@ describe("worker cache: miss -> store -> hit", () => {
     await first_ctx.settled();
     expect(cache.put).toHaveBeenCalledTimes(1);
 
-    // Different browser Accept header (still HTML) shares the same cache entry.
+    // different browser Accept header still hits the same cache entry
     const second_ctx = make_ctx();
     const second = await with_worker_cache(
       new Request("https://better.giving/marketplace", {
@@ -104,7 +104,6 @@ describe("worker cache: miss -> store -> hit", () => {
     );
     expect(origin).toHaveBeenCalledTimes(1);
     expect(second_ctx.ctx.waitUntil).not.toHaveBeenCalled();
-    // Both match and put received a headerless canonical key Request.
     const matched_key = (cache.match as ReturnType<typeof vi.fn>).mock
       .calls[0]?.[0] as Request;
     const put_key = (cache.put as ReturnType<typeof vi.fn>).mock

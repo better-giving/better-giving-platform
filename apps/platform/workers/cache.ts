@@ -1,28 +1,27 @@
 import { prefers_markdown } from "#/.server/markdown/negotiate";
 import type { IWorkerCtx } from "$/cloudflare";
 
-// Worker Cache API (`caches.default`) wrapper for public GET responses that
-// already declare `Cache-Control: public, s-maxage=<seconds>`.
+// `caches.default` wrapper for public GET responses declaring
+// `Cache-Control: public, s-maxage=<seconds>`.
 //
-// Cloudflare's edge cache ignores arbitrary `Vary` headers and keys on the
-// request URL. Every request that depends on caller identity, session/flash
-// state, referral-cookie writes, or markdown content negotiation bypasses the
-// cache entirely, and responses with `Set-Cookie` or unsupported `Vary` headers
-// are never stored.
+// cloudflare's cache ignores arbitrary `Vary` headers and keys on the request
+// url, so requests tied to caller state, `?referrer=` cookie writes, or
+// markdown negotiation bypass it, and responses with `Set-Cookie` or unsafe
+// `Vary` headers are never stored.
 
 export interface IWorkerCache {
   match(request: Request): Promise<Response | undefined>;
   put(request: Request, response: Response): Promise<void>;
 }
 
-// Cookies that alter a response or trigger Set-Cookie on public routes:
+// cookies that alter a response or trigger Set-Cookie on public routes:
 // - bg_site_session / bg_site_flow: hosted site auth (.server/site-auth/*)
-// - bg-session / donations: legacy session & donor intent access (.server/cookie.ts)
-// - bg-draft: pre-verification registrant grant (.server/auth/draft-grant.ts)
-// - bg-toast: flash toast consumed and cleared by root-loader.ts on every page
-// Analytics/consent cookies (cc_cookie, _ga*), dashboard_rail, and
-// bg-registration (read only when ?referrer= is present or on /register) stay
-// cacheable so returning visitors keep getting cache hits.
+// - bg-session / donations: legacy session & donor intent (src/.server/cookie.ts)
+// - bg-draft: pre-verification registrant grant (src/.server/auth/draft-grant.ts)
+// - bg-toast: flash toast cleared by src/root-loader.ts on every page
+// analytics/consent cookies (cc_cookie, _ga*), dashboard_rail, and
+// bg-registration (read only on ?referrer= or /register) stay cacheable so
+// returning visitors keep getting cache hits
 const BYPASS_COOKIES = new Set([
   "bg_site_session",
   "bg_site_flow",
@@ -35,7 +34,7 @@ const BYPASS_COOKIES = new Set([
 const BETTER_AUTH_PREFIX = "better-auth.";
 const CACHEABLE_STATUSES = new Set([200, 301, 308]);
 // `accept` is safe because markdown-preferring requests bypass before lookup,
-// leaving HTML/JSON/data callers on a single representation per URL.
+// leaving HTML/JSON/data callers on a single representation per url
 const SAFE_VARY = new Set(["accept-encoding", "accept"]);
 
 function default_cache(): IWorkerCache | undefined {
@@ -74,9 +73,9 @@ export function should_bypass_request(request: Request): boolean {
 }
 
 export function cache_key_for(request: Request): Request {
-  // Canonical GET request carrying only the URL so anonymous callers across
-  // browsers share one cache entry, while HTML (`/path`) and single-fetch
-  // loader payloads (`/path.data`) remain naturally separated by pathname.
+  // headerless GET key carrying only the url so browsers share one cache entry,
+  // while HTML (`/path`) and single-fetch payloads (`/path.data`) stay separated
+  // by pathname
   return new Request(request.url, { method: "GET" });
 }
 
@@ -148,7 +147,7 @@ export async function with_worker_cache(
     const hit = await cache.match(key);
     if (hit) return hit;
   } catch {
-    // Fail open: a cache lookup error must never block the origin response.
+    // fail open: a cache lookup error must never block the origin response
   }
 
   const response = await origin();
