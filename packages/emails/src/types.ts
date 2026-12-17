@@ -17,4 +17,6 @@ export interface IDonation {
   amount: IAmount;
   to_name: string;
   program_name?: string;
+  /** e.g. "wire transfer": set only when the gift was sent straight to our bank */
+  bank_transfer?: string;
 }

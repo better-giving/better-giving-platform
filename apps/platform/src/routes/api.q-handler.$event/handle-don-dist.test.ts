@@ -66,6 +66,7 @@ vi.mock("$/pg/queries/dist", async (actual) => {
 });
 
 import { eq } from "drizzle-orm";
+import { render } from "react-email";
 import { db as app_db } from "$/pg/db";
 import { claim_dist_notice } from "$/pg/queries/dist";
 import { dists } from "$/pg/schema/dist";
@@ -747,5 +748,33 @@ describe("handle_don_dist redelivery", () => {
     expect(send_email_or_throw).not.toHaveBeenCalled();
     expect(country.country_update).not.toHaveBeenCalled();
     expect(fetch_spy).not.toHaveBeenCalled();
+  });
+});
+
+describe("handle_don_dist bank gift notice", () => {
+  const notice_text = async (via: string) => {
+    query_webhooks.mockResolvedValue([]);
+    await handle_don_dist(app_db, { ...eur_gift, via });
+    return render(send_email_or_throw.mock.calls[0]![0].node, {
+      plainText: true,
+    });
+  };
+
+  test.each([
+    ["wire", "Donation by wire transfer"],
+    ["ach", "Donation by ACH transfer"],
+  ])(
+    "a %s gift is named, and the notice says it isn't a payout",
+    async (via, item_label) => {
+      const text = await notice_text(via);
+      expect(text).toContain(item_label);
+      expect(text).toContain("It isn't a payout to your bank account.");
+    }
+  );
+
+  test("a card gift's notice is unchanged", async () => {
+    const text = await notice_text("stripe:card");
+    expect(text).toContain("Online donation");
+    expect(text).not.toContain("payout");
   });
 });

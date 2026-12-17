@@ -179,6 +179,33 @@ export const npos = pgTable(
   ]
 );
 
+export const npo_status_audit = pgTable(
+  "npo_status_audit",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    // intentionally no FK to npos.id so audit history survives even if an npo row is deleted
+    npo_id: integer("npo_id").notNull(),
+    field: text("field").$type<"active" | "published">().notNull(),
+    // null on INSERT (initial state); prior boolean value on UPDATE
+    old_value: boolean("old_value"),
+    new_value: boolean("new_value").notNull(),
+    db_user: text("db_user").notNull(),
+    actor: text("actor"),
+    source: text("source").notNull(),
+    changed_at: timestamptz_now("changed_at"),
+  },
+  (t) => [
+    check(
+      "npo_status_audit_field_check",
+      sql`${t.field} IN ('active', 'published')`
+    ),
+    index("npo_status_audit_npo_id_changed_at_idx").on(
+      t.npo_id,
+      t.changed_at.desc()
+    ),
+  ]
+);
+
 export const npo_media = pgTable(
   "npo_media",
   {

@@ -195,6 +195,28 @@ describe("donation thank-you loader", () => {
     expect(d).toMatchObject(DONOR_PRIVATE);
   });
 
+  it.each(["wire", "ach"] as const)(
+    "withholds bank transfer reference and settlement fee breakdown from the signed-in donor on %s gifts",
+    async (via) => {
+      m.donation_get.mockResolvedValue({
+        ...don,
+        via,
+        via_extra: "TRANSFER-PRIVATE-401",
+      });
+      m.get_session.mockResolvedValue({ user: { email: DONOR_EMAIL } });
+
+      const d = await call();
+
+      expect(d).toMatchObject({
+        from_email: DONOR_EMAIL,
+        from_name: "Dana Donor",
+        is_donor: true,
+      });
+      expect(d).not.toHaveProperty("via_extra");
+      expect(d).not.toHaveProperty("settlement");
+    }
+  );
+
   it("recognizes the donor whatever the case of the stored email", async () => {
     m.donation_get.mockResolvedValue({ ...don, from_email: "Donor@Test.com" });
     m.get_session.mockResolvedValue({ user: { email: DONOR_EMAIL } });

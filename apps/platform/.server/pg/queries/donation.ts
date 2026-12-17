@@ -1161,6 +1161,14 @@ export async function mark_receipt_sent(
     .where(eq(donations.id, donation_id));
 }
 
+export async function receipt_was_sent(donation_id: string): Promise<boolean> {
+  const [row] = await db
+    .select({ at: donations.receipt_sent_at })
+    .from(donations)
+    .where(eq(donations.id, donation_id));
+  return row?.at != null;
+}
+
 /**
  * mark a deposit that arrived in an asset other than the donation's own
  * `currency`, so ops can find it: nothing settles a held donation on its own,

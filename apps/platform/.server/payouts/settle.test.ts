@@ -890,10 +890,12 @@ describe("settle_npo_payouts", () => {
     const npo = await seed_npo({ cash: 500 });
     await seed_payout(npo.id, "p-1", 60);
     await seed_payout(npo.id, "p-2", 40);
-    const quote_failed = new Error("wise quote 503");
+    const quote_failed = [
+      { code: "error.route.not.supported", message: "route paused" },
+    ];
     const pay = vi.fn<Pay>(async () => {
       fail_move.from = "processing";
-      throw new NotFundedError(quote_failed);
+      throw new NotFundedError(quote_failed, "quote");
     });
 
     const res = await settle_npo_payouts(npo, ["p-1", "p-2"], {
@@ -909,7 +911,11 @@ describe("settle_npo_payouts", () => {
     });
     expect(report_error).toHaveBeenCalledWith(
       quote_failed,
-      expect.objectContaining({ ref, payout_ids: ["p-1", "p-2"] })
+      expect.objectContaining({
+        ref,
+        payout_ids: ["p-1", "p-2"],
+        step: "quote",
+      })
     );
     expect(send_alert).toHaveBeenCalledOnce();
     const [alert] = send_alert.mock.calls[0]!;
@@ -917,7 +923,10 @@ describe("settle_npo_payouts", () => {
     expect(alert.title).toMatch(/not funded/);
     expect(alert.body).toMatch(/safe to reset to pending/);
     expect(alert.body).toContain(ref);
-    expect(alert.body).toContain("wise quote 503");
+    expect(alert.body).toContain(
+      "quote: error.route.not.supported: route paused"
+    );
+    expect(alert.body).not.toContain("[object Object]");
     expect(alert.fields).toContainEqual({
       name: "payout_ids",
       value: "p-1, p-2",
@@ -1240,7 +1249,13 @@ describe("settle_npo_payouts: owed deductions", () => {
     });
 
     const [ref] = pay.mock.calls[0]!;
-    expect(res).toEqual({ status: "released", ref });
+    expect(res).toEqual({
+      status: "released",
+      ref,
+      total: 406.8,
+      payout_ids: ["p-1"],
+      reason: "insufficient balance",
+    });
     expect(await payout_types()).toEqual({ "p-1": "pending" });
     expect(await owed()).toEqual([
       { donation_id: "don-owed", credited_back_usd: 0, outstanding_usd: 93.2 },

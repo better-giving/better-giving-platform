@@ -28,7 +28,7 @@ import { partner_members } from "../schema/partner";
 import { user_npo_memberships } from "../schema/user";
 import { v_contributions } from "../schema/views";
 import { to_target } from "./fmt";
-import type { DbOrTx } from "./helpers";
+import type { DbOrTx, Tx } from "./helpers";
 
 export { npo_donor_count } from "./donor";
 
@@ -389,6 +389,23 @@ export async function npo_put(db: DbOrTx, data: NpoInsert) {
 export const slug_change_refused =
   "Your Better Giving page link is already set and can't be changed";
 
+export interface INpoAuditContext {
+  actor?: string;
+  source?: string;
+}
+
+/** stamps transaction-local audit settings read by the `npos_status_audit_trg`
+ * trigger (`app.actor`, `app.source`). safe behind transaction poolers because
+ * `set_config(..., true)` resets when the transaction ends. */
+export async function set_npo_audit_context(
+  tx: Tx,
+  audit: INpoAuditContext
+): Promise<void> {
+  await tx.execute(
+    sql`select set_config('app.actor', ${audit.actor ?? ""}, true), set_config('app.source', ${audit.source ?? ""}, true)`
+  );
+}
+
 // no lookup sync needed — UNIQUE constraints handle slug/keyword/regnum.
 // a slug, once stored, is permanent: campaign and donate links depend on it.
 // the predicate and the write are one statement, so a concurrent first write
@@ -396,7 +413,8 @@ export const slug_change_refused =
 export async function npo_update(
   db: DbOrTx,
   id: number,
-  update: Partial<Omit<NpoInsert, "id">>
+  update: Partial<Omit<NpoInsert, "id">>,
+  audit?: INpoAuditContext
 ): Promise<void> {
   const same_or_unset =
     "slug" in update
@@ -408,16 +426,44 @@ export async function npo_update(
             : [])
         )
       : undefined;
-  const written = await db
-    .update(npos)
-    .set(update)
-    .where(
-      same_or_unset ? and(eq(npos.id, id), same_or_unset) : eq(npos.id, id)
-    )
-    .returning({ id: npos.id });
-  if ("slug" in update && written.length === 0) {
-    throw new Error(slug_change_refused);
+  const run = async (conn: DbOrTx) => {
+    const written = await conn
+      .update(npos)
+      .set(update)
+      .where(
+        same_or_unset ? and(eq(npos.id, id), same_or_unset) : eq(npos.id, id)
+      )
+      .returning({ id: npos.id });
+    if ("slug" in update && written.length === 0) {
+      throw new Error(slug_change_refused);
+    }
+  };
+  if (
+    audit &&
+    (audit.actor || audit.source) &&
+    (update.active !== undefined || update.published !== undefined)
+  ) {
+    await db.transaction(async (tx) => {
+      // save and restore prior transaction-local settings so a nested call
+      // inside an outer tx does not leak its actor/source to later writes;
+      // on error, rollback/savepoint rollback reverts set_config automatically
+      const prev = await tx.execute<{
+        actor: string | null;
+        source: string | null;
+      }>(
+        sql`select current_setting('app.actor', true) as actor, current_setting('app.source', true) as source`
+      );
+      await set_npo_audit_context(tx, audit);
+      await run(tx);
+      const row = prev.rows[0];
+      await set_npo_audit_context(tx, {
+        actor: row?.actor ?? "",
+        source: row?.source ?? "",
+      });
+    });
+    return;
   }
+  await run(db);
 }
 
 // balance-only adjustment — values are signed

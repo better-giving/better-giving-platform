@@ -41,7 +41,7 @@ export const loader = async ({ url }: Route.LoaderArgs) => {
     )
     .where(
       and(
-        inArray(donations.via, ["cheque", "daf", "stocks"]),
+        inArray(donations.via, ["cheque", "daf", "stocks", "ach", "wire"]),
         decoded ? sql`${donations.created_at} < ${decoded}` : undefined
       )
     )

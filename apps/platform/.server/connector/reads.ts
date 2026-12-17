@@ -605,6 +605,7 @@ type PayMethod =
   | "check"
   | "card"
   | "ach"
+  | "wire"
   | "paypal"
   | "venmo"
   | "daf"
@@ -612,6 +613,7 @@ type PayMethod =
 type GiftFrequency = "one_time" | "monthly" | "yearly";
 
 export function payment_method(via: string): PayMethod {
+  if (via === "wire") return "wire";
   if (via === "cash") return "cash";
   if (via === "check" || via === "cheque") return "check";
   if (via.startsWith("crypto")) return "crypto";

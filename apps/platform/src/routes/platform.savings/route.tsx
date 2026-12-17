@@ -43,7 +43,7 @@ function Page({ loaderData }: Route.ComponentProps) {
   const top_holders = ltd ? top_holders_fn(ltd.balances) : [];
 
   return (
-    <div className="px-4 py-4 md:px-10 md:py-8 w-full max-w-4xl grid content-start gap-6">
+    <div className="px-4 py-4 md:px-10 md:py-8 w-full max-w-4xl grid content-start gap-8">
       <h1 className="sr-only">Savings</h1>
       {ltd ? (
         <>
@@ -90,8 +90,8 @@ function Page({ loaderData }: Route.ComponentProps) {
             </ResponsiveContainer>
           </section>
 
-          <section className="card">
-            <div className="flex items-center justify-between mb-4">
+          <section>
+            <div className="flex items-center justify-between mb-2">
               <h2 className="text-lg">Recent balance snapshots</h2>
               {logs_bal_next && (
                 <Link to="balance-history" className="text-sm link">
@@ -108,8 +108,8 @@ function Page({ loaderData }: Route.ComponentProps) {
         </div>
       )}
 
-      <section className="card">
-        <div className="flex items-center gap-x-2 mb-4">
+      <section>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-2 mb-2">
           <h2 className="font-bold text-lg">Recent interests</h2>
           <NavLink
             replace
@@ -143,7 +143,7 @@ interface ITopSavers {
 
 function TopSavers({ holders, total }: ITopSavers) {
   return (
-    <section className="card">
+    <section>
       <h2 className="font-bold text-base mb-2">
         Top savers <span className="text-sm text-gray-11">( of {total} )</span>
       </h2>

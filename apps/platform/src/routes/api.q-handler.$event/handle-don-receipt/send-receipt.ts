@@ -1,11 +1,15 @@
 import { donation_receipt, type IDonor } from "emails";
 import type { IDonation } from "@/donations";
+import { bank_transfer_name } from "@/donations/helpers";
 import { send_email_or_throw } from "$/email";
 import { build_receipt } from "$/receipt";
 
 export const send_receipt = async (d: IDonation) => {
   const donor: IDonor = {
-    first_name: d.from_name?.split(" ")[0] ?? "Donor",
+    // bank gifts often come from organizations, whose first word is no greeting
+    first_name:
+      (bank_transfer_name(d.via) ? d.from_name : d.from_name?.split(" ")[0]) ??
+      "Donor",
     full_name: d.from_name ?? "Valued Donor",
     address: [
       d.from_addr_street,

@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import {
   afterAll,
   afterEach,
@@ -12,7 +12,7 @@ import {
 import type { IMsg } from "@/queue/types";
 import { user } from "$/pg/schema/auth";
 import { banking_apps } from "$/pg/schema/banking";
-import { npos } from "$/pg/schema/npo";
+import { npo_status_audit, npos } from "$/pg/schema/npo";
 import { registrations } from "$/pg/schema/registration";
 import { user_npo_memberships } from "$/pg/schema/user";
 import type { TestDb } from "$/pg/test-utils/pglite";
@@ -109,6 +109,7 @@ vi.mock("$/kit/stripe", () => ({ stripe: { accounts } }));
 import type { ReactNode } from "react";
 import { render } from "react-email";
 import Stripe from "stripe";
+import { user_ctx } from "#/.server/auth";
 import { handle_reg_updated } from "#/routes/api.q-handler.$event/handle-reg";
 import { DEDUPE_WINDOW_MS, enqueue, schedule } from "$/kit/queue";
 import { wise } from "$/kit/wise";
@@ -163,6 +164,7 @@ beforeEach(async () => {
   await db.delete(user_npo_memberships);
   await db.delete(banking_apps);
   await db.delete(registrations);
+  await db.delete(npo_status_audit);
   await db.delete(npos);
   await db.delete(user);
   enqueued.length = 0;
@@ -189,7 +191,11 @@ afterEach(() => {
 });
 
 /** a thrown `Response` is the refusal; anything else is the action's answer */
-const verdict = (type: "approved" | "rejected", reason = "no") =>
+const verdict = (
+  type: "approved" | "rejected",
+  reason = "no",
+  actor?: string
+) =>
   Promise.resolve(
     action({
       request: new Request(
@@ -201,7 +207,12 @@ const verdict = (type: "approved" | "rejected", reason = "no") =>
         }
       ),
       params: { id: RID, verdict: type },
-      context: {} as any,
+      context: actor
+        ? {
+            get: (k: unknown) =>
+              k === user_ctx ? { email: actor } : undefined,
+          }
+        : ({} as any),
     } as any)
   ).then(
     (res) => res as Response,
@@ -541,6 +552,51 @@ describe("approve", () => {
 
     expect(await db.select().from(npos)).toHaveLength(1);
     expect((await reg_get(RID))?.status).toBe("02");
+    expect(
+      await db
+        .select()
+        .from(npo_status_audit)
+        .where(eq(npo_status_audit.source, "platform:application-approve"))
+    ).toEqual([]);
+  });
+
+  test("records initial npo status audit rows with reviewer email on approval", async () => {
+    const res = await verdict("approved", "no", "reviewer@better.giving");
+    expect(res.status).toBe(302);
+
+    const reg = await reg_get(RID);
+    const npo_id = reg!.status_approved_npo_id!;
+    const rows = await test_db
+      .current!.db.select()
+      .from(npo_status_audit)
+      .where(eq(npo_status_audit.npo_id, npo_id))
+      .orderBy(asc(npo_status_audit.id));
+
+    expect(rows).toHaveLength(2);
+    expect(
+      rows.map((r) => ({
+        field: r.field,
+        old_value: r.old_value,
+        new_value: r.new_value,
+        actor: r.actor,
+        source: r.source,
+      }))
+    ).toEqual([
+      {
+        field: "active",
+        old_value: null,
+        new_value: true,
+        actor: "reviewer@better.giving",
+        source: "platform:application-approve",
+      },
+      {
+        field: "published",
+        old_value: null,
+        new_value: false,
+        actor: "reviewer@better.giving",
+        source: "platform:application-approve",
+      },
+    ]);
   });
 
   describe("a stripe account held elsewhere", () => {

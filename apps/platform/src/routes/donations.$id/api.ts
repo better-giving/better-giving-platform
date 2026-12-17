@@ -13,7 +13,7 @@ import {
 } from "#/.server/cookie";
 import { dataWithSuccess } from "#/.server/toast";
 import { emails as bg_emails } from "@/constants/common";
-import { is_paid } from "@/donations/helpers";
+import { bank_transfer_name, is_paid } from "@/donations/helpers";
 import type { IDonation } from "@/donations/interfaces";
 import { to_pretty_utc } from "@/helpers/date";
 import { to_amount } from "@/helpers/email";
@@ -121,10 +121,18 @@ export const loader = async ({ request, params, url }: Route.LoaderArgs) => {
       : href("/org/:org", { org: don.to_id });
   const profile_url = `${base_url}${profile_path}`;
 
+  const donor_don = bank_transfer_name(don.via)
+    ? (() => {
+        const { via_extra: _, settlement: __, ...safe } = don;
+        return safe;
+      })()
+    : don;
+
   return {
     ...to_public(don),
     // the whole row, private fields included, and the match outcome are the donor's alone
-    ...(is_donor ? { ...don, ...(await match_outcome(don)) } : {}),
+    // (bank transfer references and internal bank fee parts stay private)
+    ...(is_donor ? { ...donor_don, ...(await match_outcome(don)) } : {}),
     is_donor,
     donate_url,
     donate_thanks_url,

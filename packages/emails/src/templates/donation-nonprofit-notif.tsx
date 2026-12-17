@@ -17,6 +17,11 @@ export interface IData extends IDonation {
   from_private_msg_to_to?: string;
 }
 
+const item = (d: IData) => {
+  if (d.bank_transfer) return `Donation by ${d.bank_transfer}`;
+  return d.is_recurring ? "Online recurring donation" : "Online donation";
+};
+
 function Jsx(d: IData) {
   return (
     <PublicLayout type="donation">
@@ -24,13 +29,15 @@ function Jsx(d: IData) {
       <Text>
         {d.to_name} has received a donation via Better Giving. You can also see
         a record of this donation in your Better Giving dashboard.
+        {d.bank_transfer &&
+          " This confirms the gift. It isn't a payout to your bank account."}
       </Text>
       <KeyValue label="Transaction ID" value={d.id} />
-      <KeyValue label="Transaction date" value={d.date} />
       <KeyValue
-        label="Item"
-        value={d.is_recurring ? "Online recurring donation" : "Online donation"}
+        label={d.bank_transfer ? "Date recorded" : "Transaction date"}
+        value={d.date}
       />
+      <KeyValue label="Item" value={item(d)} />
       <KeyValue label="Quantity" value={format_amount(d.amount)} />
       {d.program_name && <KeyValue label="Program" value={d.program_name} />}
 

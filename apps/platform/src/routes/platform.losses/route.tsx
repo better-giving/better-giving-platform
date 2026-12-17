@@ -17,7 +17,7 @@ function Page({ loaderData }: Route.ComponentProps) {
   const total = ltd?.total ?? 0;
 
   return (
-    <div className="px-4 py-4 md:px-10 md:py-8 w-full max-w-4xl grid content-start gap-6">
+    <div className="px-4 py-4 md:px-10 md:py-8 w-full max-w-4xl grid content-start gap-8">
       <h1 className="sr-only">Losses</h1>
       {/* summary */}
       <div className="grid grid-cols-2 gap-4">
@@ -25,8 +25,8 @@ function Page({ loaderData }: Route.ComponentProps) {
       </div>
 
       {/* per-npo breakdown */}
-      <section className="card">
-        <h2 className="font-bold text-lg mb-1">Losses per nonprofit</h2>
+      <section>
+        <h2 className="font-bold text-lg mb-2">Losses per nonprofit</h2>
         {npo_losses.length > 0 ? (
           <div className="table-scroll">
             <table className="table">
@@ -51,14 +51,16 @@ function Page({ loaderData }: Route.ComponentProps) {
             </table>
           </div>
         ) : (
-          <EmptyState>No per-NPO data yet</EmptyState>
+          <div className="bg-card rounded border border-hairline px-4">
+            <EmptyState>No per-NPO data yet</EmptyState>
+          </div>
         )}
       </section>
 
       {/* recent loss logs */}
-      <section className="card">
-        <div className="flex items-center justify-between">
-          <h2 className="font-bold text-lg mb-1">Recent loss logs</h2>
+      <section>
+        <div className="flex items-center justify-between mb-2">
+          <h2 className="font-bold text-lg">Recent loss logs</h2>
           {logs_next && (
             <Link to="logs" className="text-sm link">
               See all
@@ -68,7 +70,9 @@ function Page({ loaderData }: Route.ComponentProps) {
         {logs.length > 0 ? (
           <LogsTable items={logs} />
         ) : (
-          <EmptyState>No loss logs yet</EmptyState>
+          <div className="bg-card rounded border border-hairline px-4">
+            <EmptyState>No loss logs yet</EmptyState>
+          </div>
         )}
       </section>
     </div>

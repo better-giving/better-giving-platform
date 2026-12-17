@@ -181,6 +181,24 @@ async function process_item(npo_id: number, items: IPayout<IPendingStatus>[]) {
       });
       return;
     }
+    if (res.status === "released") {
+      console.info(`npo:${npo_id} not paid: released (${res.reason})`);
+      await aws_monitor.send_alert({
+        type: "ERROR",
+        from: fn,
+        title: `Grant not paid for npo:${npo.id}: ${npo.name}`,
+        body: [
+          `Payouts were released back to pending after a pre-funding refusal and will retry on the next run: ${res.reason}`,
+          `Payout IDs (${res.payout_ids.length}): ${res.payout_ids.join(", ")}`,
+        ].join("\n"),
+        fields: [
+          { name: "amount", value: res.total.toString() },
+          { name: "recipient", value: wise_id ?? "none" },
+          { name: "ref_id", value: res.ref },
+        ],
+      });
+      return;
+    }
     if (res.status !== "settled") {
       console.info(
         `npo:${npo_id} not paid: ${wired ? "manual wire" : res.status}`
