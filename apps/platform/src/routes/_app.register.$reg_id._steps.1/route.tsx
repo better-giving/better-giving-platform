@@ -1,6 +1,8 @@
 import { Field, LoadText, Select } from "@better-giving/ui";
+import { useEffect, useRef } from "react";
 import type { SubmitHandler } from "react-hook-form";
 import { useFetcher, useNavigate, useRouteLoaderData } from "react-router";
+import { FormNotice } from "#/pages/@sections/form-notice";
 import { step_loader } from "#/pages/registration/data/step-loader";
 import {
   GRANT_STEP,
@@ -8,7 +10,7 @@ import {
   next_step,
   steps,
 } from "#/pages/registration/routes";
-import type { Reg$IdData } from "#/pages/registration/types";
+import type { Reg$IdData, TStepAnswer } from "#/pages/registration/types";
 import { update_action } from "#/pages/registration/update-action";
 import type { TRegUpdate, TRole } from "@/reg";
 import { Progress } from "@/reg/progress";
@@ -26,7 +28,7 @@ export const action = update_action(next_step[GRANT_STEP], {
 });
 
 export default function Page({ loaderData: reg }: Route.ComponentProps) {
-  const fetcher = useFetcher();
+  const fetcher = useFetcher<TStepAnswer>();
   const {
     register,
     errors,
@@ -40,6 +42,21 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
   const { connect_routing } = useRouteLoaderData(
     "routes/_app.register.$reg_id"
   ) as Reg$IdData;
+
+  const refusal =
+    fetcher.state === "idle" &&
+    typeof fetcher.data === "object" &&
+    fetcher.data !== null
+      ? fetcher.data
+      : undefined;
+  const message = refusal && "message" in refusal ? refusal.message : undefined;
+  const notice_ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (refusal && "message" in refusal && refusal.message) {
+      notice_ref.current?.focus();
+    }
+  }, [refusal]);
 
   const submit: SubmitHandler<FV> = async (fv) => {
     if (!isDirty && new Progress(reg, connect_routing).contact) {
@@ -66,8 +83,12 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
     });
   };
 
+  const clear_refusal = () => {
+    if (fetcher.data) fetcher.reset();
+  };
+
   return (
-    <form className="w-full" onSubmit={handleSubmit(submit)}>
+    <form className="w-full" onSubmit={handleSubmit(submit, clear_refusal)}>
       <h2 className="text-center sm:text-left text-xl mb-2">
         Let's start with your contact details
       </h2>
@@ -171,6 +192,11 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
           placeholder="Referral Code"
           error={errors.rm_referral_code?.message}
         />
+      )}
+      {message && (
+        <FormNotice ref={notice_ref} classes="mt-6">
+          {message}
+        </FormNotice>
       )}
       <button
         type="submit"

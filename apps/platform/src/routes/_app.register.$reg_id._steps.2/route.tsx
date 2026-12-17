@@ -7,7 +7,7 @@ import {
   Select,
   UrlInput,
 } from "@better-giving/ui";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { SubmitHandler } from "react-hook-form";
 import {
   NavLink,
@@ -17,6 +17,7 @@ import {
 } from "react-router";
 import { base_url } from "#/constants/env";
 import { TERMS_OF_USE_NPO } from "#/constants/urls";
+import { FormNotice } from "#/pages/@sections/form-notice";
 import { step_loader } from "#/pages/registration/data/step-loader";
 import { after_org, steps } from "#/pages/registration/routes";
 import type { Reg$IdData, TStepAnswer } from "#/pages/registration/types";
@@ -58,13 +59,25 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
     dirtyFields: df,
   } = use_rhf(reg);
 
-  const refusal = fetcher.data;
+  const refusal =
+    fetcher.state === "idle" &&
+    typeof fetcher.data === "object" &&
+    fetcher.data !== null
+      ? fetcher.data
+      : undefined;
+  const message = refusal && "message" in refusal ? refusal.message : undefined;
+  const notice_ref = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
-    const taken =
-      refusal && "field_errors" in refusal
-        ? refusal.field_errors.o_slug
-        : undefined;
-    if (taken) setError("o_slug", { message: taken }, { shouldFocus: true });
+    if (!refusal) return;
+    if ("field_errors" in refusal) {
+      const taken = refusal.field_errors.o_slug;
+      if (taken) setError("o_slug", { message: taken }, { shouldFocus: true });
+      return;
+    }
+    if ("message" in refusal && refusal.message) {
+      notice_ref.current?.focus();
+    }
   }, [refusal, setError]);
 
   const submit: SubmitHandler<FV> = async (fv) => {
@@ -88,8 +101,12 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
     });
   };
 
+  const clear_refusal = () => {
+    if (fetcher.data) fetcher.reset();
+  };
+
   return (
-    <form className="w-full" onSubmit={handleSubmit(submit)}>
+    <form className="w-full" onSubmit={handleSubmit(submit, clear_refusal)}>
       <h2 className="text-center sm:text-left text-xl mb-2">
         Organization details
       </h2>
@@ -155,6 +172,11 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
         </ExtLink>
         .
       </p>
+      {message && (
+        <FormNotice ref={notice_ref} classes="mt-4">
+          {message}
+        </FormNotice>
+      )}
       <Actions classes="mt-8">
         <NavLink
           aria-disabled={fetcher.state !== "idle"}

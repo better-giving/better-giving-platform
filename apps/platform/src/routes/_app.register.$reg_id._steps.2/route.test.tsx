@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 import { page, userEvent } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
+import { resp } from "@/helpers/https";
 
 // the page's own server modules: the stub supplies its loader and action
 vi.mock("#/pages/registration/data/step-loader", () => ({
@@ -264,5 +265,125 @@ describe("step 2 organization slug", () => {
     const field = sub.element().parentElement as HTMLElement;
     expect(field.scrollWidth).toBeLessThanOrEqual(field.clientWidth);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(375);
+  });
+});
+
+describe("step 2 website validation and server refusals", () => {
+  test("refuses a spaced website before submitting, then saves once fixed", async () => {
+    let body: unknown;
+    const action = vi.fn(async ({ request }: { request: Request }) => {
+      body = await request.json();
+      return redirect(`/register/${RID}/3`);
+    });
+    const { screen } = await render_step(action, { o_website: undefined });
+    const website = screen.getByLabelText("Website of your organization");
+
+    await website.fill("Kebenei Foundation Official");
+    await continue_(screen);
+
+    await expect
+      .element(
+        screen.getByText("enter a web address without spaces", { exact: true })
+      )
+      .toBeVisible();
+    await expect.element(website).toHaveAttribute("aria-invalid", "true");
+    await expect.element(website).toHaveFocus();
+    expect(action).not.toHaveBeenCalled();
+
+    await website.fill("kebeneifoundation.org");
+    await continue_(screen);
+
+    await expect.element(screen.getByText("step three")).toBeVisible();
+    expect(action).toHaveBeenCalledOnce();
+    expect(body).toEqual({
+      update_type: "org",
+      o_website: "https://kebeneifoundation.org",
+    });
+  });
+
+  test.each(["", "   "])(
+    "requires a website when %j is submitted",
+    async (value) => {
+      const action = vi.fn();
+      const { screen } = await render_step(action, { o_website: undefined });
+      const website = screen.getByLabelText("Website of your organization");
+
+      if (value) await website.fill(value);
+      await continue_(screen);
+
+      await expect
+        .element(screen.getByText("required", { exact: true }))
+        .toBeVisible();
+      await expect.element(website).toHaveAttribute("aria-invalid", "true");
+      await expect.element(website).toHaveFocus();
+      expect(action).not.toHaveBeenCalled();
+    }
+  );
+
+  test.each(["N/A", "http://kebenei.org", "kebenei%20foundation.org"])(
+    "refuses invalid website %s on the client",
+    async (value) => {
+      const action = vi.fn();
+      const { screen } = await render_step(action, { o_website: undefined });
+      const website = screen.getByLabelText("Website of your organization");
+
+      await website.fill(value);
+      await continue_(screen);
+
+      await expect
+        .element(screen.getByText("invalid url", { exact: true }))
+        .toBeVisible();
+      await expect.element(website).toHaveAttribute("aria-invalid", "true");
+      await expect.element(website).toHaveFocus();
+      expect(action).not.toHaveBeenCalled();
+    }
+  );
+
+  test("focuses repeated identical server refusals, clears the notice on client error, then advances on retry", async () => {
+    const bodies: unknown[] = [];
+    const action = vi
+      .fn(async ({ request }: { request: Request }) => {
+        bodies.push(await request.json());
+        return redirect(`/register/${RID}/3`);
+      })
+      .mockImplementationOnce(async ({ request }: { request: Request }) => {
+        bodies.push(await request.json());
+        return resp.fail(400, "invalid url");
+      })
+      .mockImplementationOnce(async ({ request }: { request: Request }) => {
+        bodies.push(await request.json());
+        return resp.fail(400, "invalid url");
+      });
+    const { screen } = await render_step(action, { o_website: undefined });
+    const website = screen.getByLabelText("Website of your organization");
+
+    await website.fill("kebeneifoundation.org");
+    await continue_(screen);
+
+    const notice = screen.getByRole("alert");
+    await expect.element(notice).toBeVisible();
+    await expect.element(notice).toHaveTextContent("invalid url");
+    await expect.element(notice).toHaveFocus();
+
+    // second identical refusal still moves focus back from Continue to the alert
+    await continue_(screen);
+    await expect.element(notice).toHaveFocus();
+
+    // a subsequent client validation error clears the stale server notice
+    await website.fill("Kebenei Foundation");
+    await continue_(screen);
+    await expect.element(notice).not.toBeInTheDocument();
+    await expect.element(website).toHaveFocus();
+
+    await website.fill("kebeneifoundation.org");
+    await continue_(screen);
+
+    await expect.element(screen.getByText("step three")).toBeVisible();
+    expect(action).toHaveBeenCalledTimes(3);
+    expect(bodies).toHaveLength(3);
+    expect(bodies[2]).toEqual({
+      update_type: "org",
+      o_website: "https://kebeneifoundation.org",
+    });
   });
 });
