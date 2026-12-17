@@ -11,7 +11,7 @@ import {
   SERVER_KEYS,
   uploads_sourcemaps,
 } from "../../lib/env";
-import { check_env, invalid_stages, missing_keys } from "../../utils/check-env";
+import { check_env, missing_keys } from "../../utils/check-env";
 
 // node project, not browser: check_env reads `.env*` off disk, and this drives
 // `chdir` (main-thread only — see the node project's `pool` in vite.config.ts).
@@ -324,7 +324,7 @@ describe("check_env", () => {
   // at runtime, so a build must pass without them while dev still refuses.
   describe("build vs serve", () => {
     // pinned literal: a key moved in or out of the optional set changes it
-    const SERVE_REQUIRED_COUNT = 55;
+    const SERVE_REQUIRED_COUNT = 56;
     const blank = (keys: readonly string[]) =>
       Object.fromEntries(keys.map((k) => [k, ""]));
 
@@ -387,20 +387,6 @@ describe("check_env", () => {
       }
     });
 
-    test("build throws on an invalid VITE_STAGE but not an invalid STAGE", () => {
-      const restore = snapshot_env();
-      try {
-        local_layer.value = { STAGE: "prod" };
-        expect(() => check_env("test", true, "build")).not.toThrow();
-        local_layer.value = { VITE_STAGE: "prod" };
-        expect(() => check_env("test", true, "build")).toThrow(
-          /VITE_STAGE=prod/
-        );
-      } finally {
-        restore();
-      }
-    });
-
     test("build still runs the sentry and hosting guards", () => {
       const restore = snapshot_env();
       try {
@@ -433,7 +419,7 @@ describe("check_env", () => {
     test("validate=false skips every assertion even with a command", () => {
       const restore = snapshot_env();
       local_layer.value = {
-        VITE_STAGE: "prod",
+        VITE_STRIPE_PK: "",
         SENTRY_AUTH_TOKEN: "sntrys_real_token",
         SENTRY_PROJECT: "",
       };
@@ -445,7 +431,7 @@ describe("check_env", () => {
       }
     });
 
-    test("missing_keys and invalid_stages scope by command", () => {
+    test("missing_keys scopes by command", () => {
       const vars = Object.fromEntries(CLIENT_KEYS.map((k) => [k, "x"]));
       expect(missing_keys(vars, "build")).toEqual([]);
       expect(missing_keys({ ...vars, VITE_STRIPE_PK: "" }, "build")).toEqual([
@@ -456,18 +442,24 @@ describe("check_env", () => {
         expect.arrayContaining([
           "STAGE",
           "SITE_DOMAIN",
+          "CONNECTOR_RETURN_URL",
+          "EMAIL_SENDER_NAME",
           "DATABASE_URL",
           "WISE_API_TOKEN",
           "STRIPE_SECRET_KEY",
         ])
       );
       // optional keys are never reported, whatever the command
-      for (const k of ["HOSTING_URL", "SLACK_BOT_TOKEN", "OWED_DEDUCTIONS"]) {
+      for (const k of [
+        "HOSTING_URL",
+        "SLACK_BOT_TOKEN",
+        "OWED_DEDUCTIONS",
+        "SENTRY_DSN",
+        "ALLOW_TEST_KEYS",
+      ]) {
         expect(serve).not.toContain(k);
       }
       expect(serve).toHaveLength(SERVE_REQUIRED_COUNT);
-      expect(invalid_stages({ VITE_STAGE: "local" }, "build")).toEqual([]);
-      expect(invalid_stages({ VITE_STAGE: "local" })).toEqual(["STAGE"]);
     });
   });
 
@@ -493,12 +485,15 @@ describe("is_optional", () => {
 
   // the guard widens its argument to `string`, so anything can be asked — a
   // required key, a client key, a name in no registry at all.
-  test.each(["SENTRY_DSN", "STAGE", "VITE_SENTRY_DSN", "NOT_A_KEY"])(
-    "%s is not",
-    (k) => {
-      expect(is_optional(k)).toBe(false);
-    }
-  );
+  test.each([
+    "CONNECTOR_RETURN_URL",
+    "EMAIL_SENDER_NAME",
+    "STAGE",
+    "VITE_STRIPE_PK",
+    "NOT_A_KEY",
+  ])("%s is not", (k) => {
+    expect(is_optional(k)).toBe(false);
+  });
 });
 
 describe("declared_required_keys", () => {
@@ -582,21 +577,6 @@ describe("uploads_sourcemaps", () => {
   });
 });
 
-describe("invalid_stages", () => {
-  test.each(["local", "staging", "production"])("%s is a stage", (stage) => {
-    expect(invalid_stages({ STAGE: stage, VITE_STAGE: stage })).toEqual([]);
-  });
-
-  // both keys are reported, so one fixed value does not hide the other.
-  test.each([
-    ["an unknown value", { STAGE: "prod", VITE_STAGE: "staging" }, ["STAGE"]],
-    ["an absent key", { STAGE: "local" }, ["VITE_STAGE"]],
-    ["a blank value", { STAGE: "", VITE_STAGE: "" }, ["STAGE", "VITE_STAGE"]],
-  ] as const)("names the key carrying %s", (_case, vars, expected) => {
-    expect(invalid_stages(vars)).toEqual(expected);
-  });
-});
-
 // the deploy platform decides how an unset key reaches the build: vercel's
 // dashboard rejects a blank value, so an optional key can only be expressed
 // there by leaving it out. a build that refused to start over one cost a
@@ -627,6 +607,7 @@ describe("missing_keys", () => {
   // here, deliberately.
   test("the optional registry holds exactly these keys", () => {
     expect([...OPTIONAL_KEYS]).toEqual([
+      "SENTRY_DSN",
       "SENTRY_AUTH_TOKEN",
       "SENTRY_PROJECT",
       "ALCHEMY_SIGNING_KEY_ETH_MAINNET",
@@ -635,11 +616,16 @@ describe("missing_keys", () => {
       "STRIPE_CONNECT_CLIENT_ID",
       "STRIPE_CONNECT_WEBHOOK_SECRET",
       "STRIPE_CONNECT_ROUTING",
-      "CONNECTOR_RETURN_URL",
       "CONNECTOR_ORIGINS",
       "SLACK_BOT_TOKEN",
       "SMTP_PASSWORD",
       "HUBSPOT_ACCESS_TOKEN",
+      "EMAIL_OPTIONAL",
+      "HUBSPOT_OPTIONAL",
+      "SLACK_OPTIONAL",
+      "ALLOW_TEST_KEYS",
+      "ANVIL_TEST_MODE",
+      "COOKIE_CONSENT",
       "ASSETS_S3_ENDPOINT",
       "ASSETS_S3_BUCKET",
       "ASSETS_S3_ACCESS_KEY_ID",

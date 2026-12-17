@@ -10,7 +10,9 @@ const workers = vi.hoisted(() => ({
 }));
 vi.mock("cloudflare:workers", () => workers);
 
-const env = vi.hoisted(() => ({ stage: "test" }));
+const env = vi.hoisted(() => ({
+  email: { sender_name: "Better Giving 🧪", optional: true },
+}));
 vi.mock("./env", () => env);
 
 vi.mock("react-email", () => ({ render: async () => "<p>hi</p>" }));
@@ -38,7 +40,8 @@ const refusal = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   workers.env.EMAIL = { send };
-  env.stage = "test";
+  env.email.sender_name = "Better Giving 🧪";
+  env.email.optional = true;
   send.mockResolvedValue({ messageId: "<m-1@bg>" });
 });
 
@@ -89,7 +92,7 @@ const sender_refusal = () =>
     code: "E_SENDER_NOT_VERIFIED",
   });
 
-describe("off production, a sender that can't send", () => {
+describe("when EMAIL_OPTIONAL is on, a sender that can't send", () => {
   test("a sender-domain refusal resolves both sends without a report", async () => {
     send.mockRejectedValue(sender_refusal());
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -117,9 +120,9 @@ describe("off production, a sender that can't send", () => {
   });
 });
 
-describe("on production, a sender that can't send", () => {
+describe("when EMAIL_OPTIONAL is off, a sender that can't send", () => {
   beforeEach(() => {
-    env.stage = "production";
+    env.email.optional = false;
   });
 
   test("a sender-domain refusal throws for the queue's retry", async () => {

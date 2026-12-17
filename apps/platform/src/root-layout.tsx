@@ -2,10 +2,17 @@ import { AskHost, Toaster } from "@better-giving/ui";
 import { MotionConfig } from "motion/react";
 import type { PropsWithChildren } from "react";
 import { preconnect } from "react-dom";
-import { Links, Meta, Scripts, ScrollRestoration } from "react-router";
+import {
+  Links,
+  Meta,
+  Scripts,
+  ScrollRestoration,
+  useRouteLoaderData,
+} from "react-router";
 import { NavProgress } from "#/components/nav-progress";
 import { STATIC_ORIGIN } from "#/constants/urls";
 import { asset_origin } from "@/asset-origin";
+import type { loader as root_loader } from "./root-loader";
 import { useConsent } from "./use-consent";
 
 export function Layout({ children }: PropsWithChildren<{ classes?: string }>) {
@@ -23,13 +30,25 @@ export function Layout({ children }: PropsWithChildren<{ classes?: string }>) {
     preconnect(assets, { crossOrigin: "anonymous" });
   }
 
-  useConsent();
+  const root_data = useRouteLoaderData<typeof root_loader>("root");
+  useConsent(root_data?.cookie_consent ?? false);
 
   return (
     <html lang="en">
       <head>
         <meta charSet="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        {root_data?.sentry_dsn && (
+          <>
+            <meta name="sentry-dsn" content={root_data.sentry_dsn} />
+            {root_data.sentry_environment && (
+              <meta
+                name="sentry-environment"
+                content={root_data.sentry_environment}
+              />
+            )}
+          </>
+        )}
         {/* blocking, pre-paint: mirrors the dismissed banner from localStorage
             onto <html> so the css variant in announcement-banner.tsx empties
             the bar before first paint. must stay synchronous and inline —

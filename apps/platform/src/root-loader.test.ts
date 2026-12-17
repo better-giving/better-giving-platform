@@ -45,12 +45,22 @@ describe("referral attribution cookie", () => {
     expect(set_cookies(res)).toHaveLength(0);
   });
 
-  it("returns turnstile_site_key without setting cookies", async () => {
+  it("returns deployment runtime config without setting cookies", async () => {
     const res = (await loader({
       ...doc_args(req("https://bg.test/signup")),
-    } as any)) as { data?: { turnstile_site_key?: string } };
+    } as any)) as {
+      data?: {
+        turnstile_site_key?: string;
+        paypal_env?: string;
+        cookie_consent?: boolean;
+        sentry_dsn?: string | null;
+      };
+    };
 
     expect(res.data?.turnstile_site_key).toBe("test-only-turnstile-site-key");
+    expect(res.data?.paypal_env).toBe("sandbox");
+    expect(res.data?.cookie_consent).toBe(false);
+    expect(res.data?.sentry_dsn).toBeNull();
     expect(set_cookies(res)).toHaveLength(0);
   });
 });

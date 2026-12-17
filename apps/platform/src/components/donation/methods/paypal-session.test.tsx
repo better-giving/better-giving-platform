@@ -30,8 +30,8 @@ const session = vi.hoisted(() => (opts: { onError: (e: Error) => void }) => ({
   },
 }));
 
-vi.mock("@paypal/paypal-js/sdk-v6", () => ({
-  loadCoreSdkScript: async () => ({
+const load_core_sdk = vi.hoisted(() =>
+  vi.fn(async (_opts?: { environment?: string }) => ({
     createInstance: async () => ({
       findEligibleMethods: async () => ({
         isEligible: (m: string) =>
@@ -41,7 +41,11 @@ vi.mock("@paypal/paypal-js/sdk-v6", () => ({
       createPayPalSubscriptionPaymentSession: session,
       createVenmoOneTimePaymentSession: session,
     }),
-  }),
+  }))
+);
+
+vi.mock("@paypal/paypal-js/sdk-v6", () => ({
+  loadCoreSdkScript: load_core_sdk,
 }));
 
 const init = (): TDonation => ({
@@ -89,6 +93,27 @@ afterEach(() => {
 });
 
 describe("paypal express: no eligible funding method", () => {
+  test("passes the root loader's paypal_env to loadCoreSdkScript", async () => {
+    load_core_sdk.mockClear();
+    const Stub = stb(
+      <Context {...init()}>
+        <Paypal
+          {...express}
+          frequency="one-time"
+          validate={async () => true}
+          on_error={vi.fn()}
+          on_unavailable={vi.fn()}
+        />
+      </Context>,
+      { root: { paypal_env: "production" } as never }
+    );
+    await render(<Stub />);
+
+    await vi.waitFor(() =>
+      expect(load_core_sdk).toHaveBeenCalledWith({ environment: "production" })
+    );
+  });
+
   test("is reported as unavailable, not as a payment error", async () => {
     sdk.eligible = false;
     const on_error = vi.fn();

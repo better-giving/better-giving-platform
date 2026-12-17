@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
-import { createRoutesStub } from "react-router";
+import { createRoutesStub, Outlet } from "react-router";
 import { describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { doc_args } from "#/__tests__/fixtures/route-args";
@@ -30,7 +30,10 @@ const stb = (node: ReactNode) =>
   createRoutesStub([
     {
       path: "/",
-      Component: () => node,
+      id: "root",
+      loader: () => ({ paypal_env: "sandbox" as const }),
+      children: [{ index: true, Component: () => node }],
+      Component: Outlet,
       HydrateFallback: () => null,
     },
   ]);

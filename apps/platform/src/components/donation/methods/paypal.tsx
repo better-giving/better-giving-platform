@@ -5,10 +5,11 @@ import type {
   SdkInstance,
 } from "@paypal/paypal-js/sdk-v6";
 import { useEffect, useRef } from "react";
-import { href } from "react-router";
-import { paypal_client_id, stage } from "#/constants/env";
+import { href, useRouteLoaderData } from "react-router";
+import { paypal_client_id } from "#/constants/env";
 import { paypal_currencies } from "#/constants/paypal";
 import { report_degraded, report_error } from "#/errors/report";
+import type { loader as root_loader } from "#/root-loader";
 import { paypal_charge } from "#/routes/api.donation-intents/paypal/charge";
 import {
   paypal_capture_outcome,
@@ -61,9 +62,7 @@ interface Props extends IPayPalExpress {
   classes?: string;
 }
 
-// v6 environment — required by loadCoreSdkScript (no silent sandbox default)
-const PP_ENV: "production" | "sandbox" =
-  stage === "production" ? "production" : "sandbox";
+type PaypalEnv = "production" | "sandbox";
 
 const COMPONENTS = [
   "paypal-payments",
@@ -74,10 +73,16 @@ type Sdk = SdkInstance<typeof COMPONENTS>;
 
 // cache the namespace + sdk instance across mounts. v6 does not carry
 // currency in the script URL, so we don't re-init when currency changes.
+let _env: PaypalEnv | null = null;
 let _ns: Promise<PayPalV6Namespace | null> | null = null;
 let _sdk: Promise<Sdk> | null = null;
-const get_sdk = (): Promise<Sdk> => {
-  if (_sdk) return _sdk;
+const get_sdk = (environment: PaypalEnv): Promise<Sdk> => {
+  if (_sdk && _env === environment) return _sdk;
+  if (_env !== environment) {
+    _ns = null;
+    _sdk = null;
+    _env = environment;
+  }
   // dynamic import: @vercel/nft still mis-traces the `./sdk-v6` subpath and
   // resolves a static SSR import to the v5 entry on Vercel — even on 10.0.3,
   // which added the `default` export condition (that bump did NOT fix it; see
@@ -85,7 +90,7 @@ const get_sdk = (): Promise<Sdk> => {
   // named 'loadCoreSdkScript'". browser bundle is fine; only SSR needs gating.
   if (!_ns)
     _ns = import("@paypal/paypal-js/sdk-v6").then((m) =>
-      m.loadCoreSdkScript({ environment: PP_ENV })
+      m.loadCoreSdkScript({ environment })
     );
   const sdk = _ns.then((ns) => {
     if (!ns) throw new Error("paypal v6 namespace failed to load");
@@ -100,6 +105,7 @@ const get_sdk = (): Promise<Sdk> => {
     if (_sdk === sdk) {
       _sdk = null;
       _ns = null;
+      _env = null;
     }
   });
   _sdk = sdk;
@@ -155,6 +161,9 @@ export function Paypal({
   const redirect_ref = useRef(redirect);
   redirect_ref.current = redirect;
 
+  const root_data = useRouteLoaderData<typeof root_loader>("root");
+  const paypal_env = root_data?.paypal_env;
+
   useEffect(() => {
     let mounted = true;
     let cleanup: (() => void) | null = null;
@@ -162,11 +171,12 @@ export function Paypal({
     root_ref.current?.classList.add("h-0", "overflow-hidden", "-mt-2");
 
     const init = async () => {
+      if (!paypal_env) throw new Error("paypal_env is not configured");
       // get_sdk clears its cache on failure, so the second call re-runs the
       // whole chain — chunk import, script tag, createInstance — rather than
       // handing back the first attempt's rejection. same for loadCoreSdkScript,
       // which only reuses a <script> still marked pending.
-      const sdk = await retry_once(get_sdk);
+      const sdk = await retry_once(() => get_sdk(paypal_env));
       if (!mounted || !container_ref.current) return;
 
       // v6 eligibility check — funding methods are not chosen by url params
@@ -474,7 +484,7 @@ export function Paypal({
       mounted = false;
       cleanup?.();
     };
-  }, [currency, is_recurring]);
+  }, [currency, is_recurring, paypal_env]);
 
   return (
     <div

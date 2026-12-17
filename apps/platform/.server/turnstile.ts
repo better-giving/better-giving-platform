@@ -167,7 +167,7 @@ export async function verify_turnstile(
   const verified_host =
     typeof body.hostname === "string" ? body.hostname.toLowerCase() : "";
   const is_dummy_pass =
-    process.env.STAGE !== "production" &&
+    process.env.ALLOW_TEST_KEYS === "on" &&
     secret === TURNSTILE_TEST_SECRET_PASS &&
     verified_host === "example.com";
 

@@ -15,13 +15,20 @@ import { client_integrations } from "#/errors/integrations";
 import { redact } from "#/errors/redact";
 import { report_error, report_unhandled } from "#/errors/report";
 
-// only report from prod — preview/dev noise drowns out real signal.
-const stage = import.meta.env.VITE_STAGE;
-const dsn = import.meta.env.VITE_SENTRY_DSN;
-if (dsn && stage === "production") {
+// report whenever the server emits a sentry-dsn meta tag for this deployment.
+const dsn = document
+  .querySelector?.('meta[name="sentry-dsn"]')
+  ?.getAttribute("content")
+  ?.trim();
+const environment =
+  document
+    .querySelector?.('meta[name="sentry-environment"]')
+    ?.getAttribute("content")
+    ?.trim() || undefined;
+if (dsn) {
   Sentry.init({
     dsn,
-    environment: stage,
+    environment,
     sendDefaultPii: false,
     tracesSampleRate: 0,
     // the request url, breadcrumbs and messages can all carry a photo-upload or reset token

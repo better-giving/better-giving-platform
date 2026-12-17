@@ -3,7 +3,7 @@ import { data, type LoaderFunctionArgs } from "react-router";
 import { reg_cookie } from "#/.server/cookie";
 import { getToast } from "#/.server/toast";
 import { search } from "@/helpers/https";
-import { turnstile } from "$/env";
+import { app, paypal, sentry, stage, turnstile } from "$/env";
 
 // only sets cookie when value changes to allow Vercel CDN caching
 async function append_referrer(
@@ -54,7 +54,14 @@ export const loader = async ({ request, url }: LoaderFunctionArgs) => {
   }
   const has_headers = !!rc || has_toast_cookie;
   return data(
-    { toast, turnstile_site_key: turnstile.site_key },
+    {
+      toast,
+      turnstile_site_key: turnstile.site_key,
+      paypal_env: paypal.sdk_env,
+      cookie_consent: app.cookie_consent,
+      sentry_dsn: sentry.dsn ?? null,
+      sentry_environment: stage,
+    },
     has_headers ? { headers } : undefined
   );
 };

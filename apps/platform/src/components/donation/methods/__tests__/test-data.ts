@@ -37,7 +37,8 @@ export const stb = (node: ReactNode, data?: Data) => {
     {
       path: "/",
       id: "root",
-      loader: () => Promise.resolve(root),
+      loader: () =>
+        Promise.resolve({ paypal_env: "sandbox" as const, ...(root ?? {}) }),
       children: [{ Component: () => node, index: true, loader: () => ldr }],
       Component: Outlet,
       HydrateFallback: () => null,

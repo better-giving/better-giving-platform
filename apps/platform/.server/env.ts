@@ -1,7 +1,11 @@
 import { is_dummy_turnstile_key } from "@/turnstile";
 import type { TAlchemyChainId } from "./alchemy-webhook/types";
 
+// opaque deployment tag used only for alert sender labels and error-tracker
+// environment tags — never branch behavior on it.
 export const stage = process.env.STAGE;
+
+const allow_test_keys = process.env.ALLOW_TEST_KEYS === "on";
 
 // the value is passed in rather than looked up by name: the browser test
 // bundle gets these as per-key `process.env.X` defines (vite.config.ts), and a
@@ -55,6 +59,8 @@ export const app = {
   // optional. absent (or blank) leaves the agent IRS fallback off. never call
   // the Nonprofits API without it — a missing key is not an anonymous client.
   nonprofits_api_key: process.env.NONPROFITS_API_KEY,
+  // whether the cookie consent banner and third-party tracking scripts load
+  cookie_consent: process.env.COOKIE_CONSENT === "on",
 } as const;
 
 export const ai_gateway = {
@@ -65,6 +71,7 @@ export const anvil = {
   api_key: process.env.ANVIL_API_KEY,
   fsa_template_id: process.env.ANVIL_FSA_TEMPLATE_ID,
   org_slug: process.env.ANVIL_ORG_SLUG,
+  is_test: process.env.ANVIL_TEST_MODE === "on",
   webhook_token: process.env.ANVIL_WEBHOOK_TOKEN,
 } as const;
 
@@ -122,6 +129,15 @@ export const database = {
 
 export const slack = {
   bot_token: process.env.SLACK_BOT_TOKEN,
+  optional: process.env.SLACK_OPTIONAL === "on",
+} as const;
+
+export const email = {
+  sender_name: required(
+    "EMAIL_SENDER_NAME",
+    process.env.EMAIL_SENDER_NAME?.trim()
+  ),
+  optional: process.env.EMAIL_OPTIONAL === "on",
 } as const;
 
 export const finnhub = {
@@ -136,6 +152,7 @@ export const google = {
 export const hubspot = {
   access_token: process.env.HUBSPOT_ACCESS_TOKEN,
   forms_api: process.env.HUBSPOT_FORMS_API,
+  optional: process.env.HUBSPOT_OPTIONAL === "on",
   portal_id: process.env.HUBSPOT_PORTAL_ID,
   subs_form_id: process.env.HUBSPOT_SUBS_FORM_ID,
   owner_id: process.env.HUBSPOT_OWNER_ID,
@@ -146,11 +163,13 @@ const np_api_url = required(
   "NOWPAYMENTS_API_URL",
   process.env.NOWPAYMENTS_API_URL
 );
-// sandbox is a separate account on its own host; the host, not STAGE, decides
-// whether payments are simulated
+// sandbox is a separate account on its own host; the host decides whether
+// payments are simulated, and ALLOW_TEST_KEYS=on is required to allow it
 const np_is_sandbox = new URL(np_api_url).hostname.startsWith("api-sandbox");
-if (stage === "production" && np_is_sandbox) {
-  throw new Error("NOWPAYMENTS_API_URL is the sandbox host in production");
+if (!allow_test_keys && np_is_sandbox) {
+  throw new Error(
+    "NOWPAYMENTS_API_URL cannot use a sandbox host when ALLOW_TEST_KEYS is off"
+  );
 }
 
 export const nowpayments = {
@@ -172,8 +191,19 @@ export const openexchange = {
   app_id: process.env.OPENEXCHANGE_APP_ID,
 } as const;
 
+const paypal_api_url = required("PAYPAL_API_URL", process.env.PAYPAL_API_URL);
+const paypal_is_sandbox = new URL(paypal_api_url).hostname.includes("sandbox");
+if (!allow_test_keys && paypal_is_sandbox) {
+  throw new Error(
+    "PAYPAL_API_URL cannot use a sandbox host when ALLOW_TEST_KEYS is off"
+  );
+}
+
 export const paypal = {
-  api_url: process.env.PAYPAL_API_URL,
+  api_url: paypal_api_url,
+  sdk_env: (paypal_is_sandbox ? "sandbox" : "production") as
+    | "sandbox"
+    | "production",
   client_id: process.env.PAYPAL_CLIENT_ID,
   client_secret: process.env.PAYPAL_CLIENT_SECRET,
   product_id: process.env.PAYPAL_PRODUCT_ID,
@@ -186,7 +216,7 @@ export const paypal = {
 } as const;
 
 export const sentry = {
-  dsn: process.env.SENTRY_DSN,
+  dsn: process.env.SENTRY_DSN?.trim() || undefined,
 } as const;
 
 /** the running build's release: RELEASE where the worker declares it as a
@@ -220,12 +250,12 @@ const turnstile_site_key = required(
 const turnstile_secret_key =
   process.env.TURNSTILE_SECRET_KEY?.trim() || undefined;
 if (
-  stage === "production" &&
+  !allow_test_keys &&
   (is_dummy_turnstile_key(turnstile_site_key) ||
     (turnstile_secret_key && is_dummy_turnstile_key(turnstile_secret_key)))
 ) {
   throw new Error(
-    "Cloudflare Turnstile test keys are not allowed in production"
+    "Cloudflare Turnstile test keys are not allowed when ALLOW_TEST_KEYS is off"
   );
 }
 

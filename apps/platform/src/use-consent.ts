@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import type * as CC from "vanilla-cookieconsent";
-import { stage } from "./constants/env";
 import { when_idle } from "./when-idle";
 import cc_css from "./cookie-consent.css?url";
 import ccbase from "vanilla-cookieconsent/dist/cookieconsent.css?url";
@@ -189,9 +188,9 @@ const load = (url: string) =>
     document.head.appendChild(script);
   });
 
-export const useConsent = () => {
+export const useConsent = (enabled: boolean) => {
   useEffect(() => {
-    if (stage !== "production") return;
+    if (!enabled) return;
     const path = window.location.pathname.toLowerCase();
     if (path.startsWith("/forms")) return;
     if (path.startsWith("/donate-widget")) return;
@@ -272,5 +271,5 @@ export const useConsent = () => {
     };
 
     when_idle(init);
-  }, []);
+  }, [enabled]);
 };

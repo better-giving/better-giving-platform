@@ -1,4 +1,4 @@
-import { hubspot as hubspot_env, stage } from "../env";
+import { hubspot as hubspot_env } from "../env";
 
 const BASE_URL = "https://api.hubapi.com";
 
@@ -136,12 +136,12 @@ export const hubspot_form_submit = async (
 };
 
 /**
- * a crm call a queued job makes. off production a missing token, or one hubspot
- * answers 401, resolves `null` with a warning, so a preview's crm credential
- * can't fail the job; production keeps every throw.
+ * a crm call a queued job makes. when `HUBSPOT_OPTIONAL=on`, a missing token,
+ * or one hubspot answers 401, resolves `null` with a warning, so a deployment
+ * without a crm credential can't fail the job; otherwise every throw stands.
  */
 export async function crm<T>(label: string, call: () => Promise<T>) {
-  if (stage === "production") return call();
+  if (!hubspot_env.optional) return call();
   if (!hubspot_env.access_token) return skipped(label, "no access token");
   try {
     return await call();

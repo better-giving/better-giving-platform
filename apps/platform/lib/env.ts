@@ -28,6 +28,7 @@ export const SERVER_KEYS = [
   "ANVIL_API_KEY",
   "ANVIL_FSA_TEMPLATE_ID",
   "ANVIL_ORG_SLUG",
+  "ANVIL_TEST_MODE",
   "ANVIL_WEBHOOK_TOKEN",
   "CHARIOT_API_KEY",
   "CHARIOT_API_URL",
@@ -39,6 +40,7 @@ export const SERVER_KEYS = [
   "GOOGLE_CLIENT_SECRET",
   "HUBSPOT_ACCESS_TOKEN",
   "HUBSPOT_FORMS_API",
+  "HUBSPOT_OPTIONAL",
   "HUBSPOT_PORTAL_ID",
   "HUBSPOT_SUBS_FORM_ID",
   "HUBSPOT_OWNER_ID",
@@ -50,8 +52,11 @@ export const SERVER_KEYS = [
   "BETTER_AUTH_API_KEY",
   "COINGECKO_API_KEY",
   "SLACK_BOT_TOKEN",
+  "SLACK_OPTIONAL",
   "FINNHUB_API_KEY",
   "OPENEXCHANGE_APP_ID",
+  "EMAIL_SENDER_NAME",
+  "EMAIL_OPTIONAL",
   "SMTP_PASSWORD",
   // vite base for content-hashed client assets: "/" locally, the durable
   // R2 asset origin on deployed stages (skew protection — see
@@ -78,13 +83,13 @@ export const SERVER_KEYS = [
   "DASH_BYPASS_KEY",
   "TURNSTILE_SITE_KEY",
   "TURNSTILE_SECRET_KEY",
+  "ALLOW_TEST_KEYS",
+  "COOKIE_CONSENT",
 ] as const;
 
 export const CLIENT_KEYS = [
   "VITE_APP_NAME",
   "VITE_BASE_URL",
-  "VITE_STAGE",
-  "VITE_SENTRY_DSN",
   "VITE_STRIPE_PK",
   "VITE_PAYPAL_CLIENT_ID",
   "VITE_CHARIOT_CONNECT_ID",
@@ -100,6 +105,8 @@ export type ClientKey = (typeof CLIENT_KEYS)[number];
 // expressed over ServerKey, so a client key here would widen nothing while
 // ImportMetaEnv went on declaring it `string`.
 export const OPTIONAL_KEYS = [
+  // error reporting: absent leaves Bugsink/Sentry off on server and browser
+  "SENTRY_DSN",
   // gates sourcemap upload in vite.config.ts
   "SENTRY_AUTH_TOKEN",
   // optional alone — staging sets it with no token — but check_env refuses the
@@ -117,14 +124,22 @@ export const OPTIONAL_KEYS = [
   "STRIPE_CONNECT_WEBHOOK_SECRET",
   // the routing switch, off unless "on"
   "STRIPE_CONNECT_ROUTING",
-  // the connector defaults to the production URL with no extra origins
-  "CONNECTOR_RETURN_URL",
+  // extra origins allowed to receive a connector code
   "CONNECTOR_ORIGINS",
-  // previews can skip alerts, mail and CRM calls without credentials.
-  // list these keys in REQUIRED_KEYS to require them for local startup.
+  // alerts, mail and CRM credentials; list in REQUIRED_KEYS to require at startup
   "SLACK_BOT_TOKEN",
   "SMTP_PASSWORD",
   "HUBSPOT_ACCESS_TOKEN",
+  // set to "on" to skip missing or refused credentials instead of throwing
+  "EMAIL_OPTIONAL",
+  "HUBSPOT_OPTIONAL",
+  "SLACK_OPTIONAL",
+  // set to "on" to allow sandbox payment hosts and Cloudflare Turnstile test keys
+  "ALLOW_TEST_KEYS",
+  // set to "on" to send Anvil Etch and Weld requests with isTest: true
+  "ANVIL_TEST_MODE",
+  // set to "on" to load the cookie consent banner and third-party tracking scripts
+  "COOKIE_CONSENT",
   // r2 asset upload: the uploader requires all four for a non-local base
   "ASSETS_S3_ENDPOINT",
   "ASSETS_S3_BUCKET",

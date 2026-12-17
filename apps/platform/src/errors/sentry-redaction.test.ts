@@ -136,10 +136,15 @@ describe("every Sentry setup strips photo upload tokens before sending", () => {
   });
 
   test("the browser's", async () => {
-    vi.stubEnv("VITE_STAGE", "production");
-    vi.stubEnv("VITE_SENTRY_DSN", "https://key@o0.ingest.sentry.io/0");
     vi.stubGlobal("window", { addEventListener: vi.fn() });
-    vi.stubGlobal("document", {});
+    vi.stubGlobal("document", {
+      querySelector: (selector: string) =>
+        selector === 'meta[name="sentry-dsn"]'
+          ? { getAttribute: () => "https://key@o0.ingest.sentry.io/0" }
+          : selector === 'meta[name="sentry-environment"]'
+            ? { getAttribute: () => "production" }
+            : null,
+    });
     const options = await options_of(() => import("../entry.client"));
     expect(options.sendDefaultPii).toBe(false);
     expect_redacting(options);

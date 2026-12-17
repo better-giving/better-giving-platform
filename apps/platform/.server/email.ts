@@ -9,15 +9,13 @@ import {
   refusal_reason,
   send_mail,
 } from "$/email-transport";
-import { stage } from "./env";
+import { email as email_env } from "./env";
 
 // how a mail leaves (zeptomail smtp, or the send_email binding on the
 // cloudflare build) is `email-transport`; this module renders, decides what a
 // failure means, and reports it.
 
-const emoji = stage === "production" ? "😇" : "🧪";
-const sender_name = `Better Giving ${emoji}`;
-export const sender = `${sender_name} <${EMAILS.hi}>`;
+export const sender = `${email_env.sender_name} <${EMAILS.hi}>`;
 
 // @react-email/render 2.1+ ships this selector; platform's react-email resolves
 // an older render without it, so a marked data table would flatten to one run
@@ -37,10 +35,10 @@ interface IInput {
 }
 
 /**
- * off production a mail the credential can't send is not a failure: a preview
- * with a missing or stale SMTP_PASSWORD (or, on the cloudflare build, a sending
- * domain not yet verified) would otherwise fail every queued send and retry it
- * on backoff. production keeps every refusal.
+ * when `EMAIL_OPTIONAL=on`, a mail the credential can't send is not a failure:
+ * a deployment with a missing or unverified sender skips instead of failing
+ * every queued send and retrying on backoff. when off (default), every refusal
+ * fails loudly.
  */
 const skipped = (reason: string, subject: string) => {
   console.warn(`mail not sent (${reason}): ${subject}`);
@@ -51,7 +49,7 @@ const skipped = (reason: string, subject: string) => {
 };
 
 export async function send_email(i: IInput) {
-  if (stage !== "production" && !can_send()) {
+  if (email_env.optional && !can_send()) {
     return skipped(cannot_send_reason, i.subject);
   }
   const [html, text] = await Promise.all([
@@ -64,7 +62,7 @@ export async function send_email(i: IInput) {
   // donation/auth flow that triggered it
   try {
     const sent = await send_mail({
-      from: { name: sender_name, email: EMAILS.hi },
+      from: { name: email_env.sender_name, email: EMAILS.hi },
       to: i.to,
       bcc: i.bcc,
       subject: i.subject,
@@ -75,7 +73,7 @@ export async function send_email(i: IInput) {
     // the next provider swap. `id` is the Message-ID header.
     return { data: { id: sent.id, response: sent.response }, error: null };
   } catch (err) {
-    if (stage !== "production" && is_credential_refusal(err)) {
+    if (email_env.optional && is_credential_refusal(err)) {
       return skipped(refusal_reason, i.subject);
     }
     // reported here rather than at each call site: a swallowed refusal is

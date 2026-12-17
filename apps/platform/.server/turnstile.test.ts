@@ -37,7 +37,7 @@ beforeEach(() => {
   fetch_mock.mockReset();
   report_error.mockReset();
   vi.stubEnv("TURNSTILE_SECRET_KEY", "live-secret-key");
-  vi.stubEnv("STAGE", "staging");
+  vi.stubEnv("ALLOW_TEST_KEYS", "on");
 });
 
 afterEach(() => {
@@ -254,8 +254,8 @@ describe("verify_turnstile", () => {
     expect(res).toEqual({ ok: false, reason: "rejected" });
   });
 
-  test("accepts Cloudflare's dummy test secret off production when siteverify returns example.com", async () => {
-    vi.stubEnv("STAGE", "local");
+  test("accepts Cloudflare's dummy test secret when ALLOW_TEST_KEYS is on and siteverify returns example.com", async () => {
+    vi.stubEnv("ALLOW_TEST_KEYS", "on");
     vi.stubEnv("TURNSTILE_SECRET_KEY", TURNSTILE_TEST_SECRET_PASS);
     fetch_mock.mockResolvedValueOnce(
       siteverify_response({
@@ -274,8 +274,8 @@ describe("verify_turnstile", () => {
     expect(res).toEqual({ ok: true });
   });
 
-  test("refuses the dummy test secret bypass on production", async () => {
-    vi.stubEnv("STAGE", "production");
+  test("refuses the dummy test secret bypass when ALLOW_TEST_KEYS is off", async () => {
+    vi.stubEnv("ALLOW_TEST_KEYS", "");
     vi.stubEnv("TURNSTILE_SECRET_KEY", TURNSTILE_TEST_SECRET_PASS);
     fetch_mock.mockResolvedValueOnce(
       siteverify_response({

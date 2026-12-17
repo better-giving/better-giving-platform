@@ -95,8 +95,6 @@ const SHARED_VARS = {
   HUBSPOT_OWNER_ID: "116450770",
   HUBSPOT_PORTAL_ID: "24900163",
   HUBSPOT_SUBS_FORM_ID: "6593339e-cc5d-4375-bd06-560a8c88879c",
-  SENTRY_DSN:
-    "https://ead2ababab4f46419de70f8fbe9911c0@bugsink-justin.fly.dev/1",
   // public site key for the shared better-giving-platform managed widget
   TURNSTILE_SITE_KEY: "0x4AAAAAAGmL8kyiJ5jSFbFz",
 };
@@ -271,13 +269,19 @@ const STAGING_VARS = {
   STAGE: "staging",
 
   AI_GATEWAY_ID: "bg-platform-staging",
+  ALLOW_TEST_KEYS: "on",
   ANVIL_FSA_TEMPLATE_ID: "p4zqMt8s35dvsVkitVr4",
   ANVIL_ORG_SLUG: "better-giving",
+  ANVIL_TEST_MODE: "on",
   BASE_URL: "https://better-giving.dev",
   CHARIOT_API_URL: "https://sandboxapi.givechariot.com",
+  CONNECTOR_RETURN_URL: "https://app.connect.better.giving/connect/return",
+  EMAIL_OPTIONAL: "on",
+  EMAIL_SENDER_NAME: "Better Giving 🧪",
   GOOGLE_CLIENT_ID:
     "963505153395-9rh7vlbol867fu1picvn6cn7ol5akspv.apps.googleusercontent.com",
   HOSTED_SITE_ORIGIN_OVERRIDES: "demo=https://bg-standalone-demo.fly.dev",
+  HUBSPOT_OPTIONAL: "on",
   NOWPAYMENTS_API_URL: "https://api-sandbox.nowpayments.io/v1",
   PAYPAL_API_URL: "https://api-m.sandbox.paypal.com",
   PAYPAL_CLIENT_ID:
@@ -285,6 +289,7 @@ const STAGING_VARS = {
   PAYPAL_PRODUCT_ID: "PROD-42J36310AP627180G",
   PAYPAL_WEBHOOK_ID: "94W26743WM454803T",
   SITE_DOMAIN: "better-giving.dev",
+  SLACK_OPTIONAL: "on",
   STRIPE_SUBS_PRODUCT_ID: "prod_UkfMlhVhKp1OfO",
   UPLOADS_PUBLIC_URL: "https://cdn.staging.better.giving",
   WISE_API_URL: "https://api.wise-sandbox.com",
@@ -304,6 +309,8 @@ const PRODUCTION_VARS = {
   BASE_URL: "https://better.giving",
   CHARIOT_API_URL: "https://api.givechariot.com",
   CONNECTOR_RETURN_URL: "https://app.connect.better.giving/connect/return",
+  COOKIE_CONSENT: "on",
+  EMAIL_SENDER_NAME: "Better Giving 😇",
   GOOGLE_CLIENT_ID:
     "963505153395-nt6adrhdbenk9l05ir1btbg4hil53mp4.apps.googleusercontent.com",
   NOWPAYMENTS_API_URL: "https://api.nowpayments.io/v1",
@@ -316,6 +323,8 @@ const PRODUCTION_VARS = {
   // check_env enforces this list when serving locally with these settings.
   // The deployed Worker gets the same three secrets from PRODUCTION_SECRETS.
   REQUIRED_KEYS: "SLACK_BOT_TOKEN,SMTP_PASSWORD,HUBSPOT_ACCESS_TOKEN",
+  SENTRY_DSN:
+    "https://ead2ababab4f46419de70f8fbe9911c0@bugsink-justin.fly.dev/1",
   SITE_DOMAIN: "better.giving",
   STRIPE_SUBS_PRODUCT_ID: "prod_PW6kMSVO5VIITC",
   UPLOADS_PUBLIC_URL: "https://cdn.better.giving",

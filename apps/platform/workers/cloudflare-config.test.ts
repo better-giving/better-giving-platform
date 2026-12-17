@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { PRODUCTION_RETURN_URL } from "../.server/connector/return-url";
 
 // the config imports the worker entry for its build; the entry's own graph is
 // not what is under test
@@ -280,32 +279,45 @@ describe("cloudflare.config.ts stages", () => {
     const staging = Object.keys(texts(await load())).sort();
     const production = Object.keys(texts(await load("production"))).sort();
     expect(staging.filter((k) => !production.includes(k))).toEqual([
+      "ALLOW_TEST_KEYS",
+      "ANVIL_TEST_MODE",
+      "EMAIL_OPTIONAL",
       "HOSTED_SITE_ORIGIN_OVERRIDES",
+      "HUBSPOT_OPTIONAL",
+      "SLACK_OPTIONAL",
     ]);
     expect(production.filter((k) => !staging.includes(k))).toEqual([
-      "CONNECTOR_RETURN_URL",
+      "COOKIE_CONSENT",
       "OWED_DEDUCTIONS",
       "REQUIRED_KEYS",
+      "SENTRY_DSN",
     ]);
   });
 
-  test("staging routes the demo to its own host", async () => {
-    expect(texts(await load()).HOSTED_SITE_ORIGIN_OVERRIDES).toBe(
-      "demo=https://bg-standalone-demo.fly.dev"
-    );
+  test("staging declares demo override, test flags, and staging email sender", async () => {
+    const vars = texts(await load());
+    expect(vars).toMatchObject({
+      ALLOW_TEST_KEYS: "on",
+      ANVIL_TEST_MODE: "on",
+      CONNECTOR_RETURN_URL: "https://app.connect.better.giving/connect/return",
+      EMAIL_OPTIONAL: "on",
+      EMAIL_SENDER_NAME: "Better Giving 🧪",
+      HOSTED_SITE_ORIGIN_OVERRIDES: "demo=https://bg-standalone-demo.fly.dev",
+      HUBSPOT_OPTIONAL: "on",
+      SLACK_OPTIONAL: "on",
+    });
   });
 
-  test("production uses the connector's default return URL", async () => {
-    expect(PRODUCTION_RETURN_URL).toBe(
-      "https://app.connect.better.giving/connect/return"
-    );
-    expect(texts(await load("production")).CONNECTOR_RETURN_URL).toBe(
-      PRODUCTION_RETURN_URL
-    );
-  });
-
-  test("production enables owed deductions", async () => {
-    expect(texts(await load("production")).OWED_DEDUCTIONS).toBe("on");
+  test("production declares connector return URL, cookie consent, owed deductions, error reporting, and live sender", async () => {
+    const vars = texts(await load("production"));
+    expect(vars).toMatchObject({
+      CONNECTOR_RETURN_URL: "https://app.connect.better.giving/connect/return",
+      COOKIE_CONSENT: "on",
+      EMAIL_SENDER_NAME: "Better Giving 😇",
+      OWED_DEDUCTIONS: "on",
+      SENTRY_DSN:
+        "https://ead2ababab4f46419de70f8fbe9911c0@bugsink-justin.fly.dev/1",
+    });
   });
 
   test("production requires Slack, SMTP and HubSpot credentials", async () => {

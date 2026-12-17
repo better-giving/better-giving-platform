@@ -23,8 +23,8 @@ import { scrub_event, scrub_url } from "#/errors/scrub-event";
 import * as Sentry from "#/errors/sentry.server";
 import { sentry, stage } from "$/env";
 
-// only report from prod — preview/dev noise drowns out real signal.
-if (stage === "production") {
+// report whenever SENTRY_DSN is configured for this deployment.
+if (sentry.dsn) {
   Sentry.init({
     dsn: sentry.dsn,
     environment: stage,

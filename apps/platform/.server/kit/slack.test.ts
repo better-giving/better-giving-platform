@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 const env = vi.hoisted(() => ({
-  slack: { bot_token: "xoxb-stale" as string | undefined },
-  stage: "test",
+  slack: {
+    bot_token: "xoxb-stale" as string | undefined,
+    optional: true,
+  },
 }));
 vi.mock("../env", () => env);
 
@@ -17,8 +19,8 @@ const refused = () =>
     .mockResolvedValue(Response.json({ ok: false, error: "invalid_auth" }));
 
 describe("the server's slack bots", () => {
-  test("off production, a refused token resolves", async () => {
-    env.stage = "staging";
+  test("when SLACK_OPTIONAL is on, a refused token resolves", async () => {
+    env.slack.optional = true;
     refused();
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const { fiat_monitor } = await import("./slack");
@@ -28,8 +30,8 @@ describe("the server's slack bots", () => {
     ).resolves.toBeInstanceOf(Response);
   });
 
-  test("on production, a refused token throws", async () => {
-    env.stage = "production";
+  test("when SLACK_OPTIONAL is off, a refused token throws", async () => {
+    env.slack.optional = false;
     refused();
     const { fiat_monitor } = await import("./slack");
 
