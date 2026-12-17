@@ -17,8 +17,9 @@
 // config, with `cf workers secrets update <NAME> --worker <worker>`. declare
 // one on a stage only when that stage's worker holds it. lib/env.ts
 // OPTIONAL_KEYS describes the defaults for missing settings. Neither stage
-// sets HOSTING_URL, HOSTING_TOKEN, STRIPE_CONNECT_ROUTING, CONNECTOR_ORIGINS
-// or AGENT_DONATION_TOKEN.
+// sets STRIPE_CONNECT_ROUTING, CONNECTOR_ORIGINS or AGENT_DONATION_TOKEN;
+// hosting uses the HOSTING_CONTROL Service Binding instead of HOSTING_URL /
+// HOSTING_TOKEN.
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 import * as entrypoint from "./workers/app.ts" with { type: "cf-worker" };
 
@@ -364,6 +365,8 @@ const STAGES = {
     // account-level Hyperdrive config on neon's direct host (not the pooler),
     // with query caching off. ids are references, not secrets.
     hyperdrive_id: "2cf3ba18b52e4d5c8aeda999b63ffbac",
+    hosting_platform: "hosting-platform-staging",
+    hosting_dispatcher: "hosting-dispatcher-staging",
     secrets: [...SECRETS, ...STAGING_SECRETS],
     vars: STAGING_VARS,
   },
@@ -376,6 +379,8 @@ const STAGES = {
     uploads_bucket: "bg-platform-blob-public",
     docs_bucket: "bg-platform-blob-private",
     hyperdrive_id: "c016e85fa44e49d1bffac9e77c05e3c5",
+    hosting_platform: "hosting-platform",
+    hosting_dispatcher: "hosting-dispatcher",
     secrets: [...SECRETS, ...PRODUCTION_SECRETS],
     vars: PRODUCTION_VARS,
   },
@@ -530,6 +535,16 @@ export default defineConfig(({ isPreview }) => {
         // node-postgres pool on this binding's connectionString and fails when
         // it is missing, with no other route to the database.
         HYPERDRIVE: hyperdrive_binding(stage.hyperdrive_id),
+        // Service Bindings to the hosting layer
+        // (.server/hosting/client.ts, .server/hosting/ingress.ts)
+        HOSTING_CONTROL: bindings.worker({
+          worker: stage.hosting_platform,
+          exportName: "HostingControl",
+        }),
+        TENANT_INGRESS: bindings.worker({
+          worker: stage.hosting_dispatcher,
+          exportName: "TenantIngress",
+        }),
         ...rate_limit_bindings,
         // producers (.server/kit/queue-cf.ts, workers/queue.ts)
         QUEUE: bindings.queue({ name: stage.queue }),

@@ -18,9 +18,10 @@ export interface IFetcherBinding {
 // targets.
 // every stage's worker declares HYPERDRIVE, and the db opens on its connection
 // string with no fallback (.server/pg/db-pool.ts).
-// HOSTING_CONTROL and TENANT_INGRESS are optional Service Bindings to the
-// hosting layer (hosting-platform's HostingControl and hosting-dispatcher's
-// TenantIngress); absent on local dev, previews, or before hosting deploys.
+// HOSTING_CONTROL and TENANT_INGRESS are Service Bindings to the hosting layer
+// (hosting-platform's HostingControl and hosting-dispatcher's TenantIngress),
+// declared on every stage in cloudflare.config.ts and optional here for unit
+// tests.
 export interface IWorkerEnv {
   HYPERDRIVE: { connectionString: string };
   HOSTING_CONTROL?: IFetcherBinding;
