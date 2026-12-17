@@ -35,17 +35,17 @@ if (!BARE_DOMAIN_RE.test(raw_site_domain)) {
 }
 export const site_domain = raw_site_domain;
 
+const auth_rate_limit = process.env.AUTH_RATE_LIMIT !== "off";
+if (!allow_test_keys && !auth_rate_limit) {
+  throw new Error("AUTH_RATE_LIMIT cannot be off when ALLOW_TEST_KEYS is off");
+}
+
 // the app's own crypto keys, checked where they are produced so a miss names
 // itself. an absent signing secret is otherwise silent: `secrets: [undefined]`
 // is a non-empty array, so react-router reads the cookie as signed and no
 // warning fires — the miss lands later and elsewhere as `DataError: HMAC key
 // data must not be empty` out of `crypto.subtle.importKey`.
 // this runs on every server boot; `check_env` only guards build and dev.
-const auth_rate_limit = process.env.AUTH_RATE_LIMIT !== "off";
-if (!allow_test_keys && !auth_rate_limit) {
-  throw new Error("AUTH_RATE_LIMIT cannot be off when ALLOW_TEST_KEYS is off");
-}
-
 export const app = {
   slug: process.env.APP_SLUG,
   npo_id: process.env.APP_NPO_ID,

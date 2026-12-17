@@ -56,7 +56,7 @@ describe("env: nowpayments and paypal configuration", () => {
     ).rejects.toThrow(/PAYPAL_WEB_URL/);
   });
 
-  it("refuses sandbox hosts, simulation, test keys, and Anvil test mode when ALLOW_TEST_KEYS is off", async () => {
+  it("refuses sandbox settings, simulation, test keys, Anvil test mode, and disabled auth rate limiting when ALLOW_TEST_KEYS is off", async () => {
     await expect(
       load({
         ...live_providers,

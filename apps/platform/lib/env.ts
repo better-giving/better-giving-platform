@@ -142,7 +142,7 @@ export const OPTIONAL_KEYS = [
   "EMAIL_OPTIONAL",
   "HUBSPOT_OPTIONAL",
   "SLACK_OPTIONAL",
-  // set to "on" to allow sandbox hosts, test keys, and Anvil test mode
+  // set to "on" to allow sandbox settings, simulation, test keys, Anvil test mode, and AUTH_RATE_LIMIT=off
   "ALLOW_TEST_KEYS",
   // set to "on" to send Anvil Etch and Weld requests with isTest: true
   "ANVIL_TEST_MODE",
