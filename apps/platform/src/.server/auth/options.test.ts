@@ -44,6 +44,7 @@ import {
 } from "$/pg/schema/auth";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { auth_options, login_link_plugin } from "./options";
+import { reset_rate_limits } from "./rate-limit";
 
 const BASE_URL = "http://localhost:4200";
 const TEST_SECRET = "test-secret-at-least-32-characters-long!!";
@@ -71,6 +72,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  reset_rate_limits();
   sent_links.length = 0;
   const db = test_db.current!.db;
   await db.delete(verification);

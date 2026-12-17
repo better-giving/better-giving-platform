@@ -23,6 +23,7 @@ vi.mock("$/pg/db", () => ({
 // --- imports (after mocks) ---
 
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
 import { eq } from "drizzle-orm";
 import { seed_password_user } from "#/__tests__/fixtures/password-user";
@@ -100,40 +101,54 @@ const attempt = async (
 };
 
 describe("password sign-in throttle", () => {
-  it("refuses a direct HTTP POST to /api/auth/sign-in/email with 404", async () => {
-    const res = await auth.handler(
-      new Request(`${BASE_URL}/api/auth/sign-in/email`, {
-        method: "POST",
-        body: JSON.stringify({ email: VICTIM, password: RIGHT_PW }),
-        headers: {
-          "content-type": "application/json",
-          origin: BASE_URL,
-          "x-forwarded-for": "203.0.113.7",
-        },
-      })
-    );
+  it("refuses direct HTTP POSTs to /api/auth/sign-in/email with 404 and spends no /login quota", async () => {
+    for (let i = 0; i < 6; i++) {
+      const res = await auth.handler(
+        new Request(`${BASE_URL}/api/auth/sign-in/email`, {
+          method: "POST",
+          body: JSON.stringify({
+            email: VICTIM,
+            password: i === 5 ? RIGHT_PW : "wrong-guess",
+          }),
+          headers: {
+            "content-type": "application/json",
+            origin: BASE_URL,
+            "x-forwarded-for": "203.0.113.7",
+          },
+        })
+      );
+      expect(res.status).toBe(404);
+    }
 
-    expect(res.status).toBe(404);
     expect(await test_db.current!.db.select().from(session)).toHaveLength(0);
+    expect((await attempt(VICTIM, RIGHT_PW)).status).toBe(200);
   });
 
-  it("refuses sign-in after five wrong passwords", async () => {
+  it("refuses sign-in after five wrong passwords, case-insensitively", async () => {
     for (let i = 0; i < 5; i++) {
       expect((await attempt(VICTIM, "wrong-guess")).status).toBe(401);
     }
 
     const sixth = await attempt(VICTIM, RIGHT_PW);
-
     expect(sixth.status).toBe(429);
     expect(sixth.message).toBe(THROTTLED);
+
+    const mixed = await attempt("Victim@Example.com", RIGHT_PW, "198.51.100.9");
+    expect(mixed.status).toBe(429);
+    expect(mixed.message).toBe(THROTTLED);
   });
 
-  it("refuses the 21st attempt from one ip, across addresses", async () => {
+  it("refuses the 21st attempt from one ip, across addresses, without throttling other auth routes", async () => {
     for (let i = 0; i < 20; i++) {
       expect((await attempt(`user${i}@example.com`, "guess")).status).toBe(401);
     }
 
     expect((await attempt(VICTIM, RIGHT_PW)).status).toBe(429);
+    expect(
+      await auth.api.getSession({
+        headers: new Headers({ "x-forwarded-for": "203.0.113.7" }),
+      })
+    ).toBeNull();
     expect((await attempt(VICTIM, RIGHT_PW, "198.51.100.9")).status).toBe(200);
   });
 
@@ -180,5 +195,17 @@ describe("password sign-in throttle", () => {
     for (let i = 0; i < 6; i++) {
       expect((await attempt(unverified, RIGHT_PW)).status).toBe(403);
     }
+  });
+
+  it("is_sign_in_throttled ignores non-throttle APIErrors and plain errors", () => {
+    expect(
+      is_sign_in_throttled(
+        new APIError("UNAUTHORIZED", {
+          code: "INVALID_EMAIL_OR_PASSWORD",
+          message: "Invalid credentials",
+        })
+      )
+    ).toBe(false);
+    expect(is_sign_in_throttled(new Error("boom"))).toBe(false);
   });
 });
