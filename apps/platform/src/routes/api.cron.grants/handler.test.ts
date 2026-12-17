@@ -546,17 +546,118 @@ describe("grants cron execute", () => {
     });
   });
 
-  test("a transfer that fails before funding sends no paid notice and leaves the payouts pending", async () => {
+  test("a transfer that fails before funding alerts ops with the refusal reason, sends no paid notice, and leaves payouts pending", async () => {
     const npo_id = await seed_npo({ cash: 500 });
     await seed_payout(npo_id, "p-1", 60);
-    wise_pay_mock.mockRejectedValue(new NotFundedError(new Error("quote 503")));
+    await seed_payout(npo_id, "p-2", 40);
+    wise_pay_mock.mockRejectedValue(
+      new NotFundedError(
+        JSON.stringify({
+          errors: [
+            {
+              code: "error.route.not.supported",
+              message:
+                "Sorry, you can't send between these currencies right now.",
+            },
+          ],
+        }),
+        "quote"
+      )
+    );
 
     await index();
 
     expect(wise_pay_mock).toHaveBeenCalledOnce();
-    expect(send_alert).not.toHaveBeenCalled();
-    expect(await payout_types()).toEqual({ "p-1": "pending" });
+    const [, , ref] = wise_pay_mock.mock.calls[0]!;
+    expect(send_alert).toHaveBeenCalledOnce();
+    expect(send_alert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "ERROR",
+        title: `Grant not paid for npo:${npo_id}: Grants Test NPO`,
+        body: expect.stringContaining(
+          "quote: error.route.not.supported: Sorry, you can't send between these currencies right now."
+        ),
+        fields: [
+          { name: "amount", value: "100" },
+          { name: "recipient", value: String(WISE_RECIPIENT) },
+          { name: "payout_ids", value: "p-1, p-2" },
+          { name: "ref_id", value: ref },
+        ],
+      })
+    );
+    expect(await payout_types()).toEqual({
+      "p-1": "pending",
+      "p-2": "pending",
+    });
     expect(await npo_cash(npo_id)).toBe(500);
+  });
+
+  test("switched on, a pre-funding refusal reports the net amount, restores owed, and leaves payouts pending", async () => {
+    deductions.on = true;
+    const npo_id = await seed_npo({ cash: 500 });
+    await seed_payout(npo_id, "p-1", 500);
+    await seed_owed(npo_id, "don-owed", 93.2);
+    wise_pay_mock.mockRejectedValue(
+      new NotFundedError(new Error("insufficient balance"), "fund")
+    );
+
+    await index();
+
+    const [, , ref] = wise_pay_mock.mock.calls[0]!;
+    expect(send_alert).toHaveBeenCalledOnce();
+    expect(send_alert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "ERROR",
+        title: `Grant not paid for npo:${npo_id}: Grants Test NPO`,
+        body: expect.stringContaining("fund: insufficient balance"),
+        fields: [
+          { name: "amount", value: "406.8" },
+          { name: "recipient", value: String(WISE_RECIPIENT) },
+          { name: "payout_ids", value: "p-1" },
+          { name: "ref_id", value: ref },
+        ],
+      })
+    );
+    expect(await payout_types()).toEqual({ "p-1": "pending" });
+    const [o] = await db().select().from(owed_amounts);
+    expect(o!.outstanding_usd).toBe(93.2);
+  });
+
+  test("a slack failure on a pre-funding refusal alert does not stop later nonprofits from being paid", async () => {
+    const blocked = await seed_npo({ cash: 500 });
+    const paid = await seed_npo({
+      cash: 500,
+      ein: "EIN-GRANTS-2",
+      recipient_id: WISE_RECIPIENT + 1,
+    });
+    await seed_payout(blocked, "p-blocked", 60);
+    await seed_payout(paid, "p-paid", 80);
+
+    wise_pay_mock
+      .mockRejectedValueOnce(
+        new NotFundedError(new Error("quote 503"), "quote")
+      )
+      .mockResolvedValueOnce(9002);
+    send_alert.mockRejectedValueOnce(new Error("slack down"));
+
+    await index();
+
+    expect(await payout_types()).toEqual({
+      "p-blocked": "pending",
+      "p-paid": "processing",
+    });
+    expect(await npo_cash(paid)).toBe(420);
+    expect(send_alert).toHaveBeenCalledTimes(2);
+    expect(send_alert).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: "NOTICE",
+        title: `Grant paid for npo:${paid}: Grants Test NPO`,
+      })
+    );
+    expect(report_error_mock).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "slack down" }),
+      { npo_id: blocked }
+    );
   });
 
   test("no transfer when the still-pending total falls under the payout minimum", async () => {

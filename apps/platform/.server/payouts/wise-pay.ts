@@ -23,9 +23,7 @@ export async function wise_pay(
   amount: number,
   ref: string
 ): Promise<number | string> {
-  const transfer = await create_transfer(to, amount, ref).catch((err) => {
-    throw new NotFundedError(err);
-  });
+  const transfer = await create_transfer(to, amount, ref);
 
   // guards for a ref reused within one claim: wise answers a reused ref with
   // its original transfer, funded or cancelled. the crons never reach these on
@@ -37,7 +35,8 @@ export async function wise_pay(
     throw new NotFundedError(
       new Error(
         `transfer ${transfer.id} (customerTransactionId ${ref}) is cancelled`
-      )
+      ),
+      "transfer"
     );
   }
   if (transfer.status !== UNFUNDED) {
@@ -51,7 +50,10 @@ export async function wise_pay(
   });
 
   if (funding.status === "REJECTED") {
-    throw new NotFundedError(new Error(`funding failed ${funding.errorCode}`));
+    throw new NotFundedError(
+      new Error(`funding failed ${funding.errorCode}`),
+      "fund"
+    );
   }
   return transfer.id;
 }
@@ -64,28 +66,38 @@ async function create_transfer(
   amount: number,
   ref: string
 ): Promise<Transfer> {
-  const recipient = await wise.v2_account(to);
-  const quote = await wise.quote(wise_env.profile_id, {
-    sourceCurrency: "USD",
-    targetCurrency: recipient.currency,
-    sourceAmount: amount,
-    targetAmount: null,
-    payOut: null,
-    // priced for the balance we fund it from: without it wise quotes a
-    // bank-transfer pay-in fee, and the balance then debits another total
-    preferredPayIn: "BALANCE",
-    targetAccount: to.toString(),
+  const recipient = await wise.v2_account(to).catch((err) => {
+    throw new NotFundedError(err, "recipient");
   });
-  const transfer = await wise.transfer({
-    targetAccount: to.toString(),
-    quoteUuid: quote.id,
-    customerTransactionId: ref,
-    details: {
-      transferPurpose: "verification.transfers.purpose.other",
-      sourceOfFunds: "verification.source.of.funds.other",
-    },
-  });
+  const quote = await wise
+    .quote(wise_env.profile_id, {
+      sourceCurrency: "USD",
+      targetCurrency: recipient.currency,
+      sourceAmount: amount,
+      targetAmount: null,
+      payOut: null,
+      // priced for the balance we fund it from: without it wise quotes a
+      // bank-transfer pay-in fee, and the balance then debits another total
+      preferredPayIn: "BALANCE",
+      targetAccount: to.toString(),
+    })
+    .catch((err) => {
+      throw new NotFundedError(err, "quote");
+    });
+  const transfer = await wise
+    .transfer({
+      targetAccount: to.toString(),
+      quoteUuid: quote.id,
+      customerTransactionId: ref,
+      details: {
+        transferPurpose: "verification.transfers.purpose.other",
+        sourceOfFunds: "verification.source.of.funds.other",
+      },
+    })
+    .catch((err) => {
+      throw new NotFundedError(err, "transfer");
+    });
 
-  if (transfer.errors) throw transfer.errors;
+  if (transfer.errors) throw new NotFundedError(transfer.errors, "transfer");
   return transfer;
 }

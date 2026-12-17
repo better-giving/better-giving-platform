@@ -49,18 +49,19 @@ describe("wise_pay", () => {
   });
 
   test.each([
-    ["the recipient lookup", "account 404", () => wise.v2_account],
-    ["the quote", "quote 503", () => wise.quote],
-    ["the transfer call", "transfer 500", () => wise.transfer],
-  ])(
+    ["the recipient lookup", "account 404", "recipient", () => wise.v2_account],
+    ["the quote", "quote 503", "quote", () => wise.quote],
+    ["the transfer call", "transfer 500", "transfer", () => wise.transfer],
+  ] as const)(
     "a throw from %s is not funded, and funding is never asked",
-    async (_, cause, step) => {
+    async (_, cause, expected_step, step) => {
       step().mockRejectedValue(cause);
 
       const err = await wise_pay(777, 100, REF).catch((e) => e);
 
       expect(err).toBeInstanceOf(NotFundedError);
       expect(err.cause).toBe(cause);
+      expect(err.step).toBe(expected_step);
       expect(wise.fund_transfer).not.toHaveBeenCalled();
     }
   );
@@ -72,6 +73,7 @@ describe("wise_pay", () => {
 
     expect(err).toBeInstanceOf(NotFundedError);
     expect(err.cause).toBe(quote_expired);
+    expect(err.step).toBe("transfer");
     expect(wise.fund_transfer).not.toHaveBeenCalled();
   });
 
@@ -84,6 +86,7 @@ describe("wise_pay", () => {
     const err = await wise_pay(777, 100, REF).catch((e) => e);
 
     expect(err).toBeInstanceOf(NotFundedError);
+    expect(err.step).toBe("fund");
     expect(String(err.cause)).toContain("balance.payment-option-unavailable");
   });
 
@@ -108,7 +111,9 @@ describe("wise_pay", () => {
     const err = await wise_pay(777, 100, REF).catch((e) => e);
 
     expect(err).toBeInstanceOf(NotFundedError);
+    expect(err.step).toBe("transfer");
     expect(String(err.cause)).toContain(REF);
+    expect(String(err.cause)).toContain("cancelled");
     expect(wise.fund_transfer).not.toHaveBeenCalled();
   });
 
