@@ -3,6 +3,7 @@ import { OPTIONAL_KEYS, SERVER_KEYS } from "@/env";
 import { ALCHEMY_CHAINS } from "./alchemy-webhook/types";
 
 const load = async (o: Record<string, string>) => {
+  vi.unstubAllEnvs();
   for (const [k, v] of Object.entries(o)) vi.stubEnv(k, v);
   vi.resetModules();
   return import("./env");
@@ -14,7 +15,23 @@ afterEach(() => {
 });
 
 describe("env: nowpayments and paypal configuration", () => {
-  it("reads PAYPAL_WEB_URL trimmed and refuses invalid PAYPAL_SDK_ENV or non-https PAYPAL_WEB_URL", async () => {
+  it("requires NOWPAYMENTS_API_URL and trims NOWPAYMENTS_IPN_SECRET", async () => {
+    const env = await load({
+      NOWPAYMENTS_IPN_SECRET: "  ipn-secret\n",
+      NOWPAYMENTS_SIMULATE: "on",
+    });
+    expect(env.nowpayments.ipn_secret).toBe("ipn-secret");
+    expect(env.nowpayments.simulate).toBe(true);
+
+    await expect(load({ NOWPAYMENTS_API_URL: "" })).rejects.toThrow(
+      /NOWPAYMENTS_API_URL/
+    );
+    await expect(load({ NOWPAYMENTS_IPN_SECRET: "   " })).rejects.toThrow(
+      /NOWPAYMENTS_IPN_SECRET/
+    );
+  });
+
+  it("validates PAYPAL_API_URL, PAYPAL_WEB_URL, and PAYPAL_SDK_ENV presence and format", async () => {
     const env = await load({
       PAYPAL_WEB_URL: "https://www.paypal.com/",
       PAYPAL_SDK_ENV: "production",
@@ -22,12 +39,21 @@ describe("env: nowpayments and paypal configuration", () => {
     expect(env.paypal.web_url).toBe("https://www.paypal.com");
     expect(env.paypal.sdk_env).toBe("production");
 
-    await expect(load({ PAYPAL_SDK_ENV: "staging" })).rejects.toThrow(
-      /PAYPAL_SDK_ENV/
+    await expect(load({ PAYPAL_API_URL: "" })).rejects.toThrow(
+      /PAYPAL_API_URL/
+    );
+    await expect(load({ PAYPAL_WEB_URL: "   " })).rejects.toThrow(
+      /PAYPAL_WEB_URL/
     );
     await expect(
       load({ PAYPAL_WEB_URL: "http://www.paypal.com" })
     ).rejects.toThrow(/PAYPAL_WEB_URL/);
+    await expect(load({ PAYPAL_SDK_ENV: "   " })).rejects.toThrow(
+      /PAYPAL_SDK_ENV/
+    );
+    await expect(load({ PAYPAL_SDK_ENV: "staging" })).rejects.toThrow(
+      /PAYPAL_SDK_ENV/
+    );
   });
 
   it("a missing BASE_URL refuses to boot", async () => {
