@@ -7,6 +7,8 @@ import {
 import { request } from "node:https";
 import { isIP } from "node:net";
 import { default_transport } from "$/partner/webhook-transport";
+import type { IFetcherBinding } from "../cloudflare";
+import { site_host } from "../hosting/label";
 
 export const SEND_TIMEOUT_MS = 10_000;
 /** most characters of the answer a test send reports */
@@ -442,8 +444,76 @@ export function fetch_transport(opts: IFetchOpts = {}): Transport {
 
 export interface IPostOpts {
   transport?: Transport;
+  /** `TenantIngress` Service Binding override for hosted-tenant event delivery
+   * (defaults to `worker_bindings()?.TENANT_INGRESS`) */
+  tenant_ingress?: IFetcherBinding;
   /** the host clock, for `webhook-timestamp` */
   now?: () => number;
+}
+
+/** the path on a hosted tenant that `TenantIngress` tags with
+ * `sponsorEvent: true` */
+export const SPONSOR_EVENTS_PATH = "/api/sponsor/events";
+
+/** posts directly over the `TenantIngress` Service Binding without public DNS
+ * lookup: the target host is derived strictly from the tenant registry label,
+ * never from caller input */
+export function binding_transport(
+  binding: IFetcherBinding,
+  timeout_ms = SEND_TIMEOUT_MS
+): Transport {
+  return async (req) => {
+    const signal = AbortSignal.timeout(timeout_ms);
+    const res = await binding.fetch(req.url, {
+      method: "POST",
+      headers: req.headers,
+      body: req.body,
+      redirect: "manual",
+      signal,
+    });
+    return {
+      status: res.status,
+      reason: null,
+      excerpt: excerpt_of(await read_capped(res.body)),
+    };
+  };
+}
+
+/** one host-authenticated event post to a hosted tenant via `TenantIngress`.
+ * sends `webhook-id` and `webhook-timestamp` without an HMAC signature
+ * (`TenantIngress` attaches `sponsorEvent: true` on `POST /api/sponsor/events`) */
+export async function post_via_ingress(
+  label: string,
+  id: string,
+  body: string,
+  opts: {
+    binding: IFetcherBinding;
+    now?: () => number;
+    timeout_ms?: number;
+  }
+): Promise<ISendResult> {
+  const url = `https://${site_host(label)}${SPONSOR_EVENTS_PATH}`;
+  const ts = Math.floor((opts.now?.() ?? Date.now()) / 1000);
+  try {
+    const res = await binding_transport(
+      opts.binding,
+      opts.timeout_ms
+    )({
+      url,
+      body,
+      headers: {
+        "content-type": "application/json",
+        "user-agent": "BetterGiving-Webhooks/1",
+        "webhook-id": id,
+        "webhook-timestamp": String(ts),
+      },
+    });
+    const redirect =
+      res.status !== null && res.status >= 300 && res.status < 400;
+    return redirect ? { ...res, reason: "redirect" } : res;
+  } catch (err) {
+    return { status: null, reason: reason_of(err), excerpt: "" };
+  }
 }
 
 /** one signed post of `body` to `url`. never throws: a refused url, a

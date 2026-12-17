@@ -24,8 +24,8 @@ const FUNDING_REFUSED = new Set([
   "PAYER_ACTION_REQUIRED",
 ]);
 
-/** qstash's first retry follows the first attempt within seconds, so it can
- * pass for the first; every retry after it is more than a minute past due */
+/** the queue's first retry can follow within seconds, so it can pass for the
+ * first; every retry after it is more than a minute past due */
 const is_retry = (scheduled_at: string | undefined) =>
   !scheduled_at ||
   Date.now() - Date.parse(scheduled_at) > (PAYPAL_CAPTURE_DELAY_S + 60) * 1000;
@@ -37,9 +37,10 @@ const is_retry = (scheduled_at: string | undefined) =>
  * is returned rather than repeated. the capture's own webhook events settle or
  * fail the donation.
  *
- * a throw asks qstash for a retry. the donor has left, so once retrying, each
- * failure alerts ops: the route hands no retry count down to say which is the
- * last, and after it the message sits in the DLQ with the order uncaptured.
+ * a throw asks the queue for a retry. the donor has left, so once retrying,
+ * each failure alerts ops: the consumer hands no retry count down to say which
+ * is the last, and after it the message sits in the DLQ with the order
+ * uncaptured.
  */
 export async function handle_paypal_order_capture(
   p: IPaypalOrderCapturePayload
@@ -52,7 +53,7 @@ export async function handle_paypal_order_capture(
   }
 }
 
-/** never throws: the capture's own error is what asks qstash for the retry */
+/** never throws: the capture's own error is what asks the queue for the retry */
 async function alert_ops(p: IPaypalOrderCapturePayload, e: unknown) {
   try {
     await fiat_monitor.send_alert({
@@ -61,7 +62,7 @@ async function alert_ops(p: IPaypalOrderCapturePayload, e: unknown) {
       title: "PayPal fallback capture failing",
       body: [
         `order ${p.order_id}, donation ${p.don_id}: ${e instanceof Error ? e.message : String(e)}`,
-        "the donor approved and left. qstash retries for about a day, then drops the capture to the DLQ with the order uncaptured.",
+        "the donor approved and left. the queue retries the capture, then drops it to the DLQ with the order uncaptured.",
       ].join("\n"),
     });
   } catch (alert_err) {

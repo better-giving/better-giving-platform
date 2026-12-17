@@ -76,7 +76,8 @@ const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { user } = await import("$/pg/schema/auth");
 const { npos } = await import("$/pg/schema/npo");
 const { hosted_sites } = await import("$/pg/schema/hosted-sites");
-const { partner_keys, partner_tenants } = await import("$/pg/schema/partner");
+const { partner_keys, partner_tenants, partner_webhook_endpoints } =
+  await import("$/pg/schema/partner");
 const { user_npo_memberships } = await import("$/pg/schema/user");
 const { FakeHosting: Fake } = await import("$/hosting/fake");
 const { HostingError } = await import("$/hosting/client");
@@ -305,29 +306,28 @@ describe("ops", () => {
     expect(fake.current!.calls).toHaveLength(0);
   });
 
-  test("a site whose partner key was revoked lists as not ready", async () => {
+  test("a live ready site without a legacy partner key lists as ready", async () => {
     const npo = await seed_site("live", true);
     const { db } = test_db.current!;
-    const [row] = await db.select().from(hosted_sites);
     await db
-      .update(partner_keys)
-      .set({ revoked_at: new Date().toISOString() })
-      .where(eq(partner_keys.id, row!.partner_key_id!));
+      .update(hosted_sites)
+      .set({ partner_key_id: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
 
     const listed = await (await hit("GET")).json();
 
-    expect(listed.sites).toMatchObject([{ npo_id: npo.id, ready: false }]);
+    expect(listed.sites).toMatchObject([{ npo_id: npo.id, ready: true }]);
   });
 
-  test("provision on a site whose partner key was revoked sends a new key and answers ready", async () => {
+  test("provision on a live site that lost its platform client sends a new attempt and answers ready", async () => {
     const npo = await seed_member_npo();
     const { db } = test_db.current!;
     await hit("POST", { op: "provision", npo_id: npo.id });
     const [row] = await db.select().from(hosted_sites);
     await db
-      .update(partner_keys)
-      .set({ revoked_at: new Date().toISOString() })
-      .where(eq(partner_keys.id, row!.partner_key_id!));
+      .update(hosted_sites)
+      .set({ platform_client_id: null, platform_client_secret_sealed: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
     fake.current!.calls.length = 0;
 
     const res = await hit("POST", { op: "provision", npo_id: npo.id });
@@ -336,7 +336,7 @@ describe("ops", () => {
     expect(await res.json()).toMatchObject({ state: "live", ready: true });
     expect(fake.current!.calls.map((c) => c.op)).toContain("put_tenant");
     const [after] = await db.select().from(hosted_sites);
-    expect(after!.partner_key_id).not.toBe(row!.partner_key_id);
+    expect(after!.platform_client_id).not.toBe(row!.platform_client_id);
   });
 
   test("provision on a live site that lost its connector key sends a new attempt and stores a key", async () => {
@@ -506,9 +506,9 @@ describe("hosting fails", () => {
     }
   );
 
-  test("provision whose event registration hosting fails is 503, with the site as hosting reported it", async () => {
+  test("provision whose tenant call fails with retryable error is 503, with the site still creating", async () => {
     const npo = await seed_member_npo();
-    fake.current!.fail_next_on("put_events", down);
+    fake.current!.fail_next_on("put_tenant", down);
 
     const res = await hit("POST", { op: "provision", npo_id: npo.id });
 
@@ -516,7 +516,7 @@ describe("hosting fails", () => {
     expect(await res.json()).toMatchObject({
       retryable: true,
       site: {
-        state: "live",
+        state: "creating",
         ready: false,
         last_error: "hosting could not be reached",
       },
@@ -629,7 +629,7 @@ describe("hosting fails", () => {
 });
 
 describe("provision succeeds", () => {
-  test("a new site is 200, live and ready once its signed test is answered 204, with the staff user on the key", async () => {
+  test("a new site is 200, live and ready once its test delivery is answered 204, with the staff user on the webhook endpoint", async () => {
     const npo = await seed_member_npo();
 
     const res = await hit("POST", { op: "provision", npo_id: npo.id });
@@ -649,8 +649,13 @@ describe("provision succeeds", () => {
     expect(site_answer.sent).toEqual([
       "https://hope-water.better.giving/api/sponsor/events",
     ]);
-    const [key] = await test_db.current!.db.select().from(partner_keys);
-    expect(key.minted_by).toBe(STAFF.id);
+    const [ep] = await test_db
+      .current!.db.select()
+      .from(partner_webhook_endpoints);
+    expect(ep.created_by).toBe(STAFF.id);
+    expect(await test_db.current!.db.select().from(partner_keys)).toHaveLength(
+      0
+    );
   });
 
   test("a signed test not answered 204 is still 200, ready false, with the reason kept", async () => {

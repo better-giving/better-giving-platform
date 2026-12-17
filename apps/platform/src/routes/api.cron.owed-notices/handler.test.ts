@@ -28,7 +28,7 @@ vi.mock("@/terms", async (io) => ({
   TERMS_POSTED: "",
 }));
 const enqueue = vi.hoisted(() => vi.fn(async (..._: IMsg[]) => {}));
-vi.mock("$/kit/queue", () => ({ verify_qstash: vi.fn(), enqueue }));
+vi.mock("$/kit/queue", () => ({ enqueue }));
 
 import { seed_npo } from "#/__tests__/fixtures/funds";
 import type { DbOrTx } from "$/pg/queries/helpers";

@@ -53,8 +53,6 @@ export const SERVER_KEYS = [
   "FINNHUB_API_KEY",
   "OPENEXCHANGE_APP_ID",
   "SMTP_PASSWORD",
-  "QSTASH_CURRENT_SIGNING_KEY",
-  "QSTASH_NEXT_SIGNING_KEY",
   // vite base for content-hashed client assets: "/" locally, the durable
   // R2 asset origin on deployed stages (skew protection — see
   // vite.config.ts).

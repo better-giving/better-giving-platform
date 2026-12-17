@@ -1,3 +1,4 @@
+import { type IFetcherBinding, worker_bindings } from "../cloudflare";
 import { hosting } from "../env";
 
 export type TenantState = "creating" | "live" | "paused" | "failed";
@@ -31,20 +32,11 @@ export interface IPutTenant {
     notify_email: string;
   };
   members: Array<{ email: string; money: boolean }>;
-  /** only on a call that minted one; the answer never holds it */
-  partner_key?: string;
-  /** minted beside `partner_key` and sent only with it; the answer never
+  /** minted for Platform-to-site connector forwarding; the answer never
    * holds it */
   connector_key?: string;
-  /** Platform's client at the site's sign-in, minted beside
-   * `partner_key` and sent only with it; the answer never holds it */
+  /** Platform's OIDC client at the site's sign-in; the answer never holds it */
   platform_client?: { client_id: string; client_secret: string };
-}
-
-export interface IPutEvents {
-  npo_id: number;
-  url: string;
-  secret: string;
 }
 
 export interface IRelease {
@@ -76,7 +68,6 @@ export interface IHostingClient {
     cursor?: string;
     limit?: number;
   }): Promise<ITenantPage>;
-  put_events(label: string, body: IPutEvents, attempt: string): Promise<void>;
   /** null on 404 */
   get_release(id: string): Promise<IRelease | null>;
   list_releases(limit?: number): Promise<IRelease[]>;
@@ -116,8 +107,6 @@ export class HostingOffError extends Error {
  * here too, so a test asserting a key holds the client to it */
 export const idempotency_key = {
   put_tenant: (npo_id: number, attempt: string) => `site-${npo_id}-${attempt}`,
-  put_events: (npo_id: number, attempt: string) =>
-    `events-${npo_id}-${attempt}`,
   stop_release: (release_id: string) => `stop-${release_id}`,
 };
 
@@ -138,16 +127,31 @@ export function scrub(
 
 export const DEFAULT_TIMEOUT_MS = 15_000;
 
-export interface IHostingOpts {
-  url: string;
-  token: string;
-  fetch?: typeof fetch;
-  timeout_ms?: number;
-}
+/** placeholder origin used when calling `HostingControl` over a Service
+ * Binding (`hosting-platform` routes by pathname and search only) */
+export const HOSTING_CONTROL_ORIGIN = "https://hosting.internal";
+
+export type IHostingOpts =
+  | {
+      binding: IFetcherBinding;
+      timeout_ms?: number;
+    }
+  | {
+      url: string;
+      token: string;
+      fetch?: typeof fetch;
+      timeout_ms?: number;
+    };
 
 export function create_hosting_client(opts: IHostingOpts): IHostingClient {
-  const base = opts.url.replace(/\/+$/, "");
-  const do_fetch = opts.fetch ?? fetch;
+  const is_binding = "binding" in opts;
+  const base = is_binding
+    ? HOSTING_CONTROL_ORIGIN
+    : opts.url.replace(/\/+$/, "");
+  const token = is_binding ? undefined : opts.token;
+  const do_fetch: typeof fetch = is_binding
+    ? (input, init) => opts.binding.fetch(input, init)
+    : (opts.fetch ?? fetch);
   const timeout_ms = opts.timeout_ms ?? DEFAULT_TIMEOUT_MS;
 
   async function call(
@@ -156,9 +160,9 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
     init: { body?: unknown; idempotency_key?: string; secret?: string } = {}
   ): Promise<Response> {
     const headers: Record<string, string> = {
-      authorization: `Bearer ${opts.token}`,
       accept: "application/json, application/problem+json",
     };
+    if (token !== undefined) headers.authorization = `Bearer ${token}`;
     if (init.body !== undefined) headers["content-type"] = "application/json";
     if (init.idempotency_key) headers["idempotency-key"] = init.idempotency_key;
     let res: Response;
@@ -183,7 +187,7 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
       });
     }
     if (res.ok) return res;
-    throw await problem_of(res, opts.token, init.secret);
+    throw await problem_of(res, token, init.secret);
   }
 
   /** a 404 is an answer the caller reads, any other failure throws */
@@ -225,15 +229,6 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
       const res = await call("GET", `/v1/tenants?${q}`);
       return await read<ITenantPage>(res);
     },
-    async put_events(label, body, attempt) {
-      const res = await call("PUT", `/v1/tenants/${seg(label)}/events`, {
-        body: { url: body.url, secret: body.secret },
-        idempotency_key: idempotency_key.put_events(body.npo_id, attempt),
-      });
-      // unread, the body holds its connection until GC. the put has
-      // succeeded, so a body that errors mid-stream is no failure of it
-      await res.body?.cancel().catch(() => {});
-    },
     async get_release(id) {
       const res = await call_or_404("GET", `/v1/releases/${seg(id)}`);
       return res ? await read<IRelease>(res) : null;
@@ -241,7 +236,8 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
     async list_releases(limit) {
       const q = limit ? `?limit=${limit}` : "";
       const res = await call("GET", `/v1/releases${q}`);
-      return await read<IRelease[]>(res);
+      const body = await read<IRelease[] | { items: IRelease[] }>(res);
+      return Array.isArray(body) ? body : body.items;
     },
     async stop_release(id) {
       const res = await call("POST", `/v1/releases/${seg(id)}/stop`, {
@@ -269,7 +265,7 @@ async function read<T>(res: Response): Promise<T> {
 
 async function problem_of(
   res: Response,
-  token: string,
+  token?: string,
   secret?: string
 ): Promise<HostingError> {
   const retryable = res.status >= 500 || res.status === 429;
@@ -293,11 +289,16 @@ async function problem_of(
   });
 }
 
-/** the client for the environment's hosting url and token; null when either
- * is unset or blank, which is hosting off */
+/** the client for the `HOSTING_CONTROL` Service Binding when bound, else the
+ * legacy `HOSTING_URL` + `HOSTING_TOKEN` env pair; null when neither is set,
+ * which is hosting off */
 export function hosting_client(
-  env: { url?: string; token?: string } = hosting
+  env: { url?: string; token?: string; binding?: IFetcherBinding } = {
+    ...hosting,
+    binding: worker_bindings()?.HOSTING_CONTROL,
+  }
 ): IHostingClient | null {
+  if (env.binding) return create_hosting_client({ binding: env.binding });
   const url = env.url?.trim();
   const token = env.token?.trim();
   if (!url || !token) return null;
@@ -306,8 +307,12 @@ export function hosting_client(
 
 /** why `hosting_client` is null: a half-set pair names the key it lacks */
 export function hosting_off_reason(
-  env: { url?: string; token?: string } = hosting
+  env: { url?: string; token?: string; binding?: IFetcherBinding } = {
+    ...hosting,
+    binding: worker_bindings()?.HOSTING_CONTROL,
+  }
 ): string {
+  if (env.binding) return "hosting is off";
   const url = !!env.url?.trim();
   const token = !!env.token?.trim();
   if (url === token) return "hosting is off";

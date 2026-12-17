@@ -1,6 +1,5 @@
-// The Worker and the signed QStash receivers share application handlers
-// while accepted jobs drain. Scheduled runs and donation splits have their
-// own recovery rules.
+// The Worker consumer runs application handlers from Cloudflare Queues.
+// Scheduled runs and donation splits have their own recovery rules.
 import { report_error } from "#/errors/report";
 import {
   recover_npo,
@@ -191,10 +190,10 @@ async function run_message(queue: string, m: IQueueMessage): Promise<void> {
   }
 }
 
-/** the last failure: the envelope goes to the dead letter queue, which is
- * where a qstash message ended too, and bugsink hears of it by event name and
- * the queue's message id. never the payload, the dedupe key or the error's
- * text, which can carry an email address (`r_id` is one). */
+/** the last failure: the envelope goes to the dead letter queue, and bugsink
+ * hears of it by event name and the queue's message id. never the payload, the
+ * dedupe key or the error's text, which can carry an email address (`r_id` is
+ * one). */
 async function dead_letter(
   m: IQueueMessage,
   envelope: { kind: EnvelopeKind; payload: unknown },

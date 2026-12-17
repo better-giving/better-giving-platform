@@ -1,19 +1,8 @@
-import {
-  and,
-  asc,
-  eq,
-  gt,
-  inArray,
-  isNotNull,
-  or,
-  type SQL,
-  sql,
-} from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, or, type SQL, sql } from "drizzle-orm";
 import { revoke_key } from "../partner/keys";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_sites } from "../pg/schema/hosted-sites";
 import { partner_keys, partner_members } from "../pg/schema/partner";
-import { partner_key_live } from "./key-live";
 import { type ILabelSource, label_base, label_candidates } from "./label";
 
 export type SiteRow = typeof hosted_sites.$inferSelect;
@@ -46,19 +35,6 @@ export async function get_site(
 
 export async function list_sites(db: DbOrTx): Promise<SiteRow[]> {
   return db.select().from(hosted_sites).orderBy(asc(hosted_sites.label));
-}
-
-/** `partner_key_live` for the nonprofits among `npo_ids` that hold a site */
-export async function sites_with_live_key(
-  db: DbOrTx,
-  npo_ids: number[]
-): Promise<Set<number>> {
-  if (npo_ids.length === 0) return new Set();
-  const rows = await db
-    .select({ npo_id: hosted_sites.npo_id })
-    .from(hosted_sites)
-    .where(and(inArray(hosted_sites.npo_id, npo_ids), partner_key_live));
-  return new Set(rows.map((r) => r.npo_id));
 }
 
 /** the nonprofit's row, created on first call. the unique indexes are the
@@ -127,8 +103,8 @@ export async function update_site_if_unchanged(
   return row ?? null;
 }
 
-/** `patch` written only while the row is still live on the partner key `read`
- * holds; null once it failed or a new attempt replaced the key. other writes
+/** `patch` written only while the row is still live on the credentials `read`
+ * holds; null once it failed or a new attempt replaced them. other writes
  * since (a refresh recording a new version) do not stand in its way */
 export async function update_site_if_same_live(
   db: DbOrTx,
@@ -142,8 +118,8 @@ export async function update_site_if_same_live(
       and(
         eq(hosted_sites.npo_id, read.npo_id),
         eq(hosted_sites.state, "live"),
-        // an adopted tenant's row may hold no key
-        sql`${hosted_sites.partner_key_id} is not distinct from ${read.partner_key_id}`
+        sql`${hosted_sites.platform_client_id} is not distinct from ${read.platform_client_id}`,
+        sql`${hosted_sites.connector_key_sealed} is not distinct from ${read.connector_key_sealed}`
       )
     )
     .returning();
@@ -191,16 +167,18 @@ export async function record_answer(
 export const ATTEMPT_LEASE_SECONDS = 120;
 
 /** true while the row, as `read` it, is a creation attempt that wrote within
- * the lease, or has a repair pending whose key was minted within it, whatever
- * its state: that attempt's key is in flight and must not be revoked. a
- * refresh moves the state and `updated_at` but never the pending repair, so
- * the repair's lease runs from its key's own mint time. the database's clock
- * decides, as it stamped the write */
+ * the lease, or has a repair pending whose attempt started within it, whatever
+ * its state: that attempt is in flight and must not be replaced. a refresh
+ * moves the state and `updated_at` but never the pending repair, so the
+ * repair's lease runs from its own start time. the database's clock decides,
+ * as it stamped the write */
 export async function attempt_in_flight(
   db: DbOrTx,
   read: SiteRow
 ): Promise<boolean> {
   const lease = sql`now() - make_interval(secs => ${ATTEMPT_LEASE_SECONDS})`;
+  const last_repair = sql`(${hosted_sites.repair_key_ids})[cardinality(${hosted_sites.repair_key_ids})]`;
+  const repair_ts = sql`split_part(${last_repair}, '@', 2)`;
   const [row] = await db
     .select({ held: sql<boolean>`true` })
     .from(hosted_sites)
@@ -210,30 +188,37 @@ export async function attempt_in_flight(
         or(
           and(
             eq(hosted_sites.state, "creating"),
-            isNotNull(hosted_sites.partner_key_id),
+            or(
+              isNotNull(hosted_sites.connector_key_sealed),
+              isNotNull(hosted_sites.partner_key_id)
+            ),
             gt(hosted_sites.updated_at, lease)
           ),
-          // the newest pending repair key is the one whose lease counts
-          sql`exists (select 1 from ${partner_keys} where ${partner_keys.id} = (${hosted_sites.repair_key_ids})[cardinality(${hosted_sites.repair_key_ids})] and ${partner_keys.created_at} > ${lease})`
+          // the newest pending repair token is `<uuid>@<epoch_s>` stamped by
+          // postgres `now()`, or a legacy partner_keys id
+          sql`(cardinality(${hosted_sites.repair_key_ids}) > 0 and (
+            (${repair_ts} ~ '^[0-9]+$' and to_timestamp(${repair_ts}::double precision) > ${lease})
+            or exists (select 1 from ${partner_keys} where ${partner_keys.id} = ${last_repair} and ${partner_keys.created_at} > ${lease})
+          ))`
         )
       )
     );
   return Boolean(row);
 }
 
-/** a repair's hosting call succeeded. when its key is still the newest pending
- * one on the row (compare and set, the row locked), writes `patch`, empties the
- * list and revokes `revoke` and every other pending key, all in one
- * transaction. null, with nothing written or revoked, when another attempt
- * owns the row by now */
+/** a repair's hosting call succeeded. when its attempt token is still the
+ * newest pending one on the row (compare and set, the row locked), writes
+ * `patch`, empties the list, and revokes any legacy partner keys listed, all
+ * in one transaction. null, with nothing written, when another attempt owns
+ * the row by now */
 export async function settle_repair(
   db: DbOrTx,
   args: {
     npo_id: number;
     key_id: string;
     patch: SitePatch;
-    /** the partner key this repair replaces */
-    revoke: string | null;
+    /** legacy partner key this repair replaces, if any */
+    revoke?: string | null;
     by: string | null;
   }
 ): Promise<SiteRow | null> {
@@ -244,14 +229,17 @@ export async function settle_repair(
       .where(eq(hosted_sites.npo_id, args.npo_id))
       .for("update");
     const ids = cur?.ids ?? [];
-    if (ids.at(-1) !== args.key_id) return null;
+    const token_id = (entry: string) => entry.split("@")[0];
+    if (token_id(ids.at(-1) ?? "") !== args.key_id) return null;
     const [row] = await tx
       .update(hosted_sites)
       .set({ ...args.patch, repair_key_ids: [], updated_at: next_stamp })
       .where(eq(hosted_sites.npo_id, args.npo_id))
       .returning();
-    const others = ids.filter((id) => id !== args.key_id);
-    for (const id of [args.revoke, ...others]) {
+    const others = ids.filter(
+      (id) => token_id(id) !== args.key_id && !id.includes("@")
+    );
+    for (const id of [args.revoke ?? null, ...others]) {
       if (id) {
         await revoke_key(tx, {
           id,
@@ -264,12 +252,12 @@ export async function settle_repair(
   });
 }
 
-/** a repair's own key is dropped (hosting refused it, or its reply came after
- * another attempt owns the row): revoked and removed from the list in one
- * transaction, whenever it arrives. no other id and no working key is
- * touched. `owned` says whether the repair was still the newest on the row.
- * only an owner moves the row's `updated_at` (a repair that lost it must not
- * break another attempt's compare-and-set on the row) and only an owner's
+/** a repair's own attempt token is dropped (hosting refused it, or its reply
+ * came after another attempt owns the row): removed from the list in one
+ * transaction, whenever it arrives. no other id and no working credentials
+ * are touched. `owned` says whether the repair was still the newest on the
+ * row. only an owner moves the row's `updated_at` (a repair that lost it must
+ * not break another attempt's compare-and-set on the row) and only an owner's
  * failure may be written to the row. `row` is the row as it now is, or null
  * when it is gone */
 export async function release_repair_key(
@@ -283,13 +271,15 @@ export async function release_repair_key(
       .where(eq(hosted_sites.npo_id, args.npo_id))
       .for("update");
     const ids = cur?.ids ?? [];
-    const owned = ids.at(-1) === args.key_id;
+    const token_id = (entry: string) => entry.split("@")[0];
+    const owned = token_id(ids.at(-1) ?? "") === args.key_id;
+    const match = ids.find((entry) => token_id(entry) === args.key_id);
     let row: SiteRow | null = null;
-    if (ids.includes(args.key_id)) {
+    if (match) {
       [row] = await tx
         .update(hosted_sites)
         .set({
-          repair_key_ids: sql`array_remove(${hosted_sites.repair_key_ids}, ${args.key_id})`,
+          repair_key_ids: sql`array_remove(${hosted_sites.repair_key_ids}, ${match})`,
           ...(owned ? { updated_at: next_stamp } : {}),
         })
         .where(eq(hosted_sites.npo_id, args.npo_id))
@@ -297,11 +287,13 @@ export async function release_repair_key(
     } else if (cur) {
       row = (await get_site(tx, args.npo_id)) ?? null;
     }
-    await revoke_key(tx, {
-      id: args.key_id,
-      npo_id: args.npo_id,
-      revoked_by: args.by,
-    });
+    if (match && !match.includes("@")) {
+      await revoke_key(tx, {
+        id: match,
+        npo_id: args.npo_id,
+        revoked_by: args.by,
+      });
+    }
     return { row: row ?? null, owned };
   });
 }

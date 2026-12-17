@@ -1,7 +1,8 @@
 import { GRANTS_CRON } from "../lib/constants/grants.ts";
 
-// UTC, matched against the seven enabled EU schedules on 16 December.
-// Share the mapping between the deployment and the dispatcher.
+// UTC scheduled triggers. Share the mapping between cron-tick and scheduled;
+// cloudflare.config.ts declares the same literals without importing this module
+// (workers/cloudflare-config.test.ts holds the two in sync).
 export const HANDOFF = {
   "30 2 * * *": "wise-returns",
   "*/15 * * * *": "owed-notices",
@@ -10,6 +11,7 @@ export const HANDOFF = {
   "0 */6 * * *": "currencies",
   "0 6 * * *": "nav-update",
   "0 0 * * *": "savings-snapshot",
+  "0 3 * * *": "connector-sweep",
 } as const;
 export type HandoffJob = (typeof HANDOFF)[keyof typeof HANDOFF];
 export type TickJob = HandoffJob | "grants-execute";

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { report_error } from "#/errors/report";
 import { photo_too_large } from "@/constants/upload";
+import { tenant_fetch } from "../hosting/ingress";
 import { site_host } from "../hosting/label";
 import { get_site } from "../hosting/registry";
 import { seal, unseal } from "../partner/keys";
@@ -188,8 +189,9 @@ export async function save_hosted_photo(
   );
   let res: Response;
   try {
-    res = await fetch(
-      `https://${site_host(site.label)}/photo/${unseal(link.site_token_sealed)}`,
+    res = await tenant_fetch(
+      site.label,
+      `/photo/${unseal(link.site_token_sealed)}`,
       {
         method: "POST",
         body: form,

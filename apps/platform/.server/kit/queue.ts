@@ -1,16 +1,8 @@
-import { Receiver, SignatureError } from "@upstash/qstash";
 import { NPO_DIST } from "@/queue/envelope";
 import type { IMsg } from "@/queue/types";
-import { qstash } from "../env";
 import { send_cf } from "./queue-cf";
 
-export const receiver = new Receiver({
-  currentSigningKey: qstash.current_signing_key,
-  nextSigningKey: qstash.next_signing_key,
-});
-
-/** how long a dedupe key holds a send: qstash's own window, kept so a repeat
- * means what it always did. past it the same key sends again. */
+/** how long a dedupe key holds a send: past it, the same key sends again. */
 export const DEDUPE_WINDOW_MS = 10 * 60 * 1000;
 
 /** whether a message keyed on a write stamped at `at` would still be dropped
@@ -48,28 +40,4 @@ export async function don_dist(
     DEDUPE_WINDOW_MS,
     false
   );
-}
-
-// throws Response(401) on failure
-export async function verify_qstash(request: Request): Promise<string> {
-  const signature = request.headers.get("upstash-signature");
-  if (!signature) throw new Response("missing signature", { status: 401 });
-
-  const body = await request.text();
-
-  // verify throws SignatureError on a bad signature rather than returning false;
-  // any other throw (no signing keys) is ours and stays a 500
-  const is_valid = await receiver
-    .verify({ body, signature, url: request.url })
-    .catch((err: unknown) => {
-      if (err instanceof SignatureError) {
-        throw new Response("invalid signature", { status: 401 });
-      }
-      throw err;
-    });
-
-  // typed Promise<boolean>; fail closed if a release ever resolves false
-  if (!is_valid) throw new Response("invalid signature", { status: 401 });
-
-  return body;
 }

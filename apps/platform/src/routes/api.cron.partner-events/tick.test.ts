@@ -1,11 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-const verify_qstash = vi.hoisted(() => vi.fn(async () => ""));
 const refresh_availability = vi.hoisted(() => vi.fn(async () => {}));
 const reconcile_events = vi.hoisted(() => vi.fn(async () => 0));
 const sweep_events = vi.hoisted(() => vi.fn(async () => ({ tried: 0 })));
 
-vi.mock("$/kit/queue", () => ({ verify_qstash }));
 vi.mock("$/pg/db", () => ({ db: {} }));
 vi.mock("$/partner/deliver", async (actual) => ({
   SWEEP_BUDGET_MS: (await actual<typeof import("$/partner/deliver")>())
@@ -27,16 +25,13 @@ vi.mock("$/partner/recurring-stop", async (actual) => ({
   retry_stops,
 }));
 
-const { action, config } = await import("./route");
+const { partner_events_tick } = await import("./tick");
 const { SWEEP_BUDGET_MS } = await import("$/partner/deliver");
 const { STOP_BUDGET_MS } = await import("$/partner/recurring-stop");
 
-const tick = () =>
-  action({
-    request: new Request("https://bg.test/api/cron/partner-events", {
-      method: "POST",
-    }),
-  } as never) as Promise<Response>;
+// Cloudflare Workers scheduled invocations have a 15-minute (900s) wall-time
+// ceiling; keep total pass budgets under 800s with headroom.
+const CRON_WALL_BUDGET_MS = 800_000;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -65,9 +60,9 @@ describe("api.cron.partner-events", () => {
       return { tried: 0 };
     });
 
-    const res = await tick();
+    const ok = await partner_events_tick();
 
-    expect(res.status).toBe(200);
+    expect(ok).toBe(true);
     expect(order).toEqual([
       "stops",
       "wallets",
@@ -77,35 +72,24 @@ describe("api.cron.partner-events", () => {
     ]);
   });
 
-  test("a stop pass that throws does not hold back the other passes, and the tick answers 500 so it runs again", async () => {
+  test("a stop pass that throws does not hold back the other passes, and the tick returns false so the scheduler sees the failure", async () => {
     retry_stops.mockRejectedValueOnce(new Error("stripe is down"));
 
-    const res = await tick();
+    const ok = await partner_events_tick();
 
-    expect(res.status).toBe(500);
+    expect(ok).toBe(false);
     expect(wallet_hosts_tick).toHaveBeenCalledOnce();
     expect(refresh_availability).toHaveBeenCalledOnce();
     expect(reconcile_events).toHaveBeenCalledOnce();
     expect(sweep_events).toHaveBeenCalledOnce();
   });
 
-  test("the stop sweep's budget leaves the event sweep its own, with time to spare, inside the route's duration", () => {
+  test("the stop sweep's budget leaves the event sweep its own, with time to spare, inside the cron wall-time ceiling", () => {
     // the spare covers the stop and send in flight at each budget's end, and
     // the wallet, availability and reconcile passes between them
     const spare_ms = 120_000;
     expect(STOP_BUDGET_MS + SWEEP_BUDGET_MS + spare_ms).toBeLessThanOrEqual(
-      config.maxDuration * 1000
+      CRON_WALL_BUDGET_MS
     );
-  });
-
-  test("a call QStash did not sign does nothing", async () => {
-    verify_qstash.mockRejectedValueOnce(new Response("no", { status: 401 }));
-
-    await expect(tick()).rejects.toBeInstanceOf(Response);
-    expect(retry_stops).not.toHaveBeenCalled();
-    expect(wallet_hosts_tick).not.toHaveBeenCalled();
-    expect(refresh_availability).not.toHaveBeenCalled();
-    expect(reconcile_events).not.toHaveBeenCalled();
-    expect(sweep_events).not.toHaveBeenCalled();
   });
 });

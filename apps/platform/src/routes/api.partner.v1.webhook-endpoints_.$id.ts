@@ -18,8 +18,8 @@ import { db } from "$/pg/db";
 import type { Route } from "./+types/api.partner.v1.webhook-endpoints_.$id";
 
 export const loader = partner_route(
-  async ({ request, params }: Route.LoaderArgs) => {
-    const live = await open_key(db, request, "read");
+  async ({ request, params, context }: Route.LoaderArgs) => {
+    const live = await open_key(db, request, "read", context);
     if (live instanceof Response) return live;
     const endpoint = await get_endpoint(db, live.npo_id, params.id);
     return endpoint ? resp.json(endpoint, 200, NO_STORE) : problem("not_found");
@@ -30,11 +30,11 @@ export const loader = partner_route(
  * removes the endpoint and its deliveries. every one acts on the key's own
  * nonprofit, whatever the id */
 export const action = partner_route(
-  async ({ request, params }: Route.ActionArgs) => {
+  async ({ request, params, context }: Route.ActionArgs) => {
     if (request.method !== "PATCH" && request.method !== "DELETE") {
       return problem("not_found");
     }
-    const live = await open_key(db, request, "list_write");
+    const live = await open_key(db, request, "list_write", context);
     if (live instanceof Response) return live;
 
     if (request.method === "DELETE") {

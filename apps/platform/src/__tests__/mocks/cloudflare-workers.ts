@@ -13,3 +13,14 @@ export class DurableObject {
     this.env = env;
   }
 }
+
+// the base class a named WorkerEntrypoint extends; a test builds the object
+// with a `ctx` and `env` of its own
+export class WorkerEntrypoint {
+  ctx: unknown;
+  env: unknown;
+  constructor(ctx: unknown, env: unknown) {
+    this.ctx = ctx;
+    this.env = env;
+  }
+}
