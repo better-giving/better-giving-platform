@@ -226,8 +226,7 @@ describe("worker entry queue", () => {
 });
 
 describe("worker entry scheduled", () => {
-  test("the production worker forwards the original grant tick, never a direct payment", async () => {
-    vi.stubEnv("STAGE", "production");
+  test("the grant cron forwards the original tick, never a direct payment", async () => {
     const { ctx, settled } = make_ctx();
     const scheduledTime = Date.UTC(2026, 11, 16);
     await worker.scheduled(

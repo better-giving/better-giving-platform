@@ -46,7 +46,6 @@ const saved_env = {
   BASE_URL: process.env.BASE_URL,
   CONNECTOR_RETURN_URL: process.env.CONNECTOR_RETURN_URL,
   CONNECTOR_ORIGINS: process.env.CONNECTOR_ORIGINS,
-  STAGE: process.env.STAGE,
 };
 
 beforeAll(async () => {
@@ -57,9 +56,6 @@ afterAll(async () => {
   process.env.BASE_URL = saved_env.BASE_URL;
   process.env.CONNECTOR_RETURN_URL = saved_env.CONNECTOR_RETURN_URL;
   process.env.CONNECTOR_ORIGINS = saved_env.CONNECTOR_ORIGINS;
-  if (saved_env.STAGE === undefined)
-    Reflect.deleteProperty(process.env, "STAGE");
-  else process.env.STAGE = saved_env.STAGE;
   await test_db.current?.client.close();
 });
 
@@ -67,7 +63,6 @@ beforeEach(async () => {
   process.env.BASE_URL = ORIGIN;
   process.env.CONNECTOR_RETURN_URL = RETURN_URL;
   process.env.CONNECTOR_ORIGINS = "";
-  process.env.STAGE = "staging";
   await db().delete(connector_codes);
   await db().delete(user_npo_memberships);
   await db().delete(npos);

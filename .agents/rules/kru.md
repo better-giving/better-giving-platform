@@ -1,4 +1,4 @@
-<!-- kru v0.287.0 · derived 2026-12-17 · `skills/setup/SKILL.md` to re-derive -->
+<!-- kru v0.290.0 · derived 2026-12-18 · `skills/setup/SKILL.md` to re-derive -->
 ## Team
 
 Load **`skills/lead/SKILL.md`** before building, reviewing, or dispatching a seat — it carries how the

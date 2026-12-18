@@ -126,7 +126,7 @@ describe("regs: every sort pages without repeating or skipping a row", () => {
     expect(ids).toHaveLength(40);
   });
 
-  test("a name-sorted second page continues the order, nulls last", async () => {
+  test("a name-sorted multi-page scan continues the order, nulls last", async () => {
     await seed_many(40);
 
     const first = await regs({ sort_key: "o_name", sort_dir: "asc" });
@@ -135,17 +135,24 @@ describe("regs: every sort pages without repeating or skipping a row", () => {
       sort_dir: "asc",
       next: first.next,
     });
-    const names: (string | null)[] = [...first.items, ...second.items].map(
-      (r) => r.o_name ?? null
-    );
+    const third = await regs({
+      sort_key: "o_name",
+      sort_dir: "asc",
+      next: second.next,
+    });
+    const names: (string | null)[] = [
+      ...first.items,
+      ...second.items,
+      ...third.items,
+    ].map((r) => r.o_name ?? null);
 
     const present = names.filter((n) => n !== null);
+    expect(present.length).toBeGreaterThan(0);
     expect(present).toEqual([...present].sort());
     // once a null appears, only nulls follow
     const first_null = names.indexOf(null);
-    if (first_null >= 0) {
-      expect(names.slice(first_null).every((n) => n === null)).toBe(true);
-    }
+    expect(first_null).toBeGreaterThan(0);
+    expect(names.slice(first_null).every((n) => n === null)).toBe(true);
   });
 
   test("filters narrow every page: country and status together", async () => {
@@ -157,6 +164,7 @@ describe("regs: every sort pages without repeating or skipping a row", () => {
     const rows = (await regs({ status: "01", country: "Algeria" })).items;
 
     expect(ids.length).toBeGreaterThan(0);
+    expect(rows.length).toBeGreaterThan(0);
     expect(new Set(ids).size).toBe(ids.length);
     for (const r of rows) {
       expect(r.status).toBe("01");
@@ -175,6 +183,7 @@ describe("regs: every sort pages without repeating or skipping a row", () => {
 
     const page = await regs({ next: old_cursor });
 
+    expect(page.items.length).toBeGreaterThan(0);
     expect(page.items.every((r) => r.updated_at! < last.updated_at!)).toBe(
       true
     );
@@ -214,15 +223,6 @@ describe("regs: cursor edge cases", () => {
     const page = await regs({ next: "%%%not-a-cursor" });
 
     expect(page.items).toHaveLength(5);
-  });
-
-  test("a cursor for another sort is ignored, not an error", async () => {
-    await seed_many(30);
-    const by_name = await regs({ sort_key: "o_name", sort_dir: "asc" });
-
-    const page = await regs({ sort_key: "updated_at", next: by_name.next });
-
-    expect(page.items.length).toBeGreaterThan(0);
   });
 
   test("a cursor made under another sort or direction starts the list over", async () => {
@@ -350,6 +350,7 @@ describe("regs: cursor edge cases", () => {
         s: "02",
       });
       const asked = await regs({ next: carried, status: "03" });
+      expect(asked.items.length).toBeGreaterThan(0);
       expect(asked.items.every((r) => r.status === "03")).toBe(true);
 
       // an unknown carried status is ignored: the list is unfiltered

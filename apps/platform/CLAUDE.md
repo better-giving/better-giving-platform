@@ -9,8 +9,8 @@ Paths here are relative to `apps/platform/`. Layers, path aliases and the databa
 
 ## Testing
 
-- two vitest projects in `vite.config.ts`, picked by extension: `browser` takes every `*.test.tsx`; `node` (forks, no chromium) takes every `*.test.ts` under `src/`, `lib/` and `.server/` plus `jobs/**/*.node.test.ts`. `jobs/` has no browser project at all. `src/setup-tests-node.ts` carries the node polyfills (`PageTransitionEvent`).
-- **a run walks one file at a time in both projects** — `fileParallelism: false` (`vite.config.ts`) — so the full suite is the expensive default, and **the node project is the expensive half**: 258s over ≤93 files against the browser project's 101s over ≤71 (test time only, no startup; file counts include deleted files; last full run's `node_modules/.vite/vitest/*/results.json`, read 2026-09-24). The node tail is the pglite-backed ones — `.server/pg/queries/*` and the webhook/queue handlers run ~20-25s apiece. Scope every run to what changed — `pnpm exec vp test run --bail 1 <path>`, or `--changed`.
+- two vitest projects in `vite.config.ts`, picked by extension: `browser` takes every `*.test.tsx`; `node` (forks, no chromium) takes every `*.test.ts` under `src/`, `lib/`, `.server/` and `workers/` plus `jobs/**/*.node.test.ts`. `jobs/` has no browser project at all. `src/setup-tests-node.ts` scrubs ambient credentials on `process.env` and polyfills `PageTransitionEvent`.
+- **browser runs walk one file at a time** — `fileParallelism: false` on `browser` (`vite.config.ts`), and the full suite is large (~530 node `*.test.ts`, ~220 browser `*.test.tsx`), with pglite-backed `.server/pg/queries/*` and webhook/queue handlers running ~20–25s apiece in `node`. Scope every run to what changed — `pnpm exec vp test run --bail 1 <path>`, or `--changed`.
 
 ## Code Style
 

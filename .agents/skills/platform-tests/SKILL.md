@@ -14,7 +14,7 @@ Two vitest projects, and the **file extension picks the project**: `*.test.ts` r
 
 Setup is **two** files: `src/setup-tests-browser.ts` (MSW worker, queue event reset) and `src/__tests__/mocks/payment.tsx` (global payment-provider mocks — where a Stripe/PayPal mock you didn't write comes from). Config: `vite.config.ts` → `test.browser`. Env comes from `.env.test`.
 
-`check_env` (`utils/check-env.ts`) resolves `.env*` from the platform package directory, not cwd, so runs started from the repo root work. Process env still beats `.env.test`: an `APP_SESSION_SECRET` exported in your shell overrides `.env.test` for the whole run.
+`check_env` (`utils/check-env.ts`) resolves `.env*` from the platform package directory, not cwd, so runs started from the repo root work. For declared keys, `.env.test` beats exported shell values; `utils/scrub-test-env.ts` (invoked from `vite.config.ts` and `src/setup-tests-node.ts`) scrubs ambient provider/cloud credentials and optional keys `.env.test` leaves unset so offline tests fail fast instead of reaching live services.
 
 Tests live under `src/`, `lib/` and `.server/`; `jobs/` has only `*.node.test.ts`.
 
@@ -22,7 +22,7 @@ Tests live under `src/`, `lib/` and `.server/`; `jobs/` has only `*.node.test.ts
 
 Sibling components with the same shape share a **behavior contract** instead: `src/__tests__/fixtures/lead-form-contract.tsx` exports `describe_lead_form(Component, case)`, called at top level with each file's labels, values, and error map. A behavior belongs there only when both files assert it today; single-file behavior stays local. For the six donation method forms, `src/components/donation/methods/form-contract.test.tsx` runs `test.each` over shared behavior (error surface, amount rehydration, tip default and rehydration), while each method's `form.test.tsx` keeps what is unique to it.
 
-`src/__tests__/conformance/walk.ts` feeds the `*-conformance.node.test.ts` sweeps: `sources_of(import.meta.url)` yields `{ file, text }` for every `.ts`/`.tsx`/`.css` file under `apps/platform/src` and `packages/ui/src`, skipping the caller. Pass a second argument to transform text first (elevation and motion sweeps strip comments because the token file's prose quotes those classes).
+`src/__tests__/conformance/walk.ts` feeds declared static conformance gates (`*-conformance.node.test.ts` and boundary fences): `sources_of(import.meta.url)` yields `{ file, text }` for every `.ts`/`.tsx`/`.css` file under `apps/platform/src` and `packages/ui/src`, skipping the caller. Pass a second argument to transform text first (elevation and motion sweeps strip comments because the token file's prose quotes those classes). Behavior tests import and exercise real symbols; reserve `sources_of` and `readFileSync` source scans for declared static conformance gates (never to grep internals, imports, or removed symbols).
 
 ## Running Tests
 
