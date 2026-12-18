@@ -791,6 +791,32 @@ describe("the welcome email", () => {
     expect(site.welcomed_at).not.toBeNull();
   });
 
+  test("a site paused while the member's mail is out keeps the links it holds and takes none back from the refused send", async () => {
+    const npo_id = await accepted_npo();
+    await add_member(npo_id, BEN);
+    const hosting = new FakeHosting();
+    const newer: IInvitation = {
+      email: APPLICANT,
+      join_url: "https://hope.better.giving/join?token=newer",
+      expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+    };
+    send_email_or_throw.mockImplementation(async (m) => {
+      if (m.to[0] !== BEN) return;
+      // a repair's answer lands, then staff pause the site, after the welcome went out
+      await hold(npo_id, [newer]);
+      await update_site(db(), npo_id, { state: "paused" });
+      throw new Error("resend down");
+    });
+
+    await expect(
+      handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting)
+    ).rejects.toThrow("resend down");
+
+    // a put-back merged under the held link would leave two, BEN's among them
+    expect(await held_of(npo_id)).toEqual([newer]);
+    expect((await get_site(db(), npo_id))!.welcomed_at).not.toBeNull();
+  });
+
   test("the applicant's own link is found whatever the case of the emails", async () => {
     const npo_id = await accepted_npo();
     await test_db
