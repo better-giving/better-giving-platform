@@ -279,9 +279,11 @@ describe("sweep_events", () => {
     expect((await rows_of(down)).map((d) => d.attempts).sort()).toEqual([
       0, 0, 1,
     ]);
-    expect((await rows_of(up)).every((d) => d.result === "delivered")).toBe(
-      true
-    );
+    expect((await rows_of(up)).map((d) => d.result)).toEqual([
+      "delivered",
+      "delivered",
+      "delivered",
+    ]);
   });
 
   test("a down endpoint's backlog past the scan cannot hide another endpoint's retry", async () => {
@@ -407,9 +409,11 @@ describe("sweep_events", () => {
     expect(r.tried).toBe(4);
     expect(calls.every((c) => c.url.includes("good.example.org"))).toBe(true);
     expect(calls).toHaveLength(3);
-    expect((await rows_of(good)).every((d) => d.result === "delivered")).toBe(
-      true
-    );
+    expect((await rows_of(good)).map((d) => d.result)).toEqual([
+      "delivered",
+      "delivered",
+      "delivered",
+    ]);
     expect(report_error).toHaveBeenCalledTimes(1);
     expect(report_error.mock.calls[0][1]).toMatchObject({
       where: "partner-webhook",

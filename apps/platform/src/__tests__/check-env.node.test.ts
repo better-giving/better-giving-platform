@@ -477,9 +477,12 @@ describe("check_env", () => {
 });
 
 describe("is_optional", () => {
-  test.each([...OPTIONAL_KEYS])("%s is optional", (k) => {
-    expect(is_optional(k)).toBe(true);
-  });
+  test.each(["SENTRY_DSN", "HOSTING_URL", "SLACK_BOT_TOKEN"])(
+    "%s is optional",
+    (k) => {
+      expect(is_optional(k)).toBe(true);
+    }
+  );
 
   // the guard widens its argument to `string`, so anything can be asked — a
   // required key, a client key, a name in no registry at all.

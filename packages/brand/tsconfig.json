@@ -1,6 +1,6 @@
 {
   // extends the repo baseline; pure-string source, no dom/jsx needed.
   "extends": "../../tsconfig.base.json",
-  "include": ["src"],
+  "include": ["src", "vite.config.ts"],
   "exclude": ["node_modules", "dist"]
 }
