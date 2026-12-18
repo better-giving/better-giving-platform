@@ -1,8 +1,12 @@
 import { describe, expect, test, vi } from "vitest";
 
 const npo_get = vi.hoisted(() => vi.fn());
-const is_list_governed = vi.hoisted(() => vi.fn(async () => false));
-vi.mock("$/pg/queries/npo-access", () => ({ is_list_governed }));
+const has_hosted_admin = vi.hoisted(() => vi.fn(async () => false));
+const hosted_site_of = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ url: string } | null> => null)
+);
+vi.mock("$/hosting/public", () => ({ hosted_site_of }));
+vi.mock("$/pg/queries/npo-access", () => ({ has_hosted_admin }));
 vi.mock("$/pg/db", () => ({ db: {} }));
 vi.mock("$/pg/queries/npo", () => ({ npo_get }));
 vi.mock("#/.server/auth", async () =>
@@ -66,15 +70,15 @@ describe("npo admin layout loader", () => {
     });
     // the menu asks whether the stored list governs this nonprofit, in any site
     // state; site-layout.test.ts runs that SQL
-    is_list_governed.mockClear();
-    is_list_governed.mockResolvedValue(true);
+    has_hosted_admin.mockClear();
+    has_hosted_admin.mockResolvedValue(true);
     expect(((await load()) as any).site_menu).toBe(true);
-    expect(is_list_governed).toHaveBeenCalledWith(expect.anything(), NPO_ID);
+    expect(has_hosted_admin).toHaveBeenCalledWith(expect.anything(), NPO_ID);
     expect(((await load()) as any).site_session).toBe(false);
     // staff are never limited, and are not asked
-    is_list_governed.mockClear();
+    has_hosted_admin.mockClear();
     expect(((await load({ role: "admin" })) as any).site_menu).toBe(false);
-    expect(is_list_governed).not.toHaveBeenCalled();
+    expect(has_hosted_admin).not.toHaveBeenCalled();
   });
 
   test("a nonprofit that is not hosted keeps its whole menu", async () => {
@@ -84,8 +88,27 @@ describe("npo admin layout loader", () => {
       allocation: {},
       payout_minimum: 0,
     });
-    is_list_governed.mockResolvedValue(false);
+    has_hosted_admin.mockResolvedValue(false);
     expect(((await load()) as any).site_menu).toBe(false);
+  });
+
+  test("the hosted menu comes with the way out to the nonprofit's own site", async () => {
+    npo_get.mockResolvedValue({
+      name: "Lantern",
+      logo: "",
+      allocation: {},
+      payout_minimum: 0,
+    });
+    hosted_site_of.mockResolvedValue({ url: "https://lantern.test" });
+    has_hosted_admin.mockResolvedValue(true);
+    expect(((await load()) as any).site_url).toBe("https://lantern.test");
+
+    // no site to open yet, or no hosted menu to open it from
+    hosted_site_of.mockResolvedValue(null);
+    expect(((await load()) as any).site_url).toBeNull();
+    hosted_site_of.mockResolvedValue({ url: "https://lantern.test" });
+    has_hosted_admin.mockResolvedValue(false);
+    expect(((await load()) as any).site_url).toBeNull();
   });
 });
 
@@ -95,7 +118,7 @@ const titles = (groups: typeof linkGroups) =>
 describe("a hosted nonprofit's menu", () => {
   test("shows only the pages the layout lets through", () => {
     expect(titles(site_link_groups)).toEqual([
-      "Dashboard",
+      "Payouts",
       "Savings",
       "Investments",
       "Banking",
@@ -104,9 +127,11 @@ describe("a hosted nonprofit's menu", () => {
   });
 
   test("every row of it is an allow-listed page, and every other row is not", () => {
-    const shown = new Set(site_link_groups.flatMap((g) => g.links));
+    const shown = new Set(
+      site_link_groups.flatMap((g) => g.links.map((l) => l.to))
+    );
     for (const link of linkGroups.flatMap((g) => g.links)) {
-      expect(is_site_page(7, `/admin/7/${link.to}`)).toBe(shown.has(link));
+      expect(is_site_page(7, `/admin/7/${link.to}`)).toBe(shown.has(link.to));
     }
   });
 
@@ -121,6 +146,13 @@ describe("a hosted nonprofit's menu", () => {
     ]) {
       expect(titles(site_link_groups)).not.toContain(gone);
     }
+  });
+
+  // the pages under the landing have no row of their own
+  test("Payouts stays marked on the pages under it", () => {
+    const [payouts] = site_link_groups[0]!.links;
+    expect(payouts).toMatchObject({ title: "Payouts", to: "dashboard" });
+    expect(payouts!.end).toBeFalsy();
   });
 
   test("draws from the one allow-list", () => {

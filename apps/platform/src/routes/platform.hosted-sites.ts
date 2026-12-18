@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import { user_ctx } from "#/.server/auth";
+import { report_error } from "#/errors/report";
 import { resp } from "@/helpers/https";
 import {
   HostingError,
@@ -7,7 +8,11 @@ import {
   hosting_off_reason,
   type IHostingClient,
 } from "$/hosting/client";
-import { ProvisionError, provision_site } from "$/hosting/provision";
+import {
+  ProvisionError,
+  provision_site,
+  send_welcome,
+} from "$/hosting/provision";
 import { list_sites, type SiteRow } from "$/hosting/registry";
 import { refresh_all, refresh_site, stop_release } from "$/hosting/sites";
 import { stripe } from "$/kit/stripe";
@@ -145,6 +150,18 @@ export const action = async ({ request, context }: Route.ActionArgs) => {
           by: staff.id,
           wallet_domains: stripe.paymentMethodDomains,
         });
+        // the site is ready either way: provisioning it again sends a mail that
+        // was refused
+        if (r.ready) {
+          try {
+            await send_welcome(db, body.npo_id);
+          } catch (err) {
+            report_error(err, {
+              npo_id: body.npo_id,
+              during: "hosted site welcome",
+            });
+          }
+        }
         if (seen.caught && !r.ready) {
           return failure(seen.caught, { site: view(r.site) });
         }

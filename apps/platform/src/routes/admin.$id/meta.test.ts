@@ -18,6 +18,8 @@ vi.mock("$/kit/queue", () => ({ enqueue: vi.fn() }));
 import { meta as campaigns_meta } from "#/routes/admin.$id.campaigns/route";
 import { meta as edit_meta } from "../admin.$id.campaigns_.$campaign_id/route";
 import * as dashboard_route from "../admin.$id.dashboard/route";
+import { meta as grants_meta } from "../admin.$id.dashboard_.grants/route";
+import { meta as payouts_meta } from "../admin.$id.dashboard_.payouts/route";
 import { meta as organization_meta } from "../admin.$id.organization/route";
 import { meta as settings_meta } from "../admin.$id.settings/route";
 import { meta as layout_meta } from "./route";
@@ -39,15 +41,15 @@ const layout_data = {
 // Parent `meta` is the layout's real descriptors: a leaf that also returns
 // them would put both titles on the document. A fresh array per call, because
 // a leaf that empties this match would hide that from the next leaf.
-function layout_matches() {
+function layout_matches(data: object = layout_data) {
   return [
     {
       id: "routes/admin.$id",
       pathname: "/admin/7",
       params: { id: "7" },
-      data: layout_data,
-      loaderData: layout_data,
-      meta: layout_meta({ loaderData: layout_data } as never),
+      data,
+      loaderData: data,
+      meta: layout_meta({ loaderData: data } as never),
     },
   ];
 }
@@ -99,5 +101,24 @@ describe("admin document titles", () => {
     for (const [expected, descriptors] of pages) {
       expect(titles(descriptors)).toEqual([expected]);
     }
+  });
+
+  // the tab names the page as its heading and menu row do
+  test("a hosted nonprofit's pages are named for its payouts landing", () => {
+    const hosted = { ...layout_data, site_menu: true };
+    const matches = { matches: layout_matches(hosted) } as never;
+    const classic = { matches: layout_matches() } as never;
+
+    expect(title(layout_meta({ loaderData: hosted } as never))).toBe(
+      "Payouts - North Shore"
+    );
+    expect(titles(payouts_meta(matches))).toEqual([
+      "Grant items - North Shore",
+    ]);
+    expect(titles(grants_meta(matches))).toEqual([
+      "Payout history - North Shore",
+    ]);
+    expect(titles(payouts_meta(classic))).toEqual(["Payouts - North Shore"]);
+    expect(titles(grants_meta(classic))).toEqual(["Grants - North Shore"]);
   });
 });

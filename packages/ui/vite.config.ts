@@ -1,7 +1,6 @@
-/// <reference types="vitest/config" />
 import tailwind from "@tailwindcss/vite";
 import { playwright } from "@vitest/browser-playwright";
-import { defineConfig } from "vite-plus";
+import { configDefaults, defineConfig } from "vite-plus";
 import type { BrowserCommand } from "vitest/node";
 import {
   build_task,
@@ -54,6 +53,18 @@ export default defineConfig({
     // collides with platform's own browser-mode suite when both run
     // concurrently under vp.
     api: { strictPort: false },
+    exclude: [
+      ...configDefaults.exclude,
+      ".agents/**",
+      ".claude/**",
+      "archive/**",
+      "backup/**",
+      "coverage/**",
+      "dist/**",
+      "results/**",
+      "scratch/**",
+    ],
+    restoreMocks: true,
     globals: true,
     testTimeout: 15_000,
     fileParallelism: false,

@@ -1,10 +1,9 @@
-/// <reference types="vitest/config" />
 import path from "node:path";
 import { reactRouter } from "@react-router/dev/vite";
 import { sentryReactRouter } from "@sentry/react-router";
 import tailwind from "@tailwindcss/vite";
 import { playwright } from "@vitest/browser-playwright";
-import { defineConfig, type Plugin } from "vite-plus";
+import { configDefaults, defineConfig, type Plugin } from "vite-plus";
 import {
   build_task,
   define_tasks,
@@ -17,6 +16,32 @@ import { devtools_json } from "./plugins/devtools-json";
 import { inline_binary } from "./plugins/inline-binary";
 import { BUGSINK_URL } from "./utils/bugsink";
 import { check_env } from "./utils/check-env";
+import { scrub_ambient_credentials } from "./utils/scrub-test-env";
+
+// keep untracked work, artifact, and tool dirs out of vitest collection so
+// stray tests never run silently.
+const TEST_EXCLUDE = [
+  ...configDefaults.exclude,
+  ".agents/**",
+  ".claude/**",
+  ".cloudflare/**",
+  ".ds-sync/**",
+  ".react-router/**",
+  ".vercel/**",
+  ".vitest/**",
+  ".vitest-attachments/**",
+  ".wrangler/**",
+  "__screenshots__/**",
+  "archive/**",
+  "backup/**",
+  "build/**",
+  "coverage/**",
+  "dist/**",
+  "ds-bundle/**",
+  "notes/**",
+  "results/**",
+  "scratch/**",
+];
 
 export default defineConfig((config) => {
   // vitest sets VITEST in the process before this config is loaded.
@@ -44,6 +69,10 @@ export default defineConfig((config) => {
     !is_test && !is_typegen && !is_task_graph_read(),
     config.command === "build" ? "build" : "serve"
   );
+  // check_env merges shell vars into env; copy and scrub for vitest so browser
+  // define and project test.env never inherit ambient credentials.
+  const test_env = is_test ? { ...env } : env;
+  if (is_test) scrub_ambient_credentials(test_env);
   // vite base for content-hashed client assets: "/" locally, the durable
   // R2 asset origin on deployed stages (skew protection). MUST end
   // in "/" — vite concatenates `base + filename` for ssr-manifest module urls.
@@ -262,8 +291,8 @@ export default defineConfig((config) => {
           // `import.meta.env.X`. defining the other spelling makes the value a
           // literal, so nothing depends on when a `process` object appears
           // relative to an esm-hoisted import graph.
-          // NODE_ENV is vite's own define. `env` carries the whole shell
-          // environment, and esbuild rejects a define key it can't parse as an
+          // NODE_ENV is vite's own define. `test_env` still carries non-scrubbed shell
+          // vars, and esbuild rejects a define key it can't parse as an
           // identifier chain (`npm_config_@scope:registry` and the like).
           // scoped to this project — never inlined into the app build.
           define: {
@@ -278,7 +307,7 @@ export default defineConfig((config) => {
             // the per-key entries still take precedence over this one.
             "process.env": "{}",
             ...Object.fromEntries(
-              Object.entries(env)
+              Object.entries(test_env)
                 .filter(
                   ([k]) => k !== "NODE_ENV" && /^[A-Za-z_$][\w$]*$/.test(k)
                 )
@@ -309,10 +338,10 @@ export default defineConfig((config) => {
             // crash. explicit strictPort:false restores vite's normal
             // try-next-port behavior. every browser-mode package needs this.
             api: { strictPort: false },
-            env,
+            env: test_env,
             globals: true,
             include: ["**/*.test.tsx"],
-            exclude: ["**/node_modules/**", ".claude/**", "jobs/**"],
+            exclude: [...TEST_EXCLUDE, "jobs/**"],
             testTimeout: 15_000,
             fileParallelism: false,
           },
@@ -327,8 +356,8 @@ export default defineConfig((config) => {
             // resolution ignores the launch directory. forks is vitest's
             // current default; pinning it keeps that test off a default.
             pool: "forks",
-            // node has no DOM; this file polyfills the one browser global
-            // (`PageTransitionEvent`) a non-DOM test still constructs directly.
+            // scrubs ambient credentials on process.env and polyfills
+            // PageTransitionEvent (no DOM in node).
             setupFiles: ["./src/setup-tests-node.ts"],
             // jobs/ is server-side and excluded from the browser project, so
             // this is the only project that can carry a test for it.
@@ -339,9 +368,10 @@ export default defineConfig((config) => {
               "workers/**/*.test.ts",
               "jobs/**/*.node.test.ts",
             ],
+            exclude: TEST_EXCLUDE,
             // same env as browser, so `import.meta.env.X` resolves here too —
             // this project has no vite `define` block of its own.
-            env,
+            env: test_env,
             globals: true,
             // pglite boot exceeds the 5s default.
             testTimeout: 15_000,

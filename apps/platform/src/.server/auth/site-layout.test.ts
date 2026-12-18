@@ -26,13 +26,12 @@ import { RouterContextProvider } from "react-router";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { stored_client } from "$/hosting/platform-client";
 import { put_members } from "$/partner/members";
-import { bapp_delete_guarded, bapp_set_default } from "$/pg/queries/banking";
-import { is_list_governed } from "$/pg/queries/npo-access";
+import { has_hosted_admin } from "$/pg/queries/npo-access";
 import { user as user_table } from "$/pg/schema/auth";
-import { banking_apps } from "$/pg/schema/banking";
 import { hosted_sites, site_sessions } from "$/pg/schema/hosted-sites";
 import { npos } from "$/pg/schema/npo";
 import { partner_members } from "$/pg/schema/partner";
+import { registrations } from "$/pg/schema/registration";
 import { user_npo_memberships } from "$/pg/schema/user";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { create_site_session, SITE_SESSION_COOKIE } from "$/site-auth/session";
@@ -338,333 +337,100 @@ describe("a Better Giving account on a hosted nonprofit", () => {
   });
 });
 
-describe("the bank code on a site session", () => {
-  const post = (
-    path: string,
-    id: number,
-    cookie: string,
-    kind: "json" | "form"
-  ) => {
-    const context = new RouterContextProvider();
-    const url = new URL(`https://app.test${path}`);
-    const request = new Request(url, {
-      method: "POST",
-      headers: {
-        cookie,
-        "content-type":
-          kind === "json"
-            ? "application/json"
-            : "application/x-www-form-urlencoded",
-      },
-      body: kind === "json" ? "{}" : "intent=send",
-    });
-    return admin_layout_mdlwr(
-      { request, params: { id: String(id) }, context, url } as never,
-      async () => undefined as never
-    )
-      .then(() => 200)
-      .catch((e: Response) => e.status);
-  };
-
-  const unlock = async (cookie: string) => {
-    const { token_of } = await import("$/site-auth/session");
-    const { createHash } = await import("node:crypto");
-    const session_id = createHash("sha256")
-      .update(token_of(new Request("https://x", { headers: { cookie } }))!)
-      .digest("hex");
-    const { send_code, verify_code } = await import("$/site-auth/bank-code");
-    let code = "";
-    await send_code(db() as never, {
-      session_id,
-      mail: async (c) => {
-        code = c;
-      },
-    });
-    await verify_code(db() as never, { session_id, code });
-    return session_id;
-  };
-
-  it("refuses a bank change with no code, and every banking post but the code step's own", async () => {
-    const cookie = await site_cookie();
-    expect(
-      await post(`/admin/${hosted.id}/banking/new`, hosted.id, cookie, "json")
-    ).toBe(403);
-    expect(
-      await post(
-        `/admin/${hosted.id}/banking/abc/delete`,
-        hosted.id,
-        cookie,
-        "form"
-      )
-    ).toBe(403);
-    expect(
-      await post(`/admin/${hosted.id}/banking/abc`, hosted.id, cookie, "json")
-    ).toBe(403);
-    // the code step's own form post goes through
-    expect(
-      await post(`/admin/${hosted.id}/banking/new`, hosted.id, cookie, "form")
-    ).toBe(200);
-  });
-
-  it("lets exactly one change through after the code is entered", async () => {
-    const cookie = await site_cookie();
-    await unlock(cookie);
-    // every banking post but the one that files a new account spends the code
-    // here
-    expect(
-      await post(`/admin/${hosted.id}/banking/abc`, hosted.id, cookie, "json")
-    ).toBe(200);
-    expect(
-      await post(`/admin/${hosted.id}/banking/abc`, hosted.id, cookie, "json")
-    ).toBe(403);
-  });
-
-  it("lets the post that files a new account through on a verified code and leaves it unspent: the save spends it", async () => {
-    const cookie = await site_cookie();
-    const session_id = await unlock(cookie);
-    const { is_unlocked } = await import("$/site-auth/bank-code");
-
-    for (let i = 0; i < 2; i++) {
-      expect(
-        await post(`/admin/${hosted.id}/banking/new`, hosted.id, cookie, "json")
-      ).toBe(200);
-    }
-    expect(await is_unlocked(db() as never, session_id)).toBe(true);
-  });
-
-  describe("a bank account's own Set Default and Delete", () => {
-    const BANK = "30000001";
-    const sid_of = async (cookie: string) => {
-      const { createHash } = await import("node:crypto");
-      return createHash("sha256")
-        .update(cookie.slice(cookie.indexOf("=") + 1))
-        .digest("hex");
-    };
-    const bank_row = (npo_id: number, status: string) => ({
-      id: BANK,
-      npo_id,
-      bank_summary: "USD account ending in 1234",
-      bank_statement_url: "https://x/y.pdf",
-      rejection_reason: "",
-      status: status as "approved",
-      date_created: new Date().toISOString(),
-    });
-    const set_status = (status: string) =>
-      db()
-        .update(banking_apps)
-        .set({ status: status as "default" })
-        .where(eq(banking_apps.id, BANK));
-    /** the layout on one of the two posts, with what the action does as `next` */
-    const send = async (
-      kind: "default" | "delete",
-      cookie: string,
-      next: () => Promise<Response>
-    ) => {
-      const context = new RouterContextProvider();
-      const path =
-        kind === "delete"
-          ? `/admin/${hosted.id}/banking/${BANK}/delete`
-          : `/admin/${hosted.id}/banking/${BANK}`;
-      const url = new URL(`https://app.test${path}`);
-      const request = new Request(url, {
-        method: kind === "delete" ? "DELETE" : "POST",
-        headers: { cookie },
-      });
-      const next_fn = vi.fn(next);
-      try {
-        const res = await admin_layout_mdlwr(
-          { request, params: { id: String(hosted.id) }, context, url } as never,
-          next_fn as never
-        );
-        return { ok: true as const, res, calls: next_fn.mock.calls.length };
-      } catch (e) {
-        const res = e as Response;
-        return {
-          ok: false as const,
-          status: res.status,
-          location: res.headers?.get("location"),
-          calls: next_fn.mock.calls.length,
-        };
-      }
-    };
-    const unlocked = async (session_id: string) =>
-      (await import("$/site-auth/bank-code")).is_unlocked(
-        db() as never,
-        session_id
-      );
-
-    it("with no code verified, sends the person through the code step carrying what they were doing, and runs nothing", async () => {
-      const cookie = await site_cookie();
-      const sid = await sid_of(cookie);
-      await db().insert(banking_apps).values(bank_row(hosted.id, "approved"));
-      const { read_finish } = await import("$/site-auth/bank-code");
-
-      for (const kind of ["default", "delete"] as const) {
-        const r = await send(kind, cookie, async () => new Response("ok"));
-        if (r.ok) throw new Error("it ran");
-        expect(r.status).toBe(302);
-        expect(r.calls).toBe(0);
-        const finish = new URL(r.location!, "https://app.test").searchParams;
-        expect(r.location).toContain(`/admin/${hosted.id}/banking/new?finish=`);
-        expect(read_finish(sid, finish.get("finish"))).toBe(`${kind}:${BANK}`);
-        // another session's, or a made-up one, finishes nothing
-        expect(read_finish("someone-else", finish.get("finish"))).toBeNull();
-      }
-    });
-
-    it("with the code, a Set Default that changes the account spends it; one that is refused, or changes nothing, gives it back", async () => {
-      const cookie = await site_cookie();
-      const sid = await unlock(cookie);
-      await db().insert(banking_apps).values(bank_row(hosted.id, "approved"));
-
-      // refused: the account is not approved, so nothing changes
-      await set_status("under-review");
-      expect(
-        (await send("default", cookie, async () => new Response("no"))).ok
-      ).toBe(true);
-      expect(await unlocked(sid)).toBe(true);
-
-      // already the default: a no-op costs nothing
-      await set_status("default");
-      await send("default", cookie, async () => new Response("same"));
-      expect(await unlocked(sid)).toBe(true);
-
-      // it lands
-      await set_status("approved");
-      const r = await send("default", cookie, async () => {
-        await bapp_set_default(BANK, hosted.id);
-        return new Response("done");
-      });
-      expect(r.ok).toBe(true);
-      expect(await unlocked(sid)).toBe(false);
-      // and the next one is sent to the code step again
-      const again = await send("default", cookie, async () => new Response());
-      expect(again.ok).toBe(false);
-    });
-
-    it("a Delete that removes the account spends it; one that does not gives it back; one that throws gives it back and fails", async () => {
-      const cookie = await site_cookie();
-      const sid = await unlock(cookie);
-      await db().insert(banking_apps).values(bank_row(hosted.id, "approved"));
-
-      await send("delete", cookie, async () => new Response("kept"));
-      expect(await unlocked(sid)).toBe(true);
-
-      const r = await send("delete", cookie, async () => {
-        throw new Error("boom");
-      });
-      expect(r.ok).toBe(false);
-      expect(await unlocked(sid)).toBe(true);
-
-      await send("delete", cookie, async () => {
-        await bapp_delete_guarded(BANK, hosted.id);
-        return new Response("gone");
-      });
-      expect(await unlocked(sid)).toBe(false);
-    });
-
-    it("a Set Default that lands and then throws (the team notice) keeps the code spent", async () => {
-      const cookie = await site_cookie();
-      const sid = await unlock(cookie);
-      await db().insert(banking_apps).values(bank_row(hosted.id, "approved"));
-
-      const r = await send("default", cookie, async () => {
-        await bapp_set_default(BANK, hosted.id);
-        throw new Error("notice failed");
-      });
-      expect(r.ok).toBe(false);
-      expect(await unlocked(sid)).toBe(false);
-    });
-
-    it("a Set Default that lands keeps the code spent even when a teammate changes the default while it waits", async () => {
-      const cookie = await site_cookie();
-      const sid = await unlock(cookie);
-      await db().insert(banking_apps).values(bank_row(hosted.id, "approved"));
-      await db()
-        .insert(banking_apps)
-        .values({ ...bank_row(hosted.id, "approved"), id: "30000002" });
-
-      await send("default", cookie, async () => {
-        await bapp_set_default(BANK, hosted.id);
-        // the notice is still being queued when the other account takes over
-        await bapp_set_default("30000002", hosted.id);
-        return new Response("done");
-      });
-
-      const [first] = await db()
-        .select()
-        .from(banking_apps)
-        .where(eq(banking_apps.id, BANK));
-      expect(first.status).toBe("approved");
-      expect(await unlocked(sid)).toBe(false);
-    });
-
-    it("never counts a change to another nonprofit's account: the code comes back", async () => {
-      const cookie = await site_cookie();
-      const sid = await unlock(cookie);
-      await db().insert(banking_apps).values(bank_row(other.id, "approved"));
-
-      await send("default", cookie, async () => {
-        // the action is scoped to the page's nonprofit, so it finds nothing
-        await bapp_set_default(BANK, hosted.id);
-        return new Response("done");
-      });
-
-      expect(await unlocked(sid)).toBe(true);
-    });
-  });
-
-  it("does not gate reading the banking pages or any other post", async () => {
-    const cookie = await site_cookie();
-    expect(
-      (await layout(`/admin/${hosted.id}/banking`, hosted.id, cookie)).ok
-    ).toBe(true);
-    expect(
-      await post(
-        `/admin/${hosted.id}/savings/deposit`,
-        hosted.id,
-        cookie,
-        "json"
-      )
-    ).toBe(200);
-  });
-
-  it("does not ask a Better Giving account for a code", async () => {
-    const u = await seed_user(db(), "ada@lantern.test");
+describe("a nonprofit whose site was made when it was accepted", () => {
+  const made_by_acceptance = (opened_at: string | null) =>
+    db()
+      .update(hosted_sites)
+      .set({ from_application: true, opened_at })
+      .where(eq(hosted_sites.npo_id, hosted.id));
+  const signed_in = async (email: string) => {
+    const u = await seed_user(db(), email);
     await db()
-      .update(user_table)
-      .set({ emailVerified: true })
-      .where(eq(user_table.id, u.id));
-    account.session = {
-      user: { id: u.id, role: "user", email: "ada@lantern.test" },
-    };
+      .insert(user_npo_memberships)
+      .values({ user_id: u.id, npo_id: hosted.id });
+    account.session = { user: { id: u.id, role: "user", email } };
+  };
+
+  beforeEach(async () => {
+    await db().delete(partner_members);
+    await db().delete(registrations);
+    await db().insert(registrations).values({
+      id: "reg-1",
+      r_id: "ada@lantern.test",
+      status: "03",
+      status_approved_npo_id: hosted.id,
+    });
+  });
+
+  it("sends its applicant back to the application in review, and refuses everyone else, until the site is ready", async () => {
+    await made_by_acceptance(null);
+    await signed_in("ada@lantern.test");
+    for (const p of ["dashboard", "members", "banking"]) {
+      expect(
+        await layout(`/admin/${hosted.id}/${p}`, hosted.id),
+        p
+      ).toMatchObject({
+        ok: false,
+        status: 302,
+        location: "/register/reg-1/5",
+      });
+    }
+    await signed_in("bo@lantern.test");
     expect(
-      await post(`/admin/${hosted.id}/banking/new`, hosted.id, "", "json")
-    ).toBe(200);
+      await layout(`/admin/${hosted.id}/dashboard`, hosted.id)
+    ).toMatchObject({ ok: false, status: 403 });
+  });
+
+  it("opens only the hosted pages once it has been ready, before its site has sent a list, and a later failure shuts nothing", async () => {
+    await made_by_acceptance(new Date().toISOString());
+    await db()
+      .update(hosted_sites)
+      .set({ state: "failed", ready_at: null })
+      .where(eq(hosted_sites.npo_id, hosted.id));
+    await signed_in("ada@lantern.test");
+    expect((await layout(`/admin/${hosted.id}/banking`, hosted.id)).ok).toBe(
+      true
+    );
+    expect(
+      await layout(`/admin/${hosted.id}/members`, hosted.id)
+    ).toMatchObject({
+      ok: false,
+      status: 302,
+      location: `/admin/${hosted.id}/dashboard`,
+    });
   });
 });
 
-describe("whether the stored list governs a nonprofit", () => {
-  const governed = (npo_id: number) => is_list_governed(db() as never, npo_id);
+describe("whether a nonprofit has the hosted admin only", () => {
+  const hosted_only = (npo_id: number) =>
+    has_hosted_admin(db() as never, npo_id);
 
   it("does, whatever state the site is in", async () => {
-    expect(await governed(hosted.id)).toBe(true);
+    expect(await hosted_only(hosted.id)).toBe(true);
     for (const state of ["paused", "failed", "creating"] as const) {
       await db()
         .update(hosted_sites)
         .set({ state, ready_at: null })
         .where(eq(hosted_sites.npo_id, hosted.id));
-      expect(await governed(hosted.id), state).toBe(true);
+      expect(await hosted_only(hosted.id), state).toBe(true);
     }
   });
 
   it("does with a stored list that is empty", async () => {
     await put_members(db() as never, hosted.id, 2, []);
-    expect(await governed(hosted.id)).toBe(true);
+    expect(await hosted_only(hosted.id)).toBe(true);
   });
 
-  it("does not for a hosted site that has sent no list", async () => {
-    expect(await governed(other.id)).toBe(false);
+  it("does not for a hosted site that has neither sent a list nor been ready", async () => {
+    expect(await hosted_only(other.id)).toBe(false);
+  });
+
+  it("does once the site has been ready, list or not", async () => {
+    await db()
+      .update(hosted_sites)
+      .set({ opened_at: new Date().toISOString() })
+      .where(eq(hosted_sites.npo_id, other.id));
+    expect(await hosted_only(other.id)).toBe(true);
   });
 
   it("does not for a nonprofit with no hosted site, nor for a list with no site", async () => {
@@ -672,8 +438,8 @@ describe("whether the stored list governs a nonprofit", () => {
       slug: "plain",
       registration_number: "EIN-P",
     });
-    expect(await governed(plain.id)).toBe(false);
+    expect(await hosted_only(plain.id)).toBe(false);
     await db().delete(hosted_sites).where(eq(hosted_sites.npo_id, hosted.id));
-    expect(await governed(hosted.id)).toBe(false);
+    expect(await hosted_only(hosted.id)).toBe(false);
   });
 });

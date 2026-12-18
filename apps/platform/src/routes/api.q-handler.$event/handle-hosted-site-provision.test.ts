@@ -1,4 +1,5 @@
 import { eq, sql } from "drizzle-orm";
+import { render } from "react-email";
 import {
   afterAll,
   afterEach,
@@ -12,7 +13,10 @@ import {
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { HostingError } from "$/hosting/client";
 import { FakeHosting } from "$/hosting/fake";
-import { get_site } from "$/hosting/registry";
+import { site_host as host_of } from "$/hosting/label";
+import { send_welcome } from "$/hosting/provision";
+import { get_site, reserve_site, update_site } from "$/hosting/registry";
+import type { DbOrTx } from "$/pg/queries/helpers";
 import { user } from "$/pg/schema/auth";
 import { hosted_sites } from "$/pg/schema/hosted-sites";
 import { npos } from "$/pg/schema/npo";
@@ -23,6 +27,7 @@ import {
   partner_wallet_hosts,
   partner_webhook_endpoints,
 } from "$/pg/schema/partner";
+import { registrations } from "$/pg/schema/registration";
 import { user_npo_memberships } from "$/pg/schema/user";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -57,6 +62,13 @@ vi.mock("$/kit/queue-cf", () => ({
   dedupe_key: vi.fn(),
   send_envelope: vi.fn(),
 }));
+const send_email_or_throw = vi.hoisted(() =>
+  vi.fn(async (_m: { node: unknown; subject: string; to: string[] }) => {})
+);
+vi.mock("$/email", async (orig) => ({
+  ...(await orig<typeof import("$/email")>()),
+  send_email_or_throw,
+}));
 // the client the handler reads when it runs
 const site_host = vi.hoisted(() => ({ client: null as unknown }));
 vi.mock("$/hosting/client", async (orig) => ({
@@ -73,6 +85,8 @@ import { send_test } from "$/partner/webhook-deliveries";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { run_queue } from "../../../workers/queue";
 import { handle_hosted_site_provision } from "./handle-hosted-site-provision";
+
+const as_db = (x: unknown) => x as DbOrTx;
 
 beforeAll(async () => {
   test_db.current = await create_test_db();
@@ -93,12 +107,14 @@ beforeEach(async () => {
   await d.delete(partner_keys);
   await d.delete(partner_tenants);
   await d.delete(user_npo_memberships);
+  await d.delete(registrations);
   await d.delete(npos);
   await d.delete(user);
   report_error.mockClear();
   pmd.list.mockClear();
   pmd.create.mockClear();
   pmd.update.mockClear();
+  send_email_or_throw.mockReset();
   vi.spyOn(console, "info").mockImplementation(() => {});
 });
 
@@ -359,6 +375,206 @@ describe("handle_hosted_site_provision", () => {
         .from(hosted_sites)
         .where(eq(hosted_sites.npo_id, 987654))
     ).toEqual([]);
+  });
+});
+
+describe("the welcome email", () => {
+  const APPLICANT = "ada@hope.test";
+
+  /** accepted while hosting is on: its row is made with the acceptance */
+  async function accepted_npo() {
+    const npo_id = await approved_npo();
+    const d = test_db.current!.db;
+    await d.insert(registrations).values({
+      id: crypto.randomUUID(),
+      r_id: APPLICANT,
+      r_first_name: "Ada",
+      status: "03",
+      status_approved_npo_id: npo_id,
+    });
+    const [npo] = await d.select().from(npos).where(eq(npos.id, npo_id));
+    await reserve_site(
+      as_db(d),
+      { npo_id, name: npo!.name, slug: npo!.slug },
+      { from_application: true }
+    );
+    return npo_id;
+  }
+
+  test("goes to the applicant once the site is ready, with its address", async () => {
+    const npo_id = await accepted_npo();
+
+    await handle_hosted_site_provision(
+      db(),
+      { npo_id },
+      NOT_LAST,
+      new FakeHosting()
+    );
+
+    expect(send_email_or_throw).toHaveBeenCalledOnce();
+    const { node, subject, to } = send_email_or_throw.mock.calls[0]![0];
+    expect(to).toEqual([APPLICANT]);
+    expect(subject).toMatch(/your site is live/i);
+    const site = (await get_site(db(), npo_id))!;
+    const text = await render(node as never, { plainText: true });
+    expect(text).toContain(host_of(site.label));
+    expect(site.welcomed_at).not.toBeNull();
+  });
+
+  test("withholds a retry while the site is being repaired", async () => {
+    const npo_id = await accepted_npo();
+    send_email_or_throw.mockRejectedValueOnce(new Error("mail unavailable"));
+    await expect(
+      handle_hosted_site_provision(
+        db(),
+        { npo_id },
+        NOT_LAST,
+        new FakeHosting()
+      )
+    ).rejects.toThrow("mail unavailable");
+    await update_site(db(), npo_id, { ready_at: null });
+
+    await send_welcome(db(), npo_id);
+
+    expect(send_email_or_throw).toHaveBeenCalledOnce();
+    expect((await get_site(db(), npo_id))!.welcomed_at).toBeNull();
+  });
+
+  test("a repeat delivery sends no second one", async () => {
+    const npo_id = await accepted_npo();
+    const hosting = new FakeHosting();
+
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
+
+    expect(send_email_or_throw).toHaveBeenCalledOnce();
+  });
+
+  test("concurrent send_welcome calls send only one email", async () => {
+    const npo_id = await accepted_npo();
+    await handle_hosted_site_provision(
+      db(),
+      { npo_id },
+      NOT_LAST,
+      new FakeHosting()
+    );
+    await update_site(db(), npo_id, { welcomed_at: null });
+    send_email_or_throw.mockReset();
+
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    send_email_or_throw.mockImplementationOnce(async () => {
+      await gate;
+    });
+
+    const first = send_welcome(db(), npo_id);
+    const second = send_welcome(db(), npo_id);
+    release();
+    await Promise.all([first, second]);
+
+    expect(send_email_or_throw).toHaveBeenCalledOnce();
+    expect((await get_site(db(), npo_id))!.welcomed_at).not.toBeNull();
+  });
+
+  test("greets as 'Hi there,' when the registrant first name is blank", async () => {
+    const npo_id = await accepted_npo();
+    await test_db
+      .current!.db.update(registrations)
+      .set({ r_first_name: "" })
+      .where(eq(registrations.status_approved_npo_id, npo_id));
+
+    await handle_hosted_site_provision(
+      db(),
+      { npo_id },
+      NOT_LAST,
+      new FakeHosting()
+    );
+
+    const { node } = send_email_or_throw.mock.calls[0]![0];
+    const text = await render(node as never, { plainText: true });
+    expect(text).toContain("Hi there,");
+  });
+
+  test("releases welcomed_at when no approved application exists for the nonprofit", async () => {
+    const npo_id = await accepted_npo();
+    await handle_hosted_site_provision(
+      db(),
+      { npo_id },
+      NOT_LAST,
+      new FakeHosting()
+    );
+    await update_site(db(), npo_id, { welcomed_at: null });
+    await test_db
+      .current!.db.delete(registrations)
+      .where(eq(registrations.status_approved_npo_id, npo_id));
+    send_email_or_throw.mockReset();
+
+    await expect(send_welcome(db(), npo_id)).rejects.toThrow(
+      `no application for nonprofit ${npo_id}`
+    );
+    expect(send_email_or_throw).not.toHaveBeenCalled();
+    expect((await get_site(db(), npo_id))!.welcomed_at).toBeNull();
+  });
+
+  test("a refused send is thrown for the queue, and the retry sends it", async () => {
+    const npo_id = await accepted_npo();
+    const hosting = new FakeHosting();
+    send_email_or_throw.mockRejectedValueOnce(new Error("resend down"));
+
+    await expect(
+      handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting)
+    ).rejects.toThrow("resend down");
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
+
+    expect(send_email_or_throw).toHaveBeenCalledTimes(2);
+    expect((await get_site(db(), npo_id))!.welcomed_at).not.toBeNull();
+  });
+
+  test("waits while the site is not ready", async () => {
+    const npo_id = await accepted_npo();
+    vi.mocked(send_test).mockResolvedValueOnce({
+      status: 500,
+      reason: null,
+      excerpt: "",
+    } as never);
+
+    await retried(
+      handle_hosted_site_provision(
+        db(),
+        { npo_id },
+        NOT_LAST,
+        new FakeHosting()
+      )
+    );
+
+    expect(send_email_or_throw).not.toHaveBeenCalled();
+  });
+
+  // a nonprofit already on the platform was accepted, and told so, long ago
+  test("is not sent for a site made for a nonprofit accepted earlier", async () => {
+    const npo_id = await approved_npo();
+
+    await handle_hosted_site_provision(
+      db(),
+      { npo_id },
+      NOT_LAST,
+      new FakeHosting()
+    );
+
+    expect((await get_site(db(), npo_id))!.ready_at).not.toBeNull();
+    expect(send_email_or_throw).not.toHaveBeenCalled();
+  });
+
+  // it would wait on a site nobody is building
+  test("hosting off at delivery is reported for a nonprofit held for its site", async () => {
+    const npo_id = await accepted_npo();
+
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, null);
+
+    expect(report_error).toHaveBeenCalledOnce();
+    expect(send_email_or_throw).not.toHaveBeenCalled();
   });
 });
 

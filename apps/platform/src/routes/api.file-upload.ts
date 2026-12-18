@@ -24,8 +24,7 @@ export const action: ActionFunction = async ({ request, url }) => {
   // statement field, and the fsa step. nothing else guards this route: it has
   // no parent layout. an account that reaches the page's nonprofit goes as
   // itself, as in the admin layout. a person signed in through a hosted site
-  // uploads only the bank statement: a document, once the code emailed to them
-  // is verified (reading that spends nothing)
+  // uploads only the bank statement: a document
   const { user } = await get_session(request);
   let uploader = user?.id;
   let by_site = false;
@@ -34,7 +33,7 @@ export const action: ActionFunction = async ({ request, url }) => {
   if (has_site_cookie(request)) {
     const [{ db }, { bank_form_caller }] = await Promise.all([
       import("$/pg/db"),
-      import("$/site-auth/bank-code"),
+      import("$/site-auth/caller"),
     ]);
     const caller = await bank_form_caller(
       db,
@@ -42,9 +41,6 @@ export const action: ActionFunction = async ({ request, url }) => {
       user,
       page_npo_of(request)
     );
-    if (caller?.who === "site" && !caller.unlocked) {
-      return resp.fail(403, "Enter the code we emailed you first");
-    }
     uploader = caller?.id;
     by_site = caller?.who === "site";
   }

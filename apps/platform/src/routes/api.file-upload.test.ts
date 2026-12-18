@@ -13,7 +13,7 @@ vi.mock("#/.server/auth", () => ({
   get_session: async () => ({ user: { id: "u1" } }),
 }));
 
-import { sources_of } from "#/__tests__/conformance/walk";
+import { bank_statement_spec } from "#/components/bank-details/recipient-details/spec";
 import { img_spec as funds_img_spec } from "#/pages/funds/common";
 import { upload_limits } from "@/constants/upload";
 import { fileSpec as fsa_spec } from "./_app.register.$reg_id._steps.3/fsa/types";
@@ -210,14 +210,9 @@ describe("client upload limits", () => {
     expect(spec.max_size!).toBeLessThanOrEqual(upload_limits.max_bytes);
   });
 
-  // the recipient-details dropzone spec is inline in the form's JSX, so its
-  // literal is read from source
   test("the recipient-details dropzone limit fits under the server cap", () => {
-    const form = sources_of(import.meta.url).find((s) =>
-      s.file.endsWith("recipient-details/recipient-details-form.tsx")
+    expect(bank_statement_spec.mbLimit * 1e6).toBeLessThanOrEqual(
+      upload_limits.max_bytes
     );
-    const limit = /mbLimit:\s*(\d+(?:\.\d+)?)/.exec(form?.text ?? "")?.[1];
-    expect(limit).toBeDefined();
-    expect(+limit! * 1e6).toBeLessThanOrEqual(upload_limits.max_bytes);
   });
 });

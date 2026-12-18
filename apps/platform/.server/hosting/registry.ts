@@ -9,11 +9,16 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
-import { revoke_key } from "../partner/keys";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_sites } from "../pg/schema/hosted-sites";
 import { partner_keys, partner_members } from "../pg/schema/partner";
 import { type ILabelSource, label_base, label_candidates } from "./label";
+
+/** the key code uses node:crypto: loaded only when a key is revoked, so a
+ * browser-mode test that approves an application never pulls it in */
+const revoke_key: typeof import("../partner/keys").revoke_key = async (
+  ...args
+) => (await import("../partner/keys")).revoke_key(...args);
 
 export type SiteRow = typeof hosted_sites.$inferSelect;
 type Insertable = Omit<
@@ -50,10 +55,13 @@ export async function list_sites(db: DbOrTx): Promise<SiteRow[]> {
 /** the nonprofit's row, created on first call. the unique indexes are the
  * lock: an insert that conflicts on the label tries the next candidate, one
  * that conflicts on the nonprofit means a concurrent call won and its row is
- * returned. no row is ever overwritten, so a rerun keeps the first label */
+ * returned. no row is ever overwritten, so a rerun keeps the first label.
+ * `from_application` is the acceptance's call: it holds the nonprofit's admin
+ * shut until the site is ready */
 export async function reserve_site(
   db: DbOrTx,
-  src: ILabelSource
+  src: ILabelSource,
+  opts: { from_application: boolean } = { from_application: false }
 ): Promise<SiteRow> {
   for (const label of label_candidates(label_base(src))) {
     const existing = await get_site(db, src.npo_id);
@@ -64,7 +72,7 @@ export async function reserve_site(
     const row = await db.transaction(async (tx) => {
       const [made] = await tx
         .insert(hosted_sites)
-        .values({ npo_id: src.npo_id, label })
+        .values({ npo_id: src.npo_id, label, ...opts })
         .onConflictDoNothing()
         .returning();
       if (made) {
@@ -94,15 +102,22 @@ export async function update_site(
 }
 
 /** `patch` written only if the row is still the one `read`: any write since
- * moved `updated_at`. null when one did, so the newer write stands */
+ * moved `updated_at`. null when one did, so the newer write stands.
+ * `keep_lease` advances `updated_at` by 1 ms from `read.updated_at` instead
+ * of jumping to `now()`, so recording a retryable error preserves the CAS
+ * guard without restarting the attempt's lease */
 export async function update_site_if_unchanged(
   db: DbOrTx,
   read: SiteRow,
-  patch: SitePatch
+  patch: SitePatch,
+  opts?: { keep_lease?: boolean }
 ): Promise<SiteRow | null> {
+  const stamp = opts?.keep_lease
+    ? sql`${hosted_sites.updated_at} + interval '1 millisecond'`
+    : next_stamp;
   const [row] = await db
     .update(hosted_sites)
-    .set({ ...patch, updated_at: next_stamp })
+    .set({ ...patch, updated_at: stamp })
     .where(
       and(
         eq(hosted_sites.npo_id, read.npo_id),
@@ -114,9 +129,9 @@ export async function update_site_if_unchanged(
 }
 
 /** `patch` written only while the row is still live, not yet ready, and on the
- * credentials `read` holds; null once it failed, became ready, or a new
- * attempt replaced them. other writes since (a refresh recording a new
- * version) do not stand in its way */
+ * credentials `read` holds; null once it failed, became ready, lacks live
+ * credentials, or a new attempt replaced them. other writes since (a refresh
+ * recording a new version) do not stand in its way */
 export async function update_site_if_same_live(
   db: DbOrTx,
   read: SiteRow,
@@ -130,6 +145,9 @@ export async function update_site_if_same_live(
         eq(hosted_sites.npo_id, read.npo_id),
         eq(hosted_sites.state, "live"),
         isNull(hosted_sites.ready_at),
+        isNotNull(hosted_sites.connector_key_sealed),
+        isNotNull(hosted_sites.platform_client_id),
+        isNotNull(hosted_sites.platform_client_secret_sealed),
         sql`${hosted_sites.platform_client_id} is not distinct from ${read.platform_client_id}`,
         sql`${hosted_sites.connector_key_sealed} is not distinct from ${read.connector_key_sealed}`
       )

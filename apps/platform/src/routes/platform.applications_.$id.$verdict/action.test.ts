@@ -12,6 +12,7 @@ import {
 import type { IMsg } from "@/queue/types";
 import { user } from "$/pg/schema/auth";
 import { banking_apps } from "$/pg/schema/banking";
+import { hosted_sites } from "$/pg/schema/hosted-sites";
 import { npo_status_audit, npos } from "$/pg/schema/npo";
 import { registrations } from "$/pg/schema/registration";
 import { user_npo_memberships } from "$/pg/schema/user";
@@ -165,6 +166,7 @@ beforeEach(async () => {
   await db.delete(banking_apps);
   await db.delete(registrations);
   await db.delete(npo_status_audit);
+  await db.delete(hosted_sites);
   await db.delete(npos);
   await db.delete(user);
   enqueued.length = 0;
@@ -293,7 +295,10 @@ describe("approve", () => {
     expect(res.status).toBe(302);
     const npo_id = (await reg_get(RID))?.status_approved_npo_id;
     expect(enqueued.map((m) => [m.id, m.payload])).toEqual([
-      ["banking-new", { npo_id }],
+      [
+        "banking-new",
+        expect.objectContaining({ npo_id, bank_id: IN_REVIEW.o_bank_id }),
+      ],
       ["reg-updated", expect.objectContaining({ id: RID, status: "03" })],
     ]);
     expect(await test_db.current!.db.select().from(npos)).toHaveLength(1);
@@ -466,6 +471,35 @@ describe("approve", () => {
       ).toHaveLength(0);
     });
 
+    // committed with the approval: from the first moment it is accepted, the
+    // nonprofit's admin is held shut until the site is ready
+    test("hosting on: the approval itself records the site it waits for", async () => {
+      hosting.on = true;
+      vi.mocked(schedule).mockRejectedValueOnce(new Error("qstash down"));
+
+      await verdict("approved");
+
+      const npo_id = (await reg_get(RID))?.status_approved_npo_id;
+      expect(
+        await test_db
+          .current!.db.select({
+            npo_id: hosted_sites.npo_id,
+            from_application: hosted_sites.from_application,
+            opened_at: hosted_sites.opened_at,
+          })
+          .from(hosted_sites)
+      ).toEqual([{ npo_id, from_application: true, opened_at: null }]);
+    });
+
+    // its welcome is the only acceptance mail it gets
+    test("hosting on: the bank account filed with the application sends no notice", async () => {
+      hosting.on = true;
+      await verdict("approved");
+
+      expect(enqueued.map((m) => m.id)).toEqual(["reg-updated"]);
+      expect(reg_updates()).toHaveLength(1);
+    });
+
     test("a schedule that throws is reported and approval still succeeds", async () => {
       hosting.on = true;
       vi.mocked(schedule).mockRejectedValueOnce(new Error("qstash down"));
@@ -481,6 +515,7 @@ describe("approve", () => {
 
       expect(reg_updates()).toHaveLength(1);
       expect(provisions()).toHaveLength(0);
+      expect(await test_db.current!.db.select().from(hosted_sites)).toEqual([]);
     });
 
     test("a repeat inside the dedupe window re-sends the same key", async () => {

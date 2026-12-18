@@ -3,6 +3,7 @@ import { delay, HttpResponse, http } from "msw";
 import { createRoutesStub } from "react-router";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import { mswWorker } from "#/setup-tests-browser";
 import type {
   CreateRecipientRequest,
@@ -134,7 +135,11 @@ function record_focus() {
 }
 
 /** the refusal prompt mounts at `AskHost`, and `Prompt` reads the router */
-async function render_form(form_fields: Group[] = fields, form_count = 1) {
+async function render_form(
+  form_fields: Group[] = fields,
+  form_count = 1,
+  verified = false
+) {
   const on_submit = vi.fn();
   const Stub = createRoutesStub([
     {
@@ -151,6 +156,7 @@ async function render_form(form_fields: Group[] = fields, form_count = 1) {
               quoteId="quote-1"
               FormButtons={FormButtons}
               onSubmit={on_submit}
+              verified={verified}
             />
           ))}
           <button type="button">Elsewhere</button>
@@ -683,5 +689,33 @@ describe("RecipientDetailsForm", () => {
     await expect
       .element(screen.getByLabelText("Account number"))
       .toBeInTheDocument();
+  });
+
+  test("verified bank statement dropzone rejects PDFs larger than 4 MB", async () => {
+    const uploads = vi.fn();
+    mswWorker.use(
+      http.post("/api/file-upload", () => {
+        uploads();
+        return HttpResponse.json({ url: "https://blob.test/statement.pdf" });
+      })
+    );
+    const { screen } = await render_form(fields, 1, true);
+    const input = screen.container.querySelector(
+      'input[type="file"]'
+    ) as HTMLInputElement;
+    const oversized = new File([new Uint8Array(4 * 1e6 + 1)], "statement.pdf", {
+      type: "application/pdf",
+    });
+
+    await userEvent.upload(input, oversized);
+
+    await expect
+      .element(
+        screen.getByText("Rejected statement.pdf: larger than 4 MB", {
+          exact: true,
+        })
+      )
+      .toBeInTheDocument();
+    expect(uploads).not.toHaveBeenCalled();
   });
 });

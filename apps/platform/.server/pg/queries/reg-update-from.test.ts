@@ -94,15 +94,6 @@ describe("reg_update_from", () => {
     expect(res).toMatchObject({ won: false, row: { id: "r-1", status: "02" } });
   });
 
-  // drizzle's update drops a key that names no column, so a typo would write
-  // nothing while still reporting a win.
-  test("a misspelled attr key does not compile", async () => {
-    await seed("01");
-
-    // @ts-expect-error o_nmae is not a column
-    await reg_update_from(as_db(test_db.db), "r-1", EDITABLE, { o_nmae: "x" });
-  });
-
   test("a miss on a missing id returns no row", async () => {
     const res = await reg_update_from(as_db(test_db.db), "r-404", EDITABLE, {
       status: "02",

@@ -28,6 +28,7 @@ import type {
 } from "#/types/bank-details";
 import { doc_href } from "@/docs";
 import type { IFormButtons, OnSubmit } from "../types";
+import { bank_statement_spec } from "./spec";
 import { use_requirements } from "./use-requirements";
 
 type Props = {
@@ -444,7 +445,7 @@ export function RecipientDetailsForm({
               Bank statement
             </Label>
           }
-          specs={{ mbLimit: 4, mimeTypes: ["application/pdf"] }}
+          specs={bank_statement_spec}
           disabled={disabled}
           ref={bankStatement.ref}
           value={bankStatement.value}

@@ -197,7 +197,9 @@ describe("grants schedule notice", () => {
   test("a failed send rejects only when delivery is required", async () => {
     await seed_npo("Pending", { amount: 100 });
     send_mail.mockRejectedValue(new Error("offline"));
-    await expect(index({ require_delivery: true })).rejects.toBeDefined();
+    await expect(index({ require_delivery: true })).rejects.toThrow(
+      "grant notice delivery failed"
+    );
     await expect(index()).resolves.toBeUndefined();
   });
   test("lists only the nonprofits the payout run will pay as pass, and totals those alone", async () => {
