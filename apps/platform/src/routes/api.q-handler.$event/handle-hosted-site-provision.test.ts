@@ -771,6 +771,26 @@ describe("the welcome email", () => {
     expect(site.welcomed_at).toBeNull();
   });
 
+  test("a site that fails after the welcome went rethrows the refused member's send and keeps the welcome sent", async () => {
+    const npo_id = await accepted_npo();
+    await add_member(npo_id, BEN);
+    const hosting = new FakeHosting();
+    send_email_or_throw.mockImplementation(async (m) => {
+      if (m.to[0] !== BEN) return;
+      // staff mark the site failed after the welcome went out
+      await update_site(db(), npo_id, { state: "failed" });
+      throw new Error("resend down");
+    });
+
+    await expect(
+      handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting)
+    ).rejects.toThrow("resend down");
+
+    const site = (await get_site(db(), npo_id))!;
+    expect(site.join_links_sealed).toBeNull();
+    expect(site.welcomed_at).not.toBeNull();
+  });
+
   test("the applicant's own link is found whatever the case of the emails", async () => {
     const npo_id = await accepted_npo();
     await test_db

@@ -655,8 +655,9 @@ async function queue_initial_readiness(
  * answer gave a join link. Each reader's own link goes in their email, a link
  * is cleared from the row once claimed, and an expired one is dropped unsent.
  * The claim is made before the mail service is contacted, so concurrent runs
- * cannot both send; a failed send puts back what was not sent (under any newer
- * links) for a retry. If the worker stops abruptly, the claim may remain, and
+ * cannot both send; a failed send puts back what was not sent for a retry: the
+ * welcome claim in any state, the unsent links (under any newer ones) only to a
+ * site still `live`. If the worker stops abruptly, the claim may remain, and
  * its links be lost, even though the email never went out. */
 export async function send_welcome(db: DbOrTx, npo_id: number): Promise<void> {
   const claimed = await db.transaction(async (tx) => {
@@ -705,20 +706,24 @@ export async function send_welcome(db: DbOrTx, npo_id: number): Promise<void> {
         .where(eq(hosted_sites.npo_id, npo_id))
         .for("update");
       if (!row) return;
+      const put_back = {
+        // unsent links go back only to a site still live: one that failed
+        // while the mail was out has had its links cleared, and a paused one
+        // keeps whatever links it holds but takes none of these back
+        ...(row.state === "live"
+          ? {
+              join_links_sealed: sealed_links(
+                merge_links(unsent, links_of(row.join_links_sealed))
+              ),
+            }
+          : {}),
+        ...(welcome_unsent ? { welcomed_at: null } : {}),
+      };
+      // drizzle throws on an empty set, which would replace the send's error
+      if (Object.keys(put_back).length === 0) return;
       await tx
         .update(hosted_sites)
-        .set({
-          // a site that left `live` while the mail was out (failed, paused)
-          // holds no links: they go back only to a live one
-          ...(row.state === "live"
-            ? {
-                join_links_sealed: sealed_links(
-                  merge_links(unsent, links_of(row.join_links_sealed))
-                ),
-              }
-            : {}),
-          ...(welcome_unsent ? { welcomed_at: null } : {}),
-        })
+        .set(put_back)
         .where(eq(hosted_sites.npo_id, npo_id));
     });
 
