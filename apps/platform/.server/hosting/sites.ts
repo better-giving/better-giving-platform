@@ -90,6 +90,8 @@ const failed = (last_error: string): SitePatch => ({
   last_error,
   // a replacement tenant must finish endpoint setup again
   ready_at: null,
+  // a replacement tenant's create answer carries fresh links
+  join_links_sealed: null,
   refreshed_at: sql`now()`,
 });
 

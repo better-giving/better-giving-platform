@@ -1772,6 +1772,42 @@ describe("join links", () => {
     expect(row?.repair_key_ids).toHaveLength(1);
     expect(await held_links(npo.id)).toEqual(before);
   });
+
+  test("a site a refresh marks failed holds no links", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    expect(await held_links(npo.id)).not.toHaveLength(0);
+    hosting.tenants.delete("hope-water");
+
+    const row = await refresh_site(as_db(t.db), hosting, npo.id);
+
+    expect(row?.state).toBe("failed");
+    expect(row?.join_links_sealed).toBeNull();
+  });
+
+  test("a site whose repair hosting refuses holds no links", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    expect(await held_links(npo.id)).not.toHaveLength(0);
+    await lose_key(npo.id);
+    hosting.fail_next_on(
+      "put_tenant",
+      () =>
+        new HostingError({
+          status: 422,
+          retryable: false,
+          code: "invalid",
+          message: "hosting refused the tenant",
+        })
+    );
+
+    const r = await run(hosting, npo.id);
+
+    expect(r.site.state).toBe("failed");
+    expect(r.site.join_links_sealed).toBeNull();
+  });
 });
 
 describe("connector key", () => {

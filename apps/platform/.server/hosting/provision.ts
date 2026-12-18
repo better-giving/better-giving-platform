@@ -309,7 +309,7 @@ export async function provision_site(
       site,
       err.retryable
         ? { last_error: err.message }
-        : { state: "failed", last_error: err.message },
+        : { state: "failed", last_error: err.message, join_links_sealed: null },
       { keep_lease: err.retryable }
     );
     return { site, ready: false };
