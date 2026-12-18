@@ -77,10 +77,10 @@ export const hosted_sites = pgTable(
     // claimed just before the welcome email is sent, so it is sent once
     welcomed_at: timestamptz("welcomed_at"),
     // the members' join links from the newest create answer that named them,
-    // as sealed JSON. bearer links: held until the email that carries them is
-    // sent, and cleared on send or when the site fails. each link also
-    // expires; an expired one is dropped whenever the row's links are next
-    // written
+    // as sealed JSON. bearer links: held only until the email that carries
+    // them is claimed for sending (put back if the send is refused) or the
+    // site fails. each link also expires; an expired one is dropped whenever
+    // the row's links are next written
     join_links_sealed: text("join_links_sealed"),
     created_at: timestamptz_now("created_at"),
     updated_at: timestamptz_now("updated_at"),

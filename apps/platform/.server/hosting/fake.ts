@@ -83,7 +83,7 @@ export class FakeHosting implements IHostingClient {
     const key = idempotency_key.put_tenant(body.npo_id, attempt);
     this.enter({ op: "put_tenant", label, body, idempotency_key: key });
     const first = this.answers.get(key);
-    // a replay keeps no links: they are credentials
+    // a replay answers no links: they are credentials
     if (first) return { tenant: first.tenant, created: false, invitations: [] };
     const held = this.tenants.get(label);
     if (held && held.npo_id !== body.npo_id) {

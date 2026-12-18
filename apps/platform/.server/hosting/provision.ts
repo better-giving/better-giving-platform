@@ -149,13 +149,14 @@ const write_unless_moved = async (
   (await update_site_if_unchanged(db, read, patch, opts)) ??
   (await get_site(db, read.npo_id))!;
 
-/** the join links a row holds, as sent: none when the column is empty */
+/** the join links a row holds, unsealed: none when the column is empty */
 const links_of = (sealed: string | null): IInvitation[] =>
   sealed ? JSON.parse(unseal(sealed)) : [];
 
 /** `newer` laid over `held`, member by member (an email matched without case),
  * with every expired link dropped. an empty `newer` (a replay, or a creation
- * that failed) changes nothing, so it never wipes links still to be sent */
+ * that failed) only drops expired links, so it never wipes links still to be
+ * sent */
 const merge_links = (held: IInvitation[], newer: IInvitation[]) => {
   const by = new Map(held.map((l) => [l.email.toLowerCase(), l]));
   for (const l of newer) by.set(l.email.toLowerCase(), l);
@@ -167,9 +168,9 @@ const sealed_links = (links: IInvitation[]) =>
   links.length ? seal(JSON.stringify(links)) : null;
 
 /** keeps the links an attempt's create answer carried, while the row still
- * holds that attempt's connector key: a newer attempt's links are newer, so an
- * older answer's are dropped. `updated_at` stays, as the links change nothing
- * a guarded write compares. runs in the transaction that writes the answer's
+ * holds that attempt's connector key: once a newer attempt holds the row, an
+ * older answer's links are dropped. `updated_at` stays, as the links change
+ * nothing a guarded write compares. runs in the transaction that writes the answer's
  * tenant onto the row, so the row is never live from that answer without its
  * links: once the site opens, no later run asks hosting for them again */
 async function keep_links(
@@ -650,11 +651,12 @@ async function queue_initial_readiness(
 
 /** The site-live email: the welcome that replaces the acceptance email for a
  * hosted applicant, and the same email to each other member the newest create
- * answer gave a join link. Each reader's own link goes in their email, and a
- * link is cleared from the row once claimed. The claim is made before the mail
- * service is contacted, so concurrent runs cannot both send; a refusal puts
- * back what it did not send (under any newer links) for a retry. If the worker
- * stops abruptly, the claim may remain even though the email never went out. */
+ * answer gave a join link. Each reader's own link goes in their email, a link
+ * is cleared from the row once claimed, and an expired one is dropped unsent.
+ * The claim is made before the mail service is contacted, so concurrent runs
+ * cannot both send; a refusal puts back what it did not send (under any newer
+ * links) for a retry. If the worker stops abruptly, the claim may remain, and
+ * its links be lost, even though the email never went out. */
 export async function send_welcome(db: DbOrTx, npo_id: number): Promise<void> {
   const claimed = await db.transaction(async (tx) => {
     const [site] = await tx

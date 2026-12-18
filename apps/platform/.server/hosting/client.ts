@@ -348,7 +348,7 @@ async function read<T>(res: Response): Promise<T> {
 }
 
 /** the create answer's `invitations` as Platform names them. none at all reads
- * as an empty list; a list that is not the contract's shape is a retryable
+ * as an empty list; anything else not in the contract's shape is a retryable
  * failure, as its links cannot be told apart from noise. the error names no
  * value, since each link is a credential */
 function invitations_of(raw: unknown, status: number): IInvitation[] {

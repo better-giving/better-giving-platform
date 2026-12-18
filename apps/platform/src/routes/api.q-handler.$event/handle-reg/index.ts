@@ -200,8 +200,8 @@ export async function handle_reg_updated(reg: IReg) {
       });
     }
     // accepted with a hosted site: the mail that says so goes out once the site
-    // is ready (`send_welcome`), carries the link to join it, and is the only
-    // one
+    // is ready (`send_welcome`), carries the applicant's join link when they
+    // have one, and is the only one
     const site = npo_id == null ? null : await get_site(db, npo_id);
     if (!site?.from_application) {
       const { node, subject } = registration_approved.template({

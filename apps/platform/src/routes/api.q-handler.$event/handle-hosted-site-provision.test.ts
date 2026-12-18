@@ -612,7 +612,7 @@ describe("the welcome email", () => {
     const site = (await get_site(db(), npo_id))!;
     expect(site.welcomed_at).not.toBeNull();
     expect(site.join_links_sealed).toBeNull();
-    // the retry carries the link the refused send held back
+    // the retry carries the link the refused send put back
     const html = await render(
       send_email_or_throw.mock.calls[1]![0].node as never
     );
