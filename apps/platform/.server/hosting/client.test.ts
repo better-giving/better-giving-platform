@@ -183,7 +183,11 @@ describe("requests", () => {
 
   // tests asserting a key against the fake prove the client only while the two agree
   test("the fake records the idempotency key the client sends, on every keyed call", async () => {
-    const { c, seen } = client(() => json(TENANT));
+    const { c, seen } = client((s) =>
+      s.url.endsWith("/notification-address")
+        ? new Response(null, { status: 200 })
+        : json(TENANT)
+    );
     const fake = new FakeHosting();
     fake.releases.set("rel-1", {
       id: "rel-1",
@@ -197,11 +201,129 @@ describe("requests", () => {
     });
     for (const h of [c, fake]) {
       await h.put_tenant("hope", BODY, "k1");
+      await h.put_notification_address("hope", {
+        version: 7,
+        email: "ops@example.org",
+      });
       await h.stop_release("rel-1");
     }
     expect(fake.calls.map((f) => f.idempotency_key)).toEqual(
       seen.map((s) => s.headers["idempotency-key"])
     );
+  });
+
+  test("put_notification_address routes over Service Binding, requires empty 200, and scrubs echoed email", async () => {
+    const seen: ISeen[] = [];
+    const binding = {
+      fetch: vi.fn(
+        async (input: string | URL | Request, init?: RequestInit) => {
+          seen.push({
+            url: typeof input === "string" ? input : input.toString(),
+            method: init?.method ?? "GET",
+            headers: (init?.headers ?? {}) as Record<string, string>,
+            body: init?.body ? JSON.parse(init.body as string) : undefined,
+            redirect: init?.redirect,
+          });
+          return new Response(null, { status: 200 });
+        }
+      ),
+    };
+    const c = create_hosting_client({ binding });
+    await c.put_notification_address("hope", {
+      version: 7,
+      email: "Ops@example.org",
+    });
+    expect(seen[0]).toMatchObject({
+      url: `${HOSTING_CONTROL_ORIGIN}/v1/tenants/hope/notification-address`,
+      method: "PUT",
+      body: { version: 7, email: "Ops@example.org" },
+      redirect: "error",
+    });
+    expect(seen[0].headers["idempotency-key"]).toBe("notification-address-7");
+    expect(seen[0].headers.authorization).toBeUndefined();
+
+    const non_empty = create_hosting_client({
+      binding: {
+        fetch: vi.fn(async () => new Response("queued", { status: 200 })),
+      },
+    });
+    await expect(
+      non_empty.put_notification_address("hope", { version: 7, email: null })
+    ).rejects.toMatchObject({
+      name: "HostingError",
+      status: 200,
+      retryable: false,
+      code: "invalid_ack",
+    });
+
+    const wrong_ok = create_hosting_client({
+      binding: {
+        fetch: vi.fn(async () => new Response(null, { status: 204 })),
+      },
+    });
+    await expect(
+      wrong_ok.put_notification_address("hope", { version: 7, email: null })
+    ).rejects.toMatchObject({
+      name: "HostingError",
+      status: 204,
+      retryable: false,
+      code: "invalid_ack",
+    });
+
+    const body_timeout = create_hosting_client({
+      binding: {
+        fetch: vi.fn(async () => ({
+          ok: true,
+          status: 200,
+          text: async () => {
+            throw new DOMException("timed out", "TimeoutError");
+          },
+        })) as unknown as typeof fetch,
+      },
+    });
+    await expect(
+      body_timeout.put_notification_address("hope", { version: 7, email: null })
+    ).rejects.toMatchObject({
+      name: "HostingError",
+      status: null,
+      retryable: true,
+      code: "timeout",
+    });
+
+    const body_drop = create_hosting_client({
+      binding: {
+        fetch: vi.fn(async () => ({
+          ok: true,
+          status: 200,
+          text: async () => {
+            throw new TypeError("stream closed");
+          },
+        })) as unknown as typeof fetch,
+      },
+    });
+    await expect(
+      body_drop.put_notification_address("hope", { version: 7, email: null })
+    ).rejects.toMatchObject({
+      name: "HostingError",
+      status: null,
+      retryable: true,
+      code: "unreachable",
+    });
+
+    const echoed = create_hosting_client({
+      binding: {
+        fetch: vi.fn(async () => problem(422, "bad address Ops@example.org")),
+      },
+    });
+    const err = await echoed
+      .put_notification_address("hope", {
+        version: 7,
+        email: "Ops@example.org",
+      })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(HostingError);
+    expect((err as HostingError).message).not.toContain("Ops@example.org");
+    expect((err as HostingError).message).toContain("[redacted]");
   });
 
   // a followed redirect would carry the bearer token to wherever it points

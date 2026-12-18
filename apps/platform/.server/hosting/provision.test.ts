@@ -14,8 +14,16 @@ import { retry_delay_s } from "@/queue/registry";
 import { ensure_partner_tenant, mint_key, unseal } from "../partner/keys";
 import { put_members } from "../partner/members";
 import { readiness } from "../partner/readiness";
+import {
+  drain_wallet_writes,
+  ensure_wallet_host,
+  type IPmdClient,
+  list_wallet_hosts,
+  put_wallet_hosts,
+} from "../partner/wallet-hosts";
 import { create_endpoint } from "../partner/webhook-endpoints";
 import type { ISendRequest, ISendResult } from "../partner/webhook-send";
+import type { Db } from "../pg/db";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { user } from "../pg/schema/auth";
 import { hosted_sites } from "../pg/schema/hosted-sites";
@@ -25,6 +33,8 @@ import {
   partner_keys,
   partner_members,
   partner_tenants,
+  partner_wallet_host_npos,
+  partner_wallet_hosts,
   partner_webhook_deliveries,
   partner_webhook_endpoints,
 } from "../pg/schema/partner";
@@ -33,6 +43,7 @@ import { user_npo_memberships } from "../pg/schema/user";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
 import { HostingError, HostingOffError, PUT_TENANT_TIMEOUT_MS } from "./client";
 import { FakeHosting } from "./fake";
+import { site_host } from "./label";
 import { events_url, provision_site } from "./provision";
 import {
   ATTEMPT_LEASE_SECONDS,
@@ -58,6 +69,8 @@ let out: string[];
 
 beforeEach(async () => {
   await t.db.delete(partner_members);
+  await t.db.delete(partner_wallet_host_npos);
+  await t.db.delete(partner_wallet_hosts);
   await t.db.delete(hosted_sites);
   await t.db.delete(partner_webhook_deliveries);
   await t.db.delete(partner_webhook_endpoints);
@@ -2395,6 +2408,7 @@ describe("initial readiness delivery", () => {
   test("delivers a pre-existing availability.changed emitted before the webhook endpoint was created", async () => {
     const npo = await seed_site_npo("hope-water");
     await ensure_partner_tenant(as_db(t.db), npo.id);
+    await ensure_wallet_host(as_db(t.db), npo.id, site_host("hope-water"));
     const prior = await readiness(as_db(t.db), npo.id, { push: false });
     expect(prior.revision).toBe(1);
     const [existing] = await t.db
@@ -2445,6 +2459,7 @@ describe("initial readiness delivery", () => {
   test("recovers and delivers availability.changed when the current revision's event row was pruned", async () => {
     const npo = await seed_site_npo("hope-water");
     await ensure_partner_tenant(as_db(t.db), npo.id);
+    await ensure_wallet_host(as_db(t.db), npo.id, site_host("hope-water"));
     const prior = await readiness(as_db(t.db), npo.id, { push: false });
     expect(prior.revision).toBe(1);
     await t.db.delete(partner_events).where(eq(partner_events.npo_id, npo.id));
@@ -2637,5 +2652,186 @@ describe("initial readiness delivery", () => {
       .from(partner_webhook_deliveries)
       .where(eq(partner_webhook_deliveries.event_type, "availability.changed"));
     expect(avail_rows).toHaveLength(0);
+  });
+
+  function fake_pmd() {
+    let seq = 0;
+    const domains: Array<{
+      id: string;
+      domain_name: string;
+      enabled: boolean;
+      apple_pay: { status: string };
+      google_pay: { status: string };
+      link: { status: string };
+    }> = [];
+    const client = {
+      list: vi.fn(async (p: { domain_name?: string }) => ({
+        data: p.domain_name
+          ? domains.filter((d) => d.domain_name === p.domain_name)
+          : domains,
+        has_more: false,
+      })),
+      create: vi.fn(async (p: { domain_name: string }) => {
+        const d = {
+          id: `pmd_${++seq}`,
+          domain_name: p.domain_name,
+          enabled: true,
+          apple_pay: { status: "active" },
+          google_pay: { status: "active" },
+          link: { status: "active" },
+        };
+        domains.push(d);
+        return d;
+      }),
+      update: vi.fn(async (id: string, p: { enabled?: boolean }) => {
+        const d = domains.find((x) => x.id === id)!;
+        Object.assign(d, p);
+        return d;
+      }),
+    };
+    return { client: client as unknown as IPmdClient, calls: client };
+  }
+
+  test("seeds the site's hostname into partner_wallet_hosts and registers it before initial readiness", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    const { sent, transport } = capture();
+    const pmd = fake_pmd();
+
+    const r = await provision_site({
+      db: as_db(t.db),
+      hosting,
+      npo_id: npo.id,
+      by: null,
+      send: { transport } as never,
+      wallet_domains: pmd.client,
+    });
+
+    expect(r.ready).toBe(true);
+    expect(pmd.calls.create).toHaveBeenCalledExactlyOnceWith({
+      domain_name: "hope-water.better.giving",
+    });
+    expect(await list_wallet_hosts(as_db(t.db), npo.id)).toEqual([
+      {
+        host: "hope-water.better.giving",
+        status: "registered",
+        wallets: {
+          apple_pay: { state: "active", detail: null },
+          google_pay: { state: "active", detail: null },
+          link: { state: "active", detail: null },
+        },
+      },
+    ]);
+    const avail = sent.find((s) => s.payload.type === "availability.changed")!;
+    expect(avail.payload.data).toMatchObject({
+      wallet_hosts: [
+        {
+          host: "hope-water.better.giving",
+          status: "registered",
+          wallets: { apple_pay: { state: "active", detail: null } },
+        },
+      ],
+    });
+
+    // re-running provision is idempotent and makes no second Stripe create
+    await provision_site({
+      db: as_db(t.db),
+      hosting,
+      npo_id: npo.id,
+      by: null,
+      send: { transport } as never,
+      wallet_domains: pmd.client,
+    });
+    expect(pmd.calls.create).toHaveBeenCalledTimes(1);
+  });
+
+  test("transient Stripe registration failure does not block provisioning and leaves the host queued for the cron drain", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    const { sent, transport } = capture();
+    const pmd = fake_pmd();
+    pmd.calls.create.mockRejectedValueOnce(
+      new Error("stripe temporarily down")
+    );
+
+    const r = await provision_site({
+      db: as_db(t.db),
+      hosting,
+      npo_id: npo.id,
+      by: null,
+      send: { transport } as never,
+      wallet_domains: pmd.client,
+    });
+
+    expect(r.ready).toBe(true);
+    expect(r.site.ready_at).not.toBeNull();
+    expect(r.site.last_error).toBeNull();
+    const avail = sent.find((s) => s.payload.type === "availability.changed")!;
+    expect(avail.payload.data).toMatchObject({
+      wallet_hosts: [
+        {
+          host: "hope-water.better.giving",
+          status: "registered",
+          wallets: {
+            apple_pay: { state: "inactive", detail: "registering" },
+          },
+        },
+      ],
+    });
+
+    // once backoff elapses, the cron drain completes registration
+    await t.db
+      .update(partner_wallet_hosts)
+      .set({ next_attempt_at: sql`now() - interval '1 second'` })
+      .where(eq(partner_wallet_hosts.host, "hope-water.better.giving"));
+    await drain_wallet_writes(t.db as unknown as Db, pmd.client);
+    expect(pmd.calls.create).toHaveBeenCalledTimes(2);
+    expect(await list_wallet_hosts(as_db(t.db), npo.id)).toMatchObject([
+      {
+        host: "hope-water.better.giving",
+        wallets: { apple_pay: { state: "active", detail: null } },
+      },
+    ]);
+  });
+
+  test("re-provisioning a ready site preserves existing embed hosts and backfills a missing hosted wallet host", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    const r = await run(hosting, npo.id);
+    expect(r.ready).toBe(true);
+
+    // add an external embed host, then remove the hosted site's row to simulate a ready site missing its wallet host
+    await put_wallet_hosts(as_db(t.db), npo.id, ["embed.example.org"]);
+    await t.db
+      .delete(partner_wallet_host_npos)
+      .where(eq(partner_wallet_host_npos.host, "hope-water.better.giving"));
+    await t.db
+      .delete(partner_wallet_hosts)
+      .where(eq(partner_wallet_hosts.host, "hope-water.better.giving"));
+
+    const pmd = fake_pmd();
+    const again = await provision_site({
+      db: as_db(t.db),
+      hosting,
+      npo_id: npo.id,
+      by: null,
+      send: send_204 as never,
+      wallet_domains: pmd.client,
+    });
+
+    expect(again.ready).toBe(true);
+    expect(pmd.calls.create).toHaveBeenCalledExactlyOnceWith({
+      domain_name: "hope-water.better.giving",
+    });
+    expect(
+      (await list_wallet_hosts(as_db(t.db), npo.id)).map((x) => [
+        x.host,
+        x.status,
+        x.wallets.apple_pay.state,
+      ])
+    ).toEqual([
+      ["embed.example.org", "waiting_review", "inactive"],
+      ["hope-water.better.giving", "registered", "active"],
+    ]);
   });
 });

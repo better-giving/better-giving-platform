@@ -6,6 +6,8 @@ import {
   provision_site,
   send_welcome,
 } from "$/hosting/provision";
+import { stripe } from "$/kit/stripe";
+import type { IPmdClient } from "$/partner/wallet-hosts";
 import type { DbOrTx } from "$/pg/queries/helpers";
 import { is_held_shut } from "$/pg/queries/npo-access";
 
@@ -35,7 +37,8 @@ export async function handle_hosted_site_provision(
   db: DbOrTx,
   p: IHostedSiteProvisionPayload,
   attempt: IAttempt = { last: false },
-  hosting: IHostingClient | null = hosting_client()
+  hosting: IHostingClient | null = hosting_client(),
+  wallet_domains: IPmdClient = stripe.paymentMethodDomains
 ) {
   if (!hosting) {
     if (await is_held_shut(db, p.npo_id)) {
@@ -49,7 +52,13 @@ export async function handle_hosted_site_provision(
 
   let result: Awaited<ReturnType<typeof provision_site>>;
   try {
-    result = await provision_site({ db, hosting, npo_id: p.npo_id, by: null });
+    result = await provision_site({
+      db,
+      hosting,
+      npo_id: p.npo_id,
+      by: null,
+      wallet_domains,
+    });
   } catch (err) {
     if (err instanceof ProvisionError) {
       report_error(err, { npo_id: p.npo_id, during: "hosted site provision" });

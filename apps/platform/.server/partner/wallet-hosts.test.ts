@@ -19,6 +19,7 @@ const report_error = vi.hoisted(() => vi.fn());
 vi.mock("#/errors/report", () => ({ report_error }));
 
 const { create_test_db } = await import("../pg/test-utils/pglite");
+const { hosted_sites } = await import("../pg/schema/hosted-sites");
 const { registrations } = await import("../pg/schema/registration");
 const { partner_wallet_hosts, partner_wallet_host_npos } =
   await import("../pg/schema/partner");
@@ -117,6 +118,7 @@ async function seed_tenant(website: string | null = null) {
 
 beforeEach(async () => {
   report_error.mockReset();
+  await test_db.db.delete(hosted_sites);
   await test_db.db.delete(partner_wallet_host_npos);
   await test_db.db.delete(partner_wallet_hosts);
   await test_db.db.delete(rate_limit_windows);
@@ -521,5 +523,275 @@ describe("wallet host registry", () => {
     expect(put.ok && put.rows.map((r) => [r.host, r.status])).toEqual([
       ["site.example.org", "registered"],
     ]);
+  });
+
+  test("a hosted site's own hostname is auto-owned and always kept by put_wallet_hosts even without event_host", async () => {
+    const t = await seed_tenant();
+    await test_db.db
+      .insert(hosted_sites)
+      .values({ npo_id: t.npo_id, label: "hope-water", state: "live" });
+
+    const put = await wh.put_wallet_hosts(db(), t.npo_id, [
+      "embed.example.org",
+    ]);
+    expect(put.ok && put.rows.map((r) => [r.host, r.status])).toEqual([
+      ["embed.example.org", "waiting_review"],
+      ["hope-water.better.giving", "registered"],
+    ]);
+
+    const cleared = await wh.put_wallet_hosts(db(), t.npo_id, []);
+    expect(cleared.ok && cleared.rows.map((r) => [r.host, r.status])).toEqual([
+      ["hope-water.better.giving", "registered"],
+    ]);
+
+    // a failed hosted_sites row (e.g. colliding label) is neither auto-owned nor forced
+    const failed = await seed_tenant();
+    await test_db.db
+      .insert(hosted_sites)
+      .values({ npo_id: failed.npo_id, label: "taken-site", state: "failed" });
+    const put_failed = await wh.put_wallet_hosts(db(), failed.npo_id, [
+      "taken-site.better.giving",
+    ]);
+    expect(
+      put_failed.ok && put_failed.rows.map((r) => [r.host, r.status])
+    ).toEqual([["taken-site.better.giving", "waiting_review"]]);
+    const cleared_failed = await wh.put_wallet_hosts(db(), failed.npo_id, []);
+    expect(cleared_failed.ok && cleared_failed.rows).toEqual([]);
+  });
+
+  test("ensure_wallet_host re-enables registry-disabled domains, skips externally disabled ones, and returns null without a partner tenant", async () => {
+    const t = await seed_tenant();
+    const stripe = fake_stripe([
+      { domain_name: "external.better.giving", enabled: false },
+    ]);
+
+    // registry-created domain that was disabled is marked due and re-enabled
+    await wh.ensure_wallet_host(db(), t.npo_id, "ours.better.giving");
+    await wh.settle_wallet_host(db(), stripe.client, "ours.better.giving");
+    await wh.put_wallet_hosts(db(), t.npo_id, []);
+    await wh.drain_wallet_writes(db(), stripe.client);
+    const [disabled_row] = await test_db.db
+      .select()
+      .from(partner_wallet_hosts)
+      .where(eq(partner_wallet_hosts.host, "ours.better.giving"));
+    expect(disabled_row).toMatchObject({
+      created_by_registry: true,
+      enabled: false,
+      next_attempt_at: null,
+    });
+
+    await wh.ensure_wallet_host(db(), t.npo_id, "ours.better.giving");
+    expect(
+      await wh.settle_wallet_host(db(), stripe.client, "ours.better.giving")
+    ).toBe(true);
+    const [reenabled] = await test_db.db
+      .select()
+      .from(partner_wallet_hosts)
+      .where(eq(partner_wallet_hosts.host, "ours.better.giving"));
+    expect(reenabled.enabled).toBe(true);
+
+    // externally disabled domain (created_by_registry: false) is not re-marked due
+    await wh.sweep_wallet_domains(db(), stripe.client);
+    await wh.ensure_wallet_host(db(), t.npo_id, "external.better.giving");
+    const [ext_row] = await test_db.db
+      .select()
+      .from(partner_wallet_hosts)
+      .where(eq(partner_wallet_hosts.host, "external.better.giving"));
+    expect(ext_row).toMatchObject({
+      created_by_registry: false,
+      enabled: false,
+      next_attempt_at: null,
+    });
+
+    // nonprofit with no partner_tenants row returns null cleanly
+    const plain = (await seed_npo(test_db.db, {
+      registration_number: "EIN-NO-TENANT",
+    }))!;
+    expect(
+      await wh.ensure_wallet_host(db(), plain.id, "plain.better.giving")
+    ).toBeNull();
+  });
+
+  test("sweep_wallet_domains does not wipe a domain settled mid-sweep, and ensure_wallet_host re-queues a claimed host", async () => {
+    const t = await seed_tenant();
+    const stripe = fake_stripe();
+    await wh.ensure_wallet_host(db(), t.npo_id, "raced.better.giving");
+
+    // simulate an inline settle landing while sweep's list pagination is in flight
+    const original_list = stripe.calls.list.getMockImplementation()!;
+    stripe.calls.list.mockImplementationOnce(async (p) => {
+      const page = await original_list(p);
+      await wh.settle_wallet_host(db(), stripe.client, "raced.better.giving");
+      return page;
+    });
+
+    await wh.sweep_wallet_domains(db(), stripe.client);
+
+    const [kept] = await test_db.db
+      .select()
+      .from(partner_wallet_hosts)
+      .where(eq(partner_wallet_hosts.host, "raced.better.giving"));
+    expect(kept).toMatchObject({
+      stripe_domain_id: "pmd_1",
+      created_by_registry: true,
+      enabled: true,
+    });
+
+    // active claimed_until lease causes ensure_wallet_host to re-mark due
+    await test_db.db
+      .update(partner_wallet_hosts)
+      .set({
+        claimed_until: sql`now() + interval '5 minutes'`,
+        next_attempt_at: null,
+      })
+      .where(eq(partner_wallet_hosts.host, "raced.better.giving"));
+    await wh.ensure_wallet_host(db(), t.npo_id, "raced.better.giving");
+    const [requeued] = await test_db.db
+      .select()
+      .from(partner_wallet_hosts)
+      .where(eq(partner_wallet_hosts.host, "raced.better.giving"));
+    expect(requeued.next_attempt_at).not.toBeNull();
+  });
+
+  test("sweep_wallet_domains does not overwrite a domain re-enabled inline or actively claimed mid-sweep", async () => {
+    const t = await seed_tenant();
+    const stripe = fake_stripe();
+
+    // seed, register, then disable a registry-owned domain
+    await wh.ensure_wallet_host(db(), t.npo_id, "re-enabled.better.giving");
+    await wh.settle_wallet_host(
+      db(),
+      stripe.client,
+      "re-enabled.better.giving"
+    );
+    await wh.put_wallet_hosts(db(), t.npo_id, []);
+    await wh.drain_wallet_writes(db(), stripe.client);
+
+    // mark due for re-enable, then simulate sweep fetching the disabled snapshot
+    // before inline settle re-enables it and clears next_attempt_at
+    await wh.ensure_wallet_host(db(), t.npo_id, "re-enabled.better.giving");
+    const original_list = stripe.calls.list.getMockImplementation()!;
+    stripe.calls.list.mockImplementationOnce(async (p) => {
+      const page = await original_list(p);
+      // clone page items before settle mutates the fake in place
+      const stale = { ...page, data: page.data.map((d) => ({ ...d })) };
+      expect(stale.data[0].enabled).toBe(false);
+      await wh.settle_wallet_host(
+        db(),
+        stripe.client,
+        "re-enabled.better.giving"
+      );
+      return stale;
+    });
+
+    await wh.sweep_wallet_domains(db(), stripe.client);
+
+    const [row] = await test_db.db
+      .select()
+      .from(partner_wallet_hosts)
+      .where(eq(partner_wallet_hosts.host, "re-enabled.better.giving"));
+    expect(row).toMatchObject({
+      enabled: true,
+      next_attempt_at: null,
+    });
+    const [listed] = await wh.list_wallet_hosts(db(), t.npo_id);
+    expect(listed.wallets.apple_pay.state).toBe("active");
+
+    // an actively claimed row is also skipped by sweep page upserts
+    await test_db.db
+      .update(partner_wallet_hosts)
+      .set({
+        claimed_until: sql`now() + interval '5 minutes'`,
+        checked_at: sql`now() - interval '1 hour'`,
+      })
+      .where(eq(partner_wallet_hosts.host, "re-enabled.better.giving"));
+    stripe.domains[0].enabled = false;
+    await wh.sweep_wallet_domains(db(), stripe.client);
+    const [claimed_row] = await test_db.db
+      .select()
+      .from(partner_wallet_hosts)
+      .where(eq(partner_wallet_hosts.host, "re-enabled.better.giving"));
+    expect(claimed_row.enabled).toBe(true);
+  });
+
+  test("ensure_wallet_host seeds idempotently without disturbing existing hosts, upgrades waiting/refused, and preserves backoff", async () => {
+    const t = await seed_tenant();
+    const stripe = fake_stripe();
+
+    // existing embed host must stay untouched when the hosted site host is seeded
+    await wh.put_wallet_hosts(db(), t.npo_id, ["embed.example.org"]);
+
+    const seeded = await wh.ensure_wallet_host(
+      db(),
+      t.npo_id,
+      "Hope-Water.Better.Giving"
+    );
+    expect(seeded).toBe("hope-water.better.giving");
+    expect(
+      (await wh.list_wallet_hosts(db(), t.npo_id)).map((r) => [
+        r.host,
+        r.status,
+      ])
+    ).toEqual([
+      ["embed.example.org", "waiting_review"],
+      ["hope-water.better.giving", "registered"],
+    ]);
+
+    // settle_wallet_host registers only that host and marks it active
+    expect(
+      await wh.settle_wallet_host(
+        db(),
+        stripe.client,
+        "hope-water.better.giving"
+      )
+    ).toBe(true);
+    expect(stripe.calls.create).toHaveBeenCalledExactlyOnceWith({
+      domain_name: "hope-water.better.giving",
+    });
+
+    // calling ensure_wallet_host again on an active domain leaves next_attempt_at null
+    await wh.ensure_wallet_host(db(), t.npo_id, "hope-water.better.giving");
+    const [active_row] = await test_db.db
+      .select()
+      .from(partner_wallet_hosts)
+      .where(eq(partner_wallet_hosts.host, "hope-water.better.giving"));
+    expect(active_row.next_attempt_at).toBeNull();
+    expect(
+      await wh.settle_wallet_host(
+        db(),
+        stripe.client,
+        "hope-water.better.giving"
+      )
+    ).toBe(false);
+    expect(stripe.calls.create).toHaveBeenCalledTimes(1);
+
+    // previously refused host is upgraded to auto, and a future backoff is preserved
+    const second = await seed_tenant();
+    await wh.put_wallet_hosts(db(), second.npo_id, ["second.better.giving"]);
+    await wh.review_wallet_host(db(), {
+      npo_id: second.npo_id,
+      host: "second.better.giving",
+      decision: "refuse",
+      reviewed_by: second.staff_id,
+    });
+    await test_db.db
+      .update(partner_wallet_hosts)
+      .set({ next_attempt_at: sql`now() + interval '10 minutes'` })
+      .where(eq(partner_wallet_hosts.host, "second.better.giving"));
+
+    await wh.ensure_wallet_host(db(), second.npo_id, "second.better.giving");
+    expect(
+      (await wh.list_wallet_hosts(db(), second.npo_id)).map((r) => [
+        r.host,
+        r.status,
+      ])
+    ).toEqual([["second.better.giving", "registered"]]);
+    const [held] = await test_db.db
+      .select({
+        wait_s: sql<number>`extract(epoch from ${partner_wallet_hosts.next_attempt_at} - now())::int`,
+      })
+      .from(partner_wallet_hosts)
+      .where(eq(partner_wallet_hosts.host, "second.better.giving"));
+    expect(held.wait_s).toBeGreaterThan(500);
   });
 });

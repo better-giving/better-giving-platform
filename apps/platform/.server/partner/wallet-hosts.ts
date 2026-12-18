@@ -1,10 +1,12 @@
-import { and, asc, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, lte, ne, sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import Stripe from "stripe";
 import { limit_shared } from "#/.server/auth/rate-limit";
 import { report_error } from "#/errors/report";
+import { site_host } from "../hosting/label";
 import type { Db } from "../pg/db";
 import type { DbOrTx } from "../pg/queries/helpers";
+import { hosted_sites } from "../pg/schema/hosted-sites";
 import {
   type IWalletStatus,
   partner_tenants,
@@ -133,10 +135,26 @@ export async function list_wallet_hosts(
   }));
 }
 
+/** the hosted site's own hostname for this nonprofit, or null when it has none
+ * or its site failed (for example on a colliding label) */
+async function hosted_site_host(
+  db: DbOrTx,
+  npo_id: number
+): Promise<string | null> {
+  const [site] = await db
+    .select({ label: hosted_sites.label })
+    .from(hosted_sites)
+    .where(
+      and(eq(hosted_sites.npo_id, npo_id), ne(hosted_sites.state, "failed"))
+    );
+  return site ? normalize_host(site_host(site.label)) : null;
+}
+
 /** the hosts the nonprofit is known to own: its approved registration's
- * website, and the site host staff set on its tenant */
+ * website, its hosted site's hostname, and the site host staff set on its
+ * tenant */
 async function owned_hosts(db: DbOrTx, npo_id: number): Promise<Set<string>> {
-  const [regs, [tenant]] = await Promise.all([
+  const [regs, [tenant], hosted] = await Promise.all([
     db
       .select({ website: registrations.o_website })
       .from(registrations)
@@ -145,6 +163,7 @@ async function owned_hosts(db: DbOrTx, npo_id: number): Promise<Set<string>> {
       .select({ host: partner_tenants.event_host })
       .from(partner_tenants)
       .where(eq(partner_tenants.npo_id, npo_id)),
+    hosted_site_host(db, npo_id),
   ]);
   const owned = new Set<string>();
   for (const r of regs) {
@@ -152,6 +171,7 @@ async function owned_hosts(db: DbOrTx, npo_id: number): Promise<Set<string>> {
     if (h) owned.add(h);
   }
   if (tenant?.host) owned.add(tenant.host);
+  if (hosted) owned.add(hosted);
   return owned;
 }
 
@@ -202,6 +222,8 @@ export async function put_wallet_hosts(
       .where(eq(partner_tenants.npo_id, npo_id))
       .for("update");
     if (tenant?.host) wanted.add(tenant.host);
+    const hosted = await hosted_site_host(tx, npo_id);
+    if (hosted) wanted.add(hosted);
     if (wanted.size > MAX_WALLET_HOSTS_LISTED) {
       return {
         ok: false as const,
@@ -280,6 +302,79 @@ export async function put_wallet_hosts(
     ];
     await mark_due(tx, changed);
     return { ok: true as const, rows: await list_wallet_hosts(tx, npo_id) };
+  });
+}
+
+/** ensures a tenant-owned host (such as a hosted site's own `<label>.<domain>`)
+ * is seeded in `partner_wallet_hosts` and linked to `npo_id` as `auto` without
+ * disturbing any other hosts the nonprofit already holds. marks the host due
+ * for Stripe registration only when it is unregistered, was disabled by this
+ * registry, or has an active claim lease, preserving any existing 429 or
+ * failure backoff. returns the normalized host, or null when the host is
+ * invalid or the tenant row is absent */
+export async function ensure_wallet_host(
+  db: DbOrTx,
+  npo_id: number,
+  raw_host: string
+): Promise<string | null> {
+  const host = normalize_host(raw_host);
+  if (!host) return null;
+  return db.transaction(async (tx) => {
+    const [tenant] = await tx
+      .select({ npo_id: partner_tenants.npo_id })
+      .from(partner_tenants)
+      .where(eq(partner_tenants.npo_id, npo_id))
+      .for("update");
+    if (!tenant) return null;
+
+    await tx
+      .insert(partner_wallet_hosts)
+      .values({ host })
+      .onConflictDoNothing();
+
+    const [link] = await tx
+      .select({ review: partner_wallet_host_npos.review })
+      .from(partner_wallet_host_npos)
+      .where(
+        and(
+          eq(partner_wallet_host_npos.host, host),
+          eq(partner_wallet_host_npos.npo_id, npo_id)
+        )
+      );
+    if (!link) {
+      await tx
+        .insert(partner_wallet_host_npos)
+        .values({ host, npo_id, review: "auto" });
+    } else if (!ALLOWED.includes(link.review)) {
+      await tx
+        .update(partner_wallet_host_npos)
+        .set({ review: "auto", reviewed_by: null, reviewed_at: null })
+        .where(
+          and(
+            eq(partner_wallet_host_npos.host, host),
+            eq(partner_wallet_host_npos.npo_id, npo_id)
+          )
+        );
+    }
+
+    const [row] = await tx
+      .select({
+        stripe_domain_id: partner_wallet_hosts.stripe_domain_id,
+        created_by_registry: partner_wallet_hosts.created_by_registry,
+        enabled: partner_wallet_hosts.enabled,
+        claimed: sql<boolean>`${partner_wallet_hosts.claimed_until} is not null and ${partner_wallet_hosts.claimed_until} >= now()`,
+      })
+      .from(partner_wallet_hosts)
+      .where(eq(partner_wallet_hosts.host, host));
+
+    if (
+      !row?.stripe_domain_id ||
+      (row.created_by_registry && !row.enabled) ||
+      row.claimed
+    ) {
+      await mark_due(tx, [host]);
+    }
+    return host;
   });
 }
 
@@ -415,6 +510,88 @@ const save = (
     .set(set)
     .where(eq(partner_wallet_hosts.host, host));
 
+type SettleOutcome = "settled" | "skipped" | "rate_limited" | "failed";
+
+/** claims one due host, settles it on Stripe, and clears or backs off its due
+ * stamp. never throws on a Stripe failure: 429 holds back every due host for
+ * `retry-after`, and any other failure reports and backs off this host */
+async function try_settle_host(
+  db: Db,
+  stripe: IPmdClient,
+  host: string
+): Promise<SettleOutcome> {
+  const [claim] = await db
+    .update(partner_wallet_hosts)
+    .set({ claimed_until: LEASE })
+    .where(
+      and(
+        eq(partner_wallet_hosts.host, host),
+        lte(partner_wallet_hosts.next_attempt_at, sql`now()`),
+        sql`(${partner_wallet_hosts.claimed_until} is null or ${partner_wallet_hosts.claimed_until} < now())`
+      )
+    )
+    .returning({
+      next_attempt_at: partner_wallet_hosts.next_attempt_at,
+      attempts: partner_wallet_hosts.attempts,
+    });
+  if (!claim) return "skipped";
+
+  try {
+    await settle(db, stripe, host);
+    // a put or review that marked the host again meanwhile moved
+    // `next_attempt_at` off the claimed value, and keeps it due
+    await db
+      .update(partner_wallet_hosts)
+      .set({
+        attempts: 0,
+        claimed_until: null,
+        next_attempt_at: sql`case when ${partner_wallet_hosts.next_attempt_at} = ${claim.next_attempt_at}::timestamptz then null else ${partner_wallet_hosts.next_attempt_at} end`,
+      })
+      .where(eq(partner_wallet_hosts.host, host));
+    return "settled";
+  } catch (err) {
+    const wait_s = rate_limited_for(err);
+    if (wait_s !== null) {
+      const until = sql`now() + make_interval(secs => ${wait_s})`;
+      await db
+        .update(partner_wallet_hosts)
+        .set({ next_attempt_at: until })
+        .where(
+          and(
+            isNotNull(partner_wallet_hosts.next_attempt_at),
+            sql`${partner_wallet_hosts.next_attempt_at} < ${until}`
+          )
+        );
+      await db
+        .update(partner_wallet_hosts)
+        .set({ claimed_until: null })
+        .where(eq(partner_wallet_hosts.host, host));
+      return "rate_limited";
+    }
+    const attempts = claim.attempts + 1;
+    report_error(err, { where: "partner-wallet-host", host, attempts });
+    await db
+      .update(partner_wallet_hosts)
+      .set({
+        attempts,
+        claimed_until: null,
+        next_attempt_at: sql`now() + make_interval(secs => ${backoff_s(attempts)})`,
+      })
+      .where(eq(partner_wallet_hosts.host, host));
+    return "failed";
+  }
+}
+
+/** attempts immediate settlement for one due host using the same claim, 429,
+ * and backoff rules as `drain_wallet_writes`. true only when settled now */
+export async function settle_wallet_host(
+  db: Db,
+  stripe: IPmdClient,
+  host: string
+): Promise<boolean> {
+  return (await try_settle_host(db, stripe, host)) === "settled";
+}
+
 /** the account-wide writer: the due hosts, one Stripe call at a time, oldest
  * due first. a 429 holds every due host back for its `retry-after` and ends
  * the drain; any other failure backs that host off and moves on. never
@@ -433,65 +610,9 @@ export async function drain_wallet_writes(
 
   let settled = 0;
   for (const { host } of due) {
-    const [claim] = await db
-      .update(partner_wallet_hosts)
-      .set({ claimed_until: LEASE })
-      .where(
-        and(
-          eq(partner_wallet_hosts.host, host),
-          lte(partner_wallet_hosts.next_attempt_at, sql`now()`),
-          sql`(${partner_wallet_hosts.claimed_until} is null or ${partner_wallet_hosts.claimed_until} < now())`
-        )
-      )
-      .returning({
-        next_attempt_at: partner_wallet_hosts.next_attempt_at,
-        attempts: partner_wallet_hosts.attempts,
-      });
-    if (!claim) continue;
-
-    try {
-      await settle(db, stripe, host);
-      // a put or review that marked the host again meanwhile moved
-      // `next_attempt_at` off the claimed value, and keeps it due
-      await db
-        .update(partner_wallet_hosts)
-        .set({
-          attempts: 0,
-          claimed_until: null,
-          next_attempt_at: sql`case when ${partner_wallet_hosts.next_attempt_at} = ${claim.next_attempt_at}::timestamptz then null else ${partner_wallet_hosts.next_attempt_at} end`,
-        })
-        .where(eq(partner_wallet_hosts.host, host));
-      settled += 1;
-    } catch (err) {
-      const wait_s = rate_limited_for(err);
-      if (wait_s !== null) {
-        const until = sql`now() + make_interval(secs => ${wait_s})`;
-        await db
-          .update(partner_wallet_hosts)
-          .set({ next_attempt_at: until })
-          .where(
-            and(
-              isNotNull(partner_wallet_hosts.next_attempt_at),
-              sql`${partner_wallet_hosts.next_attempt_at} < ${until}`
-            )
-          );
-        await db
-          .update(partner_wallet_hosts)
-          .set({ claimed_until: null })
-          .where(eq(partner_wallet_hosts.host, host));
-        return { settled };
-      }
-      const attempts = claim.attempts + 1;
-      report_error(err, { where: "partner-wallet-host", host, attempts });
-      await db
-        .update(partner_wallet_hosts)
-        .set({
-          attempts,
-          claimed_until: null,
-          next_attempt_at: sql`now() + make_interval(secs => ${backoff_s(attempts)})`,
-        })
-        .where(eq(partner_wallet_hosts.host, host));
-    }
+    const outcome = await try_settle_host(db, stripe, host);
+    if (outcome === "settled") settled += 1;
+    else if (outcome === "rate_limited") return { settled };
   }
   return { settled };
 }
@@ -507,6 +628,13 @@ export async function sweep_wallet_domains(
   db: Db,
   stripe: IPmdClient
 ): Promise<{ pages: number; domains: number }> {
+  // snapshot the database clock before paging Stripe so a domain created or
+  // updated inline by `settle_wallet_host` during this sweep is neither
+  // overwritten by a stale page nor treated as gone
+  const [{ started_at }] = await db
+    .select({ started_at: sql<string>`now()::text` })
+    .from(sql`(values (1)) as _`);
+  const sweep_guard = sql`(${partner_wallet_hosts.claimed_until} is null or ${partner_wallet_hosts.claimed_until} < now()) and (${partner_wallet_hosts.checked_at} is null or ${partner_wallet_hosts.checked_at} < ${started_at}::timestamptz)`;
   const seen = new Set<string>();
   let pages = 0;
   let starting_after: string | undefined;
@@ -526,7 +654,7 @@ export async function sweep_wallet_domains(
         .onConflictDoUpdate({
           target: partner_wallet_hosts.host,
           set: state,
-          setWhere: sql`${partner_wallet_hosts.stripe_domain_id} is null or ${partner_wallet_hosts.stripe_domain_id} = ${d.id}`,
+          setWhere: sql`(${partner_wallet_hosts.stripe_domain_id} is null or ${partner_wallet_hosts.stripe_domain_id} = ${d.id}) and ${sweep_guard}`,
         });
     }
     const last = page.data.at(-1);
@@ -540,7 +668,7 @@ export async function sweep_wallet_domains(
       id: partner_wallet_hosts.stripe_domain_id,
     })
     .from(partner_wallet_hosts)
-    .where(isNotNull(partner_wallet_hosts.stripe_domain_id));
+    .where(and(isNotNull(partner_wallet_hosts.stripe_domain_id), sweep_guard));
   const gone = known.filter((k) => k.id && !seen.has(k.id)).map((k) => k.host);
   if (gone.length > 0) {
     await db
@@ -552,7 +680,7 @@ export async function sweep_wallet_domains(
         wallets: null,
         checked_at: sql`now()`,
       })
-      .where(inArray(partner_wallet_hosts.host, gone));
+      .where(and(inArray(partner_wallet_hosts.host, gone), sweep_guard));
   }
 
   // an allowed host with no domain: one gone from Stripe, or one whose mark
