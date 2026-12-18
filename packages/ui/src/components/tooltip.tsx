@@ -4,6 +4,7 @@ import {
   type ComponentProps,
   Fragment,
   isValidElement,
+  type PointerEvent,
   type ReactNode,
   useCallback,
   useEffect,
@@ -105,12 +106,24 @@ export function Tooltip(props: Props) {
     (props.trigger === undefined &&
       typeof props.children.type === "string" &&
       FOCUSABLE.has(props.children.type));
+  const child = as_child
+    ? (props.children.props as ComponentProps<"button">)
+    : undefined;
+  // Keep the trigger mounted for focus return. A menu owns the space
+  // beside its button until it closes, even on a fresh hover.
+  const menu_open =
+    child?.["aria-haspopup"] === "menu" &&
+    (child["aria-expanded"] === true || child["aria-expanded"] === "true");
+  // A direct move from another tip lets Zag set aria-describedby before
+  // it asks to open. Skip that move but keep listening for pointer exits
+  // so the first hover after an outside click still works.
+  const skip_hover = (event: PointerEvent) => {
+    if (menu_open) event.preventDefault();
+  };
   // zag writes its own `dir` (ltr by default) onto the trigger, so the trigger's
   // computed direction is not the page's: a `dir` the caller put on a child
   // trigger wins, else the trigger's parent says
-  const own_dir = as_child
-    ? (props.children.props as { dir?: unknown }).dir
-    : undefined;
+  const own_dir = child?.dir;
   // zag's placement is physical and its `dir` defaults to ltr: placement and
   // `dir` are both set from the trigger's direction, read as the tip opens and
   // again when a `dir`, `style` or `class` changes while it is open
@@ -122,6 +135,7 @@ export function Tooltip(props: Props) {
   const press = () => show(!props.close_on_press);
   const show = (next: boolean) => {
     if (next) {
+      if (menu_open) return;
       theme.place();
       if (rail && theme.anchor.current)
         set_rtl(is_rtl(theme.anchor.current, own_dir));
@@ -201,9 +215,7 @@ export function Tooltip(props: Props) {
   // a part that makes the child its own trigger (a menu's, a dialog's close)
   // gives it that part's id, which the child's props carry over zag's; zag
   // finds the anchor by id, so it is told that one or places the tip at 0,0
-  const child_id = as_child
-    ? (props.children.props as { id?: unknown }).id
-    : undefined;
+  const child_id = child?.id;
   const own_text = as_child ? "" : squash(text_of(props.children));
   const tip_text = squash(
     text_of(
@@ -218,7 +230,7 @@ export function Tooltip(props: Props) {
       {...(typeof child_id === "string" && { ids: { trigger: child_id } })}
       // ark's types leave `dir` to its LocaleProvider, but Root hands it to zag
       {...(rail && { dir: rtl ? "rtl" : "ltr" })}
-      open={open}
+      open={open && !menu_open}
       onOpenChange={(e) => show(e.open)}
       openDelay={50}
       closeOnClick={false}
@@ -245,7 +257,13 @@ export function Tooltip(props: Props) {
         }}
       </ArkTooltip.Context>
       {as_child ? (
-        <ArkTooltip.Trigger ref={anchor_ref} onClick={press} asChild>
+        <ArkTooltip.Trigger
+          ref={anchor_ref}
+          onClick={press}
+          onPointerOver={skip_hover}
+          onPointerMove={skip_hover}
+          asChild
+        >
           {props.children}
         </ArkTooltip.Trigger>
       ) : (
@@ -278,20 +296,22 @@ export function Tooltip(props: Props) {
         </span>
       )}
       {/* in the trigger's theme scope, so a themed area's tip keeps its look */}
-      <Portal container={theme.host}>
-        {/* zag copies the positioner's z-index from its first child, which
-            is the arrow (auto), so the layer is set here: it beats zag's
-            inline z-index, and a tip in a dialog or drawer clears it */}
-        <ArkTooltip.Positioner className="z-floating! [--arrow-size:10px] [--arrow-background:var(--popover)]">
-          {!rail && (
-            <ArkTooltip.Arrow>
-              {/* zag turns the tip so its top and start sides face out */}
-              <ArkTooltip.ArrowTip className="border-bs border-s border-hairline" />
-            </ArkTooltip.Arrow>
-          )}
-          {props.tip}
-        </ArkTooltip.Positioner>
-      </Portal>
+      {!menu_open && (
+        <Portal container={theme.host}>
+          {/* zag copies the positioner's z-index from its first child, which
+              is the arrow (auto), so the layer is set here: it beats zag's
+              inline z-index, and a tip in a dialog or drawer clears it */}
+          <ArkTooltip.Positioner className="z-floating! [--arrow-size:10px] [--arrow-background:var(--popover)]">
+            {!rail && (
+              <ArkTooltip.Arrow>
+                {/* zag turns the tip so its top and start sides face out */}
+                <ArkTooltip.ArrowTip className="border-bs border-s border-hairline" />
+              </ArkTooltip.Arrow>
+            )}
+            {props.tip}
+          </ArkTooltip.Positioner>
+        </Portal>
+      )}
     </ArkTooltip.Root>
   );
 }
