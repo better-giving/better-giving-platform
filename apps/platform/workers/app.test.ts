@@ -107,6 +107,16 @@ describe("worker entry fetch", () => {
       ctx
     );
     expect(res.status).toBe(429);
+    expect(res.headers.get("referrer-policy")).toBe(
+      "strict-origin-when-cross-origin"
+    );
+    expect(res.headers.get("permissions-policy")).toBe(
+      "camera=(), microphone=(), geolocation=()"
+    );
+    expect(res.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    expect(res.headers.get("content-security-policy")).toBe(
+      "frame-ancestors 'self'"
+    );
     expect(handled.context).toBeUndefined();
     expect(ctx.waitUntil).not.toHaveBeenCalled();
   });
@@ -169,8 +179,23 @@ describe("worker entry fetch", () => {
       first.ctx
     );
     expect(await res1.text()).toBe("public-page-1");
+    expect(res1.headers.get("referrer-policy")).toBe(
+      "strict-origin-when-cross-origin"
+    );
+    expect(res1.headers.get("x-frame-options")).toBe("SAMEORIGIN");
     await first.settled();
     expect(close).toHaveBeenCalledTimes(1);
+    const cached_entry = stored.get("https://x.test/marketplace");
+    expect(cached_entry?.headers.get("referrer-policy")).toBe(
+      "strict-origin-when-cross-origin"
+    );
+    expect(cached_entry?.headers.get("permissions-policy")).toBe(
+      "camera=(), microphone=(), geolocation=()"
+    );
+    expect(cached_entry?.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    expect(cached_entry?.headers.get("content-security-policy")).toBe(
+      "frame-ancestors 'self'"
+    );
 
     handled.context = undefined;
     const second = make_ctx();
@@ -180,6 +205,16 @@ describe("worker entry fetch", () => {
       second.ctx
     );
     expect(await res2.text()).toBe("public-page-1");
+    expect(res2.headers.get("referrer-policy")).toBe(
+      "strict-origin-when-cross-origin"
+    );
+    expect(res2.headers.get("permissions-policy")).toBe(
+      "camera=(), microphone=(), geolocation=()"
+    );
+    expect(res2.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    expect(res2.headers.get("content-security-policy")).toBe(
+      "frame-ancestors 'self'"
+    );
     await second.settled();
     expect(handled.context).toBeUndefined();
     expect(second.ctx.waitUntil).not.toHaveBeenCalled();
@@ -212,6 +247,69 @@ describe("worker entry fetch", () => {
     await settled();
     expect(close).toHaveBeenCalledTimes(1);
   });
+
+  test("attaches security headers to normal requests and preserves stricter route headers", async () => {
+    const { ctx: normal_ctx, settled: normal_settled } = make_ctx();
+    const normal = await worker.fetch(
+      new Request("https://x.test/dashboard"),
+      {} as never,
+      normal_ctx
+    );
+    expect(normal.headers.get("referrer-policy")).toBe(
+      "strict-origin-when-cross-origin"
+    );
+    expect(normal.headers.get("permissions-policy")).toBe(
+      "camera=(), microphone=(), geolocation=()"
+    );
+    expect(normal.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    expect(normal.headers.get("content-security-policy")).toBe(
+      "frame-ancestors 'self'"
+    );
+    await normal.text();
+    await normal_settled();
+
+    handled.on_request = async () =>
+      new Response("reset", {
+        headers: { "referrer-policy": "no-referrer" },
+      });
+    const { ctx: reset_ctx, settled: reset_settled } = make_ctx();
+    const reset = await worker.fetch(
+      new Request("https://x.test/login/reset"),
+      {} as never,
+      reset_ctx
+    );
+    expect(reset.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(reset.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    await reset.text();
+    await reset_settled();
+  });
+
+  test.each([
+    "/forms/abc",
+    "/donate-widget/42",
+    "/donations/don-1",
+    "/form-embed.js",
+  ])(
+    "embed route %s omits frame headers while keeping referrer and permissions policies",
+    async (path) => {
+      const { ctx, settled } = make_ctx();
+      const res = await worker.fetch(
+        new Request(`https://x.test${path}`),
+        {} as never,
+        ctx
+      );
+      expect(res.headers.get("referrer-policy")).toBe(
+        "strict-origin-when-cross-origin"
+      );
+      expect(res.headers.get("permissions-policy")).toBe(
+        "camera=(), microphone=(), geolocation=()"
+      );
+      expect(res.headers.has("x-frame-options")).toBe(false);
+      expect(res.headers.has("content-security-policy")).toBe(false);
+      await res.text();
+      await settled();
+    }
+  );
 });
 
 describe("worker entry queue", () => {
@@ -306,6 +404,8 @@ describe("PartnerInternal entrypoint", () => {
 
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("page");
+    expect(res.headers.has("x-frame-options")).toBe(false);
+    expect(res.headers.has("referrer-policy")).toBe(false);
     const context = handled.context as { get: (k: unknown) => unknown };
     expect(context.get(cloudflare_context)).toEqual({ env, ctx });
     expect(context.get(partner_internal_npo_context)).toBe(42);

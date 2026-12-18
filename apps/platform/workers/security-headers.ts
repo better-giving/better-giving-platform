@@ -1,0 +1,43 @@
+// `/donations/:id` stays frameable alongside `/forms/:id` and
+// `/donate-widget/:id` because plain `<iframe src="…">` embeds navigate to it
+// after checkout (components/donation/common/redirect.ts).
+const FRAMEABLE_ROUTE =
+  /^\/(?:(?:forms|donate-widget|donations)\/[^/]+\/?|form-embed\.js)$/i;
+
+const ALWAYS_HEADERS: readonly [string, string][] = [
+  ["Referrer-Policy", "strict-origin-when-cross-origin"],
+  // Omit `payment` so Apple Pay / Google Pay and `<iframe allow="payment">`
+  // keep working.
+  ["Permissions-Policy", "camera=(), microphone=(), geolocation=()"],
+];
+
+const FRAME_HEADERS: readonly [string, string][] = [
+  ["X-Frame-Options", "SAMEORIGIN"],
+  ["Content-Security-Policy", "frame-ancestors 'self'"],
+];
+
+export function with_security_headers(
+  request: Request,
+  response: Response
+): Response {
+  // WebSocket upgrades return 101 with `.webSocket`; `new Response` rejects 101.
+  if (response.status === 101) return response;
+
+  // Copy headers into a fresh Response so immutable headers (redirects,
+  // `caches.default`) never throw and streaming bodies + `Set-Cookie` survive.
+  const headers = new Headers(response.headers);
+  for (const [name, value] of ALWAYS_HEADERS) {
+    if (!headers.has(name)) headers.set(name, value);
+  }
+  if (!FRAMEABLE_ROUTE.test(new URL(request.url).pathname)) {
+    for (const [name, value] of FRAME_HEADERS) {
+      if (!headers.has(name)) headers.set(name, value);
+    }
+  }
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
