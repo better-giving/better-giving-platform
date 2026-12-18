@@ -143,6 +143,18 @@ export class FakeHosting implements IHostingClient {
     };
   }
 
+  async put_notification_address(
+    label: string,
+    body: { version: number; email: string | null }
+  ) {
+    this.enter({
+      op: "put_notification_address",
+      label,
+      body,
+      idempotency_key: idempotency_key.notification_address(body.version),
+    });
+  }
+
   async get_release(id: string) {
     this.enter({ op: "get_release", id });
     return this.releases.get(id) ?? null;
