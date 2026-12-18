@@ -2246,14 +2246,23 @@ describe("initial readiness delivery", () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
     const { sent, transport } = capture();
+    const ready_when_sent: boolean[] = [];
+    const observing = async (req: ISendRequest): Promise<ISendResult> => {
+      ready_when_sent.push(
+        Boolean((await get_site(as_db(t.db), npo.id))?.ready_at)
+      );
+      return transport(req);
+    };
 
-    const r = await run(hosting, npo.id, { transport });
+    const r = await run(hosting, npo.id, { transport: observing });
 
     expect(r.ready).toBe(true);
     expect(sent.map((s) => s.payload.type)).toEqual([
       "test.ping",
       "availability.changed",
     ]);
+    // ready_at is stamped only after test.ping succeeds and before inline push
+    expect(ready_when_sent).toEqual([false, true]);
     const avail = sent[1]!;
     expect(avail.url).toBe(events_url(r.site.label));
     expect(avail.payload.data).toMatchObject({
@@ -2436,5 +2445,91 @@ describe("initial readiness delivery", () => {
       result: "delivered",
       attempts: 1,
     });
+  });
+
+  test("rolls back ready_at if queueing initial readiness fails and delivers cleanly on rerun", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    const first = capture();
+    const drop_tenant = async (req: ISendRequest): Promise<ISendResult> => {
+      const payload = JSON.parse(req.body) as Record<string, unknown>;
+      if (payload.type === "test.ping") {
+        // triggers a failure inside queue_initial_readiness after send_test succeeds
+        await t.db
+          .delete(partner_tenants)
+          .where(eq(partner_tenants.npo_id, npo.id));
+      }
+      return first.transport(req);
+    };
+
+    await expect(
+      run(hosting, npo.id, { transport: drop_tenant })
+    ).rejects.toThrow(/no partner tenant/);
+    expect((await get_site(as_db(t.db), npo.id))?.ready_at).toBeNull();
+
+    const retry = capture();
+    const r = await run(hosting, npo.id, { transport: retry.transport });
+
+    expect(r.ready).toBe(true);
+    expect(r.site.ready_at).not.toBeNull();
+    expect(retry.sent.map((s) => s.payload.type)).toEqual([
+      "test.ping",
+      "availability.changed",
+    ]);
+  });
+
+  test("re-delivers availability.changed when a replacement tenant reuses the same webhook endpoint", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    const first = capture();
+    const initial = await run(hosting, npo.id, { transport: first.transport });
+    expect(initial.ready).toBe(true);
+    expect(first.sent.map((s) => s.payload.type)).toEqual([
+      "test.ping",
+      "availability.changed",
+    ]);
+
+    // hosting loses the tenant; refresh clears ready_at while keeping the endpoint and delivery row
+    hosting.lose_tenant("hope-water");
+    await refresh_site(as_db(t.db), hosting, npo.id);
+    expect((await get_site(as_db(t.db), npo.id))?.ready_at).toBeNull();
+
+    const second = capture();
+    const replaced = await run(hosting, npo.id, {
+      transport: second.transport,
+    });
+
+    expect(replaced.ready).toBe(true);
+    expect(second.sent.map((s) => s.payload.type)).toEqual([
+      "test.ping",
+      "availability.changed",
+    ]);
+    expect(second.sent[1]!.payload.id).toBe(first.sent[1]!.payload.id);
+  });
+
+  test("does not queue or push availability.changed when the site moves away during test.ping", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    const { sent, transport } = capture();
+    const move_during_test = async (
+      req: ISendRequest
+    ): Promise<ISendResult> => {
+      const payload = JSON.parse(req.body) as Record<string, unknown>;
+      if (payload.type === "test.ping") {
+        hosting.lose_tenant("hope-water");
+        await refresh_site(as_db(t.db), hosting, npo.id);
+      }
+      return transport(req);
+    };
+
+    const r = await run(hosting, npo.id, { transport: move_during_test });
+
+    expect(r.ready).toBe(false);
+    expect(sent.map((s) => s.payload.type)).toEqual(["test.ping"]);
+    const avail_rows = await t.db
+      .select()
+      .from(partner_webhook_deliveries)
+      .where(eq(partner_webhook_deliveries.event_type, "availability.changed"));
+    expect(avail_rows).toHaveLength(0);
   });
 });

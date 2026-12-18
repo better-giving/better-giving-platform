@@ -6,7 +6,10 @@ import { ensure_partner_tenant, revoke_key, seal } from "../partner/keys";
 import { MAX_MEMBERS, member_list } from "../partner/members";
 import { readiness } from "../partner/readiness";
 import { availability_recover } from "../partner/reconcile";
-import { resend_delivery, send_test } from "../partner/webhook-deliveries";
+import {
+  queue_initial_delivery,
+  send_test,
+} from "../partner/webhook-deliveries";
 import { create_endpoint, list_endpoints } from "../partner/webhook-endpoints";
 import type { IPostOpts } from "../partner/webhook-send";
 import type { DbOrTx } from "../pg/queries/helpers";
@@ -455,16 +458,31 @@ async function finish_endpoint(
 
   const tested = await send_test(db, site.npo_id, id, args.send);
   if (tested?.status === 204) {
-    // the test vouches for this tenant on these credentials only: a refresh
-    // recording a failure, or a new attempt replacing them, refuses it; a
-    // version bump does not
-    const marked = await update_site_if_same_live(db, site, {
-      ready_at: sql`now()`,
-      last_error: null,
+    // atomically stamp `ready_at` and queue the initial `availability.changed`
+    // delivery in one transaction: `update_site_if_same_live` runs first (and
+    // locks the row), so a refresh recording a failure, a new attempt replacing
+    // credentials, or a concurrent run exits without touching readiness or
+    // deliveries; any error during queueing rolls back `ready_at` so the
+    // next provision retry queues it. once committed, `sweep_events` retries
+    // delivery even if the inline push below fails
+    const settled = await db.transaction(async (tx) => {
+      const marked = await update_site_if_same_live(tx, site, {
+        ready_at: sql`now()`,
+        last_error: null,
+      });
+      if (!marked) return null;
+      const event_id = await queue_initial_readiness(tx, site.npo_id, id);
+      return { marked, event_id };
     });
-    const done = marked ?? (await get_site(db, site.npo_id))!;
-    if (marked) {
-      await push_initial_readiness(db, site.npo_id, id, args.send);
+    const done = settled?.marked ?? (await get_site(db, site.npo_id))!;
+    if (settled?.event_id) {
+      await deliver_event(db, settled.event_id, args.send).catch((err) =>
+        report_error(err, {
+          where: "hosted-site-initial-readiness",
+          npo_id: site.npo_id,
+          endpoint_id: id,
+        })
+      );
     }
     return {
       site: done,
@@ -475,49 +493,40 @@ async function finish_endpoint(
   return keep(`event endpoint test was not answered 204 (${got})`);
 }
 
-/** pushes the nonprofit's current readiness immediately once a hosted site's
- * event endpoint passes its test delivery. covers both a fresh tenant
- * (`revision === 0`, which would otherwise wait for the cron) and an existing
- * one whose latest `availability.changed` predates the new endpoint (skipped
- * by `queue_missed` and `fan_out_missing`). best-effort: errors are reported
- * and never block `ready: true` */
-async function push_initial_readiness(
+/** ensures the nonprofit's current readiness event exists and queues a
+ * retryable delivery for the hosted site's endpoint inside the caller's
+ * readiness transaction. covers a fresh tenant (`revision === 0`, which would
+ * otherwise wait for the cron), an existing one whose latest
+ * `availability.changed` predates the new endpoint (skipped by `queue_missed`
+ * and `fan_out_missing`), and a replacement tenant reusing the endpoint. lets
+ * errors propagate so the transaction rolls back `ready_at` */
+async function queue_initial_readiness(
   db: DbOrTx,
   npo_id: number,
-  endpoint_id: string,
-  send: IPostOpts | undefined
-): Promise<void> {
-  try {
-    // skip the async queue push: we queue and deliver this event inline below
-    const body = await readiness(db, npo_id, { push: false });
-    const key = `availability:${body.revision}`;
-    const find_event = async () => {
-      const [row] = await db
-        .select({ id: partner_events.id })
-        .from(partner_events)
-        .where(
-          and(
-            eq(partner_events.npo_id, npo_id),
-            eq(partner_events.dedupe_key, key)
-          )
-        );
-      return row ?? null;
-    };
-    let event = await find_event();
-    if (!event) {
-      await availability_recover(db, npo_id, body);
-      event = await find_event();
-    }
-    if (!event) return;
-    const queued = await resend_delivery(db, npo_id, endpoint_id, event.id);
-    if (queued.ok) {
-      await deliver_event(db, event.id, send);
-    }
-  } catch (err) {
-    report_error(err, {
-      where: "hosted-site-initial-readiness",
-      npo_id,
-      endpoint_id,
-    });
+  endpoint_id: string
+): Promise<string | null> {
+  // skip the async queue push: `finish_endpoint` delivers this event inline
+  // once the transaction commits
+  const body = await readiness(db, npo_id, { push: false });
+  const key = `availability:${body.revision}`;
+  const find_event = async () => {
+    const [row] = await db
+      .select({ id: partner_events.id })
+      .from(partner_events)
+      .where(
+        and(
+          eq(partner_events.npo_id, npo_id),
+          eq(partner_events.dedupe_key, key)
+        )
+      );
+    return row ?? null;
+  };
+  let event = await find_event();
+  if (!event) {
+    await availability_recover(db, npo_id, body);
+    event = await find_event();
   }
+  if (!event) return null;
+  await queue_initial_delivery(db, endpoint_id, event.id);
+  return event.id;
 }
