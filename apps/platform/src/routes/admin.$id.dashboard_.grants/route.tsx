@@ -3,6 +3,7 @@ import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import { admin_ctx } from "#/.server/auth";
 import { NestedHeader } from "#/components/nested-header";
 import { use_table } from "#/hooks/use-table";
+import { use_admin_data } from "#/pages/admin/use-admin-data";
 import { OwedHistory } from "#/routes/_helpers/owed-history";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 import { search } from "@/helpers/https";
@@ -46,11 +47,12 @@ function with_deductions(
 }
 
 export const meta: Route.MetaFunction = ({ matches }) =>
-  admin_page_meta("Grants", matches);
+  admin_page_meta("Grants", matches, "Payout history");
 
 export default CacheRoute(Page);
 function Page({ loaderData, params }: Route.ComponentProps) {
   const [search] = useSearchParams();
+  const hosted = !!use_admin_data()?.site_menu;
   const { node } = use_table({
     page1: loaderData,
     table: (x) => <GrantsTable {...x} />,
@@ -66,7 +68,7 @@ function Page({ loaderData, params }: Route.ComponentProps) {
       <NestedHeader
         parents={[
           {
-            label: "Dashboard",
+            label: hosted ? "Payouts" : "Dashboard",
             to: href("/admin/:id/dashboard", { id: params.id }),
           },
         ]}

@@ -1,7 +1,16 @@
-import { type AnyColumn, and, eq, or, type SQL, sql } from "drizzle-orm";
+import {
+  type AnyColumn,
+  and,
+  eq,
+  isNotNull,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { user } from "../schema/auth";
 import { hosted_sites } from "../schema/hosted-sites";
 import { partner_members } from "../schema/partner";
+import { registrations } from "../schema/registration";
 import { user_npo_memberships } from "../schema/user";
 import type { DbOrTx } from "./helpers";
 
@@ -15,17 +24,28 @@ import type { DbOrTx } from "./helpers";
  *   so a removal takes effect on the next request, must be on it with money
  *   access, and must be verified; a membership row counts for nothing there.
  *
+ * - a nonprofit accepted with a hosted site that has not been ready yet: nobody
+ *   opens it, whoever is a member or listed. its applicant still sees the
+ *   application in review.
+ *
  * the list belongs to a site Platform provisioned, so a list for a nonprofit
  * with no `hosted_sites` row (a partner's key can put one) is never read.
  *
  * everything below is built from `user_opens`, so a caller that asks in SQL
  * (who the admins of a nonprofit are) and one that asks per person agree. */
 
+/** accepted, but its site has not been ready yet. `opened_at` is never cleared,
+ * so a site that fails later keeps its nonprofit's admin open */
+const held_shut = (npo_id: SQL | AnyColumn | number) =>
+  sql<boolean>`exists (
+      select 1 from hosted_sites hs_h
+      where hs_h.npo_id = ${npo_id}
+        and hs_h.from_application and hs_h.opened_at is null
+    )`;
+
 /** the one condition for "this nonprofit's admin is governed by its site's
  * stored list": it has a hosted-site row and the site has sent a list,
- * whatever state the site is in (paused, failed or being repaired included).
- * `user_opens` branches on it and `is_list_governed` asks it, so the access
- * check and the page limit cannot disagree */
+ * whatever state the site is in (paused, failed or being repaired included) */
 const list_governed = (npo_id: SQL | AnyColumn | number) =>
   sql<boolean>`exists (
       select 1 from partner_members pm_a
@@ -39,6 +59,7 @@ const list_governed = (npo_id: SQL | AnyColumn | number) =>
  * `user_npo_memberships` in the query it sits in */
 export const user_opens = (npo_id: SQL | AnyColumn | number) =>
   sql<boolean>`(case
+    when ${held_shut(npo_id)} then false
     when ${list_governed(npo_id)}
     then (${user.emailVerified} and exists (
       select 1 from partner_members pm_b, jsonb_array_elements(pm_b.members) mem_b
@@ -52,16 +73,55 @@ export const user_opens = (npo_id: SQL | AnyColumn | number) =>
     )
   end)`;
 
-/** whether the nonprofit's admin is limited to the pages its site's list
- * governs (see `list_governed`) */
-export async function is_list_governed(
+/** whether the nonprofit's admin is only the hosted pages (`@/site-pages`): its
+ * site has been ready, or has sent the list that decides who gets in */
+export async function has_hosted_admin(
   db: DbOrTx,
   npo_id: number
 ): Promise<boolean> {
   const [row] = await db
-    .select({ npo_id: partner_members.npo_id })
-    .from(partner_members)
-    .where(and(eq(partner_members.npo_id, npo_id), list_governed(npo_id)))
+    .select({ npo_id: hosted_sites.npo_id })
+    .from(hosted_sites)
+    .where(
+      and(
+        eq(hosted_sites.npo_id, npo_id),
+        or(isNotNull(hosted_sites.opened_at), list_governed(npo_id))
+      )
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
+/** the applicant's own application for a nonprofit that is accepted but held
+ * shut until its site is ready. null for anyone else, and once it opens */
+export async function held_application(
+  db: DbOrTx,
+  npo_id: number,
+  email: string
+): Promise<string | null> {
+  const [row] = await db
+    .select({ id: registrations.id })
+    .from(registrations)
+    .where(
+      and(
+        eq(registrations.status_approved_npo_id, npo_id),
+        eq(registrations.r_id, email),
+        held_shut(npo_id)
+      )
+    )
+    .limit(1);
+  return row?.id ?? null;
+}
+
+/** whether the nonprofit is accepted but held shut until its site is ready */
+export async function is_held_shut(
+  db: DbOrTx,
+  npo_id: number
+): Promise<boolean> {
+  const [row] = await db
+    .select({ npo_id: hosted_sites.npo_id })
+    .from(hosted_sites)
+    .where(and(eq(hosted_sites.npo_id, npo_id), held_shut(npo_id)))
     .limit(1);
   return row !== undefined;
 }
@@ -126,7 +186,7 @@ export async function user_reaches_any(
 
 /** where a person signed in through a hosted nonprofit's site stands against
  * its stored list: `listed` when it names `email` with money access, and
- * `live` when the site is live. a person the list does not name has no access
+ * `live` when the site is live and its nonprofit is open. a person the list does not name has no access
  * for good; a site that is not live (paused, failed, or being repaired) only
  * closes the door while it is not. their email was proven verified by the site
  * at sign-in */
@@ -137,7 +197,7 @@ export async function site_standing(
 ): Promise<{ listed: boolean; live: boolean }> {
   const [row] = await db
     .select({
-      live: sql<boolean>`${hosted_sites.state} = 'live'`,
+      live: sql<boolean>`${hosted_sites.state} = 'live' and not ${held_shut(npo_id)}`,
       listed: sql<boolean>`exists (
         select 1 from jsonb_array_elements(${partner_members.members}) mem_c
         where lower(mem_c->>'email') = ${email.toLowerCase()}

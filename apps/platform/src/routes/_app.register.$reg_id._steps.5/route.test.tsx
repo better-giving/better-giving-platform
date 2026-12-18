@@ -29,8 +29,8 @@ const stub = (action: () => unknown, reg: Record<string, unknown> = {}) =>
   ]);
 
 /** the summary's content width inside the wizard card at a 375 viewport:
- * 20px gutters, the card's 1px edges and its 24px inset each side */
-const SUMMARY_AT_375 = 375 - 2 * (20 + 1 + 24);
+ * 20px gutters, the card's 1px edges and its 16px inset each side */
+const SUMMARY_AT_375 = 375 - 2 * (20 + 1 + 16);
 const SLUG_30 = "harbor-light-food-bank-of-ohio";
 
 /** right edge of the widest line `el`'s text renders on */
@@ -75,12 +75,35 @@ describe("step 5 organization row", () => {
       .element()
       .getBoundingClientRect();
 
-    expect(update.left - widest_line_right(el)).toBeGreaterThanOrEqual(24);
+    expect(update.left - widest_line_right(el)).toBeGreaterThanOrEqual(12);
     expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
   });
 });
 
 describe("step 5 summary", () => {
+  // the paragraph over the rows is for a rejected application to act on; an
+  // empty one left a gap under the heading for everyone else
+  test("only a rejected application is told how to send it again", async () => {
+    const at = (status: string) => {
+      const Stub = stub(vi.fn(), { status });
+      return render(<Stub initialEntries={[`/register/${RID}/5`]} />);
+    };
+    const rejected = await at("04");
+    await expect
+      .element(rejected.getByText(/If you are happy with the details/))
+      .toBeVisible();
+    await rejected.unmount();
+
+    const in_review = await at("02");
+    await expect
+      .element(
+        in_review.getByText("Your application has been submitted for review")
+      )
+      .toBeVisible();
+    const heading = in_review.getByText("Summary", { exact: true }).element();
+    expect(heading.nextElementSibling?.tagName).not.toBe("P");
+  });
+
   test("a refused submit keeps the summary up and says why beside Continue", async () => {
     const Stub = stub(() => resp.fail(409, CLAIMED));
     const screen = await render(

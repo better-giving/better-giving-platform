@@ -2,7 +2,6 @@ export { APP_NAME } from "./constants";
 // admin
 export * as admin_endow_admin_new from "./templates/admin-endow-admin-new";
 // auth
-export * as bank_code from "./templates/bank-code";
 // banking
 export * as banking from "./templates/banking";
 export * as cognito_admin_create_user from "./templates/cognito-admin-create-user";
@@ -40,6 +39,7 @@ export * as registration_approved from "./templates/registration-approved";
 export * as registration_new from "./templates/registration-new";
 export * as registration_rejected from "./templates/registration-rejected";
 export * as reset_password from "./templates/reset-password";
+export * as site_live from "./templates/site-live";
 // subscription
 export * as subscription_cancel_failed from "./templates/subscription-cancel-failed";
 export * as tip_notif from "./templates/tip-notif";

@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { site_live } from "emails";
 import { report_error } from "#/errors/report";
+import { send_email_or_throw } from "../email";
 import { deliver_event } from "../partner/deliver";
 import { ensure_partner_tenant, revoke_key, seal } from "../partner/keys";
 import { MAX_MEMBERS, member_list } from "../partner/members";
@@ -125,9 +127,10 @@ async function org_contact(
 const write_unless_moved = async (
   db: DbOrTx,
   read: SiteRow,
-  patch: SitePatch
+  patch: SitePatch,
+  opts?: { keep_lease?: boolean }
 ): Promise<SiteRow> =>
-  (await update_site_if_unchanged(db, read, patch)) ??
+  (await update_site_if_unchanged(db, read, patch, opts)) ??
   (await get_site(db, read.npo_id))!;
 
 /** the result for a row as it stands: a live site with its credentials goes on
@@ -229,8 +232,10 @@ export async function provision_site(
     (site.state === "creating" && site.repair_key_ids.length > 0);
 
   // a retryable error may come after hosting acted on the call, so the state
-  // stands: a creating row keeps its attempt's key in flight, and writing the
-  // error restarts that attempt's lease
+  // stands and the attempt keeps its original lease window instead of
+  // restarting it from the error timestamp (otherwise a 90 s put_tenant
+  // timeout would push the 120 s lease out to 210 s and make the first queue
+  // retry skip resuming)
   const fail = async (err: unknown): Promise<IProvisionResult> => {
     if (!(err instanceof HostingError)) throw err;
     site = await write_unless_moved(
@@ -238,7 +243,8 @@ export async function provision_site(
       site,
       err.retryable
         ? { last_error: err.message }
-        : { state: "failed", last_error: err.message }
+        : { state: "failed", last_error: err.message },
+      { keep_lease: err.retryable }
     );
     return { site, ready: false };
   };
@@ -468,6 +474,7 @@ async function finish_endpoint(
     const settled = await db.transaction(async (tx) => {
       const marked = await update_site_if_same_live(tx, site, {
         ready_at: sql`now()`,
+        opened_at: sql`coalesce(${hosted_sites.opened_at}, now())`,
         last_error: null,
       });
       if (!marked) return null;
@@ -529,4 +536,60 @@ async function queue_initial_readiness(
   if (!event) return null;
   await queue_initial_delivery(db, endpoint_id, event.id);
   return event.id;
+}
+
+/** The welcome email replaces the acceptance email for a hosted applicant.
+ * Claim the send before contacting the mail service so concurrent runs cannot
+ * both send. A refusal releases the claim for retry. If the worker stops
+ * abruptly, the claim may remain even though the email never went out. */
+export async function send_welcome(db: DbOrTx, npo_id: number): Promise<void> {
+  const [site] = await db
+    .update(hosted_sites)
+    .set({ welcomed_at: sql`now()` })
+    .where(
+      and(
+        eq(hosted_sites.npo_id, npo_id),
+        hosted_sites.from_application,
+        eq(hosted_sites.state, "live"),
+        isNotNull(hosted_sites.ready_at),
+        isNotNull(hosted_sites.connector_key_sealed),
+        isNotNull(hosted_sites.platform_client_id),
+        isNotNull(hosted_sites.platform_client_secret_sealed),
+        isNotNull(hosted_sites.opened_at),
+        isNull(hosted_sites.welcomed_at)
+      )
+    )
+    .returning();
+  if (!site) return;
+
+  try {
+    const [to] = await db
+      .select({
+        email: registrations.r_id,
+        first_name: registrations.r_first_name,
+        npo_name: npos.name,
+      })
+      .from(registrations)
+      .innerJoin(npos, eq(npos.id, registrations.status_approved_npo_id))
+      .where(eq(registrations.status_approved_npo_id, npo_id))
+      .orderBy(
+        sql`${registrations.updated_at} desc nulls last`,
+        desc(registrations.id)
+      )
+      .limit(1);
+    if (!to) throw new Error(`no application for nonprofit ${npo_id}`);
+    const { node, subject } = site_live.template({
+      first_name: to.first_name || "there",
+      npo_name: to.npo_name,
+      site_host: site_host(site.label),
+      email: to.email,
+    });
+    await send_email_or_throw({ node, subject, to: [to.email] });
+  } catch (err) {
+    await db
+      .update(hosted_sites)
+      .set({ welcomed_at: null })
+      .where(eq(hosted_sites.npo_id, npo_id));
+    throw err;
+  }
 }

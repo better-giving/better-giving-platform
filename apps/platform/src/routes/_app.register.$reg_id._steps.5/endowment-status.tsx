@@ -75,14 +75,12 @@ export function EndowmentStatus({ status, classes = "" }: Props) {
 
   if (status === "02") {
     return (
-      <div
-        className={`max-sm:grid justify-items-center gap-2 text-gray-11 ${classes}`}
+      <p
+        className={`flex items-center gap-2 text-sm text-gray-11 sm:pl-2 ${classes}`}
       >
-        <Hourglass className="icon-lg relative bottom-px inline mr-2" />
-        <span className="max-sm:text-center">
-          Your application has been submitted for review
-        </span>
-      </div>
+        <Hourglass aria-hidden="true" className="icon-sm" />
+        Your application has been submitted for review
+      </p>
     );
   }
 }

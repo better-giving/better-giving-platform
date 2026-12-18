@@ -164,16 +164,25 @@ async function recovering_grant() {
   });
 }
 
-async function render_page() {
+async function render_page(hosted = false) {
   const Stub = createRoutesStub([
     {
-      path: "/admin/:id/dashboard/grants",
-      Component: GrantsPage as any,
-      loader: loader as any,
-      middleware: [
-        async ({ context }, next) => {
-          context.set(admin_ctx, npo_id);
-          return next();
+      // the layout's id, so the page reads its data as the app does
+      id: "routes/admin.$id",
+      path: "/admin/:id",
+      HydrateFallback: () => null,
+      loader: () => ({ site_menu: hosted }),
+      children: [
+        {
+          path: "dashboard/grants",
+          Component: GrantsPage as any,
+          loader: loader as any,
+          middleware: [
+            async ({ context }, next) => {
+              context.set(admin_ctx, npo_id);
+              return next();
+            },
+          ],
         },
       ],
     },
@@ -184,6 +193,17 @@ async function render_page() {
 }
 
 describe("the npo's grant history", () => {
+  it.for([
+    { hosted: false, parent: "Dashboard" },
+    { hosted: true, parent: "Payouts" },
+  ])("leads back to $parent when hosted is $hosted", async (c) => {
+    const screen = await render_page(c.hosted);
+
+    await expect
+      .element(screen.getByRole("link", { name: c.parent, exact: true }))
+      .toHaveAttribute("href", `/admin/${npo_id}/dashboard`);
+  });
+
   const owed_table = (screen: Awaited<ReturnType<typeof render_page>>) =>
     screen
       .getByRole("region", { name: "Amounts owed" })

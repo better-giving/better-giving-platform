@@ -10,6 +10,7 @@ import {
   vi,
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { retry_delay_s } from "@/queue/registry";
 import { ensure_partner_tenant, mint_key, unseal } from "../partner/keys";
 import { put_members } from "../partner/members";
 import { readiness } from "../partner/readiness";
@@ -30,10 +31,15 @@ import {
 import { registrations } from "../pg/schema/registration";
 import { user_npo_memberships } from "../pg/schema/user";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
-import { HostingError, HostingOffError } from "./client";
+import { HostingError, HostingOffError, PUT_TENANT_TIMEOUT_MS } from "./client";
 import { FakeHosting } from "./fake";
 import { events_url, provision_site } from "./provision";
-import { get_site, release_repair_key, reserve_site } from "./registry";
+import {
+  ATTEMPT_LEASE_SECONDS,
+  get_site,
+  release_repair_key,
+  reserve_site,
+} from "./registry";
 import { refresh_site } from "./sites";
 
 let t: TestDb;
@@ -699,6 +705,22 @@ describe("attempt-scoped idempotency keys", () => {
   });
 });
 
+// an accepted nonprofit's admin opens on this stamp. `ready_at` empties again
+// when a later attempt starts, and must not shut a nonprofit already let in
+test("a site that went ready once stays open through a failed rebuild", async () => {
+  const npo = await seed_site_npo("hope-water");
+  const hosting = new FakeHosting();
+  const first = await run(hosting, npo.id);
+  expect(first.site.opened_at).not.toBeNull();
+
+  hosting.lose_tenant("hope-water");
+  await refresh_site(as_db(t.db), hosting, npo.id);
+  const rebuilt = await run(hosting, npo.id, { transport: answer(500) });
+
+  expect(rebuilt.ready).toBe(false);
+  expect(rebuilt.site.opened_at).toEqual(first.site.opened_at);
+});
+
 describe("a write during the signed test", () => {
   test("a failure recorded while the test is out is not erased and the site is not ready", async () => {
     const npo = await seed_site_npo("hope-water");
@@ -835,6 +857,11 @@ describe("rerun", () => {
       .from(partner_tenants)
       .where(eq(partner_tenants.npo_id, npo.id));
     expect(tenant_row).toBeDefined();
+    expect(r.site.opened_at).toBeNull();
+
+    const fixed = await run(hosting, npo.id);
+    expect(fixed.ready).toBe(true);
+    expect(fixed.site.opened_at).not.toBeNull();
   });
 
   test("adopting a paused tenant makes no put_tenant call and still ensures a partner_tenants row", async () => {
@@ -1033,6 +1060,58 @@ describe("rerun", () => {
     expect(hosting.count("put_tenant")).toBe(1);
   });
 
+  test("a 90 s cold-provision timeout keeps its original lease window so the first queue retry resumes instead of skipping", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const npo = await seed_site_npo("hope-water");
+      const hosting = new FakeHosting();
+      hosting.create_state = "creating";
+      const timeout_s = PUT_TENANT_TIMEOUT_MS / 1000;
+      const retry_1_s = retry_delay_s("hosted-site-provision", 1);
+      expect(timeout_s + retry_1_s).toBeGreaterThan(ATTEMPT_LEASE_SECONDS);
+
+      // cold D1 + migrations + Worker upload runs for the full 90 s put_tenant
+      // timeout before aborting: fail() must record last_error without jumping
+      // updated_at to now(), otherwise the 120 s lease would restart at t=90 s
+      const orig_put = hosting.put_tenant.bind(hosting);
+      let first_call = true;
+      hosting.put_tenant = async (...put_args) => {
+        if (first_call) {
+          first_call = false;
+          await orig_put(...put_args);
+          vi.setSystemTime(Date.now() + PUT_TENANT_TIMEOUT_MS);
+          throw timed_out();
+        }
+        return orig_put(...put_args);
+      };
+
+      const first = await run(hosting, npo.id);
+      expect(first.site.state).toBe("creating");
+      expect(first.site.last_error).toBe("hosting timed out");
+      expect(hosting.count("put_tenant")).toBe(1);
+
+      // 15 s after the timeout (105 s into the 120 s lease): still inside the
+      // grace window, so no racing put_tenant starts
+      const grace_s = 15;
+      vi.setSystemTime(Date.now() + grace_s * 1000);
+      hosting.create_state = "live";
+      const during_grace = await run(hosting, npo.id);
+      expect(during_grace.site.state).toBe("creating");
+      expect(hosting.count("put_tenant")).toBe(1);
+
+      // when the first queue retry lands (retry_1_s after the timeout, past the
+      // 120 s lease measured from claim time), provision resumes via put_tenant
+      vi.setSystemTime(Date.now() + (retry_1_s - grace_s) * 1000);
+      const resumed = await run(hosting, npo.id);
+      expect(resumed.site.state).toBe("live");
+      expect(resumed.site.last_error).toBeNull();
+      expect(resumed.ready).toBe(true);
+      expect(hosting.count("put_tenant")).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test.each(["creating", "failed", "paused"] as const)(
     "a %s tenant held for another nonprofit is rejected as label_taken with no put_tenant",
     async (state) => {
@@ -1169,7 +1248,7 @@ describe("failures", () => {
     expect(hosting.tenants.size).toBe(1);
   });
 
-  test("a retryable error written after a slow put_tenant restarts the attempt's lease", async () => {
+  test("a retryable error written after a slow put_tenant does not restart the attempt's lease", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       const npo = await seed_site_npo("hope-water");
@@ -1190,15 +1269,13 @@ describe("failures", () => {
       expect(first.site.last_error).toBe("hosting is busy");
       hosting.put_tenant = real;
 
-      const held = await run(hosting, npo.id);
-      expect(held.site.state).toBe("creating");
-      expect(held.site.platform_client_id).toBe(first.site.platform_client_id);
-      expect(hosting.count("put_tenant")).toBe(0);
-
-      // the restarted lease runs out like any other
-      vi.setSystemTime(Date.now() + 10 * 60_000);
+      // the attempt's lease expired while put_tenant was out, so the next run
+      // replaces it immediately instead of waiting another 120 s
       const after = await run(hosting, npo.id);
       expect(after.site.state).toBe("live");
+      expect(after.site.platform_client_id).not.toBe(
+        first.site.platform_client_id
+      );
       expect(hosting.count("put_tenant")).toBe(1);
     } finally {
       vi.useRealTimers();

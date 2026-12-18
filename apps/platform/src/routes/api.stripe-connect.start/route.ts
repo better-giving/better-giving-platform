@@ -1,4 +1,4 @@
-import { href, redirect } from "react-router";
+import { redirect } from "react-router";
 import * as v from "valibot";
 import { get_session, to_auth } from "#/.server/auth";
 import { resp } from "@/helpers/https";
@@ -24,9 +24,7 @@ export async function loader({ request, url }: Route.LoaderArgs) {
   if (!stripe_env.connect_routing) return resp.status(404);
   const { user } = await get_session(request);
   // a person signed in through a hosted site has no account: their own
-  // nonprofit's Stripe is theirs to connect, once the emailed code is verified
-  // (it is a bank change), so the first click goes through the code step and
-  // comes back here
+  // nonprofit's Stripe is theirs to connect
   const has_site = has_site_cookie(request);
   if (!user && !has_site) return to_auth(url);
   const client_id = stripe_env.connect_client_id;
@@ -40,21 +38,11 @@ export async function loader({ request, url }: Route.LoaderArgs) {
   if (t.kind === "npo" && has_site) {
     const [{ db }, { bank_form_caller }] = await Promise.all([
       import("$/pg/db"),
-      import("$/site-auth/bank-code"),
+      import("$/site-auth/caller"),
     ]);
     const caller = await bank_form_caller(db, request, user, t.npo_id);
     if (caller?.who === "site") {
       if (caller.npo_id !== t.npo_id) return resp.status(403);
-      if (!caller.unlocked) {
-        const { sign_finish } = await import("$/site-auth/bank-code");
-        const finish = sign_finish(
-          caller.session_id,
-          url.searchParams.get("replace") === "1" ? "stripe-replace" : "stripe"
-        );
-        return redirect(
-          `${href("/admin/:id/banking/new", { id: String(t.npo_id) })}?finish=${encodeURIComponent(finish)}`
-        );
-      }
       actor = {
         id: caller.id,
         email: caller.email,

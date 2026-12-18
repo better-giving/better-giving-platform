@@ -771,6 +771,13 @@
       "when": 1797487429525,
       "tag": "0109_npo_status_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1797570701394,
+      "tag": "0110_hosted_site_opening",
+      "breakpoints": true
     }
   ]
 }

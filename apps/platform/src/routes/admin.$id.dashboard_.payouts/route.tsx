@@ -9,6 +9,7 @@ import {
   type THeldRails,
 } from "#/components/payout-options";
 import { use_table } from "#/hooks/use-table";
+import { use_admin_data } from "#/pages/admin/use-admin-data";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 import { search } from "@/helpers/https";
 import type { IHeldMoney } from "@/payouts";
@@ -103,11 +104,14 @@ async function held_of(
 export const clientLoader = createClientLoaderCache<Route.ClientLoaderArgs>();
 
 export const meta: Route.MetaFunction = ({ matches }) =>
-  admin_page_meta("Payouts", matches);
+  admin_page_meta("Payouts", matches, "Grant items");
 
 export default CacheRoute(Page);
 function Page({ loaderData: page1, params }: Route.ComponentProps) {
   const [search] = useSearchParams();
+  // a hosted nonprofit's landing is named Payouts, so this page takes the name
+  // of the list it opens
+  const hosted = !!use_admin_data()?.site_menu;
   const { node } = use_table({
     page1,
     table: (x) => <PayoutsTable {...x} />,
@@ -130,11 +134,11 @@ function Page({ loaderData: page1, params }: Route.ComponentProps) {
       <NestedHeader
         parents={[
           {
-            label: "Dashboard",
+            label: hosted ? "Payouts" : "Dashboard",
             to: href("/admin/:id/dashboard", { id: params.id }),
           },
         ]}
-        title="Payouts"
+        title={hosted ? "Grant items" : "Payouts"}
       />
       {held && (
         <PayoutsHeldCard
