@@ -73,7 +73,7 @@ function normalize_sql(raw: string): string | null {
 
     if (ch === "-" && next === "-") {
       i += 2;
-      while (i < len && raw[i] !== "\n") i++;
+      while (i < len && raw[i] !== "\n" && raw[i] !== "\r") i++;
       out += " ";
       continue;
     }

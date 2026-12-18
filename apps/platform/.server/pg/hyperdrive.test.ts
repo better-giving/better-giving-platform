@@ -373,6 +373,14 @@ describe("open_hyperdrive_db", () => {
     ["lo_unlink", "select lo_unlink(1)"],
     ["block comment before insert", "/* ; */ insert into x values (1)"],
     [
+      "carriage-return-ended line comment before nextval",
+      "select 1 -- comment\r, nextval('forms_seq')",
+    ],
+    [
+      "carriage-return-ended line comment before second statement",
+      "select 1 -- comment\r; drop table x",
+    ],
+    [
       "E-string escaped backslash before semicolon",
       String.raw`select * from forms where name = E'a\\'; drop table x'`,
     ],
@@ -405,6 +413,10 @@ describe("open_hyperdrive_db", () => {
     [
       "line comment containing semicolon and into",
       "select count(*) -- ignore ; into\nfrom donations",
+    ],
+    [
+      "carriage-return-ended line comment before select",
+      "-- ignore ; into\rselect count(*) from donations",
     ],
     ["leading block comment", "/* comment */ select 1"],
     ["nested block comment", "/* outer /* inner */ */ select 1"],
