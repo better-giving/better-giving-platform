@@ -7,11 +7,17 @@ import { MAX_MEMBERS, member_list } from "../partner/members";
 import { readiness } from "../partner/readiness";
 import { availability_recover } from "../partner/reconcile";
 import {
+  ensure_wallet_host,
+  type IPmdClient,
+  settle_wallet_host,
+} from "../partner/wallet-hosts";
+import {
   queue_initial_delivery,
   send_test,
 } from "../partner/webhook-deliveries";
 import { create_endpoint, list_endpoints } from "../partner/webhook-endpoints";
 import type { IPostOpts } from "../partner/webhook-send";
+import type { Db } from "../pg/db";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { user } from "../pg/schema/auth";
 import { hosted_sites } from "../pg/schema/hosted-sites";
@@ -67,6 +73,10 @@ export interface IProvisionArgs {
   by: string | null;
   /** the transport and clock for the signed test */
   send?: IPostOpts;
+  /** Stripe payment method domains client for immediate best-effort
+   * registration of the site's own host; omitted skips the inline call and
+   * leaves the seeded row due for the partner-events cron */
+  wallet_domains?: IPmdClient;
 }
 
 export interface IProvisionResult {
@@ -423,7 +433,22 @@ async function finish_endpoint(
 ): Promise<IProvisionResult> {
   const { db, hosting } = args;
   if (!hosting) throw new HostingOffError();
-  if (site.ready_at) return { site, ready: true };
+  const host = site_host(site.label);
+  const register_host = async () => {
+    if (!args.wallet_domains) return;
+    await settle_wallet_host(db as Db, args.wallet_domains, host).catch((err) =>
+      report_error(err, {
+        where: "hosted-site-wallet-host",
+        npo_id: site.npo_id,
+        host,
+      })
+    );
+  };
+  if (site.ready_at) {
+    await ensure_wallet_host(db, site.npo_id, host);
+    await register_host();
+    return { site, ready: true };
+  }
 
   const url = events_url(site.label);
   const keep = async (message: string) => ({
@@ -455,9 +480,14 @@ async function finish_endpoint(
     return keep(`event endpoint was not registered: ${found.code}`);
   }
   const { id } = found;
+  await ensure_wallet_host(db, site.npo_id, host);
 
   const tested = await send_test(db, site.npo_id, id, args.send);
   if (tested?.status === 204) {
+    // best-effort Stripe domain registration before readiness is snapshotted,
+    // so the site's first `availability.changed` already carries active wallets;
+    // a transient Stripe failure stays queued for the partner-events cron
+    await register_host();
     // atomically stamp `ready_at` and queue the initial `availability.changed`
     // delivery in one transaction: `update_site_if_same_live` runs first (and
     // locks the row), so a refresh recording a failure, a new attempt replacing

@@ -59,6 +59,21 @@ vi.mock("#/.server/auth/auth", () => ({
     },
   },
 }));
+const pmd = vi.hoisted(() => ({
+  list: vi.fn(async () => ({ data: [], has_more: false })),
+  create: vi.fn(async (p: { domain_name: string }) => ({
+    id: `pmd_${p.domain_name}`,
+    domain_name: p.domain_name,
+    enabled: true,
+    apple_pay: { status: "active" },
+    google_pay: { status: "active" },
+    link: { status: "active" },
+  })),
+  update: vi.fn(async () => ({})),
+}));
+vi.mock("$/kit/stripe", () => ({
+  stripe: { paymentMethodDomains: pmd },
+}));
 vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
 vi.mock("$/partner/webhook-send", async (orig) => ({
   ...(await orig<typeof import("$/partner/webhook-send")>()),
@@ -76,8 +91,13 @@ const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { user } = await import("$/pg/schema/auth");
 const { npos } = await import("$/pg/schema/npo");
 const { hosted_sites } = await import("$/pg/schema/hosted-sites");
-const { partner_keys, partner_tenants, partner_webhook_endpoints } =
-  await import("$/pg/schema/partner");
+const {
+  partner_keys,
+  partner_tenants,
+  partner_wallet_host_npos,
+  partner_wallet_hosts,
+  partner_webhook_endpoints,
+} = await import("$/pg/schema/partner");
 const { user_npo_memberships } = await import("$/pg/schema/user");
 const { FakeHosting: Fake } = await import("$/hosting/fake");
 const { HostingError } = await import("$/hosting/client");
@@ -169,6 +189,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   const { db } = test_db.current!;
+  await db.delete(partner_wallet_host_npos);
+  await db.delete(partner_wallet_hosts);
   await db.delete(hosted_sites);
   await db.delete(user_npo_memberships);
   await db.delete(partner_keys);
@@ -180,6 +202,9 @@ beforeEach(async () => {
   fake.current = new Fake();
   site_answer.status = 204;
   site_answer.sent = [];
+  pmd.list.mockClear();
+  pmd.create.mockClear();
+  pmd.update.mockClear();
 });
 
 afterEach(() => {
@@ -682,6 +707,9 @@ describe("provision succeeds", () => {
     expect(await test_db.current!.db.select().from(partner_keys)).toHaveLength(
       0
     );
+    expect(pmd.create).toHaveBeenCalledExactlyOnceWith({
+      domain_name: "hope-water.better.giving",
+    });
   });
 
   test("a signed test not answered 204 is still 200, ready false, with the reason kept", async () => {

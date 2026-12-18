@@ -2,6 +2,8 @@ import { report_error } from "#/errors/report";
 import type { IAttempt, IHostedSiteProvisionPayload } from "@/queue";
 import { hosting_client, type IHostingClient } from "$/hosting/client";
 import { ProvisionError, provision_site } from "$/hosting/provision";
+import { stripe } from "$/kit/stripe";
+import type { IPmdClient } from "$/partner/wallet-hosts";
 import type { DbOrTx } from "$/pg/queries/helpers";
 
 /**
@@ -27,13 +29,20 @@ export async function handle_hosted_site_provision(
   db: DbOrTx,
   p: IHostedSiteProvisionPayload,
   attempt: IAttempt = { last: false },
-  hosting: IHostingClient | null = hosting_client()
+  hosting: IHostingClient | null = hosting_client(),
+  wallet_domains: IPmdClient = stripe.paymentMethodDomains
 ) {
   if (!hosting) return;
 
   let result: Awaited<ReturnType<typeof provision_site>>;
   try {
-    result = await provision_site({ db, hosting, npo_id: p.npo_id, by: null });
+    result = await provision_site({
+      db,
+      hosting,
+      npo_id: p.npo_id,
+      by: null,
+      wallet_domains,
+    });
   } catch (err) {
     if (err instanceof ProvisionError) {
       report_error(err, { npo_id: p.npo_id, during: "hosted site provision" });

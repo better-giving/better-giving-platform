@@ -10,6 +10,7 @@ import {
 import { ProvisionError, provision_site } from "$/hosting/provision";
 import { list_sites, type SiteRow } from "$/hosting/registry";
 import { refresh_all, refresh_site, stop_release } from "$/hosting/sites";
+import { stripe } from "$/kit/stripe";
 import { db } from "$/pg/db";
 import type { Route } from "./+types/platform.hosted-sites";
 
@@ -142,6 +143,7 @@ export const action = async ({ request, context }: Route.ActionArgs) => {
           hosting: client,
           npo_id: body.npo_id,
           by: staff.id,
+          wallet_domains: stripe.paymentMethodDomains,
         });
         if (seen.caught && !r.ready) {
           return failure(seen.caught, { site: view(r.site) });

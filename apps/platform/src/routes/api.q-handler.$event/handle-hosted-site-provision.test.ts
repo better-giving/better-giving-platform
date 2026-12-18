@@ -19,6 +19,8 @@ import { npos } from "$/pg/schema/npo";
 import {
   partner_keys,
   partner_tenants,
+  partner_wallet_host_npos,
+  partner_wallet_hosts,
   partner_webhook_endpoints,
 } from "$/pg/schema/partner";
 import { user_npo_memberships } from "$/pg/schema/user";
@@ -32,6 +34,21 @@ vi.mock("$/pg/db", () => ({
     },
   }),
   with_db_scope: (_ctx: unknown, fn: () => unknown) => fn(),
+}));
+const pmd = vi.hoisted(() => ({
+  list: vi.fn(async () => ({ data: [], has_more: false })),
+  create: vi.fn(async (p: { domain_name: string }) => ({
+    id: `pmd_${p.domain_name}`,
+    domain_name: p.domain_name,
+    enabled: true,
+    apple_pay: { status: "active" },
+    google_pay: { status: "active" },
+    link: { status: "active" },
+  })),
+  update: vi.fn(async () => ({})),
+}));
+vi.mock("$/kit/stripe", () => ({
+  stripe: { paymentMethodDomains: pmd },
 }));
 const report_error = vi.hoisted(() => vi.fn());
 vi.mock("#/errors/report", () => ({ report_error }));
@@ -69,6 +86,8 @@ const db = () => test_db.current!.db as never;
 
 beforeEach(async () => {
   const d = test_db.current!.db;
+  await d.delete(partner_wallet_host_npos);
+  await d.delete(partner_wallet_hosts);
   await d.delete(hosted_sites);
   await d.delete(partner_webhook_endpoints);
   await d.delete(partner_keys);
@@ -77,6 +96,9 @@ beforeEach(async () => {
   await d.delete(npos);
   await d.delete(user);
   report_error.mockClear();
+  pmd.list.mockClear();
+  pmd.create.mockClear();
+  pmd.update.mockClear();
   vi.spyOn(console, "info").mockImplementation(() => {});
 });
 
@@ -142,6 +164,9 @@ describe("handle_hosted_site_provision", () => {
     expect(site.state).toBe("live");
     expect(site.ready_at).not.toBeNull();
     expect(hosting.tenants.size).toBe(1);
+    expect(pmd.create).toHaveBeenCalledExactlyOnceWith({
+      domain_name: `${site.label}.better.giving`,
+    });
   });
 
   test("a duplicate delivery creates one tenant", async () => {
@@ -225,6 +250,9 @@ describe("handle_hosted_site_provision", () => {
     expect(site.state).toBe("live");
     expect(site.ready_at).not.toBeNull();
     expect(hosting.tenants.size).toBe(1);
+    expect(pmd.create).toHaveBeenCalledExactlyOnceWith({
+      domain_name: `${site.label}.better.giving`,
+    });
   });
 
   test("the last attempt of a tenant still creating reports it with the npo id", async () => {
