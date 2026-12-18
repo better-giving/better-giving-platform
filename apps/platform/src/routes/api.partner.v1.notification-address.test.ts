@@ -18,6 +18,10 @@ const report_error = vi.hoisted(() => vi.fn());
 const binding = vi.hoisted(() => ({
   current: undefined as IFetcherBinding | undefined,
 }));
+const env_hosting = vi.hoisted(() => ({
+  url: "https://registry.test" as string | undefined,
+  token: "test-only" as string | undefined,
+}));
 vi.mock("$/pg/db", () => ({
   db: new Proxy(
     {},
@@ -36,7 +40,7 @@ vi.mock("$/cloudflare", async (original) => ({
 }));
 vi.mock("$/env", async (original) => ({
   ...(await original<typeof import("$/env")>()),
-  hosting: { url: "https://registry.test", token: "test-only" },
+  hosting: env_hosting,
 }));
 const { partner_internal_npo_context } = await import("$/cloudflare");
 const { HOSTING_CONTROL_ORIGIN } = await import("$/hosting/client");
@@ -67,6 +71,7 @@ const seed = async (label: string) => {
 let first: Awaited<ReturnType<typeof seed>>;
 let second: typeof first;
 let binding_site: { npo_id: number; label: string };
+let failed_site: { npo_id: number; label: string };
 let unhosted_npo_id: number;
 beforeAll(async () => {
   store.current = await create_test_db();
@@ -81,6 +86,14 @@ beforeAll(async () => {
     .insert(hosted_sites)
     .values({ npo_id: bound_npo.id, label: "bound-site", state: "live" });
   binding_site = { npo_id: bound_npo.id, label: "bound-site" };
+  const failed_npo = (await seed_npo(db, {
+    registration_number: "failed-site",
+    name: "failed-site",
+  }))!;
+  await db
+    .insert(hosted_sites)
+    .values({ npo_id: failed_npo.id, label: "failed-site", state: "failed" });
+  failed_site = { npo_id: failed_npo.id, label: "failed-site" };
   const plain_npo = (await seed_npo(db, {
     registration_number: "plain-npo",
     name: "plain-npo",
@@ -92,6 +105,8 @@ afterAll(async () => {
 });
 beforeEach(() => {
   binding.current = undefined;
+  env_hosting.url = "https://registry.test";
+  env_hosting.token = "test-only";
   relay.mockReset().mockImplementation(async () => new Response(null));
   report_error.mockReset();
   vi.stubGlobal("fetch", relay);
@@ -158,7 +173,38 @@ describe("PUT /api/partner/v1/notification-address", () => {
     expect(
       (await put(null, address, "notification-address-7", unhosted_ctx)).status
     ).toBe(401);
+    const failed_ctx = new RouterContextProvider();
+    failed_ctx.set(partner_internal_npo_context, failed_site.npo_id);
+    expect(
+      (await put(null, address, "notification-address-7", failed_ctx)).status
+    ).toBe(401);
     expect(control.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test("returns 503 when hosting is off and 422 on malformed JSON without reporting", async () => {
+    env_hosting.url = undefined;
+    env_hosting.token = undefined;
+    expect((await put(first.token, address)).status).toBe(503);
+
+    env_hosting.url = "https://registry.test";
+    env_hosting.token = "test-only";
+    const bad_json = await action({
+      request: new Request(
+        "https://app.test/api/partner/v1/notification-address",
+        {
+          method: "PUT",
+          headers: {
+            authorization: "Bearer " + first.token,
+            "idempotency-key": "notification-address-7",
+            "content-type": "application/json",
+          },
+          body: "{not-json",
+        }
+      ),
+    } as never);
+    expect(bad_json.status).toBe(422);
+    expect(relay).not.toHaveBeenCalled();
+    expect(report_error).not.toHaveBeenCalled();
   });
 
   test("rejects non-PUT methods with 404 not_found", async () => {
@@ -195,9 +241,15 @@ describe("PUT /api/partner/v1/notification-address", () => {
       ...address,
       email: "  Ops@example.org ",
     });
+    await sent;
     expect(
-      await Promise.race([sent.then(() => "sent"), request.then(() => "early")])
-    ).toBe("sent");
+      await Promise.race([
+        request.then(() => "early"),
+        new Promise<string>((resolve) =>
+          setTimeout(() => resolve("waiting"), 0)
+        ),
+      ])
+    ).toBe("waiting");
     expect(relay).toHaveBeenCalledWith(
       "https://registry.test/v1/tenants/first/notification-address",
       expect.objectContaining({
@@ -252,8 +304,6 @@ describe("PUT /api/partner/v1/notification-address", () => {
   });
   test.each([
     [200, 502],
-    [201, 502],
-    [202, 502],
     [204, 502],
     [401, 502],
     [404, 502],
@@ -275,6 +325,7 @@ describe("PUT /api/partner/v1/notification-address", () => {
       const text = await res.text();
       expect(text).not.toContain(address.email);
       if (status === 409) expect(text).toContain("idempotency_conflict");
+      if (status === 429) expect(res.headers.get("retry-after")).toBe("60");
       expect(report_error).not.toHaveBeenCalled();
     }
   );

@@ -261,8 +261,30 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
         }
       );
       // Only an empty 200 confirms durable storage. A queued update is insufficient.
-      if (res.status !== 200 || (await res.text()) !== "") {
+      if (res.status !== 200) {
         await res.body?.cancel().catch(() => {});
+        throw new HostingError({
+          status: res.status,
+          retryable: false,
+          code: "invalid_ack",
+          message: "Unexpected notification address acknowledgement",
+        });
+      }
+      let body: string;
+      try {
+        body = await res.text();
+      } catch (err) {
+        const timed_out = err instanceof Error && err.name === "TimeoutError";
+        throw new HostingError({
+          status: null,
+          retryable: true,
+          code: timed_out ? "timeout" : "unreachable",
+          message: timed_out
+            ? "hosting did not answer in time"
+            : "hosting could not be reached",
+        });
+      }
+      if (body !== "") {
         throw new HostingError({
           status: res.status,
           retryable: false,

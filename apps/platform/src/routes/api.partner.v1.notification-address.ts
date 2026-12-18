@@ -32,7 +32,11 @@ export const action = partner_route(
     if (live instanceof Response) return live;
     const site = await get_site(db, live.npo_id);
     const is_binding = live.id === `binding:${live.npo_id}`;
-    if (!site || (!is_binding && site.partner_key_id !== live.id)) {
+    if (
+      !site ||
+      site.state === "failed" ||
+      (!is_binding && site.partner_key_id !== live.id)
+    ) {
       return problem("key_invalid");
     }
 

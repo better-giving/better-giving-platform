@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, lte, ne, sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import Stripe from "stripe";
 import { limit_shared } from "#/.server/auth/rate-limit";
@@ -135,7 +135,8 @@ export async function list_wallet_hosts(
   }));
 }
 
-/** the hosted site's own hostname for this nonprofit, or null when it has none */
+/** the hosted site's own hostname for this nonprofit, or null when it has none
+ * or its site failed (for example on a colliding label) */
 async function hosted_site_host(
   db: DbOrTx,
   npo_id: number
@@ -143,7 +144,9 @@ async function hosted_site_host(
   const [site] = await db
     .select({ label: hosted_sites.label })
     .from(hosted_sites)
-    .where(eq(hosted_sites.npo_id, npo_id));
+    .where(
+      and(eq(hosted_sites.npo_id, npo_id), ne(hosted_sites.state, "failed"))
+    );
   return site ? normalize_host(site_host(site.label)) : null;
 }
 
@@ -358,11 +361,16 @@ export async function ensure_wallet_host(
         stripe_domain_id: partner_wallet_hosts.stripe_domain_id,
         created_by_registry: partner_wallet_hosts.created_by_registry,
         enabled: partner_wallet_hosts.enabled,
+        claimed: sql<boolean>`${partner_wallet_hosts.claimed_until} is not null and ${partner_wallet_hosts.claimed_until} >= now()`,
       })
       .from(partner_wallet_hosts)
       .where(eq(partner_wallet_hosts.host, host));
 
-    if (!row?.stripe_domain_id || (row.created_by_registry && !row.enabled)) {
+    if (
+      !row?.stripe_domain_id ||
+      (row.created_by_registry && !row.enabled) ||
+      row.claimed
+    ) {
       await mark_due(tx, [host]);
     }
     return host;
@@ -619,6 +627,11 @@ export async function sweep_wallet_domains(
   db: Db,
   stripe: IPmdClient
 ): Promise<{ pages: number; domains: number }> {
+  // snapshot the database clock before paging Stripe so a domain created
+  // inline by `settle_wallet_host` during this sweep is not treated as gone
+  const [{ started_at }] = await db
+    .select({ started_at: sql<string>`now()::text` })
+    .from(sql`(values (1)) as _`);
   const seen = new Set<string>();
   let pages = 0;
   let starting_after: string | undefined;
@@ -652,7 +665,13 @@ export async function sweep_wallet_domains(
       id: partner_wallet_hosts.stripe_domain_id,
     })
     .from(partner_wallet_hosts)
-    .where(isNotNull(partner_wallet_hosts.stripe_domain_id));
+    .where(
+      and(
+        isNotNull(partner_wallet_hosts.stripe_domain_id),
+        sql`(${partner_wallet_hosts.claimed_until} is null or ${partner_wallet_hosts.claimed_until} < now())`,
+        sql`(${partner_wallet_hosts.checked_at} is null or ${partner_wallet_hosts.checked_at} < ${started_at}::timestamptz)`
+      )
+    );
   const gone = known.filter((k) => k.id && !seen.has(k.id)).map((k) => k.host);
   if (gone.length > 0) {
     await db

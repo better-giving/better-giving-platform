@@ -256,6 +256,40 @@ describe("requests", () => {
       code: "invalid_ack",
     });
 
+    const wrong_ok = create_hosting_client({
+      binding: {
+        fetch: vi.fn(async () => new Response(null, { status: 204 })),
+      },
+    });
+    await expect(
+      wrong_ok.put_notification_address("hope", { version: 7, email: null })
+    ).rejects.toMatchObject({
+      name: "HostingError",
+      status: 204,
+      retryable: false,
+      code: "invalid_ack",
+    });
+
+    const body_timeout = create_hosting_client({
+      binding: {
+        fetch: vi.fn(async () => ({
+          ok: true,
+          status: 200,
+          text: async () => {
+            throw new DOMException("timed out", "TimeoutError");
+          },
+        })) as unknown as typeof fetch,
+      },
+    });
+    await expect(
+      body_timeout.put_notification_address("hope", { version: 7, email: null })
+    ).rejects.toMatchObject({
+      name: "HostingError",
+      status: null,
+      retryable: true,
+      code: "timeout",
+    });
+
     const echoed = create_hosting_client({
       binding: {
         fetch: vi.fn(async () => problem(422, "bad address Ops@example.org")),

@@ -1857,6 +1857,79 @@ const partner_ops = (): IOperation[] => [
     },
   },
   {
+    route: "api.partner.v1.notification-address",
+    path: "/api/partner/v1/notification-address",
+    method: "put",
+    op: {
+      operationId: "put_notification_address",
+      summary: "Update the hosted site's reply-to notification address",
+      description:
+        "Relays the hosted site's current operator notification address to the mail registry (`null` clears it). `version` is a positive integer that rises by one on every saved change, paired with `Idempotency-Key: notification-address-<version>`. Returns an empty `200` only after durable storage or a safe replay of the same version and address. No email address is returned in responses or errors.",
+      security: [{ partnerKey: [] }],
+      parameters: [
+        {
+          name: "Idempotency-Key",
+          in: "header",
+          required: true,
+          description:
+            "Must equal `notification-address-<version>` for the submitted `version`.",
+          schema: { type: "string", minLength: 1, maxLength: 255 },
+        },
+      ],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: {
+              type: "object",
+              required: ["version", "email"],
+              properties: {
+                version: {
+                  type: "integer",
+                  minimum: 1,
+                  maximum: Number.MAX_SAFE_INTEGER,
+                },
+                email: {
+                  type: ["string", "null"],
+                  maxLength: 254,
+                  format: "email",
+                },
+              },
+              additionalProperties: false,
+            },
+          },
+        },
+      },
+      responses: {
+        200: {
+          description:
+            "The notification address update was durably applied or an older version was safely ignored.",
+          headers: NO_STORE,
+        },
+        ...partner_problems_as(
+          {
+            ...PARTNER_STATUS_TEXT,
+            400: "The `Idempotency-Key` header is missing.",
+            409: "The `Idempotency-Key` does not match `version`, or the version was already used with a different address (`idempotency_conflict`).",
+            422: "The body is not JSON, carries an unknown field, or has an invalid `version` or `email` (`unprocessable`).",
+            502: "The mail registry returned an unexpected response.",
+            503: "The mail registry is unavailable; retry with the same key.",
+            504: "The mail registry timed out; retry with the same key.",
+          },
+          400,
+          401,
+          409,
+          422,
+          429,
+          500,
+          502,
+          503,
+          504
+        ),
+      },
+    },
+  },
+  {
     route: "api.partner.v1.payments",
     path: "/api/partner/v1/payments",
     method: "post",
