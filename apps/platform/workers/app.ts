@@ -18,6 +18,7 @@ import {
   type IRateLimitCtx,
   type IRateLimitEnv,
 } from "./rate-limit";
+import { with_security_headers } from "./security-headers";
 
 // a Durable Object class is found by its export from the entry; its
 // declaration is in cloudflare.config.ts
@@ -107,13 +108,14 @@ export default {
       env as IWorkerEnv & IRateLimitEnv,
       ctx as IRateLimitCtx
     );
-    if (limited) return limited;
+    if (limited) return with_security_headers(request, limited);
     return with_worker_cache(request, ctx, async () => {
       // entry.server's Sentry.init, which runs when the build is first imported,
       // is what sentry_options reads, and withSentry reads it before the handler
       // (the scheduled handler below too)
       await server_build();
-      return app.fetch(request, env, ctx);
+      const response = await app.fetch(request, env, ctx);
+      return with_security_headers(request, response);
     });
   },
   async scheduled(
