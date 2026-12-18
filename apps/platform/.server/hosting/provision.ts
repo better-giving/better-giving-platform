@@ -1,14 +1,19 @@
 import { randomBytes } from "node:crypto";
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { report_error } from "#/errors/report";
+import { deliver_event } from "../partner/deliver";
 import { ensure_partner_tenant, revoke_key, seal } from "../partner/keys";
 import { MAX_MEMBERS, member_list } from "../partner/members";
-import { send_test } from "../partner/webhook-deliveries";
+import { readiness } from "../partner/readiness";
+import { availability_recover } from "../partner/reconcile";
+import { resend_delivery, send_test } from "../partner/webhook-deliveries";
 import { create_endpoint, list_endpoints } from "../partner/webhook-endpoints";
 import type { IPostOpts } from "../partner/webhook-send";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { user } from "../pg/schema/auth";
 import { hosted_sites } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
+import { partner_events } from "../pg/schema/partner";
 import { registrations } from "../pg/schema/registration";
 import { user_npo_memberships } from "../pg/schema/user";
 import {
@@ -453,11 +458,14 @@ async function finish_endpoint(
     // the test vouches for this tenant on these credentials only: a refresh
     // recording a failure, or a new attempt replacing them, refuses it; a
     // version bump does not
-    const done =
-      (await update_site_if_same_live(db, site, {
-        ready_at: sql`now()`,
-        last_error: null,
-      })) ?? (await get_site(db, site.npo_id))!;
+    const marked = await update_site_if_same_live(db, site, {
+      ready_at: sql`now()`,
+      last_error: null,
+    });
+    const done = marked ?? (await get_site(db, site.npo_id))!;
+    if (marked) {
+      await push_initial_readiness(db, site.npo_id, id, args.send);
+    }
     return {
       site: done,
       ready: done.ready_at !== null,
@@ -465,4 +473,51 @@ async function finish_endpoint(
   }
   const got = tested?.status ?? tested?.reason ?? "no answer";
   return keep(`event endpoint test was not answered 204 (${got})`);
+}
+
+/** pushes the nonprofit's current readiness immediately once a hosted site's
+ * event endpoint passes its signed test. covers both a fresh tenant
+ * (`revision === 0`, which would otherwise wait for the cron) and an existing
+ * one whose latest `availability.changed` predates the new endpoint (skipped
+ * by `queue_missed` and `fan_out_missing`). best-effort: errors are reported
+ * and never block `ready: true` */
+async function push_initial_readiness(
+  db: DbOrTx,
+  npo_id: number,
+  endpoint_id: string,
+  send: IPostOpts | undefined
+): Promise<void> {
+  try {
+    // skip the async queue push: we queue and deliver this event inline below
+    const body = await readiness(db, npo_id, { push: false });
+    const key = `availability:${body.revision}`;
+    const find_event = async () => {
+      const [row] = await db
+        .select({ id: partner_events.id })
+        .from(partner_events)
+        .where(
+          and(
+            eq(partner_events.npo_id, npo_id),
+            eq(partner_events.dedupe_key, key)
+          )
+        );
+      return row ?? null;
+    };
+    let event = await find_event();
+    if (!event) {
+      await availability_recover(db, npo_id, body);
+      event = await find_event();
+    }
+    if (!event) return;
+    const queued = await resend_delivery(db, npo_id, endpoint_id, event.id);
+    if (queued.ok) {
+      await deliver_event(db, event.id, send);
+    }
+  } catch (err) {
+    report_error(err, {
+      where: "hosted-site-initial-readiness",
+      npo_id,
+      endpoint_id,
+    });
+  }
 }

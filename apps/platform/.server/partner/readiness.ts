@@ -334,7 +334,8 @@ const no_tenant = (npo_id: number) =>
  * take no such lock: a body is as fresh as the nonprofit row it read */
 export async function readiness(
   db: DbOrTx,
-  npo_id: number
+  npo_id: number,
+  opts: { push?: boolean } = {}
 ): Promise<ReadinessBody> {
   // mint creates the tenant with the first key, so a live key always has one
   const [[tenant], inputs] = await Promise.all([
@@ -382,6 +383,6 @@ export async function readiness(
     });
     return { body, msgs };
   });
-  await push_events(msgs);
+  if (opts.push !== false) await push_events(msgs);
   return settled;
 }

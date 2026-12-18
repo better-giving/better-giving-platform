@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
   afterAll,
   afterEach,
@@ -10,18 +10,21 @@ import {
   vi,
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
-import { mint_key, unseal } from "../partner/keys";
+import { ensure_partner_tenant, mint_key, unseal } from "../partner/keys";
 import { put_members } from "../partner/members";
+import { readiness } from "../partner/readiness";
 import { create_endpoint } from "../partner/webhook-endpoints";
-import type { ISendResult } from "../partner/webhook-send";
+import type { ISendRequest, ISendResult } from "../partner/webhook-send";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { user } from "../pg/schema/auth";
 import { hosted_sites } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
 import {
+  partner_events,
   partner_keys,
   partner_members,
   partner_tenants,
+  partner_webhook_deliveries,
   partner_webhook_endpoints,
 } from "../pg/schema/partner";
 import { registrations } from "../pg/schema/registration";
@@ -49,7 +52,9 @@ let out: string[];
 beforeEach(async () => {
   await t.db.delete(partner_members);
   await t.db.delete(hosted_sites);
+  await t.db.delete(partner_webhook_deliveries);
   await t.db.delete(partner_webhook_endpoints);
+  await t.db.delete(partner_events);
   await t.db.delete(partner_keys);
   await t.db.delete(partner_tenants);
   await t.db.delete(user_npo_memberships);
@@ -2222,5 +2227,271 @@ describe("in-flight repair and legacy partner key cleanup", () => {
     for (const row of rows) {
       expect(row.revoked_at).not.toBeNull();
     }
+  });
+});
+
+describe("initial readiness delivery", () => {
+  const capture = (status_for?: (type: string) => number) => {
+    const sent: Array<{ url: string; payload: Record<string, unknown> }> = [];
+    const transport = async (req: ISendRequest): Promise<ISendResult> => {
+      const payload = JSON.parse(req.body) as Record<string, unknown>;
+      sent.push({ url: req.url, payload });
+      const status = status_for ? status_for(String(payload.type)) : 204;
+      return { status, reason: null, excerpt: "" };
+    };
+    return { sent, transport };
+  };
+
+  test("delivers availability.changed immediately for a fresh revision=0 nonprofit", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    const { sent, transport } = capture();
+
+    const r = await run(hosting, npo.id, { transport });
+
+    expect(r.ready).toBe(true);
+    expect(sent.map((s) => s.payload.type)).toEqual([
+      "test.ping",
+      "availability.changed",
+    ]);
+    const avail = sent[1]!;
+    expect(avail.url).toBe(events_url(r.site.label));
+    expect(avail.payload.data).toMatchObject({
+      revision: 1,
+      charges_enabled: true,
+    });
+    const [ep] = await endpoints(npo.id);
+    const [delivery] = await t.db
+      .select()
+      .from(partner_webhook_deliveries)
+      .where(
+        and(
+          eq(partner_webhook_deliveries.endpoint_id, ep!.id),
+          eq(partner_webhook_deliveries.event_id, String(avail.payload.id))
+        )
+      );
+    expect(delivery).toMatchObject({
+      event_type: "availability.changed",
+      result: "delivered",
+      attempts: 1,
+    });
+  });
+
+  test("delivers a pre-existing availability.changed emitted before the webhook endpoint was created", async () => {
+    const npo = await seed_site_npo("hope-water");
+    await ensure_partner_tenant(as_db(t.db), npo.id);
+    const prior = await readiness(as_db(t.db), npo.id, { push: false });
+    expect(prior.revision).toBe(1);
+    const [existing] = await t.db
+      .select()
+      .from(partner_events)
+      .where(
+        and(
+          eq(partner_events.npo_id, npo.id),
+          eq(partner_events.dedupe_key, "availability:1")
+        )
+      );
+    expect(existing).toBeDefined();
+    // guarantee the event strictly predates the endpoint row created during provision
+    await t.db
+      .update(partner_events)
+      .set({ created_at: sql`now() - interval '1 hour'` })
+      .where(eq(partner_events.id, existing!.id));
+
+    const hosting = new FakeHosting();
+    const { sent, transport } = capture();
+
+    const r = await run(hosting, npo.id, { transport });
+
+    expect(r.ready).toBe(true);
+    expect(sent.map((s) => s.payload.type)).toEqual([
+      "test.ping",
+      "availability.changed",
+    ]);
+    expect(sent[1]!.payload.id).toBe(existing!.id);
+    expect(sent[1]!.payload.data).toMatchObject({ revision: 1 });
+    const [ep] = await endpoints(npo.id);
+    const [delivery] = await t.db
+      .select()
+      .from(partner_webhook_deliveries)
+      .where(
+        and(
+          eq(partner_webhook_deliveries.endpoint_id, ep!.id),
+          eq(partner_webhook_deliveries.event_id, existing!.id)
+        )
+      );
+    expect(delivery).toMatchObject({
+      event_type: "availability.changed",
+      result: "delivered",
+      attempts: 1,
+    });
+  });
+
+  test("recovers and delivers availability.changed when the current revision's event row was pruned", async () => {
+    const npo = await seed_site_npo("hope-water");
+    await ensure_partner_tenant(as_db(t.db), npo.id);
+    const prior = await readiness(as_db(t.db), npo.id, { push: false });
+    expect(prior.revision).toBe(1);
+    await t.db.delete(partner_events).where(eq(partner_events.npo_id, npo.id));
+
+    const hosting = new FakeHosting();
+    const { sent, transport } = capture();
+
+    const r = await run(hosting, npo.id, { transport });
+
+    expect(r.ready).toBe(true);
+    expect(sent.map((s) => s.payload.type)).toEqual([
+      "test.ping",
+      "availability.changed",
+    ]);
+    expect(sent[1]!.payload.data).toMatchObject({ revision: 1 });
+    const [recovered] = await t.db
+      .select()
+      .from(partner_events)
+      .where(
+        and(
+          eq(partner_events.npo_id, npo.id),
+          eq(partner_events.dedupe_key, "availability:1")
+        )
+      );
+    expect(recovered?.id).toBe(sent[1]!.payload.id);
+  });
+
+  test("leaves ready=true and a retrying delivery row when immediate availability push transiently fails", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    const { sent, transport } = capture((type) =>
+      type === "test.ping" ? 204 : 500
+    );
+
+    const r = await run(hosting, npo.id, { transport });
+
+    expect(r.ready).toBe(true);
+    expect(r.site.ready_at).not.toBeNull();
+    expect(r.site.last_error).toBeNull();
+    expect(sent.map((s) => s.payload.type)).toEqual([
+      "test.ping",
+      "availability.changed",
+    ]);
+    const [ep] = await endpoints(npo.id);
+    const [delivery] = await t.db
+      .select()
+      .from(partner_webhook_deliveries)
+      .where(
+        and(
+          eq(partner_webhook_deliveries.endpoint_id, ep!.id),
+          eq(partner_webhook_deliveries.event_id, String(sent[1]!.payload.id))
+        )
+      );
+    expect(delivery).toMatchObject({
+      event_type: "availability.changed",
+      result: "retrying",
+      attempts: 1,
+      last_status: 500,
+    });
+  });
+
+  test("concurrent finish_endpoint runs push availability.changed only once", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    // first run leaves the site live but unready (test.ping failed)
+    const unready = await run(hosting, npo.id, { transport: answer(500) });
+    expect(unready.site.state).toBe("live");
+    expect(unready.ready).toBe(false);
+
+    const hold = barrier(2);
+    const { sent, transport } = capture();
+    const gated = async (req: ISendRequest): Promise<ISendResult> => {
+      const payload = JSON.parse(req.body) as Record<string, unknown>;
+      if (payload.type === "test.ping") await hold();
+      return transport(req);
+    };
+
+    const [a, b] = await Promise.all([
+      run(hosting, npo.id, { transport: gated }),
+      run(hosting, npo.id, { transport: gated }),
+    ]);
+
+    expect(a.ready).toBe(true);
+    expect(b.ready).toBe(true);
+    const avail_sends = sent.filter(
+      (s) => s.payload.type === "availability.changed"
+    );
+    expect(avail_sends).toHaveLength(1);
+    const [ep] = await endpoints(npo.id);
+    const [delivery] = await t.db
+      .select()
+      .from(partner_webhook_deliveries)
+      .where(
+        and(
+          eq(partner_webhook_deliveries.endpoint_id, ep!.id),
+          eq(
+            partner_webhook_deliveries.event_id,
+            String(avail_sends[0]!.payload.id)
+          )
+        )
+      );
+    expect(delivery).toMatchObject({
+      event_type: "availability.changed",
+      result: "delivered",
+      attempts: 1,
+    });
+  });
+
+  test("an unexpected error during initial readiness push is reported and still returns ready=true", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    const unready = await run(hosting, npo.id, { transport: answer(500) });
+    expect(unready.site.state).toBe("live");
+    expect(unready.ready).toBe(false);
+
+    // after send_test succeeds and ready_at is stamped, fail the readiness DB read
+    let ready_stamped = false;
+    const failing_db = new Proxy(t.db, {
+      get(target, prop, receiver) {
+        if (prop === "select" && ready_stamped) {
+          throw new Error("readiness db boom");
+        }
+        if (prop === "update") {
+          return (table: unknown) => {
+            const builder = target.update(table as never);
+            if (table === hosted_sites) {
+              return new Proxy(builder, {
+                get(b_target, b_prop, b_recv) {
+                  if (b_prop === "set") {
+                    return (vals: Record<string, unknown>) => {
+                      if ("ready_at" in vals) ready_stamped = true;
+                      return b_target.set(vals as never);
+                    };
+                  }
+                  return Reflect.get(b_target, b_prop, b_recv);
+                },
+              });
+            }
+            return builder;
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+
+    const err_spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await provision_site({
+      db: as_db(failing_db),
+      hosting,
+      npo_id: npo.id,
+      by: null,
+      send: send_204 as never,
+    });
+
+    expect(r.ready).toBe(true);
+    expect(r.site.ready_at).not.toBeNull();
+    expect(r.site.last_error).toBeNull();
+    expect(err_spy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: "hosted-site-initial-readiness",
+        error: expect.objectContaining({ message: "readiness db boom" }),
+      })
+    );
   });
 });

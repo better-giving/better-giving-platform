@@ -813,6 +813,21 @@ describe("revision", () => {
     expect(schedule).toHaveBeenCalledTimes(2);
   });
 
+  test("push: false writes availability.changed without scheduling a queue push", async () => {
+    schedule.mockClear();
+    const npo_id = await seed_tenant({ donate_methods: ["stripe"] });
+
+    const r = await readiness(as_db(t.db), npo_id, { push: false });
+
+    expect(r.revision).toBe(1);
+    const events = await t.db
+      .select({ seq: partner_events.seq, data: partner_events.data })
+      .from(partner_events)
+      .where(eq(partner_events.npo_id, npo_id));
+    expect(events).toEqual([{ seq: 1, data: r }]);
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
   test("stays put on a second read of the same body, and rises once when donate_methods changes", async () => {
     const npo_id = await seed_tenant({ donate_methods: ["stripe"] });
 
