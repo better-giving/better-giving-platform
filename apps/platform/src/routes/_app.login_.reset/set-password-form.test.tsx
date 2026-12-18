@@ -29,8 +29,6 @@ describe("SetPasswordForm", () => {
     );
     expect(username?.type).toBe("text");
     expect(username?.value).toBe("d@example.com");
-    // posted with the new password, the pair Cloudflare's leak check reads
-    expect(username?.name).toBe("username");
   });
 
   test("posts application/x-www-form-urlencoded with plain username, password, token, and intent", async () => {
@@ -63,8 +61,6 @@ describe("SetPasswordForm", () => {
     expect(captured!.content_type).toMatch(
       /^application\/x-www-form-urlencoded\b/
     );
-    expect(captured!.body).not.toContain("%22");
-    expect(captured!.body).not.toMatch(/(?:^|&)email=/);
     const params = new URLSearchParams(captured!.body);
     expect(Array.from(params.entries())).toHaveLength(5);
     expect(Object.fromEntries(params)).toEqual({

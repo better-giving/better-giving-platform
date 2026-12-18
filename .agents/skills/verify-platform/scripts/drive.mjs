@@ -268,7 +268,7 @@ const sign_in_admin = async (page, entry) => {
   );
   entry.loaded.push("GET /login?redirect=/dashboard");
   expect_ok(r.status() === 200, `GET /login → ${r.status()}`);
-  await page.locator('input[name="email"]').fill(ADMIN_EMAIL);
+  await page.locator('input[name="username"]').fill(ADMIN_EMAIL);
   await page.locator('input[name="password"]').fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Log In", exact: true }).click();
   entry.clicked.push("Log In");
@@ -386,7 +386,7 @@ const FLOWS = {
         .getByRole("button", { name: "Continue with Google" })
         .waitFor({ timeout: T });
       await page
-        .locator('input[name="email"]')
+        .locator('input[name="username"]')
         .fill("verify-nobody@example.com");
       await page.locator('input[name="password"]').fill("Wrong-password-123!");
       await shot("filled");
@@ -558,7 +558,7 @@ const FLOWS = {
       // button. This does not switch the login entry to another URL.
       const email_box = () =>
         page
-          .locator('input[name="email"], input[placeholder="Email address"]')
+          .locator('input[name="username"], input[placeholder="Email address"]')
           .first();
       const password_box = () =>
         page
@@ -784,7 +784,7 @@ const FLOWS = {
       );
       entry.loaded.push("GET /login?redirect=/admin/:id/dashboard");
       expect_ok(login.status() === 200, `GET /login → ${login.status()}`);
-      await page.locator('input[name="email"]').fill(admin_email);
+      await page.locator('input[name="username"]').fill(admin_email);
       await page.locator('input[name="password"]').fill(admin_password);
       await page.getByRole("button", { name: "Log In", exact: true }).click();
       await page.waitForURL(new RegExp(`/admin/${NPO}/`), { timeout: T });

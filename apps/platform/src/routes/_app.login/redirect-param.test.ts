@@ -75,6 +75,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   session.user = undefined;
+  sign_in_email.mockClear();
   const db = test_db.current!.db;
   await db.delete(user_npo_memberships);
   await db.delete(npos);
@@ -352,31 +353,55 @@ describe("/login credentials", () => {
     } as any);
   };
 
-  it("signs in with a password that reads as a number", async () => {
-    const res = await submit(
+  it("signs in with numeric and quoted passwords untouched", async () => {
+    const numeric = await submit(
       new URLSearchParams({
         username: "Someone@Example.com",
         password: "12345678",
       })
     );
-    expect(location_of(res)).toBe("/dashboard");
+    expect(location_of(numeric)).toBe("/dashboard");
     expect(sign_in_email.mock.lastCall![0].body).toEqual({
       email: EMAIL,
       password: "12345678",
     });
+
+    const quoted = await submit(
+      new URLSearchParams({
+        username: EMAIL,
+        password: '"secret"',
+      })
+    );
+    expect(location_of(quoted)).toBe("/dashboard");
+    expect(sign_in_email.mock.lastCall![0].body).toEqual({
+      email: EMAIL,
+      password: '"secret"',
+    });
   });
 
-  it("signs in a page loaded before the rename, which posts JSON-quoted email", async () => {
-    const res = await submit(
+  it("signs in a page loaded before the rename, unquoting only JSON-quoted legacy submissions", async () => {
+    const quoted_legacy = await submit(
       new URLSearchParams({
         email: JSON.stringify(EMAIL),
         password: JSON.stringify("12345678"),
       })
     );
-    expect(location_of(res)).toBe("/dashboard");
+    expect(location_of(quoted_legacy)).toBe("/dashboard");
     expect(sign_in_email.mock.lastCall![0].body).toEqual({
       email: EMAIL,
       password: "12345678",
+    });
+
+    const plain_legacy = await submit(
+      new URLSearchParams({
+        email: EMAIL,
+        password: '"secret"',
+      })
+    );
+    expect(location_of(plain_legacy)).toBe("/dashboard");
+    expect(sign_in_email.mock.lastCall![0].body).toEqual({
+      email: EMAIL,
+      password: '"secret"',
     });
   });
 });

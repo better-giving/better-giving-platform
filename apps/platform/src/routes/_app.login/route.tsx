@@ -201,22 +201,30 @@ export const action = async ({ request, url }: Route.ActionArgs) => {
 function sign_in_fields(fv: FormData): FormData {
   if (fv.has("username")) return fv;
   const out = new FormData();
-  for (const [from, to] of [
-    ["email", "username"],
-    ["password", "password"],
-  ]) {
-    const raw = fv.get(from);
-    if (typeof raw === "string") out.set(to, unquote(raw));
+  const raw_email = fv.get("email");
+  const parsed_email =
+    typeof raw_email === "string" ? parse_json_string(raw_email) : null;
+  if (typeof raw_email === "string") {
+    out.set("username", parsed_email ?? raw_email);
+  }
+  const raw_password = fv.get("password");
+  if (typeof raw_password === "string") {
+    out.set(
+      "password",
+      parsed_email !== null
+        ? (parse_json_string(raw_password) ?? raw_password)
+        : raw_password
+    );
   }
   return out;
 }
 
-function unquote(raw: string): string {
+function parse_json_string(raw: string): string | null {
   try {
     const parsed: unknown = JSON.parse(raw);
-    return typeof parsed === "string" ? parsed : raw;
+    return typeof parsed === "string" ? parsed : null;
   } catch {
-    return raw;
+    return null;
   }
 }
 

@@ -64,13 +64,31 @@ describe("/login submit encoding", () => {
     expect(captured!.content_type).toMatch(
       /^application\/x-www-form-urlencoded\b/
     );
-    expect(captured!.body).not.toContain("%22");
-    expect(captured!.body).not.toMatch(/(?:^|&)email=/);
     const params = new URLSearchParams(captured!.body);
     expect(Array.from(params.entries())).toHaveLength(2);
     expect(Object.fromEntries(params)).toEqual({
       username: "donor@example.com",
       password: "12345678",
     });
+  });
+
+  test("surfaces validation errors on the renamed username field", async () => {
+    const Stub = createRoutesStub([
+      {
+        path: "/login",
+        Component: Page as any,
+        loader: () => ({ to: "/marketplace", site_domain: "better.giving" }),
+        HydrateFallback: () => null,
+      },
+    ]);
+    const screen = await render(<Stub initialEntries={["/login"]} />);
+
+    await screen.getByLabelText("Email", { exact: true }).fill("not-an-email");
+    await screen.getByLabelText("Password", { exact: true }).fill("12345678");
+    await screen.getByRole("button", { name: "Log in", exact: true }).click();
+
+    await expect
+      .element(screen.getByText("invalid email format", { exact: true }))
+      .toBeVisible();
   });
 });
