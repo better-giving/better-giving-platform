@@ -3,6 +3,7 @@ import {
   BoxIcon,
   Building2,
   CircleDollarSign,
+  HandCoinsIcon,
   HandshakeIcon,
   Heart,
   LayoutDashboard,
@@ -15,7 +16,7 @@ import {
   UsersRound,
   Wallet,
 } from "lucide-react";
-import type { LinkGroup } from "#/components/dashboard-frame";
+import type { Link, LinkGroup } from "#/components/dashboard-frame";
 import { routes } from "#/pages/admin/routes";
 import { SITE_PAGES } from "@/site-pages";
 
@@ -148,14 +149,26 @@ const group3: LinkGroup = {
 
 export const linkGroups: LinkGroup[] = [group1, group2, group3];
 
+/** a hosted nonprofit's landing: the same page, where it handles money only, so
+ * the row says so and stays marked on the pages under it */
+const payouts_link: Link = {
+  title: "Payouts",
+  to: sidebar_routes.dashboard,
+  icon: {
+    fn: HandCoinsIcon,
+  },
+};
+
 /** a hosted nonprofit's menu: only the pages its layout lets through
  * (`SITE_PAGES`, the same list the layout check reads), so nothing is shown
  * only to send the person back to the landing */
 export const site_link_groups: LinkGroup[] = linkGroups
   .map((g) => ({
     ...g,
-    links: g.links.filter((l) =>
-      (SITE_PAGES as readonly string[]).includes(l.to.split("/")[0])
-    ),
+    links: g.links
+      .filter((l) =>
+        (SITE_PAGES as readonly string[]).includes(l.to.split("/")[0])
+      )
+      .map((l) => (l.to === payouts_link.to ? payouts_link : l)),
   }))
   .filter((g) => g.links.length > 0);

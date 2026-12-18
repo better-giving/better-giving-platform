@@ -53,9 +53,7 @@ async function handle_request(
   // that mounts `BankDetails` is session-only — registration step 4 passes
   // `allow_grant: false`, the other two sit behind `auth_mdlwr`. an account
   // that reaches the page's nonprofit goes as itself, as in the admin layout.
-  // a person signed in through a hosted site is the bank form's other caller,
-  // and only once the code emailed to them is verified. reading that spends
-  // nothing: the banking post that files the account spends it
+  // a person signed in through a hosted site is the bank form's other caller
   const { user } = await get_session(request);
   let user_id = user?.id;
   try {
@@ -64,7 +62,7 @@ async function handle_request(
     if (has_site_cookie(request)) {
       const [{ db }, { bank_form_caller }] = await Promise.all([
         import("$/pg/db"),
-        import("$/site-auth/bank-code"),
+        import("$/site-auth/caller"),
       ]);
       const caller = await bank_form_caller(
         db,
@@ -72,9 +70,6 @@ async function handle_request(
         user,
         page_npo_of(request)
       );
-      if (caller?.who === "site" && !caller.unlocked) {
-        return resp.fail(403, "Enter the code we emailed you first");
-      }
       user_id = caller?.id;
     }
   } catch (err: any) {

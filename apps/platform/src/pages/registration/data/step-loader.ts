@@ -15,8 +15,10 @@ import {
 import type { Reg$IdData } from "#/pages/registration/types";
 import { resp } from "@/helpers/https";
 import { Progress } from "@/reg/progress";
-import { reg_id, type TStatus } from "@/reg/schema";
+import { type IReg, reg_id, type TStatus } from "@/reg/schema";
 import { stripe as stripe_env } from "$/env";
+import { db } from "$/pg/db";
+import { is_held_shut } from "$/pg/queries/npo-access";
 import { reg_get } from "$/pg/queries/registration";
 
 /** which child of `/register/:reg_id` this request matched. `params` says
@@ -40,10 +42,11 @@ export const reg_loader: LoaderFunction = async ({ params, request, url }) => {
   if (!ru) return to_auth(url);
   const { user } = ru;
 
-  const reg = await reg_get(rid);
+  const row = await reg_get(rid);
   // a stale reference is a 404 the applicant can read, not a `{status:404}`
   // the chrome below then destructures a missing row out of
-  if (!reg) throw resp.status(404, `reg:${rid} not found`);
+  if (!row) throw resp.status(404, `reg:${rid} not found`);
+  const reg = await as_applicant_sees(row);
   // only owner or admin can view
   if (reg.r_id !== user.email && user.role !== "admin") {
     throw resp.status(403);
@@ -82,6 +85,15 @@ export const wizard_exit = (
   }
 };
 
+/** an accepted application reads as in review until the nonprofit's hosted site
+ * is ready: the applicant gets no admin and no email before that, and staff
+ * handle a setup that failed */
+const as_applicant_sees = async (reg: IReg): Promise<IReg> => {
+  const npo_id = reg.status === "03" ? reg.status_approved_npo_id : null;
+  if (npo_id == null || !(await is_held_shut(db, npo_id))) return reg;
+  return { ...reg, status: "02", status_approved_npo_id: undefined };
+};
+
 export const step_loader =
   (this_step: Progress["step"]) =>
   async ({ params, request, url }: LoaderFunctionArgs) => {
@@ -92,8 +104,9 @@ export const step_loader =
     if (p.issues) throw resp.status(400, p.issues[0].message);
     const rid = p.output;
 
-    const reg = await reg_get(rid);
-    if (!reg) throw resp.status(404);
+    const row = await reg_get(rid);
+    if (!row) throw resp.status(404);
+    const reg = await as_applicant_sees(row);
     // only owner or admin can view
     if (reg.r_id !== user.email && user.role !== "admin") {
       throw resp.status(403);

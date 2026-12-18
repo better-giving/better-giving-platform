@@ -26,9 +26,6 @@ import {
 } from "$/stripe-connect/target";
 import type { Route } from "./+types/route";
 
-/** thrown inside the claim to undo it: no unspent code was left */
-class NoCode extends Error {}
-
 /** stripe's oauth redirect. the code is never logged and the tokens it buys
  * are never kept: only the account id is. */
 export async function loader({ request, url }: Route.LoaderArgs) {
@@ -48,26 +45,22 @@ export async function loader({ request, url }: Route.LoaderArgs) {
 
   const { user } = await get_session(request);
   // a person signed in through a hosted site finishes what they started for
-  // their own nonprofit, on the code they verified before it (see the start)
+  // their own nonprofit (see the start)
   let actor: IConnectActor | undefined = user;
-  let site_session: string | null = null;
   if (t.kind === "npo" && has_site_cookie(request)) {
     const [{ db }, { bank_form_caller }] = await Promise.all([
       import("$/pg/db"),
-      import("$/site-auth/bank-code"),
+      import("$/site-auth/caller"),
     ]);
     const caller = await bank_form_caller(db, request, user, t.npo_id);
     if (caller?.who === "site") {
-      if (caller.npo_id !== t.npo_id || !caller.unlocked) {
-        return fail("forbidden");
-      }
+      if (caller.npo_id !== t.npo_id) return fail("forbidden");
       actor = {
         id: caller.id,
         email: caller.email,
         role: null,
         site_npo: caller.npo_id,
       };
-      site_session = caller.session_id;
     }
   }
   if (!actor || actor.id !== uid) return fail("forbidden");
@@ -141,16 +134,9 @@ export async function loader({ request, url }: Route.LoaderArgs) {
       );
       if (!written) return "replace_unconfirmed";
       await release_rejected(acct, t, tx);
-      // the code is spent with the connect, in this transaction: a connect
-      // that does not land leaves it valid, and one code connects once
-      if (site_session) {
-        const { consume_unlock } = await import("$/site-auth/bank-code");
-        if (!(await consume_unlock(tx, site_session))) throw new NoCode();
-      }
       return "connected";
     });
   } catch (err) {
-    if (err instanceof NoCode) return fail("forbidden");
     // a duplicate written before claims took the lock, now held by an npo
     if (is_unique_violation(err, "npos_stripe_account_id_unique")) {
       return fail("already_linked");

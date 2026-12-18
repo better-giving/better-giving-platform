@@ -6,7 +6,9 @@ export interface LoaderData {
   user: AuthUser;
   rail: boolean;
   /** a hosted nonprofit: the menu is its allow-listed pages only */
-  site_menu: boolean;
+  site_menu?: boolean;
+  /** where the hosted nonprofit's own site is; null when it has no site to open */
+  site_url: string | null;
   /** signed in through the site: no donor pages in the account menu */
   site_session: boolean;
   account: { name: string; email: string };
