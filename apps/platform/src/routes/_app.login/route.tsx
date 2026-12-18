@@ -26,6 +26,7 @@ import { dataWithError } from "#/.server/toast";
 import googleIcon from "#/assets/icons/google.svg";
 import { Turnstile } from "#/components/turnstile";
 import { report_error } from "#/errors/report";
+import { is_cf_challenge } from "#/helpers/cf-challenge";
 import { login_url, signup_url } from "#/helpers/login-url";
 import { FormNotice } from "#/pages/@sections/form-notice";
 import type { IFormInvalid } from "#/types/action";
@@ -349,9 +350,24 @@ function OAuthError({ code, to }: IOAuthError) {
   );
 }
 
+/** Cloudflare challenges a submit whose email and password appear in a known
+ * breach. the challenge cannot be solved from a fetch, so the form asks for a
+ * password reset instead of falling to the error boundary. */
+export const clientAction = async ({
+  serverAction,
+}: Route.ClientActionArgs) => {
+  try {
+    return await serverAction();
+  } catch (err) {
+    if (is_cf_challenge(err)) return { leaked_password: true } as const;
+    throw err;
+  }
+};
+
 export { ErrorBoundary } from "#/components/error";
 export default function Page({
   loaderData: { to, site_domain },
+  actionData,
 }: Route.ComponentProps) {
   const nav = useNavigation();
   const action_data = useActionData();
@@ -389,9 +405,10 @@ export default function Page({
   });
 
   const root_error = errors.root?.server?.message;
+  const leaked_password = actionData != null && "leaked_password" in actionData;
   useEffect(() => {
-    if (root_error) notice_ref.current?.focus();
-  }, [root_error, action_data]);
+    if (root_error || leaked_password) notice_ref.current?.focus();
+  }, [root_error, leaked_password, action_data]);
 
   const form_id = "signin-form";
   const is_submitting = nav.state !== "idle";
@@ -479,7 +496,25 @@ export default function Page({
             on_token={set_turnstile_token}
             reset_key={action_data ?? submit_gen}
           />
-          {root_error && <FormNotice ref={notice_ref}>{root_error}</FormNotice>}
+          {leaked_password ? (
+            <FormNotice ref={notice_ref}>
+              <p>
+                This email and password appeared in a known data breach, so we
+                stopped this login to keep your account safe.
+              </p>
+              <p>
+                <Link
+                  to={`${href("/login/reset")}?redirect=${encodeURIComponent(to)}`}
+                  className="font-medium link"
+                >
+                  Reset your password
+                </Link>{" "}
+                to log in.
+              </p>
+            </FormNotice>
+          ) : (
+            root_error && <FormNotice ref={notice_ref}>{root_error}</FormNotice>
+          )}
         </RmxForm>
         <button
           disabled={is_submitting}

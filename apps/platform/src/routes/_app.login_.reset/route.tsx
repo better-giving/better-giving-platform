@@ -1,15 +1,40 @@
 import { app_name } from "#/constants/env";
+import { is_cf_challenge } from "#/helpers/cf-challenge";
+import type { IFormInvalid } from "#/types/action";
 import type { Route } from "./+types/route";
 import { PRIVATE } from "./api";
 import { CheckEmail } from "./check-email";
 import { Expired } from "./expired";
 import { InitForm } from "./init-form";
 import { MigratedInfo } from "./migrated-info";
+import type { IPasswordSchema } from "./schema";
 import { SetPasswordForm } from "./set-password-form";
 import { Success } from "./success";
 
 export { ErrorBoundary } from "#/components/error";
 export { action, loader } from "./api";
+
+/** Cloudflare challenges a new password that appears in a known breach with
+ * this email. only the set-password step sends a password, so the refusal
+ * lands on that field instead of the error boundary. */
+export const clientAction = async ({
+  serverAction,
+}: Route.ClientActionArgs) => {
+  try {
+    return await serverAction();
+  } catch (err) {
+    if (!is_cf_challenge(err)) throw err;
+    return {
+      errors: {
+        password: {
+          type: "value",
+          message: "found in a known data breach, choose a different one",
+        },
+      },
+      receivedValues: {},
+    } satisfies IFormInvalid<IPasswordSchema>;
+  }
+};
 
 export const headers: Route.HeadersFunction = () => PRIVATE;
 

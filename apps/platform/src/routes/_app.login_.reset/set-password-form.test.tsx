@@ -1,7 +1,12 @@
-import { createRoutesStub } from "react-router";
+import { type ActionFunctionArgs, createRoutesStub } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
+import { cf_challenge } from "#/__tests__/fixtures/cf-challenge";
+import { clientAction } from "./route";
 import { SetPasswordForm } from "./set-password-form";
+
+// ./route re-exports the server loader and action from ./api
+vi.mock("./api", () => ({ PRIVATE: {}, action: vi.fn(), loader: vi.fn() }));
 
 afterEach(async () => {
   await cleanup();
@@ -70,5 +75,39 @@ describe("SetPasswordForm", () => {
       password_confirmation: "ValidPass1!",
       intent: "confirm",
     });
+  });
+
+  test("a new password Cloudflare challenges as leaked asks for a different one", async () => {
+    const Stub = createRoutesStub([
+      {
+        path: "/login/reset",
+        Component: () => <SetPasswordForm email="d@example.com" token="tok" />,
+        HydrateFallback: () => null,
+        action: (args: ActionFunctionArgs) =>
+          clientAction({
+            ...args,
+            serverAction: async () => {
+              throw cf_challenge();
+            },
+          } as any),
+        ErrorBoundary: () => <p>error boundary</p>,
+      },
+    ]);
+    const screen = await render(<Stub initialEntries={["/login/reset"]} />);
+
+    await screen
+      .getByLabelText("New Password", { exact: true })
+      .fill("ValidPass1!");
+    await screen
+      .getByLabelText("Confirm New Password", { exact: true })
+      .fill("ValidPass1!");
+    await screen.getByRole("button", { name: "Confirm", exact: true }).click();
+
+    await expect
+      .element(
+        screen.getByText("found in a known data breach, choose a different one")
+      )
+      .toBeVisible();
+    expect(screen.getByText("error boundary").query()).toBeNull();
   });
 });
