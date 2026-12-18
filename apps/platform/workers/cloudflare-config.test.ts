@@ -159,15 +159,12 @@ describe("cloudflare.config.ts stages", () => {
     }
   });
 
-  // traces stay off until pre-rollout `/api/auth/reset-password/<token>` and
-  // `/photo-upload/<token>` links have expired and the temporary legacy route
-  // is removed; fetch spans record url.path and redactQueryString only strips
-  // query strings
-  test("logs are on and traces are off on both stages, and the compatibility flags hold", async () => {
-    for (const w of [await load(), await load("production")]) {
+  test("logs and traces are on across stages and previews, and the compatibility flags hold", async () => {
+    const preview = (await load_config(undefined, true)).worker;
+    for (const w of [await load(), await load("production"), preview]) {
       expect(w.observability?.enabled).toBe(true);
       expect(w.observability?.logs?.enabled).toBe(true);
-      expect(w.observability?.traces?.enabled).toBe(false);
+      expect(w.observability?.traces?.enabled).toBe(true);
       expect(w.limits?.cpuMs).toBe(300000);
       expect(w.compatibilityFlags).toEqual([
         "nodejs_compat",
@@ -256,10 +253,11 @@ describe("cloudflare.config.ts stages", () => {
     expect(refs).toEqual([{ specifier: "./workers/app.ts", cf_worker: true }]);
   });
 
-  // finnhub's api key rides `?token=`; magic-link, password-reset and
-  // photo-upload urls carry their tokens in query params
+  // finnhub's api key rides `?token=`, openexchange rides `?app_id=`, and
+  // magic-link, password-reset and photo-upload urls carry tokens in query params
   test("query strings, which carry api keys and tokens, stay out of logged and traced urls", async () => {
-    for (const w of [await load(), await load("production")]) {
+    const preview = (await load_config(undefined, true)).worker;
+    for (const w of [await load(), await load("production"), preview]) {
       expect(w.observability?.redactQueryString).toBe(true);
     }
   });

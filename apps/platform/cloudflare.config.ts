@@ -448,22 +448,18 @@ export default defineConfig(({ isPreview }) => {
       // connector) rejects without it until the 2026-12-22 default
       compatibilityFlags: ["nodejs_compat", "fetch_redirect_error"],
       entrypoint,
-      // logs persist to Workers Observability next to bugsink, which stays the
-      // error tracker. errors/report.ts logs one json object per report, so its
-      // fields are indexed there. redactQueryString drops query strings from
-      // logged and traced urls: finnhub calls carry the api key in `?token=`
-      // (.server/kit/finnhub.ts), and newly minted magic-link
-      // (src/.server/auth/resume-link.ts), password-reset
-      // (src/.server/auth/password-reset.ts) and photo-upload
-      // (src/routes/photo-upload.tsx) urls carry their tokens in query params;
-      // outgoing hosted photo uploads pass the site token in the Authorization
-      // header (.server/connector/hosted-photo.ts). traces stay off until
-      // pre-rollout `/api/auth/reset-password/<token>` (1-hour ttl) and
-      // `/photo-upload/<token>` (15-minute upload ttl, 24-hour saved view)
-      // links have expired and the temporary `photo-upload_.$token` route is
-      // removed in the follow-up deploy, because fetch spans record `url.path`
-      // and redactQueryString leaves path segments intact. server source maps
-      // need no field here: vite.config.ts sets the ssr environment's
+      // logs and traces persist to Workers Observability next to bugsink, which
+      // stays the error tracker. errors/report.ts logs one json object per
+      // report, so its fields are indexed there. redactQueryString drops query
+      // strings from logged and traced urls: finnhub (`?token=` in
+      // .server/kit/finnhub.ts), openexchange (`?app_id=` in
+      // src/routes/api.cron.currencies/handler.ts), magic-link
+      // (src/.server/auth/login-link.ts, src/.server/auth/resume-link.ts),
+      // password-reset (src/.server/auth/password-reset.ts) and photo-upload
+      // (src/routes/photo-upload.tsx) urls carry keys or tokens in query
+      // params; outgoing hosted photo uploads pass the site token in the
+      // Authorization header (.server/connector/hosted-photo.ts). server source
+      // maps need no field here: vite.config.ts sets the ssr environment's
       // build.sourcemap, and `cf deploy` scans the bundle folder, marks every
       // `.map` a `sourcemap` module (@cloudflare/build-output-utils
       // scanModules) and uploads them as `application/source-map` parts with
@@ -473,7 +469,7 @@ export default defineConfig(({ isPreview }) => {
         enabled: true,
         redactQueryString: true,
         logs: { enabled: true },
-        traces: { enabled: false },
+        traces: { enabled: true },
       },
       // a preview carries none: crons and the consumer belong to the real
       // worker, and a preview upload rejects the field.
