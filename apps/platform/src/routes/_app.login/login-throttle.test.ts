@@ -90,7 +90,7 @@ beforeEach(async () => {
 
 const attempt = (email: string, password: string, ip = "203.0.113.7") => {
   const fv = new FormData();
-  fv.set("email", email);
+  fv.set("username", email);
   fv.set("password", password);
   const request = new Request("https://app.test/login", {
     method: "POST",

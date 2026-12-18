@@ -85,7 +85,8 @@ export const action: ActionFunction = async ({ request, url }) => {
       });
     } catch {
       const to = new URL(url);
-      const email = fv.get("email")?.toString() || "";
+      // `email` is what a page loaded before the field was renamed posts
+      const email = (fv.get("username") ?? fv.get("email"))?.toString() || "";
       to.searchParams.set("type", "expired");
       to.searchParams.set("email", email);
       to.searchParams.delete("token");

@@ -137,7 +137,7 @@ describe("reset link that expired", () => {
     );
     const confirm_fd = new FormData();
     confirm_fd.set("intent", "confirm");
-    confirm_fd.set("email", "a@b.co");
+    confirm_fd.set("username", "a@b.co");
     confirm_fd.set("token", "live-tok");
     confirm_fd.set("password", "ValidPass1!");
     confirm_fd.set("password_confirmation", "ValidPass1!");
@@ -155,7 +155,7 @@ describe("reset link that expired", () => {
 
     const fail_fd = new FormData();
     fail_fd.set("intent", "confirm");
-    fail_fd.set("email", "a@b.co");
+    fail_fd.set("username", "a@b.co");
     fail_fd.set("token", "stale-tok");
     fail_fd.set("password", "ValidPass1!");
     fail_fd.set("password_confirmation", "ValidPass1!");
@@ -170,6 +170,28 @@ describe("reset link that expired", () => {
       "/login/reset?type=expired&email=a%40b.co"
     );
     expect_private(fail_res);
+
+    // pre-deploy pages still post `email` rather than `username`
+    const legacy_fail_fd = new FormData();
+    legacy_fail_fd.set("intent", "confirm");
+    legacy_fail_fd.set("email", "legacy@b.co");
+    legacy_fail_fd.set("token", "stale-tok");
+    legacy_fail_fd.set("password", "ValidPass1!");
+    legacy_fail_fd.set("password_confirmation", "ValidPass1!");
+    reset_password.mockRejectedValueOnce(new Error("INVALID_TOKEN"));
+    const legacy_fail_res = (await action({
+      request: new Request(confirm_url, {
+        method: "POST",
+        body: legacy_fail_fd,
+      }),
+      url: confirm_url,
+      params: {},
+    } as never)) as Response;
+    expect(legacy_fail_res.status).toBe(302);
+    expect(legacy_fail_res.headers.get("location")).toBe(
+      "/login/reset?type=expired&email=legacy%40b.co"
+    );
+    expect_private(legacy_fail_res);
   });
 
   it("marks document responses no-store, no-referrer, and noindex", () => {

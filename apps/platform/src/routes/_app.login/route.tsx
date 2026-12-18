@@ -79,9 +79,12 @@ export const action = async ({ request, url }: Route.ActionArgs) => {
       return redirect(redirect_to);
     }
 
+    // values are read as sent: JSON-parsing them would turn a password like
+    // 12345678 into a number
     const payload = await getValidatedFormData<ISignIn>(
-      fv,
-      valibotResolver(sign_in)
+      sign_in_fields(fv),
+      valibotResolver(sign_in),
+      true
     );
     if (payload.errors) return payload;
 
@@ -95,11 +98,11 @@ export const action = async ({ request, url }: Route.ActionArgs) => {
         errors: {
           root: { server: { type: "value", message: TURNSTILE_ERROR_MSG } },
         },
-        receivedValues: { email: payload.receivedValues.email },
+        receivedValues: { username: payload.receivedValues.username },
       } satisfies IFormInvalid<ISignIn>;
     }
 
-    const email = payload.data.email.toLowerCase();
+    const email = payload.data.username.toLowerCase();
 
     let res: Response;
     try {
@@ -191,6 +194,39 @@ export const action = async ({ request, url }: Route.ActionArgs) => {
     return dataWithError(null, "Unknown error occurred", { status: 500 });
   }
 };
+
+/** the form posts plain `username` and `password` fields, the shape Cloudflare's
+ * leaked-credential check reads. a page loaded before that change still posts
+ * `email` and JSON-quoted values, so those are mapped and unquoted here. */
+function sign_in_fields(fv: FormData): FormData {
+  if (fv.has("username")) return fv;
+  const out = new FormData();
+  const raw_email = fv.get("email");
+  const parsed_email =
+    typeof raw_email === "string" ? parse_json_string(raw_email) : null;
+  if (typeof raw_email === "string") {
+    out.set("username", parsed_email ?? raw_email);
+  }
+  const raw_password = fv.get("password");
+  if (typeof raw_password === "string") {
+    out.set(
+      "password",
+      parsed_email !== null
+        ? (parse_json_string(raw_password) ?? raw_password)
+        : raw_password
+    );
+  }
+  return out;
+}
+
+function parse_json_string(raw: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return typeof parsed === "string" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 
 /** `null` unless the address names a user row with no account row at all — no
  * password, no social. two populations look like that and need opposite
@@ -349,6 +385,7 @@ export default function Page({
   } = useRemixForm<ISignIn>({
     resolver: valibotResolver(sign_in),
     submitData: submit_data,
+    stringifyAllValues: false,
   });
 
   const root_error = errors.root?.server?.message;
@@ -417,12 +454,12 @@ export default function Page({
               Email
             </label>
             <Input
-              {...register("email")}
+              {...register("username")}
               id="login-email"
               placeholder="Email address"
               autoComplete="username"
               icon={Mail}
-              error={errors.email?.message}
+              error={errors.username?.message}
             />
           </div>
           <PasswordInput

@@ -62,7 +62,7 @@ const refused_sign_in = (redirect: string, code: string) => {
     Response.json({ code, message: "refused" }, { status: 401 })
   );
   const body = new FormData();
-  body.set("email", EMAIL);
+  body.set("username", EMAIL);
   body.set("password", "any-password-1");
   return action({
     ...doc_args(req(redirect, { method: "POST", body })),
@@ -75,6 +75,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   session.user = undefined;
+  sign_in_email.mockClear();
   const db = test_db.current!.db;
   await db.delete(user_npo_memberships);
   await db.delete(npos);
@@ -124,7 +125,7 @@ const password_sign_in = (redirect?: string) => {
     })
   );
   const body = new FormData();
-  body.set("email", EMAIL);
+  body.set("username", EMAIL);
   body.set("password", "any-password-1");
   const url = redirect
     ? `https://app.test/login?redirect=${encodeURIComponent(redirect)}`
@@ -334,5 +335,73 @@ describe("/login home", () => {
       ...doc_args(new Request("https://app.test/login")),
     } as any);
     expect(location_of(res)).toBe("/marketplace");
+  });
+});
+
+describe("/login credentials", () => {
+  const submit = (body: URLSearchParams) => {
+    sign_in_email.mockResolvedValue(
+      new Response(null, { status: 200, headers: { "set-cookie": "bg=1" } })
+    );
+    return action({
+      ...doc_args(
+        new Request("https://app.test/login?redirect=%2Fdashboard", {
+          method: "POST",
+          body,
+        })
+      ),
+    } as any);
+  };
+
+  it("signs in with numeric and quoted passwords untouched", async () => {
+    const numeric = await submit(
+      new URLSearchParams({
+        username: "Someone@Example.com",
+        password: "12345678",
+      })
+    );
+    expect(location_of(numeric)).toBe("/dashboard");
+    expect(sign_in_email.mock.lastCall![0].body).toEqual({
+      email: EMAIL,
+      password: "12345678",
+    });
+
+    const quoted = await submit(
+      new URLSearchParams({
+        username: EMAIL,
+        password: '"secret"',
+      })
+    );
+    expect(location_of(quoted)).toBe("/dashboard");
+    expect(sign_in_email.mock.lastCall![0].body).toEqual({
+      email: EMAIL,
+      password: '"secret"',
+    });
+  });
+
+  it("signs in a page loaded before the rename, unquoting only JSON-quoted legacy submissions", async () => {
+    const quoted_legacy = await submit(
+      new URLSearchParams({
+        email: JSON.stringify(EMAIL),
+        password: JSON.stringify("12345678"),
+      })
+    );
+    expect(location_of(quoted_legacy)).toBe("/dashboard");
+    expect(sign_in_email.mock.lastCall![0].body).toEqual({
+      email: EMAIL,
+      password: "12345678",
+    });
+
+    const plain_legacy = await submit(
+      new URLSearchParams({
+        email: EMAIL,
+        password: '"secret"',
+      })
+    );
+    expect(location_of(plain_legacy)).toBe("/dashboard");
+    expect(sign_in_email.mock.lastCall![0].body).toEqual({
+      email: EMAIL,
+      password: '"secret"',
+    });
   });
 });
