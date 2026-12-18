@@ -3,7 +3,8 @@ name: platform-tests
 description: "Use when writing, modifying, or reviewing component tests, integration tests, or route tests in the apps/platform React Router v8 web app. Triggers on *.test.tsx, *.test.ts files."
 globs:
   - "apps/platform/{src,lib,.server}/**/*.test.tsx"
-  - "apps/platform/{src,lib,.server}/**/*.test.ts"
+  - "apps/platform/{src,lib,.server,workers}/**/*.test.ts"
+  - "apps/platform/jobs/**/*.node.test.ts"
 ---
 
 # Platform Tests — Vitest Browser Mode
@@ -12,11 +13,11 @@ globs:
 
 Two vitest projects, and the **file extension picks the project**: `*.test.ts` runs in `node` (forks, no browser — server modules, helpers, PGlite, sweeps), `*.test.tsx` runs in `browser` (headless Chromium via `@vitest/browser` + Playwright, rendered with `vitest-browser-react`). A component test is `.tsx` and earns Chromium by rendering; a test that never renders is `.ts`. No jsdom, no happy-dom, no `@testing-library/*` — a jsdom + RTL pilot (2026-09-06) was reverted: no speedup, Ark UI combobox failed to type under user-event, and Tailwind 4's stylesheet broke jsdom's CSS parser so `hidden` passed `toBeVisible`.
 
-Setup is **two** files: `src/setup-tests-browser.ts` (MSW worker, queue event reset) and `src/__tests__/mocks/payment.tsx` (global payment-provider mocks — where a Stripe/PayPal mock you didn't write comes from). Config: `vite.config.ts` → `test.browser`. Env comes from `.env.test`.
+Setup files: `src/setup-tests-browser.ts` (MSW worker, queue event reset) and `src/__tests__/mocks/payment.tsx` (global payment-provider mocks — where a Stripe/PayPal mock you didn't write comes from) for `browser`; `src/setup-tests-node.ts` (ambient credential scrubbing and `PageTransitionEvent` polyfill) for `node`. Config: `vite.config.ts` → `test.projects`. Env comes from `.env.test`.
 
 `check_env` (`utils/check-env.ts`) resolves `.env*` from the platform package directory, not cwd, so runs started from the repo root work. For declared keys, `.env.test` beats exported shell values; `utils/scrub-test-env.ts` (invoked from `vite.config.ts` and `src/setup-tests-node.ts`) scrubs ambient provider/cloud credentials and optional keys `.env.test` leaves unset so offline tests fail fast instead of reaching live services.
 
-Tests live under `src/`, `lib/` and `.server/`; `jobs/` has only `*.node.test.ts`.
+Tests live under `src/`, `lib/`, `.server/`, and `workers/`; `jobs/` has only `*.node.test.ts`.
 
 `src/__tests__/fixtures/` holds fixtures shared by two or more test files (`settlement.ts`, `funds.ts` take `db` first). A `vi.mock` factory cannot move there: hoisting lifts it above imports, causing a TDZ error if it closes over an import. Keep `vi.mock` blocks in each test file and pass `db` and captured-event arrays as arguments. Wrap seeds locally when defaults differ per file (`const seed_npo = (o) => insert_npo(db(), { registration_number: "EIN-FUNDS", ...o })`).
 
@@ -35,7 +36,7 @@ pnpm exec vp test run --bail 1 src/path/to/test.test.tsx
 
 Every test file imports `{ describe, expect, test, vi }` from `"vitest"` explicitly despite `globals: true` — line 1 of any new file.
 
-`fileParallelism: false` and `testTimeout: 15_000` (`vite.config.ts`), so files run serially and slow flows need no custom timeout until past 15s. `api.strictPort: false` lets concurrent vitest runs take the next free port instead of colliding on 63315.
+`fileParallelism: false` on `browser` and `testTimeout: 15_000` (`vite.config.ts`), so browser files run serially and slow flows need no custom timeout until past 15s. `api.strictPort: false` lets concurrent vitest runs take the next free port instead of colliding on 63315.
 
 ## Rendering
 

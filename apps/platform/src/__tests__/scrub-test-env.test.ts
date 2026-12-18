@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { OPTIONAL_KEYS } from "../../lib/env";
 import {
   is_scrubbed_test_env_key,
@@ -7,6 +7,7 @@ import {
   scrub_ambient_credentials,
   UNSET_TEST_ENV_KEYS,
 } from "../../utils/scrub-test-env";
+import vite_config from "../../vite.config";
 
 function read_env_test(): Map<string, string> {
   const text = readFileSync(
@@ -25,12 +26,59 @@ function read_env_test(): Map<string, string> {
 }
 
 describe("scrub_ambient_credentials", () => {
-  // pin: src/setup-tests-node.ts must scrub process.env before tests run
-  // (vite.config.ts only scrubs the test_env copy passed to define and test.env).
+  // vite.config.ts only scrubs the test_env copy passed to define and test.env,
+  // so src/setup-tests-node.ts must clean process.env before tests run.
   test("runner boot leaves no scrubbed credential keys on process.env", () => {
     expect(Object.keys(process.env).filter(is_scrubbed_test_env_key)).toEqual(
       []
     );
+  });
+
+  // src/setup-tests-node.ts only cleans process.env in node workers, so
+  // vite.config.ts must scrub test_env for browser define and project test.env.
+  test("vite.config.ts strips ambient credentials from browser define and project test.env", () => {
+    const prev_env = { ...process.env };
+    onTestFinished(() => {
+      for (const k of Object.keys(process.env)) {
+        if (!(k in prev_env)) delete process.env[k];
+      }
+      Object.assign(process.env, prev_env);
+    });
+    process.env.OPENAI_API_KEY = "sk-ambient-test";
+    process.env.HOSTING_TOKEN = "hosting-ambient-test";
+
+    const resolved =
+      typeof vite_config === "function"
+        ? vite_config({ command: "serve", mode: "test" })
+        : vite_config;
+    if (resolved instanceof Promise) {
+      throw new Error("expected synchronous vite config");
+    }
+    const projects = (resolved.test?.projects ?? []).filter(
+      (
+        p
+      ): p is Exclude<
+        typeof p,
+        string | Promise<unknown> | ((...args: never[]) => unknown)
+      > => typeof p === "object" && p !== null && "test" in p
+    );
+    const browser = projects.find((p) => p.test?.name === "browser");
+    const node = projects.find((p) => p.test?.name === "node");
+
+    expect(browser?.define).toBeDefined();
+    expect(browser?.define).not.toHaveProperty("process.env.OPENAI_API_KEY");
+    expect(browser?.define).not.toHaveProperty("process.env.HOSTING_TOKEN");
+    expect(browser?.define?.["process.env.BASE_URL"]).toBe(
+      JSON.stringify("http://localhost:4200")
+    );
+
+    expect(browser?.test?.env).not.toHaveProperty("OPENAI_API_KEY");
+    expect(browser?.test?.env).not.toHaveProperty("HOSTING_TOKEN");
+    expect(browser?.test?.env?.BASE_URL).toBe("http://localhost:4200");
+
+    expect(node?.test?.env).not.toHaveProperty("OPENAI_API_KEY");
+    expect(node?.test?.env).not.toHaveProperty("HOSTING_TOKEN");
+    expect(node?.test?.env?.BASE_URL).toBe("http://localhost:4200");
   });
 
   test("scrubs provider credentials and unset test-env keys (even when undefined) while preserving filler and system vars", () => {
@@ -91,8 +139,6 @@ describe("scrub_ambient_credentials", () => {
     }
   });
 
-  // pin: fails when OPTIONAL_KEYS or .env.test drifts out of sync with
-  // UNSET_TEST_ENV_KEYS.
   test("UNSET_TEST_ENV_KEYS stays in sync with OPTIONAL_KEYS and .env.test", () => {
     const env_test = read_env_test();
     expect(env_test.size).toBeGreaterThan(0);

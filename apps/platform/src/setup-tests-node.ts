@@ -1,7 +1,7 @@
 import { scrub_ambient_credentials } from "../utils/scrub-test-env";
 
-// runs before test modules import so ambient credentials and unset optional
-// keys fail fast on process.env.
+// vite.config.ts only scrubs its test_env copy, not the worker's inherited
+// process.env; scrub before test modules import so unstubbed reads fail fast.
 scrub_ambient_credentials(process.env);
 
 // PageTransitionEvent is a browser global (pagehide/pageshow's event type);

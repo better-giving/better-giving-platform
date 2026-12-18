@@ -69,8 +69,8 @@ export default defineConfig((config) => {
     !is_test && !is_typegen && !is_task_graph_read(),
     config.command === "build" ? "build" : "serve"
   );
-  // strip ambient credentials and optional keys .env.test leaves unset before
-  // forwarding to define and test.env.
+  // check_env merges shell vars into env; copy and scrub for vitest so browser
+  // define and project test.env never inherit ambient credentials.
   const test_env = is_test ? { ...env } : env;
   if (is_test) scrub_ambient_credentials(test_env);
   // vite base for content-hashed client assets: "/" locally, the durable
@@ -291,8 +291,8 @@ export default defineConfig((config) => {
           // `import.meta.env.X`. defining the other spelling makes the value a
           // literal, so nothing depends on when a `process` object appears
           // relative to an esm-hoisted import graph.
-          // NODE_ENV is vite's own define. `env` carries the whole shell
-          // environment, and esbuild rejects a define key it can't parse as an
+          // NODE_ENV is vite's own define. `test_env` still carries non-scrubbed shell
+          // vars, and esbuild rejects a define key it can't parse as an
           // identifier chain (`npm_config_@scope:registry` and the like).
           // scoped to this project — never inlined into the app build.
           define: {
