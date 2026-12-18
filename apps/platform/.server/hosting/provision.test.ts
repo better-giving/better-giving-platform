@@ -39,6 +39,7 @@ import {
   get_site,
   release_repair_key,
   reserve_site,
+  update_site_if_unchanged,
 } from "./registry";
 import { refresh_site } from "./sites";
 
@@ -1075,9 +1076,11 @@ describe("rerun", () => {
       // updated_at to now(), otherwise the 120 s lease would restart at t=90 s
       const orig_put = hosting.put_tenant.bind(hosting);
       let first_call = true;
+      let pre_fail_row: Awaited<ReturnType<typeof get_site>> = null;
       hosting.put_tenant = async (...put_args) => {
         if (first_call) {
           first_call = false;
+          pre_fail_row = await get_site(as_db(t.db), npo.id);
           await orig_put(...put_args);
           vi.setSystemTime(Date.now() + PUT_TENANT_TIMEOUT_MS);
           throw timed_out();
@@ -1089,6 +1092,13 @@ describe("rerun", () => {
       expect(first.site.state).toBe("creating");
       expect(first.site.last_error).toBe("hosting timed out");
       expect(hosting.count("put_tenant")).toBe(1);
+      // keep_lease still advances updated_at by 1 ms so a stale CAS writer
+      // holding the pre-failure row cannot overwrite last_error
+      expect(
+        await update_site_if_unchanged(as_db(t.db), pre_fail_row!, {
+          last_error: "stale",
+        })
+      ).toBeNull();
 
       // 15 s after the timeout (105 s into the 120 s lease): still inside the
       // grace window, so no racing put_tenant starts
@@ -1110,6 +1120,25 @@ describe("rerun", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  test("finish_endpoint refuses to mark ready or opened when credentials are cleared during test.ping", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+
+    const r = await run(hosting, npo.id, {
+      transport: async () => {
+        await t.db
+          .update(hosted_sites)
+          .set({ connector_key_sealed: null })
+          .where(eq(hosted_sites.npo_id, npo.id));
+        return { ok: true, status: 204, excerpt: "", reason: null };
+      },
+    });
+
+    expect(r.ready).toBe(false);
+    expect(r.site.ready_at).toBeNull();
+    expect(r.site.opened_at).toBeNull();
   });
 
   test.each(["creating", "failed", "paused"] as const)(

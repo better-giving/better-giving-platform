@@ -22,7 +22,7 @@ export default function Layout() {
         <div className="grid z-10 w-full px-4 py-6 sm:px-6 md:p-0 md:pr-8 md:pb-6">
           <Outlet context={user} />
         </div>
-        <div className="col-span-full flex flex-col gap-x-6 gap-y-1 border-t border-hairline p-4 text-sm text-gray-11 sm:px-6 md:flex-row md:flex-wrap md:items-center md:justify-between">
+        <div className="col-span-full flex flex-col gap-x-6 gap-y-3 border-t border-hairline p-4 text-sm text-gray-11 sm:px-6 md:flex-row md:flex-wrap md:items-center md:justify-between">
           <IdentitySummary reg={reg} />
           <Reference id={reg.id} />
         </div>

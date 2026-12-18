@@ -9,7 +9,7 @@ import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 import { FormButtons } from "./form-buttons";
 
 export { ErrorBoundary } from "#/components/error";
-export { action } from "./api";
+export { action, loader } from "./api";
 
 export const meta: MetaFunction = ({ matches }) =>
   admin_page_meta("Bank account details", matches);

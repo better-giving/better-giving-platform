@@ -11,7 +11,22 @@ import { enqueue } from "$/kit/queue";
 import { db } from "$/pg/db";
 import { bapp_get, bapp_put, npo_bapp_count } from "$/pg/queries/banking";
 
+/** deploy-skew stub: old client bundles still hold `hasLoader: true` for this
+ * route and request `.data` on client navigation; returning `{ step: null }`
+ * skips the retired code step without triggering SingleFetchNoResultError */
+export const loader = () => ({ step: null });
+
+const is_form = (request: Request) => {
+  const type = request.headers.get("content-type") ?? "";
+  return (
+    type.startsWith("application/x-www-form-urlencoded") ||
+    type.startsWith("multipart/form-data")
+  );
+};
+
 export const action: ActionFunction = async (args) => {
+  // deploy-skew stub: an open old `<BankCodeStep />` tab submits a form post
+  if (is_form(args.request)) return { state: "ok", sent: true, wait_s: 0 };
   const payload = await args.request.json();
   const p = v.safeParse(schema, payload);
   if (p.issues) return resp.fail(400, p.issues[0].message);

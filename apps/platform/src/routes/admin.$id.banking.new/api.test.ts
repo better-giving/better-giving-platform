@@ -27,7 +27,7 @@ vi.mock("#/.server/toast", async () => {
 // --- imports (after mocks hoisted) ---
 
 import { admin_ctx, user_ctx } from "#/.server/auth";
-import { action } from "./api";
+import { action, loader } from "./api";
 
 const OWN_NPO = 11;
 const OTHER_NPO = 22;
@@ -75,6 +75,8 @@ describe("new banking application", () => {
     );
     expect(q.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({
+        id: "banking-new",
+        dedupe: `banking.new_${OWN_NPO}_40000001`,
         payload: expect.objectContaining({
           npo_id: OWN_NPO,
           bank_id: "40000001",
@@ -83,6 +85,21 @@ describe("new banking application", () => {
         }),
       })
     );
+  });
+
+  it("answers deploy-skew loader and form requests from old clients cleanly", async () => {
+    expect(loader()).toEqual({ step: null });
+    const res = await (action as any)({
+      request: new Request(`https://app.test/admin/${OWN_NPO}/banking/new`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: "intent=send",
+      }),
+      params: { id: String(OWN_NPO) },
+      context: { get: () => undefined },
+    });
+    expect(res).toEqual({ state: "ok", sent: true, wait_s: 0 });
+    expect(q.bapp_put).not.toHaveBeenCalled();
   });
 
   it("re-sends the notice on a retried submit, which the dedupe id collapses", async () => {
@@ -100,6 +117,8 @@ describe("new banking application", () => {
     expect(res.status).toBe(302);
     expect(q.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({
+        id: "banking-new",
+        dedupe: `banking.new_${OWN_NPO}_40000001`,
         payload: expect.objectContaining({
           npo_id: OWN_NPO,
           bank_id: "40000001",

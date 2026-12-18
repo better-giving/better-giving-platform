@@ -90,9 +90,9 @@ function OpenSite({ url }: IOpenSite) {
       <ExtLink
         href={url}
         aria-label="Open your site"
-        className="relative inline-grid size-5 shrink-0 place-items-center-safe rounded text-gray-12 after:absolute after:inset-[calc((100%-var(--ds-hit-target))/2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:hidden"
+        className="relative inline-grid size-4 shrink-0 place-items-center-safe rounded text-gray-12 active:translate-y-px after:absolute after:inset-[calc((100%-var(--ds-hit-target))/2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:hidden"
       >
-        <ExternalLinkIcon aria-hidden="true" className="size-4" />
+        <ExternalLinkIcon aria-hidden="true" className="icon-md" />
       </ExtLink>
     </>
   );

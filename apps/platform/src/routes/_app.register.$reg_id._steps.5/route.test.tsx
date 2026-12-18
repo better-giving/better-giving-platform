@@ -1,6 +1,6 @@
 import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { cleanup, render } from "vitest-browser-react";
 import { page } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { resp } from "@/helpers/https";
@@ -92,7 +92,7 @@ describe("step 5 summary", () => {
     await expect
       .element(rejected.getByText(/If you are happy with the details/))
       .toBeVisible();
-    await rejected.unmount();
+    await cleanup();
 
     const in_review = await at("02");
     await expect

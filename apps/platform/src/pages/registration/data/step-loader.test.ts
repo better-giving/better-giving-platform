@@ -174,7 +174,14 @@ describe("an accepted application", () => {
   test("still reads as in review until its site is ready", async () => {
     await accept(true);
 
-    expect(await step_loader(5)(args("5"))).toMatchObject({ status: "02" });
+    const step = (await step_loader(5)(args("5"))) as Record<string, unknown>;
+    expect(step.status).toBe("02");
+    expect(step.status_approved_npo_id).toBeUndefined();
+    const layout = (await reg_loader(args("5"))) as {
+      reg: Record<string, unknown>;
+    };
+    expect(layout.reg.status).toBe("02");
+    expect(layout.reg.status_approved_npo_id).toBeUndefined();
     const res = (await step_loader(4)(args("4"))) as Response;
     expect(res.headers.get("location")).toBe(`/register/${RID}/5`);
   });

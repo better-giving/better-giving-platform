@@ -36,9 +36,8 @@ export function Loaded({ classes = "", ...props }: Props) {
   // a hosted nonprofit's landing is its balances, what is owed next and what
   // was paid: its other numbers are on its own site
   const hosted = !!data?.site_menu;
-  const move_btn = hosted
-    ? "btn btn-secondary min-w-0 max-[375px]:flex-col max-[375px]:gap-1 px-2 sm:px-6"
-    : "btn btn-secondary min-w-0 flex-col gap-1 px-2 sm:flex-row sm:gap-2 sm:px-6";
+  const move_btn =
+    "btn btn-secondary min-w-0 flex-col gap-1 px-2 sm:flex-row sm:gap-2 sm:px-6";
 
   return (
     <div className={classes}>
@@ -153,9 +152,7 @@ export function Loaded({ classes = "", ...props }: Props) {
           </>
         )}
       </div>
-      <div
-        className={`grid grid-cols-3 gap-2 sm:gap-3 ${hosted ? "mt-5" : "mt-4"}`}
-      >
+      <div className="grid grid-cols-3 gap-2 sm:gap-3 mt-4">
         <NavLink to="deposit" className={move_btn}>
           <ArrowUpFromLineIcon className="icon-sm" />
           Deposit
@@ -171,9 +168,7 @@ export function Loaded({ classes = "", ...props }: Props) {
       </div>
 
       {/** div scopes when the sticky header ends */}
-      <div
-        className={`@container/period grid ${hosted ? "mt-5 gap-6" : "mt-10 gap-8"}`}
-      >
+      <div className="@container/period mt-10 grid gap-8">
         <section>
           <div className="flex items-center gap-x-2 mb-2">
             <h4 className="text-lg">Grant items</h4>
@@ -406,7 +401,7 @@ function NextPayout({ bal_cash, threshold, date }: INextPayout) {
       to={{ pathname: "payout-min", search: `?min=${threshold}` }}
       replace
       preventScrollReset
-      className="link"
+      className="link underline"
     >
       {to_usd(threshold, 2)} minimum
     </Link>

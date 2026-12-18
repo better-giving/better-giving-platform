@@ -487,12 +487,12 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
   });
 
   it.each([
-    ["added", handle_banking_new_account],
-    ["default", handle_banking_set_default],
-    ["removed", handle_banking_deleted],
+    ["added", "Bank account added", handle_banking_new_account],
+    ["default", "Default bank account changed", handle_banking_set_default],
+    ["removed", "Bank account removed", handle_banking_deleted],
   ] as const)(
     "emails the money team when a bank account is %s",
-    async (change, send) => {
+    async (change, subject_part, send) => {
       const npo = await nonprofit(true);
       const former = await person("former@hope.test");
       await hold(former.id, npo.id);
@@ -511,14 +511,50 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
       });
 
       expect(mail).toHaveBeenCalledOnce();
-      const { node, to } = mail.mock.calls[0]![0];
+      const { node, subject, to } = mail.mock.calls[0]![0];
       expect(to).toEqual(["money@hope.test"]);
+      expect(subject).toContain(subject_part);
       const text = await render(node as never, { plainText: true });
       expect(text).toContain("USD account ending in 1234");
       expect(text).toContain(change);
       expect(text).toContain("10:42 AM Pacific Time");
     }
   );
+
+  it("sends no bank change notice when nobody has money access", async () => {
+    const npo = await nonprofit(true);
+    await put_members(db(), npo.id, 1, [
+      { email: "other@hope.test", money: false },
+    ]);
+    const mail = vi.mocked(send_email_or_throw);
+    mail.mockClear();
+
+    await handle_banking_new_account({
+      npo_id: npo.id,
+      bank_id: "10001",
+      bank_summary: "USD account ending in 1234",
+      changed_at: "2026-12-09T18:42:00.000Z",
+    });
+
+    expect(mail).not.toHaveBeenCalled();
+  });
+
+  it("falls back cleanly when bank_summary and changed_at are omitted", async () => {
+    const npo = await nonprofit(true);
+    await put_members(db(), npo.id, 1, [
+      { email: "money@hope.test", money: true },
+    ]);
+    const mail = vi.mocked(send_email_or_throw);
+    mail.mockClear();
+
+    await handle_banking_deleted({ npo_id: npo.id });
+
+    expect(mail).toHaveBeenCalledOnce();
+    const { node } = mail.mock.calls[0]![0];
+    const text = await render(node as never, { plainText: true });
+    expect(text).toContain("A bank account was removed");
+    expect(text).not.toContain("Pacific Time");
+  });
 
   it("are the membership rows while no list is stored", async () => {
     const npo = await nonprofit(true);

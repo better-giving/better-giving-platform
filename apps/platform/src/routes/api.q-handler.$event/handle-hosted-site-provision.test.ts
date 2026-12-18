@@ -422,6 +422,74 @@ describe("the welcome email", () => {
     expect(send_email_or_throw).toHaveBeenCalledOnce();
   });
 
+  test("concurrent send_welcome calls send only one email", async () => {
+    const npo_id = await accepted_npo();
+    await handle_hosted_site_provision(
+      db(),
+      { npo_id },
+      NOT_LAST,
+      new FakeHosting()
+    );
+    await update_site(db(), npo_id, { welcomed_at: null });
+    send_email_or_throw.mockReset();
+
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    send_email_or_throw.mockImplementationOnce(async () => {
+      await gate;
+    });
+
+    const first = send_welcome(db(), npo_id);
+    const second = send_welcome(db(), npo_id);
+    release();
+    await Promise.all([first, second]);
+
+    expect(send_email_or_throw).toHaveBeenCalledOnce();
+    expect((await get_site(db(), npo_id))!.welcomed_at).not.toBeNull();
+  });
+
+  test("greets as 'Hi there,' when the registrant first name is blank", async () => {
+    const npo_id = await accepted_npo();
+    await test_db
+      .current!.db.update(registrations)
+      .set({ r_first_name: "" })
+      .where(eq(registrations.status_approved_npo_id, npo_id));
+
+    await handle_hosted_site_provision(
+      db(),
+      { npo_id },
+      NOT_LAST,
+      new FakeHosting()
+    );
+
+    const { node } = send_email_or_throw.mock.calls[0]![0];
+    const text = await render(node as never, { plainText: true });
+    expect(text).toContain("Hi there,");
+  });
+
+  test("releases welcomed_at when no approved application exists for the nonprofit", async () => {
+    const npo_id = await accepted_npo();
+    await handle_hosted_site_provision(
+      db(),
+      { npo_id },
+      NOT_LAST,
+      new FakeHosting()
+    );
+    await update_site(db(), npo_id, { welcomed_at: null });
+    await test_db
+      .current!.db.delete(registrations)
+      .where(eq(registrations.status_approved_npo_id, npo_id));
+    send_email_or_throw.mockReset();
+
+    await expect(send_welcome(db(), npo_id)).rejects.toThrow(
+      `no application for nonprofit ${npo_id}`
+    );
+    expect(send_email_or_throw).not.toHaveBeenCalled();
+    expect((await get_site(db(), npo_id))!.welcomed_at).toBeNull();
+  });
+
   test("a refused send is thrown for the queue, and the retry sends it", async () => {
     const npo_id = await accepted_npo();
     const hosting = new FakeHosting();

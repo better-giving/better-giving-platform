@@ -74,11 +74,17 @@ describe("set default payout method", () => {
     expect(q.bapp_set_default).toHaveBeenCalledWith(String(BANK_ID), OWN_NPO);
     expect(q.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({
+        id: "banking-default",
+        dedupe: expect.stringMatching(
+          new RegExp(
+            `^banking\\.default_${OWN_NPO}_${BANK_ID}_\\d{4}-\\d{2}-\\d{2}T`
+          )
+        ),
         payload: {
           npo_id: OWN_NPO,
           bank_id: String(BANK_ID),
           bank_summary: "USD account ending in 4417",
-          changed_at: expect.any(String),
+          changed_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
         },
       })
     );
