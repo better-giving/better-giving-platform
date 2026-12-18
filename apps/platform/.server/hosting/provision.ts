@@ -476,7 +476,7 @@ async function finish_endpoint(
 }
 
 /** pushes the nonprofit's current readiness immediately once a hosted site's
- * event endpoint passes its signed test. covers both a fresh tenant
+ * event endpoint passes its test delivery. covers both a fresh tenant
  * (`revision === 0`, which would otherwise wait for the cron) and an existing
  * one whose latest `availability.changed` predates the new endpoint (skipped
  * by `queue_missed` and `fan_out_missing`). best-effort: errors are reported
