@@ -48,7 +48,7 @@ export const action = partner_route(
       return problem("idempotency_conflict");
 
     const registry = hosting_client();
-    if (!registry) return provider_error(503);
+    if (!registry) return provider_error(503, undefined, 60);
     // Hosting arbitrates versions, even on retries when an acknowledgement was lost.
     try {
       await registry.put_notification_address(site.label, body.output);
@@ -59,7 +59,7 @@ export const action = partner_route(
         if (error.status === 422) return problem("unprocessable");
         if (error.status === 429) return rate_limited(60);
         if (error.code === "timeout") return provider_error(504);
-        if (error.retryable) return provider_error(503);
+        if (error.retryable) return provider_error(503, undefined, 60);
       }
       return provider_error(502);
     }

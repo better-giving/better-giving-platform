@@ -290,6 +290,26 @@ describe("requests", () => {
       code: "timeout",
     });
 
+    const body_drop = create_hosting_client({
+      binding: {
+        fetch: vi.fn(async () => ({
+          ok: true,
+          status: 200,
+          text: async () => {
+            throw new TypeError("stream closed");
+          },
+        })) as unknown as typeof fetch,
+      },
+    });
+    await expect(
+      body_drop.put_notification_address("hope", { version: 7, email: null })
+    ).rejects.toMatchObject({
+      name: "HostingError",
+      status: null,
+      retryable: true,
+      code: "unreachable",
+    });
+
     const echoed = create_hosting_client({
       binding: {
         fetch: vi.fn(async () => problem(422, "bad address Ops@example.org")),

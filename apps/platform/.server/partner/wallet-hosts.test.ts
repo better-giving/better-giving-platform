@@ -612,6 +612,47 @@ describe("wallet host registry", () => {
     ).toBeNull();
   });
 
+  test("sweep_wallet_domains does not wipe a domain settled mid-sweep, and ensure_wallet_host re-queues a claimed host", async () => {
+    const t = await seed_tenant();
+    const stripe = fake_stripe();
+    await wh.ensure_wallet_host(db(), t.npo_id, "raced.better.giving");
+
+    // simulate an inline settle landing while sweep's list pagination is in flight
+    const original_list = stripe.calls.list.getMockImplementation()!;
+    stripe.calls.list.mockImplementationOnce(async (p) => {
+      const page = await original_list(p);
+      await wh.settle_wallet_host(db(), stripe.client, "raced.better.giving");
+      return page;
+    });
+
+    await wh.sweep_wallet_domains(db(), stripe.client);
+
+    const [kept] = await test_db.db
+      .select()
+      .from(partner_wallet_hosts)
+      .where(eq(partner_wallet_hosts.host, "raced.better.giving"));
+    expect(kept).toMatchObject({
+      stripe_domain_id: "pmd_1",
+      created_by_registry: true,
+      enabled: true,
+    });
+
+    // active claimed_until lease causes ensure_wallet_host to re-mark due
+    await test_db.db
+      .update(partner_wallet_hosts)
+      .set({
+        claimed_until: sql`now() + interval '5 minutes'`,
+        next_attempt_at: null,
+      })
+      .where(eq(partner_wallet_hosts.host, "raced.better.giving"));
+    await wh.ensure_wallet_host(db(), t.npo_id, "raced.better.giving");
+    const [requeued] = await test_db.db
+      .select()
+      .from(partner_wallet_hosts)
+      .where(eq(partner_wallet_hosts.host, "raced.better.giving"));
+    expect(requeued.next_attempt_at).not.toBeNull();
+  });
+
   test("ensure_wallet_host seeds idempotently without disturbing existing hosts, upgrades waiting/refused, and preserves backoff", async () => {
     const t = await seed_tenant();
     const stripe = fake_stripe();

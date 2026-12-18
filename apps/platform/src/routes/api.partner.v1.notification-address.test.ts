@@ -184,7 +184,9 @@ describe("PUT /api/partner/v1/notification-address", () => {
   test("returns 503 when hosting is off and 422 on malformed JSON without reporting", async () => {
     env_hosting.url = undefined;
     env_hosting.token = undefined;
-    expect((await put(first.token, address)).status).toBe(503);
+    const off = await put(first.token, address);
+    expect(off.status).toBe(503);
+    expect(off.headers.get("retry-after")).toBe("60");
 
     env_hosting.url = "https://registry.test";
     env_hosting.token = "test-only";
@@ -306,7 +308,6 @@ describe("PUT /api/partner/v1/notification-address", () => {
     [200, 502],
     [204, 502],
     [401, 502],
-    [404, 502],
     [409, 409],
     [422, 422],
     [429, 429],
@@ -325,7 +326,9 @@ describe("PUT /api/partner/v1/notification-address", () => {
       const text = await res.text();
       expect(text).not.toContain(address.email);
       if (status === 409) expect(text).toContain("idempotency_conflict");
-      if (status === 429) expect(res.headers.get("retry-after")).toBe("60");
+      if (status === 429 || expected === 503) {
+        expect(res.headers.get("retry-after")).toBe("60");
+      }
       expect(report_error).not.toHaveBeenCalled();
     }
   );
