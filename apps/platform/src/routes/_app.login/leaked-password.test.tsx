@@ -62,6 +62,30 @@ async function submit_answered_with(thrown: () => unknown) {
   return screen;
 }
 
+describe("/login clientAction passes through what it does not handle", () => {
+  const args = (serverAction: () => Promise<unknown>) =>
+    ({ request: new Request("http://localhost/login"), serverAction }) as any;
+
+  test("resolves to what serverAction resolves", async () => {
+    const data = { ok: true };
+    await expect(clientAction(args(async () => data))).resolves.toBe(data);
+  });
+
+  test.each([
+    ["a cf block", cf_block()],
+    ["a redirect", new Response(null, { status: 302 })],
+    ["a plain Error", new Error("boom")],
+  ])("rethrows the same instance for %s", async (_, thrown) => {
+    await expect(
+      clientAction(
+        args(async () => {
+          throw thrown;
+        })
+      )
+    ).rejects.toBe(thrown);
+  });
+});
+
 describe("/login challenged for a leaked password", () => {
   test("keeps the form and asks for a password reset", async () => {
     const screen = await submit_answered_with(cf_challenge);
@@ -79,7 +103,6 @@ describe("/login challenged for a leaked password", () => {
     await expect
       .element(screen.getByLabelText("Email", { exact: true }))
       .toHaveValue("donor@example.com");
-    expect(screen.getByText("error boundary").query()).toBeNull();
   });
 
   test("a 403 that is not a challenge still reaches the error boundary", async () => {

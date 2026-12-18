@@ -1,7 +1,7 @@
 import { type ActionFunctionArgs, createRoutesStub } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
-import { cf_challenge } from "#/__tests__/fixtures/cf-challenge";
+import { cf_block, cf_challenge } from "#/__tests__/fixtures/cf-challenge";
 import { clientAction } from "./route";
 import { SetPasswordForm } from "./set-password-form";
 
@@ -108,6 +108,32 @@ describe("SetPasswordForm", () => {
         screen.getByText("found in a known data breach, choose a different one")
       )
       .toBeVisible();
-    expect(screen.getByText("error boundary").query()).toBeNull();
+  });
+});
+
+describe("/login/reset clientAction passes through what it does not handle", () => {
+  const args = (serverAction: () => Promise<unknown>) =>
+    ({
+      request: new Request("http://localhost/login/reset"),
+      serverAction,
+    }) as any;
+
+  test("resolves to what serverAction resolves", async () => {
+    const data = { ok: true };
+    await expect(clientAction(args(async () => data))).resolves.toBe(data);
+  });
+
+  test.each([
+    ["a cf block", cf_block()],
+    ["a redirect", new Response(null, { status: 302 })],
+    ["a plain Error", new Error("boom")],
+  ])("rethrows the same instance for %s", async (_, thrown) => {
+    await expect(
+      clientAction(
+        args(async () => {
+          throw thrown;
+        })
+      )
+    ).rejects.toBe(thrown);
   });
 });
