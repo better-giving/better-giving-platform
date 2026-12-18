@@ -33,15 +33,29 @@ describe("the site-live email", () => {
     expect(html).not.toContain("Sign in at hope-water.better.giving");
   });
 
-  test("names the moment the link stops, not only its day", async () => {
-    const html = await html_of({
-      ...data,
-      join: {
-        url: "https://hope-water.better.giving/join?token=t1",
-        expires_at: "2026-12-26T09:00:00.000Z",
-      },
-    });
+  test.each([
+    {
+      season: "winter, Pacific date behind UTC",
+      expires_at: "2026-12-26T03:00:00.000Z",
+      expected: "expires December 25, 2026, at 7:00 PM PST",
+    },
+    {
+      season: "summer, daylight time",
+      expires_at: "2026-07-01T16:30:00.000Z",
+      expected: "expires July 1, 2026, at 9:30 AM PDT",
+    },
+  ])(
+    "names the moment the link stops in Pacific time, not only its day ($season)",
+    async ({ expires_at, expected }) => {
+      const html = await html_of({
+        ...data,
+        join: {
+          url: "https://hope-water.better.giving/join?token=t1",
+          expires_at,
+        },
+      });
 
-    expect(html).toContain("expires December 26, 2026, at 1:00 AM PST");
-  });
+      expect(html).toContain(expected);
+    }
+  );
 });
