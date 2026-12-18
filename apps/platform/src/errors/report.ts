@@ -133,6 +133,7 @@ const DRIVER_CODES: Readonly<Record<string, string>> = {
     "PG_CLIENT_CONNECTION_ERROR",
   "Client was closed and is not queryable": "PG_CLIENT_CLOSED",
   "Network connection lost": "WORKERD_NETWORK_CONNECTION_LOST",
+  "Network connection lost.": "WORKERD_NETWORK_CONNECTION_LOST",
 };
 
 const DRIVER_NAMES: Readonly<Record<string, string>> = {
