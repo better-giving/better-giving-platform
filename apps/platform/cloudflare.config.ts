@@ -451,20 +451,20 @@ export default defineConfig(({ isPreview }) => {
       // logs and traces persist to Workers Observability next to bugsink, which
       // stays the error tracker. errors/report.ts logs one json object per
       // report, so its fields are indexed there. redactQueryString drops query
-      // strings from logged and traced urls: finnhub calls carry the api key in
-      // `?token=` (.server/kit/finnhub.ts), and magic-link
-      // (src/.server/auth/resume-link.ts), password-reset
-      // (src/.server/auth/password-reset.ts) and photo-upload
-      // (src/routes/photo-upload.tsx) urls carry their tokens in query params;
-      // outgoing hosted photo uploads pass the site token in the Authorization
-      // header (.server/connector/hosted-photo.ts), so no active route or fetch
-      // puts credentials in `url.path`. server source maps need no field here:
-      // vite.config.ts sets the ssr environment's build.sourcemap, and
-      // `cf deploy` scans the bundle folder, marks every `.map` a `sourcemap`
-      // module (@cloudflare/build-output-utils scanModules) and uploads them as
-      // `application/source-map` parts with the Worker (cf@1.0.0, on unless the
-      // deploy is a temporary-account one). the client's maps are deleted at
-      // build.
+      // strings from logged and traced urls: finnhub (`?token=` in
+      // .server/kit/finnhub.ts), openexchange (`?app_id=` in
+      // src/routes/api.cron.currencies/handler.ts), magic-link
+      // (src/.server/auth/login-link.ts, src/.server/auth/resume-link.ts),
+      // password-reset (src/.server/auth/password-reset.ts) and photo-upload
+      // (src/routes/photo-upload.tsx) urls carry keys or tokens in query
+      // params; outgoing hosted photo uploads pass the site token in the
+      // Authorization header (.server/connector/hosted-photo.ts). server source
+      // maps need no field here: vite.config.ts sets the ssr environment's
+      // build.sourcemap, and `cf deploy` scans the bundle folder, marks every
+      // `.map` a `sourcemap` module (@cloudflare/build-output-utils
+      // scanModules) and uploads them as `application/source-map` parts with
+      // the Worker (cf@1.0.0, on unless the deploy is a temporary-account one).
+      // the client's maps are deleted at build.
       observability: {
         enabled: true,
         redactQueryString: true,

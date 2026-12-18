@@ -159,10 +159,11 @@ describe("cloudflare.config.ts stages", () => {
     }
   });
 
-  // all active routes and outbound fetches keep tokens out of url paths (query
-  // params redacted via redactQueryString, hosted photo token in Authorization)
-  test("logs and traces are on for both stages, and the compatibility flags hold", async () => {
-    for (const w of [await load(), await load("production")]) {
+  // pins Workers Observability logs and traces on across staging, production
+  // and preview configs so a config edit does not silently drop tracing
+  test("logs and traces are on across stages and previews, and the compatibility flags hold", async () => {
+    const preview = (await load_config(undefined, true)).worker;
+    for (const w of [await load(), await load("production"), preview]) {
       expect(w.observability?.enabled).toBe(true);
       expect(w.observability?.logs?.enabled).toBe(true);
       expect(w.observability?.traces?.enabled).toBe(true);
@@ -254,10 +255,11 @@ describe("cloudflare.config.ts stages", () => {
     expect(refs).toEqual([{ specifier: "./workers/app.ts", cf_worker: true }]);
   });
 
-  // finnhub's api key rides `?token=`; magic-link, password-reset and
-  // photo-upload urls carry their tokens in query params
+  // finnhub's api key rides `?token=`, openexchange rides `?app_id=`, and
+  // magic-link, password-reset and photo-upload urls carry tokens in query params
   test("query strings, which carry api keys and tokens, stay out of logged and traced urls", async () => {
-    for (const w of [await load(), await load("production")]) {
+    const preview = (await load_config(undefined, true)).worker;
+    for (const w of [await load(), await load("production"), preview]) {
       expect(w.observability?.redactQueryString).toBe(true);
     }
   });

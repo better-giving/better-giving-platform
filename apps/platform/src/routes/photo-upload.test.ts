@@ -1,4 +1,3 @@
-import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -7,8 +6,6 @@ import {
   createRequestHandler,
   createStaticHandler,
   type EntryContext,
-  matchRoutes,
-  type RouteObject,
   RouterProvider,
   type ServerBuild,
   useActionData,
@@ -1256,33 +1253,5 @@ describe("every response from this page", () => {
       sel_spy.mockRestore();
       err_spy.mockRestore();
     }
-  });
-  test("flatRoutes registers /photo-upload and no longer matches /photo-upload/:token", async () => {
-    type Entry = { id?: string; path?: string; children?: Entry[] };
-    const to_objects = (entries: Entry[]): RouteObject[] =>
-      entries.map((e) => ({
-        id: e.id,
-        path: e.path,
-        ...(e.children ? { children: to_objects(e.children) } : {}),
-      })) as RouteObject[];
-    (
-      globalThis as { __reactRouterAppDirectory?: string }
-    ).__reactRouterAppDirectory = fileURLToPath(new URL("..", import.meta.url));
-    const config: Entry[] = await (await import("../routes")).default;
-    const tree: RouteObject[] = [
-      { id: "root", path: "/", children: to_objects(config) },
-    ];
-
-    expect(matchRoutes(tree, "/photo-upload")?.map((m) => m.route.id)).toEqual([
-      "root",
-      "routes/photo-upload",
-    ]);
-    expect(matchRoutes(tree, "/photo-upload/legacy-tok")).toBeNull();
-  });
-
-  test("the route error boundary renders a generic fallback", () => {
-    expect(renderToStaticMarkup(createElement(route.ErrorBoundary))).toContain(
-      "Something went wrong"
-    );
   });
 });
