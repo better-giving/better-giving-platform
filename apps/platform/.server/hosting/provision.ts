@@ -707,9 +707,9 @@ export async function send_welcome(db: DbOrTx, npo_id: number): Promise<void> {
         .for("update");
       if (!row) return;
       const put_back = {
-        // unsent links go back only to a site still live: one that failed
-        // while the mail was out has had its links cleared, and a paused one
-        // keeps whatever links it holds but takes none of these back
+        // unsent links go back only to a site still live: one that left live
+        // while the mail was out (failed or paused) keeps whatever links it
+        // holds but takes none of these back
         ...(row.state === "live"
           ? {
               join_links_sealed: sealed_links(

@@ -80,7 +80,8 @@ export const hosted_sites = pgTable(
     // the members' join links from the newest create answer that named them,
     // as sealed JSON. bearer links: held only until the email that carries
     // them is claimed for sending (put back if sending fails, but only while
-    // the site is still live) or the site fails. each link also expires; an
+    // the site is still live) or the platform marks the site failed; a failed
+    // tenant reported by hosting keeps them. each link also expires; an
     // expired one is dropped whenever the row's links are next written
     join_links_sealed: text("join_links_sealed"),
     created_at: timestamptz_now("created_at"),
