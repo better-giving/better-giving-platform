@@ -1,6 +1,6 @@
 // `/donations/:id` stays frameable alongside `/forms/:id` and
 // `/donate-widget/:id` because plain `<iframe src="…">` embeds navigate to it
-// after checkout (components/donation/common/redirect.ts).
+// after checkout (src/components/donation/common/redirect.ts).
 const FRAMEABLE_ROUTE =
   /^\/(?:(?:forms|donate-widget|donations)\/[^/]+\/?|form-embed\.js)$/i;
 
@@ -23,8 +23,9 @@ export function with_security_headers(
   // WebSocket upgrades return 101 with `.webSocket`; `new Response` rejects 101.
   if (response.status === 101) return response;
 
-  // Copy headers into a fresh Response so immutable headers (redirects,
-  // `caches.default`) never throw and streaming bodies + `Set-Cookie` survive.
+  // Redirects and `caches.default` responses carry immutable headers; copying
+  // through `Headers` avoids mutating them and keeps duplicate `Set-Cookie`
+  // headers intact.
   const headers = new Headers(response.headers);
   for (const [name, value] of ALWAYS_HEADERS) {
     if (!headers.has(name)) headers.set(name, value);
