@@ -116,6 +116,10 @@ describe("report_error preserves sanitized PG and driver codes", () => {
       [new Error("Client was closed and is not queryable"), "PG_CLIENT_CLOSED"],
       [new Error("Network connection lost"), "WORKERD_NETWORK_CONNECTION_LOST"],
       [
+        new Error("Network connection lost."),
+        "WORKERD_NETWORK_CONNECTION_LOST",
+      ],
+      [
         new DOMException("The operation was aborted.", "AbortError"),
         "ABORT_ERR",
       ],
