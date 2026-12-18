@@ -124,6 +124,41 @@ A second button sits after it in the same `action`, for example a `destructive-o
 
 Pass the buttons as `action`; a row built by hand around a `Field` puts its error under the whole row. `.field-err` is `text-align: start`, so the message begins at the input's start edge whatever the direction of the page.
 
+## Side-by-side fields
+
+Put side-by-side fields in a `.field-grid` container (from the `tokens` item): one column under 40rem (640px), two columns from 40rem, with a 16px column gap and a 20px row gap. Override columns or gaps with utilities (`md:grid-cols-2`, `sm:grid-cols-3`, `gap-6`), and span a full-width field across columns with `classes="sm:col-span-2"` or `classes="col-span-full"`.
+
+Each `.field` child takes two subgridded rows, head (label and optional `sub`) and body (control and messages, or `.field-row`), with `row-gap: 0`, so a wrapping or omitted `sub` in one column never pushes its sibling's control out of line, while the parent's `row-gap` still separates stacked rows of fields. `Field`, `DateField`, `PasswordField`, `NativeSelect` (at the default `field` size) and `Select` emit `.field` with those two slots automatically.
+
+To place a custom control (such as a read-only `<output>`) beside a `Field` in `.field-grid`, wrap it in `<div className="field">` with two direct children: `<Label className="mbe-1">` (or `<div className="field-head">` holding the label and its subtitle) and the control (or `<div className="field-body">` holding the control and any messages). `align-items: start` keeps a bare control at its own height beside an invalid sibling.
+
+```tsx
+<div className="field-grid">
+  <Field
+    label="Gross amount"
+    name="gross"
+    prefix="$"
+    sub="Total received before bank or wire charges are deducted."
+  />
+  <Field
+    label="Processing fee"
+    name="fee"
+    prefix="$"
+    sub="Charged by the bank."
+  />
+  <div className="field">
+    <Label htmlFor="net" className="mbe-1">Net settled</Label>
+    <output id="net" className="field-input flex items-center-safe">$97.00</output>
+  </div>
+  <Field
+    label="Reference ID"
+    name="ref"
+    sub="Printed on the bank statement."
+    error={errors.ref}
+  />
+</div>
+```
+
 ## Accessibility
 
 - The label is associated by `htmlFor`; help text and the message are listed in `aria-describedby` in reading order (the sub under the label, the message, the hint, then your `describedby` ids), and `aria-errormessage` and `aria-invalid` follow `error`.

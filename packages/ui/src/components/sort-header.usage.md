@@ -46,7 +46,7 @@ const on = (key: Key) => (next: SortDirection | null) => set_sort(next === null 
 - Only the sorted `th` carries `aria-sort` (`aria_sort` returns `undefined` for the others, so React writes none). The sorted ink is drawn from it: a sorted button in a cell without `aria-sort` stays gray.
 - A column that cannot be sorted (Reviewer) keeps its plain text header: no button, no mark.
 - Beside a column filter: wrap both in `<span className="inline-flex items-center-safe gap-2">`, the sort button first, the funnel after it. Under md the funnel is hidden and the filter is the toolbar trigger above the table (`column-filter`), so the cell holds the sort button alone.
-- The component renders two siblings, the button and the status region, and sets no margin.
+- The component renders two siblings, the button and the status region.
 - The component names its `th` by the label (`aria-labelledby`), so leave the `th` without `aria-label` or `aria-labelledby`. A `th` that has either keeps its own name, and the status region's text can then join it.
 
 ## Look
@@ -58,7 +58,7 @@ const on = (key: Key) => (next: SortDirection | null) => set_sort(next === null 
 - Pressed: the hover ink, 1px down.
 - Focus: a 2px `--ring` outline 2px outside the button, on the button's own corner.
 - Disabled: opacity .6 and a not-allowed cursor, no hover or press look; focus stays.
-- The hit area runs 12px above and below the button, over the table's cell padding, and 4px at each side, which meets a funnel's own hit area in the 8px between them.
+- The hit area runs 12px above and below the button, over the table's cell padding, and 4px at each side, so the funnel takes the last 2px of that area across an 8px gap. On a coarse pointer, the sort button adds 12px to the 8px gap from md up so the 44px filter target stays clear of the sort arrow.
 
 ## Accessibility
 
