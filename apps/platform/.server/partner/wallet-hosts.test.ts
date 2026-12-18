@@ -653,6 +653,67 @@ describe("wallet host registry", () => {
     expect(requeued.next_attempt_at).not.toBeNull();
   });
 
+  test("sweep_wallet_domains does not overwrite a domain re-enabled inline or actively claimed mid-sweep", async () => {
+    const t = await seed_tenant();
+    const stripe = fake_stripe();
+
+    // seed, register, then disable a registry-owned domain
+    await wh.ensure_wallet_host(db(), t.npo_id, "re-enabled.better.giving");
+    await wh.settle_wallet_host(
+      db(),
+      stripe.client,
+      "re-enabled.better.giving"
+    );
+    await wh.put_wallet_hosts(db(), t.npo_id, []);
+    await wh.drain_wallet_writes(db(), stripe.client);
+
+    // mark due for re-enable, then simulate sweep fetching the disabled snapshot
+    // before inline settle re-enables it and clears next_attempt_at
+    await wh.ensure_wallet_host(db(), t.npo_id, "re-enabled.better.giving");
+    const original_list = stripe.calls.list.getMockImplementation()!;
+    stripe.calls.list.mockImplementationOnce(async (p) => {
+      const page = await original_list(p);
+      // clone page items before settle mutates the fake in place
+      const stale = { ...page, data: page.data.map((d) => ({ ...d })) };
+      expect(stale.data[0].enabled).toBe(false);
+      await wh.settle_wallet_host(
+        db(),
+        stripe.client,
+        "re-enabled.better.giving"
+      );
+      return stale;
+    });
+
+    await wh.sweep_wallet_domains(db(), stripe.client);
+
+    const [row] = await test_db.db
+      .select()
+      .from(partner_wallet_hosts)
+      .where(eq(partner_wallet_hosts.host, "re-enabled.better.giving"));
+    expect(row).toMatchObject({
+      enabled: true,
+      next_attempt_at: null,
+    });
+    const [listed] = await wh.list_wallet_hosts(db(), t.npo_id);
+    expect(listed.wallets.apple_pay.state).toBe("active");
+
+    // an actively claimed row is also skipped by sweep page upserts
+    await test_db.db
+      .update(partner_wallet_hosts)
+      .set({
+        claimed_until: sql`now() + interval '5 minutes'`,
+        checked_at: sql`now() - interval '1 hour'`,
+      })
+      .where(eq(partner_wallet_hosts.host, "re-enabled.better.giving"));
+    stripe.domains[0].enabled = false;
+    await wh.sweep_wallet_domains(db(), stripe.client);
+    const [claimed_row] = await test_db.db
+      .select()
+      .from(partner_wallet_hosts)
+      .where(eq(partner_wallet_hosts.host, "re-enabled.better.giving"));
+    expect(claimed_row.enabled).toBe(true);
+  });
+
   test("ensure_wallet_host seeds idempotently without disturbing existing hosts, upgrades waiting/refused, and preserves backoff", async () => {
     const t = await seed_tenant();
     const stripe = fake_stripe();

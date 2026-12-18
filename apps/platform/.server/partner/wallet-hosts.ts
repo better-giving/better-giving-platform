@@ -628,11 +628,13 @@ export async function sweep_wallet_domains(
   db: Db,
   stripe: IPmdClient
 ): Promise<{ pages: number; domains: number }> {
-  // snapshot the database clock before paging Stripe so a domain created
-  // inline by `settle_wallet_host` during this sweep is not treated as gone
+  // snapshot the database clock before paging Stripe so a domain created or
+  // updated inline by `settle_wallet_host` during this sweep is neither
+  // overwritten by a stale page nor treated as gone
   const [{ started_at }] = await db
     .select({ started_at: sql<string>`now()::text` })
     .from(sql`(values (1)) as _`);
+  const sweep_guard = sql`(${partner_wallet_hosts.claimed_until} is null or ${partner_wallet_hosts.claimed_until} < now()) and (${partner_wallet_hosts.checked_at} is null or ${partner_wallet_hosts.checked_at} < ${started_at}::timestamptz)`;
   const seen = new Set<string>();
   let pages = 0;
   let starting_after: string | undefined;
@@ -652,7 +654,7 @@ export async function sweep_wallet_domains(
         .onConflictDoUpdate({
           target: partner_wallet_hosts.host,
           set: state,
-          setWhere: sql`${partner_wallet_hosts.stripe_domain_id} is null or ${partner_wallet_hosts.stripe_domain_id} = ${d.id}`,
+          setWhere: sql`(${partner_wallet_hosts.stripe_domain_id} is null or ${partner_wallet_hosts.stripe_domain_id} = ${d.id}) and ${sweep_guard}`,
         });
     }
     const last = page.data.at(-1);
@@ -666,13 +668,7 @@ export async function sweep_wallet_domains(
       id: partner_wallet_hosts.stripe_domain_id,
     })
     .from(partner_wallet_hosts)
-    .where(
-      and(
-        isNotNull(partner_wallet_hosts.stripe_domain_id),
-        sql`(${partner_wallet_hosts.claimed_until} is null or ${partner_wallet_hosts.claimed_until} < now())`,
-        sql`(${partner_wallet_hosts.checked_at} is null or ${partner_wallet_hosts.checked_at} < ${started_at}::timestamptz)`
-      )
-    );
+    .where(and(isNotNull(partner_wallet_hosts.stripe_domain_id), sweep_guard));
   const gone = known.filter((k) => k.id && !seen.has(k.id)).map((k) => k.host);
   if (gone.length > 0) {
     await db
@@ -684,7 +680,7 @@ export async function sweep_wallet_domains(
         wallets: null,
         checked_at: sql`now()`,
       })
-      .where(inArray(partner_wallet_hosts.host, gone));
+      .where(and(inArray(partner_wallet_hosts.host, gone), sweep_guard));
   }
 
   // an allowed host with no domain: one gone from Stripe, or one whose mark
