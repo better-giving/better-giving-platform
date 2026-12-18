@@ -85,11 +85,7 @@ export async function has_hosted_admin(
     .where(
       and(
         eq(hosted_sites.npo_id, npo_id),
-        or(
-          isNotNull(hosted_sites.opened_at),
-          isNotNull(hosted_sites.ready_at),
-          list_governed(npo_id)
-        )
+        or(isNotNull(hosted_sites.opened_at), list_governed(npo_id))
       )
     )
     .limit(1);

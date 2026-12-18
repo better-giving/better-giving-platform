@@ -14,7 +14,7 @@ import {
 import type { Route } from "./+types/route";
 
 /** An applicant can revisit this link during setup or after launch. Only
- * nonprofits with the classic dashboard can follow the profile prompt. */
+ * nonprofits with the classic dashboard can follow the Better Giving page prompt. */
 export const loader = async ({ request, url }: Route.LoaderArgs) => {
   const id = safeParse($int_gte1, url.searchParams.get("id"));
   if (!id.success) return null;

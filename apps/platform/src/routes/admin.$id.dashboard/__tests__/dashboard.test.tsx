@@ -1665,7 +1665,9 @@ describe("dashboard — a hosted nonprofit's payouts landing", () => {
     await expect.element(screen.getByText("$500.00")).toBeVisible();
     await expect
       .element(
-        screen.getByText(/^Next payout is .+, once \$320\.00 clears the/)
+        screen.getByText(
+          /^Next payout is .+\. Your \$320\.00 balance meets the/
+        )
       )
       .toBeVisible();
     await expect

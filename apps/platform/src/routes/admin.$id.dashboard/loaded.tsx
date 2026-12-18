@@ -415,7 +415,8 @@ function NextPayout({ bal_cash, threshold, date }: INextPayout) {
         </>
       ) : (
         <>
-          Next payout is {day}, once {to_usd(bal_cash, 2)} clears the {min}.
+          Next payout is {day}. Your {to_usd(bal_cash, 2)} balance meets the{" "}
+          {min}.
         </>
       )}
     </p>
