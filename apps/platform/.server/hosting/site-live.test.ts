@@ -32,4 +32,16 @@ describe("the site-live email", () => {
     expect(html).toContain("Accept your invitation");
     expect(html).not.toContain("Sign in at hope-water.better.giving");
   });
+
+  test("names the moment the link stops, not only its day", async () => {
+    const html = await html_of({
+      ...data,
+      join: {
+        url: "https://hope-water.better.giving/join?token=t1",
+        expires_at: "2026-12-26T09:00:00.000Z",
+      },
+    });
+
+    expect(html).toContain("expires December 26, 2026, at 1:00 AM PST");
+  });
 });

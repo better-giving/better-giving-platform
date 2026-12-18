@@ -16,13 +16,23 @@ export interface IData {
 
 const ZONE = "America/Los_Angeles";
 
-const day_of = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-US", {
+/** the moment a link stops, with its time: a date alone reads as the whole day */
+const moment_of = (iso: string) => {
+  const d = new Date(iso);
+  const day = d.toLocaleDateString("en-US", {
     month: "long",
     day: "numeric",
     year: "numeric",
     timeZone: ZONE,
   });
+  const time = d.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: ZONE,
+    timeZoneName: "short",
+  });
+  return `${day}, at ${time}`;
+};
 
 const item = { margin: "4px 0", lineHeight: "24px" } as const;
 
@@ -62,8 +72,8 @@ function Jsx({ first_name, npo_name, site_host, email, join }: IData) {
       {join ? (
         <Text>
           <Link href={join.url}>Accept your invitation</Link> to sign in at{" "}
-          {site_host} with {email}. The link is for you only and works until{" "}
-          {day_of(join.expires_at)}.
+          {site_host} with {email}. The link is for you only and expires{" "}
+          {moment_of(join.expires_at)}.
         </Text>
       ) : (
         <Text>
