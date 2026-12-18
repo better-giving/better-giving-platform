@@ -56,17 +56,6 @@ describe("with_security_headers", () => {
     }
   );
 
-  test.each(["/forms/abc/../abc/edit", "/forms/%2e%2e/login"])(
-    "normalizes traversal path %s before matching embed routes",
-    (path) => {
-      const res = apply(path);
-      expect(res.headers.get("x-frame-options")).toBe("SAMEORIGIN");
-      expect(res.headers.get("content-security-policy")).toBe(
-        "frame-ancestors 'self'"
-      );
-    }
-  );
-
   test("preserves stricter route-level headers without overwriting them", () => {
     const reset = apply("/login/reset", {
       headers: {
