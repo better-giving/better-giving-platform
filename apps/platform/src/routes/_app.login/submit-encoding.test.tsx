@@ -2,8 +2,8 @@ import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 
-// the route module re-exports its server loader/action; stub server deps so
-// only the form wiring evaluates in browser mode
+// ./route defines its server loader and action alongside Page; stub server deps
+// so only the form wiring evaluates in browser mode
 vi.mock("#/.server/auth", () => ({
   auth: {},
   get_session: vi.fn(),
