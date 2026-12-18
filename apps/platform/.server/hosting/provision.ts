@@ -170,9 +170,10 @@ const sealed_links = (links: IInvitation[]) =>
 /** keeps the links an attempt's create answer carried, while the row still
  * holds that attempt's connector key: once a newer attempt holds the row, an
  * older answer's links are dropped. `updated_at` stays, as the links change
- * nothing a guarded write compares. runs in the transaction that writes the answer's
- * tenant onto the row, so the row is never live from that answer without its
- * links: once the site opens, no later run asks hosting for them again */
+ * nothing a guarded write compares. runs in the transaction that writes the
+ * answer's tenant onto the row, so the row is never live from that answer
+ * without its links: once the site opens, no later run asks hosting for them
+ * again */
 async function keep_links(
   tx: DbOrTx,
   site: SiteRow,
@@ -654,7 +655,7 @@ async function queue_initial_readiness(
  * answer gave a join link. Each reader's own link goes in their email, a link
  * is cleared from the row once claimed, and an expired one is dropped unsent.
  * The claim is made before the mail service is contacted, so concurrent runs
- * cannot both send; a refusal puts back what it did not send (under any newer
+ * cannot both send; a failed send puts back what was not sent (under any newer
  * links) for a retry. If the worker stops abruptly, the claim may remain, and
  * its links be lost, even though the email never went out. */
 export async function send_welcome(db: DbOrTx, npo_id: number): Promise<void> {

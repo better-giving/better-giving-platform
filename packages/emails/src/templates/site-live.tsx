@@ -16,7 +16,8 @@ export interface IData {
 
 const ZONE = "America/Los_Angeles";
 
-/** the moment a link stops, with its time: a date alone reads as the whole day */
+/** the moment a link stops, with its time: a date alone reads as the whole
+ * day */
 const moment_of = (iso: string) => {
   const d = new Date(iso);
   const day = d.toLocaleDateString("en-US", {
