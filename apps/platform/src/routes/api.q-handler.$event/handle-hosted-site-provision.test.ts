@@ -749,6 +749,28 @@ describe("the welcome email", () => {
     );
   });
 
+  test("a site that fails while its mail is out takes no links back from a refused send", async () => {
+    const npo_id = await accepted_npo();
+    await add_member(npo_id, BEN);
+    const hosting = new FakeHosting();
+    send_email_or_throw.mockImplementation(async (m) => {
+      // staff mark the site failed between the claim and the refusal
+      if (m.to[0] === APPLICANT) {
+        await update_site(db(), npo_id, { state: "failed" });
+      }
+      throw new Error("resend down");
+    });
+
+    await expect(
+      handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting)
+    ).rejects.toThrow("resend down");
+
+    const site = (await get_site(db(), npo_id))!;
+    expect(site.join_links_sealed).toBeNull();
+    // the welcome claim still goes back, so a later live site can send it
+    expect(site.welcomed_at).toBeNull();
+  });
+
   test("the applicant's own link is found whatever the case of the emails", async () => {
     const npo_id = await accepted_npo();
     await test_db

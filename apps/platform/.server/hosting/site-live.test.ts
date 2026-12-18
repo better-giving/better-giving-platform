@@ -37,12 +37,12 @@ describe("the site-live email", () => {
     {
       season: "winter, Pacific date behind UTC",
       expires_at: "2026-12-26T03:00:00.000Z",
-      expected: "expires December 25, 2026, at 7:00 PM PST",
+      expected: "expires December 25, 2026, at 7:00 PM Pacific Time",
     },
     {
       season: "summer, daylight time",
       expires_at: "2026-07-01T16:30:00.000Z",
-      expected: "expires July 1, 2026, at 9:30 AM PDT",
+      expected: "expires July 1, 2026, at 9:30 AM Pacific Time",
     },
   ])(
     "names the moment the link stops in Pacific time, not only its day ($season)",

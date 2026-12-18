@@ -697,7 +697,10 @@ export async function send_welcome(db: DbOrTx, npo_id: number): Promise<void> {
   const release = (unsent: IInvitation[], welcome_unsent: boolean) =>
     db.transaction(async (tx) => {
       const [row] = await tx
-        .select({ join_links_sealed: hosted_sites.join_links_sealed })
+        .select({
+          state: hosted_sites.state,
+          join_links_sealed: hosted_sites.join_links_sealed,
+        })
         .from(hosted_sites)
         .where(eq(hosted_sites.npo_id, npo_id))
         .for("update");
@@ -705,9 +708,15 @@ export async function send_welcome(db: DbOrTx, npo_id: number): Promise<void> {
       await tx
         .update(hosted_sites)
         .set({
-          join_links_sealed: sealed_links(
-            merge_links(unsent, links_of(row.join_links_sealed))
-          ),
+          // a site that left `live` while the mail was out (failed, paused)
+          // holds no links: they go back only to a live one
+          ...(row.state === "live"
+            ? {
+                join_links_sealed: sealed_links(
+                  merge_links(unsent, links_of(row.join_links_sealed))
+                ),
+              }
+            : {}),
           ...(welcome_unsent ? { welcomed_at: null } : {}),
         })
         .where(eq(hosted_sites.npo_id, npo_id));

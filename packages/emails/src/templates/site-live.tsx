@@ -31,11 +31,11 @@ const moment_of = (iso: string) => {
       hour: "numeric",
       minute: "2-digit",
       timeZone: ZONE,
-      timeZoneName: "short",
     })
     // newer runtimes put a narrow no-break space before AM and PM
     .replace(/\s/g, " ");
-  return `${day}, at ${time}`;
+  // as the banking emails name it: "PST" or "PDT" reads as a code
+  return `${day}, at ${time} Pacific Time`;
 };
 
 const item = { margin: "4px 0", lineHeight: "24px" } as const;
