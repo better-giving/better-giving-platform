@@ -260,7 +260,7 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
           secret: email ?? undefined,
         }
       );
-      // Only an empty 200 confirms durable storage. A queued update is insufficient.
+      // only an empty 200 confirms durable storage; a queued update is insufficient
       if (res.status !== 200) {
         await res.body?.cancel().catch(() => {});
         throw new HostingError({

@@ -10,7 +10,7 @@ import { problem, provider_error, rate_limited } from "$/partner/problem";
 import { db } from "$/pg/db";
 import type { Route } from "./+types/api.partner.v1.notification-address";
 
-// Match Hosting's isMailAddress. Trim whitespace without changing the local part.
+// match hosting's isMailAddress; trim whitespace without changing the local part
 const address = v.strictObject({
   version: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
   email: v.nullable(
@@ -49,11 +49,11 @@ export const action = partner_route(
 
     const registry = hosting_client();
     if (!registry) return provider_error(503, undefined, 60);
-    // Hosting arbitrates versions, even on retries when an acknowledgement was lost.
+    // hosting arbitrates versions, even on retries when an acknowledgement was lost
     try {
       await registry.put_notification_address(site.label, body.output);
     } catch (error) {
-      // Never forward or report upstream details. They may contain the address.
+      // never forward or report upstream details: they may contain the address
       if (error instanceof HostingError) {
         if (error.status === 409) return problem("idempotency_conflict");
         if (error.status === 422) return problem("unprocessable");

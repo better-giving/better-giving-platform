@@ -1864,7 +1864,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "put_notification_address",
       summary: "Update the hosted site's reply-to notification address",
       description:
-        "Relays the hosted site's current operator notification address to the mail registry (`null` clears it). `version` is a positive integer that rises by one on every saved change, paired with `Idempotency-Key: notification-address-<version>`. Returns an empty `200` only after durable storage or a safe replay of the same version and address. No email address is returned in responses or errors.",
+        "Relays the hosted site's current operator notification address to the mail registry (`null` clears it). `version` is a positive integer that rises by one on every saved change, paired with `Idempotency-Key: notification-address-<version>`. Returns an empty `200` only after durable storage, a safe replay of the same version and address, or ignoring an older version. No email address is returned in responses or errors.",
       security: [{ partnerKey: [] }],
       parameters: [
         {

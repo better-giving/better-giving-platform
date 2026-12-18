@@ -2694,7 +2694,7 @@ describe("initial readiness delivery", () => {
     const r = await run(hosting, npo.id);
     expect(r.ready).toBe(true);
 
-    // add an external embed host, then remove the hosted site's row to simulate a pre-fix site
+    // add an external embed host, then remove the hosted site's row to simulate a ready site missing its wallet host
     await put_wallet_hosts(as_db(t.db), npo.id, ["embed.example.org"]);
     await t.db
       .delete(partner_wallet_host_npos)

@@ -308,9 +308,10 @@ export async function put_wallet_hosts(
 /** ensures a tenant-owned host (such as a hosted site's own `<label>.<domain>`)
  * is seeded in `partner_wallet_hosts` and linked to `npo_id` as `auto` without
  * disturbing any other hosts the nonprofit already holds. marks the host due
- * for Stripe registration only when it is unregistered or was disabled by this
- * registry, preserving any existing 429 or failure backoff. returns the
- * normalized host, or null when the host is invalid or the tenant row is absent */
+ * for Stripe registration only when it is unregistered, was disabled by this
+ * registry, or has an active claim lease, preserving any existing 429 or
+ * failure backoff. returns the normalized host, or null when the host is
+ * invalid or the tenant row is absent */
 export async function ensure_wallet_host(
   db: DbOrTx,
   npo_id: number,
