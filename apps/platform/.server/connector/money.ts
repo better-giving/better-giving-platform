@@ -27,6 +27,6 @@ export function usd(value: number | null | undefined): Money | null {
 }
 
 export function absolute(path: string): string {
-  const base = base_url.replace(/\/+$/, "");
+  const base = base_url.replace(/\/$/, "");
   return `${base}${path.startsWith("/") ? path : `/${path}`}`;
 }
