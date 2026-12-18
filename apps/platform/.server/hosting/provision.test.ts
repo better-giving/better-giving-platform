@@ -1705,6 +1705,73 @@ describe("join links", () => {
 
     expect((await get_site(as_db(t.db), npo.id))?.join_links_sealed).toBeNull();
   });
+
+  /** every write that gives the row new links fails, as a run stopped before
+   * its links were kept would; the returned function lifts it */
+  const refuse_links = async () => {
+    await t.db.execute(
+      sql.raw(`create or replace function refuse_links() returns trigger
+        language plpgsql as $$ begin raise exception 'run stopped'; end $$`)
+    );
+    await t.db.execute(
+      sql.raw(`create trigger refuse_links before update on hosted_sites
+        for each row when (new.join_links_sealed is not null
+          and new.join_links_sealed is distinct from old.join_links_sealed)
+        execute function refuse_links()`)
+    );
+    return () =>
+      t.db.execute(sql.raw("drop trigger refuse_links on hosted_sites"));
+  };
+
+  test("a creation stopped before its links are kept leaves no live row, and the next run past the lease brings them", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    const allow = await refuse_links();
+    let stopped: unknown = null;
+    try {
+      await run(hosting, npo.id).catch((err: unknown) => {
+        stopped = err;
+      });
+    } finally {
+      await allow();
+    }
+
+    expect(stopped).not.toBeNull();
+    const row = await get_site(as_db(t.db), npo.id);
+    expect(row?.state).toBe("creating");
+    expect(row?.join_links_sealed).toBeNull();
+
+    await age_attempt(npo.id);
+    const r = await run(hosting, npo.id);
+    expect(r.site.state).toBe("live");
+    const [link] = await held_links(npo.id);
+    expect(link.join_url).toBe(
+      hosting.join_links.get("hope-water")?.get(link.email)
+    );
+  });
+
+  test("a repair stopped before its links are kept writes neither its credentials nor its links", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    const before = await held_links(npo.id);
+    await lose_key(npo.id);
+    const allow = await refuse_links();
+    let stopped: unknown = null;
+    try {
+      await run(hosting, npo.id).catch((err: unknown) => {
+        stopped = err;
+      });
+    } finally {
+      await allow();
+    }
+
+    expect(stopped).not.toBeNull();
+    const row = await get_site(as_db(t.db), npo.id);
+    expect(row?.connector_key_sealed).toBeNull();
+    expect(row?.repair_key_ids).toHaveLength(1);
+    expect(await held_links(npo.id)).toEqual(before);
+  });
 });
 
 describe("connector key", () => {

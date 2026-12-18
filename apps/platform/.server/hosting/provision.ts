@@ -169,34 +169,34 @@ const sealed_links = (links: IInvitation[]) =>
 /** keeps the links an attempt's create answer carried, while the row still
  * holds that attempt's connector key: a newer attempt's links are newer, so an
  * older answer's are dropped. `updated_at` stays, as the links change nothing
- * a guarded write compares */
+ * a guarded write compares. runs in the transaction that writes the answer's
+ * tenant onto the row, so the row is never live from that answer without its
+ * links: once the site opens, no later run asks hosting for them again */
 async function keep_links(
-  db: DbOrTx,
+  tx: DbOrTx,
   site: SiteRow,
   connector_key_sealed: string | null,
   newer: IInvitation[]
 ): Promise<SiteRow> {
   if (newer.length === 0) return site;
-  return db.transaction(async (tx) => {
-    const [row] = await tx
-      .select()
-      .from(hosted_sites)
-      .where(eq(hosted_sites.npo_id, site.npo_id))
-      .for("update");
-    if (!row || row.connector_key_sealed !== connector_key_sealed) {
-      return row ?? site;
-    }
-    const [kept] = await tx
-      .update(hosted_sites)
-      .set({
-        join_links_sealed: sealed_links(
-          merge_links(links_of(row.join_links_sealed), newer)
-        ),
-      })
-      .where(eq(hosted_sites.npo_id, site.npo_id))
-      .returning();
-    return kept;
-  });
+  const [row] = await tx
+    .select()
+    .from(hosted_sites)
+    .where(eq(hosted_sites.npo_id, site.npo_id))
+    .for("update");
+  if (!row || row.connector_key_sealed !== connector_key_sealed) {
+    return row ?? site;
+  }
+  const [kept] = await tx
+    .update(hosted_sites)
+    .set({
+      join_links_sealed: sealed_links(
+        merge_links(links_of(row.join_links_sealed), newer)
+      ),
+    })
+    .where(eq(hosted_sites.npo_id, site.npo_id))
+    .returning();
+  return kept;
 }
 
 /** the result for a row as it stands: a live site with its credentials goes on
@@ -449,17 +449,22 @@ export async function provision_site(
       // hosting has both credentials. they are written only if this repair
       // still owns the row (compare and set on its pending token), so an older
       // reply never replaces a newer attempt's credentials
-      const owned = await settle_repair(db, {
-        npo_id: npo.id,
-        key_id: claimed.attempt_id,
-        patch: {
-          ...from_tenant(made),
-          partner_key_id: null,
-          connector_key_sealed: seal(connector_key),
-          ...stored_client(platform_client),
-        },
-        revoke: claimed.old_key_id,
-        by: args.by,
+      const owned = await db.transaction(async (tx) => {
+        const row = await settle_repair(tx, {
+          npo_id: npo.id,
+          key_id: claimed.attempt_id,
+          patch: {
+            ...from_tenant(made),
+            partner_key_id: null,
+            connector_key_sealed: seal(connector_key),
+            ...stored_client(platform_client),
+          },
+          revoke: claimed.old_key_id,
+          by: args.by,
+        });
+        return (
+          row && keep_links(tx, row, row.connector_key_sealed, invitations)
+        );
       });
       if (!owned) {
         const { row } = await release_repair_key(db, {
@@ -470,19 +475,15 @@ export async function provision_site(
         const current = row ?? (await get_site(db, npo.id))!;
         return { site: current, ready: current.ready_at !== null };
       }
-      site = await keep_links(
-        db,
-        owned,
-        owned.connector_key_sealed,
-        invitations
-      );
+      site = owned;
     } else {
-      site = await write_unless_moved(db, site, from_tenant(made));
-      site = await keep_links(
-        db,
-        site,
-        claimed.row.connector_key_sealed,
-        invitations
+      site = await db.transaction(async (tx) =>
+        keep_links(
+          tx,
+          await write_unless_moved(tx, site, from_tenant(made)),
+          claimed.row.connector_key_sealed,
+          invitations
+        )
       );
     }
   } catch (err) {
