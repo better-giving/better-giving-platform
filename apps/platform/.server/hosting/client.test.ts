@@ -201,36 +201,34 @@ describe("requests", () => {
     );
   });
 
+  const TOKEN_URL = "https://x/join?token=abc";
+  const GOOD = {
+    email: "a@b.test",
+    joinUrl: TOKEN_URL,
+    expiresAt: "2026-12-26T00:00:00Z",
+  };
   test.each([
-    ["not a list", { email: "a@b.test" }],
+    ["not a list", { email: "a@b.test", joinUrl: TOKEN_URL }],
     [
       "a link that is not https",
-      [
-        {
-          email: "a@b.test",
-          joinUrl: "http://x/join?token=abc",
-          expiresAt: "2026-12-26T00:00:00Z",
-        },
-      ],
+      [{ ...GOOD, joinUrl: "http://x/join?token=abc" }],
     ],
-    ["no expiry", [{ email: "a@b.test", joinUrl: "https://x/join?token=abc" }]],
-    [
-      "no email",
-      [
-        {
-          joinUrl: "https://x/join?token=abc",
-          expiresAt: "2026-12-26T00:00:00Z",
-        },
-      ],
-    ],
+    ["no expiry", [{ email: "a@b.test", joinUrl: TOKEN_URL }]],
+    ["no email", [{ joinUrl: TOKEN_URL, expiresAt: GOOD.expiresAt }]],
+    ["a null entry", [GOOD, null]],
+    ["a join url that is not a string", [GOOD, { ...GOOD, joinUrl: 42 }]],
+    ["an expiry that is not a date", [{ ...GOOD, expiresAt: "next tuesday" }]],
   ])(
     "join links that are %s are a retryable error that names no link",
     async (_, invitations) => {
+      // every case carries a link, so the message check can fail
+      expect(JSON.stringify(invitations)).toContain("token=abc");
       const { c } = client(() => json({ ...TENANT, invitations }, 201));
       const err = await c.put_tenant("hope", BODY, "k1").catch((e) => e);
       expect(err).toBeInstanceOf(HostingError);
       expect(err.retryable).toBe(true);
       expect(err.message).not.toContain("token=abc");
+      expect(err.message).not.toContain("a@b.test");
     }
   );
 

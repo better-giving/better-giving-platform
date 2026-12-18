@@ -11,7 +11,7 @@ import {
   vi,
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
-import { HostingError } from "$/hosting/client";
+import { HostingError, type IInvitation } from "$/hosting/client";
 import { FakeHosting } from "$/hosting/fake";
 import { site_host as host_of } from "$/hosting/label";
 import { send_welcome } from "$/hosting/provision";
@@ -619,6 +619,210 @@ describe("the welcome email", () => {
     expect(html).toContain(
       `href="${hosting.join_links.get(site.label)!.get(APPLICANT)}"`
     );
+  });
+
+  const BEN = "ben@hope.test";
+
+  const add_member = async (npo_id: number, email: string) => {
+    const d = test_db.current!.db;
+    const u = (await seed_user(d, email))!;
+    await d.insert(user_npo_memberships).values({ user_id: u.id, npo_id });
+  };
+
+  const held_of = async (npo_id: number): Promise<IInvitation[]> => {
+    const sealed = (await get_site(db(), npo_id))!.join_links_sealed;
+    return sealed ? JSON.parse(unseal(sealed)) : [];
+  };
+
+  const hold = (npo_id: number, links: IInvitation[]) =>
+    update_site(db(), npo_id, {
+      join_links_sealed: links.length ? seal(JSON.stringify(links)) : null,
+    });
+
+  /** a first run whose site is not ready: its create answer's links are kept
+   * and nothing is sent yet */
+  async function hold_answer_links(npo_id: number, hosting: FakeHosting) {
+    vi.mocked(send_test).mockResolvedValueOnce({
+      status: 500,
+      reason: null,
+      excerpt: "",
+    } as never);
+    await retried(
+      handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting)
+    );
+    expect(send_email_or_throw).not.toHaveBeenCalled();
+    return held_of(npo_id);
+  }
+
+  const sent = () => send_email_or_throw.mock.calls.map((c) => c[0]);
+  const html_of = async (m: { node: unknown }) =>
+    (await render(m.node as never)).replaceAll("<!-- -->", "");
+  const refuse = (...emails: string[]) =>
+    send_email_or_throw.mockImplementation(async (m) => {
+      if (emails.includes(m.to[0]!)) throw new Error("resend down");
+    });
+
+  test("when the member's mail is refused after the applicant's went, only the member's link is put back and the retry sends only that", async () => {
+    const npo_id = await accepted_npo();
+    await add_member(npo_id, BEN);
+    const hosting = new FakeHosting();
+    refuse(BEN);
+
+    await expect(
+      handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting)
+    ).rejects.toThrow("resend down");
+
+    const site = (await get_site(db(), npo_id))!;
+    expect(site.welcomed_at).not.toBeNull();
+    const links = hosting.join_links.get(site.label)!;
+    expect(await held_of(npo_id)).toEqual([
+      expect.objectContaining({ email: BEN, join_url: links.get(BEN) }),
+    ]);
+
+    send_email_or_throw.mockReset();
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
+
+    expect(sent().map((m) => m.to)).toEqual([[BEN]]);
+    expect(await html_of(sent()[0]!)).toContain(`href="${links.get(BEN)}"`);
+    expect(await held_of(npo_id)).toEqual([]);
+  });
+
+  test("when the applicant's mail is refused after the member's went, the applicant's link and the welcome are put back and the retry sends only theirs", async () => {
+    const npo_id = await accepted_npo();
+    await add_member(npo_id, BEN);
+    const hosting = new FakeHosting();
+    refuse(APPLICANT);
+
+    await expect(
+      handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting)
+    ).rejects.toThrow("resend down");
+
+    const site = (await get_site(db(), npo_id))!;
+    expect(site.welcomed_at).toBeNull();
+    const links = hosting.join_links.get(site.label)!;
+    expect(await held_of(npo_id)).toEqual([
+      expect.objectContaining({
+        email: APPLICANT,
+        join_url: links.get(APPLICANT),
+      }),
+    ]);
+
+    send_email_or_throw.mockReset();
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
+
+    expect(sent().map((m) => m.to)).toEqual([[APPLICANT]]);
+    const html = await html_of(sent()[0]!);
+    expect(html).toContain("Hi Ada,");
+    expect(html).toContain(`href="${links.get(APPLICANT)}"`);
+    expect((await get_site(db(), npo_id))!.welcomed_at).not.toBeNull();
+    expect(await held_of(npo_id)).toEqual([]);
+  });
+
+  test("a refused send puts links back under a newer link written while it was out", async () => {
+    const npo_id = await accepted_npo();
+    await add_member(npo_id, BEN);
+    const hosting = new FakeHosting();
+    const newer: IInvitation = {
+      email: APPLICANT,
+      join_url: "https://hope.better.giving/join?token=newer",
+      expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+    };
+    send_email_or_throw.mockImplementation(async (m) => {
+      // a repair's answer lands between the claim and the refusal
+      if (m.to[0] === APPLICANT) await hold(npo_id, [newer]);
+      throw new Error("resend down");
+    });
+
+    await expect(
+      handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting)
+    ).rejects.toThrow("resend down");
+
+    const site = (await get_site(db(), npo_id))!;
+    const held = await held_of(npo_id);
+    expect(held).toHaveLength(2);
+    expect(held).toContainEqual(newer);
+    expect(held).toContainEqual(
+      expect.objectContaining({
+        email: BEN,
+        join_url: hosting.join_links.get(site.label)!.get(BEN),
+      })
+    );
+  });
+
+  test("the applicant's own link is found whatever the case of the emails", async () => {
+    const npo_id = await accepted_npo();
+    await test_db
+      .current!.db.update(registrations)
+      .set({ r_id: "ADA@Hope.test" })
+      .where(eq(registrations.status_approved_npo_id, npo_id));
+    const hosting = new FakeHosting();
+
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
+
+    const site = (await get_site(db(), npo_id))!;
+    // one mail, to the applicant, with their link: not a second for the same person
+    expect(sent().map((m) => m.to)).toEqual([["ADA@Hope.test"]]);
+    expect(await html_of(sent()[0]!)).toContain(
+      `href="${hosting.join_links.get(site.label)!.get(APPLICANT)}"`
+    );
+  });
+
+  test("an applicant without a link gets the plain welcome while the others get their links", async () => {
+    const npo_id = await accepted_npo();
+    await add_member(npo_id, BEN);
+    const hosting = new FakeHosting();
+    const held = await hold_answer_links(npo_id, hosting);
+    await hold(
+      npo_id,
+      held.filter((l) => l.email === BEN)
+    );
+
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
+
+    expect(sent().map((m) => m.to)).toEqual([[APPLICANT], [BEN]]);
+    const [ada, ben] = await Promise.all(sent().map(html_of));
+    expect(ada).toContain("Hi Ada,");
+    expect(ada).toContain("Sign in at");
+    expect(ada).not.toContain("join?token");
+    expect(ben).toContain(
+      `href="${held.find((l) => l.email === BEN)!.join_url}"`
+    );
+  });
+
+  test("a site not from an application holding only expired links clears them and sends nothing", async () => {
+    const npo_id = await approved_npo();
+    const hosting = new FakeHosting();
+    const held = await hold_answer_links(npo_id, hosting);
+    expect(held).not.toHaveLength(0);
+    await hold(
+      npo_id,
+      held.map((l) => ({ ...l, expires_at: "2026-01-01T00:00:00.000Z" }))
+    );
+
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
+
+    expect(send_email_or_throw).not.toHaveBeenCalled();
+    const site = (await get_site(db(), npo_id))!;
+    expect(site.ready_at).not.toBeNull();
+    expect(site.join_links_sealed).toBeNull();
+  });
+
+  test("a missing application leaves the held links as they were", async () => {
+    const npo_id = await accepted_npo();
+    const hosting = new FakeHosting();
+    const held = await hold_answer_links(npo_id, hosting);
+    expect(held).not.toHaveLength(0);
+    await test_db
+      .current!.db.delete(registrations)
+      .where(eq(registrations.status_approved_npo_id, npo_id));
+
+    await expect(
+      handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting)
+    ).rejects.toThrow(`no application for nonprofit ${npo_id}`);
+
+    expect(send_email_or_throw).not.toHaveBeenCalled();
+    expect(await held_of(npo_id)).toEqual(held);
+    expect((await get_site(db(), npo_id))!.welcomed_at).toBeNull();
   });
 
   test("waits while the site is not ready", async () => {

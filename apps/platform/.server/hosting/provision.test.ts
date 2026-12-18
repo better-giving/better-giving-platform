@@ -11,7 +11,7 @@ import {
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { retry_delay_s } from "@/queue/registry";
-import { ensure_partner_tenant, mint_key, unseal } from "../partner/keys";
+import { ensure_partner_tenant, mint_key, seal, unseal } from "../partner/keys";
 import { put_members } from "../partner/members";
 import { readiness } from "../partner/readiness";
 import {
@@ -1704,6 +1704,89 @@ describe("join links", () => {
     await run(hosting, npo.id);
 
     expect((await get_site(as_db(t.db), npo.id))?.join_links_sealed).toBeNull();
+  });
+
+  const seal_links = (links: IInvitation[]) => seal(JSON.stringify(links));
+
+  test("a newer link replaces a held one for the same member whatever the email's case, and a member it does not name keeps theirs", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const second = (await seed_user(t.db, `second-${n}@hope.test`))!;
+    await t.db
+      .insert(user_npo_memberships)
+      .values({ user_id: second.id, npo_id: npo.id });
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    const [first_link, second_link] = await held_links(npo.id);
+    await t.db
+      .update(hosted_sites)
+      .set({
+        join_links_sealed: seal_links([
+          { ...first_link, email: first_link.email.toUpperCase() },
+          second_link,
+        ]),
+      })
+      .where(eq(hosted_sites.npo_id, npo.id));
+    await lose_key(npo.id);
+    // the repair's answer names only the first member
+    const real = hosting.put_tenant.bind(hosting);
+    hosting.put_tenant = async (...a) => {
+      const answer = await real(...a);
+      return {
+        ...answer,
+        invitations: answer.invitations.filter(
+          (l) => l.email === first_link.email
+        ),
+      };
+    };
+
+    await run(hosting, npo.id);
+
+    const after = await held_links(npo.id);
+    expect(after).toHaveLength(2);
+    const replaced = after.find(
+      (l) => l.email.toLowerCase() === first_link.email
+    )!;
+    expect(replaced.join_url).not.toBe(first_link.join_url);
+    expect(replaced.join_url).toBe(
+      hosting.join_links.get("hope-water")?.get(first_link.email)
+    );
+    expect(after).toContainEqual(second_link);
+  });
+
+  test("links held on a live tenant for a site that never opened are not asked for again", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    hosting.tenants.set("hope-water", {
+      label: "hope-water",
+      host: "hope-water.better.giving",
+      npo_id: npo.id,
+      state: "live",
+      version: "2.3.0",
+      migration: "0007_x",
+      release_id: "rel-1",
+      error: null,
+      created_at: "2026-12-01T00:00:00Z",
+      updated_at: "2026-12-01T00:00:00Z",
+    });
+    await reserve_site(as_db(t.db), {
+      npo_id: npo.id,
+      slug: npo.slug,
+      name: npo.name,
+    });
+    const held: IInvitation = {
+      email: `admin-${n}@hope.test`,
+      join_url: "https://hope-water.better.giving/join?token=held",
+      expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+    };
+    await t.db
+      .update(hosted_sites)
+      .set({ join_links_sealed: seal_links([held]) })
+      .where(eq(hosted_sites.npo_id, npo.id));
+
+    await run(hosting, npo.id);
+
+    expect(hosting.count("put_tenant")).toBe(0);
+    expect(await held_links(npo.id)).toEqual([held]);
   });
 
   /** every write that gives the row new links fails, as a run stopped before
