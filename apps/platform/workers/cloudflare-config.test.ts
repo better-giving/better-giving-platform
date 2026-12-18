@@ -159,8 +159,6 @@ describe("cloudflare.config.ts stages", () => {
     }
   });
 
-  // pins Workers Observability logs and traces on across staging, production
-  // and preview configs so a config edit does not silently drop tracing
   test("logs and traces are on across stages and previews, and the compatibility flags hold", async () => {
     const preview = (await load_config(undefined, true)).worker;
     for (const w of [await load(), await load("production"), preview]) {
