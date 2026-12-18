@@ -1,9 +1,9 @@
 import { to_usd } from "@better-giving/ui/helpers";
 import { format } from "date-fns";
 import type { PDFDocument, PDFPage } from "pdf-lib";
-import { base_url } from "#/constants/env";
 import type { View } from "#/routes/_app.donation-calculator/types";
 import { methods, methodsArr } from "#/types/donation-calculator";
+import { base_url } from "$/env";
 import { blue, fs, gray, green, red, w } from "../styles";
 import {
   add_link,

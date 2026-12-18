@@ -670,7 +670,9 @@ describe("provision succeeds", () => {
       ready: true,
       refreshed_at: expect.any(String),
     });
+    // test.ping, then initial availability.changed
     expect(site_answer.sent).toEqual([
+      "https://hope-water.better.giving/api/sponsor/events",
       "https://hope-water.better.giving/api/sponsor/events",
     ]);
     const [ep] = await test_db

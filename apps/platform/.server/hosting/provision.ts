@@ -1,14 +1,22 @@
 import { randomBytes } from "node:crypto";
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { report_error } from "#/errors/report";
+import { deliver_event } from "../partner/deliver";
 import { ensure_partner_tenant, revoke_key, seal } from "../partner/keys";
 import { MAX_MEMBERS, member_list } from "../partner/members";
-import { send_test } from "../partner/webhook-deliveries";
+import { readiness } from "../partner/readiness";
+import { availability_recover } from "../partner/reconcile";
+import {
+  queue_initial_delivery,
+  send_test,
+} from "../partner/webhook-deliveries";
 import { create_endpoint, list_endpoints } from "../partner/webhook-endpoints";
 import type { IPostOpts } from "../partner/webhook-send";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { user } from "../pg/schema/auth";
 import { hosted_sites } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
+import { partner_events } from "../pg/schema/partner";
 import { registrations } from "../pg/schema/registration";
 import { user_npo_memberships } from "../pg/schema/user";
 import {
@@ -450,14 +458,32 @@ async function finish_endpoint(
 
   const tested = await send_test(db, site.npo_id, id, args.send);
   if (tested?.status === 204) {
-    // the test vouches for this tenant on these credentials only: a refresh
-    // recording a failure, or a new attempt replacing them, refuses it; a
-    // version bump does not
-    const done =
-      (await update_site_if_same_live(db, site, {
+    // atomically stamp `ready_at` and queue the initial `availability.changed`
+    // delivery in one transaction: `update_site_if_same_live` runs first (and
+    // locks the row), so a refresh recording a failure, a new attempt replacing
+    // credentials, or a concurrent run exits without touching readiness or
+    // deliveries; any error during queueing rolls back `ready_at` so the
+    // next provision retry queues it. once committed, `sweep_events` retries
+    // delivery even if the inline push below fails
+    const settled = await db.transaction(async (tx) => {
+      const marked = await update_site_if_same_live(tx, site, {
         ready_at: sql`now()`,
         last_error: null,
-      })) ?? (await get_site(db, site.npo_id))!;
+      });
+      if (!marked) return null;
+      const event_id = await queue_initial_readiness(tx, site.npo_id, id);
+      return { marked, event_id };
+    });
+    const done = settled?.marked ?? (await get_site(db, site.npo_id))!;
+    if (settled?.event_id) {
+      await deliver_event(db, settled.event_id, args.send).catch((err) =>
+        report_error(err, {
+          where: "hosted-site-initial-readiness",
+          npo_id: site.npo_id,
+          endpoint_id: id,
+        })
+      );
+    }
     return {
       site: done,
       ready: done.ready_at !== null,
@@ -465,4 +491,42 @@ async function finish_endpoint(
   }
   const got = tested?.status ?? tested?.reason ?? "no answer";
   return keep(`event endpoint test was not answered 204 (${got})`);
+}
+
+/** ensures the nonprofit's current readiness event exists and queues a
+ * retryable delivery for the hosted site's endpoint inside the caller's
+ * readiness transaction. covers a fresh tenant (`revision === 0`, which would
+ * otherwise wait for the cron), an existing one whose latest
+ * `availability.changed` predates the new endpoint (skipped by `queue_missed`
+ * and `fan_out_missing`), and a replacement tenant reusing the endpoint. lets
+ * errors propagate so the transaction rolls back `ready_at` */
+async function queue_initial_readiness(
+  db: DbOrTx,
+  npo_id: number,
+  endpoint_id: string
+): Promise<string | null> {
+  // skip the async queue push: `finish_endpoint` delivers this event inline
+  // once the transaction commits
+  const body = await readiness(db, npo_id, { push: false });
+  const key = `availability:${body.revision}`;
+  const find_event = async () => {
+    const [row] = await db
+      .select({ id: partner_events.id })
+      .from(partner_events)
+      .where(
+        and(
+          eq(partner_events.npo_id, npo_id),
+          eq(partner_events.dedupe_key, key)
+        )
+      );
+    return row ?? null;
+  };
+  let event = await find_event();
+  if (!event) {
+    await availability_recover(db, npo_id, body);
+    event = await find_event();
+  }
+  if (!event) return null;
+  await queue_initial_delivery(db, endpoint_id, event.id);
+  return event.id;
 }

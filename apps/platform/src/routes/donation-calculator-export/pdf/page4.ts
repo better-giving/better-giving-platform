@@ -1,5 +1,5 @@
 import type { PDFDocument, PDFPage } from "pdf-lib";
-import { base_url } from "#/constants/env";
+import { base_url } from "$/env";
 import { blue, fs, gray, w } from "../styles";
 import { draw_footer } from "./footer";
 import { add_link, draw_rect, draw_text, draw_wrapped, y_pdf } from "./layout";

@@ -18,7 +18,7 @@ import {
   paypal_client_id,
   stripe_pk,
 } from "#/constants/env";
-import { PRIVACY_POLICY, TERMS_OF_USE_DONOR } from "#/constants/urls";
+import { PRIVACY_POLICY_PATH, TERMS_OF_USE_DONOR_PATH } from "#/constants/urls";
 import { DEDUCTIBILITY_STATEMENT, logo_url } from "@/constants/common";
 import { to_units } from "@/helpers/decimal";
 import type { IMsg } from "@/queue/types";
@@ -248,8 +248,8 @@ function body_of(npo: INpoCheckout, wallet_hosts: IWalletHostRow[]) {
       ein: EIN,
       address: [...ADDRESS_LINES],
       deductibility_statement: DEDUCTIBILITY_STATEMENT,
-      terms_url: TERMS_OF_USE_DONOR,
-      privacy_url: PRIVACY_POLICY,
+      terms_url: `${base_url}${TERMS_OF_USE_DONOR_PATH}`,
+      privacy_url: `${base_url}${PRIVACY_POLICY_PATH}`,
     },
     clients: clients(),
     rails,
@@ -334,7 +334,8 @@ const no_tenant = (npo_id: number) =>
  * take no such lock: a body is as fresh as the nonprofit row it read */
 export async function readiness(
   db: DbOrTx,
-  npo_id: number
+  npo_id: number,
+  opts: { push?: boolean } = {}
 ): Promise<ReadinessBody> {
   // mint creates the tenant with the first key, so a live key always has one
   const [[tenant], inputs] = await Promise.all([
@@ -382,6 +383,6 @@ export async function readiness(
     });
     return { body, msgs };
   });
-  await push_events(msgs);
+  if (opts.push !== false) await push_events(msgs);
   return settled;
 }

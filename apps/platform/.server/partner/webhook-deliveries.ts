@@ -90,6 +90,32 @@ export async function fan_out_missing(db: DbOrTx): Promise<void> {
   `);
 }
 
+/** queues one existing event for one enabled endpoint regardless of whether
+ * the event predates the endpoint, with a fresh 72-hour retry window. re-queues
+ * an existing non-in-flight row (e.g. a replacement hosted site reusing the
+ * endpoint or an abandoned delivery) while leaving any claimed attempt alone */
+export async function queue_initial_delivery(
+  db: DbOrTx,
+  endpoint_id: string,
+  event_id: string
+): Promise<void> {
+  await db.execute(sql`
+    insert into partner_webhook_deliveries
+      (endpoint_id, event_id, event_type, result, attempts, last_attempt_at, next_attempt_at, created_at, occurred_at)
+    select w.id, e.id, e.type, 'retrying', 0, now(), now(), now(), e.created_at
+    from partner_events e
+    join partner_webhook_endpoints w on w.npo_id = e.npo_id
+    where w.id = ${endpoint_id} and e.id = ${event_id}
+      and w.state = 'enabled' and e.type = any(w.event_types)
+    on conflict (endpoint_id, event_id) do update
+      set result = 'retrying',
+          next_attempt_at = now(),
+          created_at = now()
+      where partner_webhook_deliveries.claimed_until is null
+         or partner_webhook_deliveries.claimed_until <= now()
+  `);
+}
+
 /** the endpoint still takes this delivery's type. a delivery whose type was
  * dropped while its attempt was out ends with the attempt, not at the 72-hour
  * give-up */

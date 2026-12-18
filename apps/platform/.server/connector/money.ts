@@ -1,4 +1,4 @@
-import { base_url } from "#/constants/env";
+import { base_url } from "../env";
 
 export type Money = { amount: string; currency: "USD" };
 

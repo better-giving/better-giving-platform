@@ -5,9 +5,13 @@ import { base_url } from "./env";
 // in the brand package because the email templates deep-link into the same centre.
 export { INTERCOM_HELP };
 
-export const PRIVACY_POLICY = `${base_url}/privacy-policy/`;
-export const TERMS_OF_USE_NPO = `${base_url}/terms-of-use-npo/`;
-export const TERMS_OF_USE_DONOR = `${base_url}/terms-of-use/`;
+export const PRIVACY_POLICY_PATH = "/privacy-policy/";
+export const TERMS_OF_USE_NPO_PATH = "/terms-of-use-npo/";
+export const TERMS_OF_USE_DONOR_PATH = "/terms-of-use/";
+
+export const PRIVACY_POLICY = `${base_url}${PRIVACY_POLICY_PATH}`;
+export const TERMS_OF_USE_NPO = `${base_url}${TERMS_OF_USE_NPO_PATH}`;
+export const TERMS_OF_USE_DONOR = `${base_url}${TERMS_OF_USE_DONOR_PATH}`;
 export const guidestar = {
   seal: "https://widgets.guidestar.org/prod/v1/pdp/transparency-seal/14574957/svg",
   profile:

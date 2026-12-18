@@ -1,4 +1,14 @@
-import { and, asc, eq, gt, isNotNull, or, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { revoke_key } from "../partner/keys";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_sites } from "../pg/schema/hosted-sites";
@@ -103,9 +113,10 @@ export async function update_site_if_unchanged(
   return row ?? null;
 }
 
-/** `patch` written only while the row is still live on the credentials `read`
- * holds; null once it failed or a new attempt replaced them. other writes
- * since (a refresh recording a new version) do not stand in its way */
+/** `patch` written only while the row is still live, not yet ready, and on the
+ * credentials `read` holds; null once it failed, became ready, or a new
+ * attempt replaced them. other writes since (a refresh recording a new
+ * version) do not stand in its way */
 export async function update_site_if_same_live(
   db: DbOrTx,
   read: SiteRow,
@@ -118,6 +129,7 @@ export async function update_site_if_same_live(
       and(
         eq(hosted_sites.npo_id, read.npo_id),
         eq(hosted_sites.state, "live"),
+        isNull(hosted_sites.ready_at),
         sql`${hosted_sites.platform_client_id} is not distinct from ${read.platform_client_id}`,
         sql`${hosted_sites.connector_key_sealed} is not distinct from ${read.connector_key_sealed}`
       )

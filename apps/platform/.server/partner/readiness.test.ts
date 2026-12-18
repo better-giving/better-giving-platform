@@ -52,10 +52,10 @@ vi.mock("#/constants/env", async (orig) => {
   };
 });
 
-// the sponsor's name and the policy urls, switchable per test
+// the sponsor's name and the policy path, switchable per test
 const swap = vi.hoisted(() => ({
   legal_name: undefined as string | undefined,
-  privacy: undefined as string | undefined,
+  privacy_path: undefined as string | undefined,
 }));
 vi.mock("@better-giving/brand", async (orig) => {
   const real = await orig<typeof import("@better-giving/brand")>();
@@ -70,8 +70,8 @@ vi.mock("#/constants/urls", async (orig) => {
   const real = await orig<typeof import("#/constants/urls")>();
   return {
     ...real,
-    get PRIVACY_POLICY() {
-      return swap.privacy ?? real.PRIVACY_POLICY;
+    get PRIVACY_POLICY_PATH() {
+      return swap.privacy_path ?? real.PRIVACY_POLICY_PATH;
     },
   };
 });
@@ -108,7 +108,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   Object.assign(pub, real_pub);
-  Object.assign(swap, { legal_name: undefined, privacy: undefined });
+  Object.assign(swap, { legal_name: undefined, privacy_path: undefined });
   nowpayments.api_key = real_np_key;
   await t.db.delete(partner_keys);
   await t.db.delete(partner_tenants);
@@ -476,8 +476,8 @@ describe("readiness", () => {
       ein: brand.EIN,
       address: [...brand.ADDRESS_LINES],
       deductibility_statement: DEDUCTIBILITY_STATEMENT,
-      terms_url: urls.TERMS_OF_USE_DONOR,
-      privacy_url: urls.PRIVACY_POLICY,
+      terms_url: `${base_url}${urls.TERMS_OF_USE_DONOR_PATH}`,
+      privacy_url: `${base_url}${urls.PRIVACY_POLICY_PATH}`,
     });
     expect(r.contribution).toEqual({
       options: tip_formats
@@ -798,6 +798,21 @@ describe("revision", () => {
     expect(schedule).toHaveBeenCalledTimes(2);
   });
 
+  test("push: false writes availability.changed without scheduling a queue push", async () => {
+    schedule.mockClear();
+    const npo_id = await seed_tenant({ donate_methods: ["stripe"] });
+
+    const r = await readiness(as_db(t.db), npo_id, { push: false });
+
+    expect(r.revision).toBe(1);
+    const events = await t.db
+      .select({ seq: partner_events.seq, data: partner_events.data })
+      .from(partner_events)
+      .where(eq(partner_events.npo_id, npo_id));
+    expect(events).toEqual([{ seq: 1, data: r }]);
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
   test("stays put on a second read of the same body, and rises once when donate_methods changes", async () => {
     const npo_id = await seed_tenant({ donate_methods: ["stripe"] });
 
@@ -873,7 +888,7 @@ describe("revision", () => {
     test("a policy url", async () => {
       const npo_id = await seed_tenant({ donate_methods: null });
       await rises(npo_id, () => {
-        swap.privacy = "https://example.test/privacy";
+        swap.privacy_path = "/privacy-updated/";
       });
     });
 

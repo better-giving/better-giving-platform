@@ -45,6 +45,7 @@ const {
   fan_out,
   fan_out_missing,
   list_deliveries,
+  queue_initial_delivery,
   resend_delivery,
   RETRY_FOR_MS,
   send_test,
@@ -1657,5 +1658,119 @@ describe("TenantIngress routing for hosted sites", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("queue_initial_delivery", () => {
+  test("queues a pre-existing event with a fresh retry window, re-queues delivered rows, and skips in-flight or ineligible endpoints", async () => {
+    const npo = await tenant();
+    const other_npo = await tenant();
+    const created = await create_endpoint(db(), {
+      npo_id: npo,
+      url: "https://hooks.example.org/in",
+    });
+    if (!created.ok) throw new Error("create failed");
+    const ep = created.endpoint;
+    await t.db
+      .update(endpoints)
+      .set({ state: "enabled" })
+      .where(eq(endpoints.id, ep.id));
+
+    const paused = await create_endpoint(db(), {
+      npo_id: npo,
+      url: "https://paused.example.org/in",
+    });
+    if (!paused.ok) throw new Error("create paused failed");
+    await t.db
+      .update(endpoints)
+      .set({ state: "paused" })
+      .where(eq(endpoints.id, paused.endpoint.id));
+
+    const unsub = await create_endpoint(db(), {
+      npo_id: npo,
+      url: "https://unsub.example.org/in",
+      types: ["payment.settled"],
+    });
+    if (!unsub.ok) throw new Error("create unsub failed");
+    await t.db
+      .update(endpoints)
+      .set({ state: "enabled" })
+      .where(eq(endpoints.id, unsub.endpoint.id));
+
+    const foreign = await enabled(other_npo, "https://other.example.org/in");
+
+    const ev = await insert_event(t, npo, {
+      type: "availability.changed",
+      age_days: 5,
+    });
+    const [event_row] = await t.db
+      .select({ created_at: partner_events.created_at })
+      .from(partner_events)
+      .where(eq(partner_events.id, ev));
+
+    // fan_out skips events predating the endpoint; ineligible endpoints queue nothing
+    await fan_out(db(), ev);
+    await queue_initial_delivery(db(), paused.endpoint.id, ev);
+    await queue_initial_delivery(db(), unsub.endpoint.id, ev);
+    await queue_initial_delivery(db(), foreign.id, ev);
+    expect(
+      await t.db.select().from(deliveries).where(eq(deliveries.event_id, ev))
+    ).toHaveLength(0);
+
+    await queue_initial_delivery(db(), ep.id, ev);
+    const [row] = await t.db
+      .select()
+      .from(deliveries)
+      .where(
+        and(eq(deliveries.endpoint_id, ep.id), eq(deliveries.event_id, ev))
+      );
+    expect(row).toMatchObject({
+      event_type: "availability.changed",
+      result: "retrying",
+      attempts: 0,
+      occurred_at: event_row!.created_at,
+    });
+    // fresh 72-hour window survives expire even though the event itself is 5 days old
+    await expire(db());
+    expect(
+      await attempt_delivery(db(), row!.id, {
+        transport: async () => ({ status: 204, excerpt: "", reason: null }),
+      })
+    ).toBe("delivered");
+
+    // re-queueing a delivered row past its 72h window gives it a fresh window and immediate next_attempt_at
+    await t.db
+      .update(deliveries)
+      .set({ created_at: sql`now() - interval '5 days'` })
+      .where(eq(deliveries.id, row!.id));
+    await queue_initial_delivery(db(), ep.id, ev);
+    const [requeued] = await t.db
+      .select()
+      .from(deliveries)
+      .where(
+        and(eq(deliveries.endpoint_id, ep.id), eq(deliveries.event_id, ev))
+      );
+    expect(requeued).toMatchObject({ result: "retrying", attempts: 1 });
+    expect(requeued!.next_attempt_at).not.toBeNull();
+    // survives expire (>72h created_at was reset) and is immediately claimable
+    await expire(db());
+    expect(
+      await attempt_delivery(db(), requeued!.id, {
+        transport: async () => ({ status: 204, excerpt: "", reason: null }),
+      })
+    ).toBe("delivered");
+
+    // an actively claimed delivery is left untouched
+    const future = new Date(Date.now() + 60_000).toISOString();
+    await t.db
+      .update(deliveries)
+      .set({ result: "delivered", claimed_until: future })
+      .where(eq(deliveries.id, requeued!.id));
+    await queue_initial_delivery(db(), ep.id, ev);
+    const [claimed] = await t.db
+      .select()
+      .from(deliveries)
+      .where(eq(deliveries.id, requeued!.id));
+    expect(claimed?.result).toBe("delivered");
   });
 });
