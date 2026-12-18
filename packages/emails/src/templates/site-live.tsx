@@ -25,12 +25,15 @@ const moment_of = (iso: string) => {
     year: "numeric",
     timeZone: ZONE,
   });
-  const time = d.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: ZONE,
-    timeZoneName: "short",
-  });
+  const time = d
+    .toLocaleTimeString("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: ZONE,
+      timeZoneName: "short",
+    })
+    // newer runtimes put a narrow no-break space before AM and PM
+    .replace(/\s/g, " ");
   return `${day}, at ${time}`;
 };
 
