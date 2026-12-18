@@ -182,7 +182,13 @@ describe("worker entry fetch", () => {
     expect(res1.headers.get("referrer-policy")).toBe(
       "strict-origin-when-cross-origin"
     );
+    expect(res1.headers.get("permissions-policy")).toBe(
+      "camera=(), microphone=(), geolocation=()"
+    );
     expect(res1.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    expect(res1.headers.get("content-security-policy")).toBe(
+      "frame-ancestors 'self'"
+    );
     await first.settled();
     expect(close).toHaveBeenCalledTimes(1);
     const cached_entry = stored.get("https://x.test/marketplace");
@@ -248,68 +254,24 @@ describe("worker entry fetch", () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
-  test("attaches security headers to normal requests and preserves stricter route headers", async () => {
-    const { ctx: normal_ctx, settled: normal_settled } = make_ctx();
-    const normal = await worker.fetch(
-      new Request("https://x.test/dashboard"),
+  test("forwards the request path to security headers so embed routes stay frameable", async () => {
+    const { ctx, settled } = make_ctx();
+    const res = await worker.fetch(
+      new Request("https://x.test/forms/abc"),
       {} as never,
-      normal_ctx
+      ctx
     );
-    expect(normal.headers.get("referrer-policy")).toBe(
+    expect(res.headers.get("referrer-policy")).toBe(
       "strict-origin-when-cross-origin"
     );
-    expect(normal.headers.get("permissions-policy")).toBe(
+    expect(res.headers.get("permissions-policy")).toBe(
       "camera=(), microphone=(), geolocation=()"
     );
-    expect(normal.headers.get("x-frame-options")).toBe("SAMEORIGIN");
-    expect(normal.headers.get("content-security-policy")).toBe(
-      "frame-ancestors 'self'"
-    );
-    await normal.text();
-    await normal_settled();
-
-    handled.on_request = async () =>
-      new Response("reset", {
-        headers: { "referrer-policy": "no-referrer" },
-      });
-    const { ctx: reset_ctx, settled: reset_settled } = make_ctx();
-    const reset = await worker.fetch(
-      new Request("https://x.test/login/reset"),
-      {} as never,
-      reset_ctx
-    );
-    expect(reset.headers.get("referrer-policy")).toBe("no-referrer");
-    expect(reset.headers.get("x-frame-options")).toBe("SAMEORIGIN");
-    await reset.text();
-    await reset_settled();
+    expect(res.headers.has("x-frame-options")).toBe(false);
+    expect(res.headers.has("content-security-policy")).toBe(false);
+    await res.text();
+    await settled();
   });
-
-  test.each([
-    "/forms/abc",
-    "/donate-widget/42",
-    "/donations/don-1",
-    "/form-embed.js",
-  ])(
-    "embed route %s omits frame headers while keeping referrer and permissions policies",
-    async (path) => {
-      const { ctx, settled } = make_ctx();
-      const res = await worker.fetch(
-        new Request(`https://x.test${path}`),
-        {} as never,
-        ctx
-      );
-      expect(res.headers.get("referrer-policy")).toBe(
-        "strict-origin-when-cross-origin"
-      );
-      expect(res.headers.get("permissions-policy")).toBe(
-        "camera=(), microphone=(), geolocation=()"
-      );
-      expect(res.headers.has("x-frame-options")).toBe(false);
-      expect(res.headers.has("content-security-policy")).toBe(false);
-      await res.text();
-      await settled();
-    }
-  );
 });
 
 describe("worker entry queue", () => {
