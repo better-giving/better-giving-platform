@@ -40,6 +40,7 @@ vi.mock("#/constants/env", async (orig) => {
   });
   return {
     ...real,
+    base_url: "https://vite.example",
     get paypal_client_id() {
       return pub.paypal_client_id;
     },
@@ -52,10 +53,11 @@ vi.mock("#/constants/env", async (orig) => {
   };
 });
 
-// the sponsor's name and the policy urls, switchable per test
+// the sponsor's name, server base_url and the policy path, switchable per test
 const swap = vi.hoisted(() => ({
   legal_name: undefined as string | undefined,
-  privacy: undefined as string | undefined,
+  privacy_path: undefined as string | undefined,
+  base_url: undefined as string | undefined,
 }));
 vi.mock("@better-giving/brand", async (orig) => {
   const real = await orig<typeof import("@better-giving/brand")>();
@@ -70,8 +72,17 @@ vi.mock("#/constants/urls", async (orig) => {
   const real = await orig<typeof import("#/constants/urls")>();
   return {
     ...real,
-    get PRIVACY_POLICY() {
-      return swap.privacy ?? real.PRIVACY_POLICY;
+    get PRIVACY_POLICY_PATH() {
+      return swap.privacy_path ?? real.PRIVACY_POLICY_PATH;
+    },
+  };
+});
+vi.mock("../env", async (orig) => {
+  const real = await orig<typeof import("../env")>();
+  return {
+    ...real,
+    get base_url() {
+      return swap.base_url ?? real.base_url;
     },
   };
 });
@@ -108,7 +119,11 @@ afterAll(async () => {
 
 beforeEach(async () => {
   Object.assign(pub, real_pub);
-  Object.assign(swap, { legal_name: undefined, privacy: undefined });
+  Object.assign(swap, {
+    legal_name: undefined,
+    privacy_path: undefined,
+    base_url: undefined,
+  });
   nowpayments.api_key = real_np_key;
   await t.db.delete(partner_keys);
   await t.db.delete(partner_tenants);
@@ -476,8 +491,8 @@ describe("readiness", () => {
       ein: brand.EIN,
       address: [...brand.ADDRESS_LINES],
       deductibility_statement: DEDUCTIBILITY_STATEMENT,
-      terms_url: urls.TERMS_OF_USE_DONOR,
-      privacy_url: urls.PRIVACY_POLICY,
+      terms_url: `${base_url}${urls.TERMS_OF_USE_DONOR_PATH}`,
+      privacy_url: `${base_url}${urls.PRIVACY_POLICY_PATH}`,
     });
     expect(r.contribution).toEqual({
       options: tip_formats
@@ -873,8 +888,23 @@ describe("revision", () => {
     test("a policy url", async () => {
       const npo_id = await seed_tenant({ donate_methods: null });
       await rises(npo_id, () => {
-        swap.privacy = "https://example.test/privacy";
+        swap.privacy_path = "/privacy-updated/";
       });
+    });
+
+    test("sponsor policy urls follow $/env BASE_URL rather than VITE_BASE_URL", async () => {
+      swap.base_url = "https://initial-server.example";
+      const npo_id = await seed_tenant({ donate_methods: null });
+      await rises(npo_id, () => {
+        swap.base_url = "https://server-base.example";
+      });
+      const r = await read(npo_id);
+      expect(r.sponsor.terms_url).toBe(
+        "https://server-base.example/terms-of-use/"
+      );
+      expect(r.sponsor.privacy_url).toBe(
+        "https://server-base.example/privacy-policy/"
+      );
     });
 
     test("the sponsor's identity", async () => {

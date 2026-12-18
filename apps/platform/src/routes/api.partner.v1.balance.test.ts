@@ -28,13 +28,26 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 vi.mock("#/errors/report", () => ({ report_error }));
-const deductions = vi.hoisted(() => ({ on: false }));
-vi.mock("$/env", async (io) => ({
-  ...(await io<typeof import("$/env")>()),
-  get owed_deductions() {
-    return deductions.on;
-  },
+vi.mock("#/constants/env", async (io) => ({
+  ...(await io<typeof import("#/constants/env")>()),
+  base_url: "https://vite.example",
 }));
+const deductions = vi.hoisted(() => ({ on: false }));
+const server_base = vi.hoisted(() => ({
+  url: undefined as string | undefined,
+}));
+vi.mock("$/env", async (io) => {
+  const real = await io<typeof import("$/env")>();
+  return {
+    ...real,
+    get owed_deductions() {
+      return deductions.on;
+    },
+    get base_url() {
+      return server_base.url ?? real.base_url;
+    },
+  };
+});
 // before every gift here, so a row a run may net once its notice is sent
 vi.mock("@/terms", async (io) => ({
   ...(await io<typeof import("@/terms")>()),
@@ -76,6 +89,7 @@ beforeEach(async () => {
   vi.setSystemTime(new Date("2026-11-25T10:00:20.000Z"));
   report_error.mockReset();
   deductions.on = false;
+  server_base.url = undefined;
   await db().delete(rate_limit_windows);
   await db().delete(partner_keys);
   await db().delete(partner_tenants);
@@ -90,6 +104,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  server_base.url = undefined;
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
@@ -276,6 +291,15 @@ describe("GET /api/partner/v1/balance", () => {
       manage_url: `http://localhost:4200/admin/${npo.id}/dashboard/payouts`,
     });
     expect(d.bal_lock).toBeCloseTo(12.34);
+  });
+
+  test("manage_url reads BASE_URL from $/env rather than VITE_BASE_URL", async () => {
+    server_base.url = "https://server-base.example";
+    const { npo, key } = await seed();
+    const body = await (await get(key.key)).json();
+    expect(body.manage_url).toBe(
+      `https://server-base.example/admin/${npo.id}/dashboard/payouts`
+    );
   });
 
   test("a due payout lands on the next grants run, a literal date", async () => {

@@ -1,13 +1,42 @@
 import { inflateSync } from "node:zlib";
-import { PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef } from "pdf-lib";
-import { describe, expect, test } from "vitest";
+import {
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFRawStream,
+  PDFRef,
+  PDFString,
+} from "pdf-lib";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { bgView } from "#/routes/_app.donation-calculator/bg-view";
 import { ogInputDefault } from "#/types/donation-calculator";
-import { build_pdf } from "./build-pdf";
+
+vi.mock("#/constants/env", async (io) => ({
+  ...(await io<typeof import("#/constants/env")>()),
+  base_url: "https://vite.example",
+}));
+const server_base = vi.hoisted(() => ({
+  url: undefined as string | undefined,
+}));
+vi.mock("$/env", async (io) => {
+  const real = await io<typeof import("$/env")>();
+  return {
+    ...real,
+    get base_url() {
+      return server_base.url ?? real.base_url;
+    },
+  };
+});
+
+const { build_pdf } = await import("./build-pdf");
 
 // node project, not browser: `?bin` decodes through Buffer, and the report is a
 // pure fn of `View` — no request, no dom.
 describe("build_pdf", () => {
+  afterEach(() => {
+    server_base.url = undefined;
+  });
   test("renders four pages in the embedded family", async () => {
     const bytes = await build_pdf(bgView(ogInputDefault));
     expect(bytes.byteLength).toBeGreaterThan(0);
@@ -62,5 +91,33 @@ describe("build_pdf", () => {
     // an sfnt opens with 0x00010000 (truetype outlines), 'true' or 'OTTO'
     const sfnt = new Set(["\x00\x01\x00\x00", "true", "OTTO"]);
     expect(heads.filter((h) => !sfnt.has(h))).toEqual([]);
+  });
+
+  test("logo links on pages 1 and 4 use $/env BASE_URL rather than VITE_BASE_URL", async () => {
+    server_base.url = "https://server-base.example";
+    const bytes = await build_pdf(bgView(ogInputDefault));
+    const doc = await PDFDocument.load(bytes);
+
+    const uris_on = (page_index: number): string[] => {
+      const annots = doc.getPage(page_index).node.lookup(PDFName.of("Annots"));
+      if (!(annots instanceof PDFArray)) return [];
+      const out: string[] = [];
+      for (let i = 0; i < annots.size(); i++) {
+        const annot = annots.lookup(i);
+        if (!(annot instanceof PDFDict)) continue;
+        const action = annot.lookup(PDFName.of("A"));
+        if (!(action instanceof PDFDict)) continue;
+        const uri = action.lookup(PDFName.of("URI"));
+        if (uri instanceof PDFString || uri instanceof PDFName) {
+          out.push(uri.decodeText());
+        }
+      }
+      return out;
+    };
+
+    expect(uris_on(0)).toContain("https://server-base.example");
+    expect(uris_on(3)).toContain("https://server-base.example");
+    expect(uris_on(0)).not.toContain("https://vite.example");
+    expect(uris_on(3)).not.toContain("https://vite.example");
   });
 });
