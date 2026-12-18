@@ -174,11 +174,13 @@ describe("an accepted application", () => {
   test("still reads as in review until its site is ready", async () => {
     await accept(true);
 
-    const step = (await step_loader(5)(args("5"))) as Record<string, unknown>;
+    const step = await step_loader(5)(args("5"));
+    expect(step).not.toBeInstanceOf(Response);
+    if (step instanceof Response) throw new Error("expected registration");
     expect(step.status).toBe("02");
     expect(step.status_approved_npo_id).toBeUndefined();
     const layout = (await reg_loader(args("5"))) as {
-      reg: Record<string, unknown>;
+      reg: typeof step;
     };
     expect(layout.reg.status).toBe("02");
     expect(layout.reg.status_approved_npo_id).toBeUndefined();
