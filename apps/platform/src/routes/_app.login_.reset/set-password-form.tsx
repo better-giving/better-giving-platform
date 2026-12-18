@@ -17,12 +17,13 @@ export function SetPasswordForm(props: Props) {
 
   return (
     <fetcher.Form method="POST" className="solo-card">
-      <input type="hidden" name="email" value={props.email} />
       <input type="hidden" name="token" value={props.token} />
       {/* password managers skip type="hidden", so without this the new
-       * password is saved with no account. unnamed: not part of the payload */}
+       * password is saved with no account. named `username` so Cloudflare's
+       * leaked-credential check reads it with the new password */}
       <input
         type="text"
+        name="username"
         autoComplete="username"
         value={props.email}
         readOnly

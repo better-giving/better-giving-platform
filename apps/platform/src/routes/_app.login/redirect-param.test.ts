@@ -62,7 +62,7 @@ const refused_sign_in = (redirect: string, code: string) => {
     Response.json({ code, message: "refused" }, { status: 401 })
   );
   const body = new FormData();
-  body.set("email", EMAIL);
+  body.set("username", EMAIL);
   body.set("password", "any-password-1");
   return action({
     ...doc_args(req(redirect, { method: "POST", body })),
@@ -124,7 +124,7 @@ const password_sign_in = (redirect?: string) => {
     })
   );
   const body = new FormData();
-  body.set("email", EMAIL);
+  body.set("username", EMAIL);
   body.set("password", "any-password-1");
   const url = redirect
     ? `https://app.test/login?redirect=${encodeURIComponent(redirect)}`
@@ -334,5 +334,49 @@ describe("/login home", () => {
       ...doc_args(new Request("https://app.test/login")),
     } as any);
     expect(location_of(res)).toBe("/marketplace");
+  });
+});
+
+describe("/login credentials", () => {
+  const submit = (body: URLSearchParams) => {
+    sign_in_email.mockResolvedValue(
+      new Response(null, { status: 200, headers: { "set-cookie": "bg=1" } })
+    );
+    return action({
+      ...doc_args(
+        new Request("https://app.test/login?redirect=%2Fdashboard", {
+          method: "POST",
+          body,
+        })
+      ),
+    } as any);
+  };
+
+  it("signs in with a password that reads as a number", async () => {
+    const res = await submit(
+      new URLSearchParams({
+        username: "Someone@Example.com",
+        password: "12345678",
+      })
+    );
+    expect(location_of(res)).toBe("/dashboard");
+    expect(sign_in_email.mock.lastCall![0].body).toEqual({
+      email: EMAIL,
+      password: "12345678",
+    });
+  });
+
+  it("signs in a page loaded before the rename, which posts JSON-quoted email", async () => {
+    const res = await submit(
+      new URLSearchParams({
+        email: JSON.stringify(EMAIL),
+        password: JSON.stringify("12345678"),
+      })
+    );
+    expect(location_of(res)).toBe("/dashboard");
+    expect(sign_in_email.mock.lastCall![0].body).toEqual({
+      email: EMAIL,
+      password: "12345678",
+    });
   });
 });

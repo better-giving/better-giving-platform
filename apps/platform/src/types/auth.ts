@@ -23,7 +23,8 @@ export type PublicUser = {
 
 const email = v.pipe($req, v.toLowerCase(), v.email("invalid email format"));
 export const sign_in = v.object({
-  email,
+  // the email address, named for Cloudflare's leaked-credential check
+  username: email,
   password: v.pipe(v.string("required"), v.nonEmpty("required")),
 });
 

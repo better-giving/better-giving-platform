@@ -44,7 +44,7 @@ const password_sign_in = (redirect?: string) => {
     })
   );
   const body = new FormData();
-  body.set("email", EMAIL);
+  body.set("username", EMAIL);
   body.set("password", "any-password-1");
   const url = redirect
     ? `https://app.test/login?redirect=${encodeURIComponent(redirect)}`
