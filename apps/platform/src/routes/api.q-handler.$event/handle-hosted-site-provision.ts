@@ -17,9 +17,11 @@ import { is_held_shut } from "$/pg/queries/npo-access";
  *
  * - hosting off by delivery time: acked, nothing written. a nonprofit accepted
  *   with a site stays shut without one, so that is reported for staff.
- * - ready: the welcome email goes out, once, with the applicant's join link,
- *   and every other member with a join link gets it in the same email. a
- *   refused send is thrown, and the retry finds the site ready and only sends.
+ * - ready: the applicant gets the welcome email once, with their own join link
+ *   when they have one, and each other member with a join link gets their own
+ *   copy with their own link. a site not from an application, or already
+ *   welcomed, sends only those. a refused send is thrown, and the retry finds
+ *   the site ready and sends only what was not sent.
  * - no such nonprofit, no member to hand the site to, or no email to notify:
  *   reported once and acked; a retry would find the same thing.
  * - a final hosting refusal: provision has left the row `failed` with its
