@@ -1,0 +1,1 @@
+ALTER TABLE "hosted_sites" ADD COLUMN "join_links_sealed" text;

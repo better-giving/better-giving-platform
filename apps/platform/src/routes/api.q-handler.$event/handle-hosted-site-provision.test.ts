@@ -16,6 +16,7 @@ import { FakeHosting } from "$/hosting/fake";
 import { site_host as host_of } from "$/hosting/label";
 import { send_welcome } from "$/hosting/provision";
 import { get_site, reserve_site, update_site } from "$/hosting/registry";
+import { seal, unseal } from "$/partner/keys";
 import type { DbOrTx } from "$/pg/queries/helpers";
 import { user } from "$/pg/schema/auth";
 import { hosted_sites } from "$/pg/schema/hosted-sites";
@@ -137,7 +138,10 @@ const retried = async (run: Promise<unknown>) => {
 };
 
 let n = 0;
-async function approved_npo(with_member = true) {
+async function approved_npo(
+  with_member = true,
+  member = `admin-${n + 1}@hope.test`
+) {
   const d = test_db.current!.db;
   const npo = (await seed_npo(d, {
     slug: `hope-water-${++n}`,
@@ -146,7 +150,7 @@ async function approved_npo(with_member = true) {
     url: "https://hope.example",
   }))!;
   if (with_member) {
-    const u = (await seed_user(d, `admin-${n}@hope.test`))!;
+    const u = (await seed_user(d, member))!;
     await d
       .insert(user_npo_memberships)
       .values({ user_id: u.id, npo_id: npo.id });
@@ -381,9 +385,10 @@ describe("handle_hosted_site_provision", () => {
 describe("the welcome email", () => {
   const APPLICANT = "ada@hope.test";
 
-  /** accepted while hosting is on: its row is made with the acceptance */
+  /** accepted while hosting is on: its row is made with the acceptance, and
+   * the applicant is its one member */
   async function accepted_npo() {
-    const npo_id = await approved_npo();
+    const npo_id = await approved_npo(true, APPLICANT);
     const d = test_db.current!.db;
     await d.insert(registrations).values({
       id: crypto.randomUUID(),
@@ -419,6 +424,81 @@ describe("the welcome email", () => {
     const text = await render(node as never, { plainText: true });
     expect(text).toContain(host_of(site.label));
     expect(site.welcomed_at).not.toBeNull();
+  });
+
+  test("carries the applicant's join link from the newest create answer, then holds it no longer", async () => {
+    const npo_id = await accepted_npo();
+    const hosting = new FakeHosting();
+
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
+
+    const site = (await get_site(db(), npo_id))!;
+    const working = hosting.join_links.get(site.label)!.get(APPLICANT)!;
+    const html = await render(
+      send_email_or_throw.mock.calls[0]![0].node as never
+    );
+    expect(html).toContain(`href="${working}"`);
+    expect(html).toContain("Accept your invitation");
+    expect(site.join_links_sealed).toBeNull();
+  });
+
+  test("each other member the answer gave a link gets it in their own email", async () => {
+    const npo_id = await accepted_npo();
+    const d = test_db.current!.db;
+    const other = (await seed_user(d, "ben@hope.test"))!;
+    await d.insert(user_npo_memberships).values({ user_id: other.id, npo_id });
+    const hosting = new FakeHosting();
+
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
+
+    const site = (await get_site(db(), npo_id))!;
+    const links = hosting.join_links.get(site.label)!;
+    const mails = send_email_or_throw.mock.calls.map((c) => c[0]);
+    expect(mails.map((m) => m.to)).toEqual([[APPLICANT], ["ben@hope.test"]]);
+    // react's text markers dropped, so a sentence reads whole
+    const [ada, ben] = (
+      await Promise.all(mails.map((m) => render(m.node as never)))
+    ).map((html) => html.replaceAll("<!-- -->", ""));
+    expect(ada).toContain("Hi Ada,");
+    expect(ada).toContain(`href="${links.get(APPLICANT)}"`);
+    expect(ada).not.toContain(links.get("ben@hope.test"));
+    expect(ben).toContain("Hi there,");
+    expect(ben).toContain(`href="${links.get("ben@hope.test")}"`);
+  });
+
+  test("an expired link is left out, and the welcome still goes", async () => {
+    const npo_id = await accepted_npo();
+    const hosting = new FakeHosting();
+    vi.mocked(send_test).mockResolvedValueOnce({
+      status: 500,
+      reason: null,
+      excerpt: "",
+    } as never);
+    await retried(
+      handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting)
+    );
+    const held = JSON.parse(
+      unseal((await get_site(db(), npo_id))!.join_links_sealed!)
+    );
+    await update_site(db(), npo_id, {
+      join_links_sealed: seal(
+        JSON.stringify(
+          held.map((l: object) => ({
+            ...l,
+            expires_at: "2026-01-01T00:00:00.000Z",
+          }))
+        )
+      ),
+    });
+
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
+
+    expect(send_email_or_throw).toHaveBeenCalledOnce();
+    const html = await render(
+      send_email_or_throw.mock.calls[0]![0].node as never
+    );
+    expect(html).not.toContain("join?token");
+    expect(html).toContain("Sign in at");
   });
 
   test("withholds a retry while the site is being repaired", async () => {
@@ -529,7 +609,16 @@ describe("the welcome email", () => {
     await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
 
     expect(send_email_or_throw).toHaveBeenCalledTimes(2);
-    expect((await get_site(db(), npo_id))!.welcomed_at).not.toBeNull();
+    const site = (await get_site(db(), npo_id))!;
+    expect(site.welcomed_at).not.toBeNull();
+    expect(site.join_links_sealed).toBeNull();
+    // the retry carries the link the refused send held back
+    const html = await render(
+      send_email_or_throw.mock.calls[1]![0].node as never
+    );
+    expect(html).toContain(
+      `href="${hosting.join_links.get(site.label)!.get(APPLICANT)}"`
+    );
   });
 
   test("waits while the site is not ready", async () => {
@@ -552,19 +641,25 @@ describe("the welcome email", () => {
     expect(send_email_or_throw).not.toHaveBeenCalled();
   });
 
-  // a nonprofit already on the platform was accepted, and told so, long ago
-  test("is not sent for a site made for a nonprofit accepted earlier", async () => {
+  // a nonprofit already on the platform was accepted, and told so, long ago,
+  // but its team still needs the links to join the site
+  test("for a nonprofit accepted earlier, only each member's join link goes", async () => {
     const npo_id = await approved_npo();
+    const hosting = new FakeHosting();
 
-    await handle_hosted_site_provision(
-      db(),
-      { npo_id },
-      NOT_LAST,
-      new FakeHosting()
-    );
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
 
-    expect((await get_site(db(), npo_id))!.ready_at).not.toBeNull();
-    expect(send_email_or_throw).not.toHaveBeenCalled();
+    const site = (await get_site(db(), npo_id))!;
+    expect(site.ready_at).not.toBeNull();
+    expect(site.welcomed_at).toBeNull();
+    expect(send_email_or_throw).toHaveBeenCalledOnce();
+    const { node, to } = send_email_or_throw.mock.calls[0]![0];
+    expect(to).toEqual([`admin-${n}@hope.test`]);
+    const [link] = hosting.join_links.get(site.label)!.values();
+    expect(await render(node as never)).toContain(`href="${link}"`);
+
+    await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
+    expect(send_email_or_throw).toHaveBeenCalledOnce();
   });
 
   // it would wait on a site nobody is building

@@ -41,7 +41,12 @@ import {
 import { registrations } from "../pg/schema/registration";
 import { user_npo_memberships } from "../pg/schema/user";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
-import { HostingError, HostingOffError, PUT_TENANT_TIMEOUT_MS } from "./client";
+import {
+  HostingError,
+  HostingOffError,
+  type IInvitation,
+  PUT_TENANT_TIMEOUT_MS,
+} from "./client";
 import { FakeHosting } from "./fake";
 import { site_host } from "./label";
 import { events_url, provision_site } from "./provision";
@@ -141,6 +146,12 @@ const barrier = (n: number) => {
     if (++waiting === n) release();
     return all;
   };
+};
+
+/** the join links the row holds, unsealed */
+const held_links = async (npo_id: number): Promise<IInvitation[]> => {
+  const sealed = (await get_site(as_db(t.db), npo_id))?.join_links_sealed;
+  return sealed ? JSON.parse(unseal(sealed)) : [];
 };
 
 const keys = (npo_id: number) =>
@@ -841,41 +852,59 @@ describe("rerun", () => {
     );
   });
 
-  test("when hosting already has the tenant adopts it and mints nothing", async () => {
+  const live_tenant = (npo_id: number) => ({
+    label: "hope-water",
+    host: "hope-water.better.giving",
+    npo_id,
+    state: "live" as const,
+    version: "2.3.0",
+    migration: "0007_x",
+    release_id: "rel-1",
+    error: null,
+    created_at: "2026-12-01T00:00:00Z",
+    updated_at: "2026-12-01T00:00:00Z",
+  });
+
+  test("a live tenant hosting holds for a site that never opened is provisioned again, so its join links arrive", async () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
-    hosting.tenants.set("hope-water", {
-      label: "hope-water",
-      host: "hope-water.better.giving",
-      npo_id: npo.id,
-      state: "live",
-      version: "2.3.0",
-      migration: "0007_x",
-      release_id: "rel-1",
-      error: null,
-      created_at: "2026-12-01T00:00:00Z",
-      updated_at: "2026-12-01T00:00:00Z",
-    });
+    hosting.tenants.set("hope-water", live_tenant(npo.id));
 
     const r = await run(hosting, npo.id);
 
-    expect(r.site.version).toBe("2.3.0");
-    expect(r.site.migration).toBe("0007_x");
-    expect(r.site.release_id).toBe("rel-1");
-    expect(r.ready).toBe(false);
-    expect(r.site.ready_at).toBeNull();
-    expect(hosting.count("put_tenant")).toBe(0);
+    expect(hosting.count("put_tenant")).toBe(1);
+    expect(r.ready).toBe(true);
+    expect(r.site.opened_at).not.toBeNull();
     expect(await keys(npo.id)).toHaveLength(0);
+    const links = await held_links(npo.id);
+    expect(links.map((l) => l.email)).toEqual([`admin-${n}@hope.test`]);
+    expect(links[0].join_url).toBe(
+      hosting.join_links.get("hope-water")?.get(`admin-${n}@hope.test`)
+    );
+  });
+
+  test("a live tenant hosting holds for a site that has opened is adopted with no put", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    // a refresh saw the site fail, and hosting has since brought it back
+    await t.db
+      .update(hosted_sites)
+      .set({ state: "failed", ready_at: null })
+      .where(eq(hosted_sites.npo_id, npo.id));
+    hosting.tenants.set("hope-water", live_tenant(npo.id));
+
+    const r = await run(hosting, npo.id);
+
+    expect(hosting.count("put_tenant")).toBe(1);
+    expect(r.site.state).toBe("live");
+    expect(r.site.version).toBe("2.3.0");
+    expect(r.ready).toBe(true);
     const [tenant_row] = await t.db
       .select()
       .from(partner_tenants)
       .where(eq(partner_tenants.npo_id, npo.id));
     expect(tenant_row).toBeDefined();
-    expect(r.site.opened_at).toBeNull();
-
-    const fixed = await run(hosting, npo.id);
-    expect(fixed.ready).toBe(true);
-    expect(fixed.site.opened_at).not.toBeNull();
   });
 
   test("adopting a paused tenant makes no put_tenant call and still ensures a partner_tenants row", async () => {
@@ -1232,7 +1261,7 @@ const timed_out = () =>
   });
 
 describe("failures", () => {
-  test("a timed-out create hosting carried out keeps its credentials through a retry inside the lease", async () => {
+  test("a timed-out create hosting carried out waits out its lease, then is provisioned again so the newest join link arrives", async () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
     hosting.lose_next_put_answer(timed_out);
@@ -1249,15 +1278,24 @@ describe("failures", () => {
     expect(retry.site.platform_client_id).toBe(in_flight_client);
     expect(hosting.count("put_tenant")).toBe(1);
 
+    // the tenant is live now, but the answer with its link was lost: inside
+    // the lease the run waits rather than adopt it
     hosting.hide_from_get = false;
+    const waiting = await run(hosting, npo.id);
+    expect(waiting.site.state).toBe("creating");
+    expect(hosting.count("put_tenant")).toBe(1);
+
+    await age_attempt(npo.id);
     const settled = await run(hosting, npo.id);
     expect(settled.site.state).toBe("live");
     expect(settled.ready).toBe(true);
-    expect(settled.site.platform_client_id).toBe(in_flight_client);
-    // a creation stored its connector key at the claim, so adopting the tenant
-    // it carried out leaves the key hosting holds
+    expect(hosting.count("put_tenant")).toBe(2);
     expect(unseal(settled.site.connector_key_sealed!)).toBe(
       hosting.stored_connector_keys.get("hope-water")
+    );
+    const [link] = await held_links(npo.id);
+    expect(link.join_url).toBe(
+      hosting.join_links.get("hope-water")?.get(link.email)
     );
   });
 
@@ -1537,7 +1575,7 @@ describe("label allocation", () => {
 });
 
 describe("secrets", () => {
-  test("no log line, error, result or stored row holds a connector key or client secret", async () => {
+  test("no log line, error, result or stored row holds a connector key, client secret or join link", async () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
     hosting.fail_next_on(
@@ -1562,7 +1600,110 @@ describe("secrets", () => {
     const seen = JSON.stringify([out, r1, r2, site]);
     expect(seen).not.toContain(connector);
     expect(seen).not.toContain(client.client_secret);
+    const [link] = hosting.join_links.get("hope-water")!.values();
+    expect(link).toMatch(/^https:\/\/hope-water\.better\.giving\/join\?token=/);
+    expect(seen).not.toContain(link);
     expect(r1.site.last_error).toBe("boom");
+  });
+});
+
+describe("join links", () => {
+  const lose_key = (npo_id: number) =>
+    t.db
+      .update(hosted_sites)
+      .set({ connector_key_sealed: null })
+      .where(eq(hosted_sites.npo_id, npo_id));
+
+  test("a creation keeps its answer's link for each member, sealed", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const second = (await seed_user(t.db, `second-${n}@hope.test`))!;
+    await t.db
+      .insert(user_npo_memberships)
+      .values({ user_id: second.id, npo_id: npo.id });
+    const hosting = new FakeHosting();
+
+    await run(hosting, npo.id);
+
+    const working = hosting.join_links.get("hope-water")!;
+    const links = await held_links(npo.id);
+    expect(links).toHaveLength(2);
+    for (const l of links) expect(l.join_url).toBe(working.get(l.email));
+    const row = await get_site(as_db(t.db), npo.id);
+    expect(row?.join_links_sealed).not.toContain("join?token");
+  });
+
+  test("a repair's newer link replaces the held one", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    const [before] = await held_links(npo.id);
+    await lose_key(npo.id);
+
+    await run(hosting, npo.id);
+
+    const [after] = await held_links(npo.id);
+    expect(after.email).toBe(before.email);
+    expect(after.join_url).not.toBe(before.join_url);
+    expect(after.join_url).toBe(
+      hosting.join_links.get("hope-water")?.get(after.email)
+    );
+  });
+
+  test("an answer with no links, as a replay gives, keeps the links still held", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    await run(hosting, npo.id);
+    const before = await held_links(npo.id);
+    await lose_key(npo.id);
+    const real = hosting.put_tenant.bind(hosting);
+    hosting.put_tenant = async (...a) => ({
+      ...(await real(...a)),
+      invitations: [],
+    });
+
+    const r = await run(hosting, npo.id);
+
+    expect(r.site.state).toBe("live");
+    expect(await held_links(npo.id)).toEqual(before);
+  });
+
+  test("an expired link is not kept", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    const real = hosting.put_tenant.bind(hosting);
+    hosting.put_tenant = async (...a) => {
+      const answer = await real(...a);
+      return {
+        ...answer,
+        invitations: answer.invitations.map((l) => ({
+          ...l,
+          expires_at: "2026-01-01T00:00:00.000Z",
+        })),
+      };
+    };
+
+    await run(hosting, npo.id);
+
+    expect((await get_site(as_db(t.db), npo.id))?.join_links_sealed).toBeNull();
+  });
+
+  test("a create answer that arrives after a newer attempt owns the row keeps none of its links", async () => {
+    const npo = await seed_site_npo("hope-water");
+    const hosting = new FakeHosting();
+    const real = hosting.put_tenant.bind(hosting);
+    hosting.put_tenant = async (...a) => {
+      const answer = await real(...a);
+      // a newer attempt took the row while this answer was out
+      await t.db
+        .update(hosted_sites)
+        .set({ connector_key_sealed: "sealed-by-a-newer-attempt" })
+        .where(eq(hosted_sites.npo_id, npo.id));
+      return answer;
+    };
+
+    await run(hosting, npo.id);
+
+    expect((await get_site(as_db(t.db), npo.id))?.join_links_sealed).toBeNull();
   });
 });
 

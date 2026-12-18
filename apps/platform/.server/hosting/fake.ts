@@ -1,6 +1,7 @@
 import {
   HostingError,
   type IHostingClient,
+  type IInvitation,
   type IPutTenant,
   type IRelease,
   type ITenant,
@@ -43,6 +44,10 @@ export class FakeHosting implements IHostingClient {
   /** a tenant that exists but that `get_tenant` answers 404 for, as a read
    * racing a creation would */
   hide_from_get = false;
+  /** the join link that works for each member of each tenant: each
+   * provisioning re-mints them, so only the newest answer's links are here */
+  join_links = new Map<string, Map<string, string>>();
+  private minted = 0;
   private failures: Array<{ op: keyof IHostingClient; make: () => Error }> = [];
   private lost_put_answers: Array<() => Error> = [];
   private answers = new Map<string, { tenant: ITenant; created: boolean }>();
@@ -78,7 +83,8 @@ export class FakeHosting implements IHostingClient {
     const key = idempotency_key.put_tenant(body.npo_id, attempt);
     this.enter({ op: "put_tenant", label, body, idempotency_key: key });
     const first = this.answers.get(key);
-    if (first) return { tenant: first.tenant, created: false };
+    // a replay keeps no links: they are credentials
+    if (first) return { tenant: first.tenant, created: false, invitations: [] };
     const held = this.tenants.get(label);
     if (held && held.npo_id !== body.npo_id) {
       throw new HostingError({
@@ -116,9 +122,22 @@ export class FakeHosting implements IHostingClient {
     // mirrors hosting's API: 201 when new or resuming from creating, 200 otherwise
     const answer = { tenant, created: !held || held.state === "creating" };
     this.answers.set(key, answer);
+    // every attempt not replayed provisions the site, which mints each named
+    // member a new link and ends the one before; a failed creation answers none
+    const invitations: IInvitation[] = [];
+    if (tenant.state !== "failed") {
+      const links = this.join_links.get(label) ?? new Map<string, string>();
+      const expires_at = new Date(Date.now() + 7 * 86_400_000).toISOString();
+      for (const { email } of body.members) {
+        const join_url = `https://${tenant.host}/join?token=t${++this.minted}`;
+        links.set(email, join_url);
+        invitations.push({ email, join_url, expires_at });
+      }
+      this.join_links.set(label, links);
+    }
     const lost = this.lost_put_answers.shift();
     if (lost) throw lost();
-    return answer;
+    return { ...answer, invitations };
   }
 
   async get_tenant(label: string) {

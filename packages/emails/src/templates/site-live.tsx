@@ -10,11 +10,23 @@ export interface IData {
   site_host: string;
   /** the address the reader signs in with on the site */
   email: string;
+  /** the reader's own link to join the site, when they have not joined yet */
+  join?: { url: string; /** ISO 8601 */ expires_at: string };
 }
+
+const ZONE = "America/Los_Angeles";
+
+const day_of = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: ZONE,
+  });
 
 const item = { margin: "4px 0", lineHeight: "24px" } as const;
 
-function Jsx({ first_name, npo_name, site_host, email }: IData) {
+function Jsx({ first_name, npo_name, site_host, email, join }: IData) {
   const site = `https://${site_host}`;
   return (
     <PublicLayout
@@ -47,9 +59,17 @@ function Jsx({ first_name, npo_name, site_host, email }: IData) {
           your hosted site” on better.giving.
         </li>
       </ul>
-      <Text>
-        <Link href={site}>Sign in at {site_host}</Link> with {email}.
-      </Text>
+      {join ? (
+        <Text>
+          <Link href={join.url}>Accept your invitation</Link> to sign in at{" "}
+          {site_host} with {email}. The link is for you only and works until{" "}
+          {day_of(join.expires_at)}.
+        </Text>
+      ) : (
+        <Text>
+          <Link href={site}>Sign in at {site_host}</Link> with {email}.
+        </Text>
+      )}
       <Text>If something looks wrong, reply to this email.</Text>
     </PublicLayout>
   );

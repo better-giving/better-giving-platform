@@ -1,10 +1,15 @@
 import { randomBytes } from "node:crypto";
-import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { site_live } from "emails";
 import { report_error } from "#/errors/report";
 import { send_email_or_throw } from "../email";
 import { deliver_event } from "../partner/deliver";
-import { ensure_partner_tenant, revoke_key, seal } from "../partner/keys";
+import {
+  ensure_partner_tenant,
+  revoke_key,
+  seal,
+  unseal,
+} from "../partner/keys";
 import { MAX_MEMBERS, member_list } from "../partner/members";
 import { readiness } from "../partner/readiness";
 import { availability_recover } from "../partner/reconcile";
@@ -31,6 +36,7 @@ import {
   HostingError,
   HostingOffError,
   type IHostingClient,
+  type IInvitation,
   type ITenant,
   scrub,
 } from "./client";
@@ -142,6 +148,56 @@ const write_unless_moved = async (
 ): Promise<SiteRow> =>
   (await update_site_if_unchanged(db, read, patch, opts)) ??
   (await get_site(db, read.npo_id))!;
+
+/** the join links a row holds, as sent: none when the column is empty */
+const links_of = (sealed: string | null): IInvitation[] =>
+  sealed ? JSON.parse(unseal(sealed)) : [];
+
+/** `newer` laid over `held`, member by member (an email matched without case),
+ * with every expired link dropped. an empty `newer` (a replay, or a creation
+ * that failed) changes nothing, so it never wipes links still to be sent */
+const merge_links = (held: IInvitation[], newer: IInvitation[]) => {
+  const by = new Map(held.map((l) => [l.email.toLowerCase(), l]));
+  for (const l of newer) by.set(l.email.toLowerCase(), l);
+  const now = Date.now();
+  return [...by.values()].filter((l) => Date.parse(l.expires_at) > now);
+};
+
+const sealed_links = (links: IInvitation[]) =>
+  links.length ? seal(JSON.stringify(links)) : null;
+
+/** keeps the links an attempt's create answer carried, while the row still
+ * holds that attempt's connector key: a newer attempt's links are newer, so an
+ * older answer's are dropped. `updated_at` stays, as the links change nothing
+ * a guarded write compares */
+async function keep_links(
+  db: DbOrTx,
+  site: SiteRow,
+  connector_key_sealed: string | null,
+  newer: IInvitation[]
+): Promise<SiteRow> {
+  if (newer.length === 0) return site;
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(hosted_sites)
+      .where(eq(hosted_sites.npo_id, site.npo_id))
+      .for("update");
+    if (!row || row.connector_key_sealed !== connector_key_sealed) {
+      return row ?? site;
+    }
+    const [kept] = await tx
+      .update(hosted_sites)
+      .set({
+        join_links_sealed: sealed_links(
+          merge_links(links_of(row.join_links_sealed), newer)
+        ),
+      })
+      .where(eq(hosted_sites.npo_id, site.npo_id))
+      .returning();
+    return kept;
+  });
+}
 
 /** the result for a row as it stands: a live site with its credentials goes on
  * to its endpoint */
@@ -266,6 +322,16 @@ export async function provision_site(
     return fail(err);
   }
 
+  // the members' join links come only in a create answer. a live tenant for a
+  // site that has never opened and holds no links was made by a call whose
+  // answer was lost (or carried none), so it is provisioned again (once any
+  // in-flight attempt's lease ends): hosting answers fresh links and ends the
+  // lost ones
+  const links_lost =
+    tenant?.npo_id === npo.id &&
+    tenant.state === "live" &&
+    !site.opened_at &&
+    !site.join_links_sealed;
   // adopt a tenant hosting already holds when it is settled (`live` or
   // `paused`) or belongs to another nonprofit (conflict). a live site without
   // credentials (or a repair already in flight) goes through the repair path
@@ -275,6 +341,7 @@ export async function provision_site(
   const adopt =
     tenant !== null &&
     !repairing &&
+    !links_lost &&
     (tenant.npo_id !== npo.id ||
       tenant.state === "live" ||
       tenant.state === "paused");
@@ -356,7 +423,7 @@ export async function provision_site(
   const { connector_key, platform_client } = claimed;
 
   try {
-    const { tenant: made } = await hosting.put_tenant(
+    const { tenant: made, invitations } = await hosting.put_tenant(
       site.label,
       {
         npo_id: npo.id,
@@ -374,7 +441,8 @@ export async function provision_site(
       },
       // stable per attempt, though nothing here resends it: after a timeout a
       // later run either adopts the tenant or, past the lease, replaces the
-      // attempt with a new attempt id, which hosting sees as a new request
+      // attempt with a new attempt id, which hosting sees as a new request.
+      // a repeat of an attempt would answer no links
       claimed.attempt_id
     );
     if (repairing) {
@@ -402,9 +470,20 @@ export async function provision_site(
         const current = row ?? (await get_site(db, npo.id))!;
         return { site: current, ready: current.ready_at !== null };
       }
-      site = owned;
+      site = await keep_links(
+        db,
+        owned,
+        owned.connector_key_sealed,
+        invitations
+      );
     } else {
       site = await write_unless_moved(db, site, from_tenant(made));
+      site = await keep_links(
+        db,
+        site,
+        claimed.row.connector_key_sealed,
+        invitations
+      );
     }
   } catch (err) {
     // hosting refused the repair: credentials the site is working with stay. a
@@ -568,58 +647,146 @@ async function queue_initial_readiness(
   return event.id;
 }
 
-/** The welcome email replaces the acceptance email for a hosted applicant.
- * Claim the send before contacting the mail service so concurrent runs cannot
- * both send. A refusal releases the claim for retry. If the worker stops
- * abruptly, the claim may remain even though the email never went out. */
+/** The site-live email: the welcome that replaces the acceptance email for a
+ * hosted applicant, and the same email to each other member the newest create
+ * answer gave a join link. Each reader's own link goes in their email, and a
+ * link is cleared from the row once claimed. The claim is made before the mail
+ * service is contacted, so concurrent runs cannot both send; a refusal puts
+ * back what it did not send (under any newer links) for a retry. If the worker
+ * stops abruptly, the claim may remain even though the email never went out. */
 export async function send_welcome(db: DbOrTx, npo_id: number): Promise<void> {
-  const [site] = await db
-    .update(hosted_sites)
-    .set({ welcomed_at: sql`now()` })
-    .where(
-      and(
-        eq(hosted_sites.npo_id, npo_id),
-        hosted_sites.from_application,
-        eq(hosted_sites.state, "live"),
-        isNotNull(hosted_sites.ready_at),
-        isNotNull(hosted_sites.connector_key_sealed),
-        isNotNull(hosted_sites.platform_client_id),
-        isNotNull(hosted_sites.platform_client_secret_sealed),
-        isNotNull(hosted_sites.opened_at),
-        isNull(hosted_sites.welcomed_at)
+  const claimed = await db.transaction(async (tx) => {
+    const [site] = await tx
+      .select()
+      .from(hosted_sites)
+      .where(
+        and(
+          eq(hosted_sites.npo_id, npo_id),
+          eq(hosted_sites.state, "live"),
+          isNotNull(hosted_sites.ready_at),
+          isNotNull(hosted_sites.connector_key_sealed),
+          isNotNull(hosted_sites.platform_client_id),
+          isNotNull(hosted_sites.platform_client_secret_sealed),
+          isNotNull(hosted_sites.opened_at)
+        )
       )
-    )
-    .returning();
-  if (!site) return;
-
-  try {
-    const [to] = await db
-      .select({
-        email: registrations.r_id,
-        first_name: registrations.r_first_name,
-        npo_name: npos.name,
-      })
-      .from(registrations)
-      .innerJoin(npos, eq(npos.id, registrations.status_approved_npo_id))
-      .where(eq(registrations.status_approved_npo_id, npo_id))
-      .orderBy(
-        sql`${registrations.updated_at} desc nulls last`,
-        desc(registrations.id)
-      )
-      .limit(1);
-    if (!to) throw new Error(`no application for nonprofit ${npo_id}`);
-    const { node, subject } = site_live.template({
-      first_name: to.first_name || "there",
-      npo_name: to.npo_name,
-      site_host: site_host(site.label),
-      email: to.email,
-    });
-    await send_email_or_throw({ node, subject, to: [to.email] });
-  } catch (err) {
-    await db
+      .for("update");
+    if (!site) return null;
+    const welcome = site.from_application && !site.welcomed_at;
+    const links = merge_links(links_of(site.join_links_sealed), []);
+    if (!welcome && !site.join_links_sealed) return null;
+    await tx
       .update(hosted_sites)
-      .set({ welcomed_at: null })
+      .set({
+        join_links_sealed: null,
+        ...(welcome ? { welcomed_at: sql`now()` } : {}),
+      })
       .where(eq(hosted_sites.npo_id, npo_id));
+    return { site, welcome, links };
+  });
+  if (!claimed || (!claimed.welcome && claimed.links.length === 0)) return;
+  const { site, welcome } = claimed;
+  const host = site_host(site.label);
+
+  /** puts back what was not sent: links under any newer ones the row holds,
+   * and the welcome claim when the welcome did not go */
+  const release = (unsent: IInvitation[], welcome_unsent: boolean) =>
+    db.transaction(async (tx) => {
+      const [row] = await tx
+        .select({ join_links_sealed: hosted_sites.join_links_sealed })
+        .from(hosted_sites)
+        .where(eq(hosted_sites.npo_id, npo_id))
+        .for("update");
+      if (!row) return;
+      await tx
+        .update(hosted_sites)
+        .set({
+          join_links_sealed: sealed_links(
+            merge_links(unsent, links_of(row.join_links_sealed))
+          ),
+          ...(welcome_unsent ? { welcomed_at: null } : {}),
+        })
+        .where(eq(hosted_sites.npo_id, npo_id));
+    });
+
+  let links = claimed.links;
+  // the applicant, who reads it as their acceptance
+  let applicant: { email: string; first_name: string } | null = null;
+  let npo_name: string;
+  try {
+    if (welcome) {
+      const [to] = await db
+        .select({
+          email: registrations.r_id,
+          first_name: registrations.r_first_name,
+          npo_name: npos.name,
+        })
+        .from(registrations)
+        .innerJoin(npos, eq(npos.id, registrations.status_approved_npo_id))
+        .where(eq(registrations.status_approved_npo_id, npo_id))
+        .orderBy(
+          sql`${registrations.updated_at} desc nulls last`,
+          desc(registrations.id)
+        )
+        .limit(1);
+      if (!to) throw new Error(`no application for nonprofit ${npo_id}`);
+      applicant = { email: to.email, first_name: to.first_name || "there" };
+      npo_name = to.npo_name;
+    } else {
+      const [npo] = await db
+        .select({ name: npos.name })
+        .from(npos)
+        .where(eq(npos.id, npo_id));
+      if (!npo) return;
+      npo_name = npo.name;
+    }
+  } catch (err) {
+    await release(links, welcome);
     throw err;
+  }
+
+  const mails: Array<{
+    email: string;
+    first_name: string;
+    link: IInvitation | null;
+  }> = [];
+  if (applicant) {
+    const own = applicant.email.toLowerCase();
+    const link = links.find((l) => l.email.toLowerCase() === own) ?? null;
+    links = links.filter((l) => l !== link);
+    mails.push({
+      email: applicant.email,
+      first_name: applicant.first_name,
+      link,
+    });
+  }
+  for (const link of links) {
+    mails.push({ email: link.email, first_name: "there", link });
+  }
+
+  const unsent: IInvitation[] = [];
+  let welcome_unsent = false;
+  let first_error: unknown = null;
+  for (const mail of mails) {
+    const { node, subject } = site_live.template({
+      first_name: mail.first_name,
+      npo_name,
+      site_host: host,
+      email: mail.email,
+      join: mail.link
+        ? { url: mail.link.join_url, expires_at: mail.link.expires_at }
+        : undefined,
+    });
+    try {
+      await send_email_or_throw({ node, subject, to: [mail.email] });
+    } catch (err) {
+      first_error ??= err;
+      if (mail.link) unsent.push(mail.link);
+      if (mail === mails[0] && applicant) welcome_unsent = true;
+    }
+  }
+  if (first_error) {
+    await release(unsent, welcome_unsent);
+    throw first_error;
   }
 }
