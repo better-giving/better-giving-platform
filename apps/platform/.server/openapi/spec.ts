@@ -1490,6 +1490,18 @@ const D_REF_PAYOUT = {
   },
 };
 
+const D_BALANCES = {
+  type: "object",
+  description:
+    "The nonprofit's three balances: grants waiting for payout, savings, and what its investment units are worth.",
+  required: ["grants_minor", "savings_minor", "investments_minor"],
+  properties: {
+    grants_minor: D_INT,
+    savings_minor: D_INT,
+    investments_minor: D_INT,
+  },
+};
+
 const PARTNER_DASHBOARD = {
   type: "object",
   required: [
@@ -1509,15 +1521,7 @@ const PARTNER_DASHBOARD = {
   properties: {
     as_of: D_TIME,
     currency: { type: "string", enum: ["USD"] },
-    balances: {
-      type: "object",
-      required: ["grants_minor", "savings_minor", "investments_minor"],
-      properties: {
-        grants_minor: D_INT,
-        savings_minor: D_INT,
-        investments_minor: D_INT,
-      },
-    },
+    balances: D_BALANCES,
     next_payout_date: {
       ...D_TIME,
       description: "When the grants run next pays out.",
@@ -1970,6 +1974,43 @@ const PARTNER_DASHBOARD_REF_PAYOUTS = {
     },
     next_cursor: D_CURSOR,
     owed_history: D_OWED_HISTORY,
+  },
+};
+
+const PARTNER_DASHBOARD_PAYOUT_MINIMUM = {
+  type: "object",
+  required: ["payout_minimum_minor"],
+  properties: { payout_minimum_minor: D_INT },
+};
+
+const PARTNER_DASHBOARD_TRANSFER = {
+  type: "object",
+  required: ["transfer", "balances"],
+  properties: {
+    transfer: {
+      ...D_BALANCE_TX,
+      description:
+        "The move out of the account named by `from`, as that account's table shows it.",
+    },
+    balances: D_BALANCES,
+  },
+};
+
+const PARTNER_DASHBOARD_WITHDRAWAL = {
+  type: "object",
+  required: ["withdrawal", "balances"],
+  properties: {
+    withdrawal: {
+      ...D_BALANCE_TX,
+      description:
+        "The withdrawal out of the account named by `from`, as that account's table shows it.",
+    },
+    payout: {
+      ...D_PAYOUT,
+      description:
+        "On a savings withdrawal only: the pending payout it made at once. An investments withdrawal carries none; its payout comes on approval.",
+    },
+    balances: D_BALANCES,
   },
 };
 
@@ -3254,7 +3295,7 @@ const partner_ops = (): IOperation[] => [
   ...dashboard_ops(),
 ];
 
-/** the money-only dashboard as reads: the hosted site's own key plus a
+/** the money-only dashboard: the hosted site's own key plus a
  * `Better-Giving-Member` email the site's member list grants money access */
 function dashboard_ops(): IOperation[] {
   const get = (
@@ -3375,8 +3416,176 @@ function dashboard_ops(): IOperation[] {
       "PartnerDashboardRefPayouts",
       true
     ),
+    {
+      route: "api.partner.v1.dashboard_.payout-minimum",
+      path: "/api/partner/v1/dashboard/payout-minimum",
+      method: "put",
+      op: {
+        operationId: "put_dashboard_payout_minimum",
+        summary: "Set the nonprofit's payout minimum",
+        description:
+          "The grant amount the balance must reach before a grants run pays it out, as the dashboard's payout threshold sets it. It may not fall below Platform's minimum: under it is 422 `below_minimum`, carrying that minimum as `minimum_minor`. A body that is not JSON, an unknown key or a missing or non-integer `minimum_minor` is 400 `invalid_request`. The same value again changes nothing and answers the same 200.",
+        security: [{ partnerKey: [] }],
+        parameters: [MEMBER_HEADER_PARAM],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["minimum_minor"],
+                properties: {
+                  minimum_minor: {
+                    type: "integer",
+                    description: "The new minimum, in USD minor units.",
+                  },
+                },
+                additionalProperties: false,
+              },
+            },
+          },
+        },
+        responses: {
+          200: {
+            ...ok(
+              "The payout minimum now in effect. Money is in integer USD minor units unless a field says otherwise.",
+              ref("PartnerDashboardPayoutMinimum")
+            ),
+            headers: NO_STORE,
+          },
+          ...partner_problems_as(
+            {
+              ...PARTNER_STATUS_TEXT,
+              422: "The minimum is under Platform's: `below_minimum`, carrying it as `minimum_minor`.",
+            },
+            400,
+            401,
+            403,
+            404,
+            422,
+            429,
+            500
+          ),
+        },
+      },
+    },
+    {
+      route: "api.partner.v1.dashboard_.transfers",
+      path: "/api/partner/v1/dashboard/transfers",
+      method: "post",
+      op: {
+        operationId: "create_dashboard_transfer",
+        summary: "Move money between savings and investments",
+        description:
+          "Moves `amount_minor` out of the account `from` names into the other, by the dashboard transfer's rules. Out of investments the move is `pending` until it is approved, and savings is credited then. `Idempotency-Key` is required: the same key and body for 24 hours replays the first answer as a 200 with no second move, the same key with another body is 409 `idempotency_conflict`, and a retry while the first is still running is that 409 with `Retry-After`. A refusal the rules make, such as more than the balance holds, is 422 `unprocessable` whose `detail` is the dashboard's own message, and it frees the key. A missing key, a body that is not JSON, an unknown key or a missing, unknown or non-integer field is 400 `invalid_request`.",
+        security: [{ partnerKey: [] }],
+        parameters: [MEMBER_HEADER_PARAM, idempotency_key(true)],
+        requestBody: dash_move_body,
+        responses: {
+          200: {
+            ...ok(
+              "A retry with the same Idempotency-Key and body, replaying the first answer. Money is in integer USD minor units unless a field says otherwise.",
+              ref("PartnerDashboardTransfer")
+            ),
+            headers: NO_STORE,
+          },
+          201: {
+            ...ok(
+              "The transfer and the balances it leaves. Money is in integer USD minor units unless a field says otherwise.",
+              ref("PartnerDashboardTransfer")
+            ),
+            headers: NO_STORE,
+          },
+          ...dash_write_problems(400, 401, 403, 404, 409, 422, 429, 500),
+        },
+      },
+    },
+    {
+      route: "api.partner.v1.dashboard_.withdrawals",
+      path: "/api/partner/v1/dashboard/withdrawals",
+      method: "post",
+      op: {
+        operationId: "create_dashboard_withdrawal",
+        summary: "Withdraw from savings or investments",
+        description:
+          "Withdraws `amount_minor` out of the account `from` names, by the dashboard withdrawal's rules. A savings withdrawal makes a pending payout at once, carried as `payout`; an investments withdrawal goes `pending` and is paid on approval. `Idempotency-Key` is required: the same key and body for 24 hours replays the first answer as a 200 with no second withdrawal, the same key with another body is 409 `idempotency_conflict`, and a retry while the first is still running is that 409 with `Retry-After`. A refusal the rules make, such as more than the balance holds, is 422 `unprocessable` whose `detail` is the dashboard's own message, and it frees the key. A missing key, a body that is not JSON, an unknown key or a missing, unknown or non-integer field is 400 `invalid_request`.",
+        security: [{ partnerKey: [] }],
+        parameters: [MEMBER_HEADER_PARAM, idempotency_key(true)],
+        requestBody: dash_move_body,
+        responses: {
+          200: {
+            ...ok(
+              "A retry with the same Idempotency-Key and body, replaying the first answer. Money is in integer USD minor units unless a field says otherwise.",
+              ref("PartnerDashboardWithdrawal")
+            ),
+            headers: NO_STORE,
+          },
+          201: {
+            ...ok(
+              "The withdrawal, the payout a savings withdrawal made, and the balances it leaves. Money is in integer USD minor units unless a field says otherwise.",
+              ref("PartnerDashboardWithdrawal")
+            ),
+            headers: NO_STORE,
+          },
+          ...dash_write_problems(400, 401, 403, 404, 409, 422, 429, 500),
+        },
+      },
+    },
   ];
 }
+
+/** the two moves' body: which account the money leaves, and how much */
+const dash_move_body = {
+  required: true,
+  content: {
+    "application/json": {
+      schema: {
+        type: "object",
+        required: ["from", "amount_minor"],
+        properties: {
+          from: {
+            type: "string",
+            enum: ["savings", "investments"],
+            description: "The account the money leaves.",
+          },
+          amount_minor: {
+            type: "integer",
+            description: "How much moves, in USD minor units.",
+          },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+};
+
+/** a dashboard write's problems: its 409 is the key's, not a gift's, and
+ * while the first request runs it carries `Retry-After` */
+const dash_write_problems = (...statuses: number[]) => {
+  const problems = partner_problems_as(
+    {
+      ...PARTNER_STATUS_TEXT,
+      409: "The `Idempotency-Key` was already used with a different body, or its first request is still running (`idempotency_conflict`).",
+      422: "The dashboard's rules refuse this move: `unprocessable`, whose `detail` is the message the dashboard itself shows.",
+    },
+    ...statuses
+  ) as Record<number, { headers?: Record<string, Json> }>;
+  const conflict = problems[409];
+  if (conflict) {
+    problems[409] = {
+      ...conflict,
+      headers: {
+        ...conflict.headers,
+        "Retry-After": {
+          description:
+            "On a retry sent while the first request with this key is still running: seconds to wait before sending the same request again.",
+          schema: { type: "integer", minimum: 0 },
+        },
+      },
+    };
+  }
+  return problems;
+};
 
 let built: readonly IOperation[] | undefined;
 
@@ -3680,6 +3889,9 @@ export function openapi_doc(origin: string) {
         PartnerDashboardReferrals: PARTNER_DASHBOARD_REFERRALS,
         PartnerDashboardEarnings: PARTNER_DASHBOARD_EARNINGS,
         PartnerDashboardRefPayouts: PARTNER_DASHBOARD_REF_PAYOUTS,
+        PartnerDashboardPayoutMinimum: PARTNER_DASHBOARD_PAYOUT_MINIMUM,
+        PartnerDashboardTransfer: PARTNER_DASHBOARD_TRANSFER,
+        PartnerDashboardWithdrawal: PARTNER_DASHBOARD_WITHDRAWAL,
         PartnerWalletHosts: PARTNER_WALLET_HOSTS,
         PartnerPayment: PARTNER_PAYMENT,
         PartnerPaymentEvent: PARTNER_PAYMENT_EVENT,

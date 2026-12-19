@@ -161,6 +161,21 @@ export function below_minimum(
   return build(422, "below_minimum", { detail, minimum_minor });
 }
 
+/** a replay that arrives while the first request with its key is still
+ * running: the same 409 code, with `retry-after` naming when to send the
+ * same request again */
+export function idempotency_in_progress(retry_after_s: number): Response {
+  return build(
+    409,
+    "idempotency_conflict",
+    {
+      detail:
+        "A request with this Idempotency-Key is still running. Retry the same request, with the same Idempotency-Key and the same body, after a few seconds.",
+    },
+    { "retry-after": String(retry_after_s) }
+  );
+}
+
 export function rate_limited(retry_after_s: number): Response {
   return build(
     429,
