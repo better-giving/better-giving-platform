@@ -85,7 +85,7 @@ afterEach(() => {
  * has money access unless `members` says otherwise */
 const hosted = async (
   over: Parameters<typeof seed_npo>[1] = {},
-  members?: Parameters<typeof seed_hosted_member>[2]["members"]
+  members?: { email: string; money: boolean }[] | null
 ) => {
   const npo = (await seed_npo(db(), { name: "Bright Path Trust", ...over }))!;
   await seed_hosted_member(
