@@ -143,16 +143,14 @@ export async function with_dashboard_idempotency(
   handler: (tx: DbOrTx) => Promise<IStoredAnswer | Response>
 ): Promise<Response> {
   const now = Date.now();
-  // a row past its day no longer holds the key
+  // rows past their day hold no key: every write clears them all, so the
+  // table stays bounded by the replay window however keys are reused
   await db
     .delete(partner_dashboard_idempotency)
     .where(
-      and(
-        mine(npo_id, idem_key),
-        lt(
-          partner_dashboard_idempotency.created_at,
-          new Date(now - IDEM_MS).toISOString()
-        )
+      lt(
+        partner_dashboard_idempotency.created_at,
+        new Date(now - IDEM_MS).toISOString()
       )
     );
 

@@ -382,6 +382,40 @@ describe("POST transfers", () => {
     expect((await ledger(id)).txs).toHaveLength(2);
   });
 
+  test("a write clears every row past its day, not only its own key's", async () => {
+    const a = await hosted({ liq: 100, registration_number: "EIN-WRITES-X1" });
+    const b = await hosted({ liq: 100, registration_number: "EIN-WRITES-X2" });
+    await seed_fund_price();
+    const seed_claim = (npo_id: number, key: string, created_at: string) =>
+      db()
+        .insert(partner_dashboard_idempotency)
+        .values({
+          npo_id,
+          idem_key: key,
+          request_hash: request_hash_of("transfers", {
+            from: "savings",
+            amount_minor: 100,
+          }),
+          status: "stored",
+          response_status: 201,
+          response_body: { old: true },
+          created_at,
+        });
+    await seed_claim(b, "k-old", "2026-11-23T10:00:00.000Z");
+    await seed_claim(b, "k-fresh", NOW);
+
+    const r = await json(
+      await transfer(a, { from: "savings", amount_minor: 3000 })
+    );
+
+    expect(r.status).toBe(201);
+    const left = await db()
+      .select({ idem_key: partner_dashboard_idempotency.idem_key })
+      .from(partner_dashboard_idempotency)
+      .where(eq(partner_dashboard_idempotency.npo_id, b));
+    expect(left).toEqual([{ idem_key: "k-fresh" }]);
+  });
+
   test("a stored answer past its day no longer holds the key", async () => {
     const id = await hosted({ liq: 100 });
     await seed_fund_price();

@@ -581,6 +581,8 @@ export const partner_dashboard_idempotency = pgTable(
   },
   (t) => [
     primaryKey({ columns: [t.npo_id, t.idem_key] }),
+    // every write clears the rows past their day
+    index("partner_dashboard_idempotency_created_at_idx").on(t.created_at),
     check(
       "partner_dashboard_idempotency_status_check",
       sql`${t.status} in ('pending', 'stored')`
