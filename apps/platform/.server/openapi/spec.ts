@@ -1064,7 +1064,7 @@ const D_MAY_GROW = "Ignore a value you don't recognize: more may be added.";
 const D_PAYOUT = {
   type: "object",
   description:
-    "A payout: one gift's or withdrawal's share of the balance, paid to the nonprofit's bank by a grants run.",
+    "A payout: one gift's or withdrawal's share of the balance, for a grants run to pay to the nonprofit's bank.",
   required: ["id", "date", "amount_minor", "source", "reference", "status"],
   properties: {
     id: D_STR,
@@ -1089,7 +1089,7 @@ const D_PAYOUT = {
         cancelled: true,
         void: true,
       }),
-      description: `\`pending\`: in the balance until the next grants run. \`processing\`: claimed by a run, on its way. \`settled\`: delivered. \`bounced\`: its transfer went off the ordinary path; it may still be delivered or refunded. \`returned\`: the bank sent it back and the money is in the balance. \`refunded_loss\`: refunded, but the nonprofit kept the funds. \`void\`: voided by staff, not counted. ${D_MAY_GROW}`,
+      description: `\`pending\`: in the balance until the next grants run. \`processing\`: claimed by a run, on its way. \`settled\`: delivered. \`bounced\`: its transfer went off the ordinary path; it may still be delivered or refunded. \`returned\`: the bank sent it back and the money is in the balance. \`refunded_loss\`: refunded, but the nonprofit kept the funds. \`error\`: it failed. \`refunded\`: it was refunded. \`cancelled\`: it was cancelled by hand. \`void\`: voided by staff, not counted. ${D_MAY_GROW}`,
     },
     settled_date: {
       ...D_TIME,
@@ -1220,7 +1220,7 @@ const D_OWED = {
         credited_back: true,
         waived: true,
       }),
-      description: `\`recorded\` or \`partly_recovered\` while anything is still owed; once nothing is, \`waived\` over \`credited_back\` over \`recovered\`. ${D_MAY_GROW}`,
+      description: `\`recorded\` or \`partly_recovered\` while anything is still owed. Once nothing is owed, the first that applies of \`waived\`, then \`credited_back\`, then \`recovered\`. ${D_MAY_GROW}`,
     },
     received_minor: D_INT,
     fee_processing_minor: D_INT,
@@ -1288,7 +1288,7 @@ const D_HELD_RAIL = {
 const D_HELD = {
   type: ["object", "null"],
   description:
-    "Pending payouts no bank is on file to receive, for a nonprofit with no default bank that linked Stripe (still linked, or since disconnected, when `rails` reads `none`). Null otherwise.",
+    "Pending payouts with no default bank to receive them, for a nonprofit whose Stripe account is still linked (`rails`: `stripe`) or has since been disconnected (`rails`: `none`). Null otherwise.",
   required: ["total_minor", "by_rail", "items", "rails"],
   properties: {
     total_minor: D_INT,
@@ -1319,7 +1319,7 @@ const D_HELD = {
       type: "string",
       enum: values_of<HeldRails>({ stripe: true, none: true }),
       description:
-        "`stripe`: the linked Stripe account can take what it can; `none`: only a bank can.",
+        "`stripe`: a Stripe account is linked; new card, bank and wallet donations can settle there once it is ready, but the payouts listed here still wait for a bank. `none`: Stripe has been disconnected, so only a bank added later can be paid.",
     },
   },
 };
@@ -1347,6 +1347,7 @@ const D_BALANCE_TX = {
         final: true,
         cancelled: true,
       }),
+      description: `\`pending\`: awaiting approval; it can still be cancelled. \`final\`: approved. \`cancelled\`: cancelled. ${D_MAY_GROW}`,
     },
     account: { type: "string", enum: ["savings", "investments"] },
     kind: {
@@ -1426,7 +1427,7 @@ const D_METHOD_PROPS = {
       "under-review": true,
       rejected: true,
     }),
-    description: `\`default\`: the account payouts go to. ${D_MAY_GROW}`,
+    description: `\`default\`: approved, and the account payouts go to. \`approved\`: approved, but not the account payouts go to. \`under-review\`: filed and under review. \`rejected\`: reviewed and refused. ${D_MAY_GROW}`,
   },
   rejection_reason: { type: ["string", "null"] },
   created_at: D_TIME,
@@ -1463,7 +1464,7 @@ const D_EARNING = {
         refunded: true,
         cancelled: true,
       }),
-      description: `\`refunded\`: the gift was refunded. \`cancelled\`: a duplicate gift that was cancelled. \`pending\`: any other. ${D_MAY_GROW}`,
+      description: `\`refunded\`: the gift was refunded. \`cancelled\`: a duplicate gift that was cancelled. \`pending\`: the gift was neither refunded nor a cancelled duplicate; it does not say whether any commission on it has been paid. ${D_MAY_GROW}`,
     },
   },
 };
@@ -1546,7 +1547,7 @@ const PARTNER_DASHBOARD = {
     returned: {
       ...D_RETURNED,
       description:
-        "Payouts whose transfer the bank sent back, waiting for a newer approved bank account. Null when none.",
+        "Payouts whose transfer the bank sent back, waiting for a newer approved bank account; `latest_date` is the latest such payout's own `date`. Null when none.",
     },
     bounced: {
       ...D_RETURNED,
@@ -1733,7 +1734,8 @@ const PARTNER_DASHBOARD_INVESTMENTS = {
   properties: {
     balance_minor: {
       type: "integer",
-      description: "The nonprofit's units at today's unit price.",
+      description:
+        "The value of the nonprofit's units at today's unit price, in USD minor units.",
     },
     fund: {
       type: "object",
@@ -1884,7 +1886,7 @@ const PARTNER_DASHBOARD_BANK_METHOD = {
 const PARTNER_DASHBOARD_REFERRALS = {
   type: "object",
   description:
-    "Ids and lists are null or empty, and figures 0, until the nonprofit is issued a referral id.",
+    "Until the nonprofit is issued a referral id, `referral_id`, `referral_link`, `payout_to_summary` and `payout_minimum_minor` are null, the lists are empty, and the other figures are 0.",
   required: [
     "referral_id",
     "referral_link",
@@ -3278,7 +3280,8 @@ function dashboard_ops(): IOperation[] {
       responses: {
         200: {
           ...ok(
-            summary.replace(/^Get /, "The ") + ", in integer USD minor units.",
+            summary.replace(/^Get /, "The ") +
+              ". Money is in integer USD minor units unless a field says otherwise.",
             ref(schema)
           ),
           headers: NO_STORE,

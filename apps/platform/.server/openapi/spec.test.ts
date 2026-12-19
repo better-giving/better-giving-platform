@@ -1531,7 +1531,7 @@ describe("dashboard bodies against the published schemas", () => {
     return res.json();
   };
 
-  test("every dashboard endpoint's real body validates, and a dropped field fails", async () => {
+  test("every dashboard endpoint's real body validates, and a field the schema omits fails", async () => {
     const id = await seeded();
     const cases: [string, string, keyof typeof doc.components.schemas][] = [
       ["api.partner.v1.dashboard", "/dashboard", "PartnerDashboard"],
