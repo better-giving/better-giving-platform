@@ -24,7 +24,7 @@ export const action = partner_route(
     const body = await read_body(request, PayoutMinimumBody);
     if (body instanceof Response) return body;
 
-    // the page's own schema carries the floor: its one refusal here is it
+    // the page's own schema carries the floor: that floor is its only refusal here
     const p = safeParse(npo_update, {
       payout_minimum: body.minimum_minor / 100,
     });

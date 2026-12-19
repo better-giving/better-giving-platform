@@ -97,7 +97,6 @@ export async function withdraw_core(
       amount_units: +fv.amount,
     };
 
-    // liq withdrawals create payouts immediately
     const payout: IPayout = {
       id: to_id,
       source_id: from_id,

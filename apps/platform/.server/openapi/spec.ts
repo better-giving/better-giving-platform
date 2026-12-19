@@ -3424,7 +3424,7 @@ function dashboard_ops(): IOperation[] {
         operationId: "put_dashboard_payout_minimum",
         summary: "Set the nonprofit's payout minimum",
         description:
-          "The grant amount the balance must reach before a grants run pays it out, as the dashboard's payout threshold sets it. It may not fall below Platform's minimum: under it is 422 `below_minimum`, carrying that minimum as `minimum_minor`. A body that is not JSON, an unknown key or a missing or non-integer `minimum_minor` is 400 `invalid_request`. The same value again changes nothing and answers the same 200.",
+          "The grant amount the balance must reach before a grants run pays it out, as the dashboard's payout threshold sets it. It may not fall below Better Giving's minimum: under it is 422 `below_minimum`, carrying that minimum as `minimum_minor`. A body that is not JSON, an unknown key or a missing or non-integer `minimum_minor` is 400 `invalid_request`. The same value again changes nothing and answers the same 200.",
         security: [{ partnerKey: [] }],
         parameters: [MEMBER_HEADER_PARAM],
         requestBody: {
@@ -3456,7 +3456,7 @@ function dashboard_ops(): IOperation[] {
           ...partner_problems_as(
             {
               ...PARTNER_STATUS_TEXT,
-              422: "The minimum is under Platform's: `below_minimum`, carrying it as `minimum_minor`.",
+              422: "The minimum is under Better Giving's: `below_minimum`, carrying it as `minimum_minor`.",
             },
             400,
             401,
@@ -3477,7 +3477,7 @@ function dashboard_ops(): IOperation[] {
         operationId: "create_dashboard_transfer",
         summary: "Move money between savings and investments",
         description:
-          "Moves `amount_minor` out of the account `from` names into the other, by the dashboard transfer's rules. Out of investments the move is `pending` until it is approved, and savings is credited then. `Idempotency-Key` is required: the same key and body for 24 hours replays the first answer as a 200 with no second move, the same key with another body is 409 `idempotency_conflict`, and a retry while the first is still running is that 409 with `Retry-After`. A refusal the rules make, such as more than the balance holds, is 422 `unprocessable` whose `detail` is the dashboard's own message, and it frees the key. A missing key, a body that is not JSON, an unknown key or a missing, unknown or non-integer field is 400 `invalid_request`.",
+          "Moves `amount_minor` out of the account `from` names into the other, by the dashboard transfer's rules. Out of investments the move is `pending` until it is approved, and savings is credited then. `Idempotency-Key` is required: the same key and body for 24 hours replays the first answer as a 200 with no second move, the same key with another body is 409 `idempotency_conflict`, and a retry while the first is still running is that 409 with `Retry-After`. A refusal the rules make, such as more than the balance holds, is 422 `unprocessable` whose `detail` is the dashboard's own message, and it frees the key. A missing `Idempotency-Key`, a body that is not JSON, an unknown key, a missing or unknown `from`, or a missing or non-integer `amount_minor` is 400 `invalid_request`.",
         security: [{ partnerKey: [] }],
         parameters: [MEMBER_HEADER_PARAM, idempotency_key(true)],
         requestBody: dash_move_body,
@@ -3508,7 +3508,7 @@ function dashboard_ops(): IOperation[] {
         operationId: "create_dashboard_withdrawal",
         summary: "Withdraw from savings or investments",
         description:
-          "Withdraws `amount_minor` out of the account `from` names, by the dashboard withdrawal's rules. A savings withdrawal makes a pending payout at once, carried as `payout`; an investments withdrawal goes `pending` and is paid on approval. `Idempotency-Key` is required: the same key and body for 24 hours replays the first answer as a 200 with no second withdrawal, the same key with another body is 409 `idempotency_conflict`, and a retry while the first is still running is that 409 with `Retry-After`. A refusal the rules make, such as more than the balance holds, is 422 `unprocessable` whose `detail` is the dashboard's own message, and it frees the key. A missing key, a body that is not JSON, an unknown key or a missing, unknown or non-integer field is 400 `invalid_request`.",
+          "Withdraws `amount_minor` out of the account `from` names, by the dashboard withdrawal's rules. A savings withdrawal makes a pending payout at once, carried as `payout`; an investments withdrawal goes `pending`, and its payout comes on approval. `Idempotency-Key` is required: the same key and body for 24 hours replays the first answer as a 200 with no second withdrawal, the same key with another body is 409 `idempotency_conflict`, and a retry while the first is still running is that 409 with `Retry-After`. A refusal the rules make, such as more than the balance holds, is 422 `unprocessable` whose `detail` is the dashboard's own message, and it frees the key. A missing `Idempotency-Key`, a body that is not JSON, an unknown key, a missing or unknown `from`, or a missing or non-integer `amount_minor` is 400 `invalid_request`.",
         security: [{ partnerKey: [] }],
         parameters: [MEMBER_HEADER_PARAM, idempotency_key(true)],
         requestBody: dash_move_body,

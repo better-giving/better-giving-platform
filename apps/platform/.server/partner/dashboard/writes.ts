@@ -8,8 +8,8 @@ import type { DbOrTx } from "../../pg/queries/helpers";
 import { partner_dashboard_idempotency } from "../../pg/schema/partner";
 import { idempotency_in_progress, problem } from "../problem";
 
-/** a dashboard write's `amount_minor`: whole minor units, range-checked by
- * the shared page schema after this shape check, not here */
+/** whole minor units, signed and wide: a value under a write's own floor
+ * reaches that rule's refusal, not this shape's */
 const amount_minor = v.pipe(
   v.number(),
   v.integer(),
@@ -59,9 +59,10 @@ export function require_idem_key(request: Request): string | Response {
   });
 }
 
-/** a write's JSON body against its shape: not JSON at all, and a field the
- * shape refuses, are both a 400 naming the field. issue messages are not
- * carried over, so none can quote a value the caller sent */
+/** a write's JSON body against its shape: a body that is not JSON, and a
+ * field the shape refuses, are each a 400, the second naming the field.
+ * issue messages are not carried over, so none can quote a value the
+ * caller sent */
 export async function read_body<S extends v.GenericSchema>(
   request: Request,
   schema: S
@@ -128,9 +129,10 @@ class Refusal extends Error {
  * always has its answer to replay; two retries racing a stale claim
  * serialize on that lock, and the second reads the stored answer instead
  * of writing again. A handler's refusal `Response` rolls the write back
- * whole and frees the key; a throw or a 5xx leaves the claim pending for
- * the retry, stale after {@link PENDING_RECLAIM_MS}, because the write's
- * fate is unknown — the transaction above is what then keeps a takeover
+ * whole: under 500 it frees the key, while a 5xx or a throw leaves the
+ * claim pending for the retry, stale after {@link PENDING_RECLAIM_MS},
+ * because the write's fate is unknown — the transaction above is what
+ * then keeps a takeover
  * from writing twice.
  */
 export async function with_dashboard_idempotency(
@@ -141,7 +143,7 @@ export async function with_dashboard_idempotency(
   handler: (tx: DbOrTx) => Promise<IStoredAnswer | Response>
 ): Promise<Response> {
   const now = Date.now();
-  // an answer past its day no longer holds the key
+  // a row past its day no longer holds the key
   await db
     .delete(partner_dashboard_idempotency)
     .where(
@@ -178,8 +180,8 @@ export async function with_dashboard_idempotency(
     if (Date.parse(row.created_at) + PENDING_RECLAIM_MS >= now) {
       return idempotency_in_progress(RETRY_AFTER_S);
     }
-    // a stale claim: its request died between claiming and writing, and
-    // the transaction below decides under the row lock who takes it over
+    // a stale claim: no answer was stored, and the transaction below
+    // decides under the row lock who takes it over
   }
 
   try {
@@ -189,7 +191,6 @@ export async function with_dashboard_idempotency(
         .from(partner_dashboard_idempotency)
         .where(mine(npo_id, idem_key))
         .for("update");
-      // a racing takeover that lost the lock reads the winner's answer
       if (!row) return idempotency_in_progress(RETRY_AFTER_S);
       if (row.request_hash !== request_hash) {
         return problem("idempotency_conflict", {
@@ -197,6 +198,7 @@ export async function with_dashboard_idempotency(
             "This Idempotency-Key was already used for a different request. Send a new key for a new request.",
         });
       }
+      // a racing takeover that lost the lock reads the winner's answer
       if (row.status === "stored") {
         return resp.json(row.response_body ?? {}, 200, NO_STORE);
       }

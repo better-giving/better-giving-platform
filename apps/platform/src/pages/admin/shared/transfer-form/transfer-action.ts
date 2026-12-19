@@ -24,10 +24,10 @@ export type TransferOutcome =
   | { refusal: string }
   | { source: Source; tx: IBalanceTx; bals: ITransferBals };
 
-/** one savings and investments transfer, shared by the dashboard pages and
- * the Partner API: the locked-row balance check, the same tx rows and NAV
- * log whatever surface asks. `conn` joins a caller's transaction when one
- * is handed in */
+/** one transfer between savings and investments, shared by the dashboard
+ * pages and the Partner API: the locked-row balance check, the same tx
+ * rows and NAV log whatever surface asks. `conn` joins a caller's
+ * transaction when one is handed in */
 export async function transfer_core(
   id: number,
   input: SubmitFV,
