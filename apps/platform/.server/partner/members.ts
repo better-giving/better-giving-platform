@@ -10,7 +10,8 @@ export const MAX_MEMBERS = 500;
  * permission is a new name here and a new field in the body, not a new table */
 export const MONEY = "money";
 
-const Email = v.pipe(
+/** a member's email as the list stores it: trimmed and lower-cased */
+export const MemberEmail = v.pipe(
   v.string(),
   v.trim(),
   v.toLowerCase(),
@@ -26,7 +27,7 @@ export const MembersBody = v.strictObject({
     v.maxValue(2 ** 31 - 1)
   ),
   members: v.pipe(
-    v.array(v.strictObject({ email: Email, money: v.boolean() })),
+    v.array(v.strictObject({ email: MemberEmail, money: v.boolean() })),
     v.maxLength(MAX_MEMBERS)
   ),
 });

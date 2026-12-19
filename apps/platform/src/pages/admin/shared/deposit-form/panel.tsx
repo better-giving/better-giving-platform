@@ -2,8 +2,9 @@ import { EMAILS } from "@better-giving/brand";
 import { Copier, RadioTiles } from "@better-giving/ui";
 import { X } from "lucide-react";
 import { useState } from "react";
+import { BANK_DETAILS, deposit_memo, type TDepositAccount } from "@/deposit";
 
-type AccountType = "savings" | "investments";
+type AccountType = TDepositAccount;
 
 interface PanelProps {
   /** If not provided, user can select via radio buttons */
@@ -45,16 +46,6 @@ interface InfoRowWithDetailsProps {
   details: string;
 }
 
-const BANK_DETAILS = {
-  account_name: "Better Giving",
-  account_number: "822000812545",
-  routing_number: "026073150",
-  swift_code: "CMFGUS33",
-  account_type: "Checking",
-  bank_name: "Community Federal Savings Bank",
-  bank_address: "89-16 Jamaica Ave, Woodhaven, NY, 11421, United States",
-} as const;
-
 export function Panel({
   account_type: initial_account_type,
   npo_name,
@@ -66,8 +57,7 @@ export function Panel({
   );
   const show_selector = !initial_account_type;
 
-  const account_code = account_type === "savings" ? "S" : "I";
-  const memo = `${npo_name}+${npo_id}+${account_code}`;
+  const memo = deposit_memo(npo_name, npo_id, account_type);
 
   return (
     <>

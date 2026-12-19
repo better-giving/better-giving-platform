@@ -1,7 +1,17 @@
 import type { JsonSchema } from "@valibot/to-json-schema";
 import type { ObjectEntries, ObjectSchema } from "valibot";
+import type { IBalanceTx } from "@/balance-txs";
+import type { IBapp } from "@/banking";
 import { API_ERROR_STATUS } from "@/helpers/api-error";
+import type { TickerCategory } from "@/nav/interfaces";
 import { ein_ref, npo_ref, npos_search } from "@/npo/schema";
+import type { HeldRail, PayoutStatus } from "@/payouts";
+import type { TPayoutTo } from "@/payouts/payout-to";
+import type { grant_state } from "@/payouts/wise-path";
+import type { TConnectIneligibility } from "@/stripe-connect/eligibility";
+import type { TConnectStatus } from "@/stripe-connect/readiness";
+import type { TSentStanding, TUnsentKind } from "@/stripe-connect/sent";
+import type { V2RecipientAccount } from "@/wise";
 import { CONNECTOR_ACTIONS, HOSTED_SITE_ACTIONS } from "../connector/actions";
 import {
   BODY_KEYS,
@@ -12,6 +22,12 @@ import {
   type QueryParam,
 } from "../connector/inputs";
 import { PROBLEM_CODES } from "../connector/problem";
+import type {
+  balance_tx_row,
+  earning_row,
+  hold_row,
+  referral_payout_row,
+} from "../partner/dashboard/rows";
 import { EVENT_TYPES, type EventType } from "../partner/event-types";
 import { MAX_MEMBERS } from "../partner/members";
 import {
@@ -25,6 +41,8 @@ import {
   MAX_WALLET_HOSTS_LISTED,
   MAX_WALLET_HOSTS_PER_NPO,
 } from "../partner/wallet-hosts";
+import type { HeldRails } from "../payouts/payouts-page";
+import type { OwedState } from "../pg/queries/owed-history";
 import { wire_schema } from "./wire-schema";
 
 type Method = "get" | "post" | "patch" | "put" | "delete";
@@ -1025,6 +1043,1005 @@ const PARTNER_WALLET_HOSTS = {
   properties: { hosts: { type: "array", items: PARTNER_WALLET_HOST } },
 };
 
+/** the `/dashboard*` answers (`.server/partner/dashboard/rows.ts` builds their
+ * rows): the money-only dashboard's figures, money in integer USD minor units */
+
+/** an enum's values, written against the type they come from: a value the
+ * type gains or loses fails the type check */
+const values_of = <T extends string>(all: Record<T, true>) =>
+  Object.keys(all) as T[];
+
+const D_INT = { type: "integer" };
+const D_STR = { type: "string" };
+const D_BOOL = { type: "boolean" };
+const D_TIME = { type: "string", format: "date-time" };
+const D_CURSOR = {
+  type: ["string", "null"],
+  description: "Pass as `cursor` for the next page; null on the last page.",
+};
+const D_MAY_GROW = "Ignore a value you don't recognize: more may be added.";
+
+const D_PAYOUT = {
+  type: "object",
+  description:
+    "A payout: one gift's or withdrawal's share of the balance, for a grants run to pay to the nonprofit's bank.",
+  required: ["id", "date", "amount_minor", "source", "reference", "status"],
+  properties: {
+    id: D_STR,
+    date: D_TIME,
+    amount_minor: D_INT,
+    source: { type: "string", enum: ["donation", "savings", "investments"] },
+    reference: {
+      type: "string",
+      description: "The source's id, masked as the payouts table shows it.",
+    },
+    status: {
+      type: "string",
+      enum: values_of<PayoutStatus["type"]>({
+        pending: true,
+        processing: true,
+        settled: true,
+        bounced: true,
+        returned: true,
+        error: true,
+        refunded: true,
+        refunded_loss: true,
+        cancelled: true,
+        void: true,
+      }),
+      description: `\`pending\`: in the balance until the next grants run. \`processing\`: claimed by a run, on its way. \`settled\`: delivered. \`bounced\`: its transfer went off the ordinary path; it may still be delivered or refunded. \`returned\`: the bank sent it back and the money is in the balance. \`refunded_loss\`: refunded, but the nonprofit kept the funds. \`error\`: it failed. \`refunded\`: it was refunded. \`cancelled\`: it was cancelled by hand. \`void\`: voided by staff, not counted. ${D_MAY_GROW}`,
+    },
+    settled_date: {
+      ...D_TIME,
+      description: "On a `settled` payout, when it was delivered.",
+    },
+    charged_back: {
+      type: "boolean",
+      description:
+        "On a `bounced` payout only: its transfer was charged back for good.",
+    },
+  },
+};
+
+const D_GRANT = {
+  type: "object",
+  description: "A grant: one transfer of a grants run.",
+  required: ["id", "date", "amount_minor", "status", "charged_back"],
+  properties: {
+    id: D_STR,
+    date: D_TIME,
+    amount_minor: D_INT,
+    status: {
+      type: "string",
+      enum: values_of<ReturnType<typeof grant_state>>({
+        sending: true,
+        settled: true,
+        bounced: true,
+        returned: true,
+        repair: true,
+      }),
+      description: `\`sending\`: on its way. \`settled\`: delivered, or the run sent nothing because what the nonprofit owed took it all. \`bounced\`: off the ordinary path; it may still be delivered or refunded. \`returned\`: its money is back in the balance. \`repair\`: it came back and is being checked. ${D_MAY_GROW}`,
+    },
+    charged_back: {
+      type: "boolean",
+      description: "`bounced`, and charged back for good.",
+    },
+    deductions: {
+      type: "object",
+      description:
+        "Only when the run recovered from the nonprofit, or paid back to it, anything owed.",
+      required: ["gross_minor", "net_minor", "items"],
+      properties: {
+        gross_minor: D_INT,
+        net_minor: D_INT,
+        items: {
+          type: "array",
+          description: "Oldest gift first.",
+          items: {
+            type: "object",
+            required: [
+              "owed_id",
+              "donation_id",
+              "gift_date",
+              "gift_amount",
+              "gift_currency",
+              "amount_minor",
+            ],
+            properties: {
+              owed_id: {
+                type: "string",
+                description: "The `owed_history` row it settles.",
+              },
+              donation_id: D_STR,
+              gift_date: D_TIME,
+              gift_amount: {
+                type: "number",
+                description: "In `gift_currency`, major units.",
+              },
+              gift_currency: D_STR,
+              amount_minor: {
+                type: "integer",
+                description: "Negative: paid back to the nonprofit.",
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+};
+
+const D_OWED = {
+  type: "object",
+  description:
+    "What the nonprofit owed on a refunded or disputed gift, and how it was settled. Names no donor.",
+  required: [
+    "id",
+    "donation_id",
+    "gift_date",
+    "gift_amount",
+    "gift_currency",
+    "source",
+    "recorded_at",
+    "state",
+    "received_minor",
+    "fee_processing_minor",
+    "fee_dispute_minor",
+    "credited_back_minor",
+    "credited_back_at",
+    "refund_failed_minor",
+    "dispute_won_minor",
+    "written_off_minor",
+    "written_off_at",
+    "outstanding_minor",
+    "recoveries",
+  ],
+  properties: {
+    id: D_STR,
+    donation_id: {
+      type: "string",
+      description: "The gift's transaction id, as its receipt carries it.",
+    },
+    gift_date: D_TIME,
+    gift_amount: {
+      type: "number",
+      description:
+        "In `gift_currency`, major units, before tip and fee allowance.",
+    },
+    gift_currency: D_STR,
+    source: { type: "string", enum: ["refund", "dispute"] },
+    recorded_at: D_TIME,
+    state: {
+      type: "string",
+      enum: values_of<OwedState>({
+        recorded: true,
+        partly_recovered: true,
+        recovered: true,
+        credited_back: true,
+        waived: true,
+      }),
+      description: `\`recorded\` or \`partly_recovered\` while anything is still owed. Once nothing is owed, the first that applies of \`waived\`, then \`credited_back\`, then \`recovered\`. ${D_MAY_GROW}`,
+    },
+    received_minor: D_INT,
+    fee_processing_minor: D_INT,
+    fee_dispute_minor: D_INT,
+    credited_back_minor: D_INT,
+    credited_back_at: { type: ["string", "null"], format: "date-time" },
+    refund_failed_minor: {
+      type: "integer",
+      description: "Credited back because the refund failed.",
+    },
+    dispute_won_minor: {
+      type: "integer",
+      description: "Credited back because the dispute was won.",
+    },
+    written_off_minor: D_INT,
+    written_off_at: { type: ["string", "null"], format: "date-time" },
+    outstanding_minor: {
+      type: "integer",
+      description: "Negative: the nonprofit is due that much back.",
+    },
+    recoveries: {
+      type: "array",
+      description:
+        "What each run recovered, oldest first; negative: paid back to the nonprofit.",
+      items: {
+        type: "object",
+        required: ["amount_minor", "at"],
+        properties: { amount_minor: D_INT, at: D_TIME },
+      },
+    },
+  },
+};
+
+const D_OWED_HISTORY = {
+  type: "array",
+  items: D_OWED,
+  description: "On the first page only (no `cursor`): every row, newest first.",
+};
+
+const D_RETURNED = {
+  type: ["object", "null"],
+  required: ["count", "total_minor", "latest_date"],
+  properties: {
+    count: D_INT,
+    total_minor: D_INT,
+    latest_date: D_TIME,
+  },
+};
+
+const D_HELD_RAIL = {
+  type: "string",
+  enum: values_of<HeldRail>({
+    stripe: true,
+    paypal: true,
+    daf: true,
+    crypto: true,
+    ach: true,
+    wire: true,
+    stock_cheque: true,
+    withdrawal: true,
+  }),
+  description: `The rail the money came in by. \`stock_cheque\` groups stocks, cheques, cash and employer matches; \`withdrawal\` is a savings or investments withdrawal. ${D_MAY_GROW}`,
+};
+
+const D_HELD = {
+  type: ["object", "null"],
+  description:
+    "Pending payouts with no default bank to receive them, for a nonprofit whose Stripe account is still linked (`rails`: `stripe`) or has since been disconnected (`rails`: `none`). Null otherwise.",
+  required: ["total_minor", "by_rail", "items", "rails"],
+  properties: {
+    total_minor: D_INT,
+    net_minor: {
+      type: "integer",
+      description:
+        "What a grants run would pay of `total_minor` after what the nonprofit owes, and what it is owed back. Absent when nothing is held or owed netting is off.",
+    },
+    by_rail: {
+      type: "array",
+      description: "Rails with nothing held are left out.",
+      items: {
+        type: "object",
+        required: ["rail", "amount_minor"],
+        properties: { rail: D_HELD_RAIL, amount_minor: D_INT },
+      },
+    },
+    items: {
+      type: "array",
+      description: "One per pending payout, newest first.",
+      items: {
+        type: "object",
+        required: ["rail", "date", "amount_minor"],
+        properties: { rail: D_HELD_RAIL, date: D_TIME, amount_minor: D_INT },
+      },
+    },
+    rails: {
+      type: "string",
+      enum: values_of<HeldRails>({ stripe: true, none: true }),
+      description:
+        "`stripe`: a Stripe account is linked; new card, bank and wallet donations can settle there once it is ready, but the payouts listed here still wait for a bank. `none`: Stripe has been disconnected, so only a bank added later can be paid.",
+    },
+  },
+};
+
+const D_BALANCE_TX = {
+  type: "object",
+  required: [
+    "id",
+    "date",
+    "status",
+    "account",
+    "kind",
+    "other",
+    "direction",
+    "amount_minor",
+    "reference",
+  ],
+  properties: {
+    id: D_STR,
+    date: { ...D_TIME, description: "When it was last updated." },
+    status: {
+      type: "string",
+      enum: values_of<IBalanceTx["status"]>({
+        pending: true,
+        final: true,
+        cancelled: true,
+      }),
+      description: `\`pending\`: awaiting approval; it can still be cancelled. \`final\`: approved. \`cancelled\`: cancelled. ${D_MAY_GROW}`,
+    },
+    account: { type: "string", enum: ["savings", "investments"] },
+    kind: {
+      type: "string",
+      enum: values_of<ReturnType<typeof balance_tx_row>["kind"]>({
+        donation: true,
+        interest: true,
+        dividend: true,
+        refund: true,
+        grant: true,
+        adjustment: true,
+        transfer: true,
+      }),
+      description: `\`grant\`: a withdrawal paid out as a grant. \`transfer\`: a move between savings and investments. \`adjustment\`: a correction by staff, no money moved. ${D_MAY_GROW}`,
+    },
+    other: {
+      type: ["string", "null"],
+      enum: ["savings", "investments", "grant", null],
+      description:
+        "The other account of a `transfer`, `grant` for a `grant`; null for any other kind.",
+    },
+    direction: { type: "string", enum: ["in", "out"] },
+    amount_minor: D_INT,
+    reference: {
+      type: "string",
+      description: "The id the table shows, masked; empty when there is none.",
+    },
+  },
+};
+
+const D_DEPOSIT = {
+  type: "object",
+  description: "Where to wire money into this account.",
+  required: ["memo", "bank"],
+  properties: {
+    memo: {
+      type: "string",
+      description: "The reference to send with the wire, which files it.",
+    },
+    bank: {
+      type: "object",
+      required: [
+        "account_name",
+        "account_number",
+        "routing_number",
+        "swift_code",
+        "account_type",
+        "bank_name",
+        "bank_address",
+      ],
+      properties: {
+        account_name: D_STR,
+        account_number: D_STR,
+        routing_number: D_STR,
+        swift_code: D_STR,
+        account_type: D_STR,
+        bank_name: D_STR,
+        bank_address: D_STR,
+      },
+    },
+  },
+};
+
+const D_BANK_PENDING = {
+  type: "boolean",
+  description: "No default bank, and a filed one is under review.",
+};
+
+const D_METHOD_PROPS = {
+  id: D_STR,
+  summary: D_STR,
+  status: {
+    type: "string",
+    enum: values_of<IBapp["status"]>({
+      default: true,
+      approved: true,
+      "under-review": true,
+      rejected: true,
+    }),
+    description: `\`default\`: marked to receive payouts; where more than one is marked, the most recently updated is paid. \`approved\`: approved; payouts go to it when it's the nonprofit's only approved account and none is marked \`default\`. \`under-review\`: filed and under review. \`rejected\`: reviewed and refused. ${D_MAY_GROW}`,
+  },
+  rejection_reason: { type: ["string", "null"] },
+  created_at: D_TIME,
+  updated_at: D_TIME,
+  has_statement: D_BOOL,
+};
+const D_METHOD_REQUIRED = Object.keys(D_METHOD_PROPS);
+
+const D_METHOD = {
+  type: "object",
+  required: D_METHOD_REQUIRED,
+  properties: D_METHOD_PROPS,
+};
+
+const D_EARNING = {
+  type: "object",
+  description: "A gift to a referred nonprofit. Names no donor.",
+  required: ["id", "date", "nonprofit", "status"],
+  properties: {
+    id: D_STR,
+    date: D_TIME,
+    nonprofit: {
+      type: "object",
+      required: ["id", "name"],
+      properties: {
+        id: { type: ["integer", "null"] },
+        name: { type: ["string", "null"] },
+      },
+    },
+    status: {
+      type: "string",
+      enum: values_of<ReturnType<typeof earning_row>["status"]>({
+        pending: true,
+        refunded: true,
+        cancelled: true,
+      }),
+      description: `\`refunded\`: the gift was refunded. \`cancelled\`: a duplicate gift that was cancelled. \`pending\`: the gift was neither refunded nor a cancelled duplicate; it does not say whether any commission on it has been paid. ${D_MAY_GROW}`,
+    },
+  },
+};
+
+const D_REF_PAYOUT = {
+  type: "object",
+  required: ["id", "date", "amount_minor", "status"],
+  properties: {
+    id: D_STR,
+    date: D_TIME,
+    amount_minor: D_INT,
+    status: {
+      type: "string",
+      enum: values_of<ReturnType<typeof referral_payout_row>["status"]>({
+        paid: true,
+        returned: true,
+        error: true,
+        recovered: true,
+      }),
+      description: `\`paid\`: sent (a sent transfer later charged back still reads \`paid\` until staff settle it). \`returned\`: the transfer's money came back, and it is not counted in \`paid_minor\`. \`error\`: it failed (see \`error\`). \`recovered\`: nothing was sent, the commission having gone to what the nonprofit owed. ${D_MAY_GROW}`,
+    },
+    error: { type: "string", description: "On an `error` payout only." },
+  },
+};
+
+const D_BALANCES = {
+  type: "object",
+  description:
+    "The nonprofit's three balances: grants waiting for payout, savings, and what its investment units are worth.",
+  required: ["grants_minor", "savings_minor", "investments_minor"],
+  properties: {
+    grants_minor: D_INT,
+    savings_minor: D_INT,
+    investments_minor: D_INT,
+  },
+};
+
+const PARTNER_DASHBOARD = {
+  type: "object",
+  required: [
+    "as_of",
+    "currency",
+    "balances",
+    "next_payout_date",
+    "payout_minimum_minor",
+    "payout_to",
+    "bank_pending",
+    "returned",
+    "bounced",
+    "hold",
+    "recent_payouts",
+    "recent_grants",
+  ],
+  properties: {
+    as_of: D_TIME,
+    currency: { type: "string", enum: ["USD"] },
+    balances: D_BALANCES,
+    next_payout_date: {
+      ...D_TIME,
+      description: "When the grants run next pays out.",
+    },
+    payout_minimum_minor: D_INT,
+    payout_to: {
+      type: "object",
+      required: ["kind"],
+      properties: {
+        kind: {
+          type: "string",
+          enum: values_of<TPayoutTo["kind"]>({
+            bank: true,
+            stripe: true,
+            none: true,
+          }),
+          description: `\`bank\`: the default bank. \`stripe\`: the linked Stripe account, which takes Stripe donations only. \`none\`: nowhere until a bank is added. ${D_MAY_GROW}`,
+        },
+        summary: { type: "string", description: "On `bank` only." },
+        ready: {
+          type: "boolean",
+          description: "On `stripe` only: the account can be paid.",
+        },
+      },
+    },
+    bank_pending: D_BANK_PENDING,
+    returned: {
+      ...D_RETURNED,
+      description:
+        "Payouts whose transfer the bank sent back, waiting for a newer approved bank account; `latest_date` is the latest such payout's own `date`. Null when none.",
+    },
+    bounced: {
+      ...D_RETURNED,
+      description:
+        "Payouts whose transfer bounced and is neither delivered nor refunded; `latest_date` is when the latest transfer was sent. Null when none.",
+    },
+    hold: {
+      type: ["object", "null"],
+      description:
+        "Why payouts are held after a transfer came back. Null when they are not.",
+      required: ["kind"],
+      properties: {
+        kind: {
+          type: "string",
+          enum: values_of<NonNullable<ReturnType<typeof hold_row>>["kind"]>({
+            awaiting_repair: true,
+            charged_back: true,
+            bounced: true,
+            returned: true,
+          }),
+          description: `\`awaiting_repair\`: it came back and is being checked, nothing credited yet. \`charged_back\`: charged back for good. ${D_MAY_GROW}`,
+        },
+        amount_minor: {
+          type: "integer",
+          description:
+            "On `awaiting_repair` and `charged_back` only: the transfer's amount.",
+        },
+        date: {
+          ...D_TIME,
+          description:
+            "On `awaiting_repair` and `charged_back` only: when the transfer went out.",
+        },
+      },
+    },
+    recent_payouts: {
+      type: "array",
+      description: "The three latest.",
+      items: D_PAYOUT,
+    },
+    recent_grants: {
+      type: "array",
+      description: "The three latest, without `deductions`.",
+      items: D_GRANT,
+    },
+  },
+};
+
+const PARTNER_DASHBOARD_PAYOUTS = {
+  type: "object",
+  required: ["payouts", "next_cursor", "has_bank", "bank_pending"],
+  properties: {
+    payouts: {
+      type: "array",
+      description:
+        "Newest first. While `held` holds money, its pending payouts are left out of every page.",
+      items: D_PAYOUT,
+    },
+    next_cursor: D_CURSOR,
+    has_bank: { type: "boolean", description: "A default bank is on file." },
+    bank_pending: D_BANK_PENDING,
+    held: {
+      ...D_HELD,
+      description: `On the first page only (no \`cursor\`). ${D_HELD.description}`,
+    },
+    stripe_sent: {
+      type: ["object", "null"],
+      description:
+        "On the first page only (no `cursor`): transfers to the linked Stripe account. Null when there is none to show.",
+      required: [
+        "items",
+        "truncated",
+        "unsent",
+        "unsent_truncated",
+        "on_stripe",
+        "connected",
+      ],
+      properties: {
+        items: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["id", "date", "amount_minor", "standing"],
+            properties: {
+              id: D_STR,
+              date: D_TIME,
+              amount_minor: D_INT,
+              standing: {
+                type: "object",
+                required: ["kind"],
+                properties: {
+                  kind: {
+                    type: "string",
+                    enum: values_of<TSentStanding["kind"]>({
+                      paid: true,
+                      partial: true,
+                      reversed: true,
+                      kept: true,
+                      repaid: true,
+                      unknown: true,
+                    }),
+                    description: `\`partial\`: part reversed (\`reversed_minor\`). \`kept\`: the gift was refunded and Stripe refused to reverse what the nonprofit owes back, so it stayed in the account. \`repaid\`: \`kept\`, and nothing is owed any more. \`unknown\`: Stripe could not be read. ${D_MAY_GROW}`,
+                  },
+                  reversed_minor: {
+                    type: "integer",
+                    description: "On `partial` only.",
+                  },
+                },
+              },
+            },
+          },
+        },
+        truncated: {
+          type: "boolean",
+          description: "Older transfers exist than `items` holds.",
+        },
+        unsent: {
+          type: "array",
+          description: "Routed donations no transfer has paid yet.",
+          items: {
+            type: "object",
+            required: ["id", "date", "amount_minor", "kind"],
+            properties: {
+              id: D_STR,
+              date: D_TIME,
+              amount_minor: D_INT,
+              kind: {
+                type: "string",
+                enum: values_of<TUnsentKind>({
+                  sending: true,
+                  not_sent: true,
+                }),
+                description: `\`not_sent\`: waited too long for its transfer. ${D_MAY_GROW}`,
+              },
+            },
+          },
+        },
+        unsent_truncated: {
+          type: "boolean",
+          description: "Older unsent donations exist than `unsent` holds.",
+        },
+        on_stripe: {
+          type: "boolean",
+          description:
+            "A card, bank or wallet donation made now settles to the Stripe account.",
+        },
+        connected: {
+          type: "boolean",
+          description: "An account is linked and not disconnected.",
+        },
+      },
+    },
+  },
+};
+
+const PARTNER_DASHBOARD_GRANTS = {
+  type: "object",
+  required: ["grants", "next_cursor"],
+  properties: {
+    grants: { type: "array", description: "Newest first.", items: D_GRANT },
+    next_cursor: D_CURSOR,
+    owed_history: D_OWED_HISTORY,
+  },
+};
+
+const PARTNER_DASHBOARD_SAVINGS = {
+  type: "object",
+  required: ["balance_minor", "transactions", "next_cursor", "deposit"],
+  properties: {
+    balance_minor: D_INT,
+    transactions: {
+      type: "array",
+      description:
+        "Newest first by when each was recorded; a row's `date` is when it last changed, so dates can run out of order.",
+      items: D_BALANCE_TX,
+    },
+    next_cursor: D_CURSOR,
+    deposit: D_DEPOSIT,
+  },
+};
+
+const PARTNER_DASHBOARD_INVESTMENTS = {
+  type: "object",
+  required: ["balance_minor", "fund", "transactions", "next_cursor", "deposit"],
+  properties: {
+    balance_minor: {
+      type: "integer",
+      description:
+        "The value of the nonprofit's units at today's unit price, in USD minor units.",
+    },
+    fund: {
+      type: "object",
+      required: ["composition"],
+      properties: {
+        composition: {
+          type: "array",
+          description:
+            "Each category's share of the fund, largest first; a category with none is left out.",
+          items: {
+            type: "object",
+            required: ["category", "pct"],
+            properties: {
+              category: {
+                type: "string",
+                enum: values_of<TickerCategory | "other">({
+                  equities: true,
+                  fixed_income: true,
+                  crypto: true,
+                  commodities: true,
+                  cash: true,
+                  other: true,
+                }),
+                description: D_MAY_GROW,
+              },
+              pct: {
+                type: "number",
+                minimum: 0,
+                maximum: 100,
+                description: "Percent, 0 to 100.",
+              },
+            },
+          },
+        },
+      },
+    },
+    transactions: {
+      type: "array",
+      description:
+        "Newest first by when each was recorded; a row's `date` is when it last changed, so dates can run out of order.",
+      items: D_BALANCE_TX,
+    },
+    next_cursor: D_CURSOR,
+    deposit: D_DEPOSIT,
+  },
+};
+
+const PARTNER_DASHBOARD_BANKING = {
+  type: "object",
+  required: ["methods", "has_bank", "bank_pending", "stripe", "held"],
+  properties: {
+    methods: {
+      type: "array",
+      description: "The bank accounts filed, at most ten.",
+      items: D_METHOD,
+    },
+    has_bank: { type: "boolean", description: "A default bank is on file." },
+    bank_pending: D_BANK_PENDING,
+    stripe: {
+      type: ["object", "null"],
+      description:
+        "The Stripe account, where routing to Stripe is on. Null when it is off.",
+      required: ["status"],
+      properties: {
+        status: {
+          type: "string",
+          enum: values_of<TConnectStatus>({
+            not_connected: true,
+            incomplete: true,
+            pending: true,
+            ready: true,
+            disconnected: true,
+          }),
+          description: `\`incomplete\`: details or requirements outstanding. \`pending\`: under review at Stripe. ${D_MAY_GROW}`,
+        },
+        ineligible: {
+          type: "object",
+          description:
+            "Only when the nonprofit can never route to Stripe; `status` is then `not_connected`.",
+          required: ["reason"],
+          properties: {
+            reason: {
+              type: "string",
+              enum: values_of<TConnectIneligibility["reason"]>({
+                fiscal_sponsored: true,
+                country: true,
+              }),
+              description: D_MAY_GROW,
+            },
+            hq_country: {
+              type: "string",
+              description: "On `country` only.",
+            },
+          },
+        },
+      },
+    },
+    held: D_HELD,
+  },
+};
+
+const PARTNER_DASHBOARD_BANK_METHOD = {
+  type: "object",
+  required: [...D_METHOD_REQUIRED, "account", "account_unavailable"],
+  properties: {
+    ...D_METHOD_PROPS,
+    account: {
+      type: ["object", "null"],
+      description: "The account's details from Wise. Null when Wise is down.",
+      required: [
+        "currency",
+        "country",
+        "recipient_name",
+        "account_type",
+        "legal_entity_type",
+        "fields",
+      ],
+      properties: {
+        currency: D_STR,
+        country: D_STR,
+        recipient_name: { type: ["string", "null"] },
+        account_type: D_STR,
+        legal_entity_type: {
+          type: "string",
+          enum: values_of<V2RecipientAccount["legalEntityType"]>({
+            PERSON: true,
+            BUSINESS: true,
+          }),
+        },
+        fields: {
+          type: "array",
+          description: "The account's details as Wise labels them.",
+          items: {
+            type: "object",
+            required: ["label", "value"],
+            properties: { label: D_STR, value: D_STR },
+          },
+        },
+      },
+    },
+    account_unavailable: {
+      type: "boolean",
+      description: "Wise could not be read, so `account` is null.",
+    },
+  },
+};
+
+const PARTNER_DASHBOARD_REFERRALS = {
+  type: "object",
+  description:
+    "Until the nonprofit is issued a referral id, `referral_id`, `referral_link`, `payout_to_summary` and `payout_minimum_minor` are null, the lists are empty, and the other figures are 0.",
+  required: [
+    "referral_id",
+    "referral_link",
+    "referred",
+    "pending_minor",
+    "payout_to_summary",
+    "paid_minor",
+    "payout_minimum_minor",
+    "recent_earnings",
+  ],
+  properties: {
+    referral_id: { type: ["string", "null"] },
+    referral_link: { type: ["string", "null"], format: "uri" },
+    referred: {
+      type: "array",
+      description: "The nonprofits it referred.",
+      items: {
+        type: "object",
+        required: ["id", "name", "until", "total_minor"],
+        properties: {
+          id: D_INT,
+          name: D_STR,
+          until: {
+            type: ["string", "null"],
+            format: "date-time",
+            description: "When the referral ends; null when it does not.",
+          },
+          total_minor: {
+            type: "integer",
+            description: "Commission earned on it to date.",
+          },
+        },
+      },
+    },
+    pending_minor: {
+      type: "integer",
+      description: "Commission earned, not yet paid.",
+    },
+    payout_to_summary: {
+      type: ["string", "null"],
+      description: "The default bank commissions go to; null when none.",
+    },
+    paid_minor: {
+      type: "integer",
+      description: "Commission paid to date; a returned payout is left out.",
+    },
+    payout_minimum_minor: {
+      type: ["integer", "null"],
+      description:
+        "The least a commission payout sends; null with no default bank.",
+    },
+    recent_earnings: {
+      type: "array",
+      description: "The four latest.",
+      items: D_EARNING,
+    },
+  },
+};
+
+const PARTNER_DASHBOARD_EARNINGS = {
+  type: "object",
+  required: ["earnings", "next_cursor"],
+  properties: {
+    earnings: {
+      type: "array",
+      description: "Newest first; empty until the nonprofit has a referral id.",
+      items: D_EARNING,
+    },
+    next_cursor: D_CURSOR,
+  },
+};
+
+const PARTNER_DASHBOARD_REF_PAYOUTS = {
+  type: "object",
+  required: ["payouts", "next_cursor"],
+  properties: {
+    payouts: {
+      type: "array",
+      description: "Newest first; empty until the nonprofit has a referral id.",
+      items: D_REF_PAYOUT,
+    },
+    next_cursor: D_CURSOR,
+    owed_history: D_OWED_HISTORY,
+  },
+};
+
+const PARTNER_DASHBOARD_PAYOUT_MINIMUM = {
+  type: "object",
+  required: ["payout_minimum_minor"],
+  properties: { payout_minimum_minor: D_INT },
+};
+
+const PARTNER_DASHBOARD_TRANSFER = {
+  type: "object",
+  required: ["transfer", "balances"],
+  properties: {
+    transfer: {
+      ...D_BALANCE_TX,
+      description:
+        "The move out of the account named by `from`, as that account's table shows it.",
+    },
+    balances: D_BALANCES,
+  },
+};
+
+const PARTNER_DASHBOARD_WITHDRAWAL = {
+  type: "object",
+  required: ["withdrawal", "balances"],
+  properties: {
+    withdrawal: {
+      ...D_BALANCE_TX,
+      description:
+        "The withdrawal out of the account named by `from`, as that account's table shows it.",
+    },
+    payout: {
+      ...D_PAYOUT,
+      description:
+        "On a savings withdrawal only: the pending payout it made at once. An investments withdrawal carries none; its payout comes on approval.",
+    },
+    balances: D_BALANCES,
+  },
+};
+
+/** every `/dashboard*` call names the person signed in on the site */
+const MEMBER_HEADER_PARAM = {
+  name: "Better-Giving-Member",
+  in: "header",
+  required: true,
+  description:
+    "The email of the person signed in on the hosted site. It must appear in the site's most recent `PUT /members` list with `money: true`, else 403 `member_forbidden`. Never logged or echoed.",
+  schema: { type: "string", format: "email", maxLength: 254 },
+};
+
+const DASH_PAGE_PARAMS = [
+  MEMBER_HEADER_PARAM,
+  {
+    name: "limit",
+    in: "query",
+    required: false,
+    description: "Rows per page, 1 to 50 (default 20).",
+    schema: { type: "integer", minimum: 1, maximum: 50 },
+  },
+  {
+    name: "cursor",
+    in: "query",
+    required: false,
+    description: "The previous answer's `next_cursor`.",
+    schema: { type: "string" },
+  },
+];
+
 /** every partner answer is `no-store` (`.server/partner/problem.ts`, and the
  * route's own 200); a 401 and a 429 add a header of their own */
 const NO_STORE = {
@@ -1060,6 +2077,7 @@ const PARTNER_HEADERS: Record<number, Json> = {
 const PARTNER_STATUS_TEXT: Record<number, string> = {
   400: "The request is invalid; `errors` names each field.",
   401: "The API key is missing, malformed or revoked.",
+  403: "The person named by `Better-Giving-Member` is not on the site's member list with money access (`member_forbidden`).",
   404: "Nothing matches this request.",
   409: "The `gift_id` was already used with a different amount, currency, method, donor, authorization or contribution choice (`contribution_offered`).",
   410: "The DAF authorization has expired (`authorization_expired`), or the events cursor is older than the 90 days events are kept or past the newest event (`cursor_expired`, whose `detail` names the newest `seq`).",
@@ -2274,7 +3292,300 @@ const partner_ops = (): IOperation[] => [
       },
     },
   },
+  ...dashboard_ops(),
 ];
+
+/** the money-only dashboard: the hosted site's own key plus a
+ * `Better-Giving-Member` email the site's member list grants money access */
+function dashboard_ops(): IOperation[] {
+  const get = (
+    route: string,
+    path: string,
+    operationId: string,
+    summary: string,
+    schema: string,
+    paged = false,
+    extra: Json[] = []
+  ): IOperation => ({
+    route,
+    path,
+    method: "get",
+    op: {
+      operationId,
+      summary,
+      security: [{ partnerKey: [] }],
+      parameters: [
+        ...(paged ? DASH_PAGE_PARAMS : [MEMBER_HEADER_PARAM]),
+        ...extra,
+      ],
+      responses: {
+        200: {
+          ...ok(
+            summary.replace(/^Get /, "").replace(/^./, (c) => c.toUpperCase()) +
+              ". Money is in integer USD minor units unless a field says otherwise.",
+            ref(schema)
+          ),
+          headers: NO_STORE,
+        },
+        ...partner_problems(400, 401, 403, 404, 429, 500),
+      },
+    },
+  });
+  return [
+    get(
+      "api.partner.v1.dashboard",
+      "/api/partner/v1/dashboard",
+      "get_dashboard",
+      "Get the nonprofit's money dashboard overview",
+      "PartnerDashboard"
+    ),
+    get(
+      "api.partner.v1.dashboard_.payouts",
+      "/api/partner/v1/dashboard/payouts",
+      "get_dashboard_payouts",
+      "Get the nonprofit's payouts",
+      "PartnerDashboardPayouts",
+      true
+    ),
+    get(
+      "api.partner.v1.dashboard_.grants",
+      "/api/partner/v1/dashboard/grants",
+      "get_dashboard_grants",
+      "Get the nonprofit's grants",
+      "PartnerDashboardGrants",
+      true
+    ),
+    get(
+      "api.partner.v1.dashboard_.savings",
+      "/api/partner/v1/dashboard/savings",
+      "get_dashboard_savings",
+      "Get the nonprofit's savings",
+      "PartnerDashboardSavings",
+      true
+    ),
+    get(
+      "api.partner.v1.dashboard_.investments",
+      "/api/partner/v1/dashboard/investments",
+      "get_dashboard_investments",
+      "Get the nonprofit's investments",
+      "PartnerDashboardInvestments",
+      true
+    ),
+    get(
+      "api.partner.v1.dashboard_.banking",
+      "/api/partner/v1/dashboard/banking",
+      "get_dashboard_banking",
+      "Get the nonprofit's banking",
+      "PartnerDashboardBanking"
+    ),
+    get(
+      "api.partner.v1.dashboard_.banking_.$bank_id",
+      "/api/partner/v1/dashboard/banking/{bank_id}",
+      "get_dashboard_bank_method",
+      "Get one of the nonprofit's filed bank accounts",
+      "PartnerDashboardBankMethod",
+      false,
+      [
+        path_param(
+          "bank_id",
+          { type: "string" },
+          "The filed bank account's id."
+        ),
+      ]
+    ),
+    get(
+      "api.partner.v1.dashboard_.referrals",
+      "/api/partner/v1/dashboard/referrals",
+      "get_dashboard_referrals",
+      "Get the nonprofit's referrals",
+      "PartnerDashboardReferrals"
+    ),
+    get(
+      "api.partner.v1.dashboard_.referrals_.earnings",
+      "/api/partner/v1/dashboard/referrals/earnings",
+      "get_dashboard_referral_earnings",
+      "Get the nonprofit's referral earnings",
+      "PartnerDashboardEarnings",
+      true
+    ),
+    get(
+      "api.partner.v1.dashboard_.referrals_.payouts",
+      "/api/partner/v1/dashboard/referrals/payouts",
+      "get_dashboard_referral_payouts",
+      "Get the nonprofit's referral payouts",
+      "PartnerDashboardRefPayouts",
+      true
+    ),
+    {
+      route: "api.partner.v1.dashboard_.payout-minimum",
+      path: "/api/partner/v1/dashboard/payout-minimum",
+      method: "put",
+      op: {
+        operationId: "put_dashboard_payout_minimum",
+        summary: "Set the nonprofit's payout minimum",
+        description:
+          "The grant amount the balance must reach before a grants run pays it out, as the dashboard's payout threshold sets it. It may not fall below Better Giving's minimum: under it is 422 `below_minimum`, carrying that minimum as `minimum_minor`. A body that is not JSON, an unknown key or a missing or non-integer `minimum_minor` is 400 `invalid_request`. The same value again changes nothing and answers the same 200.",
+        security: [{ partnerKey: [] }],
+        parameters: [MEMBER_HEADER_PARAM],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["minimum_minor"],
+                properties: {
+                  minimum_minor: {
+                    type: "integer",
+                    description: "The new minimum, in USD minor units.",
+                  },
+                },
+                additionalProperties: false,
+              },
+            },
+          },
+        },
+        responses: {
+          200: {
+            ...ok(
+              "The payout minimum now in effect. Money is in integer USD minor units unless a field says otherwise.",
+              ref("PartnerDashboardPayoutMinimum")
+            ),
+            headers: NO_STORE,
+          },
+          ...partner_problems_as(
+            {
+              ...PARTNER_STATUS_TEXT,
+              422: "The minimum is under Better Giving's: `below_minimum`, carrying it as `minimum_minor`.",
+            },
+            400,
+            401,
+            403,
+            404,
+            422,
+            429,
+            500
+          ),
+        },
+      },
+    },
+    {
+      route: "api.partner.v1.dashboard_.transfers",
+      path: "/api/partner/v1/dashboard/transfers",
+      method: "post",
+      op: {
+        operationId: "create_dashboard_transfer",
+        summary: "Move money between savings and investments",
+        description:
+          "Moves `amount_minor` out of the account `from` names into the other, by the dashboard transfer's rules. Out of investments the move is `pending` until it is approved, and savings is credited then. `Idempotency-Key` is required: the same key and body for 24 hours replays the first answer as a 200 with no second move, the same key with another body is 409 `idempotency_conflict`, and a retry while the first is still running is that 409 with `Retry-After`. A refusal the rules make, such as more than the balance holds, is 422 `unprocessable` whose `detail` is the dashboard's own message, and it frees the key. A missing `Idempotency-Key`, a body that is not JSON, an unknown key, a missing or unknown `from`, or a missing or non-integer `amount_minor` is 400 `invalid_request`.",
+        security: [{ partnerKey: [] }],
+        parameters: [MEMBER_HEADER_PARAM, idempotency_key(true)],
+        requestBody: dash_move_body,
+        responses: {
+          200: {
+            ...ok(
+              "A retry with the same Idempotency-Key and body, replaying the first answer. Money is in integer USD minor units unless a field says otherwise.",
+              ref("PartnerDashboardTransfer")
+            ),
+            headers: NO_STORE,
+          },
+          201: {
+            ...ok(
+              "The transfer and the balances it leaves. Money is in integer USD minor units unless a field says otherwise.",
+              ref("PartnerDashboardTransfer")
+            ),
+            headers: NO_STORE,
+          },
+          ...dash_write_problems(400, 401, 403, 404, 409, 422, 429, 500),
+        },
+      },
+    },
+    {
+      route: "api.partner.v1.dashboard_.withdrawals",
+      path: "/api/partner/v1/dashboard/withdrawals",
+      method: "post",
+      op: {
+        operationId: "create_dashboard_withdrawal",
+        summary: "Withdraw from savings or investments",
+        description:
+          "Withdraws `amount_minor` out of the account `from` names, by the dashboard withdrawal's rules. A savings withdrawal makes a pending payout at once, carried as `payout`; an investments withdrawal goes `pending`, and its payout comes on approval. `Idempotency-Key` is required: the same key and body for 24 hours replays the first answer as a 200 with no second withdrawal, the same key with another body is 409 `idempotency_conflict`, and a retry while the first is still running is that 409 with `Retry-After`. A refusal the rules make, such as more than the balance holds, is 422 `unprocessable` whose `detail` is the dashboard's own message, and it frees the key. A missing `Idempotency-Key`, a body that is not JSON, an unknown key, a missing or unknown `from`, or a missing or non-integer `amount_minor` is 400 `invalid_request`.",
+        security: [{ partnerKey: [] }],
+        parameters: [MEMBER_HEADER_PARAM, idempotency_key(true)],
+        requestBody: dash_move_body,
+        responses: {
+          200: {
+            ...ok(
+              "A retry with the same Idempotency-Key and body, replaying the first answer. Money is in integer USD minor units unless a field says otherwise.",
+              ref("PartnerDashboardWithdrawal")
+            ),
+            headers: NO_STORE,
+          },
+          201: {
+            ...ok(
+              "The withdrawal, the payout a savings withdrawal made, and the balances it leaves. Money is in integer USD minor units unless a field says otherwise.",
+              ref("PartnerDashboardWithdrawal")
+            ),
+            headers: NO_STORE,
+          },
+          ...dash_write_problems(400, 401, 403, 404, 409, 422, 429, 500),
+        },
+      },
+    },
+  ];
+}
+
+/** the two moves' body: which account the money leaves, and how much */
+const dash_move_body = {
+  required: true,
+  content: {
+    "application/json": {
+      schema: {
+        type: "object",
+        required: ["from", "amount_minor"],
+        properties: {
+          from: {
+            type: "string",
+            enum: ["savings", "investments"],
+            description: "The account the money leaves.",
+          },
+          amount_minor: {
+            type: "integer",
+            description: "How much moves, in USD minor units.",
+          },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+};
+
+/** a dashboard write's problems: its 409 is the key's, not a gift's, and
+ * while the first request runs it carries `Retry-After` */
+const dash_write_problems = (...statuses: number[]) => {
+  const problems = partner_problems_as(
+    {
+      ...PARTNER_STATUS_TEXT,
+      409: "The `Idempotency-Key` was already used with a different body, or its first request is still running (`idempotency_conflict`).",
+      422: "The dashboard's rules refuse this move: `unprocessable`, whose `detail` is the message the dashboard itself shows.",
+    },
+    ...statuses
+  ) as Record<number, { headers?: Record<string, Json> }>;
+  const conflict = problems[409];
+  if (conflict) {
+    problems[409] = {
+      ...conflict,
+      headers: {
+        ...conflict.headers,
+        "Retry-After": {
+          description:
+            "On a retry sent while the first request with this key is still running: seconds to wait before sending the same request again.",
+          schema: { type: "integer", minimum: 0 },
+        },
+      },
+    };
+  }
+  return problems;
+};
 
 let built: readonly IOperation[] | undefined;
 
@@ -2568,6 +3879,19 @@ export function openapi_doc(origin: string) {
         PartnerProblem: PARTNER_PROBLEM,
         PartnerReadiness: PARTNER_READINESS,
         PartnerBalance: PARTNER_BALANCE,
+        PartnerDashboard: PARTNER_DASHBOARD,
+        PartnerDashboardPayouts: PARTNER_DASHBOARD_PAYOUTS,
+        PartnerDashboardGrants: PARTNER_DASHBOARD_GRANTS,
+        PartnerDashboardSavings: PARTNER_DASHBOARD_SAVINGS,
+        PartnerDashboardInvestments: PARTNER_DASHBOARD_INVESTMENTS,
+        PartnerDashboardBanking: PARTNER_DASHBOARD_BANKING,
+        PartnerDashboardBankMethod: PARTNER_DASHBOARD_BANK_METHOD,
+        PartnerDashboardReferrals: PARTNER_DASHBOARD_REFERRALS,
+        PartnerDashboardEarnings: PARTNER_DASHBOARD_EARNINGS,
+        PartnerDashboardRefPayouts: PARTNER_DASHBOARD_REF_PAYOUTS,
+        PartnerDashboardPayoutMinimum: PARTNER_DASHBOARD_PAYOUT_MINIMUM,
+        PartnerDashboardTransfer: PARTNER_DASHBOARD_TRANSFER,
+        PartnerDashboardWithdrawal: PARTNER_DASHBOARD_WITHDRAWAL,
         PartnerWalletHosts: PARTNER_WALLET_HOSTS,
         PartnerPayment: PARTNER_PAYMENT,
         PartnerPaymentEvent: PARTNER_PAYMENT_EVENT,
