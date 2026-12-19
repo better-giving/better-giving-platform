@@ -17,6 +17,7 @@ const read = async (res: Response) => ({
 describe("problem", () => {
   test.each([
     ["key_invalid", 401],
+    ["member_forbidden", 403],
     ["invalid_request", 400],
     ["unprocessable", 422],
     ["not_found", 404],
@@ -149,6 +150,7 @@ describe("problem", () => {
     expect([...PROBLEM_CODES].sort()).toEqual(
       [
         "key_invalid",
+        "member_forbidden",
         "invalid_request",
         "not_found",
         "idempotency_conflict",

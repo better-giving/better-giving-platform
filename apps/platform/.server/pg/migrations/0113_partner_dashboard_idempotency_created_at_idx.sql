@@ -1,0 +1,1 @@
+CREATE INDEX "partner_dashboard_idempotency_created_at_idx" ON "partner_dashboard_idempotency" USING btree ("created_at");
