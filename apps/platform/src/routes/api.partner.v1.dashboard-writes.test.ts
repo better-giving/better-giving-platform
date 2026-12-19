@@ -219,6 +219,12 @@ describe("PUT payout-minimum", () => {
       expect(r.body.code).toBe("invalid_request");
       expect(r.body.errors[0].path).toBe("minimum_minor");
     }
+
+    const extra = await json(
+      await put_min(id, { minimum_minor: 25000, extra: 1 })
+    );
+    expect(extra.status).toBe(400);
+    expect(extra.body.code).toBe("invalid_request");
   });
 
   test("another method does not exist here", async () => {
@@ -499,6 +505,43 @@ describe("POST transfers", () => {
     expect(r.body.code).toBe("idempotency_conflict");
     expect(r.retry_after).toBeNull();
     expect((await ledger(id)).txs).toHaveLength(0);
+  });
+
+  test("a stale claim for another body is still a conflict, never a takeover", async () => {
+    const id = await hosted({ liq: 100 });
+    await seed_fund_price();
+    await db()
+      .insert(partner_dashboard_idempotency)
+      .values({
+        npo_id: id,
+        idem_key: "k-1",
+        request_hash: request_hash_of("transfers", {
+          from: "savings",
+          amount_minor: 9999,
+        }),
+        status: "pending",
+        created_at: "2026-11-25T09:00:00.000Z",
+      });
+
+    const r = await json(
+      await transfer(id, { from: "savings", amount_minor: 3000 })
+    );
+
+    expect(r.status).toBe(409);
+    expect(r.body.code).toBe("idempotency_conflict");
+    expect((await ledger(id)).txs).toHaveLength(0);
+  });
+
+  test("an empty Idempotency-Key is a 400 naming the header", async () => {
+    const id = await hosted({ liq: 100 });
+    await seed_fund_price();
+
+    const r = await json(
+      await transfer(id, { from: "savings", amount_minor: 100 }, { idem: "" })
+    );
+
+    expect(r.status).toBe(400);
+    expect(r.body.errors[0].path).toBe("Idempotency-Key");
   });
 
   test("the same key on two nonprofits is two writes, not one", async () => {
@@ -816,6 +859,17 @@ describe("the member gate on writes", () => {
       )
     );
     expect(got.status).toBe(404);
+
+    for (const [mod, path] of [
+      [withdrawals, "/dashboard/withdrawals"],
+      [payout_minimum, "/dashboard/payout-minimum"],
+    ] as const) {
+      const r = await json(
+        await mod.loader(site_write(id, path, { method: "GET" }))
+      );
+      expect(r.status).toBe(404);
+      expect(r.body.code).toBe("not_found");
+    }
 
     const put = await json(
       await transfers.action(
