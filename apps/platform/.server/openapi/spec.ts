@@ -3280,7 +3280,7 @@ function dashboard_ops(): IOperation[] {
       responses: {
         200: {
           ...ok(
-            summary.replace(/^Get /, "The ") +
+            summary.replace(/^Get /, "").replace(/^./, (c) => c.toUpperCase()) +
               ". Money is in integer USD minor units unless a field says otherwise.",
             ref(schema)
           ),
