@@ -16,6 +16,7 @@ import { seed_partner } from "#/__tests__/fixtures/partner";
 import {
   seed_hosted_member,
   site_get,
+  site_write,
 } from "#/__tests__/fixtures/partner-dashboard";
 import {
   donation_amounts,
@@ -54,6 +55,8 @@ import { bal_txs } from "../pg/schema/bal-tx";
 import { banking_apps } from "../pg/schema/banking";
 import { dists } from "../pg/schema/dist";
 import { donations } from "../pg/schema/donation";
+import { nav_log_positions, nav_logs } from "../pg/schema/nav";
+import { npos } from "../pg/schema/npo";
 import { owed_amounts, owed_entries, owed_notices } from "../pg/schema/owed";
 import {
   partner_events,
@@ -1825,11 +1828,120 @@ describe("dashboard bodies against the published schemas", () => {
       )
     ).toEqual([]);
 
+    // the writes' real bodies against their schemas, on this same nonprofit
+    const { db } = test_db.current!;
+    await db
+      .update(npos)
+      .set({ liq: 100, cash: 5, lock_units: 10 })
+      .where(eq(npos.id, id));
+    const date = "2026-01-01T00:00:00.000Z";
+    await db.transaction(async (pg) => {
+      await pg.insert(nav_logs).values({
+        date,
+        reason: "seed",
+        units: 100,
+        price: 10,
+        price_updated: date,
+      });
+      await pg.insert(nav_log_positions).values({
+        date,
+        ticker: "CASH",
+        qty: 1000,
+        price: 1,
+        value: 1000,
+        price_date: date,
+      });
+    });
+
+    let calls = 0;
+    const write = async (
+      route: string,
+      path: string,
+      method: string,
+      body: object,
+      status: number
+    ) => {
+      const mod = await route_module(route);
+      if (!mod.action) throw new Error(`${route} action`);
+      const res = await mod.action(
+        site_write(id, path, { method, body, idem: `spec-${++calls}` })
+      );
+      expect(res.status, route).toBe(status);
+      expect(res.headers.get("cache-control"), route).toBe("no-store");
+      return res.json();
+    };
+
+    const minimum = await write(
+      "api.partner.v1.dashboard_.payout-minimum",
+      "/dashboard/payout-minimum",
+      "PUT",
+      { minimum_minor: 25000 },
+      200
+    );
+    expect(
+      schema_errors(
+        doc.components.schemas.PartnerDashboardPayoutMinimum as Json,
+        minimum
+      )
+    ).toEqual([]);
+
+    const transfer = await write(
+      "api.partner.v1.dashboard_.transfers",
+      "/dashboard/transfers",
+      "POST",
+      { from: "savings", amount_minor: 3000 },
+      201
+    );
+    expect(transfer.transfer.amount_minor).toBe(3000);
+    expect(
+      schema_errors(
+        doc.components.schemas.PartnerDashboardTransfer as Json,
+        transfer
+      )
+    ).toEqual([]);
+
+    const withdrawal = await write(
+      "api.partner.v1.dashboard_.withdrawals",
+      "/dashboard/withdrawals",
+      "POST",
+      { from: "savings", amount_minor: 2000 },
+      201
+    );
+    expect(withdrawal.payout.amount_minor).toBe(2000);
+    expect(
+      schema_errors(
+        doc.components.schemas.PartnerDashboardWithdrawal as Json,
+        withdrawal
+      )
+    ).toEqual([]);
+
+    // an investments withdrawal carries no payout, and the schema says so
+    const pending = await write(
+      "api.partner.v1.dashboard_.withdrawals",
+      "/dashboard/withdrawals",
+      "POST",
+      { from: "investments", amount_minor: 1000 },
+      201
+    );
+    expect(pending.payout).toBeUndefined();
+    expect(
+      schema_errors(
+        doc.components.schemas.PartnerDashboardWithdrawal as Json,
+        pending
+      )
+    ).toEqual([]);
+
     // proves the check is live: a field the route sends but the schema omits
     const dash = await body_of(id, "api.partner.v1.dashboard", "/dashboard");
     expect(
       schema_errors(doc.components.schemas.PartnerDashboard as Json, {
         ...dash,
+        added: 1,
+      })
+    ).toEqual(["$.added: not in schema"]);
+    expect(
+      schema_errors(doc.components.schemas.PartnerDashboardTransfer as Json, {
+        ...transfer,
         added: 1,
       })
     ).toEqual(["$.added: not in schema"]);

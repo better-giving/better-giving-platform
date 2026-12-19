@@ -562,3 +562,42 @@ export const partner_members = pgTable("partner_members", {
     .default(sql`'[]'::jsonb`),
   updated_at: timestamptz_now("updated_at"),
 });
+
+/** one logical dashboard write per `(npo_id, Idempotency-Key)`, kept 24
+ * hours: a `pending` claim is taken before the write runs, and a `stored`
+ * row carries the answer a replay returns */
+export const partner_dashboard_idempotency = pgTable(
+  "partner_dashboard_idempotency",
+  {
+    npo_id: integer("npo_id")
+      .notNull()
+      .references(() => npos.id, { onDelete: "cascade" }),
+    idem_key: text("idem_key").notNull(),
+    request_hash: text("request_hash").notNull(),
+    status: text("status").$type<"pending" | "stored">().notNull(),
+    response_status: integer("response_status"),
+    response_body: jsonb("response_body").$type<Record<string, unknown>>(),
+    created_at: timestamptz_now("created_at"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.npo_id, t.idem_key] }),
+    // every write clears the rows past their day
+    index("partner_dashboard_idempotency_created_at_idx").on(t.created_at),
+    check(
+      "partner_dashboard_idempotency_status_check",
+      sql`${t.status} in ('pending', 'stored')`
+    ),
+    check(
+      "partner_dashboard_idempotency_response_check",
+      sql`(
+        ${t.status} = 'pending'
+        and ${t.response_status} is null
+        and ${t.response_body} is null
+      ) or (
+        ${t.status} = 'stored'
+        and ${t.response_status} is not null
+        and ${t.response_body} is not null
+      )`
+    ),
+  ]
+);

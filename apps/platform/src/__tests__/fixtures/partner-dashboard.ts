@@ -31,6 +31,36 @@ export async function seed_hosted_member(
   );
 }
 
+/** action args for a `/dashboard*` write the site makes over its binding.
+ * `member: null` and `idem: null` send no such header */
+export function site_write(
+  npo_id: number,
+  path: string,
+  o: {
+    method: string;
+    body?: unknown;
+    member?: string | null;
+    idem?: string | null;
+  }
+) {
+  const context = new RouterContextProvider();
+  context.set(partner_internal_npo_context, npo_id);
+  const member = o.member === undefined ? MEMBER : o.member;
+  const headers: Record<string, string> = {
+    ...(member !== null && { [MEMBER_HEADER]: member }),
+    ...(o.idem != null && { "Idempotency-Key": o.idem }),
+  };
+  return {
+    request: new Request(`https://app.test/api/partner/v1${path}`, {
+      method: o.method,
+      headers,
+      body: typeof o.body === "string" ? o.body : JSON.stringify(o.body),
+    }),
+    context,
+    params: {},
+  } as never;
+}
+
 /** loader args for a `/dashboard*` GET the site makes over its binding.
  * `member: null` sends no member header */
 export function site_get(
