@@ -218,6 +218,9 @@ describe("PUT payout-minimum", () => {
       expect(r.status).toBe(400);
       expect(r.body.code).toBe("invalid_request");
       expect(r.body.errors[0].path).toBe("minimum_minor");
+      // the caller's own value is never quoted back
+      expect(r.body.errors[0].message).toBe("is not valid");
+      expect(JSON.stringify(r.body)).not.toContain('"50"');
     }
 
     const extra = await json(
@@ -302,6 +305,19 @@ describe("POST transfers", () => {
     expect((await ledger(id)).liq).toBe(70);
   });
 
+  test("the same key on another operation is a conflict, even with the same body", async () => {
+    const id = await hosted({ liq: 100 });
+    await seed_fund_price();
+    const body = { from: "savings", amount_minor: 3000 };
+
+    await transfer(id, body);
+    const r = await json(await withdraw(id, body));
+
+    expect(r.status).toBe(409);
+    expect(r.body.code).toBe("idempotency_conflict");
+    expect((await ledger(id)).payouts).toHaveLength(0);
+  });
+
   test("a claim still running answers 409 with retry-after", async () => {
     const id = await hosted({ liq: 100 });
     await seed_fund_price();
@@ -350,6 +366,50 @@ describe("POST transfers", () => {
 
     expect(r.status).toBe(201);
     expect((await ledger(id)).liq).toBe(70);
+  });
+
+  test("two takeovers racing one stale claim write once: one 201, one replayed 200", async () => {
+    const id = await hosted({ liq: 100 });
+    await seed_fund_price();
+    await db()
+      .insert(partner_dashboard_idempotency)
+      .values({
+        npo_id: id,
+        idem_key: "k-1",
+        request_hash: request_hash_of("transfers", {
+          from: "savings",
+          amount_minor: 3000,
+        }),
+        status: "pending",
+        created_at: "2026-11-25T09:00:00.000Z",
+      });
+    const body = { from: "savings", amount_minor: 3000 };
+
+    const both = await Promise.all([transfer(id, body), transfer(id, body)]);
+    const rs = await Promise.all(both.map((r) => json(r)));
+
+    expect(rs.map((r) => r.status).sort()).toEqual([200, 201]);
+    expect(rs[0]!.body).toEqual(rs[1]!.body);
+    const after = await ledger(id);
+    expect(after.liq).toBe(70);
+    expect(after.txs).toHaveLength(2);
+  });
+
+  test("two keys racing to overdraw one balance: one lands, one is refused", async () => {
+    const id = await hosted({ liq: 100 });
+    await seed_fund_price();
+    const body = { from: "savings", amount_minor: 6000 };
+
+    const both = await Promise.all([
+      transfer(id, body, { idem: "k-a" }),
+      transfer(id, body, { idem: "k-b" }),
+    ]);
+    const rs = await Promise.all(both.map((r) => json(r)));
+
+    expect(rs.map((r) => r.status).sort()).toEqual([201, 422]);
+    const after = await ledger(id);
+    expect(after.liq).toBe(40);
+    expect(after.txs).toHaveLength(2);
   });
 
   test("a takeover's answer gets its own full day to replay in", async () => {
@@ -480,16 +540,18 @@ describe("POST transfers", () => {
     expect(fixed.status).toBe(201);
   });
 
-  test("a zero amount is refused in the dashboard's words", async () => {
+  test("a zero or negative amount is refused in the dashboard's words", async () => {
     const id = await hosted({ liq: 100 });
     await seed_fund_price();
 
-    const r = await json(
-      await transfer(id, { from: "savings", amount_minor: 0 })
-    );
-
-    expect(r.status).toBe(422);
-    expect(r.body.detail).toBe("amount must be greater than 0");
+    for (const amount_minor of [0, -3000]) {
+      const r = await json(
+        await transfer(id, { from: "savings", amount_minor })
+      );
+      expect(r.status).toBe(422);
+      expect(r.body.detail).toBe("amount must be greater than 0");
+    }
+    expect((await ledger(id)).txs).toHaveLength(0);
   });
 
   test("a malformed body is a 400, and a body that is not JSON says so", async () => {
@@ -534,6 +596,7 @@ describe("POST transfers", () => {
     );
     expect(long.status).toBe(400);
     expect(long.body.errors[0].path).toBe("Idempotency-Key");
+    expect(JSON.stringify(long.body)).not.toContain("k".repeat(256));
 
     const edge = await json(
       await transfer(
@@ -845,6 +908,46 @@ describe("the idempotency claim and its write commit together", () => {
       .where(eq(partner_dashboard_idempotency.npo_id, id));
     expect(claims).toHaveLength(0);
   });
+
+  test("a 5xx refusal keeps the claim: the same request is told to wait, not run again", async () => {
+    const id = await hosted({ liq: 100 });
+    const hash = request_hash_of("transfers", {
+      from: "savings",
+      amount_minor: 3000,
+    });
+
+    const failed = await with_dashboard_idempotency(
+      db() as never,
+      id,
+      "k-down",
+      hash,
+      async (tx) => {
+        await tx.update(npos).set({ liq: 0 }).where(eq(npos.id, id));
+        return new Response("x", { status: 503 });
+      }
+    );
+
+    expect(failed.status).toBe(503);
+    expect((await ledger(id)).liq).toBe(100);
+    const claims = await db()
+      .select()
+      .from(partner_dashboard_idempotency)
+      .where(eq(partner_dashboard_idempotency.npo_id, id));
+    expect(claims).toHaveLength(1);
+    expect(claims[0]!.status).toBe("pending");
+
+    const waiting = await json(
+      await with_dashboard_idempotency(
+        db() as never,
+        id,
+        "k-down",
+        hash,
+        async () => ({ status: 201, body: { ok: true } })
+      )
+    );
+    expect(waiting.status).toBe(409);
+    expect(waiting.retry_after).toBe("5");
+  });
 });
 
 describe("the member gate on writes", () => {
@@ -879,6 +982,18 @@ describe("the member gate on writes", () => {
 
     expect(r.status).toBe(400);
     expect(r.body.errors[0].path).toBe("Better-Giving-Member");
+
+    // the member is checked before the idempotency key: with both missing,
+    // the member's 400 is the answer
+    const both = await json(
+      await transfer(
+        id,
+        { from: "savings", amount_minor: 100 },
+        { member: null, idem: null }
+      )
+    );
+    expect(both.status).toBe(400);
+    expect(both.body.errors[0].path).toBe("Better-Giving-Member");
   });
 
   test("a nonprofit with no hosted site has no valid key", async () => {

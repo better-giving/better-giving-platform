@@ -14,7 +14,8 @@ export const loader = partner_route(async () => problem("not_found"));
 
 /** the payout threshold a person signed in through the site may set: the
  * dashboard's own rule, through the same npo update its page action uses,
- * with the member recorded as the actor */
+ * with the member passed as the actor, as the page passes its signed-in
+ * user (the update's audit context records status changes, not this one) */
 export const action = partner_route(
   async ({ request, context }: Route.ActionArgs) => {
     if (request.method !== "PUT") return problem("not_found");
