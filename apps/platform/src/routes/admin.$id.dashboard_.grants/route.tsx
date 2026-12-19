@@ -7,13 +7,11 @@ import { use_admin_data } from "#/pages/admin/use-admin-data";
 import { OwedHistory } from "#/routes/_helpers/owed-history";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 import { search } from "@/helpers/https";
-import {
-  grant_run_deductions,
-  npo_owed_history,
-} from "$/pg/queries/owed-history";
-import { type GrantRow, npo_settlements } from "$/pg/queries/payout";
+import { grants_with_deductions } from "$/payouts/grant-lines";
+import { npo_owed_history } from "$/pg/queries/owed-history";
+import { npo_settlements } from "$/pg/queries/payout";
 import type { Route } from "./+types/route";
-import { GrantsTable, type IGrantLine } from "./common/grants-table";
+import { GrantsTable } from "./common/grants-table";
 
 export const loader = async (x: Route.LoaderArgs) => {
   const { next } = search(x.url);
@@ -27,24 +25,11 @@ export const loader = async (x: Route.LoaderArgs) => {
   ]);
   return {
     ...page,
-    items: await with_deductions(id, page.items),
+    items: await grants_with_deductions(id, page.items),
     ...(owed && { owed }),
   };
 };
 export const clientLoader = createClientLoaderCache<Route.ClientLoaderArgs>();
-
-/** a grant that recovered anything owed carries its gross, deductions and net */
-function with_deductions(
-  npo_id: number,
-  grants: GrantRow[]
-): Promise<IGrantLine[]> {
-  return Promise.all(
-    grants.map(async (g) => {
-      const run = await grant_run_deductions(npo_id, g.id);
-      return run && run.deductions.length > 0 ? { ...g, run } : g;
-    })
-  );
-}
 
 export const meta: Route.MetaFunction = ({ matches }) =>
   admin_page_meta("Grants", matches, "Payout history");

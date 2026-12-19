@@ -1,6 +1,4 @@
-import Stripe from "stripe";
 import { admin_ctx } from "#/.server/auth";
-import { report_degraded } from "#/errors/report";
 import type { IBapp } from "@/banking";
 import type { IHeldMoney } from "@/payouts";
 import { stripe_standing } from "@/payouts/payout-to";
@@ -9,12 +7,6 @@ import {
   connect_start_href,
   type IConnectCardData,
 } from "@/stripe-connect/card-data";
-import { connect_ineligibility } from "@/stripe-connect/eligibility";
-import {
-  connect_status,
-  mirror_of,
-  type TConnectStatus,
-} from "@/stripe-connect/readiness";
 import { stripe as stripe_env } from "$/env";
 import { held_money_net } from "$/payouts/held-net";
 import { db } from "$/pg/db";
@@ -24,7 +16,7 @@ import {
   npo_default_bapp,
 } from "$/pg/queries/banking";
 import { type INpo, npo_get } from "$/pg/queries/npo";
-import { sync_npo_account } from "$/stripe-connect/sync";
+import { connect_card_status } from "$/stripe-connect/card-status";
 import type { Route } from "./+types/route";
 
 export interface LoaderData {
@@ -72,28 +64,7 @@ async function stripe_of(
   npo: INpo | undefined,
   url: URL
 ): Promise<TStripePart> {
-  const ineligible = npo && connect_ineligibility(npo);
-  // the card offers nothing then, so stripe isn't asked and no notice shows
-  if (ineligible) return { status: "not_connected", ineligible };
-  return {
-    status: await stripe_status(npo),
-    notice: connect_notice(url),
-  };
-}
-
-async function stripe_status(npo: INpo | undefined): Promise<TConnectStatus> {
-  if (!npo?.stripe_account_id) return "not_connected";
-  const deauthorized_at = npo.stripe_deauthorized_at;
-  if (npo.stripe_synced_at || deauthorized_at) {
-    return connect_status(mirror_of(npo), deauthorized_at);
-  }
-  try {
-    const m = await sync_npo_account(npo.id);
-    return m === "disconnected" ? m : connect_status(m, null);
-  } catch (err) {
-    if (!(err instanceof Stripe.errors.StripeError)) throw err;
-    report_degraded(err);
-    // linked but unread: never "ready", and not the nonprofit's move
-    return "pending";
-  }
+  const card = await connect_card_status(npo);
+  // an ineligible card offers nothing, so no notice shows
+  return card.ineligible ? card : { ...card, notice: connect_notice(url) };
 }

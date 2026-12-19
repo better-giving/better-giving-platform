@@ -1025,6 +1025,107 @@ const PARTNER_WALLET_HOSTS = {
   properties: { hosts: { type: "array", items: PARTNER_WALLET_HOST } },
 };
 
+/** a `/dashboard*` answer: the money-only dashboard's figures, money in
+ * integer USD minor units; row fields mirror what each page renders */
+const dash_obj = (required: string[]) => ({
+  type: "object",
+  required,
+  properties: Object.fromEntries(required.map((k) => [k, {}])),
+});
+
+const PARTNER_DASHBOARD = dash_obj([
+  "as_of",
+  "currency",
+  "balances",
+  "next_payout_date",
+  "payout_minimum_minor",
+  "payout_to",
+  "bank_pending",
+  "returned",
+  "bounced",
+  "hold",
+  "recent_payouts",
+  "recent_grants",
+]);
+const PARTNER_DASHBOARD_PAYOUTS = dash_obj([
+  "payouts",
+  "next_cursor",
+  "has_bank",
+  "bank_pending",
+]);
+const PARTNER_DASHBOARD_GRANTS = dash_obj(["grants", "next_cursor"]);
+const PARTNER_DASHBOARD_SAVINGS = dash_obj([
+  "balance_minor",
+  "transactions",
+  "next_cursor",
+  "deposit",
+]);
+const PARTNER_DASHBOARD_INVESTMENTS = dash_obj([
+  "balance_minor",
+  "fund",
+  "transactions",
+  "next_cursor",
+  "deposit",
+]);
+const PARTNER_DASHBOARD_BANKING = dash_obj([
+  "methods",
+  "has_bank",
+  "bank_pending",
+  "stripe",
+  "held",
+]);
+const PARTNER_DASHBOARD_BANK_METHOD = dash_obj([
+  "id",
+  "summary",
+  "status",
+  "rejection_reason",
+  "created_at",
+  "updated_at",
+  "has_statement",
+  "account",
+  "account_unavailable",
+]);
+const PARTNER_DASHBOARD_REFERRALS = dash_obj([
+  "referral_id",
+  "referral_link",
+  "referred",
+  "pending_minor",
+  "payout_to_summary",
+  "paid_minor",
+  "payout_minimum_minor",
+  "recent_earnings",
+]);
+const PARTNER_DASHBOARD_EARNINGS = dash_obj(["earnings", "next_cursor"]);
+const PARTNER_DASHBOARD_REF_PAYOUTS = dash_obj(["payouts", "next_cursor"]);
+
+/** every `/dashboard*` call names the person signed in on the site */
+const MEMBER_HEADER_PARAM = {
+  name: "Better-Giving-Member",
+  in: "header",
+  required: true,
+  description:
+    "The email of the person signed in on the hosted site. It must appear in the site's most recent `PUT /members` list with `money: true`, else 403 `member_forbidden`. Never logged or echoed.",
+  schema: { type: "string", format: "email", maxLength: 254 },
+};
+
+const DASH_PAGE_PARAMS = [
+  MEMBER_HEADER_PARAM,
+  {
+    name: "limit",
+    in: "query",
+    required: false,
+    description: "Rows per page, 1 to 50 (default 20).",
+    schema: { type: "integer", minimum: 1, maximum: 50 },
+  },
+  {
+    name: "cursor",
+    in: "query",
+    required: false,
+    description: "The previous answer's `next_cursor`.",
+    schema: { type: "string" },
+  },
+];
+
 /** every partner answer is `no-store` (`.server/partner/problem.ts`, and the
  * route's own 200); a 401 and a 429 add a header of their own */
 const NO_STORE = {
@@ -1060,6 +1161,7 @@ const PARTNER_HEADERS: Record<number, Json> = {
 const PARTNER_STATUS_TEXT: Record<number, string> = {
   400: "The request is invalid; `errors` names each field.",
   401: "The API key is missing, malformed or revoked.",
+  403: "The person named by `Better-Giving-Member` is not on the site's member list with money access (`member_forbidden`).",
   404: "Nothing matches this request.",
   409: "The `gift_id` was already used with a different amount, currency, method, donor, authorization or contribution choice (`contribution_offered`).",
   410: "The DAF authorization has expired (`authorization_expired`), or the events cursor is older than the 90 days events are kept or past the newest event (`cursor_expired`, whose `detail` names the newest `seq`).",
@@ -2274,7 +2376,131 @@ const partner_ops = (): IOperation[] => [
       },
     },
   },
+  ...dashboard_ops(),
 ];
+
+/** the money-only dashboard as reads: the hosted site's own key plus a
+ * `Better-Giving-Member` email the site's member list grants money access */
+function dashboard_ops(): IOperation[] {
+  const get = (
+    route: string,
+    path: string,
+    operationId: string,
+    summary: string,
+    schema: string,
+    paged = false,
+    extra: Json[] = []
+  ): IOperation => ({
+    route,
+    path,
+    method: "get",
+    op: {
+      operationId,
+      summary,
+      security: [{ partnerKey: [] }],
+      parameters: [
+        ...(paged ? DASH_PAGE_PARAMS : [MEMBER_HEADER_PARAM]),
+        ...extra,
+      ],
+      responses: {
+        200: {
+          ...ok(
+            summary.replace(/^Get /, "The ") + ", in integer USD minor units.",
+            ref(schema)
+          ),
+          headers: NO_STORE,
+        },
+        ...partner_problems(400, 401, 403, 404, 429, 500),
+      },
+    },
+  });
+  return [
+    get(
+      "api.partner.v1.dashboard",
+      "/api/partner/v1/dashboard",
+      "get_dashboard",
+      "Get the nonprofit's money dashboard overview",
+      "PartnerDashboard"
+    ),
+    get(
+      "api.partner.v1.dashboard_.payouts",
+      "/api/partner/v1/dashboard/payouts",
+      "get_dashboard_payouts",
+      "Get the nonprofit's payouts",
+      "PartnerDashboardPayouts",
+      true
+    ),
+    get(
+      "api.partner.v1.dashboard_.grants",
+      "/api/partner/v1/dashboard/grants",
+      "get_dashboard_grants",
+      "Get the nonprofit's grants",
+      "PartnerDashboardGrants",
+      true
+    ),
+    get(
+      "api.partner.v1.dashboard_.savings",
+      "/api/partner/v1/dashboard/savings",
+      "get_dashboard_savings",
+      "Get the nonprofit's savings",
+      "PartnerDashboardSavings",
+      true
+    ),
+    get(
+      "api.partner.v1.dashboard_.investments",
+      "/api/partner/v1/dashboard/investments",
+      "get_dashboard_investments",
+      "Get the nonprofit's investments",
+      "PartnerDashboardInvestments",
+      true
+    ),
+    get(
+      "api.partner.v1.dashboard_.banking",
+      "/api/partner/v1/dashboard/banking",
+      "get_dashboard_banking",
+      "Get the nonprofit's banking",
+      "PartnerDashboardBanking"
+    ),
+    get(
+      "api.partner.v1.dashboard_.banking_.$bank_id",
+      "/api/partner/v1/dashboard/banking/{bank_id}",
+      "get_dashboard_bank_method",
+      "Get one of the nonprofit's filed bank accounts",
+      "PartnerDashboardBankMethod",
+      false,
+      [
+        path_param(
+          "bank_id",
+          { type: "string" },
+          "The filed bank account's id."
+        ),
+      ]
+    ),
+    get(
+      "api.partner.v1.dashboard_.referrals",
+      "/api/partner/v1/dashboard/referrals",
+      "get_dashboard_referrals",
+      "Get the nonprofit's referrals",
+      "PartnerDashboardReferrals"
+    ),
+    get(
+      "api.partner.v1.dashboard_.referrals_.earnings",
+      "/api/partner/v1/dashboard/referrals/earnings",
+      "get_dashboard_referral_earnings",
+      "Get the nonprofit's referral earnings",
+      "PartnerDashboardEarnings",
+      true
+    ),
+    get(
+      "api.partner.v1.dashboard_.referrals_.payouts",
+      "/api/partner/v1/dashboard/referrals/payouts",
+      "get_dashboard_referral_payouts",
+      "Get the nonprofit's referral payouts",
+      "PartnerDashboardRefPayouts",
+      true
+    ),
+  ];
+}
 
 let built: readonly IOperation[] | undefined;
 
@@ -2568,6 +2794,16 @@ export function openapi_doc(origin: string) {
         PartnerProblem: PARTNER_PROBLEM,
         PartnerReadiness: PARTNER_READINESS,
         PartnerBalance: PARTNER_BALANCE,
+        PartnerDashboard: PARTNER_DASHBOARD,
+        PartnerDashboardPayouts: PARTNER_DASHBOARD_PAYOUTS,
+        PartnerDashboardGrants: PARTNER_DASHBOARD_GRANTS,
+        PartnerDashboardSavings: PARTNER_DASHBOARD_SAVINGS,
+        PartnerDashboardInvestments: PARTNER_DASHBOARD_INVESTMENTS,
+        PartnerDashboardBanking: PARTNER_DASHBOARD_BANKING,
+        PartnerDashboardBankMethod: PARTNER_DASHBOARD_BANK_METHOD,
+        PartnerDashboardReferrals: PARTNER_DASHBOARD_REFERRALS,
+        PartnerDashboardEarnings: PARTNER_DASHBOARD_EARNINGS,
+        PartnerDashboardRefPayouts: PARTNER_DASHBOARD_REF_PAYOUTS,
         PartnerWalletHosts: PARTNER_WALLET_HOSTS,
         PartnerPayment: PARTNER_PAYMENT,
         PartnerPaymentEvent: PARTNER_PAYMENT_EVENT,

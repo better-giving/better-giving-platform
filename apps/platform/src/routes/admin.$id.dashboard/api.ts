@@ -4,10 +4,10 @@ import type { IBapp } from "@/banking";
 import type { IComposition } from "@/nav/interfaces";
 import type { IPayout } from "@/payouts";
 import { payout_to, type TPayoutTo } from "@/payouts/payout-to";
-import { CHARGED_BACK } from "@/payouts/wise-path";
 import type { IPageKeyed } from "@/types/api";
 import { stripe as stripe_env } from "$/env";
 import { next_payout_at, npo_balances } from "$/payouts/balances";
+import { hold_flags, type IHoldFlags } from "$/payouts/hold-flags";
 import { npo_return_hold } from "$/payouts/resend-returned";
 import { npo_bapp_in_review, npo_default_bapp } from "$/pg/queries/banking";
 import { campaign_count, campaign_live_count } from "$/pg/queries/campaign";
@@ -20,7 +20,7 @@ import {
 } from "$/pg/queries/payout";
 import type { Route } from "./+types/route";
 
-export interface DashboardData {
+export interface DashboardData extends IHoldFlags {
   id: number;
   bal_liq: number;
   bal_lock: number;
@@ -41,15 +41,6 @@ export interface DashboardData {
   returned: IReturnedPayouts | null;
   /** payouts wise reports bounced and has not delivered or refunded; null when none */
   bounced: IReturnedPayouts | null;
-  /** the hold is a transfer charged back for good: the amount and date it went out; null for any other hold or none */
-  charged_back: { amount: number; date: string } | null;
-  /** the hold is a bounced transfer (not a returned one) */
-  bounce_hold: boolean;
-  /** a transfer holds this npo's payouts (any hold; `bounce_hold` says it is a bounce) */
-  return_hold: boolean;
-  /** the hold is a transfer that came back with its payouts' ownership
-   * unclear: nothing credited yet; null for any other hold or none */
-  awaiting_repair: { amount: number; date: string } | null;
 }
 
 export const endowUpdateAction = endowUpdate({ redirect: "." });
@@ -99,15 +90,6 @@ export const loader = async (x: Route.LoaderArgs) => {
     campaign_live: live,
     returned,
     bounced,
-    return_hold: hold !== null,
-    bounce_hold: hold?.status === "bounced",
-    charged_back:
-      hold?.status === "bounced" && hold.wise_state === CHARGED_BACK
-        ? { amount: hold.amount, date: hold.date }
-        : null,
-    awaiting_repair:
-      hold?.status === "awaiting_repair"
-        ? { amount: hold.amount, date: hold.date }
-        : null,
+    ...hold_flags(hold),
   } satisfies DashboardData;
 };

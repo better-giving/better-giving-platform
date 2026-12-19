@@ -9,6 +9,7 @@ export const referred_by = async (id: string): Promise<Referred[]> => {
     id: i.id,
     name: i.name,
     up_until: i.referrer_expiry ?? "",
-    ltd: +(ltd?.[i.id] ?? "0"),
+    // the view is one row per referred npo, not a map keyed by its id
+    ltd: ltd.find((r) => r.npo_id === i.id)?.total ?? 0,
   }));
 };

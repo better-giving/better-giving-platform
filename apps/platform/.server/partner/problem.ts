@@ -1,5 +1,6 @@
 export const PROBLEM_CODES = [
   "key_invalid",
+  "member_forbidden",
   "invalid_request",
   "unprocessable",
   "not_found",
@@ -32,6 +33,7 @@ export type FieldError = { path: string; message: string };
 
 const STATUS: Record<PlainCode, number> = {
   key_invalid: 401,
+  member_forbidden: 403,
   invalid_request: 400,
   unprocessable: 422,
   not_found: 404,
@@ -51,6 +53,8 @@ const STATUS: Record<PlainCode, number> = {
 /** `error.message` when a problem carries no `detail` */
 const DEFAULT_MESSAGE: Record<ProblemCode, string> = {
   key_invalid: "The API key is missing, malformed or revoked.",
+  member_forbidden:
+    "The person named in `Better-Giving-Member` is not on this nonprofit's member list with money access.",
   invalid_request: "The request is invalid. Fix the listed fields and retry.",
   unprocessable: "The body is well formed but a value in it is not valid.",
   not_found: "The requested resource was not found.",
