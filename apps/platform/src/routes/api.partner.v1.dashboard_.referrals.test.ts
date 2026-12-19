@@ -36,6 +36,8 @@ const { partner_members } = await import("$/pg/schema/partner");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { referrer_commissions, referrer_payouts } =
   await import("$/pg/schema/referrer");
+const { config } = await import("#/routes/admin.$id.referrals/config");
+const { usd_minor } = await import("$/connector/money");
 const referrals = await import("./api.partner.v1.dashboard_.referrals");
 const earnings =
   await import("./api.partner.v1.dashboard_.referrals_.earnings");
@@ -154,14 +156,48 @@ describe("GET /dashboard/referrals", () => {
     expect(r.status).toBe(200);
     expect(r.body.referral_id).toBe(RID);
     expect(r.body.referral_link).toContain(`referrer=${RID}`);
+    // the paid commission from the referred nonprofit, not $0
     expect(r.body.referred).toEqual([
-      expect.objectContaining({ id: referred_id, name: "Small Shelter" }),
+      {
+        id: referred_id,
+        name: "Small Shelter",
+        until: null,
+        total_minor: 3000,
+      },
     ]);
-    // the commissions earned from the referred nonprofit, not $0
-    expect(r.body.referred[0].total_minor).toBeGreaterThan(0);
     expect(r.body.pending_minor).toBe(1250);
     expect(r.body.payout_to_summary).toBe("Chase ****1234");
-    expect(r.body.payout_minimum_minor).toEqual(expect.any(Number));
+    expect(r.body.payout_minimum_minor).toBe(usd_minor(config.pay_min));
+  });
+
+  test("paid_minor leaves out a returned payout", async () => {
+    const { id } = await referrer();
+    await db()
+      .insert(referrer_payouts)
+      .values([
+        {
+          referrer_npo: RID,
+          date: "2026-10-03T00:00:00.000Z",
+          id: "rp-paid-ltd",
+          amount: 50,
+          transfer_id: 777,
+        },
+        {
+          referrer_npo: RID,
+          date: "2026-10-02T12:00:00.000Z",
+          id: "rp-ret-ltd",
+          amount: 30,
+          transfer_id: 778,
+          status: "returned",
+        },
+      ]);
+
+    const r = await json(
+      await referrals.loader(site_get(id, "/dashboard/referrals"))
+    );
+
+    expect(r.status).toBe(200);
+    expect(r.body.paid_minor).toBe(5000);
   });
 
   test("a member without money access gets 403; a write is 404", async () => {
@@ -227,8 +263,11 @@ describe("GET /dashboard/referrals/earnings", () => {
 
     expect(first.status).toBe(200);
     expect(first.body.earnings).toHaveLength(2);
-    expect(first.body.earnings[0]).toMatchObject({
+    expect(first.body.earnings[0]).toEqual({
+      id: "d-e3",
+      date: "2026-10-03T00:00:00.000Z",
       nonprofit: { id: referred_id, name: "Small Shelter" },
+      status: "pending",
     });
     expect(JSON.stringify(first.body)).not.toMatch(/donor|email/i);
     expect(first.body.next_cursor).toEqual(expect.any(String));
@@ -318,22 +357,25 @@ describe("GET /dashboard/referrals/payouts", () => {
 
     expect(first.status).toBe(200);
     expect(first.body.payouts).toEqual([
-      expect.objectContaining({
+      {
         id: "rp-paid",
+        date: "2026-10-03T00:00:00.000Z",
         amount_minor: 5000,
         status: "paid",
-      }),
-      expect.objectContaining({
+      },
+      {
         id: "rp-ret",
+        date: "2026-10-02T12:00:00.000Z",
         amount_minor: 3000,
         status: "returned",
-      }),
-      expect.objectContaining({
+      },
+      {
         id: "rp-err",
+        date: "2026-10-02T00:00:00.000Z",
         amount_minor: 2000,
         status: "error",
         error: "bank rejected",
-      }),
+      },
     ]);
     expect(first.body).toHaveProperty("owed_history");
 

@@ -14,6 +14,10 @@ import { reset_rate_limits } from "#/.server/auth/rate-limit";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { seed_partner } from "#/__tests__/fixtures/partner";
 import {
+  seed_hosted_member,
+  site_get,
+} from "#/__tests__/fixtures/partner-dashboard";
+import {
   donation_amounts,
   fee_terms,
   whole_dollar_amounts,
@@ -40,6 +44,7 @@ import {
 } from "../partner/problem";
 import { RAIL_STATES, RAILS, readiness } from "../partner/readiness";
 import type { PayoutBlocked } from "../payouts/balances";
+import { banking_apps } from "../pg/schema/banking";
 import { donations } from "../pg/schema/donation";
 import {
   partner_events,
@@ -48,6 +53,7 @@ import {
   WEBHOOK_STATES,
 } from "../pg/schema/partner";
 import { payouts } from "../pg/schema/payout";
+import { referrer_payouts } from "../pg/schema/referrer";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
 import { read_only } from "../public-api";
 import { EXCLUDED, type IOperation, openapi_doc, operations } from "./spec";
@@ -68,7 +74,15 @@ vi.mock("$/pg/db", () => ({
     }
   ),
 }));
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("#/errors/report", () => ({
+  report_error,
+  report_degraded: vi.fn(),
+  report_degraded_null: () => null,
+}));
+// the bank-method body below exercises the Wise-outage branch
+vi.mock("$/kit/wise", () => ({
+  wise: { v2_account: async () => Promise.reject(new Error("wise down")) },
+}));
 
 const ROUTES_DIR = new URL("../../src/routes/", import.meta.url);
 const CONNECTOR_DIR = new URL("../connector/", import.meta.url);
@@ -1473,5 +1487,124 @@ describe("balance body against the published schema", () => {
     expect([...props.payout_blocked.enum].sort()).toEqual(
       [...Object.keys(reasons), null].sort()
     );
+  });
+});
+
+describe("dashboard bodies against the published schemas", () => {
+  const RID = "REF-SCHEMA";
+  const seeded = async () => {
+    const { db } = test_db.current!;
+    const npo = (await seed_npo(db, {
+      name: "Schema Trust",
+      referral_id: RID,
+      registration_number: "EIN-DSHSCHEMA",
+    }))!;
+    await seed_hosted_member(db, npo.id);
+    await db.insert(banking_apps).values({
+      id: "101",
+      npo_id: npo.id,
+      status: "default",
+      bank_summary: "Chase ****1234",
+      date_created: "2026-06-01T00:00:00.000Z",
+    });
+    await db.insert(referrer_payouts).values({
+      referrer_npo: RID,
+      date: "2026-10-02T12:00:00.000Z",
+      id: "rp-schema-ret",
+      amount: 30,
+      transfer_id: 778,
+      status: "returned",
+    });
+    return npo.id;
+  };
+  const body_of = async (
+    npo_id: number,
+    route: string,
+    path: string,
+    params?: Record<string, string>
+  ) => {
+    const mod = await route_module(route);
+    if (!mod.loader) throw new Error(`${route} loader`);
+    const res = await mod.loader(site_get(npo_id, path, { params }));
+    expect(res.status, route).toBe(200);
+    expect(res.headers.get("cache-control"), route).toBe("no-store");
+    return res.json();
+  };
+
+  test("every dashboard endpoint's real body validates, and a dropped field fails", async () => {
+    const id = await seeded();
+    const cases: [string, string, keyof typeof doc.components.schemas][] = [
+      ["api.partner.v1.dashboard", "/dashboard", "PartnerDashboard"],
+      [
+        "api.partner.v1.dashboard_.payouts",
+        "/dashboard/payouts",
+        "PartnerDashboardPayouts",
+      ],
+      [
+        "api.partner.v1.dashboard_.grants",
+        "/dashboard/grants",
+        "PartnerDashboardGrants",
+      ],
+      [
+        "api.partner.v1.dashboard_.savings",
+        "/dashboard/savings",
+        "PartnerDashboardSavings",
+      ],
+      [
+        "api.partner.v1.dashboard_.investments",
+        "/dashboard/investments",
+        "PartnerDashboardInvestments",
+      ],
+      [
+        "api.partner.v1.dashboard_.banking",
+        "/dashboard/banking",
+        "PartnerDashboardBanking",
+      ],
+      [
+        "api.partner.v1.dashboard_.referrals",
+        "/dashboard/referrals",
+        "PartnerDashboardReferrals",
+      ],
+      [
+        "api.partner.v1.dashboard_.referrals_.earnings",
+        "/dashboard/referrals/earnings",
+        "PartnerDashboardEarnings",
+      ],
+      [
+        "api.partner.v1.dashboard_.referrals_.payouts",
+        "/dashboard/referrals/payouts",
+        "PartnerDashboardRefPayouts",
+      ],
+    ];
+    for (const [route, path, name] of cases) {
+      const body = await body_of(id, route, path);
+      expect(
+        schema_errors(doc.components.schemas[name] as Json, body),
+        name
+      ).toEqual([]);
+    }
+
+    const method = await body_of(
+      id,
+      "api.partner.v1.dashboard_.banking_.$bank_id",
+      "/dashboard/banking/101",
+      { bank_id: "101" }
+    );
+    expect(method.account_unavailable).toBe(true);
+    expect(
+      schema_errors(
+        doc.components.schemas.PartnerDashboardBankMethod as Json,
+        method
+      )
+    ).toEqual([]);
+
+    // proves the check is live: a field the route sends but the schema omits
+    const dash = await body_of(id, "api.partner.v1.dashboard", "/dashboard");
+    expect(
+      schema_errors(doc.components.schemas.PartnerDashboard as Json, {
+        ...dash,
+        added: 1,
+      })
+    ).toEqual(["$.added: not in schema"]);
   });
 });

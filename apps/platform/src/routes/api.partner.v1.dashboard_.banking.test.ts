@@ -108,6 +108,7 @@ describe("GET /dashboard/banking", () => {
           bank_summary: "Chase ****1234",
           bank_statement_url: "https://files.test/statement.pdf",
           date_created: "2026-06-01T00:00:00.000Z",
+          updated_at: "2026-06-01T00:00:00.000Z",
         },
         {
           id: "102",
@@ -127,6 +128,8 @@ describe("GET /dashboard/banking", () => {
     expect(r.cc).toBe("no-store");
     expect(r.body.has_bank).toBe(true);
     expect(r.body.bank_pending).toBe(false);
+    expect(r.body.stripe).toBeNull();
+    expect(r.body.held).toBeNull();
     expect(r.body.methods).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -134,6 +137,8 @@ describe("GET /dashboard/banking", () => {
           summary: "Chase ****1234",
           status: "default",
           has_statement: true,
+          created_at: "2026-06-01T00:00:00.000Z",
+          updated_at: "2026-06-01T00:00:00.000Z",
         }),
         expect.objectContaining({
           id: "102",

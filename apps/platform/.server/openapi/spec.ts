@@ -1288,7 +1288,7 @@ const D_HELD_RAIL = {
 const D_HELD = {
   type: ["object", "null"],
   description:
-    "Pending payouts no bank is on file to receive, for a nonprofit with no default bank that linked Stripe. Null otherwise.",
+    "Pending payouts no bank is on file to receive, for a nonprofit with no default bank that linked Stripe (still linked, or since disconnected, when `rails` reads `none`). Null otherwise.",
   required: ["total_minor", "by_rail", "items", "rails"],
   properties: {
     total_minor: D_INT,
@@ -1483,7 +1483,7 @@ const D_REF_PAYOUT = {
         error: true,
         recovered: true,
       }),
-      description: `\`paid\`: sent. \`returned\`: the transfer's money came back, and it is not counted in \`paid_minor\`. \`error\`: it failed (see \`error\`). \`recovered\`: nothing was sent, the commission having gone to what the nonprofit owed. ${D_MAY_GROW}`,
+      description: `\`paid\`: sent (a sent transfer later charged back still reads \`paid\` until staff settle it). \`returned\`: the transfer's money came back, and it is not counted in \`paid_minor\`. \`error\`: it failed (see \`error\`). \`recovered\`: nothing was sent, the commission having gone to what the nonprofit owed. ${D_MAY_GROW}`,
     },
     error: { type: "string", description: "On an `error` payout only." },
   },
@@ -1718,7 +1718,8 @@ const PARTNER_DASHBOARD_SAVINGS = {
     balance_minor: D_INT,
     transactions: {
       type: "array",
-      description: "Newest first.",
+      description:
+        "Newest first by when each was recorded; a row's `date` is when it last changed, so dates can run out of order.",
       items: D_BALANCE_TX,
     },
     next_cursor: D_CURSOR,
@@ -1771,7 +1772,8 @@ const PARTNER_DASHBOARD_INVESTMENTS = {
     },
     transactions: {
       type: "array",
-      description: "Newest first.",
+      description:
+        "Newest first by when each was recorded; a row's `date` is when it last changed, so dates can run out of order.",
       items: D_BALANCE_TX,
     },
     next_cursor: D_CURSOR,

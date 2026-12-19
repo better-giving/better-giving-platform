@@ -45,7 +45,8 @@ const { dists } = await import("$/pg/schema/dist");
 const { donations } = await import("$/pg/schema/donation");
 const { hosted_sites } = await import("$/pg/schema/hosted-sites");
 const { npos } = await import("$/pg/schema/npo");
-const { owed_amounts, owed_notices } = await import("$/pg/schema/owed");
+const { owed_amounts, owed_entries, owed_notices } =
+  await import("$/pg/schema/owed");
 const { partner_members } = await import("$/pg/schema/partner");
 const { payouts, settlements } = await import("$/pg/schema/payout");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
@@ -308,6 +309,51 @@ describe("GET /dashboard/grants", () => {
     ]);
     expect(second.body.next_cursor).toBeNull();
     expect(second.body).not.toHaveProperty("owed_history");
+  });
+
+  test("a run that recovered what was owed carries its deductions", async () => {
+    const id = await hosted_on_stripe();
+    await grant(id, 1);
+    await seed_owed(db(), id, 30.5);
+    const [owed] = await db()
+      .select({ id: owed_amounts.id, donation_id: owed_amounts.donation_id })
+      .from(owed_amounts);
+    await db().insert(owed_entries).values({
+      owed_id: owed!.id,
+      kind: "recover",
+      usd: 30.5,
+      reason: "grant_run",
+      ref: "wise-1",
+      at: "2026-09-01T00:00:00.000Z",
+    });
+
+    const r = await json(
+      await grants_route.loader(site_get(id, "/dashboard/grants"))
+    );
+
+    expect(r.body.grants).toEqual([
+      {
+        id: "g-1",
+        date: "2026-09-01T00:00:00.000Z",
+        amount_minor: 30010,
+        status: "settled",
+        charged_back: false,
+        deductions: {
+          gross_minor: 33060,
+          net_minor: 30010,
+          items: [
+            {
+              owed_id: owed!.id,
+              donation_id: owed!.donation_id,
+              gift_date: "2026-08-01T00:00:00.000Z",
+              gift_amount: 30.5,
+              gift_currency: "USD",
+              amount_minor: 3050,
+            },
+          ],
+        },
+      },
+    ]);
   });
 
   test("a payouts-style cursor with an id is not a grants cursor", async () => {
