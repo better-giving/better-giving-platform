@@ -352,6 +352,36 @@ describe("POST transfers", () => {
     expect((await ledger(id)).liq).toBe(70);
   });
 
+  test("a takeover's answer gets its own full day to replay in", async () => {
+    const id = await hosted({ liq: 100 });
+    await seed_fund_price();
+    await db()
+      .insert(partner_dashboard_idempotency)
+      .values({
+        npo_id: id,
+        idem_key: "k-1",
+        request_hash: request_hash_of("transfers", {
+          from: "savings",
+          amount_minor: 3000,
+        }),
+        status: "pending",
+        created_at: "2026-11-25T08:00:00.000Z",
+      });
+    const body = { from: "savings", amount_minor: 3000 };
+
+    const first = await json(await transfer(id, body));
+    expect(first.status).toBe(201);
+
+    // 23 hours on, the answer is still inside its day: the replay runs
+    // from when it was stored, not from the dead claim's 08:00
+    vi.setSystemTime(new Date("2026-11-26T09:00:00.000Z"));
+    const replay = await json(await transfer(id, body));
+
+    expect(replay.status).toBe(200);
+    expect(replay.body).toEqual(first.body);
+    expect((await ledger(id)).txs).toHaveLength(2);
+  });
+
   test("a stored answer past its day no longer holds the key", async () => {
     const id = await hosted({ liq: 100 });
     await seed_fund_price();

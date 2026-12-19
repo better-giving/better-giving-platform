@@ -212,6 +212,9 @@ export async function with_dashboard_idempotency(
           status: "stored",
           response_status: res.status,
           response_body: res.body,
+          // the answer's day runs from when it was stored, not from a
+          // claim a takeover inherited
+          created_at: new Date().toISOString(),
         })
         .where(mine(npo_id, idem_key));
       return resp.json(res.body, res.status, NO_STORE);
@@ -221,6 +224,8 @@ export async function with_dashboard_idempotency(
       // the rollback undid the write; a refusal frees the key for a
       // corrected retry, a 5xx keeps the claim for the same one
       if (err.response.status < 500) {
+        // a failed cleanup only delays the key: the claim goes stale and
+        // a takeover re-checks the write's rules under its lock
         await db
           .delete(partner_dashboard_idempotency)
           .where(
@@ -228,7 +233,8 @@ export async function with_dashboard_idempotency(
               mine(npo_id, idem_key),
               eq(partner_dashboard_idempotency.status, "pending")
             )
-          );
+          )
+          .catch(() => {});
       }
       return err.response;
     }
