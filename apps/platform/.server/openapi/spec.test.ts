@@ -1774,7 +1774,7 @@ describe("dashboard bodies against the published schemas", () => {
       )
     ).toEqual([]);
     const composition_schema = (
-      doc.components.schemas.PartnerDashboardInvestments as {
+      doc.components.schemas.PartnerDashboardInvestments as unknown as {
         properties: Record<string, { properties: Record<string, Json> }>;
       }
     ).properties.fund.properties.composition;
