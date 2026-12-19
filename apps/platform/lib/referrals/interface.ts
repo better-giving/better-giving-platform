@@ -38,6 +38,9 @@ export interface IPayout {
   // error or transfer_id; neither on a $0 row recovered as owed
   error?: string;
   transfer_id?: number;
+  /** the transfer's wise state from the returns poll: `returned` once its
+   * money came back (transfer_id stays); empty until polled */
+  status?: string;
   /** the wise recipient the transfer paid */
   recipient_id?: string;
 }

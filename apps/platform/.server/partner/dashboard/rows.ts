@@ -304,11 +304,15 @@ export const referral_payout_row = (p: IReferralPayout) => ({
   id: p.id,
   date: p.date,
   amount_minor: usd_minor(p.amount),
+  // a returned transfer keeps its transfer_id, so its stored wise state
+  // (`RETURNED` in payouts/wise-states) is read first; paid_minor leaves it out
   status: p.error
     ? ("error" as const)
-    : p.transfer_id
-      ? ("paid" as const)
-      : ("recovered" as const),
+    : p.status === "returned"
+      ? ("returned" as const)
+      : p.transfer_id
+        ? ("paid" as const)
+        : ("recovered" as const),
   ...(p.error && { error: p.error }),
 });
 

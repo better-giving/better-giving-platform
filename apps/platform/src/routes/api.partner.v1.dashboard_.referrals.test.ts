@@ -275,7 +275,7 @@ describe("GET /dashboard/referrals/earnings", () => {
 });
 
 describe("GET /dashboard/referrals/payouts", () => {
-  test("paid, error and recovered rows, owed history on the first page only", async () => {
+  test("paid, returned, error and recovered rows, owed history on the first page only", async () => {
     const { id } = await referrer();
     await db()
       .insert(referrer_payouts)
@@ -286,6 +286,14 @@ describe("GET /dashboard/referrals/payouts", () => {
           id: "rp-paid",
           amount: 50,
           transfer_id: 777,
+        },
+        {
+          referrer_npo: RID,
+          date: "2026-10-02T12:00:00.000Z",
+          id: "rp-ret",
+          amount: 30,
+          transfer_id: 778,
+          status: "returned",
         },
         {
           referrer_npo: RID,
@@ -304,7 +312,7 @@ describe("GET /dashboard/referrals/payouts", () => {
 
     const first = await json(
       await ref_payouts.loader(
-        site_get(id, "/dashboard/referrals/payouts?limit=2")
+        site_get(id, "/dashboard/referrals/payouts?limit=3")
       )
     );
 
@@ -314,6 +322,11 @@ describe("GET /dashboard/referrals/payouts", () => {
         id: "rp-paid",
         amount_minor: 5000,
         status: "paid",
+      }),
+      expect.objectContaining({
+        id: "rp-ret",
+        amount_minor: 3000,
+        status: "returned",
       }),
       expect.objectContaining({
         id: "rp-err",
@@ -328,7 +341,7 @@ describe("GET /dashboard/referrals/payouts", () => {
       await ref_payouts.loader(
         site_get(
           id,
-          `/dashboard/referrals/payouts?limit=2&cursor=${first.body.next_cursor}`
+          `/dashboard/referrals/payouts?limit=3&cursor=${first.body.next_cursor}`
         )
       )
     );
