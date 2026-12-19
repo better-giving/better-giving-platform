@@ -1427,7 +1427,7 @@ const D_METHOD_PROPS = {
       "under-review": true,
       rejected: true,
     }),
-    description: `\`default\`: approved, and the account payouts go to. \`approved\`: approved; payouts go to it when it's the nonprofit's only approved account and none is marked \`default\`. \`under-review\`: filed and under review. \`rejected\`: reviewed and refused. ${D_MAY_GROW}`,
+    description: `\`default\`: marked to receive payouts; where more than one is marked, the most recently updated is paid. \`approved\`: approved; payouts go to it when it's the nonprofit's only approved account and none is marked \`default\`. \`under-review\`: filed and under review. \`rejected\`: reviewed and refused. ${D_MAY_GROW}`,
   },
   rejection_reason: { type: ["string", "null"] },
   created_at: D_TIME,

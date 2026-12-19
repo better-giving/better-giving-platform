@@ -29,7 +29,12 @@ import { npo_ref } from "@/npo/schema";
 import { CONNECTOR_ACTIONS } from "../connector/actions";
 import { BODY_KEYS, EXPECTED_VERSION, QUERY_PARAMS } from "../connector/inputs";
 import { PROBLEM_CODES } from "../connector/problem";
-import { account_row, held_row } from "../partner/dashboard/rows";
+import {
+  account_row,
+  composition_row,
+  held_row,
+  sent_row,
+} from "../partner/dashboard/rows";
 import { EVENT_TYPES } from "../partner/event-types";
 import { mint_key } from "../partner/keys";
 import { MembersBody } from "../partner/members";
@@ -49,7 +54,7 @@ import { bal_txs } from "../pg/schema/bal-tx";
 import { banking_apps } from "../pg/schema/banking";
 import { dists } from "../pg/schema/dist";
 import { donations } from "../pg/schema/donation";
-import { owed_amounts, owed_notices } from "../pg/schema/owed";
+import { owed_amounts, owed_entries, owed_notices } from "../pg/schema/owed";
 import {
   partner_events,
   partner_tenants,
@@ -1613,6 +1618,16 @@ describe("dashboard bodies against the published schemas", () => {
       created_at: "2026-11-15T00:00:00.000Z",
       sent_at: "2026-11-15T00:00:00.000Z",
     });
+    // the seeded grant's run recovered it, so the run attaches to the
+    // grant and the owed row carries a recovery
+    await db.insert(owed_entries).values({
+      owed_id: owed!.id,
+      kind: "recover",
+      usd: 30.5,
+      reason: "grant_run",
+      ref: "wise-schema",
+      at: "2026-11-15T00:00:00.000Z",
+    });
     return npo.id;
   };
   const body_of = async (
@@ -1688,7 +1703,13 @@ describe("dashboard bodies against the published schemas", () => {
     expect(bodies.PartnerDashboard.recent_grants).toHaveLength(1);
     expect(bodies.PartnerDashboardPayouts.payouts).toHaveLength(1);
     expect(bodies.PartnerDashboardGrants.grants).toHaveLength(1);
+    expect(
+      bodies.PartnerDashboardGrants.grants[0].deductions.items
+    ).toHaveLength(1);
     expect(bodies.PartnerDashboardGrants.owed_history).toHaveLength(1);
+    expect(
+      bodies.PartnerDashboardGrants.owed_history[0].recoveries
+    ).toHaveLength(1);
     expect(bodies.PartnerDashboardSavings.transactions).toHaveLength(1);
     expect(bodies.PartnerDashboardInvestments.transactions).toHaveLength(1);
     expect(bodies.PartnerDashboardBanking.methods).toHaveLength(1);
@@ -1720,6 +1741,57 @@ describe("dashboard bodies against the published schemas", () => {
         )
       )
     ).toEqual([]);
+    const sent_schema = (
+      doc.components.schemas.PartnerDashboardPayouts as {
+        properties: Record<string, Json>;
+      }
+    ).properties.stripe_sent;
+    expect(
+      schema_errors(
+        sent_schema,
+        sent_row({
+          items: [
+            {
+              id: "tr-schema",
+              date: "2026-10-01T00:00:00.000Z",
+              amount: 20,
+              standing: { kind: "partial", reversed: 5 },
+            },
+          ],
+          truncated: false,
+          unsent: [
+            {
+              id: "don-schema-unsent",
+              date: "2026-10-02T00:00:00.000Z",
+              amount: 10,
+              kind: "sending",
+            },
+          ],
+          unsent_truncated: false,
+          on_stripe: true,
+          connected: true,
+        } as never)
+      )
+    ).toEqual([]);
+    const composition_schema = (
+      doc.components.schemas.PartnerDashboardInvestments as {
+        properties: Record<string, { properties: Record<string, Json> }>;
+      }
+    ).properties.fund.properties.composition;
+    const composition = composition_row(
+      {
+        IVV: {
+          id: "IVV",
+          qty: 1,
+          price_date: "2026-11-01",
+          price: 100,
+          value: 100,
+        },
+      },
+      100
+    );
+    expect(composition).toEqual([{ category: "equities", pct: 100 }]);
+    expect(schema_errors(composition_schema, composition)).toEqual([]);
     const account_schema = (
       doc.components.schemas.PartnerDashboardBankMethod as {
         properties: Record<string, Json>;
