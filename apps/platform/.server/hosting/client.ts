@@ -39,6 +39,15 @@ export interface IPutTenant {
   platform_client?: { client_id: string; client_secret: string };
 }
 
+/** a pending member's link to join the site, from a create answer. a bearer
+ * credential: never logged, kept only sealed and only until it is mailed */
+export interface IInvitation {
+  email: string;
+  join_url: string;
+  /** ISO 8601 */
+  expires_at: string;
+}
+
 export interface IRelease {
   id: string;
   version: string;
@@ -56,12 +65,19 @@ export interface ITenantPage {
 }
 
 export interface IHostingClient {
-  /** `created` is true on a 201, false on the 200 of a repeat */
+  /** `created` is true on a 201, false on the 200 of a repeat. `invitations`
+   * are the join links this call's provisioning minted, which end the links
+   * any earlier call answered for the same members; a replay of the attempt
+   * answers none */
   put_tenant(
     label: string,
     body: IPutTenant,
     attempt: string
-  ): Promise<{ tenant: ITenant; created: boolean }>;
+  ): Promise<{
+    tenant: ITenant;
+    created: boolean;
+    invitations: IInvitation[];
+  }>;
   /** null on 404 */
   get_tenant(label: string): Promise<ITenant | null>;
   list_tenants(page?: {
@@ -234,9 +250,13 @@ export function create_hosting_client(opts: IHostingOpts): IHostingClient {
         secret: body.connector_key,
         timeout_ms: put_timeout_ms,
       });
+      const { invitations, ...tenant } = await read<
+        ITenant & { invitations?: unknown }
+      >(res);
       return {
-        tenant: await read<ITenant>(res),
+        tenant,
         created: res.status === 201,
+        invitations: invitations_of(invitations, res.status),
       };
     },
     async get_tenant(label) {
@@ -325,6 +345,35 @@ async function read<T>(res: Response): Promise<T> {
       message: "hosting answered with a body that is not JSON",
     });
   }
+}
+
+/** the create answer's `invitations` as Platform names them. none at all reads
+ * as an empty list; anything else not in the contract's shape is a retryable
+ * failure, as its links cannot be told apart from noise. the error names no
+ * value, since each link is a credential */
+function invitations_of(raw: unknown, status: number): IInvitation[] {
+  if (raw === undefined) return [];
+  const bad = () =>
+    new HostingError({
+      status,
+      retryable: true,
+      code: "bad_body",
+      message: "hosting answered join links that are not the agreed shape",
+    });
+  if (!Array.isArray(raw)) throw bad();
+  return raw.map((i: unknown) => {
+    const { email, joinUrl, expiresAt } = (i ?? {}) as Record<string, unknown>;
+    if (
+      typeof email !== "string" ||
+      typeof joinUrl !== "string" ||
+      !joinUrl.startsWith("https://") ||
+      typeof expiresAt !== "string" ||
+      Number.isNaN(Date.parse(expiresAt))
+    ) {
+      throw bad();
+    }
+    return { email, join_url: joinUrl, expires_at: expiresAt };
+  });
 }
 
 async function problem_of(

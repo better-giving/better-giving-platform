@@ -151,7 +151,7 @@ export const action = async ({ request, context }: Route.ActionArgs) => {
           wallet_domains: stripe.paymentMethodDomains,
         });
         // the site is ready either way: provisioning it again sends a mail that
-        // was refused
+        // was refused, or the join links a repair answered
         if (r.ready) {
           try {
             await send_welcome(db, body.npo_id);

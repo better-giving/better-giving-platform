@@ -174,6 +174,64 @@ describe("requests", () => {
     expect((await c.put_tenant("hope", BODY, "k1")).created).toBe(false);
   });
 
+  test("put_tenant answers the join links apart from the tenant", async () => {
+    const link = {
+      email: "ada@hope.test",
+      joinUrl: "https://hope.better.giving/join?token=abc",
+      expiresAt: "2026-12-26T00:00:00.000Z",
+    };
+    const { c } = client(() => json({ ...TENANT, invitations: [link] }, 201));
+    const r = await c.put_tenant("hope", BODY, "k1");
+    expect(r.tenant).toEqual(TENANT);
+    expect(r.invitations).toEqual([
+      {
+        email: link.email,
+        join_url: link.joinUrl,
+        expires_at: link.expiresAt,
+      },
+    ]);
+  });
+
+  test("an answer with no invitations, as a replay gives, has no links", async () => {
+    const { c } = client(() => json({ ...TENANT, invitations: [] }, 200));
+    expect((await c.put_tenant("hope", BODY, "k1")).invitations).toEqual([]);
+    const { c: older } = client(() => json(TENANT, 200));
+    expect((await older.put_tenant("hope", BODY, "k1")).invitations).toEqual(
+      []
+    );
+  });
+
+  const TOKEN_URL = "https://x/join?token=abc";
+  const GOOD = {
+    email: "a@b.test",
+    joinUrl: TOKEN_URL,
+    expiresAt: "2026-12-26T00:00:00Z",
+  };
+  test.each([
+    ["not a list", { email: "a@b.test", joinUrl: TOKEN_URL }],
+    [
+      "a link that is not https",
+      [{ ...GOOD, joinUrl: "http://x/join?token=abc" }],
+    ],
+    ["no expiry", [{ email: "a@b.test", joinUrl: TOKEN_URL }]],
+    ["no email", [{ joinUrl: TOKEN_URL, expiresAt: GOOD.expiresAt }]],
+    ["a null entry", [GOOD, null]],
+    ["a join url that is not a string", [GOOD, { ...GOOD, joinUrl: 42 }]],
+    ["an expiry that is not a date", [{ ...GOOD, expiresAt: "next tuesday" }]],
+  ])(
+    "join links that are %s are a retryable error that names no link",
+    async (_, invitations) => {
+      // every case carries a link, so the message check can fail
+      expect(JSON.stringify(invitations)).toContain("token=abc");
+      const { c } = client(() => json({ ...TENANT, invitations }, 201));
+      const err = await c.put_tenant("hope", BODY, "k1").catch((e) => e);
+      expect(err).toBeInstanceOf(HostingError);
+      expect(err.retryable).toBe(true);
+      expect(err.message).not.toContain("token=abc");
+      expect(err.message).not.toContain("a@b.test");
+    }
+  );
+
   test("stop_release carries its idempotency key", async () => {
     const { c, seen } = client(() => json({}));
     await c.stop_release("rel-1");

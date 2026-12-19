@@ -74,8 +74,16 @@ export const hosted_sites = pgTable(
     // the first time the site was ready. unlike `ready_at` it is never cleared,
     // so a later repair takes nobody's admin away
     opened_at: timestamptz("opened_at"),
-    // claimed just before the welcome email is sent, so it is sent once
+    // claimed just before the welcome email is sent, so it is sent once;
+    // cleared again if that send fails, whatever the site's state
     welcomed_at: timestamptz("welcomed_at"),
+    // the members' join links from the newest create answer that named them,
+    // as sealed JSON. bearer links: held only until the email that carries
+    // them is claimed for sending (put back if sending fails, but only while
+    // the site is still live) or the platform marks the site failed; a failed
+    // tenant reported by hosting keeps them. each link also expires; an
+    // expired one is dropped whenever the row's links are next written
+    join_links_sealed: text("join_links_sealed"),
     created_at: timestamptz_now("created_at"),
     updated_at: timestamptz_now("updated_at"),
   },
