@@ -54,13 +54,13 @@ export function require_idem_key(request: Request): string | Response {
   if (key !== null && key.length >= 1 && key.length <= 255) return key;
   return problem("invalid_request", {
     errors: [
-      { path: "Idempotency-Key", message: "Must be 1 to 255 characters." },
+      { path: "Idempotency-Key", message: "must be 1 to 255 characters" },
     ],
   });
 }
 
-/** a write's JSON body against its shape: a body that is not JSON, and a
- * field the shape refuses, are each a 400, the second naming the field.
+/** a write's JSON body against its shape: a body that is not JSON is a 400,
+ * and so is one the shape refuses, naming the field where the issue has one.
  * issue messages are not carried over, so none can quote a value the
  * caller sent */
 export async function read_body<S extends v.GenericSchema>(
