@@ -368,6 +368,8 @@ describe("POST transfers", () => {
     expect((await ledger(id)).liq).toBe(70);
   });
 
+  // the pglite harness serializes whole transactions, so these two races
+  // pin the write-once and no-overdraw outcomes, not lock contention
   test("two takeovers racing one stale claim write once: one 201, one replayed 200", async () => {
     const id = await hosted({ liq: 100 });
     await seed_fund_price();
@@ -407,6 +409,9 @@ describe("POST transfers", () => {
     const rs = await Promise.all(both.map((r) => json(r)));
 
     expect(rs.map((r) => r.status).sort()).toEqual([201, 422]);
+    expect(rs.find((r) => r.status === 422)!.body.detail).toBe(
+      "amount exceeds balance"
+    );
     const after = await ledger(id);
     expect(after.liq).toBe(40);
     expect(after.txs).toHaveLength(2);
@@ -853,6 +858,10 @@ describe("the idempotency claim and its write commit together", () => {
     expect(claims[0]!.status).toBe("pending");
 
     // the claim is fresh: the same request is told to wait, not run again
+    await db()
+      .update(partner_dashboard_idempotency)
+      .set({ created_at: NOW })
+      .where(eq(partner_dashboard_idempotency.npo_id, id));
     const waiting = await json(
       await with_dashboard_idempotency(
         db() as never,
@@ -936,6 +945,10 @@ describe("the idempotency claim and its write commit together", () => {
     expect(claims).toHaveLength(1);
     expect(claims[0]!.status).toBe("pending");
 
+    await db()
+      .update(partner_dashboard_idempotency)
+      .set({ created_at: NOW })
+      .where(eq(partner_dashboard_idempotency.npo_id, id));
     const waiting = await json(
       await with_dashboard_idempotency(
         db() as never,
