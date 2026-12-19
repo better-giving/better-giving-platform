@@ -29,6 +29,7 @@ import { npo_ref } from "@/npo/schema";
 import { CONNECTOR_ACTIONS } from "../connector/actions";
 import { BODY_KEYS, EXPECTED_VERSION, QUERY_PARAMS } from "../connector/inputs";
 import { PROBLEM_CODES } from "../connector/problem";
+import { account_row, held_row } from "../partner/dashboard/rows";
 import { EVENT_TYPES } from "../partner/event-types";
 import { mint_key } from "../partner/keys";
 import { MembersBody } from "../partner/members";
@@ -44,15 +45,18 @@ import {
 } from "../partner/problem";
 import { RAIL_STATES, RAILS, readiness } from "../partner/readiness";
 import type { PayoutBlocked } from "../payouts/balances";
+import { bal_txs } from "../pg/schema/bal-tx";
 import { banking_apps } from "../pg/schema/banking";
+import { dists } from "../pg/schema/dist";
 import { donations } from "../pg/schema/donation";
+import { owed_amounts, owed_notices } from "../pg/schema/owed";
 import {
   partner_events,
   partner_tenants,
   WEBHOOK_RESULTS,
   WEBHOOK_STATES,
 } from "../pg/schema/partner";
-import { payouts } from "../pg/schema/payout";
+import { payouts, settlements } from "../pg/schema/payout";
 import { referrer_payouts } from "../pg/schema/referrer";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
 import { read_only } from "../public-api";
@@ -1515,6 +1519,100 @@ describe("dashboard bodies against the published schemas", () => {
       transfer_id: 778,
       status: "returned",
     });
+    // one row in each list, so the row shapes validate and not just the
+    // empty envelopes
+    await db.insert(payouts).values({
+      id: "p-schema",
+      source_id: "dist-schema-abcdef",
+      npo_id: npo.id,
+      source: "donation",
+      date: "2026-11-01T00:00:00.000Z",
+      amount: 42.5,
+      type: "pending",
+    });
+    await db.insert(settlements).values({
+      id: "g-schema",
+      other_id: "wise-schema",
+      npo_id: npo.id,
+      date: "2026-09-01T00:00:00.000Z",
+      amount: 300.1,
+      status: "outgoing_payment_sent",
+    });
+    for (const account of ["liq", "lock"] as const) {
+      await db.insert(bal_txs).values({
+        id: `tx-schema-${account}`,
+        date_created: "2026-08-10T00:00:00.000Z",
+        date_updated: "2026-08-10T06:00:00.000Z",
+        npo_id: npo.id,
+        account,
+        bal_begin: 100,
+        bal_end: 125.5,
+        amount: 25.5,
+        amount_units: 25.5,
+        status: "final",
+        account_other_id: "don-schema-abcdef",
+        account_other: "donation",
+      });
+    }
+    const referred = (await seed_npo(db, {
+      name: "Referred Shelter",
+      registration_number: "EIN-DSHREFERRED",
+      referrer_npo: RID,
+    }))!;
+    await db.insert(donations).values({
+      id: "don-schema",
+      upusd: 1,
+      status: "settled",
+      amount_base: 40,
+      amount_tip: 0,
+      amount_fee_allowance: 0,
+      currency: "USD",
+      frequency: "one-time",
+      source: "bg-marketplace",
+      via: "stripe:card",
+    });
+    await db.insert(dists).values({
+      id: "d-schema",
+      donation_id: "don-schema",
+      to_id: referred.id,
+      to_name: "Referred Shelter",
+      status: "settled",
+      date_created: "2026-10-01T00:00:00.000Z",
+      amount_denom: "USD",
+      net: 40,
+    });
+    // an owed row dated after the recovery cutoff in `@/terms`, so it
+    // reaches the nonprofit (the shared fixture's gift predates it)
+    await db.insert(donations).values({
+      id: "don-schema-owed",
+      created_at: "2026-11-01T00:00:00.000Z",
+      upusd: 1,
+      status: "refunded_loss",
+      amount_base: 30.5,
+      amount_tip: 0,
+      amount_fee_allowance: 0,
+      currency: "USD",
+      frequency: "one-time",
+      source: "bg-marketplace",
+      via: "stripe:card",
+    });
+    const [owed] = await db
+      .insert(owed_amounts)
+      .values({
+        donation_id: "don-schema-owed",
+        npo_id: npo.id,
+        source: "refund",
+        source_ref: "re_don-schema-owed",
+        recorded_at: "2026-11-15T00:00:00.000Z",
+        received_usd: 30.5,
+      })
+      .returning({ id: owed_amounts.id });
+    await db.insert(owed_notices).values({
+      owed_id: owed!.id,
+      kind: "recorded",
+      created_at: "2026-11-15T00:00:00.000Z",
+      sent_at: "2026-11-15T00:00:00.000Z",
+    });
     return npo.id;
   };
   const body_of = async (
@@ -1576,13 +1674,70 @@ describe("dashboard bodies against the published schemas", () => {
         "PartnerDashboardRefPayouts",
       ],
     ];
+    const bodies: Record<string, any> = {};
     for (const [route, path, name] of cases) {
       const body = await body_of(id, route, path);
+      bodies[name] = body;
       expect(
         schema_errors(doc.components.schemas[name] as Json, body),
         name
       ).toEqual([]);
     }
+    // the seeded rows really reached the lists the schemas describe
+    expect(bodies.PartnerDashboard.recent_payouts).toHaveLength(1);
+    expect(bodies.PartnerDashboard.recent_grants).toHaveLength(1);
+    expect(bodies.PartnerDashboardPayouts.payouts).toHaveLength(1);
+    expect(bodies.PartnerDashboardGrants.grants).toHaveLength(1);
+    expect(bodies.PartnerDashboardGrants.owed_history).toHaveLength(1);
+    expect(bodies.PartnerDashboardSavings.transactions).toHaveLength(1);
+    expect(bodies.PartnerDashboardInvestments.transactions).toHaveLength(1);
+    expect(bodies.PartnerDashboardBanking.methods).toHaveLength(1);
+    expect(bodies.PartnerDashboardReferrals.referred).toHaveLength(1);
+    expect(bodies.PartnerDashboardReferrals.recent_earnings).toHaveLength(1);
+    expect(bodies.PartnerDashboardEarnings.earnings).toHaveLength(1);
+    expect(bodies.PartnerDashboardRefPayouts.payouts).toHaveLength(1);
+
+    // branches the loaders cannot reach while stripe routing is off in
+    // tests: the row builders against their published sub-schemas
+    const held_schema = (
+      doc.components.schemas.PartnerDashboardPayouts as {
+        properties: Record<string, Json>;
+      }
+    ).properties.held;
+    expect(
+      schema_errors(
+        held_schema,
+        held_row(
+          {
+            total: 20,
+            net: 18,
+            by_rail: [{ rail: "stripe", amount: 20 }],
+            items: [
+              { rail: "stripe", date: "2026-10-01T00:00:00.000Z", amount: 20 },
+            ],
+          } as never,
+          "stripe"
+        )
+      )
+    ).toEqual([]);
+    const account_schema = (
+      doc.components.schemas.PartnerDashboardBankMethod as {
+        properties: Record<string, Json>;
+      }
+    ).properties.account;
+    expect(
+      schema_errors(
+        account_schema,
+        account_row({
+          currency: "USD",
+          country: "US",
+          type: "aba",
+          legalEntityType: "BUSINESS",
+          name: { fullName: "Schema Trust" },
+          displayFields: [{ label: "Account number", value: "****1234" }],
+        } as never)
+      )
+    ).toEqual([]);
 
     const method = await body_of(
       id,

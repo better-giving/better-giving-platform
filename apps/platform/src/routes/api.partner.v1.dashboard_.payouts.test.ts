@@ -314,10 +314,41 @@ describe("GET /dashboard/grants", () => {
   test("a run that recovered what was owed carries its deductions", async () => {
     const id = await hosted_on_stripe();
     await grant(id, 1);
-    await seed_owed(db(), id, 30.5);
+    // a $100 gift refunded after its grant, $30.50 of it owed: the gift's
+    // amount and the deducted amount differ, so a swapped source shows
+    await db().insert(donations).values({
+      id: "don-ded",
+      created_at: "2026-08-01T00:00:00.000Z",
+      upusd: 1,
+      status: "refunded_loss",
+      amount_base: 100,
+      amount_tip: 0,
+      amount_fee_allowance: 0,
+      currency: "USD",
+      frequency: "one-time",
+      source: "bg-marketplace",
+      via: "stripe:card",
+    });
     const [owed] = await db()
-      .select({ id: owed_amounts.id, donation_id: owed_amounts.donation_id })
-      .from(owed_amounts);
+      .insert(owed_amounts)
+      .values({
+        donation_id: "don-ded",
+        npo_id: id,
+        source: "refund",
+        source_ref: "re_don-ded",
+        recorded_at: "2026-09-15T00:00:00.000Z",
+        received_usd: 30.5,
+      })
+      .returning({
+        id: owed_amounts.id,
+        donation_id: owed_amounts.donation_id,
+      });
+    await db().insert(owed_notices).values({
+      owed_id: owed!.id,
+      kind: "recorded",
+      created_at: "2026-09-15T00:00:00.000Z",
+      sent_at: "2026-09-15T00:00:00.000Z",
+    });
     await db().insert(owed_entries).values({
       owed_id: owed!.id,
       kind: "recover",
@@ -346,7 +377,7 @@ describe("GET /dashboard/grants", () => {
               owed_id: owed!.id,
               donation_id: owed!.donation_id,
               gift_date: "2026-08-01T00:00:00.000Z",
-              gift_amount: 30.5,
+              gift_amount: 100,
               gift_currency: "USD",
               amount_minor: 3050,
             },

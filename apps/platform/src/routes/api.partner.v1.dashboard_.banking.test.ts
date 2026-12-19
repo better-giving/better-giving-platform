@@ -108,7 +108,7 @@ describe("GET /dashboard/banking", () => {
           bank_summary: "Chase ****1234",
           bank_statement_url: "https://files.test/statement.pdf",
           date_created: "2026-06-01T00:00:00.000Z",
-          updated_at: "2026-06-01T00:00:00.000Z",
+          updated_at: "2026-06-15T00:00:00.000Z",
         },
         {
           id: "102",
@@ -138,7 +138,7 @@ describe("GET /dashboard/banking", () => {
           status: "default",
           has_statement: true,
           created_at: "2026-06-01T00:00:00.000Z",
-          updated_at: "2026-06-01T00:00:00.000Z",
+          updated_at: "2026-06-15T00:00:00.000Z",
         }),
         expect.objectContaining({
           id: "102",
