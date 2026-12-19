@@ -110,16 +110,28 @@ const mine = (npo_id: number, idem_key: string) =>
     eq(partner_dashboard_idempotency.idem_key, idem_key)
   );
 
+/** a refusal rolls its transaction back: thrown past it, caught outside */
+class Refusal extends Error {
+  constructor(readonly response: Response) {
+    super("refused");
+  }
+}
+
 /**
- * One logical dashboard write per `(npo_id, Idempotency-Key)` for 24 hours.
- * The claim, the handler's write and the stored answer commit together, so
- * a write that landed always has its answer to replay and one that did not
- * leaves the key free. The handler joins that transaction (`tx`): it
- * returns an {@link IStoredAnswer} to store, or a refusal `Response`, which
- * wrote nothing and frees the key. A replay of a stored answer is a 200
- * carrying the first answer's body, whatever status the first answer had.
- * A claim left `pending` by a request that died elsewhere answers 409 with
- * `retry-after` while it is fresh, and is taken over once it is stale.
+ * One logical dashboard write per `(npo_id, Idempotency-Key)` for 24 hours,
+ * in two steps. The claim commits first, on its own, so a duplicate that
+ * arrives while the write runs is answered at once: a stored answer
+ * replays as a 200 carrying the first answer's body, another body under
+ * the key is a 409, and a fresh claim is that 409 with `retry-after`. The
+ * write then runs in one transaction that locks the claim row, joins the
+ * handler to it and stores the answer in it, so a write that landed
+ * always has its answer to replay; two retries racing a stale claim
+ * serialize on that lock, and the second reads the stored answer instead
+ * of writing again. A handler's refusal `Response` rolls the write back
+ * whole and frees the key; a throw or a 5xx leaves the claim pending for
+ * the retry, stale after {@link PENDING_RECLAIM_MS}, because the write's
+ * fate is unknown — the transaction above is what then keeps a takeover
+ * from writing twice.
  */
 export async function with_dashboard_idempotency(
   db: Db,
@@ -128,45 +140,56 @@ export async function with_dashboard_idempotency(
   request_hash: string,
   handler: (tx: DbOrTx) => Promise<IStoredAnswer | Response>
 ): Promise<Response> {
-  return db.transaction(async (pg) => {
-    const now = Date.now();
-    // an answer past its day no longer holds the key, nor a claim its
-    // request can no longer be running under
-    await pg
-      .delete(partner_dashboard_idempotency)
-      .where(
-        and(
-          mine(npo_id, idem_key),
-          lt(
-            partner_dashboard_idempotency.created_at,
-            new Date(now - IDEM_MS).toISOString()
-          )
+  const now = Date.now();
+  // an answer past its day no longer holds the key
+  await db
+    .delete(partner_dashboard_idempotency)
+    .where(
+      and(
+        mine(npo_id, idem_key),
+        lt(
+          partner_dashboard_idempotency.created_at,
+          new Date(now - IDEM_MS).toISOString()
         )
-      );
-    await pg
-      .delete(partner_dashboard_idempotency)
-      .where(
-        and(
-          mine(npo_id, idem_key),
-          eq(partner_dashboard_idempotency.status, "pending"),
-          lt(
-            partner_dashboard_idempotency.created_at,
-            new Date(now - PENDING_RECLAIM_MS).toISOString()
-          )
-        )
-      );
+      )
+    );
 
-    const inserted = await pg
-      .insert(partner_dashboard_idempotency)
-      .values({ npo_id, idem_key, request_hash, status: "pending" })
-      .onConflictDoNothing()
-      .returning({ npo_id: partner_dashboard_idempotency.npo_id });
+  const inserted = await db
+    .insert(partner_dashboard_idempotency)
+    .values({ npo_id, idem_key, request_hash, status: "pending" })
+    .onConflictDoNothing()
+    .returning({ npo_id: partner_dashboard_idempotency.npo_id });
 
-    if (inserted.length !== 1) {
+  if (inserted.length !== 1) {
+    const [row] = await db
+      .select()
+      .from(partner_dashboard_idempotency)
+      .where(mine(npo_id, idem_key));
+    if (!row) return idempotency_in_progress(RETRY_AFTER_S);
+    if (row.request_hash !== request_hash) {
+      return problem("idempotency_conflict", {
+        detail:
+          "This Idempotency-Key was already used for a different request. Send a new key for a new request.",
+      });
+    }
+    if (row.status === "stored") {
+      return resp.json(row.response_body ?? {}, 200, NO_STORE);
+    }
+    if (Date.parse(row.created_at) + PENDING_RECLAIM_MS >= now) {
+      return idempotency_in_progress(RETRY_AFTER_S);
+    }
+    // a stale claim: its request died between claiming and writing, and
+    // the transaction below decides under the row lock who takes it over
+  }
+
+  try {
+    return await db.transaction(async (pg) => {
       const [row] = await pg
         .select()
         .from(partner_dashboard_idempotency)
-        .where(mine(npo_id, idem_key));
+        .where(mine(npo_id, idem_key))
+        .for("update");
+      // a racing takeover that lost the lock reads the winner's answer
       if (!row) return idempotency_in_progress(RETRY_AFTER_S);
       if (row.request_hash !== request_hash) {
         return problem("idempotency_conflict", {
@@ -174,31 +197,39 @@ export async function with_dashboard_idempotency(
             "This Idempotency-Key was already used for a different request. Send a new key for a new request.",
         });
       }
-      if (row.status === "pending") {
-        return idempotency_in_progress(RETRY_AFTER_S);
+      if (row.status === "stored") {
+        return resp.json(row.response_body ?? {}, 200, NO_STORE);
       }
-      return resp.json(row.response_body ?? {}, 200, NO_STORE);
-    }
 
-    const res = await handler(pg);
-    if (res instanceof Response) {
-      // a refusal wrote nothing, so free the key for a corrected retry
-      if (res.status < 500) {
-        await pg
+      const res = await handler(pg);
+      if (res instanceof Response) throw new Refusal(res);
+
+      await pg
+        .update(partner_dashboard_idempotency)
+        .set({
+          status: "stored",
+          response_status: res.status,
+          response_body: res.body,
+        })
+        .where(mine(npo_id, idem_key));
+      return resp.json(res.body, res.status, NO_STORE);
+    });
+  } catch (err) {
+    if (err instanceof Refusal) {
+      // the rollback undid the write; a refusal frees the key for a
+      // corrected retry, a 5xx keeps the claim for the same one
+      if (err.response.status < 500) {
+        await db
           .delete(partner_dashboard_idempotency)
-          .where(mine(npo_id, idem_key));
+          .where(
+            and(
+              mine(npo_id, idem_key),
+              eq(partner_dashboard_idempotency.status, "pending")
+            )
+          );
       }
-      return res;
+      return err.response;
     }
-
-    await pg
-      .update(partner_dashboard_idempotency)
-      .set({
-        status: "stored",
-        response_status: res.status,
-        response_body: res.body,
-      })
-      .where(mine(npo_id, idem_key));
-    return resp.json(res.body, res.status, NO_STORE);
-  });
+    throw err;
+  }
 }

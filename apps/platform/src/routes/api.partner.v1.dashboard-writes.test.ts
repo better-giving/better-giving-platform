@@ -44,7 +44,8 @@ const { partner_dashboard_idempotency, partner_members } =
   await import("$/pg/schema/partner");
 const { payouts } = await import("$/pg/schema/payout");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
-const { request_hash_of } = await import("$/partner/dashboard/writes");
+const { request_hash_of, with_dashboard_idempotency } =
+  await import("$/partner/dashboard/writes");
 const payout_minimum =
   await import("./api.partner.v1.dashboard_.payout-minimum");
 const transfers = await import("./api.partner.v1.dashboard_.transfers");
@@ -421,6 +422,103 @@ describe("POST transfers", () => {
     expect(r.body.detail).toBe("amount must be greater than 0");
   });
 
+  test("a malformed body is a 400, and a body that is not JSON says so", async () => {
+    const id = await hosted({ liq: 100 });
+    await seed_fund_price();
+
+    for (const body of [
+      { from: "checking", amount_minor: 100 },
+      { from: "savings" },
+      { from: "savings", amount_minor: 1.5 },
+      { amount_minor: 100 },
+    ]) {
+      const r = await json(await transfer(id, body));
+      expect(r.status).toBe(400);
+      expect(r.body.code).toBe("invalid_request");
+    }
+
+    const not_json = await json(
+      await transfers.action(
+        site_write(id, "/dashboard/transfers", {
+          method: "POST",
+          body: "not json",
+          idem: "k-1",
+        })
+      )
+    );
+    expect(not_json.status).toBe(400);
+    expect(not_json.body.detail).toBe("The body is not JSON.");
+    expect((await ledger(id)).txs).toHaveLength(0);
+  });
+
+  test("an over-long Idempotency-Key is a 400, and 255 characters is taken", async () => {
+    const id = await hosted({ liq: 100 });
+    await seed_fund_price();
+
+    const long = await json(
+      await transfer(
+        id,
+        { from: "savings", amount_minor: 100 },
+        { idem: "k".repeat(256) }
+      )
+    );
+    expect(long.status).toBe(400);
+    expect(long.body.errors[0].path).toBe("Idempotency-Key");
+
+    const edge = await json(
+      await transfer(
+        id,
+        { from: "savings", amount_minor: 100 },
+        { idem: "k".repeat(255) }
+      )
+    );
+    expect(edge.status).toBe(201);
+  });
+
+  test("a running claim for another body is a conflict, with no retry-after", async () => {
+    const id = await hosted({ liq: 100 });
+    await seed_fund_price();
+    await db()
+      .insert(partner_dashboard_idempotency)
+      .values({
+        npo_id: id,
+        idem_key: "k-1",
+        request_hash: request_hash_of("transfers", {
+          from: "savings",
+          amount_minor: 9999,
+        }),
+        status: "pending",
+        created_at: NOW,
+      });
+
+    const r = await json(
+      await transfer(id, { from: "savings", amount_minor: 3000 })
+    );
+
+    expect(r.status).toBe(409);
+    expect(r.body.code).toBe("idempotency_conflict");
+    expect(r.retry_after).toBeNull();
+    expect((await ledger(id)).txs).toHaveLength(0);
+  });
+
+  test("the same key on two nonprofits is two writes, not one", async () => {
+    const a = await hosted({ liq: 100, registration_number: "EIN-WRITES-K1" });
+    const b = await hosted({ liq: 100, registration_number: "EIN-WRITES-K2" });
+    await seed_fund_price();
+    const body = { from: "savings", amount_minor: 3000 };
+
+    const ra = await json(await transfer(a, body));
+    // each savings-to-investments move appends a fund log at its own instant
+    vi.setSystemTime(new Date("2026-11-25T10:00:01.000Z"));
+    const rb = await json(await transfer(b, body));
+
+    expect(ra.status).toBe(201);
+    expect(rb.status).toBe(201);
+    expect(rb.body.transfer.id).not.toBe(ra.body.transfer.id);
+    expect((await ledger(a)).liq).toBe(70);
+    expect((await ledger(b)).liq).toBe(70);
+  });
+
   test("investments to savings goes pending and credits nothing yet", async () => {
     const id = await hosted({ liq: 50, lock_units: 10 });
     await seed_fund_price();
@@ -524,6 +622,121 @@ describe("POST withdrawals", () => {
     const after = await ledger(id);
     expect(after.txs).toHaveLength(0);
     expect(after.payouts).toHaveLength(0);
+
+    const fixed = await json(
+      await withdraw(id, { from: "savings", amount_minor: 4000 })
+    );
+    expect(fixed.status).toBe(201);
+  });
+
+  test("a malformed withdrawal body is a 400, and another method does not exist", async () => {
+    const id = await hosted({ liq: 100 });
+    await seed_fund_price();
+
+    const r = await json(
+      await withdraw(id, { from: "checking", amount_minor: 100 })
+    );
+    expect(r.status).toBe(400);
+    expect(r.body.code).toBe("invalid_request");
+
+    const put = await json(
+      await withdrawals.action(
+        site_write(id, "/dashboard/withdrawals", {
+          method: "PUT",
+          body: { from: "savings", amount_minor: 100 },
+          idem: "k-1",
+        })
+      )
+    );
+    expect(put.status).toBe(404);
+    expect(put.body.code).toBe("not_found");
+  });
+});
+
+describe("the idempotency claim and its write commit together", () => {
+  test("a handler that fails after writing rolls the write back and keeps the claim for a takeover", async () => {
+    const id = await hosted({ liq: 100 });
+    const hash = request_hash_of("transfers", {
+      from: "savings",
+      amount_minor: 3000,
+    });
+
+    await expect(
+      with_dashboard_idempotency(
+        db() as never,
+        id,
+        "k-boom",
+        hash,
+        async (tx) => {
+          await tx.update(npos).set({ liq: 0 }).where(eq(npos.id, id));
+          throw new Error("boom");
+        }
+      )
+    ).rejects.toThrow("boom");
+
+    expect((await ledger(id)).liq).toBe(100);
+    const claims = await db()
+      .select()
+      .from(partner_dashboard_idempotency)
+      .where(eq(partner_dashboard_idempotency.npo_id, id));
+    expect(claims).toHaveLength(1);
+    expect(claims[0]!.status).toBe("pending");
+
+    // the claim is fresh: the same request is told to wait, not run again
+    const waiting = await json(
+      await with_dashboard_idempotency(
+        db() as never,
+        id,
+        "k-boom",
+        hash,
+        async () => ({ status: 201, body: { ok: true } })
+      )
+    );
+    expect(waiting.status).toBe(409);
+    expect(waiting.retry_after).toBe("5");
+
+    // once the claim is stale a takeover runs it, exactly once
+    await db()
+      .update(partner_dashboard_idempotency)
+      .set({ created_at: "2026-11-25T09:00:00.000Z" })
+      .where(eq(partner_dashboard_idempotency.npo_id, id));
+    const retry = await json(
+      await with_dashboard_idempotency(
+        db() as never,
+        id,
+        "k-boom",
+        hash,
+        async () => ({ status: 201, body: { ok: true } })
+      )
+    );
+    expect(retry).toMatchObject({ status: 201, body: { ok: true } });
+  });
+
+  test("a handler that writes and then refuses commits neither", async () => {
+    const id = await hosted({ liq: 100 });
+    const hash = request_hash_of("transfers", {
+      from: "savings",
+      amount_minor: 3000,
+    });
+
+    const refused = await with_dashboard_idempotency(
+      db() as never,
+      id,
+      "k-refuse",
+      hash,
+      async (tx) => {
+        await tx.update(npos).set({ liq: 0 }).where(eq(npos.id, id));
+        return new Response("no", { status: 422 });
+      }
+    );
+
+    expect(refused.status).toBe(422);
+    expect((await ledger(id)).liq).toBe(100);
+    const claims = await db()
+      .select()
+      .from(partner_dashboard_idempotency)
+      .where(eq(partner_dashboard_idempotency.npo_id, id));
+    expect(claims).toHaveLength(0);
   });
 });
 
