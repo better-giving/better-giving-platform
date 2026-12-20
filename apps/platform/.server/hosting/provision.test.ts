@@ -62,9 +62,9 @@ import { refresh_site } from "./sites";
 let t: TestDb;
 const as_db = (x: unknown) => x as DbOrTx;
 
-// a concurrent write's stamp, moved past the row's as every real writer's is:
-// `now()` alone can equal the stamp it replaces on the test database's coarse
-// clock, and the write would look like no write at all
+// a concurrent write's stamp, as `next_stamp` in registry.ts moves it: `now()`
+// alone can equal the row's stamp on the test database's 1 ms clock, and the
+// guarded write would read the row as unchanged and overwrite it
 const moved_stamp = sql`greatest(now(), ${hosted_sites.updated_at} + interval '1 millisecond')`;
 
 beforeAll(async () => {
