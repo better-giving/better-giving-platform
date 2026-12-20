@@ -443,7 +443,7 @@ describe("GET /api/partner/v1/history", () => {
 
   test("a payout not yet told names its own run's partner payments, in id order, and no other nonprofit's", async () => {
     const { mine, theirs, key } = await seed_two();
-    // inserted and listed as z then b, so id order is neither
+    // z goes in and is sourced before b, so only id order puts b first
     await seed_partner_dist(mine, "don-z", "src-1");
     await seed_partner_dist(mine, "don-b", "src-2");
     await seed_partner_dist(mine, "don-m", "src-3");
