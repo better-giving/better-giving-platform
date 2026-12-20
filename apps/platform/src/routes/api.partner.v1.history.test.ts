@@ -34,9 +34,11 @@ const { user } = await import("$/pg/schema/auth");
 const { bal_txs } = await import("$/pg/schema/bal-tx");
 const { nav_holders, nav_log_positions, nav_logs } =
   await import("$/pg/schema/nav");
+const { dists } = await import("$/pg/schema/dist");
+const { donations } = await import("$/pg/schema/donation");
 const { npos } = await import("$/pg/schema/npo");
 const { payouts, settlements } = await import("$/pg/schema/payout");
-const { partner_events, partner_keys, partner_tenants } =
+const { partner_events, partner_keys, partner_payments, partner_tenants } =
   await import("$/pg/schema/partner");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { mint_key, revoke_key } = await import("$/partner/keys");
@@ -64,6 +66,9 @@ beforeEach(async () => {
   await db().delete(partner_tenants);
   await db().delete(payouts);
   await db().delete(settlements);
+  await db().delete(dists);
+  await db().delete(partner_payments);
+  await db().delete(donations);
   await db().delete(bal_txs);
   await db().delete(nav_holders);
   await db().delete(nav_log_positions);
@@ -144,16 +149,24 @@ const nav = (date: string, price: number, holders: Record<number, number>) =>
 const run = async (
   npo_id: number,
   id: string,
-  a: { at: string; amount: number; status: string; back?: boolean }
+  a: {
+    at: string;
+    amount: number;
+    status: string;
+    back?: boolean;
+    sources?: string[];
+  }
 ) => {
-  await db().insert(settlements).values({
-    id,
-    npo_id,
-    date: a.at,
-    amount: a.amount,
-    sources: [],
-    status: a.status,
-  });
+  await db()
+    .insert(settlements)
+    .values({
+      id,
+      npo_id,
+      date: a.at,
+      amount: a.amount,
+      sources: a.sources ?? [],
+      status: a.status,
+    });
   await db()
     .insert(payouts)
     .values({
@@ -210,6 +223,57 @@ const seed_history = async (npo: number) => {
     back: true,
   });
   return { first, second, fund };
+};
+
+/** a distribution `dist_id` of a donation `donation_id` a partner site of
+ * `npo_id` made */
+const seed_partner_dist = async (
+  npo_id: number,
+  donation_id: string,
+  dist_id: string
+) => {
+  await db().insert(donations).values({
+    id: donation_id,
+    upusd: 1,
+    status: "settled",
+    amount_base: 100,
+    amount_tip: 0,
+    amount_fee_allowance: 0,
+    currency: "USD",
+    frequency: "one-time",
+    source: "bg-marketplace",
+    via: "stripe:card",
+  });
+  await db()
+    .insert(partner_payments)
+    .values({
+      npo_id,
+      gift_id: `gift-${donation_id}`,
+      fingerprint: "fp",
+      method: "card",
+      currency: "USD",
+      amount: {
+        gift: 9000,
+        gift_fee_cover: 500,
+        contribution: 400,
+        contribution_fee_cover: 100,
+      },
+      attribution: {
+        form: { id: "form-1", name: "Spring appeal" },
+        contribution_offered: true,
+        deployment_origin: "https://partner.example",
+      },
+      donation_id,
+    });
+  await db()
+    .insert(dists)
+    .values({
+      id: dist_id,
+      donation_id,
+      status: "settled",
+      date_created: day(1),
+      amount_denom: "USD",
+    } as never);
 };
 
 /** two credits booked at one instant, then two debits at another, each pair
@@ -374,6 +438,41 @@ describe("GET /api/partner/v1/history", () => {
           payment_ids: [],
         },
       },
+    ]);
+  });
+
+  test("a payout not yet told names its own run's partner payments, in id order, and no other nonprofit's", async () => {
+    const { mine, theirs, key } = await seed_two();
+    // inserted and listed as z then b, so id order is neither
+    await seed_partner_dist(mine, "don-z", "src-1");
+    await seed_partner_dist(mine, "don-b", "src-2");
+    await seed_partner_dist(mine, "don-m", "src-3");
+    // a donation is one nonprofit's, so a run of mine pointing at theirs
+    // is the nearest a payout comes to another tenant's payment
+    await seed_partner_dist(theirs, "don-t", "src-4");
+    await run(mine, "tr_x", {
+      at: day(6),
+      amount: 40,
+      status: "paid",
+      sources: ["src-1", "src-2"],
+    });
+    await run(mine, "tr_y", {
+      at: day(7),
+      amount: 25,
+      status: "paid",
+      sources: ["src-3", "src-4"],
+    });
+
+    const body = await (await read(key)).json();
+
+    expect(
+      body.items.map((i: { id: string; data: { payment_ids: string[] } }) => [
+        i.id,
+        i.data.payment_ids,
+      ])
+    ).toEqual([
+      ["payout:tr_x", ["don-b", "don-z"]],
+      ["payout:tr_y", ["don-m"]],
     ]);
   });
 
