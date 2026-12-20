@@ -240,7 +240,7 @@ const usd_minor = (usd: number) => Math.round(usd * 100);
  * `payment_ids` (they need not sum to the grant: allocations, savings, fees).
  * a source is the id of the distribution a payout paid out, so each reaches
  * its donation through `dists` */
-async function partner_payment_ids(
+export async function partner_payment_ids(
   tx: DbOrTx,
   npo_id: number,
   sources: string[]

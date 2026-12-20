@@ -273,9 +273,20 @@ describe("GET /api/partner/v1/balance", () => {
       next_payout: { date: d.next_payout, amount_minor: 12050 },
       payout_blocked: null,
       payout_minimum_minor: 10000,
+      relationship: "grantee",
       manage_url: `http://localhost:4200/admin/${npo.id}/dashboard/payouts`,
     });
     expect(d.bal_lock).toBeCloseTo(12.34);
+  });
+
+  test("a fiscally sponsored group reads as one, so its site can show the sponsor line", async () => {
+    const { npo, key } = await seed({ cash: 10 });
+    await db()
+      .update(npos)
+      .set({ fiscal_sponsored: true })
+      .where(eq(npos.id, npo.id));
+    const body = await (await get(key.key)).json();
+    expect(body.relationship).toBe("fiscally_sponsored");
   });
 
   test("a due payout lands on the next grants run, a literal date", async () => {

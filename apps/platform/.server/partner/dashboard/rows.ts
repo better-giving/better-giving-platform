@@ -207,7 +207,7 @@ export const sent_row = (s: INpoSent) => ({
 
 /** a balance tx as the savings and investments tables read it, from the
  * page's account (`row_meta`) */
-type TxKind =
+export type TxKind =
   | "donation"
   | "interest"
   | "dividend"
@@ -216,38 +216,51 @@ type TxKind =
   | "adjustment"
   | "transfer";
 
-const ACCOUNT = { liq: "savings", lock: "investments" } as const;
+export const ACCOUNT = { liq: "savings", lock: "investments" } as const;
+
+/** what a balance tx was, which way it moved the balance, and the reference
+ * its page shows */
+export const tx_kind = (
+  t: Pick<
+    IBalanceTx,
+    | "id"
+    | "account"
+    | "account_other"
+    | "account_other_id"
+    | "bal_begin"
+    | "bal_end"
+  >
+): { kind: TxKind; in: boolean; ref: string | null } => {
+  const rises = t.bal_end - t.bal_begin > 0;
+  switch (t.account_other) {
+    case "donation":
+      return { kind: "donation", in: true, ref: t.account_other_id };
+    case "interest":
+      return { kind: "interest", in: true, ref: t.id };
+    case "dividend":
+      return { kind: "dividend", in: true, ref: t.account_other_id };
+    case "refund":
+      return { kind: "refund", in: false, ref: t.account_other_id };
+    case "grant":
+      // the savings table names the tx, the investments one the grant
+      return {
+        kind: "grant",
+        in: false,
+        ref: t.account === "lock" ? t.account_other_id : t.id,
+      };
+    case "adjustment":
+      return { kind: "adjustment", in: rises, ref: t.id };
+    default:
+      return {
+        kind: "transfer",
+        in: rises,
+        ref: rises ? t.account_other_id : t.id,
+      };
+  }
+};
 
 export const balance_tx_row = (t: IBalanceTx) => {
-  const rises = t.bal_end - t.bal_begin > 0;
-  const of = (): { kind: TxKind; in: boolean; ref: string | null } => {
-    switch (t.account_other) {
-      case "donation":
-        return { kind: "donation", in: true, ref: t.account_other_id };
-      case "interest":
-        return { kind: "interest", in: true, ref: t.id };
-      case "dividend":
-        return { kind: "dividend", in: true, ref: t.account_other_id };
-      case "refund":
-        return { kind: "refund", in: false, ref: t.account_other_id };
-      case "grant":
-        // the savings table names the tx, the investments one the grant
-        return {
-          kind: "grant",
-          in: false,
-          ref: t.account === "lock" ? t.account_other_id : t.id,
-        };
-      case "adjustment":
-        return { kind: "adjustment", in: rises, ref: t.id };
-      default:
-        return {
-          kind: "transfer",
-          in: rises,
-          ref: rises ? t.account_other_id : t.id,
-        };
-    }
-  };
-  const m = of();
+  const m = tx_kind(t);
   return {
     id: t.id,
     date: t.date_updated,

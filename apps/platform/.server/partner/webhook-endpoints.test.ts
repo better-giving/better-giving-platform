@@ -91,7 +91,7 @@ describe("create_endpoint", () => {
       consecutive_failures: 0,
       last4: shown_last4(r.secret),
     });
-    expect(r.endpoint.types).toHaveLength(13);
+    expect(r.endpoint.types).toHaveLength(EVENT_TYPES.length);
     expect(JSON.stringify(r.endpoint)).not.toContain(r.secret);
     expect(r.endpoint).not.toHaveProperty("previous_last4");
   });
@@ -349,7 +349,7 @@ describe("update_endpoint", () => {
     ).toEqual({ ok: false, code: "not_found" });
     expect(
       (await get_endpoint(db(), theirs, other.endpoint.id))?.types
-    ).toHaveLength(13);
+    ).toHaveLength(EVENT_TYPES.length);
   });
 });
 

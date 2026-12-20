@@ -29,6 +29,7 @@ import type {
   referral_payout_row,
 } from "../partner/dashboard/rows";
 import { EVENT_TYPES, type EventType } from "../partner/event-types";
+import type { HistoryType } from "../partner/history";
 import { MAX_MEMBERS } from "../partner/members";
 import {
   INTERVALS,
@@ -996,6 +997,7 @@ const PARTNER_BALANCE = {
     "next_payout",
     "payout_blocked",
     "payout_minimum_minor",
+    "relationship",
     "manage_url",
   ],
   properties: {
@@ -1030,6 +1032,12 @@ const PARTNER_BALANCE = {
         "Why a payout would not be sent: the nonprofit is inactive, has no approved bank account, or its payouts are on hold after a transfer came back (returned, bounced, charged back or awaiting repair). Null when payouts can go out, and when no transfer is due to need a bank. The grant balance keeps its `available` or `pending` status either way. Ignore a value you don't recognize: more may be added.",
     },
     payout_minimum_minor: { type: "integer" },
+    relationship: {
+      type: "string",
+      enum: ["grantee", "fiscally_sponsored"],
+      description:
+        "How the nonprofit stands with Better Giving: `fiscally_sponsored` when Better Giving is its fiscal sponsor, else `grantee`. Ignore a value you don't recognize: more may be added.",
+    },
     manage_url: {
       type: "string",
       description: "The nonprofit's payouts page on better.giving.",
@@ -2269,6 +2277,172 @@ const PARTNER_PAYOUT_RETURNED = {
   },
 };
 
+/** a savings or investments entry (`.server/partner/balance-events.ts`) */
+const PARTNER_BALANCE_ENTRY = {
+  type: "object",
+  description:
+    "One entry in the nonprofit's Savings (`savings`) or Sustainability Fund (`investments`) balance. An entry is sent once for each status it reaches, so a pending one comes again when it is final or cancelled: keep the newest per `entry_id`. A cancelled entry never moved the balance.",
+  required: [
+    "entry_id",
+    "account",
+    "kind",
+    "direction",
+    "status",
+    "amount_minor",
+    "balance_before_minor",
+    "balance_after_minor",
+    "units",
+    "units_before",
+    "units_after",
+    "created_at",
+    "updated_at",
+  ],
+  properties: {
+    entry_id: { type: "string" },
+    account: { type: "string", enum: ["savings", "investments"] },
+    kind: {
+      type: "string",
+      enum: [
+        "donation",
+        "interest",
+        "dividend",
+        "transfer",
+        "grant",
+        "refund",
+        "adjustment",
+      ],
+      description: `What moved the balance. ${D_MAY_GROW}`,
+    },
+    direction: { type: "string", enum: ["in", "out"] },
+    status: {
+      type: "string",
+      enum: ["pending", "final", "cancelled"],
+      description:
+        "A move out of the Sustainability Fund and its withdrawal stay `pending` until Better Giving approves them.",
+    },
+    amount_minor: {
+      type: "integer",
+      minimum: 0,
+      description:
+        "USD cents, never negative: `direction` gives the sign. For `investments`, the value when the entry was written; the units are exact.",
+    },
+    balance_before_minor: {
+      type: ["integer", "null"],
+      description: "Savings only: the balance before the entry, in cents.",
+    },
+    balance_after_minor: {
+      type: ["integer", "null"],
+      description: "Savings only: the balance after the entry, in cents.",
+    },
+    units: {
+      type: ["string", "null"],
+      description:
+        "Investments only: the Fund units moved, as exact decimal text.",
+    },
+    units_before: {
+      type: ["string", "null"],
+      description: "Investments only: the units held before, as decimal text.",
+    },
+    units_after: {
+      type: ["string", "null"],
+      description: "Investments only: the units held after, as decimal text.",
+    },
+    created_at: { type: "string", format: "date-time" },
+    updated_at: { type: "string", format: "date-time" },
+  },
+};
+
+const PARTNER_BALANCE_MARKED = {
+  type: "object",
+  description:
+    "The Sustainability Fund's daily price, as the nonprofit holds it: its value at that price. Sent for each day it held units, and for the first day after it held none. `mark_id` is the same in the push and in `GET /history`.",
+  required: ["mark_id", "date", "units", "price", "value_minor"],
+  properties: {
+    mark_id: { type: "string" },
+    date: { type: "string", format: "date-time" },
+    units: { type: "string", description: "Units held, as decimal text." },
+    price: {
+      type: "string",
+      description: "USD per unit, as decimal text.",
+    },
+    value_minor: {
+      type: "integer",
+      minimum: 0,
+      description: "`units` × `price`, in cents.",
+    },
+  },
+};
+
+const HISTORY_TYPES = [
+  "balance.credited",
+  "balance.moved",
+  "balance.withdrawn",
+  "balance.refunded",
+  "balance.adjusted",
+  "balance.marked",
+  "balance.opening",
+  "balance.correction",
+  "payout.settled",
+  "payout.returned",
+] as const satisfies readonly HistoryType[];
+
+const PARTNER_HISTORY_ITEM = {
+  type: "object",
+  required: ["id", "type", "at", "data"],
+  properties: {
+    id: {
+      type: "string",
+      description:
+        "Stable across reads: `entry:{entry_id}`, `mark:…`, `payout:{payout_id}`, `return:{return_id}`, `opening:savings` or `correction:{entry_id}`.",
+    },
+    type: {
+      type: "string",
+      enum: [...HISTORY_TYPES],
+      description: `A \`balance.*\` or \`payout.*\` item is shaped like the \`webhooks\` entry of the same name, with the newest status. Two appear only here: \`balance.opening\` (the savings balance before the first entry kept, sent only when not 0) and \`balance.correction\` (where an entry's starting balance differs from the one before it). ${D_MAY_GROW}`,
+    },
+    at: { type: "string", format: "date-time" },
+    data: {
+      oneOf: [
+        ref("PartnerBalanceEntry"),
+        ref("PartnerBalanceMarked"),
+        ref("PartnerPayoutSettled"),
+        {
+          ...PARTNER_PAYOUT_RETURNED,
+          description:
+            "A `payout.returned` no event recorded has `returned_at` null, and is placed at its payout's time.",
+          properties: {
+            ...PARTNER_PAYOUT_RETURNED.properties,
+            returned_at: { type: ["string", "null"], format: "date-time" },
+          },
+        },
+        {
+          type: "object",
+          description: "`balance.opening`",
+          required: ["account", "balance_minor"],
+          properties: {
+            account: { type: "string", enum: ["savings"] },
+            balance_minor: { type: "integer" },
+          },
+        },
+        {
+          type: "object",
+          description: "`balance.correction`",
+          required: ["account", "amount_minor", "direction", "before_entry_id"],
+          properties: {
+            account: { type: "string", enum: ["savings"] },
+            amount_minor: { type: "integer", minimum: 0 },
+            direction: { type: "string", enum: ["in", "out"] },
+            before_entry_id: {
+              type: "string",
+              description: "The entry whose starting balance it squares.",
+            },
+          },
+        },
+      ],
+    },
+  },
+};
+
 /** a recurring gift as `GET /recurring/{id}` reads it
  * (`.server/partner/recurring.ts`) */
 const PARTNER_RECURRING = {
@@ -2436,6 +2610,30 @@ const EVENT_PUSHES: Record<EventType, { summary: string; data: Json }> = {
   "availability.changed": {
     summary: "What the nonprofit can take changed",
     data: ref("PartnerReadiness"),
+  },
+  "balance.credited": {
+    summary: "Savings or the Sustainability Fund took in a gift or earnings",
+    data: ref("PartnerBalanceEntry"),
+  },
+  "balance.moved": {
+    summary: "Money moved between the grant balance, Savings and the Fund",
+    data: ref("PartnerBalanceEntry"),
+  },
+  "balance.withdrawn": {
+    summary: "Money was withdrawn from Savings or the Fund",
+    data: ref("PartnerBalanceEntry"),
+  },
+  "balance.refunded": {
+    summary: "A gift into Savings or the Fund was refunded",
+    data: ref("PartnerBalanceEntry"),
+  },
+  "balance.adjusted": {
+    summary: "Better Giving adjusted Savings or the Fund",
+    data: ref("PartnerBalanceEntry"),
+  },
+  "balance.marked": {
+    summary: "The Sustainability Fund's daily price",
+    data: ref("PartnerBalanceMarked"),
   },
 };
 
@@ -3265,6 +3463,52 @@ const partner_ops = (): IOperation[] => [
       },
     },
   },
+  {
+    route: "api.partner.v1.history",
+    path: "/api/partner/v1/history",
+    method: "get",
+    op: {
+      operationId: "list_history",
+      summary: "Read the nonprofit's whole balance history",
+      description:
+        "Every Savings and Sustainability Fund entry, daily Fund price, payout and returned payout, oldest first, to import from the start or to catch up after a site upgrade: events of a type the site skipped before it knew the type are not pulled again, so read this to fill them in. Items are keyed by `id`; apply each once. Pages follow one fixed order, so an item written while you page appears on a later page, never twice. Send `next_cursor` as the next `cursor` until it is null.",
+      security: [{ partnerKey: [] }],
+      parameters: [
+        {
+          name: "cursor",
+          in: "query",
+          required: false,
+          description:
+            "The `next_cursor` of the page before. None reads from the start.",
+          schema: { type: "string" },
+        },
+        {
+          name: "limit",
+          in: "query",
+          required: false,
+          description: "Items to return, 1 to 100. Default 100.",
+          schema: { type: "integer", minimum: 1, maximum: 100 },
+        },
+      ],
+      responses: {
+        200: {
+          ...ok("Items in order, and the cursor to continue from.", {
+            type: "object",
+            required: ["items", "next_cursor"],
+            properties: {
+              items: { type: "array", items: ref("PartnerHistoryItem") },
+              next_cursor: {
+                type: ["string", "null"],
+                description: "Null on the last page.",
+              },
+            },
+          }),
+          headers: NO_STORE,
+        },
+        ...partner_problems(400, 401, 429, 500),
+      },
+    },
+  },
   ...webhook_endpoint_ops(),
   {
     route: "api.partner.v1.reversals_.$id",
@@ -3879,6 +4123,9 @@ export function openapi_doc(origin: string) {
         PartnerProblem: PARTNER_PROBLEM,
         PartnerReadiness: PARTNER_READINESS,
         PartnerBalance: PARTNER_BALANCE,
+        PartnerBalanceEntry: PARTNER_BALANCE_ENTRY,
+        PartnerBalanceMarked: PARTNER_BALANCE_MARKED,
+        PartnerHistoryItem: PARTNER_HISTORY_ITEM,
         PartnerDashboard: PARTNER_DASHBOARD,
         PartnerDashboardPayouts: PARTNER_DASHBOARD_PAYOUTS,
         PartnerDashboardGrants: PARTNER_DASHBOARD_GRANTS,

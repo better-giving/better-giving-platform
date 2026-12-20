@@ -1,0 +1,352 @@
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
+import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import type { IBalanceTx } from "@/balance-txs";
+import type { TestDb } from "$/pg/test-utils/pglite";
+
+const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
+const report_error = vi.hoisted(() => vi.fn());
+
+vi.mock("$/pg/db", () => ({
+  db: new Proxy(
+    {},
+    {
+      get(_, prop) {
+        const real = test_db.current?.db;
+        if (!real) throw new Error("test_db not initialized");
+        return (real as any)[prop];
+      },
+    }
+  ),
+}));
+vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("$/kit/queue", () => ({ schedule: vi.fn(async () => {}) }));
+
+const { create_test_db } = await import("$/pg/test-utils/pglite");
+const { user } = await import("$/pg/schema/auth");
+const { bal_txs } = await import("$/pg/schema/bal-tx");
+const { nav_holders, nav_log_positions, nav_logs } =
+  await import("$/pg/schema/nav");
+const { npos } = await import("$/pg/schema/npo");
+const { payouts, settlements } = await import("$/pg/schema/payout");
+const { partner_events, partner_keys, partner_tenants } =
+  await import("$/pg/schema/partner");
+const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
+const { mint_key } = await import("$/partner/keys");
+const { emit_payout_settled } = await import("$/partner/payment-events");
+const history = await import("./api.partner.v1.history");
+
+type Db = Parameters<typeof mint_key>[0];
+const as_db = (x: unknown) => x as Db;
+const db = () => test_db.current!.db;
+
+beforeAll(async () => {
+  test_db.current = await create_test_db();
+}, 30_000);
+
+afterAll(async () => {
+  await test_db.current?.client.close();
+});
+
+beforeEach(async () => {
+  report_error.mockReset();
+  await db().delete(rate_limit_windows);
+  await db().delete(partner_events);
+  await db().delete(partner_keys);
+  await db().delete(partner_tenants);
+  await db().delete(payouts);
+  await db().delete(settlements);
+  await db().delete(bal_txs);
+  await db().delete(nav_holders);
+  await db().delete(nav_log_positions);
+  await db().delete(nav_logs);
+  await db().delete(npos);
+  await db().delete(user);
+});
+
+const seed_two = async () => {
+  const staff = (await seed_user(db(), "ada@test.com"))!;
+  const mine = (await seed_npo(db(), { registration_number: "EIN-MINE" }))!;
+  const theirs = (await seed_npo(db(), { registration_number: "EIN-THEM" }))!;
+  const key = await mint_key(as_db(db()), {
+    npo_id: mine.id,
+    minted_by: staff.id,
+  });
+  await mint_key(as_db(db()), { npo_id: theirs.id, minted_by: staff.id });
+  return { mine: mine.id, theirs: theirs.id, key: key.key };
+};
+
+const read = (token: string | null, query = "") =>
+  history.loader({
+    request: new Request(`https://app.test/api/partner/v1/history${query}`, {
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+    }),
+    params: {},
+    context: {},
+  } as never);
+
+const day = (d: number) =>
+  `2026-01-${String(d).padStart(2, "0")}T00:00:00.000Z`;
+
+let n = 0;
+const put_tx = async (tx: Partial<IBalanceTx> & { npo_id: number }) => {
+  const at = tx.date_created ?? day(1);
+  const row = {
+    id: `tx-${++n}`,
+    date_created: at,
+    date_updated: at,
+    account: "liq" as const,
+    bal_begin: 0,
+    bal_end: 0,
+    amount: 0,
+    amount_units: 0,
+    status: "final" as const,
+    account_other_id: null,
+    account_other: null,
+    ...tx,
+  };
+  await db().insert(bal_txs).values(row);
+  return row.id;
+};
+
+const nav = (date: string, price: number, holders: Record<number, number>) =>
+  db().transaction(async (pg) => {
+    await pg
+      .insert(nav_logs)
+      .values({ date, reason: "test", units: 100, price, is_day: true });
+    await pg.insert(nav_log_positions).values({
+      date,
+      ticker: "CASH",
+      qty: 100 * price,
+      price: 1,
+      value: 100 * price,
+      price_date: date,
+    });
+    for (const [npo_id, units] of Object.entries(holders)) {
+      await pg.insert(nav_holders).values({ date, npo_id: +npo_id, units });
+    }
+  });
+
+const run = async (
+  npo_id: number,
+  id: string,
+  a: { at: string; amount: number; status: string; back?: boolean }
+) => {
+  await db().insert(settlements).values({
+    id,
+    npo_id,
+    date: a.at,
+    amount: a.amount,
+    sources: [],
+    status: a.status,
+  });
+  await db()
+    .insert(payouts)
+    .values({
+      id: `p-${id}`,
+      source_id: `dist-${id}`,
+      npo_id,
+      source: "donation",
+      date: a.at,
+      amount: a.amount,
+      type: a.back ? "returned" : "settled",
+      settled_id: id,
+      settled_date: a.at,
+    });
+};
+
+/** a savings history with an opening balance and a gap, a Fund move, a daily
+ * price and a payout that settled then came back */
+const seed_history = async (npo: number) => {
+  const first = await put_tx({
+    npo_id: npo,
+    account_other: "donation",
+    account_other_id: "don-1",
+    bal_begin: 50,
+    bal_end: 150,
+    amount: 100,
+    date_created: day(1),
+  });
+  // starts at 140, where the last ended at 150
+  const second = await put_tx({
+    npo_id: npo,
+    account_other: "interest",
+    bal_begin: 140,
+    bal_end: 141.25,
+    amount: 1.25,
+    date_created: day(3),
+  });
+  const fund = await put_tx({
+    npo_id: npo,
+    account: "lock",
+    account_other: "liq",
+    account_other_id: "liq-x",
+    status: "pending",
+    bal_begin: 4,
+    bal_end: 3.5,
+    amount: 6,
+    amount_units: 0.5,
+    date_created: day(4),
+  });
+  await nav(day(5), 12, { [npo]: 3.5 });
+  await run(npo, "tr_1", {
+    at: day(6),
+    amount: 80,
+    status: "returned",
+    back: true,
+  });
+  return { first, second, fund };
+};
+
+describe("GET /api/partner/v1/history", () => {
+  test("one oldest-first stream of entries, the opening, a correction, marks and payouts", async () => {
+    const { mine, theirs, key } = await seed_two();
+    const { first, second, fund } = await seed_history(mine);
+    await put_tx({ npo_id: theirs, account_other: "interest", bal_end: 9 });
+
+    const res = await read(key);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const body = await res.json();
+    expect(body.next_cursor).toBeNull();
+    expect(
+      body.items.map((i: { id: string; type: string; at: string }) => [
+        i.id,
+        i.type,
+        i.at,
+      ])
+    ).toEqual([
+      ["opening:savings", "balance.opening", day(1)],
+      [`entry:${first}`, "balance.credited", day(1)],
+      [`correction:${second}`, "balance.correction", day(3)],
+      [`entry:${second}`, "balance.credited", day(3)],
+      [`entry:${fund}`, "balance.moved", day(4)],
+      [`mark:${mine}:${day(5)}`, "balance.marked", day(5)],
+      ["payout:tr_1", "payout.settled", day(6)],
+      ["return:ret_tr_1", "payout.returned", day(6)],
+    ]);
+    const data = (id: string) =>
+      body.items.find((i: { id: string }) => i.id === id).data;
+    expect(data("opening:savings")).toEqual({
+      account: "savings",
+      balance_minor: 5000,
+    });
+    expect(data(`correction:${second}`)).toEqual({
+      account: "savings",
+      amount_minor: 1000,
+      direction: "out",
+      before_entry_id: second,
+    });
+    expect(data(`entry:${fund}`)).toMatchObject({
+      entry_id: fund,
+      account: "investments",
+      status: "pending",
+      amount_minor: 600,
+      units: "0.5",
+      units_before: "4",
+      units_after: "3.5",
+    });
+    expect(data(`mark:${mine}:${day(5)}`)).toEqual({
+      mark_id: `mark:${mine}:${day(5)}`,
+      date: day(5),
+      units: "3.5",
+      price: "12",
+      value_minor: 4200,
+    });
+    expect(data("payout:tr_1")).toEqual({
+      payout_id: "tr_1",
+      amount: 8000,
+      currency: "USD",
+      settled_at: day(6),
+      payment_ids: [],
+    });
+    expect(data("return:ret_tr_1")).toEqual({
+      return_id: "ret_tr_1",
+      payout_id: "tr_1",
+      amount: 8000,
+      currency: "USD",
+      returned_at: null,
+    });
+  });
+
+  test("pages walk the same stream, with no item twice and none skipped", async () => {
+    const { mine, key } = await seed_two();
+    await seed_history(mine);
+    const whole = (await (await read(key)).json()).items.map(
+      (i: { id: string }) => i.id
+    );
+
+    const walked: string[] = [];
+    let cursor: string | null = null;
+    for (let pages = 0; pages < 10; pages++) {
+      const q: string = cursor ? `?limit=3&cursor=${cursor}` : "?limit=3";
+      const body = await (await read(key, q)).json();
+      walked.push(...body.items.map((i: { id: string }) => i.id));
+      cursor = body.next_cursor;
+      if (!cursor) break;
+    }
+    expect(walked).toEqual(whole);
+    expect(walked).toHaveLength(8);
+  });
+
+  test("a payout the site was told of reads as it was told", async () => {
+    const { mine, key } = await seed_two();
+    await run(mine, "tr_2", { at: day(7), amount: 30, status: "paid" });
+    await emit_payout_settled(as_db(db()), {
+      npo_id: mine,
+      payout_id: "tr_2",
+      amount_usd: 30,
+      settled_at: "2026-01-07T01:02:03.000Z",
+      sources: [],
+    });
+
+    const body = await (await read(key)).json();
+
+    expect(body.items).toEqual([
+      {
+        id: "payout:tr_2",
+        type: "payout.settled",
+        at: day(7),
+        data: {
+          payout_id: "tr_2",
+          amount: 3000,
+          currency: "USD",
+          settled_at: "2026-01-07T01:02:03.000Z",
+          payment_ids: [],
+        },
+      },
+    ]);
+  });
+
+  test("an empty history is one empty page", async () => {
+    const { key } = await seed_two();
+    expect(await (await read(key)).json()).toEqual({
+      items: [],
+      next_cursor: null,
+    });
+  });
+
+  test("no key is 401; a bad limit or cursor is 400", async () => {
+    const { key } = await seed_two();
+    expect((await read(null)).status).toBe(401);
+    for (const q of [
+      "?limit=0",
+      "?limit=101",
+      "?limit=abc",
+      "?cursor=***",
+      "?cursor=bm90LWpzb24",
+      `?cursor=${btoa(JSON.stringify({ k: "2026-01-01", r: 0, id: "x" }))}`,
+    ]) {
+      const res = await read(key, q);
+      expect(res.status, q).toBe(400);
+    }
+  });
+});

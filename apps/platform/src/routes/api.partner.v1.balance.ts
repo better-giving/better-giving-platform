@@ -50,6 +50,9 @@ export const loader = partner_route(
           : null,
       payout_blocked: blocked,
       payout_minimum_minor: usd_minor(b.payout_min),
+      // Better Giving is a grantmaker to a 501(c)(3) and the fiscal sponsor
+      // of a group it sponsors: the site words its memo lines by it
+      relationship: b.npo?.fiscal_sponsored ? "fiscally_sponsored" : "grantee",
       manage_url: absolute(
         href("/admin/:id/dashboard/payouts", { id: `${id}` })
       ),
