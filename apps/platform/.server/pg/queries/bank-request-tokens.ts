@@ -3,9 +3,9 @@ import { and, eq, gt, isNull, lt, or } from "drizzle-orm";
 import { bank_change_requests } from "../schema/banking";
 import type { DbOrTx } from "./helpers";
 
-// the confirm link's tokens live apart from `bank-change-requests.ts`: the
-// banking page's filing imports that file, and node:crypto must not reach
-// the browser bundle
+// kept apart from `bank-change-requests.ts`: the banking page's filing
+// imports that file, and its tests also run in the browser test project,
+// where node:crypto doesn't load
 
 type BankRequest = typeof bank_change_requests.$inferSelect;
 
