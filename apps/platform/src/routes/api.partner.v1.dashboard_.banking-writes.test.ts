@@ -710,7 +710,10 @@ describe("POST /dashboard/banking/applications", () => {
   test("the banking read lists only open requests, newest first", async () => {
     const id = await hosted();
     const doc = await uploaded(id);
-    const request = (wise_recipient_id: string, o: object) =>
+    const request = (
+      wise_recipient_id: string,
+      o: { created_at: string; expires_at: string; confirmed_at?: string }
+    ) =>
       db()
         .insert(bank_change_requests)
         .values({
