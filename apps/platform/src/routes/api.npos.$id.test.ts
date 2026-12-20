@@ -65,7 +65,7 @@ describe("GET /api/npos/:id", () => {
     }
   });
 
-  it("points a hosted, ready nonprofit's donate_url at its site, and a not-ready one at Platform", async () => {
+  it("points donate_url at Platform's donate page, even for a nonprofit with a ready site", async () => {
     const db = test_db.current!.db;
     const mk = async (n: number) =>
       (
@@ -81,25 +81,24 @@ describe("GET /api/npos/:id", () => {
           .returning()
       )[0];
     const ready = await mk(1);
-    const pending = await mk(2);
-    await db.insert(hosted_sites).values([
-      {
-        npo_id: ready.id,
-        label: "ready-one",
-        state: "live",
-        ready_at: new Date().toISOString(),
-        partner_key_id: await seed_site_key(db, ready.id),
-      },
-      { npo_id: pending.id, label: "pending-two", state: "live" },
-    ]);
+    const plain = await mk(2);
+    await db.insert(hosted_sites).values({
+      npo_id: ready.id,
+      label: "ready-one",
+      state: "live",
+      ready_at: new Date().toISOString(),
+      partner_key_id: await seed_site_key(db, ready.id),
+    });
 
     const url = async (id: number) =>
       ((await (await get(String(id))).json()) as { donate_url: string })
         .donate_url;
 
-    expect(await url(ready.id)).toBe("https://ready-one.better.giving");
-    expect(await url(pending.id)).toBe(
-      `http://localhost:4200/donate/${pending.id}`
+    expect(await url(ready.id)).toBe(
+      `http://localhost:4200/donate/${ready.id}`
+    );
+    expect(await url(plain.id)).toBe(
+      `http://localhost:4200/donate/${plain.id}`
     );
   });
 

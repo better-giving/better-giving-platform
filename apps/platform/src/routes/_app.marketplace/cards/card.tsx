@@ -15,11 +15,8 @@ export function Card({
   card_img,
   id,
   tagline,
-  donate_url,
 }: EndowmentCard) {
   const banner = image || card_img;
-  // search answers Platform's own donate page too, which stays an in-app link
-  const own_site = donate_url?.includes("/donate/") ? undefined : donate_url;
   return (
     <div className="relative has-[.pending]:grayscale has-[.pending]:pointer-events-none grid grid-rows-subgrid row-span-3 gap-y-0">
       <NavLink
@@ -65,7 +62,7 @@ export function Card({
           classes="justify-self-start grid place-items-center size-9"
         />
         <NavLink
-          to={own_site ?? href("/donate/:id", { id: id.toString() })}
+          to={href("/donate/:id", { id: id.toString() })}
           className="btn btn-primary"
         >
           Donate
