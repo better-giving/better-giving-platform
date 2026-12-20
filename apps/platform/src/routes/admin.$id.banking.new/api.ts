@@ -2,12 +2,11 @@ import type { ActionFunction } from "react-router";
 import * as v from "valibot";
 import { admin_ctx, user_ctx } from "#/.server/auth";
 import { redirectWithSuccess } from "#/.server/toast";
-import { file_bank_application } from "#/pages/admin/banking/file-application";
+import { file_from_page } from "#/pages/admin/banking/file-application";
 import { routes } from "#/pages/admin/routes";
 import { new_bank as schema } from "@/banking/schema";
 import { resp } from "@/helpers/https";
 import { FOREIGN_DOC, may_store_doc } from "$/doc-access";
-import { db } from "$/pg/db";
 
 /** deploy-skew stub: old client bundles still hold `hasLoader: true` for this
  * route and request `.data` on client navigation; returning `{ step: null }`
@@ -42,7 +41,7 @@ export const action: ActionFunction = async (args) => {
     return resp.fail(400, FOREIGN_DOC);
   }
 
-  const filed = await file_bank_application(db, npo_id, {
+  const filed = await file_from_page(npo_id, {
     wise_recipient_id: x.wiseRecipientID,
     bank_summary: x.bankSummary,
     bank_statement_url: statement,

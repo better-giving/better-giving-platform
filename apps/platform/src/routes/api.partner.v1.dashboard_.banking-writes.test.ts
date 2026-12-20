@@ -722,7 +722,7 @@ describe("POST /dashboard/banking/documents", () => {
 });
 
 describe("POST /dashboard/banking/applications", () => {
-  test("wise records the recipient, and a request waits 72 hours for the member: nothing is filed or sent", async () => {
+  test("wise records the recipient, and a request waits 72 hours for the member: nothing is filed, the member's link is queued", async () => {
     const id = await hosted();
     const doc = await uploaded(id);
     recipient_is(4242, "000123456789");
@@ -770,7 +770,13 @@ describe("POST /dashboard/banking/applications", () => {
       },
     ]);
     expect(await bapps_of(id)).toHaveLength(0);
-    expect(enqueue).not.toHaveBeenCalled();
+    // the link is minted when the queue sends it, so no token rides along
+    expect(enqueue).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        id: "bank-request-confirm",
+        payload: { id: r.body.application.id },
+      })
+    );
 
     // the banking read lists it, and leaves the statement and the asker out
     const read = await json(
@@ -856,6 +862,31 @@ describe("POST /dashboard/banking/applications", () => {
     expect(again.body).toEqual(first.body);
     expect(wise_fetch).toHaveBeenCalledTimes(1);
     expect(await requests_of(id)).toHaveLength(1);
+    // the replay asks for the link again: the queue's dedupe and the sender's
+    // hold-off keep it to one email
+    const asked = expect.objectContaining({
+      id: "bank-request-confirm",
+      payload: { id: first.body.application.id },
+    });
+    expect(enqueue.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
+      asked,
+      asked,
+    ]);
+  });
+
+  test("a queue that refuses the link is reported, and the request still stands", async () => {
+    const id = await hosted();
+    const doc = await uploaded(id);
+    recipient_is(4242);
+    enqueue.mockRejectedValueOnce(new Error("queue down"));
+
+    const r = await json(await apply(id, body_for(doc)));
+
+    expect(r.status).toBe(201);
+    expect(await requests_of(id)).toHaveLength(1);
+    expect(report.report_error).toHaveBeenCalledWith(expect.any(Error), {
+      during: "bank request confirm enqueue",
+    });
   });
 
   test("the same key with another body is a conflict", async () => {

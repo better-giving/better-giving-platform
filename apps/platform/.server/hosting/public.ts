@@ -67,6 +67,16 @@ export async function hosted_sites_of(
 export const not_awaiting_site = (): SQL =>
   sql`not exists (select 1 from ${hosted_sites} where ${hosted_sites.npo_id} = ${npos.id} and not (${hosted_sites.state} = 'live' and ${hosted_sites.ready_at} is not null))`;
 
+/** true while the nonprofit has no hosted-site row in any state. a hosted
+ * nonprofit takes gifts on its own site and its data leaves Platform at
+ * cutover, so it never joins a shared fund */
+export const not_hosted = (): SQL =>
+  sql`not exists (select 1 from ${hosted_sites} where ${hosted_sites.npo_id} = ${npos.id})`;
+
+/** the nonprofit can be picked for a shared fund: it opted in and is not hosted */
+export const fund_open = (): SQL<boolean> =>
+  sql<boolean>`(${npos.fund_opt_in} and ${not_hosted()})`;
+
 /** where a donor gives to the nonprofit: its own site when hosted and ready,
  * else Platform's donate page */
 export const donate_url_of = (

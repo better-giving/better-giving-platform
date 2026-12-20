@@ -5,6 +5,8 @@ describe("msg() — dedupe keys are wire-format and must not drift", () => {
   // per-row payload shape varies; rely on the test calling msg() to enforce
   // the shape, not the row tuple.
   const rows: Array<[Kind, Record<string, unknown>, string]> = [
+    // one link email per request; a later ask is the sender's to hold off
+    ["bank-request-confirm", { id: "r1" }, "bank-request.confirm_r1"],
     ["banking-approved", { npo_id: 42 }, "banking.approved_42"],
     // in flight from before the account was recorded
     ["banking-default", { npo_id: 42 }, "banking.default_42"],
@@ -255,6 +257,11 @@ describe("msg() — delivery is wire-format too", () => {
     );
     expect(out).toMatchInlineSnapshot(`
       {
+        "bank-request-confirm": {
+          "dedupe": "bank-request.confirm_x1",
+          "id": "bank-request-confirm",
+          "retries": 3,
+        },
         "banking-approved": {
           "dedupe": "banking.approved_7",
           "id": "banking-approved",

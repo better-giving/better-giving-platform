@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, isNull, lte, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull, lte, ne, sql } from "drizzle-orm";
 import { db } from "../db";
 import { bank_change_requests } from "../schema/banking";
 import type { DbOrTx } from "./helpers";
@@ -28,14 +28,24 @@ export async function lock_npo_bank_accounts(tx: DbOrTx, npo_id: number) {
   );
 }
 
+/** the npo's open requests, leaving out one for `except_wise_id`: the
+ * account a confirmation is filing */
 export async function npo_open_bank_request_count(
   npo_id: number,
-  db_: DbOrTx = db
+  db_: DbOrTx = db,
+  except_wise_id?: string
 ) {
   const [row] = await db_
     .select({ c: count() })
     .from(bank_change_requests)
-    .where(open_for(npo_id, new Date()));
+    .where(
+      and(
+        open_for(npo_id, new Date()),
+        except_wise_id === undefined
+          ? undefined
+          : ne(bank_change_requests.wise_recipient_id, except_wise_id)
+      )
+    );
   return row?.c ?? 0;
 }
 
@@ -88,5 +98,24 @@ export async function bank_request_put(
     })
     .onConflictDoNothing()
     .returning();
+  return row;
+}
+
+export async function bank_request_confirm(
+  tx: DbOrTx,
+  id: string,
+  now = new Date()
+) {
+  await tx
+    .update(bank_change_requests)
+    .set({ confirmed_at: now.toISOString() })
+    .where(eq(bank_change_requests.id, id));
+}
+
+export async function bank_request_get(db_: DbOrTx, id: string) {
+  const [row] = await db_
+    .select()
+    .from(bank_change_requests)
+    .where(eq(bank_change_requests.id, id));
   return row;
 }
