@@ -1,9 +1,10 @@
 name: Smoke
 
 # requests a few paths on the live site right after a Cloudflare Workers Build
-# of the platform finishes on main, so a Worker that crashes at import time
-# (every request a 500) shows up as a red `smoke (<stage>)` status on the
-# commit and a red run, which fires the CI alert.
+# of the platform finishes (production from main, staging from `staging`),
+# so a Worker that crashes at import time (every request a 500) shows up as a
+# red `smoke (<stage>)` status on the commit and a red run, which fires the CI
+# alert.
 #
 # trigger: the `Workers Builds: <worker>` check run that Cloudflare's GitHub
 # app writes on the commit. it completes after the build and the deploy
@@ -30,13 +31,19 @@ env:
 jobs:
   smoke:
     name: smoke
-    # only the platform's two Workers, only a successful build of main. a
-    # failed build already shows red on its own check; docs and blog skip.
+    # only the platform's two Workers, only a successful build of the branch
+    # each deploys from: production from main, staging from `staging` (where
+    # hosted-site changes ship first). a failed build already shows red on its
+    # own check; docs and blog skip.
     if: >-
       github.event.check_run.app.slug == 'cloudflare-workers-and-pages'
       && github.event.check_run.conclusion == 'success'
-      && github.event.check_run.check_suite.head_branch == 'main'
-      && contains(fromJSON('["Workers Builds: better-giving-platform", "Workers Builds: bg-platform-staging"]'), github.event.check_run.name)
+      && (
+        (github.event.check_run.name == 'Workers Builds: better-giving-platform'
+          && github.event.check_run.check_suite.head_branch == 'main')
+        || (github.event.check_run.name == 'Workers Builds: bg-platform-staging'
+          && github.event.check_run.check_suite.head_branch == 'staging')
+      )
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 10
     steps:
