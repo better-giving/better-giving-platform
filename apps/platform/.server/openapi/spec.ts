@@ -12,7 +12,7 @@ import type { TConnectIneligibility } from "@/stripe-connect/eligibility";
 import type { TConnectStatus } from "@/stripe-connect/readiness";
 import type { TSentStanding, TUnsentKind } from "@/stripe-connect/sent";
 import type { V2RecipientAccount } from "@/wise";
-import { CONNECTOR_ACTIONS, HOSTED_SITE_ACTIONS } from "../connector/actions";
+import { CONNECTOR_ACTIONS } from "../connector/actions";
 import {
   BODY_KEYS,
   type BodyKey,
@@ -580,7 +580,7 @@ const connector_ops = (): IOperation[] => [
               type: "array",
               items: {
                 type: "string",
-                enum: [...CONNECTOR_ACTIONS, ...HOSTED_SITE_ACTIONS],
+                enum: [...CONNECTOR_ACTIONS],
               },
             },
           },

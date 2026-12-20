@@ -30,7 +30,7 @@ export const CONNECTOR_ACTIONS = [
 
 /**
  * Actions only a hosted nonprofit's site serves, in the connector's tool names.
- * `hello` does not list them. each side answers an action it lacks with a
+ * `hello` does not list them. Each side answers an action it lacks with a
  * plain problem:
  * a site's own `replaced` names the tool to use, and Platform's `invalid`
  * (`unserved.ts`) points a classic nonprofit at the block actions. A classic
