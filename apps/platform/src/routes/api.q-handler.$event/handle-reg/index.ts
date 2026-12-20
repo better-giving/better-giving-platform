@@ -13,10 +13,8 @@ import { Progress } from "@/reg/progress";
 import type { IReg } from "@/reg/schema";
 import { send_email, send_email_or_throw } from "$/email";
 import { base_url, hubspot, stripe as stripe_env } from "$/env";
-import { get_site } from "$/hosting/registry";
 import { bg_sales } from "$/kit/slack";
 import { wise } from "$/kit/wise";
-import { db } from "$/pg/db";
 import { reg_get } from "$/pg/queries/registration";
 import { REFERRALS, ROLES } from "./constants";
 import {
@@ -199,21 +197,15 @@ export async function handle_reg_updated(reg: IReg) {
         reg_id: reg.id,
       });
     }
-    // accepted with a hosted site: the mail that says so goes out once the site
-    // is ready (`send_welcome`), carries the applicant's join link when they
-    // have one, and is the only one
-    const site = npo_id == null ? null : await get_site(db, npo_id);
-    if (!site?.from_application) {
-      const { node, subject } = registration_approved.template({
-        registrant_first_name: reg.r_first_name || "there",
-        org_name: reg.o_name || undefined,
-        endow_id: npo_id?.toString(),
-        base_url,
-      });
+    const { node, subject } = registration_approved.template({
+      registrant_first_name: reg.r_first_name || "there",
+      org_name: reg.o_name || undefined,
+      endow_id: npo_id?.toString(),
+      base_url,
+    });
 
-      const res = await send_email({ node, subject, to: [reg.r_id] });
-      console.info(res.data?.id);
-    }
+    const res = await send_email({ node, subject, to: [reg.r_id] });
+    console.info(res.data?.id);
   }
 
   // below the status mails and caught, on an at-most-once kind: a wise error

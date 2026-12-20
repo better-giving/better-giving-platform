@@ -9,14 +9,12 @@ import {
 import { stripe } from "$/kit/stripe";
 import type { IPmdClient } from "$/partner/wallet-hosts";
 import type { DbOrTx } from "$/pg/queries/helpers";
-import { is_held_shut } from "$/pg/queries/npo-access";
 
 /**
  * stands up the approved nonprofit's hosted site. every answer is the queue's
  * to read: a return acks, a throw retries.
  *
- * - hosting off by delivery time: acked, nothing written. a nonprofit accepted
- *   with a site stays shut without one, so that is reported for staff.
+ * - hosting off by delivery time: acked, nothing written.
  * - ready: the applicant gets the welcome email once, with their own join link
  *   when they have one, and each other member with a join link gets their own
  *   copy with their own link. a site not from an application, or already
@@ -43,15 +41,7 @@ export async function handle_hosted_site_provision(
   hosting: IHostingClient | null = hosting_client(),
   wallet_domains: IPmdClient = stripe.paymentMethodDomains
 ) {
-  if (!hosting) {
-    if (await is_held_shut(db, p.npo_id)) {
-      report_error(new Error("hosting is off for an accepted nonprofit"), {
-        npo_id: p.npo_id,
-        during: "hosted site provision",
-      });
-    }
-    return;
-  }
+  if (!hosting) return;
 
   let result: Awaited<ReturnType<typeof provision_site>>;
   try {
