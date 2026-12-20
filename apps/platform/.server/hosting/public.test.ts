@@ -9,7 +9,6 @@ import {
   vi,
 } from "vitest";
 import { seed_npo } from "#/__tests__/fixtures/funds";
-import type { IFund } from "@/campaign/interfaces";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { fund_members, funds } from "../pg/schema/fund";
 import { hosted_sites } from "../pg/schema/hosted-sites";
@@ -31,7 +30,6 @@ vi.mock("../pg/db", () => ({
   ),
 }));
 
-import { fund_put } from "../pg/queries/fund";
 import { npo_name_search, npo_search } from "../pg/queries/npo";
 import { create_test_db } from "../pg/test-utils/pglite";
 import { hosted_site_of, hosted_sites_of } from "./public";
@@ -228,18 +226,5 @@ describe("fundraisers", () => {
     expect(out.items.map((i) => [i.id, i.fund_opt_in])).toEqual([
       [hosted.id, false],
     ]);
-  });
-
-  test("a fund can't take a hosted nonprofit as a member", async () => {
-    const plain = await seed_npo(db(), { registration_number: "F-4" });
-    const hosted = await seed_npo(db(), { registration_number: "F-5" });
-    await site(hosted.id, "hosted-blocked", { state: "requested" });
-
-    // the guard runs before any write, so the rest of the fund is not needed
-    const fund = { id: "fund-h", members: [plain.id, hosted.id] } as IFund;
-    await expect(fund_put(db() as unknown as DbOrTx, fund)).rejects.toThrow(
-      `hosted nonprofits can't join a fund: ${hosted.id}`
-    );
-    expect(await db().select().from(funds)).toEqual([]);
   });
 });

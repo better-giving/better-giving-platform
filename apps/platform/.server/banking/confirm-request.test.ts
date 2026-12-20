@@ -210,7 +210,7 @@ describe("the confirm email", () => {
 
 describe("the confirm page", () => {
   test("shows the request a live link names", async () => {
-    const { req, token } = await linked();
+    const { token } = await linked();
 
     expect(await read_confirm_page(as_db(), token)).toEqual({
       status: 200,
@@ -218,7 +218,6 @@ describe("the confirm page", () => {
         state: "ready",
         npo_name: "Bright Path Trust",
         account: "EUR account ending in 6789",
-        expires_at: req.expires_at,
       },
     });
   });

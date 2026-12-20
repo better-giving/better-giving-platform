@@ -72,8 +72,9 @@ export function ConfirmView({
       return (
         <Shell title="This link can't be used">
           <p className="text-gray-11">
-            Confirm links expire after 72 hours. Add the bank account again from
-            your website to get a new one.
+            Confirm links expire after 72 hours, and a newer email replaces an
+            older link. Use the link in our latest email, or add the bank
+            account again from your website once the request expires.
           </p>
         </Shell>
       );
@@ -129,7 +130,7 @@ export default function BankConfirm({
   return (
     <ConfirmView
       page={actionData ?? loaderData}
-      pending={nav.state === "submitting"}
+      pending={nav.state !== "idle" && nav.formMethod === "POST"}
     />
   );
 }

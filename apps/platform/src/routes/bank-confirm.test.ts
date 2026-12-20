@@ -25,11 +25,7 @@ const TOKEN = "A".repeat(43);
 const URL_OF = `https://bg.test/bank-confirm?token=${TOKEN}`;
 
 const shown = { npo_name: "Bright Path Trust", account: "EUR account" };
-const READY: ConfirmPage = {
-  state: "ready",
-  ...shown,
-  expires_at: "2026-12-23T10:00:00.000Z",
-};
+const READY: ConfirmPage = { state: "ready", ...shown };
 
 /** the route behind the framework's own request handler; the entry answers
  * with the data the document would have rendered */

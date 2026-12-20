@@ -20,7 +20,7 @@ import { npos } from "../pg/schema/npo";
  * stays open until it lapses, so it can be confirmed once the rule allows */
 export type ConfirmPage =
   | { state: "gone" }
-  | { state: "ready"; npo_name: string; account: string; expires_at: string }
+  | { state: "ready"; npo_name: string; account: string }
   | { state: "confirmed"; npo_name: string; account: string }
   | { state: "refused"; npo_name: string; account: string; message: string };
 
@@ -54,10 +54,7 @@ export async function read_confirm_page(
     return { page: { state: "confirmed", ...shown }, status: 200 };
   }
   if (lapsed(req.expires_at, now)) return GONE;
-  return {
-    page: { state: "ready", ...shown, expires_at: req.expires_at },
-    status: 200,
-  };
+  return { page: { state: "ready", ...shown }, status: 200 };
 }
 
 /**
