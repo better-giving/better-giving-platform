@@ -443,6 +443,38 @@ describe("GET /api/partner/v1/history", () => {
     ]);
   });
 
+  test("a run stored as delivered before Wise's states were kept reads as settled, by its run's date when no payout carries a day", async () => {
+    const { mine, key } = await seed_two();
+    await run(mine, "tr_old", { at: day(2), amount: 12, status: "settled" });
+    // a run with no payout linked, as some early runs were stored
+    await db()
+      .insert(settlements)
+      .values({
+        id: "tr_bare",
+        npo_id: mine,
+        date: day(3),
+        amount: 6.22,
+        sources: [],
+        status: "settled",
+      });
+
+    const body = await (await read(key)).json();
+
+    expect(
+      body.items.map(
+        (i: {
+          id: string;
+          type: string;
+          at: string;
+          data: { amount: number };
+        }) => [i.id, i.type, i.at, i.data.amount]
+      )
+    ).toEqual([
+      ["payout:tr_old", "payout.settled", day(2), 1200],
+      ["payout:tr_bare", "payout.settled", day(3), 622],
+    ]);
+  });
+
   test("a payout not yet told names its own run's partner payments, in id order, and no other nonprofit's", async () => {
     const { mine, theirs, key } = await seed_two();
     // z goes in and is sourced before b, so only id order puts b first
