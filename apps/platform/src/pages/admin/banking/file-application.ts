@@ -20,6 +20,11 @@ export interface IFilingRefusal {
 
 export type FilingOutcome = { ok: true } | { refusal: IFilingRefusal };
 
+const refused = (
+  status: IFilingRefusal["status"],
+  message: string
+): IFilingRefusal => ({ status, message });
+
 /** why a filing already made for this Wise recipient stops `npo_id` filing
  * it. none when it is the nonprofit's own still under review: a retried
  * submit, whose first try may have filed the row but failed to enqueue */
@@ -28,20 +33,19 @@ export function filed_conflict(
   npo_id: number
 ): IFilingRefusal | undefined {
   if (existing.npo_id !== npo_id) {
-    return {
-      status: 409,
-      message: "This bank account is already registered to another nonprofit",
-    };
+    return refused(
+      409,
+      "This bank account is already registered to another nonprofit"
+    );
   }
   if (existing.status === "rejected") {
-    return {
-      status: 409,
-      message:
-        "This bank account was rejected. Contact support, or use different account details.",
-    };
+    return refused(
+      409,
+      "This bank account was rejected. Contact support, or use different account details."
+    );
   }
   if (existing.status !== "under-review") {
-    return { status: 409, message: "This bank account is already on file" };
+    return refused(409, "This bank account is already on file");
   }
   return undefined;
 }
@@ -71,7 +75,7 @@ export async function file_bank_application(
   if (!filed) {
     const existing = await bapp_get(x.wise_recipient_id, db);
     if (!existing) {
-      return { refusal: { status: 400, message: MAX_BANK_ACCOUNTS_MSG } };
+      return { refusal: refused(400, MAX_BANK_ACCOUNTS_MSG) };
     }
     const conflict = filed_conflict(existing, npo_id);
     if (conflict) return { refusal: conflict };
