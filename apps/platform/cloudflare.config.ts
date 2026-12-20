@@ -381,8 +381,8 @@ const STAGES = {
     hyperdrive_id: "c016e85fa44e49d1bffac9e77c05e3c5",
     // no HOSTING_CONTROL here until hosted sites launch: hosting_client() reads
     // the binding as "hosting on", and with it every approval reserves a site
-    // and holds the applicant's approval email and admin until it is ready.
-    // hosted-site work ships on staging first
+    // and holds the applicant's approval email and admin until the site is
+    // ready. staging binds it, so hosted sites run there first
     hosting_platform: null,
     hosting_dispatcher: "hosting-dispatcher",
     secrets: [...SECRETS, ...PRODUCTION_SECRETS],

@@ -273,8 +273,8 @@ export const loader = async ({ request, url }: Route.LoaderArgs) => {
   const told =
     url.searchParams.has("site_denied") || url.searchParams.has("site_error");
   if (user && !told) return redirect(to ?? (await post_auth_destination(user)));
-  // with hosting off (production until hosted sites launch) no site exists to
-  // sign in with, so the option isn't offered
+  // with hosting off no site exists to sign in with, so the page hides
+  // hosted-site sign-in
   const hosting = hosting_client() !== null;
   return { to: to || href("/marketplace"), site_domain, hosting };
 };

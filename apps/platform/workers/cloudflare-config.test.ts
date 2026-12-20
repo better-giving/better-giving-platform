@@ -129,7 +129,8 @@ describe("cloudflare.config.ts stages", () => {
   });
 
   // hosting_client() counts a HOSTING_CONTROL binding as hosting on, and then
-  // every approval reserves a hosted site. hosted sites launch on staging first
+  // every approval reserves a hosted site, so production stays unbound until
+  // hosted sites launch
   test("only staging binds HOSTING_CONTROL", async () => {
     expect((await load()).env.HOSTING_CONTROL).toBeDefined();
     expect((await load("production")).env).not.toHaveProperty(

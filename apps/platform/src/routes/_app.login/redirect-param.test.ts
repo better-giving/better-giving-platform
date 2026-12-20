@@ -193,8 +193,6 @@ describe("/login ?redirect=", () => {
     }
   });
 
-  // production has no hosting until hosted sites launch, and with no site to
-  // sign in with, the page leaves the option out
   it("offers hosted-site sign-in only where hosting is on", async () => {
     vi.stubEnv("HOSTING_URL", "https://hosting.test");
     vi.stubEnv("HOSTING_TOKEN", "hosting-token");
