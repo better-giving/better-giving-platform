@@ -6,6 +6,8 @@ import {
   type EntryContext,
   RouterProvider,
   type ServerBuild,
+  useActionData,
+  useLoaderData,
 } from "react-router";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { ConfirmPage } from "$/banking/confirm-request";
@@ -83,6 +85,29 @@ const html_of = (page: ConfirmPage) => {
     .replaceAll("&quot;", '"');
 };
 
+/** the route's own page, seeded with what the loader and the post answered */
+const route_html = (loaded: ConfirmPage, answered: ConfirmPage) => {
+  function Page() {
+    return createElement(route.default as any, {
+      loaderData: useLoaderData(),
+      actionData: useActionData(),
+    });
+  }
+  const router = createMemoryRouter(
+    [{ id: "bank", path: "/b", loader: () => loaded, Component: Page }],
+    {
+      initialEntries: ["/b"],
+      hydrationData: {
+        loaderData: { bank: loaded },
+        actionData: { bank: answered },
+      },
+    }
+  );
+  return renderToStaticMarkup(createElement(RouterProvider, { router }))
+    .replaceAll("&#x27;", "'")
+    .replaceAll("&quot;", '"');
+};
+
 beforeEach(() => {
   read.mockReset();
   confirm.mockReset();
@@ -111,6 +136,11 @@ describe("/bank-confirm", () => {
     const res = await serve({ method: "POST", body: new FormData() });
 
     expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      state: "refused",
+      ...shown,
+      message: "Max 10",
+    });
     expect(confirm).toHaveBeenCalledWith(expect.anything(), TOKEN);
     private_headers(res);
   });
@@ -136,6 +166,24 @@ describe("the page", () => {
     expect(forms[0]).toContain('method="post"');
     expect(html).toContain('type="submit"');
   });
+
+  test.each([
+    [
+      { state: "refused", ...shown, message: "Max 10 payout methods allowed" },
+      "Max 10 payout methods allowed",
+    ],
+    [{ state: "gone" }, "This link can't be used"],
+  ] as [ConfirmPage, string][])(
+    "after the post, the route shows the post's answer (%o), not the loaded form",
+    (answer, text) => {
+      // a refused or lapsed answer doesn't reload the page, and the loader
+      // would still read "ready" for a refused request
+      const html = route_html(READY, answer);
+
+      expect(html).toContain(text);
+      expect(html).not.toContain("<form");
+    }
+  );
 
   test.each([
     [{ state: "gone" }, "This link can't be used"],
