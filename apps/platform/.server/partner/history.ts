@@ -93,8 +93,9 @@ const told_run = (npo_id: number, prefix: string, run: unknown) => sql`
   where e.npo_id = ${npo_id} and e.dedupe_key = ${prefix} || ${run}`;
 
 /** a payout settled as the rebuild counts it (reconcile.ts `payout_events`):
- * money moved, and Wise sent it (or a run stored before Wise's own states
- * were kept says so) or a payout still carries the day it did.
+ * money moved, and the run is stored delivered (`DELIVERED_STATES`: sent by
+ * Wise, paid another way, or a run's `settled` from before Wise's own states
+ * were kept) or a payout still carries the day it did.
  * dated as it was told while that event is kept, so a later bounce, late
  * delivery or re-send doesn't move it; else by the first day a payout of it
  * settled, else by the run's own date. a
