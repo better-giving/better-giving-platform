@@ -55,7 +55,7 @@ import { bal_txs } from "../pg/schema/bal-tx";
 import { banking_apps } from "../pg/schema/banking";
 import { dists } from "../pg/schema/dist";
 import { donations } from "../pg/schema/donation";
-import { nav_log_positions, nav_logs } from "../pg/schema/nav";
+import { nav_holders, nav_log_positions, nav_logs } from "../pg/schema/nav";
 import { npos } from "../pg/schema/npo";
 import { owed_amounts, owed_entries, owed_notices } from "../pg/schema/owed";
 import {
@@ -1499,6 +1499,209 @@ describe("balance body against the published schema", () => {
     expect([...props.payout_blocked.enum].sort()).toEqual(
       [...Object.keys(reasons), null].sort()
     );
+  });
+});
+
+describe("history body against the published schemas", () => {
+  const schemas = doc.components.schemas as Record<string, Json>;
+  /** the inline shapes of an item's `data`, found by their description */
+  const inline = (needle: string) =>
+    (
+      schemas.PartnerHistoryItem.properties as Record<
+        string,
+        { oneOf: (Json & { description?: string })[] }
+      >
+    ).data.oneOf.find((s) => s.description?.includes(needle))!;
+  const data_schema = (type: string): Json => {
+    if (type === "balance.marked") return schemas.PartnerBalanceMarked;
+    if (type === "balance.opening") return inline("`balance.opening`");
+    if (type === "balance.correction") return inline("`balance.correction`");
+    if (type === "payout.settled") return schemas.PartnerPayoutSettled;
+    if (type === "payout.returned") return inline("`payout.returned`");
+    return schemas.PartnerBalanceEntry;
+  };
+
+  const seed = async () => {
+    const { db } = test_db.current!;
+    const { npo, key } = await keyed_npo("hist-schema");
+    let i = 0;
+    const tx = (o: Partial<typeof bal_txs.$inferInsert>) => {
+      const at = `2026-02-0${++i}T00:00:00.000Z`;
+      return db.insert(bal_txs).values({
+        id: `tx-hist-schema-${i}`,
+        date_created: at,
+        date_updated: at,
+        npo_id: npo.id,
+        account: "liq",
+        bal_begin: 0,
+        bal_end: 0,
+        amount: 0,
+        amount_units: 0,
+        status: "final",
+        account_other_id: null,
+        account_other: null,
+        ...o,
+      });
+    };
+    // an opening balance, then a start that differs from the last end
+    await tx({
+      account_other: "donation",
+      account_other_id: "don-hs",
+      bal_begin: 50,
+      bal_end: 150,
+      amount: 100,
+    });
+    await tx({
+      account_other: "interest",
+      bal_begin: 140,
+      bal_end: 141.25,
+      amount: 1.25,
+    });
+    await tx({
+      account_other: "refund",
+      account_other_id: "don-hs",
+      bal_begin: 141.25,
+      bal_end: 140.25,
+      amount: 1,
+    });
+    await tx({
+      account_other: "adjustment",
+      bal_begin: 140.25,
+      bal_end: 143.25,
+      amount: 3,
+    });
+    await tx({
+      account: "lock",
+      account_other: "liq",
+      account_other_id: "liq-hs",
+      status: "pending",
+      bal_begin: 4,
+      bal_end: 3.5,
+      amount: 6,
+      amount_units: 0.5,
+    });
+    await tx({
+      account: "lock",
+      account_other: "grant",
+      account_other_id: "grant-hs",
+      bal_begin: 5,
+      bal_end: 4,
+      amount: 12,
+      amount_units: 1,
+    });
+    const mark_at = "2026-02-10T00:00:00.000Z";
+    await db.transaction(async (pg) => {
+      await pg.insert(nav_logs).values({
+        date: mark_at,
+        reason: "seed",
+        units: 100,
+        price: 12,
+        is_day: true,
+      });
+      await pg.insert(nav_log_positions).values({
+        date: mark_at,
+        ticker: "CASH",
+        qty: 1200,
+        price: 1,
+        value: 1200,
+        price_date: mark_at,
+      });
+      await pg
+        .insert(nav_holders)
+        .values({ date: mark_at, npo_id: npo.id, units: 3.5 });
+    });
+    const paid_at = "2026-02-11T00:00:00.000Z";
+    await db.insert(settlements).values({
+      id: "tr-hist-schema",
+      npo_id: npo.id,
+      date: paid_at,
+      amount: 80,
+      sources: [],
+      status: "returned",
+    });
+    await db.insert(payouts).values({
+      id: "p-tr-hist-schema",
+      source_id: "dist-tr-hist-schema",
+      npo_id: npo.id,
+      source: "donation",
+      date: paid_at,
+      amount: 80,
+      type: "returned",
+      settled_id: "tr-hist-schema",
+      settled_date: paid_at,
+    });
+    const mod = await route_module("api.partner.v1.history");
+    if (!mod.loader) throw new Error("history loader");
+    const res = await mod.loader({
+      request: new Request("https://bg.test/api/partner/v1/history", {
+        headers: { authorization: `Bearer ${key.key}` },
+      }),
+      params: {},
+      context: {},
+    });
+    expect(res.status).toBe(200);
+    return res.json() as Promise<{
+      items: { id: string; type: string; at: string; data: Json }[];
+      next_cursor: string | null;
+    }>;
+  };
+
+  test("a real history page validates, one of each item type, and the validator refuses a renamed field", async () => {
+    const body = await seed();
+
+    // the page and the item envelope, the item's data against its own shape
+    const page = (op_of("list_history").responses!["200"] as {
+      content: Record<string, { schema: Json & { properties: Json } }>;
+    }).content["application/json"].schema;
+    expect(
+      schema_errors(
+        {
+          ...page,
+          properties: { ...page.properties, items: { type: "array" } },
+        },
+        body
+      )
+    ).toEqual([]);
+    expect(new Set(body.items.map((i) => i.type))).toEqual(
+      new Set([
+        "balance.credited",
+        "balance.moved",
+        "balance.withdrawn",
+        "balance.refunded",
+        "balance.adjusted",
+        "balance.marked",
+        "balance.opening",
+        "balance.correction",
+        "payout.settled",
+        "payout.returned",
+      ])
+    );
+    for (const item of body.items) {
+      expect(
+        schema_errors(schemas.PartnerHistoryItem, { ...item, data: {} }),
+        item.id
+      ).toEqual([]);
+      expect(
+        schema_errors(data_schema(item.type), item.data),
+        `${item.id} ${item.type}`
+      ).toEqual([]);
+    }
+
+    // proves the check is live, on an entry of each account
+    for (const account of ["savings", "investments"]) {
+      const entry = body.items.find(
+        (i) => "entry_id" in i.data && i.data.account === account
+      )!;
+      const { entry_id, ...renamed } = entry.data;
+      expect(
+        schema_errors(data_schema(entry.type), { ...renamed, id: entry_id }),
+        account
+      ).toEqual(["$.entry_id: missing", "$.id: not in schema"]);
+    }
+    const mark = body.items.find((i) => i.type === "balance.marked")!;
+    expect(
+      schema_errors(data_schema(mark.type), { ...mark.data, value_minor: 1.5 })
+    ).toEqual(["$.value_minor: expected integer, got number"]);
   });
 });
 

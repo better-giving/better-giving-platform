@@ -79,7 +79,7 @@ describe("hosted_endpoint_types", () => {
     expect(await hosted_endpoint_types(db())).toBe(0);
   });
 
-  test("keeps any type the endpoint takes, and leaves a hosted nonprofit's other endpoints and non-hosted ones as they are", async () => {
+  test("gives only a hosted site's own endpoint every type, leaving the same nonprofit's other endpoints and non-hosted nonprofits' as they are", async () => {
     const hosted = await npo();
     await t.db.insert(hosted_sites).values({ npo_id: hosted, label: "bravo" });
     const own = await endpoint(hosted, events_url("bravo"), [

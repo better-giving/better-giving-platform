@@ -39,8 +39,10 @@ const { payouts, settlements } = await import("$/pg/schema/payout");
 const { partner_events, partner_keys, partner_tenants } =
   await import("$/pg/schema/partner");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
-const { mint_key } = await import("$/partner/keys");
-const { emit_payout_settled } = await import("$/partner/payment-events");
+const { mint_key, revoke_key } = await import("$/partner/keys");
+const { emit_payout_returned, emit_payout_settled } = await import(
+  "$/partner/payment-events"
+);
 const history = await import("./api.partner.v1.history");
 
 type Db = Parameters<typeof mint_key>[0];
@@ -80,7 +82,13 @@ const seed_two = async () => {
     minted_by: staff.id,
   });
   await mint_key(as_db(db()), { npo_id: theirs.id, minted_by: staff.id });
-  return { mine: mine.id, theirs: theirs.id, key: key.key };
+  return {
+    mine: mine.id,
+    theirs: theirs.id,
+    key: key.key,
+    key_id: key.id,
+    staff: staff.id,
+  };
 };
 
 const read = (token: string | null, query = "") =>
@@ -326,6 +334,142 @@ describe("GET /api/partner/v1/history", () => {
     ]);
   });
 
+  test("another nonprofit's marks, payouts and entries never reach this key's history", async () => {
+    const { mine, theirs, key } = await seed_two();
+    await seed_history(mine);
+    const ids_before = (await (await read(key)).json()).items;
+
+    // theirs holds units on a day mine holds none, and on the day mine does
+    await nav(day(2), 7, { [theirs]: 2 });
+    await db()
+      .insert(nav_holders)
+      .values({ date: day(5), npo_id: theirs, units: 9 });
+    await run(theirs, "tr_theirs", {
+      at: day(6),
+      amount: 55,
+      status: "returned",
+      back: true,
+    });
+    await emit_payout_settled(as_db(db()), {
+      npo_id: theirs,
+      payout_id: "tr_theirs",
+      amount_usd: 55,
+      settled_at: day(6),
+      sources: [],
+    });
+    await put_tx({
+      npo_id: theirs,
+      account_other: "interest",
+      bal_begin: 3,
+      bal_end: 4,
+      amount: 1,
+      date_created: day(2),
+    });
+
+    expect((await (await read(key)).json()).items).toEqual(ids_before);
+  });
+
+  test("a cancelled savings entry is listed but never starts or ends a balance chain", async () => {
+    const { mine, key } = await seed_two();
+    const a = await put_tx({
+      npo_id: mine,
+      account_other: "donation",
+      account_other_id: "don-a",
+      bal_begin: 10,
+      bal_end: 20,
+      amount: 10,
+      date_created: day(1),
+    });
+    // would read as a gap on both sides if the chain counted it
+    const dropped = await put_tx({
+      npo_id: mine,
+      account_other: "donation",
+      account_other_id: "don-c",
+      status: "cancelled",
+      bal_begin: 99,
+      bal_end: 99,
+      amount: 5,
+      date_created: day(2),
+    });
+    const b = await put_tx({
+      npo_id: mine,
+      account_other: "interest",
+      bal_begin: 20,
+      bal_end: 30,
+      amount: 10,
+      date_created: day(3),
+    });
+
+    const body = await (await read(key)).json();
+
+    expect(
+      body.items.map((i: { id: string; data: { status?: string } }) => [
+        i.id,
+        i.data.status,
+      ])
+    ).toEqual([
+      ["opening:savings", undefined],
+      [`entry:${a}`, "final"],
+      [`entry:${dropped}`, "cancelled"],
+      [`entry:${b}`, "final"],
+    ]);
+  });
+
+  test("no opening balance is told when the first savings entry starts from zero", async () => {
+    const { mine, key } = await seed_two();
+    const first = await put_tx({
+      npo_id: mine,
+      account_other: "donation",
+      account_other_id: "don-z",
+      bal_begin: 0,
+      bal_end: 5,
+      amount: 5,
+      date_created: day(1),
+    });
+
+    const body = await (await read(key)).json();
+
+    expect(body.items.map((i: { id: string }) => i.id)).toEqual([
+      `entry:${first}`,
+    ]);
+  });
+
+  test("a payout return the site was told of reads as it was told", async () => {
+    const { mine, key } = await seed_two();
+    await run(mine, "tr_3", {
+      at: day(8),
+      amount: 40,
+      status: "returned",
+      back: true,
+    });
+    await emit_payout_settled(as_db(db()), {
+      npo_id: mine,
+      payout_id: "tr_3",
+      amount_usd: 40,
+      settled_at: day(8),
+      sources: [],
+    });
+    await emit_payout_returned(as_db(db()), {
+      npo_id: mine,
+      payout_id: "tr_3",
+      return_id: "ret_tr_3",
+      amount_usd: 25,
+      returned_at: "2026-01-09T01:02:03.000Z",
+    });
+
+    const body = await (await read(key)).json();
+
+    expect(
+      body.items.find((i: { id: string }) => i.id === "return:ret_tr_3").data
+    ).toEqual({
+      return_id: "ret_tr_3",
+      payout_id: "tr_3",
+      amount: 2500,
+      currency: "USD",
+      returned_at: "2026-01-09T01:02:03.000Z",
+    });
+  });
+
   test("an empty history is one empty page", async () => {
     const { key } = await seed_two();
     expect(await (await read(key)).json()).toEqual({
@@ -334,9 +478,10 @@ describe("GET /api/partner/v1/history", () => {
     });
   });
 
-  test("no key is 401; a bad limit or cursor is 400", async () => {
-    const { key } = await seed_two();
+  test("no key, a made-up key or a revoked key is 401; a bad limit or cursor is 400", async () => {
+    const { key, key_id, mine, staff } = await seed_two();
     expect((await read(null)).status).toBe(401);
+    expect((await read("nope")).status).toBe(401);
     for (const q of [
       "?limit=0",
       "?limit=101",
@@ -348,5 +493,12 @@ describe("GET /api/partner/v1/history", () => {
       const res = await read(key, q);
       expect(res.status, q).toBe(400);
     }
+
+    await revoke_key(as_db(db()), {
+      id: key_id,
+      npo_id: mine,
+      revoked_by: staff,
+    });
+    expect((await read(key)).status).toBe(401);
   });
 });

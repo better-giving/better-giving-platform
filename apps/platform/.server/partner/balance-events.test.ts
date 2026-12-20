@@ -26,6 +26,7 @@ const { partner_events, partner_keys, partner_tenants } =
 const { create_test_db } = await import("../pg/test-utils/pglite");
 const { mint_key } = await import("./keys");
 const { balance_events } = await import("./balance-events");
+const { BATCH } = await import("./reconcile");
 
 type Db = Parameters<typeof balance_events>[0];
 const as_db = (x: unknown) => x as Db;
@@ -133,8 +134,10 @@ describe("balance_events", () => {
       amount_units: 25.25,
       date_created: at,
     });
+    const moved_at = ago(DAY);
     const move = await put_tx({
       npo_id: npo,
+      date_created: moved_at,
       account: "lock",
       account_other: "liq",
       account_other_id: "liq-1",
@@ -178,8 +181,8 @@ describe("balance_events", () => {
         units: "2.376543211",
         units_before: "12.5",
         units_after: "10.123456789",
-        created_at: expect.any(String),
-        updated_at: expect.any(String),
+        created_at: moved_at,
+        updated_at: moved_at,
       },
     ]);
 
@@ -223,7 +226,7 @@ describe("balance_events", () => {
     expect(told[1].data.updated_at).toBe(approved);
   });
 
-  test("an adjustment's direction follows the balance, and a refund reads as money out", async () => {
+  test("an adjustment's direction follows the balance, a refund reads as money out, and a dividend is a credit", async () => {
     const npo = await tenant();
     await put_tx({
       npo_id: npo,
@@ -240,6 +243,17 @@ describe("balance_events", () => {
       bal_begin: 7,
       bal_end: 6,
       amount: 1,
+      date_created: ago(2 * DAY),
+    });
+    await put_tx({
+      npo_id: npo,
+      account: "lock",
+      account_other: "dividend",
+      account_other_id: "div-1",
+      bal_begin: 1,
+      bal_end: 1.5,
+      amount: 6,
+      amount_units: 0.5,
     });
     await balance_events(db());
 
@@ -248,7 +262,115 @@ describe("balance_events", () => {
     ).toEqual([
       ["balance.adjusted", "adjustment", "out"],
       ["balance.refunded", "refund", "out"],
+      ["balance.credited", "dividend", "in"],
     ]);
+  });
+
+  test("a backlog past one batch drains oldest first across runs, each entry told once", async () => {
+    const npo = await tenant();
+    const ids: string[] = [];
+    // BATCH + 1 entries, a minute apart, oldest first
+    for (let i = 0; i <= BATCH; i++) {
+      ids.push(
+        await put_tx({
+          npo_id: npo,
+          account_other: "interest",
+          bal_end: 1,
+          date_created: ago((BATCH + 2 - i) * 60_000),
+        })
+      );
+    }
+    const told = async () =>
+      (await rows_of(npo)).map((e) => e.data.entry_id as string);
+
+    expect(await balance_events(db())).toHaveLength(BATCH);
+    expect(await told()).toEqual(ids.slice(0, BATCH));
+
+    expect(await balance_events(db())).toHaveLength(1);
+    expect(await told()).toEqual(ids);
+
+    expect(await balance_events(db())).toEqual([]);
+    expect(await told()).toEqual(ids);
+  });
+
+  test("a backlog of marks past one batch drains oldest first across runs", async () => {
+    const npo = await tenant();
+    const HOUR = 60 * 60 * 1000;
+    const dates: string[] = [];
+    for (let i = 0; i <= BATCH; i++) {
+      const date = ago((BATCH + 2 - i) * HOUR);
+      dates.push(date);
+      await nav_log(date, 2);
+      await t.db.insert(nav_holders).values({ date, npo_id: npo, units: 1 });
+    }
+    const told = async () =>
+      (await rows_of(npo)).map((e) => e.data.date as string);
+
+    await balance_events(db());
+    expect(await told()).toEqual(dates.slice(0, BATCH));
+
+    await balance_events(db());
+    expect(await told()).toEqual(dates);
+
+    expect(await balance_events(db())).toEqual([]);
+    expect(await told()).toEqual(dates);
+  });
+
+  test("each tenant's mark is its own units on the same day, and a tenant holding none is told none", async () => {
+    const a = await tenant();
+    const b = await tenant();
+    const none = await tenant();
+    const date = ago(2 * DAY);
+    await nav_log(date, 2);
+    await t.db.insert(nav_holders).values([
+      { date, npo_id: a, units: 10 },
+      { date, npo_id: b, units: 3 },
+    ]);
+
+    await balance_events(db());
+
+    expect(await data_of(a)).toEqual([
+      {
+        type: "balance.marked",
+        mark_id: `mark:${a}:${date}`,
+        date,
+        units: "10",
+        price: "2",
+        value_minor: 2000,
+      },
+    ]);
+    expect(await data_of(b)).toEqual([
+      {
+        type: "balance.marked",
+        mark_id: `mark:${b}:${date}`,
+        date,
+        units: "3",
+        price: "2",
+        value_minor: 600,
+      },
+    ]);
+    expect(await data_of(none)).toEqual([]);
+    // one tenant's told mark does not silence the other's, nor a re-run
+    expect(await balance_events(db())).toEqual([]);
+    expect(await t.db.select().from(partner_events)).toHaveLength(2);
+  });
+
+  test("a mark told to one tenant is still owed to another that has not been told it", async () => {
+    const a = await tenant();
+    const b = await tenant();
+    const date = ago(2 * DAY);
+    await nav_log(date, 2);
+    await t.db.insert(nav_holders).values({ date, npo_id: a, units: 10 });
+    await balance_events(db());
+    expect(await data_of(b)).toEqual([]);
+
+    await t.db.insert(nav_holders).values({ date, npo_id: b, units: 4 });
+    await balance_events(db());
+
+    expect((await data_of(b)).map((e) => [e.units, e.value_minor])).toEqual([
+      ["4", 800],
+    ]);
+    expect(await events_of(t.db, a)).toHaveLength(1);
   });
 
   test("tells nothing for a nonprofit with no tenant, an entry last changed before its tenant existed, or one past the rebuild window", async () => {

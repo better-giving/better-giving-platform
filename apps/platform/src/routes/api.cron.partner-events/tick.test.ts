@@ -109,6 +109,17 @@ describe("api.cron.partner-events", () => {
     expect(sweep_events).toHaveBeenCalledOnce();
   });
 
+  test("a balance pass that throws still lets the retry sweep run in the same tick, and pushes nothing", async () => {
+    balance_events.mockRejectedValueOnce(new Error("db is down"));
+
+    const ok = await partner_events_tick();
+
+    expect(ok).toBe(false);
+    expect(hosted_endpoint_types).toHaveBeenCalledOnce();
+    expect(push_events).not.toHaveBeenCalled();
+    expect(sweep_events).toHaveBeenCalledOnce();
+  });
+
   test("the stop sweep's budget leaves the event sweep its own, with time to spare, inside the cron wall-time ceiling", () => {
     // the spare covers the stop and send in flight at each budget's end, and
     // the wallet, availability and reconcile passes between them
