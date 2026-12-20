@@ -142,12 +142,14 @@ describe("PUT allocation", () => {
     expect(await stored(id)).toEqual({ cash: 50, liq: 30, lock: 20 });
   });
 
-  test("the same split again answers the same and leaves the same row", async () => {
-    const id = await hosted();
+  test("a stored split is replaced, and the same split again answers the same", async () => {
+    const id = await hosted({ allocation: { cash: 100, liq: 0, lock: 0 } });
 
     const first = await json(await put(id, split(0, 0, 100)));
-    const again = await json(await put(id, split(0, 0, 100)));
+    expect(first.status).toBe(200);
+    expect(await stored(id)).toEqual({ cash: 0, liq: 0, lock: 100 });
 
+    const again = await json(await put(id, split(0, 0, 100)));
     expect(again).toEqual(first);
     expect(await stored(id)).toEqual({ cash: 0, liq: 0, lock: 100 });
   });
@@ -166,20 +168,21 @@ describe("PUT allocation", () => {
     expect(await stored(id)).toEqual({ cash: 100, liq: 0, lock: 0 });
   });
 
-  test("a percent out of range is refused in the page's words, naming each such field", async () => {
+  test("a percent out of range is refused in the page's words, naming every such field so one retry can fix them", async () => {
     const id = await hosted();
 
-    const over = await json(await put(id, split(-10, 110, 0)));
+    const over = await json(await put(id, split(120, -10, -10)));
     expect(over.status).toBe(422);
     expect(over.body.code).toBe("unprocessable");
     // the page reports its first issue, and its schema reads savings first
     expect(over.body.detail).toBe(
-      "Invalid value: Expected <=100 but received 110"
+      "Invalid value: Expected >=0 but received -10"
     );
     // while errors keep the body's order
     expect(over.body.errors).toEqual([
       { path: "grants_pct", message: "is not valid" },
       { path: "savings_pct", message: "is not valid" },
+      { path: "investments_pct", message: "is not valid" },
     ]);
 
     const under = await json(await put(id, split(50, 60, -10)));
@@ -191,23 +194,6 @@ describe("PUT allocation", () => {
       { path: "investments_pct", message: "is not valid" },
     ]);
 
-    expect(await stored(id)).toBeNull();
-  });
-
-  test("all three out of range are all named, so one retry can fix them", async () => {
-    const id = await hosted();
-
-    // whole numbers pass the body's shape and reach the page's range rule
-    const r = await json(await put(id, split(120, -10, -10)));
-
-    expect(r.status).toBe(422);
-    expect(r.body.code).toBe("unprocessable");
-    expect(r.body.detail).toBe("Invalid value: Expected >=0 but received -10");
-    expect(r.body.errors).toEqual([
-      { path: "grants_pct", message: "is not valid" },
-      { path: "savings_pct", message: "is not valid" },
-      { path: "investments_pct", message: "is not valid" },
-    ]);
     expect(await stored(id)).toBeNull();
   });
 

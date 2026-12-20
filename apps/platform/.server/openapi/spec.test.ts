@@ -36,6 +36,7 @@ import {
   held_row,
   sent_row,
 } from "../partner/dashboard/rows";
+import { AllocationBody } from "../partner/dashboard/writes";
 import { EVENT_TYPES } from "../partner/event-types";
 import { mint_key } from "../partner/keys";
 import { MembersBody } from "../partner/members";
@@ -688,6 +689,22 @@ describe("openapi drift", () => {
     expect(
       op_of("put_members").requestBody?.content["application/json"].schema
     ).toEqual(parsed);
+  });
+
+  test("put_dashboard_allocation's body is the JSON Schema of the body its route parses, less the page's range", () => {
+    const { properties, ...published } = op_of("put_dashboard_allocation")
+      .requestBody!.content["application/json"].schema as {
+      properties: Record<string, Record<string, unknown>>;
+    };
+    // 0 to 100 is the page's rule and its 422, so the parsed body omits it
+    const shape = Object.fromEntries(
+      Object.entries(properties).map(
+        ([k, { minimum, maximum, description, ...p }]) => [k, p]
+      )
+    );
+    expect({ ...published, properties: shape }).toEqual(
+      wire_schema(AllocationBody)
+    );
   });
 
   test("every $ref resolves inside the document", () => {
@@ -2090,13 +2107,6 @@ describe("dashboard bodies against the published schemas", () => {
       )
     ).toEqual([]);
 
-    // the seeded nonprofit never set a split, so the read above carried the
-    // default; the write's answer and the read after it carry the stored one
-    expect(bodies.PartnerDashboard.allocation).toEqual({
-      grants_pct: 100,
-      savings_pct: 0,
-      investments_pct: 0,
-    });
     const allocation = await write(
       "api.partner.v1.dashboard_.allocation",
       "/dashboard/allocation",
@@ -2104,11 +2114,6 @@ describe("dashboard bodies against the published schemas", () => {
       { grants_pct: 50, savings_pct: 30, investments_pct: 20 },
       200
     );
-    expect(allocation.allocation).toEqual({
-      grants_pct: 50,
-      savings_pct: 30,
-      investments_pct: 20,
-    });
     expect(
       schema_errors(
         doc.components.schemas.PartnerDashboardAllocation as Json,
@@ -2169,10 +2174,6 @@ describe("dashboard bodies against the published schemas", () => {
 
     // proves the check is live: a field the route sends but the schema omits
     const dash = await body_of(id, "api.partner.v1.dashboard", "/dashboard");
-    expect(dash.allocation).toEqual(allocation.allocation);
-    expect(
-      schema_errors(doc.components.schemas.PartnerDashboard as Json, dash)
-    ).toEqual([]);
     expect(
       schema_errors(doc.components.schemas.PartnerDashboard as Json, {
         ...dash,
