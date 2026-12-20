@@ -6,10 +6,21 @@ const q = vi.hoisted(() => ({
   bapp_get: vi.fn(),
   bapp_put: vi.fn(),
   npo_bapp_count: vi.fn(),
+  lock: vi.fn(),
+  open_count: vi.fn(),
   enqueue: vi.fn(),
 }));
 
-vi.mock("$/pg/db", () => ({ db: {} }));
+/** the transaction handle the filing runs in */
+const TX = vi.hoisted(() => ({ tx: true }));
+
+vi.mock("$/pg/db", () => ({
+  db: { transaction: (fn: (tx: unknown) => unknown) => fn(TX) },
+}));
+vi.mock("$/pg/queries/bank-change-requests", () => ({
+  lock_npo_bank_accounts: q.lock,
+  npo_open_bank_request_count: q.open_count,
+}));
 vi.mock("$/pg/queries/banking", () => ({
   bapp_get: q.bapp_get,
   bapp_put: q.bapp_put,
@@ -27,7 +38,6 @@ vi.mock("#/.server/toast", async () => {
 // --- imports (after mocks hoisted) ---
 
 import { admin_ctx, user_ctx } from "#/.server/auth";
-import { db } from "$/pg/db";
 import { action, loader } from "./api";
 
 const OWN_NPO = 11;
@@ -61,6 +71,7 @@ const body = (endowmentID: number, publicUrl = OWN_STATEMENT) => ({
 beforeEach(() => {
   for (const f of Object.values(q)) f.mockReset();
   q.npo_bapp_count.mockResolvedValue(0);
+  q.open_count.mockResolvedValue(0);
   q.bapp_put.mockResolvedValue(true);
 });
 
@@ -69,9 +80,12 @@ describe("new banking application", () => {
     const res: Response = await call(body(OWN_NPO));
 
     expect(res.status).toBe(302);
-    expect(q.npo_bapp_count).toHaveBeenCalledWith(OWN_NPO, db);
+    // counted and written under the nonprofit's account lock, in one transaction
+    expect(q.lock).toHaveBeenCalledWith(TX, OWN_NPO);
+    expect(q.npo_bapp_count).toHaveBeenCalledWith(OWN_NPO, TX);
+    expect(q.open_count).toHaveBeenCalledWith(OWN_NPO, TX, "40000001");
     expect(q.bapp_put).toHaveBeenCalledWith(
-      expect.anything(),
+      TX,
       expect.objectContaining({ npo_id: OWN_NPO, status: "under-review" })
     );
     expect(q.enqueue).toHaveBeenCalledWith(
@@ -143,6 +157,17 @@ describe("new banking application", () => {
     expect(res.status).toBe(302);
     expect(q.bapp_put).not.toHaveBeenCalled();
     expect(q.enqueue).toHaveBeenCalledOnce();
+  });
+
+  it("counts the nonprofit's open bank requests toward the cap", async () => {
+    q.npo_bapp_count.mockResolvedValue(8);
+    q.open_count.mockResolvedValue(2);
+
+    const res: Response = await call(body(OWN_NPO));
+
+    expect(res.status).toBe(400);
+    expect(q.bapp_put).not.toHaveBeenCalled();
+    expect(q.enqueue).not.toHaveBeenCalled();
   });
 
   it("refuses an 11th payout method", async () => {

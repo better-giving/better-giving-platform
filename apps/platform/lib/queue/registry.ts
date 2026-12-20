@@ -107,6 +107,12 @@ export interface IBankingPayload {
   changed_at?: string;
 }
 
+export interface IBankRequestConfirmPayload {
+  /** the `bank_change_requests` row; the handler re-reads it and mints the
+   * link's token at send time, so no token rides the queue */
+  id: string;
+}
+
 export interface IFundMemberRemovedPayload {
   fund_id: string;
   creator_id: string;
@@ -218,6 +224,7 @@ export type Payloads = {
   "banking-deleted": IBankingPayload;
   "banking-new": IBankingPayload;
   "banking-rejected": IBankingPayload;
+  "bank-request-confirm": IBankRequestConfirmPayload;
   "connect-transfer": IConnectTransferPayload;
   "don-dist": IDonDistPayload;
   "don-fund-receipt": IDonFundReceiptPayload;
@@ -276,6 +283,7 @@ const dedupe: { [K in Kind]: (p: Payloads[K]) => string } = {
   "banking-new": (p) =>
     `banking.new_${p.npo_id}${p.bank_id ? `_${p.bank_id}` : ""}`,
   "banking-rejected": (p) => `banking.rejected_${p.npo_id}`,
+  "bank-request-confirm": (p) => `bank-request.confirm_${p.id}`,
   "connect-transfer": (p) =>
     `connect.transfer_${p.dist_id}${p.release ? `_${p.release}` : ""}`,
   "don-dist": (p) => `don.dist_${p.id}_${p.to_id}`,
@@ -336,6 +344,9 @@ const delivery: Partial<{ [K in Kind]: IDelivery }> = {
   "banking-deleted": { retries: 3 },
   "banking-new": { retries: 3 },
   "banking-rejected": { retries: 3 },
+  // a send that throws takes its token back first, so the retry mails a link
+  // that works; one that went out holds the next send off for ten minutes
+  "bank-request-confirm": { retries: 3 },
   // a redelivery never pays twice: one finding the transfer stored only
   // reverses the refunds that came before it (which can throw and retry), and
   // one before the store reaches stripe on the same idempotency key. the last

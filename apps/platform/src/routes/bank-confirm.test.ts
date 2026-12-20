@@ -1,0 +1,160 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  createMemoryRouter,
+  createRequestHandler,
+  type EntryContext,
+  RouterProvider,
+  type ServerBuild,
+} from "react-router";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import type { ConfirmPage } from "$/banking/confirm-request";
+
+// the confirm rules are `confirm-request.test.ts`'s; this covers the route
+const read = vi.hoisted(() => vi.fn());
+const confirm = vi.hoisted(() => vi.fn());
+vi.mock("$/banking/confirm-request", () => ({
+  read_confirm_page: read,
+  confirm_bank_request: confirm,
+}));
+vi.mock("$/pg/db", () => ({ db: {} }));
+
+import * as route from "./bank-confirm";
+
+const TOKEN = "A".repeat(43);
+const URL_OF = `https://bg.test/bank-confirm?token=${TOKEN}`;
+
+const shown = { npo_name: "Bright Path Trust", account: "EUR account" };
+const READY: ConfirmPage = {
+  state: "ready",
+  ...shown,
+  expires_at: "2026-12-23T10:00:00.000Z",
+};
+
+/** the route behind the framework's own request handler; the entry answers
+ * with the data the document would have rendered */
+const build = {
+  entry: {
+    module: {
+      default: (
+        _req: Request,
+        status: number,
+        headers: Headers,
+        { staticHandlerContext: ctx }: EntryContext
+      ) =>
+        Response.json(ctx.actionData?.bank ?? ctx.loaderData?.bank ?? null, {
+          status,
+          headers,
+        }),
+    },
+  },
+  routes: {
+    bank: { id: "bank", path: "bank-confirm", module: route, children: [] },
+  },
+  assets: { routes: {}, entry: {}, url: "", version: "" },
+  publicPath: "/",
+  assetsBuildDirectory: "build",
+  future: {},
+  ssr: true,
+  isSpaMode: false,
+  prerender: [],
+  routeDiscovery: { mode: "initial", manifestPath: "/__manifest" },
+} as unknown as ServerBuild;
+
+const serve = (init?: RequestInit) =>
+  createRequestHandler(build, "test")(new Request(URL_OF, init));
+
+const private_headers = (res: Response) => {
+  expect(res.headers.get("cache-control")).toBe("no-store");
+  expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+  expect(res.headers.get("x-robots-tag")).toBe("noindex");
+};
+
+/** the view inside a data router, as `Form` needs one */
+const html_of = (page: ConfirmPage) => {
+  const router = createMemoryRouter(
+    [
+      {
+        id: "bank",
+        path: "/b",
+        Component: () => createElement(route.ConfirmView, { page }),
+      },
+    ],
+    { initialEntries: ["/b"], hydrationData: { loaderData: { bank: null } } }
+  );
+  return renderToStaticMarkup(createElement(RouterProvider, { router }))
+    .replaceAll("&#x27;", "'")
+    .replaceAll("&quot;", '"');
+};
+
+beforeEach(() => {
+  read.mockReset();
+  confirm.mockReset();
+});
+
+describe("/bank-confirm", () => {
+  test("opening the link only reads the request: a mail scanner confirms nothing", async () => {
+    read.mockResolvedValue({ page: READY, status: 200 });
+
+    const res = await serve();
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(READY);
+    expect(read).toHaveBeenCalledWith(expect.anything(), TOKEN);
+    expect(confirm).not.toHaveBeenCalled();
+    private_headers(res);
+  });
+
+  test("the form's post confirms, and answers with the page's state and status", async () => {
+    confirm.mockResolvedValue({
+      page: { state: "refused", ...shown, message: "Max 10" },
+      status: 409,
+    });
+    read.mockResolvedValue({ page: READY, status: 200 });
+
+    const res = await serve({ method: "POST", body: new FormData() });
+
+    expect(res.status).toBe(409);
+    expect(confirm).toHaveBeenCalledWith(expect.anything(), TOKEN);
+    private_headers(res);
+  });
+
+  test("a gone link is a 404 that still carries the private headers", async () => {
+    read.mockResolvedValue({ page: { state: "gone" }, status: 404 });
+
+    const res = await serve();
+
+    expect(res.status).toBe(404);
+    private_headers(res);
+  });
+});
+
+describe("the page", () => {
+  test("a live request shows the account and a single post form", () => {
+    const html = html_of(READY);
+
+    expect(html).toContain("Add EUR account as a payout account");
+    expect(html).toContain("Bright Path Trust");
+    const forms = html.match(/<form[^>]*>/g) ?? [];
+    expect(forms).toHaveLength(1);
+    expect(forms[0]).toContain('method="post"');
+    expect(html).toContain('type="submit"');
+  });
+
+  test.each([
+    [{ state: "gone" }, "This link can't be used"],
+    [{ state: "confirmed", ...shown }, "Request confirmed"],
+    [
+      { state: "refused", ...shown, message: "Max 10 payout methods allowed" },
+      "Max 10 payout methods allowed",
+    ],
+  ] as [ConfirmPage, string][])(
+    "the %o state reads as such, with no form",
+    (page, text) => {
+      const html = html_of(page);
+
+      expect(html).toContain(text);
+      expect(html).not.toContain("<form");
+    }
+  );
+});

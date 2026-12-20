@@ -17,6 +17,7 @@ import type { IIncrement } from "@/schemas";
 import type { IBalanceDeltas } from "@/types/donation";
 import {
   donate_url_of,
+  fund_open,
   hosted_sites_of,
   not_awaiting_site,
 } from "../../hosting/public";
@@ -631,8 +632,9 @@ export async function npo_search(
     conditions.push(inArray(npos.endow_designation, p.endow_designation));
   if (p.kyc_only?.length)
     conditions.push(inArray(npos.kyc_donors_only, p.kyc_only));
+  // a hosted nonprofit reads as not opted in, whatever its setting says
   if (p.fund_opt_in?.length)
-    conditions.push(inArray(npos.fund_opt_in, p.fund_opt_in));
+    conditions.push(inArray(fund_open(), p.fund_opt_in));
   if (p.sdgs?.length)
     conditions.push(
       sql`${npos.sdgs} && ARRAY[${sql.join(
@@ -687,7 +689,7 @@ export async function npo_search(
       kyc_donors_only: npos.kyc_donors_only,
       published: npos.published,
       active: npos.active,
-      fund_opt_in: npos.fund_opt_in,
+      fund_opt_in: fund_open(),
       target_number: npos.target_number,
       target_smart: npos.target_smart,
       ...contributions,

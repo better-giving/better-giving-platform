@@ -8,7 +8,8 @@ import {
   test,
   vi,
 } from "vitest";
-import { seed_fund, seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_npo } from "#/__tests__/fixtures/funds";
+import type { IFund } from "@/campaign/interfaces";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { fund_members, funds } from "../pg/schema/fund";
 import { hosted_sites } from "../pg/schema/hosted-sites";
@@ -30,7 +31,7 @@ vi.mock("../pg/db", () => ({
   ),
 }));
 
-import { fund_members_get } from "../pg/queries/fund";
+import { fund_put } from "../pg/queries/fund";
 import { npo_name_search, npo_search } from "../pg/queries/npo";
 import { create_test_db } from "../pg/test-utils/pglite";
 import { hosted_site_of, hosted_sites_of } from "./public";
@@ -193,26 +194,52 @@ describe("the directory and search", () => {
 });
 
 describe("fundraisers", () => {
-  test("a hosted, ready nonprofit is found by the member picker and can be added", async () => {
+  test.each([
+    ["ready", ready],
+    ["still being set up", { state: "requested" }],
+  ] as const)(
+    "a hosted nonprofit whose site is %s is out of the member picker, whatever its setting",
+    async (_c, patch) => {
+      const plain = await seed_npo(db(), {
+        registration_number: "F-1",
+        name: "Plain Member",
+        fund_opt_in: true,
+      });
+      const hosted = await seed_npo(db(), {
+        registration_number: "F-2",
+        name: "Hosted Member",
+        fund_opt_in: true,
+      });
+      await site(hosted.id, "hosted-member", patch);
+
+      const picked = await npo_search({ fund_opt_in: [true] });
+      expect(picked.items.map((i) => i.id)).toEqual([plain.id]);
+    }
+  );
+
+  test("the not-opted-in filter lists a hosted, ready nonprofit", async () => {
     const hosted = await seed_npo(db(), {
-      registration_number: "F-1",
-      name: "Hosted Member",
+      registration_number: "F-3",
       fund_opt_in: true,
     });
-    await site(hosted.id, "hosted-member", ready);
-    const creator = await seed_user(db(), "c@test.com");
+    await site(hosted.id, "hosted-out", ready);
 
-    const picked = await npo_search({ fund_opt_in: [true] });
-    expect(picked.items.map((i) => i.id)).toEqual([hosted.id]);
+    const out = await npo_search({ fund_opt_in: [false] });
+    expect(out.items.map((i) => [i.id, i.fund_opt_in])).toEqual([
+      [hosted.id, false],
+    ]);
+  });
 
-    const plain = await seed_npo(db(), { registration_number: "F-2" });
-    await seed_fund(db(), {
-      id: "fund-h",
-      npo_owner: null,
-      creator_id: creator.id,
-      members: [plain.id, hosted.id],
-    });
+  test("a fund can't take a hosted nonprofit as a member", async () => {
+    const plain = await seed_npo(db(), { registration_number: "F-4" });
+    const hosted = await seed_npo(db(), { registration_number: "F-5" });
+    await site(hosted.id, "hosted-blocked", { state: "requested" });
 
-    expect(await fund_members_get("fund-h")).toEqual([plain.id, hosted.id]);
+    // the guard runs before any write, so the rest of the fund is not needed
+    const fund = { id: "fund-h", members: [plain.id, hosted.id] } as IFund;
+    await expect(fund_put(db() as unknown as DbOrTx, fund)).rejects.toThrow(
+      `hosted nonprofits can't join a fund: ${hosted.id}`
+    );
+    expect(await db().select().from(funds)).toEqual([]);
   });
 });

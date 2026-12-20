@@ -28,6 +28,7 @@ import { db } from "../db";
 import { user } from "../schema/auth";
 import { campaigns } from "../schema/campaign";
 import { fund_members, funds } from "../schema/fund";
+import { hosted_sites } from "../schema/hosted-sites";
 import { npos } from "../schema/npo";
 import { v_donation_total_usd } from "../schema/views";
 import { from_target, to_target } from "./fmt";
@@ -163,6 +164,19 @@ export async function funds_list(
 
 export async function fund_put(tx: DbOrTx, data: IFund) {
   const { target, members, ...rest } = data;
+  if (members.length > 0) {
+    // a hosted nonprofit takes gifts on its own site and leaves Platform's data
+    // at cutover, so a shared fund never lists it
+    const hosted = await tx
+      .select({ npo_id: hosted_sites.npo_id })
+      .from(hosted_sites)
+      .where(inArray(hosted_sites.npo_id, members));
+    if (hosted.length > 0) {
+      throw new Error(
+        `hosted nonprofits can't join a fund: ${hosted.map((h) => h.npo_id).join(", ")}`
+      );
+    }
+  }
   await tx.insert(funds).values({
     ...rest,
     description_v2: to_text(rest.description_pt),
