@@ -197,7 +197,12 @@ describe("an accepted application", () => {
 
     const res = (await step_loader(5)(args("5"))) as Response;
 
-    expect(res.headers.get("location")).toMatch(/^\/register\/success\?/);
+    const location = res.headers.get("location")!;
+    expect(location).toMatch(/^\/register\/success\?/);
+    // the success page sends a hosted applicant on to its site only by this id
+    expect(new URL(location, "http://localhost").searchParams.get("id")).toBe(
+      String(npo_id)
+    );
   });
 
   test("goes to the success page at once when it waits for no site", async () => {
