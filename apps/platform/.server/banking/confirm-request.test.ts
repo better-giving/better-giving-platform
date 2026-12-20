@@ -29,11 +29,11 @@ import {
   time_left,
 } from "#/routes/api.q-handler.$event/handle-bank-request";
 import type { Db } from "../pg/db";
+import { bank_request_put } from "../pg/queries/bank-change-requests";
 import {
   BANK_TOKEN_RESEND_MS,
-  bank_request_put,
   bank_token_hash,
-} from "../pg/queries/bank-change-requests";
+} from "../pg/queries/bank-request-tokens";
 import { bank_change_requests, banking_apps } from "../pg/schema/banking";
 import { npos } from "../pg/schema/npo";
 import { create_test_db } from "../pg/test-utils/pglite";

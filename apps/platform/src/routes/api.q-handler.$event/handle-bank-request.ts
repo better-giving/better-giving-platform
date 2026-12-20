@@ -7,7 +7,7 @@ import { db } from "$/pg/db";
 import {
   issue_bank_request_token,
   withdraw_bank_request_token,
-} from "$/pg/queries/bank-change-requests";
+} from "$/pg/queries/bank-request-tokens";
 import { npos } from "$/pg/schema/npo";
 
 const HOUR_MS = 60 * 60 * 1000;

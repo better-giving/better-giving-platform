@@ -6,10 +6,10 @@ import {
 } from "#/pages/admin/banking/file-application";
 import type { Db } from "../pg/db";
 import {
-  bank_request_by_token,
   bank_request_confirm,
   lock_npo_bank_accounts,
 } from "../pg/queries/bank-change-requests";
+import { bank_request_by_token } from "../pg/queries/bank-request-tokens";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { npos } from "../pg/schema/npo";
 
