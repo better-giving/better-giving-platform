@@ -240,7 +240,7 @@ const usd_minor = (usd: number) => Math.round(usd * 100);
  * `payment_ids` (they need not sum to the grant: allocations, savings, fees).
  * a source is the id of the distribution a payout paid out, so each reaches
  * its donation through `dists` */
-async function partner_payment_ids(
+export async function partner_payment_ids(
   tx: DbOrTx,
   npo_id: number,
   sources: string[]
@@ -257,6 +257,42 @@ async function partner_payment_ids(
       and(eq(partner_payments.npo_id, npo_id), inArray(dists.id, sources))
     );
   return rows.flatMap((r) => (r.id ? [r.id] : []));
+}
+
+/** `partner_payment_ids` for several payouts in one read: each payout's
+ * sources in, its partner payments out under the same key, in id order */
+export async function partner_payment_ids_by_run(
+  tx: DbOrTx,
+  npo_id: number,
+  runs: Map<string, string[]>
+): Promise<Map<string, string[]>> {
+  const sources = [...new Set([...runs.values()].flat())];
+  const rows = sources.length
+    ? await tx
+        .selectDistinct({
+          source: dists.id,
+          id: partner_payments.donation_id,
+        })
+        .from(dists)
+        .innerJoin(
+          partner_payments,
+          eq(partner_payments.donation_id, dists.donation_id)
+        )
+        .where(
+          and(eq(partner_payments.npo_id, npo_id), inArray(dists.id, sources))
+        )
+    : [];
+  const of_source = new Map<string, string[]>();
+  for (const r of rows) {
+    if (!r.id) continue;
+    of_source.set(r.source, [...(of_source.get(r.source) ?? []), r.id]);
+  }
+  return new Map(
+    [...runs].map(([run, s]) => [
+      run,
+      [...new Set(s.flatMap((x) => of_source.get(x) ?? []))].sort(),
+    ])
+  );
 }
 
 /** `payout.settled`: the run's grant went out. the amount is the grant, the
