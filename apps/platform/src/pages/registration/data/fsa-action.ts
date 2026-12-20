@@ -2,6 +2,7 @@ import { type ActionFunction, href, redirect } from "react-router";
 import { safeParse } from "valibot";
 import { get_session, to_auth } from "#/.server/auth";
 import { gen_fsa_signing_url } from "#/.server/registration/gen-fsa-signing-url";
+import { fsa_template_eid } from "#/.server/registration/gen-fsa-signing-url/template";
 import { reg_id_from_signer_eid } from "#/.server/registration/helpers";
 import { wizard_exit } from "#/pages/registration/data/step-loader";
 import { resp } from "@/helpers/https";
@@ -108,10 +109,12 @@ export const action: ActionFunction = async ({ request, params, url }) => {
   from.pathname = href("/register/:reg_id/sign-result", { reg_id: rid });
   from.search = "";
 
+  const template_eid = fsa_template_eid(reg);
   const { url: signing_url, doc_eid } = await gen_fsa_signing_url(
     rid,
     signer,
-    from.toString()
+    from.toString(),
+    template_eid
   );
 
   /* the packet anvil just minted asserts the identity read above. a reset
@@ -122,6 +125,7 @@ export const action: ActionFunction = async ({ request, params, url }) => {
     ...(typeof docs_or_eid === "string" ? {} : docs_or_eid),
     o_fsa_signing_url: signing_url,
     o_fsa_doc_eid: doc_eid,
+    o_fsa_template_eid: template_eid,
   });
   if (!packet.won) {
     const moved = packet.row && wizard_exit(packet.row, 3);

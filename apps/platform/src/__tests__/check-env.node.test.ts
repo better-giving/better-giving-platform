@@ -625,6 +625,7 @@ describe("missing_keys", () => {
       "HUBSPOT_OPTIONAL",
       "SLACK_OPTIONAL",
       "ANVIL_TEST_MODE",
+      "ANVIL_FSA_2026_TEMPLATE_ID",
       "COOKIE_CONSENT",
       "ASSETS_S3_ENDPOINT",
       "ASSETS_S3_BUCKET",

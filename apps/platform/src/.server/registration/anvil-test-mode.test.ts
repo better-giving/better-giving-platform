@@ -57,13 +57,22 @@ describe("Anvil test mode", () => {
     "etch_eids forwards anvil.test_mode=%s",
     async (test_mode) => {
       env.anvil.test_mode = test_mode;
-      await etch_eids("reg-1", signer, "https://bg.test/done");
+      await etch_eids("reg-1", signer, "https://bg.test/done", "tpl-1");
       expect(createEtchPacket).toHaveBeenCalledOnce();
       expect(createEtchPacket.mock.calls[0]![0].variables.isTest).toBe(
         test_mode
       );
     }
   );
+
+  // the template is chosen per registration (`fsa_template_eid`), so a
+  // config change can't recast a packet already in flight
+  test("etch_eids casts the packet from the template it is given", async () => {
+    env.anvil.fsa_template_id = "tpl-config";
+    await etch_eids("reg-1", signer, "https://bg.test/done", "tpl-stored");
+    const [file] = createEtchPacket.mock.calls[0]![0].variables.files;
+    expect(file.castEid).toBe("tpl-stored");
+  });
 
   test.each([true, false])(
     "weld_data_create forwards anvil.test_mode=%s",

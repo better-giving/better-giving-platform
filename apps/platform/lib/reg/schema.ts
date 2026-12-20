@@ -77,6 +77,29 @@ const org_types = ["501c3", "other"] as const;
 const org_type = v.picklist(org_types);
 export type TOrgType = v.InferOutput<typeof org_type>;
 
+/** `org_types` plus the two u.s. fiscal sponsorship paths (BGP-269): a u.s.
+ * nonprofit corporation without an irs letter, and a u.s. model c grantee.
+ * no screen offers or writes them yet, so stored rows and `IRegIdentity` stay
+ * on `TOrgType`; widening those is the screen's change, with every reader
+ * of `o_type` (labels, `Progress`) taught the new values. */
+export const reg_org_types = [
+  ...org_types,
+  "us-npo-no-irs-letter",
+  "us-model-c",
+] as const;
+export type TRegOrgType = (typeof reg_org_types)[number];
+
+/** a person answerable for a model c grantee's project, as stored in
+ * `o_responsible_individuals` */
+export const responsible_individual = v.object({
+  name: $req,
+  role: $req,
+  email: v.pipe($req, v.toLowerCase(), v.email()),
+});
+export interface IResponsibleIndividual extends v.InferOutput<
+  typeof responsible_individual
+> {}
+
 /** `o_type`, the identity column it implies, and the hq country all travel as
  * one unit: `Progress` derives the step from which columns are non-null, and
  * `docs_ein` is `undefined` unless `o_type === "501c3"` while `org` is
@@ -279,6 +302,27 @@ export interface IRegIdentity {
   o_ein?: string;
 }
 
+/** the u.s. fiscal sponsorship paths' answers and agreement attachment a, as
+ * they sit on a stored row (`registrations` in .server/pg/schema). no screen
+ * collects them yet. */
+export interface IRegUsFsPaths {
+  o_incorporation_state?: string | null;
+  o_articles_of_incorporation?: string | null;
+  o_good_standing_cert?: string | null;
+  o_ein_letter?: string | null;
+  o_responsible_individuals?: IResponsibleIndividual[] | null;
+  o_responsible_id_docs?: string[] | null;
+  o_budget_doc?: string | null;
+  o_w9_doc_eid?: string | null;
+  o_project_name?: string | null;
+  o_project_purpose?: string | null;
+  o_project_activities?: string | null;
+  o_project_locations?: string | null;
+  o_project_budget_summary?: string | null;
+  o_results_publication?: string | null;
+  o_jurisdiction?: string | null;
+}
+
 const update_fsa_docs = v.object({
   update_type: v.literal("fsa-doc"),
   ...v.partial(fsa_docs).entries,
@@ -323,6 +367,9 @@ export interface IRegUpdateInternal {
   o_fsa_signing_url?: string;
   o_fsa_signed_doc_url?: string;
   o_fsa_doc_eid?: string;
+  /** anvil template of the first signing packet; null on rows from before
+   * it was kept */
+  o_fsa_template_eid?: string | null;
   /** stripe connected account; approval copies it to `npos.stripe_account_id` */
   o_stripe_account_id?: string | null;
   status: TStatus;
@@ -330,7 +377,7 @@ export interface IRegUpdateInternal {
 }
 
 export interface IReg
-  extends IRegUpdateables, IRegUpdateInternal, IRegInternal {
+  extends IRegUpdateables, IRegUpdateInternal, IRegUsFsPaths, IRegInternal {
   /* the non-updateable half of `IRegNew`. `o_type`/`o_ein`/`o_hq_country`/
    * `o_registration_number` are seeded at creation too, but a stored row may
    * predate them, so they stay optional via `IRegUpdateables`. */

@@ -14,6 +14,18 @@ import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
 
+/** the deployed template config, changed between packets by the tests that
+ * prove a row keeps the template its first packet was cast from */
+const TPL_2024 = "tpl-2024";
+const anvil_env = vi.hoisted(() => ({
+  fsa_template_id: "" as string | undefined,
+  fsa_2026_template_id: undefined as string | undefined,
+}));
+vi.mock("$/env", async (real) => ({
+  ...(await real<typeof import("$/env")>()),
+  anvil: anvil_env,
+}));
+
 vi.mock("$/pg/db", () => ({
   db: new Proxy(
     {},
@@ -94,6 +106,8 @@ beforeEach(async () => {
   await test_db.current!.db.delete(registrations);
   vi.mocked(enqueue).mockClear();
   vi.mocked(gen_fsa_signing_url).mockClear();
+  anvil_env.fsa_template_id = TPL_2024;
+  anvil_env.fsa_2026_template_id = undefined;
   vi.mocked(get_session).mockResolvedValue({
     user: { id: "u-1", email: EMAIL, role: null } as any,
   });
@@ -317,6 +331,26 @@ describe("fsa action — documentation form", () => {
       expect(enqueue).toHaveBeenCalledOnce();
     }
   );
+
+  // the first packet fixes the agreement the application signs
+  test("casts the first packet from the configured template and stores it", async () => {
+    await seed("01");
+
+    await post_docs();
+
+    expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][3]).toBe(TPL_2024);
+    expect((await reg_get(RID))?.o_fsa_template_eid).toBe(TPL_2024);
+  });
+
+  test("a resubmitted form keeps the stored template after the config moves", async () => {
+    await seed("01", { ...READY, o_fsa_template_eid: "tpl-first" });
+    anvil_env.fsa_template_id = "tpl-moved";
+
+    await post_docs();
+
+    expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][3]).toBe("tpl-first");
+    expect((await reg_get(RID))?.o_fsa_template_eid).toBe("tpl-first");
+  });
 });
 
 describe("fsa action — sign-result retry", () => {
@@ -383,5 +417,39 @@ describe("fsa action — sign-result retry", () => {
       o_fsa_doc_eid: "doc-1",
     });
     expect(enqueue).toHaveBeenCalledOnce();
+  });
+
+  test("reissues from the stored template after the config moves", async () => {
+    await seed("01", {
+      ...READY,
+      ...DOCS,
+      o_fsa_doc_eid: "doc-0",
+      o_fsa_template_eid: "tpl-first",
+    } as Partial<typeof READY>);
+    vi.mocked(reg_id_from_signer_eid).mockResolvedValue(RID);
+    anvil_env.fsa_template_id = "tpl-moved";
+    anvil_env.fsa_2026_template_id = "tpl-2026";
+
+    await post_eid();
+
+    expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][3]).toBe("tpl-first");
+    expect((await reg_get(RID))?.o_fsa_template_eid).toBe("tpl-first");
+  });
+
+  // every row from before the column has a packet cast from the 2024
+  // template and no record of it: the 2026 template must never reach one.
+  test("reissues a row with no stored template from the 2024 template", async () => {
+    await seed("01", {
+      ...READY,
+      ...DOCS,
+      o_fsa_doc_eid: "doc-0",
+    } as Partial<typeof READY>);
+    vi.mocked(reg_id_from_signer_eid).mockResolvedValue(RID);
+    anvil_env.fsa_2026_template_id = "tpl-2026";
+
+    await post_eid();
+
+    expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][3]).toBe(TPL_2024);
+    expect((await reg_get(RID))?.o_fsa_template_eid).toBe(TPL_2024);
   });
 });

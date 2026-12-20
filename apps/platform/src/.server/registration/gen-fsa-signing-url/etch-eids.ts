@@ -16,7 +16,9 @@ interface Eids {
 export const etch_eids = async (
   reg_id: string,
   signer: IFsaSigner,
-  redirect_url: string
+  redirect_url: string,
+  /** `fsa_template_eid`: the fill below is the 2024 template's */
+  template_eid: string
 ) => {
   const FILE_ALIAS = "ap-agreement";
   const signer_data = {
@@ -35,7 +37,7 @@ export const etch_eids = async (
   };
   const file_data = {
     id: FILE_ALIAS,
-    castEid: anvil_env.fsa_template_id,
+    castEid: template_eid,
     title: "Better Giving Fiscal Sponsorship And Grant Agreement",
     filename: "better-giving-fs-ga.pdf",
     fontSize: 10,

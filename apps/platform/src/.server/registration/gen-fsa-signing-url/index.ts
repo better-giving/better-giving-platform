@@ -11,9 +11,10 @@ export interface FsaSigning {
 export const gen_fsa_signing_url = async (
   reg_id: string,
   signer: IFsaSigner,
-  redirect_url: string
+  redirect_url: string,
+  template_eid: string
 ): Promise<FsaSigning> => {
-  const eids = await etch_eids(reg_id, signer, redirect_url);
+  const eids = await etch_eids(reg_id, signer, redirect_url, template_eid);
   const etch = await anvil.generateEtchSignUrl({
     variables: { signerEid: eids.signer, clientUserId: reg_id },
   });
