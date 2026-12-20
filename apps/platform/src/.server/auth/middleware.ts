@@ -42,7 +42,7 @@ export const npo_admin_mdlwr: MiddlewareFunction = async (
   const id = p.output;
 
   if (user.role !== "admin") {
-    // check npo membership directly (user_email until FK migration to user_id)
+    // check npo membership directly
     const [membership] = await db
       .select({ npo_id: user_npo_memberships.npo_id })
       .from(user_npo_memberships)

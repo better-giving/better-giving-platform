@@ -460,7 +460,7 @@ describe("approve", () => {
   });
 
   // hosted sites are not part of acceptance: with hosting configured, the
-  // nonprofit gets no site, its bank notice and acceptance mail go as before
+  // nonprofit gets no site, and its bank notice and acceptance mail still go
   test("hosting on: approval reserves no site and schedules nothing", async () => {
     hosting.on = true;
 
