@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { report_error } from "#/errors/report";
 import type { IMsg } from "@/queue/types";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { bal_txs } from "../pg/schema/bal-tx";
@@ -159,6 +160,37 @@ export const mark_cols = sql`
 export const marks_from = (npo: unknown) =>
   sql`from nav_logs l ${held(npo)} where ${held_where}`;
 
+type Entry = Awaited<ReturnType<typeof entry_rows>>[number];
+const entry_rows = (db: DbOrTx) => db.select(entry_cols).from(bal_txs);
+
+/**
+ * tells one entry at the status a sweep read it at. the row is locked and read
+ * again first, so a sweep that read it before it moved on (pending, then final)
+ * can't tell the old status after a later sweep told the new one: it finds the
+ * status changed and leaves the entry to the next run. a row a writer holds is
+ * skipped the same way, and one that fails is reported while the rest still run
+ */
+export async function tell_entry(db: DbOrTx, read: Entry): Promise<IMsg[]> {
+  try {
+    return await db.transaction(async (tx) => {
+      const [now] = await entry_rows(tx)
+        .where(eq(bal_txs.id, read.id))
+        .for("update", { skipLocked: true });
+      if (!now || now.status !== read.status) return [];
+      const e = balance_entry(now);
+      return emit_event(tx, {
+        npo_id: now.npo_id,
+        type: e.type,
+        dedupe_key: `balance:${now.id}:${now.status}`,
+        data: { ...e.data },
+      });
+    });
+  } catch (err) {
+    report_error(err, { where: "partner-balance-events", tx_id: read.id });
+    return [];
+  }
+}
+
 /**
  * writes the balance events of every tenant: one per savings or investments
  * entry per status it reached, and one per daily Fund price for a nonprofit
@@ -183,17 +215,7 @@ export async function balance_events(db: DbOrTx): Promise<IMsg[]> {
     )
     .orderBy(asc(bal_txs.date_updated), asc(bal_txs.id))
     .limit(BATCH);
-  for (const r of entries) {
-    const e = balance_entry(r);
-    msgs.push(
-      ...(await emit_event(db, {
-        npo_id: r.npo_id,
-        type: e.type,
-        dedupe_key: `balance:${r.id}:${r.status}`,
-        data: { ...e.data },
-      }))
-    );
-  }
+  for (const r of entries) msgs.push(...(await tell_entry(db, r)));
 
   const marks = await db.execute<{
     npo_id: number | string;

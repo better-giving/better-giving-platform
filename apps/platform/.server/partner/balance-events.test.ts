@@ -25,7 +25,8 @@ const { partner_events, partner_keys, partner_tenants } =
   await import("../pg/schema/partner");
 const { create_test_db } = await import("../pg/test-utils/pglite");
 const { mint_key } = await import("./keys");
-const { balance_events } = await import("./balance-events");
+const { balance_events, entry_cols, tell_entry } =
+  await import("./balance-events");
 const { BATCH } = await import("./reconcile");
 
 type Db = Parameters<typeof balance_events>[0];
@@ -224,6 +225,38 @@ describe("balance_events", () => {
       ["balance.withdrawn", `balance:${id}:cancelled`, "cancelled"],
     ]);
     expect(told[1].data.updated_at).toBe(approved);
+  });
+
+  test("a sweep that read an entry before it was approved tells no pending after the approval was told", async () => {
+    const npo = await tenant();
+    const id = await put_tx({
+      npo_id: npo,
+      account: "lock",
+      account_other: "grant",
+      account_other_id: "grant-1",
+      status: "pending",
+      bal_begin: 5,
+      bal_end: 4,
+      amount: 12,
+      amount_units: 1,
+    });
+    // a slow sweep reads the entry while it is pending
+    const [stale] = await t.db
+      .select(entry_cols)
+      .from(bal_txs)
+      .where(eq(bal_txs.id, id));
+    // it is approved, and a second sweep tells the approval
+    await t.db
+      .update(bal_txs)
+      .set({ status: "final", date_updated: ago(DAY / 2) })
+      .where(eq(bal_txs.id, id));
+    await balance_events(db());
+    // the slow sweep now reaches its stale read
+    expect(await tell_entry(db(), stale)).toEqual([]);
+
+    const told = await rows_of(npo);
+    expect(told.map((e) => e.dedupe_key)).toEqual([`balance:${id}:final`]);
+    expect(report_error).not.toHaveBeenCalled();
   });
 
   test("an adjustment's direction follows the balance, a refund reads as money out, and a dividend is a credit", async () => {
