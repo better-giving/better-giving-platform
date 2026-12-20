@@ -27,6 +27,7 @@ vi.mock("#/.server/toast", async () => {
 // --- imports (after mocks hoisted) ---
 
 import { admin_ctx, user_ctx } from "#/.server/auth";
+import { msg } from "@/queue/registry";
 import { action, loader } from "./api";
 
 const OWN_NPO = 11;
@@ -74,7 +75,7 @@ describe("new banking application", () => {
       expect.objectContaining({ npo_id: OWN_NPO, status: "under-review" })
     );
     expect(q.enqueue).toHaveBeenCalledWith(
-      expect.objectContaining({ payload: { npo_id: OWN_NPO } })
+      msg("banking-new", { npo_id: OWN_NPO })
     );
   });
 
@@ -105,7 +106,7 @@ describe("new banking application", () => {
 
     expect(res.status).toBe(302);
     expect(q.enqueue).toHaveBeenCalledWith(
-      expect.objectContaining({ payload: { npo_id: OWN_NPO } })
+      msg("banking-new", { npo_id: OWN_NPO })
     );
   });
 

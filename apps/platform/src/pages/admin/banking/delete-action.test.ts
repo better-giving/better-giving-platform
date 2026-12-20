@@ -5,9 +5,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const q = vi.hoisted(() => ({
   bapp_get: vi.fn(),
   bapp_delete_guarded: vi.fn(),
+  enqueue: vi.fn(),
 }));
 
-vi.mock("$/pg/queries/banking", () => q);
+vi.mock("$/pg/queries/banking", () => ({
+  bapp_get: q.bapp_get,
+  bapp_delete_guarded: q.bapp_delete_guarded,
+}));
+vi.mock("$/kit/queue", () => ({ enqueue: q.enqueue }));
 vi.mock("#/.server/auth", async () =>
   (await import("$/auth/test-utils")).make_auth_mock()
 );
@@ -36,6 +41,7 @@ const call = () =>
 
 beforeEach(() => {
   q.bapp_get.mockReset();
+  q.enqueue.mockReset();
   q.bapp_delete_guarded.mockReset();
   q.bapp_delete_guarded.mockResolvedValue("deleted");
 });
@@ -60,6 +66,7 @@ describe("delete payout method", () => {
       String(BANK_ID),
       OWN_NPO
     );
+    expect(q.enqueue).not.toHaveBeenCalled();
   });
 
   it("refuses the default while another method is approved", async () => {

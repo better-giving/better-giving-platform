@@ -26,6 +26,7 @@ vi.mock("#/.server/toast", () => ({
 // --- imports (after mocks hoisted) ---
 
 import { admin_ctx } from "#/.server/auth";
+import { msg } from "@/queue/registry";
 import { default_action, loader } from "./api";
 
 const OWN_NPO = 11;
@@ -72,7 +73,7 @@ describe("set default payout method", () => {
 
     expect(q.bapp_set_default).toHaveBeenCalledWith(String(BANK_ID), OWN_NPO);
     expect(q.enqueue).toHaveBeenCalledWith(
-      expect.objectContaining({ payload: { npo_id: OWN_NPO } })
+      msg("banking-default", { npo_id: OWN_NPO })
     );
   });
 
