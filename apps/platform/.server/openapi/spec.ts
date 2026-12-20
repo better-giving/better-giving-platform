@@ -1460,7 +1460,7 @@ const D_APPLICATION = {
     summary: {
       type: "string",
       description:
-        "The currency and the account number's last four digits, as `methods` shows them.",
+        "The currency and, where Wise returned an account number, its last four digits, as `methods` shows them.",
     },
     status: {
       type: "string",
@@ -3970,11 +3970,13 @@ const dash_recipient_schema = {
   properties: {
     type: {
       type: "string",
+      pattern: "^[\\w-]{1,64}$",
       description:
         "The requirement's `type` the details follow, such as `iban` or `aba`.",
     },
     account_holder_name: {
       type: "string",
+      minLength: 1,
       maxLength: 200,
       description: "The name on the account.",
     },
@@ -3985,9 +3987,10 @@ const dash_recipient_schema = {
     },
     details: {
       type: "object",
+      propertyNames: { maxLength: 100 },
       additionalProperties: {},
       description:
-        "The fields that requirement lists, keyed as Wise names them (`key`), nested where Wise nests them, such as `address.country`.",
+        "The fields that requirement lists, keyed as Wise names them (`key`), nested where Wise nests them, such as `address.country`. Each key is at most 100 characters, and the whole object at most 10,000 characters as JSON.",
     },
   },
   additionalProperties: false,
@@ -4098,7 +4101,7 @@ function dash_banking_ops(): IOperation[] {
             required: false,
             description:
               "The monthly donations the nonprofit expects, in USD minor units, which can change the fields a route needs. Default 100000 ($1,000), the banking page's.",
-            schema: { type: "integer", minimum: 1 },
+            schema: { type: "integer", minimum: 1, maximum: 999_999_999_999 },
           },
         ],
         responses: {
@@ -4207,6 +4210,8 @@ function dash_banking_ops(): IOperation[] {
             ...dash_recipient_schema.properties,
             document_id: {
               type: "string",
+              minLength: 1,
+              maxLength: 200,
               description: "The `document_id` the statement upload answered.",
             },
           },
