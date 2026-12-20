@@ -37,6 +37,18 @@ export async function hosted_site_of(
   return row ? to_site(row.label) : null;
 }
 
+/** `hosted_site_of` by the site's label */
+export async function hosted_site_by_label(
+  db: DbOrTx,
+  label: string
+): Promise<IHostedSite | null> {
+  const [row] = await db
+    .select({ label: hosted_sites.label })
+    .from(hosted_sites)
+    .where(and(eq(hosted_sites.label, label), is_ready));
+  return row ? to_site(row.label) : null;
+}
+
 /** `hosted_site_of` for a list: only hosted, ready nonprofits have an entry */
 export async function hosted_sites_of(
   db: DbOrTx,

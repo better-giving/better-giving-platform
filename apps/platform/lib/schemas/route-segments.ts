@@ -128,6 +128,7 @@ export const top_level_route_segments = [
   "privacy-policy",
   "product",
   "profile",
+  "quickbooks",
   "referral-program",
   "register",
   "resources",
