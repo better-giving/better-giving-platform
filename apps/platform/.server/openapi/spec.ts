@@ -2434,7 +2434,8 @@ const PARTNER_HISTORY_ITEM = {
             direction: { type: "string", enum: ["in", "out"] },
             before_entry_id: {
               type: "string",
-              description: "The entry whose starting balance this correction accounts for.",
+              description:
+                "The entry whose starting balance this correction accounts for.",
             },
           },
         },
@@ -3471,7 +3472,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "list_history",
       summary: "Read the nonprofit's whole balance history",
       description:
-        "Every Savings and Sustainability Fund entry, daily Fund price, payout and returned payout, oldest first, to import from the start or to catch up after a site upgrade: events the site skipped before it knew their type are not pulled again, so read this to fill them in. Items are keyed by `id`; apply each once. Pages follow one fixed order, so an item written while you page appears on a later page, never twice. Send `next_cursor` as the next `cursor` until it is null.",
+        "Every Savings and Sustainability Fund entry, daily Fund price, payout and returned payout, oldest first, to import from the start or to catch up after a site upgrade: events the site skipped before it knew their type are not pulled again, so read this to fill them in. Items are keyed by `id`; apply each once, so reading again from the start or an earlier cursor is safe. An item can be dated before the page you are on (a payout settled with an earlier date, say), and events tell what changes while you page. Send `next_cursor` as the next `cursor` until it is null.",
       security: [{ partnerKey: [] }],
       parameters: [
         {

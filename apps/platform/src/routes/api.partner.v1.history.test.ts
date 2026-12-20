@@ -40,9 +40,8 @@ const { partner_events, partner_keys, partner_tenants } =
   await import("$/pg/schema/partner");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { mint_key, revoke_key } = await import("$/partner/keys");
-const { emit_payout_returned, emit_payout_settled } = await import(
-  "$/partner/payment-events"
-);
+const { emit_payout_returned, emit_payout_settled } =
+  await import("$/partner/payment-events");
 const history = await import("./api.partner.v1.history");
 
 type Db = Parameters<typeof mint_key>[0];
@@ -413,6 +412,63 @@ describe("GET /api/partner/v1/history", () => {
       [`entry:${dropped}`, "cancelled"],
       [`entry:${b}`, "final"],
     ]);
+  });
+
+  test("savings entries booked at one instant chain by balance, so a sound batch shows no correction", async () => {
+    const { mine, key } = await seed_two();
+    // ids sort against the chain: tx-(n+1) runs 20 -> 30, tx-(n+2) runs 10 -> 20
+    const later = await put_tx({
+      npo_id: mine,
+      account_other: "donation",
+      account_other_id: "don-2",
+      bal_begin: 20,
+      bal_end: 30,
+      amount: 10,
+      date_created: day(1),
+    });
+    const earlier = await put_tx({
+      npo_id: mine,
+      account_other: "donation",
+      account_other_id: "don-1",
+      bal_begin: 10,
+      bal_end: 20,
+      amount: 10,
+      date_created: day(1),
+    });
+    const out = await put_tx({
+      npo_id: mine,
+      account_other: "grant",
+      bal_begin: 30,
+      bal_end: 25,
+      amount: 5,
+      date_created: day(2),
+    });
+    const back = await put_tx({
+      npo_id: mine,
+      account_other: "grant",
+      bal_begin: 25,
+      bal_end: 22,
+      amount: 3,
+      date_created: day(2),
+    });
+
+    const body = await (await read(key)).json();
+    const items = body.items.map((i: { id: string }) => i.id);
+
+    expect(items.filter((id: string) => id.startsWith("correction:"))).toEqual(
+      []
+    );
+    expect(
+      body.items.find((i: { id: string }) => i.id === "opening:savings")?.data
+    ).toMatchObject({ balance_minor: 1000 });
+    expect(items).toEqual(
+      expect.arrayContaining([
+        `entry:${later}`,
+        `entry:${earlier}`,
+        `entry:${out}`,
+        `entry:${back}`,
+      ])
+    );
   });
 
   test("no opening balance is told when the first savings entry starts from zero", async () => {

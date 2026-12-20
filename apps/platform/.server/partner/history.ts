@@ -133,7 +133,14 @@ export async function history_page(
         row_number() over w as n
       from ${bal_txs}
       where npo_id = ${npo_id} and account = 'liq' and status <> 'cancelled'
-      window w as (order by date_created, id)
+      -- entries booked at one instant (a batch settlement) chain by balance,
+      -- not id: credits rise from the lowest start, debits fall from the
+      -- highest, so a sound batch never reads as a gap
+      window w as (
+        order by date_created,
+          case when bal_end >= bal_begin then bal_begin else -bal_begin end,
+          id
+      )
     ),
     paid as (${settled_runs(npo_id)}),
     items as (
@@ -161,9 +168,9 @@ export async function history_page(
         select 1 from ${payouts} p
         where p.npo_id = ${npo_id} and p.settled_id = paid.id
           and p.type in (${sql.join(
-          BACK.map((t) => sql`${t}`),
-          sql`, `
-        )})
+            BACK.map((t) => sql`${t}`),
+            sql`, `
+          )})
       )
     )
     select

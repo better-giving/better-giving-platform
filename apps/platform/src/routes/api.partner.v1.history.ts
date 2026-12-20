@@ -34,7 +34,9 @@ export const loader = partner_route(
     }
     const c = params.get("cursor");
     const after = c === null ? null : history_cursor(c);
-    if (c !== null && !after) return invalid("cursor", "must be a next_cursor this endpoint returned");
+    if (c !== null && !after) {
+      return invalid("cursor", "must be a next_cursor this endpoint returned");
+    }
     const page = await history_page(db, live.npo_id, after, limit);
     return resp.json(
       { items: page.items, next_cursor: history_next(page.next) },
