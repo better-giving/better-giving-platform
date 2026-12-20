@@ -153,11 +153,13 @@ describe("/login ?redirect=", () => {
       {
         to: "/marketplace",
         site_domain: "better.giving",
+        hosting: false,
       }
     );
     expect(await loader({ ...doc_args(req("/dashboard")) } as any)).toEqual({
       to: "/dashboard",
       site_domain: "better.giving",
+      hosting: false,
     });
   });
 
@@ -165,7 +167,11 @@ describe("/login ?redirect=", () => {
     const res = await loader({
       ...doc_args(new Request("https://app.test/login")),
     } as any);
-    expect(res).toEqual({ to: "/marketplace", site_domain: "better.giving" });
+    expect(res).toEqual({
+      to: "/marketplace",
+      site_domain: "better.giving",
+      hosting: false,
+    });
   });
 
   it("exposes a non-default SITE_DOMAIN from the loader", async () => {
@@ -179,7 +185,26 @@ describe("/login ?redirect=", () => {
       expect(res).toEqual({
         to: "/marketplace",
         site_domain: "better-giving.dev",
+        hosting: false,
       });
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
+  // production has no hosting until hosted sites launch, and with no site to
+  // sign in with, the page leaves the option out
+  it("offers hosted-site sign-in only where hosting is on", async () => {
+    vi.stubEnv("HOSTING_URL", "https://hosting.test");
+    vi.stubEnv("HOSTING_TOKEN", "hosting-token");
+    vi.resetModules();
+    try {
+      const { loader: fresh_loader } = await import("./route");
+      const res = await fresh_loader({
+        ...doc_args(new Request("https://app.test/login")),
+      } as any);
+      expect(res).toMatchObject({ hosting: true });
     } finally {
       vi.unstubAllEnvs();
       vi.resetModules();

@@ -128,6 +128,15 @@ describe("cloudflare.config.ts stages", () => {
     expect(texts(production).STAGE).toBe("production");
   });
 
+  // hosting_client() counts a HOSTING_CONTROL binding as hosting on, and then
+  // every approval reserves a hosted site. hosted sites launch on staging first
+  test("only staging binds HOSTING_CONTROL", async () => {
+    expect((await load()).env.HOSTING_CONTROL).toBeDefined();
+    expect((await load("production")).env).not.toHaveProperty(
+      "HOSTING_CONTROL"
+    );
+  });
+
   // a preview upload rejects `triggers`, and is uploaded under the real
   // worker's name; every binding stays the one its stage resolves to. both
   // marks count: the config's own isPreview, and the CF_PREVIEW=1 build var

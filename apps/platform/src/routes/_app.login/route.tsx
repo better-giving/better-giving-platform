@@ -34,6 +34,7 @@ import { search } from "@/helpers/https";
 import { safe_redirect } from "@/helpers/safe-redirect";
 import { TURNSTILE_FIELD } from "@/turnstile";
 import { site_domain } from "$/env";
+import { hosting_client } from "$/hosting/client";
 import { db } from "$/pg/db";
 import { user_npos } from "$/pg/queries/user";
 import { account, user as userTable } from "$/pg/schema/auth";
@@ -272,7 +273,10 @@ export const loader = async ({ request, url }: Route.LoaderArgs) => {
   const told =
     url.searchParams.has("site_denied") || url.searchParams.has("site_error");
   if (user && !told) return redirect(to ?? (await post_auth_destination(user)));
-  return { to: to || href("/marketplace"), site_domain };
+  // with hosting off (production until hosted sites launch) no site exists to
+  // sign in with, so the option isn't offered
+  const hosting = hosting_client() !== null;
+  return { to: to || href("/marketplace"), site_domain, hosting };
 };
 
 export const meta: Route.MetaFunction = () => [
@@ -365,7 +369,7 @@ export const clientAction = async ({
 
 export { ErrorBoundary } from "#/components/error";
 export default function Page({
-  loaderData: { to, site_domain },
+  loaderData: { to, site_domain, hosting },
   actionData,
 }: Route.ComponentProps) {
   const nav = useNavigation();
@@ -446,13 +450,15 @@ export default function Page({
             <span className="font-semibold">Continue with Google</span>
           </button>
         </RmxForm>
-        <Link
-          to={href("/login/site")}
-          className="btn btn-secondary btn-field gap-2 mt-3"
-        >
-          <Globe className="icon-sm" aria-hidden />
-          <span className="font-semibold">Sign in with your hosted site</span>
-        </Link>
+        {hosting && (
+          <Link
+            to={href("/login/site")}
+            className="btn btn-secondary btn-field gap-2 mt-3"
+          >
+            <Globe className="icon-sm" aria-hidden />
+            <span className="font-semibold">Sign in with your hosted site</span>
+          </Link>
+        )}
         <Separator classes="my-4 before:mr-3.5 after:ml-3.5 before:bg-gray-6 after:bg-gray-6 font-medium text-xs text-gray-11">
           OR
         </Separator>

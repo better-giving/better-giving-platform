@@ -379,7 +379,11 @@ const STAGES = {
     uploads_bucket: "bg-platform-blob-public",
     docs_bucket: "bg-platform-blob-private",
     hyperdrive_id: "c016e85fa44e49d1bffac9e77c05e3c5",
-    hosting_platform: "hosting-platform",
+    // no HOSTING_CONTROL here until hosted sites launch: hosting_client() reads
+    // the binding as "hosting on", and with it every approval reserves a site
+    // and holds the applicant's approval email and admin until it is ready.
+    // hosted-site work ships on staging first
+    hosting_platform: null,
     hosting_dispatcher: "hosting-dispatcher",
     secrets: [...SECRETS, ...PRODUCTION_SECRETS],
     vars: PRODUCTION_VARS,
@@ -532,11 +536,16 @@ export default defineConfig(({ isPreview }) => {
         // it is missing, with no other route to the database.
         HYPERDRIVE: hyperdrive_binding(stage.hyperdrive_id),
         // Service Bindings to the hosting layer
-        // (.server/hosting/client.ts, .server/hosting/ingress.ts)
-        HOSTING_CONTROL: bindings.worker({
-          worker: stage.hosting_platform,
-          exportName: "HostingControl",
-        }),
+        // (.server/hosting/client.ts, .server/hosting/ingress.ts). a stage
+        // without hosting_platform has hosting off
+        ...(stage.hosting_platform
+          ? {
+              HOSTING_CONTROL: bindings.worker({
+                worker: stage.hosting_platform,
+                exportName: "HostingControl",
+              }),
+            }
+          : {}),
         TENANT_INGRESS: bindings.worker({
           worker: stage.hosting_dispatcher,
           exportName: "TenantIngress",
