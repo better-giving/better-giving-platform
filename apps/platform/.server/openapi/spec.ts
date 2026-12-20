@@ -1598,6 +1598,23 @@ const D_BALANCES = {
   },
 };
 
+const D_PCT = { type: "integer", minimum: 0, maximum: 100 };
+
+const D_ALLOCATION = {
+  type: "object",
+  description:
+    "How a gift's net, after fees, is split across the three balances, in whole percents that sum to 100. Never set, it reads 100 to grants and 0 to the others. Gifts that settle to the linked Stripe account are not split: each pays out whole.",
+  required: ["grants_pct", "savings_pct", "investments_pct"],
+  properties: {
+    grants_pct: {
+      ...D_PCT,
+      description: "The part held as grants, waiting for payout.",
+    },
+    savings_pct: { ...D_PCT, description: "The part kept in savings." },
+    investments_pct: { ...D_PCT, description: "The part invested." },
+  },
+};
+
 const PARTNER_DASHBOARD = {
   type: "object",
   required: [
@@ -1613,6 +1630,7 @@ const PARTNER_DASHBOARD = {
     "hold",
     "recent_payouts",
     "recent_grants",
+    "allocation",
   ],
   properties: {
     as_of: D_TIME,
@@ -1692,6 +1710,7 @@ const PARTNER_DASHBOARD = {
       description: "The three latest, without `deductions`.",
       items: D_GRANT,
     },
+    allocation: D_ALLOCATION,
   },
 };
 
@@ -2090,6 +2109,12 @@ const PARTNER_DASHBOARD_PAYOUT_MINIMUM = {
   type: "object",
   required: ["payout_minimum_minor"],
   properties: { payout_minimum_minor: D_INT },
+};
+
+const PARTNER_DASHBOARD_ALLOCATION = {
+  type: "object",
+  required: ["allocation"],
+  properties: { allocation: D_ALLOCATION },
 };
 
 const PARTNER_DASHBOARD_TRANSFER = {
@@ -3817,6 +3842,67 @@ function dashboard_ops(): IOperation[] {
       },
     },
     {
+      route: "api.partner.v1.dashboard_.allocation",
+      path: "/api/partner/v1/dashboard/allocation",
+      method: "put",
+      op: {
+        operationId: "put_dashboard_allocation",
+        summary: "Set how the nonprofit's gifts are split",
+        description:
+          "How each gift's net is split across grants, savings and investments from now on, as the allocation on the dashboard's donations page sets it; gifts already settled stay where they landed. That page's rules apply: each percent from 0 to 100, and the three summing to 100. A split they refuse is 422 `unprocessable`, its `detail` the page's own message and, when percents are out of range, `errors` naming each such field. A body that is not JSON, an unknown key or a missing or non-integer percent is 400 `invalid_request`. The same split again changes nothing and answers the same 200.",
+        security: [{ partnerKey: [] }],
+        parameters: [MEMBER_HEADER_PARAM],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["grants_pct", "savings_pct", "investments_pct"],
+                properties: {
+                  grants_pct: {
+                    ...D_PCT,
+                    description: "The part held as grants, waiting for payout.",
+                  },
+                  savings_pct: {
+                    ...D_PCT,
+                    description: "The part kept in savings.",
+                  },
+                  investments_pct: {
+                    ...D_PCT,
+                    description: "The part invested.",
+                  },
+                },
+                additionalProperties: false,
+              },
+            },
+          },
+        },
+        responses: {
+          200: {
+            ...ok(
+              "The split now in effect.",
+              ref("PartnerDashboardAllocation")
+            ),
+            headers: NO_STORE,
+          },
+          ...partner_problems_as(
+            {
+              ...PARTNER_STATUS_TEXT,
+              422: "The donations page's rules refuse the split: `unprocessable`, its `detail` saying why.",
+            },
+            400,
+            401,
+            403,
+            404,
+            422,
+            429,
+            500
+          ),
+        },
+      },
+    },
+    {
       route: "api.partner.v1.dashboard_.transfers",
       path: "/api/partner/v1/dashboard/transfers",
       method: "post",
@@ -4555,6 +4641,7 @@ export function openapi_doc(origin: string) {
         PartnerDashboardEarnings: PARTNER_DASHBOARD_EARNINGS,
         PartnerDashboardRefPayouts: PARTNER_DASHBOARD_REF_PAYOUTS,
         PartnerDashboardPayoutMinimum: PARTNER_DASHBOARD_PAYOUT_MINIMUM,
+        PartnerDashboardAllocation: PARTNER_DASHBOARD_ALLOCATION,
         PartnerDashboardTransfer: PARTNER_DASHBOARD_TRANSFER,
         PartnerDashboardWithdrawal: PARTNER_DASHBOARD_WITHDRAWAL,
         PartnerWalletHosts: PARTNER_WALLET_HOSTS,

@@ -226,6 +226,38 @@ describe("GET /dashboard", () => {
       kind: "bank",
       summary: "Chase ****1234",
     });
+    // never set, the split reads as the default: all of it to grants
+    expect(r.body.allocation).toEqual({
+      grants_pct: 100,
+      savings_pct: 0,
+      investments_pct: 0,
+    });
+  });
+
+  test("a stored split reads under the api's names: cash as grants, liq as savings, lock as investments", async () => {
+    const id = await hosted({ allocation: { cash: 10, liq: 25, lock: 65 } });
+
+    const r = await json(await dashboard.loader(site_get(id, "/dashboard")));
+
+    expect(r.status).toBe(200);
+    expect(r.body.allocation).toEqual({
+      grants_pct: 10,
+      savings_pct: 25,
+      investments_pct: 65,
+    });
+  });
+
+  test("a stored split that settlement can't use reads as the default it falls back to", async () => {
+    // written before the page's rules: settlement splits by the default instead
+    const id = await hosted({ allocation: { cash: 70, liq: 70, lock: 0 } });
+
+    const r = await json(await dashboard.loader(site_get(id, "/dashboard")));
+
+    expect(r.body.allocation).toEqual({
+      grants_pct: 100,
+      savings_pct: 0,
+      investments_pct: 0,
+    });
   });
 
   test("a returned transfer shows as returned payouts and the dashboard's hold", async () => {

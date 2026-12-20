@@ -36,6 +36,7 @@ import {
   held_row,
   sent_row,
 } from "../partner/dashboard/rows";
+import { AllocationBody } from "../partner/dashboard/writes";
 import { EVENT_TYPES } from "../partner/event-types";
 import { mint_key } from "../partner/keys";
 import { MembersBody } from "../partner/members";
@@ -719,6 +720,22 @@ describe("openapi drift", () => {
     expect(
       op_of("put_members").requestBody?.content["application/json"].schema
     ).toEqual(parsed);
+  });
+
+  test("put_dashboard_allocation's body is the JSON Schema of the body its route parses, less the page's range", () => {
+    const { properties, ...published } = op_of("put_dashboard_allocation")
+      .requestBody!.content["application/json"].schema as {
+      properties: Record<string, Record<string, unknown>>;
+    };
+    // 0 to 100 is the page's rule and its 422, so the parsed body omits it
+    const shape = Object.fromEntries(
+      Object.entries(properties).map(
+        ([k, { minimum, maximum, description, ...p }]) => [k, p]
+      )
+    );
+    expect({ ...published, properties: shape }).toEqual(
+      wire_schema(AllocationBody)
+    );
   });
 
   test("every $ref resolves inside the document", () => {
@@ -2131,6 +2148,25 @@ describe("dashboard bodies against the published schemas", () => {
         minimum
       )
     ).toEqual([]);
+
+    const allocation = await write(
+      "api.partner.v1.dashboard_.allocation",
+      "/dashboard/allocation",
+      "PUT",
+      { grants_pct: 50, savings_pct: 30, investments_pct: 20 },
+      200
+    );
+    expect(
+      schema_errors(
+        doc.components.schemas.PartnerDashboardAllocation as Json,
+        allocation
+      )
+    ).toEqual([]);
+    expect(
+      schema_errors(doc.components.schemas.PartnerDashboardAllocation as Json, {
+        allocation: { ...allocation.allocation, cash_pct: 0 },
+      })
+    ).toEqual(["$.allocation.cash_pct: not in schema"]);
 
     const transfer = await write(
       "api.partner.v1.dashboard_.transfers",
