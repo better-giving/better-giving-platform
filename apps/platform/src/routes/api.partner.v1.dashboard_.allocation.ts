@@ -13,7 +13,7 @@ import type { Route } from "./+types/api.partner.v1.dashboard_.allocation";
 /** the page's keys back under the names this body uses, so a refusal names
  * the field the caller sent */
 const FIELD_OF = {
-  cash: "payout_pct",
+  cash: "grants_pct",
   liq: "savings_pct",
   lock: "investments_pct",
 } as const;
@@ -35,7 +35,7 @@ export const action = partner_route(
 
     const p = safeParse(npo_update, {
       allocation: {
-        cash: body.payout_pct,
+        cash: body.grants_pct,
         liq: body.savings_pct,
         lock: body.investments_pct,
       },

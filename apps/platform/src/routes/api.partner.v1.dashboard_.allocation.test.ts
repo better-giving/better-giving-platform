@@ -104,11 +104,11 @@ const put = (id: number, body: unknown, o: object = {}) =>
   );
 
 const split = (
-  payout_pct: number,
+  grants_pct: number,
   savings_pct: number,
   investments_pct: number
 ) => ({
-  payout_pct,
+  grants_pct,
   savings_pct,
   investments_pct,
 });
@@ -138,7 +138,7 @@ describe("PUT allocation", () => {
       cc: "no-store",
       body: { allocation: split(50, 30, 20) },
     });
-    // payout is the page's cash, savings its liq, investments its lock
+    // grants is the page's cash, savings its liq, investments its lock
     expect(await stored(id)).toEqual({ cash: 50, liq: 30, lock: 20 });
   });
 
@@ -229,8 +229,8 @@ describe("PUT allocation", () => {
     const id = await hosted();
 
     for (const [body, path] of [
-      [{ payout_pct: 100, savings_pct: 0 }, "investments_pct"],
-      [split(50.5, 49.5, 0), "payout_pct"],
+      [{ grants_pct: 100, savings_pct: 0 }, "investments_pct"],
+      [split(50.5, 49.5, 0), "grants_pct"],
       [{ ...split(100, 0, 0), savings_pct: "0" }, "savings_pct"],
       [{ ...split(100, 0, 0), npo_id: 1 }, "npo_id"],
       [{ cash: 100, liq: 0, lock: 0, ...split(100, 0, 0) }, "cash"],

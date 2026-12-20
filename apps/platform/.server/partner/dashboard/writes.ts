@@ -26,7 +26,7 @@ export const PayoutMinimumBody = v.strictObject({
 const pct = v.pipe(v.number(), v.integer());
 
 export const AllocationBody = v.strictObject({
-  payout_pct: pct,
+  grants_pct: pct,
   savings_pct: pct,
   investments_pct: pct,
 });

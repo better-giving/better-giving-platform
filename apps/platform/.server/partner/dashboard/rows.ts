@@ -148,7 +148,7 @@ export const payout_to_row = (to: TPayoutTo) => to;
 /** the gift split under the names the dashboard's balances use: cash is
  * paid out as grants, liq saved, lock invested */
 export const allocation_row = (a: IAllocation) => ({
-  payout_pct: a.cash,
+  grants_pct: a.cash,
   savings_pct: a.liq,
   investments_pct: a.lock,
 });

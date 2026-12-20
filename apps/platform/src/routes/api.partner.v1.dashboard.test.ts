@@ -226,22 +226,22 @@ describe("GET /dashboard", () => {
       kind: "bank",
       summary: "Chase ****1234",
     });
-    // never set, the split reads as the default: all of it to payouts
+    // never set, the split reads as the default: all of it to grants
     expect(r.body.allocation).toEqual({
-      payout_pct: 100,
+      grants_pct: 100,
       savings_pct: 0,
       investments_pct: 0,
     });
   });
 
-  test("a stored split reads under the api's names: cash as payout, liq as savings, lock as investments", async () => {
+  test("a stored split reads under the api's names: cash as grants, liq as savings, lock as investments", async () => {
     const id = await hosted({ allocation: { cash: 10, liq: 25, lock: 65 } });
 
     const r = await json(await dashboard.loader(site_get(id, "/dashboard")));
 
     expect(r.status).toBe(200);
     expect(r.body.allocation).toEqual({
-      payout_pct: 10,
+      grants_pct: 10,
       savings_pct: 25,
       investments_pct: 65,
     });
@@ -254,7 +254,7 @@ describe("GET /dashboard", () => {
     const r = await json(await dashboard.loader(site_get(id, "/dashboard")));
 
     expect(r.body.allocation).toEqual({
-      payout_pct: 100,
+      grants_pct: 100,
       savings_pct: 0,
       investments_pct: 0,
     });

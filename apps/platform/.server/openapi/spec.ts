@@ -1515,10 +1515,10 @@ const D_PCT = { type: "integer", minimum: 0, maximum: 100 };
 const D_ALLOCATION = {
   type: "object",
   description:
-    "How a gift's net, after fees, is split across the three balances, in whole percents that sum to 100. Never set, it reads 100 to payouts and 0 to the others. Gifts paid to a linked Stripe account are not split: each pays out whole.",
-  required: ["payout_pct", "savings_pct", "investments_pct"],
+    "How a gift's net, after fees, is split across the three balances, in whole percents that sum to 100. Never set, it reads 100 to grants and 0 to the others. Gifts paid to a linked Stripe account are not split: each pays out whole.",
+  required: ["grants_pct", "savings_pct", "investments_pct"],
   properties: {
-    payout_pct: {
+    grants_pct: {
       ...D_PCT,
       description: "The part held as grants for the next payout.",
     },
@@ -3747,7 +3747,7 @@ function dashboard_ops(): IOperation[] {
         operationId: "put_dashboard_allocation",
         summary: "Set how the nonprofit's gifts are split",
         description:
-          "How each gift's net is split across payouts, savings and investments from now on, as the allocation on the dashboard's donations page sets it; gifts already settled stay where they landed. That page's rules apply: each percent from 0 to 100, and the three summing to 100. A split they refuse is 422 `unprocessable`, its `detail` the page's own message and, for one percent out of range, `errors` naming that field. A body that is not JSON, an unknown key or a missing or non-integer percent is 400 `invalid_request`. The same split again changes nothing and answers the same 200.",
+          "How each gift's net is split across grants, savings and investments from now on, as the allocation on the dashboard's donations page sets it; gifts already settled stay where they landed. That page's rules apply: each percent from 0 to 100, and the three summing to 100. A split they refuse is 422 `unprocessable`, its `detail` the page's own message and, for one percent out of range, `errors` naming that field. A body that is not JSON, an unknown key or a missing or non-integer percent is 400 `invalid_request`. The same split again changes nothing and answers the same 200.",
         security: [{ partnerKey: [] }],
         parameters: [MEMBER_HEADER_PARAM],
         requestBody: {
@@ -3756,9 +3756,9 @@ function dashboard_ops(): IOperation[] {
             "application/json": {
               schema: {
                 type: "object",
-                required: ["payout_pct", "savings_pct", "investments_pct"],
+                required: ["grants_pct", "savings_pct", "investments_pct"],
                 properties: {
-                  payout_pct: {
+                  grants_pct: {
                     ...D_PCT,
                     description: "The part held as grants for the next payout.",
                   },

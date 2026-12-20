@@ -2093,7 +2093,7 @@ describe("dashboard bodies against the published schemas", () => {
     // the seeded nonprofit never set a split, so the read above carried the
     // default; the write's answer and the read after it carry the stored one
     expect(bodies.PartnerDashboard.allocation).toEqual({
-      payout_pct: 100,
+      grants_pct: 100,
       savings_pct: 0,
       investments_pct: 0,
     });
@@ -2101,11 +2101,11 @@ describe("dashboard bodies against the published schemas", () => {
       "api.partner.v1.dashboard_.allocation",
       "/dashboard/allocation",
       "PUT",
-      { payout_pct: 50, savings_pct: 30, investments_pct: 20 },
+      { grants_pct: 50, savings_pct: 30, investments_pct: 20 },
       200
     );
     expect(allocation.allocation).toEqual({
-      payout_pct: 50,
+      grants_pct: 50,
       savings_pct: 30,
       investments_pct: 20,
     });
