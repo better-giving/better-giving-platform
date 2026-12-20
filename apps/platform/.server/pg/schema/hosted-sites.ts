@@ -136,11 +136,11 @@ export const hosted_photo_links = pgTable(
  * the table goes in a later release than this one, since the deployment it
  * replaces still uses it.
  *
- * a person signed in through a hosted site, with no Better Giving account.
- * the cookie holds a random token; the row's id is its sha-256, so a copy of
- * the table is no way in. the session reaches only `npo_id`'s allow-listed
- * pages, and it is valid only while `expires_at` is ahead and the site's
- * member list still names the email with money access */
+ * it held a person signed in through a hosted site, with no Better Giving
+ * account. the cookie held a random token and the row's id its sha-256, so a
+ * copy of the table was no way in. the session reached only `npo_id`'s
+ * allow-listed pages, and only while `expires_at` was ahead and the site's
+ * member list still named the email with money access */
 export const site_sessions = pgTable(
   "site_sessions",
   {

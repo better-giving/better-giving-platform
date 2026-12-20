@@ -10,8 +10,9 @@ import { held_application, opened_site_label } from "$/pg/queries/npo-access";
 import type { Route } from "./+types/route";
 
 /** An applicant can revisit this link during setup or after launch. A
- * nonprofit whose hosted site has opened is managed there, as the admin
- * layout sends it, so the Better Giving page prompt is for the others. */
+ * nonprofit whose hosted site has opened is managed on that site (the admin
+ * layout sends it there too), so the Better Giving page prompt is for the
+ * others. */
 export const loader = async ({ request, url }: Route.LoaderArgs) => {
   const id = safeParse($int_gte1, url.searchParams.get("id"));
   if (!id.success) return null;

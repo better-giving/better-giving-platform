@@ -130,8 +130,8 @@ export async function update_site_if_unchanged(
 
 /** `patch` written only while the row is still live, not yet ready, and on the
  * connector key `read` holds; null once it failed, became ready, lacks a key,
- * or a new attempt replaced it. other writes since (a refresh
- * recording a new version) do not stand in its way */
+ * or a new attempt replaced it. other writes since (a refresh recording a new
+ * version) do not stand in its way */
 export async function update_site_if_same_live(
   db: DbOrTx,
   read: SiteRow,

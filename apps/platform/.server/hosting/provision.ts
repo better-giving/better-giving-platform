@@ -211,10 +211,11 @@ const needs_credentials = (site: SiteRow) => !site.connector_key_sealed;
  * connector key is answered with no call; a live one without it starts a new
  * attempt, which mints and sends one; a settled tenant (`live` or `paused`) or
  * label conflict hosting already holds on a non-repairing row is adopted with
- * no new key (a later run repairs a live one missing it); a missing tenant, or one hosting holds for this
- * nonprofit in `creating` or `failed`, runs `put_tenant` so hosting creates or
- * resumes from its recorded `creation_step`. nothing already made (payments,
- * events, endpoints) is rolled back or touched */
+ * no new key (a later run repairs a live one missing it); a missing tenant, or
+ * one hosting holds for this nonprofit in `creating` or `failed`, runs
+ * `put_tenant` so hosting creates or resumes from its recorded
+ * `creation_step`. nothing already made (payments, events, endpoints) is
+ * rolled back or touched */
 export async function provision_site(
   args: IProvisionArgs
 ): Promise<IProvisionResult> {

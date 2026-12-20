@@ -57,9 +57,10 @@ export const npo_admin_mdlwr: MiddlewareFunction = async (
 
 /** the one check of the `admin.$id` layout. staff open every nonprofit's
  * admin. for anyone else, a hosted nonprofit's admin is its own site once that
- * site has opened, so any admin URL of it goes there; before then an account
- * gets in by its own rule, and the applicant of a nonprofit held shut until its
- * site is ready still sees the application in review */
+ * site has opened, so any admin URL of it goes there. before then an account
+ * that reaches the nonprofit gets in, the applicant of a nonprofit held shut
+ * until its site is ready is sent to the application in review, and anyone
+ * else is refused */
 export const admin_layout_mdlwr: MiddlewareFunction = async (args, next) => {
   const { request, context, params, url } = args;
   const p = safeParse($int_gte1, params.id);
