@@ -444,8 +444,8 @@ export default defineConfig(({ isPreview }) => {
       name: preview_upload ? "better-giving-platform" : stage.worker_name,
       // the newest date the pinned workerd supports
       compatibilityDate: "2026-12-01",
-      // fetch_redirect_error: `redirect: "error"` (connector) rejects without
-      // it until the 2026-12-22 default
+      // fetch_redirect_error: `redirect: "error"` (connector, hosting client)
+      // rejects without it until the 2026-12-22 default
       compatibilityFlags: ["nodejs_compat", "fetch_redirect_error"],
       entrypoint,
       // logs and traces persist to Workers Observability next to bugsink, which
