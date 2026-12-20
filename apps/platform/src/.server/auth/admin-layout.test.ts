@@ -29,6 +29,7 @@ import { opened_site_label } from "$/pg/queries/npo-access";
 import { user as user_table } from "$/pg/schema/auth";
 import { hosted_sites } from "$/pg/schema/hosted-sites";
 import { npos } from "$/pg/schema/npo";
+import { partner_members } from "$/pg/schema/partner";
 import { registrations } from "$/pg/schema/registration";
 import { user_npo_memberships } from "$/pg/schema/user";
 import { create_test_db } from "$/pg/test-utils/pglite";
@@ -45,6 +46,7 @@ const SITE = `https://lantern-street.${site_domain}`;
 beforeEach(async () => {
   account.session = null;
   await db().delete(registrations);
+  await db().delete(partner_members);
   await db().delete(hosted_sites);
   await db().delete(user_npo_memberships);
   await db().delete(npos);
@@ -209,6 +211,48 @@ describe("a nonprofit whose hosted site has not opened yet", () => {
     expect((await layout(`/admin/${hosted.id}/members`, hosted.id)).ok).toBe(
       true
     );
+  });
+});
+
+describe("a hosted nonprofit not from an application that has not opened yet", () => {
+  const LISTED = "ada@lantern.test";
+  beforeEach(async () => {
+    await db()
+      .update(hosted_sites)
+      .set({
+        from_application: false,
+        state: "creating",
+        ready_at: null,
+        opened_at: null,
+      })
+      .where(eq(hosted_sites.npo_id, hosted.id));
+    await db()
+      .insert(partner_members)
+      .values({
+        npo_id: hosted.id,
+        version: 1,
+        emails: [LISTED],
+        members: [{ email: LISTED, permissions: ["money"] }],
+      });
+  });
+
+  it("lets a member on its site's list into the admin", async () => {
+    const u = await seed_user(db(), LISTED);
+    await db()
+      .update(user_table)
+      .set({ emailVerified: true })
+      .where(eq(user_table.id, u.id));
+    account.session = { user: { id: u.id, role: "user", email: LISTED } };
+    const r = await layout(`/admin/${hosted.id}/dashboard`, hosted.id);
+    if (!r.ok) throw new Error(`member denied: ${r.status} ${r.location}`);
+    expect(r.context.get(admin_ctx)).toBe(hosted.id);
+  });
+
+  it("refuses an account the list does not name, even with a membership row", async () => {
+    await member(hosted.id, "bo@lantern.test");
+    expect(
+      await layout(`/admin/${hosted.id}/dashboard`, hosted.id)
+    ).toMatchObject({ ok: false, status: 403 });
   });
 });
 

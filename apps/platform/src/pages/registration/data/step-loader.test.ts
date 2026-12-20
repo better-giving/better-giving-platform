@@ -8,6 +8,7 @@ import {
   vi,
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { site_host } from "$/hosting/label";
 import { reserve_site, update_site } from "$/hosting/registry";
 import type { DbOrTx } from "$/pg/queries/helpers";
 import { hosted_sites } from "$/pg/schema/hosted-sites";
@@ -208,7 +209,7 @@ describe("an accepted application", () => {
   });
 
   // the success page is a plain link anyone can keep or retype
-  test("takes a hosted applicant from review to Payouts once the site is ready", async () => {
+  test("takes a hosted applicant from review to its site once it has opened", async () => {
     const npo_id = await accept(true);
     const d = test_db.current!.db;
     const member = (await seed_user(d, EMAIL))!;
@@ -225,7 +226,95 @@ describe("an accepted application", () => {
       opened_at: new Date().toISOString(),
     });
     const live = (await open()) as Response;
-    expect(live.headers.get("location")).toBe(`/admin/${npo_id}/dashboard`);
+    const [site] = await test_db
+      .current!.db.select({ label: hosted_sites.label })
+      .from(hosted_sites);
+    expect(live.headers.get("location")).toBe(
+      `https://${site_host(site!.label)}`
+    );
+  });
+
+  describe("/register/success once the site has opened", () => {
+    const visit = (id: string | number | null) => {
+      const url = new URL(
+        `http://localhost/register/success${id === null ? "" : `?id=${id}`}`
+      );
+      return success_loader({
+        request: new Request(url),
+        url,
+        params: {},
+      } as never);
+    };
+    const open_site = async (npo_id: number) => {
+      await update_site(as_db(test_db.current!.db), npo_id, {
+        opened_at: new Date().toISOString(),
+      });
+      const [site] = await test_db
+        .current!.db.select({ label: hosted_sites.label })
+        .from(hosted_sites);
+      return `https://${site_host(site!.label)}`;
+    };
+    let n = 0;
+    const sign_in = async (role: "admin" | null, email: string) => {
+      const u = (await seed_user(test_db.current!.db, `${n++}-${email}`))!;
+      vi.mocked(get_session).mockResolvedValue({
+        user: { ...u, role },
+      } as never);
+      return u;
+    };
+
+    test("sends a signed-in account that is not on the team to the site", async () => {
+      const npo_id = await accept(true);
+      const site = await open_site(npo_id);
+      await sign_in(null, "stranger@else.test");
+      const res = (await visit(npo_id)) as Response;
+      expect(res.headers.get("location")).toBe(site);
+    });
+
+    test("sends a member to the site", async () => {
+      const npo_id = await accept(true);
+      const site = await open_site(npo_id);
+      const u = await sign_in(null, "member@else.test");
+      await test_db
+        .current!.db.insert(user_npo_memberships)
+        .values({ user_id: u.id, npo_id });
+      const res = (await visit(npo_id)) as Response;
+      expect(res.headers.get("location")).toBe(site);
+    });
+
+    test("still sends them to the site while it is paused", async () => {
+      const npo_id = await accept(true);
+      const site = await open_site(npo_id);
+      await update_site(as_db(test_db.current!.db), npo_id, {
+        state: "paused",
+      });
+      await sign_in(null, "stranger@else.test");
+      const res = (await visit(npo_id)) as Response;
+      expect(res.headers.get("location")).toBe(site);
+    });
+
+    test("leaves platform staff on the page", async () => {
+      const npo_id = await accept(true);
+      await open_site(npo_id);
+      await sign_in("admin", "staff@bg.test");
+      expect(await visit(npo_id)).toBeNull();
+    });
+
+    test("leaves a signed-out visitor on the page", async () => {
+      const npo_id = await accept(true);
+      await open_site(npo_id);
+      vi.mocked(get_session).mockResolvedValue({ user: null } as never);
+      expect(await visit(npo_id)).toBeNull();
+    });
+
+    test("leaves a missing or bad id on the page", async () => {
+      const npo_id = await accept(true);
+      await open_site(npo_id);
+      await sign_in(null, "stranger@else.test");
+      expect(await visit(null)).toBeNull();
+      expect(await visit("abc")).toBeNull();
+      expect(await visit(0)).toBeNull();
+    });
   });
 
   test("keeps the profile prompt for an approval without a hosted site", async () => {

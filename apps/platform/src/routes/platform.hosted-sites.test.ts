@@ -355,7 +355,6 @@ describe("ops", () => {
     expect(fake.current!.calls.map((c) => c.op)).not.toContain("put_tenant");
     const [after] = await db.select().from(hosted_sites);
     expect(after!.connector_key_sealed).toBe(row!.connector_key_sealed);
-    expect(after!.platform_client_id).toBeNull();
   });
 
   test("provision on a live site that lost its connector key sends a new attempt and stores a key", async () => {

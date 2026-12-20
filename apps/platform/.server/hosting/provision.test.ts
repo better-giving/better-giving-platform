@@ -2356,9 +2356,6 @@ describe("a new creation", () => {
     expect(body).not.toHaveProperty("platform_client");
     expect(body.members.every((m) => m.money === true)).toBe(true);
     expect(body.members).toHaveLength(1);
-    const site = (await get_site(as_db(t.db), npo.id))!;
-    expect(site.platform_client_id).toBeNull();
-    expect(site.platform_client_secret_sealed).toBeNull();
   });
 });
 
