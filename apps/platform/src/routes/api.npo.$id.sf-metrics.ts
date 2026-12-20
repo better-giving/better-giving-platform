@@ -12,8 +12,7 @@ export const loader: LoaderFunction = async (x) => {
   if (p.issues) throw resp.status(400, p.issues[0].message);
   const opts = p.output;
 
-  // the investments page is on a hosted site's menu, and charts this
-  const adm = await admin_checks(x, { site: true });
+  const adm = await admin_checks(x);
   if (is_resp(adm)) return adm;
 
   const ltd = await nav_ltd();

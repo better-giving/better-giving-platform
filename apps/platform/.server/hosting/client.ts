@@ -35,8 +35,6 @@ export interface IPutTenant {
   /** minted for Platform-to-site connector forwarding; the answer never
    * holds it */
   connector_key?: string;
-  /** Platform's OIDC client at the site's sign-in; the answer never holds it */
-  platform_client?: { client_id: string; client_secret: string };
 }
 
 /** a pending member's link to join the site, from a create answer. a bearer

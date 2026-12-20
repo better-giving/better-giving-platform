@@ -10,7 +10,6 @@ export {
   admin_mdlwr,
   auth_mdlwr,
   npo_admin_mdlwr,
-  site_ctx,
   user_ctx,
 } from "./middleware";
 export {

@@ -207,14 +207,14 @@ async function bank(status: "default" | "under-review" = "default") {
   });
 }
 
-async function render_page(hosted = false) {
+async function render_page() {
   const Stub = createRoutesStub([
     {
       // the layout's id, so the page reads its data as the app does
       id: "routes/admin.$id",
       path: "/admin/:id",
       HydrateFallback: () => null,
-      loader: () => ({ site_menu: hosted }),
+      loader: () => ({}),
       children: [
         {
           path: "dashboard/payouts",
@@ -249,21 +249,16 @@ const no_wise = (screen: Awaited<ReturnType<typeof render_page>>) =>
   expect(screen.container.textContent).not.toMatch(/\bwise\b|money-transfer/i);
 
 describe("the payouts page", () => {
-  // each nonprofit's landing has its own name, and the page is named for the
-  // list it opens from there
-  test.for([
-    { hosted: false, parent: "Dashboard", title: "Payouts" },
-    { hosted: true, parent: "Payouts", title: "Grant items" },
-  ])("reads $parent › $title when hosted is $hosted", async (c) => {
+  test("reads Dashboard › Payouts", async () => {
     await npo();
 
-    const screen = await render_page(c.hosted);
+    const screen = await render_page();
 
     await expect
-      .element(screen.getByRole("heading", { level: 1, name: c.title }))
+      .element(screen.getByRole("heading", { level: 1, name: "Payouts" }))
       .toBeVisible();
     await expect
-      .element(screen.getByRole("link", { name: c.parent, exact: true }))
+      .element(screen.getByRole("link", { name: "Dashboard", exact: true }))
       .toHaveAttribute("href", `/admin/${npo_id}/dashboard`);
   });
 

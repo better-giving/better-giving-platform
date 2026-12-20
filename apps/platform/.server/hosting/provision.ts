@@ -42,11 +42,6 @@ import {
 } from "./client";
 import { site_host } from "./label";
 import {
-  client_of,
-  mint_platform_client,
-  stored_client,
-} from "./platform-client";
-import {
   attempt_in_flight,
   get_site,
   release_repair_key,
@@ -209,20 +204,18 @@ const settle = (args: IProvisionArgs, site: SiteRow) =>
     : Promise.resolve({ site, ready: false });
 
 /** a live site that has no connector key (it went live before the key existed,
- * or lost it) cannot forward connector requests until a new attempt mints one;
- * one with no platform client cannot be signed in to through the site */
-const needs_credentials = (site: SiteRow) =>
-  !site.connector_key_sealed || !client_of(site);
+ * or lost it) cannot forward connector requests until a new attempt mints one */
+const needs_credentials = (site: SiteRow) => !site.connector_key_sealed;
 
 /** safe to run again at any point. a live site that is ready and holds its
- * connector key and platform client is answered with no call; a live one
- * without either starts a new attempt, which mints and sends them; a settled
- * tenant (`live` or `paused`) or label conflict hosting already holds on a
- * non-repairing row is adopted with no new credentials (a later run repairs a
- * live one missing them); a missing tenant, or one hosting holds for this
- * nonprofit in `creating` or `failed`, runs `put_tenant` so hosting creates or
- * resumes from its recorded `creation_step`. nothing already made (payments,
- * events, endpoints) is rolled back or touched */
+ * connector key is answered with no call; a live one without it starts a new
+ * attempt, which mints and sends one; a settled tenant (`live` or `paused`) or
+ * label conflict hosting already holds on a non-repairing row is adopted with
+ * no new key (a later run repairs a live one missing it); a missing tenant, or
+ * one hosting holds for this nonprofit in `creating` or `failed`, runs
+ * `put_tenant` so hosting creates or resumes from its recorded
+ * `creation_step`. nothing already made (payments, events, endpoints) is
+ * rolled back or touched */
 export async function provision_site(
   args: IProvisionArgs
 ): Promise<IProvisionResult> {
@@ -381,15 +374,12 @@ export async function provision_site(
       });
     }
     const attempt_id = crypto.randomUUID();
-    // Platform's client at the site's sign-in, sent beside the connector key.
-    // stored now for a creation, on success for a repair
-    const platform_client = mint_platform_client();
     // the site's format, `bgc_` and 32 random bytes as base64url (the site
     // refuses any other), sealed to be the bearer of forwarded connector
     // requests. a creation stores it here because hosting may act on the call
     // and lose its answer, and a later run adopting that tenant must hold the
-    // key. a repair leaves both credentials on the row until hosting has taken
-    // them (below), so a refused repair keeps what the site is working with
+    // key. a repair leaves the old key on the row until hosting has taken the
+    // new one (below), so a refused repair keeps what the site is working with
     const connector_key = `bgc_${randomBytes(32).toString("base64url")}`;
     // a repair appends its attempt token (`<uuid>@<epoch_s>`) to the pending
     // list: it owns the row, refresh or not, until its credentials are written
@@ -401,7 +391,6 @@ export async function provision_site(
       : await update_site(tx, npo.id, {
           partner_key_id: null,
           connector_key_sealed: seal(connector_key),
-          ...stored_client(platform_client),
           // clear any pending repairs from before this creation
           repair_key_ids: [],
         });
@@ -416,13 +405,12 @@ export async function provision_site(
       row,
       attempt_id,
       connector_key,
-      platform_client,
       old_key_id: own.partner_key_id,
     };
   });
   if (!claimed) return settle(args, (await get_site(db, npo.id))!);
   site = claimed.row;
-  const { connector_key, platform_client } = claimed;
+  const { connector_key } = claimed;
 
   try {
     const { tenant: made, invitations } = await hosting.put_tenant(
@@ -439,7 +427,6 @@ export async function provision_site(
         },
         members,
         connector_key,
-        platform_client,
       },
       // stable per attempt, though nothing here resends it: after a timeout a
       // later run either adopts the tenant or, past the lease, replaces the
@@ -448,9 +435,9 @@ export async function provision_site(
       claimed.attempt_id
     );
     if (repairing) {
-      // hosting has both credentials. they are written only if this repair
-      // still owns the row (compare and set on its pending token), so an older
-      // reply never replaces a newer attempt's credentials
+      // hosting has the new key. it is written only if this repair still owns
+      // the row (compare and set on its pending token), so an older reply never
+      // replaces a newer attempt's key
       const owned = await db.transaction(async (tx) => {
         const row = await settle_repair(tx, {
           npo_id: npo.id,
@@ -459,7 +446,6 @@ export async function provision_site(
             ...from_tenant(made),
             partner_key_id: null,
             connector_key_sealed: seal(connector_key),
-            ...stored_client(platform_client),
           },
           revoke: claimed.old_key_id,
           by: args.by,
@@ -489,7 +475,7 @@ export async function provision_site(
       );
     }
   } catch (err) {
-    // hosting refused the repair: credentials the site is working with stay. a
+    // hosting refused the repair: the key the site is working with stays. a
     // retryable error keeps the pending token, as hosting may be using it
     if (repairing && err instanceof HostingError && !err.retryable) {
       const { row, owned } = await release_repair_key(db, {
@@ -670,8 +656,6 @@ export async function send_welcome(db: DbOrTx, npo_id: number): Promise<void> {
           eq(hosted_sites.state, "live"),
           isNotNull(hosted_sites.ready_at),
           isNotNull(hosted_sites.connector_key_sealed),
-          isNotNull(hosted_sites.platform_client_id),
-          isNotNull(hosted_sites.platform_client_secret_sealed),
           isNotNull(hosted_sites.opened_at)
         )
       )

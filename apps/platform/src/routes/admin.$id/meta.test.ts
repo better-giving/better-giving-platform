@@ -96,29 +96,18 @@ describe("admin document titles", () => {
         "Organization - North Shore",
         organization_meta({ matches: layout_matches() } as never),
       ],
+      [
+        "Payouts - North Shore",
+        payouts_meta({ matches: layout_matches() } as never),
+      ],
+      [
+        "Grants - North Shore",
+        grants_meta({ matches: layout_matches() } as never),
+      ],
     ] as const;
 
     for (const [expected, descriptors] of pages) {
       expect(titles(descriptors)).toEqual([expected]);
     }
-  });
-
-  // the tab names the page as its heading and menu row do
-  test("a hosted nonprofit's pages are named for its payouts landing", () => {
-    const hosted = { ...layout_data, site_menu: true };
-    const matches = { matches: layout_matches(hosted) } as never;
-    const classic = { matches: layout_matches() } as never;
-
-    expect(title(layout_meta({ loaderData: hosted } as never))).toBe(
-      "Payouts - North Shore"
-    );
-    expect(titles(payouts_meta(matches))).toEqual([
-      "Grant items - North Shore",
-    ]);
-    expect(titles(grants_meta(matches))).toEqual([
-      "Payout history - North Shore",
-    ]);
-    expect(titles(payouts_meta(classic))).toEqual(["Payouts - North Shore"]);
-    expect(titles(grants_meta(classic))).toEqual(["Grants - North Shore"]);
   });
 });

@@ -164,14 +164,14 @@ async function recovering_grant() {
   });
 }
 
-async function render_page(hosted = false) {
+async function render_page() {
   const Stub = createRoutesStub([
     {
       // the layout's id, so the page reads its data as the app does
       id: "routes/admin.$id",
       path: "/admin/:id",
       HydrateFallback: () => null,
-      loader: () => ({ site_menu: hosted }),
+      loader: () => ({}),
       children: [
         {
           path: "dashboard/grants",
@@ -193,14 +193,11 @@ async function render_page(hosted = false) {
 }
 
 describe("the npo's grant history", () => {
-  it.for([
-    { hosted: false, parent: "Dashboard" },
-    { hosted: true, parent: "Payouts" },
-  ])("leads back to $parent when hosted is $hosted", async (c) => {
-    const screen = await render_page(c.hosted);
+  it("leads back to Dashboard", async () => {
+    const screen = await render_page();
 
     await expect
-      .element(screen.getByRole("link", { name: c.parent, exact: true }))
+      .element(screen.getByRole("link", { name: "Dashboard", exact: true }))
       .toHaveAttribute("href", `/admin/${npo_id}/dashboard`);
   });
 

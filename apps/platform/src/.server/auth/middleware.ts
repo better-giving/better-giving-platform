@@ -3,14 +3,13 @@ import { safeParse } from "valibot";
 import { steps } from "#/pages/registration/routes";
 import { resp } from "@/helpers/https";
 import { $int_gte1 } from "@/npo/schema";
-import { is_site_page, landing_of, site_user_id } from "@/site-pages";
+import { site_host } from "$/hosting/label";
 import { db } from "$/pg/db";
 import {
-  has_hosted_admin,
   held_application,
+  opened_site_label,
   user_reaches_npo,
 } from "$/pg/queries/npo-access";
-import type { ISiteSession } from "$/site-auth/session";
 import { auth } from "./auth";
 import { to_auth } from "./to-auth";
 
@@ -56,31 +55,12 @@ export const npo_admin_mdlwr: MiddlewareFunction = async (
   return next();
 };
 
-/** the person signed in through a hosted site, when that is how they came in */
-export const site_ctx = createContext<ISiteSession | null>(null);
-
-/** a stand-in user for a site session: no Better Giving account, so no id of
- * its own and no donor data behind it. pages that read `user_ctx` get the
- * email and a name; nothing that reads a user's own records finds any */
-const site_user = (s: ISiteSession): AuthUser =>
-  ({
-    id: site_user_id(s),
-    email: s.email,
-    emailVerified: true,
-    name: s.email,
-    first_name: "",
-    last_name: "",
-    role: "user",
-    image: null,
-    createdAt: new Date(0),
-    updatedAt: new Date(0),
-  }) as unknown as AuthUser;
-
-/** the one check of the `admin.$id` layout. a Better Giving account or a
- * session through the nonprofit's site gets in by its own rule; and a hosted
- * nonprofit's admin is only its allow-listed pages (`@/site-pages`): any other
- * admin URL, Members included, goes to the landing. a site session reaches
- * only its own nonprofit and never anything outside the list */
+/** the one check of the `admin.$id` layout. staff open every nonprofit's
+ * admin. for anyone else, a hosted nonprofit's admin is its own site once that
+ * site has opened, so any admin URL of it goes there. before then an account
+ * that reaches the nonprofit gets in, the applicant of a nonprofit held shut
+ * until its site is ready is sent to the application in review, and anyone
+ * else is refused */
 export const admin_layout_mdlwr: MiddlewareFunction = async (args, next) => {
   const { request, context, params, url } = args;
   const p = safeParse($int_gte1, params.id);
@@ -88,42 +68,19 @@ export const admin_layout_mdlwr: MiddlewareFunction = async (args, next) => {
   const id = p.output;
 
   const session = await auth.api.getSession({ headers: request.headers });
-  const staff = session?.user.role === "admin";
-  // an account that reaches this nonprofit goes in as itself. one that does
-  // not (a donor's account, signed in beside a site session) falls through to
-  // the site session instead of shutting it out
-  if (session && (staff || (await user_reaches_npo(db, session.user.id, id)))) {
-    context.set(user_ctx, session.user);
-    context.set(admin_ctx, id);
-    if (
-      !staff &&
-      !is_site_page(id, url.pathname) &&
-      (await has_hosted_admin(db, id))
-    ) {
-      throw redirect(landing_of(id));
+  if (!session) throw to_auth(url);
+
+  if (session.user.role !== "admin") {
+    const label = await opened_site_label(db, id);
+    if (label) throw redirect(`https://${site_host(label)}`);
+    if (!(await user_reaches_npo(db, session.user.id, id))) {
+      const reg_id = await held_application(db, id, session.user.email);
+      if (reg_id) throw redirect(`/register/${reg_id}/${steps.summary}`);
+      throw resp.status(403);
     }
-    return next();
   }
 
-  // accepted, but its site is not ready yet: the applicant still sees the
-  // application as it was in review
-  const reg_id =
-    session && (await held_application(db, id, session.user.email));
-  if (reg_id) throw redirect(`/register/${reg_id}/${steps.summary}`);
-
-  // the site-session code uses node:crypto: loaded only off the account path
-  // (no account, or one that can't reach this nonprofit), so a browser-mode
-  // test that builds its auth mock from this module never pulls it in
-  const { read_site_session } = await import("$/site-auth/session");
-  const site = await read_site_session(db, request);
-  if (!site) {
-    if (session) throw resp.status(403);
-    throw to_auth(url);
-  }
-  if (site.npo_id !== id) throw resp.status(403);
-  if (!is_site_page(id, url.pathname)) throw redirect(landing_of(id));
-  context.set(site_ctx, site);
-  context.set(user_ctx, site_user(site));
+  context.set(user_ctx, session.user);
   context.set(admin_ctx, id);
   return next();
 };

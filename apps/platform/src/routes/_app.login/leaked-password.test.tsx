@@ -41,7 +41,7 @@ async function submit_answered_with(thrown: () => unknown) {
     {
       path: "/login",
       Component: Page as any,
-      loader: () => ({ to: "/marketplace", site_domain: "better.giving" }),
+      loader: () => ({ to: "/marketplace" }),
       HydrateFallback: () => null,
       action: (args: ActionFunctionArgs) =>
         clientAction({
