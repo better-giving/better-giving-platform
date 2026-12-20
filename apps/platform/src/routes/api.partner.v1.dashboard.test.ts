@@ -247,7 +247,7 @@ describe("GET /dashboard", () => {
     });
   });
 
-  test("a stored split settlement can't use reads as the default it falls back to", async () => {
+  test("a stored split that settlement can't use reads as the default it falls back to", async () => {
     // written before the page's rules: settlement splits by the default instead
     const id = await hosted({ allocation: { cash: 70, liq: 70, lock: 0 } });
 

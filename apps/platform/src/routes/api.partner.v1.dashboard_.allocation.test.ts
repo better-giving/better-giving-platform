@@ -154,7 +154,7 @@ describe("PUT allocation", () => {
     expect(await stored(id)).toEqual({ cash: 0, liq: 0, lock: 100 });
   });
 
-  test("a split off 100 is refused in the page's words, and writes nothing", async () => {
+  test("a split that does not sum to 100 is refused in the page's words, and writes nothing", async () => {
     const id = await hosted({ allocation: { cash: 100, liq: 0, lock: 0 } });
 
     for (const body of [split(50, 30, 10), split(50, 30, 30), split(0, 0, 0)]) {
@@ -216,7 +216,7 @@ describe("PUT allocation", () => {
       await db().update(npos).set({ allocation: null }).where(eq(npos.id, id));
 
       if (page instanceof Response) {
-        // the page saved and redirected: so did the api, to the same row
+        // the page saved and redirected, and the api saved the same row
         expect(page.status).toBe(302);
         expect(api.status).toBe(200);
         expect(api_row).toEqual(page_row);

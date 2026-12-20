@@ -1515,12 +1515,12 @@ const D_PCT = { type: "integer", minimum: 0, maximum: 100 };
 const D_ALLOCATION = {
   type: "object",
   description:
-    "How a gift's net, after fees, is split across the three balances, in whole percents that sum to 100. Never set, it reads 100 to grants and 0 to the others. Gifts paid to a linked Stripe account are not split: each pays out whole.",
+    "How a gift's net, after fees, is split across the three balances, in whole percents that sum to 100. Never set, it reads 100 to grants and 0 to the others. Gifts that settle to the linked Stripe account are not split: each pays out whole.",
   required: ["grants_pct", "savings_pct", "investments_pct"],
   properties: {
     grants_pct: {
       ...D_PCT,
-      description: "The part held as grants for the next payout.",
+      description: "The part held as grants, waiting for payout.",
     },
     savings_pct: { ...D_PCT, description: "The part kept in savings." },
     investments_pct: { ...D_PCT, description: "The part invested." },
@@ -3760,7 +3760,7 @@ function dashboard_ops(): IOperation[] {
                 properties: {
                   grants_pct: {
                     ...D_PCT,
-                    description: "The part held as grants for the next payout.",
+                    description: "The part held as grants, waiting for payout.",
                   },
                   savings_pct: {
                     ...D_PCT,
