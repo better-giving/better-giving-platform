@@ -56,10 +56,18 @@ interface IApprovedRow {
 /** the bank account filed with the application, as the notice about it names it */
 const bank_added = async (npo_id: number, bank_id: string) => {
   const [bank] = await db
-    .select({ summary: banking_apps.bank_summary })
+    .select({
+      summary: banking_apps.bank_summary,
+      changed_at: banking_apps.date_created,
+    })
     .from(banking_apps)
     .where(eq(banking_apps.id, bank_id));
-  return msg("banking-new", { npo_id, bank_summary: bank?.summary });
+  return msg("banking-new", {
+    npo_id,
+    bank_id,
+    bank_summary: bank?.summary ?? undefined,
+    changed_at: bank?.changed_at ?? undefined,
+  });
 };
 
 /** enqueues what an approval announces, for a row an approval settled: this

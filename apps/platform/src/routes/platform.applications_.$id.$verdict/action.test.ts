@@ -298,7 +298,12 @@ describe("approve", () => {
       [
         "banking-new",
         // the notice names the account filed with the application
-        { npo_id, bank_summary: "Test Bank ***1234" },
+        {
+          npo_id,
+          bank_id: IN_REVIEW.o_bank_id,
+          bank_summary: "Test Bank ***1234",
+          changed_at: expect.any(String),
+        },
       ],
       ["reg-updated", expect.objectContaining({ id: RID, status: "03" })],
     ]);

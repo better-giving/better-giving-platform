@@ -100,6 +100,11 @@ export interface IBankingPayload {
   npo_id: number;
   bank_summary?: string;
   rejection_reason?: string;
+  /** an account added or made the default. this and `changed_at` are absent
+   * on a message sent before they were recorded */
+  bank_id?: string;
+  /** iso, when the change was saved */
+  changed_at?: string;
 }
 
 export interface IFundMemberRemovedPayload {
@@ -262,12 +267,16 @@ export type Handlers = {
 
 const dedupe: { [K in Kind]: (p: Payloads[K]) => string } = {
   "banking-approved": (p) => `banking.approved_${p.npo_id}`,
-  "banking-default": (p) => `banking.default_${p.npo_id}`,
+  // one per change: a second change inside the dedupe window is its own notice.
+  // an account is added once, but can become the default again
+  "banking-default": (p) =>
+    `banking.default_${p.npo_id}${p.bank_id ? `_${p.bank_id}` : ""}${p.changed_at ? `_${p.changed_at.replace(/:/g, "")}` : ""}`,
   // receive-only, and so no delivery entry: nothing sends it. kept so a
   // "bank account removed" notice queued by the build before this one is
   // acknowledged and dropped; remove once none can be in flight.
   "banking-deleted": (p) => `banking.deleted_${p.npo_id}`,
-  "banking-new": (p) => `banking.new_${p.npo_id}`,
+  "banking-new": (p) =>
+    `banking.new_${p.npo_id}${p.bank_id ? `_${p.bank_id}` : ""}`,
   "banking-rejected": (p) => `banking.rejected_${p.npo_id}`,
   "connect-transfer": (p) =>
     `connect.transfer_${p.dist_id}${p.release ? `_${p.release}` : ""}`,

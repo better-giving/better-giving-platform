@@ -55,6 +55,7 @@ export const action: ActionFunction = async (args) => {
     date_created: new Date().toISOString(),
   };
   const filed = count < 10 && (await bapp_put(db, row));
+  let filed_account: Pick<typeof row, "date_created" | "bank_summary"> = row;
   if (!filed) {
     const existing = await bapp_get(x.wiseRecipientID);
     if (!existing) return resp.fail(400, "Max 10 payout methods allowed");
@@ -74,9 +75,17 @@ export const action: ActionFunction = async (args) => {
       return resp.fail(409, "This bank account is already on file");
     }
     // a retried submit: its first try may have filed the row but failed to enqueue
+    filed_account = existing;
   }
-  // `banking.new_${npo_id}` dedupes, so a retry's second notice is collapsed
-  await enqueue(msg("banking-new", { npo_id, bank_summary: row.bank_summary }));
+  // the dedupe key names the account, so a retry's second notice is collapsed
+  await enqueue(
+    msg("banking-new", {
+      npo_id,
+      bank_id: row.id,
+      bank_summary: filed_account.bank_summary,
+      changed_at: filed_account.date_created,
+    })
+  );
 
   return redirectWithSuccess(
     `../${routes.banking}`,

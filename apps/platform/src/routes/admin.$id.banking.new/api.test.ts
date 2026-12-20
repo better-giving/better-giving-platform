@@ -27,7 +27,6 @@ vi.mock("#/.server/toast", async () => {
 // --- imports (after mocks hoisted) ---
 
 import { admin_ctx, user_ctx } from "#/.server/auth";
-import { msg } from "@/queue/registry";
 import { action, loader } from "./api";
 
 const OWN_NPO = 11;
@@ -75,9 +74,15 @@ describe("new banking application", () => {
       expect.objectContaining({ npo_id: OWN_NPO, status: "under-review" })
     );
     expect(q.enqueue).toHaveBeenCalledWith(
-      msg("banking-new", {
-        npo_id: OWN_NPO,
-        bank_summary: "USD account ending in 1234",
+      expect.objectContaining({
+        id: "banking-new",
+        dedupe: `banking.new_${OWN_NPO}_40000001`,
+        payload: expect.objectContaining({
+          npo_id: OWN_NPO,
+          bank_id: "40000001",
+          bank_summary: "USD account ending in 1234",
+          changed_at: q.bapp_put.mock.calls[0]![1].date_created,
+        }),
       })
     );
   });
@@ -103,15 +108,23 @@ describe("new banking application", () => {
       id: "40000001",
       npo_id: OWN_NPO,
       status: "under-review",
+      bank_summary: "EUR account",
+      date_created: "2026-12-09T18:42:00.000Z",
     });
 
     const res: Response = await call(body(OWN_NPO));
 
     expect(res.status).toBe(302);
     expect(q.enqueue).toHaveBeenCalledWith(
-      msg("banking-new", {
-        npo_id: OWN_NPO,
-        bank_summary: "USD account ending in 1234",
+      expect.objectContaining({
+        id: "banking-new",
+        dedupe: `banking.new_${OWN_NPO}_40000001`,
+        payload: expect.objectContaining({
+          npo_id: OWN_NPO,
+          bank_id: "40000001",
+          bank_summary: "EUR account",
+          changed_at: "2026-12-09T18:42:00.000Z",
+        }),
       })
     );
   });

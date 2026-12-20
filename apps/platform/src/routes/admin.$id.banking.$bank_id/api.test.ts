@@ -26,7 +26,6 @@ vi.mock("#/.server/toast", () => ({
 // --- imports (after mocks hoisted) ---
 
 import { admin_ctx } from "#/.server/auth";
-import { msg } from "@/queue/registry";
 import { default_action, loader } from "./api";
 
 const OWN_NPO = 11;
@@ -46,7 +45,7 @@ const call = () =>
 const row = (o: { npo_id?: number; status: string }) => ({
   id: String(BANK_ID),
   npo_id: OWN_NPO,
-  bank_summary: "EUR account ending in 9876",
+  bank_summary: "USD account ending in 4417",
   ...o,
 });
 
@@ -74,9 +73,19 @@ describe("set default payout method", () => {
 
     expect(q.bapp_set_default).toHaveBeenCalledWith(String(BANK_ID), OWN_NPO);
     expect(q.enqueue).toHaveBeenCalledWith(
-      msg("banking-default", {
-        npo_id: OWN_NPO,
-        bank_summary: "EUR account ending in 9876",
+      expect.objectContaining({
+        id: "banking-default",
+        dedupe: expect.stringMatching(
+          new RegExp(
+            `^banking\\.default_${OWN_NPO}_${BANK_ID}_\\d{4}-\\d{2}-\\d{2}T`
+          )
+        ),
+        payload: {
+          npo_id: OWN_NPO,
+          bank_id: String(BANK_ID),
+          bank_summary: "USD account ending in 4417",
+          changed_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+        },
       })
     );
   });
