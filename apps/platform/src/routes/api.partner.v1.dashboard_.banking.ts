@@ -2,12 +2,17 @@ import { is_linked } from "#/components/payout-options/rows";
 import { stripe_standing } from "@/payouts/payout-to";
 import { stripe as stripe_env } from "$/env";
 import { no_store } from "$/partner/dashboard/page";
-import { held_row, method_row } from "$/partner/dashboard/rows";
+import {
+  application_row,
+  held_row,
+  method_row,
+} from "$/partner/dashboard/rows";
 import { partner_route } from "$/partner/gate";
 import { open_member } from "$/partner/member-gate";
 import { problem } from "$/partner/problem";
 import { held_money_net } from "$/payouts/held-net";
 import { db } from "$/pg/db";
+import { npo_open_bank_requests } from "$/pg/queries/bank-change-requests";
 import {
   npo_bapp_in_review,
   npo_bapps,
@@ -26,11 +31,12 @@ export const loader = partner_route(
     const id = m.npo_id;
     const routing = stripe_env.connect_routing;
 
-    const [page, npo, bank, in_review] = await Promise.all([
+    const [page, npo, bank, in_review, pending] = await Promise.all([
       npo_bapps(id),
       npo_get(id),
       npo_default_bapp(id),
       npo_bapp_in_review(id),
+      npo_open_bank_requests(id),
     ]);
     // the page shows no stripe card with routing off
     const stripe = routing ? await connect_card_status(npo) : null;
@@ -44,6 +50,8 @@ export const loader = partner_route(
       held:
         held &&
         held_row(held, stripe && is_linked(stripe.status) ? "stripe" : "none"),
+      // asked for over the api and not yet confirmed: no payout method yet
+      pending_applications: pending.map(application_row),
     });
   }
 );

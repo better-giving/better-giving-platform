@@ -10,8 +10,8 @@ import { decode_date_cursor, encode_date_cursor } from "./helpers";
 type Bapp = typeof banking_apps.$inferSelect;
 type BappInsert = typeof banking_apps.$inferInsert;
 
-export async function bapp_get(id: string) {
-  const [row] = await db
+export async function bapp_get(id: string, db_: DbOrTx = db) {
+  const [row] = await db_
     .select()
     .from(banking_apps)
     .where(eq(banking_apps.id, id));
@@ -49,8 +49,8 @@ export async function npo_bapps(
   } satisfies IPage<Bapp>;
 }
 
-export async function npo_bapp_count(npo_id: number) {
-  const [row] = await db
+export async function npo_bapp_count(npo_id: number, db_: DbOrTx = db) {
+  const [row] = await db_
     .select({ c: count() })
     .from(banking_apps)
     .where(eq(banking_apps.npo_id, npo_id));

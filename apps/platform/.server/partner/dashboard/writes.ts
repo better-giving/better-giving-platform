@@ -21,6 +21,16 @@ export const PayoutMinimumBody = v.strictObject({
   minimum_minor: amount_minor,
 });
 
+/** whole numbers only: the range and the sum are the page's own rules, so
+ * they reach its schema and answer a 422, not this shape's 400 */
+const pct = v.pipe(v.number(), v.integer());
+
+export const AllocationBody = v.strictObject({
+  grants_pct: pct,
+  savings_pct: pct,
+  investments_pct: pct,
+});
+
 export const MoveBody = v.strictObject({
   from: v.picklist(["savings", "investments"]),
   amount_minor,

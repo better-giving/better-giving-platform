@@ -7,7 +7,7 @@ import {
   memo_name,
   type TDepositAccount,
 } from "@/deposit";
-import { is_cancelled_duplicate } from "@/donations";
+import { type IAllocation, is_cancelled_duplicate } from "@/donations";
 import { group_by_category, type IComposition } from "@/nav/interfaces";
 import type { HeldRail, IHeldMoney, IPayout } from "@/payouts";
 import type { TPayoutTo } from "@/payouts/payout-to";
@@ -144,6 +144,14 @@ export const returned_row = (r: IReturnedPayouts | null) =>
   };
 
 export const payout_to_row = (to: TPayoutTo) => to;
+
+/** the gift split under the names the dashboard's balances use: cash is
+ * paid out as grants, liq saved, lock invested */
+export const allocation_row = (a: IAllocation) => ({
+  grants_pct: a.cash,
+  savings_pct: a.liq,
+  investments_pct: a.lock,
+});
 
 /** the one hold the dashboard speaks of, in the order its notices pick */
 export const hold_row = (f: IHoldFlags) => {
@@ -290,6 +298,21 @@ export const method_row = (b: IBapp) => ({
   created_at: b.date_created,
   updated_at: b.updated_at ?? b.date_created,
   has_statement: !!b.bank_statement_url,
+});
+
+/** a bank account asked for over the api, still waiting on its member; the
+ * recipient id, the statement and who asked stay out of it */
+export const application_row = (r: {
+  id: string;
+  bank_summary: string;
+  created_at: string;
+  expires_at: string;
+}) => ({
+  id: r.id,
+  summary: r.bank_summary,
+  status: "awaiting_confirmation" as const,
+  created_at: r.created_at,
+  expires_at: r.expires_at,
 });
 
 export const account_row = (a: V2RecipientAccount) => ({

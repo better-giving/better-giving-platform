@@ -1,5 +1,6 @@
 import { upload_limits, upload_signatures } from "@/constants/upload";
 import { del_public, get_private, put_private, put_public } from "$/blob-store";
+import { PRIVATE_REF } from "$/r2-store";
 
 /** extensions per accepted type, the shape of `upload_limits.types` */
 export type UploadTypes = Record<string, readonly string[]>;
@@ -105,6 +106,42 @@ export const store_doc = (
   file: Blob,
   type: string
 ) => put_private(`${DOC_PREFIX}${user_id}/${name}`, file, type);
+
+/** the folder of documents a nonprofit uploaded over the partner api. user ids
+ * are uuids, so a `partner-npo-` name can never be a user's own folder */
+const partner_doc_dir = (npo_id: number) =>
+  `${DOC_PREFIX}partner-npo-${npo_id}/`;
+
+/** a partner document's id: the stored file name, a uuid plus the store's
+ * random suffix. nothing else is let near the key */
+const PARTNER_DOC_ID =
+  /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}-[0-9a-f]{16}\.(jpg|jpeg|png|webp|pdf)$/;
+
+/** stores a checked document for a nonprofit, named by a fresh uuid rather
+ * than the caller's file name; answers its reference and its id */
+export const store_partner_doc = async (
+  npo_id: number,
+  file: Blob,
+  type: string
+) => {
+  const ext = DOC_TYPES[type]?.[0];
+  if (!ext) throw new Error(`not a document type: ${type}`);
+  const dir = partner_doc_dir(npo_id);
+  const { url } = await put_private(
+    `${dir}${crypto.randomUUID()}${ext}`,
+    file,
+    type
+  );
+  const id = decodeURIComponent(url.slice(url.lastIndexOf("/") + 1));
+  return { url, document_id: id };
+};
+
+/** the reference of a nonprofit's partner document, or undefined when the id
+ * is not one we would have issued */
+export const partner_doc_ref = (npo_id: number, document_id: string) =>
+  PARTNER_DOC_ID.test(document_id)
+    ? `${PRIVATE_REF}${partner_doc_dir(npo_id)}${document_id}`
+    : undefined;
 
 /** a document's bytes from the private store, or null when it is gone */
 export const read_doc = (url: string) => get_private(url);

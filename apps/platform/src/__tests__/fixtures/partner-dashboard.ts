@@ -32,7 +32,8 @@ export async function seed_hosted_member(
 }
 
 /** action args for a `/dashboard*` write the site makes over its binding.
- * `member: null` and `idem: null` send no such header */
+ * `member: null` and `idem: null` send no such header. a `Blob` or bytes body
+ * goes as it is, for an upload */
 export function site_write(
   npo_id: number,
   path: string,
@@ -41,6 +42,8 @@ export function site_write(
     body?: unknown;
     member?: string | null;
     idem?: string | null;
+    params?: Record<string, string>;
+    headers?: Record<string, string>;
   }
 ) {
   const context = new RouterContextProvider();
@@ -49,15 +52,21 @@ export function site_write(
   const headers: Record<string, string> = {
     ...(member !== null && { [MEMBER_HEADER]: member }),
     ...(o.idem != null && { "Idempotency-Key": o.idem }),
+    ...o.headers,
   };
+  const raw = o.body instanceof Blob || o.body instanceof Uint8Array;
   return {
     request: new Request(`https://app.test/api/partner/v1${path}`, {
       method: o.method,
       headers,
-      body: typeof o.body === "string" ? o.body : JSON.stringify(o.body),
+      body: raw
+        ? (o.body as BodyInit)
+        : typeof o.body === "string"
+          ? o.body
+          : JSON.stringify(o.body),
     }),
     context,
-    params: {},
+    params: o.params ?? {},
   } as never;
 }
 

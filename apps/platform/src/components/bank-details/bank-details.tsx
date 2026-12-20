@@ -6,14 +6,10 @@ import { app_name } from "#/constants/env";
 import { report_error } from "#/errors/report";
 import { use_debouncer } from "#/hooks/use-debouncer";
 import type { WiseCurrencyOption } from "#/types/components";
+import { DEFAULT_EXPECTED_MONTHLY_DONATIONS_AMOUNT } from "@/banking/defaults";
 import { RecipientDetails } from "./recipient-details";
 import type { IFormButtons, OnSubmit } from "./types";
 import { use_currencies } from "./use-currencies";
-
-/**
- * Denominated in USD
- */
-const DEFAULT_EXPECTED_MONTHLY_DONATIONS_AMOUNT = "1000";
 
 const to_label = (c: WiseCurrencyOption) =>
   `${c.code.toUpperCase()} - ${c.name}`;

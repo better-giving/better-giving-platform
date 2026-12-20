@@ -11,6 +11,7 @@ import {
   bapp_get,
   bapps_by_status,
 } from "$/pg/queries/banking";
+import { DEFAULT_DELETE_REFUSED, METHOD_NOT_FOUND } from "./messages";
 
 type TArgs = Pick<
   LoaderFunctionArgs | ActionFunctionArgs,
@@ -46,18 +47,11 @@ export const delete_loader = async (x: TArgs) => {
 
 export const delete_action = async (x: TArgs) => {
   const ba = await own_bapp(x);
-  if (!ba) return dataWithError(null, "Payout method not found");
+  if (!ba) return dataWithError(null, METHOD_NOT_FOUND);
 
   const result = await bapp_delete_guarded(ba.id, ba.npo_id);
-  if (result === "refused") {
-    return dataWithError(
-      null,
-      "Kindly set another payout method as default before deleting"
-    );
-  }
-  if (result === "not_found") {
-    return dataWithError(null, "Payout method not found");
-  }
+  if (result === "refused") return dataWithError(null, DEFAULT_DELETE_REFUSED);
+  if (result === "not_found") return dataWithError(null, METHOD_NOT_FOUND);
   await enqueue(
     msg("banking-deleted", {
       npo_id: ba.npo_id,

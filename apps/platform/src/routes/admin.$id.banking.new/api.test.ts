@@ -27,6 +27,7 @@ vi.mock("#/.server/toast", async () => {
 // --- imports (after mocks hoisted) ---
 
 import { admin_ctx, user_ctx } from "#/.server/auth";
+import { db } from "$/pg/db";
 import { action, loader } from "./api";
 
 const OWN_NPO = 11;
@@ -68,7 +69,7 @@ describe("new banking application", () => {
     const res: Response = await call(body(OWN_NPO));
 
     expect(res.status).toBe(302);
-    expect(q.npo_bapp_count).toHaveBeenCalledWith(OWN_NPO);
+    expect(q.npo_bapp_count).toHaveBeenCalledWith(OWN_NPO, db);
     expect(q.bapp_put).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ npo_id: OWN_NPO, status: "under-review" })
