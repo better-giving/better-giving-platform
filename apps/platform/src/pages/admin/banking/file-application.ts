@@ -5,7 +5,7 @@ import type { DbOrTx } from "$/pg/queries/helpers";
 
 /** a nonprofit files at most this many bank accounts */
 export const MAX_BANK_ACCOUNTS = 10;
-export const MAX_BANK_ACCOUNTS_MSG = "Max 10 payout methods allowed";
+export const MAX_BANK_ACCOUNTS_MSG = `Max ${MAX_BANK_ACCOUNTS} payout methods allowed`;
 
 export interface IBankFiling {
   wise_recipient_id: string;
@@ -56,7 +56,7 @@ export async function file_bank_application(
   npo_id: number,
   x: IBankFiling
 ): Promise<FilingOutcome> {
-  const count = await npo_bapp_count(npo_id);
+  const count = await npo_bapp_count(npo_id, db);
   const row = {
     id: x.wise_recipient_id,
     npo_id,
@@ -69,7 +69,7 @@ export async function file_bank_application(
   const filed = count < MAX_BANK_ACCOUNTS && (await bapp_put(db, row));
   let filed_account: Pick<typeof row, "date_created" | "bank_summary"> = row;
   if (!filed) {
-    const existing = await bapp_get(x.wise_recipient_id);
+    const existing = await bapp_get(x.wise_recipient_id, db);
     if (!existing) {
       return { refusal: { status: 400, message: MAX_BANK_ACCOUNTS_MSG } };
     }
