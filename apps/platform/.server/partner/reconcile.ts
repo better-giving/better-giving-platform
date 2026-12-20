@@ -33,13 +33,13 @@ import {
 import { ever_settled, is_paid, refunded_unsettled } from "./payment-read";
 
 /** rows of each kind read per run */
-const BATCH = 100;
-const WINDOW = sql`now() - make_interval(secs => ${REBUILD_MS / 1000})`;
+export const BATCH = 100;
+export const WINDOW = sql`now() - make_interval(secs => ${REBUILD_MS / 1000})`;
 
 const event_with = (npo_id: unknown, key: unknown) =>
   sql`exists (select 1 from ${partner_events} where ${partner_events.npo_id} = ${npo_id} and ${partner_events.dedupe_key} = ${key})`;
 /** no event of this tenant has the dedupe key `key` (an sql expression) */
-const no_event = (npo_id: unknown, key: unknown) =>
+export const no_event = (npo_id: unknown, key: unknown) =>
   sql`not ${event_with(npo_id, key)}`;
 
 /**

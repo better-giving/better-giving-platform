@@ -14,5 +14,11 @@ export const EVENT_TYPES = [
   "payout.settled",
   "payout.returned",
   "availability.changed",
+  "balance.credited",
+  "balance.moved",
+  "balance.withdrawn",
+  "balance.refunded",
+  "balance.adjusted",
+  "balance.marked",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];

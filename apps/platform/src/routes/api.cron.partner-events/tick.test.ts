@@ -25,6 +25,16 @@ vi.mock("$/partner/recurring-stop", async (actual) => ({
   retry_stops,
 }));
 
+const hosted_endpoint_types = vi.hoisted(() => vi.fn(async () => 0));
+vi.mock("$/hosting/endpoint-types", () => ({ hosted_endpoint_types }));
+const balance_events = vi.hoisted(() => vi.fn(async () => [] as unknown[]));
+vi.mock("$/partner/balance-events", () => ({ balance_events }));
+const push_events = vi.hoisted(() => vi.fn(async (_msgs: unknown[]) => {}));
+vi.mock("$/partner/events", async (actual) => ({
+  ...(await actual<typeof import("$/partner/events")>()),
+  push_events,
+}));
+
 const { partner_events_tick } = await import("./tick");
 const { SWEEP_BUDGET_MS } = await import("$/partner/deliver");
 const { STOP_BUDGET_MS } = await import("$/partner/recurring-stop");
@@ -38,7 +48,7 @@ beforeEach(() => {
 });
 
 describe("api.cron.partner-events", () => {
-  test("retries ended gifts' processor stops, settles wallet hosts on Stripe, reads every tenant's availability, rebuilds lost events, then sends what is due", async () => {
+  test("retries ended gifts' processor stops, settles wallet hosts on Stripe, reads every tenant's availability, rebuilds lost events, gives hosted endpoints every type, tells balance changes, then sends what is due", async () => {
     const order: string[] = [];
     retry_stops.mockImplementationOnce(async () => {
       order.push("stops");
@@ -55,6 +65,15 @@ describe("api.cron.partner-events", () => {
       order.push("reconcile");
       return 0;
     });
+    hosted_endpoint_types.mockImplementationOnce(async () => {
+      order.push("hosted types");
+      return 0;
+    });
+    const msg = { kind: "partner-event" };
+    balance_events.mockImplementationOnce(async () => {
+      order.push("balance");
+      return [msg];
+    });
     sweep_events.mockImplementationOnce(async () => {
       order.push("sweep");
       return { tried: 0 };
@@ -68,8 +87,12 @@ describe("api.cron.partner-events", () => {
       "wallets",
       "availability",
       "reconcile",
+      "hosted types",
+      "balance",
       "sweep",
     ]);
+    // what the balance pass wrote is pushed
+    expect(push_events).toHaveBeenCalledWith([msg]);
   });
 
   test("a stop pass that throws does not hold back the other passes, and the tick returns false so the scheduler sees the failure", async () => {
@@ -81,6 +104,19 @@ describe("api.cron.partner-events", () => {
     expect(wallet_hosts_tick).toHaveBeenCalledOnce();
     expect(refresh_availability).toHaveBeenCalledOnce();
     expect(reconcile_events).toHaveBeenCalledOnce();
+    expect(hosted_endpoint_types).toHaveBeenCalledOnce();
+    expect(balance_events).toHaveBeenCalledOnce();
+    expect(sweep_events).toHaveBeenCalledOnce();
+  });
+
+  test("a balance pass that throws still lets the retry sweep run in the same tick, and pushes nothing", async () => {
+    balance_events.mockRejectedValueOnce(new Error("db is down"));
+
+    const ok = await partner_events_tick();
+
+    expect(ok).toBe(false);
+    expect(hosted_endpoint_types).toHaveBeenCalledOnce();
+    expect(push_events).not.toHaveBeenCalled();
     expect(sweep_events).toHaveBeenCalledOnce();
   });
 
