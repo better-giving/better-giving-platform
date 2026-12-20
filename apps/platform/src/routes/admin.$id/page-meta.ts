@@ -22,12 +22,6 @@ function layout_data(matches: readonly (IMatch | undefined)[]): unknown {
   return layout?.loaderData ?? layout?.data;
 }
 
-const is_hosted = (data: unknown): boolean =>
-  !!data &&
-  typeof data === "object" &&
-  "site_menu" in data &&
-  data.site_menu === true;
-
 export function admin_title(
   page: string,
   org: string | undefined
@@ -35,12 +29,10 @@ export function admin_title(
   return metas({ title: org ? `${page} - ${org}` : page });
 }
 
-/** `hosted` is the page's name for a hosted nonprofit, where it differs */
 export function admin_page_meta(
   page: string,
-  matches: readonly (IMatch | undefined)[],
-  hosted?: string
+  matches: readonly (IMatch | undefined)[]
 ): MetaDescriptor[] {
   const data = layout_data(matches);
-  return admin_title(hosted && is_hosted(data) ? hosted : page, org_from(data));
+  return admin_title(page, org_from(data));
 }

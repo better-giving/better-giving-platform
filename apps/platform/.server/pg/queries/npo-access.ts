@@ -73,23 +73,22 @@ export const user_opens = (npo_id: SQL | AnyColumn | number) =>
     )
   end)`;
 
-/** whether the nonprofit's admin is only the hosted pages (`@/site-pages`): its
- * site has been ready, or has sent the list that decides who gets in */
-export async function has_hosted_admin(
+/** the label of the nonprofit's hosted site once it has opened (been ready at
+ * least once), else null. from then on the site is where its people manage it:
+ * `opened_at` is never cleared, so a site paused or being repaired later still
+ * answers, and its admin on Platform stays closed to them */
+export async function opened_site_label(
   db: DbOrTx,
   npo_id: number
-): Promise<boolean> {
+): Promise<string | null> {
   const [row] = await db
-    .select({ npo_id: hosted_sites.npo_id })
+    .select({ label: hosted_sites.label })
     .from(hosted_sites)
     .where(
-      and(
-        eq(hosted_sites.npo_id, npo_id),
-        or(isNotNull(hosted_sites.opened_at), list_governed(npo_id))
-      )
+      and(eq(hosted_sites.npo_id, npo_id), isNotNull(hosted_sites.opened_at))
     )
     .limit(1);
-  return row !== undefined;
+  return row?.label ?? null;
 }
 
 /** the applicant's own application for a nonprofit that is accepted but held
@@ -182,31 +181,4 @@ export async function user_reaches_any(
     .where(and(eq(user.id, user_id), or(...npo_ids.map(user_opens))))
     .limit(1);
   return row !== undefined;
-}
-
-/** where a person signed in through a hosted nonprofit's site stands against
- * its stored list: `listed` when it names `email` with money access, and
- * `live` when the site is live and its nonprofit is open. a person the list does not name has no access
- * for good; a site that is not live (paused, failed, or being repaired) only
- * closes the door while it is not. their email was proven verified by the site
- * at sign-in */
-export async function site_standing(
-  db: DbOrTx,
-  npo_id: number,
-  email: string
-): Promise<{ listed: boolean; live: boolean }> {
-  const [row] = await db
-    .select({
-      live: sql<boolean>`${hosted_sites.state} = 'live' and not ${held_shut(npo_id)}`,
-      listed: sql<boolean>`exists (
-        select 1 from jsonb_array_elements(${partner_members.members}) mem_c
-        where lower(mem_c->>'email') = ${email.toLowerCase()}
-          and mem_c->'permissions' @> '["money"]'::jsonb
-      )`,
-    })
-    .from(partner_members)
-    .innerJoin(hosted_sites, eq(hosted_sites.npo_id, partner_members.npo_id))
-    .where(eq(partner_members.npo_id, npo_id))
-    .limit(1);
-  return row ?? { listed: false, live: false };
 }

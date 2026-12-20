@@ -4,17 +4,14 @@ import { safeParse } from "valibot";
 import { get_session } from "#/.server/auth";
 import { steps } from "#/pages/registration/routes";
 import { $int_gte1 } from "@/npo/schema";
-import { landing_of } from "@/site-pages";
+import { site_host } from "$/hosting/label";
 import { db } from "$/pg/db";
-import {
-  has_hosted_admin,
-  held_application,
-  user_reaches_npo,
-} from "$/pg/queries/npo-access";
+import { held_application, opened_site_label } from "$/pg/queries/npo-access";
 import type { Route } from "./+types/route";
 
-/** An applicant can revisit this link during setup or after launch. Only
- * nonprofits with the classic dashboard can follow the Better Giving page prompt. */
+/** An applicant can revisit this link during setup or after launch. A
+ * nonprofit whose hosted site has opened is managed there, as the admin
+ * layout sends it, so the Better Giving page prompt is for the others. */
 export const loader = async ({ request, url }: Route.LoaderArgs) => {
   const id = safeParse($int_gte1, url.searchParams.get("id"));
   if (!id.success) return null;
@@ -22,13 +19,9 @@ export const loader = async ({ request, url }: Route.LoaderArgs) => {
   if (!user) return null;
   const reg_id = await held_application(db, id.output, user.email);
   if (reg_id) return redirect(`/register/${reg_id}/${steps.summary}`);
-  if (
-    user.role !== "admin" &&
-    (await has_hosted_admin(db, id.output)) &&
-    (await user_reaches_npo(db, user.id, id.output))
-  ) {
-    return redirect(landing_of(id.output));
-  }
+  if (user.role === "admin") return null;
+  const label = await opened_site_label(db, id.output);
+  if (label) return redirect(`https://${site_host(label)}`);
   return null;
 };
 

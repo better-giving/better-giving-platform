@@ -204,11 +204,10 @@ async function seed_nav_log(opts: {
   });
 }
 
-function make_admin_data(npo_id: number, site_menu = false): LoaderData {
+function make_admin_data(npo_id: number): LoaderData {
   return {
     id: npo_id,
     user: { email: "test@test.com", sub: "sub-1" } as any,
-    site_menu,
     endow: {
       logo: null,
       name: "Admin Test NPO",
@@ -297,7 +296,7 @@ async function render_dashboard_with_withdraw(npo_id: number) {
   return await render(<Stub initialEntries={[`/admin/${npo_id}/dashboard`]} />);
 }
 
-async function render_dashboard(npo_id: number, hosted = false) {
+async function render_dashboard(npo_id: number) {
   const Stub = createRoutesStub([
     {
       // the layout's own id, so the page reads its data as the app does
@@ -305,7 +304,7 @@ async function render_dashboard(npo_id: number, hosted = false) {
       path: "/admin/:id",
       Component: () => <Outlet />,
       HydrateFallback: () => null,
-      loader: () => make_admin_data(npo_id, hosted),
+      loader: () => make_admin_data(npo_id),
       children: [
         {
           id: "dashboard",
@@ -1618,82 +1617,5 @@ describe("dashboard — awaiting repair notice", () => {
         screen.getByRole("link", { name: "Update bank details", exact: true })
       )
       .toHaveAttribute("href", "/admin/7/banking");
-  });
-});
-
-describe("dashboard — a hosted nonprofit's payouts landing", () => {
-  const PAID_AT = "2026-11-09T15:00:00.000Z";
-  const seed_paid = async (bal_cash: number) => {
-    const npo = await seed_npo({ cash: bal_cash, liq: 500 });
-    await seed_nav_log({ price: 1, units: 0, value: 0 });
-    await test_db.current!.db.insert(banking_apps).values({
-      id: `bank-${npo.id}`,
-      npo_id: npo.id,
-      status: "default",
-      bank_summary: "Chase ••1234",
-      date_created: PAID_AT,
-      updated_at: PAID_AT,
-    });
-    await test_db.current!.db.insert(settlements).values({
-      id: "set-ok",
-      npo_id: npo.id,
-      date: PAID_AT,
-      amount: 250,
-      status: "settled",
-      recipient_id: `bank-${npo.id}`,
-    });
-    await test_db.current!.db.insert(payouts).values({
-      id: "p-ok",
-      source_id: "don-ok",
-      npo_id: npo.id,
-      source: "donation",
-      type: "settled",
-      amount: 250,
-      date: PAID_AT,
-    });
-    return npo;
-  };
-
-  it("is named Payouts, with its balances and the next payout in one line", async () => {
-    const npo = await seed_paid(320);
-
-    const screen = await render_dashboard(npo.id, true);
-
-    await expect
-      .element(screen.getByRole("heading", { level: 1, name: "Payouts" }))
-      .toBeInTheDocument();
-    await expect.element(screen.getByText("$500.00")).toBeVisible();
-    await expect
-      .element(
-        screen.getByText(
-          /^Next payout is .+\. Your \$320\.00 balance meets the/
-        )
-      )
-      .toBeVisible();
-    await expect
-      .element(screen.getByRole("link", { name: "$50.00 minimum" }))
-      .toHaveAttribute("href", `/admin/${npo.id}/dashboard/payout-min?min=50`);
-    // the strip it stands in for
-    expect(screen.getByText("Total", { exact: true }).query()).toBeNull();
-    // both lists open in full, however short the list here is
-    const all = screen.getByRole("link", { name: "see all" }).elements();
-    expect(all.map((a) => a.getAttribute("href"))).toEqual([
-      `/admin/${npo.id}/dashboard/payouts`,
-      `/admin/${npo.id}/dashboard/grants`,
-    ]);
-  });
-
-  it("under the minimum, the line says what the payout waits for", async () => {
-    const npo = await seed_paid(20);
-
-    const screen = await render_dashboard(npo.id, true);
-
-    await expect
-      .element(
-        screen.getByText(
-          /^Next payout is .+, if your balance reaches the \$50\.00 minimum by then\. It's at \$20\.00 now\.$/
-        )
-      )
-      .toBeVisible();
   });
 });

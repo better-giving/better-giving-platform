@@ -5,7 +5,6 @@ import { admin_ctx } from "#/.server/auth";
 import { NestedHeader } from "#/components/nested-header";
 import { BANK_PAYOUT_LEAD, PayoutsHeldCard } from "#/components/payout-options";
 import { use_table } from "#/hooks/use-table";
-import { use_admin_data } from "#/pages/admin/use-admin-data";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 import { search } from "@/helpers/https";
 import { connect_start_href } from "@/stripe-connect/card-data";
@@ -40,14 +39,11 @@ export const loader = async (x: Route.LoaderArgs) => {
 export const clientLoader = createClientLoaderCache<Route.ClientLoaderArgs>();
 
 export const meta: Route.MetaFunction = ({ matches }) =>
-  admin_page_meta("Payouts", matches, "Grant items");
+  admin_page_meta("Payouts", matches);
 
 export default CacheRoute(Page);
 function Page({ loaderData: page1, params }: Route.ComponentProps) {
   const [search] = useSearchParams();
-  // a hosted nonprofit's landing is named Payouts, so this page takes the name
-  // of the list it opens
-  const hosted = !!use_admin_data()?.site_menu;
   const { node } = use_table({
     page1,
     table: (x) => <PayoutsTable {...x} />,
@@ -71,11 +67,11 @@ function Page({ loaderData: page1, params }: Route.ComponentProps) {
       <NestedHeader
         parents={[
           {
-            label: hosted ? "Payouts" : "Dashboard",
+            label: "Dashboard",
             to: href("/admin/:id/dashboard", { id: params.id }),
           },
         ]}
-        title={hosted ? "Grant items" : "Payouts"}
+        title="Payouts"
       />
       {held && (
         <PayoutsHeldCard

@@ -5,7 +5,6 @@ import { consume, get_session } from "#/.server/auth";
 import { report_error } from "#/errors/report";
 import { resp } from "@/helpers/https";
 import { EDITABLE } from "@/reg/schema";
-import { has_site_cookie } from "@/site-pages";
 import type { TConnectErrorReason } from "@/stripe-connect/return";
 import { stripe as stripe_env } from "$/env";
 import { stripe } from "$/kit/stripe";
@@ -18,7 +17,6 @@ import { read_state, STATE_TTL_S } from "$/stripe-connect/state";
 import { mirror_unset, sync_npo_account } from "$/stripe-connect/sync";
 import {
   held_elsewhere,
-  type IConnectActor,
   lock_acct,
   release_rejected,
   return_path,
@@ -44,27 +42,8 @@ export async function loader({ request, url }: Route.LoaderArgs) {
   if (read.status === "expired") return fail("expired");
 
   const { user } = await get_session(request);
-  // a person signed in through a hosted site finishes what they started for
-  // their own nonprofit (see the start)
-  let actor: IConnectActor | undefined = user;
-  if (t.kind === "npo" && has_site_cookie(request)) {
-    const [{ db }, { bank_form_caller }] = await Promise.all([
-      import("$/pg/db"),
-      import("$/site-auth/caller"),
-    ]);
-    const caller = await bank_form_caller(db, request, user, t.npo_id);
-    if (caller?.who === "site") {
-      if (caller.npo_id !== t.npo_id) return fail("forbidden");
-      actor = {
-        id: caller.id,
-        email: caller.email,
-        role: null,
-        site_npo: caller.npo_id,
-      };
-    }
-  }
-  if (!actor || actor.id !== uid) return fail("forbidden");
-  const access = await target_access(actor, t);
+  if (!user || user.id !== uid) return fail("forbidden");
+  const access = await target_access(user, t);
   if (!access.ok) return fail("forbidden");
   if (access.replaces && !replace) return fail("replace_unconfirmed");
 

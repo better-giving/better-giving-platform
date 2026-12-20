@@ -129,8 +129,8 @@ export async function update_site_if_unchanged(
 }
 
 /** `patch` written only while the row is still live, not yet ready, and on the
- * credentials `read` holds; null once it failed, became ready, lacks live
- * credentials, or a new attempt replaced them. other writes since (a refresh
+ * connector key `read` holds; null once it failed, became ready, lacks a key,
+ * or a new attempt replaced it. other writes since (a refresh
  * recording a new version) do not stand in its way */
 export async function update_site_if_same_live(
   db: DbOrTx,
@@ -146,9 +146,6 @@ export async function update_site_if_same_live(
         eq(hosted_sites.state, "live"),
         isNull(hosted_sites.ready_at),
         isNotNull(hosted_sites.connector_key_sealed),
-        isNotNull(hosted_sites.platform_client_id),
-        isNotNull(hosted_sites.platform_client_secret_sealed),
-        sql`${hosted_sites.platform_client_id} is not distinct from ${read.platform_client_id}`,
         sql`${hosted_sites.connector_key_sealed} is not distinct from ${read.connector_key_sealed}`
       )
     )
