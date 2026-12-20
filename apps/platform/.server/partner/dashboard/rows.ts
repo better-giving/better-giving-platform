@@ -7,7 +7,7 @@ import {
   memo_name,
   type TDepositAccount,
 } from "@/deposit";
-import { is_cancelled_duplicate } from "@/donations";
+import { type IAllocation, is_cancelled_duplicate } from "@/donations";
 import { group_by_category, type IComposition } from "@/nav/interfaces";
 import type { HeldRail, IHeldMoney, IPayout } from "@/payouts";
 import type { TPayoutTo } from "@/payouts/payout-to";
@@ -144,6 +144,14 @@ export const returned_row = (r: IReturnedPayouts | null) =>
   };
 
 export const payout_to_row = (to: TPayoutTo) => to;
+
+/** the gift split under the names the dashboard's balances use: cash is
+ * paid out as grants, liq saved, lock invested */
+export const allocation_row = (a: IAllocation) => ({
+  payout_pct: a.cash,
+  savings_pct: a.liq,
+  investments_pct: a.lock,
+});
 
 /** the one hold the dashboard speaks of, in the order its notices pick */
 export const hold_row = (f: IHoldFlags) => {

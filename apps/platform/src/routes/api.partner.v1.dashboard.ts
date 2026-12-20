@@ -1,8 +1,10 @@
 import { payout_to } from "@/payouts/payout-to";
+import { pooled_allocation } from "@/settlement/plan";
 import { usd_minor } from "$/connector/money";
 import { stripe as stripe_env } from "$/env";
 import { no_store } from "$/partner/dashboard/page";
 import {
+  allocation_row,
   grant_row,
   hold_row,
   payout_row,
@@ -26,8 +28,8 @@ import {
 import type { Route } from "./+types/api.partner.v1.dashboard";
 
 /** the dashboard as a person signed in through the site sees it: balances,
- * when the next payout runs and its minimum, the hold notices and the
- * three latest of each list */
+ * when the next payout runs and its minimum, the hold notices, the gift
+ * split and the three latest of each list */
 export const loader = partner_route(
   async ({ request, context }: Route.LoaderArgs) => {
     const m = await open_member(db, request, "read", context);
@@ -65,6 +67,9 @@ export const loader = partner_route(
       hold: hold_row(hold_flags(hold)),
       recent_payouts: payouts.items.map(payout_row),
       recent_grants: grants.items.map(grant_row),
+      // the split settlement applies: unset reads as the default, as the
+      // page shows it
+      allocation: allocation_row(pooled_allocation(b.npo?.allocation).alloc),
     });
   }
 );

@@ -2090,6 +2090,37 @@ describe("dashboard bodies against the published schemas", () => {
       )
     ).toEqual([]);
 
+    // the seeded nonprofit never set a split, so the read above carried the
+    // default; the write's answer and the read after it carry the stored one
+    expect(bodies.PartnerDashboard.allocation).toEqual({
+      payout_pct: 100,
+      savings_pct: 0,
+      investments_pct: 0,
+    });
+    const allocation = await write(
+      "api.partner.v1.dashboard_.allocation",
+      "/dashboard/allocation",
+      "PUT",
+      { payout_pct: 50, savings_pct: 30, investments_pct: 20 },
+      200
+    );
+    expect(allocation.allocation).toEqual({
+      payout_pct: 50,
+      savings_pct: 30,
+      investments_pct: 20,
+    });
+    expect(
+      schema_errors(
+        doc.components.schemas.PartnerDashboardAllocation as Json,
+        allocation
+      )
+    ).toEqual([]);
+    expect(
+      schema_errors(doc.components.schemas.PartnerDashboardAllocation as Json, {
+        allocation: { ...allocation.allocation, cash_pct: 0 },
+      })
+    ).toEqual(["$.allocation.cash_pct: not in schema"]);
+
     const transfer = await write(
       "api.partner.v1.dashboard_.transfers",
       "/dashboard/transfers",
@@ -2138,6 +2169,10 @@ describe("dashboard bodies against the published schemas", () => {
 
     // proves the check is live: a field the route sends but the schema omits
     const dash = await body_of(id, "api.partner.v1.dashboard", "/dashboard");
+    expect(dash.allocation).toEqual(allocation.allocation);
+    expect(
+      schema_errors(doc.components.schemas.PartnerDashboard as Json, dash)
+    ).toEqual([]);
     expect(
       schema_errors(doc.components.schemas.PartnerDashboard as Json, {
         ...dash,
