@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, isNull, lte } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull, lte, sql } from "drizzle-orm";
 import { db } from "../db";
 import { bank_change_requests } from "../schema/banking";
 import type { DbOrTx } from "./helpers";
@@ -16,6 +16,16 @@ const open_for = (npo_id: number, now: Date) =>
     isNull(bank_change_requests.confirmed_at),
     gt(bank_change_requests.expires_at, now.toISOString())
   );
+
+/** one count-then-write of `npo_id`'s bank accounts at a time, until `tx`
+ * ends. the cap counts filed accounts and open requests, and no row or index
+ * covers that sum, so two writes under different keys would each count the
+ * same total and both write past it */
+export async function lock_npo_bank_accounts(tx: DbOrTx, npo_id: number) {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`bank_accounts:npo:${npo_id}`}, 0))`
+  );
+}
 
 export async function npo_open_bank_request_count(
   npo_id: number,

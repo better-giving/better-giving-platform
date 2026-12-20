@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, type SQL } from "drizzle-orm";
 import {
   afterAll,
   afterEach,
@@ -62,6 +62,32 @@ vi.mock("$/blob-store", async () => {
     private_bucket: () => bucket,
     public_base: () => "https://uploads.test",
   });
+});
+
+// pglite is one session, so two applications cannot overlap and the race on
+// the cap cannot be run here. what a test can see is whether the nonprofit's
+// lock is held when its accounts are counted: this records that, per count
+const lock_at_count = vi.hoisted(() => [] as boolean[]);
+vi.mock("$/pg/queries/banking", async (orig) => {
+  const real = await orig<typeof import("$/pg/queries/banking")>();
+  const { sql } = await import("drizzle-orm");
+  type Session = {
+    execute: (q: SQL) => Promise<{ rows: { n: number }[] }>;
+  };
+  return {
+    ...real,
+    npo_bapp_count: async (...args: Parameters<typeof real.npo_bapp_count>) => {
+      const [npo_id, tx] = args;
+      const res = await (tx as unknown as Session).execute(
+        sql`select count(*)::int as n from pg_locks
+            where locktype = 'advisory' and granted and pid = pg_backend_pid()
+              and ((classid::bigint << 32) | objid::bigint)
+                = hashtextextended(${`bank_accounts:npo:${npo_id}`}, 0)`
+      );
+      lock_at_count.push(res.rows[0]?.n === 1);
+      return real.npo_bapp_count(...args);
+    },
+  };
 });
 
 const { create_test_db } = await import("$/pg/test-utils/pglite");
@@ -130,6 +156,7 @@ beforeEach(async () => {
   wise_fetch.mockClear();
   wise_answers.clear();
   enqueue.mockClear();
+  lock_at_count.length = 0;
   vi.mocked(report.report_error).mockClear();
   vi.mocked(report.report_degraded).mockClear();
   docs.clear();
@@ -922,6 +949,28 @@ describe("POST /dashboard/banking/applications", () => {
     expect(r.body.code).toBe("unprocessable");
     expect(r.body.detail).toBe("Max 10 payout methods allowed");
     expect(wise_fetch).not.toHaveBeenCalled();
+  });
+
+  test("two applications at nine under different keys: one is taken, the other is the cap's 422, counted under the nonprofit's lock", async () => {
+    const id = await hosted();
+    for (let i = 1; i <= 9; i++) await bapp(id, `9000${i}`, "approved");
+    const [doc_a, doc_b] = [await uploaded(id), await uploaded(id)];
+    recipient_is(4242);
+
+    const rs = await Promise.all([
+      apply(id, body_for(doc_a!), { idem: "app-a" }).then(json),
+      apply(id, body_for(doc_b!), { idem: "app-b" }).then(json),
+    ]);
+
+    expect(rs.map((r) => r.status).sort()).toEqual([201, 422]);
+    expect(rs.find((r) => r.status === 422)?.body.detail).toBe(
+      "Max 10 payout methods allowed"
+    );
+    expect(await requests_of(id)).toHaveLength(1);
+    expect(wise_fetch).toHaveBeenCalledTimes(1);
+    // each count ran while its transaction held this nonprofit's lock, so on
+    // a server the second waits for the first to commit before it counts
+    expect(lock_at_count).toEqual([true, true]);
   });
 
   test("a lapsed request no longer counts toward the cap", async () => {

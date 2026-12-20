@@ -20,6 +20,7 @@ import { problem } from "$/partner/problem";
 import { db } from "$/pg/db";
 import {
   bank_request_put,
+  lock_npo_bank_accounts,
   npo_open_bank_request_count,
 } from "$/pg/queries/bank-change-requests";
 import { bapp_get, npo_bapp_count } from "$/pg/queries/banking";
@@ -73,7 +74,9 @@ export const action = partner_route(
       await doc.stream.cancel().catch(() => {});
 
       // read in the claim's transaction: a second connection waiting beside
-      // it is a pool slot held for nothing
+      // it is a pool slot held for nothing. the claim locks only its own key,
+      // so another key's application waits here until this one commits
+      await lock_npo_bank_accounts(tx, npo_id);
       const filed = await npo_bapp_count(npo_id, tx);
       const open = await npo_open_bank_request_count(npo_id, tx);
       if (filed + open >= MAX_BANK_ACCOUNTS) {
