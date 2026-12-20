@@ -729,7 +729,7 @@ describe("GET /api/partner/v1/history", () => {
       "?cursor=***",
       "?cursor=bm90LWpzb24",
       `?cursor=${btoa(JSON.stringify({ k: "2026-01-01", r: 0, id: "x" }))}`,
-      // a real instant, rank and id: only the place in the chain is wrong
+      // a real instant, rank and id: only the place at that instant is wrong
       cursor_with({}),
       cursor_with({ o: -1 }),
       cursor_with({ o: 1.5 }),
