@@ -745,7 +745,8 @@ describe("GET /api/partner/v1/history", () => {
     expect((await (await read(key)).json()).items).toEqual(before);
 
     // settled was told, then the run came back and was re-sent before its
-    // return was: the two would net to nothing, so neither is listed
+    // return was told: the settle alone would count money that came back, so
+    // neither is listed
     await run(mine, "tr_6", {
       at: day(10),
       amount: 25,
