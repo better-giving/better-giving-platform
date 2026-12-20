@@ -2398,7 +2398,7 @@ const PARTNER_HISTORY_ITEM = {
     type: {
       type: "string",
       enum: [...HISTORY_TYPES],
-      description: `A \`balance.*\` or \`payout.*\` item is shaped like the \`webhooks\` entry of the same name, with the newest status. Two appear only here: \`balance.opening\` (the Savings balance before its first entry, sent only when not 0) and \`balance.correction\` (where a Savings entry's starting balance differs from the previous entry's ending balance). ${D_MAY_GROW}`,
+      description: `A \`balance.*\` or \`payout.*\` item is shaped like the \`webhooks\` entry of the same name, with the newest status. Two appear only here: \`balance.opening\` (the Savings balance before its first entry, sent only when not 0) and \`balance.correction\` (where a Savings entry's starting balance differs from the previous entry's ending balance). These two are worked out on each read and can change under the same \`id\` (when a Savings entry is cancelled, say), so replace them by \`id\` rather than adding them again. ${D_MAY_GROW}`,
     },
     at: { type: "string", format: "date-time" },
     data: {
@@ -3472,7 +3472,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "list_history",
       summary: "Read the nonprofit's whole balance history",
       description:
-        "Every Savings and Sustainability Fund entry, daily Fund price, payout and returned payout, oldest first, to import from the start or to catch up after a site upgrade: events the site skipped before it knew their type are not pulled again, so read this to fill them in. Items are keyed by `id`; apply each once, so reading again from the start or an earlier cursor is safe. An item written while you page can be dated behind your cursor: this read skips it, and its event tells you of it. Send `next_cursor` as the next `cursor` until it is null.",
+        "Every Savings and Sustainability Fund entry, daily Fund price, payout and returned payout, oldest first, to import from the start or to catch up after a site upgrade: events the site skipped before it knew their type are not pulled again, so read this to fill them in. Items are keyed by `id`; upsert each by `id`, so reading again from the start or an earlier cursor is safe. An item written while you page can be dated behind your cursor: this read skips it, and its event tells you of it. Send `next_cursor` as the next `cursor` until it is null.",
       security: [{ partnerKey: [] }],
       parameters: [
         {

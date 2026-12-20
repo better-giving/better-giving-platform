@@ -1650,9 +1650,11 @@ describe("history body against the published schemas", () => {
     const body = await seed();
 
     // the page and the item envelope, the item's data against its own shape
-    const page = (op_of("list_history").responses!["200"] as {
-      content: Record<string, { schema: Json & { properties: Json } }>;
-    }).content["application/json"].schema;
+    const page = (
+      op_of("list_history").responses!["200"] as {
+        content: Record<string, { schema: Json & { properties: Json } }>;
+      }
+    ).content["application/json"].schema;
     expect(
       schema_errors(
         {
