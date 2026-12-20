@@ -18,8 +18,8 @@
 // one on a stage only when that stage's worker holds it. lib/env.ts
 // OPTIONAL_KEYS describes the defaults for missing settings. Neither stage
 // sets STRIPE_CONNECT_ROUTING, CONNECTOR_ORIGINS or AGENT_DONATION_TOKEN;
-// hosting uses the HOSTING_CONTROL Service Binding instead of HOSTING_URL /
-// HOSTING_TOKEN.
+// a stage with hosting on uses the HOSTING_CONTROL Service Binding instead of
+// HOSTING_URL / HOSTING_TOKEN, and a stage with neither has hosting off.
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 import * as entrypoint from "./workers/app.ts" with { type: "cf-worker" };
 

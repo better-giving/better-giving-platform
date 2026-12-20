@@ -695,7 +695,11 @@ describe("an account signed in when the site sends them back", () => {
       "?site_error=failed",
     ]) {
       const res = await load(q);
-      expect(res).toEqual({ to: "/marketplace", site_domain: "better.giving" });
+      expect(res).toEqual({
+        to: "/marketplace",
+        site_domain: "better.giving",
+        hosting: false,
+      });
     }
   });
 
