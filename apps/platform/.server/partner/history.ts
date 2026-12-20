@@ -270,7 +270,7 @@ async function enrich(
     switch (r.src) {
       case "entry": {
         const e = entries.get(r.ref);
-        // gone between the two reads: the next page's events tell the rest
+        // deleted between the two reads
         if (!e) continue;
         out.push({
           id: r.id,

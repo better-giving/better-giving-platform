@@ -91,7 +91,7 @@ describe("api.cron.partner-events", () => {
       "balance",
       "sweep",
     ]);
-    // what the balance pass wrote is pushed before the retry sweep
+    // what the balance pass wrote is pushed
     expect(push_events).toHaveBeenCalledWith([msg]);
   });
 

@@ -2355,7 +2355,7 @@ const PARTNER_BALANCE_ENTRY = {
 const PARTNER_BALANCE_MARKED = {
   type: "object",
   description:
-    "The Sustainability Fund's daily price, as the nonprofit holds it: its value at that price. Sent for each day it held units, and for the first day after it held none. `mark_id` is the same in the push and in `GET /history`.",
+    "The Sustainability Fund's daily price, and the nonprofit's units valued at it. Sent for each day it held units, and once more, at 0, for the first day it held none. `mark_id` is the same in the push and in `GET /history`.",
   required: ["mark_id", "date", "units", "price", "value_minor"],
   properties: {
     mark_id: { type: "string" },
@@ -2398,7 +2398,7 @@ const PARTNER_HISTORY_ITEM = {
     type: {
       type: "string",
       enum: [...HISTORY_TYPES],
-      description: `A \`balance.*\` or \`payout.*\` item is shaped like the \`webhooks\` entry of the same name, with the newest status. Two appear only here: \`balance.opening\` (the savings balance before the first entry kept, sent only when not 0) and \`balance.correction\` (where an entry's starting balance differs from the one before it). ${D_MAY_GROW}`,
+      description: `A \`balance.*\` or \`payout.*\` item is shaped like the \`webhooks\` entry of the same name, with the newest status. Two appear only here: \`balance.opening\` (the Savings balance before its first entry, sent only when not 0) and \`balance.correction\` (where a Savings entry's starting balance differs from the previous entry's ending balance). ${D_MAY_GROW}`,
     },
     at: { type: "string", format: "date-time" },
     data: {
@@ -2409,7 +2409,7 @@ const PARTNER_HISTORY_ITEM = {
         {
           ...PARTNER_PAYOUT_RETURNED,
           description:
-            "A `payout.returned` no event recorded has `returned_at` null, and is placed at its payout's time.",
+            "A `payout.returned` with no recorded event has `returned_at` null and is placed at its payout's time.",
           properties: {
             ...PARTNER_PAYOUT_RETURNED.properties,
             returned_at: { type: ["string", "null"], format: "date-time" },
@@ -2434,7 +2434,7 @@ const PARTNER_HISTORY_ITEM = {
             direction: { type: "string", enum: ["in", "out"] },
             before_entry_id: {
               type: "string",
-              description: "The entry whose starting balance it squares.",
+              description: "The entry whose starting balance this correction accounts for.",
             },
           },
         },
@@ -3471,7 +3471,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "list_history",
       summary: "Read the nonprofit's whole balance history",
       description:
-        "Every Savings and Sustainability Fund entry, daily Fund price, payout and returned payout, oldest first, to import from the start or to catch up after a site upgrade: events of a type the site skipped before it knew the type are not pulled again, so read this to fill them in. Items are keyed by `id`; apply each once. Pages follow one fixed order, so an item written while you page appears on a later page, never twice. Send `next_cursor` as the next `cursor` until it is null.",
+        "Every Savings and Sustainability Fund entry, daily Fund price, payout and returned payout, oldest first, to import from the start or to catch up after a site upgrade: events the site skipped before it knew their type are not pulled again, so read this to fill them in. Items are keyed by `id`; apply each once. Pages follow one fixed order, so an item written while you page appears on a later page, never twice. Send `next_cursor` as the next `cursor` until it is null.",
       security: [{ partnerKey: [] }],
       parameters: [
         {
@@ -3479,7 +3479,7 @@ const partner_ops = (): IOperation[] => [
           in: "query",
           required: false,
           description:
-            "The `next_cursor` of the page before. None reads from the start.",
+            "The `next_cursor` from the previous page. Omit it to read from the start.",
           schema: { type: "string" },
         },
         {

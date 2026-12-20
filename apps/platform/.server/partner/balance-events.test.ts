@@ -350,7 +350,7 @@ describe("balance_events", () => {
       },
     ]);
     expect(await data_of(none)).toEqual([]);
-    // one tenant's told mark does not silence the other's, nor a re-run
+    // a re-run tells neither mark again
     expect(await balance_events(db())).toEqual([]);
     expect(await t.db.select().from(partner_events)).toHaveLength(2);
   });
