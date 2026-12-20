@@ -36,10 +36,12 @@ export interface IHistoryItem {
 }
 
 /** where a page ends: the last item's instant (to the microsecond), its rank
- * among items at that instant, and its id */
+ * among items at that instant, its place in the Savings chain (0 off it), and
+ * its id */
 type IKey = {
   k: string;
   r: number;
+  o: number;
   id: string;
 };
 
@@ -57,11 +59,14 @@ export function history_cursor(c: string): IKey | null {
       ISO_US.test(raw.k) &&
       !Number.isNaN(Date.parse(raw.k)) &&
       (raw.r === 0 || raw.r === 1 || raw.r === 2) &&
+      typeof raw.o === "number" &&
+      Number.isSafeInteger(raw.o) &&
+      raw.o >= 0 &&
       typeof raw.id === "string" &&
       raw.id.length > 0 &&
       raw.id.length <= 200
     ) {
-      return { k: raw.k, r: raw.r, id: raw.id };
+      return { k: raw.k, r: raw.r, o: raw.o, id: raw.id };
     }
   } catch {
     // not base64url json
@@ -73,6 +78,7 @@ type IRow = {
   k: string;
   at: string;
   r: number | string;
+  o: string;
   id: string;
   src: "entry" | "opening" | "correction" | "mark" | "settled" | "returned";
   ref: string;
@@ -123,7 +129,7 @@ export async function history_page(
   limit: number
 ): Promise<{ items: IHistoryItem[]; next: IKey | null }> {
   const since = after
-    ? sql`(at, r, id collate "C") > (${after.k}::timestamptz, ${after.r}, ${after.id} collate "C")`
+    ? sql`(at, r, o, id collate "C") > (${after.k}::timestamptz, ${after.r}, ${after.o}, ${after.id} collate "C")`
     : sql`true`;
   const page = await db.execute<IRow>(sql`
     with liq as (
@@ -135,7 +141,9 @@ export async function history_page(
       where npo_id = ${npo_id} and account = 'liq' and status <> 'cancelled'
       -- entries booked at one instant (a batch settlement) chain by balance,
       -- not id: credits rise from the lowest start, debits fall from the
-      -- highest, so a sound batch never reads as a gap
+      -- highest, so a sound batch never reads as a gap. items list them in
+      -- this order too (their o is n), so each entry follows the one it
+      -- chains from
       window w as (
         order by date_created,
           case when bal_end >= bal_begin then bal_begin else -bal_begin end,
@@ -144,25 +152,28 @@ export async function history_page(
     ),
     paid as (${settled_runs(npo_id)}),
     items as (
-      select date_created as at, 1 as r, 'entry:' || id as id, 'entry' as src,
-        id as ref, null::int8 as minor, null::text as t1, null::text as t2
-      from ${bal_txs}
-      where npo_id = ${npo_id} and account in ('liq', 'lock')
+      select b.date_created as at, 1 as r, coalesce(liq.n, 0) as o,
+        'entry:' || b.id as id, 'entry' as src, b.id as ref,
+        null::int8 as minor, null::text as t1, null::text as t2
+      from ${bal_txs} b
+      left join liq on liq.id = b.id
+      where b.npo_id = ${npo_id} and b.account in ('liq', 'lock')
       union all
-      select at, 0, 'opening:savings', 'opening', id, before_minor, null, null
+      select at, 0, 0, 'opening:savings', 'opening', id, before_minor, null, null
       from liq where n = 1 and before_minor <> 0
       union all
-      select at, 0, 'correction:' || id, 'correction', id,
+      select at, 0, 0, 'correction:' || id, 'correction', id,
         before_minor - prev_after, null, null
       from liq where n > 1 and before_minor <> prev_after
       union all
-      select m.at, 1, 'mark:' || ${npo_id}::text || ':' || m.date, 'mark', m.date,
-        m.value_minor::int8, m.units, m.price
+      select m.at, 1, 0, 'mark:' || ${npo_id}::text || ':' || m.date, 'mark',
+        m.date, m.value_minor::int8, m.units, m.price
       from (select l.date as at, ${mark_cols} ${marks_from(npo_id)}) m
       union all
-      select at, 1, 'payout:' || id, 'settled', id, null, null, null from paid
+      select at, 1, 0, 'payout:' || id, 'settled', id, null, null, null
+      from paid
       union all
-      select at, 2, 'return:ret_' || id, 'returned', id, null, null, null
+      select at, 2, 0, 'return:ret_' || id, 'returned', id, null, null, null
       from paid
       where status = 'returned' and exists (
         select 1 from ${payouts} p
@@ -176,10 +187,10 @@ export async function history_page(
     select
       to_char(at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as k,
       to_char(at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at,
-      r, id, src, ref, minor::text as minor, t1, t2
+      r, o::text as o, id, src, ref, minor::text as minor, t1, t2
     from items
     where ${since}
-    order by items.at, r, id collate "C"
+    order by items.at, r, items.o, id collate "C"
     limit ${limit + 1}
   `);
   const rows = page.rows.slice(0, limit);
@@ -188,7 +199,10 @@ export async function history_page(
   const last = rows[rows.length - 1];
   return {
     items,
-    next: more && last ? { k: last.k, r: Number(last.r), id: last.id } : null,
+    next:
+      more && last
+        ? { k: last.k, r: Number(last.r), o: Number(last.o), id: last.id }
+        : null,
   };
 }
 

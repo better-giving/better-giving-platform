@@ -212,6 +212,50 @@ const seed_history = async (npo: number) => {
   return { first, second, fund };
 };
 
+/** two credits booked at one instant, then two debits at another, each pair
+ * with ids whose text order runs against the chain */
+const seed_batch = async (npo: number) => {
+  const later = await put_tx({
+    id: "batch-a",
+    npo_id: npo,
+    account_other: "donation",
+    account_other_id: "don-2",
+    bal_begin: 20,
+    bal_end: 30,
+    amount: 10,
+    date_created: day(1),
+  });
+  const earlier = await put_tx({
+    id: "batch-b",
+    npo_id: npo,
+    account_other: "donation",
+    account_other_id: "don-1",
+    bal_begin: 10,
+    bal_end: 20,
+    amount: 10,
+    date_created: day(1),
+  });
+  const out = await put_tx({
+    id: "debit-b",
+    npo_id: npo,
+    account_other: "grant",
+    bal_begin: 30,
+    bal_end: 25,
+    amount: 5,
+    date_created: day(2),
+  });
+  const back = await put_tx({
+    id: "debit-a",
+    npo_id: npo,
+    account_other: "grant",
+    bal_begin: 25,
+    bal_end: 22,
+    amount: 3,
+    date_created: day(2),
+  });
+  return { earlier, later, out, back };
+};
+
 describe("GET /api/partner/v1/history", () => {
   test("one oldest-first stream of entries, the opening, a correction, marks and payouts", async () => {
     const { mine, theirs, key } = await seed_two();
@@ -416,41 +460,7 @@ describe("GET /api/partner/v1/history", () => {
 
   test("savings entries booked at one instant chain by balance, so a sound batch shows no correction", async () => {
     const { mine, key } = await seed_two();
-    // ids sort against the chain: tx-(n+1) runs 20 -> 30, tx-(n+2) runs 10 -> 20
-    const later = await put_tx({
-      npo_id: mine,
-      account_other: "donation",
-      account_other_id: "don-2",
-      bal_begin: 20,
-      bal_end: 30,
-      amount: 10,
-      date_created: day(1),
-    });
-    const earlier = await put_tx({
-      npo_id: mine,
-      account_other: "donation",
-      account_other_id: "don-1",
-      bal_begin: 10,
-      bal_end: 20,
-      amount: 10,
-      date_created: day(1),
-    });
-    const out = await put_tx({
-      npo_id: mine,
-      account_other: "grant",
-      bal_begin: 30,
-      bal_end: 25,
-      amount: 5,
-      date_created: day(2),
-    });
-    const back = await put_tx({
-      npo_id: mine,
-      account_other: "grant",
-      bal_begin: 25,
-      bal_end: 22,
-      amount: 3,
-      date_created: day(2),
-    });
+    const { earlier, later, out, back } = await seed_batch(mine);
 
     const body = await (await read(key)).json();
     const items = body.items.map((i: { id: string }) => i.id);
@@ -458,17 +468,42 @@ describe("GET /api/partner/v1/history", () => {
     expect(items.filter((id: string) => id.startsWith("correction:"))).toEqual(
       []
     );
+    expect(items).toEqual([
+      "opening:savings",
+      `entry:${earlier}`,
+      `entry:${later}`,
+      `entry:${out}`,
+      `entry:${back}`,
+    ]);
     expect(
       body.items.find((i: { id: string }) => i.id === "opening:savings")?.data
     ).toMatchObject({ balance_minor: 1000 });
-    expect(items).toEqual(
-      expect.arrayContaining([
-        `entry:${later}`,
-        `entry:${earlier}`,
-        `entry:${out}`,
-        `entry:${back}`,
-      ])
+  });
+
+  test("pages walk a same-instant batch in chain order", async () => {
+    const { mine, key } = await seed_two();
+    const { earlier, later, out, back } = await seed_batch(mine);
+    const whole = (await (await read(key)).json()).items.map(
+      (i: { id: string }) => i.id
     );
+
+    const walked: string[] = [];
+    let cursor: string | null = null;
+    for (let pages = 0; pages < 10; pages++) {
+      const q: string = cursor ? `?limit=1&cursor=${cursor}` : "?limit=1";
+      const body = await (await read(key, q)).json();
+      walked.push(...body.items.map((i: { id: string }) => i.id));
+      cursor = body.next_cursor;
+      if (!cursor) break;
+    }
+    expect(walked).toEqual(whole);
+    expect(walked).toEqual([
+      "opening:savings",
+      `entry:${earlier}`,
+      `entry:${later}`,
+      `entry:${out}`,
+      `entry:${back}`,
+    ]);
   });
 
   test("no opening balance is told when the first savings entry starts from zero", async () => {
