@@ -295,16 +295,7 @@ describe("approve", () => {
     expect(res.status).toBe(302);
     const npo_id = (await reg_get(RID))?.status_approved_npo_id;
     expect(enqueued.map((m) => [m.id, m.payload])).toEqual([
-      [
-        "banking-new",
-        // the notice names the account and when it was filed
-        expect.objectContaining({
-          npo_id,
-          bank_id: IN_REVIEW.o_bank_id,
-          bank_summary: expect.any(String),
-          changed_at: expect.any(String),
-        }),
-      ],
+      ["banking-new", { npo_id }],
       ["reg-updated", expect.objectContaining({ id: RID, status: "03" })],
     ]);
     expect(await test_db.current!.db.select().from(npos)).toHaveLength(1);
