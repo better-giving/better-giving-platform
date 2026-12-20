@@ -6,6 +6,7 @@ import { BankDetails, type OnSubmit } from "#/components/bank-details";
 import { NestedHeader } from "#/components/nested-header";
 import { submit_error_prompt } from "#/helpers/error-prompt";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
+import { bank_summary } from "@/banking/summary";
 import { FormButtons } from "./form-buttons";
 
 export { ErrorBoundary } from "#/components/error";
@@ -21,13 +22,7 @@ export default function Banking() {
 
   const submit: OnSubmit = async (recipient, bankStatementUrl) => {
     const { id, details, currency } = recipient;
-    // Some recipients have no account number in the response.
-    const account = `${currency.toUpperCase()} account`;
-    const number = details.accountNumber?.trim();
-    const bankSummary =
-      number && number.length >= 4
-        ? `${account} ending in ${number.slice(-4)}`
-        : account;
+    const bankSummary = bank_summary(currency, details.accountNumber);
 
     fetcher.submit(
       {

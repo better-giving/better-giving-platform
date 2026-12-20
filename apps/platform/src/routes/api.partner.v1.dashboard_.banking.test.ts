@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import {
   afterAll,
   afterEach,
@@ -12,6 +13,7 @@ import { seed_npo } from "#/__tests__/fixtures/funds";
 import {
   seed_hosted_member,
   site_get,
+  site_write,
 } from "#/__tests__/fixtures/partner-dashboard";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -267,7 +269,7 @@ describe("GET /dashboard/banking/{bank_id}", () => {
     expect(bad.status).toBe(404);
   });
 
-  test("a member without money access gets 403; a write is 404", async () => {
+  test("a member without money access gets 403; another method is 404", async () => {
     const id = await no_money();
     const r = await json(
       await bank_method.loader(
@@ -277,11 +279,29 @@ describe("GET /dashboard/banking/{bank_id}", () => {
     expect(r.status).toBe(403);
 
     const ok = await hosted();
-    const w = await json(
-      await bank_method.action(
-        site_get(ok, "/dashboard/banking/201", { params: { bank_id: "201" } })
-      )
-    );
-    expect(w.status).toBe(404);
+    await db().insert(banking_apps).values({
+      id: "201",
+      npo_id: ok,
+      status: "approved",
+      bank_summary: "Chase ****1234",
+    });
+    for (const method of ["POST", "PUT"]) {
+      const w = await json(
+        await bank_method.action(
+          site_write(ok, "/dashboard/banking/201", {
+            method,
+            body: {},
+            params: { bank_id: "201" },
+          })
+        )
+      );
+      expect(w.status, method).toBe(404);
+      expect(w.body.code, method).toBe("not_found");
+    }
+    const rows = await db()
+      .select({ id: banking_apps.id })
+      .from(banking_apps)
+      .where(eq(banking_apps.npo_id, ok));
+    expect(rows).toEqual([{ id: "201" }]);
   });
 });
