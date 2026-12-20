@@ -249,7 +249,12 @@ describe("a hosted nonprofit not from an application that has not opened yet", (
   });
 
   it("refuses an account the list does not name, even with a membership row", async () => {
-    await member(hosted.id, "bo@lantern.test");
+    // verified, so the list is the only thing that can refuse it
+    const bo = await member(hosted.id, "bo@lantern.test");
+    await db()
+      .update(user_table)
+      .set({ emailVerified: true })
+      .where(eq(user_table.id, bo.id));
     expect(
       await layout(`/admin/${hosted.id}/dashboard`, hosted.id)
     ).toMatchObject({ ok: false, status: 403 });
