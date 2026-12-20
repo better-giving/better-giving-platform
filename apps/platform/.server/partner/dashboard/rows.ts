@@ -292,6 +292,21 @@ export const method_row = (b: IBapp) => ({
   has_statement: !!b.bank_statement_url,
 });
 
+/** a bank account asked for over the api, still waiting on its member; the
+ * recipient id, the statement and who asked stay out of it */
+export const application_row = (r: {
+  id: string;
+  bank_summary: string;
+  created_at: string;
+  expires_at: string;
+}) => ({
+  id: r.id,
+  summary: r.bank_summary,
+  status: "awaiting_confirmation" as const,
+  created_at: r.created_at,
+  expires_at: r.expires_at,
+});
+
 export const account_row = (a: V2RecipientAccount) => ({
   currency: a.currency,
   country: a.country,

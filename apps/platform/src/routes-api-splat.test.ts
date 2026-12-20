@@ -71,3 +71,19 @@ describe("an unknown url under /api", () => {
     expect(matched_id(path)).toBe(id);
   });
 });
+
+// a static segment beside `$bank_id` must win, or an upload would reach the
+// bank route as bank "documents"
+describe("the banking routes beside a bank id", () => {
+  const B = "routes/api.partner.v1.dashboard_.banking_.";
+  test.each([
+    ["/api/partner/v1/dashboard/banking/documents", `${B}documents`],
+    ["/api/partner/v1/dashboard/banking/applications", `${B}applications`],
+    ["/api/partner/v1/dashboard/banking/requirements", `${B}requirements`],
+    ["/api/partner/v1/dashboard/banking/currencies", `${B}currencies`],
+    ["/api/partner/v1/dashboard/banking/101", `${B}$bank_id`],
+    ["/api/partner/v1/dashboard/banking/101/default", `${B}$bank_id_.default`],
+  ])("%s reaches %s", (path, id) => {
+    expect(matched_id(path)).toBe(id);
+  });
+});

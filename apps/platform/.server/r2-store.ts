@@ -38,7 +38,7 @@ export interface IR2Deps {
 
 /** where a private document reference points. the host is a label, not a
  * server: the bytes are in the bucket, behind `/api/docs`'s access check. */
-const PRIVATE_REF = "r2://private/";
+export const PRIVATE_REF = "r2://private/";
 
 /** a bare origin: no path, query, hash or credentials to end up in a stored url */
 const is_origin = (base: string) => {

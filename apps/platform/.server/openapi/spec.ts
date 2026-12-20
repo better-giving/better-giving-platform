@@ -1450,6 +1450,94 @@ const D_METHOD = {
   properties: D_METHOD_PROPS,
 };
 
+const D_APPLICATION = {
+  type: "object",
+  description:
+    "A bank account asked for over this API, waiting for confirmation. It is not a payout method yet: nothing is filed for review and no money can go to it.",
+  required: ["id", "summary", "status", "created_at", "expires_at"],
+  properties: {
+    id: D_STR,
+    summary: {
+      type: "string",
+      description:
+        "The currency and the account number's last four digits, as `methods` shows them.",
+    },
+    status: {
+      type: "string",
+      enum: ["awaiting_confirmation"],
+      description: D_MAY_GROW,
+    },
+    created_at: D_TIME,
+    expires_at: {
+      ...D_TIME,
+      description:
+        "72 hours after `created_at`. Unconfirmed by then, the request lapses and leaves the list.",
+    },
+  },
+};
+
+/** an answer from wise relayed as it came: its shape is wise's */
+const D_WISE_OBJECT = { type: "object", additionalProperties: {} };
+
+const PARTNER_DASHBOARD_BANK_CURRENCIES = {
+  type: "object",
+  required: ["currencies"],
+  properties: {
+    currencies: {
+      type: "array",
+      description:
+        "Wise's currency list as Wise sends it: each has at least `code` and `name`.",
+      items: D_WISE_OBJECT,
+    },
+  },
+};
+
+const PARTNER_DASHBOARD_BANK_REQUIREMENTS = {
+  type: "object",
+  required: ["quote_id", "requirements"],
+  properties: {
+    quote_id: {
+      type: "string",
+      description: "The quote the requirements are for; send it back on POST.",
+    },
+    requirements: {
+      type: "array",
+      description:
+        "Wise's account requirements as Wise sends them (version 1.1): one entry per account `type`, its `fields` grouped with each field's `key`, `type`, `required`, `refreshRequirementsOnChange`, and `valuesAllowed` where it is a choice.",
+      items: D_WISE_OBJECT,
+    },
+  },
+};
+
+const PARTNER_DASHBOARD_BANK_DOCUMENT = {
+  type: "object",
+  required: ["document_id"],
+  properties: {
+    document_id: {
+      type: "string",
+      description: "Opaque. Send it as an application's `document_id`.",
+    },
+  },
+};
+
+const PARTNER_DASHBOARD_BANK_APPLICATION = {
+  type: "object",
+  required: ["application"],
+  properties: { application: D_APPLICATION },
+};
+
+const PARTNER_DASHBOARD_BANK_DEFAULT = {
+  type: "object",
+  required: ["method"],
+  properties: { method: D_METHOD },
+};
+
+const PARTNER_DASHBOARD_BANK_DELETED = {
+  type: "object",
+  required: ["deleted"],
+  properties: { deleted: { type: "boolean", enum: [true] } },
+};
+
 const D_EARNING = {
   type: "object",
   description: "A gift to a referred nonprofit. Names no donor.",
@@ -1797,12 +1885,25 @@ const PARTNER_DASHBOARD_INVESTMENTS = {
 
 const PARTNER_DASHBOARD_BANKING = {
   type: "object",
-  required: ["methods", "has_bank", "bank_pending", "stripe", "held"],
+  required: [
+    "methods",
+    "has_bank",
+    "bank_pending",
+    "stripe",
+    "held",
+    "pending_applications",
+  ],
   properties: {
     methods: {
       type: "array",
       description: "The bank accounts filed, at most ten.",
       items: D_METHOD,
+    },
+    pending_applications: {
+      type: "array",
+      description:
+        "Bank accounts asked for over this API and still waiting for confirmation, newest first. Lapsed ones are left out.",
+      items: D_APPLICATION,
     },
     has_bank: { type: "boolean", description: "A default bank is on file." },
     bank_pending: D_BANK_PENDING,
@@ -3638,6 +3739,7 @@ function dashboard_ops(): IOperation[] {
         ),
       ]
     ),
+    ...dash_banking_ops(),
     get(
       "api.partner.v1.dashboard_.referrals",
       "/api/partner/v1/dashboard/referrals",
@@ -3806,12 +3908,23 @@ const dash_move_body = {
 
 /** a dashboard write's problems: its 409 is the key's, not a gift's, and
  * while the first request runs it carries `Retry-After` */
-const dash_write_problems = (...statuses: number[]) => {
-  const problems = partner_problems_as(
+const dash_write_problems = (...statuses: number[]) =>
+  dash_write_problems_as(
     {
       ...PARTNER_STATUS_TEXT,
-      409: "The `Idempotency-Key` was already used with a different body, or its first request is still running (`idempotency_conflict`).",
       422: "The dashboard's rules refuse this move: `unprocessable`, whose `detail` is the message the dashboard itself shows.",
+    },
+    ...statuses
+  );
+
+const dash_write_problems_as = (
+  text: Record<number, string>,
+  ...statuses: number[]
+) => {
+  const problems = partner_problems_as(
+    {
+      ...text,
+      409: "The `Idempotency-Key` was already used with a different body, or its first request is still running (`idempotency_conflict`).",
     },
     ...statuses
   ) as Record<number, { headers?: Record<string, Json> }>;
@@ -3831,6 +3944,299 @@ const dash_write_problems = (...statuses: number[]) => {
   }
   return problems;
 };
+
+/** what a banking call's own refusals and wise's mean */
+const DASH_BANK_TEXT: Record<number, string> = {
+  ...PARTNER_STATUS_TEXT,
+  413: "The file is over the 4 MB limit: `invalid_request`, with a `detail` saying so.",
+  415: "The file is not a PDF, JPEG, PNG or WebP, or its bytes are not the type it claims: `invalid_request`, with a `detail` saying which.",
+  422: "Refused: `unprocessable`, whose `detail` is the message the banking page itself shows; where Wise refused the bank details, `errors` lists each field as Wise names it.",
+  502: "Wise, the bank-details provider, could not be reached, failed, or refused Better Giving's own credentials (`provider_error`). Better Giving has been told. Retry later.",
+};
+
+const dash_bank_problems = (...statuses: number[]) =>
+  partner_problems_as(DASH_BANK_TEXT, ...statuses);
+
+const BANK_ID_PARAM = path_param(
+  "bank_id",
+  { type: "string" },
+  "The filed bank account's id."
+);
+
+/** a recipient's details as Wise's requirements name them */
+const dash_recipient_schema = {
+  type: "object",
+  required: ["type", "account_holder_name", "currency", "details"],
+  properties: {
+    type: {
+      type: "string",
+      description:
+        "The requirement's `type` the details follow, such as `iban` or `aba`.",
+    },
+    account_holder_name: {
+      type: "string",
+      maxLength: 200,
+      description: "The name on the account.",
+    },
+    currency: {
+      type: "string",
+      pattern: "^[A-Za-z]{3}$",
+      description: "The account's three-letter currency code.",
+    },
+    details: {
+      type: "object",
+      additionalProperties: {},
+      description:
+        "The fields that requirement lists, keyed as Wise names them (`key`), nested where Wise nests them, such as `address.country`.",
+    },
+  },
+  additionalProperties: false,
+};
+
+const json_body = (schema: Json) => ({
+  required: true,
+  content: { "application/json": { schema } },
+});
+
+const dash_bank_ok = (description: string, schema: string) => ({
+  ...ok(description, ref(schema)),
+  headers: NO_STORE,
+});
+
+/** the bank-account writes and the wise lookups that feed them */
+function dash_banking_ops(): IOperation[] {
+  const op = (
+    route: string,
+    path: string,
+    method: Method,
+    rest: Json & { operationId: string }
+  ): IOperation => ({
+    route,
+    path,
+    method,
+    op: { security: [{ partnerKey: [] }], ...rest },
+  });
+  return [
+    op(
+      "api.partner.v1.dashboard_.banking_.$bank_id",
+      "/api/partner/v1/dashboard/banking/{bank_id}",
+      "delete",
+      {
+        operationId: "delete_dashboard_bank_method",
+        summary: "Delete one of the nonprofit's filed bank accounts",
+        description:
+          "Deletes the bank account by the banking page's rule: the default can't go while another approved account could take its place, which is 422 `unprocessable` whose `detail` is the page's message. Another nonprofit's account, or an id that is not one, is 404 `not_found`.",
+        parameters: [MEMBER_HEADER_PARAM, BANK_ID_PARAM],
+        responses: {
+          200: dash_bank_ok(
+            "The account is deleted.",
+            "PartnerDashboardBankDeleted"
+          ),
+          ...dash_bank_problems(400, 401, 403, 404, 422, 429, 500),
+        },
+      }
+    ),
+    op(
+      "api.partner.v1.dashboard_.banking_.$bank_id_.default",
+      "/api/partner/v1/dashboard/banking/{bank_id}/default",
+      "post",
+      {
+        operationId: "set_dashboard_default_bank",
+        summary: "Make a filed bank account the default payout method",
+        description:
+          "Makes the account the one payouts go to, as the banking page's Set Default does, and the nonprofit is sent the notice the page sends. Only an approved account can be the default: any other is 422 `unprocessable` whose `detail` is the page's message. One that already is the default answers the same 200 and sends nothing, so a retry is safe without a key. Another nonprofit's account, or an id that is not one, is 404 `not_found`. No body is read.",
+        parameters: [MEMBER_HEADER_PARAM, BANK_ID_PARAM],
+        responses: {
+          200: dash_bank_ok(
+            "The account as it now stands.",
+            "PartnerDashboardBankDefault"
+          ),
+          ...dash_bank_problems(400, 401, 403, 404, 422, 429, 500),
+        },
+      }
+    ),
+    op(
+      "api.partner.v1.dashboard_.banking_.currencies",
+      "/api/partner/v1/dashboard/banking/currencies",
+      "get",
+      {
+        operationId: "get_dashboard_bank_currencies",
+        summary: "List the currencies a bank account can be added in",
+        description:
+          "The currencies Wise, the bank-details provider, can pay out in, as Wise lists them. A Wise failure is 502 `provider_error`.",
+        parameters: [MEMBER_HEADER_PARAM],
+        responses: {
+          200: dash_bank_ok(
+            "The currencies, in Wise's order.",
+            "PartnerDashboardBankCurrencies"
+          ),
+          ...dash_bank_problems(400, 401, 403, 404, 429, 500, 502),
+        },
+      }
+    ),
+    op(
+      "api.partner.v1.dashboard_.banking_.requirements",
+      "/api/partner/v1/dashboard/banking/requirements",
+      "get",
+      {
+        operationId: "get_dashboard_bank_requirements",
+        summary: "Get the fields a bank account in a currency needs",
+        description:
+          "Asks Wise for a USD quote into `currency`, then for the account fields that quote's route needs: the same form the banking page shows, as Wise's account requirements (one entry per account type, each with its field groups). Keep `quote_id` for the follow-up POST. A missing or malformed `currency` or `amount_minor` is 400 `invalid_request`; Wise refusing the currency is 422 `unprocessable`; a Wise failure is 502 `provider_error`.",
+        parameters: [
+          MEMBER_HEADER_PARAM,
+          {
+            name: "currency",
+            in: "query",
+            required: true,
+            description: "The account's three-letter currency code.",
+            schema: { type: "string", pattern: "^[A-Za-z]{3}$" },
+          },
+          {
+            name: "amount_minor",
+            in: "query",
+            required: false,
+            description:
+              "The monthly donations the nonprofit expects, in USD minor units, which can change the fields a route needs. Default 100000 ($1,000), the banking page's.",
+            schema: { type: "integer", minimum: 1 },
+          },
+        ],
+        responses: {
+          200: dash_bank_ok(
+            "The quote and the account requirements Wise gave for it.",
+            "PartnerDashboardBankRequirements"
+          ),
+          ...dash_bank_problems(400, 401, 403, 404, 422, 429, 500, 502),
+        },
+      }
+    ),
+    op(
+      "api.partner.v1.dashboard_.banking_.requirements",
+      "/api/partner/v1/dashboard/banking/requirements",
+      "post",
+      {
+        operationId: "refresh_dashboard_bank_requirements",
+        summary:
+          "Refresh the fields a bank account needs from the answers so far",
+        description:
+          "Sends the details filled in so far to Wise against `quote_id`, and answers the requirements again: a field marked `refreshRequirementsOnChange`, such as a country or an account type, can add fields the first answer did not list. Nothing is stored, so it needs no key. A body that is not JSON, an unknown key, or a missing or malformed field is 400 `invalid_request`; Wise refusing the quote or the details is 422 `unprocessable`; a Wise failure is 502 `provider_error`.",
+        parameters: [MEMBER_HEADER_PARAM],
+        requestBody: json_body({
+          type: "object",
+          required: ["quote_id", "recipient"],
+          properties: {
+            quote_id: {
+              type: "string",
+              pattern: "^[\\w-]{1,64}$",
+              description: "The `quote_id` the GET answered.",
+            },
+            recipient: dash_recipient_schema,
+          },
+          additionalProperties: false,
+        }),
+        responses: {
+          200: dash_bank_ok(
+            "The account requirements for these answers.",
+            "PartnerDashboardBankRequirements"
+          ),
+          ...dash_bank_problems(400, 401, 403, 404, 422, 429, 500, 502),
+        },
+      }
+    ),
+    op(
+      "api.partner.v1.dashboard_.banking_.documents",
+      "/api/partner/v1/dashboard/banking/documents",
+      "post",
+      {
+        operationId: "upload_dashboard_bank_document",
+        summary: "Upload a bank statement",
+        description:
+          "Stores a bank statement privately for an application to name, checked as the banking page's upload is: a PDF, JPEG, PNG or WebP of at most 4 MB, whose bytes are the type it claims. Send the file as the raw body with its type as `Content-Type`; with `application/octet-stream`, the `filename` extension names the type. A wrong type or bytes that don't match it is 415, a larger file is 413, a missing `filename` is 400; each is `invalid_request`. Nobody can open the file until an application holding it is confirmed.",
+        parameters: [
+          MEMBER_HEADER_PARAM,
+          {
+            name: "filename",
+            in: "query",
+            required: true,
+            description:
+              "The file's name, such as `statement.pdf`. Only its extension is used, and only when the type is not sent.",
+            schema: { type: "string", minLength: 1 },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: Object.fromEntries(
+            [
+              "application/pdf",
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "application/octet-stream",
+            ].map((t) => [
+              t,
+              { schema: { type: "string", contentMediaType: t } },
+            ])
+          ),
+        },
+        responses: {
+          201: {
+            ...ok(
+              "The stored statement's id, for `document_id` on an application.",
+              ref("PartnerDashboardBankDocument")
+            ),
+            headers: NO_STORE,
+          },
+          ...dash_bank_problems(400, 401, 403, 404, 413, 415, 429, 500),
+        },
+      }
+    ),
+    op(
+      "api.partner.v1.dashboard_.banking_.applications",
+      "/api/partner/v1/dashboard/banking/applications",
+      "post",
+      {
+        operationId: "create_dashboard_bank_application",
+        summary: "Ask to add a bank account",
+        description:
+          "Creates the account at Wise from the details its requirements asked for, and stores a request for it with the uploaded statement. The request waits `awaiting_confirmation` for 72 hours and is listed in the banking body's `pending_applications`: nothing is filed for review and no money can go to it until it is confirmed. `Idempotency-Key` is required: the same key and body for 24 hours replays the first answer as a 200 with no second request, the same key with another body is 409 `idempotency_conflict`, and a retry while the first is still running is that 409 with `Retry-After`. Each refusal is 422 `unprocessable` and frees the key: a `document_id` that is not a statement this nonprofit uploaded; ten accounts already, counting open requests; an account already filed, here or by another nonprofit, or already waiting for confirmation; and Wise refusing the details, with `errors` naming each field as Wise does. A missing `Idempotency-Key`, a body that is not JSON, an unknown key, or a missing or malformed field is 400 `invalid_request`. A Wise failure is 502 `provider_error`, and the key stays held for a minute.",
+        parameters: [MEMBER_HEADER_PARAM, idempotency_key(true)],
+        requestBody: json_body({
+          ...dash_recipient_schema,
+          required: [...dash_recipient_schema.required, "document_id"],
+          properties: {
+            ...dash_recipient_schema.properties,
+            document_id: {
+              type: "string",
+              description: "The `document_id` the statement upload answered.",
+            },
+          },
+        }),
+        responses: {
+          200: dash_bank_ok(
+            "A retry with the same Idempotency-Key and body, replaying the first answer.",
+            "PartnerDashboardBankApplication"
+          ),
+          201: dash_bank_ok(
+            "The request, waiting for confirmation.",
+            "PartnerDashboardBankApplication"
+          ),
+          ...dash_write_problems_as(
+            DASH_BANK_TEXT,
+            400,
+            401,
+            403,
+            404,
+            409,
+            422,
+            429,
+            500,
+            502
+          ),
+        },
+      }
+    ),
+  ];
+}
 
 let built: readonly IOperation[] | undefined;
 
@@ -4134,6 +4540,12 @@ export function openapi_doc(origin: string) {
         PartnerDashboardInvestments: PARTNER_DASHBOARD_INVESTMENTS,
         PartnerDashboardBanking: PARTNER_DASHBOARD_BANKING,
         PartnerDashboardBankMethod: PARTNER_DASHBOARD_BANK_METHOD,
+        PartnerDashboardBankCurrencies: PARTNER_DASHBOARD_BANK_CURRENCIES,
+        PartnerDashboardBankRequirements: PARTNER_DASHBOARD_BANK_REQUIREMENTS,
+        PartnerDashboardBankDocument: PARTNER_DASHBOARD_BANK_DOCUMENT,
+        PartnerDashboardBankApplication: PARTNER_DASHBOARD_BANK_APPLICATION,
+        PartnerDashboardBankDefault: PARTNER_DASHBOARD_BANK_DEFAULT,
+        PartnerDashboardBankDeleted: PARTNER_DASHBOARD_BANK_DELETED,
         PartnerDashboardReferrals: PARTNER_DASHBOARD_REFERRALS,
         PartnerDashboardEarnings: PARTNER_DASHBOARD_EARNINGS,
         PartnerDashboardRefPayouts: PARTNER_DASHBOARD_REF_PAYOUTS,

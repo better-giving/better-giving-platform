@@ -2,12 +2,12 @@ import * as v from "valibot";
 import { admin_ctx } from "#/.server/auth";
 import { dataWithError, dataWithSuccess } from "#/.server/toast";
 import { report_degraded_null } from "#/errors/report";
+import { METHOD_NOT_FOUND } from "#/pages/admin/banking/messages";
+import { set_default_core } from "#/pages/admin/banking/set-default";
 import { resp } from "@/helpers/https";
-import { msg } from "@/queue";
 import { $int_gte1 } from "@/schemas";
-import { enqueue } from "$/kit/queue";
 import { wise } from "$/kit/wise";
-import { bapp_get, bapp_set_default } from "$/pg/queries/banking";
+import { bapp_get } from "$/pg/queries/banking";
 import type { Route } from "./+types/route";
 
 export const loader = async (args: Route.LoaderArgs) => {
@@ -32,35 +32,8 @@ export const default_action = async (args: Route.ActionArgs) => {
   const bank_id = p_id.output;
   const npo_id = args.context.get(admin_ctx);
 
-  const x = await bapp_get(bank_id.toString());
-  if (!x || x.npo_id !== npo_id) {
-    return dataWithError(null, "Payout method not found");
-  }
-  if (x.status === "default") {
-    return dataWithSuccess(null, "Payout method set as default");
-  }
-  if (x.status !== "approved") {
-    return dataWithError(
-      null,
-      "Only an approved payout method can be set as default"
-    );
-  }
-
-  // re-checked in the write: the method can change state after the read above
-  const promoted = await bapp_set_default(bank_id.toString(), npo_id);
-  if (!promoted) {
-    return dataWithError(
-      null,
-      "Only an approved payout method can be set as default"
-    );
-  }
-  await enqueue(
-    msg("banking-default", {
-      npo_id,
-      bank_id: x.id,
-      bank_summary: x.bank_summary,
-      changed_at: new Date().toISOString(),
-    })
-  );
+  const done = await set_default_core(npo_id, bank_id);
+  if ("not_found" in done) return dataWithError(null, METHOD_NOT_FOUND);
+  if ("refusal" in done) return dataWithError(null, done.refusal);
   return dataWithSuccess(null, "Payout method set as default");
 };

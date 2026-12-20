@@ -52,7 +52,7 @@ import {
 import { RAIL_STATES, RAILS, readiness } from "../partner/readiness";
 import type { PayoutBlocked } from "../payouts/balances";
 import { bal_txs } from "../pg/schema/bal-tx";
-import { banking_apps } from "../pg/schema/banking";
+import { bank_change_requests, banking_apps } from "../pg/schema/banking";
 import { dists } from "../pg/schema/dist";
 import { donations } from "../pg/schema/donation";
 import { nav_holders, nav_log_positions, nav_logs } from "../pg/schema/nav";
@@ -1724,6 +1724,15 @@ describe("dashboard bodies against the published schemas", () => {
       bank_summary: "Chase ****1234",
       date_created: "2026-06-01T00:00:00.000Z",
     });
+    // far off, since this suite runs on the real clock
+    await db.insert(bank_change_requests).values({
+      npo_id: npo.id,
+      wise_recipient_id: "202",
+      bank_summary: "EUR ****9876",
+      bank_statement_url: "r2://private/docs%2Fpartner-npo-1%2Fstatement.pdf",
+      requested_by: "pat@example.org",
+      expires_at: "2099-01-01T00:00:00.000Z",
+    });
     await db.insert(referrer_payouts).values({
       referrer_npo: RID,
       date: "2026-10-02T12:00:00.000Z",
@@ -1921,6 +1930,7 @@ describe("dashboard bodies against the published schemas", () => {
     expect(bodies.PartnerDashboardSavings.transactions).toHaveLength(1);
     expect(bodies.PartnerDashboardInvestments.transactions).toHaveLength(1);
     expect(bodies.PartnerDashboardBanking.methods).toHaveLength(1);
+    expect(bodies.PartnerDashboardBanking.pending_applications).toHaveLength(1);
     expect(bodies.PartnerDashboardReferrals.referred).toHaveLength(1);
     expect(bodies.PartnerDashboardReferrals.recent_earnings).toHaveLength(1);
     expect(bodies.PartnerDashboardEarnings.earnings).toHaveLength(1);
@@ -2064,12 +2074,13 @@ describe("dashboard bodies against the published schemas", () => {
       path: string,
       method: string,
       body: object,
-      status: number
+      status: number,
+      params?: Record<string, string>
     ) => {
       const mod = await route_module(route);
       if (!mod.action) throw new Error(`${route} action`);
       const res = await mod.action(
-        site_write(id, path, { method, body, idem: `spec-${++calls}` })
+        site_write(id, path, { method, body, idem: `spec-${++calls}`, params })
       );
       expect(res.status, route).toBe(status);
       expect(res.headers.get("cache-control"), route).toBe("no-store");
@@ -2133,6 +2144,23 @@ describe("dashboard bodies against the published schemas", () => {
       schema_errors(
         doc.components.schemas.PartnerDashboardWithdrawal as Json,
         pending
+      )
+    ).toEqual([]);
+
+    // already the default, so this answers without queueing a message
+    const made_default = await write(
+      "api.partner.v1.dashboard_.banking_.$bank_id_.default",
+      "/dashboard/banking/101/default",
+      "POST",
+      {},
+      200,
+      { bank_id: "101" }
+    );
+    expect(made_default.method.id).toBe("101");
+    expect(
+      schema_errors(
+        doc.components.schemas.PartnerDashboardBankDefault as Json,
+        made_default
       )
     ).toEqual([]);
 
