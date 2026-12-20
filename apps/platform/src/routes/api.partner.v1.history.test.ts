@@ -706,17 +706,24 @@ describe("GET /api/partner/v1/history", () => {
         .update(payouts)
         .set({ type: "pending", settled_id: null, settled_date: null })
         .where(eq(payouts.npo_id, mine));
+    // Wise sent the run later on the day it was made, so the time it was told
+    // settled differs from the run's own date
+    const sent = "2026-01-08T06:00:00.000Z";
     await run(mine, "tr_5", {
       at: day(8),
       amount: 40,
       status: "returned",
       back: true,
     });
+    await db()
+      .update(payouts)
+      .set({ settled_date: sent })
+      .where(eq(payouts.settled_id, "tr_5"));
     await emit_payout_settled(as_db(db()), {
       npo_id: mine,
       payout_id: "tr_5",
       amount_usd: 40,
-      settled_at: day(8),
+      settled_at: sent,
       sources: [],
     });
     await emit_payout_returned(as_db(db()), {
@@ -727,10 +734,12 @@ describe("GET /api/partner/v1/history", () => {
       returned_at: "2026-01-09T01:02:03.000Z",
     });
     const before = (await (await read(key)).json()).items;
-    expect(before.map((i: { id: string }) => i.id)).toEqual([
-      "payout:tr_5",
-      "return:ret_tr_5",
-    ]);
+    expect(before.map((i: { id: string; at: string }) => [i.id, i.at])).toEqual(
+      [
+        ["payout:tr_5", sent],
+        ["return:ret_tr_5", sent],
+      ]
+    );
 
     await resend();
     expect((await (await read(key)).json()).items).toEqual(before);
@@ -750,6 +759,9 @@ describe("GET /api/partner/v1/history", () => {
       settled_at: day(10),
       sources: [],
     });
+    expect(
+      (await (await read(key)).json()).items.map((i: { id: string }) => i.id)
+    ).toContain("payout:tr_6");
     await resend();
     const after = (await (await read(key)).json()).items;
     expect(after.map((i: { id: string }) => i.id)).toEqual([
