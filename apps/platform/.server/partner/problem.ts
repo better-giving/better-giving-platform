@@ -176,8 +176,8 @@ export function idempotency_in_progress(retry_after_s: number): Response {
   );
 }
 
-/** an upload refused for its size (413) or its type (415). the code stays
- * `invalid_request`, so the code set is unchanged; the status says which */
+/** an upload refused for its size (413) or its type (415). both carry
+ * `invalid_request` rather than a code of their own: the status says which */
 export function upload_refused(status: 413 | 415, detail: string): Response {
   return build(status, "invalid_request", { detail });
 }

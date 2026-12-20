@@ -36,7 +36,7 @@ const field_errors = (body: unknown): FieldError[] => {
 };
 
 const UNREACHABLE =
-  "Wise, our bank-details provider, could not be reached. Retry later.";
+  "Wise, our bank-details provider, could not complete this request. Retry later.";
 
 async function call<T>(
   op: string,

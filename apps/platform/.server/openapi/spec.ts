@@ -3950,7 +3950,7 @@ const DASH_BANK_TEXT: Record<number, string> = {
   ...PARTNER_STATUS_TEXT,
   413: "The file is over the 4 MB limit: `invalid_request`, with a `detail` saying so.",
   415: "The file is not a PDF, JPEG, PNG or WebP, or its bytes are not the type it claims: `invalid_request`, with a `detail` saying which.",
-  422: "Refused: `unprocessable`, whose `detail` is the message the banking page itself shows; where Wise refused the bank details, `errors` lists each field as Wise names it.",
+  422: "Refused: `unprocessable`, with a `detail` saying why. Where the banking page refuses the same thing, `detail` is the page's own message; where Wise refused, `errors` lists each field as Wise names it.",
   502: "Wise, the bank-details provider, could not be reached, failed, or refused Better Giving's own credentials (`provider_error`). Better Giving has been told. Retry later.",
 };
 

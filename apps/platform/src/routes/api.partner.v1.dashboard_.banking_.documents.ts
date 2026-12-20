@@ -22,7 +22,7 @@ export const loader = partner_route(async () => problem("not_found"));
 
 /** a bank statement for an application, checked as the page's upload is:
  * the document types, the size limit, and bytes that match the type. it is
- * kept privately in the nonprofit's own folder until an application names it */
+ * kept privately in the nonprofit's own folder, for an application to name */
 export const action = partner_route(
   async ({ request, context }: Route.ActionArgs) => {
     if (request.method !== "POST") return problem("not_found");
