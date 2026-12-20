@@ -166,7 +166,7 @@ describe("PUT allocation", () => {
     expect(await stored(id)).toEqual({ cash: 100, liq: 0, lock: 0 });
   });
 
-  test("a percent out of range is refused in the page's words, naming the field", async () => {
+  test("a percent out of range is refused in the page's words, naming each such field", async () => {
     const id = await hosted();
 
     const over = await json(await put(id, split(-10, 110, 0)));
@@ -176,7 +176,9 @@ describe("PUT allocation", () => {
     expect(over.body.detail).toBe(
       "Invalid value: Expected <=100 but received 110"
     );
+    // while errors keep the body's order
     expect(over.body.errors).toEqual([
+      { path: "grants_pct", message: "is not valid" },
       { path: "savings_pct", message: "is not valid" },
     ]);
 
@@ -189,6 +191,23 @@ describe("PUT allocation", () => {
       { path: "investments_pct", message: "is not valid" },
     ]);
 
+    expect(await stored(id)).toBeNull();
+  });
+
+  test("all three out of range are all named, so one retry can fix them", async () => {
+    const id = await hosted();
+
+    // whole numbers pass the body's shape and reach the page's range rule
+    const r = await json(await put(id, split(120, -10, -10)));
+
+    expect(r.status).toBe(422);
+    expect(r.body.code).toBe("unprocessable");
+    expect(r.body.detail).toBe("Invalid value: Expected >=0 but received -10");
+    expect(r.body.errors).toEqual([
+      { path: "grants_pct", message: "is not valid" },
+      { path: "savings_pct", message: "is not valid" },
+      { path: "investments_pct", message: "is not valid" },
+    ]);
     expect(await stored(id)).toBeNull();
   });
 

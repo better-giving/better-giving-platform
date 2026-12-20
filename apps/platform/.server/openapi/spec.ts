@@ -3747,7 +3747,7 @@ function dashboard_ops(): IOperation[] {
         operationId: "put_dashboard_allocation",
         summary: "Set how the nonprofit's gifts are split",
         description:
-          "How each gift's net is split across grants, savings and investments from now on, as the allocation on the dashboard's donations page sets it; gifts already settled stay where they landed. That page's rules apply: each percent from 0 to 100, and the three summing to 100. A split they refuse is 422 `unprocessable`, its `detail` the page's own message and, for one percent out of range, `errors` naming that field. A body that is not JSON, an unknown key or a missing or non-integer percent is 400 `invalid_request`. The same split again changes nothing and answers the same 200.",
+          "How each gift's net is split across grants, savings and investments from now on, as the allocation on the dashboard's donations page sets it; gifts already settled stay where they landed. That page's rules apply: each percent from 0 to 100, and the three summing to 100. A split they refuse is 422 `unprocessable`, its `detail` the page's own message and, when percents are out of range, `errors` naming each such field. A body that is not JSON, an unknown key or a missing or non-integer percent is 400 `invalid_request`. The same split again changes nothing and answers the same 200.",
         security: [{ partnerKey: [] }],
         parameters: [MEMBER_HEADER_PARAM],
         requestBody: {

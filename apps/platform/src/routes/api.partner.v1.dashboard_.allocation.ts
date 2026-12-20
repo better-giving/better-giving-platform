@@ -10,8 +10,8 @@ import { db } from "$/pg/db";
 import { npo_update as npo_update_db } from "$/pg/queries/npo";
 import type { Route } from "./+types/api.partner.v1.dashboard_.allocation";
 
-/** the page's keys back under the names this body uses, so a refusal names
- * the field the caller sent */
+/** the page's keys back under the names this body uses, in its order, so a
+ * refusal names the fields the caller sent */
 const FIELD_OF = {
   cash: "grants_pct",
   liq: "savings_pct",
@@ -41,17 +41,15 @@ export const action = partner_route(
       },
     });
     if (p.issues || p.output.allocation === undefined) {
-      const issue = p.issues?.[0];
-      const key = issue?.path?.at(-1)?.key;
-      const field =
-        key === "cash" || key === "liq" || key === "lock"
-          ? FIELD_OF[key]
-          : undefined;
+      const keyed = new Set(p.issues?.map((i) => i.path?.at(-1)?.key));
+      const errors = Object.entries(FIELD_OF)
+        .filter(([key]) => keyed.has(key))
+        .map(([, path]) => ({ path, message: "is not valid" }));
       // the page's own message: the shape above has already made every value
       // a whole number, so the most it can quote is the caller's own integer
       return problem("unprocessable", {
-        detail: issue?.message,
-        ...(field && { errors: [{ path: field, message: "is not valid" }] }),
+        detail: p.issues?.[0]?.message,
+        ...(errors.length > 0 && { errors }),
       });
     }
 
