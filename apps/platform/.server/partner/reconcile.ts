@@ -12,7 +12,7 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { report_error } from "#/errors/report";
-import { DELIVERED, PAID } from "@/payouts/wise-path";
+import { DELIVERED_STATES } from "@/payouts/wise-path";
 import type { IMsg } from "@/queue/types";
 import { donation_lock } from "../pg/queries/donation";
 import type { DbOrTx } from "../pg/queries/helpers";
@@ -432,7 +432,7 @@ async function payout_events(db: DbOrTx): Promise<IMsg[]> {
       // Wise reported it sent never did, and one whose payouts were all
       // re-sent can't be told apart from it, so neither is a candidate
       or(
-        inArray(settlements.status, [DELIVERED, PAID]),
+        inArray(settlements.status, [...DELIVERED_STATES]),
         and(
           eq(settlements.status, "returned"),
           sql`exists (select 1 from ${payouts} where ${payouts.settled_id} = ${settlements.id} and ${payouts.settled_date} is not null)`
