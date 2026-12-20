@@ -6,21 +6,10 @@ describe("msg() — dedupe keys are wire-format and must not drift", () => {
   // the shape, not the row tuple.
   const rows: Array<[Kind, Record<string, unknown>, string]> = [
     ["banking-approved", { npo_id: 42 }, "banking.approved_42"],
-    // in flight from before the account was recorded
     ["banking-default", { npo_id: 42 }, "banking.default_42"],
-    // one notice per change: an account can become the default again
-    [
-      "banking-default",
-      { npo_id: 42, bank_id: "3001", changed_at: "2026-12-09T14:20:00.000Z" },
-      "banking.default_42_3001_2026-12-09T142000.000Z",
-    ],
-    [
-      "banking-deleted",
-      { npo_id: 42, bank_id: "3001" },
-      "banking.deleted_42_3001",
-    ],
+    // receive-only: nothing sends it
+    ["banking-deleted", { npo_id: 42 }, "banking.deleted_42"],
     ["banking-new", { npo_id: 42 }, "banking.new_42"],
-    ["banking-new", { npo_id: 42, bank_id: "3001" }, "banking.new_42_3001"],
     ["banking-rejected", { npo_id: 42 }, "banking.rejected_42"],
     // one transfer per routed dist, however often settlement resends it
     ["connect-transfer", { dist_id: "dist-1" }, "connect.transfer_dist-1"],
@@ -268,7 +257,6 @@ describe("msg() — delivery is wire-format too", () => {
         "banking-deleted": {
           "dedupe": "banking.deleted_7",
           "id": "banking-deleted",
-          "retries": 3,
         },
         "banking-new": {
           "dedupe": "banking.new_7",

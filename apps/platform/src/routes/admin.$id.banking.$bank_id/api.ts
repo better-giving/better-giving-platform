@@ -54,13 +54,6 @@ export const default_action = async (args: Route.ActionArgs) => {
       "Only an approved payout method can be set as default"
     );
   }
-  await enqueue(
-    msg("banking-default", {
-      npo_id,
-      bank_id: x.id,
-      bank_summary: x.bank_summary,
-      changed_at: new Date().toISOString(),
-    })
-  );
+  await enqueue(msg("banking-default", { npo_id }));
   return dataWithSuccess(null, "Payout method set as default");
 };
