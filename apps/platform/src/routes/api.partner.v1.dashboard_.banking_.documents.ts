@@ -73,7 +73,7 @@ export const action = partner_route(
     const type = type_of(new Blob([], { type: typed }), name, DOC_TYPES);
     if (!type) return upload_refused(415, WRONG_TYPE);
 
-    // a body sent with no length, or a wrong one, is stopped at the limit
+    // a body with no declared length is stopped at the limit as it is read
     const bytes = await read_capped(request.body, upload_limits.max_bytes);
     if (!bytes) return upload_refused(413, TOO_LARGE);
     const file = new Blob(bytes, { type: typed });

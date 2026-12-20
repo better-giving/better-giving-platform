@@ -17,9 +17,10 @@ const open_for = (npo_id: number, now: Date) =>
     gt(bank_change_requests.expires_at, now.toISOString())
   );
 
-/** one count-then-write of `npo_id`'s bank accounts at a time, until `tx`
- * ends. the cap counts filed accounts and open requests, and no row or index
- * covers that sum, so two writes under different keys would each count the
+/** holds `npo_id`'s bank-account cap until `tx` ends: a caller that takes
+ * this before counting waits for any other holder to commit. the cap sums
+ * filed accounts and open requests, which no row or unique index covers, so
+ * two applications under different Idempotency-Keys would otherwise count the
  * same total and both write past it */
 export async function lock_npo_bank_accounts(tx: DbOrTx, npo_id: number) {
   await tx.execute(
