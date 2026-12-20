@@ -12,7 +12,7 @@ import {
   mark_of,
   marks_from,
 } from "./balance-events";
-import { partner_payment_ids } from "./payment-events";
+import { partner_payment_ids_by_run } from "./payment-events";
 
 export const HISTORY_MAX = 100;
 
@@ -86,7 +86,10 @@ type IRow = {
 const settled_runs = (npo_id: number) => sql`
   select s.id, s.status,
     coalesce(
-      (select min(p.settled_date) from ${payouts} p where p.settled_id = s.id),
+      (
+        select min(p.settled_date) from ${payouts} p
+        where p.npo_id = ${npo_id} and p.settled_id = s.id
+      ),
       s.date
     ) as at
   from ${settlements} s
@@ -94,7 +97,8 @@ const settled_runs = (npo_id: number) => sql`
     s.status in (${DELIVERED}, ${PAID})
     or (s.status = 'returned' and exists (
       select 1 from ${payouts} p
-      where p.settled_id = s.id and p.settled_date is not null
+      where p.npo_id = ${npo_id} and p.settled_id = s.id
+        and p.settled_date is not null
     ))
   )`;
 
@@ -155,7 +159,8 @@ export async function history_page(
       from paid
       where status = 'returned' and exists (
         select 1 from ${payouts} p
-        where p.settled_id = paid.id and p.type in (${sql.join(
+        where p.npo_id = ${npo_id} and p.settled_id = paid.id
+          and p.type in (${sql.join(
           BACK.map((t) => sql`${t}`),
           sql`, `
         )})
@@ -243,8 +248,21 @@ async function enrich(
           amount: payouts.amount,
         })
         .from(payouts)
-        .where(inArray(payouts.settled_id, returned_ids))
+        .where(
+          and(
+            eq(payouts.npo_id, npo_id),
+            inArray(payouts.settled_id, returned_ids)
+          )
+        )
     : [];
+  const untold = of("settled").filter(
+    (id) => !told.get(`payout.settled:${id}`)
+  );
+  const payment_ids = await partner_payment_ids_by_run(
+    db,
+    npo_id,
+    new Map(untold.map((id) => [id, runs.get(id)?.sources ?? []]))
+  );
 
   const out: IHistoryItem[] = [];
   for (const r of rows) {
@@ -311,11 +329,7 @@ async function enrich(
             amount: Math.round((s?.amount ?? 0) * 100),
             currency: "USD",
             settled_at: r.at,
-            payment_ids: await partner_payment_ids(
-              db,
-              npo_id,
-              s?.sources ?? []
-            ),
+            payment_ids: payment_ids.get(r.ref) ?? [],
           },
         });
         break;
