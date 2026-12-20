@@ -33,7 +33,7 @@ const PAGE = `<!doctype html>
 </head>
 <body>
 <h1>QuickBooks wasn't connected</h1>
-<p>This link doesn't match a site that can connect right now. Go back to your site and connect QuickBooks again.</p>
+<p>QuickBooks sent you here, but we couldn't match you to a site that's live right now. Go back to your site and connect QuickBooks again. If this keeps happening, contact support.</p>
 </body>
 </html>
 `;
