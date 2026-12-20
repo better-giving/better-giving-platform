@@ -414,7 +414,7 @@ describe("GET /api/partner/v1/history", () => {
     expect(walked).toHaveLength(8);
   });
 
-  test("a payout the site was told of reads as it was told", async () => {
+  test("a payout the site was told of reads and is dated as it was told", async () => {
     const { mine, key } = await seed_two();
     await run(mine, "tr_2", { at: day(7), amount: 30, status: "paid" });
     await emit_payout_settled(as_db(db()), {
@@ -431,7 +431,7 @@ describe("GET /api/partner/v1/history", () => {
       {
         id: "payout:tr_2",
         type: "payout.settled",
-        at: day(7),
+        at: "2026-01-07T01:02:03.000Z",
         data: {
           payout_id: "tr_2",
           amount: 3000,

@@ -93,7 +93,9 @@ const told_run = (npo_id: number, prefix: string, run: unknown) => sql`
   where e.npo_id = ${npo_id} and e.dedupe_key = ${prefix} || ${run}`;
 
 /** a payout settled as the rebuild counts it (reconcile.ts `payout_events`):
- * money moved, and Wise sent it or a payout still carries the day it did. a
+ * money moved, and Wise sent it or a payout still carries the day it did.
+ * dated as it was told when it was, so a later bounce, late delivery or
+ * re-send doesn't move it; else by the first day a payout of it settled. a
  * re-send clears that day from a returned run's payouts, so a run whose
  * payouts were all re-sent is kept while both its settle and its return are
  * still recorded, and read as they were told. with either gone it is left
@@ -102,12 +104,12 @@ const settled_runs = (npo_id: number) => sql`
   select s.id, s.status,
     coalesce(
       (
-        select min(p.settled_date) from ${payouts} p
-        where p.npo_id = ${npo_id} and p.settled_id = s.id
-      ),
-      (
         select (e.data->>'settled_at')::timestamptz from ${partner_events} e
         where e.npo_id = ${npo_id} and e.dedupe_key = 'payout.settled:' || s.id
+      ),
+      (
+        select min(p.settled_date) from ${payouts} p
+        where p.npo_id = ${npo_id} and p.settled_id = s.id
       ),
       s.date
     ) as at
