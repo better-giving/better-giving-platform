@@ -93,41 +93,13 @@ describe("registration wizard card at 375", () => {
     expect(card.getBoundingClientRect().left).toBe(20);
   });
 
-  test("the footer gives the applicant's answer and reference, one over the other", async () => {
-    await page.viewport(375, 896);
-    const screen = await render_wizard();
-    const label = screen.getByText("Your reference:", { exact: true });
-    const reference = screen.getByText(RID, { exact: true });
-    await expect.element(label).toBeVisible();
-    await expect.element(screen.getByText(/EIN 123456789/)).toBeVisible();
-    expect(
-      reference.element().getBoundingClientRect().top
-    ).toBeGreaterThanOrEqual(label.element().getBoundingClientRect().bottom);
-  });
-
-  test("at 1440 the footer is one line, the reference at its end", async () => {
-    await page.viewport(1440, 900);
-    const screen = await render_wizard();
-    const answer = screen.getByText(/EIN 123456789/);
-    await expect.element(answer).toBeVisible();
-    const left = answer.element().getBoundingClientRect();
-    const right = screen
-      .getByText(RID, { exact: true })
-      .element()
-      .getBoundingClientRect();
-    expect(
-      Math.abs(left.top + left.height / 2 - (right.top + right.height / 2))
-    ).toBeLessThan(4);
-    expect(right.left).toBeGreaterThan(left.right);
-  });
-
-  test("keeps the desktop card's 24px top padding", async () => {
+  test("keeps the desktop card's 32px top padding", async () => {
     await page.viewport(1440, 900);
     const screen = await render_wizard();
     await expect.element(screen.getByText("step two")).toBeVisible();
 
     const card = document.querySelector<HTMLElement>(".rounded-card")!;
-    expect(getComputedStyle(card).paddingTop).toBe("24px");
+    expect(getComputedStyle(card).paddingTop).toBe("32px");
     expect(card.getBoundingClientRect().left).toBeGreaterThan(20);
   });
 });

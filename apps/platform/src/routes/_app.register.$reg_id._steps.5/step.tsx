@@ -18,15 +18,15 @@ export function Step({
 }: Props) {
   return (
     <div
-      className={`grid grid-cols-[minmax(0,1fr)_auto] items-center py-4 sm:grid-cols-[1fr_auto_auto] sm:py-5 sm:pl-2 sm:pr-4 ${
-        num === 1 ? "" : "border-t border-hairline"
+      className={`py-6 pl-2 pr-4 grid grid-cols-[1fr_auto_auto] items-center border-b ${
+        num === 1 ? "border-t" : ""
       }`}
     >
-      <div className="min-w-0 text-left">
+      <div className="mr-auto min-w-0 text-left">
         <p>{title[num]}</p>
         {slug && (
           // not a link: the page isn't live until approval
-          // wrap-anywhere, not break-words: only it shrinks min-content, so the column stays clear of Update
+          // wrap-anywhere, not break-words: only it shrinks min-content, so the mr-auto column stays clear of Update
           <p className="text-sm text-gray-11 wrap-anywhere">
             better.giving/
             <wbr />
@@ -37,13 +37,13 @@ export function Step({
         )}
       </div>
 
-      <p className="text-sm text-success-subtle-fg font-semibold max-sm:row-start-2">
+      <p className="text-success-subtle-fg font-semibold max-sm:row-start-2">
         {status}
       </p>
 
       <NavLink
         to={`../${num}`}
-        className="btn btn-secondary ml-3 max-sm:row-span-2 max-sm:min-h-8 max-sm:px-3 max-sm:py-1 sm:ml-6 sm:min-w-32"
+        className="min-w-32 ml-6 max-sm:row-span-2 btn-secondary btn"
         aria-disabled={disabled}
       >
         Update

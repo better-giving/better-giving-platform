@@ -10,8 +10,6 @@ export type PublicLayoutProps = PropsWithChildren<{
   type?: "registration" | "donation" | "fund";
   /** why the reader got this, centered under the links */
   reason?: ReactNode;
-  /** false for a notice whose only ask is in its body */
-  social_links?: boolean;
   bottom_content?: ReactNode;
 }>;
 
@@ -19,7 +17,6 @@ export function PublicLayout({
   children,
   type,
   reason,
-  social_links = true,
   bottom_content,
 }: PublicLayoutProps) {
   return (
@@ -58,7 +55,7 @@ export function PublicLayout({
             )}
           </Section>
           <Hr />
-          {social_links && <SocialLinks />}
+          <SocialLinks />
 
           {type === "registration" && (
             <Text style={{ textAlign: "center", margin: 0, marginTop: 4 }}>
@@ -72,7 +69,7 @@ export function PublicLayout({
               style={{
                 textAlign: "center",
                 margin: 0,
-                marginTop: social_links ? 4 : 10,
+                marginTop: 4,
               }}
             >
               {reason}

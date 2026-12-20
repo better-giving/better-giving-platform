@@ -1,6 +1,6 @@
 /**
- * Actions Platform serves. `GET /connector/v1/hello` reports these beside
- * `HOSTED_SITE_ACTIONS`; the connector filters its tools from that list.
+ * Actions Platform serves. `GET /connector/v1/hello` reports these; the
+ * connector filters its tools from that list.
  */
 export const CONNECTOR_ACTIONS = [
   "hello",
@@ -30,8 +30,8 @@ export const CONNECTOR_ACTIONS = [
 
 /**
  * Actions only a hosted nonprofit's site serves, in the connector's tool names.
- * `hello` has no key, so it cannot answer per nonprofit: it lists these beside
- * Platform's, and each side answers an action it lacks with a plain problem:
+ * `hello` does not list them. Each side answers an action it lacks with a
+ * plain problem:
  * a site's own `replaced` names the tool to use, and Platform's `invalid`
  * (`unserved.ts`) points a classic nonprofit at the block actions. A classic
  * nonprofit's `record_donation` is a plain `unknown_action`.

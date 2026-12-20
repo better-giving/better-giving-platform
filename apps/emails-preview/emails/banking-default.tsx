@@ -1,11 +1,9 @@
 import { banking } from "emails";
 
-const { node } = banking.change_template({
-  change: "default",
-  account: "Chase ····4821",
-  npo_name: "Lantern Street Pantry",
-  changed_at: "2026-12-09T18:42:00.000Z",
-  now: new Date("2026-12-09T18:43:00.000Z"),
+const { node } = banking.template({
+  base_url: "https://better.giving",
+  action: "default",
+  account_summary: "Chase Bank ending in 1234",
 });
 
 export default () => node;
