@@ -621,6 +621,52 @@ describe("POST /dashboard/banking/documents", () => {
     expect(docs.size).toBe(0);
   });
 
+  test("a body with no length is cut off at 4 MB: a 413, nothing stored, and the rest never read", async () => {
+    const id = await hosted();
+    // 64 chunks of 1 MB, the first opening as a pdf. each pull is a chunk the
+    // route asked for; cancel is the route letting the rest go
+    const seen = { pulls: 0, cancelled: false };
+    const MB = 1024 * 1024;
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (seen.pulls === 64) return c.close();
+        const chunk = new Uint8Array(MB);
+        if (seen.pulls === 0) chunk.set(PDF);
+        seen.pulls++;
+        c.enqueue(chunk);
+      },
+      cancel() {
+        seen.cancelled = true;
+      },
+    });
+    const args = site_write(
+      id,
+      "/dashboard/banking/documents?filename=statement.pdf",
+      { method: "POST", headers: { "content-type": "application/pdf" } }
+    ) as { request: Request; context: unknown; params: unknown };
+    const request = new Request(args.request.url, {
+      method: "POST",
+      headers: args.request.headers,
+      body,
+      duplex: "half",
+    } as RequestInit);
+    expect(request.headers.get("content-length")).toBeNull();
+
+    const r = await json(
+      await documents.action({ ...args, request } as Parameters<
+        typeof documents.action
+      >[0])
+    );
+
+    expect(r.status).toBe(413);
+    expect(r.body.code).toBe("invalid_request");
+    expect(r.body.detail).toBe("The file is over 4 MB. Upload a smaller one.");
+    expect(docs.size).toBe(0);
+    // five chunks pass 4 MB; the stream may have queued one more ahead
+    expect(seen.pulls).toBeLessThanOrEqual(6);
+    expect(seen.cancelled).toBe(true);
+  });
+
   test("no filename is a 400 naming it", async () => {
     const id = await hosted();
     for (const filename of [null, "", "..."]) {
