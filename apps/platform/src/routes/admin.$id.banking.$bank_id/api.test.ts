@@ -46,6 +46,7 @@ const call = () =>
 const row = (o: { npo_id?: number; status: string }) => ({
   id: String(BANK_ID),
   npo_id: OWN_NPO,
+  bank_summary: "EUR account ending in 9876",
   ...o,
 });
 
@@ -73,7 +74,10 @@ describe("set default payout method", () => {
 
     expect(q.bapp_set_default).toHaveBeenCalledWith(String(BANK_ID), OWN_NPO);
     expect(q.enqueue).toHaveBeenCalledWith(
-      msg("banking-default", { npo_id: OWN_NPO })
+      msg("banking-default", {
+        npo_id: OWN_NPO,
+        bank_summary: "EUR account ending in 9876",
+      })
     );
   });
 

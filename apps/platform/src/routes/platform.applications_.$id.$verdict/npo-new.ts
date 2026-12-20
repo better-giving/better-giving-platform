@@ -18,6 +18,7 @@ import { set_npo_audit_context } from "$/pg/queries/npo";
 import { reg_update, reg_update_from } from "$/pg/queries/registration";
 import { userxnpo_put } from "$/pg/queries/user";
 import { user } from "$/pg/schema/auth";
+import { banking_apps } from "$/pg/schema/banking";
 import { npos } from "$/pg/schema/npo";
 import { sync_npo_account } from "$/stripe-connect/sync";
 import { held_elsewhere, lock_acct } from "$/stripe-connect/target";
@@ -52,6 +53,15 @@ interface IApprovedRow {
   status_approved_npo_id?: number | null;
 }
 
+/** the bank account filed with the application, as the notice about it names it */
+const bank_added = async (npo_id: number, bank_id: string) => {
+  const [bank] = await db
+    .select({ summary: banking_apps.bank_summary })
+    .from(banking_apps)
+    .where(eq(banking_apps.id, bank_id));
+  return msg("banking-new", { npo_id, bank_summary: bank?.summary });
+};
+
 /** enqueues what an approval announces, for a row an approval settled: this
  * call's, or an earlier one's. inside qstash's dedupe window the repeat
  * carries the same keys (npo id; id+status+updated_at), so it reaches the
@@ -64,7 +74,7 @@ export async function announce_approval(row: IApprovedRow | null) {
     throw resp.status(409, "registration not in review");
   if (in_dedupe_window(row.updated_at)) {
     await enqueue(
-      ...(row.o_bank_id ? [msg("banking-new", { npo_id })] : []),
+      ...(row.o_bank_id ? [await bank_added(npo_id, row.o_bank_id)] : []),
       msg("reg-updated", row)
     );
   }

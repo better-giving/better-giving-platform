@@ -76,7 +76,7 @@ export const action: ActionFunction = async (args) => {
     // a retried submit: its first try may have filed the row but failed to enqueue
   }
   // `banking.new_${npo_id}` dedupes, so a retry's second notice is collapsed
-  await enqueue(msg("banking-new", { npo_id }));
+  await enqueue(msg("banking-new", { npo_id, bank_summary: row.bank_summary }));
 
   return redirectWithSuccess(
     `../${routes.banking}`,

@@ -295,7 +295,11 @@ describe("approve", () => {
     expect(res.status).toBe(302);
     const npo_id = (await reg_get(RID))?.status_approved_npo_id;
     expect(enqueued.map((m) => [m.id, m.payload])).toEqual([
-      ["banking-new", { npo_id }],
+      [
+        "banking-new",
+        // the notice names the account filed with the application
+        { npo_id, bank_summary: expect.any(String) },
+      ],
       ["reg-updated", expect.objectContaining({ id: RID, status: "03" })],
     ]);
     expect(await test_db.current!.db.select().from(npos)).toHaveLength(1);

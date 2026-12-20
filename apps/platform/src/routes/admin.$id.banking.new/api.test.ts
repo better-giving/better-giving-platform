@@ -75,7 +75,10 @@ describe("new banking application", () => {
       expect.objectContaining({ npo_id: OWN_NPO, status: "under-review" })
     );
     expect(q.enqueue).toHaveBeenCalledWith(
-      msg("banking-new", { npo_id: OWN_NPO })
+      msg("banking-new", {
+        npo_id: OWN_NPO,
+        bank_summary: "USD account ending in 1234",
+      })
     );
   });
 
@@ -106,7 +109,10 @@ describe("new banking application", () => {
 
     expect(res.status).toBe(302);
     expect(q.enqueue).toHaveBeenCalledWith(
-      msg("banking-new", { npo_id: OWN_NPO })
+      msg("banking-new", {
+        npo_id: OWN_NPO,
+        bank_summary: "USD account ending in 1234",
+      })
     );
   });
 
