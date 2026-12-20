@@ -15,7 +15,6 @@ export interface IWorkerCache {
 }
 
 // cookies that alter a response or trigger Set-Cookie on public routes:
-// - bg_site_session / bg_site_flow: hosted site auth (.server/site-auth/*)
 // - bg-session / donations: legacy session & donor intent (src/.server/cookie.ts)
 // - bg-draft: pre-verification registrant grant (src/.server/auth/draft-grant.ts)
 // - bg-toast: flash toast cleared by src/root-loader.ts on every page
@@ -23,8 +22,6 @@ export interface IWorkerCache {
 // bg-registration (read only on ?referrer= or /register) stay cacheable so
 // returning visitors keep getting cache hits
 const BYPASS_COOKIES = new Set([
-  "bg_site_session",
-  "bg_site_flow",
   "bg-session",
   "bg-draft",
   "donations",

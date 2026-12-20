@@ -12,8 +12,7 @@ type Props = {
   tooltip?: ReactNode;
   /** when set, renders a HoverCard instead of tooltip */
   hover_content?: ReactNode;
-  /** the page behind the figure; none draws no arrow */
-  to?: string;
+  to: string;
 };
 
 export function Figure(props: Props) {
@@ -29,15 +28,13 @@ export function Figure(props: Props) {
           props.tooltip && <Tooltip tip={props.tooltip}>{icon}</Tooltip>
         )}
 
-        {props.to && (
-          <NavLink
-            to={props.to}
-            aria-label={`View ${props.title}`}
-            className="relative ml-auto link active:translate-x-0.5 after:absolute after:inset-[calc((100%-var(--ds-hit-target))/2)]"
-          >
-            <ArrowRightIcon className="icon-sm" />
-          </NavLink>
-        )}
+        <NavLink
+          to={props.to}
+          aria-label={`View ${props.title}`}
+          className="relative ml-auto link active:translate-x-0.5 after:absolute after:inset-[calc((100%-var(--ds-hit-target))/2)]"
+        >
+          <ArrowRightIcon className="icon-lg" />
+        </NavLink>
       </div>
       <div className="figures text-3xl font-bold">{props.amount}</div>
     </div>

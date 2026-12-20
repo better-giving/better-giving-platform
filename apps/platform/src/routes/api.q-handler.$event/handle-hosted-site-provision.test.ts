@@ -934,13 +934,12 @@ describe("the welcome email", () => {
     expect(send_email_or_throw).toHaveBeenCalledOnce();
   });
 
-  // it would wait on a site nobody is building
-  test("hosting off at delivery is reported for a nonprofit held for its site", async () => {
+  test("hosting off at delivery acks with nothing written, sent or reported", async () => {
     const npo_id = await accepted_npo();
 
     await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, null);
 
-    expect(report_error).toHaveBeenCalledOnce();
+    expect(report_error).not.toHaveBeenCalled();
     expect(send_email_or_throw).not.toHaveBeenCalled();
   });
 });

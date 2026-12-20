@@ -41,7 +41,7 @@ describe("/login submit encoding", () => {
       {
         path: "/login",
         Component: Page as any,
-        loader: () => ({ to: "/marketplace", site_domain: "better.giving" }),
+        loader: () => ({ to: "/marketplace" }),
         HydrateFallback: () => null,
         action: async ({ request }) => {
           captured = {
@@ -77,7 +77,7 @@ describe("/login submit encoding", () => {
       {
         path: "/login",
         Component: Page as any,
-        loader: () => ({ to: "/marketplace", site_domain: "better.giving" }),
+        loader: () => ({ to: "/marketplace" }),
         HydrateFallback: () => null,
       },
     ]);

@@ -214,7 +214,6 @@ export async function user_update(
 
 // members joined with users in one query
 export async function npo_admins(npo_id: number): Promise<INpoAdmin[]> {
-  // a nonprofit whose site has not sent a list: its membership rows
   const members = db
     .select({
       id: sql<string | null>`${user.id}`.as("id"),
@@ -224,22 +223,11 @@ export async function npo_admins(npo_id: number): Promise<INpoAdmin[]> {
       pending: sql<boolean>`false`.as("pending"),
     })
     .from(user_npo_memberships)
-    .innerJoin(user, eq(user.id, user_npo_memberships.user_id))
-    .where(
-      and(
-        eq(user_npo_memberships.npo_id, npo_id),
-        sql`not exists (
-          select 1 from partner_members pm_n
-          join hosted_sites hs_n on hs_n.npo_id = pm_n.npo_id
-          where pm_n.npo_id = ${npo_id}
-        )`
-      )
-    );
+    .innerJoin(user, eq(user_npo_memberships.user_id, user.id))
+    .where(eq(user_npo_memberships.npo_id, npo_id));
 
   // pending invites whose invitee hasn't signed up yet — existing-user invites
   // already produced a membership row in npo_admin_tx, so left-join filters them out.
-  // a hosted nonprofit with a list is decided by the list alone, invites
-  // included: someone it omits, or sets to no money access, gets no mail
   const pending = db
     .select({
       id: sql<string | null>`null`.as("id"),
@@ -254,40 +242,16 @@ export async function npo_admins(npo_id: number): Promise<INpoAdmin[]> {
       and(
         eq(user_invites.npo_id, npo_id),
         gt(user_invites.expire_at, new Date().toISOString()),
-        sql`${user.id} is null`,
-        sql`not exists (
-          select 1 from partner_members pm_n
-          join hosted_sites hs_n on hs_n.npo_id = pm_n.npo_id
-          where pm_n.npo_id = ${npo_id}
-        )`
+        sql`${user.id} is null`
       )
     );
 
-  // a hosted nonprofit once its site has sent a list: the people on it with
-  // money access, whether or not they have a Better Giving account. they get
-  // the nonprofit's donation and banking mail at the address the site holds
-  const listed = await db.execute(sql`
-    select u.id as id, lower(mem->>'email') as email,
-           u.first_name as first_name, u.last_name as last_name
-    from partner_members pm
-    join hosted_sites hs on hs.npo_id = pm.npo_id
-    cross join lateral jsonb_array_elements(pm.members) mem
-    left join "user" u on lower(u.email) = lower(mem->>'email') and u.email_verified
-    where pm.npo_id = ${npo_id}
-      and mem->'permissions' @> '["money"]'::jsonb`);
-
   const rows = await members.union(pending);
-  return [
-    ...(rows as unknown as INpoAdmin[]),
-    ...(listed.rows as Array<Omit<INpoAdmin, "pending">>).map((r) => ({
-      ...r,
-      pending: false,
-    })),
-  ];
+  return rows as unknown as INpoAdmin[];
 }
 
-/** may open this org's admin: the membership rule, or for a hosted nonprofit
- * the site's list (`./npo-access`). a platform admin is the caller's check */
+/** holds a membership in this org (`./npo-access`). a platform admin is the
+ * caller's check */
 export async function npo_admin_member(
   user_id: string,
   npo_id: number

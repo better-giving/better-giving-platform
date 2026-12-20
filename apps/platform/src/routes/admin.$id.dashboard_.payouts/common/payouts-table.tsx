@@ -49,7 +49,7 @@ export function PayoutsTable({
                     ${humanize(payout.amount)}
                   </span>
                 </td>
-                <td className="whitespace-nowrap">{desc(payout)}</td>
+                <td>{desc(payout)}</td>
                 <td className="whitespace-nowrap">
                   {format(payout.date, "PP")}
                 </td>

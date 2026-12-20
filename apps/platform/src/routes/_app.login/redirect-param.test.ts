@@ -150,14 +150,10 @@ describe("/login ?redirect=", () => {
 
   it("hands the page a safe return path to forward to signup and reset", async () => {
     expect(await loader({ ...doc_args(req("//evil.example")) } as any)).toEqual(
-      {
-        to: "/marketplace",
-        site_domain: "better.giving",
-      }
+      { to: "/marketplace" }
     );
     expect(await loader({ ...doc_args(req("/dashboard")) } as any)).toEqual({
       to: "/dashboard",
-      site_domain: "better.giving",
     });
   });
 
@@ -165,25 +161,7 @@ describe("/login ?redirect=", () => {
     const res = await loader({
       ...doc_args(new Request("https://app.test/login")),
     } as any);
-    expect(res).toEqual({ to: "/marketplace", site_domain: "better.giving" });
-  });
-
-  it("exposes a non-default SITE_DOMAIN from the loader", async () => {
-    vi.stubEnv("SITE_DOMAIN", "better-giving.dev");
-    vi.resetModules();
-    try {
-      const { loader: fresh_loader } = await import("./route");
-      const res = await fresh_loader({
-        ...doc_args(new Request("https://app.test/login")),
-      } as any);
-      expect(res).toEqual({
-        to: "/marketplace",
-        site_domain: "better-giving.dev",
-      });
-    } finally {
-      vi.unstubAllEnvs();
-      vi.resetModules();
-    }
+    expect(res).toEqual({ to: "/marketplace" });
   });
 
   it("sends a signed-in submitter home, not off-site", async () => {

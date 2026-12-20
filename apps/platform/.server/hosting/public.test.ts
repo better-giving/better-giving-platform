@@ -1,4 +1,3 @@
-import { eq } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -8,9 +7,8 @@ import {
   test,
   vi,
 } from "vitest";
-import { seed_fund, seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_npo } from "#/__tests__/fixtures/funds";
 import type { DbOrTx } from "../pg/queries/helpers";
-import { fund_members, funds } from "../pg/schema/fund";
 import { hosted_sites } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
 import type { TestDb } from "../pg/test-utils/pglite";
@@ -30,8 +28,6 @@ vi.mock("../pg/db", () => ({
   ),
 }));
 
-import { fund_members_get } from "../pg/queries/fund";
-import { npo_name_search, npo_search } from "../pg/queries/npo";
 import { create_test_db } from "../pg/test-utils/pglite";
 import { hosted_site_of, hosted_sites_of } from "./public";
 
@@ -46,8 +42,6 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await db().delete(fund_members);
-  await db().delete(funds);
   await db().delete(hosted_sites);
   await db().delete(npos);
 });
@@ -120,99 +114,5 @@ describe("hosted_site_of", () => {
     expect(await hosted_sites_of(db() as unknown as DbOrTx, [])).toEqual(
       new Map()
     );
-  });
-});
-
-describe("the directory and search", () => {
-  const seed = async () => {
-    const plain = await seed_npo(db(), {
-      registration_number: "D-1",
-      name: "Plain Org",
-    });
-    const hosted = await seed_npo(db(), {
-      registration_number: "D-2",
-      name: "Hosted Org",
-    });
-    const setting_up = await seed_npo(db(), {
-      registration_number: "D-3",
-      name: "Setting Up Org",
-    });
-    const failed = await seed_npo(db(), {
-      registration_number: "D-4",
-      name: "Failed Org",
-    });
-    await site(hosted.id, "hosted-org", ready);
-    await site(setting_up.id, "setting-up", { state: "live" });
-    await site(failed.id, "failed-org", { state: "failed" });
-    return { plain, hosted, setting_up, failed };
-  };
-
-  test("a hosted, ready nonprofit's donate link is its site; others keep Platform's", async () => {
-    const { plain, hosted } = await seed();
-
-    const { items } = await npo_search({});
-    const url = (id: number) => items.find((i) => i.id === id)?.donate_url;
-
-    expect(url(hosted.id)).toBe("https://hosted-org.better.giving");
-    expect(url(plain.id)).toBe(`http://localhost:4200/donate/${plain.id}`);
-  });
-
-  test("a nonprofit whose site is set up but not ready, or failed, is not listed", async () => {
-    const { plain, hosted } = await seed();
-
-    const { items } = await npo_search({});
-
-    expect(items.map((i) => i.id).sort()).toEqual([plain.id, hosted.id].sort());
-  });
-
-  test("a name search leaves them out too", async () => {
-    const { setting_up, failed, hosted } = await seed();
-
-    const ids = async (query: string) =>
-      (await npo_search({ query })).items.map((i) => i.id);
-    expect(await ids("Setting Up Org")).not.toContain(setting_up.id);
-    expect(await ids("Failed Org")).not.toContain(failed.id);
-    const named = async (q: string) =>
-      (await npo_name_search(q)).map((h) => h.id);
-    expect(await named("Setting Up Org")).not.toContain(setting_up.id);
-    expect(await named("Hosted Org")).toContain(hosted.id);
-  });
-
-  test("a nonprofit is listed once its site turns ready", async () => {
-    const { setting_up } = await seed();
-    await db()
-      .update(hosted_sites)
-      .set(ready)
-      .where(eq(hosted_sites.npo_id, setting_up.id));
-
-    const { items } = await npo_search({ query: "Setting Up Org" });
-
-    expect(items[0]?.id).toBe(setting_up.id);
-    expect(items[0]?.donate_url).toBe("https://setting-up.better.giving");
-  });
-});
-
-describe("fundraisers", () => {
-  test("a hosted, ready nonprofit is found by the member picker and can be added", async () => {
-    const hosted = await seed_npo(db(), {
-      registration_number: "F-1",
-      name: "Hosted Member",
-      fund_opt_in: true,
-    });
-    await site(hosted.id, "hosted-member", ready);
-    const creator = await seed_user(db(), "c@test.com");
-
-    const picked = await npo_search({ fund_opt_in: [true] });
-    expect(picked.items.map((i) => i.id)).toEqual([hosted.id]);
-
-    const plain = await seed_npo(db(), { registration_number: "F-2" });
-    await seed_fund(db(), {
-      id: "fund-h",
-      npo_owner: null,
-      creator_id: creator.id,
-      members: [plain.id, hosted.id],
-    });
-
-    expect(await fund_members_get("fund-h")).toEqual([plain.id, hosted.id]);
   });
 });

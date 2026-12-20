@@ -8,7 +8,7 @@ import {
 } from "@better-giving/ui";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { eq } from "drizzle-orm";
-import { Globe, Mail } from "lucide-react";
+import { Mail } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   href,
@@ -33,7 +33,6 @@ import { type ISignIn, sign_in } from "#/types/auth";
 import { search } from "@/helpers/https";
 import { safe_redirect } from "@/helpers/safe-redirect";
 import { TURNSTILE_FIELD } from "@/turnstile";
-import { site_domain } from "$/env";
 import { db } from "$/pg/db";
 import { user_npos } from "$/pg/queries/user";
 import { account, user as userTable } from "$/pg/schema/auth";
@@ -267,65 +266,14 @@ async function post_auth_destination(user: {
 export const loader = async ({ request, url }: Route.LoaderArgs) => {
   const { user } = await get_session(request);
   const to = safe_redirect(search(url).redirect, null);
-  // a person back from their site with something to be told (not admitted, or
-  // it did not finish) stays on the page even with an account signed in
-  const told =
-    url.searchParams.has("site_denied") || url.searchParams.has("site_error");
-  if (user && !told) return redirect(to ?? (await post_auth_destination(user)));
-  return { to: to || href("/marketplace"), site_domain };
+  if (user) return redirect(to ?? (await post_auth_destination(user)));
+  return { to: to || href("/marketplace") };
 };
 
 export const meta: Route.MetaFunction = () => [
   { title: "Login - Better Giving" },
   { name: "robots", content: "noindex" },
 ];
-
-const SITE_LABEL = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-
-/** what the site's sign-in said when it sent the person back: they proved who
- * they are but are not admitted here (`site_denied`), or it did not finish
- * (`site_error`). the address is shown only when it has a site's shape */
-function SiteNotice({
-  params,
-  site_domain,
-}: {
-  params: URLSearchParams;
-  site_domain: string;
-}) {
-  const denied = params.get("site_denied");
-  const site = params.get("site") ?? "";
-  if (params.get("site_error")) {
-    return (
-      <p
-        role="alert"
-        className="mt-4 rounded bg-destructive-subtle text-destructive-subtle-fg px-4 py-3 max-sm:text-sm"
-      >
-        Signing in with your hosted site didn't finish. Please try again.
-      </p>
-    );
-  }
-  if (
-    (denied !== "not_on_team" && denied !== "no_money") ||
-    !SITE_LABEL.test(site)
-  ) {
-    return null;
-  }
-  return (
-    <p
-      role="status"
-      className="mt-4 rounded bg-warning-subtle text-warning-subtle-fg px-4 py-3 max-sm:text-sm"
-    >
-      You're signed in to{" "}
-      <strong className="font-semibold whitespace-nowrap">
-        {site}.{site_domain}
-      </strong>
-      , but{" "}
-      {denied === "not_on_team"
-        ? "you're not on its team on better.giving. Ask the site's admin to add you."
-        : "your Money access is set to No access, so better.giving's money pages are closed to you. A teammate who has Money access can turn it on for you in Members on the site."}
-    </p>
-  );
-}
 
 interface IOAuthError {
   /** better-auth's `error` code on a failed google sign-in */
@@ -365,7 +313,7 @@ export const clientAction = async ({
 
 export { ErrorBoundary } from "#/components/error";
 export default function Page({
-  loaderData: { to, site_domain },
+  loaderData: { to },
   actionData,
 }: Route.ComponentProps) {
   const nav = useNavigation();
@@ -420,7 +368,6 @@ export default function Page({
         <p className="text-center max-sm:text-sm mt-2">
           Log in to support great causes or register and manage your nonprofit.
         </p>
-        <SiteNotice params={params} site_domain={site_domain} />
         {oauth_error && (
           <p
             role="alert"
@@ -446,13 +393,6 @@ export default function Page({
             <span className="font-semibold">Continue with Google</span>
           </button>
         </RmxForm>
-        <Link
-          to={href("/login/site")}
-          className="btn btn-secondary btn-field gap-2 mt-3"
-        >
-          <Globe className="icon-sm" aria-hidden />
-          <span className="font-semibold">Sign in with your hosted site</span>
-        </Link>
         <Separator classes="my-4 before:mr-3.5 after:ml-3.5 before:bg-gray-6 after:bg-gray-6 font-medium text-xs text-gray-11">
           OR
         </Separator>

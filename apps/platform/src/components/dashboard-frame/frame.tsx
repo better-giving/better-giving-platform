@@ -23,8 +23,6 @@ interface IDashboardFrame {
   account: { name: string; email?: string; org?: string };
   /** the rail's saved choice, from the layout loader (`rail_from`) */
   rail: boolean;
-  /** signed in through a hosted site: no donor pages in the account menu */
-  site_session?: boolean;
   /** the sidebar head's mark, in the drawer's head too: the npo admin's org
    *  switcher takes the app mark's place. default is the app mark */
   brand?: ReactNode;
@@ -48,7 +46,6 @@ export function DashboardFrame({
   rootRoute,
   account,
   rail,
-  site_session,
   brand,
   title,
   phone_title,
@@ -97,15 +94,13 @@ export function DashboardFrame({
             <>
               <MenuHeader title={name} meta={email} />
               <MenuSeparator />
-              {!site_session && (
-                <MenuItem
-                  value="dashboard"
-                  icon={<LayoutDashboardIcon />}
-                  to={href("/dashboard")}
-                >
-                  Dashboard
-                </MenuItem>
-              )}
+              <MenuItem
+                value="dashboard"
+                icon={<LayoutDashboardIcon />}
+                to={href("/dashboard")}
+              >
+                Dashboard
+              </MenuItem>
               <MenuItem
                 value="logout"
                 icon={<LogOutIcon />}

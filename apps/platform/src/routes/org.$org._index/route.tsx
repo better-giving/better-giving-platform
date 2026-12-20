@@ -54,7 +54,6 @@ export const meta: Route.MetaFunction = ({ loaderData: d }) => {
   const ngo = org_jsonld({
     base_url,
     id: d.npo.id,
-    donate_url: d.donate_url,
     url: d.url,
     name: d.npo.name,
     logo: d.npo.logo,
@@ -111,7 +110,7 @@ function OrgPage({ d }: IOrgPage) {
     <Layout
       npo={npo}
       shape={d.shape}
-      donate_to={d.donate_url ?? href("/donate/:id", { id: String(npo.id) })}
+      donate_to={href("/donate/:id", { id: String(npo.id) })}
       share={{ recipientName: npo.name, url: d.url }}
       now={d.now}
       give={d.lists.give}

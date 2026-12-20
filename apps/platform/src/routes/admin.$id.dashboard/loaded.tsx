@@ -16,13 +16,13 @@ import { Cell, Pie, PieChart } from "recharts";
 import { WarningCallout } from "#/components/warning-callout";
 import { category_colors } from "#/pages/admin/ticker-category-colors";
 import { use_admin_data } from "#/pages/admin/use-admin-data";
-import { PayoutsTable } from "#/routes/admin.$id.dashboard_.payouts/common/payouts-table";
 import type { TickerCategory } from "@/nav/interfaces";
 import { group_by_category } from "@/nav/interfaces";
 import { min_payout_amount } from "@/npo/schema";
 import type { IReturnedPayouts } from "$/pg/queries/payout";
 import type { DashboardData } from "./api";
 import { GrantsTable } from "./common/grants-table";
+import { PayoutsTable } from "./common/payouts-table";
 import { Figure } from "./figure";
 import { Payout } from "./payout";
 
@@ -33,11 +33,6 @@ interface Props extends DashboardData {
 export function Loaded({ classes = "", ...props }: Props) {
   const data = use_admin_data();
   const payout_min = data?.endow.payout_minimum ?? min_payout_amount;
-  // a hosted nonprofit's landing is its balances, what is owed next and what
-  // was paid: its other numbers are on its own site
-  const hosted = !!data?.site_menu;
-  const move_btn =
-    "btn btn-secondary min-w-0 flex-col gap-1 px-2 sm:flex-row sm:gap-2 sm:px-6";
 
   return (
     <div className={classes}>
@@ -60,109 +55,107 @@ export function Loaded({ classes = "", ...props }: Props) {
         )
       )}
       <div className="grid gap-4 @lg:grid-cols-2">
-        {hosted ? (
-          <>
-            <Figure title="Savings" amount={to_usd(props.bal_liq, 2)} />
-            <Figure title="Investments" amount={to_usd(props.bal_lock, 2)} />
-          </>
-        ) : (
-          <>
-            <Figure
-              title="Savings"
-              to="../savings"
-              tooltip={
-                <Content className="text-sm max-w-xs">
-                  Funds held in Fidelity Government Money Market (SPAXX)
-                  consisting of cash, US Government Securities and Repurchase
-                  Agreements
-                  <Arrow />
-                </Content>
-              }
-              amount={to_usd(props.bal_liq, 2)}
-            />
-            <Figure
-              title="Investments"
-              to="../investments"
-              hover_content={
-                <HoverContent className="text-sm w-80 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-2rem)] overflow-y-auto scrollbars">
-                  <span className="block mb-2 font-medium">
-                    Portfolio composition
-                  </span>
-                  {(() => {
-                    const groups = group_by_category(
-                      props.composition,
-                      props.total_inv_value
-                    ).filter((g) => g.pct > 0);
-                    const pie_data = groups.map((g) => ({
-                      category: g.category,
-                      pct: g.pct,
-                    }));
-                    return (
-                      <>
-                        <PieChart width={150} height={150} className="mx-auto">
-                          <Pie
-                            data={pie_data}
-                            dataKey="pct"
-                            nameKey="category"
-                            cx="50%"
-                            cy="50%"
-                            innerRadius={30}
-                            outerRadius={55}
-                            strokeWidth={0}
-                          >
-                            {pie_data.map((d) => (
-                              <Cell
-                                key={d.category}
-                                fill={
-                                  category_colors[
-                                    d.category as TickerCategory
-                                  ] ?? category_colors.other
-                                }
-                              />
-                            ))}
-                          </Pie>
-                        </PieChart>
-                        {groups.map((g) => (
-                          <div key={g.category} className="mb-2 last:mb-0">
-                            <div className="flex items-center justify-between font-medium">
-                              <span className="flex items-center gap-1.5 capitalize">
-                                <span
-                                  className="inline-block size-2.5 rounded-full"
-                                  style={{
-                                    backgroundColor:
-                                      category_colors[
-                                        g.category as TickerCategory
-                                      ] ?? category_colors.other,
-                                  }}
-                                />
-                                {g.category.replace("_", " ")}
-                              </span>
-                              <span>{g.pct.toFixed(1)}%</span>
-                            </div>
-                          </div>
+        <Figure
+          title="Savings"
+          to="../savings"
+          tooltip={
+            <Content className="text-sm max-w-xs">
+              Funds held in Fidelity Government Money Market (SPAXX) consisting
+              of cash, US Government Securities and Repurchase Agreements
+              <Arrow />
+            </Content>
+          }
+          amount={to_usd(props.bal_liq, 2)}
+        />
+        <Figure
+          title="Investments"
+          to="../investments"
+          hover_content={
+            <HoverContent className="text-sm w-80 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-2rem)] overflow-y-auto scrollbars">
+              <span className="block mb-2 font-medium">
+                Portfolio composition
+              </span>
+              {(() => {
+                const groups = group_by_category(
+                  props.composition,
+                  props.total_inv_value
+                ).filter((g) => g.pct > 0);
+                const pie_data = groups.map((g) => ({
+                  category: g.category,
+                  pct: g.pct,
+                }));
+                return (
+                  <>
+                    <PieChart width={150} height={150} className="mx-auto">
+                      <Pie
+                        data={pie_data}
+                        dataKey="pct"
+                        nameKey="category"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={30}
+                        outerRadius={55}
+                        strokeWidth={0}
+                      >
+                        {pie_data.map((d) => (
+                          <Cell
+                            key={d.category}
+                            fill={
+                              category_colors[d.category as TickerCategory] ??
+                              category_colors.other
+                            }
+                          />
                         ))}
-                      </>
-                    );
-                  })()}
-                  <HoverArrow />
-                </HoverContent>
-              }
-              amount={to_usd(props.bal_lock, 2)}
-            />
-          </>
-        )}
+                      </Pie>
+                    </PieChart>
+                    {groups.map((g) => (
+                      <div key={g.category} className="mb-2 last:mb-0">
+                        <div className="flex items-center justify-between font-medium">
+                          <span className="flex items-center gap-1.5 capitalize">
+                            <span
+                              className="inline-block size-2.5 rounded-full"
+                              style={{
+                                backgroundColor:
+                                  category_colors[
+                                    g.category as TickerCategory
+                                  ] ?? category_colors.other,
+                              }}
+                            />
+                            {g.category.replace("_", " ")}
+                          </span>
+                          <span>{g.pct.toFixed(1)}%</span>
+                        </div>
+                      </div>
+                    ))}
+                  </>
+                );
+              })()}
+              <HoverArrow />
+            </HoverContent>
+          }
+          amount={to_usd(props.bal_lock, 2)}
+        />
       </div>
       <div className="grid grid-cols-3 gap-2 sm:gap-3 mt-4">
-        <NavLink to="deposit" className={move_btn}>
-          <ArrowUpFromLineIcon className="icon-sm" />
+        <NavLink
+          to="deposit"
+          className="btn btn-secondary min-w-0 flex-col gap-1 px-2 sm:flex-row sm:gap-2 sm:px-6"
+        >
+          <ArrowUpFromLineIcon className="icon-md" />
           Deposit
         </NavLink>
-        <NavLink to="withdraw" className={move_btn}>
-          <ArrowDownToLineIcon className="icon-sm" />
+        <NavLink
+          to="withdraw"
+          className="btn btn-secondary min-w-0 flex-col gap-1 px-2 sm:flex-row sm:gap-2 sm:px-6"
+        >
+          <ArrowDownToLineIcon className="icon-md" />
           Withdraw
         </NavLink>
-        <NavLink to="transfer" className={move_btn}>
-          <ArrowLeftRightIcon className="icon-sm" />
+        <NavLink
+          to="transfer"
+          className="btn btn-secondary min-w-0 flex-col gap-1 px-2 sm:flex-row sm:gap-2 sm:px-6"
+        >
+          <ArrowLeftRightIcon className="icon-md" />
           Transfer
         </NavLink>
       </div>
@@ -173,7 +166,7 @@ export function Loaded({ classes = "", ...props }: Props) {
           <div className="flex items-center gap-x-2 mb-2">
             <h4 className="text-lg">Grant items</h4>
             {props.recent_payouts.items.length > 0 && (
-              <NavLink to="payouts" className="link text-sm">
+              <NavLink to="payouts" className="text-primary text-sm">
                 see all
               </NavLink>
             )}
@@ -199,12 +192,6 @@ export function Loaded({ classes = "", ...props }: Props) {
                 <ReturnHold />
               ) : props.payout_to.kind === "bank" && props.bounce_hold ? (
                 <BounceHold count={props.bounced?.count ?? 1} />
-              ) : hosted && props.payout_to.kind === "bank" ? (
-                <NextPayout
-                  date={props.next_payout}
-                  bal_cash={props.bal_cash}
-                  threshold={payout_min}
-                />
               ) : (
                 <Payout
                   next_payout={props.next_payout}
@@ -221,9 +208,9 @@ export function Loaded({ classes = "", ...props }: Props) {
         <section>
           <div className="flex items-center gap-x-2 mb-2">
             <h4 className="text-lg">Payout history</h4>
-            {(hosted || props.recent_settlements.next) &&
+            {props.recent_settlements.next &&
               props.recent_settlements.items.length > 0 && (
-                <NavLink to="grants" className="link text-sm">
+                <NavLink to="grants" className="text-primary text-sm">
                   see all
                 </NavLink>
               )}
@@ -382,43 +369,6 @@ function ReturnHold() {
       </Link>{" "}
       are approved. Donations wait in your Better Giving balance. Nothing is
       lost.
-    </p>
-  );
-}
-
-interface INextPayout {
-  bal_cash: number;
-  threshold: number;
-  date: string;
-}
-
-/** when the next payout goes out and what it waits on, as one line. the
- * minimum opens its own edit, as the bar's pencil does for other nonprofits */
-function NextPayout({ bal_cash, threshold, date }: INextPayout) {
-  const day = format(date, "PP");
-  const min = (
-    <Link
-      to={{ pathname: "payout-min", search: `?min=${threshold}` }}
-      replace
-      preventScrollReset
-      className="link underline"
-    >
-      {to_usd(threshold, 2)} minimum
-    </Link>
-  );
-  return (
-    <p className="text-sm text-gray-11">
-      {bal_cash < threshold ? (
-        <>
-          Next payout is {day}, if your balance reaches the {min} by then. It's
-          at {to_usd(bal_cash, 2)} now.
-        </>
-      ) : (
-        <>
-          Next payout is {day}. Your {to_usd(bal_cash, 2)} balance meets the{" "}
-          {min}.
-        </>
-      )}
     </p>
   );
 }
