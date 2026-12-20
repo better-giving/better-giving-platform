@@ -41,6 +41,7 @@ const { payouts, settlements } = await import("$/pg/schema/payout");
 const { partner_events, partner_keys, partner_payments, partner_tenants } =
   await import("$/pg/schema/partner");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
+const { bal_tx_update_status } = await import("$/pg/queries/bal-tx");
 const { mint_key, revoke_key } = await import("$/partner/keys");
 const { emit_payout_returned, emit_payout_settled } =
   await import("$/partner/payment-events");
@@ -598,6 +599,43 @@ describe("GET /api/partner/v1/history", () => {
     expect(walked).toEqual(whole);
     expect(walked).toEqual([
       "opening:savings",
+      `entry:${earlier}`,
+      `entry:${later}`,
+      `entry:${out}`,
+      `entry:${back}`,
+    ]);
+  });
+
+  test("a savings entry cancelled between page reads skips no entry of a same-instant batch", async () => {
+    const { mine, key } = await seed_two();
+    const pending = await put_tx({
+      npo_id: mine,
+      account_other: "grant",
+      bal_begin: 0,
+      bal_end: 10,
+      amount: 10,
+      status: "pending",
+      date_created: "2025-12-31T00:00:00.000Z",
+    });
+    const { earlier, later, out, back } = await seed_batch(mine);
+
+    const walked: string[] = [];
+    let cursor: string | null = null;
+    for (let pages = 0; pages < 10; pages++) {
+      const q: string = cursor ? `?limit=1&cursor=${cursor}` : "?limit=1";
+      const body = await (await read(key, q)).json();
+      walked.push(...body.items.map((i: { id: string }) => i.id));
+      cursor = body.next_cursor;
+      if (!cursor) break;
+      if (walked.at(-1) === `entry:${earlier}`) {
+        expect(
+          await bal_tx_update_status(as_db(db()), pending, "cancelled")
+        ).not.toBeNull();
+      }
+    }
+
+    expect(walked.filter((id) => id.startsWith("entry:"))).toEqual([
+      `entry:${pending}`,
       `entry:${earlier}`,
       `entry:${later}`,
       `entry:${out}`,

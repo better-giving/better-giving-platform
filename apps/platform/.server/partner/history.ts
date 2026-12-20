@@ -36,8 +36,8 @@ export interface IHistoryItem {
 }
 
 /** where a page ends: the last item's instant (to the microsecond), its rank
- * among items at that instant, its place in the Savings chain (0 off it), and
- * its id */
+ * among items at that instant, its place among the Savings entries at that
+ * instant (0 for any other item), and its id */
 type IKey = {
   k: string;
   r: number;
@@ -141,22 +141,34 @@ export async function history_page(
       where npo_id = ${npo_id} and account = 'liq' and status <> 'cancelled'
       -- entries booked at one instant (a batch settlement) chain by balance,
       -- not id: credits rise from the lowest start, debits fall from the
-      -- highest, so a sound batch never reads as a gap. items list them in
-      -- this order too (their o is n), so each entry follows the one it
-      -- chains from
+      -- highest, so a sound batch never reads as a gap
       window w as (
         order by date_created,
           case when bal_end >= bal_begin then bal_begin else -bal_begin end,
           id
       )
     ),
+    -- an entry's place among the Savings entries booked at its instant, in
+    -- w's order, so items list each after the one it chains from. cancelled
+    -- entries keep their place: counting only live ones (as n does) would let
+    -- a cancel shift a sibling's place under a cursor and skip it
+    place as (
+      select id, row_number() over (
+        partition by date_created
+        order by
+          case when bal_end >= bal_begin then bal_begin else -bal_begin end,
+          id
+      ) as o
+      from ${bal_txs}
+      where npo_id = ${npo_id} and account = 'liq'
+    ),
     paid as (${settled_runs(npo_id)}),
     items as (
-      select b.date_created as at, 1 as r, coalesce(liq.n, 0) as o,
+      select b.date_created as at, 1 as r, coalesce(place.o, 0) as o,
         'entry:' || b.id as id, 'entry' as src, b.id as ref,
         null::int8 as minor, null::text as t1, null::text as t2
       from ${bal_txs} b
-      left join liq on liq.id = b.id
+      left join place on place.id = b.id
       where b.npo_id = ${npo_id} and b.account in ('liq', 'lock')
       union all
       select at, 0, 0, 'opening:savings', 'opening', id, before_minor, null, null
