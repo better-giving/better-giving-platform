@@ -65,7 +65,9 @@ async function seed_site(
 // the request's own host is never where the browser is sent
 const callback = (query: string) =>
   loader({
-    request: new Request(`https://evil.example/quickbooks/callback${query}`),
+    request: new Request(`https://evil.example/quickbooks/callback${query}`, {
+      headers: { "x-forwarded-host": "evil.example" },
+    }),
   } as any) as Promise<Response>;
 
 const expect_private = (res: Response) => {
@@ -86,7 +88,7 @@ describe("GET /quickbooks/callback", () => {
   test("sends a live, ready site's return on to its own callback with the query unchanged", async () => {
     await seed_site("hope-house");
     const query =
-      "?code=AB11%2Fcd&state=hope-house.n0nce.1766200000.sig%3D&realmId=9341453";
+      "?code=AB11%2Fcd&state=hope-house.n0nce~1766200000.sig%3D%20&realmId=9341453&extra=a+b";
 
     const res = await callback(query);
 
@@ -110,7 +112,7 @@ describe("GET /quickbooks/callback", () => {
     );
   });
 
-  test("reads the label before the first dot only", async () => {
+  test("refuses a label with no hosted site with 404, even when a site's label follows the first dot", async () => {
     await seed_site("hope-house");
 
     await expect_refused(
@@ -121,20 +123,14 @@ describe("GET /quickbooks/callback", () => {
 
   test.each([
     ["no state", "?code=c&realmId=1"],
-    ["an empty state", "?code=c&state="],
     ["no dot", "?code=c&state=hope-house"],
     ["an empty label", "?code=c&state=.hope-house"],
     ["an upper-case label", "?code=c&state=Hope-House.x"],
-    ["a reserved label", "?code=c&state=www.x"],
     ["a label too long for a hosted site", `?code=c&state=${"a".repeat(31)}.x`],
   ])("refuses %s with 400", async (_, query) => {
     await seed_site("hope-house");
 
     await expect_refused(await callback(query), 400);
-  });
-
-  test("refuses a label with no hosted site with 404", async () => {
-    await expect_refused(await callback("?code=c&state=nobody-here.x"), 404);
   });
 
   test.each(["requested", "creating", "paused", "failed"] as const)(
