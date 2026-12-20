@@ -33,6 +33,7 @@ export const SERVER_KEYS = [
   "WISE_BALANCE_ID_USD",
   "ANVIL_API_KEY",
   "ANVIL_FSA_TEMPLATE_ID",
+  "ANVIL_FSA_2026_TEMPLATE_ID",
   "ANVIL_ORG_SLUG",
   "ANVIL_TEST_MODE",
   "ANVIL_WEBHOOK_TOKEN",
@@ -143,6 +144,9 @@ export const OPTIONAL_KEYS = [
   "SLACK_OPTIONAL",
   // set to "on" to send Anvil Etch and Weld requests with isTest: true
   "ANVIL_TEST_MODE",
+  // the December 2026 fiscal sponsorship agreement template; nothing signs
+  // it yet (`fsa_template_eid`, gen-fsa-signing-url/template.ts)
+  "ANVIL_FSA_2026_TEMPLATE_ID",
   // set to "on" to load the cookie consent banner and third-party tracking scripts
   "COOKIE_CONSENT",
   // r2 asset upload: the uploader requires all four for a non-local base
