@@ -708,6 +708,18 @@ describe("GET /api/partner/v1/history", () => {
 
   test("no key, a made-up key or a revoked key is 401; a bad limit or cursor is 400", async () => {
     const { key, key_id, mine, staff } = await seed_two();
+    const cursor_with = (o: { o?: unknown }) =>
+      `?cursor=${btoa(
+        JSON.stringify({
+          k: "2026-01-01T00:00:00.000000Z",
+          r: 1,
+          id: "x",
+          ...o,
+        })
+      )
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=+$/, "")}`;
     expect((await read(null)).status).toBe(401);
     expect((await read("nope")).status).toBe(401);
     for (const q of [
@@ -717,6 +729,11 @@ describe("GET /api/partner/v1/history", () => {
       "?cursor=***",
       "?cursor=bm90LWpzb24",
       `?cursor=${btoa(JSON.stringify({ k: "2026-01-01", r: 0, id: "x" }))}`,
+      // a real instant, rank and id: only the place in the chain is wrong
+      cursor_with({}),
+      cursor_with({ o: -1 }),
+      cursor_with({ o: 1.5 }),
+      cursor_with({ o: "1" }),
     ]) {
       const res = await read(key, q);
       expect(res.status, q).toBe(400);
