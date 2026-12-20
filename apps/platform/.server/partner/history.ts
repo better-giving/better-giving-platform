@@ -87,8 +87,17 @@ type IRow = {
   t2: string | null;
 };
 
+/** a recorded event of the nonprofit's whose key is `prefix` and the run id */
+const told_run = (npo_id: number, prefix: string, run: unknown) => sql`
+  select 1 from ${partner_events} e
+  where e.npo_id = ${npo_id} and e.dedupe_key = ${prefix} || ${run}`;
+
 /** a payout settled as the rebuild counts it (reconcile.ts `payout_events`):
- * money moved, and Wise sent it or a payout still carries the day it did */
+ * money moved, and Wise sent it or a payout still carries the day it did. a
+ * re-send clears that day from a returned run's payouts, so a run whose
+ * payouts were all re-sent is kept while both its settle and its return are
+ * still recorded, and read as they were told. with either gone it is left
+ * out: the two net to nothing, and one without the other would not */
 const settled_runs = (npo_id: number) => sql`
   select s.id, s.status,
     coalesce(
@@ -96,15 +105,25 @@ const settled_runs = (npo_id: number) => sql`
         select min(p.settled_date) from ${payouts} p
         where p.npo_id = ${npo_id} and p.settled_id = s.id
       ),
+      (
+        select (e.data->>'settled_at')::timestamptz from ${partner_events} e
+        where e.npo_id = ${npo_id} and e.dedupe_key = 'payout.settled:' || s.id
+      ),
       s.date
     ) as at
   from ${settlements} s
   where s.npo_id = ${npo_id} and s.amount > 0 and (
     s.status in (${DELIVERED}, ${PAID})
-    or (s.status = 'returned' and exists (
-      select 1 from ${payouts} p
-      where p.npo_id = ${npo_id} and p.settled_id = s.id
-        and p.settled_date is not null
+    or (s.status = 'returned' and (
+      exists (
+        select 1 from ${payouts} p
+        where p.npo_id = ${npo_id} and p.settled_id = s.id
+          and p.settled_date is not null
+      )
+      or (
+        exists (${told_run(npo_id, "payout.settled:", sql`s.id`)})
+        and exists (${told_run(npo_id, "payout.returned:ret_", sql`s.id`)})
+      )
     ))
   )`;
 
@@ -187,13 +206,16 @@ export async function history_page(
       union all
       select at, 2, 0, 'return:ret_' || id, 'returned', id, null, null, null
       from paid
-      where status = 'returned' and exists (
-        select 1 from ${payouts} p
-        where p.npo_id = ${npo_id} and p.settled_id = paid.id
-          and p.type in (${sql.join(
-            BACK.map((t) => sql`${t}`),
-            sql`, `
-          )})
+      where status = 'returned' and (
+        exists (
+          select 1 from ${payouts} p
+          where p.npo_id = ${npo_id} and p.settled_id = paid.id
+            and p.type in (${sql.join(
+              BACK.map((t) => sql`${t}`),
+              sql`, `
+            )})
+        )
+        or exists (${told_run(npo_id, "payout.returned:ret_", sql`paid.id`)})
       )
     )
     select

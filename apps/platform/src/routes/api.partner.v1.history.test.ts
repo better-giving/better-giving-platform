@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -696,6 +697,65 @@ describe("GET /api/partner/v1/history", () => {
       currency: "USD",
       returned_at: "2026-01-09T01:02:03.000Z",
     });
+  });
+
+  test("a returned run whose payouts were all re-sent keeps its told settle and return, and one whose return was never told drops both", async () => {
+    const { mine, key } = await seed_two();
+    const resend = () =>
+      db()
+        .update(payouts)
+        .set({ type: "pending", settled_id: null, settled_date: null })
+        .where(eq(payouts.npo_id, mine));
+    await run(mine, "tr_5", {
+      at: day(8),
+      amount: 40,
+      status: "returned",
+      back: true,
+    });
+    await emit_payout_settled(as_db(db()), {
+      npo_id: mine,
+      payout_id: "tr_5",
+      amount_usd: 40,
+      settled_at: day(8),
+      sources: [],
+    });
+    await emit_payout_returned(as_db(db()), {
+      npo_id: mine,
+      payout_id: "tr_5",
+      return_id: "ret_tr_5",
+      amount_usd: 40,
+      returned_at: "2026-01-09T01:02:03.000Z",
+    });
+    const before = (await (await read(key)).json()).items;
+    expect(before.map((i: { id: string }) => i.id)).toEqual([
+      "payout:tr_5",
+      "return:ret_tr_5",
+    ]);
+
+    await resend();
+    expect((await (await read(key)).json()).items).toEqual(before);
+
+    // settled was told, then the run came back and was re-sent before its
+    // return was: the two would net to nothing, so neither is listed
+    await run(mine, "tr_6", {
+      at: day(10),
+      amount: 25,
+      status: "returned",
+      back: true,
+    });
+    await emit_payout_settled(as_db(db()), {
+      npo_id: mine,
+      payout_id: "tr_6",
+      amount_usd: 25,
+      settled_at: day(10),
+      sources: [],
+    });
+    await resend();
+    const after = (await (await read(key)).json()).items;
+    expect(after.map((i: { id: string }) => i.id)).toEqual([
+      "payout:tr_5",
+      "return:ret_tr_5",
+    ]);
   });
 
   test("an empty history is one empty page", async () => {
