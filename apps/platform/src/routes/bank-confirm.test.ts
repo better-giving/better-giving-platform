@@ -176,8 +176,8 @@ describe("the page", () => {
   ] as [ConfirmPage, string][])(
     "after the post, the route shows the post's answer (%o), not the loaded form",
     (answer, text) => {
-      // a refused or lapsed answer doesn't reload the page, and the loader
-      // would still read "ready" for a refused request
+      // a refused or lapsed answer is a 4xx, after which the loader doesn't
+      // re-run; for a refused request it would still read "ready"
       const html = route_html(READY, answer);
 
       expect(html).toContain(text);

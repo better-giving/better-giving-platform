@@ -60,9 +60,9 @@ export async function read_confirm_page(
 /**
  * files the request a link names into staff review, by the banking page's
  * rules, and marks it confirmed. under the nonprofit's account lock, so the
- * cap holds against the page and the Partner API filing at once. the
- * team's notice goes after commit. confirming twice shows `confirmed`
- * and files nothing more
+ * cap holds against a banking-page filing and a Partner API request at
+ * once. the team's notice goes after commit. confirming twice shows
+ * `confirmed` and files nothing more
  */
 export async function confirm_bank_request(
   db: Db,

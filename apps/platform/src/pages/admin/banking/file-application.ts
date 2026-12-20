@@ -63,9 +63,9 @@ export function filed_conflict(
  * files a bank account for review, by the rules the banking page files one
  * with: the cap, one filing per Wise recipient, and the team's notice.
  * the cap counts the nonprofit's open bank requests too, except one for this
- * same account, which this filing is confirming. the caller has already
- * checked who asks and that the statement is theirs, holds
- * `lock_npo_bank_accounts` in `tx`, and sends `notice` after commit
+ * same account, so confirming a request doesn't count it against itself. the
+ * caller has already checked who asks and that the statement is theirs,
+ * holds `lock_npo_bank_accounts` in `tx`, and sends `notice` after commit
  */
 export async function file_bank_application(
   tx: DbOrTx,
