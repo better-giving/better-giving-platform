@@ -95,6 +95,37 @@ vi.mock("#/errors/report", () => ({
 vi.mock("$/kit/wise", () => ({
   wise: { v2_account: async () => Promise.reject(new Error("wise down")) },
 }));
+// the private bucket, in memory: the statement upload's answer is what an
+// application then names
+vi.mock("$/blob-store", async () => {
+  const { r2_store } = await import("../r2-store");
+  const kept = new Map<string, { bytes: Blob; type: string | undefined }>();
+  const bucket = {
+    get: async (key: string) => {
+      const hit = kept.get(key);
+      return hit
+        ? { body: hit.bytes.stream(), httpMetadata: { contentType: hit.type } }
+        : null;
+    },
+    put: async (
+      key: string,
+      value: Blob,
+      o?: { httpMetadata?: { contentType?: string } }
+    ) => {
+      if (kept.has(key)) return null;
+      kept.set(key, { bytes: value, type: o?.httpMetadata?.contentType });
+      return {};
+    },
+    delete: async (key: string) => {
+      kept.delete(key);
+    },
+  };
+  return r2_store({
+    public_bucket: () => bucket,
+    private_bucket: () => bucket,
+    public_base: () => "https://uploads.test",
+  });
+});
 
 const ROUTES_DIR = new URL("../../src/routes/", import.meta.url);
 const CONNECTOR_DIR = new URL("../connector/", import.meta.url);
@@ -2161,6 +2192,75 @@ describe("dashboard bodies against the published schemas", () => {
       schema_errors(
         doc.components.schemas.PartnerDashboardBankDefault as Json,
         made_default
+      )
+    ).toEqual([]);
+
+    const statement = await write(
+      "api.partner.v1.dashboard_.banking_.documents",
+      "/dashboard/banking/documents?filename=statement.pdf",
+      "POST",
+      new TextEncoder().encode("%PDF-1.7\n%statement\n"),
+      201
+    );
+    expect(
+      schema_errors(
+        doc.components.schemas.PartnerDashboardBankDocument as Json,
+        statement
+      )
+    ).toEqual([]);
+
+    const wise_fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            id: 303,
+            currency: "EUR",
+            details: { accountNumber: "000123456789" },
+          }),
+          { status: 200 }
+        )
+    );
+    vi.stubGlobal("fetch", wise_fetch);
+    const application = await write(
+      "api.partner.v1.dashboard_.banking_.applications",
+      "/dashboard/banking/applications",
+      "POST",
+      {
+        type: "iban",
+        account_holder_name: "Schema Trust",
+        currency: "EUR",
+        details: { legalType: "BUSINESS", iban: "DE89370400440532013000" },
+        document_id: statement.document_id,
+      },
+      201
+    ).finally(() => vi.unstubAllGlobals());
+    expect(wise_fetch).toHaveBeenCalledTimes(1);
+    expect(application.application.summary).toBe("EUR account ending in 6789");
+    expect(
+      schema_errors(
+        doc.components.schemas.PartnerDashboardBankApplication as Json,
+        application
+      )
+    ).toEqual([]);
+
+    await db.insert(banking_apps).values({
+      id: "102",
+      npo_id: id,
+      status: "approved",
+      bank_summary: "Chase ****5678",
+    });
+    const deleted = await write(
+      "api.partner.v1.dashboard_.banking_.$bank_id",
+      "/dashboard/banking/102",
+      "DELETE",
+      {},
+      200,
+      { bank_id: "102" }
+    );
+    expect(
+      schema_errors(
+        doc.components.schemas.PartnerDashboardBankDeleted as Json,
+        deleted
       )
     ).toEqual([]);
 

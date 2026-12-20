@@ -15,6 +15,7 @@ import {
   site_get,
   site_write,
 } from "#/__tests__/fixtures/partner-dashboard";
+import { wise } from "$/env";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const t = vi.hoisted(() => ({ current: null as TestDb | null }));
@@ -89,7 +90,7 @@ const applications =
 const db = () => t.current!.db;
 const NOW = "2026-11-25T10:00:00.000Z";
 const IN_72H = "2026-11-28T10:00:00.000Z";
-const WISE = "https://api.wise-sandbox.com";
+const WISE = wise.api_url!;
 const PROFILE = 20000000;
 
 /** wise as the routes reach it: each test sets what a path answers */
@@ -281,7 +282,7 @@ describe("GET /dashboard/banking/currencies", () => {
     const [call] = wise_calls();
     expect(call!.url).toBe(`${WISE}/v1/currencies`);
     expect(call!.method).toBe("GET");
-    expect(call!.headers.authorization).toMatch(/^Bearer /);
+    expect(call!.headers.authorization).toBe(`Bearer ${wise.api_token}`);
   });
 
   test("a Wise 5xx, a network failure and an unreadable answer are each a 502", async () => {
@@ -452,6 +453,38 @@ describe("/dashboard/banking/requirements", () => {
     expect(wise_fetch).not.toHaveBeenCalled();
   });
 
+  test("GET with a currency Wise won't quote is a 422 naming Wise's field, and reads no fields", async () => {
+    const id = await hosted();
+    wise_answers.set("/quotes", {
+      status: 400,
+      body: {
+        errors: [
+          {
+            code: "error.route.not.supported",
+            path: "targetCurrency",
+            message: "This route is not supported",
+          },
+        ],
+      },
+    });
+
+    const r = await json(
+      await requirements.loader(
+        site_get(id, "/dashboard/banking/requirements?currency=XYZ")
+      )
+    );
+
+    expect(r.status).toBe(422);
+    expect(r.body.code).toBe("unprocessable");
+    expect(r.body.detail).toBe(
+      "Wise refused this request. Check the currency, quote and details, then retry."
+    );
+    expect(r.body.errors).toEqual([
+      { path: "targetCurrency", message: "This route is not supported" },
+    ]);
+    expect(wise_calls()).toHaveLength(1);
+  });
+
   test("a Wise 422 is a 422 unprocessable carrying Wise's field errors", async () => {
     const id = await hosted();
     wise_answers.set("/account-requirements", {
@@ -567,6 +600,27 @@ describe("POST /dashboard/banking/documents", () => {
     expect(docs.size).toBe(0);
   });
 
+  test("a declared size over 4 MB is a 413 before the body is read", async () => {
+    const id = await hosted();
+
+    const r = await json(
+      await documents.action(
+        site_write(id, "/dashboard/banking/documents?filename=statement.pdf", {
+          method: "POST",
+          body: PDF,
+          headers: {
+            "content-type": "application/pdf",
+            "content-length": String(4 * 1024 * 1024 + 1),
+          },
+        })
+      )
+    );
+
+    expect(r.status).toBe(413);
+    expect(r.body.detail).toBe("The file is over 4 MB. Upload a smaller one.");
+    expect(docs.size).toBe(0);
+  });
+
   test("no filename is a 400 naming it", async () => {
     const id = await hosted();
     for (const filename of [null, "", "..."]) {
@@ -651,6 +705,45 @@ describe("POST /dashboard/banking/applications", () => {
     );
     expect(read.body.pending_applications).toEqual([r.body.application]);
     expect(read.body.methods).toEqual([]);
+  });
+
+  test("the banking read lists only open requests, newest first", async () => {
+    const id = await hosted();
+    const doc = await uploaded(id);
+    const request = (wise_recipient_id: string, o: object) =>
+      db()
+        .insert(bank_change_requests)
+        .values({
+          npo_id: id,
+          wise_recipient_id,
+          bank_summary: "EUR account",
+          bank_statement_url: "r2://private/x",
+          requested_by: "pat@example.org",
+          ...o,
+        });
+    await request("701", {
+      created_at: "2026-11-20T10:00:00.000Z",
+      expires_at: "2026-11-23T10:00:00.000Z",
+    });
+    await request("702", {
+      created_at: "2026-11-24T10:00:00.000Z",
+      expires_at: "2026-11-27T10:00:00.000Z",
+      confirmed_at: "2026-11-24T11:00:00.000Z",
+    });
+    recipient_is(4242);
+    const older = await json(await apply(id, body_for(doc), { idem: "a" }));
+    vi.setSystemTime(new Date("2026-11-25T10:01:00.000Z"));
+    recipient_is(4243);
+    const newer = await json(await apply(id, body_for(doc), { idem: "b" }));
+
+    const read = await json(
+      await banking.loader(site_get(id, "/dashboard/banking"))
+    );
+
+    expect(read.body.pending_applications).toEqual([
+      newer.body.application,
+      older.body.application,
+    ]);
   });
 
   test("a recipient wise names no account number is summed up by currency", async () => {
@@ -832,7 +925,7 @@ describe("POST /dashboard/banking/applications", () => {
     expect(await requests_of(id)).toHaveLength(0);
   });
 
-  test("an open request for the same account is refused; a lapsed one is replaced", async () => {
+  test("an open request for the same account is refused; one lapsed at its expiry is replaced", async () => {
     const id = await hosted();
     const doc = await uploaded(id);
     recipient_is(4242);
@@ -845,12 +938,20 @@ describe("POST /dashboard/banking/applications", () => {
       "A request for this bank account is already waiting for confirmation."
     );
 
-    vi.setSystemTime(new Date("2026-11-28T10:00:01.000Z"));
+    vi.setSystemTime(new Date(IN_72H));
+    const lapsed = await json(
+      await banking.loader(site_get(id, "/dashboard/banking"))
+    );
+    expect(lapsed.body.pending_applications).toEqual([]);
     const later = await json(await apply(id, body_for(doc), { idem: "c" }));
     expect(later.status).toBe(201);
     expect(later.body.application.id).not.toBe(first.body.application.id);
     const rows = await requests_of(id);
     expect(rows.map((x) => x.id)).toEqual([later.body.application.id]);
+    const read = await json(
+      await banking.loader(site_get(id, "/dashboard/banking"))
+    );
+    expect(read.body.pending_applications).toEqual([later.body.application]);
   });
 
   test("a Wise 422 is a 422 with Wise's field errors, writes nothing and frees the key", async () => {
@@ -882,7 +983,7 @@ describe("POST /dashboard/banking/applications", () => {
     expect(fixed.status).toBe(201);
   });
 
-  test("a Wise 5xx is a 502 provider_error, writes nothing and holds the key a while", async () => {
+  test("a Wise 5xx is a 502 provider_error, writes nothing and holds the key for the retry", async () => {
     const id = await hosted();
     const doc = await uploaded(id);
     wise_answers.set("/v1/accounts", { status: 500, body: {} });
@@ -897,7 +998,11 @@ describe("POST /dashboard/banking/applications", () => {
     recipient_is(4242);
     const soon = await json(await apply(id, body_for(doc)));
     expect(soon.status).toBe(409);
-    expect(soon.retry_after).not.toBeNull();
+    expect(soon.retry_after).toBe("5");
+    expect(soon.body.detail).toBe(
+      "A request with this Idempotency-Key is still running. Retry the same request, with the same Idempotency-Key and the same body, after a few seconds."
+    );
+    expect(wise_fetch).toHaveBeenCalledTimes(1);
   });
 
   test("a read or another method does not exist", async () => {
