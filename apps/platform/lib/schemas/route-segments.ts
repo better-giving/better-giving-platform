@@ -85,7 +85,6 @@ export const top_level_route_segments = [
   "admin",
   "agents",
   "api",
-  "auth",
   "blog",
   "campaigns",
   "check-email",
