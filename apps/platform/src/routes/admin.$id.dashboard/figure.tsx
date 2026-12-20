@@ -31,7 +31,7 @@ export function Figure(props: Props) {
         <NavLink
           to={props.to}
           aria-label={`View ${props.title}`}
-          className="ml-auto link active:translate-x-0.5"
+          className="relative ml-auto link active:translate-x-0.5 after:absolute after:inset-[calc((100%-var(--ds-hit-target))/2)]"
         >
           <ArrowRightIcon className="icon-lg" />
         </NavLink>
