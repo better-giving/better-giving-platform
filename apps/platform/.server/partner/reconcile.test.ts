@@ -537,13 +537,24 @@ describe("payout events a failed write lost", () => {
     ]);
   });
 
-  test("a run stored as delivered before Wise's states were kept is told settled too", async () => {
+  test("a run stored as delivered before Wise's states were kept is told settled too, once, with the day it settled", async () => {
     const { npo_id } = await seed();
-    await run(npo_id, { status: "settled" });
+    await run(npo_id, { status: "settled", amount: 62.07 });
 
     await reconcile_events(db());
+    await reconcile_events(db());
 
-    expect(await types(npo_id)).toEqual(["payout.settled"]);
+    expect(await events_of(t.db, npo_id)).toMatchObject([
+      {
+        type: "payout.settled",
+        data: {
+          payout_id: "tr_1",
+          amount: 6207,
+          currency: "USD",
+          settled_at: "2026-11-10T00:00:00.000Z",
+        },
+      },
+    ]);
   });
 
   test("a run whose debt netted the grant to nothing is never told settled", async () => {
