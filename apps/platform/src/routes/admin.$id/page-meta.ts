@@ -17,16 +17,12 @@ function org_from(data: unknown): string | undefined {
   return typeof endow.name === "string" && endow.name ? endow.name : undefined;
 }
 
-function layout_data(matches: readonly (IMatch | undefined)[]): unknown {
+function org_name(
+  matches: readonly (IMatch | undefined)[]
+): string | undefined {
   const layout = matches.find((match) => match?.id === LAYOUT_ID);
-  return layout?.loaderData ?? layout?.data;
+  return org_from(layout?.loaderData ?? layout?.data);
 }
-
-const is_hosted = (data: unknown): boolean =>
-  !!data &&
-  typeof data === "object" &&
-  "site_menu" in data &&
-  data.site_menu === true;
 
 export function admin_title(
   page: string,
@@ -35,12 +31,9 @@ export function admin_title(
   return metas({ title: org ? `${page} - ${org}` : page });
 }
 
-/** `hosted` is the page's name for a hosted nonprofit, where it differs */
 export function admin_page_meta(
   page: string,
-  matches: readonly (IMatch | undefined)[],
-  hosted?: string
+  matches: readonly (IMatch | undefined)[]
 ): MetaDescriptor[] {
-  const data = layout_data(matches);
-  return admin_title(hosted && is_hosted(data) ? hosted : page, org_from(data));
+  return admin_title(page, org_name(matches));
 }
