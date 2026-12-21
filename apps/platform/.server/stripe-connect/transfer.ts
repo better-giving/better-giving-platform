@@ -170,7 +170,7 @@ async function settle_refused(
       refunds_cut_share: cut.share,
       date_created: dist.date_created,
     });
-    // the share is no longer routed: a partner site learns where it went
+    // the share is unrouted: a partner site learns where it went
     const events =
       r.status === "taken"
         ? []

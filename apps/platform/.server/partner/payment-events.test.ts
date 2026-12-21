@@ -379,7 +379,8 @@ describe("the nonprofit's share on the payment", () => {
       "refunded",
       { recovered_usd: 95, recovered_at: new Date().toISOString() },
     ],
-    // a cancelled duplicate made no refund, so its owed row is not one
+    // a cancelled duplicate made no refund, so its owed row leaves nothing
+    // owed back
     ["reversed", "cancelled", {}],
   ])(
     "a refunded routed share Stripe could not take back reads %s",
