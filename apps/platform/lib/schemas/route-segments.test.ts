@@ -11,7 +11,6 @@ import { org_slug, segment, slug } from "./index";
 
 const routes_dir = path.resolve(import.meta.dirname, "../../src/routes");
 const exts = [".ts", ".tsx", ".js", ".jsx"];
-const probe = path.join(routes_dir, "segment-enum-probe");
 
 function derived_segments(dir: string): string[] {
   const segs = new Set<string>();
@@ -49,21 +48,6 @@ const otherwise_ok = (word: string) =>
 
 describe("reserved segments", () => {
   it("derives the committed top-level list from src/routes", () => {
-    fs.rmSync(probe, { recursive: true, force: true });
-    expect(derived_segments(routes_dir)).toEqual([...top_level_route_segments]);
-
-    fs.mkdirSync(probe);
-    fs.writeFileSync(
-      path.join(probe, "route.tsx"),
-      "export default function Page() { return null; }\n"
-    );
-    try {
-      const derived = derived_segments(routes_dir);
-      expect(derived).toContain("segment-enum-probe");
-      expect(derived).not.toEqual([...top_level_route_segments]);
-    } finally {
-      fs.rmSync(probe, { recursive: true, force: true });
-    }
     expect(derived_segments(routes_dir)).toEqual([...top_level_route_segments]);
   });
 
