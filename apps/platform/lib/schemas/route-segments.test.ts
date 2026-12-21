@@ -53,7 +53,7 @@ describe("reserved segments", () => {
   });
 
   // the derivation runs on a throwaway folder, never inside src/routes: a
-  // probe route there is seen by every other test file walking the tree
+  // probe route there shows up in any other test file that walks the tree
   // while this one runs
   it("picks up a new top-level route the way src/routes would add it", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "route-segments-"));
