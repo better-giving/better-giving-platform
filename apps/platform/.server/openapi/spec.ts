@@ -1472,7 +1472,7 @@ const D_APPLICATION = {
     requested_by_me: {
       type: "boolean",
       description:
-        "The member in `Better-Giving-Member` asked for it, so the confirmation email went to them. Who asked is never named.",
+        "The member in `Better-Giving-Member` asked for it. Who asked is never named.",
     },
     status: {
       type: "string",

@@ -908,6 +908,24 @@ describe("POST /dashboard/banking/applications", () => {
     expect(wise_fetch).toHaveBeenCalledTimes(1);
   });
 
+  test("the same key and body from another member is a conflict, never the first member's answer", async () => {
+    const id = await hosted([
+      { email: "pat@example.org", money: true },
+      { email: "sam@example.org", money: true },
+    ]);
+    const doc = await uploaded(id);
+    recipient_is(4242);
+
+    await apply(id, body_for(doc), { idem: "a" });
+    const r = await json(
+      await apply(id, body_for(doc), { idem: "a", member: "sam@example.org" })
+    );
+
+    expect(r.status).toBe(409);
+    expect(r.body.code).toBe("idempotency_conflict");
+    expect(wise_fetch).toHaveBeenCalledTimes(1);
+  });
+
   test("no Idempotency-Key is a 400 naming the header", async () => {
     const id = await hosted();
     const doc = await uploaded(id);
