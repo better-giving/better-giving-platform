@@ -37,5 +37,5 @@ export const loader = async (args: Route.LoaderArgs) => {
 export const action = update_action(next_step[3]);
 
 export default function Page({ loaderData: reg }: Route.ComponentProps) {
-  return <FsaForm {...reg} />;
+  return <FsaForm reg={reg} />;
 }
