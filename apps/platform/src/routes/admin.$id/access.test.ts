@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { RouterContextProvider } from "react-router";
 import {
   afterAll,
@@ -61,26 +62,62 @@ beforeEach(async () => {
 });
 
 /**
- * a request for a page under the admin layout (dashboard, grants, payouts and
- * the rest inherit this middleware), run as the router runs it; resolves to
- * the nonprofit id the pages below would read, or rejects with the layout's
- * refusal
+ * an in-app navigation to the dashboard, through the layout's middleware in
+ * order; resolves to the nonprofit id the pages below would read, or rejects
+ * with the layout's refusal. the raw request carries the router's `.data`
+ * suffix and `_routes` query, while `url` is the page address
  */
 async function open(id: string, who: { id: string; role: string } | null) {
   get_session.mockResolvedValue(who ? { user: who } : null);
   const url = new URL(`http://x/admin/${id}/dashboard`);
+  const request = new Request(
+    `http://x/admin/${id}/dashboard.data?_routes=routes%2Fadmin.%24id.dashboard`
+  );
   const context = new RouterContextProvider();
-  const args = { request: new Request(url), url, params: { id }, context };
+  const args = {
+    request,
+    url,
+    pattern: "/admin/:id/dashboard",
+    params: { id },
+    context,
+  };
   let reached: number | undefined;
   const run = async (i: number): Promise<undefined> => {
     if (i === middleware.length) {
       reached = context.get(admin_ctx);
       return;
     }
-    await (middleware[i] as any)(args, () => run(i + 1));
+    await middleware[i](args, () => run(i + 1));
   };
   await run(0);
   return reached;
+}
+
+type Entry = { id?: string; path?: string; children?: Entry[] };
+
+/** every route under /admin/:id in the real route tree, with its parents' ids */
+async function admin_pages() {
+  // flatRoutes reads the app directory from this global, which the
+  // react-router vite plugin sets in a real run
+  (
+    globalThis as { __reactRouterAppDirectory?: string }
+  ).__reactRouterAppDirectory = fileURLToPath(
+    new URL("../..", import.meta.url)
+  );
+  const config: Entry[] = await (await import("../../routes")).default;
+  const pages: { id: string; parents: string[] }[] = [];
+  const walk = (entries: Entry[], base: string, parents: string[]) => {
+    for (const e of entries) {
+      const full = [base, e.path].filter(Boolean).join("/");
+      if (e.id && /^admin\/:id(\/|$)/.test(full)) {
+        pages.push({ id: e.id, parents });
+      }
+      if (e.children)
+        walk(e.children, full, e.id ? [...parents, e.id] : parents);
+    }
+  };
+  walk(config, "", []);
+  return pages;
 }
 
 async function setup() {
@@ -112,33 +149,50 @@ describe("nonprofit admin layout access", () => {
     expect(to.searchParams.get("redirect")).toBe(`/admin/${npo.id}/dashboard`);
   });
 
-  test("a signed-in user who is not a member of this nonprofit gets 403, even as a member of another", async () => {
-    const { npo, outsider, rival } = await setup();
+  test.each([
+    ["a signed-in user with no membership", "outsider"],
+    ["a member of another nonprofit", "rival"],
+  ] as const)("%s gets 403", async (_, who) => {
+    const seeded = await setup();
 
     await expect(
-      open(String(npo.id), { id: outsider.id, role: "user" })
-    ).rejects.toMatchObject({ status: 403 });
-    await expect(
-      open(String(npo.id), { id: rival.id, role: "user" })
+      open(String(seeded.npo.id), { id: seeded[who].id, role: "user" })
     ).rejects.toMatchObject({ status: 403 });
   });
 
-  test("a member and Better Giving staff get in, with the nonprofit's id for the pages below", async () => {
-    const { npo, member, staff } = await setup();
+  test.each([
+    ["a member", "member", "user"],
+    ["Better Giving staff", "staff", "admin"],
+  ] as const)(
+    "%s gets in, with the nonprofit's id for the pages below",
+    async (_, who, role) => {
+      const seeded = await setup();
 
-    expect(await open(String(npo.id), { id: member.id, role: "user" })).toBe(
-      npo.id
-    );
-    expect(await open(String(npo.id), { id: staff.id, role: "admin" })).toBe(
-      npo.id
-    );
-  });
+      expect(
+        await open(String(seeded.npo.id), { id: seeded[who].id, role })
+      ).toBe(seeded.npo.id);
+    }
+  );
 
-  test("an id that is not a nonprofit id is a 400, not a membership lookup", async () => {
-    const { member } = await setup();
+  test.each([["abc"], ["0"]])(
+    "id %s is a 400, not a membership lookup",
+    async (id) => {
+      const { member } = await setup();
 
-    await expect(
-      open("abc", { id: member.id, role: "user" })
-    ).rejects.toMatchObject({ status: 400 });
+      await expect(
+        open(id, { id: member.id, role: "user" })
+      ).rejects.toMatchObject({ status: 400 });
+    }
+  );
+
+  test("every page under /admin/:id sits inside this layout, so none skips the check", async () => {
+    const pages = await admin_pages();
+
+    expect(pages.length).toBeGreaterThan(1);
+    const outside = pages
+      .filter((p) => p.id !== "routes/admin.$id")
+      .filter((p) => !p.parents.includes("routes/admin.$id"))
+      .map((p) => p.id);
+    expect(outside).toEqual([]);
   });
 });
