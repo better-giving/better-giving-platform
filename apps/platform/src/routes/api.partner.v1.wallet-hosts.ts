@@ -15,7 +15,7 @@ import type { Route } from "./+types/api.partner.v1.wallet-hosts";
 const NO_STORE = { "cache-control": "no-store" };
 
 const WALLETS_FAILED =
-  "Your hosts are saved, but setting up their wallets failed. Send the same list again later.";
+  "Your hosts are saved, but updating their wallets failed. Send the same list again later.";
 
 const Body = v.object({
   hosts: v.pipe(
@@ -33,9 +33,10 @@ export const loader = partner_route(
   }
 );
 
-/** the hosts the put marked due are settled on Stripe before it answers, so
- * the rows carry their wallets. when Stripe fails the list stays saved and the
- * answer says to send it again later */
+/** the hosts the put marked due are settled on Stripe before the answer, so
+ * its rows carry their wallets; one still backing off or claimed by the
+ * writer is skipped and reads `registering`. when a Stripe call fails or is
+ * rate limited the list stays saved and the 502 says to send it again later */
 export const action = partner_route(
   async ({ request, context }: Route.ActionArgs) => {
     if (request.method !== "PUT") return problem("not_found");

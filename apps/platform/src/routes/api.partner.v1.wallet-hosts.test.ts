@@ -1,3 +1,4 @@
+import Stripe from "stripe";
 import {
   afterAll,
   beforeAll,
@@ -26,7 +27,8 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 vi.mock("#/errors/report", () => ({ report_error }));
-/** the account's payment method domains, behind the calls the registry makes */
+/** an in-memory Stripe payment method domains client, answering the list,
+ * create and update calls the registry makes */
 const pmd = vi.hoisted(() => {
   let n = 0;
   const domains: Array<{ id: string; domain_name: string; enabled: boolean }> =
@@ -191,23 +193,37 @@ describe("/api/partner/v1/wallet-hosts", () => {
     });
   });
 
-  test("a Stripe failure answers 502 provider_error, saying to send the list again later, with the list saved", async () => {
-    const { key } = await seed_two();
-    pmd.create.mockRejectedValueOnce(new Error("stripe is down"));
+  test.for([
+    ["failure", new Error("stripe is down"), 1],
+    [
+      "rate limit",
+      new Stripe.errors.StripeRateLimitError({
+        message: "Too many requests",
+        statusCode: 429,
+        headers: { "retry-after": "120" },
+      } as never),
+      0,
+    ],
+  ] as const)(
+    "a Stripe %s answers 502 provider_error, saying to send the list again later, with the list saved",
+    async ([, error, reports]) => {
+      const { key } = await seed_two();
+      pmd.create.mockRejectedValueOnce(error);
 
-    const res = await put(key, { hosts: ["shop.example.org"] });
-    expect(res.status).toBe(502);
-    expect(await res.json()).toMatchObject({
-      code: "provider_error",
-      detail: expect.stringContaining("again later"),
-    });
-    expect(report_error).toHaveBeenCalledOnce();
-    const [saved] = (await (await get(key)).json()).hosts;
-    expect([saved.host, saved.wallets.link]).toEqual([
-      "shop.example.org",
-      registering,
-    ]);
-  });
+      const res = await put(key, { hosts: ["shop.example.org"] });
+      expect(res.status).toBe(502);
+      expect(await res.json()).toMatchObject({
+        code: "provider_error",
+        detail: expect.stringContaining("again later"),
+      });
+      expect(report_error).toHaveBeenCalledTimes(reports);
+      const [saved] = (await (await get(key)).json()).hosts;
+      expect([saved.host, saved.wallets.link]).toEqual([
+        "shop.example.org",
+        registering,
+      ]);
+    }
+  );
 
   test("a host that isn't a public fqdn, or a body that isn't a host list, is a 400 invalid_request", async () => {
     const { key } = await seed_two();

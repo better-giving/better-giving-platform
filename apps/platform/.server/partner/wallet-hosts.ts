@@ -160,9 +160,9 @@ export type PutResult =
 
 /** replaces the nonprofit's list. every listed host is allowed at once: a
  * wallet on it only takes gifts to this nonprofit. the site host staff set and
- * the hosted site's are always kept. no Stripe call is made: `due` names the
- * hosts this marked for the writer, for `register_wallet_hosts` once this has
- * committed, listed hosts before dropped ones */
+ * the hosted site's are always kept. makes no Stripe call: `due` names the
+ * hosts this marked for the writer, listed hosts before dropped ones, for the
+ * caller to pass to `register_wallet_hosts` once this has committed */
 export async function put_wallet_hosts(
   db: DbOrTx,
   npo_id: number,
@@ -482,9 +482,10 @@ export async function settle_wallet_host(
 }
 
 /** settles the given hosts on Stripe now, in order, under the writer's claim,
- * 429 and backoff rules. false when a Stripe call fails, which ends the run;
- * a host it leaves unsettled stays due. `db` is never a transaction: each
- * host's outcome commits on its own */
+ * 429 and backoff rules, so a host backing off or claimed elsewhere is
+ * skipped and stays due. false when a Stripe call fails or is rate limited,
+ * which ends the run. `db` is never a transaction: each host's outcome
+ * commits on its own */
 export async function register_wallet_hosts(
   db: Db,
   stripe: IPmdClient,
@@ -534,9 +535,9 @@ export async function sweep_wallet_domains(
   stripe: IPmdClient
 ): Promise<{ pages: number; domains: number }> {
   // snapshot the database clock before paging Stripe so a domain created or
-  // updated inline by `settle_wallet_host` or `register_wallet_hosts` (a
-  // partner's put) during this sweep is neither
-  // overwritten by a stale page nor treated as gone
+  // updated inline by `settle_wallet_host` or by a partner's put
+  // (`register_wallet_hosts`) during this sweep is neither overwritten by a
+  // stale page nor treated as gone
   const [{ started_at }] = await db
     .select({ started_at: sql<string>`now()::text` })
     .from(sql`(values (1)) as _`);
