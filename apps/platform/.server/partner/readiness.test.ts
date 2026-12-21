@@ -508,7 +508,7 @@ describe("readiness", () => {
     );
     expect(after.wallet_hosts.map((r) => [r.host, r.status])).toEqual([
       ["site.example.org", "registered"],
-      ["typed.example.org", "waiting_review"],
+      ["typed.example.org", "registered"],
     ]);
     expect(after.revision).toBe(before.revision + 1);
   });

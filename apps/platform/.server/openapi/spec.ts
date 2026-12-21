@@ -814,7 +814,7 @@ const WALLET_STATE = {
     detail: {
       type: ["string", "null"],
       description:
-        "Why the wallet is inactive: Stripe's own message, or `waiting for review`, `refused`, `registering` or `domain disabled`. Null when Stripe gives none.",
+        "Why the wallet is inactive: Stripe's own message, or `registering` or `domain disabled`. Null when Stripe gives none.",
     },
   },
 };
@@ -830,9 +830,9 @@ const PARTNER_WALLET_HOST = {
     host: { type: "string", description: "Lower case, no scheme or port." },
     status: {
       type: "string",
-      enum: ["waiting_review", "registered", "refused"],
+      enum: ["registered"],
       description:
-        "`registered` once allowed: at once for the nonprofit's own website and the site's host, after Better Giving staff approve it for any other. Registration with the wallets follows on a later pass of Better Giving's scheduled job, not in the request; until then each wallet is `inactive` with `detail` `registering`.",
+        "Every listed host is `registered` at once. Registration with the wallets follows on a later pass of Better Giving's scheduled job, not in the request; until then each wallet is `inactive` with `detail` `registering`.",
     },
     wallets: {
       type: "object",
@@ -3512,7 +3512,7 @@ const partner_ops = (): IOperation[] => [
     op: {
       operationId: "put_wallet_hosts",
       summary: "Replace the hosts the nonprofit's forms are embedded on",
-      description: `Replaces the whole list and answers the rows. Each host is lower-cased and its scheme, port and path dropped; an IP address, \`localhost\` or a name that isn't a public domain is 400 \`invalid_request\` naming its index. The site's own host is always kept. A host left out is no longer the nonprofit's; one a Better Giving reviewer refused stays \`refused\` while listed. At most ${MAX_WALLET_HOSTS_PER_NPO} hosts may be waiting for review or registered at once, and ${MAX_WALLET_HOSTS_LISTED} listed. Sending the same list again changes nothing. Payments never depend on a host's status.`,
+      description: `Replaces the whole list and answers the rows. Each host is lower-cased and its scheme, port and path dropped; an IP address, \`localhost\` or a name that isn't a public domain is 400 \`invalid_request\` naming its index. The site's own host is always kept. A host left out is no longer the nonprofit's. At most ${MAX_WALLET_HOSTS_PER_NPO} hosts after duplicates collapse, the site's own host included, from at most ${MAX_WALLET_HOSTS_LISTED} entries. Sending the same list again changes nothing. Payments never depend on a host's status.`,
       security: [{ partnerKey: [] }],
       requestBody: {
         required: true,

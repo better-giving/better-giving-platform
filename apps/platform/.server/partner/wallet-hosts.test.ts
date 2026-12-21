@@ -20,7 +20,6 @@ vi.mock("#/errors/report", () => ({ report_error }));
 
 const { create_test_db } = await import("../pg/test-utils/pglite");
 const { hosted_sites } = await import("../pg/schema/hosted-sites");
-const { registrations } = await import("../pg/schema/registration");
 const { partner_wallet_hosts, partner_wallet_host_npos } =
   await import("../pg/schema/partner");
 const { rate_limit_windows } = await import("../pg/schema/rate-limit");
@@ -98,22 +97,15 @@ function fake_stripe(
 }
 
 let regs = 0;
-/** a nonprofit with a live key, its approved registration naming `website` */
-async function seed_tenant(website: string | null = null) {
+/** a nonprofit with a live key */
+async function seed_tenant() {
   regs += 1;
   const staff = (await seed_user(test_db.db, `staff-${regs}@test.com`))!;
   const npo = (await seed_npo(test_db.db, {
     registration_number: `EIN-W${regs}`,
   }))!;
   await mint_key(db(), { npo_id: npo.id, minted_by: staff.id });
-  await test_db.db.insert(registrations).values({
-    id: `reg-${regs}`,
-    r_id: staff.id,
-    o_website: website,
-    status: "03",
-    status_approved_npo_id: npo.id,
-  } as typeof registrations.$inferInsert);
-  return { npo_id: npo.id, staff_id: staff.id };
+  return { npo_id: npo.id };
 }
 
 beforeEach(async () => {
@@ -125,12 +117,12 @@ beforeEach(async () => {
 });
 
 describe("wallet host registry", () => {
-  test("the registration's own website registers by itself, and a second put makes no second create", async () => {
-    const t = await seed_tenant("https://www.Good-Cause.org/about");
+  test("a listed host is allowed in the same put and registers on the next drain, and a second put makes no second create", async () => {
+    const t = await seed_tenant();
     const stripe = fake_stripe();
 
     const first = await wh.put_wallet_hosts(db(), t.npo_id, [
-      "www.good-cause.org",
+      "https://WWW.Good-Cause.org:8443/donate?x=1",
     ]);
     expect(first).toEqual({
       ok: true,
@@ -169,7 +161,7 @@ describe("wallet host registry", () => {
     ]);
   });
   test("a host already on Stripe is found by its exact name and adopted, with no create", async () => {
-    const t = await seed_tenant("good-cause.org");
+    const t = await seed_tenant();
     const stripe = fake_stripe([
       { domain_name: "other.good-cause.org" },
       { domain_name: "good-cause.org", google_pay: { status: "inactive" } },
@@ -198,78 +190,11 @@ describe("wallet host registry", () => {
     });
   });
 
-  test("a typed host the nonprofit isn't known to own waits for review, and registers once staff approve it", async () => {
-    const t = await seed_tenant("good-cause.org");
-    const stripe = fake_stripe();
-
-    const put = await wh.put_wallet_hosts(db(), t.npo_id, [
-      "https://Shop.Example.com:8443/donate?x=1",
-    ]);
-    expect(put.ok && put.rows).toEqual([
-      {
-        host: "shop.example.com",
-        status: "waiting_review",
-        wallets: {
-          apple_pay: { state: "inactive", detail: "waiting for review" },
-          google_pay: { state: "inactive", detail: "waiting for review" },
-          link: { state: "inactive", detail: "waiting for review" },
-        },
-      },
-    ]);
-    await wh.drain_wallet_writes(db(), stripe.client);
-    await wh.sweep_wallet_domains(db(), stripe.client);
-    await wh.drain_wallet_writes(db(), stripe.client);
-    expect(stripe.calls.create).not.toHaveBeenCalled();
-
-    const reviewed = await wh.review_wallet_host(db(), {
-      npo_id: t.npo_id,
-      host: "shop.example.com",
-      decision: "approve",
-      reviewed_by: t.staff_id,
-    });
-    expect(reviewed?.status).toBe("registered");
-    await wh.drain_wallet_writes(db(), stripe.client);
-    expect(stripe.calls.create).toHaveBeenCalledExactlyOnceWith({
-      domain_name: "shop.example.com",
-    });
-  });
-
-  test("a review whose host can't be marked due records no decision", async () => {
-    const t = await seed_tenant();
-    await wh.put_wallet_hosts(db(), t.npo_id, ["shop.example.com"]);
-    await test_db.db.execute(sql`
-      create function no_due() returns trigger language plpgsql as
-      $$ begin raise exception 'due write down'; end $$`);
-    await test_db.db.execute(sql`
-      create trigger no_due before update on partner_wallet_hosts
-      for each row execute function no_due()`);
-    try {
-      await expect(
-        wh.review_wallet_host(db(), {
-          npo_id: t.npo_id,
-          host: "shop.example.com",
-          decision: "approve",
-          reviewed_by: t.staff_id,
-        })
-      ).rejects.toThrow();
-    } finally {
-      await test_db.db.execute(
-        sql`drop trigger no_due on partner_wallet_hosts`
-      );
-      await test_db.db.execute(sql`drop function no_due`);
-    }
-
-    const [row] = await test_db.db
-      .select({ review: partner_wallet_host_npos.review })
-      .from(partner_wallet_host_npos)
-      .where(eq(partner_wallet_host_npos.npo_id, t.npo_id));
-    expect(row!.review).toBe("waiting");
-  });
-
   // pglite is one connection, so two transactions can't be held open against
-  // each other: what keeps a save's upsert off a review is that both take the
-  // tenant row's lock first, which the statements each sends show
-  test("a review takes the tenant row's lock first, as a save does, so a save can't write over its decision", async () => {
+  // each other: what keeps a save and a hosted site's seed from both adding
+  // the same link is that both take the tenant row's lock first, which the
+  // statements each sends show
+  test("ensure_wallet_host takes the tenant row's lock first, as a save does", async () => {
     const t = await seed_tenant();
     await wh.put_wallet_hosts(db(), t.npo_id, ["shop.example.com"]);
     const sent: string[] = [];
@@ -286,35 +211,12 @@ describe("wallet host registry", () => {
     await wh.put_wallet_hosts(logged, t.npo_id, ["shop.example.com"]);
     expect(first()).toEqual(tenant_lock);
 
-    await wh.review_wallet_host(logged, {
-      npo_id: t.npo_id,
-      host: "shop.example.com",
-      decision: "approve",
-      reviewed_by: t.staff_id,
-    });
+    await wh.ensure_wallet_host(logged, t.npo_id, "site.better.giving");
     expect(first()).toEqual(tenant_lock);
   });
 
-  test("a refused host stays refused while listed and is never registered", async () => {
-    const t = await seed_tenant();
-    const stripe = fake_stripe();
-    await wh.put_wallet_hosts(db(), t.npo_id, ["shop.example.com"]);
-    await wh.review_wallet_host(db(), {
-      npo_id: t.npo_id,
-      host: "shop.example.com",
-      decision: "refuse",
-      reviewed_by: t.staff_id,
-    });
-    const again = await wh.put_wallet_hosts(db(), t.npo_id, [
-      "shop.example.com",
-    ]);
-    await wh.drain_wallet_writes(db(), stripe.client);
-    expect(again.ok && again.rows.map((r) => r.status)).toEqual(["refused"]);
-    expect(stripe.calls.create).not.toHaveBeenCalled();
-  });
-
   test("a key's nonprofit reads only its own row of a host it shares, and the host registers once", async () => {
-    const a = await seed_tenant("shared.example.org");
+    const a = await seed_tenant();
     const b = await seed_tenant();
     const stripe = fake_stripe();
 
@@ -330,26 +232,18 @@ describe("wallet host registry", () => {
     expect(rows_a.map((r) => [r.host, r.status])).toEqual([
       ["shared.example.org", "registered"],
     ]);
-    // b typed a host a owns: b's use of it still waits for review
     expect(rows_b.map((r) => [r.host, r.status])).toEqual([
-      ["b-only.example.org", "waiting_review"],
-      ["shared.example.org", "waiting_review"],
+      ["b-only.example.org", "registered"],
+      ["shared.example.org", "registered"],
     ]);
     expect(JSON.stringify([rows_a, rows_b])).not.toContain("pmd_");
-    expect(stripe.calls.create).toHaveBeenCalledTimes(1);
-
-    await wh.review_wallet_host(db(), {
-      npo_id: b.npo_id,
-      host: "shared.example.org",
-      decision: "approve",
-      reviewed_by: b.staff_id,
-    });
-    await wh.drain_wallet_writes(db(), stripe.client);
-    expect(stripe.calls.create).toHaveBeenCalledTimes(1);
+    expect(
+      stripe.calls.create.mock.calls.map(([p]) => p.domain_name).sort()
+    ).toEqual(["b-only.example.org", "shared.example.org"]);
   });
 
   test("a 429 holds the writer back for retry-after, the put still answers, and a later drain registers", async () => {
-    const t = await seed_tenant("good-cause.org");
+    const t = await seed_tenant();
     const stripe = fake_stripe();
     stripe.calls.create.mockRejectedValueOnce(
       new Stripe.errors.StripeRateLimitError({
@@ -386,9 +280,9 @@ describe("wallet host registry", () => {
 
   test("the sweep pages the whole Stripe list once, however many tenants there are, and runs once a day", async () => {
     const tenants = [
-      await seed_tenant("one.example.org"),
-      await seed_tenant("two.example.org"),
-      await seed_tenant("three.example.org"),
+      await seed_tenant(),
+      await seed_tenant(),
+      await seed_tenant(),
     ];
     const hosts = ["one.example.org", "two.example.org", "three.example.org"];
     for (const [i, t] of tenants.entries()) {
@@ -419,7 +313,7 @@ describe("wallet host registry", () => {
   });
 
   test("the sweep records a domain the registry didn't create as observed, and nothing ever disables one", async () => {
-    const t = await seed_tenant("ours.example.org");
+    const t = await seed_tenant();
     const stripe = fake_stripe([
       { domain_name: "theirs.example.org" },
       { domain_name: "Adopted.Example.org" },
@@ -449,12 +343,6 @@ describe("wallet host registry", () => {
       "ours.example.org",
       "adopted.example.org",
     ]);
-    await wh.review_wallet_host(db(), {
-      npo_id: t.npo_id,
-      host: "adopted.example.org",
-      decision: "approve",
-      reviewed_by: t.staff_id,
-    });
     await wh.drain_wallet_writes(db(), stripe.client);
     expect(stripe.calls.create).toHaveBeenCalledExactlyOnceWith({
       domain_name: "ours.example.org",
@@ -476,7 +364,7 @@ describe("wallet host registry", () => {
     ).toEqual(["ours.example.org"]);
   });
 
-  test("a nonprofit may hold at most the cap of hosts waiting or registered; refused ones don't count", async () => {
+  test("a nonprofit may hold at most the cap of hosts", async () => {
     const t = await seed_tenant();
     const many = Array.from(
       { length: wh.MAX_WALLET_HOSTS_PER_NPO + 1 },
@@ -490,15 +378,8 @@ describe("wallet host registry", () => {
     });
     expect(await wh.list_wallet_hosts(db(), t.npo_id)).toEqual([]);
 
-    await wh.put_wallet_hosts(db(), t.npo_id, ["h0.example.org"]);
-    await wh.review_wallet_host(db(), {
-      npo_id: t.npo_id,
-      host: "h0.example.org",
-      decision: "refuse",
-      reviewed_by: t.staff_id,
-    });
-    const at_cap = await wh.put_wallet_hosts(db(), t.npo_id, many);
-    expect(at_cap.ok && at_cap.rows).toHaveLength(many.length);
+    const at_cap = await wh.put_wallet_hosts(db(), t.npo_id, many.slice(1));
+    expect(at_cap.ok && at_cap.rows).toHaveLength(wh.MAX_WALLET_HOSTS_PER_NPO);
   });
 
   test("a host that isn't a public fqdn is refused by its index, and the tenant's own host is always kept", async () => {
@@ -525,7 +406,7 @@ describe("wallet host registry", () => {
     ]);
   });
 
-  test("a hosted site's own hostname is auto-owned and always kept by put_wallet_hosts even without event_host", async () => {
+  test("a hosted site's own hostname is always kept by put_wallet_hosts even without event_host, and a failed site's is not", async () => {
     const t = await seed_tenant();
     await test_db.db
       .insert(hosted_sites)
@@ -535,7 +416,7 @@ describe("wallet host registry", () => {
       "embed.example.org",
     ]);
     expect(put.ok && put.rows.map((r) => [r.host, r.status])).toEqual([
-      ["embed.example.org", "waiting_review"],
+      ["embed.example.org", "registered"],
       ["hope-water.better.giving", "registered"],
     ]);
 
@@ -544,7 +425,7 @@ describe("wallet host registry", () => {
       ["hope-water.better.giving", "registered"],
     ]);
 
-    // a failed hosted_sites row (e.g. colliding label) is neither auto-owned nor forced
+    // a failed hosted_sites row (e.g. colliding label) is not kept
     const failed = await seed_tenant();
     await test_db.db
       .insert(hosted_sites)
@@ -554,7 +435,7 @@ describe("wallet host registry", () => {
     ]);
     expect(
       put_failed.ok && put_failed.rows.map((r) => [r.host, r.status])
-    ).toEqual([["taken-site.better.giving", "waiting_review"]]);
+    ).toEqual([["taken-site.better.giving", "registered"]]);
     const cleared_failed = await wh.put_wallet_hosts(db(), failed.npo_id, []);
     expect(cleared_failed.ok && cleared_failed.rows).toEqual([]);
   });
@@ -714,7 +595,7 @@ describe("wallet host registry", () => {
     expect(claimed_row.enabled).toBe(true);
   });
 
-  test("ensure_wallet_host seeds idempotently without disturbing existing hosts, upgrades waiting/refused, and preserves backoff", async () => {
+  test("ensure_wallet_host seeds idempotently without disturbing existing hosts, and preserves backoff", async () => {
     const t = await seed_tenant();
     const stripe = fake_stripe();
 
@@ -733,7 +614,7 @@ describe("wallet host registry", () => {
         r.status,
       ])
     ).toEqual([
-      ["embed.example.org", "waiting_review"],
+      ["embed.example.org", "registered"],
       ["hope-water.better.giving", "registered"],
     ]);
 
@@ -765,15 +646,9 @@ describe("wallet host registry", () => {
     ).toBe(false);
     expect(stripe.calls.create).toHaveBeenCalledTimes(1);
 
-    // previously refused host is upgraded to auto, and a future backoff is preserved
+    // a host already listed stays listed, and a future backoff is preserved
     const second = await seed_tenant();
     await wh.put_wallet_hosts(db(), second.npo_id, ["second.better.giving"]);
-    await wh.review_wallet_host(db(), {
-      npo_id: second.npo_id,
-      host: "second.better.giving",
-      decision: "refuse",
-      reviewed_by: second.staff_id,
-    });
     await test_db.db
       .update(partner_wallet_hosts)
       .set({ next_attempt_at: sql`now() + interval '10 minutes'` })

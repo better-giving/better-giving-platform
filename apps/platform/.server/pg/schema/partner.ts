@@ -399,10 +399,10 @@ export const partner_wallet_hosts = pgTable(
   ]
 );
 
-/** a nonprofit's use of a wallet host, and staff's review of it. `auto` is a
- * host the nonprofit is known to own (its approved registration's website,
- * or the site host staff set); any other waits as `waiting` until staff
- * approve or refuse it */
+/** a nonprofit's use of a wallet host. every listed host is allowed: a wallet
+ * on it only takes gifts to this nonprofit. `review`, `reviewed_by` and
+ * `reviewed_at` are left from the staff review this replaced; nothing reads
+ * them, and a later release drops them */
 export const partner_wallet_host_npos = pgTable(
   "partner_wallet_host_npos",
   {
@@ -414,7 +414,8 @@ export const partner_wallet_host_npos = pgTable(
       .references(() => npos.id, { onDelete: "cascade" }),
     review: text("review")
       .$type<"auto" | "approved" | "waiting" | "refused">()
-      .notNull(),
+      .notNull()
+      .default("auto"),
     reviewed_by: text("reviewed_by").references(() => user.id, {
       onDelete: "set null",
     }),
