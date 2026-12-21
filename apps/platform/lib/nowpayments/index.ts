@@ -12,11 +12,12 @@ interface Init<T extends string> {
 const TIMEOUT_MS = 10_000;
 const RATE_PROBE_USD = 100;
 /**
- * the account pays out to usdc on polygon; nowpayments' lowercase `code` for
- * it, and no endpoint reads it. without `currency_to`, min-amount quotes the
- * coin to itself (the bare network floor), not the conversion to the payout
+ * the account pays out to usdc on base; nowpayments' lowercase `code` for it,
+ * and no endpoint reads it, so it must match the payout coin set on the
+ * account. without `currency_to`, min-amount refuses the quote. usdc on
+ * polygon (usdcmatic) was the payout until nowpayments stopped converting to it
  */
-const OUTCOME_CURRENCY = "usdcmatic";
+const OUTCOME_CURRENCY = "usdcbase";
 
 const is_positive = (x: unknown): x is number =>
   typeof x === "number" && Number.isFinite(x) && x > 0;

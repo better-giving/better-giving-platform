@@ -980,7 +980,7 @@ describe("nowpayments ipn settlement", () => {
   });
 
   // the estimate carries nowpayments' conversion spread; usdc is a dollar
-  it.each(["usdc", "usdcmatic"])(
+  it.each(["usdc", "usdcmatic", "usdcbase"])(
     "records a %s outcome and fee at a dollar a unit, whatever the live estimate says",
     async (usdc) => {
       await seed_donation();
@@ -995,6 +995,7 @@ describe("nowpayments ipn settlement", () => {
       } finally {
         usd_rates.usdc = 1;
         delete usd_rates.usdcmatic;
+        delete usd_rates.usdcbase;
       }
 
       const [row] = await settlements();
