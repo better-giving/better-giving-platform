@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { safeParse } from "valibot";
 import { describe, expect, it } from "vitest";
@@ -11,7 +12,6 @@ import { org_slug, segment, slug } from "./index";
 
 const routes_dir = path.resolve(import.meta.dirname, "../../src/routes");
 const exts = [".ts", ".tsx", ".js", ".jsx"];
-const probe = path.join(routes_dir, "segment-enum-probe");
 
 function derived_segments(dir: string): string[] {
   const segs = new Set<string>();
@@ -49,22 +49,39 @@ const otherwise_ok = (word: string) =>
 
 describe("reserved segments", () => {
   it("derives the committed top-level list from src/routes", () => {
-    fs.rmSync(probe, { recursive: true, force: true });
     expect(derived_segments(routes_dir)).toEqual([...top_level_route_segments]);
+  });
 
-    fs.mkdirSync(probe);
-    fs.writeFileSync(
-      path.join(probe, "route.tsx"),
-      "export default function Page() { return null; }\n"
-    );
+  // the derivation runs on a throwaway folder, never inside src/routes: a
+  // probe route there is seen by every other test file walking the tree
+  // while this one runs
+  it("picks up a new top-level route the way src/routes would add it", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "route-segments-"));
+    const write = (file: string) => {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), "");
+    };
     try {
-      const derived = derived_segments(routes_dir);
-      expect(derived).toContain("segment-enum-probe");
-      expect(derived).not.toEqual([...top_level_route_segments]);
+      write("_app.pricing/route.tsx");
+      write("_app.tsx");
+      write("api.npos.$id.ts");
+      write("$org.tsx");
+      write("donate.$id/index.ts");
+      write("drafts/notes.md");
+      write("_app.logout.test.ts");
+      write(".hidden.ts");
+      expect(derived_segments(dir)).toEqual(["api", "donate", "pricing"]);
+
+      write("segment-enum-probe/route.tsx");
+      expect(derived_segments(dir)).toEqual([
+        "api",
+        "donate",
+        "pricing",
+        "segment-enum-probe",
+      ]);
     } finally {
-      fs.rmSync(probe, { recursive: true, force: true });
+      fs.rmSync(dir, { recursive: true, force: true });
     }
-    expect(derived_segments(routes_dir)).toEqual([...top_level_route_segments]);
   });
 
   it("rejects every top-level segment and reserved word, and keeps organizations", () => {
