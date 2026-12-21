@@ -62,6 +62,11 @@ import { refresh_site } from "./sites";
 let t: TestDb;
 const as_db = (x: unknown) => x as DbOrTx;
 
+// a concurrent write's stamp, as `next_stamp` in registry.ts moves it: `now()`
+// alone can equal the row's stamp on the test database's 1 ms clock, and the
+// guarded write would read the row as unchanged and overwrite it
+const moved_stamp = sql`greatest(now(), ${hosted_sites.updated_at} + interval '1 millisecond')`;
+
 beforeAll(async () => {
   t = await create_test_db();
 }, 30_000);
@@ -1372,7 +1377,7 @@ describe("failures", () => {
       await put(label, body, attempt);
       await t.db
         .update(hosted_sites)
-        .set({ state: "live", updated_at: sql`now()` })
+        .set({ state: "live", updated_at: moved_stamp })
         .where(eq(hosted_sites.npo_id, npo.id));
       throw new HostingError({
         status: 504,
@@ -1395,7 +1400,7 @@ describe("failures", () => {
     const paused_mid_send = async (): Promise<ISendResult> => {
       await t.db
         .update(hosted_sites)
-        .set({ state: "paused", updated_at: sql`now()` })
+        .set({ state: "paused", updated_at: moved_stamp })
         .where(eq(hosted_sites.npo_id, npo.id));
       return { status: 500, reason: null, excerpt: "" };
     };
