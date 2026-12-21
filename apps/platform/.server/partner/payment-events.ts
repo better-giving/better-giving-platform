@@ -68,6 +68,36 @@ export async function emit_payment_event(
   });
 }
 
+/** what moved the nonprofit's share of a payment after it settled */
+export type ShareChange = "distributed" | "transferred" | "rebooked";
+
+/**
+ * writes `payment.updated` when the nonprofit's share of a partner's payment
+ * changed: it was distributed (`allocation` or `stripe_payout` appear), its
+ * Stripe transfer was made, or a refused transfer rebooked it pooled. the data
+ * is the payment as `GET /payments/{id}` reads it in this transaction. a share
+ * of another nonprofit, a donation no partner made and a repeat of the same
+ * change write nothing. returns the pushes to send after the commit; it never
+ * throws
+ */
+export async function emit_payment_updated(
+  tx: DbOrTx,
+  a: { donation_id: string; npo_id: number; change: ShareChange }
+): Promise<IMsg[]> {
+  return guarded(tx, async (tx) => {
+    const p = await partner_of(tx, a.donation_id);
+    if (!p || p.npo_id !== a.npo_id) return [];
+    const body = await payment_of(tx, p.npo_id, a.donation_id);
+    if (!body) return [];
+    return emit_event(tx, {
+      npo_id: p.npo_id,
+      type: "payment.updated",
+      dedupe_key: `payment.updated:${a.change}:${a.donation_id}`,
+      data: body,
+    });
+  });
+}
+
 export interface IArrivalArgs {
   donation_id: string;
   coin: string;

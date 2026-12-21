@@ -2322,7 +2322,27 @@ const PARTNER_PAYMENT = {
         repeat_of: { type: ["string", "null"] },
       },
     },
+    allocation: {
+      ...D_ALLOCATION,
+      type: ["object", "null"],
+      description:
+        "How this payment's net, after fees, was split across the nonprofit's three balances, in whole percents that sum to 100, as it settled: a later change to the dashboard's allocation leaves it. Null until the payment settles and its share is distributed (`payment.updated` says when), and null for a share sent to the nonprofit's own Stripe account (`stripe_payout`). An older event's `data` can lack it: read that as null.",
+    },
+    stripe_payout: {
+      type: ["string", "null"],
+      enum: ["sending", "paid", "not_sent", "reversed", "kept", "repaid", null],
+      description:
+        "For a share sent to the nonprofit's own Stripe account, how far it got: `sending` while the transfer is on its way, `paid` once it reached the account, `not_sent` when no transfer was made within 24 hours or the payment was refunded before one, `reversed` when a refund took the transfer back, `kept` when a refund could not take it back and the nonprofit owes the amount to Better Giving, and `repaid` once nothing is owed. Null for a share Better Giving holds (`allocation`) and until the share is distributed. `sending` turns `not_sent` by time alone, with no event; read the payment for its current state. An older event's `data` can lack it: read that as null.",
+    },
   },
+};
+
+/** `payment.updated`'s `data` (`emit_payment_updated`): the payment as
+ * `GET /payments/{id}` reads it */
+const PARTNER_PAYMENT_UPDATED = {
+  ...PARTNER_PAYMENT,
+  description:
+    "The payment as `GET /payments/{id}` reads it, after its share changed: it was distributed (`allocation` or `stripe_payout` set), its transfer to the nonprofit's own Stripe account was made (`paid`), or a refused transfer left the share with Better Giving (`allocation` set, `stripe_payout` null). A share is distributed shortly after its payment settles, so `payment.settled` usually carries both null and this event follows it. Each change is sent once. Refunds and disputes move `stripe_payout` under their own events, and `sending` turns `not_sent` with no event: read the payment for its current state. An endpoint takes the types stored on it, so one whose `types` do not list `payment.updated` needs it added (`PATCH /webhook-endpoints/{id}`).",
 };
 
 /** a payment event's `data` (`.server/partner/payment-events.ts`): the payment
@@ -2710,6 +2730,10 @@ const EVENT_PUSHES: Record<EventType, { summary: string; data: Json }> = {
   "payment.expired": {
     summary: "A payment was cancelled or expired unpaid",
     data: ref("PartnerPaymentEvent"),
+  },
+  "payment.updated": {
+    summary: "Where a settled payment's share went changed",
+    data: ref("PartnerPaymentUpdated"),
   },
   "payment.refunded": {
     summary: "A payment was refunded, in whole or in part",
@@ -4688,6 +4712,7 @@ export function openapi_doc(origin: string) {
         PartnerWalletHosts: PARTNER_WALLET_HOSTS,
         PartnerPayment: PARTNER_PAYMENT,
         PartnerPaymentEvent: PARTNER_PAYMENT_EVENT,
+        PartnerPaymentUpdated: PARTNER_PAYMENT_UPDATED,
         PartnerReversal: PARTNER_REVERSAL,
         PartnerPayoutSettled: PARTNER_PAYOUT_SETTLED,
         PartnerPayoutReturned: PARTNER_PAYOUT_RETURNED,

@@ -1,8 +1,14 @@
 import { and, eq, sql } from "drizzle-orm";
+import { type IAllocation, is_cancelled_duplicate } from "@/donations";
+import { is_reversed } from "@/donations/settle";
 import { snap } from "@/helpers/decimal";
+import { routed_kind, type TRoutedKind } from "@/stripe-connect/sent";
 import type { DbOrTx } from "../pg/queries/helpers";
+import { owed_on_gift, owed_open_on_gift } from "../pg/queries/owed";
+import { dists } from "../pg/schema/dist";
 import { donation_settlements, donations } from "../pg/schema/donation";
 import { type IPartnerArrival, partner_payments } from "../pg/schema/partner";
+import { allocation_row } from "./dashboard/rows";
 
 /** `n` in its shortest round-trip digits as a plain decimal string, never in
  * exponent form. not `toFixed`: past a double's precision it prints binary
@@ -96,9 +102,25 @@ export async function payment_of(
       coin: donations.currency,
       coin_parts: sql<number>`${donations.amount_base} + ${donations.amount_tip} + ${donations.amount_fee_allowance}`,
       occurred_at: donations.updated_at,
+      dist_status: dists.status,
+      alloc: dists.alloc,
+      routed_to: dists.stripe_routed_to,
+      transfer_id: dists.stripe_transfer_id,
+      owed_back: owed_on_gift(dists.donation_id, dists.to_id),
+      owed_open: owed_open_on_gift(dists.donation_id, dists.to_id),
+      dist_created_at: dists.date_created,
     })
     .from(partner_payments)
     .innerJoin(donations, eq(donations.id, partner_payments.donation_id))
+    // the nonprofit's share, written when the gift is distributed after it
+    // settles
+    .leftJoin(
+      dists,
+      and(
+        eq(dists.donation_id, partner_payments.donation_id),
+        eq(dists.to_id, partner_payments.npo_id)
+      )
+    )
     .where(
       and(
         eq(partner_payments.npo_id, npo_id),
@@ -128,6 +150,63 @@ export async function payment_of(
     fee: null,
     occurred_at: new Date(row.occurred_at).toISOString(),
     ...(arrival && { arrival }),
+    ...split_of(
+      row.status,
+      // both are set on every dist, so null means the gift has none yet
+      row.dist_status && row.dist_created_at
+        ? {
+            status: row.dist_status,
+            alloc: row.alloc,
+            routed_to: row.routed_to,
+            transfer_id: row.transfer_id,
+            owed_back: row.owed_back,
+            owed_open: row.owed_open,
+            created_at: row.dist_created_at,
+          }
+        : null
+    ),
+  };
+}
+
+interface IDistSplit {
+  status: "settled" | "refunded" | "refunded_loss";
+  alloc: IAllocation | null;
+  routed_to: string | null;
+  transfer_id: string | null;
+  owed_back: boolean;
+  owed_open: boolean;
+  created_at: string;
+}
+
+/** where the nonprofit's share went: `allocation` is its split into grants,
+ * savings and investments, `stripe_payout` how far a share routed to the
+ * nonprofit's own Stripe account got. both are null until the gift is
+ * distributed, and a routed share has no split */
+function split_of(
+  donation_status: string,
+  d: IDistSplit | null
+): {
+  allocation: ReturnType<typeof allocation_row> | null;
+  stripe_payout: TRoutedKind | null;
+} {
+  if (!d) return { allocation: null, stripe_payout: null };
+  if (!d.routed_to) {
+    return {
+      allocation: d.alloc ? allocation_row(d.alloc) : null,
+      stripe_payout: null,
+    };
+  }
+  // kept and repaid read as refunded, and a cancelled duplicate made no refund
+  const cancelled = is_cancelled_duplicate(donation_status, d.status);
+  return {
+    allocation: null,
+    stripe_payout: routed_kind({
+      transfer_id: d.transfer_id,
+      reversed: is_reversed(d.status),
+      kept: !cancelled && d.owed_back,
+      owing: d.owed_open,
+      routed_at: d.created_at,
+    }),
   };
 }
 

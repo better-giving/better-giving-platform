@@ -10,6 +10,7 @@ import {
   vi,
 } from "vitest";
 import { seed_npo } from "#/__tests__/fixtures/funds";
+import { events_of, seed_partner } from "#/__tests__/fixtures/partner";
 import type { IConnectTransferPayload } from "@/queue";
 import type { IInput, IParts } from "@/types/donation-dist";
 import type { DbOrTx } from "../pg/queries/helpers";
@@ -19,6 +20,12 @@ import { dists } from "../pg/schema/dist";
 import { donations } from "../pg/schema/donation";
 import { npos } from "../pg/schema/npo";
 import { owed_amounts } from "../pg/schema/owed";
+import {
+  partner_events,
+  partner_keys,
+  partner_payments,
+  partner_tenants,
+} from "../pg/schema/partner";
 import { payouts } from "../pg/schema/payout";
 import { donation_takes } from "../pg/schema/take";
 import type { TestDb } from "../pg/test-utils/pglite";
@@ -40,6 +47,7 @@ const stripe = vi.hoisted(() => ({
 }));
 const report_error = vi.hoisted(() => vi.fn());
 const enqueue = vi.hoisted(() => vi.fn(async (..._msgs: unknown[]) => {}));
+const schedule = vi.hoisted(() => vi.fn(async (..._msgs: unknown[]) => {}));
 
 vi.mock("../pg/db", () => ({
   db: new Proxy(
@@ -68,7 +76,7 @@ vi.mock("../pg/queries/dist", async (importOriginal) => {
     dist_stripe_transfer_set: vi.fn(real.dist_stripe_transfer_set),
   };
 });
-vi.mock("../kit/queue", () => ({ enqueue }));
+vi.mock("../kit/queue", () => ({ enqueue, schedule }));
 vi.mock("../kit/slack", () => ({ fiat_monitor: { send_alert: vi.fn() } }));
 vi.mock("#/errors/report", () => ({ report_error }));
 vi.mock("../env", async (importOriginal) => {
@@ -250,6 +258,10 @@ beforeEach(async () => {
   await db().delete(donation_takes);
   await db().delete(payouts);
   await db().delete(bal_txs);
+  await db().delete(partner_events);
+  await db().delete(partner_payments);
+  await db().delete(partner_keys);
+  await db().delete(partner_tenants);
   await db().delete(dists);
   await db().delete(donations);
   await db().delete(npos);
@@ -1099,5 +1111,54 @@ describe("a share rebooked pooled after its transfer was refused", () => {
     expect(after!.cash).toBe(0);
     const [payout] = await db().select().from(payouts);
     expect([payout!.amount, payout!.type]).toEqual([100, "refunded"]);
+  });
+});
+
+describe("a partner site's payment follows its routed share", () => {
+  const pushed = (calls: unknown[][]) =>
+    calls.flat().filter((m) => (m as { id: string }).id === "partner-event");
+
+  test("the transfer reaching the account is told once, as paid", async () => {
+    const { npo, payload } = await settle_routed();
+    await seed_partner(db(), { npo_id: npo.id, donation_id: DON_ID });
+
+    await transfer_routed_dist(payload, RETRY);
+    await transfer_routed_dist(payload, RETRY);
+
+    const events = await events_of(db(), npo.id);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      type: "payment.updated",
+      data: { id: DON_ID, allocation: null, stripe_payout: "paid" },
+    });
+    expect(pushed(schedule.mock.calls)).toHaveLength(1);
+  });
+
+  test("a refused transfer is told with the split it was booked by", async () => {
+    const { npo, payload } = await settle_routed(100, {
+      cash: 60,
+      liq: 40,
+      lock: 0,
+    });
+    await seed_partner(db(), { npo_id: npo.id, donation_id: DON_ID });
+    stripe.transfers.create.mockRejectedValueOnce(
+      new Stripe.errors.StripeInvalidRequestError({
+        message: "No such destination",
+        code: "resource_missing",
+      })
+    );
+
+    await transfer_routed_dist(payload, RETRY);
+
+    const events = await events_of(db(), npo.id);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      type: "payment.updated",
+      data: {
+        allocation: { grants_pct: 60, savings_pct: 40, investments_pct: 0 },
+        stripe_payout: null,
+      },
+    });
+    expect(pushed(enqueue.mock.calls)).toHaveLength(1);
   });
 });
