@@ -9,7 +9,12 @@ import { useRemixForm } from "remix-hook-form";
 import { use_submit_event } from "#/analytics";
 import { CountryCombo } from "#/components/country-combo";
 import type { IRegStartFv } from "@/reg";
-import { ein_type, reg_start_fv, type TOrgType } from "@/reg/schema";
+import {
+  ein_type,
+  org_type_labels,
+  reg_start_fv,
+  type TOrgType,
+} from "@/reg/schema";
 
 type TBase = "us" | "intl";
 type TUsType = Exclude<TOrgType, "other">;
@@ -22,19 +27,18 @@ const base_opts: { value: TBase; label: string }[] = [
 const us_type_opts: { value: TUsType; label: string; description: string }[] = [
   {
     value: "501c3",
-    label: "U.S. 501(c)(3) nonprofit",
+    label: org_type_labels["501c3"],
     description: "You have an IRS determination letter.",
   },
   {
     value: "us-npo-no-irs-letter",
-    label: "U.S. nonprofit corporation without an IRS determination letter",
+    label: org_type_labels["us-npo-no-irs-letter"],
     description:
       "Incorporated in a U.S. state. You'll apply for fiscal sponsorship.",
   },
   {
     value: "us-model-c",
-    label:
-      "U.S. individual, unincorporated group, or company running a charitable project",
+    label: org_type_labels["us-model-c"],
     description:
       "Not a nonprofit corporation. You'll apply for fiscal sponsorship.",
   },

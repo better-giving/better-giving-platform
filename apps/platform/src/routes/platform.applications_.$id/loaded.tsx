@@ -6,8 +6,17 @@ import { list_url } from "#/routes/platform.applications/list-url";
 import type { V2RecipientAccount } from "#/types/bank-details";
 import { doc_href } from "@/docs";
 import type { IReg } from "@/reg";
+import { agreement_of } from "@/reg/agreement";
+import { Progress } from "@/reg/progress";
+import { is_fs_type, org_type_labels } from "@/reg/schema";
 import { is_stripe_only, lost_payout } from "./approvable";
 import { Container } from "./container";
+
+const usd = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 0,
+});
 
 export default function Loaded(
   props: IReg & {
@@ -25,6 +34,22 @@ export default function Loaded(
       : props.status === "04"
         ? "rejected"
         : null;
+
+  const path_a = props.o_type === "us-npo-no-irs-letter";
+  const model_c = props.o_type === "us-model-c";
+  // path b names whose account the payout goes to on its project step
+  const holder_row = model_c && props.o_payout_holder_name && (
+    <Row label="Account must be in the name of">
+      <span className="grid gap-1">
+        <span>{props.o_payout_holder_name}</span>
+        <span className="text-gray-11">
+          {props.o_payout_holder_name === props.o_name
+            ? "The project"
+            : "Responsible individual"}
+        </span>
+      </span>
+    </Row>
+  );
 
   return (
     <>
@@ -64,11 +89,60 @@ export default function Loaded(
       </div>
 
       <Container title="nonprofit application">
-        <div className="grid sm:grid-cols-[auto_auto_1fr]">
-          {props.o_type === "501c3" ? (
+        <dl className="grid sm:grid-cols-[auto_auto_1fr]">
+          {props.o_type && (
+            <Row label="Organization type">{org_type_labels[props.o_type]}</Row>
+          )}
+          {path_a && (
+            <>
+              <Row label="Articles of incorporation">
+                <MaybeDoc url={props.o_articles_of_incorporation} />
+              </Row>
+              <Row label="Certificate of good standing">
+                <MaybeDoc url={props.o_good_standing_cert} />
+              </Row>
+              <Row label="IRS EIN letter">
+                <MaybeDoc url={props.o_ein_letter} />
+              </Row>
+            </>
+          )}
+          {model_c && (
+            <>
+              <Row label="W-9">
+                {props.o_w9_doc_eid ? (
+                  <DocLink
+                    url={`/api/anvil-doc/${props.o_w9_doc_eid}`}
+                    label="Signed W-9"
+                    direct
+                  />
+                ) : (
+                  "N/A"
+                )}
+              </Row>
+              <Row label="Government IDs">
+                <ul className="grid gap-2 w-full">
+                  {(props.o_responsible_individuals ?? []).map((p, i) => (
+                    <li
+                      key={i}
+                      className="grid sm:grid-cols-[minmax(0,14rem)_1fr] gap-x-4"
+                    >
+                      <span>{p.name}</span>
+                      <DocLink url={p.id_doc} />
+                    </li>
+                  ))}
+                </ul>
+              </Row>
+            </>
+          )}
+          {props.o_type === "501c3" || path_a ? (
             <Row label="EIN">{props.o_ein}</Row>
-          ) : (
+          ) : model_c ? null : (
             <Row label="Registration No.">{props.o_registration_number}</Row>
+          )}
+          {path_a && (
+            <Row label="State of incorporation">
+              {props.o_incorporation_state}
+            </Row>
           )}
           <Row label="HQ Country">{props.o_hq_country}</Row>
           <Row label="Countries active in">
@@ -88,16 +162,13 @@ export default function Loaded(
               <DocLink url={props.o_proof_of_reg} />
             </Row>
           )}
-          {props.o_fsa_signed_doc_url && (
-            <Row label="Fiscal sponsorship agreement">
-              <DocLink url={props.o_fsa_signed_doc_url} direct />
-            </Row>
-          )}
-        </div>
+        </dl>
       </Container>
+      {is_fs_type(props.o_type) && <Agreement {...props} />}
       {props.bank && (
         <Container title="Banking details">
           <dl className="grid sm:grid-cols-[auto_auto_1fr]">
+            {holder_row}
             {props.bank.displayFields.map((f) => (
               <Row key={f.label} label={f.label}>
                 {f.value}
@@ -137,6 +208,7 @@ export default function Loaded(
         <Container title="Banking details">
           <dl className="grid sm:grid-cols-[auto_auto_1fr]">
             {/* our own registration data — it outlives a wise outage */}
+            {holder_row}
             <Row label="Bank statement document">
               {props.o_bank_statement ? (
                 <DocLink url={props.o_bank_statement} />
@@ -180,11 +252,115 @@ export default function Loaded(
   );
 }
 
-/** `direct`: the signing provider hosts the file, so its own link is the link */
-function DocLink({ url, direct }: { url: string; direct?: boolean }) {
+/** the agreement's grantee and its attachment a, as they went into the
+ * agreement */
+function Agreement(props: IReg) {
+  const a = agreement_of(props);
+  const people = props.o_responsible_individuals ?? [];
+  const model_c = props.o_type === "us-model-c";
+  const attachment = new Progress(props, false).attachment_a;
+  return (
+    <Container title="Fiscal sponsorship agreement">
+      <dl className="grid sm:grid-cols-[auto_auto_1fr]">
+        <Row label="Grantee legal name">{a.legal_name}</Row>
+        <Row label="Entity type">{a.entity_type}</Row>
+        <Row label="Organized under the laws of">{a.jurisdiction}</Row>
+        <Row label="EIN or registration number">
+          {a.registration_number || (
+            <span className="text-gray-11">None given</span>
+          )}
+        </Row>
+        {!attachment && props.o_project_description && (
+          <Row label="Project description">
+            <span className="whitespace-pre-line">
+              {props.o_project_description}
+            </span>
+          </Row>
+        )}
+      </dl>
+      {attachment && (
+        <>
+          <h3 className="p-3 text-sm font-semibold">Attachment A</h3>
+          <dl className="grid sm:grid-cols-[auto_auto_1fr]">
+            <Row label="Project name">{a.project_name}</Row>
+            <Row label="Purpose">{a.project_purpose}</Row>
+            <Row label="Main activities">{a.project_activities}</Row>
+            <Row label="Countries and locations">{a.project_locations}</Row>
+            <Row label="Expected budget for the next 12 months">
+              {model_c && props.o_budget_doc ? (
+                <DocLink url={props.o_budget_doc} />
+              ) : model_c ? (
+                <span className="grid gap-1">
+                  <span>
+                    {props.o_budget_amount != null
+                      ? `${usd.format(props.o_budget_amount)} USD`
+                      : "N/A"}
+                  </span>
+                  {props.o_budget_costs && (
+                    <span className="text-gray-11 whitespace-pre-line">
+                      {props.o_budget_costs}
+                    </span>
+                  )}
+                </span>
+              ) : (
+                <span className="whitespace-pre-line">
+                  {a.project_budget_summary}
+                </span>
+              )}
+            </Row>
+            <Row label="Responsible individuals">
+              {model_c ? (
+                <ul className="grid gap-2 w-full">
+                  {people.map((p, i) => (
+                    <li
+                      key={i}
+                      className="grid sm:grid-cols-[minmax(0,14rem)_minmax(0,10rem)_1fr] gap-x-4"
+                    >
+                      <span className="font-semibold">{p.name}</span>
+                      <span className="text-gray-11">{p.role}</span>
+                      <span className="text-gray-11 break-all">{p.email}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <span className="whitespace-pre-line">
+                  {a.project_individuals}
+                </span>
+              )}
+            </Row>
+            <Row label="How results are made public">
+              {a.project_public_results}
+            </Row>
+          </dl>
+        </>
+      )}
+      {props.o_fsa_signed_doc_url && (
+        <dl className="grid sm:grid-cols-[auto_auto_1fr]">
+          <Row label="Signed agreement">
+            <DocLink url={props.o_fsa_signed_doc_url} direct />
+          </Row>
+        </dl>
+      )}
+    </Container>
+  );
+}
+
+function MaybeDoc({ url }: { url?: string | null }) {
+  return url ? <DocLink url={url} /> : "N/A";
+}
+
+interface IDocLink {
+  url: string;
+  /** the link's text; the url itself when not given */
+  label?: string;
+  /** the file is served by its url as it is, not through `doc_href` */
+  direct?: boolean;
+}
+
+function DocLink({ url, label, direct }: IDocLink) {
   return (
     <ExtLink href={direct ? url : doc_href(url)} className="link">
-      <span className="break-all">{url}</span>
+      <span className="break-all">{label ?? url}</span>
       <SquareArrowOutUpRight className="inline relative bottom-px ml-2 icon-md" />
     </ExtLink>
   );
