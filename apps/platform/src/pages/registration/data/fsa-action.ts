@@ -8,6 +8,7 @@ import { wizard_exit } from "#/pages/registration/data/step-loader";
 import { resp } from "@/helpers/https";
 import { msg } from "@/queue";
 import type { IFsaSigner, IReg } from "@/reg";
+import { agreement_of } from "@/reg/agreement";
 import { Progress } from "@/reg/progress";
 import { fsa_docs_or_signer, type IFsaDocs, reg_id } from "@/reg/schema";
 import { FOREIGN_DOC, may_store_doc } from "$/doc-access";
@@ -15,39 +16,17 @@ import { stripe as stripe_env } from "$/env";
 import { enqueue } from "$/kit/queue";
 import { reg_fsa_packet, reg_get } from "$/pg/queries/registration";
 
-/** who signs, and over which documents: the ones posted by the documentation
- * form, or the ones already on the row when the sign-result page asks for the
- * packet again. */
-const signer_of = (reg: IReg, docs_or_eid: IFsaDocs | string): IFsaSigner => {
-  const prog = new Progress(reg, stripe_env.connect_routing);
-  let r: Progress["org"];
-  let docs: IFsaDocs;
-  if (typeof docs_or_eid === "string") {
-    const d = prog.docs_fsa;
-    if (!d) {
-      throw resp.status(
-        400,
-        `registration: ${reg.id} doesn't contain fsa docs`
-      );
-    }
-    r = d;
-    docs = {
-      o_registration_number: d.o_registration_number,
-      o_legal_entity_type: d.o_legal_entity_type,
-      o_project_description: d.o_project_description,
-      o_proof_of_reg: d.o_proof_of_reg,
-      r_proof_of_identity: d.r_proof_of_identity,
-    };
-  } else {
-    r = prog.org_type;
-    if (!r) {
-      throw resp.status(
-        400,
-        `registration not ready for FSA signing: ${reg.id}`
-      );
-    }
-    docs = docs_or_eid;
-  }
+/** who signs, and over which answers: the row as it stands, with the
+ * agreement form's answers on top when the form is what posted. undefined
+ * when that leaves the agreement step unanswered. */
+const signer_of = (
+  reg: IReg,
+  docs: IFsaDocs | undefined
+): IFsaSigner | undefined => {
+  const merged: IReg = { ...reg, ...docs };
+  const prog = new Progress(merged, stripe_env.connect_routing);
+  const r = prog.docs_fsa;
+  if (!r) return undefined;
   return {
     first_name: r.r_first_name,
     last_name: r.r_last_name,
@@ -55,7 +34,7 @@ const signer_of = (reg: IReg, docs_or_eid: IFsaDocs | string): IFsaSigner => {
     role: r.r_org_role === "other" ? (r.r_org_role_other ?? "") : r.r_org_role,
     org_name: r.o_name,
     org_hq_country: r.o_hq_country,
-    docs,
+    agreement: agreement_of(merged),
   };
 };
 
@@ -93,8 +72,8 @@ export const action: ActionFunction = async ({ request, params, url }) => {
   if (typeof docs_or_eid !== "string") {
     const { o_proof_of_reg: por, r_proof_of_identity: poi } = docs_or_eid;
     const own =
-      may_store_doc(user.id, por, reg.o_proof_of_reg) &&
-      may_store_doc(user.id, poi, reg.r_proof_of_identity);
+      (por == null || may_store_doc(user.id, por, reg.o_proof_of_reg)) &&
+      (poi == null || may_store_doc(user.id, poi, reg.r_proof_of_identity));
     if (!own) throw resp.status(400, FOREIGN_DOC);
   }
 
@@ -103,7 +82,16 @@ export const action: ActionFunction = async ({ request, params, url }) => {
   // packet write re-checks it.
   const exit = wizard_exit(reg, 3);
   if (exit) return redirect(exit);
-  const signer = signer_of(reg, docs_or_eid);
+  const signer = signer_of(
+    reg,
+    typeof docs_or_eid === "string" ? undefined : docs_or_eid
+  );
+  if (!signer) {
+    throw resp.status(
+      400,
+      "Answer every question on the agreement, then sign."
+    );
+  }
 
   const from = new URL(url);
   from.pathname = href("/register/:reg_id/sign-result", { reg_id: rid });

@@ -1,13 +1,18 @@
 import { href, NavLink } from "react-router";
-import type { IReg } from "@/reg";
-import { EDITABLE } from "@/reg/schema";
+import type { IReg, TOrgType } from "@/reg";
+import { EDITABLE, ein_type } from "@/reg/schema";
 
 type Props = {
   reg: IReg;
   classes?: string;
 };
 
-const type_label = { "501c3": "U.S. 501(c)(3)", other: "International" };
+const type_label: Record<TOrgType, string> = {
+  "501c3": "U.S. 501(c)(3)",
+  "us-npo-no-irs-letter": "U.S. nonprofit corporation",
+  "us-model-c": "U.S. project (individual or group)",
+  other: "International",
+};
 
 /** the one answer the wizard never asks again: what the applicant said they
  * are. Stored rows exist with no identity and even with no type at all, so
@@ -16,7 +21,8 @@ const type_label = { "501c3": "U.S. 501(c)(3)", other: "International" };
 export function IdentitySummary({ reg, classes = "" }: Props) {
   const label = reg.o_type && type_label[reg.o_type];
   const detail = (() => {
-    if (reg.o_type === "501c3") return reg.o_ein ? `EIN ${reg.o_ein}` : "";
+    if (ein_type(reg.o_type)) return reg.o_ein ? `EIN ${reg.o_ein}` : "";
+    if (reg.o_type === "us-model-c") return "";
     if (reg.o_type === "other") {
       return [reg.o_hq_country, reg.o_registration_number]
         .filter(Boolean)

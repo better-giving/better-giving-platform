@@ -14,7 +14,13 @@ import { resp } from "@/helpers/https";
 import { msg } from "@/queue";
 import type { IReg, IRegStartFv } from "@/reg";
 import { Progress } from "@/reg/progress";
-import { EDITABLE, reg_id, reg_new, reg_start_fv } from "@/reg/schema";
+import {
+  EDITABLE,
+  ein_type,
+  reg_id,
+  reg_new,
+  reg_start_fv,
+} from "@/reg/schema";
 import { stripe as stripe_env } from "$/env";
 import { enqueue } from "$/kit/queue";
 import { db } from "$/pg/db";
@@ -66,8 +72,8 @@ export const change_identity = async (
 
   // the same gate creating an application passes: a listing with members
   // behind it is the only one that can invite this registrant in.
-  const [rn, country] = identity_regnum(parsed);
-  const owned = await npo_owned_by_regnum(rn, country);
+  const regnum = identity_regnum(parsed);
+  const owned = regnum && (await npo_owned_by_regnum(...regnum));
   if (owned) return { duplicate: { name: owned.name } } satisfies IDuplicate;
 
   /* the identity columns always travel as a unit (`reg_new`), so all three are
@@ -81,25 +87,33 @@ export const change_identity = async (
    * number or a new country does it just as completely, and leaves `o_type`
    * untouched. Re-submitting the identity unchanged strands nothing. */
   const prev_rn =
-    reg.o_type === "501c3" ? reg.o_ein : reg.o_registration_number;
-  const replaced = switched || rn !== prev_rn || country !== reg.o_hq_country;
+    reg.o_type === "other"
+      ? reg.o_registration_number
+      : ein_type(reg.o_type)
+        ? reg.o_ein
+        : undefined;
+  const replaced =
+    switched ||
+    (regnum?.[0] ?? null) !== (prev_rn ?? null) ||
+    parsed.o_hq_country !== reg.o_hq_country;
 
   const attrs: TRegAttrs = {
     // back to draft, as any edit of a rejected application is
     status: "01",
-    ...(parsed.o_type === "501c3"
+    o_type: parsed.o_type,
+    o_hq_country: parsed.o_hq_country,
+    ...(parsed.o_type === "other"
       ? {
-          o_type: parsed.o_type,
-          o_ein: parsed.o_ein,
-          o_hq_country: parsed.o_hq_country,
-          ...(switched && { o_registration_number: null }),
-        }
-      : {
-          o_type: parsed.o_type,
-          o_hq_country: parsed.o_hq_country,
           o_registration_number: parsed.o_registration_number,
           ...(switched && { o_ein: null }),
-        }),
+        }
+      : parsed.o_type === "us-model-c"
+        ? // the agreement asks path b for its number, if it has one
+          switched && { o_ein: null, o_registration_number: null }
+        : {
+            o_ein: parsed.o_ein,
+            ...(switched && { o_registration_number: null }),
+          }),
   };
 
   if (replaced) {
@@ -111,12 +125,18 @@ export const change_identity = async (
     // agreement by, so a surviving one keeps the superseded document
     // downloadable by anyone holding its link.
     attrs.o_fsa_doc_eid = null;
-    // the two documents that assert something about *the entity*: its legal
-    // form and its proof of registration. The project description (what the
-    // work is) and the registrant's own ID both survive — neither is a claim
-    // about the entity that just changed.
+    // the answers that assert something about *the entity*: its legal name
+    // and form, where it is organized, and its registration documents. The
+    // project (what the work is, who runs it) and the registrant's own ID
+    // survive — neither is a claim about the entity that just changed.
     attrs.o_legal_entity_type = null;
     attrs.o_proof_of_reg = null;
+    attrs.o_legal_name = null;
+    attrs.o_jurisdiction = null;
+    attrs.o_incorporation_state = null;
+    attrs.o_articles_of_incorporation = null;
+    attrs.o_good_standing_cert = null;
+    attrs.o_ein_letter = null;
     // banking is deliberately not among them: `o_bank_id`/`o_bank_statement`
     // survive the switch, so `Progress.banking` stays satisfied and step 4
     // never re-prompts. moving the payout is the applicant's to redo there.

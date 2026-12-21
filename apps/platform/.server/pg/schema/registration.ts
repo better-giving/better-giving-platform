@@ -46,8 +46,7 @@ export const registrations = pgTable(
     o_active_in_countries: text("o_active_in_countries").array(),
     o_slug: text("o_slug"),
 
-    // org type (step 3). text, not an enum: the u.s. fiscal sponsorship
-    // values (`reg_org_types`) need no migration when a screen writes them
+    // org type, chosen on the start screen (`org_types`)
     o_type: text("o_type").$type<TOrgType>(),
 
     // documentation (step 4)
@@ -70,34 +69,45 @@ export const registrations = pgTable(
     // was kept, which signs the 2024 template (`fsa_template_eid`)
     o_fsa_template_eid: text("o_fsa_template_eid"),
 
-    // u.s. fiscal sponsorship paths (BGP-269). document columns hold the same
-    // storage reference as `o_proof_of_reg`.
-    // path a: u.s. nonprofit corporation without an irs determination letter;
-    // its ein is `o_ein`
+    // the u.s. fiscal sponsorship paths' own step. document columns hold the
+    // same storage reference as `o_proof_of_reg`.
+    // path a (`us-npo-no-irs-letter`); its ein is `o_ein`
     o_incorporation_state: text("o_incorporation_state"),
     o_articles_of_incorporation: text("o_articles_of_incorporation"),
     o_good_standing_cert: text("o_good_standing_cert"),
     o_ein_letter: text("o_ein_letter"),
-    // path b: model c grantee (u.s. resident, unincorporated group or company)
+    // path b (`us-model-c`). each person carries their government id upload
     o_responsible_individuals: jsonb("o_responsible_individuals").$type<
       IResponsibleIndividual[]
     >(),
-    o_responsible_id_docs: text("o_responsible_id_docs").array(),
+    // the budget is an upload, or a typed amount (whole u.s. dollars for the
+    // next 12 months) with its main costs
     o_budget_doc: text("o_budget_doc"),
-    // document-group eid of the grantee's w-9, apart from `user.w_form`: that
-    // one is the signed-in user's own referral w-form
+    o_budget_amount: integer("o_budget_amount"),
+    o_budget_costs: text("o_budget_costs"),
+    // the name the payout bank account must be in
+    o_payout_holder_name: text("o_payout_holder_name"),
+    // the w-9 weld the applicant was last sent to: the callback accepts only
+    // this weld-data eid. apart from `user.w_form`, the user's referral w-form
+    o_w9_weld_eid: text("o_w9_weld_eid"),
+    // document group eid of the signed w-9
     o_w9_doc_eid: text("o_w9_doc_eid"),
-    // agreement attachment a. its responsible individuals are
-    // `o_responsible_individuals`; its registration number or ein is
-    // `o_registration_number` or `o_ein`
+
+    // the agreement's grantee and attachment a, every fiscal sponsorship path.
+    // its registration number or ein is `o_registration_number` or `o_ein`;
+    // its entity type is `o_legal_entity_type`
+    o_legal_name: text("o_legal_name"),
+    // u.s. state (u.s. paths) or country (`other`) the grantee is organized in
+    o_jurisdiction: text("o_jurisdiction"),
     o_project_name: text("o_project_name"),
     o_project_purpose: text("o_project_purpose"),
     o_project_activities: text("o_project_activities"),
     o_project_locations: text("o_project_locations"),
+    // typed on the agreement by path a and `other`; path b's are composed
+    // from its project step
     o_project_budget_summary: text("o_project_budget_summary"),
+    o_project_individuals: text("o_project_individuals"),
     o_results_publication: text("o_results_publication"),
-    // u.s. state or country
-    o_jurisdiction: text("o_jurisdiction"),
 
     // banking (step 5)
     o_bank_id: text("o_bank_id"),
@@ -133,6 +143,8 @@ export const registrations = pgTable(
     ),
     // every agreement download resolves an eid through this
     index("registrations_o_fsa_doc_eid_idx").on(t.o_fsa_doc_eid),
+    // a w-9 download resolves its eid through this
+    index("registrations_o_w9_doc_eid_idx").on(t.o_w9_doc_eid),
     // pg_trgm fuzzy search index on org name + id
     index("registrations_search_trgm_idx").using(
       "gin",

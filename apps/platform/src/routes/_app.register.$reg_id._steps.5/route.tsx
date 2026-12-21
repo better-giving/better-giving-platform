@@ -1,6 +1,7 @@
 import { Outlet, useFetcher } from "react-router";
 import { FormNotice } from "#/pages/@sections/form-notice";
 import { step_loader } from "#/pages/registration/data/step-loader";
+import { is_fs_type } from "@/reg/schema";
 import type { Route } from "./+types/route";
 import { EndowmentStatus } from "./endowment-status";
 import { Step } from "./step";
@@ -30,7 +31,7 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
       <Step num={1} disabled={is_steps_disabled} />
       <Step num={2} disabled={is_steps_disabled} slug={reg.o_slug} />
       {/* a 501(c)(3) never signed an agreement — no row to send it back to */}
-      {reg.o_type === "other" && <Step num={3} disabled={is_steps_disabled} />}
+      {is_fs_type(reg.o_type) && <Step num={3} disabled={is_steps_disabled} />}
       <Step num={4} disabled={is_steps_disabled} />
 
       {refusal && <FormNotice classes="mt-4">{refusal}</FormNotice>}

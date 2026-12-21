@@ -1,3 +1,4 @@
+export type { IFsaAgreement } from "./agreement";
 export type * from "./interfaces";
 export type { Progress } from "./progress";
 export type {
@@ -17,10 +18,10 @@ export type {
   IUpdateBank,
   IUpdateContact,
   IUpdateFsaDocs,
+  IUpdateFsDetails,
   IUpdateOrg,
   TOrgType,
   TReferralMethod,
-  TRegOrgType,
   TRegUpdate,
   TRole,
   TStatus,

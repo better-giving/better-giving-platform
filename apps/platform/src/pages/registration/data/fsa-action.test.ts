@@ -209,7 +209,11 @@ describe("fsa action — documentation form", () => {
     expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][1]).toMatchObject({
       email: EMAIL,
       first_name: "Jane",
-      docs: DOCS,
+      agreement: {
+        registration_number: "after",
+        entity_type: "Nonprofit Corporation",
+        project_description: "Providing humanitarian aid globally",
+      },
     });
     expect(await reg_get(RID)).toMatchObject({
       o_registration_number: "after",
@@ -342,6 +346,16 @@ describe("fsa action — documentation form", () => {
     expect((await reg_get(RID))?.o_fsa_template_eid).toBe(TPL_2024);
   });
 
+  test("casts a first packet from the 2026 template once it is configured", async () => {
+    await seed("01");
+    anvil_env.fsa_2026_template_id = "tpl-2026";
+
+    await post_docs();
+
+    expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][3]).toBe("tpl-2026");
+    expect((await reg_get(RID))?.o_fsa_template_eid).toBe("tpl-2026");
+  });
+
   test("a resubmitted form keeps the stored template after the config moves", async () => {
     await seed("01", { ...READY, o_fsa_template_eid: "tpl-first" });
     anvil_env.fsa_template_id = "tpl-moved";
@@ -405,10 +419,7 @@ describe("fsa action — sign-result retry", () => {
     expect(res.headers.get("location")).toBe("https://anvil.test/sign");
     expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][1]).toMatchObject({
       email: EMAIL,
-      docs: {
-        o_registration_number: "after",
-        o_proof_of_reg: DOCS.o_proof_of_reg,
-      },
+      agreement: { registration_number: "after" },
     });
     expect(await reg_get(RID)).toMatchObject({
       status: "01",

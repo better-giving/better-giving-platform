@@ -141,12 +141,14 @@ export const npo_new = async (
   const ecfr: EndowContentFromReg = {
     active_in_countries: r.o_activity_countries ?? [],
     endow_designation: r.o_designation,
-    fiscal_sponsored: r.o_type === "other",
+    fiscal_sponsored: r.o_type !== "501c3",
     hq_country: r.o_hq_country,
     kyc_donors_only: true,
     name: r.o_name,
+    // a path b grantee with no ein or registration number is listed under
+    // its application id: the column is unique and required
     registration_number:
-      r.o_type === "501c3" ? r.o_ein : r.o_registration_number,
+      (r.o_type === "501c3" ? r.o_ein : r.o_registration_number) || r.id,
     url: r.o_website,
     referral_id: rid,
     stripe_account_id: r.o_stripe_account_id,

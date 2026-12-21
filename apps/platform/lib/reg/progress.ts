@@ -70,28 +70,103 @@ export class Progress {
     return $ && ot ? { o_type: ot, ...$ } : undefined;
   }
 
-  /** step 3 fsa  */
+  /** the u.s. fiscal sponsorship paths' own step, before the agreement:
+   * documents for path a, the project for path b. undefined for any other
+   * type, which has no such step */
+  get fs_details() {
+    const $ = this.org_type;
+    if (!$) return undefined;
+    const r = this.r;
+    if ($.o_type === "us-npo-no-irs-letter") {
+      const ok =
+        r.o_incorporation_state &&
+        r.o_articles_of_incorporation &&
+        r.o_good_standing_cert &&
+        r.o_ein_letter;
+      return ok ? $ : undefined;
+    }
+    if ($.o_type === "us-model-c") {
+      const people = r.o_responsible_individuals ?? [];
+      const ok =
+        people.length > 0 &&
+        people.every((p) => p.id_doc) &&
+        r.o_w9_doc_eid &&
+        (r.o_budget_doc || r.o_budget_amount != null) &&
+        r.o_payout_holder_name;
+      return ok ? $ : undefined;
+    }
+    return undefined;
+  }
+
+  /** the agreement's attachment a. path b's budget and people come from its
+   * project step, so only the other paths type them on the agreement */
+  get attachment_a() {
+    const r = this.r;
+    const typed =
+      r.o_type === "us-model-c" ||
+      (r.o_project_budget_summary && r.o_project_individuals);
+    return r.o_project_name &&
+      r.o_project_purpose &&
+      r.o_project_activities &&
+      r.o_project_locations &&
+      r.o_results_publication &&
+      typed
+      ? {
+          o_project_name: r.o_project_name,
+          o_project_purpose: r.o_project_purpose,
+          o_project_activities: r.o_project_activities,
+          o_project_locations: r.o_project_locations,
+          o_results_publication: r.o_results_publication,
+        }
+      : undefined;
+  }
+
+  /** step 3: the agreement's answers, every fiscal sponsorship path */
   get docs_fsa() {
     const $ = this.org_type;
     if (!$) return undefined;
     const { o_type, ...rest3 } = $;
-    if (o_type !== "other") return undefined;
+    const r = this.r;
+    const grantee =
+      r.o_legal_name &&
+      r.o_legal_entity_type &&
+      r.o_jurisdiction &&
+      this.attachment_a;
 
-    const {
-      r_proof_of_identity: poi,
-      o_proof_of_reg: por,
-      o_registration_number: rn,
-      o_project_description: pd,
-      o_legal_entity_type: lt,
-    } = this.r;
-
-    if (poi && por && rn && pd && lt) {
-      return {
+    if (o_type === "other") {
+      const {
         r_proof_of_identity: poi,
         o_proof_of_reg: por,
         o_registration_number: rn,
         o_project_description: pd,
         o_legal_entity_type: lt,
+      } = r;
+      // a row with the single project description answered the agreement as
+      // it was before attachment a, and keeps counting as answered
+      if (poi && por && rn && lt && (pd || grantee)) {
+        return {
+          r_proof_of_identity: poi,
+          o_proof_of_reg: por,
+          o_registration_number: rn,
+          o_legal_entity_type: lt,
+          o_type,
+          ...rest3,
+        };
+      }
+      return undefined;
+    }
+
+    if (o_type === "us-npo-no-irs-letter" || o_type === "us-model-c") {
+      if (!this.fs_details || !grantee) return undefined;
+      return {
+        // path a and b upload other documents (`fs_details`)
+        r_proof_of_identity: undefined,
+        o_proof_of_reg: undefined,
+        o_registration_number:
+          (o_type === "us-npo-no-irs-letter"
+            ? r.o_ein
+            : r.o_registration_number) ?? undefined,
+        o_legal_entity_type: r.o_legal_entity_type!,
         o_type,
         ...rest3,
       };
@@ -155,9 +230,10 @@ export class Progress {
     return b && (b.o_bank_id || routing_on) ? b : undefined;
   }
 
-  /** 1 contact · 2 org · 3 fsa agreement · 4 banking · 5 review & submit — only
-   * `o_type: "other"` ever sits at 3; the seeded identity satisfies `docs_ein`,
-   * so a 501(c)(3) crosses 2 → 4 */
+  /** 1 contact · 2 org · 3 fsa agreement · 4 banking · 5 review & submit —
+   * only a fiscal sponsorship type ever sits at 3 (path a and b do their own
+   * step, `fs_details`, there too); the seeded identity satisfies
+   * `docs_ein`, so a 501(c)(3) crosses 2 → 4 */
   get step() {
     if (this.banking_with(this.routing_on)) return 5;
     if (this.docs_ein || this.fsa_signed) return 4;

@@ -113,7 +113,7 @@ export async function handle_reg_updated(reg: IReg) {
   }
 
   const dfsa = prog.docs_fsa;
-  if (dfsa && ctp) {
+  if (dfsa?.r_proof_of_identity && ctp) {
     ctp.identification_documentation = doc_href(
       dfsa.r_proof_of_identity,
       base_url
@@ -121,11 +121,15 @@ export async function handle_reg_updated(reg: IReg) {
   }
 
   if (dfsa && cmp) {
-    cmp.proof_of_charity_registration_documentation = doc_href(
-      dfsa.o_proof_of_reg,
-      base_url
-    );
-    cmp.ein_or_charity_registration_number = dfsa.o_registration_number;
+    if (dfsa.o_proof_of_reg) {
+      cmp.proof_of_charity_registration_documentation = doc_href(
+        dfsa.o_proof_of_reg,
+        base_url
+      );
+    }
+    if (dfsa.o_registration_number) {
+      cmp.ein_or_charity_registration_number = dfsa.o_registration_number;
+    }
   }
 
   const dein = prog.docs_ein;
