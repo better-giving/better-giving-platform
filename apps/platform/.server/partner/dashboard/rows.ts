@@ -301,18 +301,24 @@ export const method_row = (b: IBapp) => ({
 });
 
 /** a bank account asked for over the api, still waiting on its member; the
- * recipient id, the statement and who asked stay out of it */
-export const application_row = (r: {
-  id: string;
-  bank_summary: string;
-  created_at: string;
-  expires_at: string;
-}) => ({
+ * recipient id and the statement stay out of it, and of who asked only
+ * whether it was `viewer` (the calling member's email) */
+export const application_row = (
+  r: {
+    id: string;
+    bank_summary: string;
+    created_at: string;
+    expires_at: string;
+    requested_by: string;
+  },
+  viewer: string
+) => ({
   id: r.id,
   summary: r.bank_summary,
   status: "awaiting_confirmation" as const,
   created_at: r.created_at,
   expires_at: r.expires_at,
+  requested_by_me: r.requested_by === viewer,
 });
 
 export const account_row = (a: V2RecipientAccount) => ({

@@ -1454,13 +1454,25 @@ const D_APPLICATION = {
   type: "object",
   description:
     "A bank account asked for over this API, waiting for confirmation. It is not a payout method yet: nothing is filed for review and no money can go to it.",
-  required: ["id", "summary", "status", "created_at", "expires_at"],
+  required: [
+    "id",
+    "summary",
+    "status",
+    "created_at",
+    "expires_at",
+    "requested_by_me",
+  ],
   properties: {
     id: D_STR,
     summary: {
       type: "string",
       description:
         "The currency and, where Wise returned an account number, its last four digits, as `methods` shows them.",
+    },
+    requested_by_me: {
+      type: "boolean",
+      description:
+        "The member in `Better-Giving-Member` asked for it. Who asked is never named.",
     },
     status: {
       type: "string",
@@ -4287,7 +4299,7 @@ function dash_banking_ops(): IOperation[] {
         operationId: "create_dashboard_bank_application",
         summary: "Ask to add a bank account",
         description:
-          "Creates the account at Wise from the details its requirements asked for, and stores a request for it with the uploaded statement. The request waits `awaiting_confirmation` for 72 hours and is listed in the banking body's `pending_applications`: nothing is filed for review and no money can go to it until it is confirmed. `Idempotency-Key` is required: the same key and body for 24 hours replays the first answer as a 200 with no second request, the same key with another body is 409 `idempotency_conflict`, and a retry while the first is still running is that 409 with `Retry-After`. Each refusal is 422 `unprocessable` and frees the key: a `document_id` that is not a statement this nonprofit uploaded; ten accounts already, counting open requests; an account already filed, here or by another nonprofit, or already waiting for confirmation; and Wise refusing the details, with `errors` naming each field as Wise does. A missing `Idempotency-Key`, a body that is not JSON, an unknown key, or a missing or malformed field is 400 `invalid_request`. A Wise failure is 502 `provider_error`, and the key stays held for a minute.",
+          "Creates the account at Wise from the details its requirements asked for, and stores a request for it with the uploaded statement. The request waits `awaiting_confirmation` for 72 hours and is listed in the banking body's `pending_applications`: nothing is filed for review and no money can go to it until it is confirmed. `Idempotency-Key` is required: the same key, body and member for 24 hours replays the first answer as a 200 with no second request, the same key with another body or from another member is 409 `idempotency_conflict`, and a retry while the first is still running is that 409 with `Retry-After`. Each refusal is 422 `unprocessable` and frees the key: a `document_id` that is not a statement this nonprofit uploaded; ten accounts already, counting open requests; an account already filed, here or by another nonprofit, or already waiting for confirmation; and Wise refusing the details, with `errors` naming each field as Wise does. A missing `Idempotency-Key`, a body that is not JSON, an unknown key, or a missing or malformed field is 400 `invalid_request`. A Wise failure is 502 `provider_error`, and the key stays held for a minute.",
         parameters: [MEMBER_HEADER_PARAM, idempotency_key(true)],
         requestBody: json_body({
           ...dash_recipient_schema,
