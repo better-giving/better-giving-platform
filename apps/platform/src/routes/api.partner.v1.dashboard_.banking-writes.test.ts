@@ -738,6 +738,7 @@ describe("POST /dashboard/banking/applications", () => {
         status: "awaiting_confirmation",
         created_at: NOW,
         expires_at: IN_72H,
+        requested_by_me: true,
       },
     });
 
@@ -820,6 +821,40 @@ describe("POST /dashboard/banking/applications", () => {
       newer.body.application,
       older.body.application,
     ]);
+  });
+
+  test("each money member is told which requests are theirs, and never who asked for the others", async () => {
+    const id = await hosted([
+      { email: "pat@example.org", money: true },
+      { email: "sam@example.org", money: true },
+    ]);
+    const doc = await uploaded(id);
+    recipient_is(4242);
+    const pats = await json(await apply(id, body_for(doc), { idem: "a" }));
+    recipient_is(4243);
+    const sams = await json(
+      await apply(id, body_for(doc), { idem: "b", member: "sam@example.org" })
+    );
+    expect(sams.body.application.requested_by_me).toBe(true);
+
+    const read = async (member: string) =>
+      json(
+        await banking.loader(site_get(id, "/dashboard/banking", { member }))
+      );
+    const as_pat = await read("pat@example.org");
+    const as_sam = await read("SAM@example.org");
+
+    const mine = (b: {
+      pending_applications: { id: string; requested_by_me: boolean }[];
+    }) =>
+      Object.fromEntries(
+        b.pending_applications.map((a) => [a.id, a.requested_by_me])
+      );
+    const [p, s] = [pats.body.application.id, sams.body.application.id];
+    expect(mine(as_pat.body)).toEqual({ [p]: true, [s]: false });
+    expect(mine(as_sam.body)).toEqual({ [p]: false, [s]: true });
+    expect(JSON.stringify(as_sam.body)).not.toContain("pat@");
+    expect(JSON.stringify(as_pat.body)).not.toContain("sam@");
   });
 
   test("a recipient wise names no account number is summed up by currency", async () => {

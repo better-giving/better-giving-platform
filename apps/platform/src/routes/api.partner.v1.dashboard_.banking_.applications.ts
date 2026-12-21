@@ -113,7 +113,10 @@ export const action = partner_route(
       if (!row) {
         return problem("unprocessable", { detail: ALREADY_REQUESTED });
       }
-      return { status: 201, body: { application: application_row(row) } };
+      return {
+        status: 201,
+        body: { application: application_row(row, m.member.email) },
+      };
     });
   }
 );

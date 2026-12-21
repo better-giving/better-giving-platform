@@ -1454,13 +1454,25 @@ const D_APPLICATION = {
   type: "object",
   description:
     "A bank account asked for over this API, waiting for confirmation. It is not a payout method yet: nothing is filed for review and no money can go to it.",
-  required: ["id", "summary", "status", "created_at", "expires_at"],
+  required: [
+    "id",
+    "summary",
+    "status",
+    "created_at",
+    "expires_at",
+    "requested_by_me",
+  ],
   properties: {
     id: D_STR,
     summary: {
       type: "string",
       description:
         "The currency and, where Wise returned an account number, its last four digits, as `methods` shows them.",
+    },
+    requested_by_me: {
+      type: "boolean",
+      description:
+        "The member in `Better-Giving-Member` asked for it, so the confirmation email went to them. Who asked is never named.",
     },
     status: {
       type: "string",
