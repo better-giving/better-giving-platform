@@ -3162,7 +3162,7 @@ describe("initial readiness delivery", () => {
         x.wallets.apple_pay.state,
       ])
     ).toEqual([
-      ["embed.example.org", "waiting_review", "inactive"],
+      ["embed.example.org", "registered", "inactive"],
       ["hope-water.better.giving", "registered", "active"],
     ]);
   });

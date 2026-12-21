@@ -215,7 +215,7 @@ export async function list_keys(
 }
 
 /** the site host staff set for the tenant, never the tenant's own. null
- * clears it. wallet-hosts.ts reads it as the host the tenant owns; it no
+ * clears it. wallet-hosts.ts always keeps it on the tenant's list; it no
  * longer decides where events are posted (a tenant's webhook endpoints do), so
  * setting one does not start a push. false when the nonprofit has no tenant */
 export async function event_host_set(

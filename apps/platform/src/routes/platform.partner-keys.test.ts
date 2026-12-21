@@ -336,7 +336,7 @@ describe("event_host", () => {
         .where(eq(partner_tenants.npo_id, npo_id))
     )[0]?.host;
 
-  test("sets where the nonprofit's events are pushed, and echoes it uncached", async () => {
+  test("sets the tenant's site host, and echoes it uncached", async () => {
     const npo = await seed();
     await hit("POST", { op: "mint", npo_id: npo.id });
 
@@ -444,39 +444,5 @@ describe("refusals", () => {
     const res = await hit("GET");
     expect(res.status).toBe(405);
     expect(res.headers.get("allow")).toBe("POST");
-  });
-});
-
-describe("wallet_host", () => {
-  test("staff approve a host waiting for review, uncached; an unlisted host is 404", async () => {
-    const npo = await seed();
-    await hit("POST", { op: "mint", npo_id: npo.id });
-    const { put_wallet_hosts } = await import("$/partner/wallet-hosts");
-    const db = test_db.current!.db as unknown as Parameters<
-      typeof put_wallet_hosts
-    >[0];
-    await put_wallet_hosts(db, npo.id, ["shop.example.org"]);
-
-    const res = await hit("POST", {
-      op: "wallet_host",
-      npo_id: npo.id,
-      host: "shop.example.org",
-      decision: "approve",
-    });
-    expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(await res.json()).toMatchObject({
-      npo_id: npo.id,
-      host: "shop.example.org",
-      status: "registered",
-    });
-
-    const unlisted = await hit("POST", {
-      op: "wallet_host",
-      npo_id: npo.id,
-      host: "other.example.org",
-      decision: "refuse",
-    });
-    expect(unlisted.status).toBe(404);
   });
 });

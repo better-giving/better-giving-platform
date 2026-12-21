@@ -1,4 +1,15 @@
-import { and, asc, eq, inArray, isNotNull, lte, ne, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import Stripe from "stripe";
 import { limit_shared } from "#/.server/auth/rate-limit";
@@ -14,14 +25,12 @@ import {
   partner_wallet_hosts,
   type WalletName,
 } from "../pg/schema/partner";
-import { registrations } from "../pg/schema/registration";
 import { valid_host } from "./deliver";
 
-/** how many hosts one nonprofit may have waiting for review or registered at
- * once. a refused host doesn't count */
+/** how many hosts a put may leave one nonprofit with, the kept ones included */
 export const MAX_WALLET_HOSTS_PER_NPO = 10;
 
-/** the most hosts one `PUT` may name, refused ones included */
+/** the most entries one `PUT` may send, before duplicates collapse */
 export const MAX_WALLET_HOSTS_LISTED = 50;
 
 const WALLETS: readonly WalletName[] = ["apple_pay", "google_pay", "link"];
@@ -41,9 +50,6 @@ export interface IPmdClient {
   ): Promise<Stripe.PaymentMethodDomain>;
 }
 
-type Review = (typeof partner_wallet_host_npos.$inferSelect)["review"];
-type WireStatus = "waiting_review" | "registered" | "refused";
-
 export interface IWalletState {
   state: "active" | "inactive";
   detail: string | null;
@@ -51,11 +57,9 @@ export interface IWalletState {
 
 export interface IWalletHostRow {
   host: string;
-  status: WireStatus;
+  status: "registered";
   wallets: Record<WalletName, IWalletState>;
 }
-
-const ALLOWED: Review[] = ["auto", "approved"];
 
 /** a typed hostname as the registry keys it: lower-cased, scheme, port and
  * path dropped. null for an ip, `localhost` or anything not a public fqdn */
@@ -73,27 +77,15 @@ export function normalize_host(raw: string): string | null {
   return valid_host(url.hostname) ? url.hostname : null;
 }
 
-const wire_status = (review: Review): WireStatus =>
-  review === "waiting"
-    ? "waiting_review"
-    : review === "refused"
-      ? "refused"
-      : "registered";
-
-function wallets_of(
-  review: Review,
-  host: {
-    stripe_domain_id: string | null;
-    enabled: boolean;
-    wallets: Record<WalletName, IWalletStatus> | null;
-  }
-): Record<WalletName, IWalletState> {
+function wallets_of(host: {
+  stripe_domain_id: string | null;
+  enabled: boolean;
+  wallets: Record<WalletName, IWalletStatus> | null;
+}): Record<WalletName, IWalletState> {
   const all = (detail: string): Record<WalletName, IWalletState> =>
     Object.fromEntries(
       WALLETS.map((w) => [w, { state: "inactive", detail }])
     ) as Record<WalletName, IWalletState>;
-  if (review === "waiting") return all("waiting for review");
-  if (review === "refused") return all("refused");
   if (!host.stripe_domain_id || !host.wallets) return all("registering");
   if (!host.enabled) return all("domain disabled");
   const stripe = host.wallets;
@@ -116,7 +108,6 @@ export async function list_wallet_hosts(
   const rows = await db
     .select({
       host: partner_wallet_host_npos.host,
-      review: partner_wallet_host_npos.review,
       stripe_domain_id: partner_wallet_hosts.stripe_domain_id,
       enabled: partner_wallet_hosts.enabled,
       wallets: partner_wallet_hosts.wallets,
@@ -130,8 +121,8 @@ export async function list_wallet_hosts(
     .orderBy(asc(partner_wallet_host_npos.host));
   return rows.map((r) => ({
     host: r.host,
-    status: wire_status(r.review),
-    wallets: wallets_of(r.review, r),
+    status: "registered" as const,
+    wallets: wallets_of(r),
   }));
 }
 
@@ -148,31 +139,6 @@ async function hosted_site_host(
       and(eq(hosted_sites.npo_id, npo_id), ne(hosted_sites.state, "failed"))
     );
   return site ? normalize_host(site_host(site.label)) : null;
-}
-
-/** the hosts the nonprofit is known to own: its approved registration's
- * website, its hosted site's hostname, and the site host staff set on its
- * tenant */
-async function owned_hosts(db: DbOrTx, npo_id: number): Promise<Set<string>> {
-  const [regs, [tenant], hosted] = await Promise.all([
-    db
-      .select({ website: registrations.o_website })
-      .from(registrations)
-      .where(eq(registrations.status_approved_npo_id, npo_id)),
-    db
-      .select({ host: partner_tenants.event_host })
-      .from(partner_tenants)
-      .where(eq(partner_tenants.npo_id, npo_id)),
-    hosted_site_host(db, npo_id),
-  ]);
-  const owned = new Set<string>();
-  for (const r of regs) {
-    const h = r.website ? normalize_host(r.website) : null;
-    if (h) owned.add(h);
-  }
-  if (tenant?.host) owned.add(tenant.host);
-  if (hosted) owned.add(hosted);
-  return owned;
 }
 
 /** due for the writer now, unless already due sooner or held back by a 429.
@@ -192,10 +158,10 @@ export type PutResult =
   | { ok: true; rows: IWalletHostRow[] }
   | { ok: false; errors: Array<{ path: string; message: string }> };
 
-/** replaces the nonprofit's desired list. the tenant's own host is always
- * kept. a host it owns is allowed at once, any other waits for staff; a host
- * staff refused stays refused while it is listed. no Stripe call is made:
- * the writer registers what this marks due */
+/** replaces the nonprofit's list. every listed host is allowed at once: a
+ * wallet on it only takes gifts to this nonprofit. the site host staff set and
+ * the hosted site's are always kept. no Stripe call is made: the writer
+ * registers what this marks due */
 export async function put_wallet_hosts(
   db: DbOrTx,
   npo_id: number,
@@ -224,52 +190,26 @@ export async function put_wallet_hosts(
     if (tenant?.host) wanted.add(tenant.host);
     const hosted = await hosted_site_host(tx, npo_id);
     if (hosted) wanted.add(hosted);
-    if (wanted.size > MAX_WALLET_HOSTS_LISTED) {
+    if (wanted.size > MAX_WALLET_HOSTS_PER_NPO) {
       return {
         ok: false as const,
         errors: [
           {
             path: "hosts",
-            message: `at most ${MAX_WALLET_HOSTS_LISTED} hosts`,
+            message: `at most ${MAX_WALLET_HOSTS_PER_NPO} hosts, including any hosts Better Giving always keeps`,
           },
         ],
       };
     }
 
-    const owned = await owned_hosts(tx, npo_id);
     const current = await tx
-      .select({
-        host: partner_wallet_host_npos.host,
-        review: partner_wallet_host_npos.review,
-      })
+      .select({ host: partner_wallet_host_npos.host })
       .from(partner_wallet_host_npos)
       .where(eq(partner_wallet_host_npos.npo_id, npo_id));
-    const had = new Map(current.map((r) => [r.host, r.review]));
+    const had = new Set(current.map((r) => r.host));
 
-    const next = new Map<string, Review>();
-    for (const h of wanted) {
-      const was = had.get(h);
-      next.set(
-        h,
-        owned.has(h) && (was === undefined || was === "waiting")
-          ? "auto"
-          : (was ?? "waiting")
-      );
-    }
-    const held = [...next.values()].filter((r) => r !== "refused").length;
-    if (held > MAX_WALLET_HOSTS_PER_NPO) {
-      return {
-        ok: false as const,
-        errors: [
-          {
-            path: "hosts",
-            message: `at most ${MAX_WALLET_HOSTS_PER_NPO} hosts waiting for review or registered`,
-          },
-        ],
-      };
-    }
-
-    const removed = current.map((r) => r.host).filter((h) => !next.has(h));
+    const removed = [...had].filter((h) => !wanted.has(h));
+    const added = [...wanted].filter((h) => !had.has(h));
     if (removed.length > 0) {
       await tx
         .delete(partner_wallet_host_npos)
@@ -280,38 +220,49 @@ export async function put_wallet_hosts(
           )
         );
     }
-    if (next.size > 0) {
+    if (added.length > 0) {
       await tx
         .insert(partner_wallet_hosts)
-        .values([...next.keys()].map((host) => ({ host })))
+        .values(added.map((host) => ({ host })))
         .onConflictDoNothing();
       await tx
         .insert(partner_wallet_host_npos)
-        .values([...next].map(([host, review]) => ({ host, npo_id, review })))
-        .onConflictDoUpdate({
-          target: [
-            partner_wallet_host_npos.host,
-            partner_wallet_host_npos.npo_id,
-          ],
-          set: { review: sql`excluded.review` },
-        });
+        .values(added.map((host) => ({ host, npo_id })));
     }
-    const changed = [
-      ...removed,
-      ...[...next].filter(([h, r]) => had.get(h) !== r).map(([h]) => h),
-    ];
-    await mark_due(tx, changed);
+    // a kept host with no Stripe domain yet, or one this registry switched
+    // off, is queued again, so a put sets up every host on its list
+    const unsettled =
+      wanted.size === 0
+        ? []
+        : await tx
+            .select({ host: partner_wallet_hosts.host })
+            .from(partner_wallet_hosts)
+            .where(
+              and(
+                inArray(partner_wallet_hosts.host, [...wanted]),
+                or(
+                  isNull(partner_wallet_hosts.stripe_domain_id),
+                  and(
+                    eq(partner_wallet_hosts.created_by_registry, true),
+                    eq(partner_wallet_hosts.enabled, false)
+                  )
+                )
+              )
+            );
+    await mark_due(tx, [
+      ...new Set([...removed, ...added, ...unsettled.map((r) => r.host)]),
+    ]);
     return { ok: true as const, rows: await list_wallet_hosts(tx, npo_id) };
   });
 }
 
-/** ensures a tenant-owned host (such as a hosted site's own `<label>.<domain>`)
- * is seeded in `partner_wallet_hosts` and linked to `npo_id` as `auto` without
- * disturbing any other hosts the nonprofit already holds. marks the host due
- * for Stripe registration only when it is unregistered, was disabled by this
- * registry, or has an active claim lease, preserving any existing 429 or
- * failure backoff. returns the normalized host, or null when the host is
- * invalid or the tenant row is absent */
+/** ensures a host Better Giving keeps for the tenant (such as a hosted site's
+ * own `<label>.<domain>`) is seeded in `partner_wallet_hosts` and linked to
+ * `npo_id` without disturbing any other hosts the nonprofit already holds.
+ * marks the host due for Stripe registration only when it is unregistered, was
+ * disabled by this registry, or has an active claim lease, preserving any
+ * existing 429 or failure backoff. returns the normalized host, or null when
+ * the host is invalid or the tenant row is absent */
 export async function ensure_wallet_host(
   db: DbOrTx,
   npo_id: number,
@@ -332,30 +283,10 @@ export async function ensure_wallet_host(
       .values({ host })
       .onConflictDoNothing();
 
-    const [link] = await tx
-      .select({ review: partner_wallet_host_npos.review })
-      .from(partner_wallet_host_npos)
-      .where(
-        and(
-          eq(partner_wallet_host_npos.host, host),
-          eq(partner_wallet_host_npos.npo_id, npo_id)
-        )
-      );
-    if (!link) {
-      await tx
-        .insert(partner_wallet_host_npos)
-        .values({ host, npo_id, review: "auto" });
-    } else if (!ALLOWED.includes(link.review)) {
-      await tx
-        .update(partner_wallet_host_npos)
-        .set({ review: "auto", reviewed_by: null, reviewed_at: null })
-        .where(
-          and(
-            eq(partner_wallet_host_npos.host, host),
-            eq(partner_wallet_host_npos.npo_id, npo_id)
-          )
-        );
-    }
+    await tx
+      .insert(partner_wallet_host_npos)
+      .values({ host, npo_id })
+      .onConflictDoNothing();
 
     const [row] = await tx
       .select({
@@ -375,49 +306,6 @@ export async function ensure_wallet_host(
       await mark_due(tx, [host]);
     }
     return host;
-  });
-}
-
-/** staff's decision on a host a nonprofit listed. null when the nonprofit
- * doesn't list it */
-export async function review_wallet_host(
-  db: DbOrTx,
-  args: {
-    npo_id: number;
-    host: string;
-    decision: "approve" | "refuse";
-    reviewed_by: string;
-  }
-): Promise<IWalletHostRow | null> {
-  const host = normalize_host(args.host);
-  if (!host) return null;
-  // one transaction: a decision the writer is never due to apply is not kept
-  return db.transaction(async (tx) => {
-    // the lock a put takes first: a put that read this host's review before
-    // the decision would otherwise upsert its stale value over it
-    await tx
-      .select({ npo_id: partner_tenants.npo_id })
-      .from(partner_tenants)
-      .where(eq(partner_tenants.npo_id, args.npo_id))
-      .for("update");
-    const updated = await tx
-      .update(partner_wallet_host_npos)
-      .set({
-        review: args.decision === "approve" ? "approved" : "refused",
-        reviewed_by: args.reviewed_by,
-        reviewed_at: sql`now()`,
-      })
-      .where(
-        and(
-          eq(partner_wallet_host_npos.npo_id, args.npo_id),
-          eq(partner_wallet_host_npos.host, host)
-        )
-      )
-      .returning({ host: partner_wallet_host_npos.host });
-    if (updated.length === 0) return null;
-    await mark_due(tx, [host]);
-    const rows = await list_wallet_hosts(tx, args.npo_id);
-    return rows.find((r) => r.host === host) ?? null;
   });
 }
 
@@ -454,9 +342,9 @@ const backoff_s = (attempts: number) =>
 const DRAIN_BATCH = 25;
 const LEASE = sql`now() + interval '5 minutes'`;
 
-/** settles one claimed host on Stripe: a host some nonprofit is allowed on
- * gets a domain, looked up by exact name before any create; one nobody is
- * allowed on is disabled only if this registry created it */
+/** settles one claimed host on Stripe: a host some nonprofit lists gets a
+ * domain, looked up by exact name before any create; one nobody lists is
+ * disabled only if this registry created it */
 async function settle(db: Db, stripe: IPmdClient, host: string) {
   const [row] = await db
     .select()
@@ -465,12 +353,7 @@ async function settle(db: Db, stripe: IPmdClient, host: string) {
   const [user] = await db
     .select({ npo_id: partner_wallet_host_npos.npo_id })
     .from(partner_wallet_host_npos)
-    .where(
-      and(
-        eq(partner_wallet_host_npos.host, host),
-        inArray(partner_wallet_host_npos.review, ALLOWED)
-      )
-    )
+    .where(eq(partner_wallet_host_npos.host, host))
     .limit(1);
 
   if (user) {
@@ -538,7 +421,7 @@ async function try_settle_host(
 
   try {
     await settle(db, stripe, host);
-    // a put or review that marked the host again meanwhile moved
+    // a put that marked the host again meanwhile moved
     // `next_attempt_at` off the claimed value, and keeps it due
     await db
       .update(partner_wallet_hosts)
@@ -683,7 +566,7 @@ export async function sweep_wallet_domains(
       .where(and(inArray(partner_wallet_hosts.host, gone), sweep_guard));
   }
 
-  // an allowed host with no domain: one gone from Stripe, or one whose mark
+  // a listed host with no domain: one gone from Stripe, or one whose mark
   // was lost
   const unregistered = await db
     .selectDistinct({ host: partner_wallet_host_npos.host })
@@ -694,7 +577,6 @@ export async function sweep_wallet_domains(
     )
     .where(
       and(
-        inArray(partner_wallet_host_npos.review, ALLOWED),
         sql`${partner_wallet_hosts.stripe_domain_id} is null`,
         sql`${partner_wallet_hosts.next_attempt_at} is null`
       )

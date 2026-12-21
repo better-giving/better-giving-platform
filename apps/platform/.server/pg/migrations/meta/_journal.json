@@ -806,6 +806,13 @@
       "when": 1797768079223,
       "tag": "0114_bank_change_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1797833297769,
+      "tag": "0115_partner_wallet_hosts_allow_all",
+      "breakpoints": true
     }
   ]
 }

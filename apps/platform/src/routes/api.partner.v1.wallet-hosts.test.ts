@@ -109,11 +109,11 @@ describe("/api/partner/v1/wallet-hosts", () => {
     const rows = [
       {
         host: "shop.example.org",
-        status: "waiting_review",
+        status: "registered",
         wallets: {
-          apple_pay: { state: "inactive", detail: "waiting for review" },
-          google_pay: { state: "inactive", detail: "waiting for review" },
-          link: { state: "inactive", detail: "waiting for review" },
+          apple_pay: { state: "inactive", detail: "registering" },
+          google_pay: { state: "inactive", detail: "registering" },
+          link: { state: "inactive", detail: "registering" },
         },
       },
     ];
