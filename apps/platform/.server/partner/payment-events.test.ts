@@ -19,13 +19,20 @@ vi.mock("../kit/queue", () => ({ schedule: vi.fn(async () => {}) }));
 const report_error = vi.hoisted(() => vi.fn());
 vi.mock("#/errors/report", () => ({ report_error }));
 
+const { dists } = await import("../pg/schema/dist");
 const { donations } = await import("../pg/schema/donation");
 const { npos } = await import("../pg/schema/npo");
+const { owed_amounts } = await import("../pg/schema/owed");
 const { partner_events, partner_keys, partner_payments, partner_tenants } =
   await import("../pg/schema/partner");
 const { create_test_db } = await import("../pg/test-utils/pglite");
-const { emit_payment_event, emit_reversal_event, settle_repeat } =
-  await import("./payment-events");
+const {
+  emit_payment_event,
+  emit_payment_updated,
+  emit_reversal_event,
+  settle_repeat,
+} = await import("./payment-events");
+const { payment_of } = await import("./payment-read");
 
 type Db = Parameters<typeof emit_payment_event>[0];
 const as_db = (x: unknown) => x as Db;
@@ -46,6 +53,8 @@ beforeEach(async () => {
   await t.db.delete(partner_payments);
   await t.db.delete(partner_keys);
   await t.db.delete(partner_tenants);
+  await t.db.delete(dists);
+  await t.db.delete(owed_amounts);
   await t.db.delete(donations);
   await t.db.delete(npos);
 });
@@ -283,4 +292,174 @@ describe("a repeat deposit to a partner payment's address", () => {
       expect(first).toEqual({ row });
     }
   );
+});
+
+/** the nonprofit's share of the gift, as distribution writes it */
+const distribute = (
+  id: string,
+  to_id: number,
+  share: Partial<typeof dists.$inferInsert> = {}
+) =>
+  t.db.insert(dists).values({
+    id: `dist-${id}-${to_id}`,
+    donation_id: id,
+    status: "settled",
+    date_created: new Date().toISOString(),
+    to_id,
+    amount_denom: "USD",
+    net: 95,
+    alloc: { cash: 60, liq: 30, lock: 10 },
+    ...share,
+  });
+
+const split_of = async (npo_id: number, id: string) => {
+  const p = await payment_of(as_db(t.db), npo_id, id);
+  return { allocation: p?.allocation, stripe_payout: p?.stripe_payout };
+};
+
+describe("the nonprofit's share on the payment", () => {
+  test("carries no split until the gift is distributed, then the share's", async () => {
+    const { npo_id, id } = await seed();
+    await settle_with(id, async () => []);
+    expect(await split_of(npo_id, id)).toEqual({
+      allocation: null,
+      stripe_payout: null,
+    });
+
+    await distribute(id, npo_id);
+
+    expect(await split_of(npo_id, id)).toEqual({
+      allocation: { grants_pct: 60, savings_pct: 30, investments_pct: 10 },
+      stripe_payout: null,
+    });
+  });
+
+  test("another nonprofit's share of the gift is not this payment's", async () => {
+    const { npo_id, id } = await seed();
+    const other = (await seed_npo(t.db, { registration_number: "EIN-PEX" }))!;
+    await distribute(id, other.id);
+
+    expect(await split_of(npo_id, id)).toEqual({
+      allocation: null,
+      stripe_payout: null,
+    });
+  });
+
+  const DAY = 24 * 60 * 60 * 1000;
+  test.each([
+    ["sending", { date_created: new Date().toISOString() }],
+    [
+      "not_sent",
+      { date_created: new Date(Date.now() - 2 * DAY).toISOString() },
+    ],
+    ["paid", { stripe_transfer_id: "tr_1" }],
+    ["reversed", { stripe_transfer_id: "tr_1", status: "refunded" as const }],
+  ])(
+    "a share routed to the nonprofit's Stripe account reads %s, with no split",
+    async (kind, share) => {
+      const { npo_id, id } = await seed();
+      await distribute(id, npo_id, {
+        stripe_routed_to: "acct_1",
+        alloc: { cash: 100, liq: 0, lock: 0 },
+        ...share,
+      });
+
+      expect(await split_of(npo_id, id)).toEqual({
+        allocation: null,
+        stripe_payout: kind,
+      });
+    }
+  );
+
+  test.each([
+    // the nonprofit still owes the refund Stripe left in its account
+    ["kept", "refunded", {}],
+    [
+      "repaid",
+      "refunded",
+      { recovered_usd: 95, recovered_at: new Date().toISOString() },
+    ],
+    // a cancelled duplicate made no refund, so its owed row leaves nothing
+    // owed back
+    ["reversed", "cancelled", {}],
+  ])(
+    "a refunded routed share Stripe could not take back reads %s",
+    async (kind, donation_status, settled) => {
+      const { npo_id, id } = await seed();
+      await t.db
+        .update(donations)
+        .set({ status: donation_status })
+        .where(eq(donations.id, id));
+      await distribute(id, npo_id, {
+        stripe_routed_to: "acct_1",
+        stripe_transfer_id: "tr_1",
+        status: "refunded",
+        alloc: { cash: 100, liq: 0, lock: 0 },
+      });
+      await t.db.insert(owed_amounts).values({
+        donation_id: id,
+        npo_id,
+        source: "refund",
+        source_ref: `re_${id}`,
+        recorded_at: new Date().toISOString(),
+        received_usd: 95,
+        ...settled,
+      });
+
+      expect(await split_of(npo_id, id)).toEqual({
+        allocation: null,
+        stripe_payout: kind,
+      });
+    }
+  );
+});
+
+describe("payment.updated", () => {
+  const updated = (
+    id: string,
+    npo_id: number,
+    change: "distributed" | "transferred"
+  ) =>
+    t.db.transaction((tx) =>
+      emit_payment_updated(as_db(tx), { donation_id: id, npo_id, change })
+    );
+
+  test("states the payment with its share, once per change", async () => {
+    const { npo_id, id } = await seed();
+    await settle_with(id, async () => []);
+    await distribute(id, npo_id, { stripe_routed_to: "acct_1" });
+
+    expect(await updated(id, npo_id, "distributed")).toHaveLength(1);
+    expect(await updated(id, npo_id, "distributed")).toEqual([]);
+    await t.db
+      .update(dists)
+      .set({ stripe_transfer_id: "tr_1" })
+      .where(eq(dists.donation_id, id));
+    expect(await updated(id, npo_id, "transferred")).toHaveLength(1);
+
+    const events = await events_of(t.db, npo_id);
+    expect(
+      events.map((e) => [
+        e.type,
+        (e.data as { stripe_payout: string }).stripe_payout,
+      ])
+    ).toEqual([
+      ["payment.updated", "sending"],
+      ["payment.updated", "paid"],
+    ]);
+    expect(events[0].data).toMatchObject({
+      id,
+      status: "succeeded",
+      allocation: null,
+    });
+  });
+
+  test("another nonprofit's share of a partner's gift writes nothing", async () => {
+    const { npo_id, id } = await seed();
+    const other = (await seed_npo(t.db, { registration_number: "EIN-PEY" }))!;
+    await distribute(id, other.id);
+
+    expect(await updated(id, other.id, "distributed")).toEqual([]);
+    expect(await events_of(t.db, npo_id)).toEqual([]);
+  });
 });

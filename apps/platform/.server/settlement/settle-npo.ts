@@ -8,6 +8,7 @@ import {
   transfer_msg,
 } from "@/settlement/plan";
 import type { IInput } from "@/types/donation-dist";
+import { emit_payment_updated } from "$/partner/payment-events";
 import { bal_tx_put } from "$/pg/queries/bal-tx";
 import {
   dist_of,
@@ -284,7 +285,14 @@ export async function settle_npo(db: DbOrTx, i: IInput) {
   // a dispute or refund recorded before this dist existed owed nothing for it
   await owe_takes(db, i.prnt.id, new Date().toISOString());
 
+  // a partner site learns the share's split or its Stripe routing
+  const events = await emit_payment_updated(db, {
+    donation_id: i.prnt.id,
+    npo_id: npo.id,
+    change: "distributed",
+  });
+
   console.info(`settled npo ${i.id}, dist ${plan.dist_id}`);
 
-  return { msgs: plan.msgs, txs };
+  return { msgs: [...plan.msgs, ...events], txs };
 }

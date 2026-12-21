@@ -1730,6 +1730,8 @@ describe("GET /api/partner/v1/payments/{id}", () => {
       currency: "USD",
       fee: null,
       occurred_at: expect.any(String),
+      allocation: null,
+      stripe_payout: null,
     });
     expect(pi_create).not.toHaveBeenCalled();
   });
