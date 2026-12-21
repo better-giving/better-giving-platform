@@ -59,6 +59,9 @@ export const action = partner_route(
       account_holder_name: body.account_holder_name,
       details: sorted(body.details),
       document_id: body.document_id,
+      // the reply says whether the caller asked, so another member's retry
+      // with the same key is a different request
+      requested_by: m.member.email,
     });
 
     return with_dashboard_idempotency(db, npo_id, idem, hash, async (tx) => {
@@ -113,7 +116,10 @@ export const action = partner_route(
       if (!row) {
         return problem("unprocessable", { detail: ALREADY_REQUESTED });
       }
-      return { status: 201, body: { application: application_row(row) } };
+      return {
+        status: 201,
+        body: { application: application_row(row, m.member.email) },
+      };
     });
   }
 );

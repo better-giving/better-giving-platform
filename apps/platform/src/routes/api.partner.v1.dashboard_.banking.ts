@@ -51,7 +51,9 @@ export const loader = partner_route(
         held &&
         held_row(held, stripe && is_linked(stripe.status) ? "stripe" : "none"),
       // asked for over the api and not yet confirmed: no payout method yet
-      pending_applications: pending.map(application_row),
+      pending_applications: pending.map((r) =>
+        application_row(r, m.member.email)
+      ),
     });
   }
 );
