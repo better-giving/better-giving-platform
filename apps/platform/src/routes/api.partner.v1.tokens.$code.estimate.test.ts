@@ -105,16 +105,26 @@ describe("GET /api/partner/v1/tokens/:code/estimate", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("private, max-age=30");
     const body = await res.json();
-    expect(body).toEqual({ min: 0.0001 * 1.03, usdpu: 50_000 });
+    // the minimum sits a little above the pair's, so the gift clears it
+    expect(body).toEqual({ min: expect.closeTo(0.000103, 12), usdpu: 50_000 });
     expect(public_res.status).toBe(200);
+    // the public route's edge cache, unchanged by sharing its pricing
+    expect(public_res.headers.get("cache-control")).toBe(
+      "public, s-maxage=30, stale-while-revalidate=60"
+    );
     expect(await public_res.json()).toEqual(body);
   });
 
   test("prices a custom token at coingecko's usd rate", async () => {
     const { key } = await seed_key();
-    coingecko.mockResolvedValue(
-      Response.json({ "karate-combat": { usd: 0.5 } })
-    );
+    // answers only the simple-price query for the token's coingecko id
+    coingecko.mockImplementation(async (url_fn: (x: URL) => URL) => {
+      const url = url_fn(new URL("https://api.coingecko.com")).toString();
+      const expected =
+        "https://api.coingecko.com/api/v3/simple/price?ids=karate-combat&vs_currencies=usd";
+      if (url !== expected) return new Response("not found", { status: 404 });
+      return Response.json({ "karate-combat": { usd: 0.5 } });
+    });
 
     const res = await get("KARATE-1", key);
 
@@ -136,7 +146,10 @@ describe("GET /api/partner/v1/tokens/:code/estimate", () => {
     } as never);
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ min: 0.0001 * 1.03, usdpu: 50_000 });
+    expect(await res.json()).toEqual({
+      min: expect.closeTo(0.000103, 12),
+      usdpu: 50_000,
+    });
   });
 
   test("answers a code no token has with not_found, and asks no provider", async () => {
