@@ -313,7 +313,7 @@ const distribute = (
   });
 
 const split_of = async (npo_id: number, id: string) => {
-  const p = await payment_of(t.db, npo_id, id);
+  const p = await payment_of(as_db(t.db), npo_id, id);
   return { allocation: p?.allocation, stripe_payout: p?.stripe_payout };
 };
 
