@@ -41,7 +41,7 @@ const faqs = [
       </p>,
       <p key={1}>
         Nonprofits using Better Giving can also ask us to hold part of their
-        funds in high-yield savings or managed investments before they're
+        funds in high-yield savings or managed investments until those funds are
         granted.
       </p>,
     ],
