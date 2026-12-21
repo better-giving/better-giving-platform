@@ -1,6 +1,14 @@
 import { FileUpload, useFileUpload } from "@ark-ui/react/file-upload";
+import { FileText, FileUp, SquareArrowOutUpRight, Trash2 } from "lucide-react";
 import type { ReactNode, Ref } from "react";
-import { useId, useImperativeHandle, useRef, useState } from "react";
+import {
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { Button } from "../button";
 import { ExtLink } from "../ext-link";
 import { DropzoneText, file_name } from "./dropzone-text";
 import type { FileOutput, FileSpec } from "./types";
@@ -17,6 +25,8 @@ interface Props {
   disabled?: boolean;
   classes?: string;
   specs: FileSpec;
+  /** opts into the document row with Replace and Remove and supplies its format hint */
+  document_hint?: string;
   error?: string;
   /** hands the accepted file to the app's upload endpoint and resolves to the
    * stored url. injected: the endpoint is the app's, not the design system's. */
@@ -31,9 +41,8 @@ interface Props {
    * everyone but the donor in front of it. */
   report_error: (err: unknown) => void;
 }
-/** what a form library gets to focus. the drop area is the control — it is
- * `role="button"`, named, and paints the ring; the hidden input is
- * `aria-hidden` by zag's own design and announces nothing. */
+/** The form focuses the drop area or Replace. Zag hides the file input from
+ * assistive technology. */
 type El = Pick<HTMLElement, "focus">;
 
 const states = ["loading", "invalid-type", "exceeds-size", "failure"];
@@ -46,6 +55,22 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
   const root_ref = useRef<HTMLDivElement>(null);
   const dropzone_ref = useRef<HTMLDivElement>(null);
   const error_id = useId();
+  const hint_id = useId();
+  const replace_ref = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  const stored =
+    props.document_hint && is_url(props.value) ? props.value : undefined;
+
+  // A pick or removal swaps the focused control. Leave focus alone if the
+  // applicant has moved on to another field while the document uploads.
+  useLayoutEffect(() => {
+    if (!refocus.current) return;
+    const active = document.activeElement;
+    if (active === document.body || root_ref.current?.contains(active)) {
+      (replace_ref.current ?? dropzone_ref.current)?.focus();
+    }
+    refocus.current = false;
+  }, [stored, props.value]);
 
   useImperativeHandle(
     ref,
@@ -53,7 +78,9 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
       // the root scrolls, not the drop area: scroll-mt-24 lives there and clears
       // the sticky header, and it carries the label the drop area is named for
       focus: () => {
-        dropzone_ref.current?.focus({ preventScroll: true });
+        (replace_ref.current ?? dropzone_ref.current)?.focus({
+          preventScroll: true,
+        });
         // "start", not "nearest": nearest no-ops when the field is already
         // partly in view, which is the case scroll-mt-24 exists to correct
         root_ref.current?.scrollIntoView({ block: "start" });
@@ -70,18 +97,24 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
   // so the machine is left alone and the window is guarded here instead.
   const busy = props.value === "loading";
 
+  const update = (value: FileOutput) => {
+    if (props.document_hint) {
+      refocus.current = !!root_ref.current?.contains(document.activeElement);
+    }
+    props.onChange(value);
+  };
+
   const handle_accept = async (files: File[]) => {
     if (busy) return;
     const f = files[0];
     if (!f) return;
     setFile(f);
     try {
-      props.onChange("loading");
-      const url = await props.upload(f);
-      props.onChange(url);
+      update("loading");
+      update(await props.upload(f));
     } catch (err) {
       props.report_error(err);
-      props.onChange("failure");
+      update("failure");
     } finally {
       // zag keeps the accepted File and rejects an identical re-pick as
       // FILE_EXISTS — and fires that rejection only when it differs from the
@@ -128,10 +161,10 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
       if (f) setFile(f.file);
       const codes = f?.errors ?? [];
       if (codes.includes("FILE_INVALID_TYPE")) {
-        return props.onChange("invalid-type");
+        return update("invalid-type");
       }
       if (codes.includes("FILE_TOO_LARGE")) {
-        return props.onChange("exceeds-size");
+        return update("exceeds-size");
       }
     },
   });
@@ -143,30 +176,85 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
       className={`${props.classes ?? ""} scroll-mt-24`}
     >
       {props.label}
-      <p className="text-sm text-gray-11 mb-2">
-        Valid types are:{" "}
-        {props.specs.mimeTypes
-          .map((m) => m.split("/")[1].toUpperCase())
-          .join(", ")}
-        . File should be less than {props.specs.mbLimit} MB{" "}
-      </p>
-      <FileUpload.Dropzone
-        ref={dropzone_ref}
-        // describedby, not invalid/errormessage: neither is global in ARIA 1.2
-        // and role="button" supports neither, so both were inert here. the
-        // destructive border comes from zag's data-invalid off `invalid` above.
-        aria-describedby={props.error ? error_id : undefined}
-        aria-busy={busy || undefined}
-        // zag's own click/keydown handlers bail on a defaultPrevented event, so
-        // this is the machine's documented way to refuse an activation without
-        // taking the element out of the tab order
-        onClickCapture={(ev) => {
-          if (busy) ev.preventDefault();
-        }}
-        onKeyDownCapture={(ev) => {
-          if (busy) ev.preventDefault();
-        }}
-        className={`relative grid place-items-center rounded border border-dashed border-gray-7 w-full h-45.5 cursor-pointer
+      {!props.document_hint && (
+        <p className="text-sm text-gray-11 mb-2">
+          Valid types are:{" "}
+          {props.specs.mimeTypes
+            .map((m) => m.split("/")[1].toUpperCase())
+            .join(", ")}
+          . File should be less than {props.specs.mbLimit} MB{" "}
+        </p>
+      )}
+      {stored ? (
+        <div className="grid min-w-0 gap-2.5">
+          <div className="flex min-w-0 items-center gap-3 text-sm">
+            <FileText aria-hidden className="size-3.5 shrink-0 text-gray-11" />
+            <span className="min-w-0 flex-1 truncate font-semibold text-gray-12">
+              {subject}
+            </span>
+            {props.view_href && (
+              <ExtLink
+                href={props.view_href(stored)}
+                className="link inline-flex shrink-0 items-center gap-1"
+              >
+                View uploaded file
+                <span className="sr-only">{` ${subject}`}</span>
+                <SquareArrowOutUpRight className="size-3.5" aria-hidden />
+              </ExtLink>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              ref={replace_ref}
+              disabled={props.disabled}
+              aria-label={`Replace ${props.dropzone_name}`}
+              onClick={() => api.openFilePicker()}
+            >
+              <FileUp aria-hidden className="size-3" /> Replace
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={props.disabled}
+              aria-label={`Remove ${props.dropzone_name}`}
+              onClick={() => {
+                refocus.current = true;
+                setFile(undefined);
+                props.onChange("");
+              }}
+            >
+              <Trash2 aria-hidden className="size-3" /> Remove
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <FileUpload.Dropzone
+          ref={dropzone_ref}
+          // describedby, not invalid/errormessage: neither is global in ARIA 1.2
+          // and role="button" supports neither. the
+          // destructive border comes from zag's data-invalid off `invalid` above.
+          aria-describedby={
+            [props.error && error_id, props.document_hint && hint_id]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
+          aria-busy={busy || undefined}
+          // zag's own click/keydown handlers bail on a defaultPrevented event, so
+          // this is the machine's documented way to refuse an activation without
+          // taking the element out of the tab order
+          onClickCapture={(ev) => {
+            if (busy) ev.preventDefault();
+          }}
+          onKeyDownCapture={(ev) => {
+            if (
+              busy &&
+              (!props.document_hint || ev.key === " " || ev.key === "Enter")
+            )
+              ev.preventDefault();
+          }}
+          className={`relative grid place-items-center rounded border border-dashed border-gray-7 w-full ${props.document_hint ? "min-h-32 max-sm:min-h-28 content-center gap-2 px-4 py-5 text-center text-sm text-gray-11" : "h-45.5"} cursor-pointer
           bg-surface
           focus-within:outline-2 data-dragging:outline-2 outline-ring
           hover:bg-secondary-hover
@@ -174,15 +262,34 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
           data-disabled:bg-gray-3 data-disabled:pointer-events-none data-disabled:outline-0
           data-invalid:border-destructive
           `}
-      >
-        <FileUpload.HiddenInput />
-        <DropzoneText value={props.value} mbLimit={props.specs.mbLimit} />
-      </FileUpload.Dropzone>
+        >
+          {!props.document_hint && <FileUpload.HiddenInput />}
+          {props.document_hint && !props.value ? (
+            <>
+              <FileUp aria-hidden className="size-6" />
+              <span className="font-medium text-gray-12 max-sm:hidden pointer-coarse:hidden">
+                {api.dragging ? (
+                  "Drop the file here"
+                ) : (
+                  <>
+                    Drop a file here, or{" "}
+                    <span className="link">choose a file</span>
+                  </>
+                )}
+              </span>
+              <span className="btn btn-secondary btn-sm hidden max-sm:inline-flex pointer-coarse:inline-flex">
+                <FileUp aria-hidden className="size-3" /> Add a file
+              </span>
+            </>
+          ) : (
+            <DropzoneText value={props.value} mbLimit={props.specs.mbLimit} />
+          )}
+        </FileUpload.Dropzone>
+      )}
+      {props.document_hint && <FileUpload.HiddenInput />}
 
-      {/* outside the drop area on purpose: nested inside, this anchor was a
-          focusable link inside a role="button" — in the tab order, and folded
-          into the button's accessible name, so the button announced a url. */}
-      {is_url(props.value) && props.view_href && (
+      {/* The link sits outside the button so each has a separate accessible name. */}
+      {!stored && is_url(props.value) && props.view_href && (
         <ExtLink
           href={props.view_href(props.value)}
           className="text-sm link mt-1 inline-block"
@@ -198,6 +305,11 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
       <span id={error_id} className="field-err mt-1 empty:hidden">
         {props.error}
       </span>
+      {props.document_hint && (
+        <p id={hint_id} className="mt-2 text-sm text-gray-11">
+          {props.document_hint}
+        </p>
+      )}
     </FileUpload.RootProvider>
   );
 }

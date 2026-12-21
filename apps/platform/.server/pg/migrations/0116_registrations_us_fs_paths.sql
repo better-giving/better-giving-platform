@@ -8,6 +8,7 @@ ALTER TABLE "registrations" ADD COLUMN "o_budget_doc" text;--> statement-breakpo
 ALTER TABLE "registrations" ADD COLUMN "o_budget_amount" integer;--> statement-breakpoint
 ALTER TABLE "registrations" ADD COLUMN "o_budget_costs" text;--> statement-breakpoint
 ALTER TABLE "registrations" ADD COLUMN "o_payout_holder_name" text;--> statement-breakpoint
+ALTER TABLE "registrations" ADD COLUMN "o_payout_holder_type" text;--> statement-breakpoint
 ALTER TABLE "registrations" ADD COLUMN "o_w9_weld_eid" text;--> statement-breakpoint
 ALTER TABLE "registrations" ADD COLUMN "o_w9_doc_eid" text;--> statement-breakpoint
 ALTER TABLE "registrations" ADD COLUMN "o_legal_name" text;--> statement-breakpoint

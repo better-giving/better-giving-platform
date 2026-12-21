@@ -3,6 +3,7 @@ import { redirect } from "react-router";
 import { getValidatedFormData } from "remix-hook-form";
 import { safeParse } from "valibot";
 import { to_auth } from "#/.server/auth";
+import { fsa_template_eid } from "#/.server/registration/gen-fsa-signing-url/template";
 import { reg_user } from "#/pages/registration/data/reg-user";
 import { wizard_exit } from "#/pages/registration/data/step-loader";
 import {
@@ -119,6 +120,9 @@ export const change_identity = async (
   if (replaced) {
     // an agreement signed against a different legal identity is not evidence
     // for this one, in either direction.
+    if (reg.o_fsa_signing_url || reg.o_fsa_doc_eid) {
+      attrs.o_fsa_template_eid = fsa_template_eid(reg);
+    }
     attrs.o_fsa_signing_url = null;
     attrs.o_fsa_signed_doc_url = null;
     // and the eid with them: it is what `is_fsa_doc_eid` recognises the
@@ -127,8 +131,7 @@ export const change_identity = async (
     attrs.o_fsa_doc_eid = null;
     // the answers that assert something about *the entity*: its legal name
     // and form, where it is organized, and its registration documents. The
-    // project (what the work is, who runs it) and the registrant's own ID
-    // survive — neither is a claim about the entity that just changed.
+    // project description and the registrant's own ID survive.
     attrs.o_legal_entity_type = null;
     attrs.o_proof_of_reg = null;
     attrs.o_legal_name = null;
@@ -137,6 +140,16 @@ export const change_identity = async (
     attrs.o_articles_of_incorporation = null;
     attrs.o_good_standing_cert = null;
     attrs.o_ein_letter = null;
+    if (switched && reg.o_type === "us-model-c") {
+      attrs.o_w9_doc_eid = null;
+      attrs.o_w9_weld_eid = null;
+      attrs.o_responsible_individuals = null;
+      attrs.o_payout_holder_type = null;
+      attrs.o_payout_holder_name = null;
+      attrs.o_budget_amount = null;
+      attrs.o_budget_costs = null;
+      attrs.o_budget_doc = null;
+    }
     // banking is deliberately not among them: `o_bank_id`/`o_bank_statement`
     // survive the switch, so `Progress.banking` stays satisfied and step 4
     // never re-prompts. moving the payout is the applicant's to redo there.

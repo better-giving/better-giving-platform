@@ -64,9 +64,8 @@ export const registrations = pgTable(
     // that page. nullable — see `is_fsa_doc_eid` for what stands in when it is
     // null.
     o_fsa_doc_eid: text("o_fsa_doc_eid"),
-    // the anvil template (cast eid) of this application's first signing
-    // packet; every later packet reuses it. null: no packet minted since this
-    // was kept, which signs the 2024 template (`fsa_template_eid`)
+    // Each reissue uses the first packet’s template. A packet with no
+    // stored template ID uses the 2024 agreement.
     o_fsa_template_eid: text("o_fsa_template_eid"),
 
     // the u.s. fiscal sponsorship paths' own step. document columns hold the
@@ -87,6 +86,9 @@ export const registrations = pgTable(
     o_budget_costs: text("o_budget_costs"),
     // the name the payout bank account must be in
     o_payout_holder_name: text("o_payout_holder_name"),
+    o_payout_holder_type: text("o_payout_holder_type").$type<
+      "project" | "person"
+    >(),
     // the w-9 weld the applicant was last sent to: the callback accepts only
     // this weld-data eid. apart from `user.w_form`, the user's referral w-form
     o_w9_weld_eid: text("o_w9_weld_eid"),

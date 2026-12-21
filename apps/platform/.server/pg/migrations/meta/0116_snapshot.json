@@ -9507,6 +9507,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "o_payout_holder_type": {
+          "name": "o_payout_holder_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "o_w9_weld_eid": {
           "name": "o_w9_weld_eid",
           "type": "text",

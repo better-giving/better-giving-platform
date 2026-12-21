@@ -13,16 +13,6 @@ export const fileSpec: FileSpec = {
   mimeTypes: ["image/jpeg", "image/png", "application/pdf", "image/webp"],
 };
 
-/** the grantee's entity types the u.s. paths choose from; `other` types its
- * own, as entity types differ by country */
-export const us_entity_types = [
-  "Nonprofit corporation",
-  "Unincorporated association",
-  "Individual",
-  "Limited liability company",
-  "Trust",
-];
-
 /** every path answers these; `o_legal_entity_type` is required by
  * `fsa_docs_fv` itself */
 const answered = [

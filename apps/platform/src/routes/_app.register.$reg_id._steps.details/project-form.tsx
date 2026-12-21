@@ -27,7 +27,9 @@ import { upload_document } from "#/helpers/upload-file";
 import { steps } from "#/pages/registration/routes";
 import { doc_href } from "@/docs";
 import type { IReg, TRegUpdate } from "@/reg";
+import { is_project_company, payout_holder_name } from "@/reg/schema";
 import {
+  document_hint,
   dollars,
   file_spec,
   type IProjectFv,
@@ -49,7 +51,6 @@ const NO_PERSON = { name: "", role: "", email: "", id_doc: "" };
 const draft_key = (reg_id: string) => `reg-project-draft:${reg_id}`;
 
 const defaults_of = (reg: IReg): IProjectFv => {
-  const holder = reg.o_payout_holder_name;
   return {
     people: reg.o_responsible_individuals?.length
       ? reg.o_responsible_individuals
@@ -62,16 +63,19 @@ const defaults_of = (reg: IReg): IProjectFv => {
         : "") as IProjectFv["budget_mode"],
     budget_doc: reg.o_budget_doc ?? "",
     budget_amount:
-      reg.o_budget_amount != null ? reg.o_budget_amount.toLocaleString() : "",
+      reg.o_budget_amount != null
+        ? reg.o_budget_amount.toLocaleString("en-US")
+        : "",
     budget_costs: reg.o_budget_costs ?? "",
-    payout: (holder
-      ? holder === reg.o_name
-        ? "project"
-        : "person"
-      : "") as IProjectFv["payout"],
-    payout_person: holder && holder !== reg.o_name ? holder : "",
+    payout: (reg.o_payout_holder_type ?? "") as IProjectFv["payout"],
+    payout_person:
+      reg.o_payout_holder_type === "person"
+        ? (reg.o_payout_holder_name?.trim() ?? "")
+        : "",
   };
 };
+
+const validate_project = valibotResolver(project_fv);
 
 /** path b: who runs the project, its w-9, its budget, and whose name the
  * payout account is in */
@@ -86,7 +90,15 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
     setValue,
     formState: { errors, isDirty },
   } = useForm<IProjectFv>({
-    resolver: valibotResolver(project_fv),
+    // Keep both budget drafts in the form, but validate only the chosen one.
+    resolver: (values, context, options) =>
+      validate_project(
+        values.budget_mode === "upload"
+          ? { ...values, budget_amount: "", budget_costs: "" }
+          : { ...values, budget_doc: "" },
+        context,
+        options
+      ),
     defaultValues: defaults_of(reg),
   });
   const people = useFieldArray({ control, name: "people" });
@@ -100,6 +112,9 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
     control,
     name: ["budget_mode", "payout", "people"],
   });
+  const company = is_project_company(reg.o_type, reg.o_legal_entity_type);
+  const personal_account = company && payout === "person";
+  const project_name = company ? payout_holder_name(reg) : reg.o_name;
   const names = (typed_people ?? [])
     .map((p) => p.name.trim())
     .filter((n, i, all) => n && all.indexOf(n) === i);
@@ -135,7 +150,13 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
     w9.submit({}, { method: "POST", action: `/register/${reg.id}/w9-start` });
   };
 
+  const uploading_id = typed_people.some((p) => p.id_doc === "loading");
+  const uploading_budget = budget_doc.value === "loading";
+  const leaving = step.busy || w9.state !== "idle";
+  const busy = leaving || uploading_id || uploading_budget;
+
   const submit: SubmitHandler<IProjectFv> = (fv) => {
+    if (busy || personal_account) return;
     if (!isDirty && done) return navigate(`../${steps.fsa}`);
     const upload = fv.budget_mode === "upload";
     const update: TRegUpdate = {
@@ -149,13 +170,12 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
       o_budget_doc: upload ? fv.budget_doc : null,
       o_budget_amount: upload ? null : dollars(fv.budget_amount),
       o_budget_costs: upload ? null : fv.budget_costs || null,
+      o_payout_holder_type: fv.payout,
       o_payout_holder_name:
         fv.payout === "project" ? (reg.o_name ?? "") : fv.payout_person,
     };
     step.submit(update);
   };
-
-  const busy = step.busy || w9.state !== "idle";
 
   return (
     <form
@@ -179,6 +199,8 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
             control={control}
             register={register}
             errors={errors.people?.[i]}
+            lock_removal={uploading_id || leaving}
+            leaving={leaving}
             on_remove={
               people.fields.length > 1 ? () => people.remove(i) : undefined
             }
@@ -193,7 +215,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
       {people.fields.length < MAX_PEOPLE && (
         <button
           type="button"
-          className="btn btn-secondary mt-3 gap-2"
+          className="btn btn-secondary mt-3 gap-2 max-sm:w-full"
           onClick={() => people.append(NO_PERSON)}
         >
           <Plus className="size-3.5" aria-hidden />
@@ -258,6 +280,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
             How do you want to share it?
           </span>
         }
+        disabled={uploading_budget || leaving}
         name="budget_mode"
         error={errors.budget_mode?.message}
       >
@@ -273,6 +296,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
       {budget_mode === "upload" && (
         <FileDropzone
           ref={budget_doc.ref}
+          disabled={leaving}
           dropzone_name="Budget"
           classes="mt-6"
           label={
@@ -283,6 +307,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
           value={budget_doc.value}
           onChange={budget_doc.onChange}
           specs={file_spec}
+          document_hint={document_hint}
           error={errors.budget_doc?.message}
           upload={upload_document}
           view_href={doc_href}
@@ -319,16 +344,20 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
           </span>
         }
         name="payout"
-        error={errors.payout?.message}
+        error={
+          personal_account
+            ? "Companies must use a business account. Choose the project account."
+            : errors.payout?.message
+        }
       >
         <Radio {...register("payout")} value="project">
-          The project: {reg.o_name}
+          The project{project_name && `: ${project_name}`}
         </Radio>
-        <Radio {...register("payout")} value="person">
+        <Radio {...register("payout")} value="person" disabled={company}>
           A responsible individual
         </Radio>
       </RadioGroup>
-      {payout === "person" && (
+      {!company && payout === "person" && (
         <Select<string>
           ref={payout_person.ref}
           value={payout_person.value || undefined}
@@ -343,7 +372,11 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
             </>
           }
           placeholder="Select a person"
-          classes={{ options: "text-sm", container: "mt-6 sm:max-w-80" }}
+          classes={{
+            button: "[&>svg]:size-3.5",
+            options: "text-sm",
+            container: "mt-6 sm:max-w-80",
+          }}
           options={names}
           option_disp={(n) => n}
           error={errors.payout_person?.message}
@@ -354,13 +387,14 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
       <Actions classes="mt-8">
         <NavLink
           aria-disabled={busy}
+          onClick={busy ? (event) => event.preventDefault() : undefined}
           to={`../${steps.org_details}`}
           className="min-w-32 btn btn-secondary"
         >
           Back
         </NavLink>
         <button
-          disabled={busy}
+          disabled={busy || personal_account}
           type="submit"
           className="min-w-32 btn btn-primary"
         >
@@ -382,6 +416,8 @@ interface IPersonCard {
   };
   /** absent for the only person: there is always at least one */
   on_remove?: () => void;
+  lock_removal: boolean;
+  leaving: boolean;
 }
 
 function PersonCard({
@@ -390,6 +426,8 @@ function PersonCard({
   register,
   errors,
   on_remove,
+  lock_removal,
+  leaving,
 }: IPersonCard) {
   const n = index + 1;
   const { field: id_doc, fieldState } = useController({
@@ -410,6 +448,7 @@ function PersonCard({
         {on_remove && (
           <button
             type="button"
+            disabled={lock_removal}
             onClick={on_remove}
             className="text-sm font-semibold text-destructive-subtle-fg hover:underline"
           >
@@ -444,6 +483,7 @@ function PersonCard({
       />
       <FileDropzone
         ref={id_doc.ref}
+        disabled={leaving}
         dropzone_name={`Government ID, person ${n}`}
         classes="mt-4"
         label={
@@ -459,6 +499,7 @@ function PersonCard({
         value={id_doc.value}
         onChange={id_doc.onChange}
         specs={file_spec}
+        document_hint={document_hint}
         error={fieldState.error?.message}
         upload={upload_document}
         view_href={doc_href}

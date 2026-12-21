@@ -357,13 +357,23 @@ describe("fsa action — documentation form", () => {
   });
 
   test("a resubmitted form keeps the stored template after the config moves", async () => {
-    await seed("01", { ...READY, o_fsa_template_eid: "tpl-first" });
+    await seed("01", {
+      ...READY,
+      o_fsa_template_eid: "tpl-first",
+      o_fsa_signing_url: "https://anvil.test/first",
+      o_fsa_doc_eid: "doc-0",
+      o_fsa_signed_doc_url: "https://anvil.test/download/doc-0",
+    });
     anvil_env.fsa_template_id = "tpl-moved";
 
     await post_docs();
 
     expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][3]).toBe("tpl-first");
-    expect((await reg_get(RID))?.o_fsa_template_eid).toBe("tpl-first");
+    expect(await reg_get(RID)).toMatchObject({
+      o_fsa_template_eid: "tpl-first",
+      o_fsa_doc_eid: "doc-1",
+      o_fsa_signed_doc_url: null,
+    });
   });
 });
 
@@ -447,8 +457,6 @@ describe("fsa action — sign-result retry", () => {
     expect((await reg_get(RID))?.o_fsa_template_eid).toBe("tpl-first");
   });
 
-  // every row from before the column has a packet cast from the 2024
-  // template and no record of it: the 2026 template must never reach one.
   test("reissues a row with no stored template from the 2024 template", async () => {
     await seed("01", {
       ...READY,

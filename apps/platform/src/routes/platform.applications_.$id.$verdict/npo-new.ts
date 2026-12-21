@@ -14,7 +14,10 @@ import { db } from "$/pg/db";
 import { is_unique_violation } from "$/pg/errors";
 import { bapp_put } from "$/pg/queries/banking";
 import type { Tx } from "$/pg/queries/helpers";
-import { set_npo_audit_context } from "$/pg/queries/npo";
+import {
+  project_registration_number,
+  set_npo_audit_context,
+} from "$/pg/queries/npo";
 import { reg_update, reg_update_from } from "$/pg/queries/registration";
 import { userxnpo_put } from "$/pg/queries/user";
 import { user } from "$/pg/schema/auth";
@@ -120,10 +123,12 @@ export const npo_new = async (
     hq_country: r.o_hq_country,
     kyc_donors_only: true,
     name: r.o_name,
-    // a path b grantee with no ein or registration number is listed under
-    // its application id: the column is unique and required
     registration_number:
-      (r.o_type === "501c3" ? r.o_ein : r.o_registration_number) || r.id,
+      r.o_type === "us-model-c"
+        ? project_registration_number()
+        : r.o_type === "501c3"
+          ? r.o_ein
+          : r.o_registration_number!,
     url: r.o_website,
     referral_id: rid,
     stripe_account_id: r.o_stripe_account_id,

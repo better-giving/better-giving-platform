@@ -112,6 +112,7 @@ import { render } from "react-email";
 import Stripe from "stripe";
 import { user_ctx } from "#/.server/auth";
 import { handle_reg_updated } from "#/routes/api.q-handler.$event/handle-reg";
+import { update_or_create_company } from "#/routes/api.q-handler.$event/handle-reg/hubspot";
 import { DEDUPE_WINDOW_MS, enqueue } from "$/kit/queue";
 import { wise } from "$/kit/wise";
 import { reg_get } from "$/pg/queries/registration";
@@ -196,19 +197,20 @@ afterEach(() => {
 const verdict = (
   type: "approved" | "rejected",
   reason = "no",
-  actor?: string
+  actor?: string,
+  id = RID
 ) =>
   Promise.resolve(
     action({
       request: new Request(
-        `http://localhost/platform/applications/${RID}/${type}`,
+        `http://localhost/platform/applications/${id}/${type}`,
         {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(type === "rejected" ? { reason } : {}),
         }
       ),
-      params: { id: RID, verdict: type },
+      params: { id, verdict: type },
       context: actor
         ? {
             get: (k: unknown) =>
@@ -234,7 +236,72 @@ const reg_updates = () => enqueued.filter((m) => m.id === "reg-updated");
 const dedupe_keys = (kind: string) =>
   new Set(enqueued.filter((m) => m.id === kind).map((m) => m.dedupe));
 
+const project = {
+  ...IN_REVIEW,
+  o_type: "us-model-c",
+  o_ein: null,
+  o_name: "Reading project",
+  o_legal_name: "Jane Doe",
+  o_legal_entity_type: "Individual",
+  o_jurisdiction: "Maine",
+  o_project_name: "Reading project",
+  o_project_purpose: "Literacy",
+  o_project_activities: "Tutoring",
+  o_project_locations: "Schools",
+  o_results_publication: "Annual report",
+  o_responsible_individuals: [
+    {
+      name: "Jane Doe",
+      email: EMAIL,
+      role: "Chair",
+      id_doc: "https://s/id.pdf",
+    },
+  ],
+  o_budget_amount: 500,
+  o_w9_doc_eid: "w9",
+  o_payout_holder_type: "person",
+  o_payout_holder_name: "Jane Doe",
+  o_fsa_signing_url: "https://s/sign",
+  o_fsa_signed_doc_url: "https://s/signed",
+} satisfies typeof registrations.$inferInsert;
+
 describe("approve", () => {
+  test("keeps the project grantee number off the company record", async () => {
+    await test_db
+      .current!.db.update(registrations)
+      .set({ ...project, o_registration_number: "123456789", status: "01" });
+    await handle_reg_updated((await reg_get(RID))!);
+    expect(update_or_create_company).toHaveBeenCalledWith(
+      RID,
+      expect.objectContaining({ name: project.o_name })
+    );
+    expect(
+      vi.mocked(update_or_create_company).mock.lastCall?.[1]
+    ).not.toHaveProperty("ein_or_charity_registration_number");
+  });
+  test("projects with shared or missing grantee numbers get independent listing keys", async () => {
+    const db = test_db.current!.db;
+    const number = "123456789";
+    const projects = [number, number, null].map((o_registration_number, i) => ({
+      ...project,
+      id: crypto.randomUUID(),
+      o_bank_id: String(800 + i),
+      o_registration_number,
+    }));
+    await db.insert(registrations).values(projects);
+    for (const { id, o_registration_number } of projects) {
+      expect((await verdict("approved", "no", undefined, id)).status).toBe(302);
+      expect((await reg_get(id))?.o_registration_number).toBe(
+        o_registration_number
+      );
+    }
+    const listings = await db.select().from(npos);
+    expect(listings).toHaveLength(3);
+    for (const listing of listings) {
+      expect(listing.registration_number).toMatch(/^project:/);
+    }
+  });
+
   test("approval files the registration's bank as the default, and refuses nothing over whose account it is", async () => {
     const res = await verdict("approved");
 

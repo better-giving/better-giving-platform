@@ -9,7 +9,15 @@ import {
 } from "vitest";
 import { npos } from "../schema/npo";
 import { create_test_db, type TestDb } from "../test-utils/pglite";
-import { npos_by_regnums } from "./npo";
+import {
+  npo_by_regnum,
+  npo_get,
+  npo_name_search,
+  npo_public,
+  npo_search,
+  npos_by_regnums,
+  project_registration_number,
+} from "./npo";
 
 const current = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("../db", () => ({
@@ -48,7 +56,40 @@ function seed(
   });
 }
 
+test("projects are discoverable by name without exposing the internal registration key", async () => {
+  const key = project_registration_number();
+  const [row] = await seed(key, "United States", "Clean Water").returning({
+    id: npos.id,
+  });
+  const listing = await npo_get(row!.id);
+  expect(npo_public(listing!).registration_number).toBe("");
+  expect((await npo_name_search("Clean Water"))[0]?.registration_number).toBe(
+    ""
+  );
+  const found = await npo_search({ query: "Clean Water" });
+  expect(found.items.map((r) => r.registration_number)).toEqual([""]);
+  expect((await npo_search({ query: "project:" })).items).toEqual([]);
+  await seed("project:1042", "United States", "River House");
+  const real = await npo_search({ query: "project:" });
+  expect(real.items.map((r) => r.registration_number)).toEqual([
+    "project:1042",
+  ]);
+});
+
 describe("npos_by_regnums", () => {
+  test("a project's internal key is neither a registration number nor an EIN", async () => {
+    const key = "project:1234567a-abcd-4abc-8abc-abcdefabcdef";
+    await seed(key, "United States", "Clean Water");
+    await seed("12-3456748", "United States", "Real EIN");
+
+    const hits = await npos_by_regnums(["123456748"]);
+    expect(hits.map((r) => r.name)).toEqual(["Real EIN"]);
+    expect(await npo_by_regnum(key, "United States")).toBeUndefined();
+    expect(await npo_by_regnum("12-3456748", "United States")).toMatchObject({
+      name: "Real EIN",
+    });
+  });
+
   test("an empty list returns nothing and does not need a match", async () => {
     await seed("12-3456789");
     await expect(npos_by_regnums([])).resolves.toEqual([]);

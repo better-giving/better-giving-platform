@@ -916,6 +916,8 @@ describe("u.s. fiscal sponsorship applications", () => {
       o_w9_doc_eid: "w9-group-1",
       o_budget_amount: 48000,
       o_budget_costs: "Rent help $30,000",
+      o_name: "Maria Lopez",
+      o_payout_holder_type: "person",
       o_payout_holder_name: "Maria Lopez",
     });
     const screen = await render_review(id);
@@ -946,6 +948,25 @@ describe("u.s. fiscal sponsorship applications", () => {
     await expect
       .element(screen.getByText("Responsible individual", { exact: true }))
       .toBeVisible();
+  });
+
+  it("path b: shows the company's legal name on the project account", async () => {
+    await seed_user();
+    set_authed();
+    const id = await seed_reg({
+      ...ALL_FIELDS,
+      ...ATTACHMENT_A,
+      o_type: "us-model-c",
+      o_legal_entity_type: "Corporation",
+      o_legal_name: "River Services Inc.",
+      o_payout_holder_type: "project",
+      o_payout_holder_name: ALL_FIELDS.o_name,
+    });
+    const screen = await render_review(id);
+    const account = screen
+      .getByRole("definition")
+      .filter({ hasText: "The project" });
+    await expect.element(account).toMatchTextContent("River Services Inc.");
   });
 
   it("path a: shows its corporation documents, its ein and its typed attachment a", async () => {

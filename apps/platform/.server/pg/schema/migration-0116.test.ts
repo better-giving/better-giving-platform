@@ -1,9 +1,7 @@
 import { expect, test } from "vitest";
 import { create_test_db } from "../test-utils/pglite";
 
-// 0116 only adds nullable columns with no default: a registration written
-// before it keeps every value and reads null in each new column. a null
-// o_fsa_template_eid is what keeps that row on the 2024 agreement.
+// A packet with a null o_fsa_template_eid uses the 2024 agreement.
 test("0116 adds nullable columns and leaves an existing registration as it was", async () => {
   const pre = await create_test_db({ stop_before: "0116" });
   try {
@@ -35,6 +33,7 @@ test("0116 adds nullable columns and leaves an existing registration as it was",
         "o_budget_amount",
         "o_budget_costs",
         "o_payout_holder_name",
+        "o_payout_holder_type",
         "o_w9_weld_eid",
         "o_w9_doc_eid",
         "o_legal_name",

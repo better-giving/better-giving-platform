@@ -1,5 +1,10 @@
 import { reg_ineligibility } from "../stripe-connect/card-data";
-import type { IReg } from "./schema";
+import {
+  type IReg,
+  is_project_company,
+  us_entity_types,
+  valid_payout_holder,
+} from "./schema";
 
 export class Progress {
   r: IReg;
@@ -92,7 +97,7 @@ export class Progress {
         people.every((p) => p.id_doc) &&
         r.o_w9_doc_eid &&
         (r.o_budget_doc || r.o_budget_amount != null) &&
-        r.o_payout_holder_name;
+        valid_payout_holder(r);
       return ok ? $ : undefined;
     }
     return undefined;
@@ -141,8 +146,7 @@ export class Progress {
         o_project_description: pd,
         o_legal_entity_type: lt,
       } = r;
-      // a row with the single project description answered the agreement as
-      // it was before attachment a, and keeps counting as answered
+      // A single project description satisfies the 2024 agreement.
       if (poi && por && rn && lt && (pd || grantee)) {
         return {
           r_proof_of_identity: poi,
@@ -158,6 +162,14 @@ export class Progress {
 
     if (o_type === "us-npo-no-irs-letter" || o_type === "us-model-c") {
       if (!this.fs_details || !grantee) return undefined;
+      const entity = r.o_legal_entity_type;
+      if (!entity || !us_entity_types(o_type).includes(entity))
+        return undefined;
+      if (
+        is_project_company(o_type, entity) &&
+        r.o_payout_holder_type !== "project"
+      )
+        return undefined;
       return {
         // path a and b upload other documents (`fs_details`)
         r_proof_of_identity: undefined,
@@ -166,7 +178,7 @@ export class Progress {
           (o_type === "us-npo-no-irs-letter"
             ? r.o_ein
             : r.o_registration_number) ?? undefined,
-        o_legal_entity_type: r.o_legal_entity_type!,
+        o_legal_entity_type: entity,
         o_type,
         ...rest3,
       };

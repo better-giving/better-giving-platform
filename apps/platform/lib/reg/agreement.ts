@@ -17,8 +17,7 @@ export interface IFsaAgreement {
   project_budget_summary: string;
   project_individuals: string;
   project_public_results: string;
-  /** the 2024 template's single project field: attachment a as text, or the
-   * single description a registration answered before attachment a */
+  /** The 2024 template accepts either a project description or the text of Attachment A. */
   project_description: string;
 }
 

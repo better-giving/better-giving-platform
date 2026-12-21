@@ -125,7 +125,7 @@ export async function handle_reg_updated(reg: IReg) {
         base_url
       );
     }
-    if (dfsa.o_registration_number) {
+    if (dfsa.o_type !== "us-model-c" && dfsa.o_registration_number) {
       cmp.ein_or_charity_registration_number = dfsa.o_registration_number;
     }
   }

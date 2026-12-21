@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import type { LoaderFunctionArgs } from "react-router";
-import { createRoutesStub, redirect } from "react-router";
+import { createRoutesStub, Link, redirect } from "react-router";
 import {
   afterAll,
   afterEach,
@@ -134,6 +134,18 @@ vi.mock("#/components/bank-details/use-currencies", () => ({
   }),
 }));
 
+vi.mock("#/.server/registration/weld-data", () => ({
+  weld_fn: async () => ({ eid: "reg-w9" }),
+  weld_data_create: async () => ({
+    eid: "weld-data-1",
+    continueURL: "/anvil-w9",
+  }),
+  weld_data_fn: async () => ({
+    isAllComplete: true,
+    documentGroup: { eid: "doc-group-1" },
+  }),
+}));
+
 // mock anvil signing — return a route the stub can handle
 vi.mock("#/.server/registration/gen-fsa-signing-url", () => ({
   gen_fsa_signing_url: vi.fn(async (reg_id: string) => ({
@@ -175,7 +187,6 @@ import { get_session } from "#/.server/auth";
 import { action as fsa_action_handler } from "#/pages/registration/data/fsa-action";
 import { reg_loader, step_loader } from "#/pages/registration/data/step-loader";
 import { new_application } from "#/pages/registration/new-application";
-import { after_org } from "#/pages/registration/routes";
 import { update_action } from "#/pages/registration/update-action";
 import Banking, {
   loader as banking_loader,
@@ -188,23 +199,32 @@ import { npos } from "$/pg/schema/npo";
 import { user_npo_memberships } from "$/pg/schema/user";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import ContactDetails from "../routes/_app.register.$reg_id._steps.1/route";
-import OrgDetails from "../routes/_app.register.$reg_id._steps.2/route";
+import OrgDetails, {
+  action as org_action,
+  loader as org_loader,
+} from "../routes/_app.register.$reg_id._steps.2/route";
 import Fsa, {
   loader as fsa_step_loader,
 } from "../routes/_app.register.$reg_id._steps.3/route";
 import Dashboard from "../routes/_app.register.$reg_id._steps.5/route";
 import { submit_action } from "../routes/_app.register.$reg_id._steps.5/submit-action";
+import SponsorshipDetails, {
+  action as details_action,
+  loader as details_loader,
+} from "../routes/_app.register.$reg_id._steps.details/route";
 import StepsLayout from "../routes/_app.register.$reg_id._steps/route";
 import {
   action as identity_action,
   loader as identity_loader,
 } from "../routes/_app.register.$reg_id.identity/api";
 import ChangeIdentity from "../routes/_app.register.$reg_id.identity/route";
+import { action as w9_start } from "../routes/_app.register.$reg_id.w9-start/route";
 import {
   action as start_action,
   loader as start_loader,
 } from "../routes/_app.register._index/api";
 import StartScreen from "../routes/_app.register._index/route";
+import { loader as w9_signed } from "../routes/_app.register.w9-signed/api";
 
 /** a document the signed-in test user uploaded: the only kind a registration
  * accepts in a document field */
@@ -371,10 +391,38 @@ async function sign_result_loader({ params }: LoaderFunctionArgs) {
 
 // --- route tree ---
 
-function render_registration(id: string, initial_step = "1") {
+const start_route = {
+  path: "/register",
+  HydrateFallback: () => null,
+  children: [
+    {
+      index: true as const,
+      Component: StartScreen,
+      loader: start_loader,
+      action: start_action,
+    },
+  ],
+};
+
+function render_registration(id?: string, initial_step = "1") {
   set_authed();
 
   const Stub = createRoutesStub([
+    start_route,
+    // Leaving the wizard unmounts the project form before Anvil sends the signer back.
+    {
+      path: "/anvil-w9",
+      Component: () => (
+        <Link to="/register/w9-signed?weldDataEid=weld-data-1">
+          Complete W-9
+        </Link>
+      ),
+    },
+    {
+      path: "/register/w9-signed",
+      loader: w9_signed,
+      Component: () => null,
+    },
     {
       // the wizard chrome reads the reg off the parent by route id
       id: "routes/_app.register.$reg_id",
@@ -395,8 +443,14 @@ function render_registration(id: string, initial_step = "1") {
             {
               path: "2",
               Component: OrgDetails,
-              loader: step_loader(2),
-              action: update_action((reg) => after_org(reg.o_type)),
+              loader: org_loader,
+              action: org_action,
+            },
+            {
+              path: "details",
+              Component: SponsorshipDetails,
+              loader: details_loader as any,
+              action: details_action,
             },
             {
               path: "3",
@@ -430,6 +484,7 @@ function render_registration(id: string, initial_step = "1") {
           loader: identity_loader as any,
           action: identity_action as any,
         },
+        { path: "w9-start", action: w9_start },
         {
           path: "sign-result",
           loader: sign_result_loader,
@@ -439,10 +494,85 @@ function render_registration(id: string, initial_step = "1") {
     },
   ]);
 
-  return render(<Stub initialEntries={[`/register/${id}/${initial_step}`]} />);
+  const entry = id ? `/register/${id}/${initial_step}` : "/register";
+  return render(<Stub initialEntries={[entry]} />);
 }
 
 type TScreen = Awaited<ReturnType<typeof render_registration>>;
+
+async function fill_contact_and_org(screen: TScreen) {
+  // --- step 1: contact details ---
+  await expect.element(screen.getByLabelText(/first name/i)).toBeVisible();
+
+  await screen.getByLabelText(/first name/i).fill("Jane");
+  await screen.getByLabelText(/last name/i).fill("Doe");
+  await screen.getByLabelText(/phone number/i).fill("1234567890");
+  await screen.getByLabelText(/organization name/i).fill("Test Org");
+
+  // select role
+  await screen.getByRole("combobox", { name: /what's your role/i }).click();
+  await expect.element(screen.getByText("CEO")).toBeVisible();
+  await screen.getByText("CEO").click();
+
+  // select referral method
+  await screen.getByRole("combobox", { name: /how did you find/i }).click();
+  await expect.element(screen.getByText("Search engines")).toBeVisible();
+  await screen.getByText("Search engines").click();
+
+  await screen.getByRole("button", { name: "Continue", exact: true }).click();
+
+  // --- step 2: org details ---
+  await expect.element(screen.getByLabelText(/website/i)).toBeVisible();
+
+  await screen.getByLabelText(/website/i).fill("example.com");
+
+  // hq country is not asked here — the first screen seeded it
+  await expect
+    .element(screen.getByPlaceholder("Select a country"))
+    .not.toBeInTheDocument();
+
+  // select designation
+  await screen.getByRole("combobox", { name: /designation/i }).click();
+  await expect.element(screen.getByText("Charity")).toBeVisible();
+  await screen.getByText("Charity").click();
+
+  await screen.getByRole("button", { name: "Continue", exact: true }).click();
+}
+
+async function fill_bank(screen: TScreen, holder: string) {
+  // currency defaults to USD, change to EUR
+  const currency_input = screen.getByRole("combobox", {
+    name: /currency/i,
+  });
+  await vi.waitFor(() => {
+    expect(currency_input.element()).not.toBeDisabled();
+  });
+  await currency_input.clear();
+  await currency_input.fill("EUR");
+  await expect
+    .element(screen.getByRole("option", { name: /EUR/i }))
+    .toBeVisible();
+  await screen.getByRole("option", { name: /EUR/i }).click();
+
+  // wait for requirements to load (dynamic fields lack for/id, use placeholders)
+  await expect.element(screen.getByPlaceholder("Jane Doe")).toBeVisible();
+
+  await screen.getByPlaceholder("Jane Doe").fill(holder);
+  await screen
+    .getByPlaceholder("DE89370400440532013000")
+    .fill("DE89370400440532013000");
+
+  // upload bank statement via mocked FileDropzone
+  const dropzones = screen.getByTestId("file-dropzone");
+  const bank_stmt_dropzone =
+    dropzones.elements()[dropzones.elements().length - 1];
+  const bank_stmt_input = page
+    .elementLocator(bank_stmt_dropzone)
+    .getByRole("textbox");
+  await bank_stmt_input.fill(doc("bank.pdf"));
+
+  await screen.getByRole("button", { name: /submit/i }).click();
+}
 
 // --- E2E tests ---
 
@@ -456,80 +586,14 @@ describe("E2E: US path (501c3)", () => {
     clear_queue_events();
     const screen = await render_registration(id);
 
-    // --- step 1: contact details ---
-    await expect.element(screen.getByLabelText(/first name/i)).toBeVisible();
-
-    await screen.getByLabelText(/first name/i).fill("Jane");
-    await screen.getByLabelText(/last name/i).fill("Doe");
-    await screen.getByLabelText(/phone number/i).fill("1234567890");
-    await screen.getByLabelText(/organization name/i).fill("Test Org");
-
-    // select role
-    await screen.getByRole("combobox", { name: /what's your role/i }).click();
-    await expect.element(screen.getByText("CEO")).toBeVisible();
-    await screen.getByText("CEO").click();
-
-    // select referral method
-    await screen.getByRole("combobox", { name: /how did you find/i }).click();
-    await expect.element(screen.getByText("Search engines")).toBeVisible();
-    await screen.getByText("Search engines").click();
-
-    await screen.getByRole("button", { name: "Continue", exact: true }).click();
-
-    // --- step 2: org details ---
-    await expect.element(screen.getByLabelText(/website/i)).toBeVisible();
-
-    await screen.getByLabelText(/website/i).fill("example.com");
-
-    // hq country is not asked here — the first screen seeded it
-    await expect
-      .element(screen.getByPlaceholder("Select a country"))
-      .not.toBeInTheDocument();
-
-    // select designation
-    await screen.getByRole("combobox", { name: /designation/i }).click();
-    await expect.element(screen.getByText("Charity")).toBeVisible();
-    await screen.getByText("Charity").click();
-
-    await screen.getByRole("button", { name: "Continue", exact: true }).click();
+    await fill_contact_and_org(screen);
 
     // --- step 4: banking (step 3 is skipped — no agreement for a 501c3) ---
     await expect
       .element(screen.getByText(/bank account currency/i))
       .toBeVisible();
 
-    // currency defaults to USD, change to EUR
-    const currency_input = screen.getByRole("combobox", {
-      name: /currency/i,
-    });
-    await vi.waitFor(() => {
-      expect(currency_input.element()).not.toBeDisabled();
-    });
-    await currency_input.clear();
-    await currency_input.fill("EUR");
-    await expect
-      .element(screen.getByRole("option", { name: /EUR/i }))
-      .toBeVisible();
-    await screen.getByRole("option", { name: /EUR/i }).click();
-
-    // wait for requirements to load (dynamic fields lack for/id, use placeholders)
-    await expect.element(screen.getByPlaceholder("Jane Doe")).toBeVisible();
-
-    await screen.getByPlaceholder("Jane Doe").fill("Jane Doe");
-    await screen
-      .getByPlaceholder("DE89370400440532013000")
-      .fill("DE89370400440532013000");
-
-    // upload bank statement via mocked FileDropzone
-    const dropzones = screen.getByTestId("file-dropzone");
-    const bank_stmt_dropzone =
-      dropzones.elements()[dropzones.elements().length - 1];
-    const bank_stmt_input = page
-      .elementLocator(bank_stmt_dropzone)
-      .getByRole("textbox");
-    await bank_stmt_input.fill(doc("bank.pdf"));
-
-    await screen.getByRole("button", { name: /submit/i }).click();
+    await fill_bank(screen, "Jane Doe");
 
     // --- step 5: review ---
     await expect.element(screen.getByText(/summary/i)).toBeVisible();
@@ -733,18 +797,48 @@ describe("E2E: non-US path (FSA)", () => {
 });
 
 describe("E2E: u.s. fiscal sponsorship paths", () => {
-  it("path a signs over its typed attachment a and reaches banking", async () => {
-    const { id } = await seed_reg({
-      ...CONTACT_FIELDS,
-      ...ORG_FIELDS,
-      o_type: "us-npo-no-irs-letter",
-      o_incorporation_state: "Texas",
-      o_articles_of_incorporation: doc("articles.pdf"),
-      o_good_standing_cert: doc("good-standing.pdf"),
-      o_ein_letter: doc("ein-letter.pdf"),
-    });
-    const screen = await render_registration(id, "3");
+  beforeEach(() => {
+    window.dataLayer = [];
+  });
 
+  async function submit_for_review(screen: TScreen, holder: string) {
+    await fill_bank(screen, holder);
+    await expect
+      .element(
+        screen.getByText("Fiscal Sponsorship Agreement", { exact: true })
+      )
+      .toBeVisible();
+    await screen.getByRole("button", { name: "Continue", exact: true }).click();
+    await expect
+      .element(screen.getByText(/submitted for review/i))
+      .toBeVisible();
+  }
+
+  it("path a submits a nonprofit corporation with its documents and typed attachment a", async () => {
+    const screen = await render_registration();
+    await screen.getByText(/nonprofit corporation without an IRS/i).click();
+    await screen
+      .getByLabelText(/employer identification number/i)
+      .fill("12-3456789");
+    await screen.getByRole("button", { name: "Continue", exact: true }).click();
+    await fill_contact_and_org(screen);
+
+    await screen
+      .getByRole("combobox", { name: /state of incorporation/i })
+      .click();
+    await screen.getByRole("option", { name: "Texas" }).click();
+    const uploads = screen.getByTestId("file-dropzone");
+    await uploads.nth(0).getByRole("textbox").fill(doc("articles.pdf"));
+    await uploads.nth(1).getByRole("textbox").fill(doc("good-standing.pdf"));
+    await uploads.nth(2).getByRole("textbox").fill(doc("ein-letter.pdf"));
+    await screen.getByRole("button", { name: "Continue", exact: true }).click();
+
+    await expect
+      .element(screen.getByLabelText(/^legal name/i))
+      .toHaveDisplayValue("Test Org");
+    await expect
+      .element(screen.getByRole("combobox", { name: /entity type/i }))
+      .toHaveTextContent("Nonprofit corporation");
     await expect
       .element(screen.getByRole("combobox", { name: /laws of/i }))
       .toHaveTextContent("Texas");
@@ -758,33 +852,36 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
     await expect
       .element(screen.getByText(/bank account currency/i))
       .toBeVisible();
-    const row = await get_reg(id);
-    expect(row.o_legal_name).toBe("Test Org");
-    expect(row.o_legal_entity_type).toBe("Nonprofit corporation");
-    expect(row.o_jurisdiction).toBe("Texas");
-    expect(row.o_project_budget_summary).toBe("$20,000 for food");
-  }, 30_000);
+    await submit_for_review(screen, "Test Org");
+  }, 60_000);
 
-  it("path b signs with its project's budget and people, and banking names the account holder", async () => {
-    const { id } = await seed_reg({
-      ...CONTACT_FIELDS,
-      ...ORG_FIELDS,
-      o_type: "us-model-c",
-      o_ein: null,
-      o_responsible_individuals: [
-        {
-          name: "Maria Lopez",
-          role: "Treasurer",
-          email: "maria@example.com",
-          id_doc: doc("id.pdf"),
-        },
-      ],
-      o_w9_doc_eid: "doc-group-1",
-      o_budget_amount: 48000,
-      o_payout_holder_name: "Maria Lopez",
-    });
-    const screen = await render_registration(id, "3");
+  it("path b restores the project after signing a W-9 and submits with the chosen account holder", async () => {
+    const screen = await render_registration();
+    await screen.getByText(/individual, unincorporated group/i).click();
+    await screen.getByRole("button", { name: "Continue", exact: true }).click();
+    await fill_contact_and_org(screen);
 
+    await screen.getByLabelText(/^full name/i).fill("Maria Lopez");
+    await screen.getByLabelText(/^title or role/i).fill("Treasurer");
+    await screen.getByLabelText(/^email/i).fill("maria@example.com");
+    const id_upload = screen.getByTestId("file-dropzone").getByRole("textbox");
+    await id_upload.fill(doc("id.pdf"));
+    await screen.getByText("Enter a summary").click();
+    await screen.getByLabelText(/^expected budget/i).fill("48,000");
+    await screen.getByText("A responsible individual").click();
+    await screen.getByRole("combobox", { name: /account holder/i }).click();
+    await screen.getByRole("option", { name: "Maria Lopez" }).click();
+
+    await screen.getByRole("button", { name: "Fill and sign W-9" }).click();
+    await screen.getByRole("link", { name: "Complete W-9" }).click();
+    await expect.element(screen.getByText("W-9 signed")).toBeVisible();
+    await expect
+      .element(screen.getByRole("link", { name: /download/i }))
+      .toHaveAttribute("href", "/api/anvil-doc/doc-group-1");
+    await expect.element(id_upload).toHaveValue(doc("id.pdf"));
+    await screen.getByRole("button", { name: "Continue", exact: true }).click();
+
+    await expect.element(screen.getByText("$48,000 USD")).toBeVisible();
     await expect
       .element(screen.getByText("Maria Lopez · Treasurer"))
       .toBeVisible();
@@ -803,10 +900,8 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
     await expect
       .element(screen.getByText(/The bank account must be in the name/))
       .toHaveTextContent("The bank account must be in the name Maria Lopez.");
-    const row = await get_reg(id);
-    expect(row.o_jurisdiction).toBe("California");
-    expect(row.o_fsa_doc_eid).toBe(`doc-${id}`);
-  }, 30_000);
+    await submit_for_review(screen, "Maria Lopez");
+  }, 60_000);
 });
 
 describe("E2E: back navigation", () => {
@@ -1538,18 +1633,7 @@ describe("new_application", () => {
 function render_start() {
   set_authed();
   const Stub = createRoutesStub([
-    {
-      path: "/register",
-      HydrateFallback: () => null,
-      children: [
-        {
-          index: true,
-          Component: StartScreen,
-          loader: start_loader,
-          action: start_action,
-        },
-      ],
-    },
+    start_route,
     {
       path: "/register/:reg_id/1",
       Component: () => <p>contact details</p>,
@@ -1596,6 +1680,15 @@ describe("E2E: start screen", () => {
       .element(screen.getByPlaceholder("Select a country"))
       .toBeVisible();
 
+    await screen.getByPlaceholder("Select a country").fill("United States");
+    await expect
+      .element(
+        screen.getByRole("option", { name: /United States Virgin Islands/ })
+      )
+      .toBeVisible();
+    expect(
+      screen.getByRole("option", { name: /United States$/ }).query()
+    ).toBeNull();
     await screen.getByPlaceholder("Select a country").fill("Kenya");
     await expect
       .element(screen.getByRole("option", { name: /Kenya/i }).nth(0))
