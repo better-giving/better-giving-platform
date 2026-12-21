@@ -221,6 +221,8 @@ describe("wallet host registry", () => {
     const stripe = fake_stripe();
 
     await wh.put_wallet_hosts(db(), a.npo_id, ["shared.example.org"]);
+    await wh.drain_wallet_writes(db(), stripe.client);
+    // the host is already registered when b lists it: the put re-marks it due
     await wh.put_wallet_hosts(db(), b.npo_id, [
       "shared.example.org",
       "b-only.example.org",
@@ -240,6 +242,17 @@ describe("wallet host registry", () => {
     expect(
       stripe.calls.create.mock.calls.map(([p]) => p.domain_name).sort()
     ).toEqual(["b-only.example.org", "shared.example.org"]);
+    // a re-marked, already registered host is left alone: no second name
+    // lookup (which would adopt it and drop the registry's ownership of it)
+    const shared_lookups = stripe.calls.list.mock.calls.filter(
+      ([p]) => p.domain_name === "shared.example.org"
+    );
+    expect(shared_lookups).toHaveLength(1);
+    const [shared] = await test_db.db
+      .select({ by_registry: partner_wallet_hosts.created_by_registry })
+      .from(partner_wallet_hosts)
+      .where(eq(partner_wallet_hosts.host, "shared.example.org"));
+    expect(shared.by_registry).toBe(true);
   });
 
   test("a 429 holds the writer back for retry-after, the put still answers, and a later drain registers", async () => {
