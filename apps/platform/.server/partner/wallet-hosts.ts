@@ -1,4 +1,15 @@
-import { and, asc, eq, inArray, isNotNull, lte, ne, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import Stripe from "stripe";
 import { limit_shared } from "#/.server/auth/rate-limit";
@@ -218,7 +229,29 @@ export async function put_wallet_hosts(
         .insert(partner_wallet_host_npos)
         .values(added.map((host) => ({ host, npo_id })));
     }
-    await mark_due(tx, [...removed, ...added]);
+    // a kept host with no Stripe domain yet, or one this registry switched
+    // off, is queued again, so a put sets up every host on its list
+    const unsettled =
+      wanted.size === 0
+        ? []
+        : await tx
+            .select({ host: partner_wallet_hosts.host })
+            .from(partner_wallet_hosts)
+            .where(
+              and(
+                inArray(partner_wallet_hosts.host, [...wanted]),
+                or(
+                  isNull(partner_wallet_hosts.stripe_domain_id),
+                  and(
+                    eq(partner_wallet_hosts.created_by_registry, true),
+                    eq(partner_wallet_hosts.enabled, false)
+                  )
+                )
+              )
+            );
+    await mark_due(tx, [
+      ...new Set([...removed, ...added, ...unsettled.map((r) => r.host)]),
+    ]);
     return { ok: true as const, rows: await list_wallet_hosts(tx, npo_id) };
   });
 }

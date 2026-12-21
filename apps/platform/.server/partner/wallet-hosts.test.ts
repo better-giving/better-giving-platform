@@ -160,6 +160,45 @@ describe("wallet host registry", () => {
       },
     ]);
   });
+  test("sending the same list again sets up a listed host the writer left unregistered or switched off", async () => {
+    const t = await seed_tenant();
+    const stripe = fake_stripe();
+    await wh.put_wallet_hosts(db(), t.npo_id, ["off.example.org"]);
+    await wh.drain_wallet_writes(db(), stripe.client);
+    // as an older release could leave them: one switched off, one never
+    // registered, neither due
+    const off = stripe.domains.find(
+      (d) => d.domain_name === "off.example.org"
+    )!;
+    off.enabled = false;
+    await test_db.db
+      .update(partner_wallet_hosts)
+      .set({ enabled: false, next_attempt_at: null })
+      .where(eq(partner_wallet_hosts.host, "off.example.org"));
+    await test_db.db
+      .insert(partner_wallet_hosts)
+      .values({ host: "new.example.org", next_attempt_at: null });
+    await test_db.db
+      .insert(partner_wallet_host_npos)
+      .values({ host: "new.example.org", npo_id: t.npo_id });
+
+    await wh.put_wallet_hosts(db(), t.npo_id, [
+      "off.example.org",
+      "new.example.org",
+    ]);
+    await wh.drain_wallet_writes(db(), stripe.client);
+
+    expect(stripe.calls.update).toHaveBeenCalledWith(off.id, { enabled: true });
+    expect(stripe.calls.create).toHaveBeenCalledWith({
+      domain_name: "new.example.org",
+    });
+    const rows = await wh.list_wallet_hosts(db(), t.npo_id);
+    expect(rows.map((r) => [r.host, r.wallets.apple_pay.state])).toEqual([
+      ["new.example.org", "active"],
+      ["off.example.org", "active"],
+    ]);
+  });
+
   test("a host already on Stripe is found by its exact name and adopted, with no create", async () => {
     const t = await seed_tenant();
     const stripe = fake_stripe([
