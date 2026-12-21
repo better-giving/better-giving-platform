@@ -148,7 +148,7 @@ export type PutResult =
   | { ok: false; errors: Array<{ path: string; message: string }> };
 
 /** replaces the nonprofit's list. every listed host is allowed at once: a
- * wallet on it only takes gifts to this nonprofit. the tenant's own host and
+ * wallet on it only takes gifts to this nonprofit. the site host staff set and
  * the hosted site's are always kept. no Stripe call is made: the writer
  * registers what this marks due */
 export async function put_wallet_hosts(
@@ -185,7 +185,7 @@ export async function put_wallet_hosts(
         errors: [
           {
             path: "hosts",
-            message: `at most ${MAX_WALLET_HOSTS_PER_NPO} hosts, counting the site's hosts that are always kept`,
+            message: `at most ${MAX_WALLET_HOSTS_PER_NPO} hosts, including any Better Giving always keeps`,
           },
         ],
       };

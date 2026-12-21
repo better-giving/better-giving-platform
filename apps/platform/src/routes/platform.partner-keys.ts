@@ -24,7 +24,8 @@ const Body = v.variant("op", [
   v.object({ op: v.literal("mint"), npo_id }),
   v.object({ op: v.literal("rotate"), npo_id }),
   v.object({ op: v.literal("revoke"), npo_id, key_id: v.string() }),
-  // where the tenant's signed events are posted; null stops the push
+  // the site host staff set for the tenant, always kept on its wallet hosts;
+  // events are not posted there. null clears it
   v.object({
     op: v.literal("event_host"),
     npo_id,

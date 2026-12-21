@@ -34,8 +34,9 @@ export const partner_tenants = pgTable("partner_tenants", {
   event_seq: bigint("event_seq", { mode: "number" }).notNull().default(0),
   // events are no longer posted here: an endpoint's `url` is where they go, and
   // `partner_webhook_endpoints` carried this over. staff still set it, and
-  // wallet-hosts.ts reads it as the site host the tenant owns, so it can only be
-  // dropped once that ownership comes from elsewhere
+  // wallet-hosts.ts keeps it on the nonprofit's wallet hosts on every put,
+  // counted toward the cap, so it can only be dropped once that host comes
+  // from elsewhere
   event_host: text("event_host"),
   created_at: timestamptz_now("created_at"),
 });
@@ -399,10 +400,11 @@ export const partner_wallet_hosts = pgTable(
   ]
 );
 
-/** a nonprofit's use of a wallet host. every listed host is allowed: a wallet
- * on it only takes gifts to this nonprofit. nothing reads `review`,
- * `reviewed_by` or `reviewed_at`: they stay while the release before can
- * still write them, and a later release drops them */
+/** a nonprofit's use of a wallet host: one it listed, or its hosted site's or
+ * the site host staff set, which every put keeps whether listed or not. every
+ * one is allowed: a wallet on it only takes gifts to this nonprofit. nothing
+ * reads `review`, `reviewed_by` or `reviewed_at`: they stay while the release
+ * before can still write them, and a later release drops them */
 export const partner_wallet_host_npos = pgTable(
   "partner_wallet_host_npos",
   {
