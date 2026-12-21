@@ -2,7 +2,10 @@ import type { LoaderFunction } from "react-router";
 import { get_session } from "#/.server/auth";
 import { resp } from "@/helpers/https";
 import { anvil } from "$/kit/anvil";
-import { is_fsa_doc_eid } from "$/pg/queries/registration";
+import {
+  is_fsa_doc_eid,
+  reg_owner_by_w9_doc_eid,
+} from "$/pg/queries/registration";
 import { user_by_w_form } from "$/pg/queries/user";
 
 export const loader: LoaderFunction = async ({ request, params: { eid } }) => {
@@ -37,14 +40,22 @@ export const loader: LoaderFunction = async ({ request, params: { eid } }) => {
   // downloadable through this route, an eid held there is unclaimed by any
   // user, falls past this branch, and is served to anyone holding it. no test
   // fails. whoever wires that up adds a second lookup in this same tier.
+  //
+  // a path b registration's w-9 (`registrations.o_w9_doc_eid`) is a second
+  // claim in this tier: served to the registration's applicant and to staff
+  // reviewing it, never to anyone else.
   if (!(await is_fsa_doc_eid(eid))) {
-    const owner = await user_by_w_form(eid);
     const { user } = await get_session(request);
+    const reg_owner = await reg_owner_by_w9_doc_eid(eid);
+    const owner = reg_owner ? undefined : await user_by_w_form(eid);
     // email, not id: it is the only key both sides expose (`IUserDb` has no
     // `id`), and better-auth's `user.email` is notNull + unique, so it pins
     // exactly one row the way the primary key would. both values are read
     // back off that same row, so this is never a normalization comparison.
-    if (!owner || user?.email !== owner.email) {
+    const allowed = reg_owner
+      ? !!user && (user.email === reg_owner || user.role === "admin")
+      : !!owner && user?.email === owner.email;
+    if (!allowed) {
       // a download, not a page — bounce rather than redirect to login
       return resp.status(403, "not your document");
     }

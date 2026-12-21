@@ -3,6 +3,7 @@ import { step_loader } from "#/pages/registration/data/step-loader";
 import { next_step, steps } from "#/pages/registration/routes";
 import { update_action } from "#/pages/registration/update-action";
 import { Progress } from "@/reg/progress";
+import { fs_details_type } from "@/reg/schema";
 import { stripe as stripe_env } from "$/env";
 import type { Route } from "./+types/route";
 import { FsaForm } from "./fsa";
@@ -17,13 +18,18 @@ export { ErrorBoundary } from "#/components/error";
  * direction and sends anyone at or below 3 back here, so a forward redirect
  * outside that gate ping-pongs into a hard error page. stored rows exist as
  * 501c3-with-no-EIN, and with no `o_type` at all — both sit AT 3, fall through
- * to the form, and cannot finish it: `docs_fsa` requires `"other"`. */
+ * to the form, and cannot finish it: `docs_fsa` requires a fiscal sponsorship
+ * type. the u.s. fiscal sponsorship paths answer their own step first, so one
+ * that hasn't is sent there. */
 export const loader = async (args: Route.LoaderArgs) => {
   const res = await step_loader(3)(args);
   if (res instanceof Response) return res;
-  const past_this_step = new Progress(res, stripe_env.connect_routing).step > 3;
-  if (res.o_type === "501c3" && past_this_step) {
+  const prog = new Progress(res, stripe_env.connect_routing);
+  if (res.o_type === "501c3" && prog.step > 3) {
     return redirect(`../${steps.banking}`);
+  }
+  if (fs_details_type(res.o_type) && !prog.fs_details) {
+    return redirect(`../${steps.fs_details}`);
   }
   return res;
 };

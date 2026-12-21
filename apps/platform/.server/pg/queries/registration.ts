@@ -473,6 +473,35 @@ export async function is_fsa_doc_eid(eid: string): Promise<boolean> {
   return !!row;
 }
 
+/** the registration a path b w-9 weld was minted for, by the weld-data eid
+ * stored before the signer was sent to anvil */
+export async function reg_by_w9_weld_eid(
+  eid: string
+): Promise<{ id: string; r_id: string; status: TStatus | null } | undefined> {
+  const [row] = await db
+    .select({
+      id: registrations.id,
+      r_id: registrations.r_id,
+      status: registrations.status,
+    })
+    .from(registrations)
+    .where(eq(registrations.o_w9_weld_eid, eid))
+    .limit(1);
+  return row;
+}
+
+/** the applicant whose path b registration holds the signed w-9 `eid` */
+export async function reg_owner_by_w9_doc_eid(
+  eid: string
+): Promise<string | undefined> {
+  const [row] = await db
+    .select({ r_id: registrations.r_id })
+    .from(registrations)
+    .where(eq(registrations.o_w9_doc_eid, eid))
+    .limit(1);
+  return row?.r_id;
+}
+
 /** the ein a public page may show for `npo_id`.
  *
  * approved is status `03` — the value the approval write sets, and the one

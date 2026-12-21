@@ -865,7 +865,8 @@ describe("E2E: changing the organization type", () => {
 
     await screen.getByRole("link", { name: /change/i }).click();
 
-    await screen.getByText("U.S. 501(c)(3)").click();
+    await screen.getByText("United States", { exact: true }).click();
+    await screen.getByText("U.S. 501(c)(3) nonprofit", { exact: true }).click();
     await screen
       .getByLabelText(/employer identification number/i)
       .fill("987654321");
@@ -974,7 +975,7 @@ describe("E2E: changing the organization type", () => {
 
     await screen.getByRole("link", { name: /change/i }).click();
 
-    await screen.getByText("International").click();
+    await screen.getByText("Another country", { exact: true }).click();
     await screen.getByPlaceholder("Select a country").fill("Kenya");
     await expect
       .element(screen.getByRole("option", { name: /Kenya/i }).nth(0))
@@ -1490,7 +1491,7 @@ describe("E2E: start screen", () => {
   it("swaps to the international fields and writes country + registration number", async () => {
     const screen = await render_start();
 
-    await screen.getByText("International").click();
+    await screen.getByText("Another country", { exact: true }).click();
     await expect
       .element(screen.getByPlaceholder("Select a country"))
       .toBeVisible();
@@ -1520,7 +1521,7 @@ describe("E2E: start screen", () => {
   it("asks only for the registration number when the country is filled", async () => {
     const screen = await render_start();
 
-    await screen.getByText("International").click();
+    await screen.getByText("Another country", { exact: true }).click();
     await screen.getByPlaceholder("Select a country").fill("Kenya");
     await screen.getByRole("option", { name: /Kenya/i }).nth(0).click();
 
@@ -1542,7 +1543,7 @@ describe("E2E: start screen", () => {
   it("asks only for the country when the registration number is filled", async () => {
     const screen = await render_start();
 
-    await screen.getByText("International").click();
+    await screen.getByText("Another country", { exact: true }).click();
     await screen.getByLabelText(/registration number/i).fill("KE-99");
 
     await screen.getByRole("button", { name: "Continue", exact: true }).click();
@@ -1573,7 +1574,7 @@ describe("E2E: start screen", () => {
   it("asks for both international fields when neither is filled", async () => {
     const screen = await render_start();
 
-    await screen.getByText("International").click();
+    await screen.getByText("Another country", { exact: true }).click();
     await screen.getByRole("button", { name: "Continue", exact: true }).click();
 
     await expect
@@ -1620,7 +1621,9 @@ describe("E2E: start screen", () => {
     // an invalid start submission leaves its own error
     await screen.getByLabelText(/employer identification number/i).fill("123");
     await screen.getByRole("button", { name: "Continue", exact: true }).click();
-    await expect.element(screen.getByText(/valid 9-digit EIN/i)).toBeVisible();
+    await expect
+      .element(screen.getByText("9 digits, like 12-3456789"))
+      .toBeVisible();
 
     // a submission the client rejected never reached the server, so it is not
     // a start

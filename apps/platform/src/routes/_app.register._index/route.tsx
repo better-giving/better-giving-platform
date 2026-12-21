@@ -31,7 +31,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
         <div className="grid justify-items-center text-center">
           <CircleCheck className="text-success pictogram-md" />
           <h1 className="text-2xl font-bold mt-3 text-balance">
-            Register your nonprofit
+            Register your organization
           </h1>
           <p className="text-gray-11 mt-1.5 text-pretty">
             Select your organization type to begin.

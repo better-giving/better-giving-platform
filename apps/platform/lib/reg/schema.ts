@@ -70,7 +70,7 @@ export const EDITABLE: TStatus[] = ["01", "04"];
 const ein_9 = v.pipe(
   $req,
   v.transform((x) => x.replace(/[\s-]/g, "")),
-  v.regex(/^\d{9}$/, "Enter a valid 9-digit EIN (for example 12-3456789).")
+  v.regex(/^\d{9}$/, "9 digits, like 12-3456789")
 );
 
 /** - `501c3`: a u.s. 501(c)(3) with an irs determination letter
@@ -118,7 +118,7 @@ export const responsible_individual = v.object({
   email: v.pipe(
     $req,
     v.toLowerCase(),
-    v.email("Enter a full address, like name@example.com.")
+    v.email("full address, like name@example.com")
   ),
   id_doc: url,
 });
@@ -196,7 +196,7 @@ export const reg_start_fv = v.pipe(
     v.partialCheck(
       [["o_type"], ["o_ein"]],
       (i) => !ein_type(i.o_type) || /^\d{9}$/.test(i.o_ein),
-      "Enter a valid 9-digit EIN (for example 12-3456789)."
+      "9 digits, like 12-3456789"
     ),
     ["o_ein"]
   ),
