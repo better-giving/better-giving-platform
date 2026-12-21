@@ -1,11 +1,14 @@
 import * as v from "valibot";
+import { report_error } from "#/errors/report";
 import { resp } from "@/helpers/https";
+import { stripe } from "$/kit/stripe";
 import { open_key, partner_route } from "$/partner/gate";
 import { problem } from "$/partner/problem";
 import {
   list_wallet_hosts,
   MAX_WALLET_HOSTS_LISTED,
   put_wallet_hosts,
+  register_wallet_hosts,
 } from "$/partner/wallet-hosts";
 import { db } from "$/pg/db";
 import type { Route } from "./+types/api.partner.v1.wallet-hosts";
@@ -28,8 +31,9 @@ export const loader = partner_route(
   }
 );
 
-/** registration on Stripe happens off this request: the answer is each
- * row's current state, and the partner-events cron's writer completes it */
+/** the hosts the put changed are registered on Stripe before it answers, so
+ * the rows carry their wallets. a host Stripe doesn't settle now stays due,
+ * and the partner-events cron's writer completes it */
 export const action = partner_route(
   async ({ request, context }: Route.ActionArgs) => {
     if (request.method !== "PUT") return problem("not_found");
@@ -48,6 +52,17 @@ export const action = partner_route(
     }
     const put = await put_wallet_hosts(db, live.npo_id, parsed.output.hosts);
     if (!put.ok) return problem("invalid_request", { errors: put.errors });
-    return resp.json({ hosts: put.rows }, 200, NO_STORE);
+    if (put.due.length === 0) {
+      return resp.json({ hosts: put.rows }, 200, NO_STORE);
+    }
+    await register_wallet_hosts(db, stripe.paymentMethodDomains, put.due).catch(
+      (err) =>
+        report_error(err, {
+          where: "partner-wallet-hosts-put",
+          npo_id: live.npo_id,
+        })
+    );
+    const hosts = await list_wallet_hosts(db, live.npo_id);
+    return resp.json({ hosts }, 200, NO_STORE);
   }
 );

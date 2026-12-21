@@ -155,13 +155,14 @@ const mark_due = (db: DbOrTx, hosts: string[]) =>
         .where(inArray(partner_wallet_hosts.host, hosts));
 
 export type PutResult =
-  | { ok: true; rows: IWalletHostRow[] }
+  | { ok: true; rows: IWalletHostRow[]; due: string[] }
   | { ok: false; errors: Array<{ path: string; message: string }> };
 
 /** replaces the nonprofit's list. every listed host is allowed at once: a
  * wallet on it only takes gifts to this nonprofit. the site host staff set and
- * the hosted site's are always kept. no Stripe call is made: the writer
- * registers what this marks due */
+ * the hosted site's are always kept. no Stripe call is made: `due` names the
+ * hosts this marked for the writer, listed ones first, for
+ * `register_wallet_hosts` once this has committed */
 export async function put_wallet_hosts(
   db: DbOrTx,
   npo_id: number,
@@ -249,10 +250,15 @@ export async function put_wallet_hosts(
                 )
               )
             );
-    await mark_due(tx, [
-      ...new Set([...removed, ...added, ...unsettled.map((r) => r.host)]),
-    ]);
-    return { ok: true as const, rows: await list_wallet_hosts(tx, npo_id) };
+    const due = [
+      ...new Set([...added, ...unsettled.map((r) => r.host), ...removed]),
+    ];
+    await mark_due(tx, due);
+    return {
+      ok: true as const,
+      rows: await list_wallet_hosts(tx, npo_id),
+      due,
+    };
   });
 }
 
@@ -473,6 +479,19 @@ export async function settle_wallet_host(
   host: string
 ): Promise<boolean> {
   return (await try_settle_host(db, stripe, host)) === "settled";
+}
+
+/** settles the given hosts on Stripe now, in order, under the writer's claim,
+ * 429 and backoff rules. a 429 ends the run; a host it skips or fails stays
+ * due for the writer. `db` is never a transaction */
+export async function register_wallet_hosts(
+  db: Db,
+  stripe: IPmdClient,
+  hosts: string[]
+): Promise<void> {
+  for (const host of hosts) {
+    if ((await try_settle_host(db, stripe, host)) === "rate_limited") return;
+  }
 }
 
 /** the account-wide writer: the due hosts, one Stripe call at a time, oldest

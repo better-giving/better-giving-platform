@@ -832,7 +832,7 @@ const PARTNER_WALLET_HOST = {
       type: "string",
       enum: ["registered"],
       description:
-        "Always `registered`: every host in the list can take wallets for this nonprofit. A host you send is registered by the `PUT` that sends it, and the hosts Better Giving always keeps are registered too. Whether each wallet can show yet is in `wallets`: a host just added may read `inactive` (`registering` or `domain disabled`) until a later pass of Better Giving's scheduled job registers it with the wallets.",
+        "Always `registered`: every host in the list can take wallets for this nonprofit. A host you send is registered by the `PUT` that sends it, and the hosts Better Giving always keeps are registered too. Whether each wallet can show yet is in `wallets`: the `PUT` registers each host it adds with the wallets before it answers, and a host it couldn't register then reads `inactive` (`registering` or `domain disabled`) until a later pass of Better Giving's scheduled job does.",
     },
     wallets: {
       type: "object",
