@@ -9,7 +9,6 @@ import {
   revoke_key,
   rotate_key,
 } from "$/partner/keys";
-import { review_wallet_host } from "$/partner/wallet-hosts";
 import { db } from "$/pg/db";
 import { npos } from "$/pg/schema/npo";
 import type { Route } from "./+types/platform.partner-keys";
@@ -25,7 +24,8 @@ const Body = v.variant("op", [
   v.object({ op: v.literal("mint"), npo_id }),
   v.object({ op: v.literal("rotate"), npo_id }),
   v.object({ op: v.literal("revoke"), npo_id, key_id: v.string() }),
-  // where the tenant's signed events are posted; null stops the push
+  // the site host staff set for the tenant, always kept on its wallet hosts;
+  // events are not posted there. null clears it
   v.object({
     op: v.literal("event_host"),
     npo_id,
@@ -35,14 +35,6 @@ const Body = v.variant("op", [
         v.check(valid_host, "must be a public lowercase hostname, no port")
       )
     ),
-  }),
-  // staff's review of a wallet host the nonprofit listed through the partner
-  // api: an approved one is registered on Stripe, a refused one never is
-  v.object({
-    op: v.literal("wallet_host"),
-    npo_id,
-    host: v.string(),
-    decision: v.picklist(["approve", "refuse"]),
   }),
 ]);
 
@@ -92,18 +84,6 @@ export const action = async ({ request, context }: Route.ActionArgs) => {
         return refuse(409, "this nonprofit has no key; mint one first");
       }
       return resp.json({ npo_id: npo.id, host: body.host }, 200, NO_STORE);
-    }
-    case "wallet_host": {
-      const row = await review_wallet_host(db, {
-        npo_id: npo.id,
-        host: body.host,
-        decision: body.decision,
-        reviewed_by: staff.id,
-      });
-      if (!row) {
-        return refuse(404, "this nonprofit doesn't list that wallet host");
-      }
-      return resp.json({ npo_id: npo.id, ...row }, 200, NO_STORE);
     }
     case "revoke": {
       const revoked = await revoke_key(db, {
