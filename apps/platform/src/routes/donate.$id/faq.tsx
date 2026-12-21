@@ -31,14 +31,13 @@ const faqs = [
     paragraphs: [
       <p key={0}>
         Better Giving handles all donation processing and reporting, and grants
-        your donation 100% to the charitable organization you selected. This
-        streamlines efforts and saves costs for the nonprofit you're supporting.
-      </p>,
-      <p key={1}>
-        All nonprofits using Better Giving also have free access to high-yield
-        savings and managed investment funds, meaning they can put your donation
-        to work to provide for their future. When you give today, you give
-        forever.
+        your donation to the nonprofit you selected. In rare cases, such as a
+        nonprofit losing its charity status, Better Giving may grant it to
+        another eligible charity instead, as{" "}
+        <ExtLink href={href("/terms-of-use")} className="link">
+          our Terms
+        </ExtLink>{" "}
+        explain.
       </p>,
     ],
   },
