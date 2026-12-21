@@ -2332,7 +2332,7 @@ const PARTNER_PAYMENT = {
       type: ["string", "null"],
       enum: ["sending", "paid", "not_sent", "reversed", "kept", "repaid", null],
       description:
-        "For a share sent to the nonprofit's own Stripe account, how far it got: `sending` while the transfer is on its way, `paid` once it reached the account, `not_sent` when no transfer was made within 24 hours or the payment was refunded before one, `reversed` when a refund took the transfer back, `kept` when a refund could not take it back and the nonprofit owes the amount to Better Giving, and `repaid` once nothing is owed. Null for a share Better Giving holds (`allocation`) and until the share is distributed. `sending` turns `not_sent` by time alone, with no event; read the payment for its current state. An older event's `data` can lack it: read that as null.",
+        "For a share sent to the nonprofit's own Stripe account, how far it got: `sending` while the transfer is on its way, `paid` once it reached the account, `not_sent` when no transfer was made within 24 hours of the charge (a bank payment, which succeeds days after its charge, reads `not_sent` until its transfer is made) or the payment was refunded before one, `reversed` when a refund took the transfer back, `kept` when a refund could not take it back and the nonprofit owes the amount to Better Giving, and `repaid` once nothing is owed. Null for a share Better Giving holds (`allocation`) and until the share is distributed. `sending` turns `not_sent` by time alone, with no event; read the payment for its current state. An older event's `data` can lack it: read that as null.",
     },
   },
 };

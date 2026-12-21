@@ -196,7 +196,7 @@ function split_of(
       stripe_payout: null,
     };
   }
-  // kept and repaid read as refunded, and a cancelled duplicate made no refund
+  // a cancelled duplicate made no refund, so nothing is owed back on it
   const cancelled = is_cancelled_duplicate(donation_status, d.status);
   return {
     allocation: null,

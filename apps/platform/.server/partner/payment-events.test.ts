@@ -22,6 +22,7 @@ vi.mock("#/errors/report", () => ({ report_error }));
 const { dists } = await import("../pg/schema/dist");
 const { donations } = await import("../pg/schema/donation");
 const { npos } = await import("../pg/schema/npo");
+const { owed_amounts } = await import("../pg/schema/owed");
 const { partner_events, partner_keys, partner_payments, partner_tenants } =
   await import("../pg/schema/partner");
 const { create_test_db } = await import("../pg/test-utils/pglite");
@@ -53,6 +54,7 @@ beforeEach(async () => {
   await t.db.delete(partner_keys);
   await t.db.delete(partner_tenants);
   await t.db.delete(dists);
+  await t.db.delete(owed_amounts);
   await t.db.delete(donations);
   await t.db.delete(npos);
 });
@@ -360,6 +362,47 @@ describe("the nonprofit's share on the payment", () => {
         stripe_routed_to: "acct_1",
         alloc: { cash: 100, liq: 0, lock: 0 },
         ...share,
+      });
+
+      expect(await split_of(npo_id, id)).toEqual({
+        allocation: null,
+        stripe_payout: kind,
+      });
+    }
+  );
+
+  test.each([
+    // the nonprofit still owes the refund Stripe left in its account
+    ["kept", "refunded", {}],
+    [
+      "repaid",
+      "refunded",
+      { recovered_usd: 95, recovered_at: new Date().toISOString() },
+    ],
+    // a cancelled duplicate made no refund, so its owed row is not one
+    ["reversed", "cancelled", {}],
+  ])(
+    "a refunded routed share Stripe could not take back reads %s",
+    async (kind, donation_status, settled) => {
+      const { npo_id, id } = await seed();
+      await t.db
+        .update(donations)
+        .set({ status: donation_status })
+        .where(eq(donations.id, id));
+      await distribute(id, npo_id, {
+        stripe_routed_to: "acct_1",
+        stripe_transfer_id: "tr_1",
+        status: "refunded",
+        alloc: { cash: 100, liq: 0, lock: 0 },
+      });
+      await t.db.insert(owed_amounts).values({
+        donation_id: id,
+        npo_id,
+        source: "refund",
+        source_ref: `re_${id}`,
+        recorded_at: new Date().toISOString(),
+        received_usd: 95,
+        ...settled,
       });
 
       expect(await split_of(npo_id, id)).toEqual({

@@ -72,7 +72,6 @@ const { user } = await import("$/pg/schema/auth");
 const { campaigns } = await import("$/pg/schema/campaign");
 const { programs } = await import("$/pg/schema/program");
 const { npos } = await import("$/pg/schema/npo");
-const { dists } = await import("$/pg/schema/dist");
 const { partner_keys, partner_payments, partner_tenants } =
   await import("$/pg/schema/partner");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
@@ -108,7 +107,6 @@ beforeEach(async () => {
     // a partner's connect element carries no metadata: no payment exists yet
   }));
   await db().delete(partner_payments);
-  await db().delete(dists);
   await db().delete(donations);
   await db().delete(campaigns);
   await db().delete(programs);
@@ -1747,34 +1745,6 @@ describe("GET /api/partner/v1/payments/{id}", () => {
       .where(eq(donations.id, id));
 
     expect((await (await get(key.key, id)).json()).status).toBe("succeeded");
-  });
-
-  test("a distributed gift reads its share's split", async () => {
-    const { key, mine } = await seed();
-    const { id } = await (await post(key.key, body())).json();
-    await db()
-      .update(donations)
-      .set({ status: "settled" })
-      .where(eq(donations.id, id));
-    await db()
-      .insert(dists)
-      .values({
-        id: `dist-${id}`,
-        donation_id: id,
-        status: "settled",
-        date_created: new Date().toISOString(),
-        to_id: mine.id,
-        amount_denom: "USD",
-        alloc: { cash: 50, liq: 25, lock: 25 },
-      });
-
-    const payment = await (await get(key.key, id)).json();
-
-    expect(payment).toMatchObject({
-      status: "succeeded",
-      allocation: { grants_pct: 50, savings_pct: 25, investments_pct: 25 },
-      stripe_payout: null,
-    });
   });
 
   test("another nonprofit's key reads 404 for it", async () => {

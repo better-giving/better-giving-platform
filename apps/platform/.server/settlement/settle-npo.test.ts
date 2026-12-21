@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -202,6 +203,9 @@ const dist_of = async () => {
 };
 
 describe("settle_npo on a card donation to a connected npo", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   beforeEach(async () => {
     flags.routing = true;
     await db().delete(payouts);
@@ -275,9 +279,7 @@ describe("settle_npo on a card donation to a connected npo", () => {
       await seed_donation();
       await seed_partner(db(), { npo_id: npo!.id, donation_id: DON_ID });
 
-      const { msgs } = await settle(make_input(npo!.id)).finally(() =>
-        vi.useRealTimers()
-      );
+      const { msgs } = await settle(make_input(npo!.id));
 
       const events = await events_of(db(), npo!.id);
       expect(events.map((e) => e.type)).toEqual(["payment.updated"]);
