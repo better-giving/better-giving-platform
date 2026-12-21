@@ -22,8 +22,6 @@ export interface INgoIn extends INgo {
   /** site origin, no trailing slash */
   base_url: string;
   id: number;
-  /** where the donate action goes; Platform's donate page when absent */
-  donate_url?: string;
 }
 
 const org_ref = (url: string) => `${url}#org`;
@@ -139,7 +137,7 @@ export function org_jsonld(o: INgoIn): TNode {
     ...ngo_node(o),
     potentialAction: donate_action(
       o.base_url,
-      o.donate_url ?? `${o.base_url}/donate/${o.id}`,
+      `${o.base_url}/donate/${o.id}`,
       o.url
     ),
     subjectOf: agent_pointers(o.base_url),

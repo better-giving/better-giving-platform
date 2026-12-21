@@ -679,7 +679,7 @@ export async function npo_search(
       return {
         ...rest,
         target: to_target(target_number, target_smart),
-        donate_url: donate_url_of(r.id, null),
+        donate_url: donate_url_of(r.id),
       };
     }),
     page,
