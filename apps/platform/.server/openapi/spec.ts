@@ -832,7 +832,7 @@ const PARTNER_WALLET_HOST = {
       type: "string",
       enum: ["registered"],
       description:
-        "Always `registered`: every host in the list can take wallets for this nonprofit. A host you send is registered by the `PUT` that sends it, and the hosts Better Giving always keeps are registered too. Whether each wallet can show yet is in `wallets`: the `PUT` registers the hosts it adds or that are still waiting with the wallets before it answers. A host it couldn't register reads `inactive` with `registering` until a later pass of Better Giving's scheduled job registers it, a host whose wallet domain is switched off reads `domain disabled`, and a wallet the provider refuses reads `inactive` with the provider's reason.",
+        "Always `registered`: every host in the list can take wallets for this nonprofit. A host you send is registered by the `PUT` that sends it, and the hosts Better Giving always keeps are registered too. Whether each wallet can show yet is in `wallets`: before it answers, the `PUT` registers each host it adds, and each host still waiting that isn't held back after a failure or a rate limit, with the wallets. A host not registered yet reads `inactive` with `registering` until a later pass of Better Giving's scheduled job registers it, a host whose wallet domain is switched off reads `inactive` with `domain disabled`, and a wallet the provider refuses reads `inactive` with the provider's reason when it gives one.",
     },
     wallets: {
       type: "object",
@@ -3541,7 +3541,7 @@ const partner_ops = (): IOperation[] => [
     op: {
       operationId: "put_wallet_hosts",
       summary: "Replace the hosts the nonprofit's forms are embedded on",
-      description: `Replaces the whole list and answers the rows. Each host is lower-cased and its scheme, port and path dropped; an IP address, \`localhost\` or a name that isn't a public domain is 400 \`invalid_request\` naming its index. The site's own address on Better Giving and any site host Better Giving set for the nonprofit are always kept. A host left out is no longer the nonprofit's. At most ${MAX_WALLET_HOSTS_PER_NPO} hosts after duplicates collapse, the kept ones included, from at most ${MAX_WALLET_HOSTS_LISTED} entries. Sending the same list again changes no row, though it registers any host still waiting, so \`wallets\` can change. Payments never depend on a host's status.`,
+      description: `Replaces the whole list and answers the rows. Each host is lower-cased and its scheme, port and path dropped; an IP address, \`localhost\` or a name that isn't a public domain is 400 \`invalid_request\` naming its index. The site's own address on Better Giving and any site host Better Giving set for the nonprofit are always kept. A host left out is no longer the nonprofit's. At most ${MAX_WALLET_HOSTS_PER_NPO} hosts after duplicates collapse, the kept ones included, from at most ${MAX_WALLET_HOSTS_LISTED} entries. Sending the same list again adds and removes no host, though it registers any host still waiting that isn't held back, so \`wallets\` can change. Payments never depend on a host's status.`,
       security: [{ partnerKey: [] }],
       requestBody: {
         required: true,

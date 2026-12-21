@@ -144,11 +144,11 @@ const call = (
     context: {},
   } as never);
 
-/** the options the route sends with each Stripe call it makes inline */
+/** pins the options the route sends with each Stripe call it makes inline */
 const INLINE = { timeout: 5_000, maxNetworkRetries: 1 };
 const registering = { state: "inactive", detail: "registering" };
 
-/** whether each host is still due later than now, by the database clock */
+/** each host, and whether the database clock holds it back past now */
 const due_later = async (hosts: string[]) =>
   (
     await db()
@@ -199,6 +199,10 @@ describe("/api/partner/v1/wallet-hosts", () => {
     const added = await (
       await put(key, { hosts: ["shop.example.org"] })
     ).json();
+    expect(pmd.list).toHaveBeenCalledExactlyOnceWith(
+      { domain_name: "shop.example.org", limit: 1 },
+      INLINE
+    );
     expect(pmd.create).toHaveBeenCalledExactlyOnceWith(
       { domain_name: "shop.example.org" },
       INLINE
@@ -263,7 +267,7 @@ describe("/api/partner/v1/wallet-hosts", () => {
     await put(key, { hosts: ["old.example.org"] });
     pmd.create.mockRejectedValueOnce(new Error("stripe is down"));
 
-    // due is [new.example.org, next.example.org, old.example.org]: kept
+    // due is [new.example.org, next.example.org, old.example.org]: listed
     // hosts first, so the failure on the first leaves the drop undone
     const res = await put(key, {
       hosts: ["new.example.org", "next.example.org"],
@@ -286,7 +290,7 @@ describe("/api/partner/v1/wallet-hosts", () => {
     ]);
   });
 
-  test("an error registering throws is reported and the put still answers 200 with its committed rows", async () => {
+  test("an error thrown while registering is reported, and the put still answers 200 with its committed rows", async () => {
     const { key } = await seed_two();
     register_fault.current = new Error("connection reset");
 

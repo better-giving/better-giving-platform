@@ -162,8 +162,8 @@ export type PutResult =
  * wallet on it only takes gifts to this nonprofit. the site host staff set and
  * the hosted site's are always kept. no Stripe call is made: `due` names the
  * hosts this marked for the writer, for `register_wallet_hosts` once this has
- * committed. kept hosts come before dropped ones, so a run that ends early
- * leaves the disabling to the writer rather than the registering */
+ * committed. listed hosts come before dropped ones, so a run that ends early
+ * has set up what it could before it switches anything off */
 export async function put_wallet_hosts(
   db: DbOrTx,
   npo_id: number,
@@ -485,8 +485,8 @@ export async function settle_wallet_host(
 /** settles the given hosts on Stripe now, in order, under the writer's claim,
  * 429 and backoff rules, for a caller that waits on it. a 429 or any other
  * failure ends the run, since Stripe is likely to fail the rest the same way;
- * a host it leaves unsettled (claimed by the writer, backed off, failed, or
- * after the run ended) is still due and the writer settles it. `db` is never a
+ * a host it leaves unsettled (claimed by another run, held back, failed, or
+ * reached after the run ended) is still due and the writer settles it. `db` is never a
  * transaction: each host's outcome commits on its own */
 export async function register_wallet_hosts(
   db: Db,
