@@ -878,3 +878,108 @@ describe("stripe-only application", () => {
       .not.toHaveAttribute("aria-disabled", "true");
   });
 });
+
+describe("u.s. fiscal sponsorship applications", () => {
+  const ATTACHMENT_A = {
+    o_legal_entity_type: "Unincorporated association",
+    o_jurisdiction: "California",
+    o_project_name: "Westside Rent Relief",
+    o_project_purpose: "Keep tenants housed",
+    o_project_activities: "Rent grants",
+    o_project_locations: "Los Angeles",
+    o_results_publication: "A yearly report",
+    o_fsa_signed_doc_url: "https://example.com/signed.pdf",
+  };
+
+  it("path b: shows its w-9, a government id per person, attachment a and whose name the account is in", async () => {
+    await seed_user();
+    set_authed();
+    const id = await seed_reg({
+      ...ALL_FIELDS,
+      ...ATTACHMENT_A,
+      o_type: "us-model-c",
+      o_ein: null,
+      o_responsible_individuals: [
+        {
+          name: "Maria Lopez",
+          role: "Organizer",
+          email: "maria@example.com",
+          id_doc: "r2://private/docs/u/maria-id.jpg",
+        },
+        {
+          name: "Daniel Okafor",
+          role: "Treasurer",
+          email: "d@example.com",
+          id_doc: "r2://private/docs/u/okafor-passport.pdf",
+        },
+      ],
+      o_w9_doc_eid: "w9-group-1",
+      o_budget_amount: 48000,
+      o_budget_costs: "Rent help $30,000",
+      o_payout_holder_name: "Maria Lopez",
+    });
+    const screen = await render_review(id);
+
+    await expect
+      .element(screen.getByText(/U\.S\. individual, unincorporated group/))
+      .toBeVisible();
+    const w9 = screen.getByRole("link", { name: "Signed W-9" });
+    await expect
+      .element(w9)
+      .toHaveAttribute("href", "/api/anvil-doc/w9-group-1");
+    await expect.element(w9).toHaveAttribute("target", "_blank");
+    for (const doc of ["maria-id.jpg", "okafor-passport.pdf"]) {
+      await expect
+        .element(screen.getByRole("link", { name: new RegExp(doc) }))
+        .toHaveAttribute("target", "_blank");
+    }
+    await expect.element(screen.getByText("None given")).toBeVisible();
+    await expect.element(screen.getByText("Attachment A")).toBeVisible();
+    await expect.element(screen.getByText("$48,000 USD")).toBeVisible();
+    await expect.element(screen.getByText("Rent help $30,000")).toBeVisible();
+    await expect
+      .element(screen.getByText("Westside Rent Relief"))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText("Account must be in the name of"))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText("Responsible individual", { exact: true }))
+      .toBeVisible();
+  });
+
+  it("path a: shows its corporation documents, its ein and its typed attachment a", async () => {
+    await seed_user();
+    set_authed();
+    const id = await seed_reg({
+      ...ALL_FIELDS,
+      ...ATTACHMENT_A,
+      o_type: "us-npo-no-irs-letter",
+      o_legal_entity_type: "Nonprofit corporation",
+      o_jurisdiction: "Delaware",
+      o_incorporation_state: "Delaware",
+      o_articles_of_incorporation: "r2://private/docs/u/articles.pdf",
+      o_good_standing_cert: "r2://private/docs/u/good-standing.pdf",
+      o_ein_letter: "r2://private/docs/u/cp575.pdf",
+      o_project_budget_summary: "$120,000 for food",
+      o_project_individuals: "Renee Whitfield, executive director",
+    });
+    const screen = await render_review(id);
+
+    for (const doc of ["articles.pdf", "good-standing.pdf", "cp575.pdf"]) {
+      await expect
+        .element(screen.getByRole("link", { name: new RegExp(doc) }))
+        .toHaveAttribute("target", "_blank");
+    }
+    await expect
+      .element(screen.getByText("State of incorporation"))
+      .toBeVisible();
+    await expect.element(screen.getByText("$120,000 for food")).toBeVisible();
+    await expect
+      .element(screen.getByText("Renee Whitfield, executive director"))
+      .toBeVisible();
+    expect(
+      screen.getByText("Account must be in the name of").query()
+    ).toBeNull();
+  });
+});

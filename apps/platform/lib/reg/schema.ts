@@ -89,6 +89,16 @@ export const org_types = [
 const org_type = v.picklist(org_types);
 export type TOrgType = v.InferOutput<typeof org_type>;
 
+/** each org type as the applicant picks it and staff read it */
+export const org_type_labels: Record<TOrgType, string> = {
+  "501c3": "U.S. 501(c)(3) nonprofit",
+  "us-npo-no-irs-letter":
+    "U.S. nonprofit corporation without an IRS determination letter",
+  "us-model-c":
+    "U.S. individual, unincorporated group, or company running a charitable project",
+  other: "Organization based outside the U.S.",
+};
+
 /** whether the type signs the fiscal sponsorship agreement */
 export const is_fs_type = (t: TOrgType | null | undefined) =>
   !!t && t !== "501c3";
