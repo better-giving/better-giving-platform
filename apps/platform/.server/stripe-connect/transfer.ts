@@ -5,6 +5,8 @@ import { type IAttempt, type IConnectTransferPayload, msg } from "@/queue";
 import { stage } from "../env";
 import { enqueue } from "../kit/queue";
 import { stripe } from "../kit/stripe";
+import { push_events } from "../partner/events";
+import { emit_payment_updated } from "../partner/payment-events";
 import { payout_cents } from "../payouts/amount";
 import { db } from "../pg/db";
 import { disputes_of_donation } from "../pg/queries/dispute";
@@ -112,6 +114,17 @@ export async function transfer_routed_dist(
       stored_transfer_id: r.existing,
     });
   }
+  if (r.set) {
+    await push_events(
+      await db.transaction((tx) =>
+        emit_payment_updated(tx, {
+          donation_id: p.donation_id,
+          npo_id,
+          change: "transferred",
+        })
+      )
+    );
+  }
   await reverse_refunded_before(p, ch.id);
 }
 
@@ -147,8 +160,8 @@ async function settle_refused(
     }
   );
   const cut = charge ? await rebook_cut(dist.net, charge) : NO_CUT;
-  const r = await db.transaction((tx) =>
-    settle_unrouted(tx, {
+  const { r, events } = await db.transaction(async (tx) => {
+    const r = await settle_unrouted(tx, {
       id: dist.id,
       donation_id: p.donation_id,
       to_id: dist.to_id,
@@ -156,10 +169,20 @@ async function settle_refused(
       settled_net: dist.net,
       refunds_cut_share: cut.share,
       date_created: dist.date_created,
-    })
-  );
+    });
+    // the share is unrouted: a partner site learns where it went
+    const events =
+      r.status === "taken"
+        ? []
+        : await emit_payment_updated(tx, {
+            donation_id: p.donation_id,
+            npo_id: dist.to_id,
+            change: "rebooked",
+          });
+    return { r, events };
+  });
   const msgs = r.status === "booked" ? r.msgs : [];
-  return enqueue(refused_notice(p, r.status, cut), ...msgs);
+  return enqueue(refused_notice(p, r.status, cut), ...msgs, ...events);
 }
 
 interface IRebookCut {

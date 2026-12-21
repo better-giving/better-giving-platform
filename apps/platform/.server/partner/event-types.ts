@@ -2,6 +2,7 @@
  * can read it without loading the queue client */
 export const EVENT_TYPES = [
   "payment.settled",
+  "payment.updated",
   "payment.failed",
   "payment.expired",
   "payment.refunded",

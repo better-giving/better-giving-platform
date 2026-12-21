@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -11,6 +12,7 @@ import {
 } from "vitest";
 import { seed_npo } from "#/__tests__/fixtures/funds";
 import { lock_order, logged_db } from "#/__tests__/fixtures/locks";
+import { events_of, seed_partner } from "#/__tests__/fixtures/partner";
 import type { IInput, IParts } from "@/types/donation-dist";
 import type { DbOrTx } from "../pg/queries/helpers";
 import * as schema from "../pg/schema";
@@ -21,6 +23,12 @@ import { donation_messages } from "../pg/schema/donation-message";
 import { hosted_sites } from "../pg/schema/hosted-sites";
 import { nav_logs } from "../pg/schema/nav";
 import { npos } from "../pg/schema/npo";
+import {
+  partner_events,
+  partner_keys,
+  partner_payments,
+  partner_tenants,
+} from "../pg/schema/partner";
 import { payouts } from "../pg/schema/payout";
 import { programs } from "../pg/schema/program";
 import { rev_logs } from "../pg/schema/revenue";
@@ -195,11 +203,18 @@ const dist_of = async () => {
 };
 
 describe("settle_npo on a card donation to a connected npo", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   beforeEach(async () => {
     flags.routing = true;
     await db().delete(payouts);
     await db().delete(bal_txs);
     await db().delete(rev_logs);
+    await db().delete(partner_events);
+    await db().delete(partner_payments);
+    await db().delete(partner_keys);
+    await db().delete(partner_tenants);
     await db().delete(dists);
     await db().delete(donation_messages);
     await db().delete(donation_donors);
@@ -238,6 +253,41 @@ describe("settle_npo on a card donation to a connected npo", () => {
     const logs = await db().select().from(rev_logs);
     expect(logs.map((l) => [l.type, l.gross])).toEqual([["tip", 10]]);
   });
+
+  const SENT_AT = "2026-01-01T01:00:00.000Z";
+  test.each([
+    [true, { allocation: null, stripe_payout: "sending" }],
+    [
+      false,
+      {
+        allocation: { grants_pct: 70, savings_pct: 30, investments_pct: 0 },
+        stripe_payout: null,
+      },
+    ],
+  ])(
+    "a partner site's gift tells the site where its share went (routing %s)",
+    async (routing, share) => {
+      flags.routing = routing;
+      // an hour after the gift settled: a routed share is still sending
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(SENT_AT) });
+      const npo = await seed_npo(db(), {
+        ...ROUTABLE,
+        // no investment, which would need a fund price to book against
+        allocation: { cash: 70, liq: 30, lock: 0 },
+        registration_number: "EIN-PARTNER-1",
+      });
+      await seed_donation();
+      await seed_partner(db(), { npo_id: npo!.id, donation_id: DON_ID });
+
+      const { msgs } = await settle(make_input(npo!.id));
+
+      const events = await events_of(db(), npo!.id);
+      expect(events.map((e) => e.type)).toEqual(["payment.updated"]);
+      expect(events[0].data).toMatchObject({ id: DON_ID, ...share });
+      // pushed with the settlement's own msgs, after its commit
+      expect(msgs.filter((m) => m.id === "partner-event")).toHaveLength(1);
+    }
+  );
 
   test.each<[string, Partial<typeof npos.$inferInsert>, string, boolean]>([
     // a cheque or daf gift never reached our stripe balance to transfer from
