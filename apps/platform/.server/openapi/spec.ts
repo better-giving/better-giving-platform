@@ -2306,6 +2306,13 @@ const PARTNER_PAYMENT = {
     amount: PARTNER_AMOUNT,
     currency: { type: "string" },
     fee: { type: ["integer", "null"] },
+    net_usd: {
+      type: ["string", "null"],
+      pattern: "^-?[0-9]+(?:[.][0-9]+)?$",
+      examples: ["94.9875"],
+      description:
+        "The nonprofit's share after fees in US dollars, even when the payment uses another currency or goes to the nonprofit's Stripe account. Apply each allocation percentage to this decimal value before rounding to cents. The value is null until the payment settles and the share is distributed, or if no net amount is recorded. Listen for `payment.updated` after settlement. Treat a missing field in an older event as null.",
+    },
     occurred_at: { type: "string", format: "date-time" },
     arrival: {
       type: "object",

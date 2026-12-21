@@ -318,17 +318,19 @@ const split_of = async (npo_id: number, id: string) => {
 };
 
 describe("the nonprofit's share on the payment", () => {
-  test("carries no split until the gift is distributed, then the share's", async () => {
+  test("shows the net in USD and its split once the gift is distributed", async () => {
     const { npo_id, id } = await seed();
     await settle_with(id, async () => []);
-    expect(await split_of(npo_id, id)).toEqual({
+    expect(await payment_of(as_db(t.db), npo_id, id)).toMatchObject({
+      net_usd: null,
       allocation: null,
       stripe_payout: null,
     });
 
-    await distribute(id, npo_id);
+    await distribute(id, npo_id, { net: 94.9875 });
 
-    expect(await split_of(npo_id, id)).toEqual({
+    expect(await payment_of(as_db(t.db), npo_id, id)).toMatchObject({
+      net_usd: "94.9875",
       allocation: { grants_pct: 60, savings_pct: 30, investments_pct: 10 },
       stripe_payout: null,
     });
@@ -337,9 +339,11 @@ describe("the nonprofit's share on the payment", () => {
   test("another nonprofit's share of the gift is not this payment's", async () => {
     const { npo_id, id } = await seed();
     const other = (await seed_npo(t.db, { registration_number: "EIN-PEX" }))!;
+    await settle_with(id, async () => []);
     await distribute(id, other.id);
 
-    expect(await split_of(npo_id, id)).toEqual({
+    expect(await payment_of(as_db(t.db), npo_id, id)).toMatchObject({
+      net_usd: null,
       allocation: null,
       stripe_payout: null,
     });

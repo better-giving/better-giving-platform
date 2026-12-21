@@ -1729,6 +1729,7 @@ describe("GET /api/partner/v1/payments/{id}", () => {
       },
       currency: "USD",
       fee: null,
+      net_usd: null,
       occurred_at: expect.any(String),
       allocation: null,
       stripe_payout: null,
