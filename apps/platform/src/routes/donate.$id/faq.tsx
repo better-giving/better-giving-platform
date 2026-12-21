@@ -34,9 +34,9 @@ const faqs = [
         your donation to the nonprofit you selected. In rare cases, such as a
         nonprofit losing its charity status, Better Giving may grant it to
         another eligible charity instead, as{" "}
-        <Link to={href("/terms-of-use")} className="link">
+        <ExtLink href={href("/terms-of-use")} className="link">
           our Terms
-        </Link>{" "}
+        </ExtLink>{" "}
         explain.
       </p>,
       <p key={1}>
