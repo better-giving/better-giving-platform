@@ -88,7 +88,6 @@ describe("nowpayments client", () => {
     }
   );
 
-  // a payout coin nowpayments stopped converting to fails every min-amount call
   it("asks for the minimum to the account's payout coin, usdc on base", async () => {
     const fetch = fetch_mock().mockResolvedValueOnce(Response.json(min_amount));
     await client.min_amount("eth");
