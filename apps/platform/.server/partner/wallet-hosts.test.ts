@@ -377,7 +377,7 @@ describe("wallet host registry", () => {
     ).toEqual(["ours.example.org"]);
   });
 
-  test("a nonprofit may hold at most the cap of hosts", async () => {
+  test("a put may leave a nonprofit with at most the cap of hosts", async () => {
     const t = await seed_tenant();
     const many = Array.from(
       { length: wh.MAX_WALLET_HOSTS_PER_NPO + 1 },

@@ -16,7 +16,7 @@ import {
 } from "../pg/schema/partner";
 import { valid_host } from "./deliver";
 
-/** how many hosts one nonprofit may hold at once */
+/** how many hosts a put may leave one nonprofit with, the kept ones included */
 export const MAX_WALLET_HOSTS_PER_NPO = 10;
 
 /** the most entries one `PUT` may send, before duplicates collapse */
@@ -223,13 +223,13 @@ export async function put_wallet_hosts(
   });
 }
 
-/** ensures a host Better Giving keeps for the tenant (such as a hosted site's own `<label>.<domain>`)
- * is seeded in `partner_wallet_hosts` and linked to `npo_id` without
- * disturbing any other hosts the nonprofit already holds. marks the host due
- * for Stripe registration only when it is unregistered, was disabled by this
- * registry, or has an active claim lease, preserving any existing 429 or
- * failure backoff. returns the normalized host, or null when the host is
- * invalid or the tenant row is absent */
+/** ensures a host Better Giving keeps for the tenant (such as a hosted site's
+ * own `<label>.<domain>`) is seeded in `partner_wallet_hosts` and linked to
+ * `npo_id` without disturbing any other hosts the nonprofit already holds.
+ * marks the host due for Stripe registration only when it is unregistered, was
+ * disabled by this registry, or has an active claim lease, preserving any
+ * existing 429 or failure backoff. returns the normalized host, or null when
+ * the host is invalid or the tenant row is absent */
 export async function ensure_wallet_host(
   db: DbOrTx,
   npo_id: number,

@@ -832,7 +832,7 @@ const PARTNER_WALLET_HOST = {
       type: "string",
       enum: ["registered"],
       description:
-        "`registered` means the host is accepted for this nonprofit, in the same request. It covers every listed host and the hosts Better Giving always keeps. Wallet registration shows in `wallets`: it follows on a later pass of Better Giving's scheduled job, and until then each wallet is `inactive` with `detail` `registering`.",
+        "Always `registered`: every host in the list can take wallets for this nonprofit. A host you send is registered by the `PUT` that sends it, and the hosts Better Giving always keeps are registered too. Whether each wallet can show yet is in `wallets`: a host just added may read `inactive` (`registering` or `domain disabled`) until a later pass of Better Giving's scheduled job registers it with the wallets.",
     },
     wallets: {
       type: "object",
