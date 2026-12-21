@@ -96,12 +96,22 @@ export const may_store_doc = (
   );
 };
 
-/** the registration fields that hold an uploaded document */
+/** the registration fields that hold an uploaded document. the government
+ * ids inside `o_responsible_individuals` are documents too (`reg_id_docs`) */
 export const REG_DOC_FIELDS = [
   "r_proof_of_identity",
   "o_proof_of_reg",
   "o_bank_statement",
+  "o_articles_of_incorporation",
+  "o_good_standing_cert",
+  "o_ein_letter",
+  "o_budget_doc",
 ] as const;
+
+/** the government ids a registration's responsible individuals carry */
+export const reg_id_docs = (
+  people: { id_doc: string }[] | null | undefined
+): string[] => (people ?? []).map((p) => p.id_doc);
 
 /** what a writer is told when a document url fails `may_store_doc`. only a
  * hand-made request, or a page left open from before documents went private,

@@ -1,4 +1,4 @@
-import type { IFsaDocs } from "./schema";
+import type { IFsaAgreement } from "./agreement";
 
 export interface IFsaSigner {
   first_name: string;
@@ -8,5 +8,5 @@ export interface IFsaSigner {
   email: string;
   org_name: string;
   org_hq_country: string;
-  docs: IFsaDocs;
+  agreement: IFsaAgreement;
 }

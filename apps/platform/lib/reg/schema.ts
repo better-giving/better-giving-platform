@@ -73,28 +73,54 @@ const ein_9 = v.pipe(
   v.regex(/^\d{9}$/, "Enter a valid 9-digit EIN (for example 12-3456789).")
 );
 
-const org_types = ["501c3", "other"] as const;
+/** - `501c3`: a u.s. 501(c)(3) with an irs determination letter
+ * - `us-npo-no-irs-letter`: a u.s. nonprofit corporation without one (path a)
+ * - `us-model-c`: a u.s. individual, unincorporated group or company running
+ *   a charitable project (path b)
+ * - `other`: an organization based in another country
+ *
+ * every type but `501c3` signs the fiscal sponsorship agreement. */
+export const org_types = [
+  "501c3",
+  "us-npo-no-irs-letter",
+  "us-model-c",
+  "other",
+] as const;
 const org_type = v.picklist(org_types);
 export type TOrgType = v.InferOutput<typeof org_type>;
 
-/** `org_types` plus the two u.s. fiscal sponsorship paths (BGP-269): a u.s.
- * nonprofit corporation without an irs letter, and a u.s. model c grantee.
- * no screen offers or writes them yet, so stored rows and `IRegIdentity` stay
- * on `TOrgType`; widening those is the screen's change, with every reader
- * of `o_type` (labels, `Progress`) taught the new values. */
-export const reg_org_types = [
-  ...org_types,
-  "us-npo-no-irs-letter",
-  "us-model-c",
-] as const;
-export type TRegOrgType = (typeof reg_org_types)[number];
+/** whether the type signs the fiscal sponsorship agreement */
+export const is_fs_type = (t: TOrgType | null | undefined) =>
+  !!t && t !== "501c3";
 
-/** a person answerable for a model c grantee's project, as stored in
- * `o_responsible_individuals` */
+/** whether the type is based in the u.s.: its hq country is `US_COUNTRY` */
+export const is_us_type = (t: TOrgType | null | undefined) =>
+  !!t && t !== "other";
+
+/** whether the type has its own step before the agreement: documents for
+ * path a, the project for path b */
+export const fs_details_type = (t: TOrgType | null | undefined) =>
+  t === "us-npo-no-irs-letter" || t === "us-model-c";
+
+/** whether the start screen asks the type for an ein */
+export const ein_type = (t: TOrgType | null | undefined) =>
+  t === "501c3" || t === "us-npo-no-irs-letter";
+
+/** what the duplicate check matches a u.s. type on and what
+ * `npos.hq_country` stores */
+export const US_COUNTRY = "United States";
+
+/** a person answerable for a path b project and its money, as stored in
+ * `o_responsible_individuals`; `id_doc` is their government id upload */
 export const responsible_individual = v.object({
   name: $req,
   role: $req,
-  email: v.pipe($req, v.toLowerCase(), v.email()),
+  email: v.pipe(
+    $req,
+    v.toLowerCase(),
+    v.email("Enter a full address, like name@example.com.")
+  ),
+  id_doc: url,
 });
 export interface IResponsibleIndividual extends v.InferOutput<
   typeof responsible_individual
@@ -103,15 +129,25 @@ export interface IResponsibleIndividual extends v.InferOutput<
 /** `o_type`, the identity column it implies, and the hq country all travel as
  * one unit: `Progress` derives the step from which columns are non-null, and
  * `docs_ein` is `undefined` unless `o_type === "501c3"` while `org` is
- * `undefined` without `o_hq_country` — which the org step doesn't ask a US
+ * `undefined` without `o_hq_country`, which the org step doesn't ask a u.s.
  * applicant for. Writing any of the three without the others caps the
- * application at a step it can never pass, so they are never separable here.
- * `"United States"` is what the duplicate check matches this branch on and
- * what `npos.hq_country` stores. */
-const us_identity = {
+ * application at a step it can never pass, so they are never separable here. */
+const us_501c3_identity = {
   o_type: v.literal("501c3"),
   o_ein: ein_9,
-  o_hq_country: v.literal("United States"),
+  o_hq_country: v.literal(US_COUNTRY),
+} as const;
+
+const us_npo_identity = {
+  o_type: v.literal("us-npo-no-irs-letter"),
+  o_ein: ein_9,
+  o_hq_country: v.literal(US_COUNTRY),
+} as const;
+
+/** path b has no ein to ask for up front: the agreement asks for one, optional */
+const us_model_c_identity = {
+  o_type: v.literal("us-model-c"),
+  o_hq_country: v.literal(US_COUNTRY),
 } as const;
 
 const intl_identity = {
@@ -130,7 +166,9 @@ const reg_new_base = {
 } as const;
 
 export const reg_new = v.variant("o_type", [
-  v.object({ ...reg_new_base, ...us_identity }),
+  v.object({ ...reg_new_base, ...us_501c3_identity }),
+  v.object({ ...reg_new_base, ...us_npo_identity }),
+  v.object({ ...reg_new_base, ...us_model_c_identity }),
   v.object({ ...reg_new_base, ...intl_identity }),
 ]);
 
@@ -157,7 +195,7 @@ export const reg_start_fv = v.pipe(
   v.forward(
     v.partialCheck(
       [["o_type"], ["o_ein"]],
-      (i) => i.o_type !== "501c3" || /^\d{9}$/.test(i.o_ein),
+      (i) => !ein_type(i.o_type) || /^\d{9}$/.test(i.o_ein),
       "Enter a valid 9-digit EIN (for example 12-3456789)."
     ),
     ["o_ein"]
@@ -193,22 +231,73 @@ export interface IRegInternal {
 }
 
 const o_project_description_max_length = 4000;
+const long_text = v.pipe(
+  $req,
+  v.maxLength(
+    o_project_description_max_length,
+    ({ requirement }) => `can't be more than ${requirement} chars`
+  )
+);
+const short_text = v.pipe(
+  $req,
+  v.maxLength(
+    200,
+    ({ requirement }) => `can't be more than ${requirement} chars`
+  )
+);
+
+/** the agreement step as a form. which answers it requires depends on the
+ * org type, so every one is optional here and `agreement_fields` names the
+ * required ones; `Progress.docs_fsa` is what the server holds the merged row
+ * to. */
 export const fsa_docs_fv = v.object({
-  o_registration_number: v.pipe($req, v.toLowerCase()),
+  o_legal_name: v.optional(short_text),
   o_legal_entity_type: $req,
-  o_project_description: v.pipe(
-    $req,
-    v.maxLength(
-      o_project_description_max_length,
-      ({ requirement }) => `can't be more than ${requirement} chars`
-    )
-  ),
+  /** a u.s. state for the u.s. paths, a country for `other` */
+  o_jurisdiction: v.optional(short_text),
+  /** required for `other`; optional for path b; path a's is `o_ein` */
+  o_registration_number: v.optional(v.pipe($, v.toLowerCase())),
+  /** the single description the agreement asked for before attachment a */
+  o_project_description: v.optional(long_text),
+  o_project_name: v.optional(short_text),
+  o_project_purpose: v.optional(long_text),
+  o_project_activities: v.optional(long_text),
+  o_project_locations: v.optional(long_text),
+  /** typed on the agreement by path a and `other`; path b's comes from its
+   * project step */
+  o_project_budget_summary: v.optional(long_text),
+  o_project_individuals: v.optional(long_text),
+  o_results_publication: v.optional(long_text),
 });
 
 const fsa_docs = v.object({
   ...fsa_docs_fv.entries,
-  r_proof_of_identity: url,
-  o_proof_of_reg: url,
+  /** `other` only */
+  r_proof_of_identity: v.optional(url),
+  o_proof_of_reg: v.optional(url),
+});
+
+/** the u.s. fiscal sponsorship paths' own step: documents for path a, the
+ * project for path b */
+export const fs_details_fv = v.object({
+  o_incorporation_state: v.optional($req),
+  o_articles_of_incorporation: v.optional(url),
+  o_good_standing_cert: v.optional(url),
+  o_ein_letter: v.optional(url),
+  o_responsible_individuals: v.optional(
+    v.pipe(
+      v.array(responsible_individual),
+      v.minLength(1, "Add at least one person."),
+      v.maxLength(10, "Add at most 10 people.")
+    )
+  ),
+  o_budget_doc: v.optional(v.nullable(url)),
+  /** whole u.s. dollars for the next 12 months */
+  o_budget_amount: v.optional(
+    v.nullable(v.pipe(v.number(), v.integer(), v.minValue(1)))
+  ),
+  o_budget_costs: v.optional(v.nullable(long_text)),
+  o_payout_holder_name: v.optional(short_text),
 });
 
 export interface IFsaDocs extends v.InferOutput<typeof fsa_docs> {}
@@ -302,25 +391,13 @@ export interface IRegIdentity {
   o_ein?: string;
 }
 
-/** the u.s. fiscal sponsorship paths' answers and agreement attachment a, as
- * they sit on a stored row (`registrations` in .server/pg/schema). no screen
- * collects them yet. */
+/** what only the server writes for the u.s. fiscal sponsorship paths */
 export interface IRegUsFsPaths {
-  o_incorporation_state?: string | null;
-  o_articles_of_incorporation?: string | null;
-  o_good_standing_cert?: string | null;
-  o_ein_letter?: string | null;
-  o_responsible_individuals?: IResponsibleIndividual[] | null;
-  o_responsible_id_docs?: string[] | null;
-  o_budget_doc?: string | null;
+  /** weld-data eid of the w-9 form the applicant was last sent to; the
+   * callback accepts only this one */
+  o_w9_weld_eid?: string | null;
+  /** document group eid of the signed w-9 */
   o_w9_doc_eid?: string | null;
-  o_project_name?: string | null;
-  o_project_purpose?: string | null;
-  o_project_activities?: string | null;
-  o_project_locations?: string | null;
-  o_project_budget_summary?: string | null;
-  o_results_publication?: string | null;
-  o_jurisdiction?: string | null;
 }
 
 const update_fsa_docs = v.object({
@@ -328,6 +405,14 @@ const update_fsa_docs = v.object({
   ...v.partial(fsa_docs).entries,
 });
 export interface IUpdateFsaDocs extends v.InferOutput<typeof update_fsa_docs> {}
+
+const update_fs_details = v.object({
+  update_type: v.literal("fs-details"),
+  ...fs_details_fv.entries,
+});
+export interface IUpdateFsDetails extends v.InferOutput<
+  typeof update_fs_details
+> {}
 
 const update_bank_fv = v.object({
   /** wise recipient id */
@@ -346,6 +431,7 @@ export const reg_update = v.variant("update_type", [
   update_contact,
   update_org,
   update_fsa_docs,
+  update_fs_details,
   update_bank,
 ]);
 
@@ -358,6 +444,7 @@ export interface IRegUpdateables
     Attr<IUpdateContact>,
     Attr<IUpdateOrg>,
     Attr<IUpdateFsaDocs>,
+    Attr<IUpdateFsDetails>,
     Attr<IUpdateBank>,
     IRegIdentity {
   status_rejected_reason?: string;

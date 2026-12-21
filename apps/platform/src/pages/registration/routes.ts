@@ -1,4 +1,5 @@
 import type { IReg, Progress, TRegUpdate } from "@/reg";
+import { fs_details_type } from "@/reg/schema";
 
 /** The one step a draft grant opens: the contact step, which a lead reaches
  * before the address is proven and which finishing is what asks for the proof.
@@ -12,10 +13,12 @@ export const GRANT_UPDATE_TYPE = "contact" satisfies TRegUpdate["update_type"];
 
 /** step numbers mean the same thing for everyone. step 3 is the only
  * conditional one — a 501(c)(3) has no fiscal-sponsorship agreement to sign
- * and crosses 2 → 4. */
+ * and crosses 2 → 4. the u.s. fiscal sponsorship paths answer `fs_details`
+ * on its own page before the agreement; it counts as part of step 3. */
 export const steps = {
   contact: `${GRANT_STEP}`,
   org_details: "2",
+  fs_details: "details",
   fsa: "3",
   banking: "4",
   summary: "5",
@@ -31,7 +34,15 @@ export const next_step: { [K in Progress["step"]]: string } = {
 
 /** where org details hands off to — the branch point of the whole wizard */
 export const after_org = (o_type: IReg["o_type"]) =>
-  o_type === "501c3" ? steps.banking : steps.fsa;
+  o_type === "501c3"
+    ? steps.banking
+    : fs_details_type(o_type)
+      ? steps.fs_details
+      : steps.fsa;
+
+/** what "Back" from the agreement means */
+export const before_fsa = (o_type: IReg["o_type"]) =>
+  fs_details_type(o_type) ? steps.fs_details : steps.org_details;
 
 /** the mirror of `after_org`: what "Back" from banking means */
 export const before_banking = (o_type: IReg["o_type"]) =>

@@ -14,7 +14,12 @@ import {
   reg_id,
   reg_update as reg_update_schema,
 } from "@/reg/schema";
-import { FOREIGN_DOC, may_store_doc, REG_DOC_FIELDS } from "$/doc-access";
+import {
+  FOREIGN_DOC,
+  may_store_doc,
+  REG_DOC_FIELDS,
+  reg_id_docs,
+} from "$/doc-access";
 import { stripe as stripe_env } from "$/env";
 import { enqueue } from "$/kit/queue";
 import { db } from "$/pg/db";
@@ -71,10 +76,17 @@ export const update_action =
 
     const { update_type, ...fields } = upd8;
     const attrs: TRegAttrs = { ...fields, status: "01" as const };
-    const foreign = REG_DOC_FIELDS.some((k) => {
-      const next = attrs[k];
-      return next != null && !may_store_doc(user.id, next, reg[k]);
-    });
+    const stored_ids = reg_id_docs(reg.o_responsible_individuals);
+    const foreign =
+      REG_DOC_FIELDS.some((k) => {
+        const next = attrs[k];
+        return next != null && !may_store_doc(user.id, next, reg[k]);
+      }) ||
+      // a person's id may move between rows as people are added and removed
+      reg_id_docs(attrs.o_responsible_individuals).some(
+        (next) =>
+          !stored_ids.includes(next) && !may_store_doc(user.id, next, undefined)
+      );
     if (foreign) return resp.fail(400, FOREIGN_DOC);
 
     //resets

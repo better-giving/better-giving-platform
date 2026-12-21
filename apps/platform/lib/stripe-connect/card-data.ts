@@ -70,7 +70,7 @@ export const reg_ineligibility = (reg: {
   o_type: string;
   o_hq_country: string;
 }): TConnectIneligibility | null => {
-  const fiscal_sponsored = reg.o_type === "other";
+  const fiscal_sponsored = reg.o_type !== "501c3";
   // `reg_new` requires the country at creation (a 501c3's is always the US),
   // so an empty one is a row stored without it: nothing to judge
   if (!fiscal_sponsored && reg.o_hq_country === "") return null;

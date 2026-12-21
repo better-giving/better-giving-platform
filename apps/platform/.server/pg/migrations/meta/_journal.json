@@ -813,6 +813,13 @@
       "when": 1797833297769,
       "tag": "0115_partner_wallet_hosts_allow_all",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1797854070637,
+      "tag": "0116_registrations_us_fs_paths",
+      "breakpoints": true
     }
   ]
 }

@@ -25,9 +25,10 @@ const signer = {
   org_name: "Hope Water",
   role: "Director",
   org_hq_country: "United States",
-  docs: {
-    o_legal_entity_type: "Nonprofit",
-    o_project_description: "Clean water",
+  agreement: {
+    legal_name: "Hope Water Inc.",
+    entity_type: "Nonprofit",
+    project_description: "Clean water",
   },
 } as never;
 

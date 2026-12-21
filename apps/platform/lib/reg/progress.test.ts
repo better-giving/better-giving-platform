@@ -95,6 +95,139 @@ describe("Progress.step", () => {
   });
 });
 
+/** the agreement step of every fiscal sponsorship path */
+const grantee = {
+  o_legal_name: "Hope Water Inc.",
+  o_legal_entity_type: "Nonprofit Corporation",
+  o_jurisdiction: "Texas",
+  o_project_name: "Clean Wells",
+  o_project_purpose: "Safe water",
+  o_project_activities: "Drilling",
+  o_project_locations: "Kenya",
+  o_results_publication: "Yearly report",
+} as const;
+
+/** typed on the agreement by path a and `other`; path b's come from its
+ * project step */
+const typed_budget_people = {
+  o_project_budget_summary: "$12,000",
+  o_project_individuals: "Ada Lovelace, Director",
+} as const;
+
+const signed = {
+  o_fsa_signing_url: "https://anvil.test/sign",
+  o_fsa_signed_doc_url: "https://example.com/signed.pdf",
+} as const;
+
+const path_a = {
+  o_type: "us-npo-no-irs-letter",
+  o_hq_country: "United States",
+  o_ein: "123456789",
+} as const;
+const path_a_docs = {
+  o_incorporation_state: "Texas",
+  o_articles_of_incorporation: "r2://private/docs/u-1/articles.pdf",
+  o_good_standing_cert: "r2://private/docs/u-1/good-standing.pdf",
+  o_ein_letter: "r2://private/docs/u-1/cp575.pdf",
+} as const;
+
+const path_b = {
+  o_type: "us-model-c",
+  o_hq_country: "United States",
+} as const;
+const person = {
+  name: "Ada Lovelace",
+  role: "Director",
+  email: "ada@example.org",
+  id_doc: "r2://private/docs/u-1/id.pdf",
+};
+const path_b_project: Partial<IReg> = {
+  o_responsible_individuals: [person],
+  o_w9_doc_eid: "w9-doc",
+  o_budget_amount: 12000,
+  o_payout_holder_name: "Ada Lovelace",
+};
+
+describe("Progress — u.s. fiscal sponsorship paths", () => {
+  it("holds path a at the agreement until its documents are uploaded", () => {
+    const { o_ein_letter: _, ...missing } = path_a_docs;
+    const r = progress(
+      reg(path_a, contact, org, missing, grantee, typed_budget_people, signed)
+    );
+    expect(r.fs_details).toBeUndefined();
+    expect(r.step).toBe(3);
+  });
+
+  it("moves path a to banking once documents and agreement are done", () => {
+    const r = progress(
+      reg(
+        path_a,
+        contact,
+        org,
+        path_a_docs,
+        grantee,
+        typed_budget_people,
+        signed
+      )
+    );
+    expect(r.docs_fsa).toMatchObject({ o_registration_number: "123456789" });
+    expect(r.step).toBe(4);
+  });
+
+  it("asks path a for the budget and people it types on the agreement", () => {
+    const r = progress(reg(path_a, contact, org, path_a_docs, grantee, signed));
+    expect(r.docs_fsa).toBeUndefined();
+  });
+
+  it("holds path b until every responsible person has an id", () => {
+    const r = progress(
+      reg(path_b, contact, org, grantee, signed, {
+        ...path_b_project,
+        o_responsible_individuals: [person, { ...person, id_doc: "" }],
+      })
+    );
+    expect(r.fs_details).toBeUndefined();
+    expect(r.step).toBe(3);
+  });
+
+  it("holds path b until the w-9 is signed", () => {
+    const r = progress(
+      reg(path_b, contact, org, grantee, signed, {
+        ...path_b_project,
+        o_w9_doc_eid: undefined,
+      })
+    );
+    expect(r.fs_details).toBeUndefined();
+  });
+
+  it("takes path b's budget and people from its project step", () => {
+    const r = progress(
+      reg(path_b, contact, org, path_b_project, grantee, signed)
+    );
+    expect(r.step).toBe(4);
+  });
+
+  it("holds `other` until attachment a is answered", () => {
+    const { o_project_description: _, ...no_description } = fsa_docs;
+    const { o_project_purpose: __, ...partial } = grantee;
+    expect(
+      progress(reg(intl_identity, contact, org, no_description, partial)).step
+    ).toBe(3);
+    expect(
+      progress(
+        reg(
+          intl_identity,
+          contact,
+          org,
+          no_description,
+          grantee,
+          typed_budget_people
+        )
+      ).step
+    ).toBe(4);
+  });
+});
+
 describe("Progress.steps", () => {
   it("marks the agreement done for a 501(c)(3) that never signs one", () => {
     const r = progress(reg(us_identity, contact, org, banking));
