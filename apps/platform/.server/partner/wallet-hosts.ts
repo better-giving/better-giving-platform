@@ -141,9 +141,9 @@ async function hosted_site_host(
   return site ? normalize_host(site_host(site.label)) : null;
 }
 
-/** due for the writer now, unless already due sooner or held back by a 429.
- * a host the writer is holding moves off the value it claimed, so its finish
- * leaves it due */
+/** due for the writer now, unless held back to a later time by a 429 or a
+ * failure's backoff. a host the writer is holding moves off the value it
+ * claimed, so its finish leaves it due */
 const mark_due = (db: DbOrTx, hosts: string[]) =>
   hosts.length === 0
     ? Promise.resolve()
@@ -155,13 +155,14 @@ const mark_due = (db: DbOrTx, hosts: string[]) =>
         .where(inArray(partner_wallet_hosts.host, hosts));
 
 export type PutResult =
-  | { ok: true; rows: IWalletHostRow[] }
+  | { ok: true; rows: IWalletHostRow[]; due: string[] }
   | { ok: false; errors: Array<{ path: string; message: string }> };
 
 /** replaces the nonprofit's list. every listed host is allowed at once: a
  * wallet on it only takes gifts to this nonprofit. the site host staff set and
- * the hosted site's are always kept. no Stripe call is made: the writer
- * registers what this marks due */
+ * the hosted site's are always kept. makes no Stripe call: `due` names the
+ * hosts this marked for the writer, listed hosts before dropped ones, for the
+ * caller to pass to `register_wallet_hosts` once this has committed */
 export async function put_wallet_hosts(
   db: DbOrTx,
   npo_id: number,
@@ -249,10 +250,15 @@ export async function put_wallet_hosts(
                 )
               )
             );
-    await mark_due(tx, [
-      ...new Set([...removed, ...added, ...unsettled.map((r) => r.host)]),
-    ]);
-    return { ok: true as const, rows: await list_wallet_hosts(tx, npo_id) };
+    const due = [
+      ...new Set([...added, ...unsettled.map((r) => r.host), ...removed]),
+    ];
+    await mark_due(tx, due);
+    return {
+      ok: true as const,
+      rows: await list_wallet_hosts(tx, npo_id),
+      due,
+    };
   });
 }
 
@@ -475,6 +481,23 @@ export async function settle_wallet_host(
   return (await try_settle_host(db, stripe, host)) === "settled";
 }
 
+/** settles the given hosts on Stripe now, in order, using the same claim, 429
+ * and backoff rules as `drain_wallet_writes`, so a host backing off or claimed
+ * elsewhere is skipped and stays due. false when a Stripe call fails or is rate
+ * limited, which ends the run. `db` is never a transaction: each host's outcome
+ * commits on its own */
+export async function register_wallet_hosts(
+  db: Db,
+  stripe: IPmdClient,
+  hosts: string[]
+): Promise<boolean> {
+  for (const host of hosts) {
+    const outcome = await try_settle_host(db, stripe, host);
+    if (outcome === "failed" || outcome === "rate_limited") return false;
+  }
+  return true;
+}
+
 /** the account-wide writer: the due hosts, one Stripe call at a time, oldest
  * due first. a 429 holds every due host back for its `retry-after` and ends
  * the drain; any other failure backs that host off and moves on. never
@@ -512,8 +535,9 @@ export async function sweep_wallet_domains(
   stripe: IPmdClient
 ): Promise<{ pages: number; domains: number }> {
   // snapshot the database clock before paging Stripe so a domain created or
-  // updated inline by `settle_wallet_host` during this sweep is neither
-  // overwritten by a stale page nor treated as gone
+  // updated inline by `settle_wallet_host` or by a partner's put
+  // (`register_wallet_hosts`) during this sweep is neither overwritten by a
+  // stale page nor treated as gone
   const [{ started_at }] = await db
     .select({ started_at: sql<string>`now()::text` })
     .from(sql`(values (1)) as _`);

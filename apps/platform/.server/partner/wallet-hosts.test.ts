@@ -137,11 +137,15 @@ describe("wallet host registry", () => {
           },
         },
       ],
+      due: ["www.good-cause.org"],
     });
     expect(stripe.calls.create).not.toHaveBeenCalled();
 
     await wh.drain_wallet_writes(db(), stripe.client);
-    await wh.put_wallet_hosts(db(), t.npo_id, ["www.good-cause.org"]);
+    const again = await wh.put_wallet_hosts(db(), t.npo_id, [
+      "www.good-cause.org",
+    ]);
+    expect(again.ok && again.due).toEqual([]);
     await wh.drain_wallet_writes(db(), stripe.client);
 
     expect(stripe.calls.create).toHaveBeenCalledTimes(1);
