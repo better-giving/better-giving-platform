@@ -23,20 +23,8 @@ const is_ready = and(
   isNotNull(hosted_sites.ready_at)
 );
 
-/** the nonprofit's site while it is hosted and ready, else null: no row, or a
- * row still being set up, paused or failed, is not hosted yet */
-export async function hosted_site_of(
-  db: DbOrTx,
-  npo_id: number
-): Promise<IHostedSite | null> {
-  const [row] = await db
-    .select({ label: hosted_sites.label })
-    .from(hosted_sites)
-    .where(and(eq(hosted_sites.npo_id, npo_id), is_ready));
-  return row ? to_site(row.label) : null;
-}
-
-/** `hosted_site_of` by the site's label */
+/** the site with this label while it is hosted and ready, else null: no row,
+ * or a row still being set up, paused or failed, is not hosted yet */
 export async function hosted_site_by_label(
   db: DbOrTx,
   label: string
@@ -48,9 +36,5 @@ export async function hosted_site_by_label(
   return row ? to_site(row.label) : null;
 }
 
-/** where a donor gives to the nonprofit: its own site when hosted and ready,
- * else Platform's donate page */
-export const donate_url_of = (
-  npo_id: number,
-  site: IHostedSite | undefined | null
-) => site?.url ?? `${base_url}/donate/${npo_id}`;
+/** where a donor gives to the nonprofit: Platform's donate page */
+export const donate_url_of = (npo_id: number) => `${base_url}/donate/${npo_id}`;

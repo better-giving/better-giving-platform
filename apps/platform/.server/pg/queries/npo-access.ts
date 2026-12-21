@@ -7,8 +7,8 @@ import type { DbOrTx } from "./helpers";
  * `role: admin` is the caller's check) can open the admin of: a membership
  * row decides.
  *
- * everything below reads the same membership rows, so a caller that asks in
- * SQL and one that asks per person agree. */
+ * everything below reads the same membership rows, so every check here
+ * agrees. */
 
 /** true when the row of `user` this runs against can open nonprofit `npo_id`
  * (a number, or a column of the surrounding query). the subquery carries its

@@ -19,7 +19,7 @@ export const loader = public_api_route(async ({ params }: Route.LoaderArgs) => {
     return api_error("not_found", "No nonprofit has this id.");
   }
   return resp.json(
-    { ...npo_public(npo), donate_url: donate_url_of(npo.id, null) },
+    { ...npo_public(npo), donate_url: donate_url_of(npo.id) },
     200,
     { "cache-control": cache }
   );

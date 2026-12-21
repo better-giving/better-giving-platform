@@ -29,7 +29,7 @@ vi.mock("../pg/db", () => ({
 }));
 
 import { create_test_db } from "../pg/test-utils/pglite";
-import { hosted_site_of } from "./public";
+import { hosted_site_by_label } from "./public";
 
 const db = () => test_db.current!.db;
 
@@ -61,12 +61,14 @@ const site = async (
 
 const ready = { state: "live", ready_at: new Date().toISOString() } as const;
 
-describe("hosted_site_of", () => {
+describe("hosted_site_by_label", () => {
   test("a live site with its endpoint ready gives the site host", async () => {
     const npo = await seed_npo(db(), { registration_number: "H-1" });
     await site(npo.id, "whales", ready);
 
-    expect(await hosted_site_of(db() as unknown as DbOrTx, npo.id)).toEqual({
+    expect(
+      await hosted_site_by_label(db() as unknown as DbOrTx, "whales")
+    ).toEqual({
       label: "whales",
       host: "whales.better.giving",
       url: "https://whales.better.giving",
@@ -83,14 +85,18 @@ describe("hosted_site_of", () => {
     const npo = await seed_npo(db(), { registration_number: "H-2" });
     if (patch) await site(npo.id, "nope", patch);
 
-    expect(await hosted_site_of(db() as unknown as DbOrTx, npo.id)).toBeNull();
+    expect(
+      await hosted_site_by_label(db() as unknown as DbOrTx, "nope")
+    ).toBeNull();
   });
 
   test("a ready site with no partner_key_id is hosted (Service Binding auth)", async () => {
     const npo = await seed_npo(db(), { registration_number: "H-7" });
     await site(npo.id, "binding-site", { ...ready, partner_key_id: null });
 
-    expect(await hosted_site_of(db() as unknown as DbOrTx, npo.id)).toEqual({
+    expect(
+      await hosted_site_by_label(db() as unknown as DbOrTx, "binding-site")
+    ).toEqual({
       label: "binding-site",
       host: "binding-site.better.giving",
       url: "https://binding-site.better.giving",
