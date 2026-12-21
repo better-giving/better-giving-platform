@@ -33,10 +33,11 @@ export const loader = partner_route(
   }
 );
 
-/** the hosts the put marked due are settled on Stripe before the answer, so
- * its rows carry their wallets; one still backing off or claimed by the
- * writer is skipped and reads `registering`. when a Stripe call fails or is
- * rate limited the list stays saved and the 502 says to send it again later */
+/** a put settles the hosts it marked due on Stripe before it answers, so the
+ * rows carry their wallets. a host still backing off or claimed elsewhere is
+ * skipped and answers its current state (`registering` while it has no
+ * domain). a Stripe call that fails or is rate limited ends the run; the list
+ * stays saved and the 502 says to send it again later */
 export const action = partner_route(
   async ({ request, context }: Route.ActionArgs) => {
     if (request.method !== "PUT") return problem("not_found");

@@ -481,10 +481,10 @@ export async function settle_wallet_host(
   return (await try_settle_host(db, stripe, host)) === "settled";
 }
 
-/** settles the given hosts on Stripe now, in order, under the writer's claim,
- * 429 and backoff rules, so a host backing off or claimed elsewhere is
- * skipped and stays due. false when a Stripe call fails or is rate limited,
- * which ends the run. `db` is never a transaction: each host's outcome
+/** settles the given hosts on Stripe now, in order, using the same claim, 429
+ * and backoff rules as `drain_wallet_writes`, so a host backing off or claimed
+ * elsewhere is skipped and stays due. false when a Stripe call fails or is rate
+ * limited, which ends the run. `db` is never a transaction: each host's outcome
  * commits on its own */
 export async function register_wallet_hosts(
   db: Db,
