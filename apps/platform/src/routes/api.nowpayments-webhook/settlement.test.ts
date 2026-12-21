@@ -979,7 +979,8 @@ describe("nowpayments ipn settlement", () => {
     expect(notices()[0].body).toContain("paid:50 USDTERC20");
   });
 
-  // the estimate carries nowpayments' conversion spread; usdc is a dollar
+  // the estimate carries nowpayments' conversion spread; usdc is a dollar.
+  // usdcmatic was the payout coin before usdcbase; late and repeat ipns still carry it
   it.each(["usdc", "usdcmatic", "usdcbase"])(
     "records a %s outcome and fee at a dollar a unit, whatever the live estimate says",
     async (usdc) => {
