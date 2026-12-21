@@ -42,6 +42,7 @@ import { mint_key } from "../partner/keys";
 import { MembersBody } from "../partner/members";
 import {
   emit_payment_event,
+  emit_payment_updated,
   emit_payout_returned,
   emit_payout_settled,
   emit_reversal_event,
@@ -1289,6 +1290,67 @@ describe("the partner event push", () => {
       const row = rows.find((r) => r.npo_id === npo.id && r.type === type);
       expect(row, type).toBeDefined();
       expect(schema_errors(data_schema(type), row!.data), type).toEqual([]);
+    }
+  });
+
+  test("a real payment.updated event's data validates against its webhook's schema, pooled and routed", async () => {
+    const { db } = test_db.current!;
+    const { npo } = await keyed_npo("payment-updated");
+    const shares = {
+      "don-updated-pooled": { alloc: { cash: 60, liq: 30, lock: 10 } },
+      "don-updated-routed": {
+        alloc: { cash: 100, liq: 0, lock: 0 },
+        stripe_routed_to: "acct_1",
+        stripe_transfer_id: "tr_1",
+      },
+    };
+    for (const [id, share] of Object.entries(shares)) {
+      await db.insert(donations).values({
+        id,
+        upusd: 1,
+        status: "settled",
+        amount_base: 100,
+        amount_tip: 0,
+        amount_fee_allowance: 0,
+        currency: "USD",
+        frequency: "one-time",
+        source: "bg-marketplace",
+        via: "stripe:card",
+      });
+      await seed_partner(db, { npo_id: npo.id, donation_id: id });
+      await db.insert(dists).values({
+        id: `dist-${id}`,
+        donation_id: id,
+        status: "settled",
+        date_created: new Date().toISOString(),
+        to_id: npo.id,
+        amount_denom: "USD",
+        net: 95,
+        ...share,
+      });
+      await emit_payment_updated(as_db(db), {
+        donation_id: id,
+        npo_id: npo.id,
+        change: "distributed",
+      });
+    }
+
+    const rows = await db
+      .select()
+      .from(partner_events)
+      .where(eq(partner_events.npo_id, npo.id));
+    expect(rows.map((r) => r.data)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          allocation: { grants_pct: 60, savings_pct: 30, investments_pct: 10 },
+          stripe_payout: null,
+        }),
+        expect.objectContaining({ allocation: null, stripe_payout: "paid" }),
+      ])
+    );
+    for (const row of rows) {
+      expect(row.type).toBe("payment.updated");
+      expect(schema_errors(data_schema(row.type), row.data)).toEqual([]);
     }
   });
 
