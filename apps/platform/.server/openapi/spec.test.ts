@@ -1299,7 +1299,7 @@ describe("the partner event push", () => {
     const shares = {
       "don-updated-pooled": { net: 0, alloc: { cash: 60, liq: 30, lock: 10 } },
       "don-updated-routed": {
-        net: 95,
+        net: 94.9875,
         alloc: { cash: 100, liq: 0, lock: 0 },
         stripe_routed_to: "acct_1",
         stripe_transfer_id: "tr_1",
@@ -1347,7 +1347,7 @@ describe("the partner event push", () => {
           stripe_payout: null,
         }),
         expect.objectContaining({
-          net_usd: "95",
+          net_usd: "94.9875",
           allocation: null,
           stripe_payout: "paid",
         }),

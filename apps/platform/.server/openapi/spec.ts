@@ -2311,7 +2311,7 @@ const PARTNER_PAYMENT = {
       pattern: "^-?[0-9]+(?:[.][0-9]+)?$",
       examples: ["94.9875"],
       description:
-        "The nonprofit's share after fees in US dollars, even when the payment uses another currency or goes to the nonprofit's Stripe account. Apply each allocation percentage to this decimal value before rounding to cents. The value is null until the payment settles and the share is distributed, or if no net amount is recorded. Listen for `payment.updated` after settlement. Treat a missing field in an older event as null.",
+        "The nonprofit's share after fees as a decimal string in US dollars, even for payments in other currencies or transfers to the nonprofit's Stripe account. To match the Donations page, apply each allocation percentage to the full value, then truncate each result to two decimal places. The value is null until the share is distributed after settlement or if no net amount is recorded. Listen for `payment.updated` after settlement. Treat a missing field in an older event as null.",
     },
     occurred_at: { type: "string", format: "date-time" },
     arrival: {
