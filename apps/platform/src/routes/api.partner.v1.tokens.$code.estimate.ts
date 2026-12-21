@@ -7,8 +7,9 @@ import type { Route } from "./+types/api.partner.v1.tokens.$code.estimate";
 
 /** the public route's price, for a hosted site, which reaches Platform only
  * through the Partner API. the same for every nonprofit, so the caller may
- * reuse it for as long as the public route's edge cache does; `private`,
- * because the request carried a key and no shared cache should keep it */
+ * reuse it for the 30 seconds the public route's edge cache holds it fresh;
+ * `private`, because the request carried a key and no shared cache should
+ * keep it */
 const ESTIMATE_CACHE = "private, max-age=30";
 
 export const loader = partner_route(

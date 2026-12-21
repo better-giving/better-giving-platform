@@ -2189,8 +2189,8 @@ const DASH_PAGE_PARAMS = [
 ];
 
 /** every partner answer is `no-store` (`.server/partner/problem.ts`, and the
- * route's own 200), except a token estimate's 200, the same for every
- * nonprofit; a 401 and a 429 add a header of their own */
+ * route's own 200), except a token estimate's 200, which sets its own: it is
+ * the same for every nonprofit; a 401 and a 429 add a header of their own */
 const NO_STORE = {
   "Cache-Control": {
     description: "Never cached.",
@@ -3141,10 +3141,10 @@ const partner_ops = (): IOperation[] => [
       operationId: "estimate_partner_token",
       summary: "Get the price and minimum gift for a crypto token",
       description:
-        "The public `estimate_token` answer, for a site that reaches Better Giving only through this API. `code` is a readiness `coins[].coin`; an unknown one is 404 `not_found`. A price provider that fails answers 500.",
+        "The public `estimate_token` answer, for a site that reaches Better Giving only through this API. An unknown `code` is 404 `not_found`, and a price provider failure is 500 `provider_error`.",
       security: [{ partnerKey: [] }],
       parameters: [
-        path_param("code", { type: "string" }, "The coin's `coin` code."),
+        path_param("code", { type: "string" }, "A readiness `coins[].coin`."),
       ],
       responses: {
         200: {
@@ -3152,7 +3152,7 @@ const partner_ops = (): IOperation[] => [
           headers: {
             "Cache-Control": {
               description:
-                "The price is the same for every nonprofit: reuse it for 30 seconds.",
+                "The price is the same for every nonprofit: reuse it for up to 30 seconds.",
               schema: { type: "string", enum: ["private, max-age=30"] },
             },
           },

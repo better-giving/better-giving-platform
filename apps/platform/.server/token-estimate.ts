@@ -25,8 +25,8 @@ export async function token_estimate(
       return x;
     });
 
-    // an Error, not the Response: a thrown 4xx Response (coingecko's 429)
-    // reads as the caller's fault and is never reported
+    // an Error, not the Response: report_error drops a thrown 4xx Response
+    // (coingecko's 429) as the caller's fault
     if (!res.ok) {
       throw new Error(`coingecko answered ${res.status} /api/v3/simple/price`);
     }
