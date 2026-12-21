@@ -1,23 +1,47 @@
 import { RadioGroup } from "@ark-ui/react/radio-group";
-import { Field, LoadText, MaskedInput } from "@better-giving/ui";
+import { Field, LoadText, MaskedInput, RadioTiles } from "@better-giving/ui";
 import { ein } from "@better-giving/ui/masks";
 import { valibotResolver } from "@hookform/resolvers/valibot";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useController } from "react-hook-form";
 import type { FetcherWithComponents } from "react-router";
 import { useRemixForm } from "remix-hook-form";
 import { use_submit_event } from "#/analytics";
 import { CountryCombo } from "#/components/country-combo";
 import type { IRegStartFv } from "@/reg";
-import { reg_start_fv } from "@/reg/schema";
+import { ein_type, reg_start_fv, type TOrgType } from "@/reg/schema";
 
-const org_type_opts = [
-  { value: "501c3", label: "U.S. 501(c)(3)" },
-  { value: "other", label: "International" },
-] as const;
+type TBase = "us" | "intl";
+type TUsType = Exclude<TOrgType, "other">;
 
-const seg_opt =
-  "flex-1 flex items-center justify-center text-center text-sm font-bold rounded px-3 py-2.5 select-none cursor-pointer hover:not-data-[state=checked]:bg-gray-4 data-[state=checked]:bg-primary data-[state=checked]:text-primary-fg";
+const base_opts: { value: TBase; label: string }[] = [
+  { value: "us", label: "United States" },
+  { value: "intl", label: "Another country" },
+];
+
+const us_type_opts: { value: TUsType; label: string; description: string }[] = [
+  {
+    value: "501c3",
+    label: "U.S. 501(c)(3) nonprofit",
+    description: "You have an IRS determination letter.",
+  },
+  {
+    value: "us-npo-no-irs-letter",
+    label: "U.S. nonprofit corporation without an IRS determination letter",
+    description:
+      "Incorporated in a U.S. state. You'll apply for fiscal sponsorship.",
+  },
+  {
+    value: "us-model-c",
+    label:
+      "U.S. individual, unincorporated group, or company running a charitable project",
+    description:
+      "Not a nonprofit corporation. You'll apply for fiscal sponsorship.",
+  },
+];
+
+const chip =
+  "flex items-center rounded-full border border-gray-7 px-4 py-2 text-sm font-semibold select-none cursor-pointer hover:not-data-[state=checked]:border-primary data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-fg data-focus-visible:outline-2 data-focus-visible:outline-offset-2 data-focus-visible:outline-ring";
 
 interface IIdentityForm {
   /** owned by the caller so it can read `duplicate` off `fetcher.data` and
@@ -39,8 +63,9 @@ interface IIdentityForm {
   event?: string;
 }
 
-/** org type and the identity it implies — the only two questions asked before
- * an application exists, and the only two that can be corrected after. Shared
+/** where the org is based, its type and the identity it implies: the only
+ * questions asked before an application exists, and the only ones that can be
+ * corrected after. Shared
  * so the create and the change path can never drift apart on what a valid
  * identity is. */
 export function IdentityForm({
@@ -74,7 +99,12 @@ export function IdentityForm({
   const { field: o_type } = useController({ control, name: "o_type" });
   const { field: country } = useController({ control, name: "o_hq_country" });
   const { field: o_ein } = useController({ control, name: "o_ein" });
-  const is_us = watch("o_type") === "501c3";
+  const type = watch("o_type");
+  const base: TBase = type === "other" ? "intl" : "us";
+  // the u.s. card picked last, restored when the applicant switches back
+  const [us_type, set_us_type] = useState<TUsType>(
+    type === "other" ? "501c3" : type
+  );
 
   use_submit_event(isSubmitSuccessful, event, () => ({
     org_type: o_type.value,
@@ -84,21 +114,17 @@ export function IdentityForm({
     <>
       <fetcher.Form method="POST" onSubmit={handleSubmit} className={classes}>
         <RadioGroup.Root
-          value={o_type.value}
+          value={base}
           onValueChange={(e) =>
-            o_type.onChange(e.value as IRegStartFv["o_type"])
+            o_type.onChange(e.value === "intl" ? "other" : us_type)
           }
         >
-          <RadioGroup.Label className="sr-only">
-            Organization type
+          <RadioGroup.Label className="label mb-2">
+            Where are you based?
           </RadioGroup.Label>
-          <div className="flex gap-1 p-1 bg-gray-3 rounded">
-            {org_type_opts.map((o) => (
-              <RadioGroup.Item
-                key={o.value}
-                value={o.value}
-                className={seg_opt}
-              >
+          <div className="flex flex-wrap gap-2">
+            {base_opts.map((o) => (
+              <RadioGroup.Item key={o.value} value={o.value} className={chip}>
                 <RadioGroup.ItemText>{o.label}</RadioGroup.ItemText>
                 <RadioGroup.ItemHiddenInput />
               </RadioGroup.Item>
@@ -106,24 +132,44 @@ export function IdentityForm({
           </div>
         </RadioGroup.Root>
 
-        {is_us ? (
-          <MaskedInput
-            id="o_ein"
-            ref={o_ein.ref}
-            mask={ein}
-            value={ein.format(o_ein.value)}
-            onChange={o_ein.onChange}
-            onBlur={o_ein.onBlur}
-            inputMode="numeric"
-            label="Employer Identification Number (EIN)"
-            required
-            sub="The 9-digit number the IRS issued to your organization."
-            placeholder="12-3456789"
-            classes={{ container: "mt-6" }}
-            error={errors.o_ein?.message}
-          />
+        {base === "us" ? (
+          <>
+            <p aria-hidden className="label mt-6 mb-2" data-required="true">
+              Organization type
+            </p>
+            <RadioTiles
+              label="Organization type"
+              hideLabel
+              items={us_type_opts}
+              value={us_type}
+              onValueChange={(t) => {
+                set_us_type(t);
+                o_type.onChange(t);
+              }}
+            />
+            {ein_type(type) && (
+              <MaskedInput
+                id="o_ein"
+                ref={o_ein.ref}
+                mask={ein}
+                value={ein.format(o_ein.value)}
+                onChange={o_ein.onChange}
+                onBlur={o_ein.onBlur}
+                inputMode="numeric"
+                label="Employer Identification Number (EIN)"
+                required
+                sub="The 9-digit number the IRS issued to your organization."
+                placeholder="12-3456789"
+                classes={{ container: "mt-6" }}
+                error={errors.o_ein?.message}
+              />
+            )}
+          </>
         ) : (
           <>
+            <p className="text-sm text-gray-11 mt-2">
+              Individuals and unincorporated groups must be U.S.-based.
+            </p>
             <CountryCombo
               ref={country.ref}
               value={country.value || undefined}
