@@ -88,6 +88,19 @@ describe("nowpayments client", () => {
     }
   );
 
+  it("asks for the minimum to the account's payout coin, usdc on base", async () => {
+    const fetch = fetch_mock().mockResolvedValueOnce(Response.json(min_amount));
+    await client.min_amount("eth");
+
+    const url = new URL((fetch.mock.calls[0][0] as Request).url);
+    expect(url.pathname).toBe("/v1/min-amount");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      currency_from: "eth",
+      currency_to: "usdcbase",
+      fiat_equivalent: "usd",
+    });
+  });
+
   it.each([
     ["estimate", "a zero amount", { amount_from: 100, estimated_amount: 0 }],
     ["estimate", "a missing amount", { amount_from: 100 }],
