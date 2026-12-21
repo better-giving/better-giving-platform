@@ -395,7 +395,7 @@ describe("wallet host registry", () => {
     expect(at_cap.ok && at_cap.rows).toHaveLength(wh.MAX_WALLET_HOSTS_PER_NPO);
   });
 
-  test("a host that isn't a public fqdn is refused by its index, and the tenant's own host is always kept", async () => {
+  test("a host that isn't a public fqdn is refused by its index, and the site host staff set is always kept", async () => {
     const t = await seed_tenant();
     await event_host_set(db(), t.npo_id, "site.example.org");
 

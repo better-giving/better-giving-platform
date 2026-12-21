@@ -185,7 +185,7 @@ export async function put_wallet_hosts(
         errors: [
           {
             path: "hosts",
-            message: `at most ${MAX_WALLET_HOSTS_PER_NPO} hosts, including any Better Giving always keeps`,
+            message: `at most ${MAX_WALLET_HOSTS_PER_NPO} hosts, including any hosts Better Giving always keeps`,
           },
         ],
       };
@@ -223,7 +223,7 @@ export async function put_wallet_hosts(
   });
 }
 
-/** ensures a tenant-owned host (such as a hosted site's own `<label>.<domain>`)
+/** ensures a host Better Giving keeps for the tenant (such as a hosted site's own `<label>.<domain>`)
  * is seeded in `partner_wallet_hosts` and linked to `npo_id` without
  * disturbing any other hosts the nonprofit already holds. marks the host due
  * for Stripe registration only when it is unregistered, was disabled by this

@@ -336,7 +336,7 @@ describe("event_host", () => {
         .where(eq(partner_tenants.npo_id, npo_id))
     )[0]?.host;
 
-  test("sets where the nonprofit's events are pushed, and echoes it uncached", async () => {
+  test("sets the tenant's site host, and echoes it uncached", async () => {
     const npo = await seed();
     await hit("POST", { op: "mint", npo_id: npo.id });
 
