@@ -1,12 +1,9 @@
-import type Stripe from "stripe";
 import * as v from "valibot";
-import { report_error } from "#/errors/report";
 import { resp } from "@/helpers/https";
 import { stripe } from "$/kit/stripe";
 import { open_key, partner_route } from "$/partner/gate";
-import { problem } from "$/partner/problem";
+import { problem, provider_error } from "$/partner/problem";
 import {
-  type IPmdClient,
   list_wallet_hosts,
   MAX_WALLET_HOSTS_LISTED,
   put_wallet_hosts,
@@ -16,6 +13,9 @@ import { db } from "$/pg/db";
 import type { Route } from "./+types/api.partner.v1.wallet-hosts";
 
 const NO_STORE = { "cache-control": "no-store" };
+
+const WALLETS_FAILED =
+  "Your hosts are saved, but setting up their wallets failed. Send the same list again later.";
 
 const Body = v.object({
   hosts: v.pipe(
@@ -33,20 +33,9 @@ export const loader = partner_route(
   }
 );
 
-/** Stripe calls made while a partner waits on the put: a short timeout and one
- * retry, so a slow Stripe leaves the host to the cron instead of holding the
- * request for the sdk's 80 s timeout and its retries */
-const INLINE: Stripe.RequestOptions = { timeout: 5_000, maxNetworkRetries: 1 };
-const inline_pmd: IPmdClient = {
-  list: (p) => stripe.paymentMethodDomains.list(p, INLINE),
-  create: (p) => stripe.paymentMethodDomains.create(p, INLINE),
-  update: (id, p) => stripe.paymentMethodDomains.update(id, p, INLINE),
-};
-
 /** the hosts the put marked due are settled on Stripe before it answers, so
- * the rows carry their wallets. a host Stripe doesn't settle now stays due,
- * and the partner-events cron's writer completes it. once the put has
- * committed the answer is a 200, whatever registering does */
+ * the rows carry their wallets. when Stripe fails the list stays saved and the
+ * answer says to send it again later */
 export const action = partner_route(
   async ({ request, context }: Route.ActionArgs) => {
     if (request.method !== "PUT") return problem("not_found");
@@ -68,15 +57,13 @@ export const action = partner_route(
     if (put.due.length === 0) {
       return resp.json({ hosts: put.rows }, 200, NO_STORE);
     }
-    const hosts = await register_wallet_hosts(db, inline_pmd, put.due)
-      .then(() => list_wallet_hosts(db, live.npo_id))
-      .catch((err) => {
-        report_error(err, {
-          where: "partner-wallet-hosts-put",
-          npo_id: live.npo_id,
-        });
-        return put.rows;
-      });
+    const ok = await register_wallet_hosts(
+      db,
+      stripe.paymentMethodDomains,
+      put.due
+    );
+    if (!ok) return provider_error(502, WALLETS_FAILED);
+    const hosts = await list_wallet_hosts(db, live.npo_id);
     return resp.json({ hosts }, 200, NO_STORE);
   }
 );
