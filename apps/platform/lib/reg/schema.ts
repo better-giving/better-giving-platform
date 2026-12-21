@@ -1,3 +1,4 @@
+import { country_names } from "../constants/countries";
 import { $, $req, https_url, org_designation, org_slug } from "../schemas";
 import { person_name } from "../schemas/person-name";
 
@@ -112,6 +113,52 @@ export const is_us_type = (t: TOrgType | null | undefined) =>
 export const fs_details_type = (t: TOrgType | null | undefined) =>
   t === "us-npo-no-irs-letter" || t === "us-model-c";
 
+const company_entities = ["Limited liability company", "Corporation"];
+
+export const is_project_company = (
+  t: TOrgType | null | undefined,
+  entity: string | null | undefined
+) => t === "us-model-c" && !!entity && company_entities.includes(entity);
+
+export const valid_payout_holder = (
+  r: Pick<
+    IReg,
+    | "o_payout_holder_name"
+    | "o_payout_holder_type"
+    | "o_name"
+    | "o_responsible_individuals"
+  >
+) => {
+  const name = r.o_payout_holder_name?.trim();
+  if (!name) return false;
+  if (r.o_payout_holder_type === "project") return name === r.o_name?.trim();
+  return (
+    r.o_payout_holder_type === "person" &&
+    (r.o_responsible_individuals ?? []).some((p) => p.name.trim() === name)
+  );
+};
+
+/** A company selects the project before supplying its legal name. */
+export const payout_holder_name = (
+  r: Pick<
+    IReg,
+    "o_type" | "o_legal_entity_type" | "o_legal_name" | "o_payout_holder_name"
+  >
+) => {
+  const name = is_project_company(r.o_type, r.o_legal_entity_type)
+    ? r.o_legal_name
+    : r.o_payout_holder_name;
+  return name?.trim() || undefined;
+};
+
+export const us_entity_types = (t: TOrgType | null | undefined): string[] => {
+  if (t === "us-npo-no-irs-letter") return ["Nonprofit corporation"];
+  if (t === "us-model-c") {
+    return ["Individual", "Unincorporated association", ...company_entities];
+  }
+  return [];
+};
+
 /** whether the start screen asks the type for an ein */
 export const ein_type = (t: TOrgType | null | undefined) =>
   t === "501c3" || t === "us-npo-no-irs-letter";
@@ -160,9 +207,13 @@ const us_model_c_identity = {
   o_hq_country: v.literal(US_COUNTRY),
 } as const;
 
+const international_country = (country: string) =>
+  country !== US_COUNTRY && country_names.includes(country);
+const country_message = "Select your country of registration.";
+
 const intl_identity = {
   o_type: v.literal("other"),
-  o_hq_country: $req,
+  o_hq_country: v.pipe($req, v.check(international_country, country_message)),
   o_registration_number: v.pipe($req, v.toLowerCase()),
 } as const;
 
@@ -213,8 +264,8 @@ export const reg_start_fv = v.pipe(
   v.forward(
     v.partialCheck(
       [["o_type"], ["o_hq_country"]],
-      (i) => i.o_type !== "other" || !!i.o_hq_country,
-      "Select your country of registration."
+      (i) => i.o_type !== "other" || international_country(i.o_hq_country),
+      country_message
     ),
     ["o_hq_country"]
   ),
@@ -267,7 +318,7 @@ export const fsa_docs_fv = v.object({
   o_jurisdiction: v.optional(short_text),
   /** required for `other`; optional for path b; path a's is `o_ein` */
   o_registration_number: v.optional(v.pipe($, v.toLowerCase())),
-  /** the single description the agreement asked for before attachment a */
+  /** Project description for the 2024 agreement. */
   o_project_description: v.optional(long_text),
   o_project_name: v.optional(short_text),
   o_project_purpose: v.optional(long_text),
@@ -287,6 +338,9 @@ const fsa_docs = v.object({
   o_proof_of_reg: v.optional(url),
 });
 
+/** o_budget_amount is a signed 32-bit integer in Postgres. */
+export const MAX_BUDGET_USD = 2_147_483_647;
+
 /** the u.s. fiscal sponsorship paths' own step: documents for path a, the
  * project for path b */
 export const fs_details_fv = v.object({
@@ -304,9 +358,12 @@ export const fs_details_fv = v.object({
   o_budget_doc: v.optional(v.nullable(url)),
   /** whole u.s. dollars for the next 12 months */
   o_budget_amount: v.optional(
-    v.nullable(v.pipe(v.number(), v.integer(), v.minValue(1)))
+    v.nullable(
+      v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_BUDGET_USD))
+    )
   ),
   o_budget_costs: v.optional(v.nullable(long_text)),
+  o_payout_holder_type: v.optional(v.picklist(["project", "person"])),
   o_payout_holder_name: v.optional(short_text),
 });
 
@@ -464,8 +521,7 @@ export interface IRegUpdateInternal {
   o_fsa_signing_url?: string;
   o_fsa_signed_doc_url?: string;
   o_fsa_doc_eid?: string;
-  /** anvil template of the first signing packet; null on rows from before
-   * it was kept */
+  /** First signing packet’s template ID, if recorded. */
   o_fsa_template_eid?: string | null;
   /** stripe connected account; approval copies it to `npos.stripe_account_id` */
   o_stripe_account_id?: string | null;

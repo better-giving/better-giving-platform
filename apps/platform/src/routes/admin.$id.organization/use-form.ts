@@ -31,6 +31,16 @@ const page_fields = [
   "overview",
 ] as const satisfies (keyof ProfileFV)[];
 
+// A project can have no public registration number. Only the exact empty
+// value bypasses the normal format checks.
+const project_schema = v.object({
+  ...schema.entries,
+  registration_number: v.union([
+    v.literal(""),
+    schema.entries.registration_number,
+  ]),
+});
+
 const page_schema = v.pick(profile_schema, page_fields);
 const social_media_schema = v.pick(profile_schema, ["social_media_urls"]);
 
@@ -98,9 +108,11 @@ export function use_organization_form(
   set_prompt: SetPrompt
 ) {
   const locked = init.slug !== "";
+  const number_required = init.registration_number !== "";
+  const org_schema = number_required ? schema : project_schema;
   const form = useForm<FV>({
     defaultValues: init,
-    resolver: valibotResolver(schema),
+    resolver: valibotResolver(org_schema),
   });
   use_revalidate_errored(form);
   const { control, formState } = form;
@@ -135,7 +147,10 @@ export function use_organization_form(
       async () => {
         // a locked slug is not part of this save. an empty stand-in keeps
         // `slug`'s assignment rules off a value that was stored earlier.
-        const fv = v.parse(schema, locked ? { ...values, slug: "" } : values);
+        const fv = v.parse(
+          org_schema,
+          locked ? { ...values, slug: "" } : values
+        );
         const update: Update = {};
         if (!locked && dirty("slug") && fv.slug !== "") {
           const found = await fetch(`/api/npos/${fv.slug}?fields=id`).then(
@@ -150,7 +165,7 @@ export function use_organization_form(
           }
           update.slug = fv.slug;
         }
-        if (dirty("registration_number")) {
+        if (dirty("registration_number") && fv.registration_number !== "") {
           update.registration_number = fv.registration_number;
         }
         if (dirty("logo")) update.logo = fv.logo;
@@ -178,6 +193,7 @@ export function use_organization_form(
     save: submit,
     validate,
     locked,
+    number_required,
     logo,
     designation,
     hq_country,

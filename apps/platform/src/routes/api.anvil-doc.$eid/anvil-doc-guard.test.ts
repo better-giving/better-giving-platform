@@ -164,6 +164,9 @@ describe("a registration's w-9", () => {
     const res = await call(REG_W9);
 
     expect(res.status).toBe(200);
+    expect(res.headers.get("content-disposition")).toContain(
+      "bettergiving-w9.zip"
+    );
     expect(download).toHaveBeenCalledOnce();
   });
 

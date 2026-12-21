@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 
 vi.mock("#/helpers/upload-file", () => ({
   uploadFile: vi.fn(),
   upload_document: vi.fn(),
 }));
 
-import { createRoutesStub } from "react-router";
+import { createRoutesStub, useNavigate } from "react-router";
+import { ProjectForm } from "#/routes/_app.register.$reg_id._steps.details/project-form";
 import type { IReg } from "@/reg";
 import { FsaForm } from "./index";
 
@@ -14,6 +16,7 @@ const posted = { body: null as unknown };
 
 async function render_form(reg: Partial<IReg>) {
   posted.body = null;
+  const application = { id: "r1", ...reg } as IReg;
   const Stub = createRoutesStub([
     {
       path: "/register/:reg_id",
@@ -21,7 +24,7 @@ async function render_form(reg: Partial<IReg>) {
       children: [
         {
           path: "3",
-          Component: () => <FsaForm reg={{ id: "r1", ...reg } as IReg} />,
+          Component: () => <FsaForm reg={application} />,
         },
         {
           path: "3/fsa",
@@ -30,7 +33,30 @@ async function render_form(reg: Partial<IReg>) {
             return null;
           },
         },
-        { path: "details", Component: () => <p>project</p> },
+        { path: "4", Component: () => <p>Banking</p> },
+        {
+          path: "details",
+          Component: function Project() {
+            const navigate = useNavigate();
+            return (
+              <ProjectForm
+                reg={application}
+                busy={false}
+                done
+                clear_refusal={vi.fn()}
+                submit={(update) => {
+                  if (update.update_type === "fs-details") {
+                    application.o_payout_holder_type =
+                      update.o_payout_holder_type;
+                    application.o_payout_holder_name =
+                      update.o_payout_holder_name;
+                    navigate("../3");
+                  }
+                }}
+              />
+            );
+          },
+        },
       ],
     },
   ]);
@@ -50,6 +76,45 @@ const fill_attachment = async (screen: TScreen) => {
 };
 
 describe("FsaForm", () => {
+  it("continues to banking with a signed agreement that has no Attachment A", async () => {
+    const screen = await render_form({
+      o_type: "other",
+      o_name: "Org",
+      o_hq_country: "Kenya",
+      o_project_description: "River cleanup",
+      o_fsa_signed_doc_url: "https://docs.test/signed.pdf",
+    });
+
+    await screen.getByRole("button", { name: "Continue" }).click();
+
+    await expect.element(screen.getByText("Banking")).toBeVisible();
+    expect(posted.body).toBeNull();
+  });
+
+  it("resumes an unchanged signing link without creating another packet", async () => {
+    const screen = await render_form({
+      o_type: "us-npo-no-irs-letter",
+      o_name: "Texas Helpers Inc",
+      o_incorporation_state: "Texas",
+      o_project_name: "River cleanup",
+      o_project_purpose: "Clean the river",
+      o_project_activities: "Weekly cleanups",
+      o_project_locations: "Texas",
+      o_project_budget_summary: "$20,000 for supplies",
+      o_project_individuals: "Ann Lee, director",
+      o_results_publication: "A yearly report",
+      o_fsa_signing_url: "#resume-signature",
+    });
+    const original = location.href;
+    try {
+      await screen.getByRole("button", { name: "Sign" }).click();
+      await vi.waitFor(() => expect(location.hash).toBe("#resume-signature"));
+      expect(posted.body).toBeNull();
+    } finally {
+      history.replaceState(history.state, "", original);
+    }
+  });
+
   it("another country: focuses the first invalid FileDropzone (proof of identity)", async () => {
     const screen = await render_form({
       o_type: "other",
@@ -77,11 +142,56 @@ describe("FsaForm", () => {
     });
   });
 
+  it("path b: a company must correct a same-name personal account before resuming signing", async () => {
+    const screen = await render_form({
+      o_type: "us-model-c",
+      o_name: "Maria Lopez",
+      o_legal_entity_type: "Corporation",
+      o_legal_name: "River Services Inc.",
+      o_payout_holder_type: "person",
+      o_payout_holder_name: "Maria Lopez",
+      o_fsa_signing_url: "#resume-company",
+      o_budget_amount: 48000,
+      o_budget_costs: "Boats and gloves",
+      o_w9_doc_eid: "doc-group-1",
+      o_responsible_individuals: [
+        {
+          name: "Maria Lopez",
+          role: "Treasurer",
+          email: "maria@example.com",
+          id_doc: "https://docs.test/maria-id.pdf",
+        },
+      ],
+    });
+    const sign = screen.getByRole("button", { name: "Sign" });
+    await expect.element(sign).toBeDisabled();
+    await screen.getByRole("link", { name: "Back" }).click();
+    await expect
+      .element(screen.getByRole("radio", { name: "A responsible individual" }))
+      .toBeDisabled();
+    const next = screen.getByRole("button", { name: "Continue" });
+    await expect.element(next).toBeDisabled();
+    await screen
+      .getByRole("radio", { name: "The project: River Services Inc." })
+      .click();
+    await next.click();
+    await expect.element(sign).toBeEnabled();
+    const original = location.href;
+    try {
+      await sign.click();
+      await vi.waitFor(() => expect(location.hash).toBe("#resume-company"));
+      expect(posted.body).toBeNull();
+    } finally {
+      history.replaceState(history.state, "", original);
+    }
+  });
+
   it("path b: carries budget and people from the project step and signs over attachment a", async () => {
     const screen = await render_form({
       o_type: "us-model-c",
       o_name: "Friends of the River",
-      o_legal_entity_type: "Unincorporated association",
+      o_payout_holder_type: "person",
+      o_payout_holder_name: "Maria Lopez",
       o_jurisdiction: "California",
       o_budget_amount: 48000,
       o_budget_costs: "Boats and gloves",
@@ -95,6 +205,36 @@ describe("FsaForm", () => {
       ],
     });
 
+    const entity = screen.getByRole("combobox", { name: "Entity type" });
+    await entity.click();
+    const choices = page.getByRole("option");
+    await expect.element(choices.first()).toBeVisible();
+    expect(
+      choices
+        .elements()
+        .map((el) => el.textContent)
+        .sort()
+    ).toEqual([
+      "Corporation",
+      "Individual",
+      "Limited liability company",
+      "Unincorporated association",
+    ]);
+    await page
+      .getByRole("option", { name: "Limited liability company" })
+      .click();
+    await expect
+      .element(entity)
+      .toHaveAccessibleDescription(
+        /Select Back and choose the project account/
+      );
+    await expect
+      .element(screen.getByRole("button", { name: "Sign" }))
+      .toBeDisabled();
+    await entity.click();
+    await page
+      .getByRole("option", { name: "Unincorporated association" })
+      .click();
     await expect.element(screen.getByText("$48,000 USD")).toBeVisible();
     await expect
       .element(screen.getByText("Maria Lopez · Treasurer"))
@@ -134,6 +274,13 @@ describe("FsaForm", () => {
     });
 
     expect(screen.getByLabelText(/registration number/i).query()).toBeNull();
+    await screen.getByRole("combobox", { name: "Entity type" }).click();
+    const nonprofit = page.getByRole("option", {
+      name: "Nonprofit corporation",
+    });
+    await expect.element(nonprofit).toBeVisible();
+    expect(page.getByRole("option").elements()).toHaveLength(1);
+    await nonprofit.click();
 
     await fill_attachment(screen);
     await screen.getByRole("button", { name: "Sign" }).click();

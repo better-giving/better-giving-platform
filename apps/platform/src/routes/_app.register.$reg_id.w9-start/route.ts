@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { type ActionFunctionArgs, redirect } from "react-router";
 import { safeParse } from "valibot";
 import { to_auth } from "#/.server/auth";
@@ -7,6 +8,7 @@ import { resp } from "@/helpers/https";
 import { EDITABLE, reg_id } from "@/reg/schema";
 import { db } from "$/pg/db";
 import { reg_get, reg_update_from } from "$/pg/queries/registration";
+import { registrations } from "$/pg/schema/registration";
 
 /** the w-9 weld a path b applicant signs. a literal, never read off the
  * request. anvil sends the signer from it to `/register/w9-signed`. */
@@ -37,9 +39,15 @@ export const action = async ({ request, params, url }: ActionFunctionArgs) => {
   try {
     const weld = await weld_fn(REG_W9_WELD);
     const weld_data = await weld_data_create(weld.eid);
-    const saved = await reg_update_from(db, reg.id, EDITABLE, {
-      o_w9_weld_eid: weld_data.eid,
-    });
+    const saved = await reg_update_from(
+      db,
+      reg.id,
+      EDITABLE,
+      {
+        o_w9_weld_eid: weld_data.eid,
+      },
+      eq(registrations.o_type, "us-model-c")
+    );
     if (!saved.won) throw resp.status(409, "application is not editable");
     continue_url = weld_data.continueURL;
   } catch (err) {

@@ -1,6 +1,7 @@
 import { type ActionFunction, data, redirect, replace } from "react-router";
 import { safeParse } from "valibot";
 import { check_email_url, request_login_link, to_auth } from "#/.server/auth";
+import { fsa_template_eid } from "#/.server/registration/gen-fsa-signing-url/template";
 import { reg_user } from "#/pages/registration/data/reg-user";
 import { wizard_exit } from "#/pages/registration/data/step-loader";
 import { GRANT_UPDATE_TYPE, steps } from "#/pages/registration/routes";
@@ -8,11 +9,15 @@ import type { IStepFieldErrors } from "#/pages/registration/types";
 import { resp } from "@/helpers/https";
 import { msg } from "@/queue";
 import type { IReg } from "@/reg";
+import { individuals_of } from "@/reg/agreement";
 import { Progress } from "@/reg/progress";
 import {
   EDITABLE,
+  type IFsaDocs,
+  type IUpdateFsDetails,
   reg_id,
   reg_update as reg_update_schema,
+  valid_payout_holder,
 } from "@/reg/schema";
 import {
   FOREIGN_DOC,
@@ -29,6 +34,22 @@ import {
   reg_update_from,
   type TRegAttrs,
 } from "$/pg/queries/registration";
+
+const details_path: Record<
+  keyof Omit<IUpdateFsDetails, "update_type">,
+  "us-npo-no-irs-letter" | "us-model-c"
+> = {
+  o_incorporation_state: "us-npo-no-irs-letter",
+  o_articles_of_incorporation: "us-npo-no-irs-letter",
+  o_good_standing_cert: "us-npo-no-irs-letter",
+  o_ein_letter: "us-npo-no-irs-letter",
+  o_responsible_individuals: "us-model-c",
+  o_budget_doc: "us-model-c",
+  o_budget_amount: "us-model-c",
+  o_budget_costs: "us-model-c",
+  o_payout_holder_type: "us-model-c",
+  o_payout_holder_name: "us-model-c",
+};
 
 const changed = <T extends boolean | string | number | undefined>(a: T, b: T) =>
   a != null && b != null && a !== b;
@@ -75,6 +96,46 @@ export const update_action =
     }
 
     const { update_type, ...fields } = upd8;
+    if (update_type === "org" && upd8.o_hq_country !== undefined) {
+      return resp.fail(
+        400,
+        "Change your country on the organization type step."
+      );
+    }
+    if (update_type === "fs-details") {
+      const keys = Object.keys(fields) as (keyof typeof details_path)[];
+      if (
+        !keys.length ||
+        keys.some((key) => details_path[key] !== reg.o_type)
+      ) {
+        return resp.fail(
+          400,
+          "These details don’t match the application type."
+        );
+      }
+    }
+    if (update_type === "fs-details" && reg.o_type === "us-model-c") {
+      const project = { ...reg, ...upd8 };
+      if (
+        project.o_budget_doc &&
+        (project.o_budget_amount != null || project.o_budget_costs)
+      ) {
+        return resp.fail(
+          400,
+          "Choose either a budget upload or a spending summary."
+        );
+      }
+      if (
+        (project.o_payout_holder_name != null ||
+          project.o_payout_holder_type != null) &&
+        !valid_payout_holder(project)
+      ) {
+        return resp.fail(
+          400,
+          "Choose the project or a listed person as the account holder."
+        );
+      }
+    }
     const attrs: TRegAttrs = { ...fields, status: "01" as const };
     const stored_ids = reg_id_docs(reg.o_responsible_individuals);
     const foreign =
@@ -91,7 +152,21 @@ export const update_action =
 
     //resets
     const prog = new Progress(reg, stripe_env.connect_routing);
-    const done_fsa_url = prog.fsa_url;
+    const state_changed =
+      update_type === "fs-details" &&
+      upd8.o_incorporation_state !== undefined &&
+      upd8.o_incorporation_state !== reg.o_incorporation_state;
+    if (state_changed) attrs.o_jurisdiction = upd8.o_incorporation_state;
+
+    const project_changed =
+      update_type === "fs-details" &&
+      ((upd8.o_budget_doc !== undefined &&
+        upd8.o_budget_doc !== reg.o_budget_doc) ||
+        (upd8.o_budget_amount !== undefined &&
+          upd8.o_budget_amount !== reg.o_budget_amount) ||
+        (upd8.o_budget_costs !== undefined &&
+          upd8.o_budget_costs !== reg.o_budget_costs) ||
+        individuals_of({ ...reg, ...upd8 }) !== individuals_of(reg));
 
     const contact_changed =
       update_type === GRANT_UPDATE_TYPE &&
@@ -100,8 +175,16 @@ export const update_action =
         changed(reg.o_name, upd8.o_name) ||
         changed(reg.r_org_role, upd8.r_org_role));
 
-    // a change in fsa country -> US doesn't mean NPO is 501c3
-    if (done_fsa_url && contact_changed) {
+    const docs_changed =
+      update_type === "fsa-doc" &&
+      (Object.keys(fields) as (keyof IFsaDocs)[]).some(
+        (key) => upd8[key] !== reg[key]
+      );
+    const reset_agreement =
+      (reg.o_fsa_signing_url || reg.o_fsa_doc_eid) &&
+      (state_changed || project_changed || contact_changed || docs_changed);
+    if (reset_agreement) {
+      attrs.o_fsa_template_eid = fsa_template_eid(reg);
       attrs.o_fsa_signing_url = null;
       attrs.o_fsa_signed_doc_url = null;
       // the eid is what `is_fsa_doc_eid` recognises the agreement by, so it is
@@ -153,6 +236,7 @@ export const update_action =
       return redirect(check_email_url({ email: user.email, redirect_to: to }));
     }
 
+    if (reset_agreement) return redirect(`../${steps.fsa}`);
     if (prog.step === 5 && !opts?.next_always)
       return redirect(`../${steps.summary}`);
     const to = `../${typeof next === "string" ? next : next(reg)}`;

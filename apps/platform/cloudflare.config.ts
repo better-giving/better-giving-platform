@@ -18,8 +18,7 @@
 // one on a stage only when that stage's worker holds it. lib/env.ts
 // OPTIONAL_KEYS describes the defaults for missing settings. Neither stage
 // sets STRIPE_CONNECT_ROUTING, CONNECTOR_ORIGINS or AGENT_DONATION_TOKEN;
-// ANVIL_FSA_2026_TEMPLATE_ID (the December 2026 agreement template) becomes a
-// text var on both stages, next to ANVIL_FSA_TEMPLATE_ID, once it is published;
+// ANVIL_FSA_2026_TEMPLATE_ID is an optional text variable for new agreements.
 // hosting uses the HOSTING_CONTROL Service Binding instead of HOSTING_URL /
 // HOSTING_TOKEN.
 import { bindings, defineConfig, exports, triggers } from "cf/config";

@@ -1,3 +1,4 @@
+import { and, eq } from "drizzle-orm";
 import { type LoaderFunctionArgs, redirect } from "react-router";
 import { to_auth } from "#/.server/auth";
 import { weld_data_fn } from "#/.server/registration/weld-data";
@@ -7,6 +8,7 @@ import { resp } from "@/helpers/https";
 import { EDITABLE } from "@/reg/schema";
 import { db } from "$/pg/db";
 import { reg_by_w9_weld_eid, reg_update_from } from "$/pg/queries/registration";
+import { registrations } from "$/pg/schema/registration";
 
 /** where anvil sends a path b applicant after the `reg-w9` weld. the signed
  * document's eid is stored on the registration and the applicant goes back to
@@ -24,14 +26,23 @@ export const loader = async ({ request, url }: LoaderFunctionArgs) => {
   const reg = await reg_by_w9_weld_eid(weld_data_eid);
   if (!reg || reg.r_id !== ru.user.email) throw resp.status(403);
 
-  const { documentGroup } = await weld_data_fn(weld_data_eid);
-  // minted before the signer opened the form, so a match does not mean they
-  // finished it
-  if (!documentGroup?.eid) throw resp.status(409, "W-9 not submitted");
+  const { documentGroup, isAllComplete } = await weld_data_fn(weld_data_eid);
+  // Anvil can generate the documents before all signers finish.
+  if (isAllComplete !== true || !documentGroup?.eid)
+    throw resp.status(409, "W-9 not submitted");
 
-  const saved = await reg_update_from(db, reg.id, EDITABLE, {
-    o_w9_doc_eid: documentGroup.eid,
-  });
+  const saved = await reg_update_from(
+    db,
+    reg.id,
+    EDITABLE,
+    {
+      o_w9_doc_eid: documentGroup.eid,
+    },
+    and(
+      eq(registrations.o_type, "us-model-c"),
+      eq(registrations.o_w9_weld_eid, weld_data_eid)
+    )
+  );
   if (!saved.won) throw resp.status(409, "application is not editable");
 
   return redirect(`/register/${reg.id}/${steps.fs_details}`);

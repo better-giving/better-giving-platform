@@ -1,12 +1,14 @@
 import type { FileSpec } from "@better-giving/ui";
 import { fileOutput } from "@better-giving/ui/helpers";
 import * as v from "valibot";
-import { responsible_individual } from "@/reg/schema";
+import { MAX_BUDGET_USD, responsible_individual } from "@/reg/schema";
 
 export const file_spec: FileSpec = {
   mbLimit: 4,
   mimeTypes: ["image/jpeg", "image/png", "application/pdf", "image/webp"],
 };
+
+export const document_hint = `PDF, JPG, PNG or WEBP, up to ${file_spec.mbLimit} MB.`;
 
 export const MAX_PEOPLE = 10;
 
@@ -31,8 +33,10 @@ const person = v.object({
 
 /** whole u.s. dollars as typed: digits, with or without thousands commas */
 export const dollars = (x: string) => {
-  const s = x.replace(/[\s,]/g, "");
-  return /^\d+$/.test(s) ? Number(s) : Number.NaN;
+  const s = x.trim();
+  return /^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(s)
+    ? Number(s.replaceAll(",", ""))
+    : Number.NaN;
 };
 
 /** path b: who runs the project, its w-9, budget, and whose name the payout
@@ -74,8 +78,12 @@ export const project_fv = v.pipe(
   v.forward(
     v.partialCheck(
       [["budget_mode"], ["budget_amount"]],
-      (i) => i.budget_mode !== "summary" || dollars(i.budget_amount) >= 1,
-      "whole dollars, like 48,000"
+      (i) => {
+        if (i.budget_mode !== "summary") return true;
+        const amount = dollars(i.budget_amount);
+        return amount >= 1 && amount <= MAX_BUDGET_USD;
+      },
+      `whole dollars from 1 to ${MAX_BUDGET_USD.toLocaleString("en-US")}`
     ),
     ["budget_amount"]
   ),

@@ -26,6 +26,7 @@ import { create_endpoint, list_endpoints } from "../partner/webhook-endpoints";
 import type { IPostOpts } from "../partner/webhook-send";
 import type { Db } from "../pg/db";
 import type { DbOrTx } from "../pg/queries/helpers";
+import { listing_registration_number } from "../pg/queries/npo";
 import { user } from "../pg/schema/auth";
 import { hosted_sites } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
@@ -232,7 +233,7 @@ export async function provision_site(
       id: npos.id,
       slug: npos.slug,
       name: npos.name,
-      ein: npos.registration_number,
+      ein: listing_registration_number,
       website: npos.url,
       country: npos.hq_country,
       street_address: npos.street_address,

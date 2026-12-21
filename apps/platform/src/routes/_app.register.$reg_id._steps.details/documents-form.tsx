@@ -12,6 +12,7 @@ import {
   type SubmitHandler,
   useController,
   useForm,
+  useWatch,
 } from "react-hook-form";
 import { NavLink, useNavigate } from "react-router";
 import { states } from "#/constants/us-states";
@@ -20,7 +21,12 @@ import { upload_document } from "#/helpers/upload-file";
 import { steps } from "#/pages/registration/routes";
 import { doc_href } from "@/docs";
 import type { IReg, TRegUpdate } from "@/reg";
-import { documents_fv, file_spec, type IDocumentsFv } from "./schema";
+import {
+  document_hint,
+  documents_fv,
+  file_spec,
+  type IDocumentsFv,
+} from "./schema";
 import { type IStepSubmit, StepNotice } from "./step-notice";
 
 interface IDocumentsForm extends IStepSubmit {
@@ -50,7 +56,18 @@ export function DocumentsForm({ reg, done, ...step }: IDocumentsForm) {
     name: "o_incorporation_state",
   });
 
+  const uploads = useWatch({
+    control,
+    name: [
+      "o_articles_of_incorporation",
+      "o_good_standing_cert",
+      "o_ein_letter",
+    ],
+  });
+  const busy = step.busy || uploads.includes("loading");
+
   const submit: SubmitHandler<IDocumentsFv> = (fv) => {
+    if (busy) return;
     if (!isDirty && done) return navigate(`../${steps.fsa}`);
     const update: TRegUpdate = { update_type: "fs-details", ...fv };
     step.submit(update);
@@ -75,7 +92,11 @@ export function DocumentsForm({ reg, done, ...step }: IDocumentsForm) {
         required
         label="State of incorporation"
         placeholder="Select a state"
-        classes={{ options: "text-sm", container: "sm:max-w-80" }}
+        classes={{
+          button: "[&>svg]:size-3.5",
+          options: "text-sm",
+          container: "sm:max-w-80",
+        }}
         options={states}
         option_disp={(s) => s}
         error={errors.o_incorporation_state?.message}
@@ -103,14 +124,15 @@ export function DocumentsForm({ reg, done, ...step }: IDocumentsForm) {
       <StepNotice {...step} />
       <Actions classes="mt-8">
         <NavLink
-          aria-disabled={step.busy}
+          aria-disabled={busy}
+          onClick={busy ? (event) => event.preventDefault() : undefined}
           to={`../${steps.org_details}`}
           className="min-w-32 btn btn-secondary"
         >
           Back
         </NavLink>
         <button
-          disabled={step.busy}
+          disabled={busy}
           type="submit"
           className="min-w-32 btn btn-primary"
         >
@@ -146,6 +168,7 @@ function DocField({ control, name, label, sub }: IDocField) {
       value={field.value}
       onChange={field.onChange}
       specs={file_spec}
+      document_hint={document_hint}
       error={fieldState.error?.message}
       upload={upload_document}
       view_href={doc_href}

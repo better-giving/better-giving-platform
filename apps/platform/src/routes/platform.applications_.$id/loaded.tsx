@@ -8,7 +8,7 @@ import { doc_href } from "@/docs";
 import type { IReg } from "@/reg";
 import { agreement_of } from "@/reg/agreement";
 import { Progress } from "@/reg/progress";
-import { is_fs_type, org_type_labels } from "@/reg/schema";
+import { is_fs_type, org_type_labels, payout_holder_name } from "@/reg/schema";
 import { is_stripe_only, lost_payout } from "./approvable";
 import { Container } from "./container";
 
@@ -37,13 +37,13 @@ export default function Loaded(
 
   const path_a = props.o_type === "us-npo-no-irs-letter";
   const model_c = props.o_type === "us-model-c";
-  // path b names whose account the payout goes to on its project step
-  const holder_row = model_c && props.o_payout_holder_name && (
+  const holder = model_c && payout_holder_name(props);
+  const holder_row = holder && (
     <Row label="Account must be in the name of">
       <span className="grid gap-1">
-        <span>{props.o_payout_holder_name}</span>
+        <span>{holder}</span>
         <span className="text-gray-11">
-          {props.o_payout_holder_name === props.o_name
+          {props.o_payout_holder_type === "project"
             ? "The project"
             : "Responsible individual"}
         </span>

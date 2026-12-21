@@ -1,4 +1,5 @@
 import { createFormData } from "remix-hook-form";
+import { safeParse } from "valibot";
 import {
   afterAll,
   beforeAll,
@@ -41,7 +42,8 @@ vi.mock("#/.server/cookie", () => ({
 
 import { get_session } from "#/.server/auth";
 import { loader } from "#/routes/_app.register.$reg_id.identity/api";
-import type { TStatus } from "@/reg/schema";
+import { reg_new, reg_start_fv, type TStatus } from "@/reg/schema";
+import { anvil } from "$/env";
 import { reg_get } from "$/pg/queries/registration";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { change_identity } from "./change-identity";
@@ -100,6 +102,61 @@ const reidentify = () =>
     if (thrown instanceof Response) return thrown;
     throw thrown;
   });
+
+test("leaving the project path detaches its documents and payout details but pins the legacy template", async () => {
+  await seed("01");
+  await test_db.current!.db.update(registrations).set({
+    o_type: "us-model-c",
+    o_ein: null,
+    o_w9_doc_eid: "signed-w9",
+    o_w9_weld_eid: "weld",
+    o_responsible_individuals: [
+      {
+        name: "Jane Doe",
+        role: "Chair",
+        email: EMAIL,
+        id_doc: "https://s/id.pdf",
+      },
+    ],
+    o_payout_holder_type: "person",
+    o_payout_holder_name: "Jane Doe",
+    o_budget_amount: 400,
+    o_budget_costs: "Books",
+    o_budget_doc: "https://s/budget.pdf",
+    o_fsa_signing_url: "https://anvil.test/sign",
+    o_fsa_doc_eid: "legacy-packet",
+  });
+  await reidentify();
+  expect(await reg_get(RID)).toMatchObject({
+    o_type: "501c3",
+    o_w9_doc_eid: null,
+    o_w9_weld_eid: null,
+    o_responsible_individuals: null,
+    o_payout_holder_type: null,
+    o_payout_holder_name: null,
+    o_budget_amount: null,
+    o_budget_costs: null,
+    o_budget_doc: null,
+    o_fsa_signing_url: null,
+    o_fsa_doc_eid: null,
+    o_fsa_template_eid: anvil.fsa_template_id,
+  });
+});
+
+test.each(["United States", "US", "Unknown"])(
+  "another country rejects %s on the form and at creation",
+  (o_hq_country) => {
+    const identity = {
+      o_type: "other",
+      o_hq_country,
+      o_registration_number: "ab-12",
+    };
+    expect(safeParse(reg_start_fv, identity).success).toBe(false);
+    expect(safeParse(reg_new, { ...identity, r_id: EMAIL }).success).toBe(
+      false
+    );
+  }
+);
 
 const open = () =>
   loader({

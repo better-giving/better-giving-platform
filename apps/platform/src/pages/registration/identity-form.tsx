@@ -14,6 +14,7 @@ import {
   org_type_labels,
   reg_start_fv,
   type TOrgType,
+  US_COUNTRY,
 } from "@/reg/schema";
 
 type TBase = "us" | "intl";
@@ -176,12 +177,13 @@ export function IdentityForm({
             </p>
             <CountryCombo
               ref={country.ref}
+              exclude_country={US_COUNTRY}
               value={country.value || undefined}
               on_change={(c) => country.onChange(c ?? "")}
               required
               clearable
               label="Country of registration"
-              classes={{ container: "mt-6" }}
+              classes={{ container: "mt-6", control: "[&_svg]:size-3.5" }}
               error={errors.o_hq_country?.message}
             />
             <Field

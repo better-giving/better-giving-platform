@@ -1,4 +1,5 @@
 import { Combo, type ComboProps, DrawerIcon } from "@better-giving/ui";
+import { useMemo } from "react";
 import { countries, country_names } from "@/constants/countries";
 
 /**
@@ -13,10 +14,11 @@ type Props = Omit<
 > & {
   /** flag emoji in each option and on the selected adornment. default on. */
   flags?: boolean;
+  exclude_country?: string;
 };
 
 /**
- * the country picker: the full `country_names` list, with the drawer
+ * the country picker: the `country_names` list minus an optional exclusion, with the drawer
  * chevron at the trailing edge like every other select. with `flags` (the
  * default) each option is a flag plus the name, and the selected flag leads
  * the control. with flags off, each option is the country name.
@@ -28,13 +30,21 @@ type Props = Omit<
 export function CountryCombo({
   placeholder = "Select a country",
   flags = true,
+  exclude_country,
   ...p
 }: Props) {
+  const options = useMemo(
+    () =>
+      exclude_country
+        ? country_names.filter((country) => country !== exclude_country)
+        : country_names,
+    [exclude_country]
+  );
   return (
     <Combo<string>
       {...p}
       placeholder={placeholder}
-      options={country_names}
+      options={options}
       render={(c) =>
         flags ? (
           <>

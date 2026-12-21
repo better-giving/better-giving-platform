@@ -16,6 +16,7 @@ import { step_loader } from "#/pages/registration/data/step-loader";
 import { before_banking, steps } from "#/pages/registration/routes";
 import { update_action } from "#/pages/registration/update-action";
 import type { TRegUpdate } from "@/reg";
+import { payout_holder_name } from "@/reg/schema";
 import {
   connect_notice,
   connect_start_href,
@@ -112,9 +113,8 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
     );
   }, [fetcher.state, fetcher.data, ask_prompt]);
 
-  // path b named whose account it is on its project step
   const holder =
-    reg.o_type === "us-model-c" ? reg.o_payout_holder_name : undefined;
+    reg.o_type === "us-model-c" ? payout_holder_name(reg) : undefined;
   const bank_saved = !!reg.o_bank_id;
   const shows_saved = bank_saved && !is_changing;
   // the form that held focus is gone once the saved card replaces it; a

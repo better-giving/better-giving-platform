@@ -9,8 +9,7 @@ import {
   Select,
 } from "@better-giving/ui";
 import { SquareArrowOutUpRight } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import type { SubmitHandler } from "react-hook-form";
+import { type ReactNode, type SubmitEventHandler, useState } from "react";
 import { Link, useFetcher, useNavigate } from "react-router";
 import { CountryCombo } from "#/components/country-combo";
 import { states } from "#/constants/us-states";
@@ -19,7 +18,8 @@ import { upload_document } from "#/helpers/upload-file";
 import { before_fsa, steps } from "#/pages/registration/routes";
 import { doc_href } from "@/docs";
 import type { IFsaDocs, IReg } from "@/reg";
-import { type FV, fileSpec, type Props, us_entity_types } from "./types";
+import { is_project_company } from "@/reg/schema";
+import { type FV, fileSpec, type Props } from "./types";
 import { use_rhf } from "./use-rhf";
 
 const usd = new Intl.NumberFormat("en-US", {
@@ -65,6 +65,7 @@ export function FsaForm(props: Props) {
     poi,
     por,
     entity_type,
+    entity_types,
     jurisdiction,
     isDirty,
     handleSubmit,
@@ -74,6 +75,13 @@ export function FsaForm(props: Props) {
   const is_uploading = poi.value === "loading" || por.value === "loading";
   const model_c = reg.o_type === "us-model-c";
   const other = reg.o_type === "other";
+  const entity_issue =
+    is_project_company(reg.o_type, entity_type.value) &&
+    reg.o_payout_holder_type !== "project"
+      ? "Companies must use a business account. Select Back and choose the project account under Payouts."
+      : !other && entity_type.value && !entity_types.includes(entity_type.value)
+        ? "Choose an entity type for this application."
+        : undefined;
 
   const fetcher = useFetcher();
   const [is_redirecting, set_is_redirecting] = useState(false);
@@ -82,7 +90,20 @@ export function FsaForm(props: Props) {
   //use separate state to show redirection
   const navigate = useNavigate();
 
-  const submit: SubmitHandler<FV> = async (fv) => {
+  const busy = is_submitting || is_redirecting || is_uploading;
+  const save = handleSubmit((fv) => {
+    fetcher.submit(docs_of(reg.o_type, fv), {
+      encType: "application/json",
+      method: "POST",
+      action: "fsa",
+    });
+  });
+
+  const submit: SubmitEventHandler<HTMLFormElement> = (event) => {
+    event.preventDefault();
+    if (busy || entity_issue) return;
+
+    // An existing packet may have only a project description, without Attachment A.
     //signed agreement and user didn't change any answers
     if (!isDirty && reg.o_fsa_signed_doc_url) {
       return navigate(`../${steps.banking}`);
@@ -92,17 +113,14 @@ export function FsaForm(props: Props) {
     if (!isDirty && reg.o_fsa_signing_url) {
       set_is_redirecting(true);
       window.location.href = reg.o_fsa_signing_url;
+      return;
     }
 
-    fetcher.submit(docs_of(reg.o_type, fv), {
-      encType: "application/json",
-      method: "POST",
-      action: "fsa",
-    });
+    return save(event);
   };
 
   return (
-    <Frm className="w-full" onSubmit={handleSubmit(submit)}>
+    <Frm className="w-full" noValidate onSubmit={submit}>
       <h2 className="text-center sm:text-left text-xl mb-2">
         Fiscal sponsorship agreement
       </h2>
@@ -138,15 +156,16 @@ export function FsaForm(props: Props) {
               required
               label="Entity type"
               placeholder="Select a type"
-              classes={{ options: "text-sm" }}
-              options={us_entity_types}
+              classes={{ button: "[&>svg]:size-3.5", options: "text-sm" }}
+              options={entity_types}
               option_disp={(t) => t}
-              error={errors.o_legal_entity_type?.message}
+              error={entity_issue ?? errors.o_legal_entity_type?.message}
             />
           )}
           {other ? (
             <CountryCombo
               ref={jurisdiction.ref}
+              classes={{ control: "[&_svg]:size-3.5" }}
               value={jurisdiction.value || undefined}
               on_change={(c) => jurisdiction.onChange(c ?? "")}
               required
@@ -162,7 +181,7 @@ export function FsaForm(props: Props) {
               required
               label="Organized under the laws of"
               placeholder="Select a state"
-              classes={{ options: "text-sm" }}
+              classes={{ button: "[&>svg]:size-3.5", options: "text-sm" }}
               options={states}
               option_disp={(s) => s}
               error={errors.o_jurisdiction?.message}
@@ -303,14 +322,15 @@ export function FsaForm(props: Props) {
 
       <Actions classes="mt-8">
         <Link
-          aria-disabled={is_submitting || is_redirecting}
+          aria-disabled={busy}
+          onClick={busy ? (event) => event.preventDefault() : undefined}
           to={`../${before_fsa(reg.o_type)}`}
           className="min-w-32 btn-secondary btn"
         >
           Back
         </Link>
         <button
-          disabled={is_submitting || is_redirecting || is_uploading}
+          disabled={busy || !!entity_issue}
           type="submit"
           className="min-w-32 btn btn-primary"
         >
