@@ -400,9 +400,9 @@ export const partner_wallet_hosts = pgTable(
 );
 
 /** a nonprofit's use of a wallet host. every listed host is allowed: a wallet
- * on it only takes gifts to this nonprofit. `review`, `reviewed_by` and
- * `reviewed_at` are left from the staff review this replaced; nothing reads
- * them, and a later release drops them */
+ * on it only takes gifts to this nonprofit. nothing reads `review`,
+ * `reviewed_by` or `reviewed_at`: they stay while the release before can
+ * still write them, and a later release drops them */
 export const partner_wallet_host_npos = pgTable(
   "partner_wallet_host_npos",
   {

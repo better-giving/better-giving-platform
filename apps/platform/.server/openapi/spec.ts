@@ -3512,7 +3512,7 @@ const partner_ops = (): IOperation[] => [
     op: {
       operationId: "put_wallet_hosts",
       summary: "Replace the hosts the nonprofit's forms are embedded on",
-      description: `Replaces the whole list and answers the rows. Each host is lower-cased and its scheme, port and path dropped; an IP address, \`localhost\` or a name that isn't a public domain is 400 \`invalid_request\` naming its index. The site's own host is always kept. A host left out is no longer the nonprofit's. At most ${MAX_WALLET_HOSTS_PER_NPO} hosts after duplicates collapse, the site's own host included, from at most ${MAX_WALLET_HOSTS_LISTED} entries. Sending the same list again changes nothing. Payments never depend on a host's status.`,
+      description: `Replaces the whole list and answers the rows. Each host is lower-cased and its scheme, port and path dropped; an IP address, \`localhost\` or a name that isn't a public domain is 400 \`invalid_request\` naming its index. The site's own address on Better Giving and any site host Better Giving set for the nonprofit are always kept. A host left out is no longer the nonprofit's. At most ${MAX_WALLET_HOSTS_PER_NPO} hosts after duplicates collapse, the kept ones included, from at most ${MAX_WALLET_HOSTS_LISTED} entries. Sending the same list again changes nothing. Payments never depend on a host's status.`,
       security: [{ partnerKey: [] }],
       requestBody: {
         required: true,

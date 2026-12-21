@@ -185,7 +185,7 @@ export async function put_wallet_hosts(
         errors: [
           {
             path: "hosts",
-            message: `at most ${MAX_WALLET_HOSTS_PER_NPO} hosts`,
+            message: `at most ${MAX_WALLET_HOSTS_PER_NPO} hosts, counting the site's hosts that are always kept`,
           },
         ],
       };
