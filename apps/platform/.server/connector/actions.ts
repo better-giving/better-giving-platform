@@ -28,26 +28,11 @@ export const CONNECTOR_ACTIONS = [
   "create_photo_upload_link",
 ] as const;
 
-/**
- * Actions only a hosted nonprofit's site serves, in the connector's tool names.
- * `hello` does not list them. Each side answers an action it lacks with a
- * plain problem:
- * a site's own `replaced` names the tool to use, and Platform's `invalid`
- * (`unserved.ts`) points a classic nonprofit at the block actions. A classic
- * nonprofit's `record_donation` is a plain `unknown_action`.
- */
-export const HOSTED_SITE_ACTIONS = [
-  "update_campaign_content",
-  "update_donation_page_content",
-  "reset_donation_page",
-  "get_content_catalog",
-  "record_donation",
-] as const;
-
-/** the paths of those actions Platform has no route for, where a classic
- * nonprofit is pointed at the block actions. `record_donation` is left out:
- * its path is a Platform route whose POST is `unknown_action`, which a
- * classic nonprofit gets */
+/** the paths of actions only a hosted nonprofit's site serves and Platform has
+ * no route for: Platform's `invalid` (`unserved.ts`) points a classic
+ * nonprofit at the block actions. `record_donation` is not here: its path is
+ * a Platform route whose POST is `unknown_action`, which a classic nonprofit
+ * gets */
 export const HOSTED_SITE_PATHS: readonly RegExp[] = [
   /^\/connector\/v1\/campaigns\/[^/]+\/content\/?$/i,
   /^\/connector\/v1\/donation-page\/content\/?$/i,

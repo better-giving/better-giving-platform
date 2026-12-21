@@ -14,7 +14,7 @@ import type { DbOrTx } from "./helpers";
  * (a number, or a column of the surrounding query). the subquery carries its
  * own alias, so `npo_id` may be a column of `user_npo_memberships` in the
  * query it sits in */
-export const user_opens = (npo_id: SQL | AnyColumn | number) =>
+const user_opens = (npo_id: SQL | AnyColumn | number) =>
   sql<boolean>`exists (
     select 1 from user_npo_memberships m_a
     where m_a.user_id = ${user.id} and m_a.npo_id = ${npo_id}

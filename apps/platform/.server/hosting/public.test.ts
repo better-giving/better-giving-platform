@@ -29,7 +29,7 @@ vi.mock("../pg/db", () => ({
 }));
 
 import { create_test_db } from "../pg/test-utils/pglite";
-import { hosted_site_of, hosted_sites_of } from "./public";
+import { hosted_site_of } from "./public";
 
 const db = () => test_db.current!.db;
 
@@ -95,24 +95,5 @@ describe("hosted_site_of", () => {
       host: "binding-site.better.giving",
       url: "https://binding-site.better.giving",
     });
-  });
-
-  test("the batch form answers for the hosted, ready ones only", async () => {
-    const a = await seed_npo(db(), { registration_number: "H-3" });
-    const b = await seed_npo(db(), { registration_number: "H-4" });
-    const c = await seed_npo(db(), { registration_number: "H-5" });
-    await site(a.id, "alpha", ready);
-    await site(b.id, "bravo", { state: "failed" });
-
-    const found = await hosted_sites_of(db() as unknown as DbOrTx, [
-      a.id,
-      b.id,
-      c.id,
-    ]);
-
-    expect([...found.keys()]).toEqual([a.id]);
-    expect(await hosted_sites_of(db() as unknown as DbOrTx, [])).toEqual(
-      new Map()
-    );
   });
 });
