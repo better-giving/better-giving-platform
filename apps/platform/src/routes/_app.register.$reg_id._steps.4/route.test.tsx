@@ -704,6 +704,43 @@ describe("registration step 4: choose how you get paid", () => {
       return id;
     };
 
+    it("names whose account a u.s. project's bank must be", async () => {
+      const id = await seed_step_4();
+      await test_db
+        .current!.db.update(registrations)
+        .set({
+          o_type: "us-model-c",
+          o_ein: null,
+          o_responsible_individuals: [
+            {
+              name: "Maria Lopez",
+              role: "Treasurer",
+              email: "maria@example.com",
+              id_doc: "r2://private/docs/test-user-id/id.pdf",
+            },
+          ],
+          o_w9_doc_eid: "doc-group-1",
+          o_budget_amount: 48000,
+          o_payout_holder_name: "Maria Lopez",
+          o_legal_name: "Friends of the River",
+          o_legal_entity_type: "Unincorporated association",
+          o_jurisdiction: "California",
+          o_project_name: "River cleanup",
+          o_project_purpose: "Clean the river",
+          o_project_activities: "Weekly cleanups",
+          o_project_locations: "Sacramento",
+          o_results_publication: "A yearly report",
+          o_fsa_signing_url: "https://example.com/sign",
+          o_fsa_signed_doc_url: "https://example.com/signed.pdf",
+        })
+        .where(eq(registrations.id, id));
+      const screen = await render_step_4(id);
+
+      await expect
+        .element(screen.getByText(/The bank account must be in the name/))
+        .toHaveTextContent("The bank account must be in the name Maria Lopez.");
+    }, 30_000);
+
     it("requires the bank, says why, and continues once it is saved", async () => {
       const id = await sponsored();
       const screen = await render_step_4(id);

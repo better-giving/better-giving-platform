@@ -6,22 +6,74 @@ import {
   Form as Frm,
   Label,
   LoadText,
+  Select,
 } from "@better-giving/ui";
 import { SquareArrowOutUpRight } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { SubmitHandler } from "react-hook-form";
 import { Link, useFetcher, useNavigate } from "react-router";
+import { CountryCombo } from "#/components/country-combo";
+import { states } from "#/constants/us-states";
 import { report_error } from "#/errors/report";
 import { upload_document } from "#/helpers/upload-file";
-import { steps } from "#/pages/registration/routes";
+import { before_fsa, steps } from "#/pages/registration/routes";
 import { doc_href } from "@/docs";
-import type { IFsaDocs } from "@/reg";
-import { type FV, fileSpec, type Props } from "./types";
+import type { IFsaDocs, IReg } from "@/reg";
+import { type FV, fileSpec, type Props, us_entity_types } from "./types";
 import { use_rhf } from "./use-rhf";
 
+const usd = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 0,
+});
+
+/** the answers this org type sends, without the ones left blank */
+const docs_of = (o_type: IReg["o_type"], fv: FV): IFsaDocs => {
+  const docs: IFsaDocs = {
+    o_legal_name: fv.o_legal_name,
+    o_legal_entity_type: fv.o_legal_entity_type,
+    o_jurisdiction: fv.o_jurisdiction,
+    o_project_name: fv.o_project_name,
+    o_project_purpose: fv.o_project_purpose,
+    o_project_activities: fv.o_project_activities,
+    o_project_locations: fv.o_project_locations,
+    o_results_publication: fv.o_results_publication,
+  };
+  if (o_type !== "us-model-c") {
+    docs.o_project_budget_summary = fv.o_project_budget_summary;
+    docs.o_project_individuals = fv.o_project_individuals;
+  }
+  if (o_type === "other") {
+    docs.o_registration_number = fv.o_registration_number;
+    docs.r_proof_of_identity = fv.proof_of_identity;
+    docs.o_proof_of_reg = fv.proof_of_reg;
+  }
+  const filled = Object.fromEntries(
+    Object.entries(docs).filter(([, x]) => x)
+  ) as IFsaDocs;
+  // path b's number is optional, so a cleared one is sent to clear it
+  if (o_type === "us-model-c") {
+    filled.o_registration_number = fv.o_registration_number ?? "";
+  }
+  return filled;
+};
+
 export function FsaForm(props: Props) {
-  const { poi, por, isDirty, handleSubmit, errors, register } = use_rhf(props);
+  const { reg } = props;
+  const {
+    poi,
+    por,
+    entity_type,
+    jurisdiction,
+    isDirty,
+    handleSubmit,
+    errors,
+    register,
+  } = use_rhf(props);
   const is_uploading = poi.value === "loading" || por.value === "loading";
+  const model_c = reg.o_type === "us-model-c";
+  const other = reg.o_type === "other";
 
   const fetcher = useFetcher();
   const [is_redirecting, set_is_redirecting] = useState(false);
@@ -31,106 +83,220 @@ export function FsaForm(props: Props) {
   const navigate = useNavigate();
 
   const submit: SubmitHandler<FV> = async (fv) => {
-    //signed agreement and user didn't change any documents
-    if (!isDirty && props?.o_fsa_signed_doc_url) {
+    //signed agreement and user didn't change any answers
+    if (!isDirty && reg.o_fsa_signed_doc_url) {
       return navigate(`../${steps.banking}`);
     }
 
-    //existing url and user doesn't change any documents
-    if (!isDirty && props?.o_fsa_signing_url) {
+    //existing url and user doesn't change any answers
+    if (!isDirty && reg.o_fsa_signing_url) {
       set_is_redirecting(true);
-      window.location.href = props.o_fsa_signing_url;
+      window.location.href = reg.o_fsa_signing_url;
     }
 
-    const docs: IFsaDocs = {
-      o_registration_number: fv.o_registration_number,
-      r_proof_of_identity: fv.proof_of_identity,
-      o_proof_of_reg: fv.proof_of_reg,
-      o_legal_entity_type: fv.o_legal_entity_type,
-      o_project_description: fv.o_project_description,
-    };
-
-    fetcher.submit(docs, {
+    fetcher.submit(docs_of(reg.o_type, fv), {
       encType: "application/json",
       method: "POST",
       action: "fsa",
     });
   };
+
   return (
     <Frm className="w-full" onSubmit={handleSubmit(submit)}>
-      <h4 className="text-center sm:text-left">Government issued ID</h4>
+      <h2 className="text-center sm:text-left text-xl mb-2">
+        Fiscal sponsorship agreement
+      </h2>
+      <p className="text-sm text-gray-11">
+        These details go into your agreement. Check them, then sign.
+      </p>
 
-      <FileDropzone
-        ref={poi.ref}
-        dropzone_name="Government issued ID"
-        classes="mt-1"
-        label={
-          <Label required className="mb-2">
-            Please provide passport, driver's license, or ID card.
-          </Label>
-        }
-        value={poi.value}
-        onChange={poi.onChange}
-        specs={fileSpec}
-        error={errors.proof_of_identity?.message}
-        upload={upload_document}
-        view_href={doc_href}
-        report_error={report_error}
-      />
+      <Section
+        title="About the grantee"
+        sub="The person or group the agreement is with."
+      >
+        <div className="grid sm:grid-cols-2 gap-x-4 gap-y-6">
+          <Field
+            {...register("o_legal_name")}
+            label="Legal name"
+            required
+            error={errors.o_legal_name?.message}
+          />
+          {other ? (
+            <Field
+              {...entity_type}
+              label="Entity type"
+              required
+              sub="As it appears on your registration or organizing document."
+              placeholder="e.g. Nonprofit Organization"
+              error={errors.o_legal_entity_type?.message}
+            />
+          ) : (
+            <Select<string>
+              ref={entity_type.ref}
+              value={entity_type.value || undefined}
+              onChange={entity_type.onChange}
+              required
+              label="Entity type"
+              placeholder="Select a type"
+              classes={{ options: "text-sm" }}
+              options={us_entity_types}
+              option_disp={(t) => t}
+              error={errors.o_legal_entity_type?.message}
+            />
+          )}
+          {other ? (
+            <CountryCombo
+              ref={jurisdiction.ref}
+              value={jurisdiction.value || undefined}
+              on_change={(c) => jurisdiction.onChange(c ?? "")}
+              required
+              clearable
+              label="Organized under the laws of"
+              error={errors.o_jurisdiction?.message}
+            />
+          ) : (
+            <Select<string>
+              ref={jurisdiction.ref}
+              value={jurisdiction.value || undefined}
+              onChange={jurisdiction.onChange}
+              required
+              label="Organized under the laws of"
+              placeholder="Select a state"
+              classes={{ options: "text-sm" }}
+              options={states}
+              option_disp={(s) => s}
+              error={errors.o_jurisdiction?.message}
+            />
+          )}
+          {other && (
+            <Field
+              {...register("o_registration_number")}
+              label="Registration number"
+              required
+              placeholder="e.g. 1234567"
+              error={errors.o_registration_number?.message}
+            />
+          )}
+          {model_c && (
+            <Field
+              {...register("o_registration_number")}
+              label="EIN or registration number (optional)"
+              sub="Leave blank if the group has none."
+              error={errors.o_registration_number?.message}
+            />
+          )}
+        </div>
 
-      <Field
-        {...register("o_registration_number")}
-        label="Registration number (numbers and letters only)"
-        required
-        classes={{ container: "mb-6 mt-10" }}
-        placeholder="e.g. xxxxxxxxxxxx"
-        error={errors.o_registration_number?.message}
-      />
+        {other && (
+          <>
+            <FileDropzone
+              ref={poi.ref}
+              dropzone_name="Government issued ID"
+              classes="mt-8"
+              label={
+                <Label required className="mb-2">
+                  Please provide passport, driver's license, or ID card.
+                </Label>
+              }
+              value={poi.value}
+              onChange={poi.onChange}
+              specs={fileSpec}
+              error={errors.proof_of_identity?.message}
+              upload={upload_document}
+              view_href={doc_href}
+              report_error={report_error}
+            />
+            <FileDropzone
+              ref={por.ref}
+              dropzone_name="Proof of registration"
+              classes="mt-8"
+              label={
+                <Label className="mb-2" required>
+                  Proof of registration as a 501(c)(3) nonprofit or equivalent
+                </Label>
+              }
+              value={por.value}
+              onChange={por.onChange}
+              specs={fileSpec}
+              error={errors.proof_of_reg?.message}
+              upload={upload_document}
+              view_href={doc_href}
+              report_error={report_error}
+            />
+          </>
+        )}
+      </Section>
 
-      <FileDropzone
-        ref={por.ref}
-        dropzone_name="Proof of registration"
-        classes="mt-10"
-        label={
-          <Label className="mb-2" required>
-            Proof of registration as a 501(c)(3) nonprofit or equivalent
-          </Label>
-        }
-        value={por.value}
-        onChange={por.onChange}
-        specs={fileSpec}
-        error={errors.proof_of_reg?.message}
-        upload={upload_document}
-        view_href={doc_href}
-        report_error={report_error}
-      />
+      <Section
+        title="Attachment A: the project"
+        sub="This page is attached to your agreement."
+      >
+        <div className="grid gap-6">
+          <Field
+            {...register("o_project_name")}
+            label="Project name"
+            required
+            error={errors.o_project_name?.message}
+          />
+          <Field
+            {...register("o_project_purpose")}
+            type="textarea"
+            label="Purpose"
+            required
+            error={errors.o_project_purpose?.message}
+          />
+          <Field
+            {...register("o_project_activities")}
+            type="textarea"
+            label="Main activities"
+            required
+            error={errors.o_project_activities?.message}
+          />
+          <Field
+            {...register("o_project_locations")}
+            label="Countries and locations"
+            required
+            error={errors.o_project_locations?.message}
+          />
+          {model_c ? (
+            <FromProject reg={reg} />
+          ) : (
+            <>
+              <Field
+                {...register("o_project_budget_summary")}
+                type="textarea"
+                label="Expected budget for the next 12 months"
+                sub="The amount in U.S. dollars and the main costs."
+                required
+                error={errors.o_project_budget_summary?.message}
+              />
+              <Field
+                {...register("o_project_individuals")}
+                type="textarea"
+                label="Responsible individuals"
+                sub="Name, role and email of each person who runs the project."
+                required
+                error={errors.o_project_individuals?.message}
+              />
+            </>
+          )}
+          <Field
+            {...register("o_results_publication")}
+            type="textarea"
+            label="How results are made public"
+            sub="For example, a yearly report on your website or social media."
+            required
+            error={errors.o_results_publication?.message}
+          />
+        </div>
+      </Section>
 
-      <Field
-        {...register("o_legal_entity_type")}
-        label="What type of legal entity is your organization registered as? This can
-        usually be found in your registration/organizing document"
-        required
-        classes={{ container: "mb-2 mt-10" }}
-        placeholder="e.g. Nonprofit Organization"
-        error={errors.o_legal_entity_type?.message}
-      />
-
-      <Field
-        {...register("o_project_description")}
-        type="textarea"
-        label="Please provide a description of your organization's charitable activities as well as your charitable mission."
-        required
-        classes={{ container: "mb-6 mt-10" }}
-        placeholder=""
-        error={errors.o_project_description?.message}
-      />
-
-      {props?.o_fsa_signed_doc_url ? (
+      {reg.o_fsa_signed_doc_url ? (
         <ExtLink
-          href={props.o_fsa_signed_doc_url}
-          className="text-sm link flex items-center gap-2"
+          href={reg.o_fsa_signed_doc_url}
+          className="text-sm link flex items-center gap-2 mt-8"
         >
-          <SquareArrowOutUpRight className="icon-xl" />
+          <SquareArrowOutUpRight className="size-3.5 shrink-0" />
           <span>Signed fiscal sponsorship agreement</span>
         </ExtLink>
       ) : null}
@@ -138,7 +304,7 @@ export function FsaForm(props: Props) {
       <Actions classes="mt-8">
         <Link
           aria-disabled={is_submitting || is_redirecting}
-          to={`../${steps.org_details}`}
+          to={`../${before_fsa(reg.o_type)}`}
           className="min-w-32 btn-secondary btn"
         >
           Back
@@ -152,10 +318,90 @@ export function FsaForm(props: Props) {
             is_loading={is_submitting || is_redirecting}
             text={is_submitting ? "Submitting.." : "Redirecting.."}
           >
-            {props.o_fsa_signed_doc_url ? "Continue" : "Sign"}
+            {reg.o_fsa_signed_doc_url ? "Continue" : "Sign"}
           </LoadText>
         </button>
       </Actions>
     </Frm>
+  );
+}
+
+interface ISection {
+  title: string;
+  sub: string;
+  children: ReactNode;
+}
+
+function Section({ title, sub, children }: ISection) {
+  return (
+    <section className="mt-10">
+      <h3 className="text-lg mb-1">{title}</h3>
+      <p className="text-sm text-gray-11 mb-6">{sub}</p>
+      {children}
+    </section>
+  );
+}
+
+/** path b's budget and people, as its project step holds them */
+function FromProject({ reg }: Props) {
+  const people = reg.o_responsible_individuals ?? [];
+  return (
+    <dl className="grid divide-y divide-gray-6 border-y border-gray-6">
+      <FromProjectRow term="Expected budget for the next 12 months">
+        {reg.o_budget_doc ? (
+          <ExtLink href={doc_href(reg.o_budget_doc)} className="link">
+            Budget document
+          </ExtLink>
+        ) : (
+          <>
+            <p>
+              {reg.o_budget_amount != null
+                ? `${usd.format(reg.o_budget_amount)} USD`
+                : ""}
+            </p>
+            {reg.o_budget_costs && (
+              <p className="text-gray-11 whitespace-pre-line">
+                {reg.o_budget_costs}
+              </p>
+            )}
+          </>
+        )}
+      </FromProjectRow>
+      <FromProjectRow term="Responsible individuals">
+        <ul className="grid gap-2">
+          {people.map((p, i) => (
+            <li key={i}>
+              <p>
+                {p.name} · {p.role}
+              </p>
+              <p className="text-gray-11">{p.email}</p>
+            </li>
+          ))}
+        </ul>
+      </FromProjectRow>
+    </dl>
+  );
+}
+
+interface IFromProjectRow {
+  term: string;
+  children: ReactNode;
+}
+
+function FromProjectRow({ term, children }: IFromProjectRow) {
+  return (
+    <div className="grid gap-1 py-4 text-sm">
+      <dt className="font-medium">{term}</dt>
+      <dd className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="grid gap-1">{children}</div>
+        <Link
+          to={`../${steps.fs_details}`}
+          aria-label={`Edit in Project: ${term}`}
+          className="link"
+        >
+          Edit in Project
+        </Link>
+      </dd>
+    </div>
   );
 }
