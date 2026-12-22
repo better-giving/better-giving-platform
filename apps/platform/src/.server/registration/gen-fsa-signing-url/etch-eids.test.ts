@@ -34,14 +34,15 @@ const NOW = new Date("2026-12-21T12:00:00Z");
 
 describe("fsa_fill", () => {
   test("the 2026 template takes attachment a field by field", () => {
-    const fill = fsa_fill(signer, true, NOW);
-    expect(fill).toMatchObject({
+    expect(fsa_fill(signer, true, NOW)).toEqual({
       dateDay: "21",
       dateMonth: "December",
       dateYear: "2026",
       dateFull: "Dec 21, 2026",
       orgName: "Hope Water Inc.",
       orgLegalEntity: "Nonprofit Corporation",
+      granteeTitle: "Director",
+      granteeName: { firstName: "Ada", mi: "", lastName: "Lovelace" },
       orgJurisdiction: "Texas",
       orgRegistrationNumber: "12-3456789",
       projectName: "Clean Wells",
@@ -52,21 +53,20 @@ describe("fsa_fill", () => {
       projectResponsibleIndividuals: "Ada Lovelace, Director (ada@example.org)",
       projectPublicResults: "Yearly report on our website",
     });
-    expect(fill).not.toHaveProperty("orgHq");
-    expect(fill).not.toHaveProperty("projectDescription");
   });
 
   test("the 2024 template takes attachment a as one project description", () => {
-    const fill = fsa_fill(signer, false, NOW);
-    expect(fill).toMatchObject({
+    expect(fsa_fill(signer, false, NOW)).toEqual({
       dateDay: "21",
       dateMonth: "December",
       dateYear: "2026",
       dateFull: "Dec 21, 2026",
       orgName: "Hope Water Inc.",
+      orgLegalEntity: "Nonprofit Corporation",
+      granteeTitle: "Director",
+      granteeName: { firstName: "Ada", mi: "", lastName: "Lovelace" },
       orgHq: "United States",
       projectDescription: "Project name: Clean Wells",
     });
-    expect(fill).not.toHaveProperty("projectName");
   });
 });
