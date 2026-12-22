@@ -969,6 +969,48 @@ describe("u.s. fiscal sponsorship applications", () => {
     await expect.element(account).toMatchTextContent("River Services Inc.");
   });
 
+  it("path b: shows whose name the account is in on a stripe-only payout", async () => {
+    const id = await seed_reg({
+      ...ALL_FIELDS,
+      o_type: "us-model-c",
+      o_ein: null,
+      o_bank_id: null,
+      o_bank_statement: null,
+      o_stripe_account_id: "acct_only123",
+      o_payout_holder_type: "person",
+      o_payout_holder_name: "Maria Lopez",
+    });
+    const screen = await render_review_live(id);
+
+    await expect.element(screen.getByText(/stripe only/i)).toBeInTheDocument();
+    await expect
+      .element(screen.getByText("Account must be in the name of"))
+      .toBeVisible();
+    await expect.element(screen.getByText("Maria Lopez")).toBeVisible();
+  });
+
+  it("path b: shows whose name the account is in with no payout on file", async () => {
+    const id = await seed_reg({
+      ...ALL_FIELDS,
+      o_type: "us-model-c",
+      o_ein: null,
+      o_bank_id: null,
+      o_bank_statement: null,
+      o_stripe_account_id: null,
+      o_payout_holder_type: "person",
+      o_payout_holder_name: "Maria Lopez",
+    });
+    const screen = await render_review_live(id);
+
+    await expect
+      .element(screen.getByText("None on file (Stripe disconnected)"))
+      .toBeInTheDocument();
+    await expect
+      .element(screen.getByText("Account must be in the name of"))
+      .toBeVisible();
+    await expect.element(screen.getByText("Maria Lopez")).toBeVisible();
+  });
+
   it("path a: shows its corporation documents, its ein and its typed attachment a", async () => {
     await seed_user();
     set_authed();

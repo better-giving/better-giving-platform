@@ -5,10 +5,12 @@ import {
   FileDropzone,
   Label,
   LoadText,
+  MaskedInput,
   Radio,
   RadioGroup,
   Select,
 } from "@better-giving/ui";
+import { dollar } from "@better-giving/ui/masks";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { Plus, SquareArrowOutUpRight } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef } from "react";
@@ -63,9 +65,7 @@ const defaults_of = (reg: IReg): IProjectFv => {
         : "") as IProjectFv["budget_mode"],
     budget_doc: reg.o_budget_doc ?? "",
     budget_amount:
-      reg.o_budget_amount != null
-        ? reg.o_budget_amount.toLocaleString("en-US")
-        : "",
+      reg.o_budget_amount != null ? String(reg.o_budget_amount) : "",
     budget_costs: reg.o_budget_costs ?? "",
     payout: (reg.o_payout_holder_type ?? "") as IProjectFv["payout"],
     payout_person:
@@ -107,6 +107,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
   const focus_person = useRef<number | null>(null);
   const { field: w9_signed } = useController({ control, name: "w9_signed" });
   const w9_error_id = useId();
+  const w9_failed_id = useId();
 
   // a removal unmounts the focused button and an append opens a new card:
   // the heading of the card that lands in that place takes focus
@@ -128,6 +129,10 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
     people.append(NO_PERSON, { shouldFocus: false });
   };
   const { field: budget_doc } = useController({ control, name: "budget_doc" });
+  const { field: budget_amount } = useController({
+    control,
+    name: "budget_amount",
+  });
   const { field: payout_person } = useController({
     control,
     name: "payout_person",
@@ -267,8 +272,9 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
           </ExtLink>
           <button
             type="button"
-            className="link"
+            className="link disabled:text-gray-11"
             disabled={busy}
+            aria-describedby={w9_failed ? w9_failed_id : undefined}
             onClick={start_w9}
           >
             <LoadText is_loading={w9.state !== "idle"} text="Opening..">
@@ -282,7 +288,14 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
           type="button"
           className="btn btn-secondary"
           disabled={busy}
-          aria-describedby={errors.w9_signed?.message ? w9_error_id : undefined}
+          aria-describedby={
+            [
+              errors.w9_signed?.message ? w9_error_id : undefined,
+              w9_failed ? w9_failed_id : undefined,
+            ]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
           onClick={start_w9}
         >
           <LoadText is_loading={w9.state !== "idle"} text="Opening..">
@@ -296,7 +309,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
         </p>
       )}
       {w9_failed && (
-        <p role="alert" className="field-err mt-1">
+        <p id={w9_failed_id} role="alert" className="field-err mt-1">
           {w9_failed}
         </p>
       )}
@@ -344,13 +357,16 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
       )}
       {budget_mode === "summary" && (
         <>
-          <Field
-            {...register("budget_amount")}
+          <MaskedInput
+            id="budget_amount"
+            ref={budget_amount.ref}
+            mask={dollar}
+            value={dollar.format(budget_amount.value)}
+            onChange={(v) => budget_amount.onChange(dollar.unmask(v))}
+            onBlur={budget_amount.onBlur}
             label="Expected budget for the next 12 months"
             required
             inputMode="numeric"
-            prefix="$"
-            suffix="USD"
             classes={{ container: "mt-6 sm:max-w-80" }}
             error={errors.budget_amount?.message}
           />
@@ -483,7 +499,7 @@ function PersonCard({
             type="button"
             disabled={lock_removal}
             onClick={on_remove}
-            className="text-sm font-semibold text-destructive-subtle-fg hover:underline focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
+            className="text-sm font-semibold text-destructive-subtle-fg enabled:hover:underline disabled:text-gray-11 focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
           >
             Remove person
             <span className="sr-only"> {n}</span>

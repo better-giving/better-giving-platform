@@ -191,6 +191,7 @@ export default function Loaded(
       {is_stripe_only(props) && (
         <Container title="Payout">
           <dl className="grid sm:grid-cols-[auto_auto_1fr]">
+            {holder_row}
             <Row label="Payout method">Stripe only, no bank account</Row>
             <Row label="Stripe account ID">{props.o_stripe_account_id}</Row>
           </dl>
@@ -199,6 +200,7 @@ export default function Loaded(
       {lost_payout(props) && (
         <Container title="Payout">
           <dl className="grid sm:grid-cols-[auto_auto_1fr]">
+            {holder_row}
             <Row label="Payout method">None on file (Stripe disconnected)</Row>
           </dl>
           <p className="p-3 text-sm text-gray-11">
