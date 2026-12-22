@@ -37,6 +37,10 @@ describe("fsa_fill", () => {
   test("the 2026 template takes attachment a field by field", () => {
     const fill = fsa_fill(signer, true, NOW);
     expect(fill).toMatchObject({
+      dateDay: "21",
+      dateMonth: "December",
+      dateYear: "2026",
+      dateFull: "Dec 21, 2026",
       orgName: "Hope Water Inc.",
       orgLegalEntity: "Nonprofit Corporation",
       orgJurisdiction: "Texas",
@@ -56,6 +60,10 @@ describe("fsa_fill", () => {
   test("the 2024 template takes attachment a as one project description", () => {
     const fill = fsa_fill(signer, false, NOW);
     expect(fill).toMatchObject({
+      dateDay: "21",
+      dateMonth: "December",
+      dateYear: "2026",
+      dateFull: "Dec 21, 2026",
       orgName: "Hope Water Inc.",
       orgHq: "United States",
       projectDescription: "Project name: Clean Wells",

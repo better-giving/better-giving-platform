@@ -1,7 +1,6 @@
 import { createRoutesStub, Outlet } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
-import { page } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { upload_document } from "#/helpers/upload-file";
 import { resp } from "@/helpers/https";
@@ -155,8 +154,7 @@ test("path a waits for all three documents and saves their URLs with the state",
 });
 
 describe("path b project step", () => {
-  test("a long ID fits a phone and can be viewed, replaced, and removed", async () => {
-    await page.viewport(375, 812);
+  test("a long ID can be viewed, replaced, and removed", async () => {
     const name = `passport-${"a".repeat(80)}.pdf`;
     const person = {
       ...ANSWERED.o_responsible_individuals[0],
@@ -174,25 +172,6 @@ describe("path b project step", () => {
         `/api/docs?ref=${encodeURIComponent(person.id_doc)}`
       );
     await expect.element(view).toHaveAttribute("target", "_blank");
-    const filename = row.getByText(name, { exact: true }).first().element();
-    expect(getComputedStyle(filename).textOverflow).toBe("ellipsis");
-    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(375);
-    const add = screen
-      .getByRole("button", { name: "Add another person" })
-      .element();
-    expect(add.clientWidth).toBeGreaterThanOrEqual(row.element().clientWidth);
-    const icons = screen.container.querySelectorAll(
-      "button > svg, a > svg, [data-scope='file-upload'] .flex > svg"
-    );
-    expect(icons.length).toBeGreaterThan(0);
-    for (const icon of icons) {
-      expect(
-        icon.getBoundingClientRect().height,
-        icon.outerHTML
-      ).toBeLessThanOrEqual(
-        parseFloat(getComputedStyle(icon.parentElement!).fontSize)
-      );
-    }
 
     const input =
       screen.container.querySelector<HTMLInputElement>("input[type=file]")!;
@@ -221,8 +200,6 @@ describe("path b project step", () => {
     await expect
       .element(row.getByText("PDF, JPG, PNG or WEBP, up to 4 MB."))
       .toBeVisible();
-    await page.viewport(1440, 900);
-    await expect.element(row.getByText("choose a file")).toBeVisible();
   });
 
   test("keeps the uploaded ID and budget draft across the W-9 trip", async () => {

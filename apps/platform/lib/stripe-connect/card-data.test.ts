@@ -8,6 +8,15 @@ describe("reg_ineligibility", () => {
     ).toEqual({ reason: "fiscal_sponsored" });
   });
 
+  test.each(["us-npo-no-irs-letter", "us-model-c"])(
+    "a %s registration is ineligible as fiscally sponsored",
+    (o_type) => {
+      expect(
+        reg_ineligibility({ o_type, o_hq_country: "United States" })
+      ).toEqual({ reason: "fiscal_sponsored" });
+    }
+  );
+
   // sponsorship is judged before the empty-country skip
   test("a fiscally sponsored registration with no hq country is still ineligible as sponsored", () => {
     expect(reg_ineligibility({ o_type: "other", o_hq_country: "" })).toEqual({

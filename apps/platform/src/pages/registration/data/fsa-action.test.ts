@@ -94,6 +94,16 @@ const DOCS: IFsaDocs = {
   r_proof_of_identity: `${STORE}/docs/u-1/passport-abc.pdf`,
 };
 
+/** the 2026 agreement fills attachment a field by field, so a packet cast
+ * from the 2026 template needs these answers on the merged row */
+const ATTACHMENT = {
+  o_project_name: "Clean Wells",
+  o_project_purpose: "Safe water for rural schools",
+  o_project_activities: "Drilling and upkeep",
+  o_project_locations: "Kenya",
+  o_results_publication: "Yearly report on our website",
+} as const;
+
 beforeAll(async () => {
   test_db.current = await create_test_db();
 }, 30_000);
@@ -347,7 +357,7 @@ describe("fsa action — documentation form", () => {
   });
 
   test("casts a first packet from the 2026 template once it is configured", async () => {
-    await seed("01");
+    await seed("01", { ...READY, ...ATTACHMENT });
     anvil_env.fsa_2026_template_id = "tpl-2026";
 
     await post_docs();
@@ -356,9 +366,27 @@ describe("fsa action — documentation form", () => {
     expect((await reg_get(RID))?.o_fsa_template_eid).toBe("tpl-2026");
   });
 
+  // the 2026 agreement fills attachment a field by field: a
+  // project-description-only row has nothing to fill it with
+  test("refuses a 2026 packet when attachment a is unanswered", async () => {
+    await seed("01");
+    anvil_env.fsa_2026_template_id = "tpl-2026";
+
+    const res = await post_docs();
+
+    expect(res.status).toBe(400);
+    expect(gen_fsa_signing_url).not.toHaveBeenCalled();
+    expect(await reg_get(RID)).toMatchObject({
+      o_registration_number: "before",
+      o_fsa_template_eid: null,
+    });
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
   test("a resubmitted form keeps the stored template after the config moves", async () => {
     await seed("01", {
       ...READY,
+      ...ATTACHMENT,
       o_fsa_template_eid: "tpl-first",
       o_fsa_signing_url: "https://anvil.test/first",
       o_fsa_doc_eid: "doc-0",
@@ -444,6 +472,7 @@ describe("fsa action — sign-result retry", () => {
     await seed("01", {
       ...READY,
       ...DOCS,
+      ...ATTACHMENT,
       o_fsa_doc_eid: "doc-0",
       o_fsa_template_eid: "tpl-first",
     } as Partial<typeof READY>);
