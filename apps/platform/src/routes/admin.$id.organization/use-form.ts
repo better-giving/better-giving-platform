@@ -133,12 +133,25 @@ export function use_organization_form(
   const name = useWatch({ control, name: "name" });
 
   /** the group's own fields, focusing the first invalid one. a locked slug is
-   * not part of the group */
-  const validate = () =>
-    form.trigger(
+   * not part of the group. a project's number may stay empty, but once one
+   * is saved it can be changed and never cleared */
+  const validate = async () => {
+    const ok = await form.trigger(
       locked ? fields.filter((name) => name !== "slug") : [...fields],
       { shouldFocus: true }
     );
+    if (!ok) return false;
+    const saved = form.formState.defaultValues?.registration_number ?? "";
+    if (saved === "" || form.getValues("registration_number") !== "") {
+      return true;
+    }
+    form.setError(
+      "registration_number",
+      { type: "required", message: "required" },
+      { shouldFocus: true }
+    );
+    return false;
+  };
 
   const submit = async () => {
     if (!(await validate())) return;
