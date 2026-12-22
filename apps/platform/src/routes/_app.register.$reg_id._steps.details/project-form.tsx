@@ -132,26 +132,46 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
     (edit_button(index) ?? add_ref.current)?.focus();
   }, [people.value]);
 
+  const { field: payout_person } = useController({
+    control,
+    name: "payout_person",
+  });
   const save_person = (person: IPersonFv) => {
-    people.onChange(
-      dialog.person
-        ? people.value.map((p, i) => (i === dialog.index ? person : p))
-        : [...people.value, person]
-    );
+    const next = dialog.person
+      ? people.value.map((p, i) => (i === dialog.index ? person : p))
+      : [...people.value, person];
+    people.onChange(next);
+    // a renamed holder keeps the payout choice under the new name, unless
+    // another person still holds the old one
+    if (
+      dialog.person &&
+      payout_person.value === dialog.person.name &&
+      !next.some((p) => p.name === dialog.person?.name)
+    ) {
+      payout_person.onChange(person.name);
+    } else if (
+      payout_person.value &&
+      !next.some((p) => p.name === payout_person.value)
+    ) {
+      payout_person.onChange("");
+    }
     set_dialog({ ...dialog, open: false });
   };
   const remove_person = (index: number) => {
     removed.current = index;
-    people.onChange(people.value.filter((_, i) => i !== index));
+    const next = people.value.filter((_, i) => i !== index);
+    people.onChange(next);
+    if (
+      payout_person.value &&
+      !next.some((p) => p.name === payout_person.value)
+    ) {
+      payout_person.onChange("");
+    }
   };
   const { field: budget_doc } = useController({ control, name: "budget_doc" });
   const { field: budget_amount } = useController({
     control,
     name: "budget_amount",
-  });
-  const { field: payout_person } = useController({
-    control,
-    name: "payout_person",
   });
   const [budget_mode, payout] = useWatch({
     control,
@@ -499,7 +519,9 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
         {...dialog}
         on_save={save_person}
         on_close={() => set_dialog({ ...dialog, open: false })}
-        return_focus_fallback={() => edit_button(dialog.index)}
+        return_focus_fallback={() =>
+          edit_button(dialog.index) ?? add_ref.current
+        }
       />
     </>
   );

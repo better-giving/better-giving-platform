@@ -337,6 +337,32 @@ describe("path b project step", () => {
     );
   });
 
+  test("keeps the account holder after a rename and asks again after that person is removed", async () => {
+    const [maria] = ANSWERED.o_responsible_individuals;
+    const ben = { ...maria, name: "Ben Tran", email: "ben@test.com" };
+    const action = vi.fn();
+    const screen = await render_step({
+      action,
+      reg: { ...ANSWERED, o_responsible_individuals: [maria, ben] },
+    });
+    const holder = screen.getByRole("combobox", { name: /Account holder/ });
+    await expect.element(holder).toHaveTextContent("Maria Lopez");
+
+    await screen.getByRole("button", { name: "Edit Maria Lopez" }).click();
+    const dialog = screen.getByRole("dialog", { name: "Edit person" });
+    await dialog.getByLabelText("Full name").fill("Maria Smith");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect.element(holder).toHaveTextContent("Maria Smith");
+
+    await screen.getByRole("button", { name: "Remove Maria Smith" }).click();
+    await expect.element(holder).toHaveTextContent("Select a person");
+    await screen.getByRole("button", { name: "Continue" }).click();
+    await expect
+      .element(screen.getByText("required", { exact: true }))
+      .toBeVisible();
+    expect(action).not.toHaveBeenCalled();
+  });
+
   test("saves whole dollars and keeps a personal payout when the project has the same name", async () => {
     let body: unknown;
     const action = vi.fn(async ({ request }: { request: Request }) => {
