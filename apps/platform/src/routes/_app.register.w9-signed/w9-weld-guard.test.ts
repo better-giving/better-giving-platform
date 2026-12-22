@@ -233,12 +233,12 @@ describe("w-9 callback", () => {
     expect((await reg_get(RID))?.o_w9_doc_eid).toBeNull();
   });
 
-  it("answers 502 and stores nothing when recording the signed W-9 fails", async () => {
+  it("answers 500 and stores nothing when the signed W-9 cannot be read back", async () => {
     request_graphql.mockRejectedValueOnce(new Error("anvil"));
 
     const res = await signed(MINE);
 
-    expect(res.status).toBe(502);
+    expect(res.status).toBe(500);
     expect((await reg_get(RID))?.o_w9_doc_eid).toBeNull();
   });
 });
