@@ -89,6 +89,7 @@ export function DocumentsForm({ reg, done, ...step }: IDocumentsForm) {
         ref={state.ref}
         value={state.value || undefined}
         onChange={state.onChange}
+        disabled={busy}
         required
         label="State of incorporation"
         placeholder="Select a state"
@@ -107,18 +108,21 @@ export function DocumentsForm({ reg, done, ...step }: IDocumentsForm) {
         name="o_articles_of_incorporation"
         label="Articles of incorporation"
         sub="The filed copy, with the state's stamp."
+        disabled={busy}
       />
       <DocField
         control={control}
         name="o_good_standing_cert"
         label="Certificate of good standing"
         sub="A current one from your state's Secretary of State."
+        disabled={busy}
       />
       <DocField
         control={control}
         name="o_ein_letter"
         label="IRS EIN confirmation letter"
         sub="CP 575 or 147C."
+        disabled={busy}
       />
 
       <StepNotice {...step} />
@@ -148,13 +152,16 @@ interface IDocField {
   name: Exclude<keyof IDocumentsFv, "o_incorporation_state">;
   label: string;
   sub: ReactNode;
+  disabled: boolean;
 }
 
-function DocField({ control, name, label, sub }: IDocField) {
+function DocField({ control, name, label, sub, disabled }: IDocField) {
   const { field, fieldState } = useController({ control, name });
   return (
     <FileDropzone
       ref={field.ref}
+      // the uploading dropzone itself stays enabled: it reports the upload as busy in place
+      disabled={disabled && field.value !== "loading"}
       dropzone_name={label}
       classes="mt-8"
       label={

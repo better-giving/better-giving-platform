@@ -51,6 +51,8 @@ export function ProgressIndicator({
 
   const labels = rows_of(o_type);
   const active_index = labels.findIndex((r) => r.key === curr_path);
+  // an unmatched segment shows the first row, so the narrow stepper stays visible
+  const current_index = Math.max(active_index, 0);
 
   // `Steps.Item` carries no completion state of its own — zag puts
   // `data-complete` on Trigger/Indicator/Separator, none of which this stepper
@@ -66,7 +68,7 @@ export function ProgressIndicator({
 
   // anchor mobile toggle button to whichever row is first-visible:
   // expanded → row 0 (Contact); collapsed → the active row (only one shown).
-  const first_visible = is_expanded ? 0 : active_index;
+  const first_visible = is_expanded ? 0 : current_index;
 
   return (
     <div
@@ -74,7 +76,7 @@ export function ProgressIndicator({
       className={`py-4 md:pt-0 max-md:pr-(--gutter) pl-12 md:pl-14 max-md:border-b border-hairline ${classes}`}
     >
       <Steps.Root
-        step={Math.max(active_index, 0)}
+        step={current_index}
         count={labels.length}
         orientation="vertical"
         data-expanded={is_expanded || undefined}
@@ -85,7 +87,7 @@ export function ProgressIndicator({
             <Steps.Item
               key={label}
               index={i}
-              data-curr={i === active_index || undefined}
+              data-curr={i === current_index || undefined}
               data-complete={i < completed || undefined}
               className="group hidden data-curr:block group-data-expanded/root:block md:block"
             >
