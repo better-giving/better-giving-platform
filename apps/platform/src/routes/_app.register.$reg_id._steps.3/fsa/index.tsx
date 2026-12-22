@@ -130,7 +130,7 @@ export function FsaForm(props: Props) {
         title="About the grantee"
         sub="The person or group the agreement is with."
       >
-        <div className="grid sm:grid-cols-2 gap-x-4 gap-y-6">
+        <div className="grid lg:grid-cols-2 gap-x-4 gap-y-6">
           <Field
             {...register("o_legal_name")}
             label="Legal name"
