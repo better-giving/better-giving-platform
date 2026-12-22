@@ -1,5 +1,4 @@
 import type { IDonationUpdate } from "@/donations";
-import type { NP } from "@/nowpayments/types";
 import { push_events } from "$/partner/events";
 import {
   emit_payment_event,
@@ -10,6 +9,7 @@ import {
   donation_settle_state_locked,
   donation_update,
 } from "$/pg/queries/donation";
+import type { IPaymentRef } from "./payment";
 import { type Action, transition } from "./status";
 
 /**
@@ -22,7 +22,7 @@ import { type Action, transition } from "./status";
  */
 export async function write_on(
   id: string,
-  payment: NP.PaymentPayload,
+  payment: IPaymentRef,
   flags: { repeat: boolean },
   op: Action["op"],
   patch: IDonationUpdate,

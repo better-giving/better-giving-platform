@@ -26,6 +26,7 @@ import { handle_fiat_notice } from "./handle-fiat-notice";
 import { handle_fund_member_removed } from "./handle-fund";
 import { handle_hosted_site_provision } from "./handle-hosted-site-provision";
 import { handle_invite } from "./handle-invite";
+import { handle_nowpayments_recheck } from "./handle-nowpayments-recheck";
 import { handle_owed_notice } from "./handle-owed-notice";
 import { handle_paypal_order_capture } from "./handle-paypal-order";
 import { handle_reg_created, handle_reg_updated } from "./handle-reg";
@@ -55,6 +56,7 @@ export const handlers: Handlers = {
   "hosted-site-provision": (p, a) => handle_hosted_site_provision(db, p, a),
   "invite-email": handle_invite,
   "lock-tx-created": handle_lock_tx_created,
+  "nowpayments-recheck": handle_nowpayments_recheck,
   "owed-notice": (p) => handle_owed_notice(db, p),
   "partner-event": (p) => deliver_event(db, p.id),
   "paypal-order-capture": handle_paypal_order_capture,

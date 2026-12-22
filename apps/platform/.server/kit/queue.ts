@@ -16,6 +16,12 @@ export async function enqueue(...msgs: IMsg[]) {
   await send_cf(msgs, DEDUPE_WINDOW_MS, false);
 }
 
+/** `enqueue`, once per dedupe key for a day: for a send whose repeats can be
+ * hours apart */
+export async function enqueue_daily(...msgs: IMsg[]) {
+  await send_cf(msgs, 24 * 60 * 60 * 1000, false);
+}
+
 /**
  * a message that fires later: the same send, held `delay_s` by the queue. past
  * the queue's 24 hour hop the consumer sends it on for what is left.

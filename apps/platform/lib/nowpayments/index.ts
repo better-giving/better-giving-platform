@@ -7,6 +7,7 @@ interface Config {
 interface Init<T extends string> {
   method?: T extends "GET" ? never : T;
   data?: T extends "GET" ? never : object;
+  timeout_ms?: number;
 }
 
 const TIMEOUT_MS = 10_000;
@@ -76,7 +77,7 @@ export class Nowpayments {
     const req = new Request(url, {
       method: init?.method ?? "GET",
       body: init?.data ? JSON.stringify(init.data) : undefined,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(init?.timeout_ms ?? TIMEOUT_MS),
     });
     req.headers.set("x-api-key", this.config.apiToken);
     req.headers.set("content-type", "application/json");
@@ -154,15 +155,23 @@ export class Nowpayments {
     });
   }
 
+  /** throws on any answer but a 2xx, an id nowpayments doesn't know included */
+  async get_payment(
+    payment_id: number,
+    timeout_ms?: number
+  ): Promise<NP.PaymentStatus> {
+    return this.send<NP.PaymentStatus>(`v1/payment/${payment_id}`, {
+      timeout_ms,
+    });
+  }
+
   /** null when nowpayments answers 4xx: an id it doesn't know or won't show this key */
   async find_payment(payment_id: number): Promise<NP.PaymentStatus | null> {
-    return this.send<NP.PaymentStatus>(`v1/payment/${payment_id}`).catch(
-      (err: unknown) => {
-        if (err instanceof NowpaymentsError && err.http_status < 500) {
-          return null;
-        }
-        throw err;
+    return this.get_payment(payment_id).catch((err: unknown) => {
+      if (err instanceof NowpaymentsError && err.http_status < 500) {
+        return null;
       }
-    );
+      throw err;
+    });
   }
 }

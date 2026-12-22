@@ -109,6 +109,12 @@ export declare namespace NP {
      * @ignore
      */
     burning_percent: string;
+
+    /**
+     * the payment a repeated deposit follows. absent on any other payment, and
+     * from the published example
+     */
+    parent_payment_id?: number | null;
   }
 
   export interface NewPayment extends Omit<Payment, "payment_id"> {

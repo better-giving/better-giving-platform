@@ -42,6 +42,7 @@ describe("to_settlement", () => {
         },
       }),
       { outcome_usdpu: 1, fee_usdpu: 50_000 },
+      1000,
       DATE
     );
 
@@ -59,6 +60,7 @@ describe("to_settlement", () => {
     const { value, warnings } = to_settlement(
       payment(),
       { outcome_usdpu: 1, fee_usdpu: null },
+      1000,
       DATE
     );
 
@@ -68,10 +70,64 @@ describe("to_settlement", () => {
     ]);
   });
 
+  it.each([
+    ["under the limit is kept, with no warning", 109, 109, 0],
+    ["over the limit is recorded at it, with a warning", 5000, 110, 1],
+  ])("a fee %s", (_, depositFee, recorded, warned) => {
+    // $1000 arrived and $990 came out: 1000 * 1.1 - 990
+    const { value, warnings } = to_settlement(
+      payment({
+        fee: { currency: "usdc", depositFee, serviceFee: 0, withdrawalFee: 0 },
+      }),
+      { outcome_usdpu: 1, fee_usdpu: 1 },
+      1000,
+      DATE
+    );
+
+    expect(value.net).toBe(990);
+    expect(value.fee).toBeCloseTo(recorded);
+    expect(warnings).toHaveLength(warned);
+  });
+
+  it("keeps an ordinary fee when the coin fell far below the outcome since it converted", () => {
+    const { value, warnings } = to_settlement(
+      payment(),
+      { outcome_usdpu: 1, fee_usdpu: 1 },
+      600,
+      DATE
+    );
+
+    expect(value.fee).toBe(10);
+    expect(warnings).toEqual([]);
+  });
+
+  it.each([-5, "abc"])(
+    "records a zero fee with a warning when the notice's fee is %s",
+    (depositFee) => {
+      const { value, warnings } = to_settlement(
+        payment({
+          fee: {
+            currency: "usdc",
+            depositFee,
+            serviceFee: 0,
+            withdrawalFee: 0,
+          },
+        }),
+        { outcome_usdpu: 1, fee_usdpu: 1 },
+        1000,
+        DATE
+      );
+
+      expect(value.fee).toBe(0);
+      expect(warnings).toHaveLength(1);
+    }
+  );
+
   it("records no fee and no warning for a payload without one", () => {
     const { value, warnings } = to_settlement(
       payment({ fee: null }),
       { outcome_usdpu: 1, fee_usdpu: null },
+      1000,
       DATE
     );
 
@@ -83,6 +139,7 @@ describe("to_settlement", () => {
     const { value, warnings } = to_settlement(
       payment({ outcome_currency: "zzzusd" }),
       { outcome_usdpu: 1, fee_usdpu: 1 },
+      1000,
       DATE
     );
 

@@ -3,6 +3,7 @@ import type {
   IDonationSettled,
   TDonationSource,
 } from "../donations";
+import type { NP } from "../nowpayments/types";
 import type { IReg } from "../reg/schema";
 import type { TFrequency } from "../schemas";
 import type { Alert } from "../slack";
@@ -141,6 +142,13 @@ export interface ILockTxCreatedPayload {
   date_created: string | Date;
 }
 
+/** what a payment notice claims, as far as a later check of it needs: the wallet
+ * and email a notice carries stay out of the queue */
+export type INowpaymentsRecheckPayload = Pick<
+  NP.PaymentPayload,
+  "payment_id" | "order_id" | "parent_payment_id" | "payment_status" | "fee"
+>;
+
 export interface IPaypalOrderCapturePayload {
   order_id: string;
   don_id: string;
@@ -230,6 +238,7 @@ export type Payloads = {
   "hosted-site-provision": IHostedSiteProvisionPayload;
   "invite-email": IInviteEmailPayload;
   "lock-tx-created": ILockTxCreatedPayload;
+  "nowpayments-recheck": INowpaymentsRecheckPayload;
   "owed-notice": IOwedNoticePayload;
   "partner-event": IPartnerEventPayload;
   "paypal-order-capture": IPaypalOrderCapturePayload;
@@ -299,6 +308,13 @@ const dedupe: { [K in Kind]: (p: Payloads[K]) => string } = {
     `invite_${p.invitee}_${p.npo_id}_${p.sent_at.replace(/:/g, "")}`,
   "lock-tx-created": (p) =>
     `lock_tx_${p.npo_id}_${String(p.date_created).replace(/:/g, "")}`,
+  // every id the check compares, so a notice naming the wrong order can't
+  // displace the real one's
+  "nowpayments-recheck": (p) =>
+    `nowpayments.recheck_${p.payment_id}_${p.order_id}_${p.parent_payment_id ?? 0}_${p.payment_status}`.replace(
+      /:/g,
+      ""
+    ),
   "owed-notice": (p) => `owed.notice_${p.id}`,
   "partner-event": (p) => `partner.event_${p.id}`,
   "paypal-order-capture": (p) => `paypal.order-capture_${p.order_id}`,
@@ -368,6 +384,10 @@ const delivery: Partial<{ [K in Kind]: IDelivery }> = {
   },
   "invite-email": { retries: 3 },
   "lock-tx-created": { retries: 3 },
+  // a payment notice nowpayments' own record didn't bear out yet. sent through
+  // `schedule`; six looks over about nine hours on the default backoff, and
+  // the last tells staff. a payment already recorded is left as it is.
+  "nowpayments-recheck": { delay_s: 60, retries: 5 },
   // the handler acks a notice already sent or held under another's lease; a
   // notice still unsent past its lease is enqueued again by the owed-notices
   // cron, so these retries only have to cover a failed send

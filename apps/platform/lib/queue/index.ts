@@ -12,6 +12,7 @@ export {
   type IHostedSiteProvisionPayload,
   type IInviteEmailPayload,
   type ILockTxCreatedPayload,
+  type INowpaymentsRecheckPayload,
   type IOwedNoticePayload,
   type IPaypalOrderCapturePayload,
   type IRegCreatedPayload,

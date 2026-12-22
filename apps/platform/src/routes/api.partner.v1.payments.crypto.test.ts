@@ -23,6 +23,7 @@ const np_mock = vi.hoisted(() => ({
   invoice: vi.fn(),
   payment_invoice: vi.fn(),
   find_payment: vi.fn(),
+  get_payment: vi.fn(),
 }));
 const coingecko = vi.hoisted(() => vi.fn());
 const send_alert = vi.hoisted(() => vi.fn(async () => new Response()));
@@ -202,9 +203,11 @@ const sort_deep = (v: unknown): unknown =>
         )
       : v;
 
-/** a signed ipn, as nowpayments posts it */
-const ipn = (payload: Record<string, unknown>) =>
-  ipn_action({
+/** a signed ipn, as nowpayments posts it, its own record saying the same */
+const ipn = (payload: Record<string, unknown>) => {
+  const { fee: _fee, actually_paid_at_fiat: _fiat, ...record } = payload;
+  np_mock.get_payment.mockResolvedValueOnce(record);
+  return ipn_action({
     request: new Request("https://app.test/api/nowpayments-webhook", {
       method: "POST",
       body: JSON.stringify(payload),
@@ -216,6 +219,7 @@ const ipn = (payload: Record<string, unknown>) =>
       },
     }),
   } as never) as Promise<Response>;
+};
 
 /** the deposit's payment, 10% over the 0.0003 BTC asked */
 const finished = (order_id: string, o: Record<string, unknown> = {}) => ({
@@ -858,10 +862,10 @@ describe("a crypto payment's deposit", () => {
   test("one nowpayments failed is told payment.failed live with reason payment_failed, once across redeliveries and the sweep", async () => {
     const { key } = await seed();
     const { id } = await (await post(key.key, body())).json();
-    // 0.0001 BTC, under the 0.00025 minimum: too little to reprocess
+    // $0.20 in BTC, less than twice the $0.15 fee: too little to reprocess
     const failed = finished(id, {
       payment_status: "failed",
-      actually_paid: 0.0001,
+      actually_paid: 0.00001,
       actually_paid_at_fiat: 0.2,
     });
 
@@ -891,7 +895,7 @@ describe("a crypto payment's deposit", () => {
     const res = await ipn(
       finished(id, {
         payment_status: "failed",
-        actually_paid: 0.0001,
+        actually_paid: 0.00001,
         actually_paid_at_fiat: 0.2,
       })
     );

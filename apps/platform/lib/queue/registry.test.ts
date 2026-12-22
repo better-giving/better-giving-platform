@@ -59,6 +59,16 @@ describe("msg() — dedupe keys are wire-format and must not drift", () => {
     // one message per notice row, and a notice row is one per owed row, kind
     // and round
     ["owed-notice", { id: "n1" }, "owed.notice_n1"],
+    [
+      "nowpayments-recheck",
+      {
+        payment_id: 42,
+        order_id: "d7",
+        parent_payment_id: null,
+        payment_status: "fin:ished",
+      },
+      "nowpayments.recheck_42_d7_0_finished",
+    ],
     ["partner-event", { id: "evt_1" }, "partner.event_evt_1"],
     ["reg-created", { id: "r1" }, "reg.created_r1"],
     [
@@ -129,6 +139,26 @@ describe("paypal-order-capture delivery", () => {
       delay_s: 300,
       retries: 5,
     });
+  });
+});
+
+describe("nowpayments-recheck dedupe", () => {
+  const claim = {
+    payment_id: 42,
+    order_id: "d7",
+    parent_payment_id: null,
+    payment_status: "finished",
+    fee: { currency: "usdc", depositFee: 0, serviceFee: 0, withdrawalFee: 0 },
+  } as const;
+
+  test.each([
+    { order_id: "d8" },
+    { parent_payment_id: 41 },
+    { payment_status: "refunded" },
+  ] as const)("a notice claiming %o is its own re-check", (o) => {
+    expect(msg("nowpayments-recheck", { ...claim, ...o }).dedupe).not.toBe(
+      msg("nowpayments-recheck", claim).dedupe
+    );
   });
 });
 
@@ -241,6 +271,8 @@ describe("msg() — delivery is wire-format too", () => {
     status: "02",
     updated_at: "2026-09-01T10:20:30.456Z",
     cancelled_at: "2026-10-02T12:30:45.678Z",
+    payment_id: 42,
+    payment_status: "finished",
   };
 
   test("every kind's msg() minus its payload", () => {
@@ -340,6 +372,12 @@ describe("msg() — delivery is wire-format too", () => {
           "dedupe": "lock_tx_7_2026-01-02T030405Z",
           "id": "lock-tx-created",
           "retries": 3,
+        },
+        "nowpayments-recheck": {
+          "dedupe": "nowpayments.recheck_42_O-1_0_finished",
+          "delay_s": 60,
+          "id": "nowpayments-recheck",
+          "retries": 5,
         },
         "owed-notice": {
           "dedupe": "owed.notice_x1",

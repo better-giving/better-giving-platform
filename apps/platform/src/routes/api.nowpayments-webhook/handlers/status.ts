@@ -1,6 +1,6 @@
 import { is_reversed, type TStatus } from "@/donations";
-import type { NP } from "@/nowpayments/types";
 import type { SettleState } from "$/pg/queries/donation";
+import type { IPaymentRef } from "./payment";
 
 export type Action =
   /** nothing to write; `alert` when ops should still hear of it */
@@ -43,7 +43,7 @@ const ignore = (why: string): Action => ({ op: "ignore", why });
  */
 export function transition(
   prior: SettleState | null,
-  ipn: Pick<NP.PaymentPayload, "payment_status" | "payment_id">,
+  ipn: Pick<IPaymentRef, "payment_status" | "payment_id">,
   flags: { repeat: boolean }
 ): Action {
   const status = ipn.payment_status;

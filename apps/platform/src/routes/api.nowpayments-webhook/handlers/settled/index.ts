@@ -6,7 +6,6 @@ import {
   settle_msgs,
 } from "@/donations";
 import { amnt_sum } from "@/donations/helpers";
-import type { NP } from "@/nowpayments/types";
 import { usdpu_of } from "@/nowpayments/usdpu";
 import { nowpayments } from "$/env";
 import { np } from "$/kit/nowpayments";
@@ -26,7 +25,7 @@ import {
 import type { DbOrTx } from "$/pg/queries/helpers";
 import { donations } from "$/pg/schema/donation";
 import { alert, alert_all } from "../alert";
-import { paid_amount, ref_of, to_settlement } from "../payment";
+import { type IPayment, paid_amount, ref_of, to_settlement } from "../payment";
 import { settle_rates } from "../rates";
 import { transition } from "../status";
 
@@ -56,7 +55,7 @@ type Blocked = Exclude<SettleOutcome, { op: "settled" }>;
 const settle_blocked = (
   id: string,
   state: SettleState,
-  payment: NP.PaymentPayload
+  payment: IPayment
 ): Blocked | { op: "settle"; late: boolean } => {
   const action = transition(state, payment, ORDER);
   switch (action.op) {
@@ -104,7 +103,7 @@ const requeue = async (row: IDonation | undefined) => {
  * rate would leave arrived funds unsettled once redelivery gives up
  */
 export const settle_upusd = async (
-  payment: NP.PaymentPayload,
+  payment: IPayment,
   prior: IDonation
 ): Promise<{ upusd: number; valued_by: IArrivalArgs["valued_by"] }> => {
   try {
@@ -121,7 +120,7 @@ export const settle_upusd = async (
 };
 
 export const handle_settled = async (
-  payment: NP.PaymentPayload,
+  payment: IPayment,
   prior: IDonation
 ): Promise<SettleOutcome> => {
   // spares a redelivery the rate lookups; rechecked under the row lock below
@@ -130,8 +129,6 @@ export const handle_settled = async (
   if (early.op !== "settle") return early;
 
   const rates = await settle_rates(payment);
-  const sttl = to_settlement(payment, rates, new Date().toISOString());
-  await alert_all(sttl.warnings);
 
   // what arrived, not the quote or an earlier confirming's figure — an
   // underpayment is accepted as a donation of it too
@@ -141,6 +138,11 @@ export const handle_settled = async (
     currency: prior.currency,
     upusd: rate.upusd,
   } satisfies IDonationUpdate;
+  const coin = amnt_sum(paid.amount);
+  const usd = coin / paid.upusd;
+
+  const sttl = to_settlement(payment, rates, usd, new Date().toISOString());
+  await alert_all(sttl.warnings);
 
   const result = calc_donation_settle({
     kind: "one-time",
@@ -173,12 +175,11 @@ export const handle_settled = async (
     if (now.op !== "settle") return { now, row: undefined };
     await donation_update(tx, result.order_id, { ...paid, ...result.patch });
     // last in the transaction: it takes the partner tenant's event lock
-    const coin = amnt_sum(paid.amount);
     const events = await settle_arrival(tx, {
       donation_id: result.order_id,
       coin: paid.currency,
       coin_amount: coin_str(coin),
-      usd: coin / paid.upusd,
+      usd,
       valued_by: rate.valued_by,
     });
     return { now, row: undefined, events };

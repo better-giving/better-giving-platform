@@ -5,7 +5,6 @@ import {
   settle_msgs,
 } from "@/donations";
 import { amnt_sum } from "@/donations/helpers";
-import type { NP } from "@/nowpayments/types";
 import { nowpayments } from "$/env";
 import { enqueue } from "$/kit/queue";
 import { push_events } from "$/partner/events";
@@ -18,7 +17,13 @@ import {
   settle_state_of,
 } from "$/pg/queries/donation";
 import { alert, alert_all } from "./alert";
-import { log_ipn, paid_amount, ref_of, to_settlement } from "./payment";
+import {
+  type IPayment,
+  log_ipn,
+  paid_amount,
+  ref_of,
+  to_settlement,
+} from "./payment";
 import { settle_rates } from "./rates";
 import { handle_refund } from "./refund";
 import { settle_upusd } from "./settled";
@@ -33,7 +38,7 @@ const REPEAT = { repeat: true };
  * cloned from the order and keyed by its own payment id.
  */
 export async function handle_repeat(
-  payment: NP.PaymentPayload,
+  payment: IPayment,
   order: IDonation
 ): Promise<void> {
   const ref = ref_of(payment);
@@ -103,10 +108,12 @@ export async function handle_repeat(
       const rates = await settle_rates(payment);
       // the order's rate when the coin has none now, as the order's own settle
       const rate = await settle_upusd(payment, order);
-      const sttl = to_settlement(payment, rates, new Date().toISOString());
+      const amount = paid_amount(payment, order, nowpayments.simulate);
+      const coin = amnt_sum(amount);
+      const usd = coin / rate.upusd;
+      const sttl = to_settlement(payment, rates, usd, new Date().toISOString());
       await alert_all(sttl.warnings);
 
-      const amount = paid_amount(payment, order, nowpayments.simulate);
       const result = calc_donation_settle({
         kind: "redeposit",
         order_id: order.id,
@@ -119,14 +126,13 @@ export async function handle_repeat(
       }
 
       // a partner's gift gets the clone as a payment of its own, with it
-      const coin = amnt_sum(amount);
       const put = await donation_put_once(result.row, (tx) =>
         settle_repeat(tx, {
           donation_id: result.row.id,
           repeat_of: order.id,
           coin: order.currency,
           coin_amount: coin_str(coin),
-          usd: coin / rate.upusd,
+          usd,
           valued_by: rate.valued_by,
         })
       );

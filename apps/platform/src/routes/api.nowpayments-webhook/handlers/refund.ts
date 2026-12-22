@@ -1,12 +1,11 @@
 import type { IDonation } from "@/donations";
-import type { NP } from "@/nowpayments/types";
 import { db } from "$/pg/db";
 import {
   donation_settle_state_locked,
   donation_update,
 } from "$/pg/queries/donation";
 import { reverse_charge, WHOLE } from "$/refund/reverse";
-import { ref_of } from "./payment";
+import { type IPayment, ref_of } from "./payment";
 import { type Action, transition } from "./status";
 
 /**
@@ -17,7 +16,7 @@ import { type Action, transition } from "./status";
  */
 export async function handle_refund(
   don: IDonation,
-  payment: NP.PaymentPayload,
+  payment: IPayment,
   flags: { repeat: boolean }
 ): Promise<Action> {
   const now = await db.transaction(async (tx) => {

@@ -5,6 +5,9 @@ const capture_exception_mock = vi.hoisted(() => vi.fn());
 const donation_get_mock = vi.hoisted(() => vi.fn());
 const write_on_mock = vi.hoisted(() => vi.fn());
 const send_alert_mock = vi.hoisted(() => vi.fn());
+const get_payment_mock = vi.hoisted(() => vi.fn());
+const enqueue_daily_mock = vi.hoisted(() => vi.fn());
+const schedule_mock = vi.hoisted(() => vi.fn());
 
 vi.mock("@sentry/core", () => ({
   captureException: capture_exception_mock,
@@ -16,7 +19,14 @@ vi.mock("$/env", () => ({
 vi.mock("$/kit/slack", () => ({
   aws_monitor: { send_alert: send_alert_mock },
 }));
-vi.mock("$/kit/queue", () => ({ enqueue: vi.fn() }));
+vi.mock("$/kit/queue", () => ({
+  enqueue: vi.fn(),
+  enqueue_daily: enqueue_daily_mock,
+  schedule: schedule_mock,
+}));
+vi.mock("$/kit/nowpayments", () => ({
+  np: { get_payment: get_payment_mock },
+}));
 vi.mock("$/pg/db", () => ({ db: {} }));
 vi.mock("$/pg/queries/donation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("$/pg/queries/donation")>()),
@@ -47,12 +57,19 @@ const hmac = (canonical: string, secret = "ipn-secret"): string =>
 
 /** payload keys written in sorted order, so the posted body is its own canonical form */
 const deliver = (payload: Record<string, unknown>): Promise<Response> => {
+  get_payment_mock.mockResolvedValue(payload);
   const body = JSON.stringify(payload);
   return invoke(post(body, { "x-nowpayments-sig": hmac(body) }));
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  get_payment_mock.mockReset();
+  get_payment_mock.mockResolvedValue({
+    order_id: "don-1",
+    payment_id: 42,
+    payment_status: "waiting",
+  });
 });
 
 describe("api.nowpayments-webhook action", () => {
@@ -103,7 +120,7 @@ describe("api.nowpayments-webhook action", () => {
     await expect(res.text()).resolves.toBe("ok");
     expect(write_on_mock).toHaveBeenCalledWith(
       "don-1",
-      JSON.parse(body),
+      expect.objectContaining(JSON.parse(body)),
       { repeat: false },
       "record",
       { via_extra: "42" }
@@ -161,6 +178,7 @@ describe("api.nowpayments-webhook action", () => {
     });
 
     expect(res.status).toBe(200);
+    expect(get_payment_mock).not.toHaveBeenCalled();
     expect(write_on_mock).not.toHaveBeenCalled();
     expect(handle_settled).not.toHaveBeenCalled();
     expect(capture_exception_mock).not.toHaveBeenCalled();
@@ -226,10 +244,60 @@ describe("api.nowpayments-webhook action", () => {
 
     expect(res.status).toBe(200);
     expect(handle_confirming).not.toHaveBeenCalled();
-    expect(handle_settled).toHaveBeenCalledWith(payload, prior);
+    expect(handle_settled).toHaveBeenCalledWith(
+      expect.objectContaining(payload),
+      prior
+    );
     const [alert] = send_alert_mock.mock.calls[0];
     expect(alert.title).toMatch(/partial/i);
     expect(alert.title).not.toMatch(/late/i);
     expect(alert.body).toContain("0.4 of 0.5 ETH");
+  });
+
+  it("acts on the looked-up payment without the donor's wallet or email", async () => {
+    donation_get_mock.mockResolvedValue({ id: "don-1", status: "intent" });
+    write_on_mock.mockResolvedValue({ op: "record" });
+    await deliver({
+      customer_email: "donor@test.com",
+      order_id: "don-1",
+      pay_address: "0xdonor",
+      payment_id: 42,
+      payment_status: "waiting",
+    });
+
+    const acted_on = JSON.stringify(write_on_mock.mock.calls[0]);
+    expect(acted_on).not.toContain("donor@test.com");
+    expect(acted_on).not.toContain("0xdonor");
+  });
+
+  it.each(["../v1/payment/42", "42?x=1", "1e3", 4.2, -42, null])(
+    "looks nothing up for a notice whose payment id is %s, and tells staff at once",
+    async (payment_id) => {
+      const res = await deliver({
+        order_id: "don-1",
+        payment_id,
+        payment_status: "finished",
+      });
+
+      expect(res.status).toBe(200);
+      expect(get_payment_mock).not.toHaveBeenCalled();
+      expect(handle_settled).not.toHaveBeenCalled();
+      expect(schedule_mock).not.toHaveBeenCalled();
+      expect(enqueue_daily_mock).toHaveBeenCalledOnce();
+    }
+  );
+
+  // the queue refuses a dedupe key with a colon in it, and slack renders markup
+  it("strips a forged notice's own values before they reach the queue key or the staff message", async () => {
+    const res = await deliver({
+      order_id: "<!channel>:don",
+      payment_id: "<https://x.test|7>",
+      payment_status: "fin:ished",
+    });
+
+    expect(res.status).toBe(200);
+    const [notice] = enqueue_daily_mock.mock.calls[0];
+    expect(notice.dedupe).toMatch(/^[\w.-]+$/);
+    expect(notice.payload.alert.body).not.toMatch(/[<>|]/);
   });
 });

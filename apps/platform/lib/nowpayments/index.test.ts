@@ -51,6 +51,27 @@ describe("nowpayments client", () => {
     expect(await client.find_payment(777)).toBeNull();
   });
 
+  it("a payment read for its current state throws on an unknown id", async () => {
+    fetch_mock().mockResolvedValueOnce(
+      new Response('{"message":"payment not found"}', { status: 404 })
+    );
+    const err = await client.get_payment(777).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NowpaymentsError);
+    expect((err as NowpaymentsError).http_status).toBe(404);
+  });
+
+  it("a payment read gives up at the caller's own time limit", async () => {
+    fetch_mock().mockImplementationOnce(
+      (req) =>
+        new Promise((_, reject) => {
+          const { signal } = req as Request;
+          signal.addEventListener("abort", () => reject(signal.reason));
+        })
+    );
+    const err = await client.get_payment(777, 5).catch((e: unknown) => e);
+    expect((err as Error).name).toBe("TimeoutError");
+  });
+
   it("a nowpayments outage while loading a payment is an error", async () => {
     fetch_mock().mockResolvedValueOnce(new Response("", { status: 503 }));
     const err = await client.find_payment(777).catch((e: unknown) => e);

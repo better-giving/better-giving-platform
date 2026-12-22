@@ -1,11 +1,11 @@
 import { donation_error as email } from "emails";
 import { report_error } from "#/errors/report";
 import type { IDonation } from "@/donations";
-import type { NP } from "@/nowpayments/types";
+import { usdpu_of } from "@/nowpayments/usdpu";
 import { send_email } from "$/email";
 import { np } from "$/kit/nowpayments";
 import { alert, alert_all } from "./alert";
-import { fee_usd, ref_of } from "./payment";
+import { fee_usd, type IPayment, ref_of } from "./payment";
 import { settle_rates } from "./rates";
 import type { Action } from "./status";
 import { write_on } from "./write";
@@ -20,16 +20,18 @@ import { write_on } from "./write";
  * `payment.failed`.
  */
 export async function handle_failed(
-  payment: NP.PaymentPayload,
+  payment: IPayment,
   order: IDonation
 ): Promise<Action> {
   const rates = await settle_rates(payment);
-  const fee = fee_usd(payment, rates.fee_usdpu);
+  const paid_usd =
+    payment.actually_paid * (await usdpu_of(np, payment.pay_currency));
+  const fee = fee_usd(payment, rates, paid_usd);
   await alert_all(fee.warnings);
 
   // ops reprocesses it, so the donor is not told it failed and the row stays
   // open for the `finished` that follows
-  const reprocessing_net = payment.actually_paid_at_fiat - 2 * fee.value;
+  const reprocessing_net = paid_usd - 2 * fee.value;
   if (reprocessing_net > 0) {
     await alert({
       title: "Failed payment can be reprocessed",

@@ -43,7 +43,7 @@ vi.mock("../pg/queries/queue-dedupe", () => ({
   queue_dedupe_sweep: async () => 0,
 }));
 
-const { enqueue, schedule, don_dist, DEDUPE_WINDOW_MS } =
+const { enqueue, enqueue_daily, schedule, don_dist, DEDUPE_WINDOW_MS } =
   await import("./queue");
 const { dedupe_key } = await import("./queue-cf");
 const { KINDS, msg } = await import("@/queue/registry");
@@ -55,6 +55,22 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+});
+
+describe("enqueue_daily", () => {
+  test("sends a key once a day, however far apart its repeats", async () => {
+    vi.useFakeTimers();
+    const notice = msg("tip-received", { id: "t1" } as never);
+
+    await enqueue_daily(notice);
+    vi.advanceTimersByTime(23 * 60 * 60 * 1000);
+    await enqueue_daily(notice);
+    expect(cf.sent).toHaveLength(1);
+
+    vi.advanceTimersByTime(60 * 60 * 1000);
+    await enqueue_daily(notice);
+    expect(cf.sent).toHaveLength(2);
+  });
 });
 
 describe("enqueue", () => {
