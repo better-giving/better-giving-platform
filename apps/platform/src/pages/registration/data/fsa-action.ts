@@ -2,7 +2,10 @@ import { type ActionFunction, href, redirect } from "react-router";
 import { safeParse } from "valibot";
 import { get_session, to_auth } from "#/.server/auth";
 import { gen_fsa_signing_url } from "#/.server/registration/gen-fsa-signing-url";
-import { fsa_template_eid } from "#/.server/registration/gen-fsa-signing-url/template";
+import {
+  fsa_template_eid,
+  is_2026_fsa_template,
+} from "#/.server/registration/gen-fsa-signing-url/template";
 import { reg_id_from_signer_eid } from "#/.server/registration/helpers";
 import { wizard_exit } from "#/pages/registration/data/step-loader";
 import { resp } from "@/helpers/https";
@@ -36,6 +39,18 @@ const signer_of = (
     org_hq_country: r.o_hq_country,
     agreement: agreement_of(merged),
   };
+};
+
+/** every attachment a answer the 2026 template fills field by field */
+const attachment_answered = (signer: IFsaSigner): boolean => {
+  const a = signer.agreement;
+  return [
+    a.project_name,
+    a.project_purpose,
+    a.project_activities,
+    a.project_locations,
+    a.project_public_results,
+  ].every((v) => v.trim().length > 0);
 };
 
 /** the step 3 documentation form and the sign-result page's retry both post
@@ -93,11 +108,17 @@ export const action: ActionFunction = async ({ request, params, url }) => {
     );
   }
 
+  const template_eid = fsa_template_eid(reg);
+  if (is_2026_fsa_template(template_eid) && !attachment_answered(signer)) {
+    throw resp.status(
+      400,
+      "Answer every question on the agreement, then sign."
+    );
+  }
+
   const from = new URL(url);
   from.pathname = href("/register/:reg_id/sign-result", { reg_id: rid });
   from.search = "";
-
-  const template_eid = fsa_template_eid(reg);
   const { url: signing_url, doc_eid } = await gen_fsa_signing_url(
     rid,
     signer,

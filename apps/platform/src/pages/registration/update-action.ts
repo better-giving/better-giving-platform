@@ -96,7 +96,11 @@ export const update_action =
     }
 
     const { update_type, ...fields } = upd8;
-    if (update_type === "org" && upd8.o_hq_country !== undefined) {
+    if (
+      update_type === "org" &&
+      upd8.o_hq_country !== undefined &&
+      upd8.o_hq_country !== reg.o_hq_country
+    ) {
       return resp.fail(
         400,
         "Change your country on the organization type step."

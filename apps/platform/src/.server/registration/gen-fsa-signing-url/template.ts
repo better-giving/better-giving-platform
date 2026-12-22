@@ -18,3 +18,11 @@ export const fsa_template_eid = (
   if (!eid) throw new Error("ANVIL_FSA_TEMPLATE_ID is not set");
   return eid;
 };
+
+/** whether a template takes the 2026 fill fields, read from the pinned eid
+ * itself: the default template takes the 2024 fields, and every other
+ * template takes the 2026 fields. */
+export const is_2026_fsa_template = (template_eid: string): boolean => {
+  if (template_eid === anvil.fsa_2026_template_id) return true;
+  return template_eid !== anvil.fsa_template_id;
+};

@@ -10,6 +10,9 @@ import { db } from "$/pg/db";
 import { reg_by_w9_weld_eid, reg_update_from } from "$/pg/queries/registration";
 import { registrations } from "$/pg/schema/registration";
 
+const W9_SIGNED_FAILED =
+  "We couldn't record the signed W-9. Please try again later.";
+
 /** where anvil sends a path b applicant after the `reg-w9` weld. the signed
  * document's eid is stored on the registration and the applicant goes back to
  * the project step, which shows the w-9 as signed. */
@@ -26,7 +29,15 @@ export const loader = async ({ request, url }: LoaderFunctionArgs) => {
   const reg = await reg_by_w9_weld_eid(weld_data_eid);
   if (!reg || reg.r_id !== ru.user.email) throw resp.status(403);
 
-  const { documentGroup, isAllComplete } = await weld_data_fn(weld_data_eid);
+  let weld_data: Awaited<ReturnType<typeof weld_data_fn>>;
+  try {
+    weld_data = await weld_data_fn(weld_data_eid);
+  } catch (err) {
+    if (err instanceof Response) throw err;
+    console.error(err);
+    return resp.fail(502, W9_SIGNED_FAILED);
+  }
+  const { documentGroup, isAllComplete } = weld_data;
   // Anvil can generate the documents before all signers finish.
   if (isAllComplete !== true || !documentGroup?.eid)
     throw resp.status(409, "W-9 not submitted");
