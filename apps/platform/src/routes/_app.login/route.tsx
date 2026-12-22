@@ -176,8 +176,8 @@ export const action = async ({ request, url }: Route.ActionArgs) => {
     }
 
     const headers = new Headers();
-    // one header per cookie. joined into one, the 30-day session cookie takes
-    // the 5-minute max-age of the session cache cookie after it.
+    // one header per cookie, so the 30-day session cookie and the 5-minute
+    // session cache cookie each keep their own max-age.
     for (const c of res.headers.getSetCookie()) headers.append("set-cookie", c);
     // asked_to is already a safe path. the lookup below only picks a home
     // when none was asked — a throw there is a 500 that drops this cookie.
