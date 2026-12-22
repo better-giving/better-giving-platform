@@ -20,10 +20,13 @@ export const fsa_template_eid = (
   return eid;
 };
 
-/** whether a template takes the 2026 fill fields, read from the pinned eid
- * itself: the default template takes the 2024 fields, and every other
- * template takes the 2026 fields. */
+/** whether a template takes the 2026 fill fields: the configured 2026
+ * template does, and the configured default template takes the 2024
+ * fields. with both configured they are the whole live set, so any other
+ * eid takes the 2024 fields; with no 2026 template configured, a
+ * non-default eid takes the 2026 fields. */
 export const is_2026_fsa_template = (template_eid: string): boolean => {
   if (template_eid === anvil.fsa_2026_template_id) return true;
-  return template_eid !== anvil.fsa_template_id;
+  if (template_eid === anvil.fsa_template_id) return false;
+  return !anvil.fsa_2026_template_id;
 };

@@ -403,6 +403,40 @@ describe("fsa action — documentation form", () => {
       o_fsa_signed_doc_url: null,
     });
   });
+
+  // with both templates configured they are the whole live set: a stored
+  // eid outside the pair takes the 2024 fields, so rotating the default
+  // template does not move a pinned signer onto the 2026 fill
+  test("a stored template outside the configured pair takes the 2024 fields", async () => {
+    await seed("01", {
+      ...READY,
+      o_fsa_template_eid: "tpl-first",
+      o_fsa_signing_url: "https://anvil.test/first",
+      o_fsa_doc_eid: "doc-0",
+    });
+    anvil_env.fsa_template_id = "tpl-moved";
+    anvil_env.fsa_2026_template_id = "tpl-2026";
+
+    const res = await post_docs();
+
+    expect(res.headers.get("location")).toBe("https://anvil.test/sign");
+    expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][3]).toBe("tpl-first");
+  });
+
+  test("a stored non-default template takes the 2026 fields with no 2026 template configured", async () => {
+    await seed("01", {
+      ...READY,
+      o_fsa_template_eid: "tpl-first",
+      o_fsa_signing_url: "https://anvil.test/first",
+      o_fsa_doc_eid: "doc-0",
+    });
+    anvil_env.fsa_template_id = "tpl-moved";
+
+    const res = await post_docs();
+
+    expect(res.status).toBe(400);
+    expect(gen_fsa_signing_url).not.toHaveBeenCalled();
+  });
 });
 
 describe("fsa action — sign-result retry", () => {
