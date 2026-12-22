@@ -130,16 +130,19 @@ describe("step 5 rows", () => {
       .toHaveAttribute("href", `/register/${RID}/details`);
   });
 
-  test("a 501(c)(3) has no documents or project row", async () => {
-    const Stub = stub(vi.fn());
-    const screen = await render(
-      <Stub initialEntries={[`/register/${RID}/5`]} />
-    );
+  test.each(["501c3", "other"])(
+    "%s has no documents or project row",
+    async (o_type) => {
+      const Stub = stub(vi.fn(), { o_type });
+      const screen = await render(
+        <Stub initialEntries={[`/register/${RID}/5`]} />
+      );
 
-    await expect
-      .element(screen.getByText("Banking", { exact: true }))
-      .toBeVisible();
-    expect(screen.getByText("Documents", { exact: true }).query()).toBeNull();
-    expect(screen.getByText("Project", { exact: true }).query()).toBeNull();
-  });
+      await expect
+        .element(screen.getByText("Banking", { exact: true }))
+        .toBeVisible();
+      expect(screen.getByText("Documents", { exact: true }).query()).toBeNull();
+      expect(screen.getByText("Project", { exact: true }).query()).toBeNull();
+    }
+  );
 });

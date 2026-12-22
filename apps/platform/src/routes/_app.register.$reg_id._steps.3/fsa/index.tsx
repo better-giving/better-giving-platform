@@ -205,8 +205,8 @@ export function FsaForm(props: Props) {
           {model_c && (
             <Field
               {...register("o_registration_number")}
-              label="EIN or registration number (optional)"
-              tooltip="Leave blank if the group has none."
+              label="EIN or registration number"
+              tooltip="Optional. Leave blank if the group has none."
               error={errors.o_registration_number?.message}
             />
           )}

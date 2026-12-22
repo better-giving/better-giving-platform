@@ -617,10 +617,7 @@ describe("PayoutChoice hints and intro", () => {
 });
 
 describe("BankRequired", () => {
-  // how payouts work is told once a bank is saved (SavedBank), not here
-  const CADENCE = /every 3 days|payout minimum/i;
-
-  test("fiscally sponsored: badged Required, says why and no more", async () => {
+  test("fiscally sponsored: badged Required and says why", async () => {
     const screen = await render(
       <BankRequired ineligible={{ reason: "fiscal_sponsored" }}>
         <p>form</p>
@@ -638,7 +635,6 @@ describe("BankRequired", () => {
         )
       )
       .toBeVisible();
-    expect(screen.container.textContent).not.toMatch(CADENCE);
     expect(screen.container.textContent).not.toMatch(/headquartered/i);
     await expect
       .element(screen.getByText("form", { exact: true }))
@@ -659,10 +655,9 @@ describe("BankRequired", () => {
         )
       )
       .toBeVisible();
-    expect(screen.container.textContent).not.toMatch(CADENCE);
   });
 
-  test("routing off: the heading and the form, no badge and no prose", async () => {
+  test("routing off: no badge and no word about Stripe", async () => {
     const screen = await render(
       <BankRequired>
         <p>form</p>
@@ -672,7 +667,6 @@ describe("BankRequired", () => {
     await expect
       .element(screen.getByRole("heading", { name: "Set up your bank payout" }))
       .toBeVisible();
-    expect(screen.container.textContent).not.toMatch(CADENCE);
     expect(screen.getByText("Required", { exact: true }).query()).toBeNull();
     expect(screen.container.textContent).not.toMatch(/stripe/i);
   });

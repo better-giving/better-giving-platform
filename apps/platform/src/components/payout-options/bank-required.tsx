@@ -8,8 +8,7 @@ import {
 
 export interface IBankRequired {
   /** why Stripe is out: the bank is then badged Required. absent when
-   *  Stripe isn't offered at all (routing off): no badge, and the note says
-   *  nothing about Stripe */
+   *  Stripe isn't offered at all (routing off): no badge and no note */
   ineligible?: TConnectIneligibility;
   /** the bank form, with its own Back and Submit */
   children: ReactNode;
