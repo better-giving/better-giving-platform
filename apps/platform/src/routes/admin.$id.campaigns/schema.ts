@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { story_length } from "#/components/rich-text/helpers";
-import { CAMPAIGN_TYPES } from "@/campaign";
+import { CAMPAIGN_SLUG_MAX, CAMPAIGN_TYPES } from "@/campaign";
 import {
   $,
   donate_method_id,
@@ -15,15 +15,12 @@ const https = v.pipe(v.string(), v.trim(), v.url("Enter a valid https link."));
 
 const link = "Enter the end of the link. Use letters, numbers, and - . _ ~.";
 
-/** a campaign link's cap, for a typed link and the one a name suggests */
-export const LINK_MAX_CHARS = 60;
-
-export const campaign_link = v.pipe(
+export const campaign_slug = v.pipe(
   v.string(),
   v.trim(),
   v.nonEmpty(link),
   segment_ref,
-  v.maxLength(LINK_MAX_CHARS, `Use ${LINK_MAX_CHARS} characters or fewer`)
+  v.maxLength(CAMPAIGN_SLUG_MAX, `Use ${CAMPAIGN_SLUG_MAX} characters or fewer`)
 );
 
 /** the story's cap, for the form's counter and for the save */
@@ -31,7 +28,7 @@ export const STORY_MAX_CHARS = 8000;
 
 export const campaign_body = v.object({
   name: v.pipe($, v.nonEmpty("Enter a name.")),
-  slug: campaign_link,
+  slug: campaign_slug,
   campaign_type: v.optional(v.picklist(CAMPAIGN_TYPES)),
   description_pt: v.pipe(
     $,

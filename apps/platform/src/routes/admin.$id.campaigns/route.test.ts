@@ -328,8 +328,8 @@ describe("campaign slug", () => {
     expect(row?.name).toBe("Winter drive");
   });
 
-  it("saves an edit to a published campaign with a 49-character link", async () => {
-    const slug = "winter-coats-and-warm-blankets-for-every-kid-2024";
+  it("saves an edit to a published campaign with a 45-character slug", async () => {
+    const slug = "winter-coats-and-warm-blankets-for-every-kids";
     const org = await npo("EIN-LONG", "long-org");
     await db().insert(campaigns).values({
       id: "camp-long",
@@ -358,7 +358,7 @@ describe("campaign slug", () => {
     expect(row).toMatchObject({ name: "Winter drive", slug, status: "live" });
   });
 
-  it("takes a new link of 60 characters and refuses 61", async () => {
+  it("takes a new slug of 45 characters and refuses 46", async () => {
     const org = await npo("EIN-CAP", "cap-org");
     const create = async (slug: string) =>
       outcome(
@@ -368,10 +368,10 @@ describe("campaign slug", () => {
           context: ctx(org.id),
         } as any)
       );
-    expect(await create("a".repeat(60))).toMatchObject({ status: 302 });
-    expect(await create("b".repeat(61))).toMatchObject({
+    expect(await create("a".repeat(45))).toMatchObject({ status: 302 });
+    expect(await create("b".repeat(46))).toMatchObject({
       status: 400,
-      error: "Use 60 characters or fewer",
+      error: "Use 45 characters or fewer",
       field: "slug",
     });
   });

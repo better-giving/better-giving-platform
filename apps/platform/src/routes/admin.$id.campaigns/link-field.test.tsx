@@ -191,33 +191,33 @@ describe("campaign link field", () => {
     }
   });
 
-  it("saves a link of 60 characters and refuses 61", async () => {
+  it("saves a slug of 45 characters and refuses 46", async () => {
     const on_save = vi.fn();
     const screen = await render_form(saved, "draft", false, BASE, on_save);
     const link = screen.getByLabelText("Campaign link", { exact: true });
     const save = screen.getByRole("button", { name: "Save", exact: true });
 
-    await link.fill("a".repeat(61));
+    await link.fill("a".repeat(46));
     await save.click();
     await expect
-      .element(screen.getByText("Use 60 characters or fewer", { exact: true }))
+      .element(screen.getByText("Use 45 characters or fewer", { exact: true }))
       .toBeVisible();
     expect(on_save).not.toHaveBeenCalled();
 
-    await link.fill("a".repeat(60));
+    await link.fill("a".repeat(45));
     await save.click();
     await vi.waitFor(() =>
       expect(on_save).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ slug: "a".repeat(60) })
+        expect.objectContaining({ slug: "a".repeat(45) })
       )
     );
   });
 
-  it("wraps a 60-character link with no hyphens in the publish confirmation at 375px", async () => {
+  it("wraps a 45-character slug with no hyphens in the publish confirmation at 375px", async () => {
     await page.viewport(375, 667);
     try {
       const screen = await render_form(
-        { ...saved, slug: "a".repeat(60) },
+        { ...saved, slug: "a".repeat(45) },
         "draft"
       );
       await screen
@@ -226,7 +226,7 @@ describe("campaign link field", () => {
       const dialog = screen.getByRole("dialog");
       await expect.element(dialog).toBeVisible();
       const el = dialog.element() as HTMLElement;
-      expect(el.textContent).toContain("a".repeat(60));
+      expect(el.textContent).toContain("a".repeat(45));
       expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth);
     } finally {
       await page.viewport(1280, 900);
