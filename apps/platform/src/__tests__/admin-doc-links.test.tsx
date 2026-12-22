@@ -57,6 +57,9 @@ describe("admin document links", () => {
     const screen = await mount(() => <ApplicationReview {...(props as any)} />);
 
     expect(href_of(link_to(screen, /id-aaa/))).toBe(through_docs("id-aaa.pdf"));
+    await expect
+      .element(link_to(screen, /id-aaa/))
+      .not.toHaveTextContent("r2:");
     expect(href_of(link_to(screen, /reg-bbb/))).toBe(
       through_docs("reg-bbb.pdf")
     );
