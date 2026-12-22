@@ -2,6 +2,7 @@ import { format } from "date-fns";
 import type { IFsaSigner } from "@/reg";
 import { anvil as anvil_env } from "$/env";
 import { anvil } from "$/kit/anvil";
+import { is_2026_fsa_template } from "./template";
 
 interface Eids {
   packet: string;
@@ -46,7 +47,7 @@ export const etch_eids = async (
 
   const fill_data = fsa_fill(
     signer,
-    template_eid === anvil_env.fsa_2026_template_id,
+    is_2026_fsa_template(template_eid),
     new Date()
   );
 
