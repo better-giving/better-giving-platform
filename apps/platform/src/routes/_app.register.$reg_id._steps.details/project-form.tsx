@@ -282,9 +282,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
           type="button"
           className="btn btn-secondary"
           disabled={busy}
-          aria-describedby={
-            errors.w9_signed?.message ? w9_error_id : undefined
-          }
+          aria-describedby={errors.w9_signed?.message ? w9_error_id : undefined}
           onClick={start_w9}
         >
           <LoadText is_loading={w9.state !== "idle"} text="Opening..">
