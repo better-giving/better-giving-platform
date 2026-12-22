@@ -103,6 +103,7 @@ export async function payment_of(
       coin_parts: sql<number>`${donations.amount_base} + ${donations.amount_tip} + ${donations.amount_fee_allowance}`,
       occurred_at: donations.updated_at,
       dist_status: dists.status,
+      net: dists.net,
       alloc: dists.alloc,
       routed_to: dists.stripe_routed_to,
       transfer_id: dists.stripe_transfer_id,
@@ -148,6 +149,7 @@ export async function payment_of(
     amount: row.arrival?.amount ?? row.amount,
     currency: row.currency,
     fee: null,
+    net_usd: row.net === null ? null : decimal_str(row.net),
     occurred_at: new Date(row.occurred_at).toISOString(),
     ...(arrival && { arrival }),
     ...split_of(
