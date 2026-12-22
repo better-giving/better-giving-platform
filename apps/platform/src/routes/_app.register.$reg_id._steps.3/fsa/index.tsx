@@ -366,7 +366,7 @@ function Section({ title, sub, children }: ISection) {
 function FromProject({ reg }: Props) {
   const people = reg.o_responsible_individuals ?? [];
   return (
-    <dl className="grid divide-y divide-gray-6 border-y border-gray-6">
+    <dl className="grid divide-y divide-hairline border-y border-hairline">
       <FromProjectRow term="Expected budget for the next 12 months">
         {reg.o_budget_doc ? (
           <ExtLink href={doc_href(reg.o_budget_doc)} className="link">
