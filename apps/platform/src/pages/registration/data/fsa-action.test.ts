@@ -14,8 +14,8 @@ import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
 
-/** the deployed template config, changed between packets by the tests that
- * prove a row keeps the template its first packet was cast from */
+/** the deployed template config; tests move it between packets to prove
+ * a row keeps its first packet's template */
 const TPL_2024 = "tpl-2024";
 const anvil_env = vi.hoisted(() => ({
   fsa_template_id: "" as string | undefined,

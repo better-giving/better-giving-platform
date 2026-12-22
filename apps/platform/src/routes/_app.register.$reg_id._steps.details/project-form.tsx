@@ -46,8 +46,8 @@ interface IProjectForm extends IStepSubmit {
 
 const NO_PERSON = { name: "", role: "", email: "", id_doc: "" };
 
-/** the w-9 is signed on anvil, which is a full page away: what was typed
- * before leaving is kept here for the tab, and put back on return */
+/** the w-9 signs on anvil, a full page away: the draft keeps this tab's
+ * entries and restores them on return */
 const draft_key = (reg_id: string) => `reg-project-draft:${reg_id}`;
 
 const defaults_of = (reg: IReg): IProjectFv => {

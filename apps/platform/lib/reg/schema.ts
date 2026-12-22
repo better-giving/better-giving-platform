@@ -456,8 +456,8 @@ export interface IRegIdentity {
 
 /** what only the server writes for the u.s. fiscal sponsorship paths */
 export interface IRegUsFsPaths {
-  /** weld-data eid of the w-9 form the applicant was last sent to; the
-   * callback accepts only this one */
+  /** weld-data eid of the applicant's current w-9 form; the callback
+   * accepts only this one */
   o_w9_weld_eid?: string | null;
   /** document group eid of the signed w-9 */
   o_w9_doc_eid?: string | null;
