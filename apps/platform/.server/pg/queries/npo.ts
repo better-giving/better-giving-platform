@@ -29,8 +29,8 @@ export { npo_donor_count } from "./donor";
 type NpoRow = typeof npos.$inferSelect;
 type NpoInsert = typeof npos.$inferInsert;
 
-// Project listings need a unique key, but their grantee's number belongs to
-// the agreement. Only a complete internal key is reserved.
+// project listings need a unique key, but their grantee's number belongs to
+// the agreement. only a complete internal key is reserved.
 export const project_registration_number = () =>
   `project:${globalThis.crypto.randomUUID()}`;
 

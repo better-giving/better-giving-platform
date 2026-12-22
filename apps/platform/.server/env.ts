@@ -68,9 +68,9 @@ export const ai_gateway = {
 
 export const anvil = {
   api_key: process.env.ANVIL_API_KEY,
-  /** Default template for new packets and for unversioned 2024 packets. */
+  /** the default template for new packets and for unversioned 2024 packets */
   fsa_template_id: process.env.ANVIL_FSA_TEMPLATE_ID,
-  /** Optional December 2026 template for first-time signing packets. */
+  /** the optional December 2026 template for first-time signing packets */
   fsa_2026_template_id:
     process.env.ANVIL_FSA_2026_TEMPLATE_ID?.trim() || undefined,
   org_slug: process.env.ANVIL_ORG_SLUG,

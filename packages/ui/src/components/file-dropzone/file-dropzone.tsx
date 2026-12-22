@@ -291,7 +291,7 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
       )}
       {props.document_hint && <FileUpload.HiddenInput />}
 
-      {/* The link sits outside the button so each has a separate accessible name. */}
+      {/* the link sits outside the button so each has a separate accessible name. */}
       {!stored && is_url(props.value) && props.view_href && (
         <ExtLink
           href={props.view_href(props.value)}

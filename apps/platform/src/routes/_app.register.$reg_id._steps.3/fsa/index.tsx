@@ -103,7 +103,7 @@ export function FsaForm(props: Props) {
     event.preventDefault();
     if (busy || entity_issue) return;
 
-    // An existing packet may have only a project description, without Attachment A.
+    // an existing packet may have only a project description, without attachment a.
     //signed agreement and user didn't change any answers
     if (!isDirty && reg.o_fsa_signed_doc_url) {
       return navigate(`../${steps.banking}`);

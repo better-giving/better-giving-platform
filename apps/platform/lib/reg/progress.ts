@@ -146,7 +146,7 @@ export class Progress {
         o_project_description: pd,
         o_legal_entity_type: lt,
       } = r;
-      // A single project description satisfies the 2024 agreement.
+      // a single project description satisfies the 2024 agreement.
       if (poi && por && rn && lt && (pd || grantee)) {
         return {
           r_proof_of_identity: poi,
