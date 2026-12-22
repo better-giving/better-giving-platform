@@ -1,18 +1,47 @@
-import { ArrowDownToLine, CircleCheck } from "lucide-react";
-import { href, Link, useNavigation, useRouteLoaderData } from "react-router";
-import { next_step } from "#/pages/registration/routes";
+import { ArrowDownToLine, CircleCheck, LoaderCircle } from "lucide-react";
+import { useEffect } from "react";
+import {
+  href,
+  Link,
+  useNavigation,
+  useRevalidator,
+  useRouteLoaderData,
+} from "react-router";
+import { steps } from "#/pages/registration/routes";
 import type { Reg$IdData } from "#/pages/registration/types";
 import { Progress } from "@/reg/progress";
 import type { SignerCompleteQueryParams } from "./types";
+
+const RECHECK_MS = 2000;
 
 export default function Success({
   documentGroupEid,
 }: SignerCompleteQueryParams) {
   const navigation = useNavigation();
+  const { revalidate, state } = useRevalidator();
   const { reg, connect_routing } = useRouteLoaderData(
     "routes/_app.register.$reg_id"
   ) as Reg$IdData;
   const step = new Progress(reg, connect_routing).step;
+  const saved = !!reg.o_fsa_signed_doc_url;
+
+  // anvil returns the signer here before its webhook saves the signed
+  // agreement, and banking opens only once it is saved
+  useEffect(() => {
+    if (saved || state !== "idle") return;
+    const id = setTimeout(revalidate, RECHECK_MS);
+    return () => clearTimeout(id);
+  }, [saved, state, revalidate]);
+
+  if (!saved) {
+    return (
+      <div role="status" className="grid justify-items-center text-center">
+        <LoaderCircle className="text-primary pictogram-lg animate-spin" />
+        <h1 className="text-2xl mt-10 mb-4">Saving your signature</h1>
+        <p>This usually takes a few seconds. You don't need to sign again.</p>
+      </div>
+    );
+  }
 
   const is_loading = navigation.state === "loading";
 
@@ -36,7 +65,7 @@ export default function Success({
         className="w-full max-w-105 btn btn-primary mt-4"
         to={`${href("/register/:reg_id", {
           reg_id: reg.id,
-        })}/${next_step[step]}`}
+        })}/${step === 5 ? steps.summary : steps.banking}`}
       >
         {is_loading ? "Loading..." : "Continue"}
       </Link>
