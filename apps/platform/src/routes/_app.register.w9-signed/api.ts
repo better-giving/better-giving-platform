@@ -29,32 +29,31 @@ export const loader = async ({ request, url }: LoaderFunctionArgs) => {
   const reg = await reg_by_w9_weld_eid(weld_data_eid);
   if (!reg || reg.r_id !== ru.user.email) throw resp.status(403);
 
-  let weld_data: Awaited<ReturnType<typeof weld_data_fn>>;
   try {
-    weld_data = await weld_data_fn(weld_data_eid);
+    const weld_data = await weld_data_fn(weld_data_eid);
+    const { documentGroup, isAllComplete } = weld_data;
+    // anvil can generate the documents before all signers finish.
+    if (isAllComplete !== true || !documentGroup?.eid)
+      throw resp.status(409, "W-9 not submitted");
+
+    const saved = await reg_update_from(
+      db,
+      reg.id,
+      EDITABLE,
+      {
+        o_w9_doc_eid: documentGroup.eid,
+      },
+      and(
+        eq(registrations.o_type, "us-model-c"),
+        eq(registrations.o_w9_weld_eid, weld_data_eid)
+      )
+    );
+    if (!saved.won) throw resp.status(409, "application is not editable");
   } catch (err) {
     if (err instanceof Response) throw err;
     console.error(err);
     throw resp.status(500, W9_SIGNED_FAILED);
   }
-  const { documentGroup, isAllComplete } = weld_data;
-  // anvil can generate the documents before all signers finish.
-  if (isAllComplete !== true || !documentGroup?.eid)
-    throw resp.status(409, "W-9 not submitted");
-
-  const saved = await reg_update_from(
-    db,
-    reg.id,
-    EDITABLE,
-    {
-      o_w9_doc_eid: documentGroup.eid,
-    },
-    and(
-      eq(registrations.o_type, "us-model-c"),
-      eq(registrations.o_w9_weld_eid, weld_data_eid)
-    )
-  );
-  if (!saved.won) throw resp.status(409, "application is not editable");
 
   return redirect(`/register/${reg.id}/${steps.fs_details}`);
 };
