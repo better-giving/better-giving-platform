@@ -168,6 +168,14 @@ describe("agreement_of", () => {
     );
   });
 
+  it("leaves the registration number empty when a path b grantee has none", () => {
+    const a = agreement_of(
+      reg({ o_type: "us-model-c", o_name: "Westside Tenants Mutual Aid" })
+    );
+
+    expect(a.registration_number).toBe("");
+  });
+
   it("leaves unanswered attachment lines out of the description", () => {
     const a = agreement_of(
       reg({
