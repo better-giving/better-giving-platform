@@ -269,7 +269,7 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
           {!props.document_hint && <FileUpload.HiddenInput />}
           {props.document_hint && !props.value ? (
             <>
-              <FileUp aria-hidden className="size-6" />
+              <FileUp aria-hidden className="size-5" />
               <span className="font-medium text-gray-12 max-sm:hidden pointer-coarse:hidden">
                 {api.dragging ? (
                   "Drop the file here"
