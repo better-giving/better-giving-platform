@@ -371,7 +371,7 @@ export function CampaignForm({
         >
           <div className="p-6 grid gap-4">
             <h2 className="text-lg font-bold">{ASK[ask].title}</h2>
-            <p>
+            <p className="min-w-0">
               {ask === "publish"
                 ? publish_lock_body(`${link_base ?? ""}${values.slug.trim()}`)
                 : ASK[ask].body}

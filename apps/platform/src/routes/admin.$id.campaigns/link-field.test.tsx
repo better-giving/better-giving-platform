@@ -212,4 +212,24 @@ describe("campaign link field", () => {
       )
     );
   });
+
+  it("wraps a 60-character link with no hyphens in the publish confirmation at 375px", async () => {
+    await page.viewport(375, 667);
+    try {
+      const screen = await render_form(
+        { ...saved, slug: "a".repeat(60) },
+        "draft"
+      );
+      await screen
+        .getByRole("button", { name: "Publish", exact: true })
+        .click();
+      const dialog = screen.getByRole("dialog");
+      await expect.element(dialog).toBeVisible();
+      const el = dialog.element() as HTMLElement;
+      expect(el.textContent).toContain("a".repeat(60));
+      expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth);
+    } finally {
+      await page.viewport(1280, 900);
+    }
+  });
 });
