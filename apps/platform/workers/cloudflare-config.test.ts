@@ -157,51 +157,11 @@ describe("cloudflare.config.ts stages", () => {
       expect(w).not.toHaveProperty("triggers");
       expect(w.name).toBe("better-giving-platform");
     }
-    const test_stage = [
-      (await load_config("test", true)).worker,
-      (await load_config("test", false, true)).worker,
-    ];
-    for (const w of test_stage) {
-      expect(w).not.toHaveProperty("triggers");
-      expect(w.name).toBe("better-giving-platform");
-      expect(texts(w).STAGE).toBe("test");
-      expect(w.env.HYPERDRIVE).toMatchObject({
-        id: "86438f0fa90d4cca9bc77fa1b13e8f68",
-      });
-      expect(bucket(w, "UPLOADS_BUCKET")).toBe("bg-platform-blob-public-test");
-    }
-  });
-
-  // `cf deploy` turns both addresses on when the config leaves them out
-  test("the test stage answers only on its own domain, and the other stages leave that setting out", async () => {
-    expect(await load("test")).toMatchObject({
-      workersDev: false,
-      previewUrls: false,
-    });
-    const untouched = [
-      await load(),
-      await load("production"),
-      (await load_config(undefined, true)).worker,
-      (await load_config(undefined, false, true)).worker,
-      (await load_config("production", true)).worker,
-      (await load_config("production", false, true)).worker,
-      (await load_config("test", true)).worker,
-      (await load_config("test", false, true)).worker,
-    ];
-    for (const w of untouched) {
-      expect(w).not.toHaveProperty("workersDev");
-      expect(w).not.toHaveProperty("previewUrls");
-    }
   });
 
   test("logs and traces are on across stages and previews, and the compatibility flags hold", async () => {
     const preview = (await load_config(undefined, true)).worker;
-    for (const w of [
-      await load(),
-      await load("production"),
-      await load("test"),
-      preview,
-    ]) {
+    for (const w of [await load(), await load("production"), preview]) {
       expect(w.observability?.enabled).toBe(true);
       expect(w.observability?.logs?.enabled).toBe(true);
       expect(w.observability?.traces?.enabled).toBe(true);
@@ -293,12 +253,7 @@ describe("cloudflare.config.ts stages", () => {
   // magic-link, password-reset and photo-upload urls carry tokens in query params
   test("query strings, which carry api keys and tokens, stay out of logged and traced urls", async () => {
     const preview = (await load_config(undefined, true)).worker;
-    for (const w of [
-      await load(),
-      await load("production"),
-      await load("test"),
-      preview,
-    ]) {
+    for (const w of [await load(), await load("production"), preview]) {
       expect(w.observability?.redactQueryString).toBe(true);
     }
   });
@@ -376,11 +331,7 @@ describe("cloudflare.config.ts stages", () => {
   });
 
   test("no text var is empty or a placeholder", async () => {
-    for (const w of [
-      await load(),
-      await load("production"),
-      await load("test"),
-    ]) {
+    for (const w of [await load(), await load("production")]) {
       for (const [key, value] of Object.entries(texts(w))) {
         expect(value, key).toEqual(expect.any(String));
         expect(value, key).not.toBe("");
@@ -413,11 +364,10 @@ describe("cloudflare.config.ts stages", () => {
   });
 
   // the build-only keys are read from the shell, never by the worker
-  test("every server key that is neither a secret, optional nor build-only is declared on every stage", async () => {
+  test("every server key that is neither a secret, optional nor build-only is declared on both stages", async () => {
     const { SERVER_KEYS, OPTIONAL_KEYS } = await import("../lib/env");
     const staging = await load();
     const production = await load("production");
-    const test_stage = await load("test");
     const secret = new Set([
       ...of_type(staging, "secret"),
       ...of_type(production, "secret"),
@@ -431,7 +381,7 @@ describe("cloudflare.config.ts stages", () => {
         !(OPTIONAL_KEYS as readonly string[]).includes(k)
     );
     expect(needed.length).toBeGreaterThan(10);
-    for (const w of [staging, production, test_stage]) {
+    for (const w of [staging, production]) {
       for (const k of needed) expect(texts(w), k).toHaveProperty(k);
     }
   });
@@ -484,13 +434,10 @@ describe("cloudflare.config.ts stages", () => {
   test("each stage binds Cloudflare AI and declares its own AI_GATEWAY_ID", async () => {
     const staging = await load();
     const production = await load("production");
-    const test_stage = await load("test");
     expect(of_type(staging, "ai")).toEqual(["AI"]);
     expect(of_type(production, "ai")).toEqual(["AI"]);
-    expect(of_type(test_stage, "ai")).toEqual(["AI"]);
     expect(texts(staging).AI_GATEWAY_ID).toBe("bg-platform-staging");
     expect(texts(production).AI_GATEWAY_ID).toBe("better-giving-platform");
-    expect(texts(test_stage).AI_GATEWAY_ID).toBe("bg-platform-test");
   });
 
   // literals, not the config's own SECRETS list: a name dropped from it must
@@ -523,8 +470,7 @@ describe("cloudflare.config.ts stages", () => {
       of_type(w, "rate-limit").map((k) => (w.env[k] as IBinding).namespace);
     const staging = await load();
     const production = await load("production");
-    const test_stage = await load("test");
-    for (const w of [staging, production, test_stage]) {
+    for (const w of [staging, production]) {
       for (const rule of RULES.filter((r) => r.period !== 300)) {
         const b = w.env[limiter_name(rule)];
         expect(b?.type, limiter_name(rule)).toBe("rate-limit");
@@ -534,16 +480,10 @@ describe("cloudflare.config.ts stages", () => {
     }
     const shared = ids(staging).filter((id) => ids(production).includes(id));
     expect(shared).toEqual([]);
-    const all_ids = [...ids(staging), ...ids(production), ...ids(test_stage)];
-    expect(new Set(all_ids).size).toBe(all_ids.length);
   });
 
-  test("the shared-window Durable Object is a sqlite class on every stage", async () => {
-    for (const w of [
-      await load(),
-      await load("production"),
-      await load("test"),
-    ]) {
+  test("the shared-window Durable Object is a sqlite class on both stages", async () => {
+    for (const w of [await load(), await load("production")]) {
       expect(w.exports?.RateLimitWindow).toMatchObject({
         type: "durable-object",
         storage: "sqlite",
@@ -555,30 +495,24 @@ describe("cloudflare.config.ts stages", () => {
   test("production restates the bucket and email bindings staging has", async () => {
     const staging = await load();
     const production = await load("production");
-    const test_stage = await load("test");
-    for (const w of [staging, production, test_stage]) {
+    for (const w of [staging, production]) {
       expect(of_type(w, "r2")).toEqual(["DOCS_BUCKET", "UPLOADS_BUCKET"]);
       expect(of_type(w, "send-email")).toEqual(["EMAIL"]);
     }
   });
 
   // the db opens on this binding on every stage and fails without it
-  // (.server/pg/db-pool.ts), so every stage declares it, each with its own config
-  test("every stage binds HYPERDRIVE, each with its own config id", async () => {
+  // (.server/pg/db-pool.ts), so both declare it, each with its own config
+  test("both stages bind HYPERDRIVE, each with its own config id", async () => {
     const staging = await load();
     const production = await load("production");
-    const test_stage = await load("test");
     expect(of_type(staging, "hyperdrive")).toEqual(["HYPERDRIVE"]);
     expect(of_type(production, "hyperdrive")).toEqual(["HYPERDRIVE"]);
-    expect(of_type(test_stage, "hyperdrive")).toEqual(["HYPERDRIVE"]);
     expect(staging.env.HYPERDRIVE).toMatchObject({
       id: "2cf3ba18b52e4d5c8aeda999b63ffbac",
     });
     expect(production.env.HYPERDRIVE).toMatchObject({
       id: "c016e85fa44e49d1bffac9e77c05e3c5",
-    });
-    expect(test_stage.env.HYPERDRIVE).toMatchObject({
-      id: "86438f0fa90d4cca9bc77fa1b13e8f68",
     });
   });
 
@@ -603,7 +537,7 @@ describe("cloudflare.config.ts stages", () => {
     ]) {
       vi.stubEnv(name, sentinel);
     }
-    for (const stage of [undefined, "production", "test"]) {
+    for (const stage of [undefined, "production"]) {
       const config = await load_config(stage);
       const out = serialized(config);
       expect(out).not.toMatch(/postgres(ql)?:\/\//i);
@@ -627,7 +561,7 @@ describe("cloudflare.config.ts stages", () => {
       "WORKERS_CI_COMMIT_SHA",
       "WATCH_REPORT_DEPENDENCIES",
     ];
-    for (const stage of [undefined, "production", "test"]) {
+    for (const stage of [undefined, "production"]) {
       const reads = await env_reads(stage);
       expect(reads.filter((name) => !allowed.includes(name))).toEqual([]);
     }
@@ -637,7 +571,6 @@ describe("cloudflare.config.ts stages", () => {
   test("each stage binds distinct public and private bucket names", async () => {
     const staging = await load();
     const production = await load("production");
-    const test_stage = await load("test");
     expect(bucket(production, "UPLOADS_BUCKET")).toBe(
       "bg-platform-blob-public"
     );
@@ -648,62 +581,6 @@ describe("cloudflare.config.ts stages", () => {
     expect(bucket(staging, "DOCS_BUCKET")).toBe(
       "bg-platform-blob-private-staging"
     );
-    expect(bucket(test_stage, "UPLOADS_BUCKET")).toBe(
-      "bg-platform-blob-public-test"
-    );
-    expect(bucket(test_stage, "DOCS_BUCKET")).toBe(
-      "bg-platform-blob-private-test"
-    );
-  });
-});
-
-describe("cloudflare.config.ts test stage", () => {
-  test("serves test.better.giving from its own worker, with staging's sandbox services", async () => {
-    const w = await load("test");
-    const staging = await load();
-    expect(w.name).toBe("bg-platform-test");
-    const { HOSTED_SITE_ORIGIN_OVERRIDES: _, ...sandbox } = texts(staging);
-    expect(texts(w)).toEqual({
-      ...sandbox,
-      STAGE: "test",
-      AI_GATEWAY_ID: "bg-platform-test",
-      BASE_URL: "https://test.better.giving",
-      SITE_DOMAIN: "test.better.giving",
-      TURNSTILE_SITE_KEY: "0x4AAAAAAG8CnPe8WRooZWXF",
-      UPLOADS_PUBLIC_URL: "https://pub-4e6bd7d052cf435481240dbdb2446a89.r2.dev",
-    });
-    expect(of_type(w, "secret")).toEqual(of_type(staging, "secret"));
-    expect(crons_of(w)).toEqual([]);
-  });
-
-  // a shared store would let a check on this site write into the hosted
-  // project's data or production's
-  test("shares no database, bucket, queue or rate limit with another stage", async () => {
-    const stores = (w: IConfig["worker"]) => [
-      (w.env.HYPERDRIVE as { id?: string }).id,
-      bucket(w, "UPLOADS_BUCKET"),
-      bucket(w, "DOCS_BUCKET"),
-      w.env.QUEUE?.name,
-      w.env.QUEUE_DLQ?.name,
-      ...of_type(w, "rate-limit").map((k) => w.env[k]?.namespace),
-    ];
-    const own = stores(await load("test"));
-    expect(own.every(Boolean)).toBe(true);
-    const others = [
-      ...stores(await load()),
-      ...stores(await load("production")),
-    ];
-    expect(own.filter((s) => others.includes(s))).toEqual([]);
-  });
-
-  test("binds no hosting worker, while staging and production do", async () => {
-    const test_stage = await load("test");
-    expect(test_stage.env).not.toHaveProperty("HOSTING_CONTROL");
-    expect(test_stage.env).not.toHaveProperty("TENANT_INGRESS");
-    for (const w of [await load(), await load("production")]) {
-      expect(w.env).toHaveProperty("HOSTING_CONTROL");
-      expect(w.env).toHaveProperty("TENANT_INGRESS");
-    }
   });
 });
 
@@ -711,8 +588,7 @@ describe("cloudflare.config.ts queues", () => {
   test("each stage binds its own queue and dead letter queue, and consumes the first", async () => {
     const staging = await load();
     const production = await load("production");
-    const test_stage = await load("test");
-    for (const w of [staging, production, test_stage]) {
+    for (const w of [staging, production]) {
       expect(of_type(w, "queue")).toEqual(["QUEUE", "QUEUE_DLQ"]);
       const [consumer, ...rest] = consumers_of(w);
       expect(rest).toEqual([]);
@@ -724,8 +600,6 @@ describe("cloudflare.config.ts queues", () => {
     expect(staging.env.QUEUE_DLQ?.name).toBe("bg-platform-staging-dlq");
     expect(production.env.QUEUE?.name).toBe("better-giving-platform-queue");
     expect(production.env.QUEUE_DLQ?.name).toBe("better-giving-platform-dlq");
-    expect(test_stage.env.QUEUE?.name).toBe("bg-platform-test-queue");
-    expect(test_stage.env.QUEUE_DLQ?.name).toBe("bg-platform-test-dlq");
   });
 
   test("no queue name is shared between the stages", async () => {
@@ -733,22 +607,13 @@ describe("cloudflare.config.ts queues", () => {
       const w = await load(stage);
       return [w.env.QUEUE?.name, w.env.QUEUE_DLQ?.name];
     };
-    const [staging, production, test_stage] = [
-      await names(),
-      await names("production"),
-      await names("test"),
-    ];
-    const all = [...staging, ...production, ...test_stage];
-    expect(new Set(all).size).toBe(all.length);
+    const [staging, production] = [await names(), await names("production")];
+    expect(staging.filter((n) => production.includes(n))).toEqual([]);
   });
 
   // the nav ledger and the weekly country totals are written without a lock
   test("each stage runs one batch at a time", async () => {
-    for (const w of [
-      await load(),
-      await load("production"),
-      await load("test"),
-    ]) {
+    for (const w of [await load(), await load("production")]) {
       expect(consumers_of(w)[0]?.maxConcurrency).toBe(1);
     }
   });
@@ -758,11 +623,7 @@ describe("cloudflare.config.ts queues", () => {
   test("the consumer's max_retries covers the most retries any kind takes", async () => {
     const { KINDS, retries_of } = await import("../lib/queue/registry");
     const most = Math.max(...KINDS.map(retries_of));
-    for (const w of [
-      await load(),
-      await load("production"),
-      await load("test"),
-    ]) {
+    for (const w of [await load(), await load("production")]) {
       expect(consumers_of(w)[0]?.maxRetries).toBeGreaterThanOrEqual(most);
     }
   });
