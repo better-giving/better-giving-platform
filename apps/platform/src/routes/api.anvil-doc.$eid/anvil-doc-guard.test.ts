@@ -141,7 +141,7 @@ describe("anvil doc download", () => {
     expect(download).not.toHaveBeenCalled();
   });
 
-  it("passes anvil's status through when the download fails", async () => {
+  it("shows a message, not a file, when the download fails", async () => {
     download.mockResolvedValue(
       new Response("no such document", { status: 404 })
     );
@@ -149,6 +149,10 @@ describe("anvil doc download", () => {
     const res = await call(FSA);
 
     expect(res.status).toBe(404);
+    // the browser would save an attachment, and the applicant would open an
+    // error as if it were their document
+    expect(res.headers.get("content-disposition")).toBeNull();
+    expect(await res.text()).toContain("Try again");
   });
 
   it("never reaches anvil without an eid", async () => {

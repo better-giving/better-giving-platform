@@ -55,10 +55,15 @@ export const loader: LoaderFunction = async ({ request, params: { eid } }) => {
     }
   }
 
-  const { body, status } = await download_documents(eid);
+  const doc = await download_documents(eid);
+  if (!doc.ok) {
+    return resp.status(
+      doc.status,
+      "We couldn't download this document. Try again in a few minutes."
+    );
+  }
 
-  return new Response(body, {
-    status,
+  return new Response(doc.body, {
     headers: {
       "content-type": "application/zip",
       "content-disposition": `attachment; filename="${filename}"`,
