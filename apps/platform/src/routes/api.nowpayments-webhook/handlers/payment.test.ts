@@ -70,14 +70,16 @@ describe("to_settlement", () => {
     ]);
   });
 
-  it.each([
-    ["under the limit is kept, with no warning", 109, 109, 0],
-    ["over the limit is recorded at it, with a warning", 5000, 110, 1],
-  ])("a fee %s", (_, depositFee, recorded, warned) => {
-    // $1000 arrived and $990 came out: 1000 * 1.1 - 990
+  it("keeps a fee just under the limit, with no warning", () => {
+    // $1000 arrived and $990 came out, so the limit is 1000 * 1.1 - 990 = 110
     const { value, warnings } = to_settlement(
       payment({
-        fee: { currency: "usdc", depositFee, serviceFee: 0, withdrawalFee: 0 },
+        fee: {
+          currency: "usdc",
+          depositFee: 109,
+          serviceFee: 0,
+          withdrawalFee: 0,
+        },
       }),
       { outcome_usdpu: 1, fee_usdpu: 1 },
       1000,
@@ -85,8 +87,8 @@ describe("to_settlement", () => {
     );
 
     expect(value.net).toBe(990);
-    expect(value.fee).toBeCloseTo(recorded);
-    expect(warnings).toHaveLength(warned);
+    expect(value.fee).toBeCloseTo(109);
+    expect(warnings).toEqual([]);
   });
 
   it("keeps an ordinary fee when the coin fell far below the outcome since it converted", () => {

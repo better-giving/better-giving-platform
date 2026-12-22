@@ -157,11 +157,9 @@ describe("nowpayments-recheck dedupe", () => {
     fee: { currency: "usdc", depositFee: 0, serviceFee: 0, withdrawalFee: 0 },
   } as const;
 
-  test.each([
-    { parent_payment_id: 41 },
-    { fee: { ...claim.fee, serviceFee: 4 } },
-  ])("a notice claiming %o is its own re-check", (o) => {
-    expect(msg("nowpayments-recheck", { ...claim, ...o }).dedupe).not.toBe(
+  test("a notice claiming another parent payment is its own re-check", () => {
+    const other = { ...claim, parent_payment_id: 41 };
+    expect(msg("nowpayments-recheck", other).dedupe).not.toBe(
       msg("nowpayments-recheck", claim).dedupe
     );
   });

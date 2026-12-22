@@ -1151,7 +1151,8 @@ describe("nowpayments ipn settlement", () => {
   });
 
   it("fails an underpayment its fee outweighs, whatever outcome was forecast", async () => {
-    await seed_donation();
+    // $24 at the order's own rate, which would be enough to reprocess
+    await seed_donation({ upusd: 1 / 4000 });
 
     await deliver(
       payment({
@@ -1181,6 +1182,10 @@ describe("nowpayments ipn settlement", () => {
     expect(second.status).toBe(200);
     expect((await donation_get(ORDER_ID))!.status).toBe("failed");
     expect(send_email_mock).toHaveBeenCalledOnce();
+    // a $10 fee on a $0.20 deposit
+    expect(alert_titles()).toContainEqual(
+      expect.stringMatching(/fee limited/i)
+    );
   });
 
   it.each([
@@ -1374,6 +1379,8 @@ describe("a correctly signed notice nowpayments' own record doesn't bear out", (
   );
 
   it.each([
+    ["confirming", "waiting"],
+    ["expired", "waiting"],
     ["finished", "waiting"],
     ["finished", "confirming"],
     ["finished", "failed"],
@@ -1423,6 +1430,7 @@ describe("a correctly signed notice nowpayments' own record doesn't bear out", (
     expect(await settlements()).toHaveLength(0);
 
     await recheck();
+    expect(await settlements()).toHaveLength(1);
     // the queue can deliver a message twice, and nowpayments can resend
     await recheck();
     await deliver(payment());
@@ -1575,6 +1583,7 @@ describe("a correctly signed notice nowpayments' own record doesn't bear out", (
     );
     expect(early.status).toBe(200);
     expect(await settlements()).toHaveLength(0);
+    expect(schedule_mock).not.toHaveBeenCalled();
 
     await deliver(payment());
     const [row] = await settlements();
@@ -1592,6 +1601,7 @@ describe("a correctly signed notice nowpayments' own record doesn't bear out", (
 
     expect(early.status).toBe(200);
     await expect_untouched(was);
+    expect(schedule_mock).not.toHaveBeenCalled();
   });
 
   it.each(["confirmed", "sending"])(
