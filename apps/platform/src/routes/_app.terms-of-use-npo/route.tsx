@@ -282,34 +282,44 @@ export default function TermsNonprofits() {
                 </li>
                 <li>
                   A valid form of personal identification. (Only for fiscally
-                  sponsored NPOs);
+                  sponsored NPOs registered outside the United States);
                 </li>
                 <li>
                   Your organization’s registration/organizing documents, and any
                   certificates and/or other official documents issued by any
                   regulatory/governmental agencies evidencing charitable status
                   in the jurisdiction in which you are organized. (Only for
-                  fiscally sponsored NPOs).
+                  fiscally sponsored NPOs registered outside the United States);
                 </li>
                 <li>
                   For fiscally sponsored U.S. nonprofit corporations: your filed
                   articles of incorporation, a current certificate of status
-                  from your Secretary of State and your EIN confirmation letter.
+                  from your Secretary of State and your EIN confirmation letter;
+                </li>
+                <li>
+                  For fiscally sponsored U.S. individuals, unincorporated groups
+                  and companies: a signed IRS Form W-9, a budget for your
+                  project, and a valid government-issued ID for each responsible
+                  individual you list in your registration;
                 </li>
                 <li>
                   Bank account information for a current bank account held
-                  solely in the name of your organization or, for a fiscally
-                  sponsored individual or unincorporated group, in the name the
-                  Fiscal Sponsorship and Grant Agreement allows;
+                  solely in the name of your organization. A fiscally sponsored
+                  company must use an account in its own legal name. A fiscally
+                  sponsored individual or unincorporated group may use an
+                  account in the name of its project or of a responsible
+                  individual listed in its registration;
                 </li>
                 <li>
-                  Bank account verification letter. (Only for fiscally sponsored
-                  NPOs);
+                  If you add a bank account, a bank statement or bank
+                  verification letter for that account;
                 </li>
                 <li>
                   If you are registered in the U.S., your organization’s
                   Employer Identification Number (EIN) or the relevant NPO
-                  registration number for your jurisdiction;
+                  registration number for your jurisdiction. (Fiscally sponsored
+                  U.S. individuals, unincorporated groups and companies: only if
+                  you have one);
                 </li>
                 <li>
                   A signed copy of the Fiscal Sponsorship and Grant Agreement
@@ -411,11 +421,12 @@ export default function TermsNonprofits() {
               condition of receiving grants in accordance with the Agreement,
               you hereby represent and warrant that all bank account information
               provided to Better Giving pertains to bank account(s) held solely
-              in the name of your NPO or, for a fiscally sponsored individual or
-              unincorporated group, in the name the Fiscal Sponsorship and Grant
-              Agreement allows, and managed and maintained by duly authorized
-              legal representatives in accordance with any and all applicable
-              state, federal and national laws.
+              in the name of your NPO (for a fiscally sponsored company, its own
+              legal name) or, for a fiscally sponsored individual or
+              unincorporated group, in the name of its project or of a
+              responsible individual listed in its registration, and managed and
+              maintained by duly authorized legal representatives in accordance
+              with any and all applicable state, federal and national laws.
             </li>
             <li>
               All grant disbursements made by Better Giving to you may only be
