@@ -504,7 +504,7 @@ describe("/dashboard/banking/requirements", () => {
     expect(r.status).toBe(422);
     expect(r.body.code).toBe("unprocessable");
     expect(r.body.detail).toBe(
-      "Wise refused this request. Check the currency, quote and details, then retry."
+      "This request wasn't accepted. Check the currency and bank details, then try again."
     );
     expect(r.body.errors).toEqual([
       { path: "targetCurrency", message: "This route is not supported" },
@@ -1031,7 +1031,7 @@ describe("POST /dashboard/banking/applications", () => {
 
     expect(r.status).toBe(422);
     expect(r.body.code).toBe("unprocessable");
-    expect(r.body.detail).toBe("Max 10 payout methods allowed");
+    expect(r.body.detail).toBe("You can have up to 10 bank accounts.");
     expect(wise_fetch).not.toHaveBeenCalled();
   });
 
@@ -1048,7 +1048,7 @@ describe("POST /dashboard/banking/applications", () => {
 
     expect(rs.map((r) => r.status).sort()).toEqual([201, 422]);
     expect(rs.find((r) => r.status === 422)?.body.detail).toBe(
-      "Max 10 payout methods allowed"
+      "You can have up to 10 bank accounts."
     );
     expect(await requests_of(id)).toHaveLength(1);
     expect(wise_fetch).toHaveBeenCalledTimes(1);
@@ -1154,7 +1154,7 @@ describe("POST /dashboard/banking/applications", () => {
     expect(r.status).toBe(422);
     expect(r.body.code).toBe("unprocessable");
     expect(r.body.detail).toBe(
-      "Wise refused these bank details. Fix the listed fields and retry."
+      "These bank details weren't accepted. Fix the listed fields and try again."
     );
     expect(r.body.errors).toEqual([{ path: "iban", message: "Invalid IBAN" }]);
     expect(await requests_of(id)).toHaveLength(0);

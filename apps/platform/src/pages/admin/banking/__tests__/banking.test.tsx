@@ -498,7 +498,7 @@ describe("new banking action", () => {
     await expect.element(screen.getByTestId("action-response")).toBeVisible();
     await expect
       .element(screen.getByTestId("action-response"))
-      .toMatchTextContent("Max 10");
+      .toMatchTextContent("You can have up to 10 bank accounts.");
     await expect
       .element(screen.getByTestId("banking-list"))
       .not.toBeInTheDocument();
