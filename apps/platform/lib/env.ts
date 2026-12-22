@@ -144,7 +144,7 @@ export const OPTIONAL_KEYS = [
   "SLACK_OPTIONAL",
   // set to "on" to send Anvil Etch and Weld requests with isTest: true
   "ANVIL_TEST_MODE",
-  // New agreements use the 2024 template when the December 2026 ID is unset.
+  // new agreements use the 2024 template when the December 2026 id is unset.
   "ANVIL_FSA_2026_TEMPLATE_ID",
   // set to "on" to load the cookie consent banner and third-party tracking scripts
   "COOKIE_CONSENT",

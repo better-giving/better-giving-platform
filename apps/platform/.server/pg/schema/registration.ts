@@ -64,8 +64,8 @@ export const registrations = pgTable(
     // that page. nullable — see `is_fsa_doc_eid` for what stands in when it is
     // null.
     o_fsa_doc_eid: text("o_fsa_doc_eid"),
-    // Each reissue uses the first packet’s template. A packet with no
-    // stored template ID uses the 2024 agreement.
+    // each reissue uses the first packet's template. a packet with no
+    // stored template id uses the 2024 agreement.
     o_fsa_template_eid: text("o_fsa_template_eid"),
 
     // the u.s. fiscal sponsorship paths' own step. document columns hold the

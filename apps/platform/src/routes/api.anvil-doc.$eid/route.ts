@@ -34,8 +34,8 @@ export const loader: LoaderFunction = async ({ request, params: { eid } }) => {
   // clicked. `registrations.o_fsa_doc_eid` is stamped when the packet is
   // CREATED, which is strictly before both.
   //
-  // Registration W-9s are available to applicants and reviewing staff.
-  // Personal tax forms require a matching user record.
+  // registration w-9s are available to applicants and reviewing staff.
+  // personal tax forms require a matching user record.
   let filename = "bettergiving-fs-ga.zip";
   if (!(await is_fsa_doc_eid(eid))) {
     const { user } = await get_session(request);
@@ -64,7 +64,7 @@ export const loader: LoaderFunction = async ({ request, params: { eid } }) => {
     headers: {
       "content-type": "application/zip",
       "content-disposition": `attachment; filename="${filename}"`,
-      // Tax forms contain taxpayer IDs. Keep downloads out of shared and disk caches.
+      // tax forms contain taxpayer ids. downloads stay out of shared and disk caches.
       "cache-control": "private, no-store",
       vary: "cookie",
     },

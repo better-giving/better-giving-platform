@@ -90,7 +90,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
     setValue,
     formState: { errors, isDirty },
   } = useForm<IProjectFv>({
-    // Keep both budget drafts in the form, but validate only the chosen one.
+    // keep both budget drafts in the form, but validate only the chosen one.
     resolver: (values, context, options) =>
       validate_project(
         values.budget_mode === "upload"

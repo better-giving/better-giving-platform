@@ -38,7 +38,7 @@ export const loader = async ({ request, url }: LoaderFunctionArgs) => {
     return resp.fail(502, W9_SIGNED_FAILED);
   }
   const { documentGroup, isAllComplete } = weld_data;
-  // Anvil can generate the documents before all signers finish.
+  // anvil can generate the documents before all signers finish.
   if (isAllComplete !== true || !documentGroup?.eid)
     throw resp.status(409, "W-9 not submitted");
 
