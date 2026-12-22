@@ -1297,8 +1297,9 @@ describe("the partner event push", () => {
     const { db } = test_db.current!;
     const { npo } = await keyed_npo("payment-updated");
     const shares = {
-      "don-updated-pooled": { alloc: { cash: 60, liq: 30, lock: 10 } },
+      "don-updated-pooled": { net: 0, alloc: { cash: 60, liq: 30, lock: 10 } },
       "don-updated-routed": {
+        net: 94.9875,
         alloc: { cash: 100, liq: 0, lock: 0 },
         stripe_routed_to: "acct_1",
         stripe_transfer_id: "tr_1",
@@ -1325,7 +1326,6 @@ describe("the partner event push", () => {
         date_created: new Date().toISOString(),
         to_id: npo.id,
         amount_denom: "USD",
-        net: 95,
         ...share,
       });
       await emit_payment_updated(as_db(db), {
@@ -1342,10 +1342,15 @@ describe("the partner event push", () => {
     expect(rows.map((r) => r.data)).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
+          net_usd: "0",
           allocation: { grants_pct: 60, savings_pct: 30, investments_pct: 10 },
           stripe_payout: null,
         }),
-        expect.objectContaining({ allocation: null, stripe_payout: "paid" }),
+        expect.objectContaining({
+          net_usd: "94.9875",
+          allocation: null,
+          stripe_payout: "paid",
+        }),
       ])
     );
     for (const row of rows) {
