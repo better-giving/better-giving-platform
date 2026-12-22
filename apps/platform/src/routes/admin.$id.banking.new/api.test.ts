@@ -177,7 +177,7 @@ describe("new banking application", () => {
 
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({
-      message: /up to 10 bank accounts/i,
+      message: "You can have up to 10 bank accounts.",
     });
     expect(q.bapp_put).not.toHaveBeenCalled();
   });

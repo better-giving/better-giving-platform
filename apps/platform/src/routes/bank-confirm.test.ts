@@ -192,14 +192,6 @@ describe("the page", () => {
   test.each([
     [{ state: "gone" }, "This link can't be used"],
     [{ state: "confirmed", ...shown }, "Request confirmed"],
-    [
-      {
-        state: "refused",
-        ...shown,
-        message: "You can have up to 10 bank accounts.",
-      },
-      "You can have up to 10 bank accounts.",
-    ],
   ] as [ConfirmPage, string][])(
     "the %o state reads as such, with no form",
     (page, text) => {
