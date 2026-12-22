@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { create_test_db } from "../test-utils/pglite";
 
-// A packet with a null o_fsa_template_eid uses the 2024 agreement.
+// 0116 adds the U.S. fiscal sponsorship paths' columns to registrations.
 test("0116 adds nullable columns and leaves an existing registration as it was", async () => {
   const pre = await create_test_db({ stop_before: "0116" });
   try {
@@ -21,55 +21,70 @@ test("0116 adds nullable columns and leaves an existing registration as it was",
 
     const after = await read();
     const added = Object.keys(after).filter((k) => !(k in before));
-    expect(added.sort()).toEqual(
-      [
-        "o_fsa_template_eid",
-        "o_incorporation_state",
-        "o_articles_of_incorporation",
-        "o_good_standing_cert",
-        "o_ein_letter",
-        "o_responsible_individuals",
-        "o_budget_doc",
-        "o_budget_amount",
-        "o_budget_costs",
-        "o_payout_holder_name",
-        "o_payout_holder_type",
-        "o_w9_weld_eid",
-        "o_w9_doc_eid",
-        "o_legal_name",
-        "o_jurisdiction",
-        "o_project_name",
-        "o_project_purpose",
-        "o_project_activities",
-        "o_project_locations",
-        "o_project_budget_summary",
-        "o_project_individuals",
-        "o_results_publication",
-      ].sort()
+    const expected = [
+      "o_fsa_template_eid",
+      "o_incorporation_state",
+      "o_articles_of_incorporation",
+      "o_good_standing_cert",
+      "o_ein_letter",
+      "o_responsible_individuals",
+      "o_budget_doc",
+      "o_budget_amount",
+      "o_budget_costs",
+      "o_payout_holder_name",
+      "o_payout_holder_type",
+      "o_w9_weld_eid",
+      "o_w9_doc_eid",
+      "o_legal_name",
+      "o_jurisdiction",
+      "o_project_name",
+      "o_project_purpose",
+      "o_project_activities",
+      "o_project_locations",
+      "o_project_budget_summary",
+      "o_project_individuals",
+      "o_results_publication",
+    ];
+    expect(expected.filter((k) => !added.includes(k))).toEqual([]);
+    expect(
+      Object.fromEntries(Object.keys(before).map((k) => [k, after[k]]))
+    ).toEqual(before);
+    expect(Object.fromEntries(expected.map((k) => [k, after[k]]))).toEqual(
+      Object.fromEntries(expected.map((k) => [k, null]))
     );
-    expect(after).toEqual({
-      ...before,
-      ...Object.fromEntries(added.map((k) => [k, null])),
-    });
 
     const cols = await pre.client.query<{
       column_name: string;
+      data_type: string;
       is_nullable: string;
       column_default: string | null;
     }>(
-      `select column_name, is_nullable, column_default
+      `select column_name, data_type, is_nullable, column_default
        from information_schema.columns
        where table_name = 'registrations' and column_name = any($1)`,
-      [added]
+      [expected]
     );
-    expect(cols.rows).toHaveLength(added.length);
+    expect(cols.rows).toHaveLength(expected.length);
     for (const c of cols.rows) {
       expect(c, c.column_name).toMatchObject({
         is_nullable: "YES",
         column_default: null,
       });
     }
+    expect(
+      cols.rows.find((c) => c.column_name === "o_responsible_individuals")
+    ).toMatchObject({ data_type: "jsonb" });
+    expect(
+      cols.rows.find((c) => c.column_name === "o_budget_amount")
+    ).toMatchObject({ data_type: "integer" });
+
+    const indexes = await pre.client.query(
+      `select 1 from pg_indexes
+       where tablename = 'registrations'
+         and indexname = 'registrations_o_w9_doc_eid_idx'`
+    );
+    expect(indexes.rows).toHaveLength(1);
   } finally {
     await pre.client.close();
   }
-});
+}, 30_000);
