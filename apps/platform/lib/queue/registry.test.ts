@@ -66,8 +66,14 @@ describe("msg() — dedupe keys are wire-format and must not drift", () => {
         order_id: "d7",
         parent_payment_id: null,
         payment_status: "fin:ished",
+        fee: {
+          currency: "usdc",
+          depositFee: 1,
+          serviceFee: 0.4,
+          withdrawalFee: 0,
+        },
       },
-      "nowpayments.recheck_42_d7_0_finished",
+      "nowpayments.recheck_42_d7_0_finished_usdc_1_0.4_0",
     ],
     ["partner-event", { id: "evt_1" }, "partner.event_evt_1"],
     ["reg-created", { id: "r1" }, "reg.created_r1"],
@@ -152,10 +158,9 @@ describe("nowpayments-recheck dedupe", () => {
   } as const;
 
   test.each([
-    { order_id: "d8" },
     { parent_payment_id: 41 },
-    { payment_status: "refunded" },
-  ] as const)("a notice claiming %o is its own re-check", (o) => {
+    { fee: { ...claim.fee, serviceFee: 4 } },
+  ])("a notice claiming %o is its own re-check", (o) => {
     expect(msg("nowpayments-recheck", { ...claim, ...o }).dedupe).not.toBe(
       msg("nowpayments-recheck", claim).dedupe
     );

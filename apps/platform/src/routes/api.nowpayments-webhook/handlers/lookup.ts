@@ -25,6 +25,16 @@ const rank_of = (status: string): number | undefined =>
 const settles = (status: NP.Payment.Status): boolean =>
   status === "finished" || status === "partially_paid";
 
+/** a payment past `confirming` with no outcome yet still only confirms the row */
+const acted_on_as = (status: NP.Payment.Status): NP.Payment.Status =>
+  status === "confirmed" || status === "sending" ? "confirming" : status;
+
+/** settling and failing both weigh the fee, final only in that outcome's own notice */
+const has_final_fee = (n: Claim, outcome: NP.Payment.Status): boolean => {
+  if (settles(outcome)) return settles(n.payment_status);
+  return outcome !== "failed" || n.payment_status === "failed";
+};
+
 /** what a notice says about its payment, none of it proven */
 type Claim = INowpaymentsRecheckPayload;
 
@@ -118,12 +128,6 @@ export async function look_up(
     throw new UnconfirmedError(failure(err));
   }
 
-  const said = rank_of(n.payment_status);
-  const is = rank_of(found.payment_status);
-  if (said !== undefined && (is === undefined || is < said)) {
-    throw new UnconfirmedError(`status ${plain(found.payment_status)}`);
-  }
-
   // neither id ever changes, so a later look can't bear this out
   if (
     !found.order_id ||
@@ -145,11 +149,17 @@ export async function look_up(
     return null;
   }
 
+  const said = rank_of(n.payment_status);
+  const is = rank_of(found.payment_status);
+  if (said !== undefined && (is === undefined || is < said)) {
+    throw new UnconfirmedError(`status ${plain(found.payment_status)}`);
+  }
+
   const payment: IPayment = {
     payment_id,
     order_id: found.order_id,
     parent_payment_id: found.parent_payment_id ?? null,
-    payment_status: found.payment_status,
+    payment_status: acted_on_as(found.payment_status),
     pay_amount: found.pay_amount,
     pay_currency: found.pay_currency,
     actually_paid: found.actually_paid,
@@ -158,10 +168,9 @@ export async function look_up(
     fee: n.fee ?? null,
   };
 
-  // an earlier step's notice arriving late: its fee isn't the final one, and
-  // the step that settles sends a notice of its own
-  if (settles(payment.payment_status) && !settles(n.payment_status)) {
-    log_ipn(payment, `settles on its own notice, not ${ref_of(n)}`);
+  // an earlier step's notice arriving late: the outcome sends one of its own
+  if (!has_final_fee(n, payment.payment_status)) {
+    log_ipn(payment, `left to its own notice, not ${ref_of(n)}`);
     return null;
   }
   return payment;

@@ -5,7 +5,7 @@ import { usdpu_of } from "@/nowpayments/usdpu";
 import { send_email } from "$/email";
 import { np } from "$/kit/nowpayments";
 import { alert, alert_all } from "./alert";
-import { fee_usd, type IPayment, ref_of } from "./payment";
+import { failed_fee_limit, fee_usd, type IPayment, ref_of } from "./payment";
 import { settle_rates } from "./rates";
 import type { Action } from "./status";
 import { write_on } from "./write";
@@ -24,9 +24,13 @@ export async function handle_failed(
   order: IDonation
 ): Promise<Action> {
   const rates = await settle_rates(payment);
-  const paid_usd =
-    payment.actually_paid * (await usdpu_of(np, payment.pay_currency));
-  const fee = fee_usd(payment, rates, paid_usd);
+  // the order's own rate when the coin has none now: a coin switched off after
+  // the donor paid answers 4xx on every try, and staff still need to hear of it
+  const usdpu = await usdpu_of(np, payment.pay_currency).catch(
+    () => 1 / order.upusd
+  );
+  const paid_usd = payment.actually_paid * usdpu;
+  const fee = fee_usd(payment, rates.fee_usdpu, failed_fee_limit(paid_usd));
   await alert_all(fee.warnings);
 
   // ops reprocesses it, so the donor is not told it failed and the row stays

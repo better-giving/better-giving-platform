@@ -87,6 +87,15 @@ export async function dispatch(
   // dashboard-created payments carry `order_id: null` — nothing of ours to settle
   if (!notice.order_id) return log_ipn(notice, "no order_id");
 
+  // steps between `confirming`, which confirms the row, and the final status:
+  // neither writes anything, so neither is worth a lookup or its re-checks
+  if (
+    notice.payment_status === "confirmed" ||
+    notice.payment_status === "sending"
+  ) {
+    return log_ipn(notice, "unhandled");
+  }
+
   const payment = await look_up(notice, timeout_ms);
   if (!payment) return;
   const status = payment.payment_status;

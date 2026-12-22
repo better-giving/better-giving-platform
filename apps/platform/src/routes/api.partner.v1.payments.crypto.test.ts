@@ -205,8 +205,16 @@ const sort_deep = (v: unknown): unknown =>
 
 /** a signed ipn, as nowpayments posts it, its own record saying the same */
 const ipn = (payload: Record<string, unknown>) => {
-  const { fee: _fee, actually_paid_at_fiat: _fiat, ...record } = payload;
-  np_mock.get_payment.mockResolvedValueOnce(record);
+  const {
+    fee: _fee,
+    actually_paid_at_fiat: _fiat,
+    parent_payment_id,
+    ...record
+  } = payload;
+  np_mock.get_payment.mockResolvedValueOnce({
+    ...record,
+    ...(parent_payment_id != null && { parent_payment_id }),
+  });
   return ipn_action({
     request: new Request("https://app.test/api/nowpayments-webhook", {
       method: "POST",

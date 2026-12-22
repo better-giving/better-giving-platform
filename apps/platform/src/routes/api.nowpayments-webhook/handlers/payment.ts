@@ -85,29 +85,25 @@ export const paid_amount = (
 const RATE_ROOM = 1.1;
 
 /**
- * the most the fee can be. the outcome stands in for a deposit worth less than
- * it, so a fee up to 10% of the outcome is always allowed.
+ * the most a settled payment's fee can be. the outcome stands in for a deposit
+ * worth less than it, so a fee up to 10% of the outcome is always allowed.
  */
-const fee_limit = (
-  payment: IPayment,
-  outcome_usdpu: number,
-  gross_usd: number
-): number => {
-  const net = payment.outcome_amount * outcome_usdpu;
-  return Math.max(gross_usd, net) * RATE_ROOM - net;
-};
+const settled_fee_limit = (net_usd: number, gross_usd: number): number =>
+  Math.max(gross_usd, net_usd) * RATE_ROOM - net_usd;
+
+/** a failed payment's `outcome_amount` is a forecast, so only its deposit limits the fee */
+export const failed_fee_limit = (gross_usd: number): number =>
+  gross_usd * RATE_ROOM;
 
 /**
- * the payment's three fee parts in usd, at most `fee_limit`. they are
- * denominated in `fee.currency`, which need not be the outcome currency, so
- * they take that currency's rate.
- *
- * @param gross_usd - what the deposit was worth
+ * the payment's three fee parts in usd, at most `limit`. they are denominated
+ * in `fee.currency`, which need not be the outcome currency, so they take that
+ * currency's rate.
  */
 export function fee_usd(
   payment: IPayment,
-  { fee_usdpu, outcome_usdpu }: SettleRates,
-  gross_usd: number
+  fee_usdpu: number | null,
+  limit: number
 ): Mapped<number> {
   const { fee } = payment;
   if (!fee) return { value: 0, warnings: [] };
@@ -130,7 +126,6 @@ export function fee_usd(
 
   if (fee_usdpu != null && Number.isFinite(fee_usdpu) && fee_usdpu > 0) {
     const value = total * fee_usdpu;
-    const limit = fee_limit(payment, outcome_usdpu, gross_usd);
     if (value <= limit) return { value, warnings: [] };
     return {
       value: limit,
@@ -158,6 +153,8 @@ export function fee_usd(
 /**
  * settlement currency is USDC ( set in account), regardless of chain
  * fiat equivalents (actual_paid_amount_fiat) in "usd" set in account
+ *
+ * @param gross_usd - what the deposit was worth
  */
 export function to_settlement(
   payment: IPayment,
@@ -167,7 +164,12 @@ export function to_settlement(
 ): Mapped<ISettlement> {
   const code = payment.outcome_currency.toUpperCase();
   const outcome_token = tokens_map[code];
-  const fee = fee_usd(payment, rates, gross_usd);
+  const net = payment.outcome_amount * rates.outcome_usdpu;
+  const fee = fee_usd(
+    payment,
+    rates.fee_usdpu,
+    settled_fee_limit(net, gross_usd)
+  );
   const warnings: Warning[] = outcome_token
     ? []
     : [
@@ -182,7 +184,7 @@ export function to_settlement(
     value: {
       id: payment.payment_id.toString(),
       date,
-      net: payment.outcome_amount * rates.outcome_usdpu,
+      net,
       fee: fee.value,
       currency: outcome_token?.code ?? code,
     },

@@ -144,12 +144,17 @@ const sort_deep = (v: unknown): unknown =>
         )
       : v;
 
-/** what the lookup answers: the notice's payment without its fee or fiat value */
+/** what the lookup answers: the notice's payment without its fee or fiat value,
+ * and with no `parent_payment_id` at all when it has none */
 const record_of = ({
   fee: _fee,
   actually_paid_at_fiat: _fiat,
+  parent_payment_id,
   ...record
-}: Record<string, unknown>) => record;
+}: Record<string, unknown>) => ({
+  ...record,
+  ...(parent_payment_id != null && { parent_payment_id }),
+});
 
 const look_up_as = (
   payload: Record<string, unknown>,
@@ -1130,6 +1135,38 @@ describe("nowpayments ipn settlement", () => {
     expect(alert_titles()).toEqual([expect.stringMatching(/reprocess/i)]);
   });
 
+  it("alerts on a reprocessable failure in a coin that has no rate any more", async () => {
+    await seed_donation({ currency: "NORATE" });
+
+    const res = await deliver(
+      payment({ payment_status: "failed", pay_currency: "norate" })
+    );
+
+    expect(res.status).toBe(200);
+    expect((await donation_get(ORDER_ID))!.status).toBe("confirmed");
+    const [alert] = send_alert_mock.mock.calls[0];
+    expect(alert.title).toMatch(/reprocess/i);
+    // 0.5 at the order's $2000, less twice the $10 fee
+    expect(alert.body).toContain("net:980");
+  });
+
+  it("fails an underpayment its fee outweighs, whatever outcome was forecast", async () => {
+    await seed_donation();
+
+    await deliver(
+      payment({
+        payment_status: "failed",
+        // $12, less than twice the $10 fee
+        actually_paid: 0.006,
+        outcome_amount: 49,
+      })
+    );
+
+    expect((await donation_get(ORDER_ID))!.status).toBe("failed");
+    expect(send_email_mock).toHaveBeenCalledOnce();
+    expect(alert_titles()).toEqual([]);
+  });
+
   it("emails the donor once for a final failure delivered twice", async () => {
     await seed_donation();
     const failed = payment({
@@ -1312,6 +1349,7 @@ describe("a correctly signed notice nowpayments' own record doesn't bear out", (
   ])(
     "writes nothing on %s, and tells staff only when the last re-check fails too",
     async (_, err, why) => {
+      const info = vi.spyOn(console, "info").mockImplementation(() => {});
       await seed_donation();
       const was = await before();
 
@@ -1325,8 +1363,13 @@ describe("a correctly signed notice nowpayments' own record doesn't bear out", (
 
       await recheck(err, { last: true });
       await expect_only_a_notice(was, /not confirmed/i);
+      expect(enqueue_daily_mock).toHaveBeenCalledOnce();
       expect(notices()[0].body).toContain("payment:999");
       expect(notices()[0].body).toContain(why);
+      const logged = JSON.stringify(info.mock.calls);
+      info.mockRestore();
+      expect(logged).toContain("re-check queued");
+      expect(logged).not.toMatch(/0xwallet|donor@test.com/);
     }
   );
 
@@ -1335,7 +1378,6 @@ describe("a correctly signed notice nowpayments' own record doesn't bear out", (
     ["finished", "confirming"],
     ["finished", "failed"],
     ["partially_paid", "expired"],
-    ["refunded", "finished"],
     ["failed", "waiting"],
     ["finished", "a_new_status"],
   ])(
@@ -1402,19 +1444,10 @@ describe("a correctly signed notice nowpayments' own record doesn't bear out", (
 
     await recheck();
 
+    expect(get_payment_mock.mock.calls.map(([id]) => id)).toEqual([5002, 5002]);
     const [row] = await settlements();
     expect(row.sttl_id).toBe("5002");
     expect((await donation_get(ORDER_ID))!.status).toBe("confirmed");
-  });
-
-  it("stops re-checking a payment whose record contradicts the notice", async () => {
-    await seed_donation();
-    const was = await before();
-    await deliver(signed(), new NowpaymentsError(502, "", "v1/x"));
-
-    await recheck({ order_id: "don-other" });
-
-    await expect_only_a_notice(was, /contradicts/i);
   });
 
   it("answers 500 when the re-check can't be queued", async () => {
@@ -1442,6 +1475,10 @@ describe("a correctly signed notice nowpayments' own record doesn't bear out", (
 
   it.each([
     ["another order's payment", { order_id: "don-other" }],
+    [
+      "another order's payment still behind the notice",
+      { order_id: "don-other", payment_status: "waiting" },
+    ],
     ["a payment with no order", { order_id: null }],
     ["a repeat of a payment it doesn't name", { parent_payment_id: 4000 }],
   ])("writes nothing for %s, with no re-check", async (_, record) => {
@@ -1543,6 +1580,60 @@ describe("a correctly signed notice nowpayments' own record doesn't bear out", (
     const [row] = await settlements();
     expect(row.fee).toBe(10);
   });
+
+  it("leaves a payment that failed since to its own notice, which has the final fee", async () => {
+    await seed_donation();
+    const was = await before();
+
+    const early = await deliver(
+      signed({ payment_status: "confirming", fee: null }),
+      { payment_status: "failed" }
+    );
+
+    expect(early.status).toBe(200);
+    await expect_untouched(was);
+  });
+
+  it.each(["confirmed", "sending"])(
+    "confirms the donation at the looked-up amount when the payment has moved on to %s",
+    async (payment_status) => {
+      await seed_donation({ status: "intent" });
+
+      await deliver(payment({ payment_status: "confirming" }), {
+        payment_status,
+        actually_paid: 0.4,
+      });
+
+      const don = (await donation_get(ORDER_ID))!;
+      expect(don.status).toBe("confirmed");
+      expect(don.amount.base).toBe(0.4);
+    }
+  );
+
+  it("holds a wrong-asset payment that has moved on to sending", async () => {
+    await seed_donation({ status: "intent" });
+
+    await deliver(payment({ payment_status: "confirming" }), {
+      payment_status: "sending",
+      pay_currency: "usdterc20",
+    });
+
+    expect((await donation_get(ORDER_ID))!.hold?.asset).toBe("USDTERC20");
+  });
+
+  it.each(["confirmed", "sending"])(
+    "looks nothing up for a %s notice, which writes nothing",
+    async (payment_status) => {
+      await seed_donation();
+      const was = await before();
+
+      const res = await deliver(signed({ payment_status }));
+
+      expect(res.status).toBe(200);
+      expect(get_payment_mock).not.toHaveBeenCalled();
+      await expect_untouched(was);
+    }
+  );
 
   it("closes the donation when the payment was refunded since the notice was sent", async () => {
     await seed_donation();

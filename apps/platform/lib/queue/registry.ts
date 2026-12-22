@@ -308,13 +308,15 @@ const dedupe: { [K in Kind]: (p: Payloads[K]) => string } = {
     `invite_${p.invitee}_${p.npo_id}_${p.sent_at.replace(/:/g, "")}`,
   "lock-tx-created": (p) =>
     `lock_tx_${p.npo_id}_${String(p.date_created).replace(/:/g, "")}`,
-  // every id the check compares, so a notice naming the wrong order can't
-  // displace the real one's
-  "nowpayments-recheck": (p) =>
-    `nowpayments.recheck_${p.payment_id}_${p.order_id}_${p.parent_payment_id ?? 0}_${p.payment_status}`.replace(
-      /:/g,
-      ""
-    ),
+  // all it carries, so a notice with a wrong order or fee can't displace the
+  // real one's
+  "nowpayments-recheck": ({ fee: f, ...p }) =>
+    [
+      `nowpayments.recheck_${p.payment_id}_${p.order_id}_${p.parent_payment_id ?? 0}_${p.payment_status}`,
+      ...(f ? [f.currency, f.depositFee, f.serviceFee, f.withdrawalFee] : []),
+    ]
+      .join("_")
+      .replace(/:/g, ""),
   "owed-notice": (p) => `owed.notice_${p.id}`,
   "partner-event": (p) => `partner.event_${p.id}`,
   "paypal-order-capture": (p) => `paypal.order-capture_${p.order_id}`,

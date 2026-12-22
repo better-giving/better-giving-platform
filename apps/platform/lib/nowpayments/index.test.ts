@@ -70,7 +70,8 @@ describe("nowpayments client", () => {
     );
     const err = await client.get_payment(777, 5).catch((e: unknown) => e);
     expect((err as Error).name).toBe("TimeoutError");
-  });
+    // well under the client's own limit, which would time out here too
+  }, 1_000);
 
   it("a nowpayments outage while loading a payment is an error", async () => {
     fetch_mock().mockResolvedValueOnce(new Response("", { status: 503 }));

@@ -118,6 +118,12 @@ describe("api.nowpayments-webhook action", () => {
 
     expect(res.status).toBe(200);
     await expect(res.text()).resolves.toBe("ok");
+    expect(get_payment_mock).toHaveBeenCalledExactlyOnceWith(
+      42,
+      expect.any(Number)
+    );
+    // nowpayments waits 3s for the answer
+    expect(get_payment_mock.mock.calls[0][1]).toBeLessThan(3000);
     expect(write_on_mock).toHaveBeenCalledWith(
       "don-1",
       expect.objectContaining(JSON.parse(body)),
@@ -254,7 +260,8 @@ describe("api.nowpayments-webhook action", () => {
     expect(alert.body).toContain("0.4 of 0.5 ETH");
   });
 
-  it("acts on the looked-up payment without the donor's wallet or email", async () => {
+  it("acts on the looked-up payment, and logs it, without the donor's wallet or email", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
     donation_get_mock.mockResolvedValue({ id: "don-1", status: "intent" });
     write_on_mock.mockResolvedValue({ op: "record" });
     await deliver({
@@ -266,11 +273,14 @@ describe("api.nowpayments-webhook action", () => {
     });
 
     const acted_on = JSON.stringify(write_on_mock.mock.calls[0]);
-    expect(acted_on).not.toContain("donor@test.com");
-    expect(acted_on).not.toContain("0xdonor");
+    const logged = JSON.stringify(info.mock.calls);
+    info.mockRestore();
+    expect(acted_on).toContain("don-1");
+    expect(logged).toContain("don-1");
+    expect(acted_on + logged).not.toMatch(/donor@test.com|0xdonor/);
   });
 
-  it.each(["../v1/payment/42", "42?x=1", "1e3", 4.2, -42, null])(
+  it.each(["../v1/payment/42", "1e3", "9007199254740993", -42, null])(
     "looks nothing up for a notice whose payment id is %s, and tells staff at once",
     async (payment_id) => {
       const res = await deliver({
