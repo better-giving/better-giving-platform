@@ -39,7 +39,7 @@ export function BankRequired({
           {ineligible && <Badge variant="primary">Required</Badge>}
         </div>
         {/* only why the bank is required: how payouts work is told once a
-            bank is saved, not while the applicant is filling in the form */}
+            bank is saved */}
         {ineligible && (
           <p className="rounded bg-panel px-4 py-3 text-sm">
             {reasons(ineligible)}
