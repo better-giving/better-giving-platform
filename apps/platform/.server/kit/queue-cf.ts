@@ -1,5 +1,6 @@
-// the producer behind `enqueue`, `schedule` and `don_dist`: each message goes on
-// the worker's QUEUE binding and is run by the consumer in workers/queue.ts.
+// the producer behind `enqueue`, `enqueue_daily`, `schedule` and `don_dist`: each
+// message goes on the worker's QUEUE binding and is run by the consumer in
+// workers/queue.ts.
 import {
   type EnvelopeKind,
   type IEnvelope,

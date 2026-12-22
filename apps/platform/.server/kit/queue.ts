@@ -26,8 +26,8 @@ export async function enqueue_daily(...msgs: IMsg[]) {
  * a message that fires later: the same send, held `delay_s` by the queue. past
  * the queue's 24 hour hop the consumer sends it on for what is left.
  *
- * `DEDUPE_WINDOW_MS` is far shorter than the delays here, so `dedupe` does not
- * protect the far end. a scheduled kind's handler owns its own send-once gate.
+ * a delay can far outlast `DEDUPE_WINDOW_MS`, so `dedupe` does not protect the
+ * far end. a scheduled kind's handler owns its own send-once gate.
  */
 export async function schedule(...msgs: IMsg[]) {
   await send_cf(msgs, DEDUPE_WINDOW_MS, true);

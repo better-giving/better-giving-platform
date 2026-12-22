@@ -12,7 +12,8 @@ export interface Mapped<T> {
   warnings: Warning[];
 }
 
-/** what a log line or alert may name of a payment: ids and status only */
+/** the ids and status a log line or alert names a payment by. a notice also
+ * carries the donor's wallet and email, which belong in neither */
 export type IPaymentRef = Pick<
   NP.PaymentPayload,
   "payment_id" | "order_id" | "payment_status" | "parent_payment_id"
@@ -80,7 +81,7 @@ export const paid_amount = (
 /**
  * a fee is what the deposit lost on the way to the outcome. nowpayments
  * converted at its own rate before the settle reads one, so the deposit's
- * value is taken 10% higher: more than a coin moves between the two.
+ * value is taken 10% higher: more than a coin usually moves between the two.
  */
 const RATE_ROOM = 1.1;
 

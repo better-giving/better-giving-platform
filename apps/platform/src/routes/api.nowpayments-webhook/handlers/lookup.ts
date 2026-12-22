@@ -5,7 +5,8 @@ import { np } from "$/kit/nowpayments";
 import { type INotice, notify, notify_daily } from "./notice";
 import { type IPayment, log_ipn, ref_of } from "./payment";
 
-/** how far along a payment is; the two ways it ends unpaid rank the same */
+/** how far along a payment is. `expired` and `failed` are alternative ends, so
+ * they rank the same */
 const RANK: Record<NP.Payment.Status, number> = {
   waiting: 0,
   confirming: 1,
@@ -98,7 +99,7 @@ export const give_up = (n: Claim, err: unknown): Promise<void> =>
       : stuck_notice(
           n,
           "Payment notice could not be recorded",
-          "Every try to record it failed, and it isn't tried again."
+          "The last try to record it failed, and it isn't tried again."
         )
   );
 
@@ -165,6 +166,7 @@ export async function look_up(
     actually_paid: found.actually_paid,
     outcome_amount: found.outcome_amount,
     outcome_currency: found.outcome_currency,
+    // typed non-null, but failed payloads have been seen without one
     fee: n.fee ?? null,
   };
 

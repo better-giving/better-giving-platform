@@ -297,7 +297,6 @@ describe("api.nowpayments-webhook action", () => {
     }
   );
 
-  // the queue refuses a dedupe key with a colon in it, and slack renders markup
   it("strips a forged notice's own values before they reach the queue key or the staff message", async () => {
     const res = await deliver({
       order_id: "<!channel>:don",

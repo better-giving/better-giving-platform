@@ -19,8 +19,8 @@ export async function handle_nowpayments_recheck(
   } catch (err) {
     if (!last) throw err;
     await give_up(notice, err);
-    // the staff notice is all there is to do about a lookup; anything else is
-    // a fault of ours, which the dead letter queue reports
+    // the staff notice is all there is to do about a lookup; anything else can
+    // be a fault of ours, so the throw has the queue dead-letter and report it
     if (!(err instanceof UnconfirmedError)) throw err;
   }
 }
