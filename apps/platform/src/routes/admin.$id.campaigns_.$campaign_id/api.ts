@@ -66,7 +66,7 @@ export const action = async ({
   const id = context.get(admin_ctx);
   const campaign_id = params.campaign_id;
   const current = await owned(id, campaign_id);
-  const read = await read_body(request);
+  const read = await read_body(request, current.slug);
   if ("error" in read)
     return data(refusal(read.error, read.field), { status: 400 });
 

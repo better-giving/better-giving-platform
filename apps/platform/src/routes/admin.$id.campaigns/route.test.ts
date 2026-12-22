@@ -328,6 +328,86 @@ describe("campaign slug", () => {
     expect(row?.name).toBe("Winter drive");
   });
 
+  describe("with a stored link over 30 characters", () => {
+    const LONG = "winter-coat-and-blanket-drive-2024";
+    const OTHER_LONG = "spring-coat-and-blanket-drive-2025";
+    const TOO_LONG = "Use 30 characters or fewer";
+
+    async function stored(status: "draft" | "live") {
+      const org = await npo("EIN-LONG", "long-org");
+      await db()
+        .insert(campaigns)
+        .values({
+          id: "camp-long",
+          owner_npo_id: org.id,
+          creator_id: USER,
+          name: "Before",
+          slug: LONG,
+          status,
+          published_at: status === "live" ? new Date().toISOString() : null,
+        });
+      await db()
+        .insert(campaign_members)
+        .values({ campaign_id: "camp-long", npo_id: org.id });
+      return org;
+    }
+
+    async function edit(npo_id: number, payload: unknown) {
+      const res = outcome(
+        await edit_action({
+          ...doc_args(post(npo_id, payload, "camp-long")),
+          params: { id: String(npo_id), campaign_id: "camp-long" },
+          context: ctx(npo_id),
+        } as any)
+      );
+      const [row] = await db()
+        .select()
+        .from(campaigns)
+        .where(eq(campaigns.id, "camp-long"));
+      return { res, row };
+    }
+
+    it.each(["draft", "live"] as const)(
+      "saves a %s campaign's edit and keeps the link",
+      async (status) => {
+        const org = await stored(status);
+        const { res, row } = await edit(org.id, body(LONG));
+        expect(res).toMatchObject({ status: 302, error: undefined });
+        expect(row).toMatchObject({ name: "Winter drive", slug: LONG, status });
+      }
+    );
+
+    it.each(["draft", "live"] as const)(
+      "refuses to change a %s campaign's link to another one over 30",
+      async (status) => {
+        const org = await stored(status);
+        const { res, row } = await edit(org.id, body(OTHER_LONG));
+        expect(res).toMatchObject({
+          status: 400,
+          error: TOO_LONG,
+          field: "slug",
+        });
+        expect(row).toMatchObject({ name: "Before", slug: LONG });
+      }
+    );
+
+    it("refuses the same link on a new campaign", async () => {
+      const org = await stored("live");
+      const res = outcome(
+        await create_action({
+          ...doc_args(post(org.id, body(LONG))),
+          params: { id: String(org.id) },
+          context: ctx(org.id),
+        } as any)
+      );
+      expect(res).toMatchObject({
+        status: 400,
+        error: TOO_LONG,
+        field: "slug",
+      });
+    });
+  });
+
   it("stores the organization's tip setting", async () => {
     const org = await npo("EIN-TIP", "tip-org");
     await db()

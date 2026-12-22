@@ -24,7 +24,8 @@ async function render_form(
   init: ICampaignFormInit,
   status: "draft" | "live" | null,
   locked = false,
-  base = BASE
+  base = BASE,
+  on_save: (body: { name: string; slug: string }) => void = () => {}
 ) {
   const Stub = createRoutesStub([
     {
@@ -42,6 +43,10 @@ async function render_form(
           link_base={base}
         />
       ),
+      action: async ({ request }) => {
+        on_save(await request.json());
+        return null;
+      },
     },
   ]);
   return render(<Stub initialEntries={["/admin/7/campaigns/form"]} />);
@@ -184,5 +189,47 @@ describe("campaign link field", () => {
     } finally {
       await page.viewport(1280, 900);
     }
+  });
+
+  describe("with a stored link over 30 characters", () => {
+    const LONG = "winter-coat-and-blanket-drive-2024";
+    const TOO_LONG = "Use 30 characters or fewer";
+
+    it("saves another change to a published campaign", async () => {
+      const on_save = vi.fn();
+      const screen = await render_form(
+        { ...saved, slug: LONG },
+        "live",
+        true,
+        BASE,
+        on_save
+      );
+      await screen.getByLabelText("Name", { exact: true }).fill("Spring Gala");
+      await screen.getByRole("button", { name: "Save changes" }).click();
+      await vi.waitFor(() =>
+        expect(on_save).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ name: "Spring Gala", slug: LONG })
+        )
+      );
+    });
+
+    it("refuses another long link on a draft", async () => {
+      const on_save = vi.fn();
+      const screen = await render_form(
+        { ...saved, slug: LONG },
+        "draft",
+        false,
+        BASE,
+        on_save
+      );
+      const link = screen.getByLabelText("Campaign link", { exact: true });
+      await link.fill("spring-coat-and-blanket-drive-2025");
+      await screen.getByRole("button", { name: "Save", exact: true }).click();
+      await expect.element(link).toHaveAttribute("aria-invalid", "true");
+      await expect
+        .element(screen.getByText(TOO_LONG, { exact: true }))
+        .toBeVisible();
+      expect(on_save).not.toHaveBeenCalled();
+    });
   });
 });

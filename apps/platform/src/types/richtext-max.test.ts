@@ -54,7 +54,7 @@ describe("a story that is not a rich-text document", () => {
 });
 
 describe("the admin campaign story", () => {
-  const description_schema = v.pick(form_schema, ["description"]);
+  const description_schema = v.pick(form_schema(), ["description"]);
 
   test("a long story without a length is refused at 8000", () => {
     const r = v.safeParse(description_schema, {
