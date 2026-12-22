@@ -682,6 +682,37 @@
     }
   }
 
+  /* side-by-side form fields: one column under 40rem, two from 40rem (override
+     columns or gaps with utilities). each `.field` child takes two subgridded
+     rows — head (label and optional subtitle) and body (control and messages,
+     or `.field-row`) — with `row-gap: 0`, so a wrapping or omitted subtitle in
+     one column never pushes its sibling's control out of line, while the
+     parent's `row-gap` still separates stacked rows of fields. `align-items:
+     start` keeps a bare control (an `<output>` beside an invalid field) at its
+     own height instead of stretching it across its sibling's messages. */
+  .field-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: calc(var(--spacing) * 4);
+    row-gap: calc(var(--spacing) * 5);
+
+    @media (width >= 40rem) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    & > .field {
+      display: grid;
+      grid-row: span 2;
+      grid-template-rows: subgrid;
+      row-gap: 0;
+      align-items: start;
+      min-inline-size: 0;
+      & > * {
+        min-inline-size: 0;
+      }
+    }
+  }
+
   .selector-btn {
     display: flex;
     align-items: safe center;
@@ -882,6 +913,200 @@
     color: var(--gray-11);
   }
 
+  /* inset-floating-label box for InputGroup, FloatingField and FloatingSelect;
+     label floats in css on value, focus or autofill */
+  .float-box {
+    box-sizing: border-box;
+    position: relative;
+    display: block;
+    inline-size: 100%;
+    min-block-size: calc(var(--spacing) * 14);
+    border-radius: var(--radius);
+    border: 1px solid var(--input);
+    background-color: var(--surface);
+    transition-property: border-color;
+    transition-duration: var(--duration-fast);
+    transition-timing-function: var(--ease-out);
+  }
+  .float-box:has(> .float-input:focus-visible),
+  .float-box:has(> .float-select:focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .float-box:has(> .float-input:disabled),
+  .float-box:has(> .float-input[aria-disabled="true"]),
+  .float-box:has(> .float-select:disabled),
+  .float-box:has(> .float-select[aria-disabled="true"]) {
+    pointer-events: none;
+    cursor: not-allowed;
+  }
+  .float-box:has(> .float-input:disabled),
+  .float-box:has(> .float-input[aria-disabled="true"]),
+  .float-box:has(> .float-input[readonly]),
+  .float-box:has(> .float-select:disabled),
+  .float-box:has(> .float-select[aria-disabled="true"]) {
+    background-color: var(--gray-3);
+  }
+  .float-box:has(> .float-input[aria-invalid="true"]),
+  .float-box:has(> .float-select[aria-invalid="true"]) {
+    border-color: var(--destructive);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .float-box:hover:not(
+        :has(
+          > .float-input:disabled,
+          > .float-input[readonly],
+          > .float-input[aria-disabled="true"],
+          > .float-input[aria-invalid="true"],
+          > .float-select:disabled,
+          > .float-select[aria-disabled="true"],
+          > .float-select[aria-invalid="true"]
+        )
+      ) {
+      border-color: var(--input-hover);
+    }
+  }
+  .float-box:has(> .float-input:user-invalid:not([data-manual-invalid])),
+  .float-box:has(> .float-select:user-invalid:not([data-manual-invalid])) {
+    border-color: var(--destructive);
+  }
+
+  .float-input,
+  .float-select {
+    box-sizing: border-box;
+    display: block;
+    inline-size: 100%;
+    min-block-size: calc(var(--spacing) * 14 - 2px);
+    margin: 0;
+    border: 0;
+    border-radius: calc(var(--radius) - 1px);
+    background-color: transparent;
+    padding-block: calc(var(--spacing) * 6.25) calc(var(--spacing) * 2.25);
+    padding-inline: calc(var(--spacing) * 3);
+    font-family: inherit;
+    letter-spacing: inherit;
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    color: var(--gray-12);
+    outline: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .float-input::placeholder {
+    color: transparent;
+  }
+  .float-select {
+    appearance: none;
+    cursor: pointer;
+    padding-inline-end: calc(var(--spacing) * 10);
+  }
+  .float-select:disabled,
+  .float-select[aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+  .float-box:has(> .float-input:disabled) > .float-input,
+  .float-box:has(> .float-input[aria-disabled="true"]) > .float-input,
+  .float-box:has(> .float-input[readonly]) > .float-input,
+  .float-box:has(> .float-select:disabled) > .float-select,
+  .float-box:has(> .float-select[aria-disabled="true"]) > .float-select {
+    color: var(--gray-11);
+  }
+
+  .float-label {
+    box-sizing: border-box;
+    pointer-events: none;
+    position: absolute;
+    inset-block-start: calc(var(--spacing) * 4.25);
+    inset-inline: calc(var(--spacing) * 3);
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: start;
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    font-weight: var(--font-weight-normal);
+    color: var(--gray-11);
+    transition-property: inset-block-start, font-size, line-height, color;
+    transition-duration: var(--duration-fast);
+    transition-timing-function: var(--ease-out);
+  }
+  .float-box:has(> .float-select) > .float-label {
+    inset-inline-end: calc(var(--spacing) * 10);
+  }
+  .float-box:focus-within > .float-label {
+    inset-block-start: calc(var(--spacing) * 1.75);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line-height);
+    color: var(--accent-11);
+  }
+  .float-box:has(> .float-input[readonly]) > .float-label {
+    color: var(--gray-11);
+  }
+  .float-box:has(> .float-input:not(:placeholder-shown)) > .float-label {
+    inset-block-start: calc(var(--spacing) * 1.75);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line-height);
+  }
+  .float-box:has(> .float-input:-webkit-autofill) > .float-label {
+    inset-block-start: calc(var(--spacing) * 1.75);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line-height);
+  }
+  .float-box:has(> .float-input[aria-invalid="true"]) > .float-label,
+  .float-box:has(> .float-select[aria-invalid="true"]) > .float-label {
+    color: var(--destructive-subtle-fg);
+  }
+  .float-box:has(> .float-input:user-invalid:not([data-manual-invalid]))
+    > .float-label,
+  .float-box:has(> .float-select:user-invalid:not([data-manual-invalid]))
+    > .float-label {
+    color: var(--destructive-subtle-fg);
+  }
+  .float-box:has(> .float-select):not(
+      :has(> .float-select option[value=""]:checked)
+    )
+    > .float-label {
+    inset-block-start: calc(var(--spacing) * 1.75);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line-height);
+  }
+  .float-label[data-required="true"]::after {
+    content: " *" / "";
+    color: var(--destructive-subtle-fg);
+  }
+  .float-label[data-required="false"]::after {
+    content: " (optional)" / "";
+    font-size: 1em;
+    font-weight: var(--font-weight-normal);
+    color: var(--gray-11);
+  }
+  .float-box:has(> .float-input[aria-invalid="true"])
+    > .float-label[data-required="false"]::after,
+  .float-box:has(> .float-select[aria-invalid="true"])
+    > .float-label[data-required="false"]::after {
+    color: var(--destructive-subtle-fg);
+  }
+  .float-box:has(> .float-input:user-invalid:not([data-manual-invalid]))
+    > .float-label[data-required="false"]::after,
+  .float-box:has(> .float-select:user-invalid:not([data-manual-invalid]))
+    > .float-label[data-required="false"]::after {
+    color: var(--destructive-subtle-fg);
+  }
+
+  .float-chevron {
+    display: block;
+    position: absolute;
+    inset-inline-end: calc(var(--spacing) * 3);
+    inset-block-start: 50%;
+    translate: 0 -50%;
+    inline-size: calc(var(--spacing) * 5);
+    block-size: calc(var(--spacing) * 5);
+    pointer-events: none;
+    color: var(--gray-11);
+  }
+
   /* the lead row: a status, badge, count or icon beside text that can wrap
      sits on the text's first line, not the middle of the block. the row
      aligns to the start and the mark's box is one line tall, the mark centred
@@ -966,31 +1191,47 @@
       text-align: start;
     }
 
-    /* a row tints on hover, in its cells' boxes; the corner cells below keep
-       the fill inside the shell's corner. only where a pointer can hover: a
-       tap on a touch screen leaves `:hover` on the row it hit. */
-    & tbody > tr > * {
-      transition: background-color var(--duration-fast);
+    /* a row tints on hover as one band: an inset shadow on the row, which
+       covers the row's whole box, because a row's background paints only
+       inside its cells and a row with fewer cells than columns would show a
+       step. the shadow's spread outruns any row's height; it rests
+       transparent so only its colour fades. the cells take the same tint for
+       Safari, which draws no inset shadow on a row (webkit.org/b/44654), but
+       only once the band has landed, and drop it at once on the way out: a
+       translucent cell fading over a fading band paints the step again for
+       the whole fade. the pinned cells (table.tsx) are opaque and fade on
+       their own. the corner rows below keep the band inside the shell's
+       corner. only where a pointer can hover: a tap on a touch screen leaves
+       `:hover` on the row it hit. */
+    & tbody > tr {
+      box-shadow: inset 0 0 0 100vmax transparent;
+      transition: box-shadow var(--duration-fast);
     }
     @media (hover: hover) and (pointer: fine) {
       &
         tbody
         > tr:hover:where(
           :not(:has(> :only-child:where([colspan]:not([colspan="1"]))))
-        )
-        > * {
-        background-color: var(--gray-4);
+        ) {
+        box-shadow: inset 0 0 0 100vmax var(--gray-4);
+        & > * {
+          background-color: var(--gray-4);
+          transition: background-color var(--duration-fast) step-end;
+        }
       }
     }
 
-    /* a filled row (a hovered or tinted one) paints in its cells' boxes, which
-       are square: the four corner cells take the shell's corner so the fill
-       stays inside it. --table-corner is 0 wherever the table is not its own
-       shell, so these fall away with it. first/last row group by sibling
-       rather than :first-child, which a <caption> or <colgroup> would take. */
+    /* a filled row (a hovered or tinted one) paints in its own box and its
+       cells', which are square: the first and last rows and the four corner
+       cells take the shell's corner so the fill stays inside it.
+       --table-corner is 0 wherever the table is not its own shell, so these
+       fall away with it. first/last row group by sibling rather than
+       :first-child, which a <caption> or <colgroup> would take. */
     &
       > :is(thead, tbody, tfoot):not(:is(thead, tbody, tfoot) ~ *)
       > tr:first-child {
+      border-start-start-radius: var(--table-corner);
+      border-start-end-radius: var(--table-corner);
       & > :where(:first-child) {
         border-start-start-radius: var(--table-corner);
       }
@@ -1001,6 +1242,8 @@
     &
       > :is(thead, tbody, tfoot):not(:has(~ :is(thead, tbody, tfoot)))
       > tr:last-child {
+      border-end-start-radius: var(--table-corner);
+      border-end-end-radius: var(--table-corner);
       & > :where(:first-child) {
         border-end-start-radius: var(--table-corner);
       }
@@ -1049,10 +1292,11 @@
     }
   }
 
-  /* a table already inside a card, or a dialog, is content of that surface: no
-     second fill, edge or corner. same specificity as `.table`, so it has to
-     stay after it. */
-  :where(.card, [role="dialog"]) .table {
+  /* a table inside a dialog or sheet is content of that overlay surface: no
+     second fill, edge or corner. data tables stand as their own card on the
+     page and are never enclosed in an outer card. same specificity as
+     `.table`, so it has to stay after it. */
+  :where([role="dialog"]) .table {
     --table-fill: transparent;
     --table-corner: 0;
     border-width: 0;
@@ -1072,19 +1316,15 @@
     --table-corner: 0;
     border-width: 0;
   }
-  /* in a card or dialog the scroller is content too. after the rule above,
+  /* in a dialog or sheet the scroller is content too. after the rule above,
      same specificity. */
-  :where(.card, [role="dialog"]) .table-scroll:has(> .table) {
+  :where([role="dialog"]) .table-scroll:has(> .table) {
     background-color: transparent;
     border-radius: 0;
     border-width: 0;
   }
-  /* the fill the pinned columns paint: each surface sets its own and the
-     scroller inherits the nearest, so a card in a dialog paints --card and a
-     dialog in a card --popover; outside both the cells fall back to --card */
-  :where(.card) {
-    --table-pin-fill: var(--card);
-  }
+  /* the fill the pinned columns paint inside a dialog or sheet; outside one
+     the cells fall back to --card */
   :where([role="dialog"]) {
     --table-pin-fill: var(--popover);
   }
@@ -1094,7 +1334,9 @@
      --field-size */
   @media (pointer: coarse) {
     .field-input,
-    .field-input-container {
+    .field-input-container,
+    .float-input,
+    .float-select {
       font-size: max(16px, 1rem);
       line-height: 1.25rem;
     }

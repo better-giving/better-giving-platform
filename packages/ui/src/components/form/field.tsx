@@ -415,27 +415,29 @@ export function Field<T extends InputType = InputType>({
   );
 
   return (
-    <div className={`${style.container} min-inline-0`}>
-      <Label
-        className={`${style.label} label ${has_sub ? "" : "mbe-1"}`}
-        required={required}
-        htmlFor={id}
-      >
-        {label}
-      </Label>
-      {has_sub ? (
-        typeof sub === "string" ? (
-          <p id={subId} className="text-gray-11 text-sm mbe-2 break-words">
-            {sub}
-          </p>
-        ) : (
-          // `sub` is a ReactNode and callers pass a paragraph, so the wrapper
-          // has to hold block markup: inside a span that is invalid nesting, and
-          // the browser is free to restructure it, carrying the content out
-          // from under the id
-          <div id={subId}>{sub}</div>
-        )
-      ) : null}
+    <div className={`field min-inline-0 ${style.container}`}>
+      <div className="field-head">
+        <Label
+          className={`${style.label} label ${has_sub ? "" : "mbe-1"}`}
+          required={required}
+          htmlFor={id}
+        >
+          {label}
+        </Label>
+        {has_sub ? (
+          typeof sub === "string" ? (
+            <p id={subId} className="text-gray-11 text-sm mbe-2 break-words">
+              {sub}
+            </p>
+          ) : (
+            // `sub` is a ReactNode and callers pass a paragraph, so the wrapper
+            // has to hold block markup: inside a span that is invalid nesting, and
+            // the browser is free to restructure it, carrying the content out
+            // from under the id
+            <div id={subId}>{sub}</div>
+          )
+        ) : null}
+      </div>
 
       {action ? (
         <div className="field-row">
@@ -451,7 +453,7 @@ export function Field<T extends InputType = InputType>({
           </div>
         </div>
       ) : (
-        control
+        <div className="field-body">{control}</div>
       )}
     </div>
   );
