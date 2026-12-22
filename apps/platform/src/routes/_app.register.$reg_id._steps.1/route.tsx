@@ -89,10 +89,8 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
 
   return (
     <form className="w-full" onSubmit={handleSubmit(submit, clear_refusal)}>
-      <h2 className="text-center sm:text-left text-xl mb-2">
-        Let's start with your contact details
-      </h2>
-      <p className="text-center sm:text-left mb-8">
+      <h2 className="text-xl mb-2">Let's start with your contact details</h2>
+      <p className="mb-8">
         Thank you for sharing! This information will be kept private and will
         let us know more about you and your organization
       </p>

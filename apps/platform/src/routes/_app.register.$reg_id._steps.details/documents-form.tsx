@@ -78,9 +78,7 @@ export function DocumentsForm({ reg, done, ...step }: IDocumentsForm) {
       className="w-full"
       onSubmit={handleSubmit(submit, step.clear_refusal)}
     >
-      <h2 className="text-center sm:text-left text-xl mb-2">
-        Corporation documents
-      </h2>
+      <h2 className="text-xl mb-2">Corporation documents</h2>
       <p className="text-sm text-gray-11 mb-6">
         Upload clear copies of each document.
       </p>
@@ -169,7 +167,7 @@ function DocField({ control, name, label, sub, disabled }: IDocField) {
           <Label required className="mb-1">
             {label}
           </Label>
-          <p className="text-sm text-gray-11 mb-1">{sub}</p>
+          <p className="text-sm text-gray-11 mb-2">{sub}</p>
         </>
       }
       value={field.value}

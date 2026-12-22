@@ -121,9 +121,7 @@ export function FsaForm(props: Props) {
 
   return (
     <Frm className="w-full" noValidate onSubmit={submit}>
-      <h2 className="text-center sm:text-left text-xl mb-2">
-        Fiscal sponsorship agreement
-      </h2>
+      <h2 className="text-xl mb-2">Fiscal sponsorship agreement</h2>
       <p className="text-sm text-gray-11">
         These details go into your agreement. Check them, then sign.
       </p>

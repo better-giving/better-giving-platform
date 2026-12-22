@@ -211,12 +211,12 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
       className="w-full"
       onSubmit={handleSubmit(submit, step.clear_refusal)}
     >
-      <h2 className="text-center sm:text-left text-xl mb-2">Project details</h2>
+      <h2 className="text-xl mb-2">Project details</h2>
       <p className="text-sm text-gray-11">
         Who runs the project, its budget, and who gets paid.
       </p>
 
-      <h3 className="text-lg mt-8">Responsible individuals</h3>
+      <h3 className="text-lg mt-10 mb-1">Responsible individuals</h3>
       <p className="text-sm text-gray-11 mb-4">
         Add each person accountable for the project and its money.
       </p>
@@ -540,7 +540,7 @@ function PersonCard({
             <Label required className="mb-1">
               Government ID
             </Label>
-            <p className="text-sm text-gray-11 mb-1">
+            <p className="text-sm text-gray-11 mb-2">
               Passport, driver's license, or ID card.
             </p>
           </>

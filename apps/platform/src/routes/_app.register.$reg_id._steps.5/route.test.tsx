@@ -20,11 +20,17 @@ const CLAIMED =
 const stub = (action: () => unknown, reg: Record<string, unknown> = {}) =>
   createRoutesStub([
     {
-      path: "/register/:reg_id/5",
-      Component: Page as any,
-      loader: () => ({ id: RID, status: "01", o_type: "501c3", ...reg }),
-      action,
-      ErrorBoundary: () => <p>error boundary</p>,
+      // nested as in the app: a row's `../` link resolves against this route
+      path: "/register/:reg_id",
+      children: [
+        {
+          path: "5",
+          Component: Page as any,
+          loader: () => ({ id: RID, status: "01", o_type: "501c3", ...reg }),
+          action,
+          ErrorBoundary: () => <p>error boundary</p>,
+        },
+      ],
     },
   ]);
 

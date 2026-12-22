@@ -20,7 +20,7 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
 
   return (
     <div className="grid">
-      <h3 className="text-lg mb-2">Summary</h3>
+      <h2 className="text-xl mb-2">Summary</h2>
       <p className="text-sm mb-8">
         {reg.status === "04" && //keep bottom margin
           "If you are happy with the details you have submitted, click continue. If you wish to check, click update as required."}
