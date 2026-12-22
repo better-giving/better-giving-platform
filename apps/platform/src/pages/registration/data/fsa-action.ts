@@ -8,6 +8,7 @@ import {
 } from "#/.server/registration/gen-fsa-signing-url/template";
 import { reg_id_from_signer_eid } from "#/.server/registration/helpers";
 import { wizard_exit } from "#/pages/registration/data/step-loader";
+import { roles } from "#/routes/_app.register.$reg_id._steps.1/constants";
 import { resp } from "@/helpers/https";
 import { msg } from "@/queue";
 import type { IFsaSigner, IReg } from "@/reg";
@@ -34,7 +35,11 @@ const signer_of = (
     first_name: r.r_first_name,
     last_name: r.r_last_name,
     email: reg.r_id,
-    role: r.r_org_role === "other" ? (r.r_org_role_other ?? "") : r.r_org_role,
+    // printed as the signer's title on the agreement
+    role:
+      r.r_org_role === "other"
+        ? (r.r_org_role_other ?? "")
+        : roles[r.r_org_role],
     org_hq_country: r.o_hq_country,
     agreement: agreement_of(merged),
   };

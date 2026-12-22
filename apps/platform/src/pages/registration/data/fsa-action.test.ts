@@ -219,6 +219,7 @@ describe("fsa action — documentation form", () => {
     expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][1]).toMatchObject({
       email: EMAIL,
       first_name: "Jane",
+      role: "CEO",
       agreement: {
         registration_number: "after",
         entity_type: "Nonprofit Corporation",
