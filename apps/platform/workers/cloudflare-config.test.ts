@@ -172,6 +172,23 @@ describe("cloudflare.config.ts stages", () => {
     }
   });
 
+  // `cf deploy` turns both addresses on when the config leaves them out
+  test("the test stage answers only on its own domain, and the other stages leave that setting out", async () => {
+    expect(await load("test")).toMatchObject({
+      workersDev: false,
+      previewUrls: false,
+    });
+    const untouched = [
+      await load(),
+      await load("production"),
+      (await load_config("test", true)).worker,
+    ];
+    for (const w of untouched) {
+      expect(w).not.toHaveProperty("workersDev");
+      expect(w).not.toHaveProperty("previewUrls");
+    }
+  });
+
   test("logs and traces are on across stages and previews, and the compatibility flags hold", async () => {
     const preview = (await load_config(undefined, true)).worker;
     for (const w of [

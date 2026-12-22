@@ -383,6 +383,7 @@ const STAGES = {
     hyperdrive_id: "2cf3ba18b52e4d5c8aeda999b63ffbac",
     hosting_platform: "hosting-platform-staging",
     hosting_dispatcher: "hosting-dispatcher-staging",
+    custom_domain_only: false,
     secrets: [...SECRETS, ...STAGING_SECRETS],
     vars: STAGING_VARS,
   },
@@ -398,6 +399,9 @@ const STAGES = {
     hyperdrive_id: "86438f0fa90d4cca9bc77fa1b13e8f68",
     hosting_platform: null,
     hosting_dispatcher: null,
+    // `cf deploy` turns the workers.dev and preview addresses on when the
+    // config leaves them out
+    custom_domain_only: true,
     secrets: [...SECRETS, ...STAGING_SECRETS],
     vars: TEST_VARS,
   },
@@ -412,6 +416,7 @@ const STAGES = {
     hyperdrive_id: "c016e85fa44e49d1bffac9e77c05e3c5",
     hosting_platform: "hosting-platform",
     hosting_dispatcher: "hosting-dispatcher",
+    custom_domain_only: false,
     secrets: [...SECRETS, ...PRODUCTION_SECRETS],
     vars: PRODUCTION_VARS,
   },
@@ -480,6 +485,9 @@ export default defineConfig(({ isPreview }) => {
       // rejects without it until the 2026-12-22 default
       compatibilityFlags: ["nodejs_compat", "fetch_redirect_error"],
       entrypoint,
+      ...(stage.custom_domain_only && !preview_upload
+        ? { workersDev: false, previewUrls: false }
+        : {}),
       // logs and traces persist to Workers Observability next to bugsink, which
       // stays the error tracker. errors/report.ts logs one json object per
       // report, so its fields are indexed there. redactQueryString drops query
