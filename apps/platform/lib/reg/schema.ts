@@ -58,13 +58,6 @@ export type TStatus = v.InferOutput<typeof status>;
  * approved belong to review. */
 export const EDITABLE: TStatus[] = ["01", "04"];
 
-/**
- * 01 - in-progress
- * 02 - in-review
- * 03 - approved
- * 04 - rejected
- */
-
 /** us ein as collected on the first screen: 9 digits, dashes/spaces tolerated
  * on input and stripped, so what lands in `o_ein` matches what the wizard and
  * `npos.registration_number` hold. */

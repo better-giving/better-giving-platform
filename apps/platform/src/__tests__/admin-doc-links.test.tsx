@@ -39,8 +39,8 @@ describe("admin document links", () => {
       id: "reg-1",
       status: "02",
       updated_at: "2026-01-01T00:00:00Z",
-      o_type: "501c3",
-      o_ein: "12-3456789",
+      // a type that signs the fiscal sponsorship agreement, so its file shows
+      o_type: "other",
       r_first_name: "Jane",
       r_last_name: "Doe",
       r_id: "jane@example.com",
