@@ -136,15 +136,10 @@ export const https_url = (opts?: { required?: boolean }) => {
   });
 };
 
-const segment_max_chars = 30;
-// charset and length only. a stored slug may already equal a route segment,
-// and lookup still has to resolve it. `segment` adds that reservation.
-export const segment_shape = pipe(
+/** a stored slug as a url names it, for lookup. a stored slug may be longer
+ * than a new one is allowed, or equal a route segment, and still resolves */
+export const segment_ref = pipe(
   $,
-  maxLength(
-    segment_max_chars,
-    ({ requirement: r }) => `Use ${r} characters or fewer`
-  ),
   //must not be id-like
   regex(/^(?!^\d+$)/, "Don't use only numbers"),
   //valid characters
@@ -157,6 +152,16 @@ export const segment_shape = pipe(
     const v = x as string;
     return !v.startsWith(".") && !v.endsWith(".");
   }, "Don't start or end with a dot")
+);
+
+const segment_max_chars = 30;
+/** a new slug, before the route reservation `segment` adds */
+export const segment_shape = pipe(
+  segment_ref,
+  maxLength(
+    segment_max_chars,
+    ({ requirement: r }) => `Use ${r} characters or fewer`
+  )
 );
 
 export const segment = pipe(

@@ -683,6 +683,19 @@ describe("public npo profile loader", () => {
     }
   });
 
+  it("serves a stored slug longer than a new one may be, from its own url and by id", async () => {
+    const slug = "acme-long-name-foundation-of-springfield";
+    const npo = await seed_npo({ slug });
+
+    const by_id = await thrown(load(String(npo.id)));
+    expect((by_id as Response).status).toBe(301);
+    expect((by_id as Response).headers.get("location")).toBe(`/org/${slug}`);
+
+    const page = await load(slug);
+    await Promise.all([page.funds, page.media, page.programs]);
+    expect(page.npo.id).toBe(npo.id);
+  });
+
   it("301s a slug in another case to the stored one, keeping the query", async () => {
     const npo = await seed_npo({ slug: "acme" });
 

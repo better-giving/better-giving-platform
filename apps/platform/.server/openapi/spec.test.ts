@@ -1161,7 +1161,6 @@ describe("wire_schema", () => {
     const [, segment] = (wire_schema(npo_ref) as { anyOf: object[] }).anyOf;
     expect(segment).toMatchObject({
       type: "string",
-      maxLength: 30,
       pattern: "^(?!^\\d+$)",
       allOf: [{ pattern: "^[a-zA-Z0-9-._~]+$" }],
     });

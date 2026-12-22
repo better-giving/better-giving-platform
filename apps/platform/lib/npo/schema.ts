@@ -10,7 +10,7 @@ import {
   MAX_NUM_INCREMENTS,
   org_designation,
   org_slug,
-  segment_shape,
+  segment_ref,
   slug,
   target,
   unsdg_num,
@@ -65,7 +65,7 @@ export const npo_ref = v.message(
       v.transform((x) => +x),
       int_gte1
     ),
-    segment_shape,
+    segment_ref,
   ]),
   "must be a nonprofit id: a positive integer, or a slug of letters, numbers, -, ., _ and ~"
 );
