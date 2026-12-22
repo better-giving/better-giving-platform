@@ -80,6 +80,9 @@ describe("campaign link field", () => {
     expect(screen.getByRole("link", { name: /x\.test\/org/ }).query()).toBe(
       null
     );
+    await expect
+      .element(screen.getByRole("code"))
+      .toHaveTextContent("https://x.test/org/acme/coat-drive");
   });
 
   it("links the preview of a published campaign in a new tab", async () => {
@@ -88,6 +91,7 @@ describe("campaign link field", () => {
       name: "https://x.test/org/acme/winter",
     });
     await expect.element(link).toHaveAttribute("target", "_blank");
+    expect(screen.getByRole("code").query()).toBeNull();
     await expect.element(screen.getByLabelText("Campaign link")).toBeDisabled();
     await expect
       .element(screen.getByLabelText("Campaign link"))

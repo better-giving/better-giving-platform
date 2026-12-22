@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { href, Link } from "react-router";
+import { UrlText } from "#/components/url-text";
 
 const get_link = (slug: string, base_url: string) =>
   `${base_url}${href("/campaigns/:fund_id", { fund_id: slug })}`;
@@ -30,7 +31,7 @@ export function Slug({
         </div>
       )}
       <p className="text-xs sm:text-sm text-gray-11 italic mt-2">
-        Example: {get_link(slug_new || "my-campaign", base_url)}
+        Example: <UrlText url={get_link(slug_new || "my-campaign", base_url)} />
       </p>
     </div>
   );
