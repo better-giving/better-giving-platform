@@ -104,10 +104,6 @@ export const org_type_labels: Record<TOrgType, string> = {
 export const is_fs_type = (t: TOrgType | null | undefined) =>
   !!t && t !== "501c3";
 
-/** whether the type is based in the u.s.: its hq country is `US_COUNTRY` */
-export const is_us_type = (t: TOrgType | null | undefined) =>
-  !!t && t !== "other";
-
 /** whether the type has its own step before the agreement: documents for
  * path a, the project for path b */
 export const fs_details_type = (t: TOrgType | null | undefined) =>
@@ -308,7 +304,7 @@ const short_text = v.pipe(
 );
 
 /** the agreement step as a form. which answers it requires depends on the
- * org type, so every one is optional here and `agreement_fields` names the
+ * org type, so every one is optional here and `schema_of` names the
  * required ones; `Progress.docs_fsa` is what the server holds the merged row
  * to. */
 export const fsa_docs_fv = v.object({

@@ -35,7 +35,7 @@ export const loader = async ({ request, url }: LoaderFunctionArgs) => {
   } catch (err) {
     if (err instanceof Response) throw err;
     console.error(err);
-    return resp.fail(502, W9_SIGNED_FAILED);
+    throw resp.status(502, W9_SIGNED_FAILED);
   }
   const { documentGroup, isAllComplete } = weld_data;
   // anvil can generate the documents before all signers finish.
