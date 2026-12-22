@@ -191,45 +191,25 @@ describe("campaign link field", () => {
     }
   });
 
-  describe("with a stored link over 30 characters", () => {
-    const LONG = "winter-coat-and-blanket-drive-2024";
-    const TOO_LONG = "Use 30 characters or fewer";
+  it("saves a link of 60 characters and refuses 61", async () => {
+    const on_save = vi.fn();
+    const screen = await render_form(saved, "draft", false, BASE, on_save);
+    const link = screen.getByLabelText("Campaign link", { exact: true });
+    const save = screen.getByRole("button", { name: "Save", exact: true });
 
-    it("saves another change to a published campaign", async () => {
-      const on_save = vi.fn();
-      const screen = await render_form(
-        { ...saved, slug: LONG },
-        "live",
-        true,
-        BASE,
-        on_save
-      );
-      await screen.getByLabelText("Name", { exact: true }).fill("Spring Gala");
-      await screen.getByRole("button", { name: "Save changes" }).click();
-      await vi.waitFor(() =>
-        expect(on_save).toHaveBeenCalledExactlyOnceWith(
-          expect.objectContaining({ name: "Spring Gala", slug: LONG })
-        )
-      );
-    });
+    await link.fill("a".repeat(61));
+    await save.click();
+    await expect
+      .element(screen.getByText("Use 60 characters or fewer", { exact: true }))
+      .toBeVisible();
+    expect(on_save).not.toHaveBeenCalled();
 
-    it("refuses another long link on a draft", async () => {
-      const on_save = vi.fn();
-      const screen = await render_form(
-        { ...saved, slug: LONG },
-        "draft",
-        false,
-        BASE,
-        on_save
-      );
-      const link = screen.getByLabelText("Campaign link", { exact: true });
-      await link.fill("spring-coat-and-blanket-drive-2025");
-      await screen.getByRole("button", { name: "Save", exact: true }).click();
-      await expect.element(link).toHaveAttribute("aria-invalid", "true");
-      await expect
-        .element(screen.getByText(TOO_LONG, { exact: true }))
-        .toBeVisible();
-      expect(on_save).not.toHaveBeenCalled();
-    });
+    await link.fill("a".repeat(60));
+    await save.click();
+    await vi.waitFor(() =>
+      expect(on_save).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ slug: "a".repeat(60) })
+      )
+    );
   });
 });

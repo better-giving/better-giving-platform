@@ -1,7 +1,7 @@
 import { safeParse } from "valibot";
 import { describe, expect, it } from "vitest";
-import { segment_shape } from "@/schemas";
 import { link_from_name } from "./link";
+import { campaign_link } from "./schema";
 
 describe("link_from_name", () => {
   it("lowercases and joins words with a hyphen", () => {
@@ -15,12 +15,16 @@ describe("link_from_name", () => {
   it("returns a value the slug schema accepts", () => {
     for (const name of [
       "  ..Spring.. Gala  ",
-      "A very long campaign name that runs past thirty characters",
+      "A very long campaign name that runs well past the sixty characters a link can hold",
       "Año Nuevo 2027",
     ]) {
       const out = link_from_name(name);
-      expect(safeParse(segment_shape, out).success, out).toBe(true);
+      expect(safeParse(campaign_link, out).success, out).toBe(true);
     }
+  });
+
+  it("cuts at 60 characters", () => {
+    expect(link_from_name("a".repeat(70))).toBe("a".repeat(60));
   });
 
   it("is empty for a name with nothing usable", () => {

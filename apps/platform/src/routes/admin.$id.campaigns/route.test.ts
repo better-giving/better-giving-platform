@@ -328,80 +328,51 @@ describe("campaign slug", () => {
     expect(row?.name).toBe("Winter drive");
   });
 
-  describe("with a stored link over 30 characters", () => {
-    const LONG = "winter-coat-and-blanket-drive-2024";
-    const OTHER_LONG = "spring-coat-and-blanket-drive-2025";
-    const TOO_LONG = "Use 30 characters or fewer";
-
-    async function stored(status: "draft" | "live") {
-      const org = await npo("EIN-LONG", "long-org");
-      await db()
-        .insert(campaigns)
-        .values({
-          id: "camp-long",
-          owner_npo_id: org.id,
-          creator_id: USER,
-          name: "Before",
-          slug: LONG,
-          status,
-          published_at: status === "live" ? new Date().toISOString() : null,
-        });
-      await db()
-        .insert(campaign_members)
-        .values({ campaign_id: "camp-long", npo_id: org.id });
-      return org;
-    }
-
-    async function edit(npo_id: number, payload: unknown) {
-      const res = outcome(
-        await edit_action({
-          ...doc_args(post(npo_id, payload, "camp-long")),
-          params: { id: String(npo_id), campaign_id: "camp-long" },
-          context: ctx(npo_id),
-        } as any)
-      );
-      const [row] = await db()
-        .select()
-        .from(campaigns)
-        .where(eq(campaigns.id, "camp-long"));
-      return { res, row };
-    }
-
-    it.each(["draft", "live"] as const)(
-      "saves a %s campaign's edit and keeps the link",
-      async (status) => {
-        const org = await stored(status);
-        const { res, row } = await edit(org.id, body(LONG));
-        expect(res).toMatchObject({ status: 302, error: undefined });
-        expect(row).toMatchObject({ name: "Winter drive", slug: LONG, status });
-      }
-    );
-
-    it("refuses to change a draft's link to another one over 30", async () => {
-      const org = await stored("draft");
-      const { res, row } = await edit(org.id, body(OTHER_LONG));
-      expect(res).toMatchObject({
-        status: 400,
-        error: TOO_LONG,
-        field: "slug",
-      });
-      expect(row).toMatchObject({ name: "Before", slug: LONG });
+  it("saves an edit to a published campaign with a 49-character link", async () => {
+    const slug = "winter-coats-and-warm-blankets-for-every-kid-2024";
+    const org = await npo("EIN-LONG", "long-org");
+    await db().insert(campaigns).values({
+      id: "camp-long",
+      owner_npo_id: org.id,
+      creator_id: USER,
+      name: "Before",
+      slug,
+      status: "live",
+      published_at: new Date().toISOString(),
     });
+    await db()
+      .insert(campaign_members)
+      .values({ campaign_id: "camp-long", npo_id: org.id });
+    const res = outcome(
+      await edit_action({
+        ...doc_args(post(org.id, body(slug), "camp-long")),
+        params: { id: String(org.id), campaign_id: "camp-long" },
+        context: ctx(org.id),
+      } as any)
+    );
+    expect(res).toMatchObject({ status: 302, error: undefined });
+    const [row] = await db()
+      .select()
+      .from(campaigns)
+      .where(eq(campaigns.id, "camp-long"));
+    expect(row).toMatchObject({ name: "Winter drive", slug, status: "live" });
+  });
 
-    it("refuses the same link on a new campaign", async () => {
-      const org = await stored("live");
-      const res = outcome(
+  it("takes a new link of 60 characters and refuses 61", async () => {
+    const org = await npo("EIN-CAP", "cap-org");
+    const create = async (slug: string) =>
+      outcome(
         await create_action({
-          ...doc_args(post(org.id, body(LONG))),
+          ...doc_args(post(org.id, body(slug))),
           params: { id: String(org.id) },
           context: ctx(org.id),
         } as any)
       );
-      expect(res).toMatchObject({
-        status: 400,
-        error: TOO_LONG,
-        field: "slug",
-      });
+    expect(await create("a".repeat(60))).toMatchObject({ status: 302 });
+    expect(await create("b".repeat(61))).toMatchObject({
+      status: 400,
+      error: "Use 60 characters or fewer",
+      field: "slug",
     });
   });
 

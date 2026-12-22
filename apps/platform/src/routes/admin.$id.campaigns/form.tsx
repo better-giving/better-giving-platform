@@ -178,7 +178,7 @@ export function CampaignForm({
     setValue,
     formState: { errors, isSubmitted },
   } = useForm<FV>({
-    resolver: valibotResolver(form_schema(init.slug)),
+    resolver: valibotResolver(form_schema),
     defaultValues: {
       name: init.name,
       slug: init.slug,

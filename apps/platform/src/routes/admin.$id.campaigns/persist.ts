@@ -77,13 +77,12 @@ function issue_field(issue: BaseIssue<unknown>) {
   return field || undefined;
 }
 
-/** @param stored_slug the edited campaign's link in the database */
-export async function read_body(request: Request, stored_slug?: string) {
+export async function read_body(request: Request) {
   const json: unknown = await request.json().catch(() => undefined);
   if (json === undefined) return { error: "Request body is not JSON." };
   const op = (json as { op?: unknown }).op;
   if (op === "end" || op === "delete") return { op };
-  const parsed = safeParse(campaign_body(stored_slug), json);
+  const parsed = safeParse(campaign_body, json);
   if (parsed.issues) {
     const issue = parsed.issues[0];
     return refusal(issue.message, issue_field(issue));

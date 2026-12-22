@@ -7,7 +7,7 @@ const LINK = "Enter the end of the link. Use letters, numbers, and - . _ ~.";
 
 describe("campaign field messages", () => {
   it("asks for a name, a link, and a story", () => {
-    const server = safeParse(campaign_body(), {
+    const server = safeParse(campaign_body, {
       name: "",
       slug: "",
       description_pt: "",
@@ -20,7 +20,7 @@ describe("campaign field messages", () => {
     expect(messages).toContain(LINK);
     expect(messages).toContain("Enter a story.");
 
-    const client = safeParse(form_schema(), {
+    const client = safeParse(form_schema, {
       name: " ",
       slug: "",
       description: { value: "" },
@@ -42,7 +42,7 @@ describe("campaign field messages", () => {
   });
 
   it("asks for an https link when a banner is not a url", () => {
-    const server = safeParse(campaign_body(), {
+    const server = safeParse(campaign_body, {
       name: "Winter",
       slug: "winter",
       description_pt: "A story",
@@ -81,20 +81,20 @@ describe("campaign story length", () => {
   });
 
   it("refuses a story past 8000 characters on a direct request", () => {
-    const r = safeParse(campaign_body(), body(story(8001)));
+    const r = safeParse(campaign_body, body(story(8001)));
     expect(r.issues?.map((i) => i.message)).toContain(
       "max length is 8000 chars"
     );
   });
 
   it("refuses an oversized body that is not a rich-text document", () => {
-    const r = safeParse(campaign_body(), body("x".repeat(8001)));
+    const r = safeParse(campaign_body, body("x".repeat(8001)));
     expect(r.issues?.map((i) => i.message)).toContain(
       "max length is 8000 chars"
     );
   });
 
   it("accepts a story at the cap", () => {
-    expect(safeParse(campaign_body(), body(story(8000))).success).toBe(true);
+    expect(safeParse(campaign_body, body(story(8000))).success).toBe(true);
   });
 });
