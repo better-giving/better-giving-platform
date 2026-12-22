@@ -473,8 +473,8 @@ export async function is_fsa_doc_eid(eid: string): Promise<boolean> {
   return !!row;
 }
 
-/** the registration a path b w-9 weld was minted for, by the weld-data eid
- * stored before the signer was sent to anvil */
+/** the registration holding a path b w-9 weld, by the weld-data eid
+ * stored on it for the signer's anvil session */
 export async function reg_by_w9_weld_eid(
   eid: string
 ): Promise<{ id: string; r_id: string; status: TStatus | null } | undefined> {

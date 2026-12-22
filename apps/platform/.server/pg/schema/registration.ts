@@ -89,8 +89,8 @@ export const registrations = pgTable(
     o_payout_holder_type: text("o_payout_holder_type").$type<
       "project" | "person"
     >(),
-    // the w-9 weld the applicant was last sent to: the callback accepts only
-    // this weld-data eid. apart from `user.w_form`, the user's referral w-form
+    // the w-9 weld for the applicant's current w-9 form: the callback
+    // accepts only this weld-data eid. apart from `user.w_form`, the user's referral w-form
     o_w9_weld_eid: text("o_w9_weld_eid"),
     // document group eid of the signed w-9
     o_w9_doc_eid: text("o_w9_doc_eid"),

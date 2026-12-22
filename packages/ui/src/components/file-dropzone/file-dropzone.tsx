@@ -61,8 +61,8 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
   const stored =
     props.document_hint && is_url(props.value) ? props.value : undefined;
 
-  // A pick or removal swaps the focused control. Leave focus alone if the
-  // applicant has moved on to another field while the document uploads.
+  // a pick or removal swaps the focused control; focus stays put when the
+  // applicant is on another field while the document uploads
   useLayoutEffect(() => {
     if (!refocus.current) return;
     const active = document.activeElement;
