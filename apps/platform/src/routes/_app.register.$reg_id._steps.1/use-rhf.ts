@@ -7,7 +7,8 @@ export function use_rhf(reg: IReg) {
   const def: DefaultValues<FV> = {
     r_first_name: reg.r_first_name,
     r_last_name: reg.r_last_name,
-    r_contact_number: reg.r_contact_number,
+    // a new registration holds null here, which the schema refuses
+    r_contact_number: reg.r_contact_number ?? "",
     r_org_role: reg.r_org_role,
     rm: reg.rm,
     o_name: reg.o_name,

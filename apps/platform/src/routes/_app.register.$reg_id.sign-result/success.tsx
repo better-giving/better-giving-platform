@@ -58,9 +58,8 @@ export default function Success({
           <>
             <LoaderCircle className="text-primary pictogram-lg animate-spin" />
             <h1 className="text-2xl mt-10 mb-4">Saving your signature</h1>
-            <p>Keep this page open. You don't need to sign again.</p>
-            {slow && (
-              <p className="mt-4">
+            {slow ? (
+              <p>
                 This is taking longer than usual. You can leave and come back to
                 your application later. If it still asks you to sign, email{" "}
                 <a className="link" href="mailto:hi@better.giving">
@@ -68,6 +67,8 @@ export default function Success({
                 </a>
                 .
               </p>
+            ) : (
+              <p>Keep this page open. You don't need to sign again.</p>
             )}
           </>
         )}

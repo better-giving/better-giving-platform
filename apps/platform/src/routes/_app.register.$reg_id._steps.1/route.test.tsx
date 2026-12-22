@@ -112,3 +112,20 @@ describe("step 1 server refusals", () => {
     });
   });
 });
+
+test("a registration with no phone number continues without one", async () => {
+  const bodies: unknown[] = [];
+  const { screen } = await render_step(
+    async ({ request }) => {
+      bodies.push(await request.json());
+      return redirect(`/register/${RID}/2`);
+    },
+    { r_contact_number: null }
+  );
+
+  await screen.getByLabelText("First name").fill("Janet");
+  await screen.getByRole("button", { name: "Continue", exact: true }).click();
+
+  await expect.element(screen.getByText("step two")).toBeVisible();
+  expect(bodies).toEqual([{ update_type: "contact", r_first_name: "Janet" }]);
+});
