@@ -53,6 +53,7 @@ const paypal_mock = vi.hoisted(() => ({
   get_capture: vi.fn(),
 }));
 const chariot_mock = vi.hoisted(() => ({ get_grant: vi.fn() }));
+const get_payment_mock = vi.hoisted(() => vi.fn());
 const paypal_env = vi.hoisted(() => ({
   webhook_id: "wh-1",
   client_id: "c",
@@ -91,6 +92,7 @@ vi.mock("../kit/paypal", () => ({ paypal: paypal_mock }));
 vi.mock("../kit/chariot", () => ({ chariot: chariot_mock }));
 vi.mock("../kit/nowpayments", () => ({
   np: {
+    get_payment: get_payment_mock,
     estimate: vi.fn(async (code: string) => ({
       usdpu: usd_rates[code.toLowerCase()],
     })),
@@ -314,6 +316,9 @@ const stripe_invoice = (order_id: string, subs_id: string) =>
   });
 
 const np_deliver = async (payload: Record<string, unknown>) => {
+  // nowpayments' own record of the payment, which has no fee
+  const { fee: _, actually_paid_at_fiat: __, ...record } = payload;
+  get_payment_mock.mockResolvedValueOnce(record);
   const sort_deep = (v: unknown): unknown =>
     Array.isArray(v)
       ? v.map(sort_deep)
