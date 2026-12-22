@@ -394,12 +394,23 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
             : errors.payout?.message
         }
       >
-        <Radio {...register("payout")} value="project">
-          The project{project_name && `: ${project_name}`}
-        </Radio>
-        <Radio {...register("payout")} value="person" disabled={company}>
-          A responsible individual (not for an LLC or corporation)
-        </Radio>
+        <div className="grid gap-1">
+          <Radio
+            {...register("payout")}
+            value="project"
+            classes="items-start py-0.5 [&>input]:mt-0.5"
+          >
+            The project{project_name && `: ${project_name}`}
+          </Radio>
+          <Radio
+            {...register("payout")}
+            value="person"
+            disabled={company}
+            classes="items-start py-0.5 [&>input]:mt-0.5"
+          >
+            A responsible individual (not for an LLC or corporation)
+          </Radio>
+        </div>
       </RadioGroup>
       {!company && payout === "person" && (
         <Select<string>
@@ -410,7 +421,8 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
           label={
             <>
               Account holder
-              <span className="block text-sm font-normal text-gray-11 mt-1">
+              {/* ordered last, so the required star stays beside the name */}
+              <span className="order-1 basis-full text-sm font-normal text-gray-11 mt-1">
                 The bank account you add in Banking must be in this name.
               </span>
             </>
@@ -419,6 +431,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
           classes={{
             button: "[&>svg]:size-3.5",
             options: "text-sm",
+            label: "flex flex-wrap gap-x-1",
             container: "mt-6 sm:max-w-80",
           }}
           options={names}

@@ -948,6 +948,10 @@ describe("u.s. fiscal sponsorship applications", () => {
     await expect
       .element(screen.getByText("Responsible individual", { exact: true }))
       .toBeVisible();
+    // the payout provider's own holder name, to compare with the required one
+    await expect
+      .element(screen.getByRole("definition").filter({ hasText: "Test Org" }))
+      .toBeVisible();
   });
 
   it("path b: shows the company's legal name on the project account", async () => {

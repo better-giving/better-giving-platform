@@ -125,7 +125,7 @@ export default function Loaded(
                     {props.o_responsible_individuals.map((p, i) => (
                       <li
                         key={i}
-                        className="grid sm:grid-cols-[minmax(0,14rem)_1fr] gap-x-4"
+                        className="grid sm:grid-cols-[minmax(0,10rem)_1fr] gap-x-4"
                       >
                         <span>{p.name}</span>
                         <DocLink url={p.id_doc} />
@@ -173,6 +173,11 @@ export default function Loaded(
         <Container title="Banking details">
           <dl className="grid sm:grid-cols-[auto_auto_1fr]">
             {holder_row}
+            {holder && (
+              <Row label="Name on the bank account">
+                {props.bank.name.fullName}
+              </Row>
+            )}
             {props.bank.displayFields.map((f) => (
               <Row key={f.label} label={f.label}>
                 {f.value}
@@ -320,11 +325,13 @@ function Agreement(props: IReg) {
                   {people.map((p, i) => (
                     <li
                       key={i}
-                      className="grid sm:grid-cols-[minmax(0,14rem)_minmax(0,10rem)_1fr] gap-x-4"
+                      className="grid sm:grid-cols-[minmax(0,10rem)_minmax(0,9rem)_1fr] gap-x-4"
                     >
                       <span className="font-semibold">{p.name}</span>
                       <span className="text-gray-11">{p.role}</span>
-                      <span className="text-gray-11 break-all">{p.email}</span>
+                      <span className="text-gray-11 wrap-anywhere">
+                        {p.email}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -361,7 +368,8 @@ function MaybeDoc({ url }: IMaybeDoc) {
 
 interface IDocLink {
   url: string;
-  /** the link's text; the url itself when not given */
+  /** the link's text. when not given: an uploaded file's name, or the url
+   * itself for a file stored elsewhere */
   label?: string;
   /** the file is served by its url as it is, not through `doc_href` */
   direct?: boolean;
@@ -370,7 +378,7 @@ interface IDocLink {
 function DocLink({ url, label, direct }: IDocLink) {
   return (
     <ExtLink href={direct ? url : doc_href(url)} className="link">
-      <span className="break-all">{label ?? url}</span>
+      <span className="break-all">{label ?? url.replace(/^r2:.*\//, "")}</span>
       <SquareArrowOutUpRight className="inline relative bottom-px ml-2 icon-sm" />
     </ExtLink>
   );
