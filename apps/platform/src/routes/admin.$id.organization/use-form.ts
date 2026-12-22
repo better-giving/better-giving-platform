@@ -198,6 +198,11 @@ export function use_organization_form(
     );
   };
 
+  // the marker follows the saved baseline: a number saved in this session
+  // reads as required, as `validate` treats it
+  const saved_number_required =
+    (formState.defaultValues?.registration_number ?? "") !== "";
+
   return {
     ...form,
     errors: formState.errors,
@@ -206,7 +211,7 @@ export function use_organization_form(
     save: submit,
     validate,
     locked,
-    number_required,
+    number_required: number_required || saved_number_required,
     logo,
     designation,
     hq_country,
