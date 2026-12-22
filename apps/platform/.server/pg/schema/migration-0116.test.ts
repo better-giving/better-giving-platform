@@ -71,12 +71,38 @@ test("0116 adds nullable columns and leaves an existing registration as it was",
         column_default: null,
       });
     }
-    expect(
-      cols.rows.find((c) => c.column_name === "o_responsible_individuals")
-    ).toMatchObject({ data_type: "jsonb" });
-    expect(
-      cols.rows.find((c) => c.column_name === "o_budget_amount")
-    ).toMatchObject({ data_type: "integer" });
+    // The fiscal sponsorship columns hold document ids and free-form answers as
+    // text, structured individuals as jsonb, and the budget total as integer.
+    const expected_types: Record<string, string> = {
+      o_fsa_template_eid: "text",
+      o_incorporation_state: "text",
+      o_articles_of_incorporation: "text",
+      o_good_standing_cert: "text",
+      o_ein_letter: "text",
+      o_responsible_individuals: "jsonb",
+      o_budget_doc: "text",
+      o_budget_amount: "integer",
+      o_budget_costs: "text",
+      o_payout_holder_name: "text",
+      o_payout_holder_type: "text",
+      o_w9_weld_eid: "text",
+      o_w9_doc_eid: "text",
+      o_legal_name: "text",
+      o_jurisdiction: "text",
+      o_project_name: "text",
+      o_project_purpose: "text",
+      o_project_activities: "text",
+      o_project_locations: "text",
+      o_project_budget_summary: "text",
+      o_project_individuals: "text",
+      o_results_publication: "text",
+    };
+    for (const [column_name, data_type] of Object.entries(expected_types)) {
+      expect(
+        cols.rows.find((c) => c.column_name === column_name),
+        column_name
+      ).toMatchObject({ data_type });
+    }
 
     const indexes = await pre.client.query(
       `select 1 from pg_indexes
