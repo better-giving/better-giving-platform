@@ -597,8 +597,9 @@ export default defineConfig(({ isPreview }) => {
         // STAGING_VARS and PRODUCTION_VARS (SHARED_VARS when every stage takes
         // the same value); TEST_VARS takes STAGING_VARS minus
         // HOSTED_SITE_ORIGIN_OVERRIDES, so a staging var the test stage must not
-        // hold is removed there. workers/cloudflare-config.test.ts holds
-        // staging and production to the same keys.
+        // hold is removed there. workers/cloudflare-config.test.ts allows
+        // only the expected differences between staging's and production's
+        // text-var keys.
         ...text_bindings,
       },
     },
