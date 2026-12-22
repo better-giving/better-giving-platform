@@ -232,4 +232,13 @@ describe("w-9 callback", () => {
     expect(res.status).toBe(409);
     expect((await reg_get(RID))?.o_w9_doc_eid).toBeNull();
   });
+
+  it("answers 502 and stores nothing when recording the signed W-9 fails", async () => {
+    request_graphql.mockRejectedValueOnce(new Error("anvil"));
+
+    const res = await signed(MINE);
+
+    expect(res.status).toBe(502);
+    expect((await reg_get(RID))?.o_w9_doc_eid).toBeNull();
+  });
 });
