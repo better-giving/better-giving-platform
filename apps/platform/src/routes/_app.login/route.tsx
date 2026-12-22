@@ -71,8 +71,9 @@ export const action = async ({ request, url }: Route.ActionArgs) => {
       const location = res.headers.get("location");
       if (location) {
         const headers = new Headers();
-        const cookie = res.headers.get("set-cookie");
-        if (cookie) headers.set("set-cookie", cookie);
+        for (const c of res.headers.getSetCookie()) {
+          headers.append("set-cookie", c);
+        }
         return redirect(location, { headers });
       }
       return redirect(redirect_to);
@@ -175,8 +176,9 @@ export const action = async ({ request, url }: Route.ActionArgs) => {
     }
 
     const headers = new Headers();
-    const cookie = res.headers.get("set-cookie");
-    if (cookie) headers.set("set-cookie", cookie);
+    // one header per cookie, so the 30-day session cookie and the 5-minute
+    // session cache cookie each keep their own max-age.
+    for (const c of res.headers.getSetCookie()) headers.append("set-cookie", c);
     // asked_to is already a safe path. the lookup below only picks a home
     // when none was asked — a throw there is a 500 that drops this cookie.
     if (asked_to != null) return redirect(asked_to, { headers });
