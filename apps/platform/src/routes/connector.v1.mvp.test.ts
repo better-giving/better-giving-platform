@@ -1557,6 +1557,23 @@ describe("writes", () => {
     expect(await db().select().from(campaigns)).toHaveLength(2);
   });
 
+  test("create_campaign cuts a long title so the slug is 45 characters", async () => {
+    const a = await pair("Alpha", "EIN-A", "a@test.com");
+    const created = await post(
+      campaigns_action,
+      "/connector/v1/campaigns",
+      a.key,
+      { title: "Winter coats and warm blankets for every kid in the valley" },
+      "idem-long"
+    );
+    expect(created.status).toBe(201);
+    const [row] = await db().select().from(campaigns);
+    expect(row?.slug).toBe(
+      `winter-coats-and-warm-blankets-for-e-${row?.id.slice(0, 8)}`
+    );
+    expect(row?.slug).toHaveLength(45);
+  });
+
   test("create_campaign is a draft and replays on the same key", async () => {
     const a = await pair("Alpha", "EIN-A", "a@test.com");
     const b = await pair("Beta", "EIN-B", "b@test.com");

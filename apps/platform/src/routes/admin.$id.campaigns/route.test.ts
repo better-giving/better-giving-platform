@@ -328,6 +328,54 @@ describe("campaign slug", () => {
     expect(row?.name).toBe("Winter drive");
   });
 
+  it("saves an edit to a published campaign with a 45-character slug", async () => {
+    const slug = "winter-coats-and-warm-blankets-for-every-kids";
+    const org = await npo("EIN-LONG", "long-org");
+    await db().insert(campaigns).values({
+      id: "camp-long",
+      owner_npo_id: org.id,
+      creator_id: USER,
+      name: "Before",
+      slug,
+      status: "live",
+      published_at: new Date().toISOString(),
+    });
+    await db()
+      .insert(campaign_members)
+      .values({ campaign_id: "camp-long", npo_id: org.id });
+    const res = outcome(
+      await edit_action({
+        ...doc_args(post(org.id, body(slug), "camp-long")),
+        params: { id: String(org.id), campaign_id: "camp-long" },
+        context: ctx(org.id),
+      } as any)
+    );
+    expect(res).toMatchObject({ status: 302, error: undefined });
+    const [row] = await db()
+      .select()
+      .from(campaigns)
+      .where(eq(campaigns.id, "camp-long"));
+    expect(row).toMatchObject({ name: "Winter drive", slug, status: "live" });
+  });
+
+  it("takes a new slug of 45 characters and refuses 46", async () => {
+    const org = await npo("EIN-CAP", "cap-org");
+    const create = async (slug: string) =>
+      outcome(
+        await create_action({
+          ...doc_args(post(org.id, body(slug))),
+          params: { id: String(org.id) },
+          context: ctx(org.id),
+        } as any)
+      );
+    expect(await create("a".repeat(45))).toMatchObject({ status: 302 });
+    expect(await create("b".repeat(46))).toMatchObject({
+      status: 400,
+      error: "Use 45 characters or fewer",
+      field: "slug",
+    });
+  });
+
   it("stores the organization's tip setting", async () => {
     const org = await npo("EIN-TIP", "tip-org");
     await db()
