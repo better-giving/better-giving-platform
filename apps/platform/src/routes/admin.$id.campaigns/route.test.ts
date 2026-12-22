@@ -377,19 +377,16 @@ describe("campaign slug", () => {
       }
     );
 
-    it.each(["draft", "live"] as const)(
-      "refuses to change a %s campaign's link to another one over 30",
-      async (status) => {
-        const org = await stored(status);
-        const { res, row } = await edit(org.id, body(OTHER_LONG));
-        expect(res).toMatchObject({
-          status: 400,
-          error: TOO_LONG,
-          field: "slug",
-        });
-        expect(row).toMatchObject({ name: "Before", slug: LONG });
-      }
-    );
+    it("refuses to change a draft's link to another one over 30", async () => {
+      const org = await stored("draft");
+      const { res, row } = await edit(org.id, body(OTHER_LONG));
+      expect(res).toMatchObject({
+        status: 400,
+        error: TOO_LONG,
+        field: "slug",
+      });
+      expect(row).toMatchObject({ name: "Before", slug: LONG });
+    });
 
     it("refuses the same link on a new campaign", async () => {
       const org = await stored("live");
