@@ -1,7 +1,7 @@
 import type { LoaderFunction } from "react-router";
 import { get_session } from "#/.server/auth";
 import { resp } from "@/helpers/https";
-import { anvil } from "$/kit/anvil";
+import { download_documents } from "$/kit/anvil";
 import {
   is_fsa_doc_eid,
   reg_owner_by_w9_doc_eid,
@@ -55,12 +55,10 @@ export const loader: LoaderFunction = async ({ request, params: { eid } }) => {
     }
   }
 
-  const { data, statusCode } = await anvil.downloadDocuments(eid, {
-    dataType: "stream",
-  });
+  const { body, status } = await download_documents(eid);
 
-  return new Response(data, {
-    status: statusCode,
+  return new Response(body, {
+    status,
     headers: {
       "content-type": "application/zip",
       "content-disposition": `attachment; filename="${filename}"`,

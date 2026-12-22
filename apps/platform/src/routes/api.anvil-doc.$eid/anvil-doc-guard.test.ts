@@ -29,7 +29,7 @@ vi.mock("$/pg/queries/registration", () => ({
   reg_owner_by_w9_doc_eid,
 }));
 
-vi.mock("$/kit/anvil", () => ({ anvil: { downloadDocuments: download } }));
+vi.mock("$/kit/anvil", () => ({ download_documents: download }));
 
 // --- imports (after mocks hoisted) ---
 
@@ -47,7 +47,7 @@ beforeEach(() => {
   session.user = null;
   w_form_owner.row = null;
   download.mockReset();
-  download.mockResolvedValue({ data: "zip-bytes", statusCode: 200 });
+  download.mockImplementation(async () => new Response("zip-bytes"));
   user_by_w_form.mockReset();
   user_by_w_form.mockImplementation(async () => w_form_owner.row ?? undefined);
   is_fsa_doc_eid.mockReset();
@@ -98,7 +98,7 @@ describe("anvil doc download", () => {
 
     expect(res.status).toBe(200);
     expect(user_by_w_form).toHaveBeenCalledWith(EID);
-    expect(download).toHaveBeenCalledWith(EID, { dataType: "stream" });
+    expect(download).toHaveBeenCalledWith(EID);
     expect(await res.text()).toBe("zip-bytes");
     // the zip carries a taxpayer id: no shared cache, no disk cache, and the
     // answer varies by who is asking
@@ -116,7 +116,7 @@ describe("anvil doc download", () => {
     // recognising the agreement ends the question — the w-9 lookup is the
     // fallback, not a second opinion
     expect(user_by_w_form).not.toHaveBeenCalled();
-    expect(download).toHaveBeenCalledWith(FSA, { dataType: "stream" });
+    expect(download).toHaveBeenCalledWith(FSA);
     // one set of headers for both document kinds — no branch to get wrong
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(res.headers.get("vary")).toBe("cookie");
@@ -142,7 +142,9 @@ describe("anvil doc download", () => {
   });
 
   it("passes anvil's status through when the download fails", async () => {
-    download.mockResolvedValue({ data: "no such document", statusCode: 404 });
+    download.mockResolvedValue(
+      new Response("no such document", { status: 404 })
+    );
 
     const res = await call(FSA);
 
