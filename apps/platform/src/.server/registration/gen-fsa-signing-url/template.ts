@@ -5,7 +5,8 @@ import { anvil } from "$/env";
  * packet stores it on the row and every later packet reuses it, so a config
  * change never moves a signer to another agreement mid-application. a row
  * with no stored template and no packet takes the 2026 agreement when it
- * is configured; one with a packet keeps the 2024 template. */
+ * is configured; one with a packet and none stored keeps the 2024
+ * template. */
 export const fsa_template_eid = (
   reg: Pick<IReg, "o_fsa_template_eid" | "o_fsa_signing_url" | "o_fsa_doc_eid">
 ): string => {
