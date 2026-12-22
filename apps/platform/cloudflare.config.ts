@@ -8,7 +8,7 @@
 // (ASSET_BASE_URL, ASSETS_S3_*, SENTRY_AUTH_TOKEN, SENTRY_PROJECT) are read by
 // the build from the shell and `.env*` files, never by the worker.
 // DATABASE_URL_UNPOOLED is migrate's alone, and migrations do not run from the
-// worker; staging's worker holds it as a secret.
+// worker; staging's and test's workers hold it as a secret.
 //
 // every text var and secret each worker holds is declared below, per stage:
 // `cf deploy` replaces the worker's text variables with exactly these, so a
@@ -304,8 +304,7 @@ const STAGING_VARS = {
 
 // test.better.giving: where a change headed to `main` is checked before it
 // merges. it takes staging's sandbox services with its own address, storage
-// and database, and reaches no hosted site: it declares no origin override and
-// binds no hosting worker
+// and database, declares no origin override and binds no hosting worker
 const { HOSTED_SITE_ORIGIN_OVERRIDES: _, ...SANDBOX_VARS } = STAGING_VARS;
 const TEST_VARS = {
   ...SANDBOX_VARS,
@@ -587,9 +586,11 @@ export default defineConfig(({ isPreview }) => {
         // every text var is declared here and the dashboard is not their
         // source: cf has no `keep_vars` equivalent, so a deploy replaces the
         // worker's text variables with exactly these. a new var goes in
-        // STAGING_VARS and PRODUCTION_VARS (SHARED_VARS when both take the same
-        // value); workers/cloudflare-config.test.ts holds the two stages to the
-        // same keys.
+        // STAGING_VARS and PRODUCTION_VARS (SHARED_VARS when every stage takes
+        // the same value); TEST_VARS takes STAGING_VARS minus
+        // HOSTED_SITE_ORIGIN_OVERRIDES, so a staging var the test stage must not
+        // hold is removed there. workers/cloudflare-config.test.ts holds
+        // staging and production to the same keys.
         ...text_bindings,
       },
     },
