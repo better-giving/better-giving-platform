@@ -312,7 +312,10 @@ const TEST_VARS = {
   AI_GATEWAY_ID: "bg-platform-test",
   BASE_URL: "https://test.better.giving",
   SITE_DOMAIN: "test.better.giving",
-  TURNSTILE_SITE_KEY: "0x4AAAAAAG8CnPe8WRooZWXF",
+  // Cloudflare's always-pass test key: it passes only with the matching test
+  // secret, TURNSTILE_TEST_SECRET_PASS in lib/turnstile.ts
+  // (developers.cloudflare.com/turnstile/troubleshooting/testing/)
+  TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
   UPLOADS_PUBLIC_URL: "https://pub-4e6bd7d052cf435481240dbdb2446a89.r2.dev",
 };
 
