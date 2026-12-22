@@ -42,8 +42,9 @@ export const action: ActionFunction = async ({ request, url }) => {
     const location = res.headers.get("location");
     if (location) {
       const headers = new Headers();
-      const cookie = res.headers.get("set-cookie");
-      if (cookie) headers.set("set-cookie", cookie);
+      for (const c of res.headers.getSetCookie()) {
+        headers.append("set-cookie", c);
+      }
       return redirect(location, { headers });
     }
     return redirect(redirect_to);

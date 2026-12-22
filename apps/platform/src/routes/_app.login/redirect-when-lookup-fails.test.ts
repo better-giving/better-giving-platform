@@ -35,12 +35,16 @@ vi.mock("$/turnstile", async (importOriginal) => ({
 import { action } from "./route";
 
 const EMAIL = "someone@example.com";
+const COOKIES = [
+  "session_token=a; Max-Age=2592000; Path=/; HttpOnly",
+  "session_data=b; Max-Age=300; Path=/; HttpOnly",
+];
 
 const password_sign_in = (redirect?: string) => {
   sign_in_email.mockResolvedValue(
     new Response(null, {
       status: 200,
-      headers: { "set-cookie": "bg=1" },
+      headers: COOKIES.map((c): [string, string] => ["set-cookie", c]),
     })
   );
   const body = new FormData();
@@ -60,12 +64,12 @@ beforeEach(() => {
 });
 
 describe("password sign-in when the user lookup throws", () => {
-  it("redirects to the asked path and forwards the session cookie", async () => {
+  it("redirects to the asked path and forwards each sign-in cookie on its own", async () => {
     const res = await password_sign_in("/dashboard");
     expect(res).toBeInstanceOf(Response);
     expect((res as Response).status).toBe(302);
     expect((res as Response).headers.get("location")).toBe("/dashboard");
-    expect((res as Response).headers.get("set-cookie")).toBe("bg=1");
+    expect((res as Response).headers.getSetCookie()).toEqual(COOKIES);
     expect(select).not.toHaveBeenCalled();
     expect(user_npos).not.toHaveBeenCalled();
   });
