@@ -1,7 +1,7 @@
 import { site_domain } from "../env";
 
 /** first labels a hosted site may never take: hostnames the platform, its mail
- * and its tooling already use, plus the first label of a deeper host the
+ * and its tooling use or keep, plus the first label of a deeper host the
  * hosting layer serves under */
 export const RESERVED_LABELS: readonly string[] = [
   "amazon-ses-spf",
@@ -48,6 +48,13 @@ export const RESERVED_LABELS: readonly string[] = [
   // first labels of deeper hosts
   "outbound",
   "rsend",
+  // the hosted sites' sign-in broker and mail hosts
+  "auth",
+  "cf-bounce",
+  "notify",
+  // kept for the platform's own hosts
+  "connector",
+  "docs",
 ];
 
 const RESERVED = new Set(RESERVED_LABELS);
