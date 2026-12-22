@@ -398,7 +398,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
           The project{project_name && `: ${project_name}`}
         </Radio>
         <Radio {...register("payout")} value="person" disabled={company}>
-          A responsible individual
+          A responsible individual (not for an LLC or corporation)
         </Radio>
       </RadioGroup>
       {!company && payout === "person" && (
