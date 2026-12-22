@@ -26,10 +26,11 @@ export type TBudgetMode = (typeof budget_modes)[number];
 export const payout_holders = ["project", "person"] as const;
 export type TPayoutHolder = (typeof payout_holders)[number];
 
-const person = v.object({
+export const person_fv = v.object({
   ...responsible_individual.entries,
   id_doc: fileOutput({ required: true }),
 });
+export interface IPersonFv extends v.InferOutput<typeof person_fv> {}
 
 /** whole u.s. dollars as typed: digits, with or without thousands commas */
 export const dollars = (x: string) => {
@@ -45,7 +46,7 @@ export const dollars = (x: string) => {
 export const project_fv = v.pipe(
   v.object({
     people: v.pipe(
-      v.array(person),
+      v.array(person_fv),
       v.minLength(1, "Add at least one person."),
       v.maxLength(MAX_PEOPLE, `Add at most ${MAX_PEOPLE} people.`)
     ),

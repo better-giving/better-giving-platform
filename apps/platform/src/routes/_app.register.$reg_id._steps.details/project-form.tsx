@@ -6,6 +6,7 @@ import {
   Label,
   LoadText,
   MaskedInput,
+  Modal,
   Radio,
   RadioGroup,
   Select,
@@ -13,13 +14,10 @@ import {
 import { dollar } from "@better-giving/ui/masks";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { Plus, SquareArrowOutUpRight } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
-  type Control,
   type SubmitHandler,
-  type UseFormRegister,
   useController,
-  useFieldArray,
   useForm,
   useWatch,
 } from "react-hook-form";
@@ -34,8 +32,10 @@ import {
   document_hint,
   dollars,
   file_spec,
+  type IPersonFv,
   type IProjectFv,
   MAX_PEOPLE,
+  person_fv,
   project_fv,
 } from "./schema";
 import { type IStepSubmit, StepNotice } from "./step-notice";
@@ -46,7 +46,15 @@ interface IProjectForm extends IStepSubmit {
   done: boolean;
 }
 
-const NO_PERSON = { name: "", role: "", email: "", id_doc: "" };
+const NO_PERSON: IPersonFv = { name: "", role: "", email: "", id_doc: "" };
+
+interface IPersonDialog {
+  open: boolean;
+  /** place in the list: one past the end while adding */
+  index: number;
+  /** absent while adding */
+  person?: IPersonFv;
+}
 
 /** the w-9 signs on anvil, a full page away: the draft keeps this tab's
  * entries and restores them on return */
@@ -54,9 +62,7 @@ const draft_key = (reg_id: string) => `reg-project-draft:${reg_id}`;
 
 const defaults_of = (reg: IReg): IProjectFv => {
   return {
-    people: reg.o_responsible_individuals?.length
-      ? reg.o_responsible_individuals
-      : [NO_PERSON],
+    people: reg.o_responsible_individuals ?? [],
     w9_signed: !!reg.o_w9_doc_eid,
     budget_mode: (reg.o_budget_doc
       ? "upload"
@@ -101,32 +107,42 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
       ),
     defaultValues: defaults_of(reg),
   });
-  const people = useFieldArray({ control, name: "people" });
-  const { replace: replace_people } = people;
-  const people_ref = useRef<HTMLDivElement>(null);
-  const focus_person = useRef<number | null>(null);
+  const { field: people } = useController({ control, name: "people" });
+  const [dialog, set_dialog] = useState<IPersonDialog>({
+    open: false,
+    index: 0,
+  });
+  const people_ref = useRef<HTMLUListElement>(null);
+  const add_ref = useRef<HTMLButtonElement>(null);
+  const removed = useRef<number | null>(null);
+  const people_error_id = useId();
   const { field: w9_signed } = useController({ control, name: "w9_signed" });
   const w9_error_id = useId();
   const w9_failed_id = useId();
 
-  // a removal unmounts the focused button and an append opens a new card:
-  // the heading of the card that lands in that place takes focus
-  useLayoutEffect(() => {
-    if (focus_person.current == null) return;
-    const index = focus_person.current;
-    focus_person.current = null;
-    people_ref.current
-      ?.querySelector<HTMLElement>(`[data-person-heading="${index}"]`)
-      ?.focus();
-  }, [people.fields]);
+  const edit_button = (index: number) =>
+    people_ref.current?.children[index]?.querySelector("button") ?? null;
 
-  const remove_person = (index: number) => {
-    focus_person.current = Math.min(index, people.fields.length - 2);
-    people.remove(index);
+  // a removal unmounts the focused button: the next person's Edit takes focus,
+  // the last one's when there is no next, or Add on an empty list
+  useLayoutEffect(() => {
+    if (removed.current == null) return;
+    const index = Math.min(removed.current, people.value.length - 1);
+    removed.current = null;
+    (edit_button(index) ?? add_ref.current)?.focus();
+  }, [people.value]);
+
+  const save_person = (person: IPersonFv) => {
+    people.onChange(
+      dialog.person
+        ? people.value.map((p, i) => (i === dialog.index ? person : p))
+        : [...people.value, person]
+    );
+    set_dialog({ ...dialog, open: false });
   };
-  const append_person = () => {
-    focus_person.current = people.fields.length;
-    people.append(NO_PERSON, { shouldFocus: false });
+  const remove_person = (index: number) => {
+    removed.current = index;
+    people.onChange(people.value.filter((_, i) => i !== index));
   };
   const { field: budget_doc } = useController({ control, name: "budget_doc" });
   const { field: budget_amount } = useController({
@@ -137,16 +153,14 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
     control,
     name: "payout_person",
   });
-  const [budget_mode, payout, typed_people] = useWatch({
+  const [budget_mode, payout] = useWatch({
     control,
-    name: ["budget_mode", "payout", "people"],
+    name: ["budget_mode", "payout"],
   });
   const company = is_project_company(reg.o_type, reg.o_legal_entity_type);
   const personal_account = company && payout === "person";
   const project_name = company ? payout_holder_name(reg) : reg.o_name;
-  const names = (typed_people ?? [])
-    .map((p) => p.name.trim())
-    .filter((n, i, all) => n && all.indexOf(n) === i);
+  const names = [...new Set(people.value.map((p) => p.name))];
 
   // a draft saved on the way to the w-9 is read once, on arrival, and comes
   // back as changes, so the form saves it on Continue
@@ -155,16 +169,11 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
     const saved = sessionStorage.getItem(key);
     if (!saved) return;
     sessionStorage.removeItem(key);
-    const {
-      w9_signed: _,
-      people: ps,
-      ...rest
-    } = JSON.parse(saved) as IProjectFv;
-    replace_people(ps);
+    const { w9_signed: _, ...rest } = JSON.parse(saved) as IProjectFv;
     for (const [k, val] of Object.entries(rest)) {
       setValue(k as keyof typeof rest, val, { shouldDirty: true });
     }
-  }, [reg.id, replace_people, setValue]);
+  }, [reg.id, setValue]);
 
   const w9_failed =
     w9.state === "idle" && w9.data && "message" in w9.data
@@ -179,10 +188,9 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
     w9.submit({}, { method: "POST", action: `/register/${reg.id}/w9-start` });
   };
 
-  const uploading_id = typed_people.some((p) => p.id_doc === "loading");
   const uploading_budget = budget_doc.value === "loading";
   const leaving = step.busy || w9.state !== "idle";
-  const busy = leaving || uploading_id || uploading_budget;
+  const busy = leaving || uploading_budget;
 
   const submit: SubmitHandler<IProjectFv> = (fv) => {
     if (busy || personal_account) return;
@@ -207,366 +215,413 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
   };
 
   return (
-    <form
-      className="w-full"
-      onSubmit={handleSubmit(submit, step.clear_refusal)}
-    >
-      <h2 className="text-xl mb-2">Project details</h2>
-      <p className="text-sm text-gray-11">
-        Who runs the project, its budget, and who gets paid.
-      </p>
-
-      <h3 className="text-lg mt-10 mb-1">Responsible individuals</h3>
-      <p className="text-sm text-gray-11 mb-4">
-        Add each person accountable for the project and its money.
-      </p>
-      <div ref={people_ref} className="grid gap-3">
-        {people.fields.map((f, i) => (
-          <PersonCard
-            key={f.id}
-            index={i}
-            control={control}
-            register={register}
-            errors={errors.people?.[i]}
-            lock_removal={uploading_id || leaving}
-            leaving={leaving}
-            on_remove={
-              people.fields.length > 1 ? () => remove_person(i) : undefined
-            }
-          />
-        ))}
-      </div>
-      {errors.people?.root?.message || errors.people?.message ? (
-        <p className="field-err mt-1">
-          {errors.people?.root?.message ?? errors.people?.message}
+    <>
+      <form
+        className="w-full"
+        onSubmit={handleSubmit(submit, step.clear_refusal)}
+      >
+        <h2 className="text-xl mb-2">Project details</h2>
+        <p className="text-sm text-gray-11">
+          Who runs the project, its budget, and who gets paid.
         </p>
-      ) : null}
-      {people.fields.length < MAX_PEOPLE && (
-        <button
-          type="button"
-          className="btn btn-secondary mt-3 gap-2 max-sm:w-full"
-          onClick={append_person}
-        >
-          <Plus className="size-3.5" aria-hidden />
-          Add another person
-        </button>
-      )}
 
-      <h3 className="text-lg mt-10 mb-3">Tax form</h3>
-      <Label required className="mb-1">
-        W-9
-      </Label>
-      <p className="text-sm text-gray-11 mb-3">
-        You'll fill it in and sign it on Anvil, our e-signature provider, then
-        come back here.
-      </p>
-      {reg.o_w9_doc_eid ? (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-          <span className="font-medium">W-9 signed</span>
-          <ExtLink
-            href={`/api/anvil-doc/${reg.o_w9_doc_eid}`}
-            className="link inline-flex items-center gap-1"
+        <h3 className="text-lg mt-10 mb-1">Responsible individuals</h3>
+        <p className="text-sm text-gray-11 mb-4">
+          Add each person accountable for the project and its money.
+        </p>
+        {people.value.length > 0 && (
+          <ul
+            ref={people_ref}
+            className="mb-3 rounded border border-hairline divide-y divide-hairline text-sm"
           >
-            Download
-            <SquareArrowOutUpRight className="size-3.5" aria-hidden />
-          </ExtLink>
+            {people.value.map((p, i) => (
+              <li key={i} className="flex items-center gap-4 px-4 py-2.5">
+                <span className="min-w-0 flex-1 font-medium wrap-anywhere">
+                  {p.name}
+                </span>
+                <button
+                  type="button"
+                  className="link disabled:text-gray-11"
+                  disabled={leaving}
+                  onClick={() =>
+                    set_dialog({ open: true, index: i, person: p })
+                  }
+                >
+                  Edit<span className="sr-only"> {p.name}</span>
+                </button>
+                <button
+                  type="button"
+                  className="link disabled:text-gray-11"
+                  disabled={leaving}
+                  onClick={() => remove_person(i)}
+                >
+                  Remove<span className="sr-only"> {p.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {people.value.length < MAX_PEOPLE && (
           <button
+            ref={(el) => {
+              add_ref.current = el;
+              people.ref(el);
+            }}
             type="button"
-            className="link disabled:text-gray-11"
+            className="btn btn-secondary gap-2 max-sm:w-full"
+            disabled={leaving}
+            aria-describedby={
+              errors.people?.message ? people_error_id : undefined
+            }
+            onClick={() =>
+              set_dialog({ open: true, index: people.value.length })
+            }
+          >
+            <Plus className="size-3.5" aria-hidden />
+            Add a person
+          </button>
+        )}
+        {errors.people?.message && (
+          <p id={people_error_id} role="alert" className="field-err mt-1">
+            {errors.people.message}
+          </p>
+        )}
+
+        <h3 className="text-lg mt-10 mb-3">Tax form</h3>
+        <Label required className="mb-1">
+          W-9
+        </Label>
+        <p className="text-sm text-gray-11 mb-3">
+          You'll fill it in and sign it on Anvil, our e-signature provider, then
+          come back here.
+        </p>
+        {reg.o_w9_doc_eid ? (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            <span className="font-medium">W-9 signed</span>
+            <ExtLink
+              href={`/api/anvil-doc/${reg.o_w9_doc_eid}`}
+              className="link inline-flex items-center gap-1"
+            >
+              Download
+              <SquareArrowOutUpRight className="size-3.5" aria-hidden />
+            </ExtLink>
+            <button
+              type="button"
+              className="link disabled:text-gray-11"
+              disabled={busy}
+              aria-describedby={w9_failed ? w9_failed_id : undefined}
+              onClick={start_w9}
+            >
+              <LoadText is_loading={w9.state !== "idle"} text="Opening..">
+                Sign again
+              </LoadText>
+            </button>
+          </div>
+        ) : (
+          <button
+            ref={w9_signed.ref}
+            type="button"
+            className="btn btn-secondary"
             disabled={busy}
-            aria-describedby={w9_failed ? w9_failed_id : undefined}
+            aria-describedby={
+              [
+                errors.w9_signed?.message ? w9_error_id : undefined,
+                w9_failed ? w9_failed_id : undefined,
+              ]
+                .filter(Boolean)
+                .join(" ") || undefined
+            }
             onClick={start_w9}
           >
             <LoadText is_loading={w9.state !== "idle"} text="Opening..">
-              Sign again
+              Fill and sign W-9
             </LoadText>
           </button>
-        </div>
-      ) : (
-        <button
-          ref={w9_signed.ref}
-          type="button"
-          className="btn btn-secondary"
-          disabled={busy}
-          aria-describedby={
-            [
-              errors.w9_signed?.message ? w9_error_id : undefined,
-              w9_failed ? w9_failed_id : undefined,
-            ]
-              .filter(Boolean)
-              .join(" ") || undefined
-          }
-          onClick={start_w9}
-        >
-          <LoadText is_loading={w9.state !== "idle"} text="Opening..">
-            Fill and sign W-9
-          </LoadText>
-        </button>
-      )}
-      {errors.w9_signed?.message && !reg.o_w9_doc_eid && (
-        <p id={w9_error_id} role="alert" className="field-err mt-1">
-          {errors.w9_signed.message}
-        </p>
-      )}
-      {w9_failed && (
-        <p id={w9_failed_id} role="alert" className="field-err mt-1">
-          {w9_failed}
-        </p>
-      )}
+        )}
+        {errors.w9_signed?.message && !reg.o_w9_doc_eid && (
+          <p id={w9_error_id} role="alert" className="field-err mt-1">
+            {errors.w9_signed.message}
+          </p>
+        )}
+        {w9_failed && (
+          <p id={w9_failed_id} role="alert" className="field-err mt-1">
+            {w9_failed}
+          </p>
+        )}
 
-      <h3 className="text-lg mt-10 mb-3">Project budget</h3>
-      <RadioGroup
-        legend={
-          <span className="label" data-required="true">
-            How do you want to share it?
-          </span>
-        }
-        disabled={uploading_budget || leaving}
-        name="budget_mode"
-        error={errors.budget_mode?.message}
-      >
-        <div className="flex flex-wrap gap-x-6">
-          <Radio {...register("budget_mode")} value="upload">
-            Upload a budget
-          </Radio>
-          <Radio {...register("budget_mode")} value="summary">
-            Enter a summary
-          </Radio>
-        </div>
-      </RadioGroup>
-      {budget_mode === "upload" && (
-        <FileDropzone
-          ref={budget_doc.ref}
-          disabled={leaving}
-          dropzone_name="Budget"
-          classes="mt-6"
-          label={
-            <Label required className="mb-1">
-              Budget
-            </Label>
+        <h3 className="text-lg mt-10 mb-3">Project budget</h3>
+        <RadioGroup
+          legend={
+            <span className="label" data-required="true">
+              How do you want to share it?
+            </span>
           }
-          value={budget_doc.value}
-          onChange={budget_doc.onChange}
+          disabled={uploading_budget || leaving}
+          name="budget_mode"
+          error={errors.budget_mode?.message}
+        >
+          <div className="flex flex-wrap gap-x-6">
+            <Radio {...register("budget_mode")} value="upload">
+              Upload a budget
+            </Radio>
+            <Radio {...register("budget_mode")} value="summary">
+              Enter a summary
+            </Radio>
+          </div>
+        </RadioGroup>
+        {budget_mode === "upload" && (
+          <FileDropzone
+            ref={budget_doc.ref}
+            disabled={leaving}
+            dropzone_name="Budget"
+            classes="mt-6"
+            label={
+              <Label required className="mb-1">
+                Budget
+              </Label>
+            }
+            value={budget_doc.value}
+            onChange={budget_doc.onChange}
+            specs={file_spec}
+            document_hint={document_hint}
+            error={errors.budget_doc?.message}
+            upload={upload_document}
+            view_href={doc_href}
+            report_error={report_error}
+          />
+        )}
+        {budget_mode === "summary" && (
+          <>
+            <MaskedInput
+              id="budget_amount"
+              ref={budget_amount.ref}
+              mask={dollar}
+              value={dollar.format(budget_amount.value)}
+              onChange={(v) => budget_amount.onChange(dollar.unmask(v))}
+              onBlur={budget_amount.onBlur}
+              label="Expected budget for the next 12 months"
+              required
+              inputMode="numeric"
+              classes={{ container: "mt-6 sm:max-w-80" }}
+              error={errors.budget_amount?.message}
+            />
+            <Field
+              {...register("budget_costs")}
+              type="textarea"
+              label="Main costs"
+              classes={{ container: "mt-6" }}
+              error={errors.budget_costs?.message}
+            />
+          </>
+        )}
+
+        <h3 className="text-lg mt-10 mb-3">Payouts</h3>
+        <RadioGroup
+          legend={
+            <span className="label" data-required="true">
+              Whose name is the bank account in?
+            </span>
+          }
+          name="payout"
+          error={
+            personal_account
+              ? "Companies must use a business account. Choose the project account."
+              : errors.payout?.message
+          }
+        >
+          <div className="grid gap-1">
+            <Radio
+              {...register("payout")}
+              value="project"
+              classes="items-start py-0.5 [&>input]:mt-0.5"
+            >
+              The project{project_name && `: ${project_name}`}
+            </Radio>
+            <Radio
+              {...register("payout")}
+              value="person"
+              disabled={company}
+              classes="items-start py-0.5 [&>input]:mt-0.5"
+            >
+              A responsible individual (not for an LLC or corporation)
+            </Radio>
+          </div>
+        </RadioGroup>
+        {!company && payout === "person" && (
+          <Select<string>
+            ref={payout_person.ref}
+            value={payout_person.value || undefined}
+            onChange={payout_person.onChange}
+            required
+            label={
+              <>
+                Account holder
+                {/* ordered last, so the required star stays beside the name */}
+                <span className="order-1 basis-full text-sm font-normal text-gray-11 mt-1">
+                  The bank account you add in Banking must be in this name.
+                </span>
+              </>
+            }
+            placeholder="Select a person"
+            classes={{
+              button: "[&>svg]:size-3.5",
+              options: "text-sm",
+              label: "flex flex-wrap gap-x-1",
+              container: "mt-6 sm:max-w-80",
+            }}
+            options={names}
+            option_disp={(n) => n}
+            error={errors.payout_person?.message}
+          />
+        )}
+
+        <StepNotice message={step.message} />
+        <Actions classes="mt-8">
+          <NavLink
+            aria-disabled={busy}
+            onClick={busy ? (event) => event.preventDefault() : undefined}
+            to={`../${steps.org_details}`}
+            className="min-w-32 btn btn-secondary"
+          >
+            Back
+          </NavLink>
+          <button
+            disabled={busy || personal_account}
+            type="submit"
+            className="min-w-32 btn btn-primary"
+          >
+            <LoadText is_loading={step.busy}>Continue</LoadText>
+          </button>
+        </Actions>
+      </form>
+      {/* beside the form, not in it: a submit in here would bubble to it */}
+      <PersonDialog
+        {...dialog}
+        on_save={save_person}
+        on_close={() => set_dialog({ ...dialog, open: false })}
+        return_focus_fallback={() => edit_button(dialog.index)}
+      />
+    </>
+  );
+}
+
+interface IPersonForm {
+  person?: IPersonFv;
+  on_save: (person: IPersonFv) => void;
+  on_close: () => void;
+}
+
+interface IPersonDialogProps extends IPersonDialog, IPersonForm {
+  /** see `Modal`'s `returnFocusFallback` */
+  return_focus_fallback: () => HTMLElement | null;
+}
+
+function PersonDialog({
+  open,
+  index,
+  return_focus_fallback,
+  ...form
+}: IPersonDialogProps) {
+  const [dirty, set_dirty] = useState(false);
+  return (
+    <Modal
+      open={open}
+      onClose={form.on_close}
+      // a stray click or Escape would drop what was typed and the uploaded id
+      busy={dirty}
+      returnFocusFallback={return_focus_fallback}
+      classes="bg-popover"
+    >
+      <PersonForm key={index} {...form} on_dirty={set_dirty} />
+    </Modal>
+  );
+}
+
+function PersonForm({
+  person,
+  on_save,
+  on_close,
+  on_dirty,
+}: IPersonForm & { on_dirty: (dirty: boolean) => void }) {
+  const {
+    control,
+    register,
+    handleSubmit,
+    formState: { errors, isDirty },
+  } = useForm<IPersonFv>({
+    resolver: valibotResolver(person_fv),
+    defaultValues: person ?? NO_PERSON,
+  });
+  const { field: id_doc } = useController({ control, name: "id_doc" });
+
+  useEffect(() => {
+    on_dirty(isDirty);
+    return () => on_dirty(false);
+  }, [isDirty, on_dirty]);
+
+  return (
+    <form onSubmit={handleSubmit(on_save)}>
+      <div className="p-6 sm:p-8 grid gap-4">
+        <h3 className="text-lg font-bold">
+          {person ? "Edit person" : "Add a person"}
+        </h3>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            {...register("name")}
+            label="Full name"
+            required
+            autoComplete="off"
+            error={errors.name?.message}
+          />
+          <Field
+            {...register("role")}
+            label="Title or role"
+            required
+            error={errors.role?.message}
+          />
+        </div>
+        <Field
+          {...register("email")}
+          type="email"
+          label="Email"
+          required
+          error={errors.email?.message}
+        />
+        <FileDropzone
+          ref={id_doc.ref}
+          dropzone_name="Government ID"
+          label={
+            <>
+              <Label required className="mb-1">
+                Government ID
+              </Label>
+              <p className="text-sm text-gray-11 mb-2">
+                Passport, driver's license, or ID card.
+              </p>
+            </>
+          }
+          value={id_doc.value}
+          onChange={id_doc.onChange}
           specs={file_spec}
           document_hint={document_hint}
-          error={errors.budget_doc?.message}
+          error={errors.id_doc?.message}
           upload={upload_document}
           view_href={doc_href}
           report_error={report_error}
         />
-      )}
-      {budget_mode === "summary" && (
-        <>
-          <MaskedInput
-            id="budget_amount"
-            ref={budget_amount.ref}
-            mask={dollar}
-            value={dollar.format(budget_amount.value)}
-            onChange={(v) => budget_amount.onChange(dollar.unmask(v))}
-            onBlur={budget_amount.onBlur}
-            label="Expected budget for the next 12 months"
-            required
-            inputMode="numeric"
-            classes={{ container: "mt-6 sm:max-w-80" }}
-            error={errors.budget_amount?.message}
-          />
-          <Field
-            {...register("budget_costs")}
-            type="textarea"
-            label="Main costs"
-            classes={{ container: "mt-6" }}
-            error={errors.budget_costs?.message}
-          />
-        </>
-      )}
-
-      <h3 className="text-lg mt-10 mb-3">Payouts</h3>
-      <RadioGroup
-        legend={
-          <span className="label" data-required="true">
-            Whose name is the bank account in?
-          </span>
-        }
-        name="payout"
-        error={
-          personal_account
-            ? "Companies must use a business account. Choose the project account."
-            : errors.payout?.message
-        }
-      >
-        <div className="grid gap-1">
-          <Radio
-            {...register("payout")}
-            value="project"
-            classes="items-start py-0.5 [&>input]:mt-0.5"
-          >
-            The project{project_name && `: ${project_name}`}
-          </Radio>
-          <Radio
-            {...register("payout")}
-            value="person"
-            disabled={company}
-            classes="items-start py-0.5 [&>input]:mt-0.5"
-          >
-            A responsible individual (not for an LLC or corporation)
-          </Radio>
-        </div>
-      </RadioGroup>
-      {!company && payout === "person" && (
-        <Select<string>
-          ref={payout_person.ref}
-          value={payout_person.value || undefined}
-          onChange={payout_person.onChange}
-          required
-          label={
-            <>
-              Account holder
-              {/* ordered last, so the required star stays beside the name */}
-              <span className="order-1 basis-full text-sm font-normal text-gray-11 mt-1">
-                The bank account you add in Banking must be in this name.
-              </span>
-            </>
-          }
-          placeholder="Select a person"
-          classes={{
-            button: "[&>svg]:size-3.5",
-            options: "text-sm",
-            label: "flex flex-wrap gap-x-1",
-            container: "mt-6 sm:max-w-80",
-          }}
-          options={names}
-          option_disp={(n) => n}
-          error={errors.payout_person?.message}
-        />
-      )}
-
-      <StepNotice message={step.message} />
-      <Actions classes="mt-8">
-        <NavLink
-          aria-disabled={busy}
-          onClick={busy ? (event) => event.preventDefault() : undefined}
-          to={`../${steps.org_details}`}
-          className="min-w-32 btn btn-secondary"
-        >
-          Back
-        </NavLink>
+      </div>
+      <Actions band>
+        <button type="button" className="btn btn-secondary" onClick={on_close}>
+          Cancel
+        </button>
         <button
-          disabled={busy || personal_account}
           type="submit"
-          className="min-w-32 btn btn-primary"
+          className="btn btn-primary"
+          disabled={id_doc.value === "loading"}
         >
-          <LoadText is_loading={step.busy}>Continue</LoadText>
+          Save
         </button>
       </Actions>
     </form>
-  );
-}
-
-interface IPersonCard {
-  index: number;
-  control: Control<IProjectFv>;
-  register: UseFormRegister<IProjectFv>;
-  errors?: {
-    name?: { message?: string };
-    role?: { message?: string };
-    email?: { message?: string };
-  };
-  /** absent for the only person: there is always at least one */
-  on_remove?: () => void;
-  lock_removal: boolean;
-  leaving: boolean;
-}
-
-function PersonCard({
-  index,
-  control,
-  register,
-  errors,
-  on_remove,
-  lock_removal,
-  leaving,
-}: IPersonCard) {
-  const n = index + 1;
-  const { field: id_doc, fieldState } = useController({
-    control,
-    name: `people.${index}.id_doc`,
-  });
-  const heading_id = useId();
-  return (
-    <div
-      role="group"
-      aria-labelledby={heading_id}
-      className="bg-panel rounded p-4"
-    >
-      <div className="flex items-center justify-between mb-3">
-        <h4
-          id={heading_id}
-          data-person-heading={index}
-          tabIndex={-1}
-          className="text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
-        >
-          Person {n}
-        </h4>
-        {on_remove && (
-          <button
-            type="button"
-            disabled={lock_removal}
-            onClick={on_remove}
-            className="text-sm font-semibold text-destructive-subtle-fg enabled:hover:underline disabled:text-gray-11 focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
-          >
-            Remove person
-            <span className="sr-only"> {n}</span>
-          </button>
-        )}
-      </div>
-      <div className="grid gap-x-4 sm:grid-cols-2">
-        <Field
-          {...register(`people.${index}.name`)}
-          label="Full name"
-          required
-          autoComplete="off"
-          error={errors?.name?.message}
-        />
-        <Field
-          {...register(`people.${index}.role`)}
-          label="Title or role"
-          required
-          classes={{ container: "mt-4 sm:mt-0" }}
-          error={errors?.role?.message}
-        />
-      </div>
-      <Field
-        {...register(`people.${index}.email`)}
-        type="email"
-        label="Email"
-        required
-        classes={{ container: "mt-4" }}
-        error={errors?.email?.message}
-      />
-      <FileDropzone
-        ref={id_doc.ref}
-        disabled={leaving}
-        dropzone_name={`Government ID, person ${n}`}
-        classes="mt-4"
-        label={
-          <>
-            <Label required className="mb-1">
-              Government ID
-            </Label>
-            <p className="text-sm text-gray-11 mb-2">
-              Passport, driver's license, or ID card.
-            </p>
-          </>
-        }
-        value={id_doc.value}
-        onChange={id_doc.onChange}
-        specs={file_spec}
-        document_hint={document_hint}
-        error={fieldState.error?.message}
-        upload={upload_document}
-        view_href={doc_href}
-        report_error={report_error}
-      />
-    </div>
   );
 }

@@ -163,7 +163,8 @@ describe("path b project step", () => {
     const screen = await render_step({
       reg: { ...ANSWERED, o_responsible_individuals: [person] },
     });
-    const row = screen.getByRole("group", { name: "Person 1" });
+    await screen.getByRole("button", { name: "Edit Maria Lopez" }).click();
+    const row = screen.getByRole("dialog", { name: "Edit person" });
     const view = row.getByRole("link", { name: /^View uploaded file/ });
     await expect
       .element(view)
@@ -173,14 +174,14 @@ describe("path b project step", () => {
       );
     await expect.element(view).toHaveAttribute("target", "_blank");
 
-    const input =
-      screen.container.querySelector<HTMLInputElement>("input[type=file]")!;
+    const box = row.element() as HTMLElement;
+    const input = box.querySelector<HTMLInputElement>("input[type=file]")!;
     const picker = vi.fn((event: Event) => event.preventDefault());
     input.addEventListener("click", picker);
     const replace = row.getByRole("button", { name: /^Replace/ });
     await replace.click();
     await vi.waitFor(() => expect(picker).toHaveBeenCalledOnce());
-    const finish = start_upload(screen.container, 0);
+    const finish = start_upload(box, 0);
     await expect
       .element(row.getByRole("button", { name: /^Government ID/ }))
       .toHaveAttribute("aria-busy", "true");
@@ -202,28 +203,26 @@ describe("path b project step", () => {
       .toBeVisible();
   });
 
-  test("keeps the uploaded ID and budget draft across the W-9 trip", async () => {
-    const reg = {
-      ...ANSWERED,
-      o_responsible_individuals: [
-        { ...ANSWERED.o_responsible_individuals[0], id_doc: "" },
-      ],
-    };
+  test("keeps the people added and the budget draft across the W-9 trip", async () => {
+    const reg = { ...ANSWERED, o_responsible_individuals: null };
     const w9_start = vi.fn(() => null);
     const screen = await render_step({
       reg: { ...reg, o_w9_doc_eid: null },
       w9_start,
     });
-    await screen.getByRole("button", { name: "Add another person" }).click();
-    const remove = screen.getByRole("button", { name: "Remove person 2" });
-    const sign = screen.getByRole("button", { name: "Fill and sign W-9" });
-    const finish = start_upload(screen.container, 0);
-    await expect.element(sign).toBeDisabled();
-    await expect.element(remove).toBeDisabled();
-    finish("https://docs.test/id.pdf");
-    await remove.click();
+    await screen.getByRole("button", { name: "Add a person" }).click();
+    const dialog = screen.getByRole("dialog", { name: "Add a person" });
+    await dialog.getByLabelText("Full name").fill("Maria Lopez");
+    await dialog.getByLabelText("Title or role").fill("Organizer");
+    await dialog.getByLabelText("Email").fill("maria@westsidetenants.org");
+    const save = dialog.getByRole("button", { name: "Save" });
+    const finish = start_upload(dialog.element() as HTMLElement, 0);
+    await expect.element(save).toBeDisabled();
+    finish("https://docs.test/maria-id.pdf");
+    await save.click();
+    await expect.element(dialog).not.toBeInTheDocument();
     await screen.getByLabelText("Main costs").fill("School supplies");
-    await sign.click();
+    await screen.getByRole("button", { name: "Fill and sign W-9" }).click();
     await vi.waitFor(() => expect(w9_start).toHaveBeenCalledOnce());
     await cleanup();
 
@@ -239,9 +238,7 @@ describe("path b project step", () => {
     await returned.getByRole("button", { name: "Continue" }).click();
     await vi.waitFor(() =>
       expect(body).toMatchObject({
-        o_responsible_individuals: [
-          { name: "Maria Lopez", id_doc: "https://docs.test/id.pdf" },
-        ],
+        o_responsible_individuals: ANSWERED.o_responsible_individuals,
         o_budget_amount: 48000,
         o_budget_costs: "School supplies",
       })
@@ -266,7 +263,7 @@ describe("path b project step", () => {
       .element(screen.getByText(/whole dollars from 1/))
       .toBeVisible();
     await screen.getByText("Upload a budget").click();
-    const finish = start_upload(screen.container, 1);
+    const finish = start_upload(screen.container, 0);
     await expect.element(next).toBeDisabled();
     await expect
       .element(screen.getByRole("radio", { name: "Enter a summary" }))
@@ -282,26 +279,62 @@ describe("path b project step", () => {
     );
   });
 
-  test("starts with one responsible person, who can't be removed until another is added", async () => {
-    const screen = await render_step();
+  test("asks for at least one person, and lists a person only once their details are complete", async () => {
+    const action = vi.fn();
+    const screen = await render_step({
+      action,
+      reg: { ...ANSWERED, o_responsible_individuals: [] },
+    });
+    const add = screen.getByRole("button", { name: "Add a person" });
 
+    await screen.getByRole("button", { name: "Continue" }).click();
     await expect
-      .element(screen.getByRole("group", { name: "Person 1" }))
+      .element(screen.getByText("Add at least one person."))
       .toBeVisible();
-    expect(screen.getByRole("group", { name: "Person 2" }).query()).toBeNull();
-    expect(
-      screen.getByRole("button", { name: /^Remove person/ }).query()
-    ).toBeNull();
+    await expect.element(add).toHaveFocus();
 
-    await screen.getByRole("button", { name: "Add another person" }).click();
-
+    await add.click();
+    const dialog = screen.getByRole("dialog", { name: "Add a person" });
+    await dialog.getByLabelText("Full name").fill("Ana Cruz");
+    await dialog.getByRole("button", { name: "Save" }).click();
     await expect
-      .element(screen.getByRole("group", { name: "Person 2" }))
+      .element(dialog.getByText("required", { exact: true }).first())
       .toBeVisible();
-    await screen.getByRole("button", { name: "Remove person 2" }).click();
-    await expect
-      .element(screen.getByRole("group", { name: "Person 2" }))
-      .not.toBeInTheDocument();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(add).toHaveFocus();
+    await expect.element(screen.getByText("Ana Cruz")).not.toBeInTheDocument();
+    expect(action).not.toHaveBeenCalled();
+  });
+
+  test("edits one person and removes another", async () => {
+    const [maria] = ANSWERED.o_responsible_individuals;
+    const ben = { ...maria, name: "Ben Tran", email: "ben@test.com" };
+    let body: unknown;
+    const screen = await render_step({
+      reg: { ...ANSWERED, o_responsible_individuals: [maria, ben] },
+      action: async ({ request }) => {
+        body = await request.json();
+        return null;
+      },
+    });
+
+    await screen.getByRole("button", { name: "Edit Ben Tran" }).click();
+    const dialog = screen.getByRole("dialog", { name: "Edit person" });
+    await dialog.getByLabelText("Title or role").fill("Treasurer");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    const edit = screen.getByRole("button", { name: "Edit Ben Tran" });
+    await expect.element(edit).toHaveFocus();
+
+    await screen.getByRole("button", { name: "Remove Maria Lopez" }).click();
+    await expect.element(edit).toHaveFocus();
+    await screen.getByText(/^The project/).click();
+    await screen.getByRole("button", { name: "Continue" }).click();
+    await vi.waitFor(() =>
+      expect(body).toMatchObject({
+        o_responsible_individuals: [{ ...ben, role: "Treasurer" }],
+      })
+    );
   });
 
   test("saves whole dollars and keeps a personal payout when the project has the same name", async () => {
@@ -324,7 +357,7 @@ describe("path b project step", () => {
     await screen.getByText("Upload a budget").click();
     pick(
       screen.container,
-      1,
+      0,
       new File(["notes"], "budget.txt", { type: "text/plain" })
     );
     await expect
