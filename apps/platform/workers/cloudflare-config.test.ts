@@ -181,7 +181,12 @@ describe("cloudflare.config.ts stages", () => {
     const untouched = [
       await load(),
       await load("production"),
+      (await load_config(undefined, true)).worker,
+      (await load_config(undefined, false, true)).worker,
+      (await load_config("production", true)).worker,
+      (await load_config("production", false, true)).worker,
       (await load_config("test", true)).worker,
+      (await load_config("test", false, true)).worker,
     ];
     for (const w of untouched) {
       expect(w).not.toHaveProperty("workersDev");
