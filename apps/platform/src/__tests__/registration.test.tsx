@@ -861,11 +861,17 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
     await screen.getByRole("button", { name: "Continue", exact: true }).click();
     await fill_contact_and_org(screen);
 
-    await screen.getByLabelText(/^full name/i).fill("Maria Lopez");
-    await screen.getByLabelText(/^title or role/i).fill("Treasurer");
-    await screen.getByLabelText(/^email/i).fill("maria@example.com");
-    const id_upload = screen.getByTestId("file-dropzone").getByRole("textbox");
-    await id_upload.fill(doc("id.pdf"));
+    await screen.getByRole("button", { name: "Add a person" }).click();
+    const add = screen.getByRole("dialog", { name: "Add a person" });
+    await add.getByLabelText("Full name").fill("Maria Lopez");
+    await add.getByLabelText("Title or role").fill("Treasurer");
+    await add.getByLabelText("Email").fill("maria@example.com");
+    await add
+      .getByTestId("file-dropzone")
+      .getByRole("textbox")
+      .fill(doc("id.pdf"));
+    await add.getByRole("button", { name: "Save" }).click();
+    await expect.element(add).not.toBeInTheDocument();
     await screen.getByText("Enter a summary").click();
     await screen.getByLabelText(/^expected budget/i).fill("48,000");
     await screen.getByText("A responsible individual").click();
@@ -878,7 +884,13 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
     await expect
       .element(screen.getByRole("link", { name: /download/i }))
       .toHaveAttribute("href", "/api/anvil-doc/doc-group-1");
-    await expect.element(id_upload).toHaveValue(doc("id.pdf"));
+    await screen.getByRole("button", { name: "Edit Maria Lopez" }).click();
+    const edit = screen.getByRole("dialog", { name: "Edit person" });
+    await expect
+      .element(edit.getByTestId("file-dropzone").getByRole("textbox"))
+      .toHaveValue(doc("id.pdf"));
+    await edit.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(edit).not.toBeInTheDocument();
     await screen.getByRole("button", { name: "Continue", exact: true }).click();
 
     await expect.element(screen.getByText("$48,000 USD")).toBeVisible();
