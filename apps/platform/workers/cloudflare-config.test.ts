@@ -584,6 +584,56 @@ describe("cloudflare.config.ts stages", () => {
   });
 });
 
+describe("cloudflare.config.ts test stage", () => {
+  test("serves test.better.giving from its own worker, with staging's sandbox services", async () => {
+    const w = await load("test");
+    const staging = await load();
+    expect(w.name).toBe("bg-platform-test");
+    const { HOSTED_SITE_ORIGIN_OVERRIDES: _, ...sandbox } = texts(staging);
+    expect(texts(w)).toEqual({
+      ...sandbox,
+      STAGE: "test",
+      AI_GATEWAY_ID: "bg-platform-test",
+      BASE_URL: "https://test.better.giving",
+      SITE_DOMAIN: "test.better.giving",
+      TURNSTILE_SITE_KEY: "0x4AAAAAAG8CnPe8WRooZWXF",
+      UPLOADS_PUBLIC_URL: "https://pub-4e6bd7d052cf435481240dbdb2446a89.r2.dev",
+    });
+    expect(of_type(w, "secret")).toEqual(of_type(staging, "secret"));
+    expect(crons_of(w)).toEqual([]);
+  });
+
+  // a shared store would let a check on this site write into the hosted
+  // project's data or production's
+  test("shares no database, bucket, queue or rate limit with another stage", async () => {
+    const stores = (w: IConfig["worker"]) => [
+      (w.env.HYPERDRIVE as { id?: string }).id,
+      bucket(w, "UPLOADS_BUCKET"),
+      bucket(w, "DOCS_BUCKET"),
+      w.env.QUEUE?.name,
+      w.env.QUEUE_DLQ?.name,
+      ...of_type(w, "rate-limit").map((k) => w.env[k]?.namespace),
+    ];
+    const own = stores(await load("test"));
+    expect(own.every(Boolean)).toBe(true);
+    const others = [
+      ...stores(await load()),
+      ...stores(await load("production")),
+    ];
+    expect(own.filter((s) => others.includes(s))).toEqual([]);
+  });
+
+  test("binds no hosting worker, while staging and production do", async () => {
+    const test_stage = await load("test");
+    expect(test_stage.env).not.toHaveProperty("HOSTING_CONTROL");
+    expect(test_stage.env).not.toHaveProperty("TENANT_INGRESS");
+    for (const w of [await load(), await load("production")]) {
+      expect(w.env).toHaveProperty("HOSTING_CONTROL");
+      expect(w.env).toHaveProperty("TENANT_INGRESS");
+    }
+  });
+});
+
 describe("cloudflare.config.ts queues", () => {
   test("each stage binds its own queue and dead letter queue, and consumes the first", async () => {
     const staging = await load();

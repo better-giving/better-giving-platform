@@ -16,7 +16,7 @@
 // are secrets. a secret is declared by name; its value is set outside the
 // config, with `cf workers secrets update <NAME> --worker <worker>`. declare
 // one on a stage only when that stage's worker holds it. lib/env.ts
-// OPTIONAL_KEYS describes the defaults for missing settings. Neither stage
+// OPTIONAL_KEYS describes the defaults for missing settings. No stage
 // sets STRIPE_CONNECT_ROUTING, CONNECTOR_ORIGINS or AGENT_DONATION_TOKEN;
 // hosting uses the HOSTING_CONTROL Service Binding instead of HOSTING_URL /
 // HOSTING_TOKEN.
@@ -62,15 +62,17 @@ const SECRETS = [
   // workers/rate-limit.ts: a request carrying it in `x-dash-bypass` skips the
   // /api/auth limit. lib/env.ts OPTIONAL_KEYS: the app runs without it, but a
   // deploy that declares a secret expects the worker to hold it, so set it on
-  // both workers before this config deploys
+  // every stage's worker before this config deploys
   "DASH_BYPASS_KEY",
   // .server/turnstile.ts: verifies public-form Turnstile tokens via siteverify.
   // a deploy that declares a secret expects the worker to hold it, so bind it
-  // on both workers (`cf workers secrets update TURNSTILE_SECRET_KEY`) first
+  // on every stage's worker (`cf workers secrets update TURNSTILE_SECRET_KEY`)
+  // first
   "TURNSTILE_SECRET_KEY",
 ] as const;
 
-// what only one stage's worker holds
+// what a stage's worker holds beyond the shared list. the test stage holds
+// staging's names, each with its own value
 const STAGING_SECRETS = ["DATABASE_URL_UNPOOLED"] as const;
 const PRODUCTION_SECRETS = [
   "ALCHEMY_SIGNING_KEY_BNB_MAINNET",
@@ -83,7 +85,7 @@ const PRODUCTION_SECRETS = [
   "STRIPE_CONNECT_WEBHOOK_SECRET",
 ] as const;
 
-// the same on both stages
+// the same on every stage
 const SHARED_VARS = {
   APP_NPO_ID: "1",
   APP_SLUG: "better-giving",
@@ -300,6 +302,21 @@ const STAGING_VARS = {
   WISE_PROFILE_ID: "29814520",
 };
 
+// test.better.giving: where a change headed to `main` is checked before it
+// merges. it takes staging's sandbox services with its own address, storage
+// and database, and reaches no hosted site: it declares no origin override and
+// binds no hosting worker
+const { HOSTED_SITE_ORIGIN_OVERRIDES: _, ...SANDBOX_VARS } = STAGING_VARS;
+const TEST_VARS = {
+  ...SANDBOX_VARS,
+  STAGE: "test",
+  AI_GATEWAY_ID: "bg-platform-test",
+  BASE_URL: "https://test.better.giving",
+  SITE_DOMAIN: "test.better.giving",
+  TURNSTILE_SITE_KEY: "0x4AAAAAAG8CnPe8WRooZWXF",
+  UPLOADS_PUBLIC_URL: "https://pub-4e6bd7d052cf435481240dbdb2446a89.r2.dev",
+};
+
 // production carries no sandbox host: a production deploy that fell back to
 // one would take real money against a sandbox. OWED_DEDUCTIONS is on here only
 const PRODUCTION_VARS = {
@@ -347,12 +364,12 @@ const PRODUCTION_VARS = {
 const RELEASE = (process.env.WORKERS_CI_COMMIT_SHA ?? "").trim().slice(0, 8);
 
 // the environment is picked when the app is built, not when it is deployed:
-// `CLOUDFLARE_ENV=production cf build` picks the production stage; unset, or
-// anything else, picks staging, so a bare build and deploy can only ever be
-// staging. vite's own mode can't pick it: a bare build is mode "production"
-// too, and the mode also selects which `.env.<mode>` file the build reads
-// (utils/check-env.ts). cf does not merge stages, so each stage entry is
-// complete.
+// `CLOUDFLARE_ENV=production cf build` picks the production stage and
+// `CLOUDFLARE_ENV=test` the test stage; unset, or anything else, picks staging,
+// so a bare build and deploy can only ever be staging. vite's own mode can't
+// pick it: a bare build is mode "production" too, and the mode also selects
+// which `.env.<mode>` file the build reads (utils/check-env.ts). cf does not
+// merge stages, so each stage entry is complete.
 const STAGES = {
   staging: {
     worker_name: "bg-platform-staging",
@@ -370,6 +387,21 @@ const STAGES = {
     secrets: [...SECRETS, ...STAGING_SECRETS],
     vars: STAGING_VARS,
   },
+  test: {
+    worker_name: "bg-platform-test",
+    rate_limit_prefix: 28320,
+    queue: "bg-platform-test-queue",
+    queue_dlq: "bg-platform-test-dlq",
+    // no schedule: a cron run every few minutes keeps the test database awake
+    crons: [],
+    uploads_bucket: "bg-platform-blob-public-test",
+    docs_bucket: "bg-platform-blob-private-test",
+    hyperdrive_id: "86438f0fa90d4cca9bc77fa1b13e8f68",
+    hosting_platform: null,
+    hosting_dispatcher: null,
+    secrets: [...SECRETS, ...STAGING_SECRETS],
+    vars: TEST_VARS,
+  },
   production: {
     worker_name: "better-giving-platform",
     rate_limit_prefix: 28310,
@@ -386,15 +418,16 @@ const STAGES = {
   },
 } as const;
 
+const picked = process.env.CLOUDFLARE_ENV;
 const stage =
-  process.env.CLOUDFLARE_ENV === "production"
-    ? STAGES.production
+  picked === "production" || picked === "test"
+    ? STAGES[picked]
     : STAGES.staging;
 
 // the rate limit bindings workers/rate-limit.ts reads: one per {limit, period}
 // pair its table uses, named RATE_LIMIT_<limit>_<period>, and keyed in code by
 // rule and ip. a namespace id is unique to the account and counts only under
-// that id, so the two stages hold different ids and never share a count.
+// that id, so each stage holds different ids and none share a count.
 const RATE_LIMIT_PAIRS = [
   { limit: 3, period: 60 },
   { limit: 5, period: 60 },
@@ -421,7 +454,7 @@ const text_bindings = Object.fromEntries(
   }).map(([name, value]) => [name, bindings.text(value)])
 );
 
-// one shape for both stages, so only the id differs. `cf dev` runs the staging
+// one shape for every stage, so only the id differs. `cf dev` runs the staging
 // stage and does not start without a dev connection string for the binding: a
 // developer exports CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
 // (the dev database's direct url) in the shell, and `cf dev` reads it from
@@ -527,20 +560,25 @@ export default defineConfig(({ isPreview }) => {
         // E_SENDER_DOMAIN_NOT_* and is logged; when EMAIL_OPTIONAL=on it is
         // skipped, as a missing SMTP password is.
         EMAIL: bindings.sendEmail(),
-        // the database, on both stages: .server/pg/db-pool.ts opens a
+        // the database, on every stage: .server/pg/db-pool.ts opens a
         // node-postgres pool on this binding's connectionString and fails when
         // it is missing, with no other route to the database.
         HYPERDRIVE: hyperdrive_binding(stage.hyperdrive_id),
         // Service Bindings to the hosting layer
-        // (.server/hosting/client.ts, .server/hosting/ingress.ts)
-        HOSTING_CONTROL: bindings.worker({
-          worker: stage.hosting_platform,
-          exportName: "HostingControl",
-        }),
-        TENANT_INGRESS: bindings.worker({
-          worker: stage.hosting_dispatcher,
-          exportName: "TenantIngress",
-        }),
+        // (.server/hosting/client.ts, .server/hosting/ingress.ts), on the
+        // stages that have one
+        ...(stage.hosting_platform && stage.hosting_dispatcher
+          ? {
+              HOSTING_CONTROL: bindings.worker({
+                worker: stage.hosting_platform,
+                exportName: "HostingControl",
+              }),
+              TENANT_INGRESS: bindings.worker({
+                worker: stage.hosting_dispatcher,
+                exportName: "TenantIngress",
+              }),
+            }
+          : {}),
         ...rate_limit_bindings,
         // producers (.server/kit/queue-cf.ts, workers/queue.ts)
         QUEUE: bindings.queue({ name: stage.queue }),
