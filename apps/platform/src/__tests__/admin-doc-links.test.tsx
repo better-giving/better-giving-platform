@@ -39,7 +39,7 @@ describe("admin document links", () => {
       id: "reg-1",
       status: "02",
       updated_at: "2026-01-01T00:00:00Z",
-      // a type that signs the fiscal sponsorship agreement, so its file shows
+      // a type that signs the fiscal sponsorship agreement, so the signed file shows
       o_type: "other",
       r_first_name: "Jane",
       r_last_name: "Doe",
