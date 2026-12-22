@@ -349,7 +349,11 @@ function Agreement(props: IReg) {
   );
 }
 
-function MaybeDoc({ url }: { url?: string | null }) {
+interface IMaybeDoc {
+  url?: string | null;
+}
+
+function MaybeDoc({ url }: IMaybeDoc) {
   return url ? <DocLink url={url} /> : "N/A";
 }
 

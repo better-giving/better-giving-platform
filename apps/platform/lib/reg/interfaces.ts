@@ -6,7 +6,6 @@ export interface IFsaSigner {
   /** may be empty */
   role: string;
   email: string;
-  org_name: string;
   org_hq_country: string;
   agreement: IFsaAgreement;
 }

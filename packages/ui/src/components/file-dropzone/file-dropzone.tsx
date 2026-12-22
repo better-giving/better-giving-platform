@@ -61,8 +61,8 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
   const stored =
     props.document_hint && is_url(props.value) ? props.value : undefined;
 
-  // A pick or removal swaps the focused control. Leave focus alone if the
-  // applicant has moved on to another field while the document uploads.
+  // a pick or removal swaps the focused control; focus stays put when the
+  // applicant is on another field while the document uploads
   useLayoutEffect(() => {
     if (!refocus.current) return;
     const active = document.activeElement;
@@ -269,7 +269,7 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
           {!props.document_hint && <FileUpload.HiddenInput />}
           {props.document_hint && !props.value ? (
             <>
-              <FileUp aria-hidden className="size-6" />
+              <FileUp aria-hidden className="size-5" />
               <span className="font-medium text-gray-12 max-sm:hidden pointer-coarse:hidden">
                 {api.dragging ? (
                   "Drop the file here"

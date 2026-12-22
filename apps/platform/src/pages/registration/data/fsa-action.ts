@@ -35,7 +35,6 @@ const signer_of = (
     last_name: r.r_last_name,
     email: reg.r_id,
     role: r.r_org_role === "other" ? (r.r_org_role_other ?? "") : r.r_org_role,
-    org_name: r.o_name,
     org_hq_country: r.o_hq_country,
     agreement: agreement_of(merged),
   };

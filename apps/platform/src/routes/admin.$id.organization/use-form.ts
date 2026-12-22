@@ -31,8 +31,8 @@ const page_fields = [
   "overview",
 ] as const satisfies (keyof ProfileFV)[];
 
-// A project can have no public registration number. Only the exact empty
-// value bypasses the normal format checks.
+// a project can have no public registration number: only the exact empty
+// value bypasses the normal format checks
 const project_schema = v.object({
   ...schema.entries,
   registration_number: v.union([

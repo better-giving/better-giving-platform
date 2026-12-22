@@ -22,7 +22,6 @@ const signer = {
   first_name: "Ada",
   last_name: "Lovelace",
   email: "ada@example.org",
-  org_name: "Hope Water",
   role: "Director",
   org_hq_country: "United States",
   agreement: {
