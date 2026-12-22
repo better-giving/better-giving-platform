@@ -10,7 +10,7 @@ import type { DbOrTx } from "$/pg/queries/helpers";
 
 /** a nonprofit files at most this many bank accounts */
 export const MAX_BANK_ACCOUNTS = 10;
-export const MAX_BANK_ACCOUNTS_MSG = `Max ${MAX_BANK_ACCOUNTS} payout methods allowed`;
+export const MAX_BANK_ACCOUNTS_MSG = `You can have up to ${MAX_BANK_ACCOUNTS} bank accounts.`;
 
 export interface IBankFiling {
   wise_recipient_id: string;

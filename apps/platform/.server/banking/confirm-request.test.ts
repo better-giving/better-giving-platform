@@ -301,7 +301,7 @@ describe("confirming", () => {
     expect(r.status).toBe(409);
     expect(r.page).toMatchObject({
       state: "refused",
-      message: "Max 10 payout methods allowed",
+      message: "You can have up to 10 bank accounts.",
     });
     expect((await row_of(req.id)).confirmed_at).toBeNull();
     expect(await filings_of(npo_id)).toHaveLength(9);

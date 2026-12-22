@@ -176,7 +176,9 @@ describe("new banking application", () => {
     const res: Response = await call(body(OWN_NPO));
 
     expect(res.status).toBe(400);
-    expect(await res.json()).toMatchObject({ message: /max 10/i });
+    expect(await res.json()).toMatchObject({
+      message: /up to 10 bank accounts/i,
+    });
     expect(q.bapp_put).not.toHaveBeenCalled();
   });
 
