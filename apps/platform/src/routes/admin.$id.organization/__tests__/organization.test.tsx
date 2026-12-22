@@ -820,6 +820,7 @@ describe("organization — organization fields", () => {
 
     await number.fill("");
     await save.click();
+    await expect.element(screen.getByText(/required/i).first()).toBeVisible();
     await expect.element(number).toHaveFocus();
     expect((await npo_get(npo.id))?.registration_number).toBe("NEW999");
   });
