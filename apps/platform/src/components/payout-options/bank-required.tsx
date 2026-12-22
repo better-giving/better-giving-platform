@@ -39,25 +39,13 @@ export function BankRequired({
           </h2>
           {ineligible && <Badge variant="primary">Required</Badge>}
         </div>
-        <div className="grid gap-1 rounded bg-panel px-4 py-3 text-sm">
-          {ineligible ? (
-            <>
-              <p className="font-medium">{reasons(ineligible)}</p>
-              <p className="text-gray-11">
-                Your bank payout is how you get paid, so it's required. Every
-                donation, including card, bank and wallet donations, pays out to
-                your bank, every 3 days once your balance reaches your payout
-                minimum.
-              </p>
-            </>
-          ) : (
-            <p className="text-gray-11">
-              Your bank payout is how you get paid. Every donation pays out to
-              your bank, every 3 days once your balance reaches your payout
-              minimum.
-            </p>
-          )}
-        </div>
+        {/* only why the bank is required: how payouts work is told once a
+            bank is saved, not while the applicant is filling in the form */}
+        {ineligible && (
+          <p className="rounded bg-panel px-4 py-3 text-sm">
+            {reasons(ineligible)}
+          </p>
+        )}
       </section>
       {children}
     </div>

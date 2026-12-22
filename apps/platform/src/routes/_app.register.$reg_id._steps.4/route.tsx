@@ -1,4 +1,5 @@
 import { Actions, Button, use_ask_prompt } from "@better-giving/ui";
+import { TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { BankDetails, type OnSubmit } from "#/components/bank-details";
@@ -151,9 +152,12 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
         </button>
       )}
       {holder && (
-        <p className="text-sm">
-          The bank account must be in the name{" "}
-          <strong className="font-semibold">{holder}</strong>.
+        <p className="flex w-fit items-start gap-1.5 rounded border border-warning-6 bg-warning-subtle px-3 py-2 text-xs text-warning-subtle-fg">
+          <TriangleAlert className="size-3 shrink-0 mt-0.5" aria-hidden />
+          <span>
+            The bank account must be in the name{" "}
+            <strong className="font-semibold">{holder}</strong>.
+          </span>
         </p>
       )}
       <BankDetails

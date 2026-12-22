@@ -144,7 +144,7 @@ export function FsaForm(props: Props) {
               {...entity_type}
               label="Entity type"
               required
-              sub="As it appears on your registration or organizing document."
+              tooltip="As it appears on your registration or organizing document."
               placeholder="e.g. Nonprofit Organization"
               error={errors.o_legal_entity_type?.message}
             />
@@ -156,7 +156,11 @@ export function FsaForm(props: Props) {
               required
               label="Entity type"
               placeholder="Select a type"
-              classes={{ button: "[&>svg]:size-3.5", options: "text-sm" }}
+              classes={{
+                button: "[&>svg]:size-3.5",
+                options: "text-sm",
+                label: "mb-1!",
+              }}
               options={entity_types}
               option_disp={(t) => t}
               error={entity_issue ?? errors.o_legal_entity_type?.message}
@@ -165,7 +169,7 @@ export function FsaForm(props: Props) {
           {other ? (
             <CountryCombo
               ref={jurisdiction.ref}
-              classes={{ control: "[&_svg]:size-3.5" }}
+              classes={{ control: "[&_svg]:size-3.5", label: "mb-1!" }}
               value={jurisdiction.value || undefined}
               on_change={(c) => jurisdiction.onChange(c ?? "")}
               required
@@ -181,7 +185,11 @@ export function FsaForm(props: Props) {
               required
               label="Organized under the laws of"
               placeholder="Select a state"
-              classes={{ button: "[&>svg]:size-3.5", options: "text-sm" }}
+              classes={{
+                button: "[&>svg]:size-3.5",
+                options: "text-sm",
+                label: "mb-1!",
+              }}
               options={states}
               option_disp={(s) => s}
               error={errors.o_jurisdiction?.message}
@@ -200,7 +208,7 @@ export function FsaForm(props: Props) {
             <Field
               {...register("o_registration_number")}
               label="EIN or registration number (optional)"
-              sub="Leave blank if the group has none."
+              tooltip="Leave blank if the group has none."
               error={errors.o_registration_number?.message}
             />
           )}
