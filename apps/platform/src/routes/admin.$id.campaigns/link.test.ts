@@ -15,7 +15,8 @@ describe("link_from_name", () => {
   it("returns a value the slug schema accepts", () => {
     for (const name of [
       "  ..Spring.. Gala  ",
-      "A very long campaign name that runs well past the sixty characters a link can hold",
+      // the cut leaves a dot at the end, which the schema refuses
+      `${"a".repeat(59)}.org drive`,
       "Año Nuevo 2027",
     ]) {
       const out = link_from_name(name);
