@@ -7,6 +7,7 @@
     "build": "vp run task:build",
     "migrate": "node --env-file-if-exists=.env .server/pg/migrate.ts",
     "deploy:staging": "pnpm run build && pnpm run migrate && cf deploy --prebuilt",
+    "deploy:test": "CLOUDFLARE_ENV=test pnpm run build && pnpm run migrate && cf deploy --prebuilt",
     "deploy:prod": "CLOUDFLARE_ENV=production pnpm run build && pnpm run migrate && cf deploy --prebuilt",
     "dev": "cf dev",
     "typecheck": "vp run task:typecheck",
