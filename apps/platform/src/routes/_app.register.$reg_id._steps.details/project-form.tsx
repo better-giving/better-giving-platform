@@ -11,7 +11,7 @@ import {
 } from "@better-giving/ui";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { Plus, SquareArrowOutUpRight } from "lucide-react";
-import { useEffect, useId } from "react";
+import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import {
   type Control,
   type SubmitHandler,
@@ -103,6 +103,30 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
   });
   const people = useFieldArray({ control, name: "people" });
   const { replace: replace_people } = people;
+  const people_ref = useRef<HTMLDivElement>(null);
+  const focus_person = useRef<number | null>(null);
+  const { field: w9_signed } = useController({ control, name: "w9_signed" });
+  const w9_error_id = useId();
+
+  // a removal unmounts the focused button and an append opens a new card:
+  // the heading of the card that lands in that place takes focus
+  useLayoutEffect(() => {
+    if (focus_person.current == null) return;
+    const index = focus_person.current;
+    focus_person.current = null;
+    people_ref.current
+      ?.querySelector<HTMLElement>(`[data-person-heading="${index}"]`)
+      ?.focus();
+  }, [people.fields]);
+
+  const remove_person = (index: number) => {
+    focus_person.current = Math.min(index, people.fields.length - 2);
+    people.remove(index);
+  };
+  const append_person = () => {
+    focus_person.current = people.fields.length;
+    people.append(NO_PERSON, { shouldFocus: false });
+  };
   const { field: budget_doc } = useController({ control, name: "budget_doc" });
   const { field: payout_person } = useController({
     control,
@@ -191,7 +215,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
       <p className="text-sm text-gray-11 mb-4">
         Add each person accountable for the project and its money.
       </p>
-      <div className="grid gap-3">
+      <div ref={people_ref} className="grid gap-3">
         {people.fields.map((f, i) => (
           <PersonCard
             key={f.id}
@@ -202,7 +226,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
             lock_removal={uploading_id || leaving}
             leaving={leaving}
             on_remove={
-              people.fields.length > 1 ? () => people.remove(i) : undefined
+              people.fields.length > 1 ? () => remove_person(i) : undefined
             }
           />
         ))}
@@ -216,7 +240,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
         <button
           type="button"
           className="btn btn-secondary mt-3 gap-2 max-sm:w-full"
-          onClick={() => people.append(NO_PERSON)}
+          onClick={append_person}
         >
           <Plus className="size-3.5" aria-hidden />
           Add another person
@@ -254,9 +278,13 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
         </div>
       ) : (
         <button
+          ref={w9_signed.ref}
           type="button"
           className="btn btn-secondary"
           disabled={busy}
+          aria-describedby={
+            errors.w9_signed?.message ? w9_error_id : undefined
+          }
           onClick={start_w9}
         >
           <LoadText is_loading={w9.state !== "idle"} text="Opening..">
@@ -265,7 +293,9 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
         </button>
       )}
       {errors.w9_signed?.message && !reg.o_w9_doc_eid && (
-        <p className="field-err mt-1">{errors.w9_signed.message}</p>
+        <p id={w9_error_id} role="alert" className="field-err mt-1">
+          {errors.w9_signed.message}
+        </p>
       )}
       {w9_failed && (
         <p role="alert" className="field-err mt-1">
@@ -439,10 +469,15 @@ function PersonCard({
     <div
       role="group"
       aria-labelledby={heading_id}
-      className="rounded border border-gray-6 p-4"
+      className="bg-panel rounded p-4"
     >
       <div className="flex items-center justify-between mb-3">
-        <h4 id={heading_id} className="text-sm font-semibold">
+        <h4
+          id={heading_id}
+          data-person-heading={index}
+          tabIndex={-1}
+          className="text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
+        >
           Person {n}
         </h4>
         {on_remove && (
@@ -450,7 +485,7 @@ function PersonCard({
             type="button"
             disabled={lock_removal}
             onClick={on_remove}
-            className="text-sm font-semibold text-destructive-subtle-fg hover:underline"
+            className="text-sm font-semibold text-destructive-subtle-fg hover:underline focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
           >
             Remove person
             <span className="sr-only"> {n}</span>

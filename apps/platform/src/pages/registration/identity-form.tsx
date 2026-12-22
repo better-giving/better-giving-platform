@@ -120,9 +120,14 @@ export function IdentityForm({
       <fetcher.Form method="POST" onSubmit={handleSubmit} className={classes}>
         <RadioGroup.Root
           value={base}
-          onValueChange={(e) =>
-            o_type.onChange(e.value === "intl" ? "other" : us_type)
-          }
+          onValueChange={(e) => {
+            if (e.value === "intl") {
+              if (country.value === US_COUNTRY) country.onChange("");
+              o_type.onChange("other");
+            } else {
+              o_type.onChange(us_type);
+            }
+          }}
         >
           <RadioGroup.Label className="label mb-2">
             Where are you based?

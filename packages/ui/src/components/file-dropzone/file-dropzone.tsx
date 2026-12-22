@@ -146,6 +146,11 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
             ? `Uploaded ${subject}`
             : "";
 
+  const described_by =
+    [props.error && error_id, props.document_hint && hint_id]
+      .filter(Boolean)
+      .join(" ") || undefined;
+
   const api = useFileUpload({
     translations: { dropzone: props.dropzone_name },
     accept: props.specs.mimeTypes,
@@ -210,6 +215,7 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
               ref={replace_ref}
               disabled={props.disabled}
               aria-label={`Replace ${props.dropzone_name}`}
+              aria-describedby={described_by}
               onClick={() => api.openFilePicker()}
             >
               <FileUp aria-hidden className="size-3" /> Replace
@@ -219,6 +225,7 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
               size="sm"
               disabled={props.disabled}
               aria-label={`Remove ${props.dropzone_name}`}
+              aria-describedby={described_by}
               onClick={() => {
                 refocus.current = true;
                 setFile(undefined);
@@ -235,11 +242,7 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
           // describedby, not invalid/errormessage: neither is global in ARIA 1.2
           // and role="button" supports neither. the
           // destructive border comes from zag's data-invalid off `invalid` above.
-          aria-describedby={
-            [props.error && error_id, props.document_hint && hint_id]
-              .filter(Boolean)
-              .join(" ") || undefined
-          }
+          aria-describedby={described_by}
           aria-busy={busy || undefined}
           // zag's own click/keydown handlers bail on a defaultPrevented event, so
           // this is the machine's documented way to refuse an activation without

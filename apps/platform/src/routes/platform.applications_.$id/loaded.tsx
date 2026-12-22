@@ -120,17 +120,21 @@ export default function Loaded(
                 )}
               </Row>
               <Row label="Government IDs">
-                <ul className="grid gap-2 w-full">
-                  {(props.o_responsible_individuals ?? []).map((p, i) => (
-                    <li
-                      key={i}
-                      className="grid sm:grid-cols-[minmax(0,14rem)_1fr] gap-x-4"
-                    >
-                      <span>{p.name}</span>
-                      <DocLink url={p.id_doc} />
-                    </li>
-                  ))}
-                </ul>
+                {props.o_responsible_individuals?.length ? (
+                  <ul className="grid gap-2 w-full">
+                    {props.o_responsible_individuals.map((p, i) => (
+                      <li
+                        key={i}
+                        className="grid sm:grid-cols-[minmax(0,14rem)_1fr] gap-x-4"
+                      >
+                        <span>{p.name}</span>
+                        <DocLink url={p.id_doc} />
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  "N/A"
+                )}
               </Row>
             </>
           )}
@@ -361,7 +365,7 @@ function DocLink({ url, label, direct }: IDocLink) {
   return (
     <ExtLink href={direct ? url : doc_href(url)} className="link">
       <span className="break-all">{label ?? url}</span>
-      <SquareArrowOutUpRight className="inline relative bottom-px ml-2 icon-md" />
+      <SquareArrowOutUpRight className="inline relative bottom-px ml-2 icon-sm" />
     </ExtLink>
   );
 }
