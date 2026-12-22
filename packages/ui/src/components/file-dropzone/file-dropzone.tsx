@@ -41,8 +41,8 @@ interface Props {
    * everyone but the donor in front of it. */
   report_error: (err: unknown) => void;
 }
-/** The form focuses the drop area or Replace. Zag hides the file input from
- * assistive technology. */
+/** the form focuses the drop area or Replace. zag hides the file input from
+ * assistive technology */
 type El = Pick<HTMLElement, "focus">;
 
 const states = ["loading", "invalid-type", "exceeds-size", "failure"];

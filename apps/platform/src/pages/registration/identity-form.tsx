@@ -70,9 +70,8 @@ interface IIdentityForm {
 
 /** where the org is based, its type and the identity it implies: the only
  * questions asked before an application exists, and the only ones that can be
- * corrected after. Shared
- * so the create and the change path can never drift apart on what a valid
- * identity is. */
+ * corrected after. shared by the create and the change path, so the two can
+ * never drift apart on what a valid identity is */
 export function IdentityForm({
   fetcher,
   action,

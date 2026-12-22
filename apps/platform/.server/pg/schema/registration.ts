@@ -90,7 +90,8 @@ export const registrations = pgTable(
       "project" | "person"
     >(),
     // the w-9 weld for the applicant's current w-9 form: the callback
-    // accepts only this weld-data eid. apart from `user.w_form`, the user's referral w-form
+    // accepts only this weld-data eid, and it lives in its own column
+    // rather than in `user.w_form`, the user's referral w-form
     o_w9_weld_eid: text("o_w9_weld_eid"),
     // document group eid of the signed w-9
     o_w9_doc_eid: text("o_w9_doc_eid"),
