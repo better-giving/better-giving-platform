@@ -72,8 +72,9 @@ function load_env(mode: string) {
 // — absent, "", "   " — collapse to absence here and `!!env.X` is the correct
 // test at every consumer downstream. the ambient delete carries as much weight
 // as the loaded one: an exported whitespace value would otherwise survive
-// check_env's merge and reach react-router.config.ts's buildEnd gate, which
-// reads process.env rather than this view.
+// check_env's merge and reach the buildEnd gate in
+// apps/platform/react-router.config.ts, which reads process.env rather than
+// this view.
 function normalize_optional(env: Record<string, string | undefined>) {
   for (const k of OPTIONAL_KEYS) {
     const v = env[k];

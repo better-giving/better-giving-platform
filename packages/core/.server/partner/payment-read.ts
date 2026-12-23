@@ -81,8 +81,8 @@ const STATUS = {
 
 /** the nonprofit's payment as the wire shape holds it, null when it is not
  * theirs. `id` is the donation id, which every processor event names. kept
- * apart from `payments.ts` so the events can read a payment without loading
- * every rail's client */
+ * apart from `apps/partner-api/src/partner/payments.ts` so the events can read
+ * a payment without loading every rail's client */
 export async function payment_of(
   db: DbOrTx,
   npo_id: number,

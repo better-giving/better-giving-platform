@@ -89,8 +89,9 @@ const card_like: IRail = {
   connected_account: true,
 };
 
-// paypal and venmo mount inside the card tab (methods/stripe/form.tsx), so
-// they follow the `stripe` method; venmo is one-time only (methods/paypal.tsx)
+// in apps/platform/src/components/donation, paypal and venmo mount inside the
+// card tab (methods/stripe/form.tsx), so they follow the `stripe` method; venmo
+// is one-time only (methods/paypal.tsx)
 const RAIL: Record<Rail, IRail> = {
   card: card_like,
   apple_pay: card_like,
@@ -170,7 +171,7 @@ const coins = () =>
       name: x.name,
       network: x.network,
       memo_required: memo_required_of(x as IMemoFlags),
-      // a custom token's logo is a path on this app; the integrator renders it
+      // a custom token's logo is a path on the site; the integrator renders it
       // on its own origin
       logo: is_custom(x.id) ? `${base_url}${x.logo}` : logo_url(x.logo),
     }));

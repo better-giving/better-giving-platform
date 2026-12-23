@@ -10,7 +10,7 @@ Paths here are relative to `apps/platform/`. Layers, path aliases and the databa
 ## Testing
 
 - two vitest projects in `vite.config.ts`, picked by extension: `browser` takes every `*.test.tsx`; `node` (forks, no chromium) takes every `*.test.ts` under `src/` and `workers/` plus `jobs/**/*.node.test.ts`. `jobs/` has no browser project at all. `src/setup-tests-node.ts` scrubs ambient credentials on `process.env` and polyfills `PageTransitionEvent`.
-- **browser runs walk one file at a time** — `fileParallelism: false` on `browser` (`vite.config.ts`), and the full suite is large (~530 node `*.test.ts`, ~220 browser `*.test.tsx`), with pglite-backed webhook/queue handlers running ~20–25s apiece in `node`. Scope every run to what changed — `pnpm exec vp test run --bail 1 <path>`, or `--changed`.
+- **browser runs walk one file at a time** — `fileParallelism: false` on `browser` (`vite.config.ts`), and the full suite is large (~300 node `*.test.ts`, ~220 browser `*.test.tsx`), with pglite-backed webhook/queue handlers running ~20–25s apiece in `node`. Scope every run to what changed — `pnpm exec vp test run --bail 1 <path>`, or `--changed`.
 - **CI picks tests by change** on every branch but `main` (`utils/test-selection.ts`). the plugin tracks imports on its own, and in node tests also relative `import.meta.glob`s and `fs` reads. a test that depends on something else (a glob from the project root, a file added to a glob a `.test.tsx` loads, a file the browser fetches) needs a rule in `untracked` there, or CI skips it when only that file changes.
 
 ## Code Style

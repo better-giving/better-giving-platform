@@ -1,7 +1,7 @@
 /** the payout status vocabulary, declared here rather than imported: a design
- * system owns no domain module. it mirrors `PayoutStatus["type"]` in the app's
- * `@/payouts`, and a type the app adds there that this union lacks stops the
- * call site type-checking, which is the point. */
+ * system owns no domain module. it mirrors `PayoutStatus["type"]` in
+ * packages/core/lib/payouts, and a type added there that this union lacks stops
+ * the call site type-checking, which is the point. */
 export type PayoutStatusType =
   | "error"
   | "settled"

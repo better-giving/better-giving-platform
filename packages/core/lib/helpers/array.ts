@@ -1,7 +1,7 @@
-// es2022 is the floor the bundle is built at (vite.config.ts build.target), and
-// esbuild lowers syntax but never library methods — so the es2023/es2024 array
-// and object helpers can't be used, even where node would have them. these are
-// the local stand-ins.
+// es2022 is the floor the bundle is built at (apps/platform/vite.config.ts
+// build.target), and esbuild lowers syntax but never library methods — so the
+// es2023/es2024 array and object helpers can't be used, even where node would
+// have them. these are the local stand-ins.
 
 // stand-in for Object.groupBy (es2024). returns the same Partial<Record<..>>
 // shape: a key is absent when nothing maps to it.

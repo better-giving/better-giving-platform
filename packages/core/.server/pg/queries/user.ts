@@ -196,8 +196,9 @@ export async function user_update(
   // `name` is what better-auth's session user and the emails read, and the
   // profile form writes only first and last: keep it in step here, the
   // profile's writer, from the stored half the update leaves alone. same join
-  // as apps/platform's `src/.server/auth/unverified-user.ts`, whose `backfill_names` also fills
-  // the halves of an address-only lead and sets `name` only when it is empty
+  // as apps/platform's `src/.server/auth/unverified-user.ts`, whose
+  // `backfill_names` also fills the halves of an address-only lead and sets
+  // `name` only when it is empty
   const renamed =
     update.first_name !== undefined || update.last_name !== undefined;
   await tx

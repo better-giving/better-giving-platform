@@ -39,7 +39,8 @@ export type TClefAnswers<Q extends Record<string, IClefChoice<string>>> = {
 const is_record = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** optional CLI-only REST credentials for `jobs/layout-review.ts` outside workerd */
+/** optional CLI-only REST credentials for `apps/platform/jobs/layout-review.ts`
+ * outside workerd */
 function rest_credentials(): { account_id: string; api_token: string } | null {
   if (typeof window !== "undefined" || process.env.VITEST) return null;
   const account_id = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();

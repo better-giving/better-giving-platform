@@ -22,9 +22,9 @@ export async function payment_intent(i: IInput): Promise<string> {
   const params: Stripe.PaymentIntentCreateParams = {
     amount: to_atomic_c(i.currency)(to_pay),
     // stripe's default is automatic_async, which leaves the charge's
-    // balance_transaction null at confirmation — the value settled.ts polls
-    // for before it 503s and makes stripe redeliver. spelled out to keep
-    // settlement a single round trip.
+    // balance_transaction null at confirmation — the value the platform's
+    // stripe webhook (helpers/settled.ts) polls for before it 503s and makes
+    // stripe redeliver. spelled out to keep settlement a single round trip.
     capture_method: "automatic",
     currency: i.currency.toLowerCase(),
     customer: i.customer_id,

@@ -151,7 +151,7 @@ const seed_partner_gift = () =>
 
 /**
  * a payment intent as the donation-intents route creates it: the only key in
- * `metadata` is `order_id` (see api.donation-intents/stripe/payment-intent.ts).
+ * `metadata` is `order_id` (see $/donation-intents/stripe/payment-intent.ts).
  * an automatic-payment-methods intent lists every method the Dashboard
  * enables, bank debit among them, whatever the donor paid with
  */

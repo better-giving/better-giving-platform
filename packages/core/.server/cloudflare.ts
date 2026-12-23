@@ -18,8 +18,8 @@ export interface IFetcherBinding {
 // string with no fallback ($/pg/db-pool.ts).
 // HOSTING_CONTROL and TENANT_INGRESS are Service Bindings to the hosting layer
 // (hosting-platform's HostingControl and hosting-dispatcher's TenantIngress).
-// optional: cloudflare.config.ts declares them only on the stages that have a
-// hosting layer, and unit tests run without them.
+// optional: each app's cloudflare.config.ts declares them only on the stages
+// that have a hosting layer, and unit tests run without them.
 export interface IWorkerEnv {
   HYPERDRIVE: { connectionString: string };
   HOSTING_CONTROL?: IFetcherBinding;
@@ -27,10 +27,11 @@ export interface IWorkerEnv {
 }
 
 // `cloudflare:workers` exists only inside workerd (and under vitest, where
-// vite.config.ts aliases it). a node or bun script that imports shared server
-// modules (jobs/layout-review.ts reaches email and blob storage through the
-// auth and organization routes) cannot resolve it, so a static import would
-// fail at load. here it is looked up once and its absence is the answer.
+// packages/core/config/node-tests.ts aliases it). a node or bun script that
+// imports shared server modules (apps/platform/jobs/layout-review.ts reaches
+// email and blob storage through the auth and organization routes) cannot
+// resolve it, so a static import would fail at load. here it is looked up once
+// and its absence is the answer.
 const workers = await import("cloudflare:workers").catch(() => undefined);
 
 /** the worker's bindings, or undefined outside workerd */

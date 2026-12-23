@@ -43,9 +43,9 @@ export const user = pgTable(
   },
   (t) => [
     // the anvil-doc download guard resolves ownership by eid on every request
-    // (`routes/api.anvil-doc.$eid`), which is what made this column hot. partial
-    // because almost every row is null — only a referrer who has signed a w-9
-    // carries one, and a null pays nothing to skip.
+    // (`apps/platform/src/routes/api.anvil-doc.$eid`), which is what made this
+    // column hot. partial because almost every row is null — only a referrer
+    // who has signed a w-9 carries one, and a null pays nothing to skip.
     index("user_w_form_idx")
       .on(t.w_form)
       .where(sql`${t.w_form} is not null`),

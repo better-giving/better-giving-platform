@@ -67,7 +67,7 @@ export const SERVER_KEYS = [
   "SMTP_PASSWORD",
   // vite base for content-hashed client assets: "/" locally, the durable
   // R2 asset origin on deployed stages (skew protection — see
-  // vite.config.ts).
+  // apps/platform/vite.config.ts).
   "ASSET_BASE_URL",
   // Build-time R2 upload target for these assets.
   "ASSETS_S3_ENDPOINT",
@@ -114,7 +114,7 @@ export type ClientKey = (typeof CLIENT_KEYS)[number];
 export const OPTIONAL_KEYS = [
   // error reporting: absent leaves Bugsink/Sentry off on server and browser
   "SENTRY_DSN",
-  // gates sourcemap upload in vite.config.ts
+  // gates sourcemap upload in apps/platform/vite.config.ts
   "SENTRY_AUTH_TOKEN",
   // optional alone — staging sets it with no token — but check_env refuses the
   // token without it, since that pair uploads nothing and still builds green
@@ -157,7 +157,7 @@ export const OPTIONAL_KEYS = [
   // comma-separated label=https://origin overrides for external hosted sites
   "HOSTED_SITE_ORIGIN_OVERRIDES",
   // a request carrying it in `x-dash-bypass` skips the /api/auth rate limit
-  // (workers/rate-limit.ts); absent, nothing is bypassed
+  // (apps/platform/workers/rate-limit.ts); absent, nothing is bypassed
   "DASH_BYPASS_KEY",
   // set to "off" to disable Better Auth's built-in rate limiter (enabled by default)
   "AUTH_RATE_LIMIT",
@@ -196,13 +196,13 @@ export function declared_required_keys(env: {
   return declared as readonly OptionalKey[];
 }
 
-// sourcemaps are all-or-nothing across two config files that cannot import one
-// another: vite.config.ts emits the maps and installs the upload plugin,
-// react-router.config.ts's buildEnd uploads and deletes them. sentryOnBuildEnd
-// reads its whole configuration off that plugin, so a buildEnd running without
-// one destructures an absent config and fails the build, and a map nothing
-// deletes is copied into the build output and served. both gates call
-// this, which is the only thing keeping them from drifting apart.
+// sourcemaps are all-or-nothing across two config files in apps/platform that
+// cannot import one another: vite.config.ts emits the maps and installs the
+// upload plugin, react-router.config.ts's buildEnd uploads and deletes them.
+// sentryOnBuildEnd reads its whole configuration off that plugin, so a buildEnd
+// running without one destructures an absent config and fails the build, and a
+// map nothing deletes is copied into the build output and served. both gates
+// call this, which is the only thing keeping them from drifting apart.
 //
 // the token is how a deploy environment opts out (staging does); the project
 // names what the upload targets; the sha is the release identifier bugsink

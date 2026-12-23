@@ -168,9 +168,10 @@ describe("check_env", () => {
   });
 
   // absent, "" and "   " have to be one state on BOTH objects. the returned
-  // view is what vite.config.ts gates on; react-router.config.ts's buildEnd
-  // reads process.env instead, so a view-only delete leaves whitespace truthy
-  // at the gate that decides whether a .map is uploaded, deleted — or served.
+  // view is what apps/platform's vite.config.ts gates on; its
+  // react-router.config.ts's buildEnd reads process.env instead, so a view-only
+  // delete leaves whitespace truthy at the gate that decides whether a .map is
+  // uploaded, deleted — or served.
   test.each([
     ["empty", ""],
     ["whitespace-only", "   "],

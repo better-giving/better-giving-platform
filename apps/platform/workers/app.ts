@@ -52,7 +52,7 @@ export default {
   async fetch(request: Request, env: IWorkerEnv, ctx: IWorkerCtx) {
     // before the route handler, and before the build is loaded
     // IWorkerEnv and IWorkerCtx do not declare the limiter's bindings or
-    // exports (cloudflare.ts); the limiter reads its own optional ones
+    // exports ($/cloudflare.ts); the limiter reads its own optional ones
     const limited = await check_rate_limit(
       request,
       env as IWorkerEnv & IRateLimitEnv,

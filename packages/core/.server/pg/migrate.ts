@@ -15,8 +15,9 @@
  * which is the cleanup.
  *
  * drizzle-kit migrate called this same migrator with no `migrations` block in
- * `drizzle.config.ts`, so the defaults here (`drizzle.__drizzle_migrations`,
- * rows keyed on the journal's `when`) read the rows it already wrote.
+ * `apps/platform/drizzle.config.ts`, so the defaults here
+ * (`drizzle.__drizzle_migrations`, rows keyed on the journal's `when`) read the
+ * rows it already wrote.
  */
 import { Client, neonConfig } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-serverless";

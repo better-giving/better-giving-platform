@@ -55,7 +55,7 @@ export async function seed_two(t: TestDb) {
   return { mine: out[0], theirs: out[1] };
 }
 
-/** a route's loader or action called the way partner-api/app.ts does */
+/** a route's loader or action, called as apps/partner-api/src/app.ts does */
 export const call = (
   handler: (args: never) => unknown,
   method: string,

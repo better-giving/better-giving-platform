@@ -50,7 +50,8 @@ type Method = "get" | "post" | "patch" | "put" | "delete";
 type Json = Record<string, unknown>;
 
 /** one documented operation, and the route module that serves it: a file under
- * src/routes, or `partner-api/routes/<file>` for the partner api, no extension */
+ * apps/platform/src/routes, or `partner-api/routes/<file>` for one under
+ * apps/partner-api/src/routes, no extension */
 export interface IOperation {
   route: string;
   path: string;

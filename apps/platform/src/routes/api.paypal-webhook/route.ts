@@ -1506,8 +1506,8 @@ export async function action({ request }: Route.ActionArgs) {
               });
             }
             // closed as the gift id's retry closes a dead order
-            // (apps/partner-api's `src/partner/payments.ts`), which then finds it expired
-            // and tells the site nothing more
+            // (apps/partner-api's `src/partner/payments.ts`), which then finds
+            // it expired and tells the site nothing more
             if (!["created", "intent"].includes(state.status)) return [];
             await donation_update(tx, don_id, { status: "expired" });
             return emit_payment_event(tx, {

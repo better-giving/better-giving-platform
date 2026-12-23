@@ -13,13 +13,13 @@
 // every text var the worker holds is declared per stage in
 // packages/core/config/stages.ts, and every secret below. `cf deploy` replaces
 // the worker's text variables with exactly these, so a var set only in the
-// dashboard is gone on the next deploy. none of the values are secrets. a secret is declared by name; its value is set outside the
-// config, with `cf workers secrets update <NAME> --worker <worker>`. declare
-// one on a stage only when that stage's worker holds it. @/env.ts
-// OPTIONAL_KEYS describes the defaults for missing settings. No stage
-// sets STRIPE_CONNECT_ROUTING, CONNECTOR_ORIGINS or AGENT_DONATION_TOKEN;
-// hosting uses the HOSTING_CONTROL Service Binding instead of HOSTING_URL /
-// HOSTING_TOKEN.
+// dashboard is gone on the next deploy. none of the values are secrets. a
+// secret is declared by name; its value is set outside the config, with
+// `cf workers secrets update <NAME> --worker <worker>`. declare one on a stage
+// only when that stage's worker holds it. @/env.ts OPTIONAL_KEYS describes the
+// defaults for missing settings. No stage sets STRIPE_CONNECT_ROUTING,
+// CONNECTOR_ORIGINS or AGENT_DONATION_TOKEN; hosting uses the HOSTING_CONTROL
+// Service Binding instead of HOSTING_URL / HOSTING_TOKEN.
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 import {
   RELEASE,
@@ -184,7 +184,7 @@ export default defineConfig(({ isPreview }) => {
         ? { workersDev: false, previewUrls: false }
         : {}),
       // logs and traces persist to Workers Observability next to bugsink, which
-      // stays the error tracker. errors/report.ts logs one json object per
+      // stays the error tracker. @/errors/report.ts logs one json object per
       // report, so its fields are indexed there. redactQueryString drops query
       // strings from logged and traced urls: finnhub (`?token=` in
       // $/kit/finnhub.ts), openexchange (`?app_id=` in
@@ -287,12 +287,12 @@ export default defineConfig(({ isPreview }) => {
         // every text var is declared here and the dashboard is not their
         // source: cf has no `keep_vars` equivalent, so a deploy replaces the
         // worker's text variables with exactly these. a new var goes in
-        // packages/core/config/stages.ts: STAGING_VARS and PRODUCTION_VARS (SHARED_VARS when every stage takes
-        // the same value); TEST_VARS takes STAGING_VARS minus
-        // HOSTED_SITE_ORIGIN_OVERRIDES, so a staging var the test stage must not
-        // hold is removed there. workers/cloudflare-config.test.ts allows
-        // only the expected differences between staging's and production's
-        // text-var keys.
+        // packages/core/config/stages.ts: STAGING_VARS and PRODUCTION_VARS
+        // (SHARED_VARS when every stage takes the same value); TEST_VARS takes
+        // STAGING_VARS minus HOSTED_SITE_ORIGIN_OVERRIDES, so a staging var the
+        // test stage must not hold is removed there.
+        // workers/cloudflare-config.test.ts allows only the expected
+        // differences between staging's and production's text-var keys.
         ...text_bindings,
       },
     },

@@ -1,7 +1,8 @@
 // the bindings `import { env } from "cloudflare:workers"` carries, declared by
 // hand for the same reason `cloudflare.ts` hand-declares its context: the
-// generated runtime types are not loaded in this project. one entry per
-// binding in cloudflare.config.ts.
+// generated runtime types are not loaded in this project. the entries are
+// what apps/platform's cloudflare.config.ts binds; apps/partner-api's binds
+// neither AI nor EMAIL.
 declare module "cloudflare:workers" {
   export const env: {
     AI: import("./cloudflare-ai").IAiBinding;

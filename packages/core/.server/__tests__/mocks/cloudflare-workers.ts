@@ -1,6 +1,6 @@
-// stands in for workerd's `cloudflare:workers` under vitest (vite.config.ts):
-// no binding is bound, so a test that reaches one fails on the missing
-// property instead of on resolving the module
+// stands in for workerd's `cloudflare:workers` under vitest
+// (packages/core/config/node-tests.ts): no binding is bound, so a test that
+// reaches one fails on the missing property instead of on resolving the module
 export const env = {};
 
 // the base class a Durable Object extends; a test builds the object with a

@@ -1,6 +1,6 @@
 // `/donations/:id` stays frameable alongside `/forms/:id` and
 // `/donate-widget/:id` because plain `<iframe src="…">` embeds navigate to it
-// after checkout (src/components/donation/common/redirect.ts).
+// after checkout (apps/platform/src/components/donation/common/redirect.ts).
 const FRAMEABLE_ROUTE =
   /^\/(?:(?:forms|donate-widget|donations)\/[^/]+\/?|form-embed\.js)$/i;
 

@@ -4,9 +4,9 @@ import { db } from "$/pg/db";
 import { token_estimate } from "$/token-estimate";
 import { type IPartnerArgs, open_key, partner_route } from "../partner/gate";
 
-/** the public route's price, for a hosted site, which reaches Platform only
- * through the Partner API. the same for every nonprofit, so the caller may
- * reuse it for the 30 seconds the public route's edge cache holds it fresh;
+/** the public route's price, for a hosted site, which calls the partner api and
+ * never the platform's own routes. the same for every nonprofit, so the caller
+ * may reuse it for the 30 seconds the public route's edge cache holds it fresh;
  * `private`, because the request carried a key and no shared cache should
  * keep it */
 const ESTIMATE_CACHE = "private, max-age=30";

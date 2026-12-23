@@ -33,7 +33,8 @@ function is_user_error(err: unknown): boolean {
  * a rejection reason is whatever the rejecting code passed, and a plain object
  * that references itself throws here rather than serialising. the client sink
  * is the only capture path — sentry's own capturing integrations are removed
- * in `integrations.ts` — so a throw inside it loses the event outright.
+ * in `apps/platform/src/errors/integrations.ts` — so a throw inside it loses
+ * the event outright.
  */
 function describe(err: object): string {
   try {
