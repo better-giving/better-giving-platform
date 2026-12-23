@@ -5,8 +5,8 @@ import ts from "typescript";
 import { expect, test } from "vitest";
 
 /** a new copy of the worker answers its first call fast because it loads none of
- * the site's pages. one import can undo that, so this walks every module it loads
- * and names the import that reaches too far */
+ * the site's pages or email templates. one import can undo that, so this walks
+ * every module it loads and names the import that reaches too far */
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const ALIASES = { "@/": "packages/core/lib/", "$/": "packages/core/.server/" };
@@ -19,7 +19,7 @@ const refused_file = (file: string) =>
   );
 
 const refused_package = (name: string) =>
-  /^(react|react-dom|react-router|better-auth|@better-giving\/ui)(\/|$)|^@react-router\/|^virtual:/.test(
+  /^(react|react-dom|react-router|react-email|emails|better-auth|@better-giving\/ui)(\/|$)|^@react-(router|email)\/|^virtual:/.test(
     name
   );
 
