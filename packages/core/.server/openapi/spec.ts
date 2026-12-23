@@ -2503,7 +2503,8 @@ const PARTNER_PAYOUT_SETTLED = {
     amount: {
       type: "integer",
       minimum: 0,
-      description: "The grant sent, integer minor units.",
+      description:
+        "The grant before the payout provider's `fee`, in integer minor units of `currency`.",
     },
     currency: { type: "string", enum: ["USD"] },
     settled_at: { type: "string", format: "date-time" },

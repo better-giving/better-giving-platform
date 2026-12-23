@@ -327,11 +327,11 @@ export async function partner_payment_ids_by_run(
   );
 }
 
-/** `payout.settled`: the run's grant went out. the amount is the grant, the
- * only figure posted, as integer minor units; `sources` are the run's source
- * ids. what the provider sent and its fee are read off the settlement, so a
- * rebuilt event says what the live one did. a nonprofit with no tenant writes
- * nothing, and a repeat writes none */
+/** `payout.settled`: the run's grant went out. the amount is the grant, as
+ * integer minor units; `sources` are the run's source ids. what the provider
+ * sent and its fee are read off the settlement, so a rebuilt event says what
+ * the live one did. a nonprofit with no tenant writes nothing, and a repeat
+ * writes none */
 export async function emit_payout_settled(
   tx: DbOrTx,
   a: {

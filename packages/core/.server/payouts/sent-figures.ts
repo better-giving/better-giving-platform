@@ -13,8 +13,8 @@ export interface ITransferFigures {
   target_currency?: string;
 }
 
-/** the iso 4217 currencies that haven't two decimals. not `Intl`: it follows
- * cldr, which gives HUF and IDR, among others, none */
+/** the iso 4217 currencies with no decimals, then those with three. not `Intl`:
+ * it follows cldr, which gives HUF and IDR, among others, none */
 const NO_DECIMALS = new Set(
   "BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX UYI VND VUV XAF XOF XPF".split(
     " "
