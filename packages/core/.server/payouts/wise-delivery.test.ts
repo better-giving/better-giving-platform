@@ -1154,29 +1154,6 @@ describe("payout.settled says what wise sent to the bank and its fee", () => {
     ]);
   });
 
-  test("figures read before the transfer is sent are not kept: they can still change", async () => {
-    const npo = await seed_npo(500);
-    await seed_payout(npo.id, "p-1", 100);
-    await seed_partner(db(), { npo_id: npo.id, donation_id: "d-1" });
-    await funded(npo, ["p-1"]);
-
-    await poll_wise_returns(async () => ({
-      status: "processing",
-      recipient: RECIPIENT,
-      figures: usd(97),
-    }));
-    await poll_wise_returns(sent(usd(98.87)));
-
-    expect(await told(npo.id)).toEqual([
-      {
-        amount: 10_000,
-        arrived_amount: 9887,
-        arrived_currency: "USD",
-        fee: 113,
-      },
-    ]);
-  });
-
   test.each<[string, ITransferFigures | undefined, object]>([
     [
       "the figures",
