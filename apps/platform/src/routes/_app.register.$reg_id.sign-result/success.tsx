@@ -19,7 +19,7 @@ export default function Success({
   documentGroupEid,
 }: SignerCompleteQueryParams) {
   const navigation = useNavigation();
-  const { revalidate, state } = useRevalidator();
+  const { revalidate } = useRevalidator();
   const { reg, connect_routing } = useRouteLoaderData(
     "routes/_app.register.$reg_id"
   ) as Reg$IdData;
@@ -37,10 +37,18 @@ export default function Success({
 
   // one recheck at a time: a new one would cancel a slow one still in flight
   useEffect(() => {
-    if (is_saved || gave_up || state !== "idle") return;
-    const id = setTimeout(revalidate, RECHECK_MS);
-    return () => clearTimeout(id);
-  }, [is_saved, gave_up, state, revalidate]);
+    if (is_saved || gave_up) return;
+    let stopped = false;
+    let id = setTimeout(recheck, RECHECK_MS);
+    async function recheck() {
+      await revalidate();
+      if (!stopped) id = setTimeout(recheck, RECHECK_MS);
+    }
+    return () => {
+      stopped = true;
+      clearTimeout(id);
+    };
+  }, [is_saved, gave_up, revalidate]);
 
   const is_loading = navigation.state === "loading";
 

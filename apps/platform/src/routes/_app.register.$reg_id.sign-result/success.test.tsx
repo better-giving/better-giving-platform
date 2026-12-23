@@ -71,7 +71,8 @@ afterEach(async () => {
 
 test("holds Continue until the signature is saved, then opens the bank step", async () => {
   let reg = unsigned;
-  const screen = await open(() => reg);
+  const read = vi.fn(() => reg);
+  const screen = await open(read);
 
   await expect
     .element(screen.getByRole("button", { name: "Saving your signature" }))
@@ -79,7 +80,14 @@ test("holds Continue until the signature is saved, then opens the bank step", as
   await expect
     .element(screen.getByRole("link", { name: "Continue" }))
     .not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("heading"))
+    .toHaveTextContent("Fiscal Sponsorship Agreement signed");
 
+  // a recheck that finds it unsaved must lead to another
+  await vi.waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(1), {
+    timeout: 6000,
+  });
   reg = signed;
   await screen.getByRole("link", { name: "Continue" }).click({ timeout: 8000 });
   await expect.element(screen.getByText("bank step")).toBeVisible();
@@ -89,11 +97,12 @@ test("stops rechecking after a minute and says not to sign again", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const read = vi.fn(() => unsigned);
   const screen = await open(read);
-  await expect
-    .element(screen.getByRole("button", { name: "Saving your signature" }))
-    .toBeDisabled();
+  const saving = screen.getByRole("button", { name: "Saving your signature" });
+  await expect.element(saving).toBeDisabled();
 
-  await vi.advanceTimersByTimeAsync(60_000);
+  await vi.advanceTimersByTimeAsync(59_000);
+  await expect.element(saving).toBeDisabled();
+  await vi.advanceTimersByTimeAsync(1_000);
 
   await expect
     .element(screen.getByText("You don't need to sign again"))
