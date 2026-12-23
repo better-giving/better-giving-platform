@@ -17,6 +17,7 @@ import { inline_binary } from "./plugins/inline-binary";
 import { BUGSINK_URL } from "./utils/bugsink";
 import { check_env } from "./utils/check-env";
 import { scrub_ambient_credentials } from "./utils/scrub-test-env";
+import { selects_tests, test_selection } from "./utils/test-selection";
 
 // keep untracked work, artifact, and tool dirs out of vitest collection so
 // stray tests never run silently.
@@ -165,6 +166,7 @@ export default defineConfig((config) => {
     tailwind(),
     sentry,
     client_map_cleanup,
+    is_test && selects_tests() && test_selection(),
   ];
   return {
     base: asset_base,
@@ -260,7 +262,10 @@ export default defineConfig((config) => {
           "REQUIRED_KEYS",
         ],
       }),
-      "task:test": test_task({ command: "vp test run --bail 1" }),
+      "task:test": test_task({
+        command: "vp test run --bail 1",
+        cached: !selects_tests(),
+      }),
       "task:typecheck": typecheck_task({
         command: "react-router typegen && tsc --noEmit",
       }),

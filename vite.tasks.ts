@@ -150,16 +150,21 @@ export const build_task = ({ command, extra_env = [] }: IBuild) => ({
 
 interface ITest {
   command: string;
+  // false runs the command every time, in the caller's full env. a run that
+  // picks its own tests needs it: vite task's cache knows only the files the
+  // last run opened, so a change to a file those tests never opened would
+  // replay that pass without choosing tests again.
+  cached?: boolean;
 }
 
 // both vars are declared in the committed apps/platform/.env.test and
 // check_env gives the files precedence, so neither resolves from the shell.
 // they are listed because the task env is filtered: anything reading
 // process.env before check_env runs would see nothing rather than a stale value.
-export const test_task = ({ command }: ITest) => ({
+export const test_task = ({ command, cached = true }: ITest) => ({
   command,
   dependsOn: [dependencies_build],
-  cache: {
+  cache: cached && {
     env: ["VITE_BASE_URL", "APP_SESSION_SECRET"],
     untrackedEnv: pass_through_env,
     input: env_files,
