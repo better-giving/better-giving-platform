@@ -10,10 +10,10 @@
 #   `blacksmith image publish <run-id>`.
 # jobs that start after a publish use the new version.
 #
-# bumping playwright: set the same version in the script below, in the same pr,
-# and publish once that pr merges. until then the job downloads the browser it
-# is missing, which is slower. it doesn't add apt packages, so if chromium
-# won't start for a missing library, publish the image first.
+# bumping playwright: set the new version in the script below too, in the same
+# pr, and publish once that pr merges. until then every run downloads the new
+# browser, which is slower, and skips apt. if chromium won't start because a
+# library is missing, publish before merging instead.
 #
 # going back: set the `test` job's `runs-on` to `blacksmith-4vcpu-ubuntu-2404`.
 # its install step then installs everything itself. do that before deleting the

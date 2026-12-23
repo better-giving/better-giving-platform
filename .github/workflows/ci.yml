@@ -80,9 +80,8 @@ permissions:
 # jobs run on blacksmith (blacksmith.sh) rather than github-hosted runners,
 # except `design`. the app is installed on the org, and the label is the whole
 # integration. `test`'s label names an image we publish ourselves, which adds
-# chromium to that runner. 4vcpu/16gb matches what `ubuntu-latest` gives a
-# public repo, so otherwise this is a swap of where the job runs, not of what
-# it gets. no action swaps either:
+# chromium to blacksmith's ubuntu runner. 4vcpu/16gb matches what
+# `ubuntu-latest` gives a public repo. no action needs a blacksmith version:
 # blacksmith proxies the standard cache actions to its own colocated cache, so
 # setup-node's `cache: pnpm` is accelerated as-is and adds no dependency to pin.
 
@@ -164,10 +163,10 @@ jobs:
 
       # vitest runs platform's suite in browser mode (@vitest/browser-playwright,
       # chromium), so it needs the chromium build the lockfile's playwright
-      # expects. the runner image has it, and this finds it and downloads
-      # nothing. after a playwright bump it downloads the new build until the
-      # image is republished. on a runner with no browsers at all, it also
-      # installs the apt packages chromium needs.
+      # expects. the runner image has it, so this downloads nothing. after a
+      # playwright bump, every run downloads the new build but skips apt, until
+      # the image is republished. a runner without ~/.cache/ms-playwright gets
+      # the full install, apt packages included.
       - name: Install Chromium if the image lacks it
         run: |
           deps=--with-deps
