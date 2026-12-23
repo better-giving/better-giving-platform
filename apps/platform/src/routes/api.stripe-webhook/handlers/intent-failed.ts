@@ -16,7 +16,7 @@ import {
 import type { DbOrTx } from "$/pg/queries/helpers";
 import { partner_events, partner_payments } from "$/pg/schema/partner";
 
-// the bank debits lib/donations/helpers labels: a failed one is final, not a
+// the bank debits @/donations/helpers labels: a failed one is final, not a
 // decline the form showed
 const BANK_DEBITS = new Set<string>([
   "us_bank_account",

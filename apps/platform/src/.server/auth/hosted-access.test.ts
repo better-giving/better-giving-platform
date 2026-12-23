@@ -29,7 +29,7 @@ vi.mock("#/.server/auth", async () => ({
   auth: { api: {} },
   get_session: vi.fn(async () => ({ user: current.user })),
   request_password_reset: vi.fn(),
-  consume: (await import("#/.server/auth/rate-limit")).consume,
+  consume: (await import("$/auth/rate-limit")).consume,
   to_auth: vi.fn(() => new Response(null, { status: 302 })),
 }));
 vi.mock("$/payouts/resend-returned", () => ({
@@ -55,14 +55,14 @@ vi.mock("#/.server/toast", async () => {
     redirectWithSuccess: vi.fn((url: string) => redirect(url)),
   };
 });
-vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 vi.mock("./auth", () => ({ auth: { api: { getSession: vi.fn() } } }));
 
 import { eq } from "drizzle-orm";
 import { RouterContextProvider } from "react-router";
-import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
-import { doc_args } from "#/__tests__/fixtures/route-args";
 import { loader as login_loader } from "#/routes/_app.login/route";
+import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { put_members } from "$/partner/members";
 import { db as route_db } from "$/pg/db";
 import { is_npo_member } from "$/pg/queries/doc-holders";

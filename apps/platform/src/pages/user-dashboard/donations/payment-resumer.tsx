@@ -3,8 +3,8 @@ import { Modal, show_toast, use_ask_prompt } from "@better-giving/ui";
 import { useState } from "react";
 import { PayQr } from "#/components/donation";
 import { error_prompt } from "#/helpers/error-prompt";
-import type { Payment } from "#/types/crypto";
 import { ru_vdec } from "@/helpers/decimal";
+import type { Payment } from "@/types/crypto";
 
 interface IQrModal extends Payment {
   on_close: () => void;

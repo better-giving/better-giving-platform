@@ -2,14 +2,15 @@ import { Dialog } from "@ark-ui/react/dialog";
 import { Portal } from "@ark-ui/react/portal";
 import { modal_box } from "@better-giving/ui/helpers";
 import { X } from "lucide-react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { use_filters } from "#/pages/marketplace/use-filters";
 import Categories from "./categories";
 import Countries from "./countries";
 import Designations from "./designations";
 import KYCFilter from "./kyc-filter";
 
 export default function Filter({ classes = "" }: { classes?: string }) {
-  const [params] = useSearchParams();
+  const { params } = use_filters();
   const navigate = useNavigate();
 
   return (

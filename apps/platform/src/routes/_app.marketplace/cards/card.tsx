@@ -3,8 +3,8 @@ import { href, NavLink } from "react-router";
 import flying_character from "#/assets/images/flying-character.webp";
 import { BookmarkBtn } from "#/components/bookmark-btn";
 import { ShareButton } from "#/components/share-btn";
-import { base_url } from "#/constants/env";
 import type { EndowmentCard } from "#/types/npo";
+import { base_url } from "@/constants/env";
 
 const PLACEHOLDER_TAGLINE = " ";
 

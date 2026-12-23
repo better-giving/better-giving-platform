@@ -35,7 +35,7 @@ const send_alert_mock = vi.hoisted(() => vi.fn());
 vi.mock("$/kit/slack", () => ({
   fiat_monitor: { send_alert: send_alert_mock },
 }));
-vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 
 const send_email_mock = vi.hoisted(() => vi.fn());
 vi.mock("$/email", () => ({ send_email_or_throw: send_email_mock }));
@@ -62,7 +62,7 @@ const { handle_sub_cancel_failed_email, handle_sub_deactivated } =
 const { sub_get } = await import("$/pg/queries/subscription");
 const { subscriptions } = await import("$/pg/schema/subscription");
 const { npos } = await import("$/pg/schema/npo");
-const { seed_npo } = await import("#/__tests__/fixtures/funds");
+const { seed_npo } = await import("$/__tests__/fixtures/funds");
 
 beforeAll(async () => {
   const { create_test_db } = await import("$/pg/test-utils/pglite");

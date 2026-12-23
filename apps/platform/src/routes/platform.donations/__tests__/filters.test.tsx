@@ -59,12 +59,13 @@ const row = (id: string, over: Partial<PaymentRow>): PaymentRow => ({
 const DESKTOP = [1440, 900] as const;
 const PHONE = [375, 800] as const;
 
-/** a loader that applies the url's filters to `items`, as the real one does */
+/** a loader that applies the url's filters to `items`, as the real one does.
+ *  `held` keeps every load after the first from answering. */
 async function render_page(
   entry: string,
   data: { items: PaymentRow[]; next?: string } = { items: [base] },
   size: readonly [number, number] = DESKTOP,
-  delay_ms = 0
+  held = false
 ) {
   await page.viewport(size[0], size[1]);
   const seen: string[] = [];
@@ -76,7 +77,7 @@ async function render_page(
       loader: async ({ request }) => {
         const url = new URL(request.url);
         seen.push(url.search);
-        if (delay_ms) await new Promise((r) => setTimeout(r, delay_ms));
+        if (held && seen.length > 1) await new Promise(() => {});
         const statuses = parse_status(url.searchParams.get("status")).flatMap(
           (k) =>
             STATUS_OPTIONS.find((o) => o.value === k)!
@@ -245,23 +246,33 @@ describe("header filters at 1440", () => {
     await expect.element(top).toHaveAttribute("aria-checked", "true");
   });
 
-  it("a second tick before the list reloads builds on the first", async () => {
+  it("ticks, a chip's × and Clear filters show at the press while the list loads", async () => {
     const { screen, seen } = await render_page(
       "/platform/donations",
       { items: mixed_rows },
       DESKTOP,
-      400
+      true
     );
     await status_btn(screen).click();
-    // both ticks land while the loader for the first is still pending
     await item(screen, "Awaiting funds").click();
     await item(screen, "Failed").click();
-    await vi.waitFor(() =>
-      expect(seen.at(-1)).toBe("?status=settled%2Cawaiting%2Cfailed")
-    );
     await expect
       .element(status_btn(screen, "Status filter: 3 selected"))
       .toBeVisible();
+    expect(seen.at(-1)).toBe("?status=settled%2Cawaiting%2Cfailed");
+
+    await userEvent.keyboard("{Escape}");
+    await remove_btn(screen, "Settled").click();
+    await expect
+      .element(status_btn(screen, "Status filter: Awaiting funds, Failed"))
+      .toBeVisible();
+    expect(seen.at(-1)).toBe("?status=awaiting%2Cfailed");
+
+    await screen.getByRole("button", { name: "Clear filters" }).click();
+    await expect
+      .element(status_btn(screen, "Status filter: Settled"))
+      .toBeVisible();
+    expect(seen.at(-1)).toBe("");
   });
 
   it("a tick drops the cursor", async () => {
@@ -655,6 +666,25 @@ describe("paging and empty state", () => {
       expect(last.get("method")).toBe("crypto,stripe");
       expect(last.get("cursor")).toBe("CUR");
     });
+  });
+
+  it("View More pressed while a new filter loads asks for more of the rows on screen", async () => {
+    const { screen, seen } = await render_page(
+      "/platform/donations?status=failed",
+      { items: [row("x", { status: "failed" })], next: "CUR" },
+      DESKTOP,
+      true
+    );
+    await method_btn(screen).click();
+    await item(screen, "Crypto").click();
+    await vi.waitFor(() =>
+      expect(seen.at(-1)).toBe("?status=failed&method=crypto")
+    );
+    await userEvent.keyboard("{Escape}");
+    await screen.getByRole("button", { name: "View More" }).click();
+    await vi.waitFor(() =>
+      expect(seen.at(-1)).toBe("?status=failed&cursor=CUR")
+    );
   });
 
   it("an empty result reads No donations found", async () => {

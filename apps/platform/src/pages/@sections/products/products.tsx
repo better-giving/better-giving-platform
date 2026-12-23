@@ -1,6 +1,6 @@
 import { href, Link } from "react-router";
 import { Video, videos } from "#/components/video/video";
-import { app_name } from "#/constants/env";
+import { app_name } from "@/constants/env";
 import { Items } from "./items";
 
 export function Products({ classes = "" }) {

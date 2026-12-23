@@ -10,9 +10,9 @@ import {
   it,
   vi,
 } from "vitest";
-import { alert_text } from "#/__tests__/fixtures/alert-text";
 import { to_utc_day } from "@/helpers/date";
 import type { Alert } from "@/slack";
+import { alert_text } from "$/__tests__/fixtures/alert-text";
 import type { DbOrTx } from "$/pg/queries/helpers";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -56,7 +56,7 @@ vi.mock("$/pg/db", () => ({
 }));
 vi.mock("$/kit/queue", () => ({ enqueue: enqueue_mock }));
 vi.mock("$/kit/slack", () => ({ fiat_monitor: { send_alert: vi.fn() } }));
-vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 vi.mock("$/email", () => ({ send_email_or_throw }));
 
 const { action } = await import("./route");
@@ -68,8 +68,8 @@ const { donations } = await import("$/pg/schema/donation");
 const { owed_amounts, owed_entries } = await import("$/pg/schema/owed");
 const { user_npo_memberships } = await import("$/pg/schema/user");
 const { PAID_GRANT, clear_card_gifts, seed_card_gift } =
-  await import("#/__tests__/fixtures/card-gift");
-const { seed_user } = await import("#/__tests__/fixtures/funds");
+  await import("$/__tests__/fixtures/card-gift");
+const { seed_user } = await import("$/__tests__/fixtures/funds");
 
 /** after the terms' recovery right (2026-10-23), so the row reaches its npo */
 const GIFT_AT = "2026-10-23T16:00:00.000Z";

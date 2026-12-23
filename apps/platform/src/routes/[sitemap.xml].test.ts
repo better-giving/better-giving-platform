@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 
 const fetch_mock = vi.hoisted(() => vi.fn());
 vi.mock("#/api/sanity", () => ({ sanity: { fetch: fetch_mock } }));

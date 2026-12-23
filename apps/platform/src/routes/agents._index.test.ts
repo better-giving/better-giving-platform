@@ -39,7 +39,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 const report_error = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 
 vi.mock("./agents/engine", async (importOriginal) => {
   const original = await importOriginal<typeof import("./agents/engine")>();

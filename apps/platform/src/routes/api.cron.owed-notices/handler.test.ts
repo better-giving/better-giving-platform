@@ -30,7 +30,7 @@ vi.mock("@/terms", async (io) => ({
 const enqueue = vi.hoisted(() => vi.fn(async (..._: IMsg[]) => {}));
 vi.mock("$/kit/queue", () => ({ enqueue }));
 
-import { seed_npo } from "#/__tests__/fixtures/funds";
+import { seed_npo } from "$/__tests__/fixtures/funds";
 import type { DbOrTx } from "$/pg/queries/helpers";
 import { owed_list, record_owed } from "$/pg/queries/owed";
 import { owed_notices_due } from "$/pg/queries/owed-notice";

@@ -4,7 +4,7 @@ import { InfoIcon, RefreshCw, SparklesIcon } from "lucide-react";
 import { useMemo } from "react";
 import { cancelled_note } from "#/components/cancelled-note";
 import { Money } from "#/components/money";
-import { app_name } from "#/constants/env";
+import { app_name } from "@/constants/env";
 import { is_cancelled_duplicate } from "@/donations";
 import { toPP } from "@/helpers/date";
 import { humanize } from "@/helpers/decimal";

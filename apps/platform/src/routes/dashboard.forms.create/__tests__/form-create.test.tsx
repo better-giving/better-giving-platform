@@ -12,9 +12,9 @@ import {
   vi,
 } from "vitest";
 import { render } from "vitest-browser-react";
-import { doc_args } from "#/__tests__/fixtures/route-args";
 import { search } from "@/helpers/https";
 import { npos_search } from "@/npo/schema";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { user } from "$/pg/schema/auth";
 import { forms } from "$/pg/schema/form";
 import { npos } from "$/pg/schema/npo";

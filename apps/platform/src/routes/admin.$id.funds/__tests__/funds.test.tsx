@@ -11,7 +11,7 @@ import {
   vi,
 } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { user } from "$/pg/schema/auth";
 import { campaigns as campaign_table } from "$/pg/schema/campaign";
 import { funds as fund_table } from "$/pg/schema/fund";
@@ -61,15 +61,15 @@ vi.mock("#/.server/toast", async () => {
 import { Suspense } from "react";
 import { Await } from "react-router";
 import { dataWithSuccess } from "#/.server/toast";
-import {
-  seed_fund as insert_fund,
-  seed_npo as insert_npo,
-  seed_user as insert_user,
-} from "#/__tests__/fixtures/funds";
 import { loader as campaigns_loader } from "#/routes/admin.$id.campaigns/api";
 import CampaignsPage from "#/routes/admin.$id.campaigns/route";
 import { loader as profile_loader } from "#/routes/org.$org._index/api";
 import type { IFundItem } from "@/campaign";
+import {
+  seed_fund as insert_fund,
+  seed_npo as insert_npo,
+  seed_user as insert_user,
+} from "$/__tests__/fixtures/funds";
 import { admin_ctx, user_ctx } from "$/auth/test-utils";
 import { enqueue } from "$/kit/queue";
 import { create_test_db } from "$/pg/test-utils/pglite";

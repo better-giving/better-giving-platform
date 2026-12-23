@@ -45,7 +45,7 @@ dist
 /.vscode
 mprocs.log
 
-apps/platform/.server/pg/seed
+packages/core/.server/pg/seed
 apps/platform/jobs
 
 # design-sync (staged scripts, build output, machine state)

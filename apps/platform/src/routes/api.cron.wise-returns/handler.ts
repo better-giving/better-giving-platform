@@ -2,7 +2,7 @@ import { wise } from "$/kit/wise";
 import { poll_wise_returns } from "$/payouts/wise-return";
 
 /** finds the grants runs whose wise transfer came back, and takes each back
- * into the npo's books (`.server/payouts/wise-return.ts`) */
+ * into the npo's books (`$/payouts/wise-return.ts`) */
 export async function index() {
   await poll_wise_returns(async (id) => {
     const t = await wise.transfer_get(id);

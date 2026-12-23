@@ -12,13 +12,13 @@ import {
   to_excerpt,
   to_text,
 } from "#/components/rich-text";
-import { app_name, base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
 import { use_now } from "#/hooks/use-now";
 import { goal_amount } from "#/routes/org.$org.$campaign/format";
 import type { IFund } from "#/types/fund";
 import { fund_closes_at } from "@/campaign/is-open";
 import { MAX_EXPIRATION_ISO } from "@/campaign/schema";
+import { app_name, base_url } from "@/constants/env";
 import { agents_link, fund_jsonld } from "@/structured-data/schema-org";
 import type { Route } from "./+types/route";
 import { Share } from "./share";

@@ -1,11 +1,11 @@
 import type { Fetcher } from "swr";
 import use_swr from "swr/immutable";
-import { report_degraded_null } from "#/errors/report";
 import type {
   AccountRequirements,
   CreateRecipientRequest,
   Quote,
 } from "#/types/bank-details";
+import { report_degraded_null } from "@/errors/report";
 import { json_ok } from "@/helpers/https";
 
 interface Input {

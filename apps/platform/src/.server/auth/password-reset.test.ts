@@ -49,13 +49,13 @@ import { eq } from "drizzle-orm";
 import { seed_password_user } from "#/__tests__/fixtures/password-user";
 import { while_token_writes_fail } from "#/__tests__/fixtures/token-writes";
 import { referral_id } from "#/helpers/referral";
+import { reset_rate_limits } from "$/auth/rate-limit";
 import * as schema from "$/pg/schema";
 import { account, session, user as user_table } from "$/pg/schema/auth";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { LINK_PER_EMAIL, LINK_PER_IP } from "./login-link";
 import { auth_options } from "./options";
 import { request_password_reset, reset_password_url } from "./password-reset";
-import { reset_rate_limits } from "./rate-limit";
 
 beforeAll(async () => {
   test_db.current = await create_test_db();

@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { useNavigation, useSearchParams } from "react-router";
+import { UrlText } from "#/components/url-text";
 import { YouTubePlayer } from "#/components/youtube-player";
 import { sans_https } from "@/helpers/https";
 import type { IMedia } from "@/npo";
@@ -217,8 +218,12 @@ export function VideosGroup({ npo_id, videos }: IVideosGroup) {
           </ul>
         )}
         <p role="status" className="text-sm text-gray-11 empty:hidden">
-          {back_off_page &&
-            `${disp(back_off_page.url)} is back, further down the list.`}
+          {back_off_page && (
+            <>
+              <UrlText url={disp(back_off_page.url)} /> is back, further down
+              the list.
+            </>
+          )}
         </p>
         {videos.has_more && <LoadMore ref={more_ref} limit={videos.limit} />}
       </div>
@@ -248,8 +253,8 @@ function Spot({ npo_id, video, n, on_take_off }: ISpot) {
         </span>
       </div>
       <div className="flex items-center gap-1 min-w-0">
-        <span className="flex-1 min-w-0 truncate text-xs text-gray-11">
-          {url}
+        <span className="flex-1 min-w-0 truncate [&_wbr]:hidden text-sm text-gray-11">
+          <UrlText url={url} />
         </span>
         <button
           type="button"
@@ -600,8 +605,8 @@ function UndoRow({ npo_id, removed, on_restore, on_settled }: IUndoRow) {
 
   return (
     <li className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-sm">
-      <span className="flex-1 min-w-0 break-all text-gray-11">
-        Removed {url}
+      <span className="flex-1 min-w-0 text-gray-11">
+        Removed <UrlText url={url} />
       </span>
       {removed.refusal ? (
         <p

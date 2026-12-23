@@ -3,7 +3,7 @@ import { HttpResponse, http } from "msw";
 import { describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 import { mswWorker } from "#/setup-tests-browser";
-import type { Payment } from "#/types/crypto";
+import type { Payment } from "@/types/crypto";
 import { PaymentResumer } from "./payment-resumer";
 
 const payment: Payment = {

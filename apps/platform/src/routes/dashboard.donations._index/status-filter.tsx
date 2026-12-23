@@ -1,4 +1,4 @@
-import { useSearchParams } from "react-router";
+import { use_live_params } from "#/hooks/use-live-params";
 import type { TStatus } from "@/donations";
 
 const filter_options: { value: "" | TStatus; label: string }[] = [
@@ -13,7 +13,7 @@ const filter_options: { value: "" | TStatus; label: string }[] = [
 ];
 
 export function StatusFilter() {
-  const [params, set_params] = useSearchParams();
+  const [params, set_params] = use_live_params();
   const current = params.get("status") ?? "";
 
   return (
@@ -21,15 +21,14 @@ export function StatusFilter() {
       aria-label="Filter by status"
       value={current}
       onChange={(e) => {
-        const p = new URLSearchParams(params);
-        if (e.target.value) {
-          p.set("status", e.target.value);
-        } else {
-          p.delete("status");
-        }
-        // reset cursor when changing filter
-        p.delete("next");
-        set_params(p);
+        const status = e.target.value;
+        set_params((p) => {
+          if (status) p.set("status", status);
+          else p.delete("status");
+          // reset cursor when changing filter
+          p.delete("next");
+          return p;
+        });
       }}
       className="self-stretch rounded border border-input hover:border-input-hover bg-surface px-3 py-1.5 text-sm font-medium text-gray-12 focus-visible:outline-2 outline-ring"
     >

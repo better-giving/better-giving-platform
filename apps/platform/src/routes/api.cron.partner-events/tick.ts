@@ -1,4 +1,4 @@
-import { report_error } from "#/errors/report";
+import { report_error } from "@/errors/report";
 import { hosted_endpoint_types } from "$/hosting/endpoint-types";
 import { stripe } from "$/kit/stripe";
 import { balance_events } from "$/partner/balance-events";

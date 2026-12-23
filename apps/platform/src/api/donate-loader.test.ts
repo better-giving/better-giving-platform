@@ -9,7 +9,7 @@ import {
   vi,
 } from "vitest";
 import { seed_site_key } from "#/__tests__/fixtures/hosted-site";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { NPO_PUBLIC_KEYS } from "$/pg/queries/npo";
 import { hosted_sites } from "$/pg/schema/hosted-sites";
 import { npos } from "$/pg/schema/npo";
@@ -49,7 +49,7 @@ vi.mock("$/hosting/public", async (orig) => {
   };
 });
 const report_error = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 
 const { loader, site_loader } = await import("./donate-loader");
 const { create_test_db } = await import("$/pg/test-utils/pglite");

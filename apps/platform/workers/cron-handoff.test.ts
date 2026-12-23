@@ -55,7 +55,7 @@ vi.mock("#/routes/api.cron.partner-events/tick", () => ({
 vi.mock("#/routes/api.q-handler.$event/handlers", () => ({
   run_handler: vi.fn(),
 }));
-vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 const { run_scheduled } = await import("./scheduled");
 const { run_queue } = await import("./queue");
 const ctx = { waitUntil: vi.fn(), passThroughOnException: vi.fn() };

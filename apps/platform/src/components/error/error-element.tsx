@@ -54,8 +54,8 @@ function use_back_path(): string {
 }
 
 export function ErrorElement() {
-  // route errors already reported by entry.server handleError on the way down;
-  // this only renders the fallback UI.
+  // this only renders the fallback UI: entry.server's handleError reports what
+  // failed on the server, entry.client's onCaughtError a render that threw here
   const error = useRouteError();
   const revalidator = useRevalidator();
   const back_path = use_back_path();

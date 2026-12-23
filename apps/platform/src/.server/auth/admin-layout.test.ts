@@ -23,7 +23,7 @@ vi.mock("./auth", () => ({
 
 import { eq } from "drizzle-orm";
 import { RouterContextProvider } from "react-router";
-import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import { site_domain } from "$/env";
 import { opened_site_label } from "$/pg/queries/npo-access";
 import { user as user_table } from "$/pg/schema/auth";

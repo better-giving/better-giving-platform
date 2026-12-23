@@ -1,8 +1,9 @@
 import { EmptyState } from "@better-giving/ui";
 import { format } from "date-fns";
-import { href, Link, Outlet, useSearchParams } from "react-router";
+import { href, Link, Outlet } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import { Money } from "#/components/money";
+import { use_live_params } from "#/hooks/use-live-params";
 import type { TInterval } from "@/subscriptions";
 import type { Route } from "./+types/route";
 import { SubStatus } from "./sub-status";
@@ -35,7 +36,9 @@ function interval_label(interval: TInterval, count: number): string {
 
 export default CacheRoute(Page);
 function Page({ loaderData: { subs } }: Route.ComponentProps) {
-  const [params] = useSearchParams();
+  // the loader sends every subscription and the tab is applied here, so the
+  // rows follow the live tab too
+  const [params] = use_live_params();
   const raw = params.get("status");
   const filter: TFilter = raw === "all" || raw === "inactive" ? raw : "active";
 

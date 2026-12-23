@@ -1,8 +1,8 @@
 import { href, Link } from "react-router";
 import { Footer } from "#/components/footer";
 import { DappLogo } from "#/components/image";
-import { base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
+import { base_url } from "@/constants/env";
 import type { Route } from "./+types/route";
 import { BottomCta } from "./bottom-cta";
 import { Brands } from "./brands";

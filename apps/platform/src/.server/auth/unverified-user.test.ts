@@ -29,8 +29,10 @@ vi.mock("$/email", () => ({
   sender: "test <test@test.com>",
 }));
 
+vi.mock("$/env-site", () => ({
+  session_secret: "test-secret-at-least-32-characters-long!!",
+}));
 vi.mock("$/env", () => ({
-  app: { session_secret: "test-secret-at-least-32-characters-long!!" },
   base_url: "http://localhost:4200",
 }));
 
@@ -55,6 +57,7 @@ import { betterAuth } from "better-auth/minimal";
 import { eq } from "drizzle-orm";
 import { seed_password_user } from "#/__tests__/fixtures/password-user";
 import { referral_id } from "#/helpers/referral";
+import { reset_rate_limits } from "$/auth/rate-limit";
 import * as schema from "$/pg/schema";
 import {
   account,
@@ -66,7 +69,6 @@ import { create_test_db } from "$/pg/test-utils/pglite";
 import { get_registrant, issue_draft_grant } from "./draft-grant";
 import { LINK_PER_EMAIL, LINK_PER_IP, request_login_link } from "./login-link";
 import { auth_options, login_link_plugin } from "./options";
-import { reset_rate_limits } from "./rate-limit";
 import { CREATE_PER_IP, create_unverified_user } from "./unverified-user";
 
 const BASE_URL = "http://localhost:4200";

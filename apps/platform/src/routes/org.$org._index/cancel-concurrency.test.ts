@@ -9,9 +9,9 @@ import {
   it,
   vi,
 } from "vitest";
-import { seed_fund } from "#/__tests__/fixtures/funds";
 import { seed_site_key } from "#/__tests__/fixtures/hosted-site";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { seed_fund } from "$/__tests__/fixtures/funds";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { user } from "$/pg/schema/auth";
 import { campaigns } from "$/pg/schema/campaign";
 import { dists } from "$/pg/schema/dist";
@@ -60,7 +60,7 @@ vi.mock("$/pg/db", async () => {
 });
 
 const report_error = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 
 const clef_choice = vi.hoisted(() => vi.fn(async () => null as string | null));
 vi.mock("$/clef", () => ({ clef_choice }));

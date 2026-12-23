@@ -2,7 +2,7 @@ import { Badge, ExtLink, Image } from "@better-giving/ui";
 import { href, Link } from "react-router";
 import donation_form from "#/assets/images/donation-form.png";
 import laira_heart from "#/assets/laira/laira-heart.webp";
-import { BOOK_A_DEMO } from "#/constants/urls";
+import { BOOK_A_DEMO } from "@/constants/urls";
 
 const gift_types = [
   "Card",

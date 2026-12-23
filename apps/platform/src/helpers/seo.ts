@@ -1,5 +1,5 @@
 import type { MetaDescriptor } from "react-router";
-import { app_name, base_url } from "#/constants/env";
+import { app_name, base_url } from "@/constants/env";
 
 interface Meta {
   title?: string;

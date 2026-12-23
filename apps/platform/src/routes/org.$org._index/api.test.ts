@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { seed_fund } from "#/__tests__/fixtures/funds";
 import { seed_site_key } from "#/__tests__/fixtures/hosted-site";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { seed_fund } from "$/__tests__/fixtures/funds";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { encode_date_cursor } from "$/pg/queries/helpers";
 import { user } from "$/pg/schema/auth";
 import { campaigns } from "$/pg/schema/campaign";
@@ -34,7 +34,7 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 
 const clef_choice = vi.hoisted(() => vi.fn(async () => null as string | null));
 vi.mock("$/clef", () => ({ clef_choice }));
@@ -715,6 +715,15 @@ describe("public npo profile loader", () => {
       expect(res).toBeInstanceOf(Response);
       expect((res as Response).status).toBe(404);
     }
+  });
+
+  it("serves a stored slug longer than a new one may be", async () => {
+    const slug = "acme-long-name-foundation-of-springfield";
+    const npo = await seed_npo({ slug });
+
+    const page = await load(slug);
+    await Promise.all([page.funds, page.media, page.programs]);
+    expect(page.npo.id).toBe(npo.id);
   });
 
   it("301s a slug in another case to the stored one, keeping the query", async () => {

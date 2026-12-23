@@ -1,5 +1,5 @@
 import type { PDFDocument, PDFPage } from "pdf-lib";
-import { BOOK_A_DEMO } from "#/constants/urls";
+import { BOOK_A_DEMO } from "@/constants/urls";
 import { blue, fs, gray, w } from "../styles";
 import { draw_footer } from "./footer";
 import { add_link, draw_rect, draw_text, draw_wrapped, y_pdf } from "./layout";

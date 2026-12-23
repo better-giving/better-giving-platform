@@ -9,8 +9,8 @@ import {
   test,
   vi,
 } from "vitest";
-import { reset_rate_limits } from "#/.server/auth/rate-limit";
-import { seed_fund, seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_fund, seed_npo, seed_user } from "$/__tests__/fixtures/funds";
+import { reset_rate_limits } from "$/auth/rate-limit";
 import { IDEMPOTENCY_PENDING_RECLAIM_MS } from "$/connector/idempotency";
 import { exchange_code, issue_code } from "$/connector/keys";
 import { campaign_status } from "$/connector/reads";
@@ -1555,6 +1555,23 @@ describe("writes", () => {
     expect(made).toMatchObject({ title: "Food bank" });
     expect(made.id).not.toBe(first_id);
     expect(await db().select().from(campaigns)).toHaveLength(2);
+  });
+
+  test("create_campaign cuts a long title so the slug is 45 characters", async () => {
+    const a = await pair("Alpha", "EIN-A", "a@test.com");
+    const created = await post(
+      campaigns_action,
+      "/connector/v1/campaigns",
+      a.key,
+      { title: "Winter coats and warm blankets for every kid in the valley" },
+      "idem-long"
+    );
+    expect(created.status).toBe(201);
+    const [row] = await db().select().from(campaigns);
+    expect(row?.slug).toBe(
+      `winter-coats-and-warm-blankets-for-e-${row?.id.slice(0, 8)}`
+    );
+    expect(row?.slug).toHaveLength(45);
   });
 
   test("create_campaign is a draft and replays on the same key", async () => {

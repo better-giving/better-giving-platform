@@ -1,7 +1,7 @@
 import { EIN } from "@better-giving/brand";
 import { ExtLink } from "@better-giving/ui";
 import { ArrowRight } from "lucide-react";
-import { guidestar } from "#/constants/urls";
+import { guidestar } from "@/constants/urls";
 
 const values = [
   {

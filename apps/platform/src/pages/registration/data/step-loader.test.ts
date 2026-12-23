@@ -7,7 +7,7 @@ import {
   test,
   vi,
 } from "vitest";
-import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import { site_host } from "$/hosting/label";
 import { reserve_site, update_site } from "$/hosting/registry";
 import type { DbOrTx } from "$/pg/queries/helpers";

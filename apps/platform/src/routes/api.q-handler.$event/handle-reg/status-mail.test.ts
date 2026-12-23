@@ -17,7 +17,7 @@ const site = vi.hoisted(() => ({
 }));
 
 vi.mock("$/email", () => ({ send_email, send_email_or_throw: vi.fn() }));
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 vi.mock("$/env", () => ({
   base_url: "http://x",
   hubspot: { owner_id: "1" },

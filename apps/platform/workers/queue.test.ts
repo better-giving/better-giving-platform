@@ -21,7 +21,7 @@ vi.mock("#/routes/api.q-handler.$event/handlers", () => ({
     throw new Error("no committed distribution");
   },
 }));
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 vi.mock("$/pg/db", () => ({ with_db_scope }));
 vi.mock("$/kit/queue-cf", async (original) => ({
   ...(await original<typeof import("$/kit/queue-cf")>()),

@@ -1,8 +1,8 @@
 import { createContext, type MiddlewareFunction, redirect } from "react-router";
 import { safeParse } from "valibot";
-import { steps } from "#/pages/registration/routes";
 import { resp } from "@/helpers/https";
 import { $int_gte1 } from "@/npo/schema";
+import { steps } from "@/reg/routes";
 import { site_host } from "$/hosting/label";
 import { db } from "$/pg/db";
 import {

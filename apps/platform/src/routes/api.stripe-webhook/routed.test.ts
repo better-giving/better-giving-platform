@@ -8,7 +8,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { alert_text } from "#/__tests__/fixtures/alert-text";
+import { alert_text } from "$/__tests__/fixtures/alert-text";
 import type { DbOrTx } from "$/pg/queries/helpers";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -68,7 +68,7 @@ vi.mock("$/pg/db", () => ({
 }));
 vi.mock("$/kit/queue", () => ({ enqueue: enqueue_mock }));
 vi.mock("$/kit/slack", () => ({ fiat_monitor: { send_alert: vi.fn() } }));
-vi.mock("#/errors/report", () => ({ report_error: report_error_mock }));
+vi.mock("@/errors/report", () => ({ report_error: report_error_mock }));
 
 const { action } = await import("./route");
 const { transfer_routed_dist } = await import("$/stripe-connect/transfer");
@@ -85,7 +85,7 @@ const {
   clear_card_gifts,
   seed_card_gift,
   transfer_of,
-} = await import("#/__tests__/fixtures/card-gift");
+} = await import("$/__tests__/fixtures/card-gift");
 
 const db = () => test_db.current!.db;
 

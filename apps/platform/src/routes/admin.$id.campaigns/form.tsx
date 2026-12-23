@@ -27,13 +27,13 @@ import {
 import { ImgEditor } from "#/components/img-editor";
 import { MoneyField } from "#/components/money-field";
 import { RichText, to_content } from "#/components/rich-text";
+import { UrlText } from "#/components/url-text";
 import { img_spec } from "#/pages/funds/common";
 import { Videos } from "#/pages/funds/common/videos";
 import { CAMPAIGN_TYPES } from "@/campaign";
 import { to_freq_bools, to_freqs } from "@/helpers/donation";
 import type { DonateMethodId, TFrequency } from "@/schemas";
 import { increment_label_max_chars } from "@/schemas";
-import { publish_lock_body } from "./copy";
 import { type FV, form_schema } from "./form-schema";
 import { link_from_name } from "./link";
 import { LinkField } from "./link-field";
@@ -371,10 +371,16 @@ export function CampaignForm({
         >
           <div className="p-6 grid gap-4">
             <h2 className="text-lg font-bold">{ASK[ask].title}</h2>
-            <p>
-              {ask === "publish"
-                ? publish_lock_body(`${link_base ?? ""}${values.slug.trim()}`)
-                : ASK[ask].body}
+            <p className="min-w-0">
+              {ask === "publish" ? (
+                <>
+                  Donors will find this campaign at{" "}
+                  <UrlText url={`${link_base ?? ""}${values.slug.trim()}`} />.
+                  The link can't change after you publish.
+                </>
+              ) : (
+                ASK[ask].body
+              )}
             </p>
             <div className="flex justify-end gap-3">
               <button

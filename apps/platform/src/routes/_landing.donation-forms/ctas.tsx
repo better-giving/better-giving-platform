@@ -1,6 +1,6 @@
 import { motion } from "motion/react";
 import { href, Link } from "react-router";
-import { BOOK_A_DEMO, static_url } from "#/constants/urls";
+import { BOOK_A_DEMO, static_url } from "@/constants/urls";
 
 const images = [
   static_url("donation-form-cta-1.webp"),

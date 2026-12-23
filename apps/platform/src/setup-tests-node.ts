@@ -1,4 +1,4 @@
-import { scrub_ambient_credentials } from "../utils/scrub-test-env";
+import { scrub_ambient_credentials } from "../../../packages/core/config/scrub-test-env";
 
 // vite.config.ts only scrubs its test_env copy, not the worker's inherited
 // process.env; scrub before test modules import so unstubbed reads fail fast.

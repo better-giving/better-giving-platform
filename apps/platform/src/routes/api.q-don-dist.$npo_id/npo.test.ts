@@ -29,7 +29,7 @@ const enqueue_mock = vi.hoisted(() => vi.fn());
 const report_error_mock = vi.hoisted(() => vi.fn());
 const report_degraded_mock = vi.hoisted(() => vi.fn());
 
-vi.mock("#/errors/report", () => ({
+vi.mock("@/errors/report", () => ({
   report_error: report_error_mock,
   report_degraded: report_degraded_mock,
 }));

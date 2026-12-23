@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useFetcher, useSearchParams } from "react-router";
 import { metas } from "#/helpers/seo";
+import { use_live_params } from "#/hooks/use-live-params";
 import { use_table } from "#/hooks/use-table";
 import { CreditDialog } from "#/pages/platform-admin/owed/credit-dialog";
 import {
@@ -34,17 +35,19 @@ interface IDialog {
 const as_json = { method: "POST", encType: "application/json" } as const;
 
 export default function Page({ loaderData }: Route.ComponentProps) {
-  const { party, sort, dir } = loaderData;
-  const [search, set_search] = useSearchParams();
+  const { sort, dir } = loaderData;
+  const [search] = useSearchParams();
+  const [live, set_live] = use_live_params();
+  // the loader refuses any other party, so the page never opens on one
+  const party = (live.get("party") ?? "all") as TOwedPartyFilter;
   const [dialog, set_dialog] = useState<IDialog | null>(null);
   const n = dialog?.n ?? 0;
   const write_off = useFetcher<TOwedAnswer>({ key: `owed-write-off-${n}` });
   const credit = useFetcher<TOwedAnswer>({ key: `owed-credit-${n}` });
 
   const set_params = (x: Record<string, string | undefined>) =>
-    set_search(
-      (prev) => {
-        const p = new URLSearchParams(prev);
+    set_live(
+      (p) => {
         for (const [k, val] of Object.entries(x)) {
           if (val === undefined) p.delete(k);
           else p.set(k, val);

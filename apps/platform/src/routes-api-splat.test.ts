@@ -42,48 +42,7 @@ describe("an unknown url under /api", () => {
     ["/api/npos/1", "routes/api.npos.$id"],
     ["/api/npos", "routes/api.npos._index"],
     ["/api/tickers/AAPL/estimate", "routes/api.tickers.$symbol.estimate"],
-    [
-      "/api/partner/v1/webhook-endpoints",
-      "routes/api.partner.v1.webhook-endpoints",
-    ],
-    [
-      "/api/partner/v1/webhook-endpoints/x",
-      "routes/api.partner.v1.webhook-endpoints_.$id",
-    ],
-    [
-      "/api/partner/v1/webhook-endpoints/x/deliveries",
-      "routes/api.partner.v1.webhook-endpoints_.$id.deliveries",
-    ],
-    // the bracketed `[test]` keeps this route off the test-file ignore list
-    [
-      "/api/partner/v1/webhook-endpoints/x/test",
-      "routes/api.partner.v1.webhook-endpoints_.$id.[test]",
-    ],
-    [
-      "/api/partner/v1/webhook-endpoints/x/rotate-secret",
-      "routes/api.partner.v1.webhook-endpoints_.$id.rotate-secret",
-    ],
-    [
-      "/api/partner/v1/webhook-endpoints/x/deliveries/e/resend",
-      "routes/api.partner.v1.webhook-endpoints_.$id.deliveries_.$event_id.resend",
-    ],
   ])("%s still reaches its own route, not the splat", (path, id) => {
-    expect(matched_id(path)).toBe(id);
-  });
-});
-
-// a static segment beside `$bank_id` must win, or an upload would reach the
-// bank route as bank "documents"
-describe("the banking routes beside a bank id", () => {
-  const B = "routes/api.partner.v1.dashboard_.banking_.";
-  test.each([
-    ["/api/partner/v1/dashboard/banking/documents", `${B}documents`],
-    ["/api/partner/v1/dashboard/banking/applications", `${B}applications`],
-    ["/api/partner/v1/dashboard/banking/requirements", `${B}requirements`],
-    ["/api/partner/v1/dashboard/banking/currencies", `${B}currencies`],
-    ["/api/partner/v1/dashboard/banking/101", `${B}$bank_id`],
-    ["/api/partner/v1/dashboard/banking/101/default", `${B}$bank_id_.default`],
-  ])("%s reaches %s", (path, id) => {
     expect(matched_id(path)).toBe(id);
   });
 });

@@ -6,8 +6,8 @@ import text_semibold from "@better-giving/ui/fonts/RedHatRoundText-SemiBold.woff
 import { Elements } from "@stripe/react-stripe-js";
 import { href } from "react-router";
 import use_swr from "swr/immutable";
-import { report_error } from "#/errors/report";
 import type { IDonationIntent, IStripeIntentReturn } from "@/donations";
+import { report_error } from "@/errors/report";
 import { HttpError, json_ok } from "@/helpers/https";
 import { ErrorBoundaryClass } from "../../../error";
 import { apply_campaign } from "../../apply-campaign";

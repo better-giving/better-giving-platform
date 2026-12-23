@@ -15,7 +15,7 @@ vi.mock("emails", () => ({
   donation_transfer_notif: { template: template_mock },
 }));
 vi.mock("#/.server/auth", () => ({ get_session: get_session_mock }));
-vi.mock("#/.server/donation-recipient", () => ({ to_fn: to_fn_mock }));
+vi.mock("$/donation-recipient", () => ({ to_fn: to_fn_mock }));
 vi.mock("$/pg/queries/campaign", () => ({
   campaign_by_id: campaign_by_id_mock,
   campaign_accepts: (
@@ -35,7 +35,7 @@ vi.mock("$/turnstile", async (importOriginal) => ({
   ...(await importOriginal<typeof import("$/turnstile")>()),
   verify_turnstile: verify_turnstile_mock,
 }));
-vi.mock("#/errors/report", () => ({ report_null: vi.fn() }));
+vi.mock("@/errors/report", () => ({ report_null: vi.fn() }));
 
 // re-imported per test (see beforeEach) — the route's dedup map is module
 // state, and a fresh module is what isolates one test's entries from the next

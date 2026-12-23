@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { parse_url } from "@/helpers/parse-url";
 
 // extracts video id from youtube.com/watch, youtu.be, and embed urls
 export function extract_youtube_id(url: string): string | null {
@@ -20,8 +21,9 @@ const YOUTUBE_HOSTS = new Set([
 /** the video id of a link that is itself on YouTube — `extract_youtube_id`
  * matches anywhere in the string, so another site's path can carry one */
 export function youtube_link_id(url: string): string | null {
-  if (!URL.canParse(url)) return null;
-  const { protocol, hostname } = new URL(url);
+  const parsed = parse_url(url);
+  if (!parsed) return null;
+  const { protocol, hostname } = parsed;
   if (protocol !== "https:" && protocol !== "http:") return null;
   if (!YOUTUBE_HOSTS.has(hostname)) return null;
   return extract_youtube_id(url);

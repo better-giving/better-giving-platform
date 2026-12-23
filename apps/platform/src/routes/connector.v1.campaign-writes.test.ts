@@ -10,8 +10,8 @@ import {
   test,
   vi,
 } from "vitest";
-import { reset_rate_limits } from "#/.server/auth/rate-limit";
-import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
+import { reset_rate_limits } from "$/auth/rate-limit";
 import { exchange_code, issue_code, sweep } from "$/connector/keys";
 import type { DbOrTx } from "$/pg/queries/helpers";
 import { user } from "$/pg/schema/auth";

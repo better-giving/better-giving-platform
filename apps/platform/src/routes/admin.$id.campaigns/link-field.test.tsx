@@ -24,7 +24,8 @@ async function render_form(
   init: ICampaignFormInit,
   status: "draft" | "live" | null,
   locked = false,
-  base = BASE
+  base = BASE,
+  on_save: (body: { name: string; slug: string }) => void = () => {}
 ) {
   const Stub = createRoutesStub([
     {
@@ -42,6 +43,10 @@ async function render_form(
           link_base={base}
         />
       ),
+      action: async ({ request }) => {
+        on_save(await request.json());
+        return null;
+      },
     },
   ]);
   return render(<Stub initialEntries={["/admin/7/campaigns/form"]} />);
@@ -75,6 +80,9 @@ describe("campaign link field", () => {
     expect(screen.getByRole("link", { name: /x\.test\/org/ }).query()).toBe(
       null
     );
+    await expect
+      .element(screen.getByRole("code"))
+      .toHaveTextContent("https://x.test/org/acme/coat-drive");
   });
 
   it("links the preview of a published campaign in a new tab", async () => {
@@ -83,6 +91,7 @@ describe("campaign link field", () => {
       name: "https://x.test/org/acme/winter",
     });
     await expect.element(link).toHaveAttribute("target", "_blank");
+    expect(screen.getByRole("code").query()).toBeNull();
     await expect.element(screen.getByLabelText("Campaign link")).toBeDisabled();
     await expect
       .element(screen.getByLabelText("Campaign link"))
@@ -156,11 +165,12 @@ describe("campaign link field", () => {
       const preview = screen
         .getByText("Donors will find this campaign at")
         .element() as HTMLElement;
+      const address = screen.getByRole("code").element();
       await vi.waitFor(() => {
         // the character before each line start, across the text nodes the
-        // preview is split into
+        // address is split into
         const chars: { ch: string; top: number }[] = [];
-        const walk = document.createTreeWalker(preview, NodeFilter.SHOW_TEXT);
+        const walk = document.createTreeWalker(address, NodeFilter.SHOW_TEXT);
         const range = document.createRange();
         for (let n = walk.nextNode(); n; n = walk.nextNode()) {
           const text = n.textContent ?? "";
@@ -181,6 +191,48 @@ describe("campaign link field", () => {
         expect(wraps).toBeGreaterThan(0);
         expect(preview.scrollWidth).toBeLessThanOrEqual(preview.clientWidth);
       });
+    } finally {
+      await page.viewport(1280, 900);
+    }
+  });
+
+  it("saves a slug of 45 characters and refuses 46", async () => {
+    const on_save = vi.fn();
+    const screen = await render_form(saved, "draft", false, BASE, on_save);
+    const link = screen.getByLabelText("Campaign link", { exact: true });
+    const save = screen.getByRole("button", { name: "Save", exact: true });
+
+    await link.fill("a".repeat(46));
+    await save.click();
+    await expect
+      .element(screen.getByText("Use 45 characters or fewer", { exact: true }))
+      .toBeVisible();
+    expect(on_save).not.toHaveBeenCalled();
+
+    await link.fill("a".repeat(45));
+    await save.click();
+    await vi.waitFor(() =>
+      expect(on_save).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ slug: "a".repeat(45) })
+      )
+    );
+  });
+
+  it("wraps a 45-character slug with no hyphens in the publish confirmation at 375px", async () => {
+    await page.viewport(375, 667);
+    try {
+      const screen = await render_form(
+        { ...saved, slug: "a".repeat(45) },
+        "draft"
+      );
+      await screen
+        .getByRole("button", { name: "Publish", exact: true })
+        .click();
+      const dialog = screen.getByRole("dialog");
+      await expect.element(dialog).toBeVisible();
+      const el = dialog.element() as HTMLElement;
+      expect(el.textContent).toContain("a".repeat(45));
+      expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth);
     } finally {
       await page.viewport(1280, 900);
     }

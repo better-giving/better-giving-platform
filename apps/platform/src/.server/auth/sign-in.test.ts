@@ -28,11 +28,11 @@ import { betterAuth } from "better-auth/minimal";
 import { eq } from "drizzle-orm";
 import { seed_password_user } from "#/__tests__/fixtures/password-user";
 import { referral_id } from "#/helpers/referral";
+import { reset_rate_limits } from "$/auth/rate-limit";
 import * as schema from "$/pg/schema";
 import { account, session, user as user_table } from "$/pg/schema/auth";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { auth_options } from "./options";
-import { reset_rate_limits } from "./rate-limit";
 import { is_sign_in_throttled } from "./sign-in";
 
 const BASE_URL = "http://localhost:4200";

@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 // --- mocks (hoisted) ---
@@ -34,7 +34,7 @@ vi.mock("#/.server/toast", () => ({
   dataWithError: vi.fn((_: unknown, msg: string) => ({ toast_error: msg })),
 }));
 
-vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 vi.mock("$/turnstile", async (importOriginal) => ({
   ...(await importOriginal<typeof import("$/turnstile")>()),
   verify_turnstile: vi.fn().mockResolvedValue({ ok: true }),
@@ -46,9 +46,9 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { betterAuth } from "better-auth/minimal";
 import { eq } from "drizzle-orm";
 import { auth_options } from "#/.server/auth/options";
-import { reset_rate_limits } from "#/.server/auth/rate-limit";
 import { seed_password_user } from "#/__tests__/fixtures/password-user";
 import { referral_id } from "#/helpers/referral";
+import { reset_rate_limits } from "$/auth/rate-limit";
 import * as schema from "$/pg/schema";
 import { account, session, user as user_table } from "$/pg/schema/auth";
 import { create_test_db } from "$/pg/test-utils/pglite";

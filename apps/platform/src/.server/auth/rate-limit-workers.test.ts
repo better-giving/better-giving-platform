@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { client_ip } from "./rate-limit";
+import { client_ip } from "$/auth/rate-limit";
 
 const of = (init: Record<string, string>) => client_ip(new Headers(init));
 

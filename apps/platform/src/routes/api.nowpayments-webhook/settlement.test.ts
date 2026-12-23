@@ -26,10 +26,11 @@ const usd_rates = vi.hoisted(
 
 vi.mock("@sentry/core", () => ({ captureException: vi.fn() }));
 vi.mock("$/env", () => ({
-  nowpayments: { ipn_secret: "ipn-secret", simulate: false },
+  nowpayments: { simulate: false },
   stage: "production",
   base_url: "https://app.test",
 }));
+vi.mock("$/env-site", () => ({ nowpayments_ipn_secret: "ipn-secret" }));
 vi.mock("$/kit/slack", () => ({
   aws_monitor: { send_alert: send_alert_mock },
   fiat_monitor: { send_alert: vi.fn() },

@@ -8,8 +8,8 @@ import {
   test,
   vi,
 } from "vitest";
-import { reset_rate_limits } from "#/.server/auth/rate-limit";
-import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
+import { reset_rate_limits } from "$/auth/rate-limit";
 import { FakeHosting } from "$/hosting/fake";
 import { provision_site } from "$/hosting/provision";
 import { user } from "$/pg/schema/auth";
@@ -45,7 +45,7 @@ vi.mock("$/connector/gate", () => ({
       : { id: "k1", npo_id: held.npo_id, allowed_by: "u1" },
   reserve_keyed: () => (held.limited ? null : {}),
 }));
-vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 
 const hello = await import("./connector.v1.hello");
 const splat = await import("./connector.v1.$");

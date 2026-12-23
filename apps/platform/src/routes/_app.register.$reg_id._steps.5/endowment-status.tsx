@@ -2,8 +2,8 @@ import { Button } from "@better-giving/ui";
 import { CircleAlert, Hourglass } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useFetcher } from "react-router";
-import { steps } from "#/pages/registration/routes";
 import type { TStatus } from "@/reg";
+import { steps } from "@/reg/routes";
 import type { submit_action } from "./submit-action";
 
 type Props = {

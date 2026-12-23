@@ -8,8 +8,8 @@ import {
   it,
   vi,
 } from "vitest";
-import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { campaigns } from "$/pg/schema/campaign";
 import { dists } from "$/pg/schema/dist";
 import { donation_donors, donations } from "$/pg/schema/donation";
@@ -27,7 +27,7 @@ vi.mock("$/pg/db", () => ({
   }),
 }));
 
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 
 import * as campaign_queries from "$/pg/queries/campaign";
 import * as donor_queries from "$/pg/queries/donor";

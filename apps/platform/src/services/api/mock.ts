@@ -3,11 +3,11 @@ import type { ITicker } from "@better-giving/stocks";
 import { HttpResponse, http } from "msw";
 import { href } from "react-router";
 import { getDotPath, safeParse } from "valibot";
-import type { ITokenEstimate } from "#/types/api";
-import type { Payment } from "#/types/crypto";
 import type { ICurrenciesFv, ICurrencyFv } from "#/types/currency";
 import type { IStripeIntentReturn } from "@/donations";
 import { intent as intent_schema } from "@/donations/schema";
+import type { Payment } from "@/types/crypto";
+import type { ITokenEstimate } from "@/types/token-estimate";
 
 export const mock_usd: ICurrencyFv = { code: "USD", rate: 1, min: 1 };
 

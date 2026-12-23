@@ -1,6 +1,6 @@
 import { ExtLink } from "@better-giving/ui";
 import { ArrowRight } from "lucide-react";
-import { referrals_hub } from "#/constants/urls";
+import { referrals_hub } from "@/constants/urls";
 
 export function Faq({ classes = "" }) {
   return (

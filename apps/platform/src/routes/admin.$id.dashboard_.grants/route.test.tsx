@@ -32,7 +32,7 @@ vi.mock("remix-client-cache", () => ({
   createClientLoaderCache: () => undefined,
 }));
 
-import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import { admin_ctx } from "$/auth/test-utils";
 import type { DbOrTx } from "$/pg/queries/helpers";
 import {

@@ -1,10 +1,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test, vi } from "vitest";
-import { from_stripe_amount } from "#/helpers/stripe";
-import { payment_intent } from "#/routes/api.donation-intents/stripe/payment-intent";
 import type { ICurrencyFv } from "#/types/currency";
 import { PROCESSING_RATES } from "@/constants/common";
+import { from_stripe_amount } from "@/helpers/stripe";
+import { payment_intent } from "$/donation-intents/stripe/payment-intent";
 import type { TTipFormat } from "../types";
 import { stripe_amounts } from "./amounts";
 import { currency } from "./currency";

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { page } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
-import type { IManualWireRow } from "./types";
+import type { IManualWireRow } from "@/manual-wire";
 import {
   type IWiresTable,
   WiresTable,

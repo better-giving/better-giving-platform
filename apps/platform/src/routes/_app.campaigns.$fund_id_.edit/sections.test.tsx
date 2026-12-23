@@ -11,7 +11,7 @@ import {
 } from "vitest";
 import { render } from "vitest-browser-react";
 import { page, userEvent } from "vitest/browser";
-import { seed_fund, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_fund, seed_user } from "$/__tests__/fixtures/funds";
 import { user } from "$/pg/schema/auth";
 import { funds } from "$/pg/schema/fund";
 import type { TestDb } from "$/pg/test-utils/pglite";

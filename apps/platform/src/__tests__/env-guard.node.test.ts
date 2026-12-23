@@ -1,24 +1,27 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-// node project, not browser: this is about what `$/env` does at module load
-// against a real `process.env`. the browser project defines every key as a
-// literal (vite.config.ts), so the unset branch is unreachable there.
+// node project, not browser: this is about what `$/env` and `$/env-site` do at
+// module load against a real `process.env`. the browser project defines every
+// key as a literal (vite.config.ts), so the unset branch is unreachable there.
 //
-// ProcessEnv declares every server key required (lib/types/env.d.ts), so the
+// ProcessEnv declares every server key required (@/types/env.d.ts), so the
 // keys are not optional to `delete` without widening first.
 const env = process.env as Partial<NodeJS.ProcessEnv>;
 
-type GuardedKey =
-  | "APP_SESSION_SECRET"
-  | "APP_COOKIE_SECRET"
-  | "APP_API_ENCRYPTION_KEY";
+const load = {
+  APP_SESSION_SECRET: () => import("$/env-site"),
+  APP_COOKIE_SECRET: () => import("$/env-site"),
+  APP_API_ENCRYPTION_KEY: () => import("$/env"),
+};
+
+type GuardedKey = keyof typeof load;
 
 const without = async (key: GuardedKey) => {
   const prev = env[key];
   delete env[key];
   vi.resetModules();
   try {
-    return await import("$/env").then(
+    return await load[key]().then(
       () => null,
       (e: Error) => e
     );
@@ -33,7 +36,7 @@ afterEach(() => {
   vi.resetModules();
 });
 
-describe("$/env", () => {
+describe("required secrets", () => {
   // a deployed server never runs check_env — it only loads at build and at
   // dev-server start. without this the miss reaches cookie signing and surfaces
   // as `DataError: HMAC key data must not be empty`, naming nothing.

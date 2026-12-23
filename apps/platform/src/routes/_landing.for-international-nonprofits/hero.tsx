@@ -1,5 +1,5 @@
 import { ExtLink } from "@better-giving/ui";
-import { BOOK_A_DEMO } from "#/constants/urls";
+import { BOOK_A_DEMO } from "@/constants/urls";
 import type { ILeadValues } from "@/reg/lead";
 import { EligibilityForm, type IEligibilityErrors } from "./eligibility-form";
 

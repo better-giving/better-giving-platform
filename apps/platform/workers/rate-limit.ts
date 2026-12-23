@@ -1,4 +1,4 @@
-import { client_ip } from "#/.server/auth/rate-limit";
+import { client_ip } from "$/auth/rate-limit";
 
 // the platform's rate limits, checked once at the top of the worker's fetch,
 // before the route handler. they moved here from the host's firewall rules;

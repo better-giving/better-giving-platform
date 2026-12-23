@@ -1,9 +1,9 @@
 import { href } from "react-router";
+import { CAMPAIGN_SLUG_MAX } from "@/campaign";
 
-const SEGMENT_MAX = 30; // segment_shape's maxLength in lib/schemas
 const EDGES = /^[-.]+|[-.]+$/g;
 
-/** the link segment a campaign name suggests, kept inside `segment_shape`'s
+/** the link segment a campaign name suggests, kept inside `campaign_slug`'s
  * charset, length and dot rules. an all-digit name still comes out id-like and
  * is left for the schema to refuse. */
 export function link_from_name(name: string): string {
@@ -17,7 +17,7 @@ export function link_from_name(name: string): string {
     .replace(/-{2,}/g, "-")
     .replace(/\.{2,}/g, ".")
     .replace(EDGES, "")
-    .slice(0, SEGMENT_MAX)
+    .slice(0, CAMPAIGN_SLUG_MAX)
     .replace(EDGES, "");
 }
 

@@ -109,6 +109,22 @@ describe("GET /api/npos/:id", () => {
       params: { id },
     } as any) as Promise<Response>;
 
+  it("answers a stored slug longer than a new one may be", async () => {
+    const slug = "acme-long-name-foundation-of-springfield";
+    await test_db.current!.db.insert(npos).values({
+      registration_number: "EIN-LONG",
+      name: "Long Slug",
+      slug,
+      endow_designation: "Charity",
+      overview_pt: "[]",
+      hq_country: "United States",
+    });
+
+    const res = await get(slug);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ name: "Long Slug" });
+  });
+
   // before: a thrown text/plain 400 carrying the issue message
   it.each(["!!bad", "0", "a..b"])(
     "answers the malformed id %s with an invalid_request json error that says what an id is",

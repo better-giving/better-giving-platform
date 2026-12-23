@@ -1,8 +1,9 @@
 import { Copier, ExtLink, Image } from "@better-giving/ui";
 import { href } from "react-router";
 import laira_waiving from "#/assets/laira/laira-waiving.webp";
-import { app_name, base_url } from "#/constants/env";
+import { UrlText } from "#/components/url-text";
 import { metas } from "#/helpers/seo";
+import { app_name, base_url } from "@/constants/env";
 import type { Route } from "./+types/route";
 
 export const headers: Route.HeadersFunction = () => ({
@@ -72,7 +73,9 @@ export default function WpPlugin() {
           <span>
             <strong>NOTE:</strong> If you do not know your Nonprofit Account ID,
             log in and open your nonprofit's dashboard. The ID is the number in
-            its web address (ex: https://better.giving/admin/121).
+            its web address (ex:{" "}
+            <UrlText url="https://better.giving/admin/121" />
+            ).
           </span>
         </div>
         <div className="py-5">

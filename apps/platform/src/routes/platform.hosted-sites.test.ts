@@ -16,8 +16,8 @@ import {
   test,
   vi,
 } from "vitest";
-import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { seed_site_key } from "#/__tests__/fixtures/hosted-site";
+import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import type { FakeHosting } from "$/hosting/fake";
 import { seal, unseal } from "$/partner/keys";
 import type { TestDb } from "$/pg/test-utils/pglite";
@@ -73,7 +73,7 @@ const pmd = vi.hoisted(() => ({
 vi.mock("$/kit/stripe", () => ({
   stripe: { paymentMethodDomains: pmd },
 }));
-vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 vi.mock("$/partner/webhook-send", async (orig) => ({
   ...(await orig<typeof import("$/partner/webhook-send")>()),
   post_signed: async (url: string) => {

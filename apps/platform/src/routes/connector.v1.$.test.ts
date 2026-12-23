@@ -2,7 +2,7 @@ import path from "node:path";
 import type { RouteConfigEntry } from "@react-router/dev/routes";
 import { createStaticHandler, type RouteObject } from "react-router";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { reset_rate_limits } from "#/.server/auth/rate-limit";
+import { reset_rate_limits } from "$/auth/rate-limit";
 
 vi.mock("$/pg/db", () => ({
   db: new Proxy(

@@ -3,10 +3,10 @@ import { type ActionFunction, href, redirect } from "react-router";
 import { getValidatedFormData } from "remix-hook-form";
 import { auth, create_unverified_user, get_session } from "#/.server/auth";
 import { check_email_url, request_login_link } from "#/.server/auth/login-link";
-import { report_undefined } from "#/errors/report";
 import { login_url } from "#/helpers/login-url";
 import type { IFormInvalid } from "#/types/action";
 import { type ISignUp, sign_up } from "#/types/auth";
+import { report_undefined } from "@/errors/report";
 import { resp } from "@/helpers/https";
 import { safe_redirect } from "@/helpers/safe-redirect";
 import {
@@ -42,8 +42,9 @@ export const action: ActionFunction = async ({ request, url }) => {
     const location = res.headers.get("location");
     if (location) {
       const headers = new Headers();
-      const cookie = res.headers.get("set-cookie");
-      if (cookie) headers.set("set-cookie", cookie);
+      for (const c of res.headers.getSetCookie()) {
+        headers.append("set-cookie", c);
+      }
       return redirect(location, { headers });
     }
     return redirect(redirect_to);

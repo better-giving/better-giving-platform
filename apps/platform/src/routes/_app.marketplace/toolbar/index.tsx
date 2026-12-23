@@ -1,9 +1,10 @@
 import { FilterIcon } from "lucide-react";
-import { NavLink, useSearchParams } from "react-router";
+import { NavLink } from "react-router";
+import { use_filters } from "#/pages/marketplace/use-filters";
 import { Search } from "./search";
 
 export function Toolbar({ classes = "" }: { classes?: string }) {
-  const [params] = useSearchParams();
+  const { params } = use_filters();
   return (
     <div
       className={`${classes} grid grid-cols-2 md:grid-cols-[auto_1fr] gap-3`}

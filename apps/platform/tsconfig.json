@@ -6,13 +6,13 @@
     "baseUrl": ".",
     "paths": {
       "#/*": ["src/*"],
-      "@/*": ["lib/*"],
-      "$/*": [".server/*"]
+      "@/*": ["../../packages/core/lib/*"],
+      "$/*": ["../../packages/core/.server/*"]
     },
     // es2022 matches vite's build.target — esbuild lowers syntax but never
     // library methods, so anything newer would typecheck and then throw in a
     // browser at that floor. es2023.intl is the one deliberate exception:
-    // Intl.NumberFormat's roundingMode (lib/helpers/decimal) is an options-bag
+    // Intl.NumberFormat's roundingMode (@/helpers/decimal) is an options-bag
     // key, which older engines ignore rather than throw on.
     "lib": ["dom", "dom.iterable", "es2022", "es2023.intl"],
     "jsx": "react-jsx",
@@ -21,11 +21,12 @@
   },
   "include": [
     ".react-router/types/**/*",
-    "./lib/**/*.ts",
     "./src/**/*.ts",
     "./src/**/*.tsx",
-    "./.server/**/*.ts",
-    "./.server/**/*.tsx",
+    // the shared code compiles in this program too: these declare its env and
+    // its asset imports
+    "../../packages/core/lib/types/*.d.ts",
+    "../../packages/core/.server/*.d.ts",
     "./plugins/**/*.ts",
     "./jobs/**/*.ts",
     "./workers/**/*.ts",

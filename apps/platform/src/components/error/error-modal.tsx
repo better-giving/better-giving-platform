@@ -20,7 +20,8 @@ const STATUS_MESSAGES: Record<number, string> = {
 
 // error boundary for modal child routes: closes back to the parent route, query kept
 export function ErrorModal() {
-  // route errors already reported by entry.server handleError; only renders UI.
+  // only renders UI: entry.server's handleError reports what failed on the
+  // server, entry.client's onCaughtError a render that threw here
   const error = useRouteError();
   const navigate = useNavigate();
   const { search } = useLocation();

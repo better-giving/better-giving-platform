@@ -51,7 +51,7 @@ vi.mock("#/.server/toast", () => ({
 
 import { and, eq } from "drizzle-orm";
 import { npo_admin_mdlwr, user_ctx } from "#/.server/auth";
-import { seed_fund, seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_fund, seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import { user } from "$/pg/schema/auth";
 import { campaigns } from "$/pg/schema/campaign";
 import { fund_members, funds } from "$/pg/schema/fund";

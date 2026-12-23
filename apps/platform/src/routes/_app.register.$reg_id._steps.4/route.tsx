@@ -13,9 +13,9 @@ import { StripeConnectCard } from "#/components/stripe-connect/connect-card";
 import { submit_error_prompt } from "#/helpers/error-prompt";
 import { use_strip_connect_params } from "#/hooks/use-strip-connect-params";
 import { step_loader } from "#/pages/registration/data/step-loader";
-import { before_banking, steps } from "#/pages/registration/routes";
 import { update_action } from "#/pages/registration/update-action";
 import type { TRegUpdate } from "@/reg";
+import { before_banking, steps } from "@/reg/routes";
 import {
   connect_notice,
   connect_start_href,

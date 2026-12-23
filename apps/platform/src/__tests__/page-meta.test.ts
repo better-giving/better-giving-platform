@@ -1,6 +1,5 @@
 import type { MetaDescriptor } from "react-router";
 import { describe, expect, test } from "vitest";
-import { base_url } from "#/constants/env";
 import { meta as about } from "#/routes/_app.about-us/route";
 import { meta as campaigns_index } from "#/routes/_app.campaigns._index/route";
 import { meta as calculator } from "#/routes/_app.donation-calculator/route";
@@ -33,6 +32,7 @@ import { meta as simplify } from "#/routes/simplify-fundraising-maximize-impact/
 import { meta as simplify_plural } from "#/routes/simplify-fundraising-maximize-impacts/route";
 import { meta as crypto } from "#/routes/the-smart-move-to-make-for-accepting-crypto-donations/route";
 import { meta as unlock } from "#/routes/unlock-us-donations/route";
+import { base_url } from "@/constants/env";
 
 // static metas ignore their args
 const descriptors = (meta: (args: never) => unknown) =>

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 
 const reg_get = vi.hoisted(() => vi.fn());
 const wise = vi.hoisted(() => ({ v2_account: vi.fn() }));
@@ -11,7 +11,7 @@ vi.mock("$/pg/queries/registration", () => ({
 vi.mock("$/pg/db", () => ({ db: {} }));
 vi.mock("$/kit/wise", () => ({ wise }));
 vi.mock("$/kit/queue", () => ({ enqueue: vi.fn(), in_dedupe_window: vi.fn() }));
-vi.mock("#/errors/report", () => ({
+vi.mock("@/errors/report", () => ({
   report_degraded: () => {},
   report_degraded_null: () => null,
 }));

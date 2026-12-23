@@ -1,13 +1,13 @@
 import { user_ctx } from "#/.server/auth";
-import { referred_by } from "#/.server/referrals";
-import { report_degraded_null } from "#/errors/report";
-import type { Referred } from "#/types/referrals";
+import { report_degraded_null } from "@/errors/report";
 import type { IPageKeyed } from "@/types/api";
+import type { Referred } from "@/types/referrals";
 import type { V2RecipientAccount } from "@/wise";
 import { wise } from "$/kit/wise";
 import { type INpoDonation, referrer_donations } from "$/pg/queries/dist";
 import { payout_ltd_get, pending_earnings } from "$/pg/queries/referrer";
 import { user_get } from "$/pg/queries/user";
+import { referred_by } from "$/referrals";
 import type { Route } from "./+types/route";
 
 export interface LoaderData {

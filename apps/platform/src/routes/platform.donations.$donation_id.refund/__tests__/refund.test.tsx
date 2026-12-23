@@ -57,7 +57,7 @@ vi.mock("$/kit/stripe", () => ({
 const enqueue = vi.hoisted(() => vi.fn(async (_m: any) => undefined));
 vi.mock("$/kit/queue", () => ({ enqueue }));
 const report_error = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 
 // the reversal is `reverse.test.ts`'s ground, and `action.test.ts` runs it for
 // real; here it is the boundary, so the modal shows what each test says it

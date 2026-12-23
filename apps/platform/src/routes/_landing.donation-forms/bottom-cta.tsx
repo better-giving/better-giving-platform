@@ -1,6 +1,6 @@
 import { ExtLink } from "@better-giving/ui";
 import { href, Link } from "react-router";
-import { BOOK_A_DEMO } from "#/constants/urls";
+import { BOOK_A_DEMO } from "@/constants/urls";
 
 export function BottomCta({ classes = "" }) {
   return (

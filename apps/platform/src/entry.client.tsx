@@ -12,6 +12,7 @@ import { hydrateRoot } from "react-dom/client";
 import { HydratedRouter } from "react-router/dom";
 import { read_sentry_meta, SentryConfigContext } from "#/errors/sentry-config";
 import { init_client_sentry } from "#/errors/sentry.client";
+import { report_error } from "@/errors/report";
 
 export function hydrate_client() {
   const sentry_config = read_sentry_meta();
@@ -27,7 +28,15 @@ export function hydrate_client() {
         <SentryConfigContext value={sentry_config}>
           <HydratedRouter />
         </SentryConfigContext>
-      </StrictMode>
+      </StrictMode>,
+      {
+        // a render that throws under any error boundary: it never reaches the
+        // window `error` listener. not react-router's `onError`, which also
+        // gets loader errors the server has reported, and misses a crash when
+        // the root error page crashes too
+        onCaughtError: (error, { componentStack }) =>
+          report_error(error, { componentStack }),
+      }
     );
   });
 }

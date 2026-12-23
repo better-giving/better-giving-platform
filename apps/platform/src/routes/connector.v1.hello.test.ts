@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { reset_rate_limits } from "#/.server/auth/rate-limit";
+import { reset_rate_limits } from "$/auth/rate-limit";
 
 const gate = vi.hoisted(() => ({ throws: false }));
 vi.mock("$/connector/gate", async (actual) => {
@@ -13,7 +13,7 @@ vi.mock("$/connector/gate", async (actual) => {
   };
 });
 const reported = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error: reported }));
+vi.mock("@/errors/report", () => ({ report_error: reported }));
 
 const { action, loader } = await import("./connector.v1.hello");
 

@@ -11,8 +11,8 @@ import {
 } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 import { seed_contribution } from "#/__tests__/fixtures/contributions";
-import { seed_npo } from "#/__tests__/fixtures/funds";
 import { npo, org_figures } from "#/__tests__/fixtures/org-layout";
+import { seed_npo } from "$/__tests__/fixtures/funds";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));

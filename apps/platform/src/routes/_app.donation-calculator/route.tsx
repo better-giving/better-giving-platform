@@ -2,13 +2,13 @@ import { Image } from "@better-giving/ui";
 import { useState } from "react";
 import { href, Link } from "react-router";
 import laira_announce from "#/assets/laira/laira-announce.webp";
-import { app_name, base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
 import {
   type OgInput,
   type OgInputParams,
   ogInputDefault,
 } from "#/types/donation-calculator";
+import { app_name, base_url } from "@/constants/env";
 import type { Route } from "./+types/route";
 import { Benefits } from "./benefits";
 import { bgView } from "./bg-view";

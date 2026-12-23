@@ -33,7 +33,7 @@ vi.mock("$/kit/queue", () => ({
   schedule: schedule_mock,
 }));
 vi.mock("$/kit/slack", () => ({ aws_monitor: { send_alert: vi.fn() } }));
-vi.mock("#/errors/report", () => ({
+vi.mock("@/errors/report", () => ({
   report_error: report_error_mock,
   report_resp: (e: any) => new Response(e?.message ?? "error", { status: 500 }),
 }));
@@ -58,9 +58,9 @@ const { donations } = await import("$/pg/schema/donation");
 const { npos } = await import("$/pg/schema/npo");
 const { partner_events, partner_keys, partner_payments, partner_tenants } =
   await import("$/pg/schema/partner");
-const { seed_npo } = await import("#/__tests__/fixtures/funds");
+const { seed_npo } = await import("$/__tests__/fixtures/funds");
 const { events_of, seed_partner, with_events_broken } =
-  await import("#/__tests__/fixtures/partner");
+  await import("$/__tests__/fixtures/partner");
 
 const db = () => test_db.current!.db;
 

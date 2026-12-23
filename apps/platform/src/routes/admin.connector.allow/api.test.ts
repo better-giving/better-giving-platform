@@ -10,8 +10,8 @@ import {
   vi,
 } from "vitest";
 import { type AuthUser, user_ctx } from "#/.server/auth";
-import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));

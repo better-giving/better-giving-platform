@@ -36,14 +36,14 @@ vi.mock("remix-client-cache", () => ({
   createClientLoaderCache: () => undefined,
 }));
 
-vi.mock("#/errors/report", async (orig) => ({
-  ...(await orig<typeof import("#/errors/report")>()),
+vi.mock("@/errors/report", async (orig) => ({
+  ...(await orig<typeof import("@/errors/report")>()),
   report_error: vi.fn(),
 }));
 
 // --- imports (after mocks hoisted) ---
 
-import { report_error } from "#/errors/report";
+import { report_error } from "@/errors/report";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { loader } from "../api";
 import Applications from "../route";
