@@ -78,6 +78,9 @@ describe("step 5 organization row", () => {
     expect(el.getBoundingClientRect().top).toBeGreaterThanOrEqual(
       update.bottom
     );
+    expect(el.closest("p")!.getBoundingClientRect().right).toBeGreaterThan(
+      update.left
+    );
     const host = document.createRange();
     host.selectNodeContents(el.firstChild!);
     expect(host.toString()).toBe("better.giving");

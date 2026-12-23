@@ -27,7 +27,7 @@ export function Step({
         <p>{title[num]}</p>
         {slug && (
           // not a link: the page isn't live until approval
-          // on a phone it takes a row of its own: the column beside Update is narrower than "better.giving/"
+          // below sm it takes a row of its own: at 375 the column beside Update is narrower than "better.giving/"
           <p className="text-sm max-sm:row-start-3 max-sm:col-span-full max-sm:mt-2">
             <UrlText url={`better.giving/org/${slug}`} />
           </p>

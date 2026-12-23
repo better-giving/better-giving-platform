@@ -253,7 +253,7 @@ function Spot({ npo_id, video, n, on_take_off }: ISpot) {
         </span>
       </div>
       <div className="flex items-center gap-1 min-w-0">
-        <span className="flex-1 min-w-0 truncate [&_wbr]:hidden text-xs text-gray-11">
+        <span className="flex-1 min-w-0 truncate [&_wbr]:hidden text-sm text-gray-11">
           <UrlText url={url} />
         </span>
         <button
@@ -605,7 +605,7 @@ function UndoRow({ npo_id, removed, on_restore, on_settled }: IUndoRow) {
 
   return (
     <li className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-sm">
-      <span className="flex-1 min-w-0 break-all text-gray-11">
+      <span className="flex-1 min-w-0 text-gray-11">
         Removed <UrlText url={url} />
       </span>
       {removed.refusal ? (
