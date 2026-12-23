@@ -4,6 +4,7 @@
 import { captureException } from "@sentry/core";
 import { DrizzleQueryError } from "drizzle-orm/errors";
 import { HttpError } from "@/helpers/https";
+import { parse_url } from "@/helpers/parse-url";
 import { redact, redact_text } from "./redact";
 
 // user errors (4xx Responses, thrown data() with 4xx status, a refused
@@ -50,14 +51,9 @@ function response_error(res: Response): Error {
   return new Error(`Response ${res.status}${where ? ` ${where}` : ""}`);
 }
 
-// try, not URL.parse: this runs in donors' browsers, and safari has it from 18.
 // an unparseable target leaves the status alone — a throw here loses the report
 function path_of(target: string): string {
-  try {
-    return new URL(target, "https://x").pathname;
-  } catch {
-    return "";
-  }
+  return parse_url(target, "https://x")?.pathname ?? "";
 }
 
 // wrap non-Error throws so sentry gets a stack from the report site.

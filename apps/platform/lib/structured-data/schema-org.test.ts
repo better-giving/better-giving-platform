@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   agents_link,
   campaign_jsonld,
@@ -430,6 +430,54 @@ test.each(["http://", "https://:", "http://[::1"])(
     expect(holes(ld)).toEqual([]);
   }
 );
+
+describe("in a browser without URL.canParse and URL.parse (safari 16)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const page = {
+    base_url: BASE,
+    url: "https://www.better.giving/page",
+    name: "Harbor",
+    image: "/banner.png",
+    raised: 0,
+    goal: null,
+  };
+
+  test.each([
+    ["org", () => org_jsonld({ ...page, id: 6 })],
+    [
+      "campaign",
+      () =>
+        campaign_jsonld({
+          ...page,
+          org: { url: "https://www.better.giving/org/harbor", name: "Harbor" },
+        }).about,
+    ],
+    [
+      "fund",
+      () =>
+        fund_jsonld({
+          ...page,
+          donate_url: "https://www.better.giving/page/donate",
+          members: [],
+        }).about,
+    ],
+  ])("the %s page still states its image", (_, build) => {
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static override canParse = undefined as never;
+        static override parse = undefined as never;
+      }
+    );
+    expect(build()).toHaveProperty(
+      "image",
+      "https://www.better.giving/banner.png"
+    );
+  });
+});
 
 test("agents_link points a reader at llms.txt", () => {
   expect(agents_link(BASE)).toEqual({

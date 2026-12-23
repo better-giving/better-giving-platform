@@ -1,5 +1,5 @@
 import { safeParse } from "valibot";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { schema } from "./schema";
 
 const ID = "dQw4w9WgXcQ";
@@ -9,6 +9,10 @@ const messages = (url: string) =>
   safeParse(schema, { url }).issues?.map((i) => i.message) ?? [];
 
 describe("video link schema", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   test.each([
     `https://www.youtube.com/watch?v=${ID}`,
     `https://youtube.com/watch?v=${ID}`,
@@ -35,5 +39,17 @@ describe("video link schema", () => {
     "https://www.youtube.com/watch?v=short",
   ])("refuses %s as not a YouTube link", (url) => {
     expect(messages(url)).toEqual([REFUSED]);
+  });
+
+  test("tells YouTube links apart in a browser without URL.canParse and URL.parse", () => {
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static override canParse = undefined as never;
+        static override parse = undefined as never;
+      }
+    );
+    expect(messages(`https://youtu.be/${ID}`)).toEqual([]);
+    expect(messages(`https://example.org/youtu.be/${ID}`)).toEqual([REFUSED]);
   });
 });
