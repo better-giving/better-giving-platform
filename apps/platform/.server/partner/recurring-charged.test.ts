@@ -99,43 +99,48 @@ describe("a later collection of a partner's recurring gift", () => {
     }
   );
 
-  test.each([
-    ["none before its share is distributed", null, null],
-    [
-      "its share's once distributed",
-      { fee_base: 1.5, fee_processing: 3.2 },
-      {
-        base: "1.5",
-        fiscal_sponsorship: "0",
-        processing: "3.2",
-        processing_covered_by_donor: false,
-      },
-    ],
-  ])("recurring.charged states the fees: %s", async (_, share, fees_usd) => {
+  test("a replayed recurring.charged states the fees of its distributed share", async () => {
     const npo = (await seed_npo(db(), { registration_number: "EIN-RF" }))!;
     await seed_partner_recurring(db(), {
       npo_id: npo.id,
       donation_id: "don-1",
     });
-    if (share)
-      await db()
-        .insert(dists)
-        .values({
-          id: "dist-1",
-          donation_id: "don-1",
-          to_id: npo.id,
-          status: "settled",
-          date_created: new Date().toISOString(),
-          amount_denom: "USD",
-          ...share,
-        });
+    const charge = { order_id: "don-1", donation_id: "don-1" };
+    await db()
+      .update(donations)
+      .set({ status: "settled" })
+      .where(eq(donations.id, "don-1"));
+    await db().insert(dists).values({
+      id: "dist-1",
+      donation_id: "don-1",
+      to_id: npo.id,
+      status: "settled",
+      date_created: new Date().toISOString(),
+      amount_denom: "USD",
+      net: 95.3,
+      fee_base: 1.5,
+      fee_fsa: 0,
+      fee_processing: 3.2,
+      fee_allowance: 0,
+    });
 
-    await recurring_charged(pg(), { order_id: "don-1", donation_id: "don-1" });
+    await recurring_charged(pg(), charge, true);
 
     const [charged] = await events_of(db(), npo.id);
     expect(charged).toMatchObject({
       type: "recurring.charged",
-      data: { payment: { id: "don-1", fees_usd } },
+      data: {
+        payment: {
+          id: "don-1",
+          net_usd: "95.3",
+          fees_usd: {
+            base: "1.5",
+            fiscal_sponsorship: "0",
+            processing: "3.2",
+            processing_covered_by_donor: false,
+          },
+        },
+      },
     });
   });
 });

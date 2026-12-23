@@ -66,8 +66,12 @@ vi.mock("#/routes/api.donation-intents/stripe/descriptor-suffix", () => ({
 }));
 
 const { create_test_db } = await import("$/pg/test-utils/pglite");
-const { donation_recipients, donation_tributes, donations } =
-  await import("$/pg/schema/donation");
+const {
+  donation_recipients,
+  donation_settlements,
+  donation_tributes,
+  donations,
+} = await import("$/pg/schema/donation");
 const { dists } = await import("$/pg/schema/dist");
 const { user } = await import("$/pg/schema/auth");
 const { campaigns } = await import("$/pg/schema/campaign");
@@ -1754,13 +1758,27 @@ describe("GET /api/partner/v1/payments/{id}", () => {
   });
 
   test.each([
-    ["the donor covered", 3.5],
-    ["the nonprofit bore", 0],
+    // the $50 gift less base and sponsorship fees, and less processing unless
+    // the donor covered it
+    ["the donor covered", { fee_allowance: 1.5, net: 47.8 }],
+    ["the nonprofit bore", { fee_allowance: 0, net: 46 }],
   ])(
     "a refunded gift whose processing fee %s states the fees its donations page shows",
-    async (_, fee_allowance) => {
+    async (_, share) => {
       const { key, mine } = await seed();
       const { id } = await (await post(key.key, body())).json();
+      await db()
+        .update(donations)
+        .set({ status: "refunded" })
+        .where(eq(donations.id, id));
+      await db().insert(donation_settlements).values({
+        donation_id: id,
+        sttl_id: "ch_1",
+        date: "2026-11-01T00:00:00.000Z",
+        currency: "USD",
+        net: 57.18,
+        fee: 2.12,
+      });
       await db()
         .insert(dists)
         .values({
@@ -1770,15 +1788,17 @@ describe("GET /api/partner/v1/payments/{id}", () => {
           status: "refunded",
           date_created: new Date().toISOString(),
           amount_denom: "USD",
-          net: 45.2375,
           fee_base: 0.75,
           fee_fsa: 1.45,
           fee_processing: 1.8,
-          fee_allowance,
+          ...share,
         });
 
-      const { net_usd, fees_usd } = await (await get(key.key, id)).json();
+      const { status, net_usd, fees_usd } = await (
+        await get(key.key, id)
+      ).json();
 
+      expect(status).toBe("refunded");
       const { items } = await npo_donations(mine.id);
       const shown = to_csv_row(items[0]!);
       expect({

@@ -2341,7 +2341,7 @@ const PARTNER_PAYMENT = {
         processing: {
           ...FEE_USD,
           description:
-            "The payment processor's fee. It is stated even when the donor covered it.",
+            "The gift's part of the payment processor's fee, without the parts on a contribution or on the fee cover. It is stated even when the donor covered it.",
         },
         processing_covered_by_donor: {
           type: "boolean",
