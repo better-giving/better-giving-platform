@@ -9,6 +9,7 @@ import {
 } from "@/deposit";
 import { type IAllocation, is_cancelled_duplicate } from "@/donations";
 import { group_by_category, type IComposition } from "@/nav/interfaces";
+import type { IPerformance } from "@/nav/performance";
 import type { HeldRail, IHeldMoney, IPayout } from "@/payouts";
 import type { TPayoutTo } from "@/payouts/payout-to";
 import { CHARGED_BACK, grant_state } from "@/payouts/wise-path";
@@ -373,3 +374,24 @@ export const composition_row = (composition: IComposition, value: number) =>
   group_by_category(composition, value)
     .filter((g) => g.pct > 0)
     .map((g) => ({ category: g.category, pct: g.pct }));
+
+/** a withdrawal is in whole cents, so taking everything out can leave a
+ * fraction of one behind. a holding worth this or less counts as none */
+const LEFTOVER_MINOR = 1;
+
+/** the investments card's return and its chart. a nonprofit holding nothing
+ * now has no return to state, and one that held nothing at any point has no
+ * chart to draw */
+export const performance_row = ({ points, total_return }: IPerformance) => {
+  const rows = points.map((p) => ({
+    date: p.date,
+    value_minor: usd_minor(p.perf || 0),
+    invested_minor: usd_minor(p.invested),
+  }));
+  const holds = (row?: { value_minor: number }) =>
+    !!row && row.value_minor > LEFTOVER_MINOR;
+  return {
+    total_return: holds(rows.at(-1)) ? total_return : null,
+    points: rows.some(holds) ? rows : [],
+  };
+};

@@ -1861,7 +1861,14 @@ const PARTNER_DASHBOARD_SAVINGS = {
 
 const PARTNER_DASHBOARD_INVESTMENTS = {
   type: "object",
-  required: ["balance_minor", "fund", "transactions", "next_cursor", "deposit"],
+  required: [
+    "balance_minor",
+    "fund",
+    "performance",
+    "transactions",
+    "next_cursor",
+    "deposit",
+  ],
   properties: {
     balance_minor: {
       type: "integer",
@@ -1897,6 +1904,41 @@ const PARTNER_DASHBOARD_INVESTMENTS = {
                 minimum: 0,
                 maximum: 100,
                 description: "Percent, 0 to 100.",
+              },
+            },
+          },
+        },
+      },
+    },
+    performance: {
+      type: "object",
+      description:
+        "The nonprofit's own return over about the last 13 weeks. The same on every page of transactions. A withdrawal counts here once it is approved, while `balance_minor` drops as soon as it is requested.",
+      required: ["total_return", "points"],
+      properties: {
+        total_return: {
+          type: ["number", "null"],
+          description:
+            "Gain or loss over the amount invested, as a fraction: 0.05 is 5% and -0.05 is a 5% loss. Null when there is no return to show, such as when the nonprofit holds no investments.",
+        },
+        points: {
+          type: "array",
+          description:
+            "Chart points, oldest first: up to one a week, then the latest. The latest can repeat the last week's date. Empty when the nonprofit held no investments at any of them.",
+          items: {
+            type: "object",
+            required: ["date", "value_minor", "invested_minor"],
+            properties: {
+              date: D_TIME,
+              value_minor: {
+                type: "integer",
+                description:
+                  "What the investments were worth on that date, in USD minor units.",
+              },
+              invested_minor: {
+                type: "integer",
+                description:
+                  "The value at the start of the period, plus what was added since, dividends included, minus withdrawals, in USD minor units. Below zero once withdrawals pass what was put in.",
               },
             },
           },
