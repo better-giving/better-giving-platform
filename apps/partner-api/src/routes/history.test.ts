@@ -452,45 +452,48 @@ describe("GET /api/partner/v1/history", () => {
   test.each([
     ["told", true],
     ["not yet told", false],
-  ])("a payout %s reads what reached the bank and the fee", async (_, tell) => {
-    const { mine, key } = await seed_two();
-    await run(mine, "tr_3", { at: day(7), amount: 100, status: "paid" });
-    await db()
-      .update(settlements)
-      .set({ arrived_minor: 9142, arrived_currency: "EUR", fee_minor: 113 })
-      .where(eq(settlements.id, "tr_3"));
-    if (tell) {
-      await emit_payout_settled(as_db(db()), {
-        npo_id: mine,
-        payout_id: "tr_3",
-        amount_usd: 100,
-        settled_at: day(7),
-        sources: [],
-      });
-    }
-
-    const body = await (await read(key)).json();
-
-    expect(body.items).toEqual([
-      {
-        id: "payout:tr_3",
-        type: "payout.settled",
-        at: day(7),
-        data: {
+  ])(
+    "a payout %s reads what was sent to the bank and the fee",
+    async (_, tell) => {
+      const { mine, key } = await seed_two();
+      await run(mine, "tr_3", { at: day(7), amount: 100, status: "paid" });
+      await db()
+        .update(settlements)
+        .set({ arrived_minor: 9142, arrived_currency: "EUR", fee_minor: 113 })
+        .where(eq(settlements.id, "tr_3"));
+      if (tell) {
+        await emit_payout_settled(as_db(db()), {
+          npo_id: mine,
           payout_id: "tr_3",
-          amount: 10_000,
-          currency: "USD",
+          amount_usd: 100,
           settled_at: day(7),
-          payment_ids: [],
-          arrived_amount: 9142,
-          arrived_currency: "EUR",
-          fee: 113,
-        },
-      },
-    ]);
-  });
+          sources: [],
+        });
+      }
 
-  test("an event recorded without the bank's figures reads them as null", async () => {
+      const body = await (await read(key)).json();
+
+      expect(body.items).toEqual([
+        {
+          id: "payout:tr_3",
+          type: "payout.settled",
+          at: day(7),
+          data: {
+            payout_id: "tr_3",
+            amount: 10_000,
+            currency: "USD",
+            settled_at: day(7),
+            payment_ids: [],
+            arrived_amount: 9142,
+            arrived_currency: "EUR",
+            fee: 113,
+          },
+        },
+      ]);
+    }
+  );
+
+  test("an event recorded without the provider's figures reads them as null", async () => {
     const { mine, key } = await seed_two();
     await run(mine, "tr_4", { at: day(7), amount: 100, status: "paid" });
     await emit_payout_settled(as_db(db()), {

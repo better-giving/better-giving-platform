@@ -1177,26 +1177,36 @@ describe("payout.settled says what wise sent to the bank and its fee", () => {
     ]);
   });
 
-  test("a late delivery after a bounce keeps the figures the site was told", async () => {
-    const npo = await seed_npo(500);
-    await seed_payout(npo.id, "p-1", 100);
-    await seed_partner(db(), { npo_id: npo.id, donation_id: "d-1" });
-    const transfer = await funded(npo, ["p-1"]);
+  test.each<[string, ITransferFigures | undefined, object]>([
+    [
+      "the figures",
+      usd(98.87),
+      { arrived_minor: 9887, arrived_currency: "USD", fee_minor: 113 },
+    ],
+    [
+      "that they are unknown",
+      undefined,
+      { arrived_minor: null, arrived_currency: null, fee_minor: null },
+    ],
+  ])(
+    "a late delivery after a bounce keeps what the site was told: %s",
+    async (_, first, kept) => {
+      const npo = await seed_npo(500);
+      await seed_payout(npo.id, "p-1", 100);
+      await seed_partner(db(), { npo_id: npo.id, donation_id: "d-1" });
+      const transfer = await funded(npo, ["p-1"]);
 
-    await poll_wise_returns(sent(usd(98.87)));
-    await poll_wise_returns(state("bounced_back"));
-    await poll_wise_returns(sent(usd(97)));
+      await poll_wise_returns(sent(first));
+      await poll_wise_returns(state("bounced_back"));
+      await poll_wise_returns(sent(usd(97)));
 
-    expect(await types()).toEqual({ "p-1": "settled" });
-    expect(await told(npo.id)).toHaveLength(1);
-    const [row] = await db()
-      .select()
-      .from(settlements)
-      .where(eq(settlements.id, transfer));
-    expect(row).toMatchObject({
-      arrived_minor: 9887,
-      arrived_currency: "USD",
-      fee_minor: 113,
-    });
-  });
+      expect(await types()).toEqual({ "p-1": "settled" });
+      expect(await told(npo.id)).toHaveLength(1);
+      const [row] = await db()
+        .select()
+        .from(settlements)
+        .where(eq(settlements.id, transfer));
+      expect(row).toMatchObject(kept);
+    }
+  );
 });

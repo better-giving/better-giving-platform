@@ -439,8 +439,9 @@ export async function settlement_recipient_fill(
     .where(and(eq(settlements.id, id), isNull(settlements.recipient_id)));
 }
 
-/** stores what the provider sent and its fee, unless figures are stored: a
- * late delivery after a bounce keeps the ones the partner site was told */
+/** stores what the provider sent and its fee on the first delivery, called
+ * before its payouts settle: one already dated means the partner site was told,
+ * so a late delivery after a bounce changes nothing, unknown figures included */
 export async function settlement_figures_fill(
   db_: DbOrTx,
   id: string,
@@ -452,8 +453,7 @@ export async function settlement_figures_fill(
     .where(
       and(
         eq(settlements.id, id),
-        isNull(settlements.arrived_minor),
-        isNull(settlements.fee_minor)
+        sql`not exists (select 1 from ${payouts} where ${payouts.settled_id} = ${settlements.id} and ${payouts.settled_date} is not null)`
       )
     );
 }

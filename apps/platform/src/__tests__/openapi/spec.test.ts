@@ -1317,7 +1317,7 @@ describe("the partner event push", () => {
     }
   });
 
-  test("a payout.settled that states what reached the bank and its fee validates against its webhook's schema", async () => {
+  test("a payout.settled that states what was sent to the bank and the fee validates against its webhook's schema", async () => {
     const { db } = test_db.current!;
     const { npo } = await keyed_npo("payout-figures");
     await db.insert(settlements).values({
