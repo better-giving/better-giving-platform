@@ -1,18 +1,23 @@
 import { createRoutesStub, Outlet } from "react-router";
 import { describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
+import type { TOrgType } from "@/reg/schema";
 import Prompt from "./prompt";
 
 const render_prompt = (
   verdict: string,
-  review: { o_bank_id?: string } = {}
+  review: { o_bank_id?: string; o_type?: TOrgType } = {}
 ) => {
   const Stub = createRoutesStub([
     {
       id: "routes/platform.applications_.$id",
       path: "/platform/applications/:id",
       loader: () => ({
-        reg: { o_name: "Acme Relief", o_bank_id: review.o_bank_id ?? "" },
+        reg: {
+          o_name: "Acme Relief",
+          o_bank_id: review.o_bank_id ?? "",
+          o_type: review.o_type,
+        },
       }),
       Component: Outlet,
       HydrateFallback: () => null,
@@ -61,5 +66,17 @@ describe("registration approve prompt", () => {
     await expect
       .element(screen.getByText("Reason for rejection:"))
       .toBeVisible();
+  });
+
+  test("a U.S. project's payouts wait for staff after approval", async () => {
+    const screen = await render_prompt("approved", {
+      o_bank_id: "40000001",
+      o_type: "us-model-c",
+    });
+
+    await expect
+      .element(screen.getByText(/No money is sent when you approve/))
+      .toBeVisible();
+    expect(screen.getByText(/immediately payout/).query()).toBeNull();
   });
 });

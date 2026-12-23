@@ -12,6 +12,7 @@ import {
 import { nonEmpty, object, pipe, string, trim } from "valibot";
 import { RouteModal } from "#/components/route-modal";
 import type { LoaderData } from "#/routes/platform.applications_.$id/api";
+import { paid_by_hand } from "@/reg/schema";
 
 function Content() {
   const { verdict } = useParams();
@@ -87,9 +88,11 @@ function Content() {
 
       {verdict === "approved" ? (
         <div className="px-6 pb-4 text-center text-gray-11">
-          {review?.reg.o_bank_id
-            ? "This will immediately payout all pending funds to newly linked bank account and is irreversible."
-            : "This registration has a Stripe account and no bank account. Donations Stripe can't receive will wait in the nonprofit's balance until it adds a bank account. This is irreversible."}
+          {paid_by_hand(review?.reg.o_type)
+            ? "No money is sent when you approve. Staff review and send each payout from Manual wires. This is irreversible."
+            : review?.reg.o_bank_id
+              ? "This will immediately payout all pending funds to newly linked bank account and is irreversible."
+              : "This registration has a Stripe account and no bank account. Donations Stripe can't receive will wait in the nonprofit's balance until it adds a bank account. This is irreversible."}
         </div>
       ) : null}
 
