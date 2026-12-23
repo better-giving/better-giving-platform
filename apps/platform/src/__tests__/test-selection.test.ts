@@ -35,7 +35,7 @@ describe("test selection", () => {
     expect(await load_task_cache()).toBe(false);
   });
 
-  test("a local run keeps the task cache and picks no tests", async () => {
+  test("a local run keeps the task cache and never starts the plugin", async () => {
     vi.stubEnv("GITHUB_ACTIONS", undefined);
     expect(await load_task_cache()).toMatchObject({ env: expect.any(Array) });
     expect(blacksmith).not.toHaveBeenCalled();
