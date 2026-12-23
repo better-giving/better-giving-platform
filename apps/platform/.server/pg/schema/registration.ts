@@ -84,10 +84,11 @@ export const registrations = pgTable(
     o_budget_doc: text("o_budget_doc"),
     o_budget_amount: integer("o_budget_amount"),
     o_budget_costs: text("o_budget_costs"),
-    // the name the payout bank account must be in
+    // whose name the payout bank account must be in: the grantee's
+    // `o_legal_name`, or the responsible individual named here
     o_payout_holder_name: text("o_payout_holder_name"),
     o_payout_holder_type: text("o_payout_holder_type").$type<
-      "project" | "person"
+      "grantee" | "person"
     >(),
     // the w-9 weld for the applicant's current w-9 form: the callback
     // accepts only this weld-data eid, and it lives in its own column

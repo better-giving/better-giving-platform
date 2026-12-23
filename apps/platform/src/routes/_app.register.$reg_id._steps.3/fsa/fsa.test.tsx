@@ -142,15 +142,15 @@ describe("FsaForm", () => {
     });
   });
 
-  it("path b: a company must correct a same-name personal account before resuming signing", async () => {
+  it("path b: an individual moves a responsible individual's account to their legal name before resuming signing", async () => {
     const screen = await render_form({
       o_type: "us-model-c",
       o_name: "Maria Lopez",
-      o_legal_entity_type: "Corporation",
-      o_legal_name: "River Services Inc.",
+      o_legal_entity_type: "Individual",
+      o_legal_name: "Maria Lopez",
       o_payout_holder_type: "person",
       o_payout_holder_name: "Maria Lopez",
-      o_fsa_signing_url: "#resume-company",
+      o_fsa_signing_url: "#resume-signing",
       o_budget_amount: 48000,
       o_budget_costs: "Boats and gloves",
       o_w9_doc_eid: "doc-group-1",
@@ -172,14 +172,16 @@ describe("FsaForm", () => {
     const next = screen.getByRole("button", { name: "Continue" });
     await expect.element(next).toBeDisabled();
     await screen
-      .getByRole("radio", { name: "The project: River Services Inc." })
+      .getByRole("radio", {
+        name: "The legal name on your agreement: Maria Lopez",
+      })
       .click();
     await next.click();
     await expect.element(sign).toBeEnabled();
     const original = location.href;
     try {
       await sign.click();
-      await vi.waitFor(() => expect(location.hash).toBe("#resume-company"));
+      await vi.waitFor(() => expect(location.hash).toBe("#resume-signing"));
       expect(posted.body).toBeNull();
     } finally {
       history.replaceState(history.state, "", original);
@@ -226,7 +228,7 @@ describe("FsaForm", () => {
     await expect
       .element(entity)
       .toHaveAccessibleDescription(
-        /Select Back and choose the project account/
+        /Select Back and choose the legal name under Payouts/
       );
     await expect
       .element(screen.getByRole("button", { name: "Sign" }))

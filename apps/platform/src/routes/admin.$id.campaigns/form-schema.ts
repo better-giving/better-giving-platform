@@ -8,18 +8,16 @@ import {
   donate_freq_opts_bool,
   increment,
   MAX_NUM_INCREMENTS,
-  segment_shape,
 } from "@/schemas";
-import { STORY_MAX_CHARS } from "./schema";
+import { campaign_slug, STORY_MAX_CHARS } from "./schema";
 
 const day = v.pipe(v.string(), v.regex(/^\d{4}-\d{2}-\d{2}$/, "invalid date"));
 
-const link = "Enter the end of the link. Use letters, numbers, and - . _ ~.";
 const story = "Enter a story.";
 
 export const form_schema = v.object({
   name: v.pipe(v.string(), v.trim(), v.nonEmpty("Enter a name.")),
-  slug: v.pipe(v.string(), v.trim(), v.nonEmpty(link), segment_shape),
+  slug: campaign_slug,
   campaign_type: v.optional(
     v.union([v.literal(""), v.picklist(CAMPAIGN_TYPES)])
   ),

@@ -343,7 +343,6 @@ describe("update_action — fiscal sponsorship details", () => {
   });
 
   test.each([
-    ["changing only the kind to project", { o_payout_holder_type: "project" }],
     ["a project name for a person", { o_payout_holder_name: "Test Org" }],
     [
       "a holder outside the project",
@@ -362,13 +361,14 @@ describe("update_action — fiscal sponsorship details", () => {
     });
   });
 
-  test("stores a change of kind when both account options share a name", async () => {
-    await signed({ ...project, o_name: person.name });
-    expect((await save({ o_payout_holder_type: "project" })).status).toBe(302);
-    expect(await reg_get(RID)).toMatchObject({
-      o_payout_holder_name: person.name,
-      o_payout_holder_type: "project",
-    });
+  test("moves the account from a person to the grantee's legal name", async () => {
+    await signed(project);
+    const grantee = {
+      o_payout_holder_type: "grantee",
+      o_payout_holder_name: null,
+    };
+    expect((await save(grantee)).status).toBe(302);
+    expect(await reg_get(RID)).toMatchObject(grantee);
   });
 
   test("accepts an unanswered draft but refuses an incomplete holder choice", async () => {
@@ -380,7 +380,7 @@ describe("update_action — fiscal sponsorship details", () => {
       o_name: "Test Org",
     });
     expect((await save({ o_budget_amount: 500 })).status).toBe(302);
-    expect((await save({ o_payout_holder_type: "project" })).status).toBe(400);
+    expect((await save({ o_payout_holder_type: "person" })).status).toBe(400);
     expect((await save({ o_payout_holder_name: "Test Org" })).status).toBe(400);
     expect(await reg_get(RID)).toMatchObject({
       o_budget_amount: 500,

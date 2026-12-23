@@ -83,7 +83,7 @@ describe("a public input the spec documents is the one its route enforces", () =
     expect(status === 400 && body.error?.code === "invalid_request").toBe(!ok);
   });
 
-  test("get_nonprofit: a positive integer without leading zeros, or a slug of letters, numbers and - . _ ~ up to 30, not all digits", async () => {
+  test("get_nonprofit: a positive integer without leading zeros, or a slug of letters, numbers and - . _ ~, not all digits", async () => {
     const schema = path_schema("get_nonprofit");
     const [as_int] = schema.anyOf!;
     const probes = [
@@ -95,8 +95,8 @@ describe("a public input the spec documents is the one its route enforces", () =
       { id: "-1", ok: true, int: false },
       { id: "1.5", ok: true, int: false },
       { id: "my-slug_1.x~", ok: true, int: false },
-      { id: "a".repeat(30), ok: true, int: false },
-      { id: "a".repeat(31), ok: false, int: false },
+      // longer than a new slug may be
+      { id: "a".repeat(31), ok: true, int: false },
       { id: "has space", ok: false, int: false },
       { id: "a/b", ok: false, int: false },
     ];

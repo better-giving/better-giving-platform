@@ -175,8 +175,8 @@ describe("Progress — u.s. fiscal sponsorship paths", () => {
           banking,
           {
             o_legal_entity_type,
-            o_payout_holder_type: "project",
-            o_payout_holder_name: contact.o_name,
+            o_payout_holder_type: "grantee",
+            o_payout_holder_name: null,
           }
         )
       );
@@ -216,8 +216,8 @@ describe("Progress — u.s. fiscal sponsorship paths", () => {
     expect(r.docs_fsa).toBeUndefined();
   });
 
-  it.each(["Corporation", "Limited liability company"])(
-    "keeps a %s with a personal payout choice at the agreement",
+  it.each(["Individual", "Corporation", "Limited liability company"])(
+    "keeps a %s with a responsible individual's account at the agreement",
     (o_legal_entity_type) => {
       const r = progress(
         reg(path_b, contact, org, path_b_project, grantee, signed, banking, {
@@ -230,8 +230,13 @@ describe("Progress — u.s. fiscal sponsorship paths", () => {
     }
   );
 
-  it.each(["Corporation", "Limited liability company"])(
-    "takes the legal name of a %s using the project account to review",
+  it.each([
+    "Individual",
+    "Unincorporated association",
+    "Corporation",
+    "Limited liability company",
+  ])(
+    "pays a grantee (%s) to an account in its own legal name",
     (o_legal_entity_type) => {
       const application = reg(
         path_b,
@@ -243,8 +248,8 @@ describe("Progress — u.s. fiscal sponsorship paths", () => {
         banking,
         {
           o_legal_entity_type,
-          o_payout_holder_type: "project",
-          o_payout_holder_name: ` ${contact.o_name} `,
+          o_payout_holder_type: "grantee",
+          o_payout_holder_name: null,
         }
       );
       expect(progress(application).step).toBe(5);
@@ -254,27 +259,6 @@ describe("Progress — u.s. fiscal sponsorship paths", () => {
       ).toBeUndefined();
     }
   );
-
-  it("requires the company to choose the project even when a person shares its name", () => {
-    const application = reg(
-      path_b,
-      contact,
-      org,
-      path_b_project,
-      grantee,
-      signed,
-      banking,
-      {
-        o_name: person.name,
-        o_legal_entity_type: "Corporation",
-      }
-    );
-    expect(progress(application).fs_details).toBeDefined();
-    expect(progress(application).docs_fsa).toBeUndefined();
-    expect(
-      progress({ ...application, o_payout_holder_type: "project" }).step
-    ).toBe(5);
-  });
 
   it("holds path b until every responsible person has an id", () => {
     const r = progress(
@@ -297,32 +281,27 @@ describe("Progress — u.s. fiscal sponsorship paths", () => {
     expect(r.fs_details).toBeUndefined();
   });
 
-  it.each(["Individual", "Unincorporated association"])(
-    "keeps the selected person's account for %s",
-    (o_legal_entity_type) => {
-      const application = reg(
-        path_b,
-        contact,
-        org,
-        path_b_project,
-        grantee,
-        signed,
-        banking,
-        {
-          o_legal_entity_type,
-        }
-      );
-      expect(progress(application).step).toBe(5);
-      expect(payout_holder_name(application)).toBe(person.name);
-    }
-  );
+  it("pays an unincorporated group to the responsible individual it chose", () => {
+    const application = reg(
+      path_b,
+      contact,
+      org,
+      path_b_project,
+      grantee,
+      signed,
+      banking,
+      { o_legal_entity_type: "Unincorporated association" }
+    );
+    expect(progress(application).step).toBe(5);
+    expect(payout_holder_name(application)).toBe(person.name);
+  });
 
   it.each([
     ["person", contact.o_name],
-    ["project", person.name],
+    ["person", undefined],
     [undefined, person.name],
   ] as const)(
-    "rejects a holder name that does not match the selected kind (%s, %s)",
+    "rejects a person's account that names none of the responsible individuals (%s, %s)",
     (o_payout_holder_type, o_payout_holder_name) => {
       const r = progress(
         reg(path_b, contact, org, path_b_project, {
@@ -334,41 +313,11 @@ describe("Progress — u.s. fiscal sponsorship paths", () => {
     }
   );
 
-  it.each([contact.o_name, undefined, "   "])(
-    "blocks review after a project rename with a stale or missing holder (%s)",
-    (o_payout_holder_name) => {
-      const r = progress(
-        reg(path_b, contact, org, path_b_project, individual, signed, banking, {
-          o_name: "Renamed Project",
-          o_payout_holder_type: "project",
-          o_payout_holder_name,
-        })
-      );
-      expect(r.fs_details).toBeUndefined();
-      expect(r.step).toBe(3);
-    }
-  );
-
-  it.each([
-    ["project", "Renamed Project"],
-    ["person", person.name],
-  ] as const)(
-    "allows review with a current project or responsible person as holder (%s)",
-    (o_payout_holder_type, holder) => {
-      const r = progress(
-        reg(path_b, contact, org, path_b_project, individual, signed, banking, {
-          o_name: "Renamed Project",
-          o_payout_holder_type,
-          o_payout_holder_name: ` ${holder} `,
-        })
-      );
-      expect(r.step).toBe(5);
-    }
-  );
-
   it("takes path b's budget and people from its project step", () => {
     const r = progress(
-      reg(path_b, contact, org, path_b_project, individual, signed)
+      reg(path_b, contact, org, path_b_project, individual, signed, {
+        o_payout_holder_type: "grantee",
+      })
     );
     expect(r.step).toBe(4);
   });

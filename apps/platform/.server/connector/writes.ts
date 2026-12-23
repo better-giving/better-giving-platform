@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { to_text } from "#/components/rich-text/helpers";
 import { report_error } from "#/errors/report";
+import { CAMPAIGN_SLUG_MAX } from "@/campaign";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { campaign_members, campaigns } from "../pg/schema/campaign";
 import { npos } from "../pg/schema/npo";
@@ -15,13 +16,14 @@ export const TITLE_MAX = 200;
 type Issue = FieldError;
 
 function campaign_slug(title: string, id: string): string {
+  const tail = `-${id.slice(0, 8)}`;
   const stem = title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 40)
+    .slice(0, CAMPAIGN_SLUG_MAX - tail.length)
     .replace(/-+$/g, "");
-  return `${stem || "campaign"}-${id.slice(0, 8)}`;
+  return `${stem || "campaign"}${tail}`;
 }
 
 function as_record(body: unknown): Record<string, unknown> | null {

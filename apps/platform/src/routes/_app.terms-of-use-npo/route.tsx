@@ -147,7 +147,11 @@ export default function TermsNonprofits() {
                   . Donations allocated for Grant are granted to the NPO at
                   least monthly, on a schedule set by Better Giving, once the
                   NPO’s balance reaches its payout minimum, at the discretion of
-                  Better Giving.
+                  Better Giving. For fiscally sponsored individuals,
+                  unincorporated groups and companies in the United States, this
+                  schedule does not apply. Grants are made in installments
+                  against an approved project budget, as the Fiscal Sponsorship
+                  and Grant Agreement sets out.
                 </li>
                 <li>
                   <U>
@@ -216,15 +220,7 @@ export default function TermsNonprofits() {
                   we take steps to confirm that you are recognized as the
                   equivalent of the charitable organization by the relevant
                   regulatory and/or governmental agencies in your jurisdiction,
-                  and that such recognition is not currently revoked. If you are
-                  registered outside of the United States, or you are a fiscally
-                  sponsored U.S. nonprofit corporation, you are required to
-                  enter into and comply with the terms and conditions of the
-                  Fiscal Sponsorship and Grant Agreement, which is incorporated
-                  by reference herein. In the event that there is any conflict
-                  between this Agreement and any term or condition in the Fiscal
-                  Sponsorship and Grant Agreement, the Fiscal Sponsorship and
-                  Grant Agreement shall control.
+                  and that such recognition is not currently revoked.
                 </li>
                 <li>
                   <U>
@@ -252,6 +248,18 @@ export default function TermsNonprofits() {
                   individual, unincorporated group or company is not eligible,
                   and only an organization registered as the equivalent of a
                   charitable organization in its own jurisdiction may apply.
+                </li>
+                <li>
+                  <U>
+                    <i>Fiscal Sponsorship and Grant Agreement</i>
+                  </U>
+                  . If you are a fiscally sponsored NPO of any kind, you are
+                  required to enter into and comply with the terms and
+                  conditions of the Fiscal Sponsorship and Grant Agreement,
+                  which is incorporated by reference herein. If there is any
+                  conflict between this Agreement and the Fiscal Sponsorship and
+                  Grant Agreement, the Fiscal Sponsorship and Grant Agreement
+                  shall control.
                 </li>
                 <li>
                   You must promptly update and notify us in case of any changes
@@ -304,11 +312,11 @@ export default function TermsNonprofits() {
                 </li>
                 <li>
                   Bank account information for a current bank account held
-                  solely in the name of your organization. A fiscally sponsored
-                  company must use an account in its own legal name. A fiscally
-                  sponsored individual or unincorporated group may use an
-                  account in the name of its project or of a responsible
-                  individual listed in its registration;
+                  solely in the name of your organization. If you are a fiscally
+                  sponsored NPO, the account must be held solely in your own
+                  legal name or, if you are an unincorporated group, in the name
+                  of a responsible individual named in Attachment A to your
+                  Fiscal Sponsorship and Grant Agreement;
                 </li>
                 <li>
                   If you add a bank account, a bank statement or bank
@@ -421,12 +429,12 @@ export default function TermsNonprofits() {
               condition of receiving grants in accordance with the Agreement,
               you hereby represent and warrant that all bank account information
               provided to Better Giving pertains to bank account(s) held solely
-              in the name of your NPO (for a fiscally sponsored company, its own
-              legal name) or, for a fiscally sponsored individual or
-              unincorporated group, in the name of its project or of a
-              responsible individual listed in its registration, and managed and
-              maintained by duly authorized legal representatives in accordance
-              with any and all applicable state, federal and national laws.
+              in the name of your NPO (for a fiscally sponsored NPO, its own
+              legal name) or, for a fiscally sponsored unincorporated group, in
+              the name of a responsible individual named in Attachment A to its
+              Fiscal Sponsorship and Grant Agreement, and managed and maintained
+              by duly authorized legal representatives in accordance with any
+              and all applicable state, federal and national laws.
             </li>
             <li>
               All grant disbursements made by Better Giving to you may only be

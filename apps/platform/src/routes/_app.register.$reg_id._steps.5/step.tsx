@@ -1,4 +1,5 @@
 import { NavLink } from "react-router";
+import { UrlText } from "#/components/url-text";
 
 /** the steps that collect something — review itself has no row. `details`
  * is the u.s. fiscal sponsorship paths' own page: documents or the project */
@@ -26,17 +27,13 @@ export function Step({
         num === 1 ? "border-t" : ""
       }`}
     >
-      <div className="mr-auto min-w-0 text-left">
+      <div className="max-sm:contents mr-auto min-w-0 text-left">
         <p>{label ?? title[num]}</p>
         {slug && (
           // not a link: the page isn't live until approval
-          // wrap-anywhere, not break-words: only it shrinks min-content, so the mr-auto column stays clear of Update
-          <p className="text-sm text-gray-11 wrap-anywhere">
-            better.giving/
-            <wbr />
-            org/
-            <wbr />
-            {slug}
+          // below sm it takes a row of its own: at 375 the column beside Update is narrower than "better.giving/"
+          <p className="text-sm max-sm:row-start-3 max-sm:col-span-full max-sm:mt-2">
+            <UrlText url={`better.giving/org/${slug}`} />
           </p>
         )}
       </div>

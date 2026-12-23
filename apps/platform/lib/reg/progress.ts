@@ -1,7 +1,7 @@
 import { reg_ineligibility } from "../stripe-connect/card-data";
 import {
   type IReg,
-  is_project_company,
+  may_pay_person,
   us_entity_types,
   valid_payout_holder,
 } from "./schema";
@@ -166,8 +166,9 @@ export class Progress {
       if (!entity || !us_entity_types(o_type).includes(entity))
         return undefined;
       if (
-        is_project_company(o_type, entity) &&
-        r.o_payout_holder_type !== "project"
+        o_type === "us-model-c" &&
+        r.o_payout_holder_type === "person" &&
+        !may_pay_person(entity)
       )
         return undefined;
       return {

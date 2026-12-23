@@ -8,6 +8,7 @@ export type {
   IFundUpdate,
 } from "./schema";
 export {
+  CAMPAIGN_SLUG_MAX,
   CAMPAIGN_STATUSES,
   CAMPAIGN_TYPES,
   type TCampaignStatus,

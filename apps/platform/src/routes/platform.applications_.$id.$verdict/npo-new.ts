@@ -43,6 +43,7 @@ export type EndowContentFromReg = Pick<
   | "referrer_expiry"
   | "referral_id"
   | "stripe_account_id"
+  | "payout_method"
 >;
 
 /** what `reg-updated` carries, plus the npo the approval minted: met by the
@@ -132,6 +133,9 @@ export const npo_new = async (
     url: r.o_website,
     referral_id: rid,
     stripe_account_id: r.o_stripe_account_id,
+    // the agreement pays these grantees in installments that staff approve
+    // against the project's budget, so the grants run must not pay them
+    payout_method: r.o_type === "us-model-c" ? "manual_wire" : "wise",
   };
 
   if (r.rm === "referral" && r.rm_referral_code) {

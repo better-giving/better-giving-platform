@@ -259,8 +259,7 @@ const project = {
   ],
   o_budget_amount: 500,
   o_w9_doc_eid: "w9",
-  o_payout_holder_type: "person",
-  o_payout_holder_name: "Jane Doe",
+  o_payout_holder_type: "grantee",
   o_fsa_signing_url: "https://s/sign",
   o_fsa_signed_doc_url: "https://s/signed",
 } satisfies typeof registrations.$inferInsert;
@@ -300,6 +299,16 @@ describe("approve", () => {
     for (const listing of listings) {
       expect(listing.registration_number).toMatch(/^project:/);
     }
+  });
+
+  test.each([
+    ["a sponsored project waits for a wire staff send", project, "manual_wire"],
+    ["any other nonprofit is paid by the grants run", {}, "wise"],
+  ] as const)("%s", async (_, fields, payout_method) => {
+    const db = test_db.current!.db;
+    await db.update(registrations).set({ ...IN_REVIEW, ...fields });
+    expect((await verdict("approved")).status).toBe(302);
+    expect(await db.select().from(npos)).toMatchObject([{ payout_method }]);
   });
 
   test("approval files the registration's bank as the default, and refuses nothing over whose account it is", async () => {

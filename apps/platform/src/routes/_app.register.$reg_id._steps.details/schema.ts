@@ -23,7 +23,7 @@ export interface IDocumentsFv extends v.InferOutput<typeof documents_fv> {}
 
 export const budget_modes = ["upload", "summary"] as const;
 export type TBudgetMode = (typeof budget_modes)[number];
-export const payout_holders = ["project", "person"] as const;
+export const payout_holders = ["grantee", "person"] as const;
 export type TPayoutHolder = (typeof payout_holders)[number];
 
 export const person_fv = v.object({

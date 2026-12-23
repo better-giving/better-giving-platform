@@ -328,7 +328,7 @@ describe("path b project step", () => {
 
     await screen.getByRole("button", { name: "Remove Maria Lopez" }).click();
     await expect.element(edit).toHaveFocus();
-    await screen.getByText(/^The project/).click();
+    await screen.getByText(/^The legal name on your agreement/).click();
     await screen.getByRole("button", { name: "Continue" }).click();
     await vi.waitFor(() =>
       expect(body).toMatchObject({

@@ -1161,7 +1161,6 @@ describe("wire_schema", () => {
     const [, segment] = (wire_schema(npo_ref) as { anyOf: object[] }).anyOf;
     expect(segment).toMatchObject({
       type: "string",
-      maxLength: 30,
       pattern: "^(?!^\\d+$)",
       allOf: [{ pattern: "^[a-zA-Z0-9-._~]+$" }],
     });
@@ -1303,6 +1302,10 @@ describe("the partner event push", () => {
         alloc: { cash: 100, liq: 0, lock: 0 },
         stripe_routed_to: "acct_1",
         stripe_transfer_id: "tr_1",
+        fee_base: 1.5,
+        fee_fsa: 0,
+        fee_processing: 3.2,
+        fee_allowance: 3.5,
       },
     };
     for (const [id, share] of Object.entries(shares)) {
@@ -1348,6 +1351,12 @@ describe("the partner event push", () => {
         }),
         expect.objectContaining({
           net_usd: "94.9875",
+          fees_usd: {
+            base: "1.5",
+            fiscal_sponsorship: "0",
+            processing: "3.2",
+            processing_covered_by_donor: true,
+          },
           allocation: null,
           stripe_payout: "paid",
         }),

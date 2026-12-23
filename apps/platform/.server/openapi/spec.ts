@@ -2277,6 +2277,12 @@ const PARTNER_AMOUNT = {
   },
 };
 
+const FEE_USD = {
+  type: "string",
+  pattern: "^-?[0-9]+(?:[.][0-9]+)?$",
+  examples: ["1.5"],
+};
+
 const PARTNER_PAYMENT = {
   type: "object",
   required: [
@@ -2305,13 +2311,44 @@ const PARTNER_PAYMENT = {
     method: { type: "string" },
     amount: PARTNER_AMOUNT,
     currency: { type: "string" },
-    fee: { type: ["integer", "null"] },
+    fee: {
+      type: ["integer", "null"],
+      description: "Always null. Read `fees_usd`.",
+    },
     net_usd: {
       type: ["string", "null"],
       pattern: "^-?[0-9]+(?:[.][0-9]+)?$",
       examples: ["94.9875"],
       description:
-        "The nonprofit's share after fees as a decimal string in US dollars, even for payments in other currencies or transfers to the nonprofit's Stripe account. To match the Donations page, apply each allocation percentage to the full value, then truncate each result to two decimal places. The value is null until the share is distributed after settlement or if no net amount is recorded. Listen for `payment.updated` after settlement. Treat a missing field in an older event as null.",
+        "The nonprofit's share after fees, as a decimal string in US dollars whatever the payment's currency. It is not rounded to cents. To show each balance's amount as the nonprofit's Donations page on better.giving does, multiply this value by each `allocation` percentage, then truncate each result to two decimal places. A share sent to the nonprofit's own Stripe account (`stripe_payout`) has no split: truncate the whole value the same way. A refund or lost dispute does not by itself lower this value. Null until the payment settles and its share is distributed (`payment.updated` says when). An older event's `data` can lack it: read that as null.",
+    },
+    fees_usd: {
+      type: ["object", "null"],
+      description:
+        "The fees on the nonprofit's share, in US dollars whatever the payment's currency: the same fees the nonprofit's Donations page on better.giving shows. Each amount is a decimal string, not rounded to cents, and `0` when that fee was not charged. A refund or lost dispute does not by itself change them. Null until the payment settles and its share is distributed (`payment.updated` says when). An older event's `data` can lack it: read that as null.",
+      required: [
+        "base",
+        "fiscal_sponsorship",
+        "processing",
+        "processing_covered_by_donor",
+      ],
+      properties: {
+        base: { ...FEE_USD, description: "Better Giving's fee." },
+        fiscal_sponsorship: {
+          ...FEE_USD,
+          description: "The fee for a fiscally sponsored nonprofit.",
+        },
+        processing: {
+          ...FEE_USD,
+          description:
+            "The gift's part of the payment processor's fee, without the parts on a contribution or on the fee cover. It is stated even when the donor covered it.",
+        },
+        processing_covered_by_donor: {
+          type: "boolean",
+          description:
+            "True when the donor paid extra to cover the processing fee, so `net_usd` is not lowered by `processing`.",
+        },
+      },
     },
     occurred_at: { type: "string", format: "date-time" },
     arrival: {
@@ -2349,7 +2386,7 @@ const PARTNER_PAYMENT = {
 const PARTNER_PAYMENT_UPDATED = {
   ...PARTNER_PAYMENT,
   description:
-    "The payment as `GET /payments/{id}` reads it, after its share changed: it was distributed (`allocation` or `stripe_payout` set), its transfer to the nonprofit's own Stripe account was made (`paid`), or a refused transfer left the share with Better Giving (`allocation` set, `stripe_payout` null). A share is distributed shortly after its payment settles, so `payment.settled` usually carries both null and this event follows it. Each change is sent once. A refund or dispute sends its own event, not this one, even when it moves `stripe_payout`, and paying off an amount owed (`kept` to `repaid`) sends none. `sending` turns `not_sent` with no event. In each case, read the payment for its current state. An endpoint takes the types stored on it, so one whose `types` do not list `payment.updated` needs it added (`PATCH /webhook-endpoints/{id}`).",
+    "The payment as `GET /payments/{id}` reads it, after its share changed: it was distributed (`allocation` or `stripe_payout` set), its transfer to the nonprofit's own Stripe account was made (`paid`), or a refused transfer left the share with Better Giving (`allocation` set, `stripe_payout` null). A share is distributed shortly after its payment settles, so `payment.settled` usually carries `net_usd`, `fees_usd`, `allocation` and `stripe_payout` null and this event follows it. Each change is sent once. A refund or dispute sends its own event, not this one, even when it moves `stripe_payout`, and paying off an amount owed (`kept` to `repaid`) sends none. `sending` turns `not_sent` with no event. In each case, read the payment for its current state. An endpoint takes the types stored on it, so one whose `types` do not list `payment.updated` needs it added (`PATCH /webhook-endpoints/{id}`).",
 };
 
 /** a payment event's `data` (`.server/partner/payment-events.ts`): the payment

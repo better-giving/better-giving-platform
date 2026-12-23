@@ -102,48 +102,57 @@ export const is_fs_type = (t: TOrgType | null | undefined) =>
 export const fs_details_type = (t: TOrgType | null | undefined) =>
   t === "us-npo-no-irs-letter" || t === "us-model-c";
 
-const company_entities = ["Limited liability company", "Corporation"];
+const unincorporated_group = "Unincorporated association";
 
-export const is_project_company = (
-  t: TOrgType | null | undefined,
-  entity: string | null | undefined
-) => t === "us-model-c" && !!entity && company_entities.includes(entity);
+/** whether a path b grantee of this entity type may be paid to a responsible
+ * individual's own account. true while the type is unanswered: the project
+ * step asks for the account before the agreement asks for the entity */
+export const may_pay_person = (entity: string | null | undefined) =>
+  !entity || entity === unincorporated_group;
 
+/** whether path b's choice of account name is complete: the grantee's own
+ * name needs no more, a person must be one of the responsible individuals */
 export const valid_payout_holder = (
   r: Pick<
     IReg,
     | "o_payout_holder_name"
     | "o_payout_holder_type"
-    | "o_name"
     | "o_responsible_individuals"
   >
 ) => {
+  if (r.o_payout_holder_type === "grantee") return true;
   const name = r.o_payout_holder_name?.trim();
-  if (!name) return false;
-  if (r.o_payout_holder_type === "project") return name === r.o_name?.trim();
   return (
+    !!name &&
     r.o_payout_holder_type === "person" &&
     (r.o_responsible_individuals ?? []).some((p) => p.name.trim() === name)
   );
 };
 
-/** A company selects the project before supplying its legal name. */
+/** the name path b's bank account must be in: the grantee's legal name as the
+ * agreement has it, or the responsible individual chosen */
 export const payout_holder_name = (
   r: Pick<
     IReg,
-    "o_type" | "o_legal_entity_type" | "o_legal_name" | "o_payout_holder_name"
+    "o_payout_holder_type" | "o_legal_name" | "o_payout_holder_name"
   >
 ) => {
-  const name = is_project_company(r.o_type, r.o_legal_entity_type)
-    ? r.o_legal_name
-    : r.o_payout_holder_name;
+  const name =
+    r.o_payout_holder_type === "grantee"
+      ? r.o_legal_name
+      : r.o_payout_holder_name;
   return name?.trim() || undefined;
 };
 
 export const us_entity_types = (t: TOrgType | null | undefined): string[] => {
   if (t === "us-npo-no-irs-letter") return ["Nonprofit corporation"];
   if (t === "us-model-c") {
-    return ["Individual", "Unincorporated association", ...company_entities];
+    return [
+      "Individual",
+      unincorporated_group,
+      "Limited liability company",
+      "Corporation",
+    ];
   }
   return [];
 };
@@ -352,8 +361,8 @@ export const fs_details_fv = v.object({
     )
   ),
   o_budget_costs: v.optional(v.nullable(long_text)),
-  o_payout_holder_type: v.optional(v.picklist(["project", "person"])),
-  o_payout_holder_name: v.optional(short_text),
+  o_payout_holder_type: v.optional(v.picklist(["grantee", "person"])),
+  o_payout_holder_name: v.optional(v.nullable(short_text)),
 });
 
 export interface IFsaDocs extends v.InferOutput<typeof fsa_docs> {}

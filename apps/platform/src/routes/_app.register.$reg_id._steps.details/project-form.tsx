@@ -27,7 +27,7 @@ import { upload_document } from "#/helpers/upload-file";
 import { steps } from "#/pages/registration/routes";
 import { doc_href } from "@/docs";
 import type { IReg, TRegUpdate } from "@/reg";
-import { is_project_company, payout_holder_name } from "@/reg/schema";
+import { may_pay_person } from "@/reg/schema";
 import {
   document_hint,
   dollars,
@@ -177,9 +177,9 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
     control,
     name: ["budget_mode", "payout"],
   });
-  const company = is_project_company(reg.o_type, reg.o_legal_entity_type);
-  const personal_account = company && payout === "person";
-  const project_name = company ? payout_holder_name(reg) : reg.o_name;
+  const legal_name_only = !may_pay_person(reg.o_legal_entity_type);
+  const personal_account = legal_name_only && payout === "person";
+  const legal_name = reg.o_legal_name?.trim();
   const names = [...new Set(people.value.map((p) => p.name))];
 
   // a draft saved on the way to the w-9 is read once, on arrival, and comes
@@ -228,8 +228,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
       o_budget_amount: upload ? null : dollars(fv.budget_amount),
       o_budget_costs: upload ? null : fv.budget_costs || null,
       o_payout_holder_type: fv.payout,
-      o_payout_holder_name:
-        fv.payout === "project" ? (reg.o_name ?? "") : fv.payout_person,
+      o_payout_holder_name: fv.payout === "person" ? fv.payout_person : null,
     };
     step.submit(update);
   };
@@ -445,29 +444,29 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
           name="payout"
           error={
             personal_account
-              ? "Companies must use a business account. Choose the project account."
+              ? "Only an unincorporated group can use a responsible individual's account. Choose the legal name on your agreement."
               : errors.payout?.message
           }
         >
           <div className="grid gap-1">
             <Radio
               {...register("payout")}
-              value="project"
+              value="grantee"
               classes="items-start py-0.5 [&>input]:mt-0.5"
             >
-              The project{project_name && `: ${project_name}`}
+              The legal name on your agreement{legal_name && `: ${legal_name}`}
             </Radio>
             <Radio
               {...register("payout")}
               value="person"
-              disabled={company}
+              disabled={legal_name_only}
               classes="items-start py-0.5 [&>input]:mt-0.5"
             >
-              A responsible individual (not for an LLC or corporation)
+              A responsible individual (unincorporated groups only)
             </Radio>
           </div>
         </RadioGroup>
-        {!company && payout === "person" && (
+        {!legal_name_only && payout === "person" && (
           <Select<string>
             ref={payout_person.ref}
             value={payout_person.value || undefined}

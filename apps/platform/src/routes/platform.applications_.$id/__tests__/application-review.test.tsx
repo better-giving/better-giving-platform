@@ -954,7 +954,7 @@ describe("u.s. fiscal sponsorship applications", () => {
       .toBeVisible();
   });
 
-  it("path b: shows the company's legal name on the project account", async () => {
+  it("path b: shows the grantee's legal name as the account name", async () => {
     await seed_user();
     set_authed();
     const id = await seed_reg({
@@ -963,13 +963,12 @@ describe("u.s. fiscal sponsorship applications", () => {
       o_type: "us-model-c",
       o_legal_entity_type: "Corporation",
       o_legal_name: "River Services Inc.",
-      o_payout_holder_type: "project",
-      o_payout_holder_name: ALL_FIELDS.o_name,
+      o_payout_holder_type: "grantee",
     });
     const screen = await render_review(id);
     const account = screen
       .getByRole("definition")
-      .filter({ hasText: "The project" });
+      .filter({ hasText: "Legal name on the agreement" });
     await expect.element(account).toMatchTextContent("River Services Inc.");
   });
 

@@ -1,10 +1,4 @@
-import {
-  Component,
-  type ErrorInfo,
-  type PropsWithChildren,
-  type ReactNode,
-} from "react";
-import { report_error } from "#/errors/report";
+import { Component, type PropsWithChildren, type ReactNode } from "react";
 import { DefaultFallback } from "./default-fallback";
 
 type Props = PropsWithChildren<{ fallback?: ReactNode }>;
@@ -12,6 +6,7 @@ type Props = PropsWithChildren<{ fallback?: ReactNode }>;
 type State = { error: Error | undefined };
 
 // https://reactjs.org/docs/error-boundaries.html#introducing-error-boundaries
+// only renders the fallback UI: entry.client's onCaughtError reports the crash
 export class ErrorBoundary extends Component<Props, State> {
   state: State = {
     error: undefined,
@@ -20,10 +15,6 @@ export class ErrorBoundary extends Component<Props, State> {
   static getDerivedStateFromError(error: Error): State {
     // update state so the next render will show the fallback UI.
     return { error };
-  }
-
-  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    report_error(error, { componentStack: errorInfo.componentStack });
   }
 
   render() {

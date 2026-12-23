@@ -706,12 +706,7 @@ describe("registration step 4: choose how you get paid", () => {
 
     it.each([
       ["Unincorporated association", "person", "Maria Lopez", "Maria Lopez"],
-      [
-        "Limited liability company",
-        "project",
-        STEP_4_FIELDS.o_name,
-        "River Services LLC",
-      ],
+      ["Limited liability company", "grantee", null, "River Services LLC"],
     ] as const)(
       "names the required account holder for a U.S. project (%s)",
       async (entity, holder_type, holder, expected) => {

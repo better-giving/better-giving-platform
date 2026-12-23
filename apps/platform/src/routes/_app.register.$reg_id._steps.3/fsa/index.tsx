@@ -18,7 +18,7 @@ import { upload_document } from "#/helpers/upload-file";
 import { before_fsa, steps } from "#/pages/registration/routes";
 import { doc_href } from "@/docs";
 import type { IFsaDocs, IReg } from "@/reg";
-import { is_project_company } from "@/reg/schema";
+import { may_pay_person } from "@/reg/schema";
 import { type FV, fileSpec, type Props } from "./types";
 import { use_rhf } from "./use-rhf";
 
@@ -76,9 +76,10 @@ export function FsaForm(props: Props) {
   const model_c = reg.o_type === "us-model-c";
   const other = reg.o_type === "other";
   const entity_issue =
-    is_project_company(reg.o_type, entity_type.value) &&
-    reg.o_payout_holder_type !== "project"
-      ? "Companies must use a business account. Select Back and choose the project account under Payouts."
+    model_c &&
+    reg.o_payout_holder_type === "person" &&
+    !may_pay_person(entity_type.value)
+      ? "Only an unincorporated group can be paid to a responsible individual's account. Select Back and choose the legal name under Payouts."
       : !other && entity_type.value && !entity_types.includes(entity_type.value)
         ? "Choose an entity type for this application."
         : undefined;

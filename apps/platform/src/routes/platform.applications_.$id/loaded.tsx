@@ -43,8 +43,8 @@ export default function Loaded(
       <span className="grid gap-1">
         <span>{holder}</span>
         <span className="text-gray-11">
-          {props.o_payout_holder_type === "project"
-            ? "The project"
+          {props.o_payout_holder_type === "grantee"
+            ? "Legal name on the agreement"
             : "Responsible individual"}
         </span>
       </span>

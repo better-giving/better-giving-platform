@@ -136,7 +136,7 @@ export const update_action =
       ) {
         return resp.fail(
           400,
-          "Choose the project or a listed person as the account holder."
+          "Choose the legal name on your agreement or a listed person as the account holder."
         );
       }
     }

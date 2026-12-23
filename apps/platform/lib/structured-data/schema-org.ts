@@ -1,3 +1,4 @@
+import { parse_url } from "../helpers/parse-url";
 import { hq_country_code } from "../stripe-connect/eligibility";
 
 type TNode = Record<string, unknown>;
@@ -30,7 +31,7 @@ const org_ref = (url: string) => `${url}#org`;
  * site-relative. one that can't be parsed is dropped, not thrown: a throw in
  * the route's `meta` fails the whole page */
 const abs = (u: string | null | undefined, page_url: string) =>
-  u && URL.canParse(u, page_url) ? new URL(u, page_url).href : undefined;
+  u ? parse_url(u, page_url)?.href : undefined;
 
 const mcp_entry = (base_url: string) => ({
   "@type": "EntryPoint",
