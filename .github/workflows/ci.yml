@@ -78,7 +78,8 @@ permissions:
 # report green.
 
 # jobs run on blacksmith (blacksmith.sh) rather than github-hosted runners —
-# the app is installed on the org, and the label is the whole integration.
+# the app is installed on the org, and the label is the whole integration. the
+# one exception is `test`, whose label names an image we publish ourselves.
 # 4vcpu/16gb matches what `ubuntu-latest` gives a public repo, so this is a
 # swap of where the job runs, not of what it gets. no action swaps either:
 # blacksmith proxies the standard cache actions to its own colocated cache, so
@@ -136,7 +137,9 @@ jobs:
   # the full browser suite, not a type pass.
   test:
     name: test
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    # our own runner image, with chromium installed. how to rebuild it, and how
+    # to go back to the plain runner: .blacksmith/images/platform-test.yml.
+    runs-on: blacksmith-4vcpu-bmi-platform-test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -159,11 +162,16 @@ jobs:
             vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
 
       # vitest runs platform's suite in browser mode (@vitest/browser-playwright,
-      # chromium) — needs a real chromium binary on the runner. playwright's
-      # own CI docs advise against caching ~/.cache/ms-playwright: restore
-      # time is comparable to download time, and --with-deps' apt packages
-      # aren't cacheable anyway. so just install on every run.
-      - run: pnpm --filter platform exec playwright install --with-deps chromium
+      # chromium), so it needs the chromium build the lockfile's playwright
+      # expects. the runner image has it, and this finds it and downloads
+      # nothing. after a playwright bump it downloads the new build until the
+      # image is republished. on a runner with no browsers at all, it also
+      # installs the apt packages chromium needs.
+      - name: Install Chromium if the image lacks it
+        run: |
+          deps=--with-deps
+          if [ -d "$HOME/.cache/ms-playwright" ]; then deps=; fi
+          pnpm --filter platform exec playwright install $deps chromium
 
       # no env block: apps/platform/.env.test is committed throwaway filler and
       # vitest loads it, so a clean checkout already has every value the suite
