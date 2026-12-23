@@ -31,7 +31,6 @@ const {
   emit_payment_event,
   emit_payment_updated,
   emit_reversal_event,
-  settle_arrival,
   settle_repeat,
 } = await import("./payment-events");
 const { payment_of } = await import("./payment-read");
@@ -580,25 +579,5 @@ describe("the payment's date", () => {
       { type: "payment.settled", data: { occurred_at: SETTLED } },
       { type: "payment.refunded", data: { occurred_at: REFUNDED } },
     ]);
-  });
-
-  test("a crypto deposit is dated when it settled, after a refund too", async () => {
-    const { npo_id, id } = await seed();
-    await settlement(id);
-    await t.db.transaction(async (tx) => {
-      await settle_arrival(as_db(tx), {
-        donation_id: id,
-        coin: "btc",
-        coin_amount: "0.001",
-        usd: 50,
-        valued_by: "arrival_rate",
-      });
-    });
-    await move(id, "refunded", REFUNDED);
-
-    expect(await payment_of(as_db(t.db), npo_id, id)).toMatchObject({
-      arrival: { coin: "btc" },
-      occurred_at: SETTLED,
-    });
   });
 });

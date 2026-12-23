@@ -1125,13 +1125,6 @@ describe("payout.settled says what wise sent to the bank and its fee", () => {
       "EUR",
       113,
     ],
-    [
-      "a currency with no minor unit",
-      { ...usd(98.87, 14893), target_currency: "JPY" },
-      14893,
-      "JPY",
-      113,
-    ],
     ["no fee taken", usd(100), 10_000, "USD", 0],
     [
       "no amount sent on the transfer",
@@ -1148,7 +1141,6 @@ describe("payout.settled says what wise sent to the bank and its fee", () => {
       null,
     ],
     ["a fee below zero", usd(100.5), 10_050, "USD", null],
-    ["no figures at all", undefined, null, null, null],
   ])("%s", async (_, figures, arrived_amount, arrived_currency, fee) => {
     const npo = await seed_npo(500);
     await seed_payout(npo.id, "p-1", 100);

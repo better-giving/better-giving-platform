@@ -283,6 +283,23 @@ describe("a crypto payment's deposit", () => {
     ]);
   });
 
+  test("a refund leaves a settled deposit's date", async () => {
+    const { key } = await seed();
+    const { id } = await (await post(key.key, body())).json();
+    await ipn(finished(id));
+    const { occurred_at } = await (await get(key.key, id)).json();
+
+    await db()
+      .update(donations)
+      .set({ status: "refunded", updated_at: "2099-01-04T10:00:00.000Z" })
+      .where(eq(donations.id, id));
+
+    expect(await (await get(key.key, id)).json()).toMatchObject({
+      status: "refunded",
+      occurred_at,
+    });
+  });
+
   test("an underpayment still settles, its four parts restated down to what arrived", async () => {
     const { key } = await seed();
     const { id } = await (await post(key.key, body())).json();

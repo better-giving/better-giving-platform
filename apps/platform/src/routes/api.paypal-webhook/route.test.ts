@@ -520,7 +520,12 @@ describe("PAYMENT.CAPTURE.COMPLETED", () => {
 
       expect(res.status).toBe(200);
       expect(await events_of(db(), npo_id)).toEqual([
-        expect.objectContaining({ type: "payment.settled" }),
+        expect.objectContaining({
+          type: "payment.settled",
+          data: expect.objectContaining({
+            occurred_at: "2026-01-02T00:00:00.000Z",
+          }),
+        }),
       ]);
       expect(partner_pushes()).toHaveLength(1);
     });
@@ -2541,6 +2546,7 @@ describe("subscription lifecycle", () => {
       expect(first.payment).toMatchObject({
         id: ORDER_ID,
         recurring_id: rec_id,
+        occurred_at: "2026-01-02T00:00:00.000Z",
       });
       expect(second.payment.id).not.toBe(ORDER_ID);
       expect(second.recurring).toMatchObject({

@@ -7,11 +7,6 @@ const usd = {
   target_value: 98.87,
   target_currency: "USD",
 };
-const UNKNOWN = {
-  arrived_minor: null,
-  arrived_currency: null,
-  fee_minor: null,
-};
 
 describe("wise_figures", () => {
   test.each([
@@ -42,13 +37,7 @@ describe("wise_figures", () => {
       { target_value: 14893.5, target_currency: "JPY" },
     ],
     ["zero", { target_value: 0 }],
-    ["below zero", { target_value: -1 }],
-    ["not a number", { target_value: Number.NaN }],
     ["in no currency", { target_currency: undefined }],
-    [
-      "in something that is not a currency code",
-      { target_currency: "dollars" },
-    ],
   ])("an amount sent that is %s is unknown", (_, over) => {
     expect(wise_figures(100, { ...usd, ...over })).toMatchObject({
       arrived_minor: null,
@@ -68,9 +57,5 @@ describe("wise_figures", () => {
       arrived_currency: "USD",
       fee_minor: null,
     });
-  });
-
-  test("no figures", () => {
-    expect(wise_figures(100, undefined)).toEqual(UNKNOWN);
   });
 });

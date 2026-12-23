@@ -1347,11 +1347,6 @@ describe("the partner event push", () => {
       fee: 113,
     });
     expect(schema_errors(data_schema("payout.settled"), row!.data)).toEqual([]);
-    expect(
-      (data_schema("payout.settled") as { required: string[] }).required
-    ).toEqual(
-      expect.arrayContaining(["arrived_amount", "arrived_currency", "fee"])
-    );
   });
 
   test("a real payment.updated event's data validates against its webhook's schema, pooled and routed", async () => {

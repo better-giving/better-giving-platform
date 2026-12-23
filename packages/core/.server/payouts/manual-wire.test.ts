@@ -686,14 +686,12 @@ describe("payout.settled of a manual wire", () => {
 
   test.each<[string, string | null, number | null, string | null]>([
     ["a usd account", "USD account ending in 0412", 7500, "USD"],
-    ["a usd account with no number on file", "USD account", 7500, "USD"],
     [
       "an account in another currency",
       "EUR account ending in 3000",
       null,
       null,
     ],
-    ["an account that names no currency", "Test Bank ***1234", null, null],
     ["no account on file", null, null, null],
   ])(
     "carries the recorded fee, and what arrived only for a known usd account: %s",

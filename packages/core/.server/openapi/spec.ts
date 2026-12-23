@@ -2397,7 +2397,7 @@ const PARTNER_PAYMENT = {
       type: "string",
       format: "date-time",
       description:
-        "When the gift was made, once the payment has settled: when the card was charged or the PayPal payment captured, the day a donor-advised fund's grant completed, or when a crypto deposit settled. A recurring collection has its own date. A refund or a dispute doesn't change it; the reversal has a date of its own. Until the payment settles, it is when the payment last changed.",
+        "When the gift was made, once the payment has settled: when the card or bank account was charged, when the PayPal payment was captured, the day a donor-advised fund's grant completed, or when a crypto deposit settled. Each recurring collection has its own date; for a card or bank account it is when the bill was made, which can be days before a retried charge succeeds. A refund or a dispute doesn't change it; the reversal has a date of its own. Until the payment settles, it is when the payment last changed.",
     },
     arrival: {
       type: "object",
@@ -2497,16 +2497,7 @@ const PARTNER_REVERSAL = {
 
 const PARTNER_PAYOUT_SETTLED = {
   type: "object",
-  required: [
-    "payout_id",
-    "amount",
-    "currency",
-    "settled_at",
-    "payment_ids",
-    "arrived_amount",
-    "arrived_currency",
-    "fee",
-  ],
+  required: ["payout_id", "amount", "currency", "settled_at", "payment_ids"],
   properties: {
     payout_id: { type: "string" },
     amount: {
@@ -2526,19 +2517,19 @@ const PARTNER_PAYOUT_SETTLED = {
       type: ["integer", "null"],
       minimum: 1,
       description:
-        "What the payout provider sent to the nonprofit's bank, in integer minor units of `arrived_currency` as ISO 4217 counts them: JPY has none, KWD has three decimals, and HUF and IDR have two. A bank in between can take a fee of its own, which isn't known here, so the bank can show less. Null when unknown.",
+        "What the payout provider sent to the nonprofit's bank, in integer minor units of `arrived_currency` as ISO 4217 counts them: JPY has none, KWD has three decimals, and HUF and IDR have two. A bank in between can take a fee of its own, which isn't known here, so the bank can show less. Null when unknown. An older event's `data` can lack it: read that as null.",
     },
     arrived_currency: {
       type: ["string", "null"],
       pattern: "^[A-Z]{3}$",
       description:
-        "The currency of `arrived_amount`, an ISO 4217 code. Null exactly when `arrived_amount` is.",
+        "The currency of `arrived_amount`, an ISO 4217 code. Null exactly when `arrived_amount` is. An older event's `data` can lack it: read that as null.",
     },
     fee: {
       type: ["integer", "null"],
       minimum: 0,
       description:
-        "What the payout provider took out of `amount`, in USD cents whatever `arrived_currency` is. When `arrived_currency` is USD and neither is null, `arrived_amount` and `fee` add up to `amount`. Null when unknown.",
+        "What the payout provider took out of `amount`, in USD cents whatever `arrived_currency` is. When `arrived_currency` is USD and neither is null, `arrived_amount` and `fee` add up to `amount`. Null when unknown. An older event's `data` can lack it: read that as null.",
     },
   },
 };
@@ -3736,7 +3727,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "list_events",
       summary: "Pull the nonprofit's events after a cursor",
       description:
-        "The same events Better Giving posts to the site's `/api/sponsor/events` (this document's `webhooks`, one per event type, with each type's `data`), for the ones a push missed. `seq` rises per nonprofit in commit order, so a reader that has seen `n` never finds a new event at or below it. Send `next_cursor` as the next `after`. `seq` is the order events were written, not the order things happened, so a late `payment.settled` never undoes a refund or dispute you have already applied. Events are kept 90 days; an `after` older than that, or past the newest event, answers 410 `cursor_expired`, whose `detail` names the newest `seq`. Unknown event types and fields are ignored.",
+        "The same events Better Giving posts to the nonprofit's webhook endpoints (`/webhook-endpoints`; this document's `webhooks`, one per event type, with each type's `data`), for the ones a push missed. `seq` rises per nonprofit in commit order, so a reader that has seen `n` never finds a new event at or below it. Send `next_cursor` as the next `after`. `seq` is the order events were written, not the order things happened, so a late `payment.settled` never undoes a refund or dispute you have already applied. Events are kept 90 days; an `after` older than that, or past the newest event, answers 410 `cursor_expired`, whose `detail` names the newest `seq`. Unknown event types and fields are ignored.",
       security: [{ partnerKey: [] }],
       parameters: [
         {
