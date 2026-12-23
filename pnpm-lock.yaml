@@ -502,8 +502,8 @@ importers:
         specifier: 6.5.0
         version: 6.5.0
       hono:
-        specifier: 5.0.4
-        version: 5.0.4
+        specifier: 5.0.5
+        version: 5.0.5
       isbot:
         specifier: 5.1.40
         version: 5.1.40
@@ -7670,8 +7670,8 @@ packages:
   hoist-non-react-statics@3.3.2:
     resolution: {integrity: sha512-/gGivxi8JPKWNm/W0jSmzcMPpfpPLc3dY/6GxhX2hQ9iGj3aDfklV4ET7NjKpSinLpJ5vafa9iiGIEZg10SfBw==}
 
-  hono@5.0.4:
-    resolution: {integrity: sha512-W/f29eDpgufXaNC7fciTRv5kWzK8clsJ5a6iK2qqqFA/z+t+Px7XkzV57TTwwOPLZEi2eCzYBEePyJ/vHQQ4nQ==}
+  hono@5.0.5:
+    resolution: {integrity: sha512-mvf36xYOsOlniL5LK7y1wyFKoF3YjoMDn82/IXNgTsYy9XXkpgr3/sfasrgo+ezNMwFjdS9uTOIjiHvtSztumw==}
     engines: {node: '>=22.12.0'}
 
   hotscript@1.0.13:
@@ -17945,7 +17945,7 @@ snapshots:
     dependencies:
       react-is: 16.13.1
 
-  hono@5.0.4: {}
+  hono@5.0.5: {}
 
   hotscript@1.0.13: {}
 
