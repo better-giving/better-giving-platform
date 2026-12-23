@@ -113,3 +113,7 @@ export const BANK_PAYOUT_LINE = `Bank payout: ${BANK_PAYOUT_SENTENCE.replace(/^W
  *  a "Payouts" heading */
 export const BANK_PAYOUT_LEAD =
   "We send a payout to your bank account every 3 days once your balance reaches your payout minimum.";
+
+/** the bank payout sentence for a nonprofit whose payouts staff send by hand */
+export const BY_HAND_PAYOUT_SENTENCE =
+  "Our team reviews and sends each payout to your bank account once your balance reaches your payout minimum.";

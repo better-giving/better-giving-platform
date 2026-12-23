@@ -7,6 +7,7 @@ import { referral_id } from "#/helpers/referral";
 import { resp } from "@/helpers/https";
 import { msg } from "@/queue";
 import type { Progress, TStatus } from "@/reg";
+import { paid_by_hand } from "@/reg/schema";
 import { org_slug } from "@/schemas";
 import { enqueue, in_dedupe_window } from "$/kit/queue";
 import { wise } from "$/kit/wise";
@@ -133,9 +134,8 @@ export const npo_new = async (
     url: r.o_website,
     referral_id: rid,
     stripe_account_id: r.o_stripe_account_id,
-    // the agreement pays these grantees in installments that staff approve
-    // against the project's budget, so the grants run must not pay them
-    payout_method: r.o_type === "us-model-c" ? "manual_wire" : "wise",
+    // the grants run skips a manual wire, so nothing goes out before staff send it
+    payout_method: paid_by_hand(r.o_type) ? "manual_wire" : "wise",
   };
 
   if (r.rm === "referral" && r.rm_referral_code) {

@@ -102,6 +102,11 @@ export const is_fs_type = (t: TOrgType | null | undefined) =>
 export const fs_details_type = (t: TOrgType | null | undefined) =>
   t === "us-npo-no-irs-letter" || t === "us-model-c";
 
+/** whether staff send this path's payouts by hand: the agreement pays path b
+ * grantees in installments that staff approve against the project's budget */
+export const paid_by_hand = (t: TOrgType | null | undefined) =>
+  t === "us-model-c";
+
 const unincorporated_group = "Unincorporated association";
 
 /** whether a path b grantee of this entity type may be paid to a responsible

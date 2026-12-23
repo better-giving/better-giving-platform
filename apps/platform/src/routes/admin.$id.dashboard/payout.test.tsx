@@ -4,7 +4,11 @@ import { render } from "vitest-browser-react";
 import type { TPayoutTo } from "@/payouts/payout-to";
 import { Payout } from "./payout";
 
-const render_payout = (to: TPayoutTo, bank_pending = false) => {
+const render_payout = (
+  to: TPayoutTo,
+  bank_pending = false,
+  by_hand = false
+) => {
   const Stub = createRoutesStub([
     {
       path: "/",
@@ -15,6 +19,7 @@ const render_payout = (to: TPayoutTo, bank_pending = false) => {
           next_payout="2026-11-08T00:00:00.000Z"
           to={to}
           bank_pending={bank_pending}
+          by_hand={by_hand}
         />
       ),
     },
@@ -37,6 +42,18 @@ describe("dashboard Payout", () => {
     await expect
       .element(screen.getByRole("link", { name: "Chase •4242" }))
       .toBeVisible();
+  });
+
+  test("paid by hand: waits for the team's review, with no date", async () => {
+    const screen = await render_payout(
+      { kind: "bank", summary: "Chase •4242" },
+      false,
+      true
+    );
+    await expect
+      .element(screen.getByText(/after our team reviews it\.$/))
+      .toBeVisible();
+    expect(screen.getByText(/2026/).query()).toBeNull();
   });
 
   test.each<TPayoutTo>([

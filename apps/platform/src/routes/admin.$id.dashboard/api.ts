@@ -33,6 +33,8 @@ export interface DashboardData extends IHoldFlags {
   payout_to: TPayoutTo;
   /** no default bank, and one filed waits for review */
   bank_pending: boolean;
+  /** staff send its payouts by hand, so `next_payout` is no promise */
+  by_hand: boolean;
   composition: IComposition;
   total_inv_value: number;
   campaign_count: number;
@@ -84,6 +86,7 @@ export const loader = async (x: Route.LoaderArgs) => {
     pm,
     payout_to: payout_to(pm, npo, stripe_env.connect_routing),
     bank_pending: !pm && in_review,
+    by_hand: npo?.payout_method === "manual_wire",
     composition: ltd.composition,
     total_inv_value: ltd.value,
     campaign_count: count,

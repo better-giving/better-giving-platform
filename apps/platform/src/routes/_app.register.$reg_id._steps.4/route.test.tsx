@@ -747,6 +747,17 @@ describe("registration step 4: choose how you get paid", () => {
           .toHaveTextContent(
             `The bank account must be in the name ${expected}.`
           );
+
+        // staff send these payouts by hand, so the saved card names no schedule
+        await submit_bank(screen).click();
+        await expect
+          .element(saved_bank(screen).getByText(/our team reviews and sends/i))
+          .toBeVisible();
+        expect(
+          saved_bank(screen)
+            .getByText(/every 3 days/)
+            .query()
+        ).toBeNull();
       },
       30_000
     );
