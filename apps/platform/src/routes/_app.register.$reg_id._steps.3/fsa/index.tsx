@@ -261,6 +261,7 @@ export function FsaForm(props: Props) {
           <Field
             {...register("o_project_name")}
             label="Project name"
+            placeholder="e.g. Clean Water for Kisumu Schools"
             required
             error={errors.o_project_name?.message}
           />
@@ -268,6 +269,8 @@ export function FsaForm(props: Props) {
             {...register("o_project_purpose")}
             type="textarea"
             label="Purpose"
+            rows={3}
+            placeholder="e.g. Give children at five rural schools safe drinking water, so fewer miss class from illness."
             required
             error={errors.o_project_purpose?.message}
           />
@@ -275,12 +278,15 @@ export function FsaForm(props: Props) {
             {...register("o_project_activities")}
             type="textarea"
             label="Main activities"
+            rows={3}
+            placeholder="e.g. Drill wells, install hand pumps, and train school staff to maintain them."
             required
             error={errors.o_project_activities?.message}
           />
           <Field
             {...register("o_project_locations")}
             label="Countries and locations"
+            placeholder="e.g. Kenya: Kisumu and Siaya counties"
             required
             error={errors.o_project_locations?.message}
           />
@@ -293,6 +299,8 @@ export function FsaForm(props: Props) {
                 type="textarea"
                 label="Expected budget for the next 12 months"
                 sub="The amount in U.S. dollars and the main costs."
+                rows={3}
+                placeholder="e.g. $40,000: $25,000 for wells and pumps, $10,000 for staff, $5,000 for training."
                 required
                 error={errors.o_project_budget_summary?.message}
               />
@@ -301,6 +309,10 @@ export function FsaForm(props: Props) {
                 type="textarea"
                 label="Responsible individuals"
                 sub="Name, role and email of each person who runs the project."
+                rows={4}
+                placeholder={
+                  "e.g. Jane Doe, Director, jane@example.org\nJohn Smith, Treasurer, john@example.org"
+                }
                 required
                 error={errors.o_project_individuals?.message}
               />
@@ -310,7 +322,9 @@ export function FsaForm(props: Props) {
             {...register("o_results_publication")}
             type="textarea"
             label="How results are made public"
-            sub="For example, a yearly report on your website or social media."
+            sub="Where you share them and how often."
+            rows={3}
+            placeholder="e.g. A yearly report with photos and costs, on our website and Facebook page."
             required
             error={errors.o_results_publication?.message}
           />

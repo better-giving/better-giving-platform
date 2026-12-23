@@ -419,6 +419,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
               onChange={(v) => budget_amount.onChange(dollar.unmask(v))}
               onBlur={budget_amount.onBlur}
               label="Expected budget for the next 12 months"
+              placeholder="e.g. $40,000"
               required
               inputMode="numeric"
               classes={{ container: "mt-6 sm:max-w-80" }}
@@ -428,6 +429,8 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
               {...register("budget_costs")}
               type="textarea"
               label="Main costs"
+              rows={3}
+              placeholder="e.g. $25,000 for wells and pumps, $10,000 for staff, $5,000 for training."
               classes={{ container: "mt-6" }}
               error={errors.budget_costs?.message}
             />
@@ -590,6 +593,7 @@ function PersonForm({
           <Field
             {...register("name")}
             label="Full name"
+            placeholder="e.g. Jane Doe"
             required
             autoComplete="off"
             error={errors.name?.message}
@@ -597,6 +601,7 @@ function PersonForm({
           <Field
             {...register("role")}
             label="Title or role"
+            placeholder="e.g. Program director"
             required
             error={errors.role?.message}
           />
@@ -605,6 +610,7 @@ function PersonForm({
           {...register("email")}
           type="email"
           label="Email"
+          placeholder="e.g. jane@example.org"
           required
           error={errors.email?.message}
         />
