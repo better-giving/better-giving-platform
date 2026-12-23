@@ -34,7 +34,7 @@ describe("server errors", () => {
     });
   });
 
-  test("the integration entry.server passes is @sentry/cloudflare's", async () => {
+  test("the integration setup_sentry passes is @sentry/cloudflare's", async () => {
     const cf = await import("@sentry/cloudflare");
     expect(sdk.requestDataIntegration).toBe(cf.requestDataIntegration);
   });

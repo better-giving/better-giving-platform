@@ -23,9 +23,7 @@ export { RateLimitWindow } from "./rate-limit-window";
 const PARTNER_PATH_PREFIX = "/api/partner/v1/";
 
 /** the partner api, apart from the server build, so a partner call to a new copy
- * of this worker doesn't wait for every page to load. loading it also sets
- * `sentry_options`, which withSentry reads before the handler: await it before
- * `partner_app.fetch` */
+ * of this worker doesn't wait for every page to load */
 const load_partner_api = () => import("$/partner-api/app");
 
 const server_build = () => import("virtual:react-router/server-build");
@@ -52,6 +50,18 @@ const partner_app = withSentry(sentry_options, {
   },
 });
 
+/** answers a partner call. loading the partner api sets what `sentry_options`
+ * returns, and withSentry reads that before the handler runs, so the load comes
+ * first: without it, a new copy's first call reports no errors */
+async function fetch_partner(
+  request: Request,
+  env: IWorkerEnv,
+  ctx: IWorkerCtx
+) {
+  await load_partner_api();
+  return partner_app.fetch(request, env, ctx);
+}
+
 /** Service Binding entrypoint for hosted tenants' Partner API requests
  * (`TenantPartner` in `hosting-dispatcher` and `hosting-platform`). authenticates
  * `npoId` by an argument only this worker passes (`IPartnerContext`) instead of a
@@ -68,9 +78,8 @@ export class PartnerInternal extends WorkerEntrypoint<IWorkerEnv> {
     ) {
       return new Response(null, { status: 404 });
     }
-    await load_partner_api();
     return partner_npo_als.run(npoId, () =>
-      partner_app.fetch(request, this.env, this.ctx)
+      fetch_partner(request, this.env, this.ctx)
     );
   }
 }
@@ -108,8 +117,7 @@ export default {
     if (limited) return with_security_headers(request, limited);
     return with_worker_cache(request, ctx, async () => {
       if (new URL(request.url).pathname.startsWith(PARTNER_PATH_PREFIX)) {
-        await load_partner_api();
-        const response = await partner_app.fetch(request, env, ctx);
+        const response = await fetch_partner(request, env, ctx);
         return with_security_headers(request, response);
       }
       // entry.server's setup_sentry, which runs when the build is first imported,

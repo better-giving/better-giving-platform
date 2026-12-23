@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { operations } from "../openapi/spec";
 
 const setup_sentry = vi.hoisted(() => vi.fn());
@@ -37,16 +37,33 @@ const call = (
     { npo_id: o.npo_id }
   );
 
+interface IRouteModule {
+  loader(): Promise<Response>;
+  action(): Promise<Response>;
+}
+const modules = import.meta.glob<IRouteModule>([
+  "./routes/*.ts",
+  "!./routes/*.test.ts",
+]);
+/** every documented call, with `x1` for each param, and the module it names */
 const documented = operations()
   .filter((o) => o.route.startsWith("partner-api/"))
-  .map((o) => [
-    o.method.toUpperCase(),
-    o.path.replace("/api/partner/v1", "").replace(/\{\w+\}/g, "x1"),
-  ])
-  .filter(([, path]) => path !== "/dashboard/banking/x1");
+  .map((o) => ({
+    method: o.method.toUpperCase(),
+    path: o.path.replace("/api/partner/v1", "").replace(/\{\w+\}/g, "x1"),
+    params: Object.fromEntries(
+      [...o.path.matchAll(/\{(\w+)\}/g)].map(([, name]) => [name, "x1"])
+    ),
+    file: `${o.route.replace("partner-api/", "./")}.ts`,
+  }))
+  // the stand-in's own route, called below
+  .filter((o) => o.path !== "/dashboard/banking/x1");
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 test("loading the app sets up error reporting", () => {
@@ -54,19 +71,24 @@ test("loading the app sets up error reporting", () => {
 });
 
 describe("routing", () => {
-  test.each(documented)("%s %s is served, to a key", async (method, path) => {
-    const res = await call(method, path);
-    expect(res.status).toBe(401);
-    expect(res.headers.get("content-type")).toBe("application/problem+json");
-    expect(res.headers.get("cache-control")).toBe("no-store");
-  });
+  // guards the order of ROUTES too: a fixed segment below the param beside it
+  // would reach the param's module
+  test.each(documented)(
+    "$method $path reaches the module documented for it, and needs a key",
+    async ({ method, path, params, file }) => {
+      const handler = vi.spyOn(
+        await modules[file](),
+        method === "GET" ? "loader" : "action"
+      );
 
-  test.each(["documents", "applications", "requirements", "currencies"])(
-    "/dashboard/banking/%s is its own route, not a bank id",
-    async (segment) => {
-      await call("GET", `/dashboard/banking/${segment}`);
-      await call("POST", `/dashboard/banking/${segment}`);
-      expect(bank).not.toHaveBeenCalled();
+      const res = await call(method, path);
+
+      expect(handler).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ params })
+      );
+      expect(res.status).toBe(401);
+      expect(res.headers.get("content-type")).toBe("application/problem+json");
+      expect(res.headers.get("cache-control")).toBe("no-store");
     }
   );
 

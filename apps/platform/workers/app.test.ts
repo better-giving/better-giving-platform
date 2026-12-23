@@ -11,15 +11,25 @@ const handled = vi.hoisted(() => ({
 const grants_execute = vi.hoisted(() => vi.fn());
 const partner_events_tick = vi.hoisted(() => vi.fn());
 
+const loaded = vi.hoisted(() => new Set<string>());
+// what was loaded each time the sdk read its options
+const loaded_at_options = vi.hoisted((): string[][] => []);
+type IFetch = (request: Request, env: unknown, ctx: unknown) => unknown;
+// as the sdk does, reads the options on each call, before the handler runs
 const with_sentry = vi.hoisted(() =>
-  vi.fn((_opts: unknown, handler: unknown) => handler)
+  vi.fn((options: (env: unknown) => unknown, handler: { fetch: IFetch }) => ({
+    ...handler,
+    fetch: (...args: Parameters<IFetch>) => {
+      options(args[1]);
+      return handler.fetch(...args);
+    },
+  }))
 );
 // the entry's collaborators, with the real db scope between them: the
 // point is what the entry hands each one
 vi.mock("@sentry/cloudflare", () => ({
   withSentry: with_sentry,
 }));
-const loaded = vi.hoisted(() => new Set<string>());
 vi.mock("virtual:react-router/server-build", () => {
   loaded.add("server build");
   return {};
@@ -43,7 +53,12 @@ vi.mock("react-router", async (original) => ({
     return new Response(handled.body);
   },
 }));
-vi.mock("#/errors/sentry.server", () => ({ sentry_options: () => ({}) }));
+vi.mock("#/errors/sentry.server", () => ({
+  sentry_options: () => {
+    loaded_at_options.push([...loaded]);
+    return {};
+  },
+}));
 vi.mock("$/pg/db", async () => {
   const { create_db_scope } = await import("$/pg/db-scope");
   return { ...create_db_scope(() => ({ db: {}, close })) };
@@ -98,7 +113,7 @@ afterEach(() => {
 
 // first in the file to call the worker: a module stays loaded once a test
 // has loaded it
-test("a partner call loads the partner api and not the pages", async () => {
+test("a partner call loads the partner api, before error reporting starts, and not the pages", async () => {
   const url = "https://x.test/api/partner/v1/readiness";
   await new PartnerInternal(make_ctx().ctx, {} as never).fetchForNpo(
     42,
@@ -107,6 +122,7 @@ test("a partner call loads the partner api and not the pages", async () => {
   await worker.fetch(new Request(url), {} as never, make_ctx().ctx);
 
   expect(partner_fetch).toHaveBeenCalledTimes(2);
+  expect(loaded_at_options[0]).toEqual(["partner api"]);
   expect([...loaded]).toEqual(["partner api"]);
 });
 
