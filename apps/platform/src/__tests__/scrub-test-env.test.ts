@@ -46,6 +46,8 @@ describe("scrub_ambient_credentials", () => {
     });
     process.env.OPENAI_API_KEY = "sk-ambient-test";
     process.env.HOSTING_TOKEN = "hosting-ambient-test";
+    // with it set, the config starts the test selection plugin in this worker.
+    delete process.env.GITHUB_ACTIONS;
 
     const resolved =
       typeof vite_config === "function"
