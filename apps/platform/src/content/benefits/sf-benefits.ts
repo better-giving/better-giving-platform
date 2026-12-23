@@ -1,5 +1,5 @@
 import icon4 from "#/assets/images/bg-logo-leaf-bg.webp";
-import { app_name } from "#/constants/env";
+import { app_name } from "@/constants/env";
 import icon1 from "./icons/roadmap1_wb.webp";
 import icon2 from "./icons/roadmap2_wb.webp";
 import icon3 from "./icons/roadmap3_wb.webp";

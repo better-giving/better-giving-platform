@@ -6,15 +6,10 @@ import {
 import { safeParse } from "valibot";
 import { to_auth } from "#/.server/auth";
 import { reg_user } from "#/pages/registration/data/reg-user";
-import {
-  GRANT_STEP,
-  grant_open,
-  routes,
-  steps,
-} from "#/pages/registration/routes";
 import type { Reg$IdData } from "#/pages/registration/types";
 import { resp } from "@/helpers/https";
 import { Progress } from "@/reg/progress";
+import { GRANT_STEP, grant_open, routes, steps } from "@/reg/routes";
 import { reg_id, type TStatus } from "@/reg/schema";
 import { stripe as stripe_env } from "$/env";
 import { reg_get } from "$/pg/queries/registration";

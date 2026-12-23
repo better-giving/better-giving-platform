@@ -1,8 +1,8 @@
 import { ArrowDownToLine, CircleCheck } from "lucide-react";
 import { href, Link, useNavigation, useRouteLoaderData } from "react-router";
-import { next_step } from "#/pages/registration/routes";
 import type { Reg$IdData } from "#/pages/registration/types";
 import { Progress } from "@/reg/progress";
+import { next_step } from "@/reg/routes";
 import type { SignerCompleteQueryParams } from "./types";
 
 export default function Success({

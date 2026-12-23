@@ -14,8 +14,8 @@ import type { FormButtonsProps } from "../types";
 import { RecipientDetailsForm } from "./recipient-details-form";
 
 const reported = vi.hoisted(() => [] as [string, unknown][]);
-vi.mock("#/errors/report", async (orig) => ({
-  ...(await orig<typeof import("#/errors/report")>()),
+vi.mock("@/errors/report", async (orig) => ({
+  ...(await orig<typeof import("@/errors/report")>()),
   report_error: (e: unknown) => {
     reported.push(["error", e]);
   },

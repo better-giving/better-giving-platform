@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 
 const npos_batch_get = vi.hoisted(() => vi.fn());
 const wise = vi.hoisted(() => ({ v2_account: vi.fn() }));
@@ -17,7 +17,7 @@ vi.mock("$/pg/queries/npo", () => ({ npos_batch_get }));
 vi.mock("$/kit/wise", () => ({ wise }));
 vi.mock("$/kit/queue", () => ({ enqueue: vi.fn() }));
 vi.mock("#/.server/toast", () => ({ redirectWithSuccess: vi.fn() }));
-vi.mock("#/errors/report", () => ({
+vi.mock("@/errors/report", () => ({
   report_degraded_null: () => null,
   report_degraded: vi.fn(),
 }));

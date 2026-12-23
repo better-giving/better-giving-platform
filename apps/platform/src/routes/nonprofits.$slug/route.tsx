@@ -1,13 +1,13 @@
 import { href } from "react-router";
 import { Footer } from "#/components/footer";
 import { DappLogo } from "#/components/image";
-import { app_name, base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
 import { Partners } from "#/pages/@sections/partners";
 import { Products } from "#/pages/@sections/products";
 import { Steps } from "#/pages/@sections/steps";
 import { Testimonials } from "#/pages/@sections/testimonials";
 import { Underdog } from "#/pages/@sections/underdog";
+import { app_name, base_url } from "@/constants/env";
 import type { Route } from "./+types/route";
 import { animal_rescue } from "./contexts/animal-rescue";
 import { arts_culture } from "./contexts/arts-culture";

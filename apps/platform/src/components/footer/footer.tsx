@@ -8,7 +8,7 @@ import {
   INTERCOM_HELP,
   socials,
   TERMS_OF_USE_NPO,
-} from "#/constants/urls";
+} from "@/constants/urls";
 import { NewsletterForm } from "./newsletter-form";
 
 type Props = {

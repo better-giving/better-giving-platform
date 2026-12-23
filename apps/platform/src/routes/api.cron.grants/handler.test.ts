@@ -22,7 +22,7 @@ const after_snapshot = vi.hoisted(() => ({
   current: null as null | (() => Promise<void>),
 }));
 
-vi.mock("#/errors/report", () => ({ report_error: report_error_mock }));
+vi.mock("@/errors/report", () => ({ report_error: report_error_mock }));
 vi.mock("$/env", () => ({
   stage: "test",
   wise: { profile_id: "1" },

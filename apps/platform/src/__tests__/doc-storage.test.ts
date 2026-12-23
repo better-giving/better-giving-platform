@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { OLD_PRIVATE, OLD_PUBLIC } from "#/__tests__/fixtures/doc-origins";
-import { doc_args } from "#/__tests__/fixtures/route-args";
 import { loader } from "#/routes/api.docs";
 import { doc_href } from "@/docs";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { store_doc } from "$/blob-upload";
 import { may_store_doc } from "$/doc-access";
 import { doc_url_aliases } from "$/pg/schema/doc-alias";

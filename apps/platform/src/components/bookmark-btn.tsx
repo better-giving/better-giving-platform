@@ -3,10 +3,10 @@ import { Arrow, Content, Tooltip } from "@better-giving/ui/tooltip";
 import { Heart } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { report_error } from "#/errors/report";
 import { login_url } from "#/helpers/login-url";
 import { use_user } from "#/hooks/use-user";
 import type { INpoBookmark } from "#/types/user";
+import { report_error } from "@/errors/report";
 
 interface IBookmarkBtn {
   npo: INpoBookmark;

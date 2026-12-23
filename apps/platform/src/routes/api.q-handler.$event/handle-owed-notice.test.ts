@@ -32,15 +32,15 @@ vi.mock("@/terms", async (io) => ({
 const send_email_or_throw = vi.hoisted(() => vi.fn(async (_: any) => ({})));
 vi.mock("$/email", () => ({ send_email_or_throw }));
 const report_error = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 const send_alert = vi.hoisted(() => vi.fn(async (_: any) => {}));
 vi.mock("$/kit/slack", () => ({ fiat_monitor: { send_alert } }));
 
 import { eq, sql } from "drizzle-orm";
 import type { ReactElement } from "react";
 import { render } from "react-email";
-import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { emails } from "@/constants/common";
+import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import type { DbOrTx } from "$/pg/queries/helpers";
 import {
   credit_owed,

@@ -1,6 +1,6 @@
-import { currency_precision } from "#/helpers/stripe";
 import type { ICurrencyFv } from "#/types/currency";
 import { ru } from "@/helpers/decimal";
+import { currency_precision } from "@/helpers/stripe";
 
 /**
  * a preferred currency may replace the opening dollars, and an untouched

@@ -2,9 +2,9 @@ import { and, asc, eq, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
 import { neonConfig, Pool } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-serverless";
 import ws from "ws";
-import type { Db } from "../.server/pg/db";
-import { payouts, settlements } from "../.server/pg/schema/payout";
-import { CANCELLED, DELIVERED_STATES, ON_PATH } from "../lib/payouts/wise-path";
+import type { Db } from "../../../packages/core/.server/pg/db";
+import { payouts, settlements } from "../../../packages/core/.server/pg/schema/payout";
+import { CANCELLED, DELIVERED_STATES, ON_PATH } from "../../../packages/core/lib/payouts/wise-path";
 
 /**
  * brings the payout history from before "a payout settles when Wise reports it

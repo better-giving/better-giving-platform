@@ -12,7 +12,7 @@ const referrer_donations = vi.hoisted(() => vi.fn());
 const pending_earnings = vi.hoisted(() => vi.fn());
 const payout_ltd_get = vi.hoisted(() => vi.fn());
 const npo_default_bapp = vi.hoisted(() => vi.fn());
-vi.mock("#/.server/referrals", () => ({ referred_by }));
+vi.mock("$/referrals", () => ({ referred_by }));
 vi.mock("$/pg/queries/dist", async (orig) => ({
   ...(await orig<object>()),
   referrer_donations,

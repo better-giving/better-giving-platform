@@ -1,7 +1,7 @@
 import { ExtLink } from "@better-giving/ui";
-import { app_name } from "#/constants/env";
-import { PRIVACY_POLICY, TERMS_OF_USE_DONOR } from "#/constants/urls";
 import { DEDUCTIBILITY_STATEMENT } from "@/constants/common";
+import { app_name } from "@/constants/env";
+import { PRIVACY_POLICY, TERMS_OF_USE_DONOR } from "@/constants/urls";
 
 interface Props {
   classes?: string;

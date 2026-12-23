@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { alert_text } from "#/__tests__/fixtures/alert-text";
+import { alert_text } from "$/__tests__/fixtures/alert-text";
 
 const intent_retrieve_mock = vi.hoisted(() => vi.fn());
 const donation_get_mock = vi.hoisted(() => vi.fn());
@@ -29,7 +29,7 @@ vi.mock("$/pg/queries/donation", () => ({
   donation_get: donation_get_mock,
   donation_by_sttl_id: donation_by_sttl_id_mock,
 }));
-// the reversal and the dispute record are `.server/refund/`'s ground; here
+// the reversal and the dispute record are `$/refund/`'s ground; here
 // they are the boundary, and `../dispute.test.ts` runs them for real
 vi.mock("$/refund/reverse", () => ({
   reverse_charge: reverse_charge_mock,
@@ -39,7 +39,7 @@ vi.mock("$/refund/dispute", () => ({
   dispute_won: dispute_won_mock,
   dispute_opened: dispute_opened_mock,
 }));
-// the transfers are `.server/stripe-connect/`'s; `../routed.test.ts` runs them
+// the transfers are `$/stripe-connect/`'s; `../routed.test.ts` runs them
 vi.mock("$/stripe-connect/release", async (importOriginal) => {
   const real =
     await importOriginal<typeof import("$/stripe-connect/release")>();
@@ -56,7 +56,7 @@ vi.mock("$/stripe-connect/reverse", () => ({
 }));
 vi.mock("$/pg/db", () => ({ db: {} }));
 vi.mock("$/pg/queries/dispute", () => ({ dispute_close: dispute_close_mock }));
-vi.mock("#/errors/report", () => ({ report_error: report_error_mock }));
+vi.mock("@/errors/report", () => ({ report_error: report_error_mock }));
 vi.mock("$/kit/slack", () => ({
   fiat_monitor: { send_alert: send_alert_mock },
 }));

@@ -7,7 +7,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
@@ -26,7 +26,7 @@ vi.mock("$/pg/db", () => ({
 }));
 
 const { seed_fund, seed_npo, seed_user } =
-  await import("#/__tests__/fixtures/funds");
+  await import("$/__tests__/fixtures/funds");
 const { user } = await import("$/pg/schema/auth");
 const { campaigns } = await import("$/pg/schema/campaign");
 const { dists } = await import("$/pg/schema/dist");
@@ -36,7 +36,7 @@ const { npos } = await import("$/pg/schema/npo");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { loader } = await import("./api");
 const { meta } = await import("./route");
-const { base_url } = await import("#/constants/env");
+const { base_url } = await import("@/constants/env");
 
 let npo_id: number;
 let creator_id: string;

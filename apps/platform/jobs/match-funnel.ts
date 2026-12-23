@@ -1,4 +1,4 @@
-import { match_funnel } from "../.server/pg/queries/match";
+import { match_funnel } from "../../../packages/core/.server/pg/queries/match";
 
 /**
  * print the employer-matching funnel for an environment.

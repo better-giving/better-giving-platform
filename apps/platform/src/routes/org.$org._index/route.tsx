@@ -9,8 +9,8 @@ import { Intro } from "#/components/org-page/layouts/intro";
 import type { IOrgLayout } from "#/components/org-page/layouts/types";
 import { richtext_styles } from "#/components/rich-text";
 import { to_excerpt } from "#/components/rich-text/helpers";
-import { app_name, base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
+import { app_name, base_url } from "@/constants/env";
 import {
   normalize_layout,
   type TOrgLayout,

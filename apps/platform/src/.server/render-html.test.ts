@@ -11,13 +11,13 @@ import {
 } from "react-router";
 import { jsx } from "react/jsx-runtime";
 import { describe, expect, test, vi } from "vitest";
-import { report_error } from "#/errors/report";
 import type { ISentryConfig } from "#/errors/sentry-config";
 import { Layout } from "#/root-layout";
+import { report_error } from "@/errors/report";
 import { render_html } from "./render-html";
 
-vi.mock("#/errors/report", async (original) => ({
-  ...(await original<typeof import("#/errors/report")>()),
+vi.mock("@/errors/report", async (original) => ({
+  ...(await original<typeof import("@/errors/report")>()),
   report_error: vi.fn(),
 }));
 

@@ -1,6 +1,6 @@
 import type { PDFDocument, PDFPage } from "pdf-lib";
 import { rgb } from "pdf-lib";
-import { socials } from "#/constants/urls";
+import { socials } from "@/constants/urls";
 import { blue, fs, w } from "../styles";
 import { add_link, draw_wrapped, hex } from "./layout";
 import type { Fonts, Images } from "./types";

@@ -149,7 +149,6 @@ import { betterAuth } from "better-auth/minimal";
 import { admin } from "better-auth/plugins/admin";
 import { eq } from "drizzle-orm";
 import { auth_options, login_link_plugin } from "#/.server/auth/options";
-import { reset_rate_limits } from "#/.server/auth/rate-limit";
 import { seed_password_user } from "#/__tests__/fixtures/password-user";
 import { referral_id } from "#/helpers/referral";
 import {
@@ -172,6 +171,7 @@ import SignupPage, {
   loader as signup_loader,
 } from "#/routes/_app.signup._index/route";
 import SuccessPage from "#/routes/_app.signup.success/route";
+import { reset_rate_limits } from "$/auth/rate-limit";
 import * as schema from "$/pg/schema";
 import {
   account,

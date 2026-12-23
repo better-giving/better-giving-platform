@@ -8,8 +8,8 @@ import {
   it,
   vi,
 } from "vitest";
-import { alert_text } from "#/__tests__/fixtures/alert-text";
 import type { Alert } from "@/slack";
+import { alert_text } from "$/__tests__/fixtures/alert-text";
 import { fiat_monitor } from "$/kit/slack";
 import type { DbOrTx } from "$/pg/queries/helpers";
 import type { TestDb } from "$/pg/test-utils/pglite";
@@ -43,7 +43,7 @@ vi.mock("$/pg/db", () => ({
 }));
 vi.mock("$/kit/queue", () => ({ enqueue: enqueue_mock }));
 vi.mock("$/kit/slack", () => ({ fiat_monitor: { send_alert: vi.fn() } }));
-vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 
 const { action } = await import("./route");
 const { owed_for_donation, recover_owed } = await import("$/pg/queries/owed");
@@ -61,7 +61,7 @@ const {
   name_card_gift,
   seed_card_gift,
   seed_paid_commission,
-} = await import("#/__tests__/fixtures/card-gift");
+} = await import("$/__tests__/fixtures/card-gift");
 
 const OPENED_UNIX = 1_790_000_000;
 const OPENED = new Date(OPENED_UNIX * 1000).toISOString();

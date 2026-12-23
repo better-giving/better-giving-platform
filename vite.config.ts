@@ -28,7 +28,7 @@ const generated = [
   "packages/ui/src/styles/themes/**",
   "apps/platform/public/scripts/**",
   "apps/platform/src/scripts/**/*.json",
-  "apps/platform/.server/pg/migrations/**",
+  "packages/core/.server/pg/migrations/**",
   "apps/platform/public/mockServiceWorker.js",
   "apps/platform/src/types/sanity.types.ts",
   "apps/platform/public/.well-known/**",
@@ -161,6 +161,10 @@ export default defineConfig({
     // (jsx, paths, react-router types).
     "{apps/platform/**/*.{ts,tsx},packages/types/blog/**/*.ts}":
       "pnpm exec tsc-files -p apps/platform/tsconfig.json",
+    "apps/partner-api/**/*.ts":
+      "pnpm exec tsc-files -p apps/partner-api/tsconfig.json",
+    "packages/core/**/*.ts":
+      "pnpm exec tsc-files -p packages/core/tsconfig.json",
     "apps/blog/**/*.{ts,tsx}": "pnpm exec tsc-files -p apps/blog/tsconfig.json",
     "packages/emails/**/*.{ts,tsx}":
       "pnpm exec tsc-files -p packages/emails/tsconfig.json",

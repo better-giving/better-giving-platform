@@ -5,8 +5,8 @@ import {
 } from "emails";
 import { auth } from "#/.server/auth/auth";
 import { mint_resume_link } from "#/.server/auth/resume-link";
-import { report_error } from "#/errors/report";
 import { doc_href } from "@/docs";
+import { report_error } from "@/errors/report";
 import type { CompanyProperties, ContactProperties } from "@/hubspot";
 import type { IRegCreatedPayload } from "@/queue";
 import { Progress } from "@/reg/progress";

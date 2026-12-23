@@ -9,7 +9,7 @@ import {
   test,
   vi,
 } from "vitest";
-import { seed_npo } from "#/__tests__/fixtures/funds";
+import { seed_npo } from "$/__tests__/fixtures/funds";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
@@ -27,7 +27,7 @@ vi.mock("$/email", () => ({
   send_email: async () => ({}),
   send_email_or_throw: async () => ({}),
 }));
-vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 
 import { handle_don_dist } from "#/routes/api.q-handler.$event/handle-don-dist";
 import { app } from "$/env";

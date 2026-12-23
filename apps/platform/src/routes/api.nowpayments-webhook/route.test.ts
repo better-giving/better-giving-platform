@@ -9,10 +9,8 @@ const send_alert_mock = vi.hoisted(() => vi.fn());
 vi.mock("@sentry/core", () => ({
   captureException: capture_exception_mock,
 }));
-vi.mock("$/env", () => ({
-  nowpayments: { ipn_secret: "ipn-secret" },
-  stage: "test",
-}));
+vi.mock("$/env", () => ({ stage: "test" }));
+vi.mock("$/env-site", () => ({ nowpayments_ipn_secret: "ipn-secret" }));
 vi.mock("$/kit/slack", () => ({
   aws_monitor: { send_alert: send_alert_mock },
 }));

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { seed_fund, seed_npo, seed_user } from "#/__tests__/fixtures/funds";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { seed_fund, seed_npo, seed_user } from "$/__tests__/fixtures/funds";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { user_fund_memberships } from "$/pg/schema/user";
 import type { TestDb } from "$/pg/test-utils/pglite";
 

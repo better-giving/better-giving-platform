@@ -1,8 +1,8 @@
 import type { MetaDescriptor } from "react-router";
 import { describe, expect, test } from "vitest";
 import { split_suits } from "#/components/compare/format";
-import { base_url } from "#/constants/env";
 import { compare_pages } from "#/content/compare/data";
+import { base_url } from "@/constants/env";
 import { loader, meta } from "./route";
 
 type Meta = (MetaDescriptor & Record<string, unknown>)[];

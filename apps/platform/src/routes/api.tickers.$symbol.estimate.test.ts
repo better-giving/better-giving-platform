@@ -8,7 +8,7 @@ vi.mock("$/kit/finnhub", () => ({
   finnhub: async () => quote.res ?? Response.json(quote),
 }));
 const reported = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error: reported }));
+vi.mock("@/errors/report", () => ({ report_error: reported }));
 
 import { loader } from "./api.tickers.$symbol.estimate";
 

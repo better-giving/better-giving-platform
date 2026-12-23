@@ -74,7 +74,7 @@ export interface Source {
  *  is skipped — it spells its own needles out — so pass its `import.meta.url`.
  *  `transform` is how a sweep that reads raw text rather than `className=`
  *  attributes blanks comments before the search runs. `roots` are
- *  repo-relative; a dot-named one (`apps/platform/.server`) is walked, though
+ *  repo-relative; a dot-named one (`packages/core/.server`) is walked, though
  *  dot-named entries below a root are not. */
 export function sources_of(
   meta_url: string,

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 
 const q = vi.hoisted(() => ({
   bapp_approve: vi.fn(),
@@ -18,7 +18,7 @@ vi.mock("$/kit/wise", () => ({ wise }));
 vi.mock("$/payouts/resend-returned", () => hold);
 vi.mock("$/kit/queue", () => queue);
 vi.mock("#/.server/toast", () => ({ redirectWithSuccess: vi.fn() }));
-vi.mock("#/errors/report", () => ({ report_degraded_null: () => null }));
+vi.mock("@/errors/report", () => ({ report_degraded_null: () => null }));
 const form = vi.hoisted(() => ({
   data: { type: "approved" } as Record<string, unknown>,
 }));

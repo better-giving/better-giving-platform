@@ -34,8 +34,8 @@ vi.mock("@paypal/paypal-js/sdk-v6", () => {
 });
 
 const report_error = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", async (orig) => ({
-  ...(await orig<typeof import("#/errors/report")>()),
+vi.mock("@/errors/report", async (orig) => ({
+  ...(await orig<typeof import("@/errors/report")>()),
   report_error,
 }));
 

@@ -26,8 +26,8 @@ import fonts_css from "../../../../../../../packages/ui/src/styles/fonts.css?raw
 // `report_error`, so this is the only way to tell a paged defect apart from a
 // prompt the donor simply reads and corrects.
 const reported = vi.hoisted(() => [] as unknown[]);
-vi.mock("#/errors/report", async (orig) => ({
-  ...(await orig<typeof import("#/errors/report")>()),
+vi.mock("@/errors/report", async (orig) => ({
+  ...(await orig<typeof import("@/errors/report")>()),
   report_error: (e: unknown) => {
     reported.push(e);
   },

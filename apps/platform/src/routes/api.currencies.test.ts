@@ -12,7 +12,7 @@ vi.mock("$/kit/stripe", () => ({
   },
 }));
 const reported = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error: reported }));
+vi.mock("@/errors/report", () => ({ report_error: reported }));
 
 const { loader } = await import("./api.currencies");
 

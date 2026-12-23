@@ -74,7 +74,7 @@ const screen = await render(<Component />);
 
 ### DB mock (PGLite proxy)
 
-Paths below are for a test in `src/`; from a test **inside `.server/`**, use relative sibling paths (`../pg/db`, `../pg/test-utils/pglite`) per root `AGENTS.md` → Architecture:
+Paths below are for a test in `src/`; from a test **inside `packages/core/.server/`**, use relative sibling paths (`../pg/db`, `../pg/test-utils/pglite`) per root `AGENTS.md` → Architecture:
 
 ```tsx
 import type { TestDb } from "$/pg/test-utils/pglite";

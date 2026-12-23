@@ -9,7 +9,7 @@ vi.mock("$/pg/queries/fund", () => ({
   fund_search: fund_search_mock,
   fund_npo_memberof: fund_npo_memberof_mock,
 }));
-vi.mock("#/errors/report", () => ({ report_error: report_error_mock }));
+vi.mock("@/errors/report", () => ({ report_error: report_error_mock }));
 
 // the shape neon's http driver throws when the fetch never reaches the server
 const unreachable = () =>

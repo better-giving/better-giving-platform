@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { Config } from "@react-router/dev/config";
 import { sentryOnBuildEnd } from "@sentry/react-router";
-import { uploads_sourcemaps } from "./lib/env";
+import { uploads_sourcemaps } from "../../packages/core/lib/env";
 import { BUGSINK_URL } from "./utils/bugsink";
 
 export default {

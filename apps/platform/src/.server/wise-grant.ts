@@ -1,4 +1,4 @@
-import { app } from "$/env";
+import { session_secret } from "$/env-site";
 
 /** proof that the signed-in user is the one who created this Wise recipient.
  *
@@ -24,7 +24,7 @@ const b64url = (bytes: ArrayBuffer): string => {
 const key = async () =>
   crypto.subtle.importKey(
     "raw",
-    enc.encode(app.session_secret),
+    enc.encode(session_secret),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"]

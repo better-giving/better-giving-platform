@@ -1,8 +1,8 @@
 import { href, Link } from "react-router";
 import { BANNER_POST_SLUG } from "#/components/chrome/announcement-banner";
-import { app_name, base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
 import { CtaBand } from "#/pages/@sections/cta-band";
+import { app_name, base_url } from "@/constants/env";
 import type { Route } from "./+types/route";
 import { EthicsChecklist } from "./ethics-checklist";
 

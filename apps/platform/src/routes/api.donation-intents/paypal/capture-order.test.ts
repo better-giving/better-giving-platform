@@ -15,7 +15,7 @@ vi.mock("$/pg/db", () => ({ db: {} }));
 vi.mock("$/pg/queries/donation", () => ({
   donation_update: donation_update_mock,
 }));
-vi.mock("#/errors/report", () => ({
+vi.mock("@/errors/report", () => ({
   report_error: report_error_mock,
   report_degraded: report_degraded_mock,
 }));

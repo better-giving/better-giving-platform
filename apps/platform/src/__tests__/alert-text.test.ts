@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Alert } from "@/slack";
-import { alert_text } from "./fixtures/alert-text";
+import { alert_text } from "$/__tests__/fixtures/alert-text";
 
 const alert: Alert = {
   from: "charge-dispute-production",

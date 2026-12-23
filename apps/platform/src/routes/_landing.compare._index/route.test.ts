@@ -1,6 +1,6 @@
 import type { MetaDescriptor } from "react-router";
 import { describe, expect, test } from "vitest";
-import { base_url } from "#/constants/env";
+import { base_url } from "@/constants/env";
 import { loader, meta } from "./route";
 
 describe("compare index meta", () => {

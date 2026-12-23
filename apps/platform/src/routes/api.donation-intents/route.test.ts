@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IDonationIntent } from "@/donations/schema";
-import type { Ctx, IntentResult } from "./types";
+import type { Ctx, IntentResult } from "$/donation-intents/types";
 
 const stripe_intent_mock = vi.hoisted(() => vi.fn());
 const paypal_intent_mock = vi.hoisted(() => vi.fn());
@@ -13,10 +13,18 @@ const npo_program_get_mock = vi.hoisted(() => vi.fn());
 const form_get_mock = vi.hoisted(() => vi.fn());
 const campaign_by_id_mock = vi.hoisted(() => vi.fn());
 
-vi.mock("./stripe", () => ({ stripe_intent: stripe_intent_mock }));
-vi.mock("./paypal", () => ({ paypal_intent: paypal_intent_mock }));
-vi.mock("./crypto", () => ({ crypto_intent: crypto_intent_mock }));
-vi.mock("./chariot", () => ({ chariot_intent: chariot_intent_mock }));
+vi.mock("$/donation-intents/stripe", () => ({
+  stripe_intent: stripe_intent_mock,
+}));
+vi.mock("$/donation-intents/paypal", () => ({
+  paypal_intent: paypal_intent_mock,
+}));
+vi.mock("$/donation-intents/crypto", () => ({
+  crypto_intent: crypto_intent_mock,
+}));
+vi.mock("$/donation-intents/chariot", () => ({
+  chariot_intent: chariot_intent_mock,
+}));
 vi.mock("./paypal/capture-order", () => ({
   capture_order: capture_order_mock,
 }));

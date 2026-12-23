@@ -1,6 +1,6 @@
 import { Marquee } from "@ark-ui/react/marquee";
 import { motion } from "motion/react";
-import { static_url } from "#/constants/urls";
+import { static_url } from "@/constants/urls";
 import { Stats } from "./stats";
 
 const logo_url = (num: number) => static_url(`partners/${num}.webp`);

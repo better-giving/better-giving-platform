@@ -1,10 +1,10 @@
-// The Worker consumer runs application handlers from Cloudflare Queues.
-// Scheduled runs and donation splits have their own recovery rules.
-import { report_error } from "#/errors/report";
 import {
   recover_npo,
   run_handler,
 } from "#/routes/api.q-handler.$event/handlers";
+// The Worker consumer runs application handlers from Cloudflare Queues.
+// Scheduled runs and donation splits have their own recovery rules.
+import { report_error } from "@/errors/report";
 import {
   CRON_TICK,
   type EnvelopeKind,

@@ -44,7 +44,7 @@ const before_lock = vi.hoisted(() => ({
   current: null as null | ((tx: any, id: string) => Promise<void>),
 }));
 
-vi.mock("#/errors/report", () => ({
+vi.mock("@/errors/report", () => ({
   report_error: report_error_mock,
   report_degraded: report_degraded_mock,
   report_resp: (e: any) => new Response(e?.message ?? "error", { status: 500 }),
@@ -118,7 +118,7 @@ vi.mock("$/pg/db", () => ({
 const { action } = await import("./route");
 const { PayPalApiError } = await import("@better-giving/paypal");
 const { report_error: real_report_error } =
-  await vi.importActual<typeof import("#/errors/report")>("#/errors/report");
+  await vi.importActual<typeof import("@/errors/report")>("@/errors/report");
 const { donation_get, donation_put, donation_update } =
   await import("$/pg/queries/donation");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
@@ -149,9 +149,9 @@ const { donation_takes } = await import("$/pg/schema/take");
 const { bal_txs } = await import("$/pg/schema/bal-tx");
 const { loss_logs } = await import("$/pg/schema/revenue");
 const { balance_of, disputes_of, PAID_GRANT, seed_card_gift } =
-  await import("#/__tests__/fixtures/card-gift");
+  await import("$/__tests__/fixtures/card-gift");
 const { events_of, seed_partner, seed_partner_recurring, with_events_broken } =
-  await import("#/__tests__/fixtures/partner");
+  await import("$/__tests__/fixtures/partner");
 const { reconcile_events } = await import("$/partner/reconcile");
 const { retry_stops } = await import("$/partner/recurring-stop");
 
