@@ -29,3 +29,7 @@ export function api_error(
     },
   });
 }
+
+/** what a url under `/api/` that no endpoint serves answers */
+export const no_endpoint = (): Response =>
+  api_error("not_found", "No API endpoint matches this path.");

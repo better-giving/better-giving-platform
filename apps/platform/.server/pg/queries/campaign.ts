@@ -12,7 +12,7 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
-import { to_text } from "#/components/rich-text/helpers";
+import { to_text } from "@/helpers/portable-text";
 import type { DonateMethodId, IIncrement, TFrequency } from "@/schemas";
 import { db } from "../db";
 import { is_foreign_key_violation } from "../errors";

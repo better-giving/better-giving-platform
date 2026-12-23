@@ -1,8 +1,12 @@
-import type { RouterContextProvider } from "react-router";
 import * as v from "valibot";
 import { get_site } from "../hosting/registry";
 import type { Db } from "../pg/db";
-import { type Bucket, type LiveKey, open_key } from "./gate";
+import {
+  type Bucket,
+  type IPartnerContext,
+  type LiveKey,
+  open_key,
+} from "./gate";
 import { type IMember, MemberEmail, member_list } from "./members";
 import { problem } from "./problem";
 
@@ -15,8 +19,6 @@ export interface IOpenMember {
   member: IMember;
 }
 
-type PartnerContext = Pick<Readonly<RouterContextProvider>, "get">;
-
 /** a `/dashboard*` call: the hosted site's own key (its Service Binding, or
  * the bearer key its site row names), charged against `bucket`, and a member
  * the site's most recent list gives money access. the nonprofit is taken from the key. the
@@ -26,7 +28,7 @@ export async function open_member(
   db: Db,
   request: Request,
   bucket: Bucket,
-  context?: PartnerContext
+  context?: IPartnerContext
 ): Promise<IOpenMember | Response> {
   const key = await open_key(db, request, bucket, context);
   if (key instanceof Response) return key;

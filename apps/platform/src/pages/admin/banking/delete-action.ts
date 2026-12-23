@@ -4,12 +4,12 @@ import { admin_ctx } from "#/.server/auth";
 import { dataWithError, redirectWithSuccess } from "#/.server/toast";
 import { resp } from "@/helpers/https";
 import { $int_gte1 } from "@/schemas";
+import { DEFAULT_DELETE_REFUSED, METHOD_NOT_FOUND } from "$/banking/messages";
 import {
   bapp_delete_guarded,
   bapp_get,
   bapps_by_status,
 } from "$/pg/queries/banking";
-import { DEFAULT_DELETE_REFUSED, METHOD_NOT_FOUND } from "./messages";
 
 type TArgs = Pick<
   LoaderFunctionArgs | ActionFunctionArgs,

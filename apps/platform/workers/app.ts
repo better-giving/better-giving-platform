@@ -4,12 +4,8 @@ import { withSentry } from "@sentry/cloudflare";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { createRequestHandler, RouterContextProvider } from "react-router";
 import { sentry_options } from "#/errors/sentry.server";
-import {
-  cloudflare_context,
-  type IWorkerCtx,
-  type IWorkerEnv,
-  partner_internal_npo_context,
-} from "$/cloudflare";
+import type { IWorkerCtx, IWorkerEnv } from "$/cloudflare";
+import { cloudflare_context } from "$/cloudflare-context";
 import { with_db_scope } from "$/pg/db";
 import { with_worker_cache } from "./cache";
 import type { IQueueBatch } from "./queue";
@@ -26,20 +22,18 @@ export { RateLimitWindow } from "./rate-limit-window";
 
 const PARTNER_PATH_PREFIX = "/api/partner/v1/";
 
+/** the partner api, apart from the server build, so a partner call to a new copy
+ * of this worker doesn't wait for every page to load. loading it also sets
+ * `sentry_options`, which withSentry reads before the handler: await it before
+ * `partner_app.fetch` */
+const load_partner_api = () => import("$/partner-api/app");
+
 const server_build = () => import("virtual:react-router/server-build");
 const handler = createRequestHandler(server_build, import.meta.env.MODE);
 
-function dispatch_router(
-  request: Request,
-  env: IWorkerEnv,
-  ctx: IWorkerCtx,
-  partner_npo_id?: number
-) {
+function dispatch_router(request: Request, env: IWorkerEnv, ctx: IWorkerCtx) {
   const context = new RouterContextProvider();
   context.set(cloudflare_context, { env, ctx });
-  if (partner_npo_id !== undefined) {
-    context.set(partner_internal_npo_context, partner_npo_id);
-  }
   // a pool of its own: workerd hangs a request that reuses another's socket
   return with_db_scope(ctx, () => handler(request, context));
 }
@@ -50,15 +44,18 @@ const partner_npo_als = new AsyncLocalStorage<number>();
 // re-install its global AsyncLocalStorage context strategy per RPC call (which
 // breaks scope isolation for concurrent requests).
 const partner_app = withSentry(sentry_options, {
-  fetch(request: Request, env: IWorkerEnv, ctx: IWorkerCtx) {
-    return dispatch_router(request, env, ctx, partner_npo_als.getStore());
+  async fetch(request: Request, _env: IWorkerEnv, ctx: IWorkerCtx) {
+    const { partner_api } = await load_partner_api();
+    return with_db_scope(ctx, async () =>
+      partner_api.fetch(request, { npo_id: partner_npo_als.getStore() })
+    );
   },
 });
 
 /** Service Binding entrypoint for hosted tenants' Partner API requests
  * (`TenantPartner` in `hosting-dispatcher` and `hosting-platform`). authenticates
- * `npoId` via an unforgeable RouterContextProvider entry instead of a bearer
- * key, and refuses any path outside `/api/partner/v1/`. */
+ * `npoId` by an argument only this worker passes (`IPartnerContext`) instead of a
+ * bearer key, and refuses any path outside `/api/partner/v1/`. */
 export class PartnerInternal extends WorkerEntrypoint<IWorkerEnv> {
   async fetchForNpo(npoId: number, request: Request): Promise<Response> {
     if (!Number.isInteger(npoId) || npoId <= 0) {
@@ -71,7 +68,7 @@ export class PartnerInternal extends WorkerEntrypoint<IWorkerEnv> {
     ) {
       return new Response(null, { status: 404 });
     }
-    await server_build();
+    await load_partner_api();
     return partner_npo_als.run(npoId, () =>
       partner_app.fetch(request, this.env, this.ctx)
     );
@@ -110,7 +107,12 @@ export default {
     );
     if (limited) return with_security_headers(request, limited);
     return with_worker_cache(request, ctx, async () => {
-      // entry.server's Sentry.init, which runs when the build is first imported,
+      if (new URL(request.url).pathname.startsWith(PARTNER_PATH_PREFIX)) {
+        await load_partner_api();
+        const response = await partner_app.fetch(request, env, ctx);
+        return with_security_headers(request, response);
+      }
+      // entry.server's setup_sentry, which runs when the build is first imported,
       // is what sentry_options reads, and withSentry reads it before the handler
       // (the scheduled handler below too)
       await server_build();

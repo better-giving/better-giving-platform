@@ -20,9 +20,9 @@ import {
 } from "#/__tests__/fixtures/partner-dashboard";
 import {
   donation_amounts,
-  fee_terms,
   whole_dollar_amounts,
 } from "#/components/donation/common/amounts";
+import { fee_terms } from "@/donations/form-terms";
 import { API_ERROR_STATUS } from "@/helpers/api-error";
 import { rd } from "@/helpers/decimal";
 import { min_fee_allowance } from "@/helpers/donation";
@@ -131,6 +131,7 @@ vi.mock("$/blob-store", async () => {
 });
 
 const ROUTES_DIR = new URL("../../src/routes/", import.meta.url);
+const PARTNER_ROUTES_DIR = new URL("../partner-api/routes/", import.meta.url);
 const CONNECTOR_DIR = new URL("../connector/", import.meta.url);
 
 type Handler = (args: unknown) => Response | Promise<Response>;
@@ -138,9 +139,13 @@ type RouteModule = { loader?: Handler; action?: Handler };
 const modules = import.meta.glob<RouteModule>([
   "/src/routes/api.*.ts",
   "/src/routes/connector.v1.*.ts",
+  "/.server/partner-api/routes/*.ts",
   "!**/*.test.ts",
 ]);
-const route_module = (id: string) => modules[`/src/routes/${id}.ts`]();
+/** the file a route id names, from the app's root */
+const route_file = (id: string) =>
+  id.startsWith("partner-api/") ? `.server/${id}.ts` : `src/routes/${id}.ts`;
+const route_module = (id: string) => modules[`/${route_file(id)}`]();
 const route_source_of = (path: string) =>
   readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
@@ -185,6 +190,12 @@ const has_route_module = (dir: string) =>
       existsSync(new URL(`${dir}/route${ext}`, ROUTES_DIR)) ||
       existsSync(new URL(`${dir}/index${ext}`, ROUTES_DIR))
   );
+
+/** the partner api's route ids */
+const partner_route_ids = () =>
+  readdirSync(PARTNER_ROUTES_DIR)
+    .filter((f) => !f.endsWith(".test.ts"))
+    .map((f) => `partner-api/routes/${f.replace(/\.ts$/, "")}`);
 
 /** route ids under the documented prefixes: a file's name without its
  * extension, or a folder route's name */
@@ -266,9 +277,9 @@ const keyed_npo = async (tag: string) => {
 };
 
 describe("openapi drift", () => {
-  test("every api.* and connector.v1.* route is documented or excluded", () => {
+  test("every api.*, connector.v1.* and partner api route is documented or excluded", () => {
     const documented = new Set(operations().map((o) => o.route));
-    const ids = api_route_ids();
+    const ids = [...api_route_ids(), ...partner_route_ids()];
     expect(
       ids.filter((id) => !documented.has(id) && !(id in EXCLUDED))
     ).toEqual([]);
@@ -288,9 +299,9 @@ describe("openapi drift", () => {
 
   test("every operation is on exactly one surface, and its route is under that surface's prefix", () => {
     const prefix: Record<string, RegExp> = {
-      public: /^api\.(?!partner\.)/,
+      public: /^api\./,
       connector: /^connector\.v1\./,
-      partner: /^api\.partner\.v1\./,
+      partner: /^partner-api\/routes\//,
     };
     for (const o of operations()) {
       expect(o.op.tags, o.op.operationId).toHaveLength(1);
@@ -485,7 +496,7 @@ describe("openapi drift", () => {
     }
   };
   const readiness_get = async (token?: string) => {
-    const mod = await route_module("api.partner.v1.readiness");
+    const mod = await route_module("partner-api/routes/readiness");
     if (!mod.loader) throw new Error("readiness loader");
     return mod.loader({
       request: new Request("https://bg.test/api/partner/v1/readiness", {
@@ -627,7 +638,7 @@ describe("openapi drift", () => {
 
   test("a public operation's 4xx are the api_error codes its route sends", () => {
     for (const o of of_surface("public")) {
-      const source = route_source_of(`src/routes/${o.route}.ts`);
+      const source = route_source_of(route_file(o.route));
       const sent = [...source.matchAll(/api_error\(\s*"(\w+)"/g)]
         .map((m) => API_ERROR_STATUS[m[1] as keyof typeof API_ERROR_STATUS])
         .filter((s) => s < 500);
@@ -647,7 +658,7 @@ describe("openapi drift", () => {
   test("a connector operation's handler answers a throw with its documented 500", () => {
     for (const o of operations()) {
       if (!o.route.startsWith("connector.v1.")) continue;
-      const source = route_source_of(`src/routes/${o.route}.ts`);
+      const source = route_source_of(route_file(o.route));
       const handler = o.method === "get" ? "loader" : "action";
       expect(source, `${o.method} ${o.route}`).toMatch(
         new RegExp(`export const ${handler} = connector_route\\(`)
@@ -680,7 +691,7 @@ describe("openapi drift", () => {
       ...WEBHOOK_RESULTS,
     ]);
     const ids = operations()
-      .filter((o) => o.route.startsWith("api.partner.v1.webhook-endpoints"))
+      .filter((o) => o.route.startsWith("partner-api/routes/webhook-endpoints"))
       .map((o) => `${o.method} ${o.path.replace("/api/partner/v1", "")}`)
       .sort();
     expect(ids).toEqual(
@@ -1560,7 +1571,7 @@ describe("balance body against the published schema", () => {
         type: "pending",
       });
     }
-    const mod = await route_module("api.partner.v1.balance");
+    const mod = await route_module("partner-api/routes/balance");
     if (!mod.loader) throw new Error("balance loader");
     const res = await mod.loader({
       request: new Request("https://bg.test/api/partner/v1/balance", {
@@ -1755,7 +1766,7 @@ describe("history body against the published schemas", () => {
       settled_id: "tr-hist-schema",
       settled_date: paid_at,
     });
-    const mod = await route_module("api.partner.v1.history");
+    const mod = await route_module("partner-api/routes/history");
     if (!mod.loader) throw new Error("history loader");
     const res = await mod.loader({
       request: new Request("https://bg.test/api/partner/v1/history", {
@@ -1989,44 +2000,44 @@ describe("dashboard bodies against the published schemas", () => {
   test("every dashboard endpoint's real body validates, and a field the schema omits fails", async () => {
     const id = await seeded();
     const cases: [string, string, keyof typeof doc.components.schemas][] = [
-      ["api.partner.v1.dashboard", "/dashboard", "PartnerDashboard"],
+      ["partner-api/routes/dashboard", "/dashboard", "PartnerDashboard"],
       [
-        "api.partner.v1.dashboard_.payouts",
+        "partner-api/routes/dashboard.payouts",
         "/dashboard/payouts",
         "PartnerDashboardPayouts",
       ],
       [
-        "api.partner.v1.dashboard_.grants",
+        "partner-api/routes/dashboard.grants",
         "/dashboard/grants",
         "PartnerDashboardGrants",
       ],
       [
-        "api.partner.v1.dashboard_.savings",
+        "partner-api/routes/dashboard.savings",
         "/dashboard/savings",
         "PartnerDashboardSavings",
       ],
       [
-        "api.partner.v1.dashboard_.investments",
+        "partner-api/routes/dashboard.investments",
         "/dashboard/investments",
         "PartnerDashboardInvestments",
       ],
       [
-        "api.partner.v1.dashboard_.banking",
+        "partner-api/routes/dashboard.banking",
         "/dashboard/banking",
         "PartnerDashboardBanking",
       ],
       [
-        "api.partner.v1.dashboard_.referrals",
+        "partner-api/routes/dashboard.referrals",
         "/dashboard/referrals",
         "PartnerDashboardReferrals",
       ],
       [
-        "api.partner.v1.dashboard_.referrals_.earnings",
+        "partner-api/routes/dashboard.referrals.earnings",
         "/dashboard/referrals/earnings",
         "PartnerDashboardEarnings",
       ],
       [
-        "api.partner.v1.dashboard_.referrals_.payouts",
+        "partner-api/routes/dashboard.referrals.payouts",
         "/dashboard/referrals/payouts",
         "PartnerDashboardRefPayouts",
       ],
@@ -2167,7 +2178,7 @@ describe("dashboard bodies against the published schemas", () => {
 
     const method = await body_of(
       id,
-      "api.partner.v1.dashboard_.banking_.$bank_id",
+      "partner-api/routes/dashboard.banking.$bank_id",
       "/dashboard/banking/101",
       { bank_id: "101" }
     );
@@ -2224,7 +2235,7 @@ describe("dashboard bodies against the published schemas", () => {
     };
 
     const minimum = await write(
-      "api.partner.v1.dashboard_.payout-minimum",
+      "partner-api/routes/dashboard.payout-minimum",
       "/dashboard/payout-minimum",
       "PUT",
       { minimum_minor: 25000 },
@@ -2238,7 +2249,7 @@ describe("dashboard bodies against the published schemas", () => {
     ).toEqual([]);
 
     const allocation = await write(
-      "api.partner.v1.dashboard_.allocation",
+      "partner-api/routes/dashboard.allocation",
       "/dashboard/allocation",
       "PUT",
       { grants_pct: 50, savings_pct: 30, investments_pct: 20 },
@@ -2257,7 +2268,7 @@ describe("dashboard bodies against the published schemas", () => {
     ).toEqual(["$.allocation.cash_pct: not in schema"]);
 
     const transfer = await write(
-      "api.partner.v1.dashboard_.transfers",
+      "partner-api/routes/dashboard.transfers",
       "/dashboard/transfers",
       "POST",
       { from: "savings", amount_minor: 3000 },
@@ -2272,7 +2283,7 @@ describe("dashboard bodies against the published schemas", () => {
     ).toEqual([]);
 
     const withdrawal = await write(
-      "api.partner.v1.dashboard_.withdrawals",
+      "partner-api/routes/dashboard.withdrawals",
       "/dashboard/withdrawals",
       "POST",
       { from: "savings", amount_minor: 2000 },
@@ -2288,7 +2299,7 @@ describe("dashboard bodies against the published schemas", () => {
 
     // an investments withdrawal carries no payout, and the schema says so
     const pending = await write(
-      "api.partner.v1.dashboard_.withdrawals",
+      "partner-api/routes/dashboard.withdrawals",
       "/dashboard/withdrawals",
       "POST",
       { from: "investments", amount_minor: 1000 },
@@ -2304,7 +2315,7 @@ describe("dashboard bodies against the published schemas", () => {
 
     // already the default, so this answers without queueing a message
     const made_default = await write(
-      "api.partner.v1.dashboard_.banking_.$bank_id_.default",
+      "partner-api/routes/dashboard.banking.$bank_id.default",
       "/dashboard/banking/101/default",
       "POST",
       {},
@@ -2320,7 +2331,7 @@ describe("dashboard bodies against the published schemas", () => {
     ).toEqual([]);
 
     const statement = await write(
-      "api.partner.v1.dashboard_.banking_.documents",
+      "partner-api/routes/dashboard.banking.documents",
       "/dashboard/banking/documents?filename=statement.pdf",
       "POST",
       new TextEncoder().encode("%PDF-1.7\n%statement\n"),
@@ -2346,7 +2357,7 @@ describe("dashboard bodies against the published schemas", () => {
     );
     vi.stubGlobal("fetch", wise_fetch);
     const application = await write(
-      "api.partner.v1.dashboard_.banking_.applications",
+      "partner-api/routes/dashboard.banking.applications",
       "/dashboard/banking/applications",
       "POST",
       {
@@ -2374,7 +2385,7 @@ describe("dashboard bodies against the published schemas", () => {
       bank_summary: "Chase ****5678",
     });
     const deleted = await write(
-      "api.partner.v1.dashboard_.banking_.$bank_id",
+      "partner-api/routes/dashboard.banking.$bank_id",
       "/dashboard/banking/102",
       "DELETE",
       {},
@@ -2389,7 +2400,11 @@ describe("dashboard bodies against the published schemas", () => {
     ).toEqual([]);
 
     // proves the check is live: a field the route sends but the schema omits
-    const dash = await body_of(id, "api.partner.v1.dashboard", "/dashboard");
+    const dash = await body_of(
+      id,
+      "partner-api/routes/dashboard",
+      "/dashboard"
+    );
     expect(
       schema_errors(doc.components.schemas.PartnerDashboard as Json, {
         ...dash,

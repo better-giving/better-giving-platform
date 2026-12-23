@@ -1,5 +1,3 @@
-import { createContext } from "react-router";
-
 // the subset of workerd's ExecutionContext server code calls. the full type
 // ships in the workers runtime types, which this project does not load: they
 // redeclare dom globals the browser code types against.
@@ -28,11 +26,6 @@ export interface IWorkerEnv {
   TENANT_INGRESS?: IFetcherBinding;
 }
 
-export interface ICloudflare {
-  env: IWorkerEnv;
-  ctx: IWorkerCtx;
-}
-
 // `cloudflare:workers` exists only inside workerd (and under vitest, where
 // vite.config.ts aliases it). a node or bun script that imports shared server
 // modules (jobs/layout-review.ts reaches email and blob storage through the
@@ -42,10 +35,3 @@ const workers = await import("cloudflare:workers").catch(() => undefined);
 
 /** the worker's bindings, or undefined outside workerd */
 export const worker_bindings = () => workers?.env;
-
-/** set by workers/app.ts on every request; reading it outside one throws */
-export const cloudflare_context = createContext<ICloudflare>();
-
-/** trusted nonprofit id set only by `PartnerInternal.fetchForNpo` in
- * `workers/app.ts`. unforgeable from HTTP headers; null on public requests */
-export const partner_internal_npo_context = createContext<number | null>(null);

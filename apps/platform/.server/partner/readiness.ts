@@ -2,16 +2,6 @@ import { createHash } from "node:crypto";
 import { ADDRESS_LINES, EIN, LEGAL_NAME } from "@better-giving/brand";
 import { is_custom, tokens_list } from "@better-giving/crypto";
 import { eq, sql } from "drizzle-orm";
-import {
-  fee_terms,
-  type IFeeTerms,
-} from "#/components/donation/common/amounts";
-import {
-  all_method_ids,
-  freqs_shown,
-  usd_option,
-} from "#/components/donation/common/constants";
-import { tip_formats } from "#/components/donation/types";
 import { CHARIOT_CONNECT_SDK } from "#/constants/chariot";
 import {
   chariot_connect_id,
@@ -20,6 +10,14 @@ import {
 } from "#/constants/env";
 import { PRIVACY_POLICY_PATH, TERMS_OF_USE_DONOR_PATH } from "#/constants/urls";
 import { DEDUCTIBILITY_STATEMENT, logo_url } from "@/constants/common";
+import {
+  all_method_ids,
+  fee_terms,
+  freqs_shown,
+  type IFeeTerms,
+  tip_formats,
+  usd_option,
+} from "@/donations/form-terms";
 import { to_units } from "@/helpers/decimal";
 import type { IMsg } from "@/queue/types";
 import type { DonateMethodId, TFrequency } from "@/schemas";

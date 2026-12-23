@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
-import { to_text } from "#/components/rich-text/helpers";
 import { report_error } from "#/errors/report";
 import { CAMPAIGN_SLUG_MAX } from "@/campaign";
+import { to_text } from "@/helpers/portable-text";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { campaign_members, campaigns } from "../pg/schema/campaign";
 import { npos } from "../pg/schema/npo";

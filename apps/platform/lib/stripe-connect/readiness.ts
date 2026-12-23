@@ -56,3 +56,8 @@ export const connect_status = (
   }
   return "pending";
 };
+
+/** a Stripe account counts as set up in any status Stripe holds it in, ready
+ *  or not; a disconnected one no longer does */
+export const is_linked = (s: TConnectStatus) =>
+  s === "incomplete" || s === "pending" || s === "ready";

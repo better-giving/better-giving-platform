@@ -11,7 +11,6 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
-import { to_text } from "#/components/rich-text/helpers";
 import type {
   IFund,
   IFundItem,
@@ -23,6 +22,7 @@ import type {
   IFundsSearchObj,
   IFundUpdate,
 } from "@/campaign/schema";
+import { to_text } from "@/helpers/portable-text";
 import type { IPageKeyed } from "@/types/api";
 import { db } from "../db";
 import { user } from "../schema/auth";

@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import { to_text } from "#/components/rich-text/helpers";
+import { to_text } from "@/helpers/portable-text";
 import type { IProgram, IProgramDb } from "@/npo";
 import type {
   IMilestoneNew,

@@ -1,11 +1,8 @@
 import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
-import {
-  all_method_ids,
-  freqs_default,
-} from "#/components/donation/common/constants";
-import { to_text } from "#/components/rich-text/helpers";
 import type { TCampaignStatus } from "@/campaign";
 import { fund_closes_at } from "@/campaign/is-open";
+import { all_method_ids, freqs_default } from "@/donations/form-terms";
+import { to_text } from "@/helpers/portable-text";
 import type { DonateMethodId, IIncrement, TFrequency } from "@/schemas";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { reachable_npos } from "../pg/queries/npo-access";

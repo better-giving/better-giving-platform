@@ -1,5 +1,4 @@
 import { eq, like } from "drizzle-orm";
-import type { RouterContextProvider } from "react-router";
 import {
   afterAll,
   beforeAll,
@@ -16,6 +15,7 @@ import {
   site_get,
 } from "#/__tests__/fixtures/partner-dashboard";
 import type { TestDb } from "../pg/test-utils/pglite";
+import type { IPartnerContext } from "./gate";
 
 const t = vi.hoisted(() => ({ current: null as TestDb | null }));
 const report_error = vi.hoisted(() => vi.fn());
@@ -47,7 +47,7 @@ const key_for = (npo_id: number) =>
 const open = (args: unknown) => {
   const { request, context } = args as {
     request: Request;
-    context: RouterContextProvider;
+    context: IPartnerContext;
   };
   return open_member(as_db(db()), request, "read", context);
 };

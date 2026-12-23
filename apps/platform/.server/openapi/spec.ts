@@ -49,8 +49,8 @@ import { wire_schema } from "./wire-schema";
 type Method = "get" | "post" | "patch" | "put" | "delete";
 type Json = Record<string, unknown>;
 
-/** one documented operation, and the route module (file under src/routes,
- * no extension) that serves it */
+/** one documented operation, and the route module that serves it: a file under
+ * src/routes, or `partner-api/routes/<file>` for the partner api, no extension */
 export interface IOperation {
   route: string;
   path: string;
@@ -2966,7 +2966,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
   });
   return [
     {
-      route: "api.partner.v1.webhook-endpoints",
+      route: "partner-api/routes/webhook-endpoints",
       path: "/api/partner/v1/webhook-endpoints",
       method: "get",
       op: {
@@ -2994,7 +2994,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
       },
     },
     {
-      route: "api.partner.v1.webhook-endpoints",
+      route: "partner-api/routes/webhook-endpoints",
       path: "/api/partner/v1/webhook-endpoints",
       method: "post",
       op: {
@@ -3032,7 +3032,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
       },
     },
     {
-      route: "api.partner.v1.webhook-endpoints_.$id",
+      route: "partner-api/routes/webhook-endpoints.$id",
       path: "/api/partner/v1/webhook-endpoints/{id}",
       method: "get",
       op: {
@@ -3047,7 +3047,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
       },
     },
     {
-      route: "api.partner.v1.webhook-endpoints_.$id",
+      route: "partner-api/routes/webhook-endpoints.$id",
       path: "/api/partner/v1/webhook-endpoints/{id}",
       method: "patch",
       op: {
@@ -3081,7 +3081,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
       },
     },
     {
-      route: "api.partner.v1.webhook-endpoints_.$id",
+      route: "partner-api/routes/webhook-endpoints.$id",
       path: "/api/partner/v1/webhook-endpoints/{id}",
       method: "delete",
       op: {
@@ -3098,7 +3098,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
       },
     },
     {
-      route: "api.partner.v1.webhook-endpoints_.$id.[test]",
+      route: "partner-api/routes/webhook-endpoints.$id.send-test",
       path: "/api/partner/v1/webhook-endpoints/{id}/test",
       method: "post",
       op: {
@@ -3118,7 +3118,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
       },
     },
     {
-      route: "api.partner.v1.webhook-endpoints_.$id.rotate-secret",
+      route: "partner-api/routes/webhook-endpoints.$id.rotate-secret",
       path: "/api/partner/v1/webhook-endpoints/{id}/rotate-secret",
       method: "post",
       op: {
@@ -3142,7 +3142,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
       },
     },
     {
-      route: "api.partner.v1.webhook-endpoints_.$id.deliveries",
+      route: "partner-api/routes/webhook-endpoints.$id.deliveries",
       path: "/api/partner/v1/webhook-endpoints/{id}/deliveries",
       method: "get",
       op: {
@@ -3196,7 +3196,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
     },
     {
       route:
-        "api.partner.v1.webhook-endpoints_.$id.deliveries_.$event_id.resend",
+        "partner-api/routes/webhook-endpoints.$id.deliveries.$event_id.resend",
       path: "/api/partner/v1/webhook-endpoints/{id}/deliveries/{event_id}/resend",
       method: "post",
       op: {
@@ -3227,7 +3227,7 @@ const webhook_endpoint_ops = (): IOperation[] => {
 
 const partner_ops = (): IOperation[] => [
   {
-    route: "api.partner.v1.readiness",
+    route: "partner-api/routes/readiness",
     path: "/api/partner/v1/readiness",
     method: "get",
     op: {
@@ -3244,7 +3244,7 @@ const partner_ops = (): IOperation[] => [
     },
   },
   {
-    route: "api.partner.v1.tokens.$code.estimate",
+    route: "partner-api/routes/tokens.$code.estimate",
     path: "/api/partner/v1/tokens/{code}/estimate",
     method: "get",
     op: {
@@ -3272,7 +3272,7 @@ const partner_ops = (): IOperation[] => [
     },
   },
   {
-    route: "api.partner.v1.balance",
+    route: "partner-api/routes/balance",
     path: "/api/partner/v1/balance",
     method: "get",
     op: {
@@ -3291,7 +3291,7 @@ const partner_ops = (): IOperation[] => [
     },
   },
   {
-    route: "api.partner.v1.members",
+    route: "partner-api/routes/members",
     path: "/api/partner/v1/members",
     method: "put",
     op: {
@@ -3351,7 +3351,7 @@ const partner_ops = (): IOperation[] => [
     },
   },
   {
-    route: "api.partner.v1.notification-address",
+    route: "partner-api/routes/notification-address",
     path: "/api/partner/v1/notification-address",
     method: "put",
     op: {
@@ -3424,7 +3424,7 @@ const partner_ops = (): IOperation[] => [
     },
   },
   {
-    route: "api.partner.v1.payments",
+    route: "partner-api/routes/payments",
     path: "/api/partner/v1/payments",
     method: "post",
     op: {
@@ -3500,7 +3500,7 @@ const partner_ops = (): IOperation[] => [
     },
   },
   {
-    route: "api.partner.v1.payments_.$id",
+    route: "partner-api/routes/payments.$id",
     path: "/api/partner/v1/payments/{id}",
     method: "get",
     op: {
@@ -3526,7 +3526,7 @@ const partner_ops = (): IOperation[] => [
     },
   },
   {
-    route: "api.partner.v1.recurring",
+    route: "partner-api/routes/recurring",
     path: "/api/partner/v1/recurring",
     method: "post",
     op: {
@@ -3569,7 +3569,7 @@ const partner_ops = (): IOperation[] => [
     },
   },
   {
-    route: "api.partner.v1.recurring_.$id",
+    route: "partner-api/routes/recurring.$id",
     path: "/api/partner/v1/recurring/{id}",
     method: "get",
     op: {
@@ -3595,7 +3595,7 @@ const partner_ops = (): IOperation[] => [
     },
   },
   {
-    route: "api.partner.v1.recurring_.$id.cancel",
+    route: "partner-api/routes/recurring.$id.cancel",
     path: "/api/partner/v1/recurring/{id}/cancel",
     method: "post",
     op: {
@@ -3628,7 +3628,7 @@ const partner_ops = (): IOperation[] => [
     },
   },
   {
-    route: "api.partner.v1.wallet-hosts",
+    route: "partner-api/routes/wallet-hosts",
     path: "/api/partner/v1/wallet-hosts",
     method: "get",
     op: {
@@ -3645,7 +3645,7 @@ const partner_ops = (): IOperation[] => [
     },
   },
   {
-    route: "api.partner.v1.wallet-hosts",
+    route: "partner-api/routes/wallet-hosts",
     path: "/api/partner/v1/wallet-hosts",
     method: "put",
     op: {
@@ -3691,7 +3691,7 @@ const partner_ops = (): IOperation[] => [
     },
   },
   {
-    route: "api.partner.v1.events",
+    route: "partner-api/routes/events",
     path: "/api/partner/v1/events",
     method: "get",
     op: {
@@ -3752,7 +3752,7 @@ const partner_ops = (): IOperation[] => [
     },
   },
   {
-    route: "api.partner.v1.history",
+    route: "partner-api/routes/history",
     path: "/api/partner/v1/history",
     method: "get",
     op: {
@@ -3799,7 +3799,7 @@ const partner_ops = (): IOperation[] => [
   },
   ...webhook_endpoint_ops(),
   {
-    route: "api.partner.v1.reversals_.$id",
+    route: "partner-api/routes/reversals.$id",
     path: "/api/partner/v1/reversals/{id}",
     method: "get",
     op: {
@@ -3865,14 +3865,14 @@ function dashboard_ops(): IOperation[] {
   });
   return [
     get(
-      "api.partner.v1.dashboard",
+      "partner-api/routes/dashboard",
       "/api/partner/v1/dashboard",
       "get_dashboard",
       "Get the nonprofit's money dashboard overview",
       "PartnerDashboard"
     ),
     get(
-      "api.partner.v1.dashboard_.payouts",
+      "partner-api/routes/dashboard.payouts",
       "/api/partner/v1/dashboard/payouts",
       "get_dashboard_payouts",
       "Get the nonprofit's payouts",
@@ -3880,7 +3880,7 @@ function dashboard_ops(): IOperation[] {
       true
     ),
     get(
-      "api.partner.v1.dashboard_.grants",
+      "partner-api/routes/dashboard.grants",
       "/api/partner/v1/dashboard/grants",
       "get_dashboard_grants",
       "Get the nonprofit's grants",
@@ -3888,7 +3888,7 @@ function dashboard_ops(): IOperation[] {
       true
     ),
     get(
-      "api.partner.v1.dashboard_.savings",
+      "partner-api/routes/dashboard.savings",
       "/api/partner/v1/dashboard/savings",
       "get_dashboard_savings",
       "Get the nonprofit's savings",
@@ -3896,7 +3896,7 @@ function dashboard_ops(): IOperation[] {
       true
     ),
     get(
-      "api.partner.v1.dashboard_.investments",
+      "partner-api/routes/dashboard.investments",
       "/api/partner/v1/dashboard/investments",
       "get_dashboard_investments",
       "Get the nonprofit's investments",
@@ -3904,14 +3904,14 @@ function dashboard_ops(): IOperation[] {
       true
     ),
     get(
-      "api.partner.v1.dashboard_.banking",
+      "partner-api/routes/dashboard.banking",
       "/api/partner/v1/dashboard/banking",
       "get_dashboard_banking",
       "Get the nonprofit's banking",
       "PartnerDashboardBanking"
     ),
     get(
-      "api.partner.v1.dashboard_.banking_.$bank_id",
+      "partner-api/routes/dashboard.banking.$bank_id",
       "/api/partner/v1/dashboard/banking/{bank_id}",
       "get_dashboard_bank_method",
       "Get one of the nonprofit's filed bank accounts",
@@ -3927,14 +3927,14 @@ function dashboard_ops(): IOperation[] {
     ),
     ...dash_banking_ops(),
     get(
-      "api.partner.v1.dashboard_.referrals",
+      "partner-api/routes/dashboard.referrals",
       "/api/partner/v1/dashboard/referrals",
       "get_dashboard_referrals",
       "Get the nonprofit's referrals",
       "PartnerDashboardReferrals"
     ),
     get(
-      "api.partner.v1.dashboard_.referrals_.earnings",
+      "partner-api/routes/dashboard.referrals.earnings",
       "/api/partner/v1/dashboard/referrals/earnings",
       "get_dashboard_referral_earnings",
       "Get the nonprofit's referral earnings",
@@ -3942,7 +3942,7 @@ function dashboard_ops(): IOperation[] {
       true
     ),
     get(
-      "api.partner.v1.dashboard_.referrals_.payouts",
+      "partner-api/routes/dashboard.referrals.payouts",
       "/api/partner/v1/dashboard/referrals/payouts",
       "get_dashboard_referral_payouts",
       "Get the nonprofit's referral payouts",
@@ -3950,7 +3950,7 @@ function dashboard_ops(): IOperation[] {
       true
     ),
     {
-      route: "api.partner.v1.dashboard_.payout-minimum",
+      route: "partner-api/routes/dashboard.payout-minimum",
       path: "/api/partner/v1/dashboard/payout-minimum",
       method: "put",
       op: {
@@ -4003,7 +4003,7 @@ function dashboard_ops(): IOperation[] {
       },
     },
     {
-      route: "api.partner.v1.dashboard_.allocation",
+      route: "partner-api/routes/dashboard.allocation",
       path: "/api/partner/v1/dashboard/allocation",
       method: "put",
       op: {
@@ -4064,7 +4064,7 @@ function dashboard_ops(): IOperation[] {
       },
     },
     {
-      route: "api.partner.v1.dashboard_.transfers",
+      route: "partner-api/routes/dashboard.transfers",
       path: "/api/partner/v1/dashboard/transfers",
       method: "post",
       op: {
@@ -4095,7 +4095,7 @@ function dashboard_ops(): IOperation[] {
       },
     },
     {
-      route: "api.partner.v1.dashboard_.withdrawals",
+      route: "partner-api/routes/dashboard.withdrawals",
       path: "/api/partner/v1/dashboard/withdrawals",
       method: "post",
       op: {
@@ -4268,7 +4268,7 @@ function dash_banking_ops(): IOperation[] {
   });
   return [
     op(
-      "api.partner.v1.dashboard_.banking_.$bank_id",
+      "partner-api/routes/dashboard.banking.$bank_id",
       "/api/partner/v1/dashboard/banking/{bank_id}",
       "delete",
       {
@@ -4287,7 +4287,7 @@ function dash_banking_ops(): IOperation[] {
       }
     ),
     op(
-      "api.partner.v1.dashboard_.banking_.$bank_id_.default",
+      "partner-api/routes/dashboard.banking.$bank_id.default",
       "/api/partner/v1/dashboard/banking/{bank_id}/default",
       "post",
       {
@@ -4306,7 +4306,7 @@ function dash_banking_ops(): IOperation[] {
       }
     ),
     op(
-      "api.partner.v1.dashboard_.banking_.currencies",
+      "partner-api/routes/dashboard.banking.currencies",
       "/api/partner/v1/dashboard/banking/currencies",
       "get",
       {
@@ -4325,7 +4325,7 @@ function dash_banking_ops(): IOperation[] {
       }
     ),
     op(
-      "api.partner.v1.dashboard_.banking_.requirements",
+      "partner-api/routes/dashboard.banking.requirements",
       "/api/partner/v1/dashboard/banking/requirements",
       "get",
       {
@@ -4361,7 +4361,7 @@ function dash_banking_ops(): IOperation[] {
       }
     ),
     op(
-      "api.partner.v1.dashboard_.banking_.requirements",
+      "partner-api/routes/dashboard.banking.requirements",
       "/api/partner/v1/dashboard/banking/requirements",
       "post",
       {
@@ -4394,7 +4394,7 @@ function dash_banking_ops(): IOperation[] {
       }
     ),
     op(
-      "api.partner.v1.dashboard_.banking_.documents",
+      "partner-api/routes/dashboard.banking.documents",
       "/api/partner/v1/dashboard/banking/documents",
       "post",
       {
@@ -4441,7 +4441,7 @@ function dash_banking_ops(): IOperation[] {
       }
     ),
     op(
-      "api.partner.v1.dashboard_.banking_.applications",
+      "partner-api/routes/dashboard.banking.applications",
       "/api/partner/v1/dashboard/banking/applications",
       "post",
       {

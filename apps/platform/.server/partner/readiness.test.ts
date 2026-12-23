@@ -10,12 +10,8 @@ import {
   vi,
 } from "vitest";
 import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
-import { fee_terms } from "#/components/donation/common/amounts";
-import {
-  all_method_ids,
-  freqs_shown,
-} from "#/components/donation/common/constants";
 import { logo_url } from "@/constants/common";
+import { all_method_ids, fee_terms, freqs_shown } from "@/donations/form-terms";
 import { to_units } from "@/helpers/decimal";
 import type { DonateMethodId, TFrequency } from "@/schemas";
 import { is_deposit_chain } from "../deposit-addr";
@@ -454,7 +450,7 @@ describe("readiness", () => {
 
   test("clients, sponsor and contribution come from what checkout reads", async () => {
     const npo_id = await seed_tenant();
-    const { tip_formats } = await import("#/components/donation/types");
+    const { tip_formats } = await import("@/donations/form-terms");
     const brand = await import("@better-giving/brand");
     const urls = await import("#/constants/urls");
     const { CHARIOT_CONNECT_SDK } = await import("#/constants/chariot");

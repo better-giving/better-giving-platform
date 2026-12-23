@@ -1,8 +1,8 @@
 import { chains, is_custom } from "@better-giving/crypto";
 import { Image } from "@better-giving/ui";
 import { logo_url } from "@/constants/common";
+import { fee_terms } from "@/donations/form-terms";
 import { min_fee_allowance } from "@/helpers/donation";
-import { fee_terms } from "../../common/amounts";
 import { Summary } from "../../common/summary";
 import { token } from "../../common/token";
 import { use_donation } from "../../context";

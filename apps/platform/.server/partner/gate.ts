@@ -1,7 +1,5 @@
-import type { RouterContextProvider } from "react-router";
 import { limit_shared, type Quota } from "#/.server/auth/rate-limit";
 import { report_error } from "#/errors/report";
-import { partner_internal_npo_context } from "../cloudflare";
 import type { Db } from "../pg/db";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { find_live_key } from "./keys";
@@ -19,7 +17,19 @@ export type Bucket = keyof typeof QUOTA;
  * `binding:<npo_id>` */
 export type LiveKey = { id: string; npo_id: number };
 
-type PartnerContext = Pick<Readonly<RouterContextProvider>, "get">;
+/** what the worker knows about a call that its request does not say. `npo_id`
+ * is the nonprofit `PartnerInternal.fetchForNpo` (workers/app.ts) was called
+ * for: nothing in a request can set it, and a public call has none */
+export interface IPartnerContext {
+  npo_id?: number;
+}
+
+/** what a partner route's loader or action is called with */
+export interface IPartnerArgs<Param extends string = never> {
+  request: Request;
+  params: Record<Param, string>;
+  context: IPartnerContext;
+}
 
 /** one charge against this key's bucket, null when it had room. the shared
  * counter, so the quota holds across instances and the 429 can say when the
@@ -40,13 +50,10 @@ export async function charge(
 export async function require_live_key(
   db: DbOrTx,
   request: Request,
-  context?: PartnerContext
+  context?: IPartnerContext
 ): Promise<LiveKey | Response> {
-  const internal_npo =
-    typeof context?.get === "function"
-      ? context.get(partner_internal_npo_context)
-      : null;
-  if (internal_npo !== null) {
+  const internal_npo = context?.npo_id;
+  if (internal_npo !== undefined) {
     if (!Number.isInteger(internal_npo) || internal_npo <= 0) {
       return problem("key_invalid");
     }
@@ -68,16 +75,26 @@ export async function open_key(
   db: Db,
   request: Request,
   bucket: Bucket,
-  context?: PartnerContext
+  context?: IPartnerContext
 ): Promise<LiveKey | Response> {
   const live = await require_live_key(db, request, context);
   if (live instanceof Response) return live;
   return (await charge(db, live.id, bucket)) ?? live;
 }
 
-/** a partner route's loader or action: an unexpected throw is reported and
- * answered as problem JSON, never react-router's html 500. the report carries
- * method and path only — never headers, where the key rides */
+/** an unexpected throw, reported and answered as problem JSON. the report
+ * carries method and path only — never headers, where the key rides */
+export function partner_failure(err: unknown, request: Request): Response {
+  report_error(err, {
+    where: "partner",
+    method: request.method,
+    path: new URL(request.url).pathname,
+  });
+  return provider_error(500);
+}
+
+/** a partner route's loader or action, answering a throw with
+ * `partner_failure` */
 export function partner_route<A extends { request: Request }>(
   handler: (args: A) => Response | Promise<Response>
 ): (args: A) => Promise<Response> {
@@ -85,13 +102,7 @@ export function partner_route<A extends { request: Request }>(
     try {
       return await handler(args);
     } catch (err) {
-      const { method, url } = args.request;
-      report_error(err, {
-        where: "partner",
-        method,
-        path: new URL(url).pathname,
-      });
-      return provider_error(500);
+      return partner_failure(err, args.request);
     }
   };
 }

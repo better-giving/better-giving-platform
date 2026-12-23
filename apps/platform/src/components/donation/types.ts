@@ -1,5 +1,6 @@
 import { currency_precision } from "#/helpers/stripe";
 import { currency_fv, type ICurrencyFv } from "#/types/currency";
+import { tip_formats } from "@/donations/form-terms";
 import type { IDonorFv } from "@/donations/schema";
 import { ru, ru_vdec, snap } from "@/helpers/decimal";
 import type { DonateMethodId } from "@/npo";
@@ -139,7 +140,6 @@ const token_fv = v.pipe(
   )
 );
 
-export const tip_formats = ["10", "15", "20", "custom", "none"] as const;
 const tip_format = v.picklist(tip_formats);
 
 export type TTipFormat = (typeof tip_formats)[number];

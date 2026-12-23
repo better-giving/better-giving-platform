@@ -1,5 +1,3 @@
-import { RouterContextProvider } from "react-router";
-import { partner_internal_npo_context } from "$/cloudflare";
 import { MEMBER_HEADER } from "$/partner/member-gate";
 import { type IMember, put_members } from "$/partner/members";
 import type { DbOrTx } from "$/pg/queries/helpers";
@@ -46,8 +44,6 @@ export function site_write(
     headers?: Record<string, string>;
   }
 ) {
-  const context = new RouterContextProvider();
-  context.set(partner_internal_npo_context, npo_id);
   const member = o.member === undefined ? MEMBER : o.member;
   const headers: Record<string, string> = {
     ...(member !== null && { [MEMBER_HEADER]: member }),
@@ -65,7 +61,7 @@ export function site_write(
           ? o.body
           : JSON.stringify(o.body),
     }),
-    context,
+    context: { npo_id },
     params: o.params ?? {},
   } as never;
 }
@@ -77,14 +73,12 @@ export function site_get(
   path: string,
   o: { member?: string | null; params?: Record<string, string> } = {}
 ) {
-  const context = new RouterContextProvider();
-  context.set(partner_internal_npo_context, npo_id);
   const member = o.member === undefined ? MEMBER : o.member;
   return {
     request: new Request(`https://app.test/api/partner/v1${path}`, {
       headers: member === null ? {} : { [MEMBER_HEADER]: member },
     }),
-    context,
+    context: { npo_id },
     params: o.params ?? {},
   } as never;
 }

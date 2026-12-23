@@ -8,7 +8,7 @@ import {
 } from "#/pages/admin/referrals/earnings-table";
 import type { IBapp } from "@/banking";
 import { humanize } from "@/helpers/decimal";
-import { config } from "./config";
+import { config } from "@/referrals/npo-config";
 
 interface Props {
   classes?: string;

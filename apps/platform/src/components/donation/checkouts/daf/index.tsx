@@ -6,6 +6,7 @@ import { chariot_connect_id } from "#/constants/env";
 import { error_prompt, user_error_prompt } from "#/helpers/error-prompt";
 import { currency_precision, to_atomic } from "#/helpers/stripe";
 import type { ChariotMetadata } from "@/donations";
+import { fee_terms } from "@/donations/form-terms";
 import { partition } from "@/donations/helpers";
 import type {
   IAmount,
@@ -14,11 +15,7 @@ import type {
 } from "@/donations/schema";
 import { HttpError, json_ok } from "@/helpers/https";
 import { apply_campaign } from "../../apply-campaign";
-import {
-  donation_amounts,
-  fee_terms,
-  whole_dollar_amounts,
-} from "../../common/amounts";
+import { donation_amounts, whole_dollar_amounts } from "../../common/amounts";
 import { usd_option } from "../../common/constants";
 import { currency } from "../../common/currency";
 import { use_donation_redirect } from "../../common/redirect";
