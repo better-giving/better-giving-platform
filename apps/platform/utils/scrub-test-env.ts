@@ -23,6 +23,9 @@ export const PROVIDER_KEYS = new Set([
   "GH_TOKEN",
   "NPM_TOKEN",
   "GOOGLE_API_KEY",
+  // the ci runner's own credential. the test selection plugin reads it in
+  // vitest's main process, never in a worker.
+  "BLACKSMITH_VM_TOKEN",
 ]);
 
 // declared OPTIONAL_KEYS in lib/env.ts (plus REQUIRED_KEYS and
