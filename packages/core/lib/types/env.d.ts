@@ -2,7 +2,7 @@ import type { ClientKey, OptionalKey, ServerKey } from "../env";
 
 declare global {
   namespace NodeJS {
-    // the build/dev-time check (utils/check-env.ts) requires a non-blank value
+    // the build/dev-time check (config/check-env.ts) requires a non-blank value
     // for every key but the optional ones, which it normalizes to absent — so
     // an optional key has to widen or a reader treats `undefined` as a string.
     // the deployed server never runs that check — there these are the

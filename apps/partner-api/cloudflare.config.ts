@@ -71,7 +71,9 @@ export default defineConfig({
     entrypoint,
     // the site's host is a custom domain of apps/platform's worker. a route is
     // matched before a custom domain, so these paths come here and every other
-    // path still goes there. deploying this worker is what moves them.
+    // path still goes there. deploying this worker is what moves them; the
+    // platform's deploy scripts do it, after the migration and before their own
+    // worker.
     triggers: [
       triggers.fetch({
         pattern: `${stage.vars.SITE_DOMAIN}/api/partner/v1/*`,

@@ -105,7 +105,7 @@ export const CLIENT_KEYS = [
 export type ServerKey = (typeof SERVER_KEYS)[number];
 export type ClientKey = (typeof CLIENT_KEYS)[number];
 
-// keys the app runs without. check_env (utils/check-env.ts) collapses absent,
+// keys the app runs without. check_env (config/check-env.ts) collapses absent,
 // "" and whitespace into absence for these, so `!!env.X` is the whole test at
 // every consumer. a deploy environment opts out by omitting the key.
 // bounded to ServerKey on purpose: the widening in @/types/env.d.ts is

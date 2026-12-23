@@ -10,9 +10,7 @@
   "scripts": {
     "dev": "cf dev",
     "build": "vp run task:build",
-    "deploy:staging": "pnpm run build && cf deploy --prebuilt",
-    "deploy:test": "CLOUDFLARE_ENV=test pnpm run build && cf deploy --prebuilt",
-    "deploy:prod": "CLOUDFLARE_ENV=production pnpm run build && cf deploy --prebuilt",
+    "deploy:prebuilt": "env -u CLOUDFLARE_CI_OVERRIDE_WORKER_NAME -u CLOUDFLARE_CI_MATCH_WORKER_TAG -u WRANGLER_CI_OVERRIDE_NAME -u WRANGLER_CI_MATCH_TAG cf deploy --prebuilt",
     "typecheck": "vp run task:typecheck",
     "test": "vp run task:test"
   },
