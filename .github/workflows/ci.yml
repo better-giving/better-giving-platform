@@ -193,8 +193,8 @@ jobs:
     env:
       REGISTRY: https://design.better.giving/registry
       # sha-256 of the cli the registry serves. bumping the cli means
-      # updating this hash.
-      BG_DESIGN_CLI_SHA256: aa48aca1b938652f751224d90f027cccf587542c69439833a7c82082f22fdc80 # bg-design-cli-pin
+      # updating this hash and the version in the url below.
+      BG_DESIGN_CLI_SHA256: aa48aca1b938652f751224d90f027cccf587542c69439833a7c82082f22fdc80
     steps:
       # keep GITHUB_TOKEN out of .git/config: the downloaded cli runs in this
       # job and must not be able to read it.
@@ -211,7 +211,7 @@ jobs:
           cli="$RUNNER_TEMP/bg-design.mjs"
           curl --fail --silent --show-error --location \
             --retry 3 --retry-all-errors --retry-delay 5 --connect-timeout 20 \
-            "$REGISTRY/cli/1.0.0/cli.mjs" --output "$cli" # bg-design-cli-pin
+            "$REGISTRY/cli/1.0.0/cli.mjs" --output "$cli"
           echo "$BG_DESIGN_CLI_SHA256  $cli" | sha256sum --check --strict
           node "$cli" diff --check --registry "$REGISTRY" --lock bg-design.json
 
