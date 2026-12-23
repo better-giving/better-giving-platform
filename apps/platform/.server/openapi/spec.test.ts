@@ -33,6 +33,7 @@ import { PROBLEM_CODES } from "../connector/problem";
 import {
   account_row,
   composition_row,
+  performance_row,
   held_row,
   sent_row,
 } from "../partner/dashboard/rows";
@@ -2115,11 +2116,12 @@ describe("dashboard bodies against the published schemas", () => {
         } as never)
       )
     ).toEqual([]);
-    const composition_schema = (
+    const investments_schema = (
       doc.components.schemas.PartnerDashboardInvestments as unknown as {
-        properties: Record<string, { properties: Record<string, Json> }>;
+        properties: Record<string, Json & { properties: Record<string, Json> }>;
       }
-    ).properties.fund.properties.composition;
+    ).properties;
+    const composition_schema = investments_schema.fund.properties.composition;
     const composition = composition_row(
       {
         IVV: {
@@ -2134,6 +2136,16 @@ describe("dashboard bodies against the published schemas", () => {
     );
     expect(composition).toEqual([{ category: "equities", pct: 100 }]);
     expect(schema_errors(composition_schema, composition)).toEqual([]);
+    const performance = performance_row({
+      points: [
+        { date: "2026-11-23T00:00:00.000Z", perf: 105.126, invested: 100 },
+      ],
+      total_return: 0.05126,
+    });
+    expect(performance.points).toHaveLength(1);
+    expect(schema_errors(investments_schema.performance, performance)).toEqual(
+      []
+    );
     const account_schema = (
       doc.components.schemas.PartnerDashboardBankMethod as {
         properties: Record<string, Json>;
