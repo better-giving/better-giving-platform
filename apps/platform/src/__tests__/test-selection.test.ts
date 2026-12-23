@@ -41,7 +41,7 @@ describe("test selection", () => {
     expect(blacksmith).not.toHaveBeenCalled();
   });
 
-  // main's `test` check holds production deploys.
+  // main's full run catches a test a branch wrongly skipped.
   test.each([
     ["refs/heads/main", true],
     ["refs/heads/main-fix", false],

@@ -1,16 +1,16 @@
 // runs only the tests a change affects, on github actions (blacksmith runners).
 // the plugin records which files and functions each test file used and compares
-// the checkout with the last record. `main` runs every test, because its `test`
-// check holds production deploys; that run also saves the record branches
+// the checkout with the last record. `main` runs every test, so one a branch
+// wrongly skipped still fails there. that run also saves the record branches
 // start from.
 
 export const selects_tests = () => process.env.GITHUB_ACTIONS === "true";
 
 // what a test uses that the plugin cannot see, relative to apps/platform.
 // in node tests a relative `import.meta.glob`, an `fs` read and a node child
-// process are tracked without a rule. a glob from the project root, any glob a
-// browser test loads, a stylesheet that `src/index.css` imports and a file the
-// browser fetches are not.
+// process are tracked without a rule. these are not: a glob from the project
+// root, a file added to a glob a browser test loads, a stylesheet that
+// `src/index.css` imports and a file the browser fetches.
 const untracked: Record<string, string | string[]> = {
   "src/components/chrome/public-chrome.test.ts": "src/routes/**",
   ".server/openapi/spec.test.ts": "src/routes/**",
