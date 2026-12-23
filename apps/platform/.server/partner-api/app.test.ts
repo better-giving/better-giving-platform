@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { operations } from "../openapi/spec";
 
 const setup_sentry = vi.hoisted(() => vi.fn());
@@ -61,9 +61,6 @@ const documented = operations()
 
 beforeEach(() => {
   vi.clearAllMocks();
-});
-afterEach(() => {
-  vi.restoreAllMocks();
 });
 
 test("loading the app sets up error reporting", () => {
