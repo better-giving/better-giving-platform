@@ -90,7 +90,7 @@ export async function handle_reg_updated(reg: IReg) {
       email: c.r_id,
       firstname: c.r_first_name,
       lastname: c.r_last_name,
-      contract_phone_number: c.r_contact_number ?? "Not specified",
+      contract_phone_number: c.r_contact_number || "Not specified",
       contact_role_in_organisation: ROLES[c.r_org_role] || "Other",
       hubspot_owner_id: hubspot.owner_id,
       n501c_or_charitable_registration: "Yes",
