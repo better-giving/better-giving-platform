@@ -708,7 +708,7 @@ describe("registration step 4: choose how you get paid", () => {
       ["Unincorporated association", "person", "Maria Lopez", "Maria Lopez"],
       ["Limited liability company", "grantee", null, "River Services LLC"],
     ] as const)(
-      "names the required account holder for a U.S. project (%s)",
+      "names the required account holder and no schedule for a U.S. project (%s)",
       async (entity, holder_type, holder, expected) => {
         const id = await seed_step_4();
         await test_db

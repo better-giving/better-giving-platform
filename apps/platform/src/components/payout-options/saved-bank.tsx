@@ -66,7 +66,7 @@ export function SavedBank({
           href={doc_href(statement_ref)}
           className="flex items-center gap-2 link justify-self-start"
         >
-          <SquareArrowOutUpRight aria-hidden className="icon-md" />
+          <SquareArrowOutUpRight aria-hidden className="icon-sm" />
           <span>Bank statement</span>
         </ExtLink>
       )}

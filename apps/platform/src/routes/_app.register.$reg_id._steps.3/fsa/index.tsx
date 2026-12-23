@@ -419,12 +419,12 @@ function FromProjectRow({ term, children }: IFromProjectRow) {
   return (
     <div className="grid gap-1 py-4 text-sm">
       <dt className="font-medium">{term}</dt>
-      <dd className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="grid gap-1">{children}</div>
+      <dd className="flex items-start justify-between gap-4">
+        <div className="grid gap-1 min-w-0 wrap-anywhere">{children}</div>
         <Link
           to={`../${steps.fs_details}`}
           aria-label={`Edit in Project: ${term}`}
-          className="link"
+          className="link shrink-0"
         >
           Edit in Project
         </Link>
