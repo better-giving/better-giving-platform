@@ -323,6 +323,7 @@ describe("the nonprofit's share on the payment", () => {
     await settle_with(id, async () => []);
     expect(await payment_of(as_db(t.db), npo_id, id)).toMatchObject({
       net_usd: null,
+      fees_usd: null,
       allocation: null,
       stripe_payout: null,
     });
@@ -340,13 +341,56 @@ describe("the nonprofit's share on the payment", () => {
     const { npo_id, id } = await seed();
     const other = (await seed_npo(t.db, { registration_number: "EIN-PEX" }))!;
     await settle_with(id, async () => []);
-    await distribute(id, other.id);
+    await distribute(id, other.id, { fee_base: 1.5 });
 
     expect(await payment_of(as_db(t.db), npo_id, id)).toMatchObject({
       net_usd: null,
+      fees_usd: null,
       allocation: null,
       stripe_payout: null,
     });
+  });
+
+  test.each<
+    [string, Partial<typeof dists.$inferInsert>, Record<string, unknown>]
+  >([
+    [
+      "a sponsored nonprofit's fees, processing taken from its share",
+      { fee_base: 1.5, fee_fsa: 2.9, fee_processing: 3.2025, fee_allowance: 0 },
+      {
+        base: "1.5",
+        fiscal_sponsorship: "2.9",
+        processing: "3.2025",
+        processing_covered_by_donor: false,
+      },
+    ],
+    [
+      "a processing fee the donor covered, still stated",
+      { fee_base: 1.5, fee_fsa: 0, fee_processing: 3.2, fee_allowance: 3.5 },
+      {
+        base: "1.5",
+        fiscal_sponsorship: "0",
+        processing: "3.2",
+        processing_covered_by_donor: true,
+      },
+    ],
+    [
+      "zeros for a share with no fees stored",
+      {},
+      {
+        base: "0",
+        fiscal_sponsorship: "0",
+        processing: "0",
+        processing_covered_by_donor: false,
+      },
+    ],
+  ])("states the share's fees: %s", async (_, share, fees_usd) => {
+    const { npo_id, id } = await seed();
+    await distribute(id, npo_id, share);
+
+    const payment = await payment_of(as_db(t.db), npo_id, id);
+
+    expect(payment?.fees_usd).toEqual(fees_usd);
   });
 
   const DAY = 24 * 60 * 60 * 1000;

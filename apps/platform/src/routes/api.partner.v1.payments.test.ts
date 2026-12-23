@@ -66,8 +66,13 @@ vi.mock("#/routes/api.donation-intents/stripe/descriptor-suffix", () => ({
 }));
 
 const { create_test_db } = await import("$/pg/test-utils/pglite");
-const { donation_recipients, donation_tributes, donations } =
-  await import("$/pg/schema/donation");
+const {
+  donation_recipients,
+  donation_settlements,
+  donation_tributes,
+  donations,
+} = await import("$/pg/schema/donation");
+const { dists } = await import("$/pg/schema/dist");
 const { user } = await import("$/pg/schema/auth");
 const { campaigns } = await import("$/pg/schema/campaign");
 const { programs } = await import("$/pg/schema/program");
@@ -79,9 +84,11 @@ const { mint_key } = await import("$/partner/keys");
 const { events_of } = await import("#/__tests__/fixtures/partner");
 const { DONOR_IP_QUOTA, fingerprint_of } = await import("$/partner/payments");
 const { partner_donation_of_grant } = await import("$/partner/grant-donation");
+const { npo_donations } = await import("$/pg/queries/dist");
 const { donation_get } = await import("$/pg/queries/donation");
 const { handle_don_receipt } =
   await import("#/routes/api.q-handler.$event/handle-don-receipt");
+const { to_csv_row } = await import("./admin.$id.donations/helpers");
 const { action } = await import("./api.partner.v1.payments");
 const { loader: read } = await import("./api.partner.v1.payments_.$id");
 
@@ -107,6 +114,7 @@ beforeEach(async () => {
     // a partner's connect element carries no metadata: no payment exists yet
   }));
   await db().delete(partner_payments);
+  await db().delete(dists);
   await db().delete(donations);
   await db().delete(campaigns);
   await db().delete(programs);
@@ -1730,6 +1738,7 @@ describe("GET /api/partner/v1/payments/{id}", () => {
       currency: "USD",
       fee: null,
       net_usd: null,
+      fees_usd: null,
       occurred_at: expect.any(String),
       allocation: null,
       stripe_payout: null,
@@ -1747,6 +1756,66 @@ describe("GET /api/partner/v1/payments/{id}", () => {
 
     expect((await (await get(key.key, id)).json()).status).toBe("succeeded");
   });
+
+  test.each([
+    // the $50 gift less base and sponsorship fees, and less processing unless
+    // the donor covered it
+    ["the donor covered", { fee_allowance: 1.5, net: 47.8 }],
+    ["the nonprofit bore", { fee_allowance: 0, net: 46 }],
+  ])(
+    "a refunded gift whose processing fee %s states the net and fees its donations page shows",
+    async (_, share) => {
+      const { key, mine } = await seed();
+      const { id } = await (await post(key.key, body())).json();
+      await db()
+        .update(donations)
+        .set({ status: "refunded" })
+        .where(eq(donations.id, id));
+      await db().insert(donation_settlements).values({
+        donation_id: id,
+        sttl_id: "ch_1",
+        date: "2026-11-01T00:00:00.000Z",
+        currency: "USD",
+        net: 57.18,
+        fee: 2.12,
+      });
+      await db()
+        .insert(dists)
+        .values({
+          id: `dist-${id}`,
+          donation_id: id,
+          to_id: mine.id,
+          status: "refunded",
+          date_created: new Date().toISOString(),
+          amount_denom: "USD",
+          fee_base: 0.75,
+          fee_fsa: 1.45,
+          fee_processing: 1.8,
+          ...share,
+        });
+
+      const { status, net_usd, fees_usd } = await (
+        await get(key.key, id)
+      ).json();
+
+      expect(status).toBe("refunded");
+      const { items } = await npo_donations(mine.id);
+      const shown = to_csv_row(items[0]!);
+      expect({
+        net_usd: Number(net_usd),
+        fee_base: Number(fees_usd.base),
+        fee_fsa: Number(fees_usd.fiscal_sponsorship),
+        fee_processing: Number(fees_usd.processing),
+        fee_covered_by_donor: fees_usd.processing_covered_by_donor,
+      }).toEqual({
+        net_usd: shown.net_usd,
+        fee_base: shown.fee_base,
+        fee_fsa: shown.fee_fsa,
+        fee_processing: shown.fee_processing,
+        fee_covered_by_donor: shown.fee_covered_by_donor,
+      });
+    }
+  );
 
   test("another nonprofit's key reads 404 for it", async () => {
     const { key, other } = await seed();
