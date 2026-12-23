@@ -1,11 +1,20 @@
-import { isValidElement, type ReactElement } from "react";
+import {
+  Component,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import type { HydrationOptions } from "react-dom/client";
+import { createRoutesStub, data } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { client_integrations } from "#/errors/integrations";
 import { read_sentry_meta, SentryConfigContext } from "#/errors/sentry-config";
 
 const init = vi.hoisted(() => vi.fn());
 const hydrate_root = vi.hoisted(() => vi.fn());
+const capture_exception = vi.hoisted(() => vi.fn());
 vi.mock("@sentry/react-router", () => ({ init }));
+vi.mock("@sentry/core", () => ({ captureException: capture_exception }));
 // the entry hydrates `document` at import; the test page has nothing to hydrate
 vi.mock("react-dom/client", () => ({ hydrateRoot: hydrate_root }));
 
@@ -21,6 +30,7 @@ function add_meta(name: string, content: string) {
 beforeEach(() => {
   init.mockClear();
   hydrate_root.mockClear();
+  capture_exception.mockClear();
   vi.spyOn(window, "addEventListener").mockImplementation(() => {});
 });
 
@@ -69,6 +79,93 @@ test("inits sentry with the filtered integrations and hydrates with the same con
   expect(strict_tree.props.children.props.value).toStrictEqual({
     dsn: "https://key@o0.ingest.sentry.io/0",
     environment: "production",
+  });
+});
+
+// `HydratedRouter` keeps a boundary of its own above the root route's
+class OuterBoundary extends Component<{ children: ReactNode }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override render() {
+    return this.state.failed ? "Application Error" : this.props.children;
+  }
+}
+
+describe("a page crash in the browser", () => {
+  // a react root with the entry's own options, showing one route
+  async function visit(route: {
+    Component: () => null;
+    loader?: () => never;
+    ErrorBoundary: () => ReactElement;
+  }) {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    hydrate_client();
+    await vi.waitFor(() => expect(hydrate_root).toHaveBeenCalledOnce());
+    const options = hydrate_root.mock.calls[0]![2] as HydrationOptions;
+
+    const { createRoot } =
+      await vi.importActual<typeof import("react-dom/client")>(
+        "react-dom/client"
+      );
+    const Stub = createRoutesStub([
+      { path: "/", HydrateFallback: () => null, ...route },
+    ]);
+    const container = document.createElement("div");
+    const root = createRoot(container, options);
+    root.render(
+      <OuterBoundary>
+        <Stub />
+      </OuterBoundary>
+    );
+    await vi.waitFor(() => expect(container.textContent).not.toBe(""));
+    const text = container.textContent;
+    root.unmount();
+    return text;
+  }
+
+  const Fallback = () => <p>went wrong</p>;
+
+  test("is reported once when the page fails to render", async () => {
+    const crash = new TypeError("URL.canParse is not a function");
+    const text = await visit({
+      Component: () => {
+        throw crash;
+      },
+      ErrorBoundary: Fallback,
+    });
+
+    expect(text).toBe("went wrong");
+    expect(capture_exception).toHaveBeenCalledOnce();
+    expect(capture_exception.mock.calls[0]![0]).toBe(crash);
+  });
+
+  test("is reported once when the error page fails to render too", async () => {
+    const crash = () => {
+      throw new TypeError("URL.canParse is not a function");
+    };
+    const text = await visit({ Component: crash, ErrorBoundary: crash });
+
+    expect(text).toBe("Application Error");
+    expect(capture_exception).toHaveBeenCalledOnce();
+  });
+
+  test.each([
+    ["the server's loader failed", () => new Error("Unexpected Server Error")],
+    ["the page was not found", () => data("not found", { status: 404 })],
+  ])("is not reported when %s", async (_, thrown) => {
+    const text = await visit({
+      loader: () => {
+        throw thrown();
+      },
+      Component: () => null,
+      ErrorBoundary: Fallback,
+    });
+
+    expect(text).toBe("went wrong");
+    expect(capture_exception).not.toHaveBeenCalled();
   });
 });
 
