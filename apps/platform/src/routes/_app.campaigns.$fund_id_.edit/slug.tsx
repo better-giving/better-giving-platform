@@ -30,7 +30,7 @@ export function Slug({
           </Link>
         </div>
       )}
-      <p className="text-xs sm:text-sm text-gray-11 italic mt-2">
+      <p className="text-sm text-gray-11 italic mt-2">
         Example: <UrlText url={get_link(slug_new || "my-campaign", base_url)} />
       </p>
     </div>

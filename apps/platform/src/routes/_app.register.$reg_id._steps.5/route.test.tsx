@@ -55,7 +55,7 @@ describe("step 5 organization row", () => {
     expect(screen.getByText("/org/").query()).toBeNull();
   });
 
-  test("a 30-character slug wraps clear of Update at 375", async () => {
+  test("a 30-character slug sits below Update at 375, with better.giving whole", async () => {
     await page.viewport(375, 896);
     const Stub = stub(vi.fn(), { o_slug: SLUG_30 });
     const screen = await render(
@@ -68,14 +68,23 @@ describe("step 5 organization row", () => {
     await expect.element(address).toBeVisible();
     const el = address.element();
     await document.fonts.ready;
-    const row = el.parentElement!.parentElement!;
+    const row = el.closest("p")!.parentElement!.parentElement!;
     const update = page
       .elementLocator(row)
       .getByRole("link", { name: "Update" })
       .element()
       .getBoundingClientRect();
 
-    expect(update.left - widest_line_right(el)).toBeGreaterThanOrEqual(24);
+    expect(el.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      update.bottom
+    );
+    const host = document.createRange();
+    host.selectNodeContents(el.firstChild!);
+    expect(host.toString()).toBe("better.giving");
+    expect(host.getClientRects()).toHaveLength(1);
+    expect(widest_line_right(el)).toBeLessThanOrEqual(
+      row.getBoundingClientRect().right
+    );
     expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
   });
 });

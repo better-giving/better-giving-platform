@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 
-/** a url offers no break of its own; one after each slash lets a wrap fall
+/** a slash offers no line break of its own; one after each lets a wrap fall
  *  between path segments first */
 export function break_at_slashes(url: string) {
   const parts = url.split("/");

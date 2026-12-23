@@ -1,5 +1,6 @@
 import { Copier } from "@better-giving/ui";
 import { href } from "react-router";
+import { UrlText } from "#/components/url-text";
 
 interface Props {
   classes?: string;
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export function ReferralId({ classes = "", ...p }: Props) {
+  const link = `${p.base_url}${href("/register")}?referrer=${p.referral_id}`;
   return (
     <div className={`card ${classes}`}>
       <div className="mb-4">
@@ -29,12 +31,11 @@ export function ReferralId({ classes = "", ...p }: Props) {
           REFERRAL LINK
         </div>
         <div className="flex items-center">
-          <p className="text-primary truncate max-w-xs font-mono">
-            {p.base_url}
-            {href("/register")}?referrer={p.referral_id}
+          <p className="min-w-0">
+            <UrlText url={link} />
           </p>
           <Copier
-            text={`${p.base_url}${href("/register")}?referrer=${p.referral_id}`}
+            text={link}
             classes={{
               container: "text-gray-11 hover:text-gray-12 ml-2",
               icon: "size-5",
