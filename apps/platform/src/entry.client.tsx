@@ -30,11 +30,12 @@ export function hydrate_client() {
         </SentryConfigContext>
       </StrictMode>,
       {
-        // a render that throws under an error boundary: it never reaches the
+        // a render that throws under any error boundary: it never reaches the
         // window `error` listener. not react-router's `onError`, which also
-        // gets loader errors the server has reported, and misses a crash its
-        // root error page repeats
-        onCaughtError: (error) => report_error(error),
+        // gets loader errors the server has reported, and misses a crash when
+        // the root error page crashes too
+        onCaughtError: (error, { componentStack }) =>
+          report_error(error, { componentStack }),
       }
     );
   });

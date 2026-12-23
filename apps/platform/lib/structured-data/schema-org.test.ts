@@ -431,7 +431,7 @@ test.each(["http://", "https://:", "http://[::1"])(
   }
 );
 
-describe("in a browser without URL.canParse (safari 16)", () => {
+describe("in a browser without URL.canParse and URL.parse (safari 16)", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -469,6 +469,7 @@ describe("in a browser without URL.canParse (safari 16)", () => {
       "URL",
       class extends URL {
         static override canParse = undefined as never;
+        static override parse = undefined as never;
       }
     );
     expect(build()).toHaveProperty(

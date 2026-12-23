@@ -41,11 +41,12 @@ describe("video link schema", () => {
     expect(messages(url)).toEqual([REFUSED]);
   });
 
-  test("tells YouTube links apart in a browser without URL.canParse", () => {
+  test("tells YouTube links apart in a browser without URL.canParse and URL.parse", () => {
     vi.stubGlobal(
       "URL",
       class extends URL {
         static override canParse = undefined as never;
+        static override parse = undefined as never;
       }
     );
     expect(messages(`https://youtu.be/${ID}`)).toEqual([]);
