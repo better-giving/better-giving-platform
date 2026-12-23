@@ -1763,7 +1763,7 @@ describe("GET /api/partner/v1/payments/{id}", () => {
     ["the donor covered", { fee_allowance: 1.5, net: 47.8 }],
     ["the nonprofit bore", { fee_allowance: 0, net: 46 }],
   ])(
-    "a refunded gift whose processing fee %s states the fees its donations page shows",
+    "a refunded gift whose processing fee %s states the net and fees its donations page shows",
     async (_, share) => {
       const { key, mine } = await seed();
       const { id } = await (await post(key.key, body())).json();

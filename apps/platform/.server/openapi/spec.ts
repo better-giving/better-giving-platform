@@ -2320,12 +2320,12 @@ const PARTNER_PAYMENT = {
       pattern: "^-?[0-9]+(?:[.][0-9]+)?$",
       examples: ["94.9875"],
       description:
-        "The nonprofit's share after fees, as a decimal string in US dollars whatever the payment's currency. It is not rounded to cents. To show each balance's amount as the nonprofit's Donations page on better.giving does, multiply this value by each `allocation` percentage, then truncate each result to two decimal places. A share sent to the nonprofit's own Stripe account (`stripe_payout`) has no split: show the whole value. A refund or lost dispute does not by itself lower this value. Null until the payment settles and its share is distributed (`payment.updated` says when). An older event's `data` can lack it: read that as null.",
+        "The nonprofit's share after fees, as a decimal string in US dollars whatever the payment's currency. It is not rounded to cents. To show each balance's amount as the nonprofit's Donations page on better.giving does, multiply this value by each `allocation` percentage, then truncate each result to two decimal places. A share sent to the nonprofit's own Stripe account (`stripe_payout`) has no split: truncate the whole value the same way. A refund or lost dispute does not by itself lower this value. Null until the payment settles and its share is distributed (`payment.updated` says when). An older event's `data` can lack it: read that as null.",
     },
     fees_usd: {
       type: ["object", "null"],
       description:
-        "The fees on the nonprofit's share, in US dollars whatever the payment's currency, as the nonprofit's Donations page on better.giving shows them. Each amount is a decimal string, not rounded to cents, and `0` when that fee was not charged. A refund or lost dispute does not by itself change them. Null until the payment settles and its share is distributed (`payment.updated` says when). An older event's `data` can lack it: read that as null.",
+        "The fees on the nonprofit's share, in US dollars whatever the payment's currency: the same fees the nonprofit's Donations page on better.giving shows. Each amount is a decimal string, not rounded to cents, and `0` when that fee was not charged. A refund or lost dispute does not by itself change them. Null until the payment settles and its share is distributed (`payment.updated` says when). An older event's `data` can lack it: read that as null.",
       required: [
         "base",
         "fiscal_sponsorship",

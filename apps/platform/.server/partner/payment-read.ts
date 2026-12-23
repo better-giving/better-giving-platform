@@ -136,7 +136,18 @@ export async function payment_of(
   const paid = is_paid(row.status, row.settled);
   const arrival = arrival_of({ ...row, paid });
   // both are set on every dist, so null means the gift has none yet
-  const distributed = row.dist_status && row.dist_created_at;
+  const dist =
+    row.dist_status && row.dist_created_at
+      ? {
+          status: row.dist_status,
+          alloc: row.alloc,
+          routed_to: row.routed_to,
+          transfer_id: row.transfer_id,
+          owed_back: row.owed_back,
+          owed_open: row.owed_open,
+          created_at: row.dist_created_at,
+        }
+      : null;
   return {
     id,
     // a replaced payment's row, a repeat deposit's and a later collection's
@@ -156,24 +167,10 @@ export async function payment_of(
     currency: row.currency,
     fee: null,
     net_usd: row.net === null ? null : decimal_str(row.net),
-    fees_usd: distributed ? fees_of(row) : null,
+    fees_usd: dist ? fees_of(row) : null,
     occurred_at: new Date(row.occurred_at).toISOString(),
     ...(arrival && { arrival }),
-    ...split_of(
-      row.status,
-      // both are set on every dist, so null means the gift has none yet
-      row.dist_status && row.dist_created_at
-        ? {
-            status: row.dist_status,
-            alloc: row.alloc,
-            routed_to: row.routed_to,
-            transfer_id: row.transfer_id,
-            owed_back: row.owed_back,
-            owed_open: row.owed_open,
-            created_at: row.dist_created_at,
-          }
-        : null
-    ),
+    ...split_of(row.status, dist),
   };
 }
 
