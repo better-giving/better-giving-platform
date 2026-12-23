@@ -223,8 +223,8 @@ const STAGING_VARS = {
   STRIPE_SUBS_PRODUCT_ID: "prod_UkfMlhVhKp1OfO",
   UPLOADS_PUBLIC_URL: "https://cdn.staging.better.giving",
   WISE_API_URL: "https://api.wise-sandbox.com",
-  WISE_BALANCE_ID_USD: "345855",
-  WISE_PROFILE_ID: "29814520",
+  WISE_BALANCE_ID_USD: "454597",
+  WISE_PROFILE_ID: "32149701",
 };
 
 // test.better.giving: where a change headed to `main` is checked before it
