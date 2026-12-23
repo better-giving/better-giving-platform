@@ -1,6 +1,5 @@
-import { useSearchParams } from "react-router";
 import { categories } from "#/constants/unsdgs";
-import { toParsed, toRaw } from "#/pages/marketplace/helpers";
+import { use_filters } from "#/pages/marketplace/use-filters";
 import type { SDGGroup } from "#/types/lists";
 import type { UnSdgNum } from "@/schemas";
 import { FlatFilter } from "./common";
@@ -14,8 +13,8 @@ interface Props {
 }
 
 export default function Categories({ classes = "" }: Props) {
-  const [params, setParams] = useSearchParams();
-  const { sdgs: psdgs = [], ...p } = toParsed(params);
+  const { filters, set_filters } = use_filters();
+  const { sdgs: psdgs = [] } = filters;
   const activeGroups = groups
     .filter(([, sdgs]) => sdgs.every((sdg) => psdgs.includes(sdg)))
     .map(([g]) => g);
@@ -35,10 +34,7 @@ export default function Categories({ classes = "" }: Props) {
         for (const v of values) {
           n.push(...categories[v].sdgs);
         }
-        setParams(toRaw({ ...p, sdgs: n }), {
-          replace: true,
-          preventScrollReset: true,
-        });
+        set_filters((f) => ({ ...f, sdgs: n }));
       }}
     />
   );

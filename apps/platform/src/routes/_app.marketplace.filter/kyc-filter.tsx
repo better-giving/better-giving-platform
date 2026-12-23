@@ -1,5 +1,4 @@
-import { useSearchParams } from "react-router";
-import { toParsed, toRaw } from "#/pages/marketplace/helpers";
+import { use_filters } from "#/pages/marketplace/use-filters";
 import { type FilterOption, FlatFilter } from "./common";
 
 const options: FilterOption<boolean>[] = [
@@ -12,24 +11,15 @@ interface Props {
 }
 
 export default function KYCFilter({ classes = "" }: Props) {
-  const [params, setParams] = useSearchParams();
-  const { kyc_only: pkycs = [], ...p } = toParsed(params);
+  const { filters, set_filters } = use_filters();
 
   return (
     <FlatFilter
       classes={classes}
       label="Donor verification"
-      selectedValues={pkycs}
+      selectedValues={filters.kyc_only ?? []}
       options={options}
-      onChange={(options) => {
-        setParams(
-          toRaw({
-            ...p,
-            kyc_only: options,
-          }),
-          { replace: true, preventScrollReset: true }
-        );
-      }}
+      onChange={(options) => set_filters((f) => ({ ...f, kyc_only: options }))}
     />
   );
 }

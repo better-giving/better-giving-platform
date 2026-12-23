@@ -2,11 +2,7 @@ import { EmptyRow, LoadMoreRow, Target } from "@better-giving/ui";
 import { to_usd } from "@better-giving/ui/helpers";
 import { TagIcon } from "lucide-react";
 import { href, NavLink } from "react-router";
-import {
-  type FormStatusFilter,
-  StatusBadge,
-  StatusFilter,
-} from "#/components/forms-table/status";
+import { StatusBadge, StatusFilter } from "#/components/forms-table/status";
 import type { IPaginator } from "#/types/components";
 import { toPP } from "@/helpers/date";
 import type { IFormListed } from "$/pg/queries/form";
@@ -31,7 +27,7 @@ export function FormsTable({
             <tr className="whitespace-nowrap">
               <th>Form</th>
               <th>
-                <StatusFilter value={status as FormStatusFilter} />
+                <StatusFilter />
               </th>
               <th>Program</th>
               <th>Raised / Goal</th>

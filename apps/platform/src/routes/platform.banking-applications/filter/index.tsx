@@ -11,8 +11,8 @@ import { valibotResolver } from "@hookform/resolvers/valibot";
 import { FilterIcon } from "lucide-react";
 import { useState } from "react";
 import { useController, useForm } from "react-hook-form";
-import { useSearchParams } from "react-router";
 import * as v from "valibot";
+import { use_live_params } from "#/hooks/use-live-params";
 import { statuses } from "./constants";
 
 type Props = {
@@ -40,7 +40,7 @@ const schema = v.object({
 interface FV extends v.InferOutput<typeof schema> {}
 
 export function Filter({ classes = "", isDisabled }: Props) {
-  const [params, setParams] = useSearchParams();
+  const [params, set_params] = use_live_params();
   const [open, set_open] = useState(false);
 
   const {
@@ -62,13 +62,14 @@ export function Filter({ classes = "", isDisabled }: Props) {
   const { field: stat } = useController({ control, name: "status" });
 
   function submit(fv: FV) {
-    const copy = new URLSearchParams(params);
-    // always set status so "" (all) reaches the loader
-    copy.set("status", fv.status);
-    if (fv.endowment_id) copy.set("endowmentID", fv.endowment_id);
-    else copy.delete("endowmentID");
-    copy.delete("nextPageKey");
-    setParams(copy);
+    set_params((p) => {
+      // always set status so "" (all) reaches the loader
+      p.set("status", fv.status);
+      if (fv.endowment_id) p.set("endowmentID", fv.endowment_id);
+      else p.delete("endowmentID");
+      p.delete("nextPageKey");
+      return p;
+    });
     set_open(false);
   }
 
@@ -99,7 +100,9 @@ export function Filter({ classes = "", isDisabled }: Props) {
                 onReset={(e) => {
                   e.preventDefault();
                   reset();
-                  setParams({ status: "under-review" });
+                  set_params(
+                    () => new URLSearchParams({ status: "under-review" })
+                  );
                   set_open(false);
                 }}
               >

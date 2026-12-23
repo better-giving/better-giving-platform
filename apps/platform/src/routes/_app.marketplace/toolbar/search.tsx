@@ -1,8 +1,7 @@
 import { SearchIcon } from "lucide-react";
-import { useContext, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import {
   type Location,
-  UNSAFE_DataRouterContext,
   useLocation,
   useNavigate,
   useNavigation,
@@ -10,6 +9,7 @@ import {
   useSearchParams,
 } from "react-router";
 import { use_debounce } from "#/hooks/use-debounce";
+import { use_live_router } from "#/hooks/use-live-params";
 
 /** location state on the box's writes. history keeps it and hands it back
  *  on back/forward, so only the id of the write in flight marks one as own. */
@@ -47,15 +47,6 @@ export function use_search_pending() {
   return navigation.state !== "idle" && !!write_id(navigation.location);
 }
 
-/** the router's state as of now, off `UNSAFE_DataRouterContext`:
- *  `useNavigation` renders it in a transition, which lags the click that
- *  started a navigation. */
-function use_live_router() {
-  const ctx = useContext(UNSAFE_DataRouterContext);
-  if (!ctx) throw new Error("Search renders under a data router");
-  return ctx.router;
-}
-
 export function Search({ classes = "" }: { classes?: string }) {
   const [params, set_params] = useSearchParams();
   const navigate = useNavigate();
@@ -64,10 +55,10 @@ export function Search({ classes = "" }: { classes?: string }) {
   const navigation_type = useNavigationType();
   const url_query = params.get("query") ?? "";
   const input = useRef<HTMLInputElement>(null);
-  /** the id of the box's latest write, until it lands */
-  const in_flight = useRef<string | null>(null);
+  /** the box's latest write, until it or a navigation over it lands */
+  const in_flight = useRef<{ id: string; term: string } | null>(null);
   const is_own = (l: Location) =>
-    in_flight.current !== null && write_id(l) === in_flight.current;
+    in_flight.current !== null && write_id(l) === in_flight.current.id;
 
   /** the current entry began as the box's push. other writers replace it
    *  without the box's state, so this outlives the marker on their replaces. */
@@ -97,11 +88,13 @@ export function Search({ classes = "" }: { classes?: string }) {
         pathname: current.pathname,
         search: search ? `?${search}` : "",
       };
+      // a filter picked during the step replaces the list's entry, not this one
+      on_search.current = false;
       navigate(-1);
       return;
     }
     const id = crypto.randomUUID();
-    in_flight.current = id;
+    in_flight.current = { id, term };
     const state: IWriteState = { marketplace_search: id };
     if (push || on_search.current) state.marketplace_pushed = true;
     set_params(n, { replace: !push, preventScrollReset: true, state });
@@ -120,13 +113,13 @@ export function Search({ classes = "" }: { classes?: string }) {
     write(term);
   }, 500);
 
-  // other writers build from the committed url, blind to a term the box holds
-  // but hasn't landed. one that carried the old term forward gets the box's
-  // term written over it, replacing: it repairs that landing, it isn't a new
-  // search. one that changed the term, Clear all, and back/forward instead set
-  // the box to the url and void a keystroke still debouncing. the clear's own
-  // step back keeps what was typed while it loaded, and the filters changed
-  // since the push.
+  // other writers build on the url the page is heading to, so they carry the
+  // term of a write still loading but are blind to one still debouncing. one
+  // that carried a term forward gets the box's term written over it, replacing:
+  // it repairs that landing, it isn't a new search. one that changed the term,
+  // Clear all, and back/forward instead set the box to the url and void a
+  // keystroke still debouncing. the clear's own step back keeps what was typed
+  // while it loaded, and the filters changed since the push.
   const landed = useRef({ key: location.key, query: url_query });
   useEffect(() => {
     const prev = landed.current;
@@ -158,25 +151,31 @@ export function Search({ classes = "" }: { classes?: string }) {
       }
       return;
     }
+    const carried =
+      url_query === prev.query || url_query === in_flight.current?.term;
+    // a write started since this landing is still on its way
+    if (!moved_on) in_flight.current = null;
     const step = stepping_back.current;
     stepping_back.current = null;
     const pop = navigation_type === "POP";
 
-    if (!step && (pop || is_clear_all(location) || url_query !== prev.query)) {
+    if (!step && (pop || is_clear_all(location) || !carried)) {
       debounced_write.cancel();
       box.value = url_query;
       return;
     }
     // the entry behind the search predates the filters changed on the
-    // search's own entry, which stay changed
+    // search's own entry, which stay changed. a filter picked during the step
+    // lands in its place and stands.
     if (
       step &&
+      pop &&
       !moved_on &&
       (location.pathname !== step.pathname ||
         !same_params(location.search, step.search))
     ) {
       const id = crypto.randomUUID();
-      in_flight.current = id;
+      in_flight.current = { id, term: term_of(location) };
       repairing.current = true;
       debounced_write.cancel();
       navigate(step, {

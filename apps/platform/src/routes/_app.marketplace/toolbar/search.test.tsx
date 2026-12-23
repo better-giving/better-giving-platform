@@ -394,6 +394,28 @@ describe("marketplace search box", () => {
     await expect.element(box).toHaveValue("kelp farms");
   });
 
+  // the chip carries the term the box's write was loading; that term landing
+  // under the chip's change is still the box's own, so a longer one stands
+  test("a chip removed while the box's write loads keeps the longer term", async () => {
+    const g = gate((url) => url.searchParams.get("query") === "kelp");
+    const screen = await render_toolbar("/marketplace?countries=Japan,Kenya", {
+      wait: g.wait,
+    });
+    const box = screen.getByPlaceholder(/search organizations/i);
+
+    await box.fill("kelp");
+    await vi.waitFor(() => expect(g.held.count).toBe(1));
+    await screen.getByRole("button", { name: "Kenya", exact: true }).click();
+    await vi.waitFor(() => expect(g.held.count).toBe(2));
+    keystroke(box.element() as HTMLInputElement, "kelp farms");
+    g.release();
+
+    await expect
+      .element(screen.getByTestId("url-search"))
+      .toHaveTextContent("?query=kelp+farms&countries=Japan");
+    await expect.element(box).toHaveValue("kelp farms");
+  });
+
   // the server-rendered box takes input before hydration finishes; the effect
   // that syncs the box to the url must not treat its own mount as a landing
   test("text in the box before its first effect runs survives it", async () => {
@@ -555,6 +577,44 @@ describe("marketplace search box", () => {
       await expect.element(screen.getByText("other page")).toBeVisible();
     }
   );
+
+  // the chip's change replaces the list the step was heading to, so it is the
+  // list, not the search: a later clear has no search entry to step back from
+  test("a chip removed while clearing steps back stays removed", async () => {
+    let armed = false;
+    const g = gate((url) => armed && !url.searchParams.has("query"));
+    const screen = await render_toolbar(
+      ["/other", "/marketplace?countries=Japan,Kenya,Chile"],
+      { wait: g.wait }
+    );
+    const box = screen.getByPlaceholder(/search organizations/i);
+    const url = screen.getByTestId("url-search");
+    await box.fill("kelp");
+    await expect.element(url).toMatchTextContent("query=kelp");
+    armed = true;
+
+    await box.clear();
+    await vi.waitFor(() => expect(g.held.count).toBe(1));
+    await screen.getByRole("button", { name: "Kenya", exact: true }).click();
+    g.release();
+
+    await expect.element(url).toHaveTextContent("?countries=Japan%2CChile");
+    await expect
+      .element(screen.getByTestId("nav-state"))
+      .toHaveTextContent("idle");
+    await expect.element(box).toHaveValue("");
+
+    // one tick for both: the chip goes before the box's debounce can write
+    keystroke(box.element() as HTMLInputElement, "oxfam");
+    (
+      screen
+        .getByRole("button", { name: "Chile", exact: true })
+        .element() as HTMLElement
+    ).click();
+    await expect.element(url).toHaveTextContent("?countries=Japan&query=oxfam");
+    await box.clear();
+    await expect.element(url).toHaveTextContent("?countries=Japan");
+  });
 
   // a shared link spells the comma raw where the box's writes encode it; the
   // step back onto that entry already is the list the clear meant

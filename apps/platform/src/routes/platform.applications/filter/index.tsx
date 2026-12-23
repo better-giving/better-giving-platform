@@ -3,8 +3,8 @@ import { Portal } from "@ark-ui/react/portal";
 import { DrawerIcon } from "@better-giving/ui";
 import { FilterIcon } from "lucide-react";
 import { useState } from "react";
-import { useSearchParams } from "react-router";
 import { parse } from "valibot";
+import { use_live_params } from "#/hooks/use-live-params";
 import { search } from "@/helpers/https";
 import { regs_search } from "@/reg/schema";
 import { Form } from "./form";
@@ -16,35 +16,39 @@ type Props = {
 };
 
 export function Filter({ classes = "", isDisabled }: Props) {
-  const [params, setParams] = useSearchParams();
+  const [params, set_params] = use_live_params();
   const [open, set_open] = useState(false);
   const parsed = parse(regs_search, search(params));
 
   async function onSubmit(fv: FV) {
-    const copy = new URLSearchParams(params);
-    for (const k of ["status", "country", "start_date", "end_date"] as const) {
-      const val = fv[k];
-      // always set status so "" (all) reaches the loader
-      if (val || k === "status") copy.set(k, val ?? "");
-      else copy.delete(k);
-    }
-    // preserve search query and sort across filter changes
-    for (const k of ["query", "sort_key", "sort_dir"]) {
-      const v = params.get(k);
-      if (v) copy.set(k, v);
-    }
-    setParams(copy);
+    // search query and sort carry over
+    set_params((p) => {
+      for (const k of [
+        "status",
+        "country",
+        "start_date",
+        "end_date",
+      ] as const) {
+        const val = fv[k];
+        // always set status so "" (all) reaches the loader
+        if (val || k === "status") p.set(k, val ?? "");
+        else p.delete(k);
+      }
+      return p;
+    });
     set_open(false);
   }
 
   // clears the filters and the search; the sort stays, as Apply keeps it
   function onReset() {
-    const copy = new URLSearchParams();
-    for (const k of ["sort_key", "sort_dir"]) {
-      const v = params.get(k);
-      if (v) copy.set(k, v);
-    }
-    setParams(copy);
+    set_params((p) => {
+      const sort = new URLSearchParams();
+      for (const k of ["sort_key", "sort_dir"]) {
+        const v = p.get(k);
+        if (v) sort.set(k, v);
+      }
+      return sort;
+    });
     set_open(false);
   }
 
