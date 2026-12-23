@@ -284,3 +284,18 @@ describe("hubspot bank fields", () => {
     expect(company_of()).not.toHaveProperty("bank_statament");
   });
 });
+
+describe("hubspot contact phone", () => {
+  test.each([
+    ["a number", "5550100", "5550100"],
+    ["never given", undefined, "Not specified"],
+    ["cleared", "", "Not specified"],
+  ])("%s", async (_, r_contact_number, expected) => {
+    await handle_reg_updated(stripe_only({ r_contact_number }));
+
+    expect(update_or_create_contact).toHaveBeenCalledWith(
+      "ada@test.com",
+      expect.objectContaining({ contract_phone_number: expected })
+    );
+  });
+});

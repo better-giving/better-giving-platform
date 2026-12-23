@@ -112,3 +112,66 @@ describe("step 1 server refusals", () => {
     });
   });
 });
+
+describe("optional phone number", () => {
+  const INTL = {
+    o_type: "other",
+    o_ein: null,
+    o_registration_number: "abc123",
+    o_hq_country: "Philippines",
+  };
+
+  const setup = async (reg: Record<string, unknown>) => {
+    const bodies: unknown[] = [];
+    const { screen } = await render_step(async ({ request }) => {
+      bodies.push(await request.json());
+      return redirect(`/register/${RID}/2`);
+    }, reg);
+    return {
+      bodies,
+      screen,
+      phone: screen.getByLabelText("Phone number"),
+      submit_btn: screen.getByRole("button", { name: "Continue", exact: true }),
+    };
+  };
+
+  test.each([
+    ["us", {}],
+    ["international", INTL],
+  ])("%s applicant continues with none", async (_, reg) => {
+    const { bodies, screen, submit_btn } = await setup({
+      ...reg,
+      r_contact_number: null,
+    });
+
+    await screen.getByLabelText("First name").fill("Janet");
+    await submit_btn.click();
+
+    await expect.element(screen.getByText("step two")).toBeVisible();
+    expect(bodies).toEqual([{ update_type: "contact", r_first_name: "Janet" }]);
+  });
+
+  test("saves a first number", async () => {
+    const { bodies, screen, phone, submit_btn } = await setup({
+      r_contact_number: null,
+    });
+
+    await phone.fill("5550100");
+    await submit_btn.click();
+
+    await expect.element(screen.getByText("step two")).toBeVisible();
+    expect(bodies).toEqual([
+      { update_type: "contact", r_contact_number: "5550100" },
+    ]);
+  });
+
+  test("clears a saved number", async () => {
+    const { bodies, screen, phone, submit_btn } = await setup({});
+
+    await phone.clear();
+    await submit_btn.click();
+
+    await expect.element(screen.getByText("step two")).toBeVisible();
+    expect(bodies).toEqual([{ update_type: "contact", r_contact_number: "" }]);
+  });
+});
