@@ -77,11 +77,12 @@ permissions:
 # cancelled/skipped/null conclusion to success, so a job that never ran would
 # report green.
 
-# jobs run on blacksmith (blacksmith.sh) rather than github-hosted runners —
-# the app is installed on the org, and the label is the whole integration. the
-# one exception is `test`, whose label names an image we publish ourselves.
-# 4vcpu/16gb matches what `ubuntu-latest` gives a public repo, so this is a
-# swap of where the job runs, not of what it gets. no action swaps either:
+# jobs run on blacksmith (blacksmith.sh) rather than github-hosted runners,
+# except `design`. the app is installed on the org, and the label is the whole
+# integration. `test`'s label names an image we publish ourselves, which adds
+# chromium to that runner. 4vcpu/16gb matches what `ubuntu-latest` gives a
+# public repo, so otherwise this is a swap of where the job runs, not of what
+# it gets. no action swaps either:
 # blacksmith proxies the standard cache actions to its own colocated cache, so
 # setup-node's `cache: pnpm` is accelerated as-is and adds no dependency to pin.
 

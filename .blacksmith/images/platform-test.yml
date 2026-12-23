@@ -12,12 +12,13 @@
 #
 # bumping playwright: set the same version in the script below, in the same pr,
 # and publish once that pr merges. until then the job downloads the browser it
-# is missing, so it gets slower but still passes.
+# is missing, which is slower. it doesn't add apt packages, so if chromium
+# won't start for a missing library, publish the image first.
 #
 # going back: set the `test` job's `runs-on` to `blacksmith-4vcpu-ubuntu-2404`.
 # its install step then installs everything itself. do that before deleting the
-# image: a job whose image is gone stays queued forever, and production deploys
-# wait on `test`.
+# image: a job whose image is gone stays queued and never starts, so `test` and
+# `gate` can't pass.
 #
 # whatever the script leaves on disk is in the image, so no secrets here.
 name: platform-test
