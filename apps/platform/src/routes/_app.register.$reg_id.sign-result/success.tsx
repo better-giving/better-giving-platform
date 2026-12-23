@@ -1,4 +1,5 @@
-import { ArrowDownToLine, CircleCheck, LoaderCircle } from "lucide-react";
+import { LoadText } from "@better-giving/ui";
+import { ArrowDownToLine, CircleCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   href,
@@ -9,91 +10,92 @@ import {
 } from "react-router";
 import type { Reg$IdData } from "#/pages/registration/types";
 import { Progress } from "@/reg/progress";
-import { steps } from "@/reg/routes";
 import type { SignerCompleteQueryParams } from "./types";
 
 const RECHECK_MS = 2_000;
-const SLOW_AFTER_MS = 30_000;
+const GIVE_UP_MS = 60_000;
 
 export default function Success({
   documentGroupEid,
 }: SignerCompleteQueryParams) {
   const navigation = useNavigation();
-  const { revalidate, state } = useRevalidator();
+  const { revalidate } = useRevalidator();
   const { reg, connect_routing } = useRouteLoaderData(
     "routes/_app.register.$reg_id"
   ) as Reg$IdData;
   const step = new Progress(reg, connect_routing).step;
-  const saved = !!reg.o_fsa_signed_doc_url;
+  // anvil can return the signer before its webhook saves the signature, and
+  // the bank step opens only once it is saved
+  const is_saved = step >= 4;
 
-  // anvil returns the signer here before its webhook saves the signed
-  // agreement, and banking opens only once it is saved
+  const [gave_up, set_gave_up] = useState(false);
   useEffect(() => {
-    if (saved || state !== "idle") return;
-    const id = setTimeout(revalidate, RECHECK_MS);
+    if (is_saved) return;
+    const id = setTimeout(() => set_gave_up(true), GIVE_UP_MS);
     return () => clearTimeout(id);
-  }, [saved, state, revalidate]);
+  }, [is_saved]);
 
-  const [slow, set_slow] = useState(false);
+  // one recheck at a time: a new one would cancel a slow one still in flight
   useEffect(() => {
-    if (saved) return;
-    const id = setTimeout(() => set_slow(true), SLOW_AFTER_MS);
-    return () => clearTimeout(id);
-  }, [saved]);
+    if (is_saved || gave_up) return;
+    let stopped = false;
+    let id = setTimeout(recheck, RECHECK_MS);
+    async function recheck() {
+      await revalidate();
+      if (!stopped) id = setTimeout(recheck, RECHECK_MS);
+    }
+    return () => {
+      stopped = true;
+      clearTimeout(id);
+    };
+  }, [is_saved, gave_up, revalidate]);
 
   const is_loading = navigation.state === "loading";
 
   return (
     <>
-      {/* stays mounted, so the change from waiting to saved is announced */}
-      <div role="status" className="grid justify-items-center text-center">
-        {saved ? (
-          <>
-            <CircleCheck className="text-success pictogram-lg" />
-            <h1 className="text-2xl mt-10 mb-4">
-              Fiscal Sponsorship Agreement signature was successfully saved!
-            </h1>
-          </>
-        ) : (
-          <>
-            <LoaderCircle className="text-primary pictogram-lg animate-spin" />
-            <h1 className="text-2xl mt-10 mb-4">Saving your signature</h1>
-            {slow ? (
-              <p>
-                This is taking longer than usual. You can leave and come back to
-                your application later. If it still asks you to sign, email{" "}
-                <a className="link" href="mailto:hi@better.giving">
-                  hi@better.giving
-                </a>
-                .
-              </p>
-            ) : (
-              <p>Keep this page open. You don't need to sign again.</p>
-            )}
-          </>
+      <CircleCheck className="text-success pictogram-lg" />
+      {/* stays mounted, so each change is announced */}
+      <div role="status" className="text-center mt-10 mb-4">
+        <h1 className="text-2xl">
+          {is_saved
+            ? "Fiscal Sponsorship Agreement signature saved"
+            : "Fiscal Sponsorship Agreement signed"}
+        </h1>
+        {!is_saved && gave_up && (
+          <p className="mt-4">
+            Your signature is taking longer than usual to save. You don't need
+            to sign again. Refresh this page in a few minutes.
+          </p>
         )}
       </div>
 
-      {saved && (
-        <>
-          <a
-            download
-            href={`/api/anvil-doc/${documentGroupEid}`}
-            className="link mb-4 inline-block"
-          >
-            <ArrowDownToLine className="icon-lg inline bottom-px relative mr-1" />
-            <span className="text-sm font-semibold">Download</span>
-          </a>
-          <Link
-            aria-disabled={is_loading}
-            className="w-full max-w-105 btn btn-primary mt-4"
-            to={`${href("/register/:reg_id", {
-              reg_id: reg.id,
-            })}/${step === 5 ? steps.summary : steps.banking}`}
-          >
-            {is_loading ? "Loading..." : "Continue"}
-          </Link>
-        </>
+      <a
+        download
+        href={`/api/anvil-doc/${documentGroupEid}`}
+        className="link mb-4 inline-block"
+      >
+        <ArrowDownToLine className="icon-lg inline bottom-px relative mr-1" />
+        <span className="text-sm font-semibold">Download</span>
+      </a>
+      {is_saved ? (
+        <Link
+          aria-disabled={is_loading}
+          className="w-full max-w-105 btn btn-primary mt-4"
+          to={`${href("/register/:reg_id", { reg_id: reg.id })}/${step}`}
+        >
+          {is_loading ? "Loading..." : "Continue"}
+        </Link>
+      ) : (
+        <button
+          type="button"
+          disabled
+          className="w-full max-w-105 btn btn-primary mt-4"
+        >
+          <LoadText is_loading={!gave_up} text="Saving your signature...">
+            Continue
+          </LoadText>
+        </button>
       )}
     </>
   );

@@ -1,5 +1,5 @@
 import { createRoutesStub, Outlet } from "react-router";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 import type { IReg } from "@/reg/schema";
 import Success from "./success";
@@ -32,7 +32,7 @@ const signed: IReg = {
   o_fsa_signed_doc_url: "https://example.com/signed.pdf",
 };
 
-/** @param read - the application as a load finds it */
+/** @param read - the application as each load finds it */
 const open = (read: () => IReg) => {
   const Stub = createRoutesStub([
     {
@@ -55,6 +55,7 @@ const open = (read: () => IReg) => {
             />
           ),
         },
+        { path: "4", Component: () => <p>bank step</p> },
       ],
     },
   ]);
@@ -63,56 +64,57 @@ const open = (read: () => IReg) => {
   );
 };
 
-beforeEach(async () => {
+afterEach(async () => {
+  vi.useRealTimers();
   await cleanup();
 });
 
-afterEach(() => {
-  vi.useRealTimers();
-});
-
-test("offers Continue to banking only once the signature is saved", async () => {
+test("holds Continue until the signature is saved, then opens the bank step", async () => {
   let reg = unsigned;
-  const screen = await open(() => reg);
+  const read = vi.fn(() => reg);
+  const screen = await open(read);
 
-  const status = screen.getByRole("status");
   await expect
-    .element(status.getByRole("heading", { name: "Saving your signature" }))
-    .toBeVisible();
-  expect(screen.getByRole("link").elements()).toHaveLength(0);
-
-  reg = signed;
-  await expect
-    .element(screen.getByRole("link", { name: "Continue" }), { timeout: 8000 })
-    .toHaveAttribute("href", `/register/${unsigned.id}/4`);
-  await expect
-    .element(status.getByRole("heading", { name: "successfully saved" }))
-    .toBeVisible();
-});
-
-test("continues to the summary when banking is already done", async () => {
-  const screen = await open(() => ({
-    ...signed,
-    o_bank_id: "999",
-    o_bank_statement: "https://example.com/bank.pdf",
-  }));
-
+    .element(screen.getByRole("button", { name: "Saving your signature" }))
+    .toBeDisabled();
   await expect
     .element(screen.getByRole("link", { name: "Continue" }))
-    .toHaveAttribute("href", `/register/${unsigned.id}/5`);
+    .not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("heading"))
+    .toHaveTextContent("Fiscal Sponsorship Agreement signed");
+
+  // a recheck that finds it unsaved must lead to another
+  await vi.waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(1), {
+    timeout: 6000,
+  });
+  reg = signed;
+  await screen.getByRole("link", { name: "Continue" }).click({ timeout: 8000 });
+  await expect.element(screen.getByText("bank step")).toBeVisible();
 });
 
-test("offers a way out when saving takes too long", async () => {
+test("stops rechecking after a minute and says not to sign again", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  const screen = await open(() => unsigned);
-  await expect
-    .element(screen.getByRole("heading", { name: "Saving your signature" }))
-    .toBeVisible();
-  expect(screen.getByRole("link").elements()).toHaveLength(0);
+  const read = vi.fn(() => unsigned);
+  const screen = await open(read);
+  const saving = screen.getByRole("button", { name: "Saving your signature" });
+  const gave_up = screen
+    .getByRole("status")
+    .getByText("You don't need to sign again");
+  await expect.element(saving).toBeDisabled();
 
-  await vi.advanceTimersByTimeAsync(30_000);
+  await vi.advanceTimersByTimeAsync(59_000);
+  await expect.element(saving).toBeDisabled();
+  await expect.element(gave_up).not.toBeInTheDocument();
+  await vi.advanceTimersByTimeAsync(1_000);
 
+  await expect.element(gave_up).toBeVisible();
   await expect
-    .element(screen.getByRole("link", { name: "hi@better.giving" }))
-    .toHaveAttribute("href", "mailto:hi@better.giving");
+    .element(screen.getByRole("button", { name: "Continue" }))
+    .toBeDisabled();
+
+  const reads = read.mock.calls.length;
+  expect(reads).toBeGreaterThan(1);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(read).toHaveBeenCalledTimes(reads);
 });
