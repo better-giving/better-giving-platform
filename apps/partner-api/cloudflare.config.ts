@@ -33,25 +33,31 @@ const SECRETS = [
   "NOWPAYMENTS_IPN_SECRET",
 ] as const;
 
-// `zone` is the Cloudflare zone the stage's host belongs to
+// `zone` is the Cloudflare zone the stage's hosts belong to. `www` marks a stage
+// whose site also answers on its www host
 const WORKERS = {
   staging: {
     name: "bg-partner-api-staging",
     zone: "better-giving.dev",
+    www: true,
     secrets: SECRETS,
   },
   test: {
     name: "bg-partner-api-test",
     zone: "better.giving",
+    www: false,
     secrets: SECRETS,
   },
   production: {
     name: "bg-partner-api",
     zone: "better.giving",
+    www: true,
     secrets: [...SECRETS, "SLACK_BOT_TOKEN"],
   },
 } as const;
 const own = WORKERS[stage_name];
+const site = stage.vars.SITE_DOMAIN;
+const hosts = own.www ? [site, `www.${site}`] : [site];
 
 const text_bindings = Object.fromEntries(
   Object.entries({
@@ -70,18 +76,15 @@ export default defineConfig({
     compatibilityDate: "2026-12-01",
     compatibilityFlags: ["nodejs_compat", "fetch_redirect_error"],
     entrypoint,
-    // the site's host is a custom domain of apps/platform's worker. a route is
-    // matched before a custom domain, so these paths come here and every other
-    // path still goes there. deploying this worker is what moves them; the
-    // platform's deploy scripts do it, after the migration and before their own
-    // worker.
-    triggers: [
-      triggers.fetch({
-        pattern: `${stage.vars.SITE_DOMAIN}/api/partner/v1/*`,
-        zone: own.zone,
-      }),
-    ],
-    // no address besides the route
+    // every other path on these hosts goes to apps/platform's worker, by a custom
+    // domain or a wider route. a route is matched before a custom domain, and the
+    // most specific route first, so these paths come here. deploying this worker
+    // is what moves them; the platform's deploy scripts do it, after the migration
+    // and before their own worker.
+    triggers: hosts.map((host) =>
+      triggers.fetch({ pattern: `${host}/api/partner/v1/*`, zone: own.zone })
+    ),
+    // no address besides the routes
     workersDev: false,
     previewUrls: false,
     // enabled, so the build also emits the server source maps the deploy uploads.

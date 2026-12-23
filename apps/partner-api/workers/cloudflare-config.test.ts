@@ -31,30 +31,32 @@ const STAGES = [
   {
     stage: "",
     name: "bg-partner-api-staging",
-    host: "better-giving.dev",
+    hosts: ["better-giving.dev", "www.better-giving.dev"],
     zone: "better-giving.dev",
   },
   {
     stage: "test",
     name: "bg-partner-api-test",
-    host: "test.better.giving",
+    hosts: ["test.better.giving"],
     zone: "better.giving",
   },
   {
     stage: "production",
     name: "bg-partner-api",
-    host: "better.giving",
+    hosts: ["better.giving", "www.better.giving"],
     zone: "better.giving",
   },
 ];
 
-describe.each(STAGES)("the $name worker", ({ stage, name, host, zone }) => {
+describe.each(STAGES)("the $name worker", ({ stage, name, hosts, zone }) => {
   test("answers its own site's partner paths and has no other address or work", async () => {
     const w = await load(stage);
     expect(w.name).toBe(name);
-    expect(w.triggers).toEqual([
-      expect.objectContaining({ pattern: `${host}/api/partner/v1/*`, zone }),
-    ]);
+    expect(w.triggers).toEqual(
+      hosts.map((host) =>
+        expect.objectContaining({ pattern: `${host}/api/partner/v1/*`, zone })
+      )
+    );
     expect(w.workersDev).toBe(false);
     expect(w.previewUrls).toBe(false);
   });
