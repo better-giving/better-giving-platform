@@ -24,7 +24,7 @@ export default function Success({
     "routes/_app.register.$reg_id"
   ) as Reg$IdData;
   const step = new Progress(reg, connect_routing).step;
-  // anvil returns the signer here before its webhook saves the signature, and
+  // anvil can return the signer before its webhook saves the signature, and
   // the bank step opens only once it is saved
   const is_saved = step >= 4;
 
@@ -59,7 +59,7 @@ export default function Success({
       <div role="status" className="text-center mt-10 mb-4">
         <h1 className="text-2xl">
           {is_saved
-            ? "Fiscal Sponsorship Agreement signature was successfully saved!"
+            ? "Fiscal Sponsorship Agreement signature saved"
             : "Fiscal Sponsorship Agreement signed"}
         </h1>
         {!is_saved && gave_up && (
