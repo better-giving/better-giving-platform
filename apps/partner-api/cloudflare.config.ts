@@ -6,8 +6,9 @@
 // here.
 //
 // a secret is declared by name; its value is set outside the config, with
-// `cf workers secrets update <NAME> --worker <worker>`. each has the same value as
-// on the stage's platform worker: both read the same encrypted columns.
+// `cf workers secrets update <NAME> --worker <worker>`, or by the first deploy's
+// `--secrets-file` (AGENTS.md, Deploy). each has the same value as on the stage's
+// platform worker: both read the same encrypted columns.
 import { bindings, defineConfig, triggers } from "cf/config";
 import {
   RELEASE,
