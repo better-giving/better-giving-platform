@@ -1,14 +1,14 @@
 import { admin_ctx } from "#/.server/auth";
-import { referred_by } from "#/.server/referrals";
-import type { Referred } from "#/types/referrals";
 import type { IBapp } from "@/banking";
 import { resp } from "@/helpers/https";
 import { config } from "@/referrals/npo-config";
 import type { IPageKeyed } from "@/types/api";
+import type { Referred } from "@/types/referrals";
 import { npo_default_bapp } from "$/pg/queries/banking";
 import { type INpoDonation, referrer_donations } from "$/pg/queries/dist";
 import { npo_get } from "$/pg/queries/npo";
 import { payout_ltd_get, pending_earnings } from "$/pg/queries/referrer";
+import { referred_by } from "$/referrals";
 import type { Route } from "./+types/route";
 
 export interface LoaderData {

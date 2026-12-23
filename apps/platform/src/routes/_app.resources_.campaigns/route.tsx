@@ -1,7 +1,7 @@
 import { href, Link } from "react-router";
 import { UrlText } from "#/components/url-text";
-import { base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
+import { base_url } from "@/constants/env";
 import type { Route } from "./+types/route";
 
 export const meta: Route.MetaFunction = () =>

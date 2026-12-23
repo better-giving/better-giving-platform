@@ -11,7 +11,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { seed_fund } from "#/__tests__/fixtures/funds";
+import { seed_fund } from "$/__tests__/fixtures/funds";
 import { user } from "$/pg/schema/auth";
 import { campaigns } from "$/pg/schema/campaign";
 import { npo_media, npos } from "$/pg/schema/npo";

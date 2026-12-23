@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { static_url } from "#/constants/urls";
+import { static_url } from "@/constants/urls";
 
 interface FormEmbed {
   src: string;

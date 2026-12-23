@@ -2,7 +2,7 @@ import { Accordion, ExtLink } from "@better-giving/ui";
 import { ArrowRight } from "lucide-react";
 import type React from "react";
 import { Fragment } from "react";
-import { INTERCOM_HELP } from "#/constants/urls";
+import { INTERCOM_HELP } from "@/constants/urls";
 
 interface IFaq {
   id: number;

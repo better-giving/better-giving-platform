@@ -50,8 +50,8 @@ vi.mock("$/pg/queries/fund", async (orig) => {
   };
 });
 
-vi.mock("#/errors/report", async (orig) => ({
-  ...(await orig<typeof import("#/errors/report")>()),
+vi.mock("@/errors/report", async (orig) => ({
+  ...(await orig<typeof import("@/errors/report")>()),
   report_error: report_error_mock,
 }));
 
@@ -67,12 +67,12 @@ vi.mock("remix-client-cache", () => ({
 
 // --- imports after mocks ---
 
+import { FAILED_LINE } from "#/components/org-page/layouts/ways-to-help";
 import {
   seed_npo as seed_any_npo,
   seed_fund,
   seed_user,
-} from "#/__tests__/fixtures/funds";
-import { FAILED_LINE } from "#/components/org-page/layouts/ways-to-help";
+} from "$/__tests__/fixtures/funds";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import ProfilePage, { loader } from "../route";
 

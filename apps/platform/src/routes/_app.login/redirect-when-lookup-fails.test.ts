@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 
 const sign_in_email = vi.hoisted(() => vi.fn());
 const sign_in_social = vi.hoisted(() => vi.fn());
@@ -27,7 +27,7 @@ vi.mock("#/.server/auth/login-link", () => ({
   check_email_url: vi.fn(),
   request_login_link: vi.fn(),
 }));
-vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 vi.mock("$/turnstile", async (importOriginal) => ({
   ...(await importOriginal<typeof import("$/turnstile")>()),
   verify_turnstile: vi.fn().mockResolvedValue({ ok: true }),

@@ -70,7 +70,7 @@ const fund_ok = async (id: number) => {
   return { status: "COMPLETED" as const };
 };
 
-vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 vi.mock("$/env", () => ({
   stage: "test",
   wise: { profile_id: "1" },
@@ -121,7 +121,7 @@ vi.mock("$/pg/db", () => ({
 }));
 
 const { index } = await import("./handler");
-const { report_error } = await import("#/errors/report");
+const { report_error } = await import("@/errors/report");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { npos } = await import("$/pg/schema/npo");
 const { banking_apps } = await import("$/pg/schema/banking");

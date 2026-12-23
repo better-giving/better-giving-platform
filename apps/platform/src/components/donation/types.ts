@@ -1,8 +1,8 @@
-import { currency_precision } from "#/helpers/stripe";
 import { currency_fv, type ICurrencyFv } from "#/types/currency";
 import { tip_formats } from "@/donations/form-terms";
 import type { IDonorFv } from "@/donations/schema";
 import { ru, ru_vdec, snap } from "@/helpers/decimal";
+import { currency_precision } from "@/helpers/stripe";
 import type { DonateMethodId } from "@/npo";
 import {
   $int_gte1,

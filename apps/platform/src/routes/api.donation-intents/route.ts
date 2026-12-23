@@ -4,21 +4,25 @@ import {
   donations_cookie,
   type IDonationIntentExpiries,
 } from "#/.server/cookie";
-import { to_fn } from "#/.server/donation-recipient";
 import { to_from } from "@/donations/helpers";
 import { intent as schema } from "@/donations/schema";
 import { resp } from "@/helpers/https";
 import { $req } from "@/schemas";
+import { chariot_intent } from "$/donation-intents/chariot";
+import { crypto_intent } from "$/donation-intents/crypto";
+import { paypal_intent } from "$/donation-intents/paypal";
 import { currency_refusal } from "$/donation-intents/refusal";
+import { stripe_intent } from "$/donation-intents/stripe";
+import {
+  type Ctx,
+  type Provider,
+  REFUSED_COPY,
+} from "$/donation-intents/types";
+import { to_fn } from "$/donation-recipient";
 import { campaign_accepts, campaign_by_id } from "$/pg/queries/campaign";
 import { form_get } from "$/pg/queries/form";
 import { npo_program_get } from "$/pg/queries/program";
-import { chariot_intent } from "./chariot";
-import { crypto_intent } from "./crypto";
-import { paypal_intent } from "./paypal";
 import { capture_order } from "./paypal/capture-order";
-import { stripe_intent } from "./stripe";
-import { type Ctx, type Provider, REFUSED_COPY } from "./types";
 
 const providers = {
   card: stripe_intent,

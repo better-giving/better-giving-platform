@@ -52,7 +52,7 @@ vi.mock("remix-client-cache", () => ({
   createClientLoaderCache: () => undefined,
 }));
 
-import { seed_npo } from "#/__tests__/fixtures/funds";
+import { seed_npo } from "$/__tests__/fixtures/funds";
 import { admin_ctx } from "$/auth/test-utils";
 import { banking_apps } from "$/pg/schema/banking";
 import { dists } from "$/pg/schema/dist";

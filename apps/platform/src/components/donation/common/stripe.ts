@@ -1,5 +1,5 @@
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
-import { stripe_pk } from "#/constants/env";
+import { stripe_pk } from "@/constants/env";
 import { retry_once } from "./retry";
 
 /**

@@ -16,9 +16,9 @@ import {
   min_amount,
   with_decimal_strings,
 } from "@/nowpayments/fixtures/examples";
+import type { Ctx } from "$/donation-intents/types";
 import { simple_price_for } from "$/kit/fixtures/coingecko-examples";
 import type { TestDb } from "$/pg/test-utils/pglite";
-import type { Ctx } from "../types";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
 const env_mock = vi.hoisted(() => ({
@@ -33,7 +33,7 @@ const env_mock = vi.hoisted(() => ({
 }));
 
 vi.mock("$/env", () => env_mock);
-vi.mock("#/errors/report", () => ({
+vi.mock("@/errors/report", () => ({
   report_error: vi.fn(),
   report_null: () => null,
 }));
@@ -54,7 +54,7 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 
-const { crypto_intent } = await import("./index");
+const { crypto_intent } = await import("$/donation-intents/crypto/index");
 const { coingecko } = await import("$/kit/coingecko");
 const { loader: estimate_loader } =
   await import("#/routes/api.tokens.$code.estimate");

@@ -2,7 +2,7 @@ import { PayPalApiError } from "@better-giving/paypal";
 import { subscription_cancel_failed } from "emails";
 import { href } from "react-router";
 import Stripe from "stripe";
-import { report_error } from "#/errors/report";
+import { report_error } from "@/errors/report";
 import { to_amount } from "@/helpers/email";
 import {
   type IAttempt,

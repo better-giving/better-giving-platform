@@ -11,7 +11,7 @@ import {
   vi,
 } from "vitest";
 import { type AuthUser, admin_ctx, user_ctx } from "#/.server/auth";
-import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));

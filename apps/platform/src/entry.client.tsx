@@ -10,9 +10,9 @@
 import { StrictMode, startTransition } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { HydratedRouter } from "react-router/dom";
-import { report_error } from "#/errors/report";
 import { read_sentry_meta, SentryConfigContext } from "#/errors/sentry-config";
 import { init_client_sentry } from "#/errors/sentry.client";
+import { report_error } from "@/errors/report";
 
 export function hydrate_client() {
   const sentry_config = read_sentry_meta();

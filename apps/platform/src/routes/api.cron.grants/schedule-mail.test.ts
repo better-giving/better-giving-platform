@@ -10,7 +10,7 @@ vi.mock("$/env", () => ({
   email: { sender_name: "Better Giving 🧪", optional: true },
   stage: "test",
 }));
-vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 
 const { send_email } = await import("$/email");
 const { WIRE_PROVIDERS } = await import("@/payouts");

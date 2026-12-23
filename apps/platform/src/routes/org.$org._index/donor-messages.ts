@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { IDonorMessage } from "#/components/org-page/items";
-import { report_error } from "#/errors/report";
+import { report_error } from "@/errors/report";
 
 interface IDonorsPage {
   items: {

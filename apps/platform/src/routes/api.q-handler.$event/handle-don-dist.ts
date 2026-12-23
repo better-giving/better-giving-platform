@@ -1,8 +1,8 @@
 import { getWeek } from "date-fns";
 import { donation_nonprofit_notif } from "emails";
-import { report_degraded, report_error } from "#/errors/report";
 import { emails } from "@/constants/common";
 import { bank_transfer_name } from "@/donations/helpers";
+import { report_degraded, report_error } from "@/errors/report";
 import { to_pretty_utc } from "@/helpers/date";
 import { to_amount } from "@/helpers/email";
 import type { IDonDistPayload } from "@/queue";

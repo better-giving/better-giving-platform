@@ -43,6 +43,7 @@ import { betterAuth } from "better-auth/minimal";
 import { eq } from "drizzle-orm";
 import { seed_password_user } from "#/__tests__/fixtures/password-user";
 import { referral_id } from "#/helpers/referral";
+import { reset_rate_limits } from "$/auth/rate-limit";
 import * as schema from "$/pg/schema";
 import {
   account,
@@ -52,7 +53,6 @@ import {
 } from "$/pg/schema/auth";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { auth_options, login_link_plugin } from "./options";
-import { reset_rate_limits } from "./rate-limit";
 
 const BASE_URL = "http://localhost:4200";
 const TEST_SECRET = "test-secret-at-least-32-characters-long!!";

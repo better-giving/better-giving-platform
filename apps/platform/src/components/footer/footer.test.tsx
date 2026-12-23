@@ -2,7 +2,7 @@ import { EMAILS } from "@better-giving/brand";
 import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
-import { base_url } from "#/constants/env";
+import { base_url } from "@/constants/env";
 import { Footer } from "./footer";
 
 afterEach(() => {

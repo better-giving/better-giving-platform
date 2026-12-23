@@ -1,9 +1,9 @@
 import { ExtLink } from "@better-giving/ui";
 import { href, Link } from "react-router";
-import { app_name, base_url } from "#/constants/env";
-import { BOOK_A_DEMO } from "#/constants/urls";
 import { metas } from "#/helpers/seo";
 import { CtaBand } from "#/pages/@sections/cta-band";
+import { app_name, base_url } from "@/constants/env";
+import { BOOK_A_DEMO } from "@/constants/urls";
 import type { Route } from "./+types/route";
 import { PriceCards } from "./price-cards";
 

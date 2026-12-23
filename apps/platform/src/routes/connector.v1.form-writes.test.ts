@@ -9,8 +9,8 @@ import {
   test,
   vi,
 } from "vitest";
-import { reset_rate_limits } from "#/.server/auth/rate-limit";
-import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
+import { reset_rate_limits } from "$/auth/rate-limit";
 import { IDEMPOTENCY_PENDING_RECLAIM_MS } from "$/connector/idempotency";
 import { exchange_code, issue_code } from "$/connector/keys";
 import { form_update } from "$/pg/queries/form";
@@ -81,7 +81,7 @@ vi.mock("$/connector/reads", async (load) => {
 });
 
 const report_error = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 
 const db = () => test_db.current!.db;
 const as_db = (x: unknown) => x as DbOrTx;

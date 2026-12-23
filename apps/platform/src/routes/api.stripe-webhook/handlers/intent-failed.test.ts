@@ -62,7 +62,7 @@ import {
   events_of,
   seed_partner,
   with_events_broken,
-} from "#/__tests__/fixtures/partner";
+} from "$/__tests__/fixtures/partner";
 import { create_test_db } from "$/pg/test-utils/pglite";
 
 const { handle_intent_failed } = await import("./intent-failed");

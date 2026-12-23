@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 
 const page = { items: [{ id: 1, name: "A" }], page: 1, pages: 1 };
 const search = vi.hoisted(() => ({ fails: false }));
@@ -9,7 +9,7 @@ vi.mock("#/.server/npos", () => ({
     return page;
   },
 }));
-vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 
 const { action, loader } = await import("./api.npos._index");
 

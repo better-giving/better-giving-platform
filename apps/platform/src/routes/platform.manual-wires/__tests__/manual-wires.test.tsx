@@ -18,7 +18,7 @@ import {
 } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 import { userEvent } from "vitest/browser";
-import { seed_user } from "#/__tests__/fixtures/funds";
+import { seed_user } from "$/__tests__/fixtures/funds";
 import { user } from "$/pg/schema/auth";
 import { npos } from "$/pg/schema/npo";
 import { manual_wires, payouts, settlements } from "$/pg/schema/payout";

@@ -1,6 +1,6 @@
 import { href, Link } from "react-router";
-import { app_name } from "#/constants/env";
-import { BOOK_A_DEMO } from "#/constants/urls";
+import { app_name } from "@/constants/env";
+import { BOOK_A_DEMO } from "@/constants/urls";
 import hero_img from "./hero-2-img.png";
 
 export function Hero2({ classes = "" }) {

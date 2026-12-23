@@ -17,14 +17,14 @@ import {
 import { prefers_markdown } from "#/.server/markdown/negotiate";
 import { page_markdown } from "#/.server/markdown/page";
 import { render_html } from "#/.server/render-html";
-import { report_error } from "#/errors/report";
-import { scrub_url } from "#/errors/scrub-event";
 import {
   type ISentryConfig,
   SentryConfigContext,
 } from "#/errors/sentry-config";
-import { setup_sentry } from "#/errors/sentry-setup.server";
+import { report_error } from "@/errors/report";
+import { scrub_url } from "@/errors/scrub-event";
 import { sentry, stage } from "$/env";
+import { setup_sentry } from "$/errors/sentry-setup";
 
 const sentry_config = (): ISentryConfig => ({
   dsn: sentry.dsn ?? null,

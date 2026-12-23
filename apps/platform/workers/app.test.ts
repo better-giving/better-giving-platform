@@ -34,17 +34,6 @@ vi.mock("virtual:react-router/server-build", () => {
   loaded.add("server build");
   return {};
 });
-// what the partner api was called with, and what it answers
-const partner_fetch = vi.hoisted(() =>
-  vi.fn(
-    async (_request: Request, _context: { npo_id?: number }) =>
-      new Response("partner")
-  )
-);
-vi.mock("$/partner-api/app", () => {
-  loaded.add("partner api");
-  return { partner_api: { fetch: partner_fetch } };
-});
 vi.mock("react-router", async (original) => ({
   ...(await original<typeof import("react-router")>()),
   createRequestHandler: () => async (req: Request, context: unknown) => {
@@ -53,7 +42,7 @@ vi.mock("react-router", async (original) => ({
     return new Response(handled.body);
   },
 }));
-vi.mock("#/errors/sentry.server", () => ({
+vi.mock("$/errors/sentry", () => ({
   sentry_options: () => {
     loaded_at_options.push([...loaded]);
     return {};
@@ -75,15 +64,13 @@ vi.mock("./queue", () => {
   return { run_queue };
 });
 
-const { cloudflare_context } = await import("$/cloudflare-context");
+const { cloudflare_context } = await import("./cloudflare-context");
 const submit_tick = vi.hoisted(() => vi.fn());
 vi.mock("./cron-tick", () => ({ submit_tick }));
-const app_mod = await import("./app");
-const worker = app_mod.default;
-const { PartnerInternal } = app_mod;
+const { default: worker } = await import("./app");
 const loaded_at_startup = [...loaded];
 
-test("worker startup leaves the pages, the partner api and background jobs unloaded", () => {
+test("worker startup leaves the pages and background jobs unloaded", () => {
   expect(loaded_at_startup).toEqual([]);
 });
 
@@ -100,7 +87,6 @@ const make_ctx = () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  partner_fetch.mockImplementation(async () => new Response("partner"));
   handled.on_request = null;
   vi.spyOn(console, "info").mockImplementation(() => {});
   grants_execute.mockResolvedValue({ statusCode: 200, body: "ok" });
@@ -109,21 +95,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
-});
-
-// first in the file to call the worker: a module stays loaded once a test
-// has loaded it
-test("a partner call loads the partner api, before error reporting starts, and not the pages", async () => {
-  const url = "https://x.test/api/partner/v1/readiness";
-  await new PartnerInternal(make_ctx().ctx, {} as never).fetchForNpo(
-    42,
-    new Request(url)
-  );
-  await worker.fetch(new Request(url), {} as never, make_ctx().ctx);
-
-  expect(partner_fetch).toHaveBeenCalledTimes(2);
-  expect(loaded_at_options[0]).toEqual(["partner api"]);
-  expect([...loaded]).toEqual(["partner api"]);
 });
 
 describe("worker entry fetch", () => {
@@ -317,50 +288,6 @@ describe("worker entry fetch", () => {
   });
 });
 
-describe("a public partner call", () => {
-  const call = (path: string, headers: Record<string, string> = {}) => {
-    const { ctx, settled } = make_ctx();
-    const request = new Request(`https://x.test${path}`, { headers });
-    return {
-      request,
-      settled,
-      answer: worker.fetch(request, {} as never, ctx),
-    };
-  };
-
-  test("is never signed in by the worker, whatever it sends", async () => {
-    const { request, answer } = call(
-      "/api/partner/v1/balance?npo_id=42&npoId=42",
-      { npo_id: "42", "x-npo-id": "42", "x-partner-npo-id": "42" }
-    );
-    await answer;
-    expect(partner_fetch).toHaveBeenCalledExactlyOnceWith(request, {
-      npo_id: undefined,
-    });
-  });
-
-  test("answers with the security headers, on a pool closed once the body is sent", async () => {
-    const { answer, settled } = call("/api/partner/v1/balance");
-    const res = await answer;
-    expect(res.headers.get("x-frame-options")).toBe("SAMEORIGIN");
-    expect(res.headers.get("referrer-policy")).toBe(
-      "strict-origin-when-cross-origin"
-    );
-    expect(close).not.toHaveBeenCalled();
-    expect(await res.text()).toBe("partner");
-    await settled();
-    expect(close).toHaveBeenCalledTimes(1);
-  });
-
-  test.each(["/api/partner/v1", "/api/partner/v2/balance", "/api/npos"])(
-    "%s, outside the partner prefix, reaches the router",
-    async (path) => {
-      expect(await (await call(path).answer).text()).toBe("page");
-      expect(partner_fetch).not.toHaveBeenCalled();
-    }
-  );
-});
-
 describe("worker entry queue", () => {
   test("hands the batch and the ctx to the consumer", async () => {
     const { ctx } = make_ctx();
@@ -399,101 +326,5 @@ describe("worker entry scheduled", () => {
     await settled();
     expect(partner_events_tick).toHaveBeenCalledOnce();
     expect(close).toHaveBeenCalledOnce();
-  });
-});
-
-describe("PartnerInternal entrypoint", () => {
-  test.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
-    "rejects invalid npoId %s with 403 before routing",
-    async (bad) => {
-      const { ctx } = make_ctx();
-      const entry = new PartnerInternal(ctx, {} as never);
-
-      const res = await entry.fetchForNpo(
-        bad,
-        new Request("https://partner.internal/api/partner/v1/balance")
-      );
-
-      expect(res.status).toBe(403);
-      expect(partner_fetch).not.toHaveBeenCalled();
-      expect(ctx.waitUntil).not.toHaveBeenCalled();
-    }
-  );
-
-  test.each([
-    "https://partner.internal/",
-    "https://partner.internal/login",
-    "https://partner.internal/api/partner/v1",
-    "https://partner.internal/api/partner/v2/balance",
-    "https://partner.internal/api/partner/v1/../login",
-    "https://partner.internal/api/partner/v1/balance.data",
-  ])("rejects non-partner path %s with 404 before routing", async (url) => {
-    const { ctx } = make_ctx();
-    const entry = new PartnerInternal(ctx, {} as never);
-
-    const res = await entry.fetchForNpo(42, new Request(url));
-
-    expect(res.status).toBe(404);
-    expect(partner_fetch).not.toHaveBeenCalled();
-    expect(ctx.waitUntil).not.toHaveBeenCalled();
-  });
-
-  test("dispatches /api/partner/v1/* inside db scope with the trusted npoId", async () => {
-    const { ctx, settled } = make_ctx();
-    const entry = new PartnerInternal(ctx, {} as never);
-    const request = new Request(
-      "https://partner.internal/api/partner/v1/readiness"
-    );
-
-    const res = await entry.fetchForNpo(42, request);
-
-    expect(partner_fetch).toHaveBeenCalledExactlyOnceWith(request, {
-      npo_id: 42,
-    });
-    expect(res.status).toBe(200);
-    expect(close).not.toHaveBeenCalled();
-    expect(await res.text()).toBe("partner");
-    expect(res.headers.has("x-frame-options")).toBe(false);
-    expect(res.headers.has("referrer-policy")).toBe(false);
-    await settled();
-    expect(close).toHaveBeenCalledTimes(1);
-    expect(with_sentry).not.toHaveBeenCalled();
-  });
-
-  test("isolates npoId across concurrent fetchForNpo calls without reinstalling Sentry", async () => {
-    const seen: Record<string, unknown> = {};
-    let release_first!: () => void;
-    const first_gate = new Promise<void>((r) => {
-      release_first = r;
-    });
-    partner_fetch.mockImplementation(async (req, context) => {
-      const tag = new URL(req.url).searchParams.get("tag")!;
-      if (tag === "a") await first_gate;
-      seen[tag] = context.npo_id;
-      return new Response(String(seen[tag]));
-    });
-
-    const { ctx: ctx_a, settled: settled_a } = make_ctx();
-    const { ctx: ctx_b, settled: settled_b } = make_ctx();
-    const entry_a = new PartnerInternal(ctx_a, {} as never);
-    const entry_b = new PartnerInternal(ctx_b, {} as never);
-
-    const p_a = entry_a.fetchForNpo(
-      101,
-      new Request("https://partner.internal/api/partner/v1/balance?tag=a")
-    );
-    const p_b = entry_b.fetchForNpo(
-      202,
-      new Request("https://partner.internal/api/partner/v1/balance?tag=b")
-    );
-    const res_b = await p_b;
-    release_first();
-    const res_a = await p_a;
-
-    expect(await res_a.text()).toBe("101");
-    expect(await res_b.text()).toBe("202");
-    await Promise.all([settled_a(), settled_b()]);
-    expect(seen).toEqual({ a: 101, b: 202 });
-    expect(with_sentry).not.toHaveBeenCalled();
   });
 });

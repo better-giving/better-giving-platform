@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { user_ctx } from "#/.server/auth";
-import { report_error } from "#/errors/report";
+import { report_error } from "@/errors/report";
 import { resp } from "@/helpers/https";
 import {
   HostingError,

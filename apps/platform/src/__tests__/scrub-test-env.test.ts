@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, onTestFinished, test } from "vitest";
-import { OPTIONAL_KEYS } from "../../lib/env";
+import { OPTIONAL_KEYS } from "@/env";
 import {
   is_scrubbed_test_env_key,
   PROVIDER_PREFIXES,
   scrub_ambient_credentials,
   UNSET_TEST_ENV_KEYS,
-} from "../../utils/scrub-test-env";
+} from "../../../../packages/core/config/scrub-test-env";
 import vite_config from "../../vite.config";
 
 function read_env_test(): Map<string, string> {

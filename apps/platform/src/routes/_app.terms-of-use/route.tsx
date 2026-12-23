@@ -1,8 +1,8 @@
 import { EMAILS } from "@better-giving/brand";
 import type { PropsWithChildren } from "react";
 import { href, Link } from "react-router";
-import { base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
+import { base_url } from "@/constants/env";
 import { terms_date_label } from "@/terms";
 import type { Route } from "./+types/route";
 

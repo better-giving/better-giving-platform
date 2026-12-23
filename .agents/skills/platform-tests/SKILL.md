@@ -2,24 +2,26 @@
 name: platform-tests
 description: "Use when writing, modifying, or reviewing component tests, integration tests, or route tests in the apps/platform React Router v8 web app. Triggers on *.test.tsx, *.test.ts files."
 globs:
-  - "apps/platform/{src,lib,.server}/**/*.test.tsx"
-  - "apps/platform/{src,lib,.server,workers}/**/*.test.ts"
+  - "apps/platform/src/**/*.test.tsx"
+  - "apps/platform/{src,workers}/**/*.test.ts"
+  - "apps/partner-api/{src,workers}/**/*.test.ts"
+  - "packages/core/{lib,.server,config}/**/*.test.ts"
   - "apps/platform/jobs/**/*.node.test.ts"
 ---
 
 # Platform Tests — Vitest Browser Mode
 
-**Jurisdiction: `apps/platform/`.** Every path in this skill is relative to `apps/platform/`; run commands from there (`pnpm --filter platform exec …` from repo root works too).
+**Jurisdiction: `apps/platform/`.** Every path in this skill is relative to `apps/platform/`, except `$/` (`packages/core/.server/`) and `@/` (`packages/core/lib/`); run commands from there (`pnpm --filter platform exec …` from repo root works too). `packages/core` and `apps/partner-api` have a `node` project only, shared from `packages/core/config/node-tests.ts`; the rules for `*.test.ts` hold there too, run from that member's folder.
 
 Two vitest projects, and the **file extension picks the project**: `*.test.ts` runs in `node` (forks, no browser — server modules, helpers, PGlite, sweeps), `*.test.tsx` runs in `browser` (headless Chromium via `@vitest/browser` + Playwright, rendered with `vitest-browser-react`). A component test is `.tsx` and earns Chromium by rendering; a test that never renders is `.ts`. No jsdom, no happy-dom, no `@testing-library/*` — a jsdom + RTL pilot (2026-09-06) was reverted: no speedup, Ark UI combobox failed to type under user-event, and Tailwind 4's stylesheet broke jsdom's CSS parser so `hidden` passed `toBeVisible`.
 
 Setup files: `src/setup-tests-browser.ts` (MSW worker, queue event reset) and `src/__tests__/mocks/payment.tsx` (global payment-provider mocks — where a Stripe/PayPal mock you didn't write comes from) for `browser`; `src/setup-tests-node.ts` (ambient credential scrubbing and `PageTransitionEvent` polyfill) for `node`. Config: `vite.config.ts` → `test.projects`. Env comes from `.env.test`.
 
-`check_env` (`utils/check-env.ts`) resolves `.env*` from the platform package directory, not cwd, so runs started from the repo root work. For declared keys, `.env.test` beats exported shell values; `utils/scrub-test-env.ts` (invoked from `vite.config.ts` and `src/setup-tests-node.ts`) scrubs ambient provider/cloud credentials and optional keys `.env.test` leaves unset so offline tests fail fast instead of reaching live services.
+`check_env` (`packages/core/config/check-env.ts`) resolves `.env*` from the platform package directory, not cwd, so runs started from the repo root work. For declared keys, `.env.test` beats exported shell values; `packages/core/config/scrub-test-env.ts` (invoked from `vite.config.ts` and `src/setup-tests-node.ts`) scrubs ambient provider/cloud credentials and optional keys `.env.test` leaves unset so offline tests fail fast instead of reaching live services.
 
-Tests live under `src/`, `lib/`, `.server/`, and `workers/`; `jobs/` has only `*.node.test.ts`.
+Tests live under `src/` and `workers/`; `jobs/` has only `*.node.test.ts`. Tests that need both the platform's code and the partner API's sit in `src/__tests__/partner-api/`.
 
-`src/__tests__/fixtures/` holds fixtures shared by two or more test files (`settlement.ts`, `funds.ts` take `db` first). A `vi.mock` factory cannot move there: hoisting lifts it above imports, causing a TDZ error if it closes over an import. Keep `vi.mock` blocks in each test file and pass `db` and captured-event arrays as arguments. Wrap seeds locally when defaults differ per file (`const seed_npo = (o) => insert_npo(db(), { registration_number: "EIN-FUNDS", ...o })`).
+`$/__tests__/fixtures/` holds server fixtures shared by two or more test files (`settlement.ts`, `funds.ts` take `db` first), and `src/__tests__/fixtures/` the ones only the platform's tests use. A `vi.mock` factory cannot move there: hoisting lifts it above imports, causing a TDZ error if it closes over an import. Keep `vi.mock` blocks in each test file and pass `db` and captured-event arrays as arguments. Wrap seeds locally when defaults differ per file (`const seed_npo = (o) => insert_npo(db(), { registration_number: "EIN-FUNDS", ...o })`).
 
 Sibling components with the same shape share a **behavior contract** instead: `src/__tests__/fixtures/lead-form-contract.tsx` exports `describe_lead_form(Component, case)`, called at top level with each file's labels, values, and error map. A behavior belongs there only when both files assert it today; single-file behavior stays local. For the six donation method forms, `src/components/donation/methods/form-contract.test.tsx` runs `test.each` over shared behavior (error surface, amount rehydration, tip default and rehydration), while each method's `form.test.tsx` keeps what is unique to it.
 
@@ -142,20 +144,20 @@ Use `vi.waitFor` for non-locator assertions (raw `screen.container.querySelector
 
 Full copy-paste templates for `createRoutesStub`, v8 middleware context (`future={{ v8_middleware: true }}`), `vi.hoisted()` module mocks, PGLite DB proxy, two-writer date-ticking races, queue mocks, MSW overrides, fetch spies, queue event capture, and cross-page integration snippets live in [references/mocking-and-routes.md](references/mocking-and-routes.md). Key rules:
 
-- **DB mock:** defer property access via a `Proxy` over a `vi.hoisted()` ref populated in `beforeAll` via `create_test_db()`. Inside `.server/`, import relative sibling paths (`../pg/db`, `../pg/test-utils/pglite`) instead of `$/pg/*`.
+- **DB mock:** defer property access via a `Proxy` over a `vi.hoisted()` ref populated in `beforeAll` via `create_test_db()`. Inside `packages/core/.server/`, import relative sibling paths (`../pg/db`, `../pg/test-utils/pglite`) instead of `$/pg/*`.
 - **Two-writer races (dedupe keys, compare-and-set):** concurrent writes in the same millisecond share a timestamped dedupe key even without compare-and-set. Fake only `Date` (`vi.useFakeTimers({ toFake: ["Date"], … })`) and advance 1ms on each `update` through the DB proxy (reset in `afterEach`). Freezing the clock makes the test unable to fail.
 - **Queue mock:** `vite.config.ts` injects per-key `process.env.<KEY>` defines plus a `process.env: {}` catch-all for browser tests (no `process` polyfill), so importing `$/kit/queue` works without `ReferenceError`, though tests typically mock `$/kit/queue` to assert payloads. `$/kit/queue` has **no `queue` export** — mock its flat named exports (`enqueue`, `schedule`, `don_dist`, `DEDUPE_WINDOW_MS`, `in_dedupe_window`) or use `make_queue_mock` from `#/__tests__/fixtures/queue`.
 - **MSW in Browser Mode:** global handlers live in `src/setup-tests-browser.ts` via `setupWorker` (not `setupServer`), reset in `afterEach`. Override per test with `mswWorker.use(handler)`. Reach for `vi.spyOn(globalThis, "fetch")` only when a call bypasses MSW (`src/__tests__/registration.test.tsx`).
 
 ## Signed Cookies — Don't Mock the Secret Away
 
-`.server/env.ts` throws at module load if `APP_SESSION_SECRET`, `APP_COOKIE_SECRET`, or `APP_API_ENCRYPTION_KEY` is missing, so consumers read `app.session_secret` directly. Without that guard, `secrets: [undefined]` lets React Router treat the cookie as signed and fails 15s later with `DataError: HMAC key data must not be empty` on a missing heading.
+`$/env.ts` throws at module load if `APP_SESSION_SECRET`, `APP_COOKIE_SECRET`, or `APP_API_ENCRYPTION_KEY` is missing, so consumers read `app.session_secret` directly. Without that guard, `secrets: [undefined]` lets React Router treat the cookie as signed and fails 15s later with `DataError: HMAC key data must not be empty` on a missing heading.
 
 Consequence: a file importing `$/env` transitively without mocking it fails at **import** when a key is unset; `vi.mock("$/env", factory)` bypasses evaluation. Most route tests mock `#/.server/toast` or `$/env`. `src/__tests__/donation-settlement.test.tsx` and `src/__tests__/fund-donation-settlement.test.tsx` deliberately mock neither — they are the suite's only real browser coverage of cookie signing. Leave them unmocked.
 
 ## Integration & Flow Principles
 
-- **Assert via UI, not DB** — in route/page integration tests, the rendered page after loader revalidation is the proof; direct DB queries belong in `.server/pg/queries/` tests.
+- **Assert via UI, not DB** — in route/page integration tests, the rendered page after loader revalidation is the proof; direct DB queries belong in `$/pg/queries/` tests.
 - **User flows over render tests** — map happy path, validation failures, and cross-role interactions before writing tests. **Never write standalone "renders X" tests**; fold render assertions into the user flow (assert structure before acting, assert updated state after).
 - **Cross-page flows are highest-value** — act on page A, `await cleanup()` from `vitest-browser-react`, render page B, and assert updated values (template in [references/mocking-and-routes.md](references/mocking-and-routes.md)).
 
@@ -182,6 +184,6 @@ Consequence: a file importing `$/env` transitively without mocking it fails at *
 | `.not.toBeInTheDocument({ timeout })` | `toBeInTheDocument()` accepts 0 args — put timeout on `expect.element(loc, { timeout })` instead |
 | `.map(fn)` on `.elements()` type error | `.elements()` returns `(SVGElement \| HTMLElement)[]` — widen callback param to `Element` or cast |
 | `vi.mock("$/kit/queue", () => ({ queue: {…} }))` | no `queue` export — mock the flat named exports (`enqueue`, `don_dist`, …) |
-| querying DB directly after a route submit | assert via revalidated UI (query-level tests under `.server/pg/queries/` are the exception) |
+| querying DB directly after a route submit | assert via revalidated UI (query-level tests under `$/pg/queries/` are the exception) |
 | `import "node:crypto"` / `Buffer` | `globalThis.crypto.randomUUID()` / `btoa()`/`atob()` |
 | asserting two field errors from one form submit | `valibotResolver` passes `abortPipeEarly: true` unless `criteriaMode: "all"` — only the **first** failing `v.check`/`v.partialCheck` in a pipe reports. Leave one field invalid per submission |

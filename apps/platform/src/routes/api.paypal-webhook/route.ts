@@ -9,7 +9,6 @@ import {
   type WebhookEvent,
 } from "@better-giving/paypal";
 import { and, eq, sql } from "drizzle-orm";
-import { report_degraded, report_error, report_resp } from "#/errors/report";
 import { capture_if_approved } from "#/routes/api.q-handler.$event/handle-paypal-order";
 import {
   calc_donation_settle,
@@ -21,6 +20,7 @@ import {
 } from "@/donations";
 import { paypal_donor_update } from "@/donations/helpers";
 import { PLACEHOLDER_EMAIL } from "@/donations/schema";
+import { report_degraded, report_error, report_resp } from "@/errors/report";
 import { msg } from "@/queue";
 import type { IMsg } from "@/queue/types";
 import type { Alert, Field } from "@/slack";
@@ -1506,7 +1506,7 @@ export async function action({ request }: Route.ActionArgs) {
               });
             }
             // closed as the gift id's retry closes a dead order
-            // (`.server/partner/payments.ts`), which then finds it expired
+            // (apps/partner-api's `src/partner/payments.ts`), which then finds it expired
             // and tells the site nothing more
             if (!["created", "intent"].includes(state.status)) return [];
             await donation_update(tx, don_id, { status: "expired" });

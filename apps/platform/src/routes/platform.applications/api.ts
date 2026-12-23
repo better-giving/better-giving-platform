@@ -1,6 +1,6 @@
 import { data } from "react-router";
 import { safeParse } from "valibot";
-import { report_error } from "#/errors/report";
+import { report_error } from "@/errors/report";
 import { search } from "@/helpers/https";
 import { regs_search } from "@/reg/schema";
 import { stripe as stripe_env } from "$/env";

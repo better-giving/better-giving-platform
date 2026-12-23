@@ -1,6 +1,6 @@
 import { CronExpressionParser } from "cron-parser";
 import { test, expect, vi, beforeEach, afterEach } from "vitest";
-import { GRANTS_CRON } from "../lib/constants/grants";
+import { GRANTS_CRON } from "@/constants/grants";
 import { HANDOFF, PARTNER_CRON } from "./cron-plan";
 import { run_scheduled } from "./scheduled";
 

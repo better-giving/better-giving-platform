@@ -3,8 +3,8 @@ import Fuse from "fuse.js";
 import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { href, Link } from "react-router";
-import { base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
+import { base_url } from "@/constants/env";
 import type { Route } from "./+types/route";
 import {
   RESOURCE_TYPES,

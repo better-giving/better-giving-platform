@@ -1,0 +1,39 @@
+{
+  "name": "partner-api",
+  "private": true,
+  "description": "The partner API (/api/partner/v1/*), a Worker of its own",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev": "cf dev",
+    "build": "vp run task:build",
+    "deploy:staging": "pnpm run build && cf deploy --prebuilt",
+    "deploy:test": "CLOUDFLARE_ENV=test pnpm run build && cf deploy --prebuilt",
+    "deploy:prod": "CLOUDFLARE_ENV=production pnpm run build && cf deploy --prebuilt",
+    "typecheck": "vp run task:typecheck",
+    "test": "vp run task:test"
+  },
+  "dependencies": {
+    "@better-giving/chariot": "workspace:*",
+    "@better-giving/core": "workspace:*",
+    "@better-giving/crypto": "workspace:*",
+    "@better-giving/paypal": "workspace:*",
+    "@sentry/cloudflare": "10.53.1",
+    "drizzle-orm": "0.45.2",
+    "hono": "5.0.5",
+    "stripe": "22.6.0",
+    "valibot": "1.5.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.1",
+    "@types/node": "catalog:",
+    "cf": "1.0.0",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  }
+}

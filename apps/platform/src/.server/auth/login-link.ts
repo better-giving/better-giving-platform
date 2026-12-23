@@ -1,8 +1,8 @@
 import { href } from "react-router";
-import { report_error } from "#/errors/report";
+import { report_error } from "@/errors/report";
 import { safe_redirect } from "@/helpers/safe-redirect";
+import { client_ip, type Quota, reserve } from "$/auth/rate-limit";
 import { auth } from "./auth";
-import { client_ip, type Quota, reserve } from "./rate-limit";
 
 interface LinkReq {
   email: string;

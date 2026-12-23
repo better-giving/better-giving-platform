@@ -2,8 +2,6 @@ import { ExtLink, Image } from "@better-giving/ui";
 import { ArrowRight } from "lucide-react";
 import { href, Link } from "react-router";
 import laira_waiving from "#/assets/laira/laira-waiving.webp";
-import { app_name, base_url } from "#/constants/env";
-import { GITHUB_REPO } from "#/constants/urls";
 import { metas } from "#/helpers/seo";
 import { CtaBand } from "#/pages/@sections/cta-band";
 import {
@@ -12,6 +10,8 @@ import {
   TerminalCard,
   TermOk,
 } from "#/pages/@sections/terminal-card";
+import { app_name, base_url } from "@/constants/env";
+import { GITHUB_REPO } from "@/constants/urls";
 import type { Route } from "./+types/route";
 
 export const headers: Route.HeadersFunction = () => ({

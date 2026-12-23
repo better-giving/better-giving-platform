@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { alert_text } from "#/__tests__/fixtures/alert-text";
+import { alert_text } from "$/__tests__/fixtures/alert-text";
 import type { ChargeReversal } from "$/refund/reverse";
 
 const intent_retrieve_mock = vi.hoisted(() => vi.fn());
@@ -27,7 +27,7 @@ vi.mock("$/pg/queries/donation", () => ({
 // the reversal is `reverse.test.ts`'s ground; here it is the boundary, and
 // what the handler hands it is the handler's whole answer
 vi.mock("$/refund/reverse", () => ({ reverse_charge: reverse_charge_mock }));
-vi.mock("#/errors/report", () => ({ report_error: report_error_mock }));
+vi.mock("@/errors/report", () => ({ report_error: report_error_mock }));
 vi.mock("$/kit/slack", () => ({
   fiat_monitor: { send_alert: send_alert_mock },
 }));

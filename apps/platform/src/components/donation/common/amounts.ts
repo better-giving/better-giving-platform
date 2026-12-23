@@ -1,9 +1,9 @@
-import { currency_precision } from "#/helpers/stripe";
 import type { ICurrencyFv } from "#/types/currency";
 import type { IAmount } from "@/donations";
 import { fee_terms, type IFeeTerms } from "@/donations/form-terms";
 import { snap, to_units } from "@/helpers/decimal";
 import { min_fee_allowance } from "@/helpers/donation";
+import { currency_precision } from "@/helpers/stripe";
 import { type TTipFormat, tip_val } from "../types";
 
 export interface IAmountsInput {

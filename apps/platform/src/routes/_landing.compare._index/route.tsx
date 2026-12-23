@@ -6,10 +6,10 @@ import { index_sources, long_date_of } from "#/components/compare/format";
 import { faq_jsonld } from "#/components/compare/jsonld";
 import { SourcesList } from "#/components/compare/sources-list";
 import { SupRefs } from "#/components/compare/sup-refs";
-import { base_url } from "#/constants/env";
 import { compare_generated, compare_index } from "#/content/compare/data";
 import { metas } from "#/helpers/seo";
 import { CtaBand } from "#/pages/@sections/cta-band";
+import { base_url } from "@/constants/env";
 import type { Route } from "./+types/route";
 
 export const headers: Route.HeadersFunction = () => ({

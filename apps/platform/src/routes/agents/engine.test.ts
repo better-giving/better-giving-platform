@@ -39,9 +39,8 @@ vi.mock("$/env", () => env);
 // the shared store's own behavior is rate-limit-shared.test.ts's; here the
 // per-process counter stands in for it, so cap counts stay observable
 vi.mock("$/pg/db", () => ({ db: {} }));
-vi.mock("#/.server/auth/rate-limit", async (importOriginal) => {
-  const original =
-    await importOriginal<typeof import("#/.server/auth/rate-limit")>();
+vi.mock("$/auth/rate-limit", async (importOriginal) => {
+  const original = await importOriginal<typeof import("$/auth/rate-limit")>();
   mocks.reserve_shared.mockImplementation(
     async (key: string, quota: { max: number; window_s: number }) => {
       const r = original.reserve(key, quota);
@@ -51,7 +50,7 @@ vi.mock("#/.server/auth/rate-limit", async (importOriginal) => {
   return { ...original, reserve_shared: mocks.reserve_shared };
 });
 
-vi.mock("#/.server/donation-recipient", () => ({ to_fn: mocks.to_fn }));
+vi.mock("$/donation-recipient", () => ({ to_fn: mocks.to_fn }));
 vi.mock("$/pg/queries/donation", () => ({
   agent_checkout_save: mocks.checkout_save,
   agent_donation_expire: mocks.expire,
@@ -65,7 +64,7 @@ vi.mock("$/pg/queries/npo", () => ({
   npo_name_search: mocks.npo_name_search,
   npos_batch_get: mocks.npos_batch_get,
 }));
-vi.mock("#/errors/report", () => ({ report_error: mocks.report_error }));
+vi.mock("@/errors/report", () => ({ report_error: mocks.report_error }));
 vi.mock("$/pg/queries/program", () => ({
   npo_program_get: mocks.npo_program_get,
 }));
@@ -73,7 +72,7 @@ vi.mock("#/routes/api.donation-intents/stripe/checkout-session", () => ({
   checkout_session: mocks.checkout_session,
   checkout_session_state: mocks.checkout_session_state,
 }));
-vi.mock("#/routes/api.donation-intents/stripe/descriptor-suffix", () => ({
+vi.mock("$/donation-intents/stripe/descriptor-suffix", () => ({
   npo_descriptor_suffix: mocks.descriptor,
 }));
 

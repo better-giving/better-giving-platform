@@ -1,0 +1,24 @@
+{
+  // extends the repo baseline; only this member's env (dom lib), jsx and aliases
+  // live here. `lib/` runs in browsers too, so the lib list is apps/platform's.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    // apps/platform and apps/partner-api map the same two aliases to the same
+    // folders: these files also compile inside their programs.
+    "paths": {
+      "@/*": ["lib/*"],
+      "$/*": [".server/*"]
+    },
+    // the email templates it renders
+    "jsx": "react-jsx",
+    "lib": ["dom", "dom.iterable", "es2022", "es2023.intl"],
+    "types": ["vite/client", "node"]
+  },
+  "include": [
+    "./lib/**/*.ts",
+    "./.server/**/*.ts",
+    "./config/**/*.ts",
+    "vite.config.ts"
+  ]
+}

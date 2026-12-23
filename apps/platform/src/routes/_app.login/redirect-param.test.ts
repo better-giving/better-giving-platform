@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
@@ -33,7 +33,7 @@ vi.mock("#/.server/auth", () => ({
 }));
 vi.mock("#/.server/auth/login-link", () => login_link);
 vi.mock("#/.server/toast", () => ({ dataWithError: vi.fn() }));
-vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 vi.mock("$/turnstile", async (importOriginal) => ({
   ...(await importOriginal<typeof import("$/turnstile")>()),
   verify_turnstile: vi.fn().mockResolvedValue({ ok: true }),

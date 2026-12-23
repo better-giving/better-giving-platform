@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { matchRoutes, type RouteObject } from "react-router";
 import { describe, expect, test } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { loader } from "./[.well-known].mcp.server-card[.json]";
 import { MCP_SERVER_INFO } from "./agents/tools";
 

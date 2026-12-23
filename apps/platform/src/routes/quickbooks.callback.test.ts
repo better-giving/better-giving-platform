@@ -27,7 +27,7 @@ vi.mock("$/pg/db", () => ({
 
 const { loader } = await import("./quickbooks.callback");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
-const { seed_npo } = await import("#/__tests__/fixtures/funds");
+const { seed_npo } = await import("$/__tests__/fixtures/funds");
 const { hosted_sites } = await import("$/pg/schema/hosted-sites");
 const { npos } = await import("$/pg/schema/npo");
 

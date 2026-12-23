@@ -1,8 +1,8 @@
 import { href } from "react-router";
+import { client_ip, reserve } from "$/auth/rate-limit";
 import { base_url } from "$/env";
 import { auth } from "./auth";
 import { LINK_PER_EMAIL, LINK_PER_IP } from "./login-link";
-import { client_ip, reserve } from "./rate-limit";
 
 export { reset_password_url } from "./options";
 

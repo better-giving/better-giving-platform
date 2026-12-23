@@ -5,7 +5,7 @@ description: Use when the user asks to update, query, inspect, or fix database r
 
 # DB Admin
 
-**Jurisdiction: `apps/platform/`.** Every path here — `.env*`, `.server/pg/schema/`, `drizzle.config.ts`, `package.json` — is relative to `apps/platform/`; `cd apps/platform` before running anything below.
+**Jurisdiction: `apps/platform/`.** Every path here — `.env*`, `drizzle.config.ts`, `package.json` — is relative to `apps/platform/`, except `$/` paths, which are in `packages/core/.server/`; `cd apps/platform` before running anything below.
 
 ## Overview
 
@@ -67,7 +67,7 @@ a separate branch exists.
 | set role | `UPDATE "user" SET role = '...' WHERE email = '...' RETURNING id, email, role` |
 | ban user | `UPDATE "user" SET banned = true WHERE email = '...' RETURNING id, email, banned` |
 
-Schema files: `.server/pg/schema/` (drizzle). Read the relevant file for column names beyond `user`.
+Schema files: `$/pg/schema/` (drizzle). Read the relevant file for column names beyond `user`.
 
 ## Migrations
 
@@ -85,7 +85,7 @@ Schema files: `.server/pg/schema/` (drizzle). Read the relevant file for column 
 
 ### How migrations actually reach each env
 
-Every run goes through `pnpm --filter platform migrate` (`.server/pg/migrate.ts`): the migration guard, then drizzle-orm's migrator in-process under a postgres advisory lock held on the same session, so concurrent runs against one database apply one at a time and a killed run frees the lock and rolls back together. It refuses a `-pooler` or unparseable `DATABASE_URL_UNPOOLED`. A run waits at most 10min for another run's lock, then exits 1 naming the holder's pid (`pg_stat_activity` / `pg_terminate_backend` it if that session is dead). Each DDL statement waits at most 5s for its table lock — the previous deployment is serving — and the whole run rolls back and retries, 4 tries in all; a table still locked after that fails the run with `lock timeout` in the log: find the long transaction on that table, not a migration bug.
+Every run goes through `pnpm --filter platform migrate` (`$/pg/migrate.ts`): the migration guard, then drizzle-orm's migrator in-process under a postgres advisory lock held on the same session, so concurrent runs against one database apply one at a time and a killed run frees the lock and rolls back together. It refuses a `-pooler` or unparseable `DATABASE_URL_UNPOOLED`. A run waits at most 10min for another run's lock, then exits 1 naming the holder's pid (`pg_stat_activity` / `pg_terminate_backend` it if that session is dead). Each DDL statement waits at most 5s for its table lock — the previous deployment is serving — and the whole run rolls back and retries, 4 tries in all; a table still locked after that fails the run with `lock timeout` in the log: find the long transaction on that table, not a migration bug.
 
 - push to `main` → Cloudflare Workers Builds runs `pnpm --filter platform deploy:staging` for `bg-platform-staging` and `deploy:prod` for `better-giving-platform`: build, `migrate` on the secret build variable `DATABASE_URL_UNPOOLED` (staging's is the dev/staging branch, production's is production's), then ships the Worker. Builds of other branches only upload a version and never migrate
 - by hand → `pnpm --filter platform deploy:staging` runs that chain against whatever `DATABASE_URL_UNPOOLED` the shell holds; `deploy:prod` is a maintainer's, never an agent's. `.github/workflows/smoke.yml` only requests the live site and never migrates
@@ -114,5 +114,5 @@ Locally, `drizzle-kit generate` produces the committed artifact; `drizzle-kit pu
 1. Quote reserved-word identifiers (`"user"`, `"order"`, etc.)
 2. Always `RETURNING` on mutations
 3. **Production writes**: show SQL, wait for explicit user approval before executing
-4. Look up schema in `.server/pg/schema/` when unsure of columns
+4. Look up schema in `$/pg/schema/` when unsure of columns
 5. **State which env file a command reads before executing it.**

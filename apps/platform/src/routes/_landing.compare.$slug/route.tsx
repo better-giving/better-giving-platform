@@ -10,10 +10,10 @@ import {
 } from "#/components/compare/format";
 import { faq_jsonld } from "#/components/compare/jsonld";
 import { SourcesList } from "#/components/compare/sources-list";
-import { base_url } from "#/constants/env";
 import { compare_chips, compare_page } from "#/content/compare/data";
 import { metas } from "#/helpers/seo";
 import { CtaBand } from "#/pages/@sections/cta-band";
+import { base_url } from "@/constants/env";
 import type { Route } from "./+types/route";
 
 export const headers: Route.HeadersFunction = () => ({

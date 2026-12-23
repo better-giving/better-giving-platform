@@ -1,12 +1,12 @@
 import { ExtLink } from "@better-giving/ui";
 import { ArrowRight, Check } from "lucide-react";
-import { GITHUB_REPO } from "#/constants/urls";
 import {
   TermCmd,
   TermComment,
   TerminalCard,
   TermOk,
 } from "#/pages/@sections/terminal-card";
+import { GITHUB_REPO } from "@/constants/urls";
 
 const points = [
   "Verify, don't just trust: the full stack is public",

@@ -7,7 +7,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { seed_npo } from "#/__tests__/fixtures/funds";
+import { seed_npo } from "$/__tests__/fixtures/funds";
 import { npos } from "$/pg/schema/npo";
 import { programs } from "$/pg/schema/program";
 import type { TestDb } from "$/pg/test-utils/pglite";

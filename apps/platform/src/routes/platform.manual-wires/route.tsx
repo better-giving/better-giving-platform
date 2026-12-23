@@ -2,12 +2,12 @@ import { useRef, useState } from "react";
 import { type ShouldRevalidateFunction, useFetcher } from "react-router";
 import { metas } from "#/helpers/seo";
 import { MarkWiredDialog } from "#/pages/platform-admin/manual-wires/mark-wired-dialog";
-import type { IManualWireRow } from "#/pages/platform-admin/manual-wires/types";
 import {
   type IWireReturnAt,
   WiresTable,
   wire_return_target,
 } from "#/pages/platform-admin/manual-wires/wires-table";
+import type { IManualWireRow } from "@/manual-wire";
 import type { Route } from "./+types/route";
 import type { TWireAnswer } from "./api";
 

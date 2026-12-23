@@ -13,9 +13,9 @@ export const selects_tests = () => process.env.GITHUB_ACTIONS === "true";
 // `src/index.css` imports and a file the browser fetches.
 const untracked: Record<string, string | string[]> = {
   "src/components/chrome/public-chrome.test.ts": "src/routes/**",
-  ".server/openapi/spec.test.ts": [
+  "src/__tests__/openapi/spec.test.ts": [
     "src/routes/**",
-    ".server/partner-api/routes/**",
+    "../partner-api/src/routes/**",
   ],
   "**/*.test.tsx": [
     "src/**/*.css",

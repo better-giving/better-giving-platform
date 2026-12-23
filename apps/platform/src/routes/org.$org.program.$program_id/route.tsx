@@ -5,7 +5,6 @@ import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import { OrgFooterMinimal } from "#/components/org-page/footer";
 import { OrgHeader } from "#/components/org-page/header";
 import { RichText, richtext_styles, to_text } from "#/components/rich-text";
-import { app_name } from "#/constants/env";
 import { org_href } from "#/helpers/org-href";
 import { metas } from "#/helpers/seo";
 import {
@@ -13,6 +12,7 @@ import {
   goal_amount,
   percent_label,
 } from "#/routes/org.$org.$campaign/format";
+import { app_name } from "@/constants/env";
 import type { Route } from "./+types/route";
 import { Milestones } from "./milestones";
 

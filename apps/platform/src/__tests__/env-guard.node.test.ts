@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 // against a real `process.env`. the browser project defines every key as a
 // literal (vite.config.ts), so the unset branch is unreachable there.
 //
-// ProcessEnv declares every server key required (lib/types/env.d.ts), so the
+// ProcessEnv declares every server key required (@/types/env.d.ts), so the
 // keys are not optional to `delete` without widening first.
 const env = process.env as Partial<NodeJS.ProcessEnv>;
 

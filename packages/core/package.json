@@ -1,0 +1,50 @@
+{
+  "name": "@better-giving/core",
+  "private": true,
+  "description": "Business logic, database and server code shared by the platform and partner-api Workers",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "typecheck": "vp run task:typecheck",
+    "test": "vp run task:test"
+  },
+  "dependencies": {
+    "@anvilco/anvil": "3.3.2",
+    "@better-giving/brand": "workspace:*",
+    "@better-giving/chariot": "workspace:*",
+    "@better-giving/crypto": "workspace:*",
+    "@better-giving/paypal": "workspace:*",
+    "@neondatabase/serverless": "1.1.0",
+    "@portabletext/editor": "7.5.2",
+    "@portabletext/toolkit": "5.0.2",
+    "@sentry/cloudflare": "10.53.1",
+    "@sentry/core": "10.53.1",
+    "@valibot/to-json-schema": "1.6.0",
+    "cron-parser": "5.5.0",
+    "date-fns": "4.1.0",
+    "drizzle-orm": "0.45.2",
+    "emails": "workspace:*",
+    "pg": "8.20.0",
+    "react": "19.2.9",
+    "react-email": "6.1.1",
+    "react-router": "8.5.4",
+    "stripe": "22.6.0",
+    "valibot": "1.5.0",
+    "ws": "8.21.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.4.5",
+    "@types/node": "catalog:",
+    "@types/pg": "8.15.6",
+    "@types/react": "19.2.18",
+    "@types/ws": "8.18.1",
+    "type-fest": "4.20.0",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  }
+}

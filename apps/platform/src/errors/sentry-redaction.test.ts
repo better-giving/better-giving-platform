@@ -3,7 +3,7 @@ import {
   FILTERED_HEADERS,
   SECRETS,
   vercel_event,
-} from "#/__tests__/fixtures/sentry-request";
+} from "$/__tests__/fixtures/sentry-request";
 
 // both entries' `Sentry.init`, captured instead of run
 const init = vi.hoisted(() => vi.fn());
@@ -12,7 +12,7 @@ const requestDataIntegration = vi.hoisted(() =>
   vi.fn((options: unknown) => ({ name: "RequestData", options }))
 );
 vi.mock("@sentry/react-router", () => ({ init, requestDataIntegration }));
-vi.mock("#/errors/sentry.server", () => ({ init, requestDataIntegration }));
+vi.mock("$/errors/sentry", () => ({ init, requestDataIntegration }));
 const server_env = vi.hoisted(() => ({
   sentry: {
     dsn: "https://key@o0.ingest.sentry.io/0" as string | undefined,
@@ -22,7 +22,7 @@ const server_env = vi.hoisted(() => ({
 vi.mock("$/env", () => server_env);
 // what `handleError` hands on, captured instead of sent
 const report_error = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error, report_unhandled: vi.fn() }));
+vi.mock("@/errors/report", () => ({ report_error, report_unhandled: vi.fn() }));
 // the client entry hydrates `document` at import; nothing here to hydrate
 vi.mock("react-dom/client", () => ({ hydrateRoot: vi.fn() }));
 

@@ -1,7 +1,7 @@
 import { ArrowRight } from "lucide-react";
 import { motion } from "motion/react";
 import { href, Link } from "react-router";
-import { BOOK_A_DEMO, STATIC_ORIGIN } from "#/constants/urls";
+import { BOOK_A_DEMO, STATIC_ORIGIN } from "@/constants/urls";
 
 const hero_img = `${STATIC_ORIGIN}/landing/fsa-hero.webp`;
 

@@ -1,6 +1,6 @@
 import { Image } from "@better-giving/ui";
 import { href, Link } from "react-router";
-import { BOOK_A_DEMO } from "#/constants/urls";
+import { BOOK_A_DEMO } from "@/constants/urls";
 import type { PageContext } from "./types";
 
 interface Props extends PageContext {

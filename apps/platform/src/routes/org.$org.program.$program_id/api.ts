@@ -1,9 +1,9 @@
 import { href } from "react-router";
 import { safeParse } from "valibot";
-import { report_error } from "#/errors/report";
 import { moved } from "#/helpers/moved";
 import { program_href } from "#/helpers/org-href";
 import { npo_id } from "#/pages/marketplace/npo-id";
+import { report_error } from "@/errors/report";
 import { resp } from "@/helpers/https";
 import { program_id } from "@/npo/schema";
 import { campaign_live_for_program } from "$/pg/queries/campaign";

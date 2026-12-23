@@ -10,10 +10,10 @@ import {
   useRouteLoaderData,
 } from "react-router";
 import { NavProgress } from "#/components/nav-progress";
-import { STATIC_ORIGIN } from "#/constants/urls";
 import { SentryConfigContext } from "#/errors/sentry-config";
 import { init_client_sentry } from "#/errors/sentry.client";
 import { asset_origin } from "@/asset-origin";
+import { STATIC_ORIGIN } from "@/constants/urls";
 import type { loader as root_loader } from "./root-loader";
 import { useConsent } from "./use-consent";
 

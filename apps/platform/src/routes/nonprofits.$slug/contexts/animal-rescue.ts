@@ -1,4 +1,4 @@
-import { static_url } from "#/constants/urls";
+import { static_url } from "@/constants/urls";
 import type { PageContext } from "../types";
 
 export const animal_rescue: PageContext = {

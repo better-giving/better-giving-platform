@@ -175,13 +175,13 @@ import { get_session } from "#/.server/auth";
 import { action as fsa_action_handler } from "#/pages/registration/data/fsa-action";
 import { reg_loader, step_loader } from "#/pages/registration/data/step-loader";
 import { new_application } from "#/pages/registration/new-application";
-import { after_org } from "#/pages/registration/routes";
 import { update_action } from "#/pages/registration/update-action";
 import Banking, {
   loader as banking_loader,
 } from "#/routes/_app.register.$reg_id._steps.4/route";
 import type { IReg } from "@/reg";
 import { Progress } from "@/reg/progress";
+import { after_org } from "@/reg/routes";
 import { reg_put } from "$/pg/queries/registration";
 import { user } from "$/pg/schema/auth";
 import { npos } from "$/pg/schema/npo";
