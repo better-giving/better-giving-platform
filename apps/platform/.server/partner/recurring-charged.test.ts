@@ -9,7 +9,10 @@ import {
   vi,
 } from "vitest";
 import { seed_npo } from "#/__tests__/fixtures/funds";
-import { seed_partner_recurring } from "#/__tests__/fixtures/partner";
+import {
+  events_of,
+  seed_partner_recurring,
+} from "#/__tests__/fixtures/partner";
 import type { DbOrTx } from "../pg/queries/helpers";
 import type { TestDb } from "../pg/test-utils/pglite";
 
@@ -20,10 +23,16 @@ vi.mock("../kit/paypal", () => ({ paypal: {} }));
 vi.mock("../kit/queue", () => ({ schedule: vi.fn(async () => {}) }));
 
 const { create_test_db } = await import("../pg/test-utils/pglite");
+const { dists } = await import("../pg/schema/dist");
 const { donations } = await import("../pg/schema/donation");
 const { npos } = await import("../pg/schema/npo");
-const { partner_recurring, partner_payments, partner_tenants, partner_keys } =
-  await import("../pg/schema/partner");
+const {
+  partner_events,
+  partner_recurring,
+  partner_payments,
+  partner_tenants,
+  partner_keys,
+} = await import("../pg/schema/partner");
 const { recurring_charged } = await import("./recurring");
 
 let t: TestDb;
@@ -38,8 +47,10 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  await db().delete(partner_events);
   await db().delete(partner_recurring);
   await db().delete(partner_payments);
+  await db().delete(dists);
   await db().delete(donations);
   await db().delete(partner_keys);
   await db().delete(partner_tenants);
@@ -87,4 +98,44 @@ describe("a later collection of a partner's recurring gift", () => {
       expect(charge).toEqual({ row });
     }
   );
+
+  test.each([
+    ["none before its share is distributed", null, null],
+    [
+      "its share's once distributed",
+      { fee_base: 1.5, fee_processing: 3.2 },
+      {
+        base: "1.5",
+        fiscal_sponsorship: "0",
+        processing: "3.2",
+        processing_covered_by_donor: false,
+      },
+    ],
+  ])("recurring.charged states the fees: %s", async (_, share, fees_usd) => {
+    const npo = (await seed_npo(db(), { registration_number: "EIN-RF" }))!;
+    await seed_partner_recurring(db(), {
+      npo_id: npo.id,
+      donation_id: "don-1",
+    });
+    if (share)
+      await db()
+        .insert(dists)
+        .values({
+          id: "dist-1",
+          donation_id: "don-1",
+          to_id: npo.id,
+          status: "settled",
+          date_created: new Date().toISOString(),
+          amount_denom: "USD",
+          ...share,
+        });
+
+    await recurring_charged(pg(), { order_id: "don-1", donation_id: "don-1" });
+
+    const [charged] = await events_of(db(), npo.id);
+    expect(charged).toMatchObject({
+      type: "recurring.charged",
+      data: { payment: { id: "don-1", fees_usd } },
+    });
+  });
 });

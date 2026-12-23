@@ -104,6 +104,10 @@ export async function payment_of(
       occurred_at: donations.updated_at,
       dist_status: dists.status,
       net: dists.net,
+      fee_base: dists.fee_base,
+      fee_fsa: dists.fee_fsa,
+      fee_processing: dists.fee_processing,
+      fee_allowance: dists.fee_allowance,
       alloc: dists.alloc,
       routed_to: dists.stripe_routed_to,
       transfer_id: dists.stripe_transfer_id,
@@ -131,6 +135,8 @@ export async function payment_of(
   if (!row) return null;
   const paid = is_paid(row.status, row.settled);
   const arrival = arrival_of({ ...row, paid });
+  // both are set on every dist, so null means the gift has none yet
+  const distributed = row.dist_status && row.dist_created_at;
   return {
     id,
     // a replaced payment's row, a repeat deposit's and a later collection's
@@ -150,6 +156,7 @@ export async function payment_of(
     currency: row.currency,
     fee: null,
     net_usd: row.net === null ? null : decimal_str(row.net),
+    fees_usd: distributed ? fees_of(row) : null,
     occurred_at: new Date(row.occurred_at).toISOString(),
     ...(arrival && { arrival }),
     ...split_of(
@@ -169,6 +176,20 @@ export async function payment_of(
     ),
   };
 }
+
+/** what the nonprofit's share was charged, as its donations page shows it. the
+ * processing fee is stated even when the donor covered it */
+const fees_of = (d: {
+  fee_base: number | null;
+  fee_fsa: number | null;
+  fee_processing: number | null;
+  fee_allowance: number | null;
+}) => ({
+  base: decimal_str(d.fee_base ?? 0),
+  fiscal_sponsorship: decimal_str(d.fee_fsa ?? 0),
+  processing: decimal_str(d.fee_processing ?? 0),
+  processing_covered_by_donor: (d.fee_allowance ?? 0) > 0,
+});
 
 interface IDistSplit {
   status: "settled" | "refunded" | "refunded_loss";
