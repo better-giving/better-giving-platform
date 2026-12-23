@@ -692,6 +692,7 @@ describe("payout.settled of a manual wire", () => {
       null,
       null,
     ],
+    ["an account that names no currency", "Test Bank ***1234", null, null],
     ["no account on file", null, null, null],
   ])(
     "carries the recorded fee, and what arrived only for a known usd account: %s",

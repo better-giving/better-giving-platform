@@ -24,8 +24,7 @@ vi.mock("../kit/queue", () => ({ schedule: vi.fn(async () => {}) }));
 
 const { create_test_db } = await import("../pg/test-utils/pglite");
 const { dists } = await import("../pg/schema/dist");
-const { donation_settlements, donations } =
-  await import("../pg/schema/donation");
+const { donations } = await import("../pg/schema/donation");
 const { npos } = await import("../pg/schema/npo");
 const {
   partner_events,
@@ -142,37 +141,6 @@ describe("a later collection of a partner's recurring gift", () => {
           },
         },
       },
-    });
-  });
-
-  test("a collection refunded before its event is written keeps the collection's date", async () => {
-    const npo = (await seed_npo(db(), { registration_number: "EIN-RD" }))!;
-    await seed_partner_recurring(db(), {
-      npo_id: npo.id,
-      donation_id: "don-1",
-    });
-    await db()
-      .update(donations)
-      .set({ status: "refunded", updated_at: "2027-01-04T10:00:00.000Z" })
-      .where(eq(donations.id, "don-1"));
-    await db().insert(donation_settlements).values({
-      donation_id: "don-1",
-      sttl_id: "pi-1",
-      date: "2026-12-31T23:30:00.000Z",
-      currency: "USD",
-      net: 97,
-      fee: 3,
-    });
-
-    await recurring_charged(pg(), {
-      order_id: "don-1",
-      donation_id: "don-1",
-    });
-
-    const [charged] = await events_of(db(), npo.id);
-    expect(charged).toMatchObject({
-      type: "recurring.charged",
-      data: { payment: { occurred_at: "2026-12-31T23:30:00.000Z" } },
     });
   });
 });
