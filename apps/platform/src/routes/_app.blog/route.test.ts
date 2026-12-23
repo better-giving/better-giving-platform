@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 
 const fetch = vi.hoisted(() =>
   vi.fn(async (_query: string, _params: { from: number; to: number }) => ({

@@ -11,8 +11,8 @@ import {
 } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 import { get_queue_events } from "#/__tests__/fixtures/queue";
-import { doc_args } from "#/__tests__/fixtures/route-args";
 import { ErrorModal } from "#/components/error";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { banking_apps } from "$/pg/schema/banking";
 import { npos } from "$/pg/schema/npo";
 import { payouts, settlements } from "$/pg/schema/payout";

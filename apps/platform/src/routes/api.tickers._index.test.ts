@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 
 const fuse = vi.hoisted(() => ({ fails: false }));
 vi.mock("fuse.js", async (actual) => {
@@ -16,7 +16,7 @@ vi.mock("fuse.js", async (actual) => {
   };
 });
 const reported = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error: reported }));
+vi.mock("@/errors/report", () => ({ report_error: reported }));
 
 const { loader } = await import("./api.tickers._index");
 

@@ -9,7 +9,7 @@ import {
   test,
   vi,
 } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
@@ -45,13 +45,13 @@ vi.mock("@/terms", async (io) => ({
   TERMS_RECOVERY_FROM: "2026-01-01",
   TERMS_POSTED: "",
 }));
-vi.mock("#/errors/report", () => ({ report_degraded: vi.fn() }));
+vi.mock("@/errors/report", () => ({ report_degraded: vi.fn() }));
 vi.mock("#/.server/auth", async () =>
   (await import("$/auth/test-utils")).make_auth_mock()
 );
 
-import { seed_npo } from "#/__tests__/fixtures/funds";
-import { seed_held, seed_owed } from "#/__tests__/fixtures/owed";
+import { seed_npo } from "$/__tests__/fixtures/funds";
+import { seed_held, seed_owed } from "$/__tests__/fixtures/owed";
 import { admin_ctx } from "$/auth/test-utils";
 import { dists } from "$/pg/schema/dist";
 import { donations } from "$/pg/schema/donation";

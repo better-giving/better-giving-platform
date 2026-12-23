@@ -1,6 +1,6 @@
 import { owed_npo_notif, owed_referrer_notif } from "emails";
-import { report_error } from "#/errors/report";
 import { emails } from "@/constants/common";
+import { report_error } from "@/errors/report";
 import { to_utc_day } from "@/helpers/date";
 import type { IOwedNoticePayload } from "@/queue";
 import type { Alert } from "@/slack";

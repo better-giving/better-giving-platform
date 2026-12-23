@@ -113,7 +113,7 @@ vi.mock("$/kit/stripe", () => ({
     },
   },
 }));
-vi.mock("#/errors/report", () => ({
+vi.mock("@/errors/report", () => ({
   report_error: vi.fn(),
   report_degraded: vi.fn(),
 }));
@@ -123,7 +123,7 @@ vi.mock("$/kit/queue", () => ({ schedule: vi.fn(async () => {}), enqueue }));
 
 // --- imports (after mocks) ---
 
-import { seed_partner_recurring } from "#/__tests__/fixtures/partner";
+import { seed_partner_recurring } from "$/__tests__/fixtures/partner";
 import { retry_stops } from "$/partner/recurring-stop";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { handle_setup_intent_succeeded } from "./setup-intent-succeeded";

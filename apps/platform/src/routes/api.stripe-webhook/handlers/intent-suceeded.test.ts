@@ -64,7 +64,7 @@ import {
   seed_partner,
   seed_partner_recurring,
   with_events_broken,
-} from "#/__tests__/fixtures/partner";
+} from "$/__tests__/fixtures/partner";
 import { reconcile_events } from "$/partner/reconcile";
 import {
   type IPartnerFailedAttempt,

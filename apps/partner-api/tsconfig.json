@@ -1,0 +1,26 @@
+{
+  // extends the repo baseline; only this member's env (dom lib), aliases and
+  // includes live here. the aliases and the lib list are packages/core's, whose
+  // files compile in this program too.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["../../packages/core/lib/*"],
+      "$/*": ["../../packages/core/.server/*"]
+    },
+    // the email templates core renders
+    "jsx": "react-jsx",
+    "lib": ["dom", "dom.iterable", "es2022", "es2023.intl"],
+    "types": ["vite/client", "node"]
+  },
+  "include": [
+    "./src/**/*.ts",
+    "./workers/**/*.ts",
+    // declare core's env and its asset imports
+    "../../packages/core/lib/types/*.d.ts",
+    "../../packages/core/.server/*.d.ts",
+    "cloudflare.config.ts",
+    "vite.config.ts"
+  ]
+}

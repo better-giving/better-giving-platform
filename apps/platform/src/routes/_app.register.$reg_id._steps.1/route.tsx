@@ -4,16 +4,11 @@ import type { SubmitHandler } from "react-hook-form";
 import { useFetcher, useNavigate, useRouteLoaderData } from "react-router";
 import { FormNotice } from "#/pages/@sections/form-notice";
 import { step_loader } from "#/pages/registration/data/step-loader";
-import {
-  GRANT_STEP,
-  GRANT_UPDATE_TYPE,
-  next_step,
-  steps,
-} from "#/pages/registration/routes";
 import type { Reg$IdData, TStepAnswer } from "#/pages/registration/types";
 import { update_action } from "#/pages/registration/update-action";
 import type { TRegUpdate, TRole } from "@/reg";
 import { Progress } from "@/reg/progress";
+import { GRANT_STEP, GRANT_UPDATE_TYPE, next_step, steps } from "@/reg/routes";
 import type { Route } from "./+types/route";
 import { referral_methods, roles } from "./constants";
 import type { FV } from "./schema";

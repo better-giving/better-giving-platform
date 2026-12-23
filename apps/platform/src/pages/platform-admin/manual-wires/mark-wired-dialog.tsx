@@ -14,8 +14,8 @@ import { DialogActions } from "#/pages/platform-admin/owed/dialog-actions";
 import { use_submit_once } from "#/pages/platform-admin/owed/use-submit-once";
 import { toPP } from "@/helpers/date";
 import { snap, to_units } from "@/helpers/decimal";
+import type { IManualWireRow, IWirePayout } from "@/manual-wire";
 import { WIRE_PROVIDERS } from "@/payouts";
-import type { IManualWireRow, IWirePayout } from "./types";
 import { usd } from "./wires-table";
 
 export interface IMarkWiredValues {

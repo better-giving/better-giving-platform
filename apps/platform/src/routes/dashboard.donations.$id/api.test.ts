@@ -23,7 +23,7 @@ const send_email_or_throw = vi.hoisted(() =>
 vi.mock("$/email", () => ({ send_email_or_throw }));
 
 const report_error = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 
 const charge = vi.hoisted(() => ({ amount_refunded: 0 }));
 const retrieve_intent = vi.hoisted(() =>

@@ -1,9 +1,9 @@
-import { currency_precision } from "#/helpers/stripe";
 import type { ICurrencyFv } from "#/types/currency";
-import { PROCESSING_RATES } from "@/constants/common";
 import type { IAmount } from "@/donations";
+import { fee_terms, type IFeeTerms } from "@/donations/form-terms";
 import { snap, to_units } from "@/helpers/decimal";
 import { min_fee_allowance } from "@/helpers/donation";
+import { currency_precision } from "@/helpers/stripe";
 import { type TTipFormat, tip_val } from "../types";
 
 export interface IAmountsInput {
@@ -12,25 +12,6 @@ export interface IAmountsInput {
   tip: string;
   cover_processing_fee: boolean;
 }
-
-export interface IFeeTerms {
-  rate: number;
-  flat?: number;
-  cap?: number;
-}
-
-/** each rail's fee terms, `flat` and `cap` in usd: a checkout in another
- * currency scales them by its rate */
-export const fee_terms = {
-  stripe: { rate: PROCESSING_RATES.stripe, flat: PROCESSING_RATES.stripe_flat },
-  stripe_bank: {
-    rate: PROCESSING_RATES.stripe_bank,
-    cap: PROCESSING_RATES.stripe_bank_cap,
-  },
-  paypal: { rate: PROCESSING_RATES.paypal, flat: PROCESSING_RATES.paypal_flat },
-  daf: { rate: PROCESSING_RATES.chariot },
-  crypto: { rate: PROCESSING_RATES.crypto },
-} as const satisfies Record<string, IFeeTerms>;
 
 /** the parts a checkout shows and charges. tip and fee allowance land on the
  * currency's smallest unit (cents for usd), so with a base already at that

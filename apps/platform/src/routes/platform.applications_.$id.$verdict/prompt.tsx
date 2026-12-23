@@ -53,7 +53,7 @@ function Content() {
       className="contents"
     >
       <div className="relative w-full">
-        <p className="sm:text-xl font-bold text-center border-b border-hairline p-5">
+        <p className="sm:text-xl font-bold text-center border-b border-hairline px-16 py-5">
           Changing application status
         </p>
         <Link

@@ -1,5 +1,5 @@
 import { Marquee } from "@ark-ui/react/marquee";
-import { static_url } from "#/constants/urls";
+import { static_url } from "@/constants/urls";
 
 const partners = Array.from({ length: 16 }, (_, i) => ({
   id: i + 1,

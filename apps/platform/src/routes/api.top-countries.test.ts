@@ -11,7 +11,7 @@ vi.mock("$/pg/queries/country", () => ({
   },
 }));
 const reported = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error: reported }));
+vi.mock("@/errors/report", () => ({ report_error: reported }));
 
 const { loader } = await import("./api.top-countries");
 

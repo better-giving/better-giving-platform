@@ -9,7 +9,7 @@ import {
   vi,
 } from "vitest";
 import { render } from "vitest-browser-react";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
@@ -37,7 +37,7 @@ vi.mock("remix-client-cache", () => ({
   createClientLoaderCache: () => undefined,
 }));
 
-import { seed_fund, seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_fund, seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import { campaigns } from "$/pg/schema/campaign";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { loader } from "./api";

@@ -1,4 +1,4 @@
-import { mask_string } from "#/helpers/mask-string";
+import { mask_string } from "@/helpers/mask-string";
 
 interface ITooltip {
   txId: string;

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 
 // the storage seam, with the bucket it was asked for as the first argument
 const put = vi.hoisted(() => vi.fn());

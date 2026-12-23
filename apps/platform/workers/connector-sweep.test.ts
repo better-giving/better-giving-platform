@@ -9,7 +9,7 @@ import {
   test,
   vi,
 } from "vitest";
-import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
@@ -37,7 +37,7 @@ vi.mock("#/routes/api.q-handler.$event/handlers", () => ({
   run_handler: vi.fn(),
   recover_npo: vi.fn(),
 }));
-vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 
 import { user } from "$/pg/schema/auth";
 import {

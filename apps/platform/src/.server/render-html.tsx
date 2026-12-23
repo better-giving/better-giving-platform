@@ -3,11 +3,11 @@
 import { isbot } from "isbot";
 import { renderToReadableStream } from "react-dom/server";
 import { type EntryContext, ServerRouter } from "react-router";
-import { report_error } from "#/errors/report";
 import {
   type ISentryConfig,
   SentryConfigContext,
 } from "#/errors/sentry-config";
+import { report_error } from "@/errors/report";
 
 export async function render_html(
   request: Request,

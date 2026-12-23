@@ -19,7 +19,7 @@ vi.mock("$/pg/db", () => ({
 }));
 
 const { handle_account_updated } = await import("./account-updated");
-const { seed_npo } = await import("#/__tests__/fixtures/funds");
+const { seed_npo } = await import("$/__tests__/fixtures/funds");
 const { npos } = await import("$/pg/schema/npo");
 
 const db = () => test_db.current!.db;

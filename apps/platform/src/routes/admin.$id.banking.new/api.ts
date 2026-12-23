@@ -2,10 +2,10 @@ import type { ActionFunction } from "react-router";
 import * as v from "valibot";
 import { admin_ctx, user_ctx } from "#/.server/auth";
 import { redirectWithSuccess } from "#/.server/toast";
-import { file_bank_application } from "#/pages/admin/banking/file-application";
 import { routes } from "#/pages/admin/routes";
 import { new_bank as schema } from "@/banking/schema";
 import { resp } from "@/helpers/https";
+import { file_bank_application } from "$/banking/file-application";
 import { FOREIGN_DOC, may_store_doc } from "$/doc-access";
 import { db } from "$/pg/db";
 

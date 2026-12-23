@@ -193,6 +193,7 @@ import Banking, {
 } from "#/routes/_app.register.$reg_id._steps.4/route";
 import type { IReg } from "@/reg";
 import { Progress } from "@/reg/progress";
+import { after_org } from "@/reg/routes";
 import { reg_put } from "$/pg/queries/registration";
 import { user } from "$/pg/schema/auth";
 import { npos } from "$/pg/schema/npo";

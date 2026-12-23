@@ -9,8 +9,8 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { href, Link } from "react-router";
-import { app_name } from "#/constants/env";
-import { referrals_hub } from "#/constants/urls";
+import { app_name } from "@/constants/env";
+import { referrals_hub } from "@/constants/urls";
 
 export function Explainer({ classes = "" }) {
   const [open, set_open] = useState(false);

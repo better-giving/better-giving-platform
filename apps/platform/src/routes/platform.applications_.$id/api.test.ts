@@ -5,7 +5,7 @@ const wise = vi.hoisted(() => ({ v2_account: vi.fn() }));
 
 vi.mock("$/pg/queries/registration", () => ({ reg_get }));
 vi.mock("$/kit/wise", () => ({ wise }));
-vi.mock("#/errors/report", () => ({
+vi.mock("@/errors/report", () => ({
   report_degraded: () => {},
   report_degraded_null: () => null,
 }));

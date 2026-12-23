@@ -53,7 +53,7 @@ vi.mock("$/partner/events", () => ({ push_events: push_mock }));
 vi.mock("$/partner/grant-donation", () => ({
   partner_donation_of_grant: partner_grant_mock,
 }));
-vi.mock("#/errors/report", () => ({
+vi.mock("@/errors/report", () => ({
   report_error: report_error_mock,
   report_resp: report_resp_mock,
 }));

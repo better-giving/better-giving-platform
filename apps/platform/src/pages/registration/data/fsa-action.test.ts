@@ -7,8 +7,8 @@ import {
   test,
   vi,
 } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
 import type { IFsaDocs, TStatus } from "@/reg/schema";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { registrations } from "$/pg/schema/registration";
 import type { TestDb } from "$/pg/test-utils/pglite";
 

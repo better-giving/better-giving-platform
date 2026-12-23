@@ -7,9 +7,9 @@ import {
   useRevalidator,
   useRouteLoaderData,
 } from "react-router";
-import { steps } from "#/pages/registration/routes";
 import type { Reg$IdData } from "#/pages/registration/types";
 import { Progress } from "@/reg/progress";
+import { next_step } from "@/reg/routes";
 import type { SignerCompleteQueryParams } from "./types";
 
 const RECHECK_MS = 2_000;

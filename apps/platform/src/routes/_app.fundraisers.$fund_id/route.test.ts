@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { loader } from "./route";
 
 const location = (r: Response) => [

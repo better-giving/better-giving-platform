@@ -1,6 +1,6 @@
-import type { ITokenEstimate } from "#/types/api";
 import { api_error } from "@/helpers/api-error";
 import { resp } from "@/helpers/https";
+import type { ITokenEstimate } from "@/types/token-estimate";
 import { finnhub } from "$/kit/finnhub";
 import { public_api_route, read_only } from "$/public-api";
 import type { Route } from "./+types/api.tickers.$symbol.estimate";

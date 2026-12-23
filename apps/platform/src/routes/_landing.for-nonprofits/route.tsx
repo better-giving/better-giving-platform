@@ -1,10 +1,10 @@
 import { useRmxForm } from "@better-giving/ui";
 import { href } from "react-router";
-import { app_name, base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
 import { CtaBand } from "#/pages/@sections/cta-band";
 import { FAQ } from "#/pages/@sections/faq";
 import { PartnersStrip } from "#/pages/@sections/partners/strip";
+import { app_name, base_url } from "@/constants/env";
 import type { ILeadInvalid } from "@/reg/lead";
 import type { Route } from "./+types/route";
 import { CtaForm } from "./cta-form";

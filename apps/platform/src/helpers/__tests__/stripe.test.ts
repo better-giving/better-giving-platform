@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { str_id, to_atomic_c } from "../stripe";
+import { str_id, to_atomic_c } from "@/helpers/stripe";
 
 describe("to_atomic_c", () => {
   test("scales a 2-decimal currency by 100", () => {

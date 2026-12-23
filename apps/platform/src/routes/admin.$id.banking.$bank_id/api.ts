@@ -1,11 +1,11 @@
 import * as v from "valibot";
 import { admin_ctx } from "#/.server/auth";
 import { dataWithError, dataWithSuccess } from "#/.server/toast";
-import { report_degraded_null } from "#/errors/report";
-import { METHOD_NOT_FOUND } from "#/pages/admin/banking/messages";
-import { set_default_core } from "#/pages/admin/banking/set-default";
+import { report_degraded_null } from "@/errors/report";
 import { resp } from "@/helpers/https";
 import { $int_gte1 } from "@/schemas";
+import { METHOD_NOT_FOUND } from "$/banking/messages";
+import { set_default_core } from "$/banking/set-default";
 import { wise } from "$/kit/wise";
 import { bapp_get } from "$/pg/queries/banking";
 import type { Route } from "./+types/route";

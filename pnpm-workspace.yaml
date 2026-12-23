@@ -2,6 +2,7 @@ packages:
   - apps/*
   - packages/brand
   - packages/chariot
+  - packages/core
   - packages/crypto
   - packages/emails
   - packages/paypal

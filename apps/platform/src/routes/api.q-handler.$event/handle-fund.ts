@@ -1,5 +1,5 @@
 import { fund_opt_out_notif } from "emails";
-import { report_error } from "#/errors/report";
+import { report_error } from "@/errors/report";
 import type { IFundMemberRemovedPayload } from "@/queue";
 import { send_email_or_throw } from "$/email";
 import { npo_get } from "$/pg/queries/npo";

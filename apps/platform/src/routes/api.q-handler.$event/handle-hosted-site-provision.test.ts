@@ -10,7 +10,7 @@ import {
   test,
   vi,
 } from "vitest";
-import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import { HostingError, type IInvitation } from "$/hosting/client";
 import { FakeHosting } from "$/hosting/fake";
 import { site_host as host_of } from "$/hosting/label";
@@ -57,7 +57,7 @@ vi.mock("$/kit/stripe", () => ({
   stripe: { paymentMethodDomains: pmd },
 }));
 const report_error = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 vi.mock("$/kit/queue-cf", () => ({
   queue_binding: () => ({ send: vi.fn() }),
   dedupe_key: vi.fn(),

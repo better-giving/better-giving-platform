@@ -8,7 +8,7 @@ import {
   test,
   vi,
 } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
@@ -53,7 +53,7 @@ vi.mock("$/env", async (orig) => {
 vi.mock("#/.server/auth", async () => ({
   get_session: vi.fn(async () => ({ user: session.user })),
   to_auth: (await import("#/.server/auth/to-auth")).to_auth,
-  consume: (await import("#/.server/auth/rate-limit")).consume,
+  consume: (await import("$/auth/rate-limit")).consume,
 }));
 // the real client, so the authorize url is stripe's own; reads are faked
 vi.mock("$/kit/stripe", async (orig) => {
@@ -69,13 +69,13 @@ vi.mock("$/kit/stripe", async (orig) => {
     }),
   };
 });
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 
 const { loader } = await import("./route");
 const { loader: callback } =
   await import("../api.stripe-connect.callback/route");
 const { read_state } = await import("$/stripe-connect/state");
-const { seed_npo, seed_user } = await import("#/__tests__/fixtures/funds");
+const { seed_npo, seed_user } = await import("$/__tests__/fixtures/funds");
 const { user_npo_memberships } = await import("$/pg/schema/user");
 const { registrations } = await import("$/pg/schema/registration");
 const { npos } = await import("$/pg/schema/npo");

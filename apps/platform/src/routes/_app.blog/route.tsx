@@ -4,10 +4,10 @@ import { NavLink, useFetcher, useSearchParams } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import { PAGE_SIZE, post_path, posts } from "#/api/get/posts";
 import { urlFor } from "#/api/sanity";
-import { base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
 import { CtaBand } from "#/pages/@sections/cta-band";
 import type { IPostsPage } from "#/types/post";
+import { base_url } from "@/constants/env";
 import type { Route } from "./+types/route";
 
 // cap keeps the GROQ slice start small and bounds the public cache-key space

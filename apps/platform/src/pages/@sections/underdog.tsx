@@ -1,5 +1,5 @@
 import laira_pulling_woman_up from "#/assets/images/laira-pulling-woman-up.webp";
-import { app_name } from "#/constants/env";
+import { app_name } from "@/constants/env";
 
 export function Underdog({ classes = "" }) {
   return (

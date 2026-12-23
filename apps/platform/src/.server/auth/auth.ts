@@ -6,6 +6,7 @@ import { login_link, reset_password } from "emails";
 import { referral_id } from "#/helpers/referral";
 import { send_email } from "$/email";
 import { app, base_url, better_auth, google } from "$/env";
+import { session_secret } from "$/env-site";
 import { db } from "$/pg/db";
 import * as schema from "$/pg/schema";
 import {
@@ -44,7 +45,7 @@ const base = auth_options(deps);
 
 export const auth = betterAuth({
   ...base,
-  secret: app.session_secret,
+  secret: session_secret,
   baseURL: base_url,
   basePath: "/api/auth",
   database: drizzleAdapter(db, { provider: "pg", schema }),

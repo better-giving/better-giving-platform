@@ -1,6 +1,6 @@
 import { href, Link } from "react-router";
-import { app_name, base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
+import { app_name, base_url } from "@/constants/env";
 import type { Route } from "./+types/route";
 
 export const headers: Route.HeadersFunction = () => ({

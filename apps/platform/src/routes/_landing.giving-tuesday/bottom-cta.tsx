@@ -1,5 +1,5 @@
 import { href, Link } from "react-router";
-import { app_name } from "#/constants/env";
+import { app_name } from "@/constants/env";
 
 export function BottomCta({ classes = "" }) {
   return (

@@ -1,6 +1,6 @@
 import { EmptyRow } from "@better-giving/ui";
 import { humanize } from "@/helpers/decimal";
-import type { IManualWireRow } from "./types";
+import type { IManualWireRow } from "@/manual-wire";
 
 /** "$4,200.00", "−$5.00": two decimals, the sign before the symbol */
 export const usd = (n: number) =>

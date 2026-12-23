@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { mask_string } from "#/helpers/mask-string";
+import { mask_string } from "@/helpers/mask-string";
 import type { IPayout } from "@/payouts";
 
 interface IDescription {

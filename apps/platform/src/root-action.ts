@@ -1,8 +1,8 @@
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import type { ActionFunction } from "react-router";
 import { getValidatedFormData } from "remix-hook-form";
-import { report_error } from "#/errors/report";
 import { email_subs, type IEmailSubs } from "#/types/hubspot-subscription";
+import { report_error } from "@/errors/report";
 import { hubspot as hubspot_env } from "$/env";
 import { hubspot_form_submit } from "$/kit/hubspot";
 import { read_turnstile_token, verify_turnstile } from "$/turnstile";

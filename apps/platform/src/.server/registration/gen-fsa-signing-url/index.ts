@@ -1,5 +1,5 @@
 import type { IFsaSigner } from "@/reg";
-import { anvil } from "../../../../.server/kit/anvil";
+import { anvil } from "$/kit/anvil";
 import { etch_eids } from "./etch-eids";
 
 export interface FsaSigning {

@@ -2,8 +2,8 @@ import { Steps } from "@ark-ui/react/steps";
 import { DrawerIcon } from "@better-giving/ui";
 import { useState } from "react";
 import { useLocation } from "react-router";
-import { steps } from "#/pages/registration/routes";
 import type { IReg, Progress } from "@/reg";
+import { steps } from "@/reg/routes";
 
 interface IRow {
   label: string;

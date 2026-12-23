@@ -1,9 +1,9 @@
 import { redirect, useRouteLoaderData } from "react-router";
 import { step_loader } from "#/pages/registration/data/step-loader";
-import { steps } from "#/pages/registration/routes";
 import type { Reg$IdData } from "#/pages/registration/types";
 import { update_action } from "#/pages/registration/update-action";
 import { Progress } from "@/reg/progress";
+import { steps } from "@/reg/routes";
 import { fs_details_type } from "@/reg/schema";
 import type { Route } from "./+types/route";
 import { DocumentsForm } from "./documents-form";

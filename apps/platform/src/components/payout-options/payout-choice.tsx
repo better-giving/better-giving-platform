@@ -3,13 +3,12 @@ import { Actions, Badge, Button } from "@better-giving/ui";
 import { type ReactNode, useId } from "react";
 import { Link } from "react-router";
 import { TRANSFER_COUNTRIES_COPY } from "@/stripe-connect/eligibility";
-import type { TConnectStatus } from "@/stripe-connect/readiness";
+import { is_linked, type TConnectStatus } from "@/stripe-connect/readiness";
 import {
   BANK_PAYOUT_LINE,
   BANK_SUMMARY_WITH_STRIPE,
   type ICell,
   type IRow,
-  is_linked,
   option_names,
   option_summaries,
   options,

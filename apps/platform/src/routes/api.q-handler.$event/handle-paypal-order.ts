@@ -1,5 +1,5 @@
 import { PayPalApiError } from "@better-giving/paypal";
-import { report_degraded } from "#/errors/report";
+import { report_degraded } from "@/errors/report";
 import {
   type IPaypalOrderCapturePayload,
   PAYPAL_CAPTURE_DELAY_S,

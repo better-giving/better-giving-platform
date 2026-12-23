@@ -1,4 +1,4 @@
-import { STATIC_ORIGIN } from "#/constants/urls";
+import { STATIC_ORIGIN } from "@/constants/urls";
 
 export type ResourceType = "templates" | "guides" | "whitepapers";
 

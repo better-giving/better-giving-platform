@@ -1,6 +1,6 @@
-import { currency_precision } from "#/helpers/stripe";
 import type { ICurrencyFv } from "#/types/components";
 import { humanize, snap } from "@/helpers/decimal";
+import { currency_precision } from "@/helpers/stripe";
 
 type Props = { classes?: string; amount: string | number };
 export function currency({ rate, code }: ICurrencyFv) {

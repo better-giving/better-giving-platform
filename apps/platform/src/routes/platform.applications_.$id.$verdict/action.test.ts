@@ -103,7 +103,7 @@ vi.mock("#/routes/api.q-handler.$event/handle-reg/hubspot", () => ({
 }));
 vi.mock("#/.server/auth/auth", () => ({ auth: {} }));
 const report_error = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 const accounts = vi.hoisted(() => ({ retrieve: vi.fn() }));
 vi.mock("$/kit/stripe", () => ({ stripe: { accounts } }));
 

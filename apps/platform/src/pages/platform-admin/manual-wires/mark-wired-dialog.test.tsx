@@ -2,12 +2,12 @@ import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { render as render_dialog } from "vitest-browser-react";
 import { page, userEvent } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
+import type { IManualWireRow } from "@/manual-wire";
 import {
   type IMarkWiredDialog,
   initial_focus,
   MarkWiredDialog,
 } from "./mark-wired-dialog";
-import type { IManualWireRow } from "./types";
 
 /**
  * renders, then waits for the dialog's focus trap: it activates in a rAF after

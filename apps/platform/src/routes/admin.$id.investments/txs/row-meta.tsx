@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { mask_string } from "#/helpers/mask-string";
 import type { IBalanceTx } from "@/balance-txs";
+import { mask_string } from "@/helpers/mask-string";
 
 interface IRowMeta {
   icon: ReactNode;

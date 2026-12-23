@@ -1,6 +1,6 @@
-import { app_name } from "#/constants/env";
 import { is_cf_challenge } from "#/helpers/cf-challenge";
 import type { IFormInvalid } from "#/types/action";
+import { app_name } from "@/constants/env";
 import type { Route } from "./+types/route";
 import { PRIVATE } from "./api";
 import { CheckEmail } from "./check-email";

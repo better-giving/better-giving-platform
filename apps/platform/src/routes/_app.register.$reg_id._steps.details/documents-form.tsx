@@ -16,11 +16,11 @@ import {
 } from "react-hook-form";
 import { NavLink, useNavigate } from "react-router";
 import { states } from "#/constants/us-states";
-import { report_error } from "#/errors/report";
 import { upload_document } from "#/helpers/upload-file";
-import { steps } from "#/pages/registration/routes";
 import { doc_href } from "@/docs";
+import { report_error } from "@/errors/report";
 import type { IReg, TRegUpdate } from "@/reg";
+import { steps } from "@/reg/routes";
 import {
   document_hint,
   documents_fv,

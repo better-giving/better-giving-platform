@@ -2,8 +2,8 @@ import { Copier, ExtLink, Image } from "@better-giving/ui";
 import { href } from "react-router";
 import laira_waiving from "#/assets/laira/laira-waiving.webp";
 import { UrlText } from "#/components/url-text";
-import { app_name, base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
+import { app_name, base_url } from "@/constants/env";
 import type { Route } from "./+types/route";
 
 export const headers: Route.HeadersFunction = () => ({

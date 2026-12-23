@@ -8,8 +8,8 @@ import {
   test,
   vi,
 } from "vitest";
-import { seed_npo as insert_npo } from "#/__tests__/fixtures/funds";
 import type { IBalanceTx } from "@/balance-txs";
+import { seed_npo as insert_npo } from "$/__tests__/fixtures/funds";
 import { bal_txs } from "$/pg/schema/bal-tx";
 import { nav_holders, nav_log_positions, nav_logs } from "$/pg/schema/nav";
 import { npos } from "$/pg/schema/npo";

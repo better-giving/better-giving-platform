@@ -1,5 +1,3 @@
-import type { TConnectStatus } from "@/stripe-connect/readiness";
-
 /** the two ways a nonprofit can get paid; having both is possible */
 export type TPayoutOption = "bank" | "stripe";
 
@@ -96,11 +94,6 @@ export const rows: IRow[] = [
     },
   },
 ];
-
-/** a Stripe account counts as set up in any status Stripe holds it in, ready
- *  or not; a disconnected one no longer does */
-export const is_linked = (s: TConnectStatus) =>
-  s === "incomplete" || s === "pending" || s === "ready";
 
 /** the bank payout sentence under a "Bank payout" heading, which already names it */
 export const BANK_PAYOUT_SENTENCE =

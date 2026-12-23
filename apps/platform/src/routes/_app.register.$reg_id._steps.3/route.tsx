@@ -1,9 +1,9 @@
 import { redirect } from "react-router";
 import { fsa_template_eid } from "#/.server/registration/gen-fsa-signing-url/template";
 import { step_loader } from "#/pages/registration/data/step-loader";
-import { next_step, steps } from "#/pages/registration/routes";
 import { update_action } from "#/pages/registration/update-action";
 import { Progress } from "@/reg/progress";
+import { next_step, steps } from "@/reg/routes";
 import { fs_details_type } from "@/reg/schema";
 import { stripe as stripe_env } from "$/env";
 import type { Route } from "./+types/route";

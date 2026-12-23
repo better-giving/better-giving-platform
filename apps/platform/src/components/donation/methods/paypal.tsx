@@ -6,16 +6,16 @@ import type {
 } from "@paypal/paypal-js/sdk-v6";
 import { useEffect, useRef } from "react";
 import { href, useRouteLoaderData } from "react-router";
-import { paypal_client_id } from "#/constants/env";
-import { paypal_currencies } from "#/constants/paypal";
-import { report_degraded, report_error } from "#/errors/report";
 import type { loader as root_loader } from "#/root-loader";
-import { paypal_charge } from "#/routes/api.donation-intents/paypal/charge";
+import { paypal_client_id } from "@/constants/env";
+import { paypal_currencies } from "@/constants/paypal";
 import {
   paypal_capture_outcome,
   type TCaptureOutcome,
 } from "@/donations/paypal-capture";
+import { paypal_charge } from "@/donations/paypal-charge";
 import { donor_fv_init, type IDonationIntent } from "@/donations/schema";
+import { report_degraded, report_error } from "@/errors/report";
 import { HttpError, json_ok } from "@/helpers/https";
 import { apply_campaign } from "../apply-campaign";
 import { use_donation_redirect } from "../common/redirect";

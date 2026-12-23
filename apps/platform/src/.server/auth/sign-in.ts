@@ -5,7 +5,7 @@ import {
   type Quota,
   type Reservation,
   reserve,
-} from "./rate-limit";
+} from "$/auth/rate-limit";
 
 /** guessing one account's password. an honest typo streak is two or three */
 const SIGN_IN_PER_EMAIL: Quota = { max: 5, window_s: 5 * 60 };

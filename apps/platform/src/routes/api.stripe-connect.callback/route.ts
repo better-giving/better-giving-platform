@@ -2,7 +2,7 @@ import { type AnyColumn, eq, isNull } from "drizzle-orm";
 import { redirect } from "react-router";
 import Stripe from "stripe";
 import { consume, get_session } from "#/.server/auth";
-import { report_error } from "#/errors/report";
+import { report_error } from "@/errors/report";
 import { resp } from "@/helpers/https";
 import { EDITABLE } from "@/reg/schema";
 import type { TConnectErrorReason } from "@/stripe-connect/return";

@@ -22,11 +22,11 @@ import {
   useWatch,
 } from "react-hook-form";
 import { NavLink, useFetcher, useNavigate } from "react-router";
-import { report_error } from "#/errors/report";
 import { upload_document } from "#/helpers/upload-file";
-import { steps } from "#/pages/registration/routes";
 import { doc_href } from "@/docs";
+import { report_error } from "@/errors/report";
 import type { IReg, TRegUpdate } from "@/reg";
+import { steps } from "@/reg/routes";
 import { may_pay_person } from "@/reg/schema";
 import {
   document_hint,
