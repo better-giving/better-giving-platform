@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { expect, test } from "vitest";
 
-/** the partner api answers a new copy of the worker's first call fast because
- * it loads none of the pages. one import can undo that, so this walks every
- * module it loads and names the import that reaches too far */
+/** a new copy of the worker answers its first partner call fast because the
+ * partner api loads none of the pages. one import can undo that, so this walks
+ * every module it loads and names the import that reaches too far */
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const ALIASES = { "#/": "src/", "@/": "lib/", "$/": ".server/" };

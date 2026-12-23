@@ -73,7 +73,7 @@ Paths relative to `apps/platform/`. Three layers (`apps/platform/tsconfig.json` 
 
 - **`src/`** — React Router routes, components, client code. Use `#/` for cross-folder imports inside `src/`; reserve relative paths for a route folder's own `./api` or `./schema`.
 - **`lib/`** — shared isomorphic business logic, types, schemas.
-- **`.server/`** — server-only code: pg schema, migrations, auth, queues.
+- **`.server/`** — server-only code: pg schema, migrations, auth, queues, and the partner API (`partner-api/`), a Hono app that must not load pages, components or react-router.
 
 Inside `lib/` and `.server/`, sibling imports are relative (`../foo`); use `@/` and `$/` only across layers. Also present: `jobs/`, `scripts/` (run with bun), `plugins/`, `utils/`, `public/`, `workers/`.
 

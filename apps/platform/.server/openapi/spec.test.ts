@@ -191,7 +191,6 @@ const has_route_module = (dir: string) =>
       existsSync(new URL(`${dir}/index${ext}`, ROUTES_DIR))
   );
 
-/** the partner api's route ids */
 const partner_route_ids = () =>
   readdirSync(PARTNER_ROUTES_DIR)
     .filter((f) => !f.endsWith(".test.ts"))
