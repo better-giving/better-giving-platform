@@ -1,5 +1,4 @@
-import { useSearchParams } from "react-router";
-import { toParsed, toRaw } from "#/pages/marketplace/helpers";
+import { use_filters } from "#/pages/marketplace/use-filters";
 import type { EndowDesignation } from "@/npo";
 import { type FilterOption, FlatFilter } from "./common";
 
@@ -16,20 +15,16 @@ const options: FilterOption<EndowDesignation>[] = [
 ];
 
 export default function Designations() {
-  const [params, setParams] = useSearchParams();
-  const { endow_designation: pEndowDesignation = [], ...p } = toParsed(params);
+  const { filters, set_filters } = use_filters();
 
   return (
     <FlatFilter
       label="NPO Type"
-      selectedValues={pEndowDesignation}
+      selectedValues={filters.endow_designation ?? []}
       options={options}
-      onChange={(value) => {
-        setParams(toRaw({ ...p, endow_designation: value }), {
-          replace: true,
-          preventScrollReset: true,
-        });
-      }}
+      onChange={(value) =>
+        set_filters((f) => ({ ...f, endow_designation: value }))
+      }
     />
   );
 }

@@ -1,29 +1,24 @@
 import { CircleX } from "lucide-react";
 import type { PropsWithChildren } from "react";
-import { useSearchParams } from "react-router";
 import { categories, sdgGroups } from "#/constants/unsdgs";
-import { toParsed, toRaw } from "#/pages/marketplace/helpers";
+import { use_filters } from "#/pages/marketplace/use-filters";
 import type { UnSdgNum } from "@/schemas";
 import { CLEAR_ALL } from "./toolbar/search";
 
 export function ActiveFilters() {
-  const [params, setParams] = useSearchParams();
-  const parsed = toParsed(params);
+  const { filters, set_filters } = use_filters();
 
-  const endowDesignations = (parsed.endow_designation || []).map(
+  const endowDesignations = (filters.endow_designation || []).map(
     (designation) => (
       <Item
         key={designation}
         onRemove={() =>
-          setParams(
-            toRaw({
-              ...parsed,
-              endow_designation: parsed.endow_designation?.filter(
-                (val) => val !== designation
-              ),
-            }),
-            { replace: true, preventScrollReset: true }
-          )
+          set_filters((f) => ({
+            ...f,
+            endow_designation: f.endow_designation?.filter(
+              (val) => val !== designation
+            ),
+          }))
         }
       >
         {designation}
@@ -33,7 +28,7 @@ export function ActiveFilters() {
 
   const activeGroups = sdgGroups
     .filter(([, sdgs]) =>
-      sdgs.every((sdg) => (parsed.sdgs || []).includes(sdg))
+      sdgs.every((sdg) => (filters.sdgs || []).includes(sdg))
     )
     .map(([g]) => g);
 
@@ -41,73 +36,58 @@ export function ActiveFilters() {
     <Item
       key={groupNum}
       onRemove={() =>
-        setParams(
-          toRaw({
-            ...parsed,
-            sdgs: parsed.sdgs?.filter(
-              (x) => !categories[groupNum].sdgs.includes(x as UnSdgNum)
-            ),
-          }),
-          { replace: true, preventScrollReset: true }
-        )
+        set_filters((f) => ({
+          ...f,
+          sdgs: f.sdgs?.filter(
+            (x) => !categories[groupNum].sdgs.includes(x as UnSdgNum)
+          ),
+        }))
       }
     >
       {categories[groupNum].name}
     </Item>
   ));
 
-  const countryFilters = (parsed.countries || []).map((country) => (
+  const countryFilters = (filters.countries || []).map((country) => (
     <Item
       key={country}
       onRemove={() =>
-        setParams(
-          toRaw({
-            ...parsed,
-            countries: parsed.countries?.filter((c) => c !== country),
-          }),
-          { replace: true, preventScrollReset: true }
-        )
+        set_filters((f) => ({
+          ...f,
+          countries: f.countries?.filter((c) => c !== country),
+        }))
       }
     >
       {country}
     </Item>
   ));
 
-  const kycFilters = (parsed.kyc_only || []).map((kyc) => (
+  const kycFilters = (filters.kyc_only || []).map((kyc) => (
     <Item
       key={`${kyc}`}
       onRemove={() => {
-        setParams(
-          toRaw({
-            ...parsed,
-            kyc_only: parsed.kyc_only?.filter((v) => v !== kyc),
-          }),
-          { replace: true, preventScrollReset: true }
-        );
+        set_filters((f) => ({
+          ...f,
+          kyc_only: f.kyc_only?.filter((v) => v !== kyc),
+        }));
       }}
     >
       {kyc ? "KYC" : "No KYC"}
     </Item>
   ));
 
-  const filters = endowDesignations
+  const items = endowDesignations
     .concat(sdgFilters)
     .concat(countryFilters)
     .concat(kycFilters);
 
   return (
     <div className="flex flex-wrap gap-1">
-      {filters}
-      {filters.length >= 2 && (
+      {items}
+      {items.length >= 2 && (
         <button
           type="button"
-          onClick={() =>
-            setParams(toRaw({ query: "", page: 1 }), {
-              replace: true,
-              preventScrollReset: true,
-              state: CLEAR_ALL,
-            })
-          }
+          onClick={() => set_filters(() => ({ query: "", page: 1 }), CLEAR_ALL)}
           className="text-primary hover:text-primary/80 text-sm ml-1"
         >
           Clear all

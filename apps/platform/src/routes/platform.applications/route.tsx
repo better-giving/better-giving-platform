@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { useSearchParams } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import { metas } from "#/helpers/seo";
+import { use_live_params } from "#/hooks/use-live-params";
 import { use_table } from "#/hooks/use-table";
 import type { IReg } from "@/reg";
 import type { Route } from "./+types/route";
@@ -18,9 +19,10 @@ export const meta: Route.MetaFunction = () =>
 
 export default CacheRoute(Applications);
 function Applications({ loaderData: page1 }: Route.ComponentProps) {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const [live, set_live] = use_live_params();
   const query_ref = useRef<HTMLInputElement>(null);
-  const query = params.get("query") ?? "";
+  const query = live.get("query") ?? "";
   // the box is uncontrolled, so it follows a query changed elsewhere (Reset
   // filters, back/forward) without being remounted, which would drop its focus
   useEffect(() => {
@@ -62,11 +64,12 @@ function Applications({ loaderData: page1 }: Route.ComponentProps) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const q = (fd.get("query") as string)?.trim();
-    const copy = new URLSearchParams(params);
-    if (q) copy.set("query", q);
-    else copy.delete("query");
-    copy.delete("next");
-    setParams(copy);
+    set_live((p) => {
+      if (q) p.set("query", q);
+      else p.delete("query");
+      p.delete("next");
+      return p;
+    });
   }
 
   return (
@@ -82,7 +85,7 @@ function Applications({ loaderData: page1 }: Route.ComponentProps) {
             ref={query_ref}
             disabled={loading}
             name="query"
-            defaultValue={params.get("query") ?? ""}
+            defaultValue={query}
             className="p-3 pl-10 bg-transparent w-full outline-hidden placeholder:text-gray-11"
             type="text"
             placeholder="Search applications"
