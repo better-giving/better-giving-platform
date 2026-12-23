@@ -9,7 +9,7 @@ import {
 } from "react-router";
 import type { Reg$IdData } from "#/pages/registration/types";
 import { Progress } from "@/reg/progress";
-import { next_step } from "@/reg/routes";
+import { steps } from "@/reg/routes";
 import type { SignerCompleteQueryParams } from "./types";
 
 const RECHECK_MS = 2_000;

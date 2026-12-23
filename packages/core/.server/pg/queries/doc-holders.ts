@@ -42,8 +42,7 @@ export async function doc_holders(ref: string): Promise<IDocHolders> {
           holds(registrations.o_good_standing_cert),
           holds(registrations.o_ein_letter),
           holds(registrations.o_budget_doc),
-          // a responsible individual's government id. these are private
-          // uploads from the start, so no older url stands for one
+          // a responsible individual's government id, matched as stored
           sql`${registrations.o_responsible_individuals} @> ${JSON.stringify([{ id_doc: ref }])}::jsonb`
         )
       ),
