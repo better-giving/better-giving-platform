@@ -27,10 +27,6 @@ export function fund_row_status(row: IFundRowState, now = new Date()) {
 export const SLUG_LOCK_NOTE =
   "This link is fixed because the campaign is published.";
 
-export function publish_lock_body(link: string) {
-  return `Donors will find this campaign at ${link}. The link can't change after you publish.`;
-}
-
 export const ORG_SLUG_PROMPT =
   "Set your Better Giving page link on Organization before creating a campaign.";
 

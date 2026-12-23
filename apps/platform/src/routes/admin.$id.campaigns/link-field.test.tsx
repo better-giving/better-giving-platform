@@ -80,6 +80,9 @@ describe("campaign link field", () => {
     expect(screen.getByRole("link", { name: /x\.test\/org/ }).query()).toBe(
       null
     );
+    await expect
+      .element(screen.getByRole("code"))
+      .toHaveTextContent("https://x.test/org/acme/coat-drive");
   });
 
   it("links the preview of a published campaign in a new tab", async () => {
@@ -88,6 +91,7 @@ describe("campaign link field", () => {
       name: "https://x.test/org/acme/winter",
     });
     await expect.element(link).toHaveAttribute("target", "_blank");
+    expect(screen.getByRole("code").query()).toBeNull();
     await expect.element(screen.getByLabelText("Campaign link")).toBeDisabled();
     await expect
       .element(screen.getByLabelText("Campaign link"))
@@ -161,11 +165,12 @@ describe("campaign link field", () => {
       const preview = screen
         .getByText("Donors will find this campaign at")
         .element() as HTMLElement;
+      const address = screen.getByRole("code").element();
       await vi.waitFor(() => {
         // the character before each line start, across the text nodes the
-        // preview is split into
+        // address is split into
         const chars: { ch: string; top: number }[] = [];
-        const walk = document.createTreeWalker(preview, NodeFilter.SHOW_TEXT);
+        const walk = document.createTreeWalker(address, NodeFilter.SHOW_TEXT);
         const range = document.createRange();
         for (let n = walk.nextNode(); n; n = walk.nextNode()) {
           const text = n.textContent ?? "";

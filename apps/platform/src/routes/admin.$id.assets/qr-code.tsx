@@ -1,23 +1,11 @@
 import { QrCode as Ark } from "@ark-ui/react/qr-code";
 import { Group, Tab, TabList, TabPanel, Tabs } from "@better-giving/ui";
 import { ArrowDownToLineIcon } from "lucide-react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import org_building from "#/assets/icons/org-building.svg";
+import { break_at_slashes, UrlText } from "#/components/url-text";
 
 type QRCodeType = "profile" | "donation" | "campaign";
-
-/** a break opportunity after each `/`, so a long address wraps between its parts */
-const url_wrapped = (url: string) =>
-  url.split("/").map((part, i, parts) => (
-    <Fragment key={i}>
-      {part}
-      {i < parts.length - 1 && (
-        <>
-          /<wbr />
-        </>
-      )}
-    </Fragment>
-  ));
 
 interface Props {
   classes?: string;
@@ -163,12 +151,10 @@ export function QrCode({
             rel="noopener noreferrer"
             className="link font-mono text-xs break-words"
           >
-            {url_wrapped(urls[tab.id])}
+            {break_at_slashes(urls[tab.id])}
           </a>
         ) : (
-          <span className="font-mono text-xs break-words">
-            {url_wrapped(urls[tab.id])}
-          </span>
+          <UrlText url={urls[tab.id]} />
         )}
       </p>
     </>

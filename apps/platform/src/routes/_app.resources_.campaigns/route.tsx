@@ -1,4 +1,5 @@
 import { href, Link } from "react-router";
+import { UrlText } from "#/components/url-text";
 import { base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
 import type { Route } from "./+types/route";
@@ -26,13 +27,10 @@ export default function Page() {
         <h2 className="text-xl font-semibold">Campaign link</h2>
         <p>
           A live campaign is a public page at{" "}
-          <span className="font-mono text-sm">
-            /org/your-organization/your-campaign
-          </span>
-          . Set your Better Giving page link on Organization first. The campaign
-          link can change until the first time you publish. After that it stays
-          put, because a change would break links that already point at the
-          page.
+          <UrlText url="/org/your-organization/your-campaign" />. Set your
+          Better Giving page link on Organization first. The campaign link can
+          change until the first time you publish. After that it stays put,
+          because a change would break links that already point at the page.
         </p>
       </section>
       <section className="grid gap-2">

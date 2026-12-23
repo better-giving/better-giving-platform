@@ -1,6 +1,6 @@
 import { ExtLink, Label } from "@better-giving/ui";
-import { Fragment } from "react";
 import type { UseFormRegisterReturn } from "react-hook-form";
+import { break_at_slashes, UrlText } from "#/components/url-text";
 
 const PLACEHOLDER_SEGMENT = "your-campaign";
 
@@ -23,8 +23,8 @@ interface IPublicLinkField extends ILinkField {
   lead: string;
   /** the sentence while the slug is empty; `lead` when absent */
   empty_lead?: string;
-  /** a path segment shown after the link, outside it, e.g. the campaign
-   * segment under an org's slug */
+  /** a path segment that ends the previewed address, outside the link when
+   * there is one, e.g. the campaign segment under an org's slug */
   tail?: string;
   placeholder?: string;
   /** the previewed link while the slug is empty */
@@ -43,22 +43,6 @@ export function suggest_slug(name: string): string {
     .slice(0, 30)
     .replace(/^-+|-+$/g, "");
   return words || "my-nonprofit";
-}
-
-/** a url offers no break of its own; one after each slash keeps a wrap
- *  between path segments, never inside a word */
-function break_at_slashes(url: string) {
-  const parts = url.split("/");
-  return parts.map((part, i) => (
-    <Fragment key={i}>
-      {part}
-      {i < parts.length - 1 && (
-        <>
-          /<wbr />
-        </>
-      )}
-    </Fragment>
-  ));
 }
 
 /** the slug input for a campaign's public link */
@@ -95,7 +79,6 @@ export function PublicLinkField({
   const error_id = `__error_${reg.name}`;
   const segment = value.trim();
   const url = segment ? base && `${base}${segment}` : empty_url;
-  const url_text = url && break_at_slashes(url);
   const described = [error ? error_id : "", describedby ?? ""]
     .filter(Boolean)
     .join(" ");
@@ -129,17 +112,19 @@ export function PublicLinkField({
         <p className="mt-1 text-sm text-gray-11 break-words">
           {segment ? lead : (empty_lead ?? lead)}{" "}
           {locked ? (
-            <ExtLink href={url} className="link">
-              {url_text}
-            </ExtLink>
-          ) : (
-            url_text
-          )}
-          {tail && (
             <>
-              /<wbr />
-              {tail}
+              <ExtLink href={url} className="link">
+                {break_at_slashes(url)}
+              </ExtLink>
+              {tail && (
+                <>
+                  /<wbr />
+                  {tail}
+                </>
+              )}
             </>
+          ) : (
+            <UrlText url={tail ? `${url}/${tail}` : url} />
           )}
           {!segment && empty_suffix}
         </p>
