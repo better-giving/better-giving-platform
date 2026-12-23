@@ -1,5 +1,6 @@
 import { useCallback, useContext, useSyncExternalStore } from "react";
 import {
+  createPath,
   type NavigateOptions,
   UNSAFE_DataRouterContext,
   useLocation,
@@ -40,13 +41,17 @@ export function use_live_params(
   const navigate = useNavigate();
   const here = useLocation();
 
+  // `here` outlasts `router.state.location` for a moment on the way out: the
+  // router lands first, and this page is still on screen until React renders
+  // the next one.
   const live = () => {
+    const ours = [here.pathname, ...(pages ?? [])];
     const { navigation, location } = router.state;
-    const to = navigation.location;
-    if (!to) return location;
-    const shared =
-      to.pathname === location.pathname || pages?.includes(to.pathname);
-    return shared ? to : location;
+    return (
+      [navigation.location, location].find(
+        (to) => to && ours.includes(to.pathname)
+      ) ?? here
+    );
   };
 
   const subscribe = useCallback(
@@ -61,10 +66,17 @@ export function use_live_params(
 
   const set_params: TSetParams = (next, opts) => {
     const { pathname, search } = live();
-    navigate(
-      { pathname, search: next(new URLSearchParams(search)).toString() },
-      opts
-    );
+    const to = {
+      pathname,
+      search: next(new URLSearchParams(search)).toString(),
+    };
+    const { location } = router.state;
+    // as `<Link>` does: going to the address already open, like a pick undone
+    // while it loads, adds no step for Back
+    const same =
+      createPath(to) ===
+      createPath({ pathname: location.pathname, search: location.search });
+    navigate(to, { replace: same, ...opts });
   };
 
   return [new URLSearchParams(search), set_params];

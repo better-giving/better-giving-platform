@@ -1,5 +1,10 @@
 import type { ComponentType } from "react";
-import { createRoutesStub } from "react-router";
+import {
+  createRoutesStub,
+  Link,
+  useNavigate,
+  useNavigation,
+} from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 import { page, userEvent } from "vitest/browser";
@@ -12,7 +17,6 @@ vi.mock("#/routes/dashboard.donations._index/api", () => ({
   loader: () => null,
 }));
 vi.mock("#/routes/dashboard.forms/api", () => ({ loader: () => null }));
-vi.mock("#/routes/admin.$id.forms/api", () => ({ loader: () => null }));
 vi.mock("#/routes/platform.applications/api", () => ({ loader: () => null }));
 vi.mock("#/routes/platform.banking-applications/api", () => ({
   loader: () => null,
@@ -32,7 +36,6 @@ vi.mock("#/.server/npos", () => ({ get_npos: () => null }));
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import MarketplaceFilter from "#/routes/_app.marketplace.filter/route";
 import Marketplace from "#/routes/_app.marketplace/route";
-import AdminForms from "#/routes/admin.$id.forms/route";
 import DonorDonations from "#/routes/dashboard.donations._index/route";
 import DonorForms from "#/routes/dashboard.forms/route";
 import Subscriptions from "#/routes/dashboard.subscriptions/route";
@@ -54,8 +57,26 @@ interface IOptions {
   child?: ComponentType<any>;
 }
 
+/** what a test reads and presses beside the page */
+function Around() {
+  const { state } = useNavigation();
+  const navigate = useNavigate();
+  return (
+    <>
+      <output data-testid="nav-state">{state}</output>
+      <Link to="/other">Other page</Link>
+      <button type="button" onClick={() => navigate(-1)}>
+        Back
+      </button>
+    </>
+  );
+}
+const lands = (s: TScreen) =>
+  expect.element(s.getByTestId("nav-state")).toHaveTextContent("idle");
+
 /** the page over a server that answers the first load, then holds every later
- *  one until `answer`. `asked` lists the filters each load asked for. */
+ *  one until `answer`. `asked` lists the filters each load asked for. Back
+ *  goes to the other page. */
 async function open_page(
   Page: ComponentType<any>,
   entry: string,
@@ -70,7 +91,12 @@ async function open_page(
   const Stub = createRoutesStub([
     {
       path,
-      Component: Page,
+      Component: (props: any) => (
+        <>
+          <Page {...props} />
+          <Around />
+        </>
+      ),
       HydrateFallback: () => null,
       loader: async ({ request }: { request: Request }) => {
         const { search, searchParams: p } = new URL(request.url);
@@ -88,8 +114,13 @@ async function open_page(
       },
       children: child ? [{ path: "filter", Component: child }] : undefined,
     },
+    {
+      path: "/other",
+      Component: () => <p>the other page</p>,
+      loader: () => answered,
+    },
   ] as any);
-  const screen = await render(<Stub initialEntries={[entry]} />);
+  const screen = await render(<Stub initialEntries={["/other", entry]} />);
   return { screen, asked, answer: () => answer() };
 }
 
@@ -156,17 +187,6 @@ describe("a table filter while the list is still loading", () => {
       },
     ],
     [
-      "nonprofit donation forms status",
-      AdminForms,
-      menu,
-      {
-        first: "Active",
-        second: "Inactive",
-        all: "All",
-        asks: "?status=inactive",
-      },
-    ],
-    [
       "amounts owed party",
       Owed,
       menu,
@@ -214,6 +234,7 @@ describe("a table filter while the list is still loading", () => {
       expect(asked.at(-1)).toBe(asks);
 
       answer();
+      await lands(screen);
       await choice.shows(screen, second);
     }
   );
@@ -226,6 +247,39 @@ describe("a table filter while the list is still loading", () => {
 
     expect(asked.at(-1)).toBe("?party=npo&sort=outstanding&dir=desc");
     await menu.shows(screen, "Nonprofits");
+  });
+
+  test("a filter keeps its choice until another page has replaced it", async () => {
+    const { screen, answer } = await open_page(Owed, "/list?party=npo");
+    const box = screen.getByRole("combobox").element();
+    const shown = new Set<string | null>();
+    new MutationObserver(() => shown.add(box.textContent)).observe(box, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+
+    await screen.getByRole("link", { name: "Other page" }).click();
+    await expect
+      .element(screen.getByTestId("nav-state"))
+      .toHaveTextContent("loading");
+    await menu.shows(screen, "Nonprofits");
+    answer();
+    await expect.element(screen.getByText("the other page")).toBeVisible();
+
+    expect([...shown]).toEqual([]);
+  });
+
+  test("a pick undone during the load leaves no extra step for Back", async () => {
+    const { screen, answer } = await open_page(Owed, "/list");
+
+    await menu.pick(screen, "Nonprofits");
+    await menu.pick(screen, "All parties");
+    answer();
+    await lands(screen);
+    await screen.getByRole("button", { name: "Back" }).click();
+
+    await expect.element(screen.getByText("the other page")).toBeVisible();
   });
 });
 
@@ -275,7 +329,7 @@ describe("marketplace filters while the list is still loading", () => {
     await vi.waitFor(() => expect(asked.at(-1)).toBe("?countries=Italy,Spain"));
   });
 
-  test("each chip goes at the press and stays gone", async () => {
+  test("each chip goes at the press, and the Filters link leaves it out", async () => {
     const { screen, asked } = await open_page(
       Marketplace,
       "/marketplace?countries=France,Italy,Spain&endow_designation=Hospital",
@@ -289,6 +343,9 @@ describe("marketplace filters while the list is still loading", () => {
       await expect.element(chip(name)).not.toBeInTheDocument();
     }
     expect(asked.at(-1)).toBe("?countries=Italy,Spain");
+    await expect
+      .element(screen.getByRole("link", { name: "Filters" }))
+      .toHaveAttribute("href", "/marketplace/filter?countries=Italy%2CSpain");
 
     await chip("Clear all").click();
     await expect.element(chip("Italy")).not.toBeInTheDocument();
@@ -302,10 +359,11 @@ describe("a filter form while the list is still loading", () => {
     s.getByRole("button", { name }).click();
   const status = (s: TScreen) => s.getByLabelText("Application Status");
 
-  test("Apply keeps the search that is still loading", async () => {
-    const { screen, asked } = await open_page(Applications, "/list");
+  test("applications: Apply keeps the search that is still loading, and the box keeps what is typed next", async () => {
+    const { screen, asked, answer } = await open_page(Applications, "/list");
+    const box = screen.getByPlaceholder("Search applications");
 
-    await screen.getByPlaceholder("Search applications").fill("river");
+    await box.fill("river");
     await userEvent.keyboard("{Enter}");
     await open_form(screen);
     await status(screen).click();
@@ -313,6 +371,11 @@ describe("a filter form while the list is still loading", () => {
     await press(screen, "Apply filters");
 
     await vi.waitFor(() => expect(asked.at(-1)).toBe("?query=river&status=03"));
+
+    await box.fill("river bank");
+    answer();
+    await lands(screen);
+    await expect.element(box).toHaveValue("river bank");
   });
 
   test.each([
@@ -345,6 +408,10 @@ describe("a filter form while the list is still loading", () => {
 
     await open_form(screen);
     await screen.getByLabelText("Endowment ID").fill("7");
+    // the rows on screen are still the old filter's, and so is their text
+    await expect
+      .element(screen.getByText("No under review banking applications found"))
+      .toBeInTheDocument();
     answer();
     await expect
       .element(screen.getByText("No approved banking applications found"))

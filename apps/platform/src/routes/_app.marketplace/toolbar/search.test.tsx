@@ -604,8 +604,13 @@ describe("marketplace search box", () => {
       .toHaveTextContent("idle");
     await expect.element(box).toHaveValue("");
 
+    // one tick for both: the chip goes before the box's debounce can write
     keystroke(box.element() as HTMLInputElement, "oxfam");
-    await screen.getByRole("button", { name: "Chile", exact: true }).click();
+    (
+      screen
+        .getByRole("button", { name: "Chile", exact: true })
+        .element() as HTMLElement
+    ).click();
     await expect.element(url).toHaveTextContent("?countries=Japan&query=oxfam");
     await box.clear();
     await expect.element(url).toHaveTextContent("?countries=Japan");
