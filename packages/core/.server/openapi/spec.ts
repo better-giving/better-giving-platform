@@ -2393,7 +2393,12 @@ const PARTNER_PAYMENT = {
         },
       },
     },
-    occurred_at: { type: "string", format: "date-time" },
+    occurred_at: {
+      type: "string",
+      format: "date-time",
+      description:
+        "When the gift was made, once the payment has settled: when the card was charged or the PayPal payment captured, the day a donor-advised fund's grant completed, or when a crypto deposit settled. A recurring collection has its own date. A refund or a dispute doesn't change it; the reversal has a date of its own. Until the payment settles, it is when the payment last changed.",
+    },
     arrival: {
       type: "object",
       description:
@@ -2479,7 +2484,12 @@ const PARTNER_REVERSAL = {
     },
     amount: PARTNER_AMOUNT,
     currency: { type: "string" },
-    occurred_at: { type: "string", format: "date-time" },
+    occurred_at: {
+      type: "string",
+      format: "date-time",
+      description:
+        "When the refund or dispute happened, or when it was recorded if the processor gave no date.",
+    },
     reason: { type: "string" },
     respond_by: { type: "string", format: "date-time" },
   },
@@ -2487,7 +2497,16 @@ const PARTNER_REVERSAL = {
 
 const PARTNER_PAYOUT_SETTLED = {
   type: "object",
-  required: ["payout_id", "amount", "currency", "settled_at", "payment_ids"],
+  required: [
+    "payout_id",
+    "amount",
+    "currency",
+    "settled_at",
+    "payment_ids",
+    "arrived_amount",
+    "arrived_currency",
+    "fee",
+  ],
   properties: {
     payout_id: { type: "string" },
     amount: {
@@ -2502,6 +2521,24 @@ const PARTNER_PAYOUT_SETTLED = {
       items: { type: "string" },
       description:
         "This site's payments among the payout's sources. Informational: they need not sum to `amount`.",
+    },
+    arrived_amount: {
+      type: ["integer", "null"],
+      minimum: 1,
+      description:
+        "What the payout provider sent to the nonprofit's bank, in integer minor units of `arrived_currency` as ISO 4217 counts them: JPY has none, KWD has three decimals, and HUF and IDR have two. A bank in between can take a fee of its own, which isn't known here, so the bank can show less. Null when unknown.",
+    },
+    arrived_currency: {
+      type: ["string", "null"],
+      pattern: "^[A-Z]{3}$",
+      description:
+        "The currency of `arrived_amount`, an ISO 4217 code. Null exactly when `arrived_amount` is.",
+    },
+    fee: {
+      type: ["integer", "null"],
+      minimum: 0,
+      description:
+        "What the payout provider took out of `amount`, in USD cents whatever `arrived_currency` is. When `arrived_currency` is USD and neither is null, `arrived_amount` and `fee` add up to `amount`. Null when unknown.",
     },
   },
 };

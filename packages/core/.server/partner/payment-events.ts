@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import type { IMsg } from "@/queue/types";
+import { sent_fields } from "../payouts/sent-figures";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { dists } from "../pg/schema/dist";
 import {
@@ -7,6 +8,7 @@ import {
   partner_events,
   partner_payments,
 } from "../pg/schema/partner";
+import { settlements } from "../pg/schema/payout";
 import { emit_event, guarded, restate_amount, split_amount } from "./events";
 import { payment_of, REPEAT } from "./payment-read";
 
@@ -327,7 +329,9 @@ export async function partner_payment_ids_by_run(
 
 /** `payout.settled`: the run's grant went out. the amount is the grant, the
  * only figure posted, as integer minor units; `sources` are the run's source
- * ids. a nonprofit with no tenant writes nothing, and a repeat writes none */
+ * ids. what the provider sent and its fee are read off the settlement, so a
+ * rebuilt event says what the live one did. a nonprofit with no tenant writes
+ * nothing, and a repeat writes none */
 export async function emit_payout_settled(
   tx: DbOrTx,
   a: {
@@ -339,6 +343,14 @@ export async function emit_payout_settled(
   }
 ): Promise<IMsg[]> {
   return guarded(tx, async (tx) => {
+    const [figures] = await tx
+      .select({
+        arrived_minor: settlements.arrived_minor,
+        arrived_currency: settlements.arrived_currency,
+        fee_minor: settlements.fee_minor,
+      })
+      .from(settlements)
+      .where(eq(settlements.id, a.payout_id));
     return await emit_event(tx, {
       npo_id: a.npo_id,
       type: "payout.settled",
@@ -349,6 +361,7 @@ export async function emit_payout_settled(
         currency: "USD",
         settled_at: a.settled_at,
         payment_ids: await partner_payment_ids(tx, a.npo_id, a.sources),
+        ...sent_fields(figures),
       },
     });
   });

@@ -8,6 +8,7 @@ import {
   test,
   vi,
 } from "vitest";
+import { events_of, seed_partner } from "$/__tests__/fixtures/partner";
 import type { TestDb } from "../pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
@@ -16,6 +17,7 @@ const deductions = vi.hoisted(() => ({ on: false }));
 vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 vi.mock("../env", () => ({
   stage: "test",
+  app: { api_encryption_key: Buffer.alloc(32, 1).toString("base64") },
   get owed_deductions() {
     return deductions.on;
   },
@@ -26,6 +28,7 @@ vi.mock("@/terms", async (io) => ({
   TERMS_RECOVERY_FROM: "2026-01-01",
   TERMS_POSTED: "",
 }));
+vi.mock("../kit/queue", () => ({ schedule: vi.fn(async () => {}) }));
 vi.mock("../kit/slack", () => ({
   aws_monitor: { send_alert: vi.fn() },
   fiat_monitor: { send_alert: vi.fn() },
@@ -68,6 +71,7 @@ const { settle_npo_payouts } = await import("./settle");
 const { resend_returned } = await import("./resend-returned");
 const { grant_run_deductions } = await import("../pg/queries/owed-history");
 const { create_test_db } = await import("../pg/test-utils/pglite");
+const { banking_apps } = await import("../pg/schema/banking");
 const { npos } = await import("../pg/schema/npo");
 const { payouts, settlements, manual_wires } =
   await import("../pg/schema/payout");
@@ -668,4 +672,53 @@ describe("the wise returns poll", () => {
 
     expect(state_of.mock.calls).toEqual([[4242]]);
   });
+});
+
+describe("payout.settled of a manual wire", () => {
+  const told = async (npo_id: number) => {
+    const [e] = await events_of(db(), npo_id);
+    const { amount, arrived_amount, arrived_currency, fee } = e!.data as Record<
+      string,
+      unknown
+    >;
+    return { amount, arrived_amount, arrived_currency, fee };
+  };
+
+  test.each<[string, string | null, number | null, string | null]>([
+    ["a usd account", "USD account ending in 0412", 7500, "USD"],
+    ["a usd account with no number on file", "USD account", 7500, "USD"],
+    [
+      "an account in another currency",
+      "EUR account ending in 3000",
+      null,
+      null,
+    ],
+    ["an account that names no currency", "Test Bank ***1234", null, null],
+    ["no account on file", null, null, null],
+  ])(
+    "carries the recorded fee, and what arrived only for a known usd account: %s",
+    async (_, bank_summary, arrived_amount, arrived_currency) => {
+      const npo = await seed_npo({ cash: 1000 });
+      await seed_payout(npo, "p-1", 100);
+      await seed_partner(db(), { npo_id: npo, donation_id: "d-1" });
+      if (bank_summary) {
+        await db().insert(banking_apps).values({
+          id: "bank-1",
+          npo_id: npo,
+          status: "default",
+          bank_summary,
+        });
+      }
+
+      const res = await mark(npo, { amount_sent: 75, wire_fee: 25 });
+
+      expect(res).toMatchObject({ status: "ok" });
+      expect(await told(npo)).toEqual({
+        amount: 10_000,
+        arrived_amount,
+        arrived_currency,
+        fee: 2500,
+      });
+    }
+  );
 });

@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -384,6 +384,9 @@ describe("GET /api/partner/v1/history", () => {
       currency: "USD",
       settled_at: day(6),
       payment_ids: [],
+      arrived_amount: null,
+      arrived_currency: null,
+      fee: null,
     });
     expect(data("return:ret_tr_1")).toEqual({
       return_id: "ret_tr_1",
@@ -438,9 +441,77 @@ describe("GET /api/partner/v1/history", () => {
           currency: "USD",
           settled_at: "2026-01-07T01:02:03.000Z",
           payment_ids: [],
+          arrived_amount: null,
+          arrived_currency: null,
+          fee: null,
         },
       },
     ]);
+  });
+
+  test.each([
+    ["told", true],
+    ["not yet told", false],
+  ])("a payout %s reads what reached the bank and the fee", async (_, tell) => {
+    const { mine, key } = await seed_two();
+    await run(mine, "tr_3", { at: day(7), amount: 100, status: "paid" });
+    await db()
+      .update(settlements)
+      .set({ arrived_minor: 9142, arrived_currency: "EUR", fee_minor: 113 })
+      .where(eq(settlements.id, "tr_3"));
+    if (tell) {
+      await emit_payout_settled(as_db(db()), {
+        npo_id: mine,
+        payout_id: "tr_3",
+        amount_usd: 100,
+        settled_at: day(7),
+        sources: [],
+      });
+    }
+
+    const body = await (await read(key)).json();
+
+    expect(body.items).toEqual([
+      {
+        id: "payout:tr_3",
+        type: "payout.settled",
+        at: day(7),
+        data: {
+          payout_id: "tr_3",
+          amount: 10_000,
+          currency: "USD",
+          settled_at: day(7),
+          payment_ids: [],
+          arrived_amount: 9142,
+          arrived_currency: "EUR",
+          fee: 113,
+        },
+      },
+    ]);
+  });
+
+  test("an event recorded without the bank's figures reads them as null", async () => {
+    const { mine, key } = await seed_two();
+    await run(mine, "tr_4", { at: day(7), amount: 100, status: "paid" });
+    await emit_payout_settled(as_db(db()), {
+      npo_id: mine,
+      payout_id: "tr_4",
+      amount_usd: 100,
+      settled_at: day(7),
+      sources: [],
+    });
+    await db().execute(
+      sql`update partner_events set data = data - 'arrived_amount' - 'arrived_currency' - 'fee'`
+    );
+
+    const body = await (await read(key)).json();
+
+    expect(body.items[0].data).toMatchObject({
+      payout_id: "tr_4",
+      arrived_amount: null,
+      arrived_currency: null,
+      fee: null,
+    });
   });
 
   test("a run stored as delivered before Wise's states were kept reads as settled, by its run's date when no payout carries a day", async () => {

@@ -1317,6 +1317,43 @@ describe("the partner event push", () => {
     }
   });
 
+  test("a payout.settled that states what reached the bank and its fee validates against its webhook's schema", async () => {
+    const { db } = test_db.current!;
+    const { npo } = await keyed_npo("payout-figures");
+    await db.insert(settlements).values({
+      id: "po_figures",
+      npo_id: npo.id,
+      date: "2026-11-01T00:00:00.000Z",
+      amount: 100,
+      sources: [],
+      status: "outgoing_payment_sent",
+      arrived_minor: 9142,
+      arrived_currency: "EUR",
+      fee_minor: 113,
+    });
+    await emit_payout_settled(as_db(db), {
+      npo_id: npo.id,
+      payout_id: "po_figures",
+      amount_usd: 100,
+      settled_at: "2026-11-01T00:00:00.000Z",
+      sources: [],
+    });
+    const row = (await db.select().from(partner_events)).find(
+      (r) => r.npo_id === npo.id
+    );
+    expect(row!.data).toMatchObject({
+      arrived_amount: 9142,
+      arrived_currency: "EUR",
+      fee: 113,
+    });
+    expect(schema_errors(data_schema("payout.settled"), row!.data)).toEqual([]);
+    expect(
+      (data_schema("payout.settled") as { required: string[] }).required
+    ).toEqual(
+      expect.arrayContaining(["arrived_amount", "arrived_currency", "fee"])
+    );
+  });
+
   test("a real payment.updated event's data validates against its webhook's schema, pooled and routed", async () => {
     const { db } = test_db.current!;
     const { npo } = await keyed_npo("payment-updated");

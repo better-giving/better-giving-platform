@@ -20,7 +20,8 @@ const report_error = vi.hoisted(() => vi.fn());
 vi.mock("@/errors/report", () => ({ report_error }));
 
 const { dists } = await import("../pg/schema/dist");
-const { donations } = await import("../pg/schema/donation");
+const { donation_settlements, donations } =
+  await import("../pg/schema/donation");
 const { npos } = await import("../pg/schema/npo");
 const { owed_amounts } = await import("../pg/schema/owed");
 const { partner_events, partner_keys, partner_payments, partner_tenants } =
@@ -30,6 +31,7 @@ const {
   emit_payment_event,
   emit_payment_updated,
   emit_reversal_event,
+  settle_arrival,
   settle_repeat,
 } = await import("./payment-events");
 const { payment_of } = await import("./payment-read");
@@ -509,5 +511,94 @@ describe("payment.updated", () => {
 
     expect(await updated(id, other.id, "distributed")).toEqual([]);
     expect(await events_of(t.db, npo_id)).toEqual([]);
+  });
+});
+
+describe("the payment's date", () => {
+  const SETTLED = "2026-12-31T23:30:00.000Z";
+  const REFUNDED = "2027-01-04T10:00:00.000Z";
+
+  const dated = async (npo_id: number, id: string) =>
+    (await payment_of(as_db(t.db), npo_id, id))?.occurred_at;
+  const move = (id: string, status: "settled" | "refunded", at: string) =>
+    t.db
+      .update(donations)
+      .set({ status, updated_at: at })
+      .where(eq(donations.id, id));
+  const settlement = (id: string) =>
+    t.db.insert(donation_settlements).values({
+      donation_id: id,
+      sttl_id: `pi-${id}`,
+      date: SETTLED,
+      currency: "USD",
+      net: 97,
+      fee: 3,
+    });
+
+  test("is when it was last changed until it settles", async () => {
+    const { npo_id, id } = await seed();
+    await t.db
+      .update(donations)
+      .set({ updated_at: "2026-12-30T08:00:00.000Z" })
+      .where(eq(donations.id, id));
+
+    expect(await dated(npo_id, id)).toBe("2026-12-30T08:00:00.000Z");
+  });
+
+  test("is its settlement's once settled, and a refund leaves it", async () => {
+    const { npo_id, id } = await seed();
+    await move(id, "settled", "2027-01-01T00:05:00.000Z");
+    await settlement(id);
+    expect(await dated(npo_id, id)).toBe(SETTLED);
+
+    await move(id, "refunded", REFUNDED);
+
+    expect(await payment_of(as_db(t.db), npo_id, id)).toMatchObject({
+      status: "refunded",
+      occurred_at: SETTLED,
+    });
+  });
+
+  test("an event sent after the refund carries the gift's date, and the refund its own", async () => {
+    const { npo_id, id } = await seed();
+    await settlement(id);
+    await move(id, "refunded", REFUNDED);
+
+    await emit_payment_event(as_db(t.db), {
+      donation_id: id,
+      type: "payment.settled",
+    });
+    await emit_reversal_event(as_db(t.db), {
+      donation_id: id,
+      type: "payment.refunded",
+      kind: "refund",
+      ref: "re_1",
+      occurred_at: REFUNDED,
+    });
+
+    expect(await events_of(t.db, npo_id)).toMatchObject([
+      { type: "payment.settled", data: { occurred_at: SETTLED } },
+      { type: "payment.refunded", data: { occurred_at: REFUNDED } },
+    ]);
+  });
+
+  test("a crypto deposit is dated when it settled, after a refund too", async () => {
+    const { npo_id, id } = await seed();
+    await settlement(id);
+    await t.db.transaction(async (tx) => {
+      await settle_arrival(as_db(tx), {
+        donation_id: id,
+        coin: "btc",
+        coin_amount: "0.001",
+        usd: 50,
+        valued_by: "arrival_rate",
+      });
+    });
+    await move(id, "refunded", REFUNDED);
+
+    expect(await payment_of(as_db(t.db), npo_id, id)).toMatchObject({
+      arrival: { coin: "btc" },
+      occurred_at: SETTLED,
+    });
   });
 });

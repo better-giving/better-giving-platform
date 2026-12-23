@@ -15,6 +15,7 @@ import {
   with_events_broken,
 } from "$/__tests__/fixtures/partner";
 import type { TestDb } from "../pg/test-utils/pglite";
+import type { ITransferFigures } from "./sent-figures";
 import type { Pay } from "./settle";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
@@ -283,6 +284,9 @@ describe("a funded grants run is Sending until wise reports it sent", () => {
           currency: "USD",
           settled_at: NOW,
           payment_ids: ["don-partner"],
+          arrived_amount: null,
+          arrived_currency: null,
+          fee: null,
         },
       },
     ]);
@@ -1057,6 +1061,9 @@ describe("a grant sent by wire tells a partner site it settled", () => {
           currency: "USD",
           settled_at: "2026-11-10T09:00:00.000Z",
           payment_ids: ["don-partner"],
+          arrived_amount: null,
+          arrived_currency: null,
+          fee: null,
         },
       },
     ]);
@@ -1079,5 +1086,125 @@ describe("a grant sent by wire tells a partner site it settled", () => {
     expect(report_error).toHaveBeenCalled();
     expect(await events_of(db(), npo.id)).toEqual([]);
     expect(schedule).not.toHaveBeenCalled();
+  });
+});
+
+describe("payout.settled says what wise sent to the bank and its fee", () => {
+  const sent = (figures?: ITransferFigures) => async () => ({
+    status: "outgoing_payment_sent",
+    recipient: RECIPIENT,
+    figures,
+  });
+  const told = async (npo_id: number) =>
+    (await events_of(db(), npo_id)).map((e) => {
+      const { amount, arrived_amount, arrived_currency, fee } =
+        e.data as Record<string, unknown>;
+      return { amount, arrived_amount, arrived_currency, fee };
+    });
+  const usd = (source_value: number, target_value = source_value) => ({
+    source_value,
+    source_currency: "USD",
+    target_value,
+    target_currency: "USD",
+  });
+
+  test.each<
+    [
+      string,
+      ITransferFigures | undefined,
+      number | null,
+      string | null,
+      number | null,
+    ]
+  >([
+    ["a usd bank", usd(98.87), 9887, "USD", 113],
+    [
+      "a bank in another currency: the fee stays in usd",
+      { ...usd(98.87, 91.42), target_currency: "EUR" },
+      9142,
+      "EUR",
+      113,
+    ],
+    [
+      "a currency with no minor unit",
+      { ...usd(98.87, 14893), target_currency: "JPY" },
+      14893,
+      "JPY",
+      113,
+    ],
+    ["no fee taken", usd(100), 10_000, "USD", 0],
+    [
+      "no amount sent on the transfer",
+      { ...usd(98.87), target_value: undefined },
+      null,
+      null,
+      null,
+    ],
+    [
+      "no amount debited on the transfer",
+      { ...usd(98.87), source_value: undefined },
+      9887,
+      "USD",
+      null,
+    ],
+    ["a fee below zero", usd(100.5), 10_050, "USD", null],
+    ["no figures at all", undefined, null, null, null],
+  ])("%s", async (_, figures, arrived_amount, arrived_currency, fee) => {
+    const npo = await seed_npo(500);
+    await seed_payout(npo.id, "p-1", 100);
+    await seed_partner(db(), { npo_id: npo.id, donation_id: "d-1" });
+    await funded(npo, ["p-1"]);
+
+    await poll_wise_returns(sent(figures));
+
+    expect(await told(npo.id)).toEqual([
+      { amount: 10_000, arrived_amount, arrived_currency, fee },
+    ]);
+  });
+
+  test("figures read before the transfer is sent are not kept: they can still change", async () => {
+    const npo = await seed_npo(500);
+    await seed_payout(npo.id, "p-1", 100);
+    await seed_partner(db(), { npo_id: npo.id, donation_id: "d-1" });
+    await funded(npo, ["p-1"]);
+
+    await poll_wise_returns(async () => ({
+      status: "processing",
+      recipient: RECIPIENT,
+      figures: usd(97),
+    }));
+    await poll_wise_returns(sent(usd(98.87)));
+
+    expect(await told(npo.id)).toEqual([
+      {
+        amount: 10_000,
+        arrived_amount: 9887,
+        arrived_currency: "USD",
+        fee: 113,
+      },
+    ]);
+  });
+
+  test("a late delivery after a bounce keeps the figures the site was told", async () => {
+    const npo = await seed_npo(500);
+    await seed_payout(npo.id, "p-1", 100);
+    await seed_partner(db(), { npo_id: npo.id, donation_id: "d-1" });
+    const transfer = await funded(npo, ["p-1"]);
+
+    await poll_wise_returns(sent(usd(98.87)));
+    await poll_wise_returns(state("bounced_back"));
+    await poll_wise_returns(sent(usd(97)));
+
+    expect(await types()).toEqual({ "p-1": "settled" });
+    expect(await told(npo.id)).toHaveLength(1);
+    const [row] = await db()
+      .select()
+      .from(settlements)
+      .where(eq(settlements.id, transfer));
+    expect(row).toMatchObject({
+      arrived_minor: 9887,
+      arrived_currency: "USD",
+      fee_minor: 113,
+    });
   });
 });
