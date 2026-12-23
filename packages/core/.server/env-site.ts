@@ -1,4 +1,4 @@
-// the secrets apps/platform's worker can't run without and apps/partner-api's
+// the secrets apps/platform's worker can't start without and apps/partner-api's
 // must not hold. they sit apart from ./env, which both load, because loading a
 // module requires every key it marks `required`. partner-api's
 // app-imports.test.ts fails when any of its code reaches this file.

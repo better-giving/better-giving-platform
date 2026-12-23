@@ -3,7 +3,9 @@
   "private": true,
   "description": "Business logic, database and server code shared by the platform and partner-api Workers",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./.server/env-site.ts"
+  ],
   "engines": {
     "node": "24.x"
   },

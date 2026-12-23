@@ -2,7 +2,9 @@
 import { withSentry } from "@sentry/cloudflare";
 import { createRequestHandler, RouterContextProvider } from "react-router";
 import type { IWorkerCtx, IWorkerEnv } from "$/cloudflare";
-// a missing secret stops the worker as it starts, not at its first page
+// a missing one of these secrets stops the worker as it starts, not at its
+// first page. nothing here uses their values, so a build keeps this import only
+// because core's package.json lists the file in `sideEffects`
 import "$/env-site";
 import { sentry_options } from "$/errors/sentry";
 import { with_db_scope } from "$/pg/db";

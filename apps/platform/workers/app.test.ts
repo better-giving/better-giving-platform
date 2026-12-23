@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import core from "../../../packages/core/package.json";
 
 const close = vi.hoisted(() => vi.fn(async () => {}));
 const handled = vi.hoisted(() => ({
@@ -64,14 +65,25 @@ vi.mock("./queue", () => {
   return { run_queue };
 });
 
+vi.mock("$/env-site", () => {
+  loaded.add("site secrets");
+  return {};
+});
+
 const { cloudflare_context } = await import("./cloudflare-context");
 const submit_tick = vi.hoisted(() => vi.fn());
 vi.mock("./cron-tick", () => ({ submit_tick }));
 const { default: worker } = await import("./app");
 const loaded_at_startup = [...loaded];
 
-test("worker startup leaves the pages and background jobs unloaded", () => {
-  expect(loaded_at_startup).toEqual([]);
+test("worker startup checks the site's secrets and leaves the pages and background jobs unloaded", () => {
+  expect(loaded_at_startup).toEqual(["site secrets"]);
+});
+
+// vitest runs the import either way. a build drops one that binds nothing
+// unless its package says the file has side effects
+test("a build keeps the startup check of the site's secrets", () => {
+  expect(core.sideEffects).toContain("./.server/env-site.ts");
 });
 
 const make_ctx = () => {

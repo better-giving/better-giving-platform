@@ -83,8 +83,8 @@ describe.each(STAGES)("the $name worker", ({ stage, name, hosts, zone }) => {
     );
   });
 
-  // the test env holds every key of the platform's, so only this one sees a
-  // module that stops the worker for want of a key the config doesn't declare
+  // the test env holds the platform's required keys, so a module that stops the
+  // worker for want of one the config doesn't declare still loads in other tests
   test("starts with only what the config declares", async () => {
     const { env } = await load(stage);
     vi.resetModules();
