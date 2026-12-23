@@ -9,7 +9,7 @@ interface IWorker {
   triggers?: { type?: string; pattern?: string; zone?: string }[];
   workersDev?: boolean;
   previewUrls?: boolean;
-  env: Record<string, { type: string }>;
+  env: Record<string, { type: string; value?: string }>;
 }
 
 // CLOUDFLARE_ENV picks the stage when the config is evaluated
@@ -25,7 +25,11 @@ const load = async (stage: string): Promise<IWorker> => {
 const of_type = (w: IWorker, type: string) =>
   Object.fromEntries(Object.entries(w.env).filter(([, b]) => b.type === type));
 
-afterEach(() => vi.unstubAllEnvs());
+const shell_env = process.env;
+afterEach(() => {
+  process.env = shell_env;
+  vi.unstubAllEnvs();
+});
 
 const STAGES = [
   {
@@ -77,5 +81,19 @@ describe.each(STAGES)("the $name worker", ({ stage, name, hosts, zone }) => {
         ...(stage === "production" ? ["SLACK_BOT_TOKEN"] : []),
       ].sort()
     );
+  });
+
+  // the test env holds every key of the platform's, so only this one sees a
+  // module that stops the worker for want of a key the config doesn't declare
+  test("starts with only what the config declares", async () => {
+    const { env } = await load(stage);
+    vi.resetModules();
+    process.env = Object.fromEntries(
+      Object.entries(env)
+        .filter(([, b]) => b.type === "text" || b.type === "secret")
+        .map(([key, b]) => [key, b.value ?? "a-secret"])
+    ) as typeof process.env;
+    const { partner_api } = await import("../src/app");
+    expect(partner_api.routes.length).toBeGreaterThan(0);
   });
 });

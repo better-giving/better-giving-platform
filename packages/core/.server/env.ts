@@ -24,7 +24,7 @@ if (!BARE_DOMAIN_RE.test(raw_site_domain)) {
 export const site_domain = raw_site_domain;
 
 // what is `required` here is required of both workers, on every server boot;
-// `check_env` only guards build and dev. a secret only the site uses goes in
+// `check_env` only guards build and dev. one only the site requires goes in
 // ./env-site.
 export const app = {
   slug: process.env.APP_SLUG,

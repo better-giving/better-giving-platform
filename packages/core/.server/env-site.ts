@@ -1,7 +1,7 @@
-// the secrets only apps/platform's worker holds. they sit apart from ./env
-// because loading a module requires every secret it names: apps/partner-api
-// loads ./env, and must neither need these nor hold them. its
-// app-imports.test.ts fails when anything it loads reaches this file.
+// the secrets apps/platform's worker can't run without and apps/partner-api's
+// must not hold. they sit apart from ./env, which both load, because loading a
+// module requires every key it marks `required`. partner-api's
+// app-imports.test.ts fails when any of its code reaches this file.
 import { required } from "./env-required";
 
 // the signing secrets are checked where they are produced so a miss names

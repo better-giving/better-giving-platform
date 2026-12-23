@@ -2,6 +2,8 @@
 import { withSentry } from "@sentry/cloudflare";
 import { createRequestHandler, RouterContextProvider } from "react-router";
 import type { IWorkerCtx, IWorkerEnv } from "$/cloudflare";
+// a missing secret stops the worker as it starts, not at its first page
+import "$/env-site";
 import { sentry_options } from "$/errors/sentry";
 import { with_db_scope } from "$/pg/db";
 import { with_security_headers } from "$/security-headers";

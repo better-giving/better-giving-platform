@@ -151,9 +151,9 @@ Full copy-paste templates for `createRoutesStub`, v8 middleware context (`future
 
 ## Signed Cookies — Don't Mock the Secret Away
 
-`$/env-site` throws at module load if `APP_SESSION_SECRET` or `APP_COOKIE_SECRET` is missing, and `$/env` does if `APP_API_ENCRYPTION_KEY` is, so consumers read `session_secret` directly. Without that guard, `secrets: [undefined]` lets React Router treat the cookie as signed and fails 15s later with `DataError: HMAC key data must not be empty` on a missing heading.
+`$/env-site` throws at module load if `APP_SESSION_SECRET`, `APP_COOKIE_SECRET` or `NOWPAYMENTS_IPN_SECRET` is missing, and `$/env` does if `APP_API_ENCRYPTION_KEY` is, so consumers read `session_secret` directly. Without that guard, `secrets: [undefined]` lets React Router treat the cookie as signed and fails 15s later with `DataError: HMAC key data must not be empty` on a missing heading.
 
-Consequence: a file importing `$/env` transitively without mocking it fails at **import** when a key is unset; `vi.mock("$/env", factory)` bypasses evaluation. Most route tests mock `#/.server/toast` or `$/env`. `src/__tests__/donation-settlement.test.tsx` and `src/__tests__/fund-donation-settlement.test.tsx` deliberately mock neither — they are the suite's only real browser coverage of cookie signing. Leave them unmocked.
+Consequence: a file importing either module transitively without mocking it fails at **import** when one of its keys is unset; `vi.mock("$/env", factory)` or `vi.mock("$/env-site", factory)` bypasses evaluation. Most route tests mock `#/.server/toast` or `$/env`. `src/__tests__/donation-settlement.test.tsx` and `src/__tests__/fund-donation-settlement.test.tsx` deliberately mock neither — they are the suite's only real browser coverage of cookie signing. Leave them unmocked.
 
 ## Integration & Flow Principles
 
