@@ -3,7 +3,6 @@ import { redirect } from "react-router";
 import { getValidatedFormData } from "remix-hook-form";
 import { safeParse } from "valibot";
 import { to_auth } from "#/.server/auth";
-import { fsa_template_eid } from "#/.server/registration/gen-fsa-signing-url/template";
 import { reg_user } from "#/pages/registration/data/reg-user";
 import { wizard_exit } from "#/pages/registration/data/step-loader";
 import {
@@ -120,9 +119,7 @@ export const change_identity = async (
   if (replaced) {
     // an agreement signed against a different legal identity is not evidence
     // for this one, in either direction.
-    if (reg.o_fsa_signing_url || reg.o_fsa_doc_eid) {
-      attrs.o_fsa_template_eid = fsa_template_eid(reg);
-    }
+    attrs.o_fsa_template_eid = null;
     attrs.o_fsa_signing_url = null;
     attrs.o_fsa_signed_doc_url = null;
     // and the eid with them: it is what `is_fsa_doc_eid` recognises the

@@ -1,7 +1,6 @@
 import { type ActionFunction, data, redirect, replace } from "react-router";
 import { safeParse } from "valibot";
 import { check_email_url, request_login_link, to_auth } from "#/.server/auth";
-import { fsa_template_eid } from "#/.server/registration/gen-fsa-signing-url/template";
 import { reg_user } from "#/pages/registration/data/reg-user";
 import { wizard_exit } from "#/pages/registration/data/step-loader";
 import { GRANT_UPDATE_TYPE, steps } from "#/pages/registration/routes";
@@ -188,7 +187,7 @@ export const update_action =
       (reg.o_fsa_signing_url || reg.o_fsa_doc_eid) &&
       (state_changed || project_changed || contact_changed || docs_changed);
     if (reset_agreement) {
-      attrs.o_fsa_template_eid = fsa_template_eid(reg);
+      attrs.o_fsa_template_eid = null;
       attrs.o_fsa_signing_url = null;
       attrs.o_fsa_signed_doc_url = null;
       // the eid is what `is_fsa_doc_eid` recognises the agreement by, so it is

@@ -338,7 +338,7 @@ describe("update_action — fiscal sponsorship details", () => {
       o_fsa_signing_url: null,
       o_fsa_signed_doc_url: null,
       o_fsa_doc_eid: null,
-      o_fsa_template_eid: "first-template",
+      o_fsa_template_eid: null,
     });
   });
 
@@ -447,7 +447,7 @@ describe("update_action — fiscal sponsorship details", () => {
         o_fsa_signing_url: null,
         o_fsa_signed_doc_url: null,
         o_fsa_doc_eid: null,
-        o_fsa_template_eid: "first-template",
+        o_fsa_template_eid: null,
       });
     }
   );

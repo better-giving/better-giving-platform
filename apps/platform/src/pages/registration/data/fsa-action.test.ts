@@ -15,7 +15,7 @@ import type { TestDb } from "$/pg/test-utils/pglite";
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
 
 /** the deployed template config; tests move it between packets to prove
- * a row keeps its first packet's template */
+ * a new packet takes the current template */
 const TPL_2024 = "tpl-2024";
 const anvil_env = vi.hoisted(() => ({
   fsa_template_id: "" as string | undefined,
@@ -61,6 +61,7 @@ vi.mock("#/.server/registration/helpers", () => ({
 import { get_session } from "#/.server/auth";
 import { gen_fsa_signing_url } from "#/.server/registration/gen-fsa-signing-url";
 import { reg_id_from_signer_eid } from "#/.server/registration/helpers";
+import { loader } from "#/routes/_app.register.$reg_id._steps.3/route";
 import { enqueue } from "$/kit/queue";
 import { reg_get } from "$/pg/queries/registration";
 import { create_test_db } from "$/pg/test-utils/pglite";
@@ -347,8 +348,7 @@ describe("fsa action — documentation form", () => {
     }
   );
 
-  // the first packet fixes the agreement the application signs
-  test("casts the first packet from the configured template and stores it", async () => {
+  test("casts from the default template and stores it while no 2026 one is set", async () => {
     await seed("01");
 
     await post_docs();
@@ -357,14 +357,26 @@ describe("fsa action — documentation form", () => {
     expect((await reg_get(RID))?.o_fsa_template_eid).toBe(TPL_2024);
   });
 
-  test("casts a first packet from the 2026 template once it is configured", async () => {
-    await seed("01", { ...READY, ...ATTACHMENT });
+  // the 2024 text has none of the conditions the u.s. paths are signed under
+  test("a new signature takes the 2026 template over a 2024 packet", async () => {
+    await seed("01", {
+      ...READY,
+      ...ATTACHMENT,
+      o_fsa_template_eid: TPL_2024,
+      o_fsa_signing_url: "https://anvil.test/first",
+      o_fsa_doc_eid: "doc-0",
+      o_fsa_signed_doc_url: "https://anvil.test/download/doc-0",
+    });
     anvil_env.fsa_2026_template_id = "tpl-2026";
 
     await post_docs();
 
     expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][3]).toBe("tpl-2026");
-    expect((await reg_get(RID))?.o_fsa_template_eid).toBe("tpl-2026");
+    expect(await reg_get(RID)).toMatchObject({
+      o_fsa_template_eid: "tpl-2026",
+      o_fsa_doc_eid: "doc-1",
+      o_fsa_signed_doc_url: null,
+    });
   });
 
   // the 2026 agreement fills attachment a field by field: a
@@ -382,61 +394,6 @@ describe("fsa action — documentation form", () => {
       o_fsa_template_eid: null,
     });
     expect(enqueue).not.toHaveBeenCalled();
-  });
-
-  test("a resubmitted form keeps the stored template after the config moves", async () => {
-    await seed("01", {
-      ...READY,
-      ...ATTACHMENT,
-      o_fsa_template_eid: "tpl-first",
-      o_fsa_signing_url: "https://anvil.test/first",
-      o_fsa_doc_eid: "doc-0",
-      o_fsa_signed_doc_url: "https://anvil.test/download/doc-0",
-    });
-    anvil_env.fsa_template_id = "tpl-moved";
-
-    await post_docs();
-
-    expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][3]).toBe("tpl-first");
-    expect(await reg_get(RID)).toMatchObject({
-      o_fsa_template_eid: "tpl-first",
-      o_fsa_doc_eid: "doc-1",
-      o_fsa_signed_doc_url: null,
-    });
-  });
-
-  // with both templates configured they are the whole live set: a stored
-  // eid outside the pair takes the 2024 fields, so rotating the default
-  // template does not move a pinned signer onto the 2026 fill
-  test("a stored template outside the configured pair takes the 2024 fields", async () => {
-    await seed("01", {
-      ...READY,
-      o_fsa_template_eid: "tpl-first",
-      o_fsa_signing_url: "https://anvil.test/first",
-      o_fsa_doc_eid: "doc-0",
-    });
-    anvil_env.fsa_template_id = "tpl-moved";
-    anvil_env.fsa_2026_template_id = "tpl-2026";
-
-    const res = await post_docs();
-
-    expect(res.headers.get("location")).toBe("https://anvil.test/sign");
-    expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][3]).toBe("tpl-first");
-  });
-
-  test("a stored non-default template takes the 2026 fields with no 2026 template configured", async () => {
-    await seed("01", {
-      ...READY,
-      o_fsa_template_eid: "tpl-first",
-      o_fsa_signing_url: "https://anvil.test/first",
-      o_fsa_doc_eid: "doc-0",
-    });
-    anvil_env.fsa_template_id = "tpl-moved";
-
-    const res = await post_docs();
-
-    expect(res.status).toBe(400);
-    expect(gen_fsa_signing_url).not.toHaveBeenCalled();
   });
 });
 
@@ -503,25 +460,26 @@ describe("fsa action — sign-result retry", () => {
     expect(enqueue).toHaveBeenCalledOnce();
   });
 
-  test("reissues from the stored template after the config moves", async () => {
+  test("reissues a 2024 packet from the 2026 template", async () => {
     await seed("01", {
       ...READY,
       ...DOCS,
       ...ATTACHMENT,
       o_fsa_doc_eid: "doc-0",
-      o_fsa_template_eid: "tpl-first",
+      o_fsa_template_eid: TPL_2024,
     } as Partial<typeof READY>);
     vi.mocked(reg_id_from_signer_eid).mockResolvedValue(RID);
-    anvil_env.fsa_template_id = "tpl-moved";
     anvil_env.fsa_2026_template_id = "tpl-2026";
 
     await post_eid();
 
-    expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][3]).toBe("tpl-first");
-    expect((await reg_get(RID))?.o_fsa_template_eid).toBe("tpl-first");
+    expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][3]).toBe("tpl-2026");
+    expect((await reg_get(RID))?.o_fsa_template_eid).toBe("tpl-2026");
   });
 
-  test("reissues a row with no stored template from the 2024 template", async () => {
+  // an application from before attachment a was asked has answers to add, and
+  // the retry page has no fields for them
+  test("sends a retry with attachment a unanswered to the agreement step", async () => {
     await seed("01", {
       ...READY,
       ...DOCS,
@@ -530,9 +488,38 @@ describe("fsa action — sign-result retry", () => {
     vi.mocked(reg_id_from_signer_eid).mockResolvedValue(RID);
     anvil_env.fsa_2026_template_id = "tpl-2026";
 
-    await post_eid();
+    const res = await post_eid();
 
-    expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][3]).toBe(TPL_2024);
-    expect((await reg_get(RID))?.o_fsa_template_eid).toBe(TPL_2024);
+    expect(res.headers.get("location")).toBe(`/register/${RID}/3`);
+    expect(gen_fsa_signing_url).not.toHaveBeenCalled();
+    expect((await reg_get(RID))?.o_fsa_doc_eid).toBe("doc-0");
+  });
+});
+
+describe("agreement step — an unsigned packet", () => {
+  // the form reopens a signing link the loader hands it when no answer changed
+  test.each([
+    ["the current template", "tpl-2026", "https://anvil.test/open"],
+    ["an earlier template", TPL_2024, undefined],
+    ["no recorded template", null, undefined],
+  ])("cast from %s", async (_, o_fsa_template_eid, resumed) => {
+    await seed("01", {
+      ...READY,
+      ...DOCS,
+      o_fsa_signing_url: "https://anvil.test/open",
+      o_fsa_doc_eid: "doc-0",
+      o_fsa_template_eid,
+    } as Partial<typeof READY>);
+    anvil_env.fsa_2026_template_id = "tpl-2026";
+
+    const url = new URL(`http://localhost/register/${RID}/3`);
+    const reg = await loader({
+      ...doc_args(new Request(url)),
+      params: { reg_id: RID },
+      context: {} as any,
+    } as any);
+
+    expect(reg).toMatchObject({ id: RID });
+    expect((reg as any).o_fsa_signing_url).toBe(resumed);
   });
 });

@@ -18,7 +18,7 @@ export const etch_eids = async (
   reg_id: string,
   signer: IFsaSigner,
   redirect_url: string,
-  /** `fsa_template_eid`: the fill follows that template's fields */
+  /** the fill follows this template's fields */
   template_eid: string
 ) => {
   const FILE_ALIAS = "ap-agreement";

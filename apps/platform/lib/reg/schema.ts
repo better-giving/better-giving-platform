@@ -524,7 +524,7 @@ export interface IRegUpdateInternal {
   o_fsa_signing_url?: string;
   o_fsa_signed_doc_url?: string;
   o_fsa_doc_eid?: string;
-  /** First signing packet’s template ID, if recorded. */
+  /** Anvil template the current signing packet was cast from. */
   o_fsa_template_eid?: string | null;
   /** stripe connected account; approval copies it to `npos.stripe_account_id` */
   o_stripe_account_id?: string | null;

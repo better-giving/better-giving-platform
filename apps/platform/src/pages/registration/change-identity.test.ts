@@ -43,7 +43,6 @@ vi.mock("#/.server/cookie", () => ({
 import { get_session } from "#/.server/auth";
 import { loader } from "#/routes/_app.register.$reg_id.identity/api";
 import { reg_new, reg_start_fv, type TStatus } from "@/reg/schema";
-import { anvil } from "$/env";
 import { reg_get } from "$/pg/queries/registration";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { change_identity } from "./change-identity";
@@ -103,7 +102,7 @@ const reidentify = () =>
     throw thrown;
   });
 
-test("leaving the project path detaches its documents and payout details but pins the legacy template", async () => {
+test("leaving the project path detaches its documents, payout details and agreement", async () => {
   await seed("01");
   await test_db.current!.db.update(registrations).set({
     o_type: "us-model-c",
@@ -139,7 +138,7 @@ test("leaving the project path detaches its documents and payout details but pin
     o_budget_doc: null,
     o_fsa_signing_url: null,
     o_fsa_doc_eid: null,
-    o_fsa_template_eid: anvil.fsa_template_id,
+    o_fsa_template_eid: null,
   });
 });
 

@@ -65,8 +65,8 @@ describe("Anvil test mode", () => {
     }
   );
 
-  // the template is chosen per registration (`fsa_template_eid`), so a
-  // config change can't recast a packet already in flight
+  // the caller stores the template it passes, so the packet must be cast from
+  // that one
   test("etch_eids casts the packet from the template it is given", async () => {
     env.anvil.fsa_template_id = "tpl-config";
     await etch_eids("reg-1", signer, "https://bg.test/done", "tpl-stored");

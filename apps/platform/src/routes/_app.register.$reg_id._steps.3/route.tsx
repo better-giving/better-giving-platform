@@ -1,4 +1,5 @@
 import { redirect } from "react-router";
+import { fsa_template_eid } from "#/.server/registration/gen-fsa-signing-url/template";
 import { step_loader } from "#/pages/registration/data/step-loader";
 import { next_step, steps } from "#/pages/registration/routes";
 import { update_action } from "#/pages/registration/update-action";
@@ -30,6 +31,15 @@ export const loader = async (args: Route.LoaderArgs) => {
   }
   if (fs_details_type(res.o_type) && !prog.fs_details) {
     return redirect(`../${steps.fs_details}`);
+  }
+  // an unsigned packet cast from another template isn't resumed: without its
+  // link, Sign asks for a packet of the current agreement
+  if (
+    res.o_fsa_signing_url &&
+    !res.o_fsa_signed_doc_url &&
+    res.o_fsa_template_eid !== fsa_template_eid()
+  ) {
+    return { ...res, o_fsa_signing_url: undefined };
   }
   return res;
 };

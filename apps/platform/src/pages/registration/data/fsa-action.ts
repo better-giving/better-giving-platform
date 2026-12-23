@@ -105,15 +105,15 @@ export const action: ActionFunction = async ({ request, params, url }) => {
     reg,
     typeof docs_or_eid === "string" ? undefined : docs_or_eid
   );
-  if (!signer) {
-    throw resp.status(
-      400,
-      "Answer every question on the agreement, then sign."
-    );
-  }
-
-  const template_eid = fsa_template_eid(reg);
-  if (is_2026_fsa_template(template_eid) && !attachment_answered(signer)) {
+  const template_eid = fsa_template_eid();
+  if (
+    !signer ||
+    (is_2026_fsa_template(template_eid) && !attachment_answered(signer))
+  ) {
+    // the retry has no form of its own: the missing answers are on step 3
+    if (typeof docs_or_eid === "string") {
+      return redirect(`${href("/register/:reg_id", { reg_id: rid })}/3`);
+    }
     throw resp.status(
       400,
       "Answer every question on the agreement, then sign."
