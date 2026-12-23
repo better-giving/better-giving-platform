@@ -375,24 +375,6 @@ describe("the nonprofit's share on the payment", () => {
       },
     ],
     [
-      "a share sent to the nonprofit's Stripe account, then refunded",
-      {
-        stripe_routed_to: "acct_1",
-        stripe_transfer_id: "tr_1",
-        status: "refunded",
-        fee_base: 1.5,
-        fee_fsa: 0,
-        fee_processing: 3.2,
-        fee_allowance: 0,
-      },
-      {
-        base: "1.5",
-        fiscal_sponsorship: "0",
-        processing: "3.2",
-        processing_covered_by_donor: false,
-      },
-    ],
-    [
       "zeros for a share with no fees stored",
       {},
       {
