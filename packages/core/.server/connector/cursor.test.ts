@@ -3,9 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 
 const SECRET = vi.hoisted(() => "test-cookie-secret-for-connector-cursors");
 
-vi.mock("../env", () => ({
-  app: { cookie_secret: SECRET },
-}));
+vi.mock("../env-site", () => ({ cookie_secret: SECRET }));
 
 import { decode_list_cursor, encode_list_cursor } from "./cursor";
 

@@ -76,7 +76,7 @@ vi.mock("$/env", async (importOriginal) => {
     ...real,
     stage: "production",
     paypal: paypal_env,
-    nowpayments: { ipn_secret: "ipn-secret", simulate: false },
+    nowpayments: { simulate: false },
     chariot: { signing_key: "whsec-test" },
     stripe: {
       ...real.stripe,
@@ -86,6 +86,10 @@ vi.mock("$/env", async (importOriginal) => {
     },
   };
 });
+vi.mock("$/env-site", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$/env-site")>()),
+  nowpayments_ipn_secret: "ipn-secret",
+}));
 vi.mock("$/kit/stripe", () => ({ stripe: stripe_mock }));
 vi.mock("$/kit/paypal", () => ({ paypal: paypal_mock }));
 vi.mock("$/kit/chariot", () => ({ chariot: chariot_mock }));

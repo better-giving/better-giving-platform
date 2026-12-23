@@ -28,7 +28,7 @@ export async function open_member(
   db: Db,
   request: Request,
   bucket: Bucket,
-  context?: IPartnerContext
+  context: IPartnerContext
 ): Promise<IOpenMember | Response> {
   const key = await open_key(db, request, bucket, context);
   if (key instanceof Response) return key;

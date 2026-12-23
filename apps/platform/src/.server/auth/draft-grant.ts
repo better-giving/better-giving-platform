@@ -1,5 +1,5 @@
 import { createCookie } from "react-router";
-import { app } from "$/env";
+import { session_secret } from "$/env-site";
 import { auth } from "./auth";
 import type { AuthUser } from "./middleware";
 
@@ -21,7 +21,7 @@ export const draft_grant_cookie = createCookie("bg-draft", {
   secure: true,
   sameSite: "lax",
   maxAge: GRANT_TTL_S,
-  secrets: [app.session_secret],
+  secrets: [session_secret],
 });
 
 export const issue_draft_grant = (user_id: string) =>

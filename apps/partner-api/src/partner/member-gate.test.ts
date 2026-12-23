@@ -95,7 +95,7 @@ describe("open_member", () => {
     const key = await key_for(id);
     await seed_hosted_member(db(), id, { partner_key_id: key.id });
 
-    const m = await open_member(as_db(db()), bearer(key.key), "read");
+    const m = await open_member(as_db(db()), bearer(key.key), "read", {});
 
     expect(m).toMatchObject({ npo_id: id, key: { id: key.id } });
   });
@@ -109,7 +109,7 @@ describe("open_member", () => {
 
     for (const k of [other_key, unhosted]) {
       const r = await problem_of(
-        await open_member(as_db(db()), bearer(k.key), "read")
+        await open_member(as_db(db()), bearer(k.key), "read", {})
       );
       expect(r.status).toBe(401);
       expect(r.body.code).toBe("key_invalid");

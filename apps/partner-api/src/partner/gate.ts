@@ -50,9 +50,9 @@ export async function charge(
 export async function require_live_key(
   db: DbOrTx,
   request: Request,
-  context?: IPartnerContext
+  context: IPartnerContext
 ): Promise<LiveKey | Response> {
-  const internal_npo = context?.npo_id;
+  const internal_npo = context.npo_id;
   if (internal_npo !== undefined) {
     if (!Number.isInteger(internal_npo) || internal_npo <= 0) {
       return problem("key_invalid");
@@ -75,7 +75,7 @@ export async function open_key(
   db: Db,
   request: Request,
   bucket: Bucket,
-  context?: IPartnerContext
+  context: IPartnerContext
 ): Promise<LiveKey | Response> {
   const live = await require_live_key(db, request, context);
   if (live instanceof Response) return live;

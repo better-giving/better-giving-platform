@@ -29,8 +29,10 @@ vi.mock("$/email", () => ({
   sender: "test <test@test.com>",
 }));
 
+vi.mock("$/env-site", () => ({
+  session_secret: "test-secret-at-least-32-characters-long!!",
+}));
 vi.mock("$/env", () => ({
-  app: { session_secret: "test-secret-at-least-32-characters-long!!" },
   base_url: "http://localhost:4200",
 }));
 

@@ -117,7 +117,7 @@ function put(
   token: string | null,
   body: unknown,
   key = "notification-address-7",
-  context?: IPartnerContext
+  context: IPartnerContext = {}
 ) {
   return action({
     request: new Request(
@@ -198,6 +198,7 @@ describe("PUT /api/partner/v1/notification-address", () => {
           body: "{not-json",
         }
       ),
+      context: {},
     } as never);
     expect(bad_json.status).toBe(422);
     expect(relay).not.toHaveBeenCalled();
@@ -210,6 +211,7 @@ describe("PUT /api/partner/v1/notification-address", () => {
         "https://app.test/api/partner/v1/notification-address",
         { method: "GET" }
       ),
+      context: {},
     } as never);
     expect(get_res.status).toBe(404);
     const post_res = await action({
@@ -217,6 +219,7 @@ describe("PUT /api/partner/v1/notification-address", () => {
         "https://app.test/api/partner/v1/notification-address",
         { method: "POST" }
       ),
+      context: {},
     } as never);
     expect(post_res.status).toBe(404);
     expect(relay).not.toHaveBeenCalled();

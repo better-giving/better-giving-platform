@@ -12,8 +12,8 @@ vi.mock("#/.server/auth", () => ({
   user_ctx: Symbol("user_ctx"),
 }));
 
+vi.mock("$/env-site", () => ({ session_secret: "test-session-secret" }));
 vi.mock("$/env", () => ({
-  app: { session_secret: "test-session-secret" },
   wise: {
     api_url: "https://wise.test",
     api_token: "wise-token",

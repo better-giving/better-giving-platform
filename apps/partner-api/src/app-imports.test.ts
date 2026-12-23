@@ -14,6 +14,8 @@ const ENDINGS = ["", ".ts", ".tsx", "/index.ts", "/index.tsx"];
 
 const refused_file = (file: string) =>
   file.endsWith(".tsx") ||
+  // reads secrets this worker isn't given, so importing it stops the worker
+  file === "packages/core/.server/env-site.ts" ||
   !/^(apps\/partner-api\/(src|workers)|packages\/core\/(lib|\.server))\//.test(
     file
   );
@@ -67,7 +69,7 @@ function file_of(from: string, specifier: string): string | null {
   return relative(ROOT, hit);
 }
 
-test("the worker loads only its own code and packages/core, and no component", () => {
+test("the worker loads only its own code and packages/core, and no component or site-only secret", () => {
   const start = "apps/partner-api/workers/app.ts";
   const importer = new Map<string, string | null>([[start, null]]);
   const refused: string[] = [];

@@ -27,10 +27,6 @@ const SECRETS = [
   "CHARIOT_API_KEY",
   "NOWPAYMENTS_API_KEY",
   "COINGECKO_API_KEY",
-  // $/env refuses to load without these three
-  "APP_SESSION_SECRET",
-  "APP_COOKIE_SECRET",
-  "NOWPAYMENTS_IPN_SECRET",
 ] as const;
 
 // `zone` is the Cloudflare zone the stage's hosts belong to. `www` marks a stage

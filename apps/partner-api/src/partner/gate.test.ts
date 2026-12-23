@@ -79,7 +79,7 @@ const call = (
 /** a partner endpoint answering with the tenant row its key reaches */
 const tenant_route = partner_route(
   async ({ request }: { request: Request }) => {
-    const live = await open_key(as_db(t.db), request, "list_write");
+    const live = await open_key(as_db(t.db), request, "list_write", {});
     if (live instanceof Response) return live;
     const [row] = await t.db
       .select({ npo_id: partner_tenants.npo_id })
@@ -158,7 +158,7 @@ describe("open_key", () => {
       await charge(as_db(t.db), key.id, "list_write");
     }
 
-    const live = await open_key(as_db(t.db), call(key.key), "read");
+    const live = await open_key(as_db(t.db), call(key.key), "read", {});
 
     expect(live).toEqual({ id: key.id, npo_id: expect.any(Number) });
     expect((await charge(as_db(t.db), key.id, "list_write"))?.status).toBe(429);
@@ -236,10 +236,10 @@ describe("charge", () => {
     const { key } = await seed_two();
 
     for (let i = 0; i < 1200; i++) {
-      const live = await open_key(as_db(t.db), call(key.key), "read");
+      const live = await open_key(as_db(t.db), call(key.key), "read", {});
       expect(live).not.toBeInstanceOf(Response);
     }
-    const res = await open_key(as_db(t.db), call(key.key), "read");
+    const res = await open_key(as_db(t.db), call(key.key), "read", {});
 
     expect(res).toBeInstanceOf(Response);
     expect((res as Response).status).toBe(429);
@@ -277,7 +277,7 @@ describe("partner_route", () => {
   test("an unexpected throw is reported without the key and answered as provider_error 500", async () => {
     const { key } = await seed_two();
     const route = partner_route(async ({ request }: { request: Request }) => {
-      const live = await open_key(as_db(t.db), request, "list_write");
+      const live = await open_key(as_db(t.db), request, "list_write", {});
       if (live instanceof Response) return live;
       throw new Error("boom");
     });

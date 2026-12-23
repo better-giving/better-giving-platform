@@ -15,19 +15,12 @@ afterEach(() => {
 });
 
 describe("env: nowpayments and paypal configuration", () => {
-  it("requires NOWPAYMENTS_API_URL and trims NOWPAYMENTS_IPN_SECRET", async () => {
-    const env = await load({
-      NOWPAYMENTS_IPN_SECRET: "  ipn-secret\n",
-      NOWPAYMENTS_SIMULATE: "on",
-    });
-    expect(env.nowpayments.ipn_secret).toBe("ipn-secret");
+  it("requires NOWPAYMENTS_API_URL", async () => {
+    const env = await load({ NOWPAYMENTS_SIMULATE: "on" });
     expect(env.nowpayments.simulate).toBe(true);
 
     await expect(load({ NOWPAYMENTS_API_URL: "" })).rejects.toThrow(
       /NOWPAYMENTS_API_URL/
-    );
-    await expect(load({ NOWPAYMENTS_IPN_SECRET: "   " })).rejects.toThrow(
-      /NOWPAYMENTS_IPN_SECRET/
     );
   });
 

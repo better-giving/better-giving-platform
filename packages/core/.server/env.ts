@@ -1,19 +1,9 @@
 import type { TAlchemyChainId } from "./alchemy-webhook/types";
+import { required } from "./env-required";
 
 // opaque deployment tag used only for alert sender labels and error-tracker
 // environment tags — never branch behavior on it.
 export const stage = process.env.STAGE;
-
-// the value is passed in rather than looked up by name: the browser test
-// bundle gets these as per-key `process.env.X` defines
-// (apps/platform/vite.config.ts), and a define only replaces that exact
-// spelling. `process.env[name]` would match only the `process.env: {}`
-// catch-all beside them, so every key would read undefined and every `required`
-// call would throw.
-const required = (name: string, value: string | undefined): string => {
-  if (!value) throw new Error(`${name} is not set`);
-  return value;
-};
 
 // trailing slashes stripped: every consumer appends "/path"
 export const base_url = required("BASE_URL", process.env.BASE_URL).replace(
@@ -33,12 +23,9 @@ if (!BARE_DOMAIN_RE.test(raw_site_domain)) {
 }
 export const site_domain = raw_site_domain;
 
-// the app's own crypto keys, checked where they are produced so a miss names
-// itself. an absent signing secret is otherwise silent: `secrets: [undefined]`
-// is a non-empty array, so react-router reads the cookie as signed and no
-// warning fires — the miss lands later and elsewhere as `DataError: HMAC key
-// data must not be empty` out of `crypto.subtle.importKey`.
-// this runs on every server boot; `check_env` only guards build and dev.
+// what is `required` here is required of both workers, on every server boot;
+// `check_env` only guards build and dev. a secret only the site uses goes in
+// ./env-site.
 export const app = {
   slug: process.env.APP_SLUG,
   npo_id: process.env.APP_NPO_ID,
@@ -46,11 +33,6 @@ export const app = {
     "APP_API_ENCRYPTION_KEY",
     process.env.APP_API_ENCRYPTION_KEY
   ),
-  session_secret: required(
-    "APP_SESSION_SECRET",
-    process.env.APP_SESSION_SECRET
-  ),
-  cookie_secret: required("APP_COOKIE_SECRET", process.env.APP_COOKIE_SECRET),
   // optional shared credential for agent donate calls. when a request presents
   // it, the hourly cap is per token; otherwise it is per trusted client address.
   agent_donation_token: process.env.AGENT_DONATION_TOKEN,
@@ -163,11 +145,6 @@ export const nowpayments = {
   api_key: process.env.NOWPAYMENTS_API_KEY,
   api_url: required("NOWPAYMENTS_API_URL", process.env.NOWPAYMENTS_API_URL),
   simulate: process.env.NOWPAYMENTS_SIMULATE === "on",
-  // trimmed: a pasted trailing newline fails every signature, silently
-  ipn_secret: required(
-    "NOWPAYMENTS_IPN_SECRET",
-    process.env.NOWPAYMENTS_IPN_SECRET?.trim()
-  ),
 } as const;
 
 // whether grants net what an npo owes. exactly "on": an optional key's usual `!!`

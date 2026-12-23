@@ -1,10 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { app } from "../env";
+import { cookie_secret } from "../env-site";
 
 export type ListCursor = { v: string; id: string };
 
 const sign = (body: string) =>
-  createHmac("sha256", app.cookie_secret)
+  createHmac("sha256", cookie_secret)
     .update("connector-cursor:")
     .update(body)
     .digest("base64url");

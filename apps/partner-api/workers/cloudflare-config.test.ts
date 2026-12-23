@@ -68,12 +68,9 @@ describe.each(STAGES)("the $name worker", ({ stage, name, hosts, zone }) => {
     expect(secrets).toEqual(
       [
         "APP_API_ENCRYPTION_KEY",
-        "APP_COOKIE_SECRET",
-        "APP_SESSION_SECRET",
         "CHARIOT_API_KEY",
         "COINGECKO_API_KEY",
         "NOWPAYMENTS_API_KEY",
-        "NOWPAYMENTS_IPN_SECRET",
         "PAYPAL_CLIENT_SECRET",
         "STRIPE_SECRET_KEY",
         "WISE_API_TOKEN",

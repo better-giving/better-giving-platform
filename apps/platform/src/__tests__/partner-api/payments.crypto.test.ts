@@ -31,11 +31,14 @@ vi.mock("$/env", async (importOriginal) => {
     ...m,
     nowpayments: {
       ...m.nowpayments,
-      ipn_secret: "ipn-secret",
       simulate: false,
     },
   };
 });
+vi.mock("$/env-site", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$/env-site")>()),
+  nowpayments_ipn_secret: "ipn-secret",
+}));
 vi.mock("$/kit/queue", () => ({
   schedule: vi.fn(async () => {}),
   enqueue: vi.fn(async () => {}),

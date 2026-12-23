@@ -2,7 +2,7 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import * as v from "valibot";
 import { reg_id } from "@/reg/schema";
 import { int_gte1 } from "@/schemas";
-import { app } from "../env";
+import { session_secret } from "../env-site";
 
 /** how long a started connect may take to come back */
 export const STATE_TTL_S = 15 * 60;
@@ -27,7 +27,7 @@ export type IConnectState = v.InferOutput<typeof connect_state>;
 
 // derived, not the session secret itself: a signature minted here must never
 // verify anywhere the session secret signs
-const key = createHmac("sha256", app.session_secret)
+const key = createHmac("sha256", session_secret)
   .update("stripe-connect-state")
   .digest();
 

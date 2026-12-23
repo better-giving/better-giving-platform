@@ -4,7 +4,8 @@ import { report_resp } from "@/errors/report";
 import type { NP } from "@/nowpayments/types";
 import { msg } from "@/queue";
 import type { Alert } from "@/slack";
-import { nowpayments, stage } from "$/env";
+import { stage } from "$/env";
+import { nowpayments_ipn_secret } from "$/env-site";
 import { enqueue } from "$/kit/queue";
 import {
   donation_get,
@@ -82,7 +83,7 @@ export async function action({ request }: Route.ActionArgs) {
   }
 
   try {
-    if (!is_signed(payment, sig, nowpayments.ipn_secret)) {
+    if (!is_signed(payment, sig, nowpayments_ipn_secret)) {
       return new Response("invalid request", { status: 400 });
     }
     await dispatch(payment);
