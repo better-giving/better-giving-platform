@@ -98,15 +98,17 @@ test("stops rechecking after a minute and says not to sign again", async () => {
   const read = vi.fn(() => unsigned);
   const screen = await open(read);
   const saving = screen.getByRole("button", { name: "Saving your signature" });
+  const gave_up = screen
+    .getByRole("status")
+    .getByText("You don't need to sign again");
   await expect.element(saving).toBeDisabled();
 
   await vi.advanceTimersByTimeAsync(59_000);
   await expect.element(saving).toBeDisabled();
+  await expect.element(gave_up).not.toBeInTheDocument();
   await vi.advanceTimersByTimeAsync(1_000);
 
-  await expect
-    .element(screen.getByText("You don't need to sign again"))
-    .toBeVisible();
+  await expect.element(gave_up).toBeVisible();
   await expect
     .element(screen.getByRole("button", { name: "Continue" }))
     .toBeDisabled();
