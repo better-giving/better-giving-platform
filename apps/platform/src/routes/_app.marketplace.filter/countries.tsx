@@ -1,22 +1,15 @@
 import { MultiCombo } from "@better-giving/ui";
-import { useSearchParams } from "react-router";
-import { toParsed, toRaw } from "#/pages/marketplace/helpers";
+import { use_filters } from "#/pages/marketplace/use-filters";
 import { countries, country_names } from "@/constants/countries";
 
 export default function Countries() {
-  const [params, set_params] = useSearchParams();
-  const { countries: pcountries = [], ...p } = toParsed(params);
+  const { filters, set_filters } = use_filters();
 
   return (
     <MultiCombo
       label="Countries"
-      values={pcountries}
-      on_change={(values) =>
-        set_params(toRaw({ ...p, countries: values }), {
-          replace: true,
-          preventScrollReset: true,
-        })
-      }
+      values={filters.countries ?? []}
+      on_change={(values) => set_filters((f) => ({ ...f, countries: values }))}
       options={country_names}
       render={(c) => (
         <>

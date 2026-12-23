@@ -2,9 +2,9 @@ import { Portal } from "@ark-ui/react/portal";
 import { createListCollection, Select } from "@ark-ui/react/select";
 import { popup_anim } from "@better-giving/ui";
 import { ChevronDownIcon } from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router";
+import { use_live_params } from "#/hooks/use-live-params";
 
-export type FormStatusFilter = "all" | "active" | "inactive";
+type FormStatusFilter = "all" | "active" | "inactive";
 const OPTS: FormStatusFilter[] = ["all", "active", "inactive"];
 const LABEL: Record<FormStatusFilter, string> = {
   all: "All",
@@ -18,9 +18,11 @@ const COLLECTION = createListCollection({
 
 /** the Status column's header: the filter lives in the table card's header
  *  strip, so an empty result still shows the control that emptied it. */
-export function StatusFilter({ value }: { value: FormStatusFilter }) {
-  const [search] = useSearchParams();
-  const navigate = useNavigate();
+export function StatusFilter() {
+  const [params, set_params] = use_live_params();
+  const raw = params.get("status");
+  const value: FormStatusFilter =
+    raw === "active" || raw === "inactive" ? raw : "all";
   return (
     <Select.Root
       collection={COLLECTION}
@@ -28,10 +30,11 @@ export function StatusFilter({ value }: { value: FormStatusFilter }) {
       onValueChange={(e) => {
         const v = e.value[0];
         if (!v) return;
-        const p = new URLSearchParams(search);
-        p.set("status", v);
-        p.delete("next");
-        navigate(`?${p.toString()}`);
+        set_params((p) => {
+          p.set("status", v);
+          p.delete("next");
+          return p;
+        });
       }}
       positioning={{ placement: "bottom-start", gutter: 4 }}
       className="inline-flex items-center gap-1"

@@ -787,8 +787,8 @@ describe("marketplace — search", () => {
     await expect.element(screen.getByText("org page")).toBeVisible();
   });
 
-  // a chip built from the committed url cuts off the search still loading,
-  // and the url it lands never had the term. what the user typed survives it.
+  // the chip's navigation cuts off the search still loading, so it has to
+  // carry the term itself: what the user typed survives it
   it("a chip clicked while a search loads keeps the term in box, url and grid", async () => {
     await seed_npo({ name: "Oxfam Canada", hq_country: "Canada" });
     await seed_npo({ name: "Red Cross Canada", hq_country: "Canada" });
@@ -806,14 +806,15 @@ describe("marketplace — search", () => {
     await box.fill("Oxfam");
     await vi.waitFor(() => expect(g.held.count).toBe(1));
     await screen.getByRole("button", { name: "Kenya", exact: true }).click();
-    await expect
-      .element(screen.getByText("Oxfam Kenya"))
-      .not.toBeInTheDocument();
+    await vi.waitFor(() => expect(g.held.count).toBe(2));
     g.release();
 
     await expect
       .element(screen.getByTestId("url-search"))
-      .toHaveTextContent("?countries=Canada&query=Oxfam");
+      .toHaveTextContent("?query=Oxfam&countries=Canada");
+    await expect
+      .element(screen.getByText("Oxfam Kenya"))
+      .not.toBeInTheDocument();
     await expect
       .element(screen.getByText("Red Cross Canada"))
       .not.toBeInTheDocument();

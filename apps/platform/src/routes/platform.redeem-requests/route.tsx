@@ -2,6 +2,7 @@ import { Select } from "@better-giving/ui";
 import { Outlet, useSearchParams } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import { metas } from "#/helpers/seo";
+import { use_live_params } from "#/hooks/use-live-params";
 import { use_table } from "#/hooks/use-table";
 import type { TStatus } from "@/balance-txs";
 import type { Route } from "./+types/route";
@@ -14,8 +15,9 @@ export const meta: Route.MetaFunction = () =>
 
 export default CacheRoute(Page);
 function Page({ loaderData: page1 }: Route.ComponentProps) {
-  const [search, set_search] = useSearchParams();
-  const status = (search.get("status") ?? "pending") as TStatus;
+  const [search] = useSearchParams();
+  const [live, set_live] = use_live_params();
+  const status = (live.get("status") ?? "pending") as TStatus;
   const { node } = use_table({
     page1,
     table: (props) => <Table {...props} />,
@@ -33,7 +35,7 @@ function Page({ loaderData: page1 }: Route.ComponentProps) {
         <Select
           options={["pending", "final", "cancelled"]}
           onChange={(x) =>
-            set_search((p) => {
+            set_live((p) => {
               p.set("status", x);
               return p;
             })

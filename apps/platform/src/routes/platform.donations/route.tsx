@@ -1,15 +1,10 @@
 import { Badge, EmptyRow, LoadMoreRow } from "@better-giving/ui";
 import { format } from "date-fns";
-import {
-  NavLink,
-  Outlet,
-  useLocation,
-  useNavigation,
-  useSearchParams,
-} from "react-router";
+import { NavLink, Outlet, useLocation, useSearchParams } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import { Money } from "#/components/money";
 import { metas } from "#/helpers/seo";
+import { use_live_params } from "#/hooks/use-live-params";
 import { use_table } from "#/hooks/use-table";
 import type { IPaginator } from "#/types/components";
 import { via_name } from "@/donations/helpers";
@@ -30,18 +25,10 @@ export const meta: Route.MetaFunction = () => metas({ title: "Donations" });
 
 export default CacheRoute(Page);
 function Page({ loaderData: page1 }: Route.ComponentProps) {
-  const [committed, set_params] = useSearchParams();
-  const { state, location } = useNavigation();
-  const here = useLocation();
-  // a tick starts a navigation that lands when the loader is done. the lists
-  // stay open meanwhile, so the next tick must build on this one, not on the
-  // url that is still on screen: read the pending search while one is in flight
-  const params =
-    state !== "idle" && location?.pathname === here.pathname
-      ? new URLSearchParams(location.search)
-      : committed;
-  const status = parse_status(params.get("status"));
-  const method = parse_method(params.get("method"));
+  const [committed] = useSearchParams();
+  const [live, set_live] = use_live_params();
+  const status = parse_status(live.get("status"));
+  const method = parse_method(live.get("method"));
 
   // the key resets paging when page 1 changes: the filters, and the first
   // page itself, so a refund that shifts the rows also starts over
@@ -59,7 +46,7 @@ function Page({ loaderData: page1 }: Route.ComponentProps) {
     page1,
     filter_key,
     gen_loader: (load, next) => () => {
-      const copy = new URLSearchParams(params);
+      const copy = new URLSearchParams(committed);
       if (next) copy.set("cursor", next);
       load(`?${copy.toString()}`);
     },
@@ -68,16 +55,20 @@ function Page({ loaderData: page1 }: Route.ComponentProps) {
   // each change applies at once: defaults stay out of the url, the cursor
   // belongs to the old filter, and replace keeps Back free of filter steps
   const on_change = (next: ISel) => {
-    const p = new URLSearchParams(params);
-    p.delete("cursor");
-    for (const [k, v] of [
-      ["status", status_param(next.status)],
-      ["method", method_param(next.method)],
-    ] as const) {
-      if (v === null) p.delete(k);
-      else p.set(k, v);
-    }
-    set_params(p, { replace: true, preventScrollReset: true });
+    set_live(
+      (p) => {
+        p.delete("cursor");
+        for (const [k, v] of [
+          ["status", status_param(next.status)],
+          ["method", method_param(next.method)],
+        ] as const) {
+          if (v === null) p.delete(k);
+          else p.set(k, v);
+        }
+        return p;
+      },
+      { replace: true, preventScrollReset: true }
+    );
   };
 
   return (
