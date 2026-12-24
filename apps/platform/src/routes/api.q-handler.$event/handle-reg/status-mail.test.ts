@@ -108,7 +108,7 @@ describe("sponsorship agreement review", () => {
     }
   );
 
-  test("a review alert Slack refuses is reported, so staff can still find the application", async () => {
+  test("a review alert Slack refuses is reported with the registration ID", async () => {
     const held = reg({
       status: "01",
       o_type: "us-model-c",

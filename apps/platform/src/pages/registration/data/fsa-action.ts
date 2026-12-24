@@ -172,14 +172,14 @@ export const action: ActionFunction = async ({ request, params, url }) => {
     return redirect(href("/register/:reg_id/identity", { reg_id: rid }));
   }
   const docs = typeof docs_or_eid === "string" ? undefined : docs_or_eid;
-  const signer = signer_of(reg, docs);
   if (
     fs_details_type(reg.o_type) &&
     (!reg.fsa_released_at || (docs && !same_answers(reg, docs)))
   ) {
     if (!docs)
       return redirect(`${href("/register/:reg_id", { reg_id: rid })}/3`);
-    if (!signer)
+    // saving closes signing, so the W-9 a released project signs isn't due yet
+    if (!signer_of({ ...reg, fsa_released_at: null }, docs))
       throw resp.status(400, "Answer every question on the agreement.");
     return request_review(reg, docs);
   }
@@ -189,6 +189,7 @@ export const action: ActionFunction = async ({ request, params, url }) => {
       409,
       "The agreement isn't ready to sign yet. Try again later."
     );
+  const signer = signer_of(reg, docs);
   if (
     !signer ||
     (is_2026_fsa_template(template_eid) && !attachment_answered(signer))

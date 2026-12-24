@@ -299,6 +299,24 @@ test.each([
   }
 );
 
+test("a project can correct its answers after release and before signing its W-9", async () => {
+  await seed("01", {
+    ...project,
+    ...project_docs,
+    ...released,
+    o_w9_doc_eid: null,
+  });
+  const edited = { ...project_docs, o_project_purpose: "Changed purpose" };
+  expect((await post_docs(edited)).headers.get("location")).toBe(
+    `/register/${RID}/3`
+  );
+  expect(await reg_get(RID)).toMatchObject({
+    ...edited,
+    fsa_released_at: null,
+  });
+  expect(gen_fsa_signing_url).not.toHaveBeenCalled();
+});
+
 test("an admin posting new answers replaces the released packet with a review request, retaining the alert", async () => {
   await seed("01", {
     ...project,
