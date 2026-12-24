@@ -630,7 +630,7 @@ describe("BankRequired", () => {
     await expect
       .element(
         screen.getByText(
-          "Stripe isn't available to fiscally sponsored nonprofits.",
+          "Stripe isn't available with fiscal sponsorship.",
           { exact: true }
         )
       )

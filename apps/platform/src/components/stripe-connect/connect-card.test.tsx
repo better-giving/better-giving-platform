@@ -590,7 +590,7 @@ describe("StripeConnectCard", () => {
   test.each<[NonNullable<IStripeConnectCard["ineligible"]>, string]>([
     [
       { reason: "fiscal_sponsored" },
-      "Stripe isn't available to fiscally sponsored nonprofits, so there's nothing to connect.",
+      "Stripe isn't available with fiscal sponsorship, so there's nothing to connect.",
     ],
     [
       { reason: "country", hq_country: "Brazil" },

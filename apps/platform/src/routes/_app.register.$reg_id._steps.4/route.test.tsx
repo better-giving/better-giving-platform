@@ -777,7 +777,7 @@ describe("registration step 4: choose how you get paid", () => {
       await expect
         .element(
           required.getByText(
-            "Stripe isn't available to fiscally sponsored nonprofits."
+            "Stripe isn't available with fiscal sponsorship."
           )
         )
         .toBeVisible();
