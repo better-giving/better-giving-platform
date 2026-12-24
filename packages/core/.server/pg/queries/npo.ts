@@ -270,7 +270,8 @@ export async function npo_by_slug(slug: string): Promise<INpo | undefined> {
   return row_to_npo(row);
 }
 
-/** Checks current and reserved slugs case-insensitively, even if the owner is gone. */
+/** whether `slug` is any nonprofit's current or former one, compared
+ * case-insensitively. a former slug stays taken after its nonprofit is deleted. */
 export async function npo_slug_taken(slug: string): Promise<boolean> {
   const rows = await npo_slug_owner(slug);
   return rows.length > 0;

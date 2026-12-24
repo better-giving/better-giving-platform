@@ -8,7 +8,7 @@ import {
   test,
   vi,
 } from "vitest";
-import { npo_status_audit, npos } from "$/pg/schema/npo";
+import { npo_slug_history, npo_status_audit, npos } from "$/pg/schema/npo";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
@@ -132,6 +132,19 @@ describe("endowUpdate slug collision", () => {
     });
     expect(await stored_slug(other.id)).toBeNull();
   });
+});
+
+test("another organization's former slug is a 400", async () => {
+  const holder = await seed("holder", "renamed");
+  await db()
+    .insert(npo_slug_history)
+    .values({ slug: "before", npo_id: holder.id });
+  const other = await seed("other");
+
+  const res = await save(other.id, "Before");
+
+  expect(res.init.status).toBe(400);
+  expect(await stored_slug(other.id)).toBeNull();
 });
 
 describe("endowUpdate status audit", () => {

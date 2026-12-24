@@ -226,8 +226,9 @@ export const update_action =
     /* identity + its resets are change-identity.ts's, not a step's */
 
     // applications don't reserve a slug against each other: only a
-    // nonprofit's counts, and approval drops one taken by then. a
-    // non-editable application skips the lookup: the write below exits it
+    // nonprofit's current or former one counts, and approval drops one that
+    // is a nonprofit's current slug by then. a non-editable application skips
+    // the lookup: the write below exits it
     if (
       upd8.update_type === "org" &&
       upd8.o_slug &&

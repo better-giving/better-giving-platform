@@ -64,6 +64,7 @@ beforeAll(async () => {
     });
   }
   await db.insert(npo_slug_history).values([
+    { slug: "pond", npo_id: other.id },
     { slug: "river", npo_id: owner },
     { slug: "river-trust", npo_id: owner },
   ]);
