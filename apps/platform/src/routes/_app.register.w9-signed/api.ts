@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { type LoaderFunctionArgs, redirect } from "react-router";
 import { to_auth } from "#/.server/auth";
 import { weld_data_fn } from "#/.server/registration/weld-data";
@@ -28,6 +28,15 @@ export const loader = async ({ request, url }: LoaderFunctionArgs) => {
   // session owns, before anvil is asked anything about it.
   const reg = await reg_by_w9_weld_eid(weld_data_eid);
   if (!reg || reg.r_id !== ru.user.email) throw resp.status(403);
+  if (
+    reg.o_type !== "us-model-c" ||
+    !reg.status ||
+    !EDITABLE.includes(reg.status) ||
+    (!reg.fsa_released_at && !reg.o_w9_doc_eid)
+  ) {
+    throw resp.status(409, "application is not editable");
+  }
+  const back = `/register/${reg.id}/${steps.fs_details}`;
 
   try {
     const weld_data = await weld_data_fn(weld_data_eid);
@@ -35,6 +44,10 @@ export const loader = async ({ request, url }: LoaderFunctionArgs) => {
     // anvil can generate the documents before all signers finish.
     if (isAllComplete !== true || !documentGroup?.eid)
       throw resp.status(409, "W-9 not submitted");
+    // A replacement needs another review. Its own redirect may arrive twice.
+    if (reg.o_w9_doc_eid === documentGroup.eid) return redirect(back);
+    if (!reg.fsa_released_at)
+      throw resp.status(409, "application is not editable");
 
     const saved = await reg_update_from(
       db,
@@ -42,18 +55,41 @@ export const loader = async ({ request, url }: LoaderFunctionArgs) => {
       EDITABLE,
       {
         o_w9_doc_eid: documentGroup.eid,
+        ...(reg.o_w9_doc_eid && {
+          fsa_review_requested_at: null,
+          fsa_released_at: null,
+        }),
+        o_fsa_doc_eid: null,
+        o_fsa_template_eid: null,
+        o_fsa_signing_url: null,
+        o_fsa_signed_doc_url: null,
       },
       and(
+        eq(registrations.r_id, reg.r_id),
         eq(registrations.o_type, "us-model-c"),
-        eq(registrations.o_w9_weld_eid, weld_data_eid)
+        eq(registrations.fsa_released_at, reg.fsa_released_at),
+        eq(registrations.o_w9_weld_eid, weld_data_eid),
+        sql`${registrations.o_w9_doc_eid} is not distinct from ${reg.o_w9_doc_eid}`
       )
     );
-    if (!saved.won) throw resp.status(409, "application is not editable");
+    if (!saved.won) {
+      const r = saved.row;
+      if (
+        r?.o_type !== "us-model-c" ||
+        r.r_id !== reg.r_id ||
+        !r.status ||
+        !EDITABLE.includes(r.status) ||
+        r.o_w9_weld_eid !== weld_data_eid ||
+        r.o_w9_doc_eid !== documentGroup.eid
+      ) {
+        throw resp.status(409, "application is not editable");
+      }
+    }
   } catch (err) {
     if (err instanceof Response) throw err;
     console.error(err);
     throw resp.status(500, W9_SIGNED_FAILED);
   }
 
-  return redirect(`/register/${reg.id}/${steps.fs_details}`);
+  return redirect(back);
 };

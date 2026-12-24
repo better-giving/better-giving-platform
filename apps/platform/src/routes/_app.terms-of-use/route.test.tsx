@@ -23,7 +23,7 @@ describe("donor terms", () => {
 
     await expect
       .element(
-        screen.getByText("Effective January 4, 2027", {
+        screen.getByText("Effective October 23, 2026", {
           exact: true,
         })
       )

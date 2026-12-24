@@ -38,12 +38,14 @@ export function ResumeStrip({ prev, action }: Props) {
       className="mt-8 p-4 bg-panel rounded"
     >
       <p className="text-sm font-bold">Already started an application?</p>
-      <div className="flex gap-2 mt-3">
+      <label className="label block mt-3 mb-1" htmlFor="registration-reference">
+        Registration reference
+      </label>
+      <div className="flex gap-2">
         <input
           {...register("reference")}
-          aria-label="Registration reference"
+          id="registration-reference"
           aria-invalid={!!errors.reference}
-          placeholder="Registration reference"
           className="field-input min-w-0 flex-1"
         />
         <button

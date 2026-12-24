@@ -115,6 +115,8 @@ const typed_budget_people = {
 } as const;
 
 const signed = {
+  fsa_review_requested_at: "2026-12-23T10:00:00.000Z",
+  fsa_released_at: "2026-12-23T11:00:00.000Z",
   o_fsa_signing_url: "https://anvil.test/sign",
   o_fsa_signed_doc_url: "https://example.com/signed.pdf",
 } as const;
@@ -195,6 +197,36 @@ describe("Progress — u.s. fiscal sponsorship paths", () => {
     expect(r.step).toBe(3);
   });
 
+  it.each([
+    [path_a, path_a_docs, grantee],
+    [
+      path_b,
+      { ...path_b_project, o_payout_holder_type: "grantee" },
+      individual,
+    ],
+  ] as const)(
+    "keeps unreleased %o at review even with a stored packet and bank",
+    (path, details, entity) => {
+      const r = progress(
+        reg(
+          path,
+          contact,
+          org,
+          details,
+          entity,
+          typed_budget_people,
+          signed,
+          banking,
+          { fsa_released_at: null }
+        )
+      );
+      expect(r.docs_fsa).toBeDefined();
+      expect(r.fsa_url).toBeUndefined();
+      expect(r.banking).toBeUndefined();
+      expect(r.step).toBe(3);
+    }
+  );
+
   it("moves path a to banking once documents and agreement are done", () => {
     const r = progress(
       reg(
@@ -271,7 +303,20 @@ describe("Progress — u.s. fiscal sponsorship paths", () => {
     expect(r.step).toBe(3);
   });
 
-  it("holds path b until the w-9 is signed", () => {
+  it("accepts a project for review before the W-9, but never opens banking", () => {
+    const r = progress(
+      reg(path_b, contact, org, individual, path_b_project, {
+        o_w9_doc_eid: null,
+        o_payout_holder_type: "grantee",
+        o_payout_holder_name: null,
+      })
+    );
+    expect(r.docs_fsa).toBeDefined();
+    expect(r.fsa_url).toBeUndefined();
+    expect(r.step).toBe(3);
+  });
+
+  it("requires a signed W-9 after staff release", () => {
     const r = progress(
       reg(path_b, contact, org, individual, signed, {
         ...path_b_project,

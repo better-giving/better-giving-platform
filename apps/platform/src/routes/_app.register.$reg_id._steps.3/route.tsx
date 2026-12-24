@@ -3,8 +3,8 @@ import { fsa_template_eid } from "#/.server/registration/gen-fsa-signing-url/tem
 import { step_loader } from "#/pages/registration/data/step-loader";
 import { update_action } from "#/pages/registration/update-action";
 import { Progress } from "@/reg/progress";
-import { next_step, steps } from "@/reg/routes";
-import { fs_details_type } from "@/reg/schema";
+import { next_step, routes, steps } from "@/reg/routes";
+import { fs_details_type, needs_us_choice } from "@/reg/schema";
 import { stripe as stripe_env } from "$/env";
 import type { Route } from "./+types/route";
 import { FsaForm } from "./fsa";
@@ -25,6 +25,7 @@ export { ErrorBoundary } from "#/components/error";
 export const loader = async (args: Route.LoaderArgs) => {
   const res = await step_loader(3)(args);
   if (res instanceof Response) return res;
+  if (needs_us_choice(res)) return redirect(`../${routes.identity}`);
   const prog = new Progress(res, stripe_env.connect_routing);
   if (res.o_type === "501c3" && prog.step > 3) {
     return redirect(`../${steps.banking}`);
@@ -37,7 +38,8 @@ export const loader = async (args: Route.LoaderArgs) => {
   if (
     res.o_fsa_signing_url &&
     !res.o_fsa_signed_doc_url &&
-    res.o_fsa_template_eid !== fsa_template_eid()
+    (res.o_fsa_template_eid != null || fs_details_type(res.o_type)) &&
+    res.o_fsa_template_eid !== fsa_template_eid(res.o_type)
   ) {
     return { ...res, o_fsa_signing_url: undefined };
   }
@@ -47,5 +49,10 @@ export const loader = async (args: Route.LoaderArgs) => {
 export const action = update_action(next_step[3]);
 
 export default function Page({ loaderData: reg }: Route.ComponentProps) {
-  return <FsaForm reg={reg} />;
+  return (
+    <FsaForm
+      key={fs_details_type(reg.o_type) ? reg.updated_at : undefined}
+      reg={reg}
+    />
+  );
 }

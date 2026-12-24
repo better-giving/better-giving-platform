@@ -1,5 +1,6 @@
 import { reg_ineligibility } from "../stripe-connect/card-data";
 import {
+  fs_details_type,
   type IReg,
   may_pay_person,
   us_entity_types,
@@ -95,7 +96,8 @@ export class Progress {
       const ok =
         people.length > 0 &&
         people.every((p) => p.id_doc) &&
-        r.o_w9_doc_eid &&
+        // Staff review the project before the applicant signs the W-9.
+        (!r.fsa_released_at || r.o_w9_doc_eid) &&
         (r.o_budget_doc || r.o_budget_amount != null) &&
         valid_payout_holder(r);
       return ok ? $ : undefined;
@@ -190,6 +192,8 @@ export class Progress {
 
   /** step 3b fsa */
   get fsa_url() {
+    if (fs_details_type(this.r.o_type) && !this.r.fsa_released_at)
+      return undefined;
     const $ = this.docs_fsa;
     const { o_fsa_signing_url: u } = this.r;
     return u && $ ? { o_fsa_signing_url: u, ...$ } : undefined;

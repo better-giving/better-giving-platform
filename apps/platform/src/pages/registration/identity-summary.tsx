@@ -1,6 +1,11 @@
 import { href, NavLink } from "react-router";
 import type { IReg } from "@/reg";
-import { EDITABLE, ein_type, org_type_labels } from "@/reg/schema";
+import {
+  EDITABLE,
+  ein_type,
+  needs_us_choice,
+  org_type_labels,
+} from "@/reg/schema";
 
 type Props = {
   reg: IReg;
@@ -12,8 +17,12 @@ type Props = {
  * every part of this is allowed to be missing — what must always be reachable
  * is the way to correct it. */
 export function IdentitySummary({ reg, classes = "" }: Props) {
-  const label = reg.o_type && org_type_labels[reg.o_type];
+  const choose = needs_us_choice(reg);
+  const label = choose
+    ? "United States · Choose your organization type"
+    : reg.o_type && org_type_labels[reg.o_type];
   const detail = (() => {
+    if (choose) return "";
     if (ein_type(reg.o_type)) return reg.o_ein ? `EIN ${reg.o_ein}` : "";
     if (reg.o_type === "us-model-c") return "";
     if (reg.o_type === "other") {

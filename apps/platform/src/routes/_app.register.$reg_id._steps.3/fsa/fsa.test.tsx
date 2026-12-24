@@ -69,7 +69,9 @@ const fill_attachment = async (screen: TScreen) => {
   await screen.getByLabelText(/^Project name/).fill("River cleanup");
   await screen.getByLabelText(/^Purpose/).fill("Clean the river");
   await screen.getByLabelText(/^Main activities/).fill("Weekly cleanups");
-  await screen.getByLabelText(/^Countries and locations/).fill("Sacramento");
+  await screen
+    .getByLabelText(/^(Countries and locations|Project locations)/)
+    .fill("Sacramento");
   await screen
     .getByLabelText(/^How results are made public/)
     .fill("A yearly report");
@@ -103,6 +105,7 @@ describe("FsaForm", () => {
       o_project_budget_summary: "$20,000 for supplies",
       o_project_individuals: "Ann Lee, director",
       o_results_publication: "A yearly report",
+      fsa_released_at: "2026-12-24T10:00:00Z",
       o_fsa_signing_url: "#resume-signature",
     });
     const original = location.href;
@@ -150,6 +153,7 @@ describe("FsaForm", () => {
       o_legal_name: "Maria Lopez",
       o_payout_holder_type: "person",
       o_payout_holder_name: "Maria Lopez",
+      fsa_released_at: "2026-12-24T10:00:00Z",
       o_fsa_signing_url: "#resume-signing",
       o_budget_amount: 48000,
       o_budget_costs: "Boats and gloves",
@@ -188,7 +192,40 @@ describe("FsaForm", () => {
     }
   });
 
-  it("path b: carries budget and people from the project step and signs over attachment a", async () => {
+  it.each(["us-model-c", "us-npo-no-irs-letter"] as const)(
+    "keeps %s at review until staff release, even with a stored agreement",
+    async (o_type) => {
+      const screen = await render_form({
+        o_type,
+        status: "01",
+        o_name: "River cleanup",
+        o_legal_entity_type:
+          o_type === "us-model-c" ? "Individual" : "Nonprofit corporation",
+        o_jurisdiction: "Texas",
+        o_project_budget_summary: "$20,000 for supplies",
+        o_project_individuals: "Ann Lee, director",
+        fsa_review_requested_at: "2026-12-24T09:00:00Z",
+        o_fsa_signing_url: "#expired",
+        o_fsa_signed_doc_url: "https://docs.test/expired.pdf",
+      });
+      await expect
+        .element(screen.getByText(/Your application is saved/))
+        .toBeVisible();
+      await expect
+        .element(screen.getByRole("button", { name: "Awaiting review" }))
+        .toBeDisabled();
+      expect(
+        screen.getByRole("link", { name: /Signed fiscal/ }).query()
+      ).toBeNull();
+      await fill_attachment(screen);
+      await screen.getByRole("button", { name: "Submit for review" }).click();
+      await vi.waitFor(() =>
+        expect(posted.body).toMatchObject({ o_project_name: "River cleanup" })
+      );
+    }
+  );
+
+  it("path b: carries budget and people from the project step and submits attachment a for review", async () => {
     const screen = await render_form({
       o_type: "us-model-c",
       o_name: "Friends of the River",
@@ -231,7 +268,7 @@ describe("FsaForm", () => {
         /Select Back and choose the legal name under Payouts/
       );
     await expect
-      .element(screen.getByRole("button", { name: "Sign" }))
+      .element(screen.getByRole("button", { name: "Submit for review" }))
       .toBeDisabled();
     await entity.click();
     await page
@@ -251,7 +288,7 @@ describe("FsaForm", () => {
     expect(screen.getByLabelText(/^Expected budget/).query()).toBeNull();
 
     await fill_attachment(screen);
-    await screen.getByRole("button", { name: "Sign" }).click();
+    await screen.getByRole("button", { name: "Submit for review" }).click();
 
     await vi.waitFor(() => expect(posted.body).not.toBeNull());
     expect(posted.body).toEqual({
@@ -285,7 +322,7 @@ describe("FsaForm", () => {
     await nonprofit.click();
 
     await fill_attachment(screen);
-    await screen.getByRole("button", { name: "Sign" }).click();
+    await screen.getByRole("button", { name: "Submit for review" }).click();
     await expect
       .element(screen.getByLabelText(/^Expected budget/))
       .toHaveFocus();
@@ -295,7 +332,7 @@ describe("FsaForm", () => {
     await screen
       .getByLabelText(/^Responsible individuals/)
       .fill("Ann Lee, director");
-    await screen.getByRole("button", { name: "Sign" }).click();
+    await screen.getByRole("button", { name: "Submit for review" }).click();
 
     await vi.waitFor(() => expect(posted.body).not.toBeNull());
     expect(posted.body).toMatchObject({

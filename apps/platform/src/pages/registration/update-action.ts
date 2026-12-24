@@ -2,17 +2,20 @@ import { type ActionFunction, data, redirect, replace } from "react-router";
 import { safeParse } from "valibot";
 import { check_email_url, request_login_link, to_auth } from "#/.server/auth";
 import { reg_user } from "#/pages/registration/data/reg-user";
-import { wizard_exit } from "#/pages/registration/data/step-loader";
+import {
+  current_version,
+  wizard_exit,
+} from "#/pages/registration/data/step-loader";
 import type { IStepFieldErrors } from "#/pages/registration/types";
 import { resp } from "@/helpers/https";
 import { msg } from "@/queue";
 import type { IReg } from "@/reg";
-import { individuals_of } from "@/reg/agreement";
 import { Progress } from "@/reg/progress";
 import { GRANT_UPDATE_TYPE, steps } from "@/reg/routes";
 import {
   EDITABLE,
   type IFsaDocs,
+  type IResponsibleIndividual,
   type IUpdateFsDetails,
   reg_id,
   reg_update as reg_update_schema,
@@ -50,8 +53,21 @@ const details_path: Record<
   o_payout_holder_name: "us-model-c",
 };
 
-const changed = <T extends boolean | string | number | undefined>(a: T, b: T) =>
-  a != null && b != null && a !== b;
+const changed = (prev: string | undefined, next: string | undefined) =>
+  next !== undefined && prev !== next;
+
+const same_people = (
+  a: IResponsibleIndividual[] = [],
+  b: IResponsibleIndividual[] = []
+) =>
+  a.length === b.length &&
+  a.every(
+    (p, i) =>
+      p.name === b[i].name &&
+      p.email === b[i].email &&
+      p.role === b[i].role &&
+      p.id_doc === b[i].id_doc
+  );
 
 export interface IUpdateActionOpts {
   /** the contact step: reachable by a draft-grant holder, whose address is not
@@ -161,22 +177,21 @@ export const update_action =
       upd8.o_incorporation_state !== reg.o_incorporation_state;
     if (state_changed) attrs.o_jurisdiction = upd8.o_incorporation_state;
 
-    const project_changed =
+    const details_changed =
       update_type === "fs-details" &&
-      ((upd8.o_budget_doc !== undefined &&
-        upd8.o_budget_doc !== reg.o_budget_doc) ||
-        (upd8.o_budget_amount !== undefined &&
-          upd8.o_budget_amount !== reg.o_budget_amount) ||
-        (upd8.o_budget_costs !== undefined &&
-          upd8.o_budget_costs !== reg.o_budget_costs) ||
-        individuals_of({ ...reg, ...upd8 }) !== individuals_of(reg));
+      (Object.keys(fields) as (keyof typeof details_path)[]).some((key) =>
+        key === "o_responsible_individuals"
+          ? !same_people(reg[key] ?? [], upd8[key])
+          : (upd8[key] ?? null) !== (reg[key] ?? null)
+      );
 
     const contact_changed =
       update_type === GRANT_UPDATE_TYPE &&
       (changed(reg.r_first_name, upd8.r_first_name) ||
         changed(reg.r_last_name, upd8.r_last_name) ||
         changed(reg.o_name, upd8.o_name) ||
-        changed(reg.r_org_role, upd8.r_org_role));
+        changed(reg.r_org_role, upd8.r_org_role) ||
+        changed(reg.r_org_role_other, upd8.r_org_role_other));
 
     const docs_changed =
       update_type === "fsa-doc" &&
@@ -184,9 +199,15 @@ export const update_action =
         (key) => upd8[key] !== reg[key]
       );
     const reset_agreement =
-      (reg.o_fsa_signing_url || reg.o_fsa_doc_eid) &&
-      (state_changed || project_changed || contact_changed || docs_changed);
+      (reg.fsa_review_requested_at ||
+        reg.fsa_released_at ||
+        reg.o_fsa_signing_url ||
+        reg.o_fsa_doc_eid) &&
+      (details_changed || contact_changed || docs_changed);
     if (reset_agreement) {
+      attrs.fsa_review_requested_at = null;
+      attrs.fsa_released_at = null;
+      attrs.o_w9_weld_eid = null;
       attrs.o_fsa_template_eid = null;
       attrs.o_fsa_signing_url = null;
       attrs.o_fsa_signed_doc_url = null;
@@ -215,7 +236,13 @@ export const update_action =
       }
     }
 
-    const updated = await reg_update_from(db, rid, EDITABLE, attrs);
+    const updated = await reg_update_from(
+      db,
+      rid,
+      EDITABLE,
+      attrs,
+      current_version(reg)
+    );
     if (!updated.won) {
       // a tab left open past submit or approval: where its loader would send it
       const exit = updated.row && wizard_exit(updated.row);

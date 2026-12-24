@@ -35,7 +35,7 @@ const us_type_opts: { value: TUsType; label: string; description: string }[] = [
     value: "us-npo-no-irs-letter",
     label: org_type_labels["us-npo-no-irs-letter"],
     description:
-      "Incorporated in a U.S. state. You'll apply for fiscal sponsorship.",
+      "Your IRS application is pending or you haven’t applied. You’ll apply for fiscal sponsorship.",
   },
   {
     value: "us-model-c",
@@ -56,7 +56,7 @@ interface IIdentityForm {
   /** where the form posts. the first screen has to name it to keep its
    * `referrer` query; left out, the submission goes to the route it's in. */
   action?: string;
-  values: IRegStartFv;
+  values: Partial<IRegStartFv>;
   submit_text: string;
   classes?: string;
   /** rendered after the form, never inside it — the first screen's resume
@@ -86,7 +86,6 @@ export function IdentityForm({
   const {
     register,
     control,
-    watch,
     handleSubmit,
     formState: { errors, isSubmitSuccessful },
   } = useRemixForm<IRegStartFv>({
@@ -98,16 +97,27 @@ export function IdentityForm({
     criteriaMode: "all",
     defaultValues: values,
     submitConfig: { action, method: "post" },
+    submitHandlers: {
+      onInvalid(errors, event) {
+        if (errors.o_type && event?.target instanceof HTMLFormElement) {
+          event.target
+            .querySelector<HTMLInputElement>(
+              'input[type="radio"][value="501c3"]'
+            )
+            ?.focus();
+        }
+      },
+    },
   });
 
   const { field: o_type } = useController({ control, name: "o_type" });
   const { field: country } = useController({ control, name: "o_hq_country" });
   const { field: o_ein } = useController({ control, name: "o_ein" });
-  const type = watch("o_type");
+  const type = o_type.value;
   const base: TBase = type === "other" ? "intl" : "us";
   // the u.s. card picked last, restored when the applicant switches back
-  const [us_type, set_us_type] = useState<TUsType>(
-    type === "other" ? "501c3" : type
+  const [us_type, set_us_type] = useState<TUsType | undefined>(
+    type === "other" ? undefined : type
   );
 
   use_submit_event(isSubmitSuccessful, event, () => ({
@@ -124,7 +134,7 @@ export function IdentityForm({
               if (country.value === US_COUNTRY) country.onChange("");
               o_type.onChange("other");
             } else {
-              o_type.onChange(us_type);
+              o_type.onChange(us_type ?? null);
             }
           }}
         >
@@ -148,6 +158,7 @@ export function IdentityForm({
             </p>
             <RadioTiles
               label="Organization type"
+              className="[&_svg]:size-3.5"
               hideLabel
               items={us_type_opts}
               value={us_type}
@@ -156,6 +167,11 @@ export function IdentityForm({
                 o_type.onChange(t);
               }}
             />
+            {errors.o_type && (
+              <p role="alert" className="field-err mt-1">
+                Choose your organization type.
+              </p>
+            )}
             {ein_type(type) && (
               <MaskedInput
                 id="o_ein"

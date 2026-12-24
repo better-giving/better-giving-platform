@@ -1,0 +1,33 @@
+# runner image for ci.yml's `test` job: blacksmith's ubuntu 24.04 runner plus
+# playwright's chromium and the apt packages it needs. the job runs on it by
+# label, `blacksmith-4vcpu-bmi-platform-test`.
+#
+# this file is the source, but nothing publishes it on merge. publishing is by
+# hand, with either:
+# - the dashboard (app.blacksmith.sh/better-giving/machine-images): open
+#   `platform-test`, paste the script below, Run, then Publish.
+# - the cli: `blacksmith image run .blacksmith/images/platform-test.yml`, then
+#   `blacksmith image publish <run-id>`.
+# jobs that start after a publish use the new version.
+#
+# bumping playwright: set the new version in the script below too, in the same
+# pr, and publish once that pr merges. if the update requires a different
+# chromium build, each run downloads it without running apt until you republish
+# the image. if chromium needs a missing library, publish before merging instead.
+#
+# going back: set the `test` job's `runs-on` to `blacksmith-4vcpu-ubuntu-2404`.
+# its install step then installs everything itself. do that before deleting the
+# image: a job whose image is gone stays queued and never starts, so `test` and
+# `gate` can't pass.
+#
+# whatever the script leaves on disk is in the image, so no secrets here.
+name: platform-test
+base: ubuntu-24.04
+architecture: amd64
+build:
+  script: |
+    set -euo pipefail
+    npx --yes playwright@1.63.0 install --with-deps chromium
+    sudo apt-get clean
+    du -sh "$HOME"/.cache/ms-playwright/*
+    df -h /

@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { type ActionFunctionArgs, redirect } from "react-router";
 import { safeParse } from "valibot";
 import { to_auth } from "#/.server/auth";
@@ -31,7 +31,7 @@ export const action = async ({ request, params, url }: ActionFunctionArgs) => {
   // the w-9 is signed by the applicant; staff never sign one in their name
   if (reg.r_id !== ru.user.email) throw resp.status(403);
   if (reg.o_type !== "us-model-c") throw resp.status(400, "no w-9 to sign");
-  if (!reg.status || !EDITABLE.includes(reg.status)) {
+  if (!reg.status || !EDITABLE.includes(reg.status) || !reg.fsa_released_at) {
     throw resp.status(409, "application is not editable");
   }
 
@@ -46,7 +46,12 @@ export const action = async ({ request, params, url }: ActionFunctionArgs) => {
       {
         o_w9_weld_eid: weld_data.eid,
       },
-      eq(registrations.o_type, "us-model-c")
+      and(
+        eq(registrations.r_id, reg.r_id),
+        eq(registrations.o_type, "us-model-c"),
+        eq(registrations.fsa_released_at, reg.fsa_released_at),
+        sql`${registrations.o_w9_weld_eid} is not distinct from ${reg.o_w9_weld_eid ?? null}`
+      )
     );
     if (!saved.won) throw resp.status(409, "application is not editable");
     continue_url = weld_data.continueURL;

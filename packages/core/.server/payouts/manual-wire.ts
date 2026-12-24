@@ -1,7 +1,9 @@
+import { summary_currency } from "@/banking/summary";
 import { snap, to_units } from "@/helpers/decimal";
 import { min_payout_amount } from "@/npo/schema";
 import { WIRE_PROVIDERS } from "@/payouts";
 import { is_unique_violation } from "../pg/errors";
+import { npo_default_bapp } from "../pg/queries/banking";
 import {
   manual_wire_by_tx,
   manual_wire_put,
@@ -68,6 +70,10 @@ export async function mark_wired(
   const settlement_id = wire_settlement_id(provider, provider_tx_id);
   const sent_cents = to_units(amount_sent, 2);
   const fee_cents = to_units(wire_fee, 2);
+  // the wire goes out in usd; a bank that holds another currency converts it,
+  // so what arrived is known only for an account on file as usd
+  const bank = await npo_default_bapp(npo_id);
+  const to_usd = bank && summary_currency(bank.bank_summary) === "USD";
   try {
     const res = await settle_npo_payouts(
       {
@@ -82,6 +88,11 @@ export async function mark_wired(
         reference: provider_tx_id,
         date: `${wire_date}T00:00:00.000Z`,
         matches: (net) => to_units(net, 2) - fee_cents === sent_cents,
+        figures: {
+          arrived_minor: to_usd ? sent_cents : null,
+          arrived_currency: to_usd ? "USD" : null,
+          fee_minor: fee_cents,
+        },
         record: (tx, settlement_id) =>
           manual_wire_put(tx, {
             npo_id: npo.id,

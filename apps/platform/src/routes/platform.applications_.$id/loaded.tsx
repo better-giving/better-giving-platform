@@ -8,7 +8,12 @@ import { doc_href } from "@/docs";
 import type { IReg } from "@/reg";
 import { agreement_of } from "@/reg/agreement";
 import { Progress } from "@/reg/progress";
-import { is_fs_type, org_type_labels, payout_holder_name } from "@/reg/schema";
+import {
+  awaiting_fsa_review,
+  is_fs_type,
+  org_type_labels,
+  payout_holder_name,
+} from "@/reg/schema";
 import { is_stripe_only, lost_payout } from "./approvable";
 import { Container } from "./container";
 
@@ -28,6 +33,7 @@ export default function Loaded(
   }
 ) {
   const { search } = useLocation();
+  const held = awaiting_fsa_review(props);
   const prev_verdict =
     props.status === "03"
       ? "approved"
@@ -37,6 +43,12 @@ export default function Loaded(
 
   const path_a = props.o_type === "us-npo-no-irs-letter";
   const model_c = props.o_type === "us-model-c";
+  const draft = (path_a || model_c) && props.status === "01";
+  const review_status = held
+    ? "Agreement review"
+    : draft && props.fsa_released_at
+      ? "Signing allowed"
+      : null;
   const holder = model_c && payout_holder_name(props);
   const holder_row = holder && (
     <Row label="Account must be in the name of">
@@ -53,12 +65,19 @@ export default function Loaded(
 
   return (
     <>
-      {prev_verdict && (
+      {(prev_verdict || review_status) && (
         <Badge
-          variant={prev_verdict === "approved" ? "success" : "destructive"}
+          variant={
+            review_status
+              ? "neutral"
+              : prev_verdict === "approved"
+                ? "success"
+                : "destructive"
+          }
           classes="justify-self-start -mt-3"
         >
-          {prev_verdict === "approved" ? "Approved" : "Rejected"}
+          {review_status ??
+            (prev_verdict === "approved" ? "Approved" : "Rejected")}
         </Badge>
       )}
       {props.status_approved_npo_id && (
@@ -237,25 +256,29 @@ export default function Loaded(
         <NavLink to={list_url(search)} className="min-w-24 btn btn-secondary">
           Back
         </NavLink>
-        <NavLink
-          aria-disabled={!!prev_verdict}
-          to={{ pathname: "rejected", search }}
-          className="min-w-24 btn btn-destructive"
-          preventScrollReset
-        >
-          Reject
-        </NavLink>
-        <NavLink
-          // approval reads a bank account on file, so wise unreachable
-          // disables it; so does having neither a bank nor stripe, or
-          // stripe alone while routing is off
-          aria-disabled={!props.approvable}
-          to={{ pathname: "approved", search }}
-          className="min-w-24 btn btn-success"
-          preventScrollReset
-        >
-          Approve
-        </NavLink>
+        {!draft && (
+          <NavLink
+            aria-disabled={!!prev_verdict}
+            to={{ pathname: "rejected", search }}
+            className="min-w-24 btn btn-destructive"
+            preventScrollReset
+          >
+            Reject
+          </NavLink>
+        )}
+        {(!draft || held) && (
+          <NavLink
+            // approval reads a bank account on file, so wise unreachable
+            // disables it; so does having neither a bank nor stripe, or
+            // stripe alone while routing is off
+            aria-disabled={!held && !props.approvable}
+            to={{ pathname: held ? "release" : "approved", search }}
+            className="min-w-24 btn btn-success"
+            preventScrollReset
+          >
+            {held ? "Allow signing" : "Approve"}
+          </NavLink>
+        )}
         {/** review route renders here */}
         <Outlet />
       </Actions>
@@ -263,8 +286,7 @@ export default function Loaded(
   );
 }
 
-/** the agreement's grantee and its attachment a, as they went into the
- * agreement */
+/** grantee and attachment a details for review and signing */
 function Agreement(props: IReg) {
   const a = agreement_of(props);
   const people = props.o_responsible_individuals ?? [];
@@ -347,7 +369,7 @@ function Agreement(props: IReg) {
           </dl>
         </>
       )}
-      {props.o_fsa_signed_doc_url && (
+      {!awaiting_fsa_review(props) && props.o_fsa_signed_doc_url && (
         <dl className="grid sm:grid-cols-[auto_auto_1fr]">
           <Row label="Signed agreement">
             <DocLink url={props.o_fsa_signed_doc_url} direct />

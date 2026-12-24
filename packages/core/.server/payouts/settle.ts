@@ -12,6 +12,7 @@ import type { DbOrTx } from "../pg/queries/helpers";
 import { npo_balance_update, npo_get_locked } from "../pg/queries/npo";
 import { outstanding_for_npo, unrecover_owed } from "../pg/queries/owed";
 import {
+  type ISentFigures,
   npo_last_return,
   payouts_funded,
   payouts_in,
@@ -101,6 +102,8 @@ export interface IRecordedSend {
   date: string;
   /** whether the send is what the claim nets; false refuses with nothing written */
   matches: (net: number) => boolean;
+  /** what the provider sent and its fee; unknown when absent */
+  figures?: ISentFigures;
   /** records the send against its settlement, in the claim's tx; moves no money */
   record: (tx: DbOrTx, settlement_id: string) => Promise<void>;
 }
@@ -373,6 +376,7 @@ async function settle_recorded(
     amount: net,
     sources: payouts.map((p) => p.source_id),
     status: PAID,
+    ...send.figures,
   });
   await payouts_move(
     tx,

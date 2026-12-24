@@ -124,6 +124,9 @@ test("leaving the project path detaches its documents, payout details and agreem
     o_budget_doc: "https://s/budget.pdf",
     o_fsa_signing_url: "https://anvil.test/sign",
     o_fsa_doc_eid: "legacy-packet",
+    fsa_review_requested_at: "2026-09-01T00:00:00.000Z",
+    fsa_released_at: "2026-09-02T00:00:00.000Z",
+    fsa_alerted_at: "2026-09-01T00:00:00.000Z",
   });
   await reidentify();
   expect(await reg_get(RID)).toMatchObject({
@@ -139,6 +142,9 @@ test("leaving the project path detaches its documents, payout details and agreem
     o_fsa_signing_url: null,
     o_fsa_doc_eid: null,
     o_fsa_template_eid: null,
+    fsa_review_requested_at: null,
+    fsa_released_at: null,
+    fsa_alerted_at: "2026-09-01T00:00:00.000Z",
   });
 });
 

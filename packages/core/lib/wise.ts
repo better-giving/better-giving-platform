@@ -117,7 +117,12 @@ namespace Res {
     status?: string;
     /** the recipient account the transfer pays (the id `v2_account` takes) */
     targetAccount?: number | string;
+    /** the transfer's amount in `sourceCurrency`, major units, after wise's fee */
+    sourceValue?: number;
     sourceCurrency?: string;
+    /** the transfer's amount in `targetCurrency`, major units */
+    targetValue?: number;
+    targetCurrency?: string;
     /** Optional but present when a transfer error occurs */
     errors?: any;
   }

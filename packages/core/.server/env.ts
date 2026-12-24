@@ -51,9 +51,9 @@ export const ai_gateway = {
 
 export const anvil = {
   api_key: process.env.ANVIL_API_KEY,
-  /** the template for new packets while no 2026 template is set */
+  /** default template for fiscal sponsorship, including international applicants */
   fsa_template_id: process.env.ANVIL_FSA_TEMPLATE_ID,
-  /** the optional December 2026 template; every new packet uses it once set */
+  /** optional template for U.S. fiscal sponsorship after staff release */
   fsa_2026_template_id:
     process.env.ANVIL_FSA_2026_TEMPLATE_ID?.trim() || undefined,
   org_slug: process.env.ANVIL_ORG_SLUG,

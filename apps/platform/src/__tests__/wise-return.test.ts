@@ -21,7 +21,15 @@ const transfer_get = vi.hoisted(() =>
   vi.fn(
     async (
       id: number
-    ): Promise<{ id: number; status?: string; targetAccount?: number }> => ({
+    ): Promise<{
+      id: number;
+      status?: string;
+      targetAccount?: number;
+      sourceValue?: number;
+      sourceCurrency?: string;
+      targetValue?: number;
+      targetCurrency?: string;
+    }> => ({
       id,
       status: "funds_refunded",
       targetAccount: 555,
@@ -1358,6 +1366,37 @@ describe("poll_wise_returns", () => {
       expect(transfer_get).toHaveBeenCalledOnce();
       expect(transfer_get).toHaveBeenCalledWith(2449407370);
       expect(await status_of("2449407370")).toBe("returned");
+    });
+
+    test("a transfer reported sent stores what wise sent and its fee", async () => {
+      const npo = await seed_npo(0);
+      await seed_settlement(npo.id, "1001");
+      const [{ amount }] = await db()
+        .select({ amount: settlements.amount })
+        .from(settlements)
+        .where(eq(settlements.id, "1001"));
+      transfer_get.mockResolvedValueOnce({
+        id: 1001,
+        status: "outgoing_payment_sent",
+        targetAccount: 555,
+        sourceValue: amount - 1.13,
+        sourceCurrency: "USD",
+        targetValue: 91.42,
+        targetCurrency: "EUR",
+      });
+
+      await poll();
+
+      const [row] = await db()
+        .select()
+        .from(settlements)
+        .where(eq(settlements.id, "1001"));
+      expect(row).toMatchObject({
+        status: "outgoing_payment_sent",
+        arrived_minor: 9142,
+        arrived_currency: "EUR",
+        fee_minor: 113,
+      });
     });
 
     test("a transfer wise answers without a state is not taken for a change", async () => {

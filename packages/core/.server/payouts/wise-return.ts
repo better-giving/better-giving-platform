@@ -63,6 +63,7 @@ import {
   returned_missing_recipient,
   run_payouts_locked,
   type SettlementRow,
+  settlement_figures_fill,
   settlement_locked,
   settlement_npo_id,
   settlement_payouts_move,
@@ -73,6 +74,7 @@ import {
 import { reverse_unfunded_payout_loss } from "../refund/unfunded";
 import { lock_run } from "./owed-run";
 import { MANUAL_WIRE_REPENDED, resend_returned } from "./resend-returned";
+import { type ITransferFigures, wise_figures } from "./sent-figures";
 import { payout_cents, payout_total } from "./transfer";
 import { poll_commission_returns } from "./wise-return-commission";
 import {
@@ -401,14 +403,18 @@ export async function poll_wise_returns(state_of: TransferState) {
   ).toISOString();
   for (const s of await settlements_to_poll(since, FINAL)) {
     try {
-      const { status: state, recipient } = await read_transfer(state_of, s.id);
+      const {
+        status: state,
+        recipient,
+        figures,
+      } = await read_transfer(state_of, s.id);
       if (recipient) await settlement_recipient_fill(db, s.id, recipient);
       if (state === s.status) continue;
       if (state === MONEY_BACK) {
         await return_settlement(s.id, recipient);
         continue;
       }
-      const changed = await record_state(s, state);
+      const changed = await record_state(s, state, figures);
       if (changed && !ORDINARY.has(state)) {
         await alert({
           title: `Wise transfer ${state}: npo:${s.npo_id}`,
@@ -442,15 +448,21 @@ export async function poll_wise_returns(state_of: TransferState) {
  * don't: `outgoing_payment_sent` settles those still `processing`, or
  * `bounced` and delivered late; a state off the ordinary path bounces those
  * `processing` or `settled`; back on the path short of delivery, a `bounced`
- * one is `processing` again. false when another writer stored it first
+ * one is `processing` again. `figures` are stored on delivery alone: before it
+ * wise can still change them. false when another writer stored it first
  */
-async function record_state(s: SettlementRow, state: string) {
+async function record_state(
+  s: SettlementRow,
+  state: string,
+  figures?: ITransferFigures
+) {
   let msgs: IMsg[] = [];
   const changed = await db.transaction(async (tx) => {
     if (s.npo_id !== null) await lock_run(tx, `grant_run:npo:${s.npo_id}`);
     const changed = await settlement_status_set(tx, s.id, s.status, state);
     if (!changed) return false;
     if (state === DELIVERED) {
+      await settlement_figures_fill(tx, s.id, wise_figures(s.amount, figures));
       const settled_at = new Date().toISOString();
       const moved = await settlement_payouts_move(
         tx,

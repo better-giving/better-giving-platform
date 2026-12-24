@@ -60,10 +60,13 @@ interface IPersonDialog {
  * entries and restores them on return */
 const draft_key = (reg_id: string) => `reg-project-draft:${reg_id}`;
 
+const w9_status = (reg: IReg) =>
+  reg.o_w9_doc_eid ? true : reg.fsa_released_at ? false : null;
+
 const defaults_of = (reg: IReg): IProjectFv => {
   return {
     people: reg.o_responsible_individuals ?? [],
-    w9_signed: !!reg.o_w9_doc_eid,
+    w9_signed: w9_status(reg),
     budget_mode: (reg.o_budget_doc
       ? "upload"
       : reg.o_budget_amount != null
@@ -99,9 +102,13 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
     // keep both budget drafts in the form, but validate only the chosen one.
     resolver: (values, context, options) =>
       validate_project(
-        values.budget_mode === "upload"
-          ? { ...values, budget_amount: "", budget_costs: "" }
-          : { ...values, budget_doc: "" },
+        {
+          ...values,
+          w9_signed: w9_status(reg),
+          ...(values.budget_mode === "upload"
+            ? { budget_amount: "", budget_costs: "" }
+            : { budget_doc: "" }),
+        },
         context,
         options
       ),
@@ -189,11 +196,12 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
     const saved = sessionStorage.getItem(key);
     if (!saved) return;
     sessionStorage.removeItem(key);
+    if (!reg.fsa_released_at && !reg.o_w9_doc_eid) return;
     const { w9_signed: _, ...rest } = JSON.parse(saved) as IProjectFv;
     for (const [k, val] of Object.entries(rest)) {
       setValue(k as keyof typeof rest, val, { shouldDirty: true });
     }
-  }, [reg.id, setValue]);
+  }, [reg.id, reg.fsa_released_at, reg.o_w9_doc_eid, setValue]);
 
   const w9_failed =
     w9.state === "idle" && w9.data && "message" in w9.data
@@ -306,66 +314,74 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
           </p>
         )}
 
-        <h3 className="text-lg mt-10 mb-3">Tax form</h3>
-        <Label required className="mb-1">
-          W-9
-        </Label>
-        <p className="text-sm text-gray-11 mb-3">
-          You'll fill it in and sign it on Anvil, our e-signature provider, then
-          come back here.
-        </p>
-        {reg.o_w9_doc_eid ? (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-            <span className="font-medium">W-9 signed</span>
-            <ExtLink
-              href={`/api/anvil-doc/${reg.o_w9_doc_eid}`}
-              className="link inline-flex items-center gap-1"
-            >
-              Download
-              <SquareArrowOutUpRight className="size-3.5" aria-hidden />
-            </ExtLink>
-            <button
-              type="button"
-              className="link disabled:text-gray-11"
-              disabled={busy}
-              aria-describedby={w9_failed ? w9_failed_id : undefined}
-              onClick={start_w9}
-            >
-              <LoadText is_loading={w9.state !== "idle"} text="Opening..">
-                Sign again
-              </LoadText>
-            </button>
-          </div>
-        ) : (
-          <button
-            ref={w9_signed.ref}
-            type="button"
-            className="btn btn-secondary"
-            disabled={busy}
-            aria-describedby={
-              [
-                errors.w9_signed?.message ? w9_error_id : undefined,
-                w9_failed ? w9_failed_id : undefined,
-              ]
-                .filter(Boolean)
-                .join(" ") || undefined
-            }
-            onClick={start_w9}
-          >
-            <LoadText is_loading={w9.state !== "idle"} text="Opening..">
-              Fill and sign W-9
-            </LoadText>
-          </button>
-        )}
-        {errors.w9_signed?.message && !reg.o_w9_doc_eid && (
-          <p id={w9_error_id} role="alert" className="field-err mt-1">
-            {errors.w9_signed.message}
-          </p>
-        )}
-        {w9_failed && (
-          <p id={w9_failed_id} role="alert" className="field-err mt-1">
-            {w9_failed}
-          </p>
+        {(reg.fsa_released_at || reg.o_w9_doc_eid) && (
+          <>
+            <h3 className="text-lg mt-10 mb-3">Tax form</h3>
+            <Label required className="mb-1">
+              W-9
+            </Label>
+            {!reg.o_w9_doc_eid && (
+              <p className="text-sm text-gray-11 mb-3">
+                You'll fill it in and sign it on Anvil, our e-signature
+                provider, then come back here.
+              </p>
+            )}
+            {reg.o_w9_doc_eid ? (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                <span className="font-medium">W-9 signed</span>
+                <ExtLink
+                  href={`/api/anvil-doc/${reg.o_w9_doc_eid}`}
+                  className="link inline-flex items-center gap-1"
+                >
+                  Download
+                  <SquareArrowOutUpRight className="size-3.5" aria-hidden />
+                </ExtLink>
+                {reg.fsa_released_at && (
+                  <button
+                    type="button"
+                    className="link disabled:text-gray-11"
+                    disabled={busy}
+                    aria-describedby={w9_failed ? w9_failed_id : undefined}
+                    onClick={start_w9}
+                  >
+                    <LoadText is_loading={w9.state !== "idle"} text="Opening..">
+                      Sign again
+                    </LoadText>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <button
+                ref={w9_signed.ref}
+                type="button"
+                className="btn btn-secondary"
+                disabled={busy}
+                aria-describedby={
+                  [
+                    errors.w9_signed?.message ? w9_error_id : undefined,
+                    w9_failed ? w9_failed_id : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(" ") || undefined
+                }
+                onClick={start_w9}
+              >
+                <LoadText is_loading={w9.state !== "idle"} text="Opening..">
+                  Fill and sign W-9
+                </LoadText>
+              </button>
+            )}
+            {errors.w9_signed?.message && !reg.o_w9_doc_eid && (
+              <p id={w9_error_id} role="alert" className="field-err mt-1">
+                {errors.w9_signed.message}
+              </p>
+            )}
+            {w9_failed && (
+              <p id={w9_failed_id} role="alert" className="field-err mt-1">
+                {w9_failed}
+              </p>
+            )}
+          </>
         )}
 
         <h3 className="text-lg mt-10 mb-3">Project budget</h3>

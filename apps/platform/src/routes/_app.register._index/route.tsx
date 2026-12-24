@@ -33,9 +33,6 @@ export default function Page({ loaderData }: Route.ComponentProps) {
           <h1 className="text-2xl font-bold mt-3 text-balance">
             Register your organization
           </h1>
-          <p className="text-gray-11 mt-1.5 text-pretty">
-            Select your organization type to begin.
-          </p>
         </div>
 
         <IdentityForm
@@ -47,7 +44,6 @@ export default function Page({ loaderData }: Route.ComponentProps) {
           // the two intents apart
           event="reg_start"
           values={{
-            o_type: "501c3",
             o_ein: "",
             o_hq_country: "",
             o_registration_number: "",

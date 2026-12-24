@@ -1,8 +1,6 @@
 import type { MetaDescriptor } from "react-router";
 import { describe, expect, test } from "vitest";
-import { meta as donor_2026_10_meta } from "#/routes/_app.terms-of-use-2026-10/route";
 import { meta as npo_2024_meta } from "#/routes/_app.terms-of-use-npo-2024/route";
-import { meta as npo_2026_10_meta } from "#/routes/_app.terms-of-use-npo-2026-10/route";
 import { meta as npo_meta } from "#/routes/_app.terms-of-use-npo/route";
 import { meta as referrals_meta } from "#/routes/_app.terms-of-use-referrals/route";
 import { meta as sms_meta } from "#/routes/_app.terms-of-use-sms/route";
@@ -19,15 +17,7 @@ const pages = [
   ["/terms-of-use-referrals", referrals_meta],
   ["/terms-of-use-sms", sms_meta],
   ["/terms-of-use-npo-2024", npo_2024_meta],
-  ["/terms-of-use-npo-2026-10", npo_2026_10_meta],
-  ["/terms-of-use-2026-10", donor_2026_10_meta],
 ] as const;
-
-const ARCHIVES: readonly string[] = [
-  "/terms-of-use-npo-2024",
-  "/terms-of-use-npo-2026-10",
-  "/terms-of-use-2026-10",
-];
 
 describe("terms meta", () => {
   test.each(pages)(
@@ -43,12 +33,12 @@ describe("terms meta", () => {
   );
 
   test.each(pages)(
-    "%s is noindex only when it is an archived version",
+    "%s is noindex only when it is the 2024 archive",
     (path, meta) => {
       const robots = descriptors(meta).find((d) => d.name === "robots");
 
       expect(robots?.content).toBe(
-        ARCHIVES.includes(path) ? "noindex" : undefined
+        path === "/terms-of-use-npo-2024" ? "noindex" : undefined
       );
     }
   );

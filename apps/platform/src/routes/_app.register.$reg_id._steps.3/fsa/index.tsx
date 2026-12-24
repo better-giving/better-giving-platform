@@ -18,7 +18,11 @@ import { doc_href } from "@/docs";
 import { report_error } from "@/errors/report";
 import type { IFsaDocs, IReg } from "@/reg";
 import { before_fsa, steps } from "@/reg/routes";
-import { may_pay_person } from "@/reg/schema";
+import {
+  awaiting_fsa_review,
+  fs_details_type,
+  may_pay_person,
+} from "@/reg/schema";
 import { type FV, fileSpec, type Props } from "./types";
 import { use_rhf } from "./use-rhf";
 
@@ -75,6 +79,9 @@ export function FsaForm(props: Props) {
   const is_uploading = poi.value === "loading" || por.value === "loading";
   const model_c = reg.o_type === "us-model-c";
   const other = reg.o_type === "other";
+  const needs_review =
+    fs_details_type(reg.o_type) && (!reg.fsa_released_at || isDirty);
+  const waiting = awaiting_fsa_review(reg) && !isDirty;
   const entity_issue =
     model_c &&
     reg.o_payout_holder_type === "person" &&
@@ -102,7 +109,8 @@ export function FsaForm(props: Props) {
 
   const submit: SubmitEventHandler<HTMLFormElement> = (event) => {
     event.preventDefault();
-    if (busy || entity_issue) return;
+    if (busy || entity_issue || waiting) return;
+    if (needs_review) return save(event);
 
     // an existing packet may have only a project description, without attachment a.
     //signed agreement and user didn't change any answers
@@ -122,14 +130,26 @@ export function FsaForm(props: Props) {
 
   return (
     <Frm className="w-full" noValidate onSubmit={submit}>
-      <h2 className="text-xl mb-2">Fiscal sponsorship agreement</h2>
+      <h2 className="text-xl mb-2">
+        {needs_review
+          ? "Fiscal sponsorship review"
+          : "Fiscal sponsorship agreement"}
+      </h2>
       <p className="text-sm text-gray-11">
-        These details go into your agreement. Check them, then sign.
+        {waiting
+          ? "Your application is saved and awaiting review. Return here to sign once Better Giving confirms you can continue."
+          : needs_review
+            ? "Submit these details for review before you can sign the agreement."
+            : "These details go into your agreement. Check them, then sign."}
       </p>
 
       <Section
-        title="About the grantee"
-        sub="The person or group the agreement is with."
+        title={needs_review ? "About the applicant" : "About the grantee"}
+        sub={
+          needs_review
+            ? "Use the legal name of the person or organization applying."
+            : "The person or group the agreement is with."
+        }
       >
         <div className="grid lg:grid-cols-2 gap-x-4 gap-y-6">
           <Field
@@ -254,14 +274,22 @@ export function FsaForm(props: Props) {
       </Section>
 
       <Section
-        title="Attachment A: the project"
-        sub="This page is attached to your agreement."
+        title={needs_review ? "About the project" : "Attachment A: the project"}
+        sub={
+          needs_review
+            ? "Better Giving will review these details before you can sign."
+            : "This page is attached to your agreement."
+        }
       >
         <div className="grid gap-6">
           <Field
             {...register("o_project_name")}
             label="Project name"
-            placeholder="e.g. Clean Water for Kisumu Schools"
+            placeholder={
+              other
+                ? "e.g. Clean Water for Kisumu Schools"
+                : "e.g. Clean Water for Texas Schools"
+            }
             required
             error={errors.o_project_name?.message}
           />
@@ -285,8 +313,13 @@ export function FsaForm(props: Props) {
           />
           <Field
             {...register("o_project_locations")}
-            label="Countries and locations"
-            placeholder="e.g. Kenya: Kisumu and Siaya counties"
+            label={other ? "Countries and locations" : "Project locations"}
+            sub={other ? undefined : "Include the country for each location."}
+            placeholder={
+              other
+                ? "e.g. Kenya: Kisumu and Siaya counties"
+                : "e.g. El Paso County, Texas, USA"
+            }
             required
             error={errors.o_project_locations?.message}
           />
@@ -331,7 +364,7 @@ export function FsaForm(props: Props) {
         </div>
       </Section>
 
-      {reg.o_fsa_signed_doc_url ? (
+      {!needs_review && reg.o_fsa_signed_doc_url ? (
         <ExtLink
           href={reg.o_fsa_signed_doc_url}
           className="text-sm link flex items-center gap-2 mt-8"
@@ -351,7 +384,7 @@ export function FsaForm(props: Props) {
           Back
         </Link>
         <button
-          disabled={busy || !!entity_issue}
+          disabled={busy || !!entity_issue || waiting}
           type="submit"
           className="min-w-32 btn btn-primary"
         >
@@ -359,7 +392,13 @@ export function FsaForm(props: Props) {
             is_loading={is_submitting || is_redirecting}
             text={is_submitting ? "Submitting.." : "Redirecting.."}
           >
-            {reg.o_fsa_signed_doc_url ? "Continue" : "Sign"}
+            {waiting
+              ? "Awaiting review"
+              : needs_review
+                ? "Submit for review"
+                : reg.o_fsa_signed_doc_url
+                  ? "Continue"
+                  : "Sign"}
           </LoadText>
         </button>
       </Actions>

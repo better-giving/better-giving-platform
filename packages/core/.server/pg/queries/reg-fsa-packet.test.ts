@@ -36,7 +36,11 @@ vi.mock("../db", () => ({
 import { eq } from "drizzle-orm";
 import { registrations } from "../schema/registration";
 import { create_test_db } from "../test-utils/pglite";
-import { reg_fsa_packet } from "./registration";
+import {
+  reg_claim_fsa_alert,
+  reg_fsa_packet,
+  reg_fsa_signed,
+} from "./registration";
 
 const SEEN_AT = "2026-08-24T10:00:00.000Z";
 const PACKET = {
@@ -139,3 +143,46 @@ describe("reg_fsa_packet", () => {
     expect(again.won).toBe(false);
   });
 });
+
+test("only one delivery claims the review alert without invalidating the applicant’s saved version", async () => {
+  await test_db.current!.db.update(registrations).set({
+    o_type: "us-model-c",
+    fsa_review_requested_at: SEEN_AT,
+  });
+  const claims = await Promise.all([
+    reg_claim_fsa_alert("r-1"),
+    reg_claim_fsa_alert("r-1"),
+  ]);
+  expect(claims.sort()).toEqual([false, true]);
+  expect(await row()).toMatchObject({
+    fsa_alerted_at: expect.any(String),
+    updated_at: SEEN_AT,
+  });
+});
+
+test.each(["us-npo-no-irs-letter", "us-model-c"] as const)(
+  "%s blocks a stale packet and its completion until staff release",
+  async (o_type) => {
+    const { db } = test_db.current!;
+    await db.update(registrations).set({
+      o_type,
+      o_fsa_doc_eid: "stale",
+    });
+    expect(await reg_claim_fsa_alert("r-1")).toBe(false);
+    await db.update(registrations).set({ fsa_review_requested_at: SEEN_AT });
+    expect((await reg_fsa_packet("r-1", SEEN_AT, PACKET)).won).toBe(false);
+    expect((await reg_fsa_signed("r-1", "stale", "signed")).won).toBe(false);
+    expect(await row()).toMatchObject({
+      o_fsa_doc_eid: "stale",
+      o_fsa_signed_doc_url: null,
+      updated_at: SEEN_AT,
+    });
+    await db.update(registrations).set({ fsa_released_at: SEEN_AT });
+    expect(await reg_claim_fsa_alert("r-1")).toBe(false);
+    expect((await reg_fsa_packet("r-1", SEEN_AT, PACKET)).won).toBe(true);
+    expect(
+      (await reg_fsa_signed("r-1", PACKET.o_fsa_doc_eid, "signed")).won
+    ).toBe(true);
+    expect((await row()).o_fsa_signed_doc_url).toBe("signed");
+  }
+);

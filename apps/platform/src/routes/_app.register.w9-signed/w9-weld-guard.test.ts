@@ -51,6 +51,7 @@ const RID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const OWNER = "one@example.com";
 const MINE = "weld-data-mine";
 const DOC = "doc-group-1";
+const RELEASED = "2026-12-24T09:00:00.000Z";
 const weld_response = (data: unknown) => ({ data: { data: { data } } });
 const complete = weld_response({
   isAllComplete: true,
@@ -76,6 +77,7 @@ beforeEach(async () => {
     r_id: OWNER,
     status: "01",
     o_type: "us-model-c",
+    fsa_released_at: RELEASED,
   });
   request_graphql.mockResolvedValue(complete);
   weld_fn.mockResolvedValue({ eid: "weld-1" });
@@ -116,6 +118,16 @@ const signed = (eid: string, wd = eid) => {
 };
 
 describe("w-9 start", () => {
+  it("keeps the W-9 closed until staff release, even on a direct post", async () => {
+    await test_db
+      .current!.db.update(registrations)
+      .set({ fsa_released_at: null });
+
+    expect((await start()).status).toBe(409);
+    expect(weld_fn).not.toHaveBeenCalled();
+    expect(weld_data_create).not.toHaveBeenCalled();
+  });
+
   it("stores the minted eid on the registration, then sends the signer to anvil", async () => {
     const res = await start();
 
@@ -124,13 +136,20 @@ describe("w-9 start", () => {
     expect(res.headers.get("location")).toBe(CONTINUE);
   });
 
-  it("discards a form minted while the applicant switches paths", async () => {
+  it.each([
+    ["the applicant switches paths", { o_type: "501c3" }],
+    ["staff withdraw release", { fsa_released_at: null }],
+    ["another tab opens a W-9", { o_w9_weld_eid: "new-weld" }],
+  ] as const)("discards a form minted while %s", async (_, change) => {
     weld_data_create.mockImplementationOnce(async () => {
-      await test_db.current!.db.update(registrations).set({ o_type: "501c3" });
+      await test_db.current!.db.update(registrations).set(change);
       return { eid: MINE, continueURL: CONTINUE };
     });
     expect((await start()).status).toBe(409);
-    expect((await reg_get(RID))?.o_w9_weld_eid).toBeNull();
+    expect(await reg_get(RID)).toMatchObject({
+      o_w9_weld_eid: null,
+      ...change,
+    });
   });
 
   it("refuses anyone but the applicant, staff included", async () => {
@@ -162,17 +181,57 @@ describe("w-9 callback", () => {
       .set({ o_w9_weld_eid: MINE });
   });
 
-  it("stores the signed document on the registration and returns to the project step", async () => {
+  it("a replacement W-9 needs another review, a repeated callback keeps the release", async () => {
+    const released = {
+      fsa_review_requested_at: RELEASED,
+      fsa_released_at: RELEASED,
+      fsa_alerted_at: RELEASED,
+      o_fsa_signing_url: "https://example.org/sign",
+    };
+    const db = test_db.current!.db;
+    await db.update(registrations).set({ ...released, o_w9_doc_eid: "old" });
+    expect((await signed(MINE)).status).toBe(302);
+    expect((await signed(MINE)).status).toBe(302);
+    expect(await reg_get(RID)).toMatchObject({
+      o_w9_doc_eid: DOC,
+      fsa_review_requested_at: null,
+      fsa_released_at: null,
+      fsa_alerted_at: RELEASED,
+      o_fsa_signing_url: null,
+    });
+    await db.update(registrations).set(released);
+    expect((await signed(MINE)).status).toBe(302);
+    expect(await reg_get(RID)).toMatchObject(released);
+  });
+
+  it("keeps staff release on the first signed W-9 and returns to the project", async () => {
     const res = await signed(MINE);
 
-    expect((await reg_get(RID))?.o_w9_doc_eid).toBe(DOC);
+    expect(await reg_get(RID)).toMatchObject({
+      o_w9_doc_eid: DOC,
+      fsa_released_at: RELEASED,
+    });
     expect(res.headers.get("location")).toBe(`/register/${RID}/details`);
     // the applicant's own tax form stays as it was
     expect(user_update).not.toHaveBeenCalled();
   });
 
+  it("refuses a pending W-9 after staff withdraw release", async () => {
+    await test_db
+      .current!.db.update(registrations)
+      .set({ fsa_released_at: null });
+    expect((await signed(MINE)).status).toBe(409);
+    expect(request_graphql).not.toHaveBeenCalled();
+    expect((await reg_get(RID))?.o_w9_doc_eid).toBeNull();
+  });
+
   it.each([
     ["switches paths", { o_type: "501c3" }],
+    ["loses release", { fsa_released_at: null }],
+    [
+      "gets a different release",
+      { fsa_released_at: "2026-12-25T09:00:00.000Z" },
+    ],
     [
       "starts another W-9",
       { o_w9_weld_eid: "new-weld", o_w9_doc_eid: "new-doc" },

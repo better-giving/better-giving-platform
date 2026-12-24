@@ -36,6 +36,8 @@ const REG = {
   o_active_in_countries: [],
 };
 
+const RELEASED = { fsa_released_at: "2026-12-22T12:00:00.000Z" };
+
 const ANSWERED = {
   o_responsible_individuals: [
     {
@@ -204,7 +206,7 @@ describe("path b project step", () => {
   });
 
   test("keeps the people added and the budget draft across the W-9 trip", async () => {
-    const reg = { ...ANSWERED, o_responsible_individuals: null };
+    const reg = { ...ANSWERED, ...RELEASED, o_responsible_individuals: null };
     const w9_start = vi.fn(() => null);
     const screen = await render_step({
       reg: { ...reg, o_w9_doc_eid: null },
@@ -408,11 +410,39 @@ describe("path b project step", () => {
     });
   });
 
-  test("asks for the w-9 before it moves on", async () => {
+  test("saves project details without a W-9 before staff release", async () => {
+    let body: unknown;
+    const screen = await render_step({
+      reg: { ...ANSWERED, o_w9_doc_eid: null },
+      action: async ({ request }) => {
+        body = await request.json();
+        return null;
+      },
+    });
+
+    await expect
+      .element(screen.getByRole("heading", { name: "Tax form" }))
+      .not.toBeInTheDocument();
+    await screen.getByLabelText("Main costs").fill("School supplies");
+    await screen.getByRole("button", { name: "Continue" }).click();
+    await vi.waitFor(() =>
+      expect(body).toMatchObject({
+        update_type: "fs-details",
+        o_budget_costs: "School supplies",
+        o_responsible_individuals: ANSWERED.o_responsible_individuals,
+      })
+    );
+  });
+
+  test("requires a signed W-9 after staff release even with a stale draft", async () => {
+    sessionStorage.setItem(
+      `reg-project-draft:${RID}`,
+      JSON.stringify({ w9_signed: true })
+    );
     const action = vi.fn();
     const screen = await render_step({
       action,
-      reg: { ...ANSWERED, o_w9_doc_eid: null },
+      reg: { ...ANSWERED, ...RELEASED, o_w9_doc_eid: null },
     });
 
     await screen.getByRole("button", { name: "Continue", exact: true }).click();
@@ -427,7 +457,7 @@ describe("path b project step", () => {
     const w9_start = vi.fn(() =>
       resp.fail(502, "We couldn't open the W-9. Please try again later.")
     );
-    const screen = await render_step({ w9_start });
+    const screen = await render_step({ w9_start, reg: RELEASED });
 
     await screen.getByRole("button", { name: "Fill and sign W-9" }).click();
 
@@ -443,6 +473,9 @@ describe("path b project step", () => {
     const screen = await render_step({ reg: ANSWERED });
 
     await expect.element(screen.getByText("W-9 signed")).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Sign again" }))
+      .not.toBeInTheDocument();
     await expect
       .element(screen.getByRole("link", { name: /^Download/ }))
       .toHaveAttribute("href", "/api/anvil-doc/doc-group-1");

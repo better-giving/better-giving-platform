@@ -64,6 +64,20 @@ beforeEach(() => {
   routing.on = true;
 });
 
+it("keeps a direct release prompt off ordinary and incomplete drafts", async () => {
+  reg_get.mockResolvedValue(reg({ status: "01" }));
+  expect(await redirected_to("release")).toBe(DETAIL);
+  reg_get.mockResolvedValue(
+    reg({
+      status: "01",
+      o_type: "us-model-c",
+      fsa_review_requested_at: "2026-12-23T09:00:00.000Z",
+    })
+  );
+  expect(await redirected_to("release")).toBe(DETAIL);
+  expect(await redirected_to("approved")).toBe(DETAIL);
+});
+
 describe("the approve prompt opened by URL", () => {
   it("renders for an application in review with bank details", async () => {
     reg_get.mockResolvedValue(reg({}));

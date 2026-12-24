@@ -278,6 +278,9 @@ describe("update_action — fiscal sponsorship details", () => {
       o_project_activities: "Tutoring",
       o_project_locations: "Schools",
       o_results_publication: "Blog",
+      fsa_review_requested_at: SEEN_AT,
+      fsa_released_at: SEEN_AT,
+      fsa_alerted_at: SEEN_AT,
       o_fsa_template_eid: "first-template",
       o_fsa_signing_url: "https://anvil.test/sign",
       o_fsa_signed_doc_url: "https://anvil.test/download/doc",
@@ -314,6 +317,55 @@ describe("update_action — fiscal sponsorship details", () => {
         o_fsa_signed_doc_url: "https://anvil.test/download/doc",
         o_fsa_doc_eid: "doc",
         o_fsa_template_eid: "first-template",
+        fsa_released_at: SEEN_AT,
+      });
+    }
+  );
+
+  test.each([
+    [
+      "signer role",
+      project,
+      { update_type: "contact", r_org_role_other: "Trustee" },
+    ],
+    ["name", project, { update_type: "contact", r_first_name: "Jill" }],
+    [
+      "agreement",
+      project,
+      { update_type: "fsa-doc", o_project_purpose: "Arts" },
+    ],
+    [
+      "identity document",
+      project,
+      {
+        o_responsible_individuals: [
+          { ...person, id_doc: `${STORE}/docs/u-1/photo.pdf` },
+        ],
+      },
+    ],
+    [
+      "certificate",
+      corporation,
+      { o_good_standing_cert: `${STORE}/docs/u-1/new-cert.pdf` },
+    ],
+    ["budget", project, { o_budget_amount: 600 }],
+  ] as const)(
+    "changing %s before signing resets the release but preserves the alert",
+    async (_, details, edit) => {
+      await signed({
+        ...details,
+        o_w9_weld_eid: "pending",
+        o_fsa_doc_eid: null,
+        o_fsa_template_eid: null,
+        o_fsa_signing_url: null,
+        o_fsa_signed_doc_url: null,
+      });
+      expect((await save(edit)).status).toBe(302);
+      expect(await reg_get(RID)).toMatchObject({
+        o_w9_weld_eid: null,
+        fsa_review_requested_at: null,
+        fsa_released_at: null,
+        fsa_alerted_at: SEEN_AT,
       });
     }
   );

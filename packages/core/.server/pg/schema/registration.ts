@@ -67,6 +67,9 @@ export const registrations = pgTable(
     // the anvil template the row's packet was cast from: which version of the
     // agreement it holds. a packet with none stored holds the 2024 agreement.
     o_fsa_template_eid: text("o_fsa_template_eid"),
+    fsa_review_requested_at: timestamptz("fsa_review_requested_at"),
+    fsa_released_at: timestamptz("fsa_released_at"),
+    fsa_alerted_at: timestamptz("fsa_alerted_at"),
 
     // the u.s. fiscal sponsorship paths' own step. document columns hold the
     // same storage reference as `o_proof_of_reg`.

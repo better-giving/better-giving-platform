@@ -117,6 +117,7 @@ beforeEach(async () => {
   await test_db.current!.db.delete(registrations);
   vi.mocked(enqueue).mockClear();
   vi.mocked(gen_fsa_signing_url).mockClear();
+  vi.mocked(reg_id_from_signer_eid).mockReset();
   anvil_env.fsa_template_id = TPL_2024;
   anvil_env.fsa_2026_template_id = undefined;
   vi.mocked(get_session).mockResolvedValue({
@@ -159,6 +160,151 @@ const post_docs = (docs: IFsaDocs = DOCS) =>
       throw thrown;
     }
   );
+
+const corporation = {
+  ...READY,
+  o_type: "us-npo-no-irs-letter",
+  o_hq_country: "United States",
+  o_ein: "123456789",
+  o_incorporation_state: "Texas",
+  o_articles_of_incorporation: `${STORE}/docs/u-1/articles.pdf`,
+  o_good_standing_cert: `${STORE}/docs/u-1/cert.pdf`,
+  o_ein_letter: `${STORE}/docs/u-1/ein.pdf`,
+} as const;
+const project = {
+  ...READY,
+  o_type: "us-model-c",
+  o_hq_country: "United States",
+  o_registration_number: null,
+  o_responsible_individuals: [
+    {
+      name: "Jane Doe",
+      role: "Director",
+      email: EMAIL,
+      id_doc: `${STORE}/docs/u-1/passport.pdf`,
+    },
+  ],
+  o_budget_amount: 2000,
+  o_budget_costs: "Drilling",
+  o_payout_holder_type: "grantee",
+  o_w9_doc_eid: "w9",
+} satisfies Partial<typeof registrations.$inferInsert>;
+
+const corporation_docs = {
+  ...ATTACHMENT,
+  o_legal_entity_type: "Nonprofit corporation",
+  o_legal_name: "Test Org",
+  o_jurisdiction: "Texas",
+  o_project_budget_summary: "$2000",
+  o_project_individuals: "Jane Doe",
+};
+const project_docs = {
+  ...ATTACHMENT,
+  o_legal_entity_type: "Individual",
+  o_legal_name: "Jane Doe",
+  o_jurisdiction: "Texas",
+};
+
+const released = { fsa_review_requested_at: SEEN_AT, fsa_released_at: SEEN_AT };
+
+test.each([
+  ["corporation", corporation, corporation_docs],
+  ["project", { ...project, o_w9_doc_eid: null }, project_docs],
+] as const)(
+  "holds %s before signing and keeps retries on the same review",
+  async (_, identity, docs) => {
+    await seed("01", identity);
+    const res = await post_docs(docs);
+    expect(gen_fsa_signing_url).not.toHaveBeenCalled();
+    expect(res.headers.get("location")).toBe(`/register/${RID}/3`);
+    const held = await reg_get(RID);
+    expect(held).toMatchObject({
+      ...docs,
+      fsa_review_requested_at: expect.any(String),
+      fsa_released_at: null,
+      o_fsa_signing_url: null,
+      o_fsa_doc_eid: null,
+    });
+    expect(enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "reg-updated",
+        payload: expect.objectContaining({
+          id: RID,
+          fsa_review_requested_at: held!.fsa_review_requested_at,
+        }),
+      })
+    );
+    await post_docs(docs);
+    expect(await reg_get(RID)).toEqual(held);
+    expect(gen_fsa_signing_url).not.toHaveBeenCalled();
+  }
+);
+
+test("a U.S. draft marked international needs a choice before documents or signing", async () => {
+  await seed("01", { ...READY, o_hq_country: "United States" });
+  const url = new URL(`http://localhost/register/${RID}/3`);
+  const page = await loader({
+    ...doc_args(new Request(url)),
+    params: { reg_id: RID },
+    context: {} as any,
+  } as any);
+  expect(page).toBeInstanceOf(Response);
+  expect((page as Response).headers.get("location")).toBe("../identity");
+  expect((await post_docs()).headers.get("location")).toBe(
+    `/register/${RID}/identity`
+  );
+  expect(gen_fsa_signing_url).not.toHaveBeenCalled();
+  expect((await reg_get(RID))?.o_type).toBe("other");
+});
+
+test("a retry after enqueue fails delivers the saved request under the same key", async () => {
+  await seed("01", project);
+  vi.mocked(enqueue).mockRejectedValueOnce(new Error("queue unavailable"));
+  await expect(post_docs(project_docs)).rejects.toThrow("queue unavailable");
+  const held = await reg_get(RID);
+  await post_docs(project_docs);
+  expect(await reg_get(RID)).toEqual(held);
+  expect(enqueue).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(enqueue).mock.calls[1][0].dedupe).toEqual(
+    vi.mocked(enqueue).mock.calls[0][0].dedupe
+  );
+  expect(gen_fsa_signing_url).not.toHaveBeenCalled();
+});
+
+test("an admin posting new answers replaces the released packet with a review request, retaining the alert", async () => {
+  await seed("01", {
+    ...project,
+    ...project_docs,
+    ...released,
+    fsa_alerted_at: SEEN_AT,
+    o_w9_weld_eid: "pending",
+    o_fsa_doc_eid: "doc-old",
+    o_fsa_signing_url: "https://anvil.test/open",
+    o_fsa_signed_doc_url: "https://anvil.test/signed",
+    o_fsa_template_eid: TPL_2024,
+  });
+  vi.mocked(get_session).mockResolvedValue({
+    user: { id: "u-2", email: "admin@example.com", role: "admin" } as any,
+  });
+  const edited = { ...project_docs, o_project_purpose: "Changed purpose" };
+  expect((await post_docs(edited)).headers.get("location")).toBe(
+    `/register/${RID}/3`
+  );
+  expect(await reg_get(RID)).toMatchObject({
+    ...edited,
+    o_w9_weld_eid: null,
+    fsa_released_at: null,
+    fsa_review_requested_at: expect.any(String),
+    fsa_alerted_at: SEEN_AT,
+    o_fsa_doc_eid: null,
+    o_fsa_signing_url: null,
+    o_fsa_signed_doc_url: null,
+    o_fsa_template_eid: null,
+  });
+  await post_docs(edited);
+  expect(gen_fsa_signing_url).not.toHaveBeenCalled();
+  expect(enqueue).toHaveBeenCalledOnce();
+});
 
 describe("fsa action — documentation form", () => {
   test("returns the signer to the sign-result page when posted by a client navigation", async () => {
@@ -357,11 +503,20 @@ describe("fsa action — documentation form", () => {
     expect((await reg_get(RID))?.o_fsa_template_eid).toBe(TPL_2024);
   });
 
-  // the 2024 text has none of the conditions the u.s. paths are signed under
+  test("international signers keep the current agreement with the U.S. template configured", async () => {
+    await seed("01");
+    anvil_env.fsa_2026_template_id = "tpl-2026";
+    expect((await post_docs()).headers.get("location")).toBe(
+      "https://anvil.test/sign"
+    );
+    expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][3]).toBe(TPL_2024);
+  });
+
   test("a new signature takes the 2026 template over a 2024 packet", async () => {
     await seed("01", {
-      ...READY,
-      ...ATTACHMENT,
+      ...project,
+      ...project_docs,
+      ...released,
       o_fsa_template_eid: TPL_2024,
       o_fsa_signing_url: "https://anvil.test/first",
       o_fsa_doc_eid: "doc-0",
@@ -369,7 +524,7 @@ describe("fsa action — documentation form", () => {
     });
     anvil_env.fsa_2026_template_id = "tpl-2026";
 
-    await post_docs();
+    await post_docs(project_docs);
 
     expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][3]).toBe("tpl-2026");
     expect(await reg_get(RID)).toMatchObject({
@@ -382,15 +537,18 @@ describe("fsa action — documentation form", () => {
   // the 2026 agreement fills attachment a field by field: a
   // project-description-only row has nothing to fill it with
   test("refuses a 2026 packet when attachment a is unanswered", async () => {
-    await seed("01");
+    await seed("01", { ...project, ...released });
     anvil_env.fsa_2026_template_id = "tpl-2026";
 
-    const res = await post_docs();
+    const res = await post_docs({
+      ...project_docs,
+      o_project_purpose: undefined,
+    });
 
     expect(res.status).toBe(400);
     expect(gen_fsa_signing_url).not.toHaveBeenCalled();
     expect(await reg_get(RID)).toMatchObject({
-      o_registration_number: "before",
+      o_project_name: null,
       o_fsa_template_eid: null,
     });
     expect(enqueue).not.toHaveBeenCalled();
@@ -418,8 +576,76 @@ describe("fsa action — sign-result retry", () => {
       }
     );
 
-  // the eid names the application, not the url: owning a different one
-  // must not reach it.
+  test.each([
+    ["corporation", corporation, corporation_docs],
+    ["project", project, project_docs],
+  ] as const)(
+    "no default template for a released U.S. %s, including retries",
+    async (_, identity, docs) => {
+      await seed("01", {
+        ...identity,
+        ...docs,
+        ...released,
+        o_fsa_signing_url: "https://anvil.test/old",
+        o_fsa_template_eid: TPL_2024,
+      });
+      vi.mocked(reg_id_from_signer_eid).mockResolvedValue(RID);
+      for (const missing of [undefined, TPL_2024]) {
+        anvil_env.fsa_2026_template_id = missing;
+        expect((await post_docs(docs)).status).toBe(409);
+        expect((await post_eid()).status).toBe(409);
+        const url = new URL(`http://localhost/register/${RID}/3`);
+        const reg = await loader({
+          ...doc_args(new Request(url)),
+          params: { reg_id: RID },
+          context: {},
+        } as any);
+        expect(reg).toMatchObject({
+          fsa_released_at: null,
+          o_fsa_signing_url: undefined,
+        });
+      }
+      expect(gen_fsa_signing_url).not.toHaveBeenCalled();
+    }
+  );
+
+  test("even after release a project needs its W-9 to open or retry signing", async () => {
+    await seed("01", {
+      ...project,
+      ...project_docs,
+      ...released,
+      o_w9_doc_eid: null,
+    });
+    anvil_env.fsa_2026_template_id = "tpl-2026";
+    expect((await post_docs(project_docs)).status).toBe(400);
+    expect((await post_eid()).headers.get("location")).toBe(
+      `/register/${RID}/3`
+    );
+    expect(gen_fsa_signing_url).not.toHaveBeenCalled();
+    expect(reg_id_from_signer_eid).not.toHaveBeenCalled();
+  });
+
+  test("a held application returns to the agreement step without contacting Anvil", async () => {
+    await seed("01", {
+      ...project,
+      ...project_docs,
+      fsa_review_requested_at: SEEN_AT,
+      o_fsa_doc_eid: "doc-0",
+    });
+    vi.mocked(reg_id_from_signer_eid).mockResolvedValue(RID);
+    const res = await post_eid();
+    expect(res.headers.get("location")).toBe(`/register/${RID}/3`);
+    expect(reg_id_from_signer_eid).not.toHaveBeenCalled();
+    expect(gen_fsa_signing_url).not.toHaveBeenCalled();
+  });
+
+  test("a signer on a different application cannot be retried", async () => {
+    await seed("01", { ...READY, ...DOCS });
+    vi.mocked(reg_id_from_signer_eid).mockResolvedValue("other-registration");
+    expect((await post_eid()).status).toBe(403);
+    expect(gen_fsa_signing_url).not.toHaveBeenCalled();
+  });
+
   test("refuses another user's signer with 403 and mints nothing", async () => {
     await seed("01");
     vi.mocked(reg_id_from_signer_eid).mockResolvedValue(RID);
@@ -441,12 +667,14 @@ describe("fsa action — sign-result retry", () => {
       ...DOCS,
       o_fsa_signing_url: "https://anvil.test/expired",
       o_fsa_doc_eid: "doc-0",
-    } as Partial<typeof READY>);
+    });
     vi.mocked(reg_id_from_signer_eid).mockResolvedValue(RID);
 
+    anvil_env.fsa_2026_template_id = "tpl-2026";
     const res = await post_eid();
 
     expect(res.headers.get("location")).toBe("https://anvil.test/sign");
+    expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][3]).toBe(TPL_2024);
     expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][1]).toMatchObject({
       email: EMAIL,
       agreement: { registration_number: "after" },
@@ -462,12 +690,12 @@ describe("fsa action — sign-result retry", () => {
 
   test("reissues a 2024 packet from the 2026 template", async () => {
     await seed("01", {
-      ...READY,
-      ...DOCS,
-      ...ATTACHMENT,
+      ...corporation,
+      ...corporation_docs,
+      ...released,
       o_fsa_doc_eid: "doc-0",
       o_fsa_template_eid: TPL_2024,
-    } as Partial<typeof READY>);
+    });
     vi.mocked(reg_id_from_signer_eid).mockResolvedValue(RID);
     anvil_env.fsa_2026_template_id = "tpl-2026";
 
@@ -477,14 +705,12 @@ describe("fsa action — sign-result retry", () => {
     expect((await reg_get(RID))?.o_fsa_template_eid).toBe("tpl-2026");
   });
 
-  // an application from before attachment a was asked has answers to add, and
-  // the retry page has no fields for them
   test("sends a retry with attachment a unanswered to the agreement step", async () => {
     await seed("01", {
-      ...READY,
-      ...DOCS,
+      ...project,
+      ...released,
       o_fsa_doc_eid: "doc-0",
-    } as Partial<typeof READY>);
+    });
     vi.mocked(reg_id_from_signer_eid).mockResolvedValue(RID);
     anvil_env.fsa_2026_template_id = "tpl-2026";
 
@@ -499,27 +725,62 @@ describe("fsa action — sign-result retry", () => {
 describe("agreement step — an unsigned packet", () => {
   // the form reopens a signing link the loader hands it when no answer changed
   test.each([
-    ["the current template", "tpl-2026", "https://anvil.test/open"],
-    ["an earlier template", TPL_2024, undefined],
-    ["no recorded template", null, undefined],
-  ])("cast from %s", async (_, o_fsa_template_eid, resumed) => {
-    await seed("01", {
-      ...READY,
-      ...DOCS,
-      o_fsa_signing_url: "https://anvil.test/open",
-      o_fsa_doc_eid: "doc-0",
-      o_fsa_template_eid,
-    } as Partial<typeof READY>);
-    anvil_env.fsa_2026_template_id = "tpl-2026";
+    [
+      "a released U.S. application",
+      { ...project, ...project_docs, ...released },
+      "tpl-2026",
+      "https://anvil.test/open",
+    ],
+    [
+      "a superseded U.S. template",
+      { ...project, ...project_docs, ...released },
+      TPL_2024,
+      undefined,
+    ],
+    [
+      "a U.S. packet without a template",
+      { ...project, ...project_docs, ...released },
+      null,
+      undefined,
+    ],
+    [
+      "a held U.S. application",
+      { ...project, ...project_docs, fsa_review_requested_at: SEEN_AT },
+      "tpl-2026",
+      undefined,
+    ],
+    [
+      "an international application",
+      { ...READY, ...DOCS },
+      TPL_2024,
+      "https://anvil.test/open",
+    ],
+    [
+      "an international packet without a template",
+      { ...READY, ...DOCS },
+      null,
+      "https://anvil.test/open",
+    ],
+  ] as const)(
+    "cast from %s",
+    async (_, fields, o_fsa_template_eid, resumed) => {
+      await seed("01", {
+        ...fields,
+        o_fsa_signing_url: "https://anvil.test/open",
+        o_fsa_doc_eid: "doc-0",
+        o_fsa_template_eid,
+      });
+      anvil_env.fsa_2026_template_id = "tpl-2026";
 
-    const url = new URL(`http://localhost/register/${RID}/3`);
-    const reg = await loader({
-      ...doc_args(new Request(url)),
-      params: { reg_id: RID },
-      context: {} as any,
-    } as any);
+      const url = new URL(`http://localhost/register/${RID}/3`);
+      const reg = await loader({
+        ...doc_args(new Request(url)),
+        params: { reg_id: RID },
+        context: {} as any,
+      } as any);
 
-    expect(reg).toMatchObject({ id: RID });
-    expect((reg as any).o_fsa_signing_url).toBe(resumed);
-  });
+      expect(reg).toMatchObject({ id: RID });
+      expect((reg as any).o_fsa_signing_url).toBe(resumed);
+    }
+  );
 });

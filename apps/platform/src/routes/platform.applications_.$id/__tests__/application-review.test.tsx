@@ -891,6 +891,49 @@ describe("u.s. fiscal sponsorship applications", () => {
     o_fsa_signed_doc_url: "https://example.com/signed.pdf",
   };
 
+  it.each(["us-model-c", "us-npo-no-irs-letter"] as const)(
+    "offers only signing release on held %s applications",
+    async (o_type) => {
+      const id = await seed_reg({
+        ...ALL_FIELDS,
+        ...ATTACHMENT_A,
+        status: "01",
+        o_type,
+        o_bank_id: null,
+        o_bank_statement: null,
+        fsa_review_requested_at: "2026-12-23T09:00:00.000Z",
+      });
+      const screen = await render_review_live(id);
+      await expect.element(screen.getByText("Agreement review")).toBeVisible();
+      await expect
+        .element(screen.getByRole("link", { name: "Allow signing" }))
+        .toHaveAttribute("href", `/platform/applications/${id}/release`);
+      await expect
+        .element(screen.getByRole("link", { name: /^(Approve|Reject)$/ }))
+        .not.toBeInTheDocument();
+      await expect
+        .element(screen.getByText("Signed agreement"))
+        .not.toBeInTheDocument();
+    }
+  );
+
+  it("shows release without offering a final verdict while the applicant resumes", async () => {
+    const id = await seed_reg({
+      ...ALL_FIELDS,
+      status: "01",
+      o_type: "us-model-c",
+      o_bank_id: null,
+      fsa_released_at: "2026-12-23T10:00:00.000Z",
+    });
+    const screen = await render_review_live(id);
+    await expect.element(screen.getByText("Signing allowed")).toBeVisible();
+    await expect
+      .element(
+        screen.getByRole("link", { name: /^(Approve|Reject|Allow signing)$/ })
+      )
+      .not.toBeInTheDocument();
+  });
+
   it("path b: shows its w-9, a government id per person, attachment a and whose name the account is in", async () => {
     await seed_user();
     set_authed();
@@ -1032,6 +1075,17 @@ describe("u.s. fiscal sponsorship applications", () => {
     });
     const screen = await render_review(id);
 
+    await expect
+      .element(
+        screen.getByText("U.S. nonprofit corporation without 501(c)(3) status")
+      )
+      .toBeVisible();
+    await expect
+      .element(screen.getByText("Nonprofit registration doc"))
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText("Registration No."))
+      .not.toBeInTheDocument();
     for (const doc of ["articles.pdf", "good-standing.pdf", "cp575.pdf"]) {
       await expect
         .element(screen.getByRole("link", { name: new RegExp(doc) }))

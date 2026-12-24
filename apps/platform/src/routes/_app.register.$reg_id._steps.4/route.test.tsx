@@ -715,6 +715,8 @@ describe("registration step 4: choose how you get paid", () => {
           .current!.db.update(registrations)
           .set({
             o_type: "us-model-c",
+            fsa_review_requested_at: "2026-12-23T09:00:00.000Z",
+            fsa_released_at: "2026-12-23T10:00:00.000Z",
             o_ein: null,
             o_responsible_individuals: [
               {

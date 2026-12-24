@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
 import { create_test_db } from "../test-utils/pglite";
 
-// 0116 adds the U.S. fiscal sponsorship paths' columns to registrations.
-test("0116 adds nullable columns and leaves an existing registration as it was", async () => {
-  const pre = await create_test_db({ stop_before: "0116" });
+// 0117 adds the U.S. fiscal sponsorship paths' columns to registrations.
+test("0117 adds nullable columns and leaves an existing registration as it was", async () => {
+  const pre = await create_test_db({ stop_before: "0117" });
   try {
     await pre.client.query(
       `insert into registrations (id, r_id, status, o_type, o_fsa_doc_eid, updated_at)

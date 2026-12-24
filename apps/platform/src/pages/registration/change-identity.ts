@@ -4,7 +4,10 @@ import { getValidatedFormData } from "remix-hook-form";
 import { safeParse } from "valibot";
 import { to_auth } from "#/.server/auth";
 import { reg_user } from "#/pages/registration/data/reg-user";
-import { wizard_exit } from "#/pages/registration/data/step-loader";
+import {
+  current_version,
+  wizard_exit,
+} from "#/pages/registration/data/step-loader";
 import {
   type IDuplicate,
   identity_payload,
@@ -119,6 +122,9 @@ export const change_identity = async (
   if (replaced) {
     // an agreement signed against a different legal identity is not evidence
     // for this one, in either direction.
+    attrs.fsa_review_requested_at = null;
+    attrs.fsa_released_at = null;
+    attrs.o_w9_weld_eid = null;
     attrs.o_fsa_template_eid = null;
     attrs.o_fsa_signing_url = null;
     attrs.o_fsa_signed_doc_url = null;
@@ -139,7 +145,6 @@ export const change_identity = async (
     attrs.o_ein_letter = null;
     if (switched && reg.o_type === "us-model-c") {
       attrs.o_w9_doc_eid = null;
-      attrs.o_w9_weld_eid = null;
       attrs.o_responsible_individuals = null;
       attrs.o_payout_holder_type = null;
       attrs.o_payout_holder_name = null;
@@ -153,7 +158,13 @@ export const change_identity = async (
   }
 
   // a submit committing since the read must not be pulled back to draft
-  const updated = await reg_update_from(db, rid, EDITABLE, attrs);
+  const updated = await reg_update_from(
+    db,
+    rid,
+    EDITABLE,
+    attrs,
+    current_version(reg)
+  );
   if (!updated.won) return closed(updated.row);
   await enqueue(msg("reg-updated", updated.row));
 

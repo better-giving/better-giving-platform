@@ -41,8 +41,7 @@ export const dollars = (x: string) => {
 };
 
 /** path b: who runs the project, its w-9, budget, and whose name the payout
- * account is in. the w-9 is signed on anvil, so the form only holds whether
- * it is. */
+ * account is in. null defers the w-9 until staff release. */
 export const project_fv = v.pipe(
   v.object({
     people: v.pipe(
@@ -50,9 +49,11 @@ export const project_fv = v.pipe(
       v.minLength(1, "Add at least one person."),
       v.maxLength(MAX_PEOPLE, `Add at most ${MAX_PEOPLE} people.`)
     ),
-    w9_signed: v.pipe(
-      v.boolean(),
-      v.check((x) => x, "required")
+    w9_signed: v.nullable(
+      v.pipe(
+        v.boolean(),
+        v.check((x) => x, "required")
+      )
     ),
     budget_mode: v.picklist(budget_modes, "required"),
     budget_doc: fileOutput(),

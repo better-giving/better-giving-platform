@@ -7,18 +7,34 @@ import {
   is_2026_fsa_template,
 } from "#/.server/registration/gen-fsa-signing-url/template";
 import { reg_id_from_signer_eid } from "#/.server/registration/helpers";
-import { wizard_exit } from "#/pages/registration/data/step-loader";
+import {
+  current_version,
+  wizard_exit,
+} from "#/pages/registration/data/step-loader";
 import { roles } from "#/routes/_app.register.$reg_id._steps.1/constants";
 import { resp } from "@/helpers/https";
 import { msg } from "@/queue";
 import type { IFsaSigner, IReg } from "@/reg";
 import { agreement_of } from "@/reg/agreement";
 import { Progress } from "@/reg/progress";
-import { fsa_docs_or_signer, type IFsaDocs, reg_id } from "@/reg/schema";
+import {
+  awaiting_fsa_review,
+  EDITABLE,
+  fs_details_type,
+  fsa_docs_or_signer,
+  type IFsaDocs,
+  needs_us_choice,
+  reg_id,
+} from "@/reg/schema";
 import { FOREIGN_DOC, may_store_doc } from "$/doc-access";
 import { stripe as stripe_env } from "$/env";
 import { enqueue } from "$/kit/queue";
-import { reg_fsa_packet, reg_get } from "$/pg/queries/registration";
+import { db } from "$/pg/db";
+import {
+  reg_fsa_packet,
+  reg_get,
+  reg_update_from,
+} from "$/pg/queries/registration";
 
 /** who signs, and over which answers: the row as it stands, with the
  * agreement form's answers on top when the form is what posted. undefined
@@ -57,6 +73,61 @@ const attachment_answered = (signer: IFsaSigner): boolean => {
   ].every((v) => v.trim().length > 0);
 };
 
+const same_answers = (
+  reg: Partial<Record<keyof IFsaDocs, string | null>>,
+  docs: IFsaDocs
+) =>
+  (Object.keys(docs) as (keyof IFsaDocs)[]).every(
+    (key) => (reg[key] ?? "") === (docs[key] ?? "")
+  );
+
+const request_review = async (reg: IReg, docs: IFsaDocs) => {
+  const back = `${href("/register/:reg_id", { reg_id: reg.id })}/3`;
+  if (
+    awaiting_fsa_review(reg) &&
+    same_answers(reg, docs) &&
+    !reg.o_fsa_doc_eid &&
+    !reg.o_fsa_signing_url &&
+    !reg.o_fsa_signed_doc_url
+  ) {
+    // A retry after a failed enqueue must use the original queue dedupe key.
+    if (!reg.fsa_alerted_at) await enqueue(msg("reg-updated", reg));
+    return redirect(back);
+  }
+  const { won, row } = await reg_update_from(
+    db,
+    reg.id,
+    EDITABLE,
+    {
+      ...docs,
+      status: "01",
+      fsa_review_requested_at: new Date().toISOString(),
+      fsa_released_at: null,
+      o_w9_weld_eid: null,
+      o_fsa_signing_url: null,
+      o_fsa_signed_doc_url: null,
+      o_fsa_doc_eid: null,
+      o_fsa_template_eid: null,
+    },
+    current_version(reg)
+  );
+  if (!row) throw resp.status(409, "This application is no longer available.");
+  if (!won) {
+    const exit = wizard_exit(row, 3);
+    if (exit) return redirect(exit);
+    if (
+      row.o_type !== reg.o_type ||
+      !row.fsa_review_requested_at ||
+      row.fsa_released_at ||
+      !same_answers(row, docs)
+    ) {
+      throw resp.status(409, "This application changed. Reload and try again.");
+    }
+  }
+  if (won || !row.fsa_alerted_at) await enqueue(msg("reg-updated", row));
+  return redirect(back);
+};
+
 /** the step 3 documentation form and the sign-result page's retry both post
  * here: the first with the documents as json, the second with the signer eid
  * of a packet it wants reissued. */
@@ -74,14 +145,9 @@ export const action: ActionFunction = async ({ request, params, url }) => {
   if (p1.issues) throw resp.status(400, p1.issues[0].message);
   const docs_or_eid = p1.output;
 
-  let rid: string;
-  if (typeof docs_or_eid === "string") {
-    rid = await reg_id_from_signer_eid(docs_or_eid);
-  } else {
-    const p2 = safeParse(reg_id, params.reg_id);
-    if (p2.issues) throw resp.status(400, p2.issues[0].message);
-    rid = p2.output;
-  }
+  const p2 = safeParse(reg_id, params.reg_id);
+  if (p2.issues) throw resp.status(400, p2.issues[0].message);
+  const rid = p2.output;
 
   const reg = await reg_get(rid);
   if (!reg) throw resp.status(404, `registration not found: ${rid}`);
@@ -96,16 +162,26 @@ export const action: ActionFunction = async ({ request, params, url }) => {
     if (!own) throw resp.status(400, FOREIGN_DOC);
   }
 
-  // read-side only, so nothing is written before anvil: a packet for an
-  // application in review or approved is one nobody should be signing. the
-  // packet write re-checks it.
   const exit = wizard_exit(reg, 3);
   if (exit) return redirect(exit);
-  const signer = signer_of(
-    reg,
-    typeof docs_or_eid === "string" ? undefined : docs_or_eid
-  );
-  const template_eid = fsa_template_eid();
+  if (needs_us_choice(reg)) {
+    return redirect(href("/register/:reg_id/identity", { reg_id: rid }));
+  }
+  const docs = typeof docs_or_eid === "string" ? undefined : docs_or_eid;
+  const signer = signer_of(reg, docs);
+  if (
+    fs_details_type(reg.o_type) &&
+    (!reg.fsa_released_at || (docs && !same_answers(reg, docs)))
+  ) {
+    if (!docs)
+      return redirect(`${href("/register/:reg_id", { reg_id: rid })}/3`);
+    if (!signer)
+      throw resp.status(400, "Answer every question on the agreement.");
+    return request_review(reg, docs);
+  }
+  const template_eid = fsa_template_eid(reg.o_type);
+  if (!template_eid)
+    throw resp.status(409, "The agreement is not ready for signing.");
   if (
     !signer ||
     (is_2026_fsa_template(template_eid) && !attachment_answered(signer))
@@ -120,6 +196,12 @@ export const action: ActionFunction = async ({ request, params, url }) => {
     );
   }
 
+  if (
+    typeof docs_or_eid === "string" &&
+    (await reg_id_from_signer_eid(docs_or_eid)) !== rid
+  ) {
+    throw resp.status(403);
+  }
   const from = new URL(url);
   from.pathname = href("/register/:reg_id/sign-result", { reg_id: rid });
   from.search = "";

@@ -1,5 +1,5 @@
 {
-  "id": "605faec4-cf9f-4f3b-a389-fc89fd97541e",
+  "id": "3514d602-4b26-412d-94e1-504732f14d83",
   "prevId": "f16f18a2-aed1-4d47-83f9-206124c47f30",
   "version": "7",
   "dialect": "postgresql",
@@ -8597,6 +8597,24 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "arrived_minor": {
+          "name": "arrived_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "arrived_currency": {
+          "name": "arrived_currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fee_minor": {
+          "name": "fee_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -9447,138 +9465,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "o_fsa_template_eid": {
-          "name": "o_fsa_template_eid",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_incorporation_state": {
-          "name": "o_incorporation_state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_articles_of_incorporation": {
-          "name": "o_articles_of_incorporation",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_good_standing_cert": {
-          "name": "o_good_standing_cert",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_ein_letter": {
-          "name": "o_ein_letter",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_responsible_individuals": {
-          "name": "o_responsible_individuals",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_budget_doc": {
-          "name": "o_budget_doc",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_budget_amount": {
-          "name": "o_budget_amount",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_budget_costs": {
-          "name": "o_budget_costs",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_payout_holder_name": {
-          "name": "o_payout_holder_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_payout_holder_type": {
-          "name": "o_payout_holder_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_w9_weld_eid": {
-          "name": "o_w9_weld_eid",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_w9_doc_eid": {
-          "name": "o_w9_doc_eid",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_legal_name": {
-          "name": "o_legal_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_jurisdiction": {
-          "name": "o_jurisdiction",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_project_name": {
-          "name": "o_project_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_project_purpose": {
-          "name": "o_project_purpose",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_project_activities": {
-          "name": "o_project_activities",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_project_locations": {
-          "name": "o_project_locations",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_project_budget_summary": {
-          "name": "o_project_budget_summary",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_project_individuals": {
-          "name": "o_project_individuals",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "o_results_publication": {
-          "name": "o_results_publication",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "o_bank_id": {
           "name": "o_bank_id",
           "type": "text",
@@ -9727,21 +9613,6 @@
           "columns": [
             {
               "expression": "o_fsa_doc_eid",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "registrations_o_w9_doc_eid_idx": {
-          "name": "registrations_o_w9_doc_eid_idx",
-          "columns": [
-            {
-              "expression": "o_w9_doc_eid",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

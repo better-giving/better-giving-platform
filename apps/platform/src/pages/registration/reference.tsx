@@ -17,7 +17,7 @@ export default function Reference({ id, classes = "" }: Props) {
       className={`${classes} w-full py-4 px-6 text-sm text-left md:text-center md:text-gray-11 md:border-t md:border-hairline`}
     >
       <div className="relative">
-        <span className="font-semibold mr-2">Your registration number:</span>
+        <span className="font-semibold mr-2">Registration reference</span>
         <span className="block mt-1 md:inline md:mt-0">{id}</span>
 
         {/* hidden outside the Tooltip: a glyph hidden inside it would leave
@@ -38,17 +38,17 @@ export default function Reference({ id, classes = "" }: Props) {
           type="button"
           aria-label={
             isTooltipOpen
-              ? "Hide what this number is for"
-              : "Show what this number is for"
+              ? "Hide what this reference is for"
+              : "Show what this reference is for"
           }
           aria-expanded={isTooltipOpen}
           aria-controls={tooltip_id}
           onClick={() => {
             setIsTooltipOpen((p) => !p);
           }}
-          className="absolute -right-1 top-1/2 transform -translate-y-1/2 md:hidden"
+          className="absolute -right-1 top-1/2 transform -translate-y-1/2 p-1.5 md:hidden"
         >
-          <DrawerIcon is_open={isTooltipOpen} className="icon-xl" />
+          <DrawerIcon is_open={isTooltipOpen} className="icon-sm" />
         </button>
       </div>
       <p
@@ -63,4 +63,4 @@ export default function Reference({ id, classes = "" }: Props) {
 }
 
 const tooltip =
-  "Enter this number on the registration page to continue from where you finished.";
+  "Enter this reference on the registration page to resume your application.";

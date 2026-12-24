@@ -86,8 +86,7 @@ export type TOrgType = v.InferOutput<typeof org_type>;
 /** each org type as the applicant picks it and staff read it */
 export const org_type_labels: Record<TOrgType, string> = {
   "501c3": "U.S. 501(c)(3) nonprofit",
-  "us-npo-no-irs-letter":
-    "U.S. nonprofit corporation without an IRS determination letter",
+  "us-npo-no-irs-letter": "U.S. nonprofit corporation without 501(c)(3) status",
   "us-model-c":
     "U.S. individual, unincorporated group, or company running a charitable project",
   other: "Organization based outside the U.S.",
@@ -101,6 +100,18 @@ export const is_fs_type = (t: TOrgType | null | undefined) =>
  * path a, the project for path b */
 export const fs_details_type = (t: TOrgType | null | undefined) =>
   t === "us-npo-no-irs-letter" || t === "us-model-c";
+
+/** A completed U.S. sponsorship intake awaiting release for signing. */
+export const awaiting_fsa_review = (
+  reg: Pick<
+    IReg,
+    "o_type" | "status" | "fsa_review_requested_at" | "fsa_released_at"
+  >
+) =>
+  fs_details_type(reg.o_type) &&
+  reg.status === "01" &&
+  !!reg.fsa_review_requested_at &&
+  !reg.fsa_released_at;
 
 /** whether staff send this path's payouts by hand: the agreement pays path b
  * grantees in installments that staff approve against the project's budget */
@@ -169,6 +180,17 @@ export const ein_type = (t: TOrgType | null | undefined) =>
 /** what the duplicate check matches a u.s. type on and what
  * `npos.hq_country` stores */
 export const US_COUNTRY = "United States";
+
+/** An editable U.S. application marked international needs a deliberate
+ * choice before collecting documents. Issued packets keep their own path. */
+export const needs_us_choice = (reg: IReg) =>
+  !!reg.status &&
+  EDITABLE.includes(reg.status) &&
+  reg.o_type === "other" &&
+  reg.o_hq_country === US_COUNTRY &&
+  !reg.o_fsa_doc_eid &&
+  !reg.o_fsa_signing_url &&
+  !reg.o_fsa_signed_doc_url;
 
 /** a person answerable for a path b project and its money, as stored in
  * `o_responsible_individuals`; `id_doc` is their government id upload */
@@ -521,6 +543,9 @@ export interface IRegUpdateables
 }
 
 export interface IRegUpdateInternal {
+  fsa_review_requested_at?: string | null;
+  fsa_released_at?: string | null;
+  fsa_alerted_at?: string | null;
   o_fsa_signing_url?: string;
   o_fsa_signed_doc_url?: string;
   o_fsa_doc_eid?: string;

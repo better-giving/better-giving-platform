@@ -72,11 +72,16 @@ vi.mock("$/kit/wise", () => ({
   },
 }));
 
+const templates = vi.hoisted(() => ({
+  fsa_template_id: "international",
+  fsa_2026_template_id: "us" as string | undefined,
+}));
 const routing = vi.hoisted(() => ({ on: true }));
 vi.mock("$/env", async (importOriginal) => {
   const env = await importOriginal<typeof import("$/env")>();
   return {
     ...env,
+    anvil: templates,
     stripe: {
       ...env.stripe,
       get connect_routing() {
@@ -114,8 +119,9 @@ import { user_ctx } from "#/.server/auth";
 import { handle_reg_updated } from "#/routes/api.q-handler.$event/handle-reg";
 import { update_or_create_company } from "#/routes/api.q-handler.$event/handle-reg/hubspot";
 import { DEDUPE_WINDOW_MS, enqueue } from "$/kit/queue";
+import { bg_sales } from "$/kit/slack";
 import { wise } from "$/kit/wise";
-import { reg_get } from "$/pg/queries/registration";
+import { reg_get, regs } from "$/pg/queries/registration";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { action } from "./route";
 
@@ -260,9 +266,153 @@ const project = {
   o_budget_amount: 500,
   o_w9_doc_eid: "w9",
   o_payout_holder_type: "grantee",
+  fsa_review_requested_at: "2026-12-23T09:00:00.000Z",
+  fsa_released_at: "2026-12-23T10:00:00.000Z",
   o_fsa_signing_url: "https://s/sign",
   o_fsa_signed_doc_url: "https://s/signed",
 } satisfies typeof registrations.$inferInsert;
+
+describe("staff review before signing", () => {
+  const version = "2026-12-23T09:00:00.000Z";
+  const hold = async () => {
+    await test_db.current!.db.update(registrations).set({
+      ...project,
+      status: "01",
+      updated_at: version,
+      fsa_released_at: null,
+      o_fsa_signing_url: null,
+      o_fsa_signed_doc_url: null,
+    });
+    return (await reg_get(RID))!;
+  };
+  const release = async (role: string, updated_at = version) => {
+    const res = await Promise.resolve(
+      action({
+        request: new Request(
+          `http://localhost/platform/applications/${RID}/release`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ updated_at }),
+          }
+        ),
+        params: { id: RID, verdict: "release" },
+        context: { get: () => ({ role, email: "reviewer@example.org" }) },
+      } as any)
+    ).catch((err: unknown) => {
+      if (err instanceof Response) return err;
+      throw err;
+    });
+    return (res as Response).status;
+  };
+
+  test("staff cannot release an application without a distinct U.S. template", async () => {
+    await hold();
+    try {
+      for (const missing of [undefined, templates.fsa_template_id]) {
+        templates.fsa_2026_template_id = missing;
+        expect(await release("admin")).toBe(409);
+        expect((await reg_get(RID))?.fsa_released_at).toBeNull();
+      }
+    } finally {
+      templates.fsa_2026_template_id = "us";
+    }
+  });
+
+  test("only staff can release the version they reviewed and release cannot approve", async () => {
+    await hold();
+    expect(await release("user")).toBe(403);
+    expect(await release("admin", "2026-12-22T09:00:00.000Z")).toBe(409);
+    expect((await verdict("approved")).status).toBe(409);
+    expect((await reg_get(RID))?.fsa_released_at).toBeNull();
+    expect(await release("admin")).toBe(302);
+    const row = await reg_get(RID);
+    expect(row?.fsa_released_at).toBeTruthy();
+    expect(row).toMatchObject({
+      status: "01",
+      o_fsa_signing_url: null,
+      status_approved_npo_id: null,
+    });
+    expect(await release("admin")).toBe(409);
+    expect(enqueued).toHaveLength(0);
+    expect(send_email).not.toHaveBeenCalled();
+  });
+
+  test("a nonprofit without an IRS letter triggers its own alert and release", async () => {
+    await hold();
+    await test_db.current!.db.update(registrations).set({
+      o_type: "us-npo-no-irs-letter",
+      o_ein: "123456789",
+      o_legal_entity_type: "Nonprofit corporation",
+      o_incorporation_state: "Maine",
+      o_articles_of_incorporation: "https://s/articles",
+      o_ein_letter: "https://s/letter",
+      o_good_standing_cert: "https://s/cert",
+      o_project_budget_summary: "$10,000 for textbooks",
+      o_project_individuals: "Jane Doe",
+    });
+    const alert = vi.mocked(bg_sales.send_alert).mockClear();
+    const row = (await reg_get(RID))!;
+    await Promise.all([handle_reg_updated(row), handle_reg_updated(row)]);
+    expect(alert).toHaveBeenCalledOnce();
+    expect(await release("admin")).toBe(302);
+    expect((await reg_get(RID))?.fsa_released_at).toBeTruthy();
+    await handle_reg_updated(row);
+    expect(alert).toHaveBeenCalledOnce();
+  });
+
+  test("a complete project can be released to fill out its W-9", async () => {
+    await hold();
+    await test_db
+      .current!.db.update(registrations)
+      .set({ o_w9_doc_eid: null, updated_at: version });
+    expect(await release("admin")).toBe(302);
+    expect((await reg_get(RID))?.fsa_released_at).toBeTruthy();
+  });
+
+  test("an incomplete intake cannot be released", async () => {
+    await hold();
+    await test_db
+      .current!.db.update(registrations)
+      .set({ o_budget_amount: null, updated_at: version });
+    expect(await release("admin")).toBe(409);
+    expect((await reg_get(RID))?.fsa_released_at).toBeNull();
+  });
+
+  test("the first held update alerts staff once across redeliveries and later saves", async () => {
+    const row = await hold();
+    const alert = vi.mocked(bg_sales.send_alert).mockClear();
+    await handle_reg_updated(row);
+    await handle_reg_updated(row);
+    await handle_reg_updated({ ...row, updated_at: new Date().toISOString() });
+    expect(alert).toHaveBeenCalledOnce();
+    expect(alert.mock.calls[0][0].action?.url).toContain(
+      `/platform/applications/${RID}`
+    );
+    expect((await reg_get(RID))?.updated_at).toBe(version);
+    expect(send_email).not.toHaveBeenCalled();
+  });
+
+  test("a refused alert leaves the application visible and held", async () => {
+    const row = await hold();
+    const alert = vi
+      .mocked(bg_sales.send_alert)
+      .mockClear()
+      .mockRejectedValueOnce(new Error("refused"));
+    await handle_reg_updated(row);
+    await handle_reg_updated(row);
+    expect(alert).toHaveBeenCalledOnce();
+    expect(report_error).toHaveBeenCalled();
+    expect((await regs()).items).toMatchObject([
+      {
+        id: RID,
+        status: "01",
+        fsa_review_requested_at: version,
+        fsa_released_at: null,
+      },
+    ]);
+  });
+});
 
 describe("approve", () => {
   test("keeps the project grantee number off the company record", async () => {
