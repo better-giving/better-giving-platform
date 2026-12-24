@@ -579,4 +579,12 @@ describe("path b project step", () => {
       .element(screen.getByRole("link", { name: /^Download/ }))
       .toHaveAttribute("href", "/api/anvil-doc/doc-group-1");
   });
+
+  test("offers to sign the w-9 again once the project is released", async () => {
+    const screen = await render_step({ reg: { ...ANSWERED, ...RELEASED } });
+
+    await expect
+      .element(screen.getByRole("button", { name: "Sign again" }))
+      .toBeVisible();
+  });
 });

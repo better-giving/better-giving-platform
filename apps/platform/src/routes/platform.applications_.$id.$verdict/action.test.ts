@@ -272,6 +272,34 @@ const project = {
   o_fsa_signed_doc_url: "https://s/signed",
 } satisfies typeof registrations.$inferInsert;
 
+const no_irs_letter = {
+  ...project,
+  o_type: "us-npo-no-irs-letter",
+  o_ein: "123456789",
+  o_registration_number: null,
+  o_legal_entity_type: "Nonprofit corporation",
+  o_incorporation_state: "Delaware",
+  o_articles_of_incorporation: "r2://private/docs/u-1/articles.pdf",
+  o_good_standing_cert: "r2://private/docs/u-1/good-standing.pdf",
+  o_ein_letter: "r2://private/docs/u-1/ein-letter.pdf",
+  o_project_budget_summary: "salaries and supplies",
+  o_project_individuals: "Jane Doe",
+} satisfies typeof registrations.$inferInsert;
+
+const international = {
+  ...IN_REVIEW,
+  o_type: "other",
+  o_ein: null,
+  o_hq_country: "Kenya",
+  o_registration_number: "kn-123",
+  o_legal_entity_type: "Trust",
+  o_project_description: "Clean water for rural schools",
+  r_proof_of_identity: "https://s/passport.pdf",
+  o_proof_of_reg: "https://s/registration.pdf",
+  o_fsa_signing_url: "https://s/sign",
+  o_fsa_signed_doc_url: "https://s/signed",
+} satisfies typeof registrations.$inferInsert;
+
 describe("staff review before signing", () => {
   const version = "2026-12-23T09:00:00.000Z";
   const hold = async () => {
@@ -452,13 +480,31 @@ describe("approve", () => {
   });
 
   test.each([
-    ["a sponsored project waits for a wire staff send", project, "manual_wire"],
-    ["any other nonprofit is paid by the grants run", {}, "wise"],
-  ] as const)("%s", async (_, fields, payout_method) => {
+    [
+      "a sponsored project waits for a wire staff send",
+      project,
+      { fiscal_sponsored: true, payout_method: "manual_wire" },
+    ],
+    [
+      "a 501(c)(3) is unsponsored and paid by the grants run",
+      {},
+      { fiscal_sponsored: false, payout_method: "wise" },
+    ],
+    [
+      "a nonprofit without an IRS letter is sponsored and paid by the grants run",
+      no_irs_letter,
+      { fiscal_sponsored: true, payout_method: "wise" },
+    ],
+    [
+      "an international organization is sponsored and paid by the grants run",
+      international,
+      { fiscal_sponsored: true, payout_method: "wise" },
+    ],
+  ] as const)("%s", async (_, fields, listing) => {
     const db = test_db.current!.db;
     await db.update(registrations).set({ ...IN_REVIEW, ...fields });
     expect((await verdict("approved")).status).toBe(302);
-    expect(await db.select().from(npos)).toMatchObject([{ payout_method }]);
+    expect(await db.select().from(npos)).toMatchObject([listing]);
   });
 
   test("approval files the registration's bank as the default, and refuses nothing over whose account it is", async () => {
@@ -727,19 +773,7 @@ describe("approve", () => {
 
   test("a nonprofit without an IRS letter is listed under its EIN and paid by the grants run", async () => {
     const db = test_db.current!.db;
-    await db.update(registrations).set({
-      ...project,
-      o_type: "us-npo-no-irs-letter",
-      o_ein: "123456789",
-      o_registration_number: null,
-      o_legal_entity_type: "Nonprofit corporation",
-      o_incorporation_state: "Delaware",
-      o_articles_of_incorporation: "r2://private/docs/u-1/articles.pdf",
-      o_good_standing_cert: "r2://private/docs/u-1/good-standing.pdf",
-      o_ein_letter: "r2://private/docs/u-1/ein-letter.pdf",
-      o_project_budget_summary: "salaries and supplies",
-      o_project_individuals: "Jane Doe",
-    });
+    await db.update(registrations).set(no_irs_letter);
 
     expect((await verdict("approved")).status).toBe(302);
     expect(await db.select().from(npos)).toMatchObject([

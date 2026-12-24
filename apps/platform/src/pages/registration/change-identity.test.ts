@@ -231,3 +231,112 @@ test("a 501(c)(3) that is really a project drops its EIN", async () => {
     o_ein: null,
   });
 });
+
+/** every column a replaced identity clears, each holding a value */
+const ON_FILE = {
+  fsa_review_requested_at: "2026-09-01T00:00:00.000Z",
+  fsa_released_at: "2026-09-02T00:00:00.000Z",
+  o_w9_weld_eid: "weld",
+  o_fsa_template_eid: "us-template",
+  o_fsa_signing_url: "https://anvil.test/sign",
+  o_fsa_signed_doc_url: "https://anvil.test/signed",
+  o_fsa_doc_eid: "packet",
+  o_legal_entity_type: "Nonprofit corporation",
+  o_proof_of_reg: "https://s/registration.pdf",
+  o_legal_name: "Test Org Inc",
+  o_jurisdiction: "Delaware",
+  o_incorporation_state: "Delaware",
+  o_articles_of_incorporation: "https://s/articles.pdf",
+  o_good_standing_cert: "https://s/good-standing.pdf",
+  o_ein_letter: "https://s/ein-letter.pdf",
+};
+
+const NO_IRS_LETTER = {
+  o_type: "us-npo-no-irs-letter",
+  o_ein: "123456789",
+} as const;
+
+const KENYAN = {
+  o_type: "other",
+  o_hq_country: "Kenya",
+  o_ein: null,
+  o_registration_number: "kn-123",
+} as const;
+
+type TStored = Partial<typeof registrations.$inferInsert>;
+
+const seed_on_file = async (stored: TStored) => {
+  await seed("01");
+  await test_db
+    .current!.db.update(registrations)
+    .set({ ...ON_FILE, ...stored });
+};
+
+test.each<[string, TStored, Record<string, string>]>([
+  ["a 501(c)(3)", {}, { o_type: "501c3", o_ein: "123456789" }],
+  ["a nonprofit without an IRS letter", NO_IRS_LETTER, NO_IRS_LETTER],
+  [
+    "a project",
+    { o_type: "us-model-c", o_ein: null } as const,
+    { o_type: "us-model-c" },
+  ],
+  [
+    "an international organization",
+    KENYAN,
+    {
+      o_type: "other",
+      o_hq_country: "Kenya",
+      o_registration_number: "kn-123",
+    },
+  ],
+])(
+  "%s saving the same identity keeps its review, release and agreement",
+  async (_, stored, identity) => {
+    await seed_on_file(stored);
+
+    expect(location(await reidentify(identity))).toMatch(/^\.\.\/\d$/);
+
+    expect(await reg_get(RID)).toMatchObject(ON_FILE);
+  }
+);
+
+test.each<[string, TStored, Record<string, string>, TStored]>([
+  [
+    "EIN",
+    NO_IRS_LETTER,
+    { o_type: "us-npo-no-irs-letter", o_ein: "987654321" },
+    { o_ein: "987654321" },
+  ],
+  [
+    "registration number",
+    KENYAN,
+    {
+      o_type: "other",
+      o_hq_country: "Kenya",
+      o_registration_number: "kn-999",
+    },
+    { o_registration_number: "kn-999" },
+  ],
+  [
+    "country",
+    KENYAN,
+    {
+      o_type: "other",
+      o_hq_country: "Uganda",
+      o_registration_number: "kn-123",
+    },
+    { o_hq_country: "Uganda" },
+  ],
+])(
+  "a new %s under the same type clears review, release and agreement",
+  async (_, stored, identity, moved) => {
+    await seed_on_file(stored);
+
+    await reidentify(identity);
+
+    expect(await reg_get(RID)).toMatchObject({
+      ...moved,
+      ...Object.fromEntries(Object.keys(ON_FILE).map((k) => [k, null])),
+    });
+  }
+);

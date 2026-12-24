@@ -145,22 +145,25 @@ describe("InternationalFsaForm", () => {
   });
 });
 
+/** path a, released by staff, with a packet waiting for its signature */
+const RELEASED = {
+  o_type: "us-npo-no-irs-letter",
+  o_name: "Texas Helpers Inc",
+  o_incorporation_state: "Texas",
+  o_project_name: "River cleanup",
+  o_project_purpose: "Clean the river",
+  o_project_activities: "Weekly cleanups",
+  o_project_locations: "Texas",
+  o_project_budget_summary: "$20,000 for supplies",
+  o_project_individuals: "Ann Lee, director",
+  o_results_publication: "A yearly report",
+  fsa_released_at: "2026-12-24T10:00:00Z",
+  o_fsa_signing_url: "#resume-signature",
+} as const;
+
 describe("FsaForm", () => {
   it("resumes an unchanged signing link without creating another packet", async () => {
-    const screen = await render_form({
-      o_type: "us-npo-no-irs-letter",
-      o_name: "Texas Helpers Inc",
-      o_incorporation_state: "Texas",
-      o_project_name: "River cleanup",
-      o_project_purpose: "Clean the river",
-      o_project_activities: "Weekly cleanups",
-      o_project_locations: "Texas",
-      o_project_budget_summary: "$20,000 for supplies",
-      o_project_individuals: "Ann Lee, director",
-      o_results_publication: "A yearly report",
-      fsa_released_at: "2026-12-24T10:00:00Z",
-      o_fsa_signing_url: "#resume-signature",
-    });
+    const screen = await render_form(RELEASED);
     const original = location.href;
     try {
       await screen.getByRole("button", { name: "Sign" }).click();
@@ -169,6 +172,35 @@ describe("FsaForm", () => {
     } finally {
       history.replaceState(history.state, "", original);
     }
+  });
+
+  it("submits an edited answer for review instead of resuming the old signing link", async () => {
+    const screen = await render_form(RELEASED);
+    const original = location.href;
+    try {
+      await screen.getByLabelText(/^Purpose/).fill("Clean the whole river");
+      await screen.getByRole("button", { name: "Submit for review" }).click();
+      await vi.waitFor(() =>
+        expect(posted.body).toMatchObject({
+          o_project_purpose: "Clean the whole river",
+        })
+      );
+      expect(location.hash).not.toBe("#resume-signature");
+    } finally {
+      history.replaceState(history.state, "", original);
+    }
+  });
+
+  it("continues to banking with a signed agreement and unchanged answers", async () => {
+    const screen = await render_form({
+      ...RELEASED,
+      o_fsa_signed_doc_url: "https://docs.test/signed.pdf",
+    });
+
+    await screen.getByRole("button", { name: "Continue" }).click();
+
+    await expect.element(screen.getByText("Banking")).toBeVisible();
+    expect(posted.body).toBeNull();
   });
 
   it("path b: an individual moves a responsible individual's account to their legal name before resuming signing", async () => {
