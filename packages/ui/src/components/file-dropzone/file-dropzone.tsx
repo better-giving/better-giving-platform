@@ -204,6 +204,9 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
       value={api}
       ref={root_ref}
       className={`${props.classes ?? ""} scroll-mt-24`}
+      // zag cancels stray drops outside the root and leaves those inside it to
+      // the drop area, so the browser would open a file dropped on the rest
+      onDrop={(ev) => ev.preventDefault()}
     >
       {props.label}
       {!props.document_hint && (
@@ -255,6 +258,9 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
                 refocus.current = true;
                 setFile(undefined);
                 set_replace_err(undefined);
+                // zag reports a refused file only when it differs from the last
+                // one it holds, so a refused Replace would mute the same pick
+                api.clearFiles();
                 props.onChange("");
               }}
             >

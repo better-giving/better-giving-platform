@@ -402,6 +402,20 @@ describe("Progress — u.s. fiscal sponsorship paths", () => {
     expect(r.step).toBe(4);
   });
 
+  it.each([
+    "r_proof_of_identity",
+    "o_proof_of_reg",
+    "o_registration_number",
+    "o_legal_entity_type",
+  ] as const)("holds `other` at the agreement without its %s", (key) => {
+    const complete = reg(intl_identity, contact, org, fsa_docs);
+    expect(progress(complete).docs_fsa).toBeDefined();
+
+    const r = progress({ ...complete, [key]: undefined });
+    expect(r.docs_fsa).toBeUndefined();
+    expect(r.step).toBe(3);
+  });
+
   it("holds `other` until attachment a is answered", () => {
     const { o_project_description: _, ...no_description } = fsa_docs;
     const { o_project_purpose: __, ...partial } = grantee;
