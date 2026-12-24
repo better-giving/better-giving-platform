@@ -15,11 +15,6 @@
             "id": "bg_pricing",
             "url": "https://better.giving/pricing",
             "title": "Better Giving pricing"
-          },
-          {
-            "id": "bg_fundraisers",
-            "url": "https://better.giving/campaigns",
-            "title": "Better Giving campaigns"
           }
         ]
       },
@@ -3779,12 +3774,6 @@
           "checked": "2026-11-16"
         },
         {
-          "id": "bg_fundraisers",
-          "url": "https://better.giving/campaigns",
-          "title": "Better Giving campaigns",
-          "checked": "2026-11-16"
-        },
-        {
           "id": "ncn",
           "url": "https://www.councilofnonprofits.org/pressreleases/online-fundraising-platforms-endorse-national-principles-protect-nonprofits-and",
           "title": "National Council of Nonprofits, Online Fundraising Platforms Endorse National Principles to Protect Nonprofits and Donors (October 20, 2026)",
@@ -4068,14 +4057,6 @@
           "checked": "2026-11-16",
           "http_status": null,
           "load_note": null
-        },
-        {
-          "id": "bg_fundraisers",
-          "url": "https://better.giving/campaigns",
-          "title": "Better Giving campaigns",
-          "checked": "2026-11-16",
-          "http_status": "200 (browser)",
-          "load_note": "curl 429 (Vercel checkpoint), loads in a browser and lists live fundraisers. Fact itself is Tim's statement, Better Giving, Oct 2026"
         }
       ],
       "last_verified": "2026-11-16"
