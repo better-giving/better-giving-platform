@@ -32,7 +32,7 @@ export const meta: Route.MetaFunction = () => [
 ];
 export default function TermsNonprofits2026Oct() {
   return (
-    <div className="page prose lg:prose-lg py-20">
+    <main className="page prose lg:prose-lg py-20">
       <p>
         These are the Nonprofit Organization Terms of Use effective from{" "}
         {EFFECTIVE} until {SUPERSEDED}. The version that replaces them is at{" "}
@@ -835,6 +835,6 @@ export default function TermsNonprofits2026Oct() {
           </ol>
         </li>
       </ol>
-    </div>
+    </main>
   );
 }

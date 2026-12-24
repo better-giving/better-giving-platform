@@ -24,7 +24,7 @@ export const meta: Route.MetaFunction = () =>
   });
 export default function TermsNonprofits() {
   return (
-    <div className="page prose lg:prose-lg py-20">
+    <main className="page prose lg:prose-lg py-20">
       <i className="text-gray-11 text-right block">Effective {EFFECTIVE}</i>
       <h2 className="text-center">
         <span className="block">Better Giving</span>
@@ -883,6 +883,6 @@ export default function TermsNonprofits() {
           </ol>
         </li>
       </ol>
-    </div>
+    </main>
   );
 }
