@@ -132,6 +132,16 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
     (edit_button(index) ?? add_ref.current)?.focus();
   }, [people.value]);
 
+  // a failed submit focuses the first invalid field in the order the names
+  // were first registered, so register them all here in the order they render
+  register("budget_mode");
+  const { field: budget_doc } = useController({ control, name: "budget_doc" });
+  const { field: budget_amount } = useController({
+    control,
+    name: "budget_amount",
+  });
+  register("budget_costs");
+  register("payout");
   const { field: payout_person } = useController({
     control,
     name: "payout_person",
@@ -168,11 +178,6 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
       payout_person.onChange("");
     }
   };
-  const { field: budget_doc } = useController({ control, name: "budget_doc" });
-  const { field: budget_amount } = useController({
-    control,
-    name: "budget_amount",
-  });
   const [budget_mode, payout] = useWatch({
     control,
     name: ["budget_mode", "payout"],
