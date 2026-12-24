@@ -163,10 +163,8 @@ jobs:
 
       # vitest runs platform's suite in browser mode (@vitest/browser-playwright,
       # chromium), so it needs the chromium build the lockfile's playwright
-      # expects. the runner image has it, so this downloads nothing. after a
-      # playwright bump, every run downloads the new build but skips apt, until
-      # the image is republished. a runner without ~/.cache/ms-playwright gets
-      # the full install, apt packages included.
+      # expects. playwright downloads that build only if it's missing. runners
+      # without ~/.cache/ms-playwright also install the apt packages.
       - name: Install Chromium if the image lacks it
         run: |
           deps=--with-deps
