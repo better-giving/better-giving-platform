@@ -6,13 +6,14 @@ import { mailto_fields } from "#/__tests__/fixtures/mailto";
 import { TurnstileProvider } from "#/components/turnstile";
 import { mswWorker } from "#/setup-tests-browser";
 import { emails } from "@/constants/common";
+import { base_url } from "@/constants/env";
 import type { IraQcdDonationDetails } from "../types";
 import { IraQcdCheckout } from "./ira-qcd";
 
-const PROFILE_URL = "https://test.example.com/org/1";
+const PROFILE_URL = "https://test.example.com/org/20";
 
 const don_mock = vi.hoisted(() => ({
-  recipient: { id: "1", name: "Boys & Girls Club #7 (100% volunteer)" },
+  recipient: { id: "20", name: "Boys & Girls Club #7 (100% volunteer)" },
   source: "bg-marketplace",
   mode: "live",
   config: null as {
@@ -69,7 +70,7 @@ describe("ira qcd checkout", () => {
   });
 
   test("a campaign stays on the transfer line and the nonprofit stays in the terms", async () => {
-    don_mock.recipient.name = "Harbor Nonprofit";
+    don_mock.recipient.name = "Harbor Nonprofit Inc.";
     don_mock.config = {
       campaign_name: "Winter Drive",
       campaign_url: "https://test.example.com/org/harbor/winter",
@@ -84,11 +85,19 @@ describe("ira qcd checkout", () => {
     expect(
       (project.element() as HTMLElement).parentElement?.textContent
     ).toContain("/org/harbor/winter");
+    const terms = screen.getByText(/as a recommendation for Harbor Nonprofit/);
+    await expect.element(terms).toBeVisible();
     await expect
-      .element(
-        screen.getByText(/grants unrestricted funds to Harbor Nonprofit/)
-      )
-      .toBeVisible();
+      .element(terms)
+      .toMatchTextContent(
+        "100% of your donation is tax-deductible to the extent allowed by US law. Your donation is made to Better Giving, a US 501(c)(3) charity, as a recommendation for Harbor Nonprofit Inc. Better Giving makes the final decision and may grant it to another eligible charity."
+      );
+    await expect
+      .element(terms.getByRole("link", { name: "Terms of Service" }))
+      .toHaveAttribute("href", `${base_url}/terms-of-use/`);
+    await expect
+      .element(terms.getByRole("link", { name: "Privacy Policy" }))
+      .toHaveAttribute("href", `${base_url}/privacy-policy/`);
   });
 
   const refuse = (body: object) =>

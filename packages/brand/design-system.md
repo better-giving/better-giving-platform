@@ -1688,7 +1688,7 @@ one a multiple of `--spacing`, two of them on its half-step. The icon source is
 | `icon-xs` | 12px | a glyph inside `text-xs` copy: the external-link mark, a pencil in a dense row |
 | `icon-sm` | 14px | a glyph beside `text-sm` copy: an arrow in a link, a check in a list |
 | `icon-md` | 16px | the default: a glyph beside body text, in a menu row, in a `btn-sm` |
-| `icon-lg` | 18px | a glyph riding inside a control: a back chevron, a CTA's arrow, a `+`/`−` toggle, a check in a claim |
+| `icon-lg` | 18px | a glyph riding inside a control: a CTA's arrow, a `+`/`−` toggle, a check in a claim |
 | `icon-xl` | 20px | a standalone glyph: a close `X`, a field ornament, a status spinner |
 | `icon-2xl` | 24px | the biggest glyph still sized against what holds it: a modal's close `X`, a carousel chevron, a mark in a dense card |
 

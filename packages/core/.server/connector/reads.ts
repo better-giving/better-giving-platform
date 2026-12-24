@@ -418,7 +418,7 @@ function form_of(row: FormRow, npo_id: number) {
     row.recipient_fund_id !== null && row.fund_owner === npo_id;
   return {
     id: row.id,
-    // the form's label; `name` is the recipient donors see. the admin list's
+    // the form's label; `name` is the recipient's at creation. the admin list's
     // fallback, so an unlabelled form reads as it does there
     name: row.tag || row.name,
     // the donor page turns away only an inactive form; a null status is live

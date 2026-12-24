@@ -10,7 +10,7 @@ export function BackBtn({
       {...props}
       className={`flex relative -left-1.5 text-sm items-center font-medium text-(--form-primary) hover:underline disabled:text-gray-11 aria-disabled:text-gray-11 ${className}`}
     >
-      <ChevronLeft className="icon-lg" />
+      <ChevronLeft className="icon-sm" />
       <span>Go back</span>
     </button>
   );
