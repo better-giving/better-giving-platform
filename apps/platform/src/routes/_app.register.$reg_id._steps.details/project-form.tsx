@@ -458,7 +458,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
           name="payout"
           error={
             personal_account
-              ? "Choose the legal name on your agreement."
+              ? "choose the legal name on your agreement"
               : errors.payout?.message
           }
         >
