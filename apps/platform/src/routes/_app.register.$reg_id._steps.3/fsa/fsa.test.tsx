@@ -10,6 +10,7 @@ vi.mock("#/helpers/upload-file", () => ({
 import { createRoutesStub, useNavigate } from "react-router";
 import { ProjectForm } from "#/routes/_app.register.$reg_id._steps.details/project-form";
 import type { IReg } from "@/reg";
+import { InternationalFsaForm } from "./international";
 import { FsaForm } from "./index";
 
 const posted = { body: null as unknown };
@@ -17,6 +18,7 @@ const posted = { body: null as unknown };
 async function render_form(reg: Partial<IReg>) {
   posted.body = null;
   const application = { id: "r1", ...reg } as IReg;
+  const Agreement = reg.o_type === "other" ? InternationalFsaForm : FsaForm;
   const Stub = createRoutesStub([
     {
       path: "/register/:reg_id",
@@ -24,7 +26,7 @@ async function render_form(reg: Partial<IReg>) {
       children: [
         {
           path: "3",
-          Component: () => <FsaForm reg={application} />,
+          Component: () => <Agreement reg={application} />,
         },
         {
           path: "3/fsa",
@@ -69,21 +71,27 @@ const fill_attachment = async (screen: TScreen) => {
   await screen.getByLabelText(/^Project name/).fill("River cleanup");
   await screen.getByLabelText(/^Purpose/).fill("Clean the river");
   await screen.getByLabelText(/^Main activities/).fill("Weekly cleanups");
-  await screen
-    .getByLabelText(/^(Countries and locations|Project locations)/)
-    .fill("Sacramento");
+  await screen.getByLabelText(/^Project locations/).fill("Sacramento");
   await screen
     .getByLabelText(/^How results are made public/)
     .fill("A yearly report");
 };
 
-describe("FsaForm", () => {
-  it("continues to banking with a signed agreement that has no Attachment A", async () => {
+const INTERNATIONAL = {
+  o_type: "other",
+  o_name: "Org",
+  o_hq_country: "Kenya",
+  o_registration_number: "reg-12345",
+  o_legal_entity_type: "Trust",
+  o_project_description: "River cleanup",
+  r_proof_of_identity: "https://docs.test/id.pdf",
+  o_proof_of_reg: "https://docs.test/registration.pdf",
+} as const;
+
+describe("InternationalFsaForm", () => {
+  it("continues to banking with a signed agreement", async () => {
     const screen = await render_form({
-      o_type: "other",
-      o_name: "Org",
-      o_hq_country: "Kenya",
-      o_project_description: "River cleanup",
+      ...INTERNATIONAL,
       o_fsa_signed_doc_url: "https://docs.test/signed.pdf",
     });
 
@@ -93,6 +101,51 @@ describe("FsaForm", () => {
     expect(posted.body).toBeNull();
   });
 
+  it("asks for one project description and sends only its own answers", async () => {
+    const screen = await render_form(INTERNATIONAL);
+
+    const about = screen.getByLabelText(/charitable activities/i);
+    await about.clear();
+    await screen.getByRole("button", { name: "Sign" }).click();
+    await expect.element(about).toHaveFocus();
+    expect(posted.body).toBeNull();
+
+    await about.fill("Clean the river");
+    await screen.getByRole("button", { name: "Sign" }).click();
+    await vi.waitFor(() =>
+      expect(posted.body).toEqual({
+        o_registration_number: "reg-12345",
+        o_legal_entity_type: "Trust",
+        o_project_description: "Clean the river",
+        r_proof_of_identity: INTERNATIONAL.r_proof_of_identity,
+        o_proof_of_reg: INTERNATIONAL.o_proof_of_reg,
+      })
+    );
+  });
+
+  it("focuses the first invalid FileDropzone (proof of identity)", async () => {
+    const screen = await render_form({
+      ...INTERNATIONAL,
+      r_proof_of_identity: undefined,
+    });
+
+    await screen.getByRole("button", { name: /sign/i }).click();
+
+    // focus-on-error lands on the drop area, the part that is role=button and
+    // carries the name derived from the visible label — the root announces
+    // nothing, and the hidden input is aria-hidden by zag's own design.
+    await vi.waitFor(() => {
+      const active = document.activeElement;
+      const dropzone = screen.container.querySelectorAll(
+        "[data-scope='file-upload'][data-part='dropzone']"
+      )[0];
+      expect(active).toBe(dropzone);
+      expect(active?.getAttribute("aria-label")).toBe("Government issued ID");
+    });
+  });
+});
+
+describe("FsaForm", () => {
   it("resumes an unchanged signing link without creating another packet", async () => {
     const screen = await render_form({
       o_type: "us-npo-no-irs-letter",
@@ -116,33 +169,6 @@ describe("FsaForm", () => {
     } finally {
       history.replaceState(history.state, "", original);
     }
-  });
-
-  it("another country: focuses the first invalid FileDropzone (proof of identity)", async () => {
-    const screen = await render_form({
-      o_type: "other",
-      o_name: "Org",
-      o_hq_country: "Kenya",
-      o_registration_number: "reg-12345",
-    });
-
-    // the grantee's text answers above the dropzones are filled, so the first
-    // invalid field is the proof of identity whatever is wrong below it
-    await screen.getByLabelText(/^Entity type/).fill("Trust");
-
-    await screen.getByRole("button", { name: /sign/i }).click();
-
-    // focus-on-error lands on the drop area, the part that is role=button and
-    // carries the name derived from the visible label — the root announces
-    // nothing, and the hidden input is aria-hidden by zag's own design.
-    await vi.waitFor(() => {
-      const active = document.activeElement;
-      const dropzone = screen.container.querySelectorAll(
-        "[data-scope='file-upload'][data-part='dropzone']"
-      )[0];
-      expect(active).toBe(dropzone);
-      expect(active?.getAttribute("aria-label")).toBe("Government issued ID");
-    });
   });
 
   it("path b: an individual moves a responsible individual's account to their legal name before resuming signing", async () => {

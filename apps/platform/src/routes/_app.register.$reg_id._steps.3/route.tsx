@@ -8,6 +8,7 @@ import { fs_details_type, needs_us_choice } from "@/reg/schema";
 import { stripe as stripe_env } from "$/env";
 import type { Route } from "./+types/route";
 import { FsaForm } from "./fsa";
+import { InternationalFsaForm } from "./fsa/international";
 
 export { ErrorBoundary } from "#/components/error";
 
@@ -49,10 +50,9 @@ export const loader = async (args: Route.LoaderArgs) => {
 export const action = update_action(next_step[3]);
 
 export default function Page({ loaderData: reg }: Route.ComponentProps) {
-  return (
-    <FsaForm
-      key={fs_details_type(reg.o_type) ? reg.updated_at : undefined}
-      reg={reg}
-    />
+  return fs_details_type(reg.o_type) ? (
+    <FsaForm key={reg.updated_at} reg={reg} />
+  ) : (
+    <InternationalFsaForm reg={reg} />
   );
 }

@@ -8,20 +8,12 @@ export const use_rhf = ({ reg }: Props) => {
   const model_c = reg.o_type === "us-model-c";
   const entity_types = us_entity_types(reg.o_type);
   const init: FV = {
-    proof_of_identity: reg.r_proof_of_identity ?? "",
-    proof_of_reg: reg.o_proof_of_reg ?? "",
     o_legal_name: reg.o_legal_name || reg.o_name || "",
     // a path a grantee is a nonprofit corporation by the path's definition
     o_legal_entity_type:
       reg.o_legal_entity_type || (path_a ? (entity_types[0] ?? "") : ""),
     o_jurisdiction:
-      reg.o_jurisdiction ||
-      (path_a
-        ? reg.o_incorporation_state
-        : reg.o_type === "other"
-          ? reg.o_hq_country
-          : "") ||
-      "",
+      reg.o_jurisdiction || (path_a ? reg.o_incorporation_state : "") || "",
     o_registration_number: reg.o_registration_number ?? "",
     o_project_name: reg.o_project_name ?? "",
     o_project_purpose: reg.o_project_purpose ?? "",
@@ -47,8 +39,6 @@ export const use_rhf = ({ reg }: Props) => {
     defaultValues: init,
   });
 
-  const { field: poi } = useController({ control, name: "proof_of_identity" });
-  const { field: por } = useController({ control, name: "proof_of_reg" });
   const { field: entity_type } = useController({
     control,
     name: "o_legal_entity_type",
@@ -63,8 +53,6 @@ export const use_rhf = ({ reg }: Props) => {
     handleSubmit,
     errors,
     isDirty,
-    poi,
-    por,
     entity_type,
     entity_types,
     jurisdiction,
