@@ -453,6 +453,47 @@ describe("path b project step", () => {
     expect(action).not.toHaveBeenCalled();
   });
 
+  test("saves a changed payee after staff release without a signed W-9", async () => {
+    let body: unknown;
+    const screen = await render_step({
+      reg: { ...ANSWERED, ...RELEASED, o_w9_doc_eid: null },
+      action: async ({ request }) => {
+        body = await request.json();
+        return null;
+      },
+    });
+
+    await screen.getByText(/^The legal name on your agreement/).click();
+    await screen.getByRole("button", { name: "Continue" }).click();
+
+    await vi.waitFor(() =>
+      expect(body).toMatchObject({
+        o_payout_holder_type: "grantee",
+        o_payout_holder_name: null,
+      })
+    );
+  });
+
+  test("still requires the W-9 when the only new entry is one a save leaves out", async () => {
+    // a budget file kept from before the applicant went back to a summary
+    sessionStorage.setItem(
+      `reg-project-draft:${RID}`,
+      JSON.stringify({ budget_doc: "https://docs.test/unused-budget.pdf" })
+    );
+    const action = vi.fn();
+    const screen = await render_step({
+      action,
+      reg: { ...ANSWERED, ...RELEASED, o_w9_doc_eid: null },
+    });
+
+    await screen.getByRole("button", { name: "Continue" }).click();
+
+    await expect
+      .element(screen.getByText("required", { exact: true }))
+      .toBeVisible();
+    expect(action).not.toHaveBeenCalled();
+  });
+
   test("says the w-9 couldn't open, and to try again later", async () => {
     const w9_start = vi.fn(() =>
       resp.fail(502, "We couldn't open the W-9. Please try again later.")
@@ -587,6 +628,27 @@ describe("path b project step", () => {
     await cleanup();
     const released = await render_step({ reg: { ...ANSWERED, ...RELEASED } });
     await expect.element(released.getByText(warning)).toBeVisible();
+  });
+
+  test("warns that a change means signing again once the agreement is signed", async () => {
+    const screen = await render_step({
+      reg: {
+        ...ANSWERED,
+        ...RELEASED,
+        o_fsa_signed_doc_url: "https://docs.test/signed.pdf",
+      },
+    });
+
+    await expect
+      .element(
+        screen.getByText(
+          "If you change anything here, we'll review the application again and you'll need to sign the agreement again."
+        )
+      )
+      .toBeVisible();
+    await expect
+      .element(screen.getByText(/before you can sign/))
+      .not.toBeInTheDocument();
   });
 
   test("offers to sign the w-9 again once the project is released", async () => {

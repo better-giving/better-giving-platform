@@ -928,6 +928,9 @@ describe("u.s. fiscal sponsorship applications", () => {
     const screen = await render_review_live(id);
     await expect.element(screen.getByText("Signing allowed")).toBeVisible();
     await expect
+      .element(screen.getByText("Not signed yet.", { exact: true }))
+      .toBeVisible();
+    await expect
       .element(
         screen.getByRole("link", { name: /^(Approve|Reject|Allow signing)$/ })
       )
@@ -975,7 +978,13 @@ describe("u.s. fiscal sponsorship applications", () => {
         screen.getByRole("definition").filter({ hasText: "Maria Lopez" })
       )
       .toBeVisible();
-    await expect.element(screen.getByText(/^Not signed yet\./)).toBeVisible();
+    await expect
+      .element(
+        screen.getByText(
+          "Not signed yet. The applicant signs it once signing is allowed."
+        )
+      )
+      .toBeVisible();
   });
 
   it("path b: shows its w-9, a government id per person, attachment a and whose name the account is in", async () => {

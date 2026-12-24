@@ -84,6 +84,28 @@ const defaults_of = (reg: IReg): IProjectFv => {
   };
 };
 
+/** the answers a save sends: only the chosen budget and payout */
+const update_of = (fv: IProjectFv): TRegUpdate => {
+  const upload = fv.budget_mode === "upload";
+  return {
+    update_type: "fs-details",
+    o_responsible_individuals: fv.people.map((p) => ({
+      name: p.name,
+      role: p.role,
+      email: p.email,
+      id_doc: p.id_doc,
+    })),
+    o_budget_doc: upload ? fv.budget_doc : null,
+    o_budget_amount: upload ? null : dollars(fv.budget_amount),
+    o_budget_costs: upload ? null : fv.budget_costs.trim() || null,
+    o_payout_holder_type: fv.payout,
+    o_payout_holder_name: fv.payout === "person" ? fv.payout_person : null,
+  };
+};
+
+const answers_changed = (fv: IProjectFv, reg: IReg) =>
+  JSON.stringify(update_of(fv)) !== JSON.stringify(update_of(defaults_of(reg)));
+
 const validate_project = valibotResolver(project_fv);
 
 /** path b: who runs the project, its w-9, its budget, and whose name the
@@ -104,7 +126,9 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
       validate_project(
         {
           ...values,
-          w9_signed: w9_status(reg),
+          // saving a change withdraws the release, and can clear a signed w-9,
+          // so the w-9 waits for the next release
+          w9_signed: answers_changed(values, reg) ? null : w9_status(reg),
           ...(values.budget_mode === "upload"
             ? { budget_amount: "", budget_costs: "" }
             : { budget_doc: "" }),
@@ -242,22 +266,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
   const submit: SubmitHandler<IProjectFv> = (fv) => {
     if (busy || personal_account) return;
     if (!isDirty && done) return navigate(`../${steps.fsa}`);
-    const upload = fv.budget_mode === "upload";
-    const update: TRegUpdate = {
-      update_type: "fs-details",
-      o_responsible_individuals: fv.people.map((p) => ({
-        name: p.name,
-        role: p.role,
-        email: p.email,
-        id_doc: p.id_doc,
-      })),
-      o_budget_doc: upload ? fv.budget_doc : null,
-      o_budget_amount: upload ? null : dollars(fv.budget_amount),
-      o_budget_costs: upload ? null : fv.budget_costs || null,
-      o_payout_holder_type: fv.payout,
-      o_payout_holder_name: fv.payout === "person" ? fv.payout_person : null,
-    };
-    step.submit(update);
+    step.submit(update_of(fv));
   };
 
   return (
@@ -269,8 +278,10 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
         <h2 className="text-xl mb-2">Project details</h2>
         <p className="text-sm text-gray-11">
           Who runs the project, its budget, and who gets paid.
-          {reg.fsa_released_at &&
-            " If you change anything here, we'll review the application again before you can sign."}
+          {reg.o_fsa_signed_doc_url
+            ? " If you change anything here, we'll review the application again and you'll need to sign the agreement again."
+            : reg.fsa_released_at &&
+              " If you change anything here, we'll review the application again before you can sign."}
         </p>
 
         <h3 className="text-lg mt-10 mb-1">Responsible individuals</h3>

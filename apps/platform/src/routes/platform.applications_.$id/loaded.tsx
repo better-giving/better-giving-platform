@@ -135,7 +135,11 @@ export default function Loaded(
                     direct
                   />
                 ) : draft ? (
-                  "Not signed yet. The applicant signs it once signing is allowed."
+                  props.fsa_released_at ? (
+                    "Not signed yet."
+                  ) : (
+                    "Not signed yet. The applicant signs it once signing is allowed."
+                  )
                 ) : (
                   "N/A"
                 )}
