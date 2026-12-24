@@ -67,7 +67,7 @@ export default function TermsDonors() {
       <p>
         We may revise and update these Terms from time to time at our sole
         discretion. A change takes effect seven (7) days after we post it,
-        unless the posting states a later date. The prior version of these
+        unless the posting states a later date. The earlier version of these
         Terms, effective October 23, 2026, remains available at{" "}
         <Link to={href("/terms-of-use-2026-10")}>
           Donor Terms of Use (October 2026)
@@ -210,7 +210,10 @@ export default function TermsDonors() {
               <b>Donation for Immediate Grant</b> (“Grant”). Donations allocated
               for Grant are granted to the NPO at least monthly, on a schedule
               set by Better Giving, once the NPO’s balance reaches its payout
-              minimum, at the discretion of Better Giving.
+              minimum, at the discretion of Better Giving. Grants to fiscally
+              sponsored individuals, unincorporated groups and companies in the
+              United States are instead made in installments against an approved
+              project budget.
             </li>
             <li>
               <b>Money-Market</b> (“Savings”). Donations allocated to Savings

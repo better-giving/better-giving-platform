@@ -81,7 +81,15 @@ describe("donor terms", () => {
     );
   });
 
-  test("a revision takes effect seven days after posting, not immediately, and the prior version stays linked", async () => {
+  test("sponsored projects are paid in installments, as the Nonprofit Terms say", async () => {
+    const { text } = await item("Donation for Immediate Grant");
+
+    expect(text).toContain(
+      "Grants to fiscally sponsored individuals, unincorporated groups and companies in the United States are instead made in installments against an approved project budget."
+    );
+  });
+
+  test("a revision takes effect seven days after posting, not immediately, and the earlier version stays linked", async () => {
     const screen = await render(<Stub initialEntries={["/terms-of-use"]} />);
     const text = (
       screen.getByText(/^We may revise and update these Terms/).element()

@@ -230,7 +230,7 @@ describe("nonprofit terms", () => {
     expect(survival).not.toMatch(/invoice|collect/);
   });
 
-  test("a change takes effect seven days after posting, in 9(d) as in the intro, and both prior versions stay linked", async () => {
+  test("a change takes effect seven days after posting, in 9(d) as in the intro, and both earlier versions stay linked", async () => {
     const screen = await render_terms();
 
     expect(screen.container.textContent).not.toContain("effective immediately");

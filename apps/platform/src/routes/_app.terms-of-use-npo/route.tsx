@@ -83,7 +83,7 @@ export default function TermsNonprofits() {
       <p>
         We may revise and update these Terms from time to time in our sole
         discretion. As set out in Section 9(d), a change takes effect seven (7)
-        days after we post it, unless the posting states a later date. Prior
+        days after we post it, unless the posting states a later date. Earlier
         versions of these Terms remain available: the version effective October
         23, 2026 at{" "}
         <Link to={href("/terms-of-use-npo-2026-10")}>
@@ -155,7 +155,7 @@ export default function TermsNonprofits() {
                 </li>
                 <li>
                   <U>
-                    <i>Money-Market (“Savings”).</i>
+                    <i>Money-Market (“Savings”)</i>
                   </U>
                   . Donations allocated to Savings are maintained in a
                   money-market account to accrue interest until the NPO makes a
@@ -166,7 +166,7 @@ export default function TermsNonprofits() {
                 </li>
                 <li>
                   <U>
-                    <i>Sustainability Fund (“Investment”).</i>
+                    <i>Sustainability Fund (“Investment”)</i>
                   </U>
                   . Donations allocated to Investment are maintained in the
                   Better Giving Sustainability Fund and are invested per Better
