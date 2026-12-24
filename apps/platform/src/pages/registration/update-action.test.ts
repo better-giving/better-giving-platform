@@ -156,6 +156,35 @@ describe("update_action — step save", () => {
       expect(enqueue).toHaveBeenCalledOnce();
     }
   );
+
+  test("an org save carrying a type keeps the stored one", async () => {
+    await seed("01");
+    await test_db
+      .current!.db.update(registrations)
+      .set({ o_type: "501c3", updated_at: SEEN_AT });
+
+    const res = await settle(
+      update_action("3")({
+        request: new Request(`http://localhost/register/${RID}/2`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            update_type: "org",
+            o_website: "https://after.org",
+            o_type: "us-model-c",
+          }),
+        }),
+        params: { reg_id: RID },
+        context: {} as any,
+      } as any)
+    );
+
+    expect(res.status).toBe(302);
+    expect(await reg_get(RID)).toMatchObject({
+      o_website: "https://after.org",
+      o_type: "501c3",
+    });
+  });
 });
 
 describe("update_action — where a save lands", () => {

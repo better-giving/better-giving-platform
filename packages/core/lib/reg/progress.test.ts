@@ -188,14 +188,25 @@ describe("Progress — u.s. fiscal sponsorship paths", () => {
     }
   );
 
-  it("holds path a at the agreement until its documents are uploaded", () => {
-    const { o_ein_letter: _, ...missing } = path_a_docs;
-    const r = progress(
-      reg(path_a, contact, org, missing, grantee, typed_budget_people, signed)
-    );
-    expect(r.fs_details).toBeUndefined();
-    expect(r.step).toBe(3);
-  });
+  it.each(Object.keys(path_a_docs) as (keyof typeof path_a_docs)[])(
+    "holds path a at the agreement without its %s",
+    (key) => {
+      const r = progress(
+        reg(
+          path_a,
+          contact,
+          org,
+          path_a_docs,
+          grantee,
+          typed_budget_people,
+          signed,
+          { [key]: undefined }
+        )
+      );
+      expect(r.fs_details).toBeUndefined();
+      expect(r.step).toBe(3);
+    }
+  );
 
   it.each([
     [path_a, path_a_docs, grantee],
@@ -301,6 +312,30 @@ describe("Progress — u.s. fiscal sponsorship paths", () => {
     );
     expect(r.fs_details).toBeUndefined();
     expect(r.step).toBe(3);
+  });
+
+  it("holds path b while it names no responsible individual", () => {
+    const r = progress(
+      reg(path_b, contact, org, individual, signed, {
+        ...path_b_project,
+        o_responsible_individuals: [],
+        // a person's account would be refused for naming nobody listed
+        o_payout_holder_type: "grantee",
+      })
+    );
+    expect(r.fs_details).toBeUndefined();
+    expect(r.step).toBe(3);
+  });
+
+  it("takes a budget document in place of a typed amount", () => {
+    const r = progress(
+      reg(path_b, contact, org, path_b_project, individual, signed, {
+        o_payout_holder_type: "grantee",
+        o_budget_amount: undefined,
+        o_budget_doc: "r2://private/docs/u-1/budget.pdf",
+      })
+    );
+    expect(r.step).toBe(4);
   });
 
   it("accepts a project for review before the W-9, but never opens banking", () => {

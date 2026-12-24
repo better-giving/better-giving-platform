@@ -419,6 +419,23 @@ describe("handle_reg_created", () => {
 });
 
 describe("handle_reg_updated", () => {
+  it("sends a 501(c)(3) application's EIN to the crm, and marks the documents it never files as not applicable", async () => {
+    const id = await seed_reg("charity@example.org", mid_way);
+
+    await handle_reg_updated((await reg_get(id))!);
+
+    expect(vi.mocked(update_or_create_contact).mock.calls[0]![1]).toMatchObject(
+      { identification_documentation: "not applicable" }
+    );
+    expect(vi.mocked(update_or_create_company).mock.calls[0]![1]).toMatchObject(
+      {
+        ein_or_charity_registration_number: "12-3456789",
+        proof_of_charity_registration_documentation: "not applicable",
+        fiscal_sponsorship_agreement_signed_document: "not applicable",
+      }
+    );
+  });
+
   it("sends an `other` application's ID, registration proof and number to the crm", async () => {
     const id = await seed_reg("charity@example.org", {
       r_first_name: "Ada",

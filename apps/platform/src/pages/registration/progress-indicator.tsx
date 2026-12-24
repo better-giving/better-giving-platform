@@ -48,9 +48,13 @@ export function ProgressIndicator({
 }: IProgressIndicator) {
   const { pathname } = useLocation();
   const curr_path = pathname.split("/").at(-1);
+  // a 501(c)(3) with no EIN on file is sent to step 3, the agreement's page,
+  // which has no row for its type: Banking, the next row, shows as current
+  const curr_key =
+    o_type === "501c3" && curr_path === steps.fsa ? steps.banking : curr_path;
 
   const labels = rows_of(o_type);
-  const active_index = labels.findIndex((r) => r.key === curr_path);
+  const active_index = labels.findIndex((r) => r.key === curr_key);
   // an unmatched segment shows the first row, so the narrow stepper stays visible
   const current_index = Math.max(active_index, 0);
 
