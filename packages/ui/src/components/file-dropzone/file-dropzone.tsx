@@ -58,6 +58,7 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
   const hint_id = useId();
   const replace_ref = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
+  const [replace_err, set_replace_err] = useState<string>();
   const stored =
     props.document_hint && is_url(props.value) ? props.value : undefined;
 
@@ -104,17 +105,26 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
     props.onChange(value);
   };
 
+  // a failed Replace leaves the document it was meant to replace in the field
+  const keep_stored = (url: string, err: string) => {
+    setFile(file);
+    set_replace_err(err);
+    update(url);
+  };
+
   const handle_accept = async (files: File[]) => {
     if (busy) return;
     const f = files[0];
     if (!f) return;
     setFile(f);
+    set_replace_err(undefined);
     try {
       update("loading");
       update(await props.upload(f));
     } catch (err) {
       props.report_error(err);
-      update("failure");
+      if (stored) keep_stored(stored, `Upload failed for ${f.name}`);
+      else update("failure");
     } finally {
       // zag keeps the accepted File and rejects an identical re-pick as
       // FILE_EXISTS — and fires that rejection only when it differs from the
@@ -142,12 +152,15 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
         ? `Rejected ${subject}: larger than ${props.specs.mbLimit} MB`
         : props.value === "failure"
           ? `Upload failed for ${subject}`
-          : is_url(props.value)
-            ? `Uploaded ${subject}`
-            : "";
+          : stored && replace_err
+            ? `${replace_err}. ${subject} is still attached`
+            : is_url(props.value)
+              ? `Uploaded ${subject}`
+              : "";
 
+  const error = props.error || (stored && replace_err);
   const described_by =
-    [props.error && error_id, props.document_hint && hint_id]
+    [error && error_id, props.document_hint && hint_id]
       .filter(Boolean)
       .join(" ") || undefined;
 
@@ -163,8 +176,20 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
     onFileReject: (d) => {
       if (busy) return;
       const f = d.files[0];
-      if (f) setFile(f.file);
       const codes = f?.errors ?? [];
+      if (stored && codes.includes("FILE_INVALID_TYPE")) {
+        return keep_stored(
+          stored,
+          `${f.file.name} is not an accepted file type`
+        );
+      }
+      if (stored && codes.includes("FILE_TOO_LARGE")) {
+        return keep_stored(
+          stored,
+          `${f.file.name} is larger than ${props.specs.mbLimit} MB`
+        );
+      }
+      if (f) setFile(f.file);
       if (codes.includes("FILE_INVALID_TYPE")) {
         return update("invalid-type");
       }
@@ -229,6 +254,7 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
               onClick={() => {
                 refocus.current = true;
                 setFile(undefined);
+                set_replace_err(undefined);
                 props.onChange("");
               }}
             >
@@ -306,7 +332,7 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
       </span>
 
       <span id={error_id} className="field-err mt-1 empty:hidden">
-        {props.error}
+        {error}
       </span>
       {props.document_hint && (
         <p id={hint_id} className="mt-2 text-sm text-gray-11">

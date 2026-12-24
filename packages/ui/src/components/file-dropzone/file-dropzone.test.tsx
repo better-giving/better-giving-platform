@@ -16,8 +16,14 @@ const specs: FileSpec = {
 
 /** the shape every call site uses: `value` is state the parent owns, so the
  * live region and the drop area actually advance through the machine's states */
-function Controlled() {
-  const [value, set_value] = useState<FileOutput>("");
+function Controlled({
+  initial = "",
+  ...props
+}: {
+  initial?: FileOutput;
+  document_hint?: string;
+}) {
+  const [value, set_value] = useState<FileOutput>(initial);
   return (
     <FileDropzone
       dropzone_name="Supporting document"
@@ -26,18 +32,19 @@ function Controlled() {
       specs={specs}
       upload={upload_mock}
       report_error={report_error_mock}
+      {...props}
     />
   );
 }
 
-/** dispatches the same statement.pdf at the dropzone's file input on every call */
-function picker(container: HTMLElement) {
+/** dispatches the same file at the dropzone's file input on every call */
+function picker(
+  container: HTMLElement,
+  file = new File(["pdf"], "statement.pdf", { type: "application/pdf" })
+) {
   const input = container.querySelector(
     "input[type='file']"
   ) as HTMLInputElement;
-  const file = new File(["pdf"], "statement.pdf", {
-    type: "application/pdf",
-  });
   return () => {
     const dt = new DataTransfer();
     dt.items.add(file);
@@ -491,6 +498,56 @@ describe("FileDropzone", () => {
         expect(status()).toMatchTextContent("Uploaded statement.pdf")
       );
     }
+  });
+
+  test.each([
+    [
+      "a failed upload",
+      new File(["pdf"], "new.pdf", { type: "application/pdf" }),
+      "Upload failed for new.pdf",
+    ],
+    [
+      "a rejected type",
+      new File(["txt"], "new.txt", { type: "text/plain" }),
+      "new.txt is not an accepted file type",
+    ],
+    [
+      "an oversized file",
+      new File([new Uint8Array(7e6)], "big.pdf", { type: "application/pdf" }),
+      "big.pdf is larger than 6 MB",
+    ],
+  ])("Replace keeps the stored document after %s", async (_, file, error) => {
+    upload_mock.mockImplementation(async (f) => {
+      if (f.name === "new.pdf") throw new Error("offline");
+      return `https://files.test/${f.name}`;
+    });
+    const screen = await render(
+      <Controlled
+        initial="https://files.test/articles.pdf"
+        document_hint="PDF, up to 6 MB."
+      />
+    );
+
+    picker(screen.container, file)();
+
+    const replace = screen.getByRole("button", {
+      name: "Replace Supporting document",
+    });
+    await expect
+      .element(replace)
+      .toHaveAccessibleDescription(`${error} PDF, up to 6 MB.`);
+    await expect
+      .element(screen.getByRole("status"))
+      .toHaveTextContent(`${error}. articles.pdf is still attached`);
+
+    // the next good file replaces it and clears the message
+    picker(screen.container)();
+    await expect
+      .element(screen.getByRole("status"))
+      .toHaveTextContent("Uploaded statement.pdf");
+    await expect
+      .element(replace)
+      .toHaveAccessibleDescription("PDF, up to 6 MB.");
   });
 
   test("renders each error code as text, never as a link", async () => {
