@@ -11,6 +11,8 @@ interface Props {
   to: TPayoutTo;
   /** no default bank, and one filed waits for review */
   bank_pending?: boolean;
+  /** staff send the payouts by hand, so no date is given */
+  by_hand?: boolean;
   classes?: string;
 }
 
@@ -59,16 +61,17 @@ export function Payout({ classes = "", ...p }: Props) {
             {p.to.summary}
           </Link>
         }{" "}
-        on{" "}
-        {
-          <span className="">
-            {format(p.next_payout, "PP")}
+        {p.by_hand ? (
+          "after our team reviews it."
+        ) : (
+          <>
+            on {format(p.next_payout, "PP")}
             <span className="text-gray-11">
               - in {formatDistance(p.next_payout, new Date())}
             </span>
             .
-          </span>
-        }
+          </>
+        )}
       </p>
     </div>
   );

@@ -73,9 +73,8 @@ export const new_application_for = async (
 
   // a listing with members behind it is the only one that can invite this
   // registrant in; an unowned one is a stale seed and must not block them.
-  const [rn, country] = identity_regnum(parsed);
-
-  const owned = await npo_owned_by_regnum(rn, country);
+  const regnum = identity_regnum(parsed);
+  const owned = regnum && (await npo_owned_by_regnum(...regnum));
   if (owned) return { duplicate: { name: owned.name } } satisfies IDuplicate;
 
   const id = await reg_put(parsed);

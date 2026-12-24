@@ -14,7 +14,10 @@ const type_label = { "501c3": "U.S. 501(c)(3)", other: "International" };
  * every part of this is allowed to be missing — what must always be reachable
  * is the way to correct it. */
 export function IdentitySummary({ reg, classes = "" }: Props) {
-  const label = reg.o_type && type_label[reg.o_type];
+  const label =
+    reg.o_type === "501c3" || reg.o_type === "other"
+      ? type_label[reg.o_type]
+      : undefined;
   const detail = (() => {
     if (reg.o_type === "501c3") return reg.o_ein ? `EIN ${reg.o_ein}` : "";
     if (reg.o_type === "other") {

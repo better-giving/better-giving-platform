@@ -66,7 +66,9 @@ export const change_identity = async (
 
   // the same gate creating an application passes: a listing with members
   // behind it is the only one that can invite this registrant in.
-  const [rn, country] = identity_regnum(parsed);
+  const pair = identity_regnum(parsed);
+  if (!pair) throw resp.status(400, "Missing registration identity");
+  const [rn, country] = pair;
   const owned = await npo_owned_by_regnum(rn, country);
   if (owned) return { duplicate: { name: owned.name } } satisfies IDuplicate;
 

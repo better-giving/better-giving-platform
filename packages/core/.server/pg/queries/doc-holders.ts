@@ -1,4 +1,4 @@
-import { eq, inArray, or } from "drizzle-orm";
+import { eq, inArray, or, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { db } from "../db";
 import { banking_apps } from "../schema/banking";
@@ -37,7 +37,13 @@ export async function doc_holders(ref: string): Promise<IDocHolders> {
         or(
           holds(registrations.r_proof_of_identity),
           holds(registrations.o_proof_of_reg),
-          holds(registrations.o_bank_statement)
+          holds(registrations.o_bank_statement),
+          holds(registrations.o_articles_of_incorporation),
+          holds(registrations.o_good_standing_cert),
+          holds(registrations.o_ein_letter),
+          holds(registrations.o_budget_doc),
+          // a responsible individual's government id, matched as stored
+          sql`${registrations.o_responsible_individuals} @> ${JSON.stringify([{ id_doc: ref }])}::jsonb`
         )
       ),
     db

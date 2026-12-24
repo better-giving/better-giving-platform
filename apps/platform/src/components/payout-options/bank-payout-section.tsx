@@ -2,7 +2,7 @@ import { Button, EmptyState } from "@better-giving/ui";
 import { Landmark, Plus } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import type { TConnectStatus } from "@/stripe-connect/readiness";
-import { BANK_PAYOUT_SENTENCE } from "./rows";
+import { BANK_PAYOUT_SENTENCE, BY_HAND_PAYOUT_SENTENCE } from "./rows";
 
 export interface IBankPayoutSection {
   /** the bank accounts table; absent while none is on file */
@@ -18,6 +18,8 @@ export interface IBankPayoutSection {
   /** a bank account is filed and under review: the section says so and asks
    *  for no other */
   bank_pending?: boolean;
+  /** staff send this nonprofit's payouts by hand, on no schedule */
+  by_hand?: boolean;
   /** the add-bank page, through the router */
   add_href: string;
   /** outer placement only — margin, grid placement */
@@ -32,6 +34,7 @@ export function BankPayoutSection({
   stripe_status,
   holds_money,
   bank_pending = false,
+  by_hand = false,
   add_href,
   classes = "",
 }: IBankPayoutSection) {
@@ -47,7 +50,7 @@ export function BankPayoutSection({
             Bank payout
           </h2>
           <p className="text-sm text-gray-11 max-w-3xl">
-            {BANK_PAYOUT_SENTENCE}
+            {by_hand ? BY_HAND_PAYOUT_SENTENCE : BANK_PAYOUT_SENTENCE}
             {has_bank && stripe_ready && (
               <>
                 {" "}

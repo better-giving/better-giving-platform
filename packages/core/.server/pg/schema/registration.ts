@@ -1,5 +1,13 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, pgTable, text } from "drizzle-orm/pg-core";
+import {
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+} from "drizzle-orm/pg-core";
+import type { IResponsibleIndividual, TOrgType } from "@/reg/schema";
 import { timestamptz } from "./columns";
 
 export const registrations = pgTable(
@@ -38,8 +46,8 @@ export const registrations = pgTable(
     o_active_in_countries: text("o_active_in_countries").array(),
     o_slug: text("o_slug"),
 
-    // org type (step 3)
-    o_type: text("o_type").$type<"501c3" | "other">(),
+    // org type, chosen on the start screen (`org_types`)
+    o_type: text("o_type").$type<TOrgType>(),
 
     // documentation (step 4)
     o_ein: text("o_ein"),
@@ -56,6 +64,57 @@ export const registrations = pgTable(
     // that page. nullable — see `is_fsa_doc_eid` for what stands in when it is
     // null.
     o_fsa_doc_eid: text("o_fsa_doc_eid"),
+    // the anvil template the row's packet was cast from: which version of the
+    // agreement it holds. a packet with none stored holds the 2024 agreement.
+    o_fsa_template_eid: text("o_fsa_template_eid"),
+    fsa_review_requested_at: timestamptz("fsa_review_requested_at"),
+    fsa_released_at: timestamptz("fsa_released_at"),
+    fsa_alerted_at: timestamptz("fsa_alerted_at"),
+
+    // the u.s. fiscal sponsorship paths' own step. document columns hold the
+    // same storage reference as `o_proof_of_reg`.
+    // path a (`us-npo-no-irs-letter`); its ein is `o_ein`
+    o_incorporation_state: text("o_incorporation_state"),
+    o_articles_of_incorporation: text("o_articles_of_incorporation"),
+    o_good_standing_cert: text("o_good_standing_cert"),
+    o_ein_letter: text("o_ein_letter"),
+    // path b (`us-model-c`). each person carries their government id upload
+    o_responsible_individuals: jsonb("o_responsible_individuals").$type<
+      IResponsibleIndividual[]
+    >(),
+    // the budget is an upload, or a typed amount (whole u.s. dollars for the
+    // next 12 months) with its main costs
+    o_budget_doc: text("o_budget_doc"),
+    o_budget_amount: integer("o_budget_amount"),
+    o_budget_costs: text("o_budget_costs"),
+    // whose name the payout bank account must be in: the grantee's
+    // `o_legal_name`, or the responsible individual named here
+    o_payout_holder_name: text("o_payout_holder_name"),
+    o_payout_holder_type: text("o_payout_holder_type").$type<
+      "grantee" | "person"
+    >(),
+    // the w-9 weld for the applicant's current w-9 form: the callback
+    // accepts only this weld-data eid, and it lives in its own column
+    // rather than in `user.w_form`, the user's referral w-form
+    o_w9_weld_eid: text("o_w9_weld_eid"),
+    // document group eid of the signed w-9
+    o_w9_doc_eid: text("o_w9_doc_eid"),
+
+    // the agreement's grantee and attachment a, every fiscal sponsorship path.
+    // its registration number or ein is `o_registration_number` or `o_ein`;
+    // its entity type is `o_legal_entity_type`
+    o_legal_name: text("o_legal_name"),
+    // u.s. state (u.s. paths) or country (`other`) the grantee is organized in
+    o_jurisdiction: text("o_jurisdiction"),
+    o_project_name: text("o_project_name"),
+    o_project_purpose: text("o_project_purpose"),
+    o_project_activities: text("o_project_activities"),
+    o_project_locations: text("o_project_locations"),
+    // typed on the agreement by path a and `other`; path b's are composed
+    // from its project step
+    o_project_budget_summary: text("o_project_budget_summary"),
+    o_project_individuals: text("o_project_individuals"),
+    o_results_publication: text("o_results_publication"),
 
     // banking (step 5)
     o_bank_id: text("o_bank_id"),
@@ -91,6 +150,8 @@ export const registrations = pgTable(
     ),
     // every agreement download resolves an eid through this
     index("registrations_o_fsa_doc_eid_idx").on(t.o_fsa_doc_eid),
+    // a w-9 download resolves its eid through this
+    index("registrations_o_w9_doc_eid_idx").on(t.o_w9_doc_eid),
     // pg_trgm fuzzy search index on org name + id
     index("registrations_search_trgm_idx").using(
       "gin",

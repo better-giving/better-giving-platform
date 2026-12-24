@@ -93,6 +93,18 @@ test("holds Continue until the signature is saved, then opens the bank step", as
   await expect.element(screen.getByText("bank step")).toBeVisible();
 });
 
+test("opens the summary when bank details are already saved", async () => {
+  const screen = await open(() => ({
+    ...signed,
+    o_bank_id: "999",
+    o_bank_statement: "https://example.com/bank.pdf",
+  }));
+
+  await expect
+    .element(screen.getByRole("link", { name: "Continue" }))
+    .toHaveAttribute("href", `/register/${unsigned.id}/5`);
+});
+
 test("stops rechecking after a minute and says not to sign again", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const read = vi.fn(() => unsigned);

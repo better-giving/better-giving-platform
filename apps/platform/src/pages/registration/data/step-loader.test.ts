@@ -94,6 +94,22 @@ const args = (path: string) => {
   } as any;
 };
 
+test("neither the layout nor the step exposes a held signing packet", async () => {
+  await test_db.current!.db.update(registrations).set({
+    o_type: "us-npo-no-irs-letter",
+    o_fsa_doc_eid: "stale",
+    o_fsa_signing_url: "https://anvil.test/open",
+    o_fsa_signed_doc_url: "https://anvil.test/signed",
+  });
+  const hidden = {
+    o_fsa_doc_eid: undefined,
+    o_fsa_signing_url: undefined,
+    o_fsa_signed_doc_url: undefined,
+  };
+  expect(await reg_loader(args("1"))).toMatchObject({ reg: hidden });
+  expect(await step_loader(1)(args("1"))).toMatchObject(hidden);
+});
+
 describe("step_loader", () => {
   test("opens the summary to a stripe-only application while routing is on", async () => {
     const res = await step_loader(5)(args("5"));

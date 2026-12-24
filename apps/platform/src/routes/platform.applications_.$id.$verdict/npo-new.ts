@@ -112,6 +112,8 @@ export const npo_new = async (
   r: NonNullable<Progress["banking"]>,
   actor?: string
 ) => {
+  if (r.o_type !== "501c3" && r.o_type !== "other")
+    throw resp.status(409, "Registration type is not open for approval.");
   const rid = referral_id("NPO");
   const ecfr: EndowContentFromReg = {
     active_in_countries: r.o_activity_countries ?? [],

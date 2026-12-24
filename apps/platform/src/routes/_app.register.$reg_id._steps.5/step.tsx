@@ -1,14 +1,17 @@
 import { NavLink } from "react-router";
 import { UrlText } from "#/components/url-text";
 
-/** the steps that collect something — review itself has no row */
-type TStep = 1 | 2 | 3 | 4;
+/** the steps that collect something — review itself has no row. `details`
+ * is the u.s. fiscal sponsorship paths' own page: documents or the project */
+type TStep = 1 | 2 | "details" | 3 | 4;
 type Props = {
   disabled: boolean;
   num: TStep;
   status?: string;
   /** the saved org slug, shown as its link text under the title */
   slug?: string | null;
+  /** the row's title where it depends on the org type */
+  label?: string;
 };
 
 export function Step({
@@ -16,6 +19,7 @@ export function Step({
   status = "Completed" /** not possible to visit this page without completing steps */,
   disabled,
   slug,
+  label,
 }: Props) {
   return (
     <div
@@ -24,7 +28,7 @@ export function Step({
       }`}
     >
       <div className="max-sm:contents mr-auto min-w-0 text-left">
-        <p>{title[num]}</p>
+        <p>{label ?? title[num]}</p>
         {slug && (
           // not a link: the page isn't live until approval
           // below sm it takes a row of its own: at 375 the column beside Update is narrower than "better.giving/"
@@ -52,6 +56,7 @@ export function Step({
 const title: { [key in TStep]: string } = {
   1: "Contact Details",
   2: "Organization",
+  details: "Documents",
   3: "Fiscal Sponsorship Agreement",
   4: "Banking",
 };

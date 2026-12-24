@@ -9,15 +9,22 @@ import { ProgressIndicator } from "./progress-indicator";
 afterEach(reset_viewport);
 
 async function render_at(
-  url_step: number,
+  url_step: number | string,
   o_type: IReg["o_type"],
-  step: 1 | 2 | 3 | 4 | 5
+  step: 1 | 2 | 3 | 4 | 5,
+  details_done = false
 ) {
   const Stub = createRoutesStub([
     {
       path: "/register/:reg_id/:step",
       HydrateFallback: () => null,
-      Component: () => <ProgressIndicator step={step} o_type={o_type} />,
+      Component: () => (
+        <ProgressIndicator
+          step={step}
+          o_type={o_type}
+          details_done={details_done}
+        />
+      ),
     },
   ]);
   const screen = await render(
@@ -53,6 +60,37 @@ describe("ProgressIndicator", () => {
       "Fiscal Sponsorship",
       "Banking",
       "Review",
+    ]);
+  });
+
+  it.each([
+    ["us-npo-no-irs-letter", "Documents"],
+    ["us-model-c", "Project"],
+  ] as const)(
+    "gives %s its own page before the agreement",
+    async (t, label) => {
+      const r = await render_at("details", t, 3);
+      expect(r.labels).toEqual([
+        "Contact Details",
+        "Organization",
+        label,
+        "Fiscal Sponsorship",
+        "Banking",
+        "Review",
+      ]);
+      expect(r.current).toContain(label);
+      expect(r.complete).toEqual([true, true, false, false, false, false]);
+    }
+  );
+
+  it("shades a u.s. path's own page once it is answered", async () => {
+    expect((await render_at(3, "us-model-c", 3, true)).complete).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
     ]);
   });
 
@@ -124,7 +162,9 @@ describe("ProgressIndicator", () => {
       {
         path: "/register/:reg_id/:step",
         HydrateFallback: () => null,
-        Component: () => <ProgressIndicator step={2} o_type="501c3" />,
+        Component: () => (
+          <ProgressIndicator step={2} o_type="501c3" details_done={false} />
+        ),
       },
     ]);
     const screen = await render(<Stub initialEntries={["/register/abc/2"]} />);
