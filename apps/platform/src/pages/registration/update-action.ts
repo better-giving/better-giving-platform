@@ -14,6 +14,7 @@ import { Progress } from "@/reg/progress";
 import { GRANT_UPDATE_TYPE, steps } from "@/reg/routes";
 import {
   EDITABLE,
+  fs_details_type,
   type IFsaDocs,
   type IResponsibleIndividual,
   type IUpdateFsDetails,
@@ -186,25 +187,27 @@ export const update_action =
           : (upd8[key] ?? null) !== (reg[key] ?? null)
       );
 
+    const reviewed = fs_details_type(reg.o_type);
     const contact_changed =
       update_type === GRANT_UPDATE_TYPE &&
       (changed(reg.r_first_name, upd8.r_first_name) ||
         changed(reg.r_last_name, upd8.r_last_name) ||
         changed(reg.o_name, upd8.o_name) ||
         changed(reg.r_org_role, upd8.r_org_role) ||
-        changed(reg.r_org_role_other, upd8.r_org_role_other));
+        (reviewed && changed(reg.r_org_role_other, upd8.r_org_role_other)));
 
     const docs_changed =
       update_type === "fsa-doc" &&
       (Object.keys(fields) as (keyof IFsaDocs)[]).some(
         (key) => upd8[key] !== reg[key]
       );
-    const reset_agreement =
-      (reg.fsa_review_requested_at ||
-        reg.fsa_released_at ||
-        reg.o_fsa_signing_url ||
-        reg.o_fsa_doc_eid) &&
-      (details_changed || contact_changed || docs_changed);
+    const reset_agreement = reviewed
+      ? (reg.fsa_review_requested_at ||
+          reg.fsa_released_at ||
+          reg.o_fsa_signing_url ||
+          reg.o_fsa_doc_eid) &&
+        (details_changed || contact_changed || docs_changed)
+      : prog.fsa_url && contact_changed;
     if (reset_agreement) {
       attrs.fsa_review_requested_at = null;
       attrs.fsa_released_at = null;
@@ -269,7 +272,7 @@ export const update_action =
       return redirect(check_email_url({ email: user.email, redirect_to: to }));
     }
 
-    if (reset_agreement) return redirect(`../${steps.fsa}`);
+    if (reviewed && reset_agreement) return redirect(`../${steps.fsa}`);
     if (prog.step === 5 && !opts?.next_always)
       return redirect(`../${steps.summary}`);
     const to = `../${typeof next === "string" ? next : next(reg)}`;

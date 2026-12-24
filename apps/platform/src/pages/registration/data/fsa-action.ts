@@ -222,7 +222,9 @@ export const action: ActionFunction = async ({ request, params, url }) => {
     ...(typeof docs_or_eid === "string" ? {} : docs_or_eid),
     o_fsa_signing_url: signing_url,
     o_fsa_doc_eid: doc_eid,
-    o_fsa_signed_doc_url: null,
+    // an international applicant keeps the agreement they signed until the new
+    // one is
+    ...(fs_details_type(reg.o_type) && { o_fsa_signed_doc_url: null }),
     o_fsa_template_eid: template_eid,
   });
   if (!packet.won) {

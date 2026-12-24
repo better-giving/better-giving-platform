@@ -240,6 +240,22 @@ test.each([
   }
 );
 
+test("an international applicant keeps the signed agreement while signing a new one", async () => {
+  await seed("01", {
+    ...READY,
+    ...DOCS,
+    o_fsa_doc_eid: "doc-old",
+    o_fsa_signing_url: "https://anvil.test/open",
+    o_fsa_signed_doc_url: "https://anvil.test/signed",
+  });
+  await post_docs();
+  expect(gen_fsa_signing_url).toHaveBeenCalledOnce();
+  expect(await reg_get(RID)).toHaveProperty(
+    "o_fsa_signed_doc_url",
+    "https://anvil.test/signed"
+  );
+});
+
 test("a U.S. draft marked international needs a choice before documents or signing", async () => {
   await seed("01", { ...READY, o_hq_country: "United States" });
   const url = new URL(`http://localhost/register/${RID}/3`);

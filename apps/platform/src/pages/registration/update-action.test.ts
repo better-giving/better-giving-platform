@@ -450,6 +450,41 @@ describe("update_action — fiscal sponsorship details", () => {
     }
   );
 
+  test.each([
+    ["a new signer name clears", { r_first_name: "Jill" }, null],
+    [
+      "a role described in other words keeps",
+      { r_org_role_other: "Trustee" },
+      "https://anvil.test/download/doc",
+    ],
+  ])(
+    "international: %s the signed agreement, and the save goes to the summary",
+    async (_, edit, signed_doc) => {
+      await signed({
+        o_type: "other",
+        o_hq_country: "Kenya",
+        o_registration_number: "KE-1",
+        o_legal_entity_type: "Trust",
+        o_project_description: "Clean water",
+        o_proof_of_reg: OWN_DOC,
+        r_proof_of_identity: OWN_DOC,
+        r_org_role: "other",
+        r_org_role_other: "Lead trustee",
+        fsa_review_requested_at: null,
+        fsa_released_at: null,
+        fsa_alerted_at: null,
+      });
+
+      const res = await save({ update_type: "contact", ...edit });
+
+      expect(res.headers.get("location")).toBe("../5");
+      expect(await reg_get(RID)).toMatchObject({
+        ...edit,
+        o_fsa_signed_doc_url: signed_doc,
+      });
+    }
+  );
+
   test("a new payee clears the signed W-9 when there is no release left to reset", async () => {
     await signed({
       ...project,
