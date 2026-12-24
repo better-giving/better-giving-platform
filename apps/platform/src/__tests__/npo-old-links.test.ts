@@ -1,4 +1,3 @@
-import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { loader as donate } from "#/api/donate-loader";
 import { loader as api } from "#/routes/api.npos.$id";
@@ -10,7 +9,7 @@ import { loader as program } from "#/routes/org.$org.program.$program_id/api";
 import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import { doc_args } from "$/__tests__/fixtures/route-args";
 import { campaigns } from "$/pg/schema/campaign";
-import { npos } from "$/pg/schema/npo";
+import { npo_slug_history } from "$/pg/schema/npo";
 import { programs } from "$/pg/schema/program";
 import { create_test_db, type TestDb } from "$/pg/test-utils/pglite";
 
@@ -41,7 +40,7 @@ beforeAll(async () => {
   test_db.current = await create_test_db();
   const { db } = test_db.current;
   const creator = await seed_user(db, "maker@example.org");
-  owner = (await seed_npo(db, { slug: "river", published: true })).id;
+  owner = (await seed_npo(db, { slug: "river-fund", published: true })).id;
   const other = await seed_npo(db, {
     slug: "lake",
     registration_number: "EIN-LAKE",
@@ -64,9 +63,10 @@ beforeAll(async () => {
       published_at: "2026-01-01T00:00:00.000Z",
     });
   }
-  for (const slug of ["river-trust", "river-fund"]) {
-    await db.update(npos).set({ slug }).where(eq(npos.id, owner));
-  }
+  await db.insert(npo_slug_history).values([
+    { slug: "river", npo_id: owner },
+    { slug: "river-trust", npo_id: owner },
+  ]);
 }, 30_000);
 
 afterAll(async () => {
