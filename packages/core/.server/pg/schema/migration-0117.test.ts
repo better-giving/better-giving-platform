@@ -111,7 +111,8 @@ test("0117 and 0118 add nullable columns and leave an existing registration as i
     const indexes = await pre.client.query(
       `select 1 from pg_indexes
        where tablename = 'registrations'
-         and indexname = 'registrations_o_w9_doc_eid_idx'`
+         and indexname = 'registrations_o_w9_doc_eid_idx'
+         and indexdef like '%(o_w9_doc_eid)'`
     );
     expect(indexes.rows).toHaveLength(1);
   } finally {

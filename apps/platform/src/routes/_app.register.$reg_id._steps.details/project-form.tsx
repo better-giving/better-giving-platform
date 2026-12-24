@@ -588,6 +588,9 @@ function PersonForm({
     resolver: valibotResolver(person_fv),
     defaultValues: person ?? NO_PERSON,
   });
+  const name_field = register("name");
+  const role_field = register("role");
+  const email_field = register("email");
   const { field: id_doc } = useController({ control, name: "id_doc" });
 
   useEffect(() => {
@@ -603,7 +606,7 @@ function PersonForm({
         </h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
-            {...register("name")}
+            {...name_field}
             label="Full name"
             placeholder="e.g. Jane Doe"
             required
@@ -611,7 +614,7 @@ function PersonForm({
             error={errors.name?.message}
           />
           <Field
-            {...register("role")}
+            {...role_field}
             label="Title or role"
             placeholder="e.g. Program director"
             required
@@ -619,7 +622,7 @@ function PersonForm({
           />
         </div>
         <Field
-          {...register("email")}
+          {...email_field}
           type="email"
           label="Email"
           placeholder="e.g. jane@example.org"

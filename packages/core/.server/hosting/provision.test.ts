@@ -213,6 +213,7 @@ describe("first provision", () => {
     expect(body.org).toMatchObject({
       name: "Hope Water",
       website: "https://hope.example",
+      ein: npo.registration_number,
     });
     expect(body.members).toEqual([
       { email: expect.stringContaining("@hope.test"), money: true },

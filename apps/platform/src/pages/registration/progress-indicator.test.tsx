@@ -159,9 +159,7 @@ describe("ProgressIndicator", () => {
     ]);
   });
 
-  // collapsed below md the current row shows alone, so a connector above it
-  // would hang off nothing
-  it("draws no connector above the lone row when collapsed on a phone", async () => {
+  it("shows the current step on a phone and opens the other steps on request", async () => {
     await page.viewport(390, 844);
     const Stub = createRoutesStub([
       {
@@ -173,16 +171,13 @@ describe("ProgressIndicator", () => {
       },
     ]);
     const screen = await render(<Stub initialEntries={["/register/abc/2"]} />);
-    const connector = () =>
-      screen.container.querySelector<HTMLElement>(
-        "[data-curr] > div:first-child"
-      );
-    await expect.poll(() => connector()).not.toBeNull();
-    expect(getComputedStyle(connector()!).display).toBe("none");
-
+    await expect.element(screen.getByText("Organization")).toBeVisible();
+    await expect.element(screen.getByText("Contact Details")).not.toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Expand steps" }));
+    await expect.element(screen.getByText("Contact Details")).toBeVisible();
+    await expect.element(screen.getByText("Review")).toBeVisible();
     await expect
-      .poll(() => getComputedStyle(connector()!).display)
-      .not.toBe("none");
+      .element(screen.getByRole("button", { name: "Collapse steps" }))
+      .toHaveAttribute("aria-expanded", "true");
   });
 });

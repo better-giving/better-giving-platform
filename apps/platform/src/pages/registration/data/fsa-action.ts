@@ -38,13 +38,14 @@ const signer_of = (reg: IReg, docs_or_eid: IFsaDocs | string): IFsaSigner => {
       r_proof_of_identity: d.r_proof_of_identity,
     };
   } else {
-    r = prog.org_type;
-    if (!r) {
+    const org = prog.org_type;
+    if (org?.o_type !== "other") {
       throw resp.status(
         400,
         `registration not ready for FSA signing: ${reg.id}`
       );
     }
+    r = org;
     docs = docs_or_eid;
   }
   return {

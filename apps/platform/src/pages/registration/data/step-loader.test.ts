@@ -36,6 +36,7 @@ vi.mock("$/env", async (importOriginal) => {
     ...env,
     anvil: {
       ...env.anvil,
+      fsa_template_id: "international-template",
       get fsa_2026_template_id() {
         return us_template.eid;
       },
@@ -171,6 +172,20 @@ test.each<[string, string | undefined, object, object]>([
     "us-template",
     { fsa_released_at: RELEASED_AT, o_fsa_doc_eid: "doc-1" },
     { fsa_released_at: expect.any(String), o_fsa_doc_eid: "doc-1" },
+  ],
+  [
+    "a released U.S. packet is withheld when both templates share an ID",
+    "international-template",
+    {
+      fsa_released_at: RELEASED_AT,
+      ...UNSIGNED,
+      o_fsa_template_eid: "international-template",
+    },
+    {
+      fsa_released_at: null,
+      o_fsa_doc_eid: undefined,
+      o_fsa_signing_url: undefined,
+    },
   ],
   [
     "a released, unsigned packet is withheld with no template configured",
