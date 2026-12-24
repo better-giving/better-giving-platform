@@ -177,10 +177,14 @@ describe("nonprofit terms", () => {
     expect(cut_off).toContain("Section 4(i) as it applies to Recovery Amounts");
   });
 
-  test("4(k) claims no other fees, deducts processing fees before allocation, and hides nothing", async () => {
+  test("4(k) registers for free, takes 2.9% sponsorship, claims no other fees, deducts processing fees before allocation, and hides nothing", async () => {
     const screen = await render_terms();
     const k = clause(screen.container, 4, "k");
 
+    expect(k).toContain("Registering on the Platform is free.");
+    expect(k).toContain(
+      "Better Giving’s fiscal sponsorship fee is 2.9% of each donation and grant received"
+    );
     expect(k).toContain("any Recovery Amount under Sections 4(g) through 4(j)");
     expect(k).toContain("There are no other fees or recurring charges.");
     expect(k).toContain(
@@ -188,6 +192,14 @@ describe("nonprofit terms", () => {
     );
     expect(k).toContain("a flat 1.5% fee on all donations made");
     expect(k).not.toContain("hidden");
+  });
+
+  test("donations go to Grant unless the npo recommends otherwise", async () => {
+    const screen = await render_terms();
+
+    expect(screen.container.textContent).toContain(
+      "Unless you make a different recommendation, all donations are allocated to Grant."
+    );
   });
 
   test("a platform donation's tax receipt is Better Giving's: the npo issues none of its own", async () => {

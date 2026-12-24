@@ -73,6 +73,14 @@ describe("donor terms", () => {
     );
   });
 
+  test("donations go to Grant unless the NPO recommends otherwise", async () => {
+    const screen = await render(<Stub initialEntries={["/terms-of-use"]} />);
+
+    expect(screen.container.textContent).toContain(
+      "Unless the NPO makes a different recommendation, all donations are allocated to Grant."
+    );
+  });
+
   test("a revision takes effect seven days after posting, not immediately, and the prior version stays linked", async () => {
     const screen = await render(<Stub initialEntries={["/terms-of-use"]} />);
     const text = (

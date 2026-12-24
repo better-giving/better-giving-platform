@@ -7,8 +7,8 @@ const Stub = createRoutesStub([
   { path: "/terms-of-use-npo-2026-10", Component: TermsNonprofits2026Oct },
 ]);
 
-describe("prior nonprofit terms, October 2026", () => {
-  test("keep the October 23, 2026 text, say when it stopped applying and link the current one", async () => {
+describe("October 2026 nonprofit terms", () => {
+  test("keep the October 23, 2026 text, give its January 4, 2027 end date and link the replacing version", async () => {
     const screen = await render(
       <Stub initialEntries={["/terms-of-use-npo-2026-10"]} />
     );
@@ -23,7 +23,10 @@ describe("prior nonprofit terms, October 2026", () => {
     expect(text).toContain(
       "Registering on the Platform and receiving grants from Better Giving are free for NPOs"
     );
-    expect(text).toContain("on October 23, 2026 and (ii) the date these Terms");
+    expect(text).toContain("granted to the NPO on a monthly basis");
+    expect(text).toContain(
+      "all donations are automatically allocated to Savings"
+    );
     await expect
       .element(
         screen.getByRole("link", {

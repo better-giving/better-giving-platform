@@ -7,8 +7,8 @@ const Stub = createRoutesStub([
   { path: "/terms-of-use-2026-10", Component: TermsDonors2026Oct },
 ]);
 
-describe("prior donor terms, October 2026", () => {
-  test("keep the October 23, 2026 text, say when it stopped applying and link the current one", async () => {
+describe("October 2026 donor terms", () => {
+  test("keep the October 23, 2026 text, give its January 4, 2027 end date and link the replacing version", async () => {
     const screen = await render(
       <Stub initialEntries={["/terms-of-use-2026-10"]} />
     );
@@ -21,6 +21,10 @@ describe("prior donor terms, October 2026", () => {
       "effective from October 23, 2026 until January 4, 2027"
     );
     expect(text).toContain("accepts donations and grants on their behalf");
+    expect(text).toContain("granted to the NPO on a monthly basis");
+    expect(text).toContain(
+      "all donations are automatically allocated to Savings"
+    );
     await expect
       .element(screen.getByRole("link", { name: "Donor Terms of Use" }))
       .toHaveAttribute("href", "/terms-of-use");
