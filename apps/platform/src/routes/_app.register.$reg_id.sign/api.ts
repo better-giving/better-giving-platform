@@ -59,7 +59,8 @@ const open_w9 = async (reg: IReg): Promise<Response> => {
       and(w9_open, current_version(reg))
     );
     if (won) return redirect(weld.continueURL);
-    // the row moved meanwhile: the signing page reads it again
+    // the row moved meanwhile: to its summary if nothing is left to sign, or
+    // here again to read the new row
     return redirect(
       (row && sign_exit(row)) ??
         href("/register/:reg_id/sign", { reg_id: reg.id })

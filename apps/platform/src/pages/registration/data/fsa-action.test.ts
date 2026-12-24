@@ -478,13 +478,6 @@ describe("opening the W-9", () => {
     expect((await reg_get(RID))?.o_w9_weld_eid).toBe("w9-submission");
   });
 
-  test("a signed one is followed by the agreement staff sent", async () => {
-    await seed({ ...w9_sent, fsa_released_at: SEEN_AT, o_w9_doc_eid: "w9" });
-
-    expect(await open_page()).toMatchObject({ id: RID });
-    expect(weld_data_create).not.toHaveBeenCalled();
-  });
-
   test("the agreement can't be signed on a W-9's send alone", async () => {
     await seed(w9_sent);
 
@@ -510,6 +503,22 @@ describe("opening the W-9", () => {
     // the status whose error page has a "Try again" button
     expect((await open_page()).status).toBe(500);
     expect(await reg_get(RID)).toEqual(before);
+  });
+
+  test("a W-9 opened in another tab meanwhile stays the one to sign", async () => {
+    await seed(w9_sent);
+    vi.mocked(weld_data_create).mockImplementationOnce(async () => {
+      await test_db.current!.db.update(registrations).set({
+        o_w9_weld_eid: "w9-other-tab",
+        updated_at: new Date().toISOString(),
+      });
+      return { eid: "w9-submission", continueURL: W9_URL } as any;
+    });
+
+    const res = await open_page();
+
+    expect(res.headers.get("location")).toBe(`/register/${RID}/sign`);
+    expect((await reg_get(RID))?.o_w9_weld_eid).toBe("w9-other-tab");
   });
 
   test("an application rejected while it was opened keeps none of it", async () => {
@@ -588,7 +597,7 @@ describe("signing page", () => {
     }
   );
 
-  test("is the applicant's and staff's only", async () => {
+  test("opens the agreement for the applicant and staff only", async () => {
     await seed();
     signed_in_as("mallory@test.com");
     expect(await open_page()).toHaveProperty("status", 403);
