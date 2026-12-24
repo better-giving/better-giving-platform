@@ -265,7 +265,10 @@ export const reg_new = v.variant("o_type", [
  * server. */
 export const reg_start_fv = v.pipe(
   v.object({
-    o_type: v.pipe(org_type, v.check((t) => !fs_details_type(t))),
+    o_type: v.pipe(
+      org_type,
+      v.check((t) => !fs_details_type(t))
+    ),
     // the branch that isn't showing submits nothing, so every identity field
     // has to survive its own absence — requiredness is the partialChecks' job
     o_ein: v.optional(
@@ -470,7 +473,7 @@ export interface IRegIdentity {
   o_ein?: string;
 }
 
-/** what only the server writes for the u.s. fiscal sponsorship paths */
+/** the agreement's answers and the w-9's ids; `reg_update` accepts none of them */
 export interface IRegUsFsPaths {
   o_legal_name?: string;
   o_jurisdiction?: string;

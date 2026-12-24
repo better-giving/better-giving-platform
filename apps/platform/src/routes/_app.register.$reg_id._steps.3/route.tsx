@@ -17,7 +17,7 @@ export { ErrorBoundary } from "#/components/error";
  * direction and sends anyone at or below 3 back here, so a forward redirect
  * outside that gate ping-pongs into a hard error page. stored rows exist as
  * 501c3-with-no-EIN, and with no `o_type` at all — both sit AT 3, fall through
- * to the form, and cannot finish it: `docs_fsa` requires `"other"`. */
+ * to the form, and cannot finish it: `docs_fsa` accepts neither. */
 export const loader = async (args: Route.LoaderArgs) => {
   const res = await step_loader(3)(args);
   if (res instanceof Response) return res;

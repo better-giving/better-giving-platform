@@ -207,8 +207,8 @@ const mid_way = {
 
 /** a u.s. sponsorship application with the agreement released and signed. the
  * signed document's url reaches the crm only when `Progress` accepts the
- * agreement step. the two identity links are on the row so that leaving them
- * out is the type's rule and not an empty column */
+ * agreement step. the identity and registration-proof links are on the row so
+ * that leaving them out is the type's rule and not an empty column */
 const sponsored = {
   ...mid_way,
   o_hq_country: "United States",
