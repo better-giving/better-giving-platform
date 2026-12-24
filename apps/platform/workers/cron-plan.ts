@@ -1,4 +1,4 @@
-import { GRANTS_CRON } from "../lib/constants/grants.ts";
+import { GRANTS_CRON } from "@/constants/grants.ts";
 
 // UTC scheduled triggers. Share the mapping between cron-tick and scheduled;
 // cloudflare.config.ts declares the same literals without importing this module

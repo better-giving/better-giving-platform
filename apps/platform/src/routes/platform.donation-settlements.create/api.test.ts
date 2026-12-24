@@ -8,10 +8,10 @@ import {
   test,
   vi,
 } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
 import { to_row } from "#/routes/dashboard.donations._index/helpers";
 import { loader as history } from "#/routes/platform.donation-settlements/api";
 import { via_name } from "@/donations/helpers";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { list_donations } from "$/connector/reads";
 import { db } from "$/pg/db";
 import { npo_donations } from "$/pg/queries/dist";
@@ -73,7 +73,7 @@ vi.mock("$/email", () => ({
 }));
 
 const report_error = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 
 // the other faked seam: `enqueue` is a live qstash call, and constructing its
 // client at import time already needs credentials this suite has none of. what

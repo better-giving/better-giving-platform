@@ -4,6 +4,10 @@ import { sentryReactRouter } from "@sentry/react-router";
 import tailwind from "@tailwindcss/vite";
 import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig, type Plugin } from "vite-plus";
+import { check_env } from "../../packages/core/config/check-env";
+import { worker_mock } from "../../packages/core/config/node-tests";
+import { scrub_ambient_credentials } from "../../packages/core/config/scrub-test-env";
+import { uploads_sourcemaps } from "../../packages/core/lib/env";
 import {
   build_task,
   define_tasks,
@@ -11,12 +15,10 @@ import {
   test_task,
   typecheck_task,
 } from "../../vite.tasks.ts";
-import { uploads_sourcemaps } from "./lib/env";
 import { devtools_json } from "./plugins/devtools-json";
 import { inline_binary } from "./plugins/inline-binary";
 import { BUGSINK_URL } from "./utils/bugsink";
-import { check_env } from "./utils/check-env";
-import { scrub_ambient_credentials } from "./utils/scrub-test-env";
+import { selects_tests, test_selection } from "./utils/test-selection";
 
 // keep untracked work, artifact, and tool dirs out of vitest collection so
 // stray tests never run silently.
@@ -81,7 +83,7 @@ export default defineConfig((config) => {
   const asset_base = env.ASSET_BASE_URL ?? "/";
   const rr7 = !is_test && reactRouter();
   // the predicate is shared with react-router.config.ts's buildEnd gate, which
-  // is what uploads and deletes what this emits (lib/env.ts states the pair).
+  // is what uploads and deletes what this emits (`uploads_sourcemaps` states the pair).
   // the extra `!is_test` term is not a divergence from that gate: vitest never
   // builds, so buildEnd never runs there at all.
   const sentry_upload = !is_test && uploads_sourcemaps(env);
@@ -165,11 +167,12 @@ export default defineConfig((config) => {
     tailwind(),
     sentry,
     client_map_cleanup,
+    is_test && selects_tests() && test_selection(),
   ];
   return {
     base: asset_base,
     // client emission rides the same flag — an emitted client map is deleted by
-    // the upload (lib/env.ts states the pair) and by nothing else, so with no
+    // the upload (`uploads_sourcemaps` states the pair) and by nothing else, so with no
     // upload none is emitted.
     build: {
       outDir: "build",
@@ -190,14 +193,7 @@ export default defineConfig((config) => {
       tsconfigPaths: true,
       // workerd's module is not installable under node: vitest gets an empty
       // `env`, and tests hand a binding to the code that takes one
-      alias: is_test
-        ? {
-            "cloudflare:workers": new URL(
-              "./src/__tests__/mocks/cloudflare-workers.ts",
-              import.meta.url
-            ).pathname,
-          }
-        : undefined,
+      alias: is_test ? worker_mock : undefined,
     },
     plugins,
     ...define_tasks({
@@ -226,7 +222,7 @@ export default defineConfig((config) => {
           // because the build output differs per commit, and a cache hit from
           // another commit would carry that commit's release.
           "WORKERS_CI_COMMIT_SHA",
-          // the rest of lib/env.ts's SERVER_KEYS the shared list does not
+          // the rest of `SERVER_KEYS` the shared list does not
           // carry: check_env reads them at build, and a filtered env would
           // hand the guard none of a shell's values for them.
           "STRIPE_CONNECT_CLIENT_ID",
@@ -260,7 +256,10 @@ export default defineConfig((config) => {
           "REQUIRED_KEYS",
         ],
       }),
-      "task:test": test_task({ command: "vp test run --bail 1" }),
+      "task:test": test_task({
+        command: "vp test run --bail 1",
+        cached: !selects_tests(),
+      }),
       "task:typecheck": typecheck_task({
         command: "react-router typegen && tsc --noEmit",
       }),
@@ -268,7 +267,7 @@ export default defineConfig((config) => {
     test: {
       // two projects, split by extension, not by directory: `.test.tsx` goes
       // to `browser` (renders through vitest-browser-react), `.test.ts` goes to
-      // `node` (pglite-in-wasm db tests, route actions, lib/.server logic —
+      // `node` (pglite-in-wasm db tests, route actions —
       // nothing that touches the DOM). the `*.node.test.ts` suffix selects a
       // project only under `jobs/`, whose include names it; under `src/` the
       // `.ts` extension already picks `node`, so the suffix there is a leftover
@@ -352,11 +351,6 @@ export default defineConfig((config) => {
           test: {
             name: "node",
             environment: "node",
-            // `process.chdir()` throws ERR_WORKER_UNSUPPORTED_OPERATION off the
-            // main thread, and check-env.node.test.ts needs it to prove
-            // resolution ignores the launch directory. forks is vitest's
-            // current default; pinning it keeps that test off a default.
-            pool: "forks",
             // scrubs ambient credentials on process.env and polyfills
             // PageTransitionEvent (no DOM in node).
             setupFiles: ["./src/setup-tests-node.ts"],
@@ -364,8 +358,6 @@ export default defineConfig((config) => {
             // this is the only project that can carry a test for it.
             include: [
               "src/**/*.test.ts",
-              "lib/**/*.test.ts",
-              ".server/**/*.test.ts",
               "workers/**/*.test.ts",
               "jobs/**/*.node.test.ts",
             ],
@@ -386,7 +378,7 @@ export default defineConfig((config) => {
         provider: "v8",
         reporter: ["text"],
         // .tsx only — testing-library tests target rendered UI, not pure logic
-        include: ["src/**/*.tsx", "lib/**/*.tsx"],
+        include: ["src/**/*.tsx"],
         exclude: [
           // test infra
           "src/**/*.test.{ts,tsx}",
@@ -445,8 +437,6 @@ export default defineConfig((config) => {
           // types & constants — no logic
           "src/types/**",
           "src/constants/**",
-          "lib/types/**",
-          "lib/constants/**",
 
           // content & assets
           "src/content/**",

@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { registrations } from "$/pg/schema/registration";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -43,8 +43,10 @@ vi.mock("$/email", () => ({
   sender: "test <test@test.com>",
 }));
 
+vi.mock("$/env-site", () => ({
+  session_secret: "test-secret-at-least-32-characters-long!!",
+}));
 vi.mock("$/env", () => ({
-  app: { session_secret: "test-secret-at-least-32-characters-long!!" },
   base_url: "http://localhost:4200",
   stripe: { connect_routing: true },
 }));
@@ -124,7 +126,6 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { betterAuth } from "better-auth/minimal";
 import { eq } from "drizzle-orm";
 import { auth_options, login_link_plugin } from "#/.server/auth/options";
-import { reset_rate_limits } from "#/.server/auth/rate-limit";
 import { reg_cookie } from "#/.server/cookie";
 import { seed_password_user } from "#/__tests__/fixtures/password-user";
 import { referral_id } from "#/helpers/referral";
@@ -135,12 +136,13 @@ import {
 } from "#/pages/registration/lead-application";
 import { new_application_for } from "#/pages/registration/new-application";
 import { resume_application } from "#/pages/registration/resume-application";
-import { next_step } from "#/pages/registration/routes";
 import { update_action } from "#/pages/registration/update-action";
 import { loader as reg_index_loader } from "#/routes/_app.register._index/api";
 import { loader as reg_layout_loader } from "#/routes/_app.register/api";
 import { action as intl_action } from "#/routes/_landing.for-international-nonprofits/api";
 import { action as us_action } from "#/routes/_landing.for-nonprofits/api";
+import { next_step } from "@/reg/routes";
+import { reset_rate_limits } from "$/auth/rate-limit";
 import { reg_put } from "$/pg/queries/registration";
 import * as schema from "$/pg/schema";
 import {

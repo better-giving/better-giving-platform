@@ -1,4 +1,4 @@
-import { report_error } from "#/errors/report";
+import { report_error } from "@/errors/report";
 import type { Alert } from "@/slack";
 import { stage } from "$/env";
 import { aws_monitor } from "$/kit/slack";

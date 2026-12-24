@@ -12,7 +12,7 @@ import {
 } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 import { get_queue_events } from "#/__tests__/fixtures/queue";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { banking_apps } from "$/pg/schema/banking";
 import { npos } from "$/pg/schema/npo";
 import { payouts } from "$/pg/schema/payout";
@@ -81,8 +81,8 @@ vi.mock("$/env", async (importOriginal) => {
 });
 
 const report_degraded = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", async (orig) => ({
-  ...(await orig<typeof import("#/errors/report")>()),
+vi.mock("@/errors/report", async (orig) => ({
+  ...(await orig<typeof import("@/errors/report")>()),
   report_degraded,
 }));
 

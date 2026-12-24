@@ -18,7 +18,7 @@ vi.mock("#/.server/auth", () => ({ user_ctx: "user_ctx" }));
 vi.mock("#/.server/toast", () => ({
   redirectWithSuccess: () => new Response(null, { status: 302 }),
 }));
-vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 vi.mock("$/kit/queue", () => ({ enqueue: enqueue_mock }));
 vi.mock("$/kit/stripe", () => ({
   stripe: {
@@ -45,7 +45,7 @@ const { FIRST_PAYMENT_INCOMPLETE } = await import("@/subscriptions");
 const { sub_get } = await import("$/pg/queries/subscription");
 const { subscriptions } = await import("$/pg/schema/subscription");
 const { npos } = await import("$/pg/schema/npo");
-const { seed_npo } = await import("#/__tests__/fixtures/funds");
+const { seed_npo } = await import("$/__tests__/fixtures/funds");
 
 const SUB_ID = "sub_incomplete";
 const DONOR = "ada@test.com";

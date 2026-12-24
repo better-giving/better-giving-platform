@@ -1,5 +1,5 @@
 import Stripe from "stripe";
-import { report_error } from "#/errors/report";
+import { report_error } from "@/errors/report";
 import { msg } from "@/queue";
 import { FIRST_PAYMENT_INCOMPLETE, type ISubUpdate } from "@/subscriptions";
 import { stripe as stripe_env } from "$/env";

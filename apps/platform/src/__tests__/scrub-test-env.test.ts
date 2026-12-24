@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, onTestFinished, test } from "vitest";
-import { OPTIONAL_KEYS } from "../../lib/env";
+import { OPTIONAL_KEYS } from "@/env";
 import {
   is_scrubbed_test_env_key,
   PROVIDER_PREFIXES,
   scrub_ambient_credentials,
   UNSET_TEST_ENV_KEYS,
-} from "../../utils/scrub-test-env";
+} from "../../../../packages/core/config/scrub-test-env";
 import vite_config from "../../vite.config";
 
 function read_env_test(): Map<string, string> {
@@ -46,6 +46,9 @@ describe("scrub_ambient_credentials", () => {
     });
     process.env.OPENAI_API_KEY = "sk-ambient-test";
     process.env.HOSTING_TOKEN = "hosting-ambient-test";
+    // with GITHUB_ACTIONS set, the config starts the test selection plugin in
+    // this worker.
+    delete process.env.GITHUB_ACTIONS;
 
     const resolved =
       typeof vite_config === "function"
@@ -97,6 +100,7 @@ describe("scrub_ambient_credentials", () => {
       ASSETS_S3_SECRET_ACCESS_KEY: "r2-secret",
       REQUIRED_KEYS: "SLACK_BOT_TOKEN",
       WORKERS_CI_COMMIT_SHA: "deadbeef",
+      BLACKSMITH_VM_TOKEN: "vm-real",
     };
 
     const removed = scrub_ambient_credentials(env);
@@ -104,6 +108,7 @@ describe("scrub_ambient_credentials", () => {
     expect(removed.sort()).toEqual([
       "ASSETS_S3_SECRET_ACCESS_KEY",
       "AWS_SECRET_ACCESS_KEY",
+      "BLACKSMITH_VM_TOKEN",
       "CLOUDFLARE_API_TOKEN",
       "GITHUB_TOKEN",
       "HOSTING_TOKEN",

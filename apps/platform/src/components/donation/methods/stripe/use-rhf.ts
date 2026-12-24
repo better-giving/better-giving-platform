@@ -1,17 +1,14 @@
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { useController, useForm } from "react-hook-form";
 import { safeParse } from "valibot";
-import { paypal_currencies } from "#/constants/paypal";
-import { to_atomic_c } from "#/helpers/stripe";
 import type { ICurrencyFv } from "#/types/currency";
+import { paypal_currencies } from "@/constants/paypal";
+import { fee_terms } from "@/donations/form-terms";
 import { rd } from "@/helpers/decimal";
 import { min_fee_allowance } from "@/helpers/donation";
+import { to_atomic_c } from "@/helpers/stripe";
 import type { TFrequency } from "@/schemas";
-import {
-  fee_terms,
-  type IAmountsInput,
-  stripe_amounts,
-} from "../../common/amounts";
+import { type IAmountsInput, stripe_amounts } from "../../common/amounts";
 import type { OnIncrement } from "../../common/incrementers";
 import {
   amount as amount_schema,

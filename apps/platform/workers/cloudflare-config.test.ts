@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import ts from "typescript";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
@@ -197,8 +197,10 @@ describe("cloudflare.config.ts stages", () => {
 
   // @cloudflare/vite-plugin puts every file cloudflare.config.ts imports into
   // Vite's server.fs.deny, breaking local dev for shared app/worker modules.
-  // only the cf-worker entrypoint (intercepted without loading) is allowed.
-  test("cloudflare.config.ts imports no local files beyond the cf-worker entrypoint", () => {
+  // only the cf-worker entrypoint (intercepted without loading) and the stages'
+  // shared values are allowed; the test after this one keeps the latter out of
+  // app and worker code.
+  test("cloudflare.config.ts imports no local files beyond the shared stages and the cf-worker entrypoint", () => {
     const src = readFileSync(
       new URL("../cloudflare.config.ts", import.meta.url),
       "utf8"
@@ -246,7 +248,36 @@ describe("cloudflare.config.ts stages", () => {
       ts.forEachChild(node, visit);
     };
     visit(sf);
-    expect(refs).toEqual([{ specifier: "./workers/app.ts", cf_worker: true }]);
+    expect(refs).toEqual([
+      {
+        specifier: "../../packages/core/config/stages.ts",
+        cf_worker: false,
+      },
+      { specifier: "./workers/app.ts", cf_worker: true },
+    ]);
+  });
+
+  test("no app, worker or shared code imports the config's stages file", () => {
+    const repo = new URL("../../../", import.meta.url);
+    const roots = [
+      "apps/platform/src",
+      "apps/platform/workers",
+      "apps/platform/jobs",
+      "apps/partner-api/src",
+      "apps/partner-api/workers",
+      "packages/core/lib",
+      "packages/core/.server",
+    ];
+    const files = roots.flatMap((root) =>
+      readdirSync(new URL(root, repo), { recursive: true, encoding: "utf8" })
+        .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))
+        .map((f) => `${root}/${f}`)
+    );
+    expect(files.length).toBeGreaterThan(1000);
+    const importers = files.filter((f) =>
+      /config\/stages/.test(readFileSync(new URL(f, repo), "utf8"))
+    );
+    expect(importers).toEqual([]);
   });
 
   // finnhub's api key rides `?token=`, openexchange rides `?app_id=`, and
@@ -365,7 +396,7 @@ describe("cloudflare.config.ts stages", () => {
 
   // the build-only keys are read from the shell, never by the worker
   test("every server key that is neither a secret, optional nor build-only is declared on both stages", async () => {
-    const { SERVER_KEYS, OPTIONAL_KEYS } = await import("../lib/env");
+    const { SERVER_KEYS, OPTIONAL_KEYS } = await import("@/env");
     const staging = await load();
     const production = await load("production");
     const secret = new Set([
@@ -502,7 +533,7 @@ describe("cloudflare.config.ts stages", () => {
   });
 
   // the db opens on this binding on every stage and fails without it
-  // (.server/pg/db-pool.ts), so both declare it, each with its own config
+  // ($/pg/db-pool.ts), so both declare it, each with its own config
   test("both stages bind HYPERDRIVE, each with its own config id", async () => {
     const staging = await load();
     const production = await load("production");
@@ -621,7 +652,7 @@ describe("cloudflare.config.ts queues", () => {
   // a kind's retries are driven by the consumer; the queue's own max_retries
   // only bounds a message the consumer never acked
   test("the consumer's max_retries covers the most retries any kind takes", async () => {
-    const { KINDS, retries_of } = await import("../lib/queue/registry");
+    const { KINDS, retries_of } = await import("@/queue/registry");
     const most = Math.max(...KINDS.map(retries_of));
     for (const w of [await load(), await load("production")]) {
       expect(consumers_of(w)[0]?.maxRetries).toBeGreaterThanOrEqual(most);

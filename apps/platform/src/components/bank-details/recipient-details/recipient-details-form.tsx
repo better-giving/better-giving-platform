@@ -17,7 +17,6 @@ import {
 } from "react";
 import { Controller, get, useController, useForm } from "react-hook-form";
 import { safeParse } from "valibot";
-import { report_error } from "#/errors/report";
 import { error_prompt } from "#/helpers/error-prompt";
 import { upload_document } from "#/helpers/upload-file";
 import type {
@@ -27,6 +26,7 @@ import type {
   ValidationContent,
 } from "#/types/bank-details";
 import { doc_href } from "@/docs";
+import { report_error } from "@/errors/report";
 import type { IFormButtons, OnSubmit } from "../types";
 import { bank_statement_spec } from "./spec";
 import { use_requirements } from "./use-requirements";

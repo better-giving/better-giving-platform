@@ -12,10 +12,10 @@ import {
 import { useRemixForm } from "remix-hook-form";
 import googleIcon from "#/assets/icons/google.svg";
 import { Turnstile } from "#/components/turnstile";
-import { app_name } from "#/constants/env";
 import { login_url } from "#/helpers/login-url";
 import { FormNotice } from "#/pages/@sections/form-notice";
 import { type ISignUp, sign_up } from "#/types/auth";
+import { app_name } from "@/constants/env";
 import { TURNSTILE_FIELD } from "@/turnstile";
 import type { Route } from "./+types/route";
 

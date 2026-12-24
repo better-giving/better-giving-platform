@@ -1,11 +1,11 @@
 import { ContentLoader, use_ask_prompt } from "@better-giving/ui";
 import { useEffect, useRef, useState } from "react";
 import { href } from "react-router";
-import { CHARIOT_CONNECT_SDK } from "#/constants/chariot";
-import { chariot_connect_id } from "#/constants/env";
 import { error_prompt, user_error_prompt } from "#/helpers/error-prompt";
-import { currency_precision, to_atomic } from "#/helpers/stripe";
+import { CHARIOT_CONNECT_SDK } from "@/constants/chariot";
+import { chariot_connect_id } from "@/constants/env";
 import type { ChariotMetadata } from "@/donations";
+import { fee_terms } from "@/donations/form-terms";
 import { partition } from "@/donations/helpers";
 import type {
   IAmount,
@@ -13,12 +13,9 @@ import type {
   IDonorAddress,
 } from "@/donations/schema";
 import { HttpError, json_ok } from "@/helpers/https";
+import { currency_precision, to_atomic } from "@/helpers/stripe";
 import { apply_campaign } from "../../apply-campaign";
-import {
-  donation_amounts,
-  fee_terms,
-  whole_dollar_amounts,
-} from "../../common/amounts";
+import { donation_amounts, whole_dollar_amounts } from "../../common/amounts";
 import { usd_option } from "../../common/constants";
 import { currency } from "../../common/currency";
 import { use_donation_redirect } from "../../common/redirect";

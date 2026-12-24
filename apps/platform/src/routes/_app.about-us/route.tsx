@@ -1,7 +1,7 @@
 import { href } from "react-router";
-import { app_name, base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
 import { CtaBand } from "#/pages/@sections/cta-band";
+import { app_name, base_url } from "@/constants/env";
 import type { Route } from "./+types/route";
 import { Donate } from "./donate";
 import { Manifesto } from "./manifesto";

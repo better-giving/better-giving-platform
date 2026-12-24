@@ -9,9 +9,9 @@ import {
 import { ein } from "@better-giving/ui/masks";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Turnstile } from "#/components/turnstile";
-import { BOOK_A_DEMO } from "#/constants/urls";
 import { FormNotice } from "#/pages/@sections/form-notice";
 import { SignedInNotice } from "#/pages/@sections/signed-in-notice";
+import { BOOK_A_DEMO } from "@/constants/urls";
 import type { ILeadValues } from "@/reg/lead";
 
 /** one message per field, keyed by the name the action reads off the post */

@@ -15,11 +15,11 @@ import {
   donations_cookie,
   type IDonationIntentExpiries,
 } from "#/.server/cookie";
-import type { Payment } from "#/types/crypto";
 import type { IDonation } from "@/donations";
 import { amnt_sum } from "@/donations/helpers";
 import { resp } from "@/helpers/https";
 import { usdpu_of } from "@/nowpayments/usdpu";
+import type { Payment } from "@/types/crypto";
 import { deposit_addr, is_deposit_chain } from "$/deposit-addr";
 import { np } from "$/kit/nowpayments";
 import { donation_get } from "$/pg/queries/donation";

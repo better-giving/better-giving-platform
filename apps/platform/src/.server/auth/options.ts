@@ -1,8 +1,8 @@
 import { magicLink } from "better-auth/plugins/magic-link";
 import { eq, sql } from "drizzle-orm";
+import { IP_HEADERS } from "$/auth/rate-limit";
 import { db } from "$/pg/db";
 import * as schema from "$/pg/schema";
-import { IP_HEADERS } from "./rate-limit";
 import { sign_in_hooks } from "./sign-in";
 
 /** how long a verification / sign-in link stays good. the email copy quotes

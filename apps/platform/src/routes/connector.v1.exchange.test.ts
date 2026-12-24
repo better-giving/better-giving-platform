@@ -7,8 +7,8 @@ import {
   test,
   vi,
 } from "vitest";
-import { reset_rate_limits } from "#/.server/auth/rate-limit";
-import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
+import { reset_rate_limits } from "$/auth/rate-limit";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));

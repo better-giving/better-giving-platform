@@ -1,4 +1,4 @@
-import { report_error } from "#/errors/report";
+import { report_error } from "@/errors/report";
 import type { IAttempt, IHostedSiteProvisionPayload } from "@/queue";
 import { hosting_client, type IHostingClient } from "$/hosting/client";
 import {

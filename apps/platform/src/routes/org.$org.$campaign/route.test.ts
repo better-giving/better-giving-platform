@@ -8,7 +8,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { user } from "$/pg/schema/auth";
 import { npos } from "$/pg/schema/npo";
 import { registrations } from "$/pg/schema/registration";
@@ -47,7 +47,7 @@ const { npo_donors } = await import("#/.server/npo-donors");
 const { headers, loader } = await import("./api");
 const { shown_totals } = await import("./format");
 const { meta } = await import("./route");
-const { base_url } = await import("#/constants/env");
+const { base_url } = await import("@/constants/env");
 
 const USER = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 

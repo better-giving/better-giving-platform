@@ -10,8 +10,8 @@ import {
   test,
   vi,
 } from "vitest";
-import { seed_fund, seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import type { IFundMemberRemovedPayload } from "@/queue";
+import { seed_fund, seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import { user } from "$/pg/schema/auth";
 import { fund_members, funds } from "$/pg/schema/fund";
 import { npos } from "$/pg/schema/npo";
@@ -42,7 +42,7 @@ const send_email_or_throw = vi.hoisted(() =>
 vi.mock("$/email", () => ({ send_email_or_throw }));
 
 const report_error = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { handle_fund_member_removed } from "./handle-fund";

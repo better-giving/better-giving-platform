@@ -1,6 +1,6 @@
 import { ExtLink } from "@better-giving/ui";
 import { ArrowRight, CircleQuestionMark } from "lucide-react";
-import { INTERCOM_HELP } from "#/constants/urls";
+import { INTERCOM_HELP } from "@/constants/urls";
 
 interface Item {
   title: string;

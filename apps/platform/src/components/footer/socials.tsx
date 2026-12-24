@@ -4,7 +4,7 @@ import instagram from "#/assets/icons/social/instagram.webp";
 import linkedin from "#/assets/icons/social/linkedin.webp";
 import x from "#/assets/icons/social/x.webp";
 import youtube from "#/assets/icons/social/youtube.webp";
-import { socials } from "#/constants/urls";
+import { socials } from "@/constants/urls";
 
 export function Socials({ classes = "" }) {
   return (

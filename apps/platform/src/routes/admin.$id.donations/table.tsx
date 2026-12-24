@@ -1,8 +1,8 @@
 import { EmptyRow, LoadMoreRow } from "@better-giving/ui";
 import { Arrow, Content, Tooltip } from "@better-giving/ui/tooltip";
 import { InfoIcon, SparklesIcon } from "lucide-react";
-import { app_name } from "#/constants/env";
 import type { IPaginator } from "#/types/components";
+import { app_name } from "@/constants/env";
 import type { IRow } from "./helpers";
 import { Row } from "./row";
 

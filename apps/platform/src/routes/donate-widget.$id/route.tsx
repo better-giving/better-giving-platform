@@ -1,8 +1,8 @@
 import { ErrorStatus } from "@better-giving/ui";
 import { useEffect } from "react";
 import { useSearchParams } from "react-router";
-import { base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
+import { base_url } from "@/constants/env";
 import type { Route } from "./+types/route";
 import { Content } from "./content";
 import { parse_config } from "./parse-config";

@@ -64,7 +64,7 @@ export function above_fold(el: Element): boolean {
 }
 
 /** the longest name and tagline the editor takes in practice: ~70 characters,
- * and the tagline at its 140-character limit (lib/npo/schema.ts) */
+ * and the tagline at its 140-character limit (@/npo/schema.ts) */
 export const LONG_NAME =
   "The Riverside Community Adult Literacy and Family Learning Partnership";
 export const TAGLINE_MAX =

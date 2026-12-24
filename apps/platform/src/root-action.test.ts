@@ -4,7 +4,7 @@ const report_error = vi.hoisted(() => vi.fn());
 const verify_turnstile = vi.hoisted(() =>
   vi.fn().mockResolvedValue({ ok: true })
 );
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 vi.mock("$/turnstile", async (importOriginal) => ({
   ...(await importOriginal<typeof import("$/turnstile")>()),
   verify_turnstile,

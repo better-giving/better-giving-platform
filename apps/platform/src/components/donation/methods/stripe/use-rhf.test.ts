@@ -1,8 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
-import { to_atomic_c } from "#/helpers/stripe";
-import { payment_intent } from "#/routes/api.donation-intents/stripe/payment-intent";
 import type { ICurrencyFv } from "#/types/currency";
 import { MIN_DONATION_USD } from "@/constants/common";
+import { to_atomic_c } from "@/helpers/stripe";
+import { payment_intent } from "$/donation-intents/stripe/payment-intent";
 import type { TTipFormat } from "../../types";
 import { stripe_express_partial, stripe_express_priced } from "./use-rhf";
 

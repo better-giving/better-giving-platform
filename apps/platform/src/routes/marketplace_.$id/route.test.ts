@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { seed_npo } from "#/__tests__/fixtures/funds";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { seed_npo } from "$/__tests__/fixtures/funds";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));

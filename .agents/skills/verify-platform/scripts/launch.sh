@@ -54,7 +54,7 @@ chmod 600 "$APP/.env.verify"
   || { echo "package build failed: $STATE/packages-build.log" >&2; exit 1; }
 
 PRELOAD="--import $HERE/neon-local.mjs --import $HERE/stripe-stub.mjs --import $HERE/nonprofits-stub.mjs"
-(cd "$APP" && DATABASE_URL=$DB DATABASE_URL_UNPOOLED=$DB node $PRELOAD .server/pg/migrate.ts) >"$STATE/migrate.log" 2>&1 \
+(cd "$APP" && DATABASE_URL=$DB DATABASE_URL_UNPOOLED=$DB node $PRELOAD ../../packages/core/.server/pg/migrate.ts) >"$STATE/migrate.log" 2>&1 \
   || { echo "migrate failed: $STATE/migrate.log" >&2; exit 1; }
 PSQL=$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)/psql
 NPO_ID=$("$PSQL" -h 127.0.0.1 -p "$PGPORT" -U postgres app -qtAf "$HERE/seed.sql" | tail -1)

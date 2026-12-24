@@ -18,7 +18,7 @@ import {
   vi,
 } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
-import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import { user } from "$/pg/schema/auth";
 import { donations } from "$/pg/schema/donation";
 import { npos } from "$/pg/schema/npo";

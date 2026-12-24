@@ -10,7 +10,7 @@ vi.mock("$/connector/reads", () => ({
   },
 }));
 const report_error = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 
 const { loader } = await import("./connector.v1.donation-page");
 

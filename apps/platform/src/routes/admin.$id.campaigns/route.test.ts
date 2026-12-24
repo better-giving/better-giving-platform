@@ -9,8 +9,8 @@ import {
   it,
   vi,
 } from "vitest";
-import { seed_fund } from "#/__tests__/fixtures/funds";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { seed_fund } from "$/__tests__/fixtures/funds";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { user } from "$/pg/schema/auth";
 import { fund_members, funds } from "$/pg/schema/fund";
 import { npos } from "$/pg/schema/npo";

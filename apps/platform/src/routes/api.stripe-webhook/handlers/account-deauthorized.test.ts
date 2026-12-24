@@ -32,7 +32,7 @@ vi.mock("$/kit/queue", () => ({ enqueue }));
 vi.mock("$/stripe-connect/sync", () => ({ account_access_live }));
 
 const { handle_account_deauthorized } = await import("./account-deauthorized");
-const { seed_npo } = await import("#/__tests__/fixtures/funds");
+const { seed_npo } = await import("$/__tests__/fixtures/funds");
 const { npos } = await import("$/pg/schema/npo");
 const { registrations } = await import("$/pg/schema/registration");
 const { banking_apps } = await import("$/pg/schema/banking");

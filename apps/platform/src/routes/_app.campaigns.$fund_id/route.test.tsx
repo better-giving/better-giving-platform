@@ -35,7 +35,7 @@ vi.mock("swr/immutable", () => ({
   default: () => ({ data: undefined }),
 }));
 
-import { seed_fund, seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_fund, seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import { dists } from "$/pg/schema/dist";
 import { donations } from "$/pg/schema/donation";
 import { create_test_db } from "$/pg/test-utils/pglite";

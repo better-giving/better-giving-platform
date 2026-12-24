@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { createRoutesStub } from "react-router";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
-import { seed_npo } from "#/__tests__/fixtures/funds";
+import { seed_npo } from "$/__tests__/fixtures/funds";
 import { npos } from "$/pg/schema/npo";
 import type { TestDb } from "$/pg/test-utils/pglite";
 

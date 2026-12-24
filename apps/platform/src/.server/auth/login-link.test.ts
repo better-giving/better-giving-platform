@@ -31,12 +31,13 @@ vi.mock("./auth", () => ({
   ),
 }));
 
-vi.mock("#/errors/report", () => ({ report_error: vi.fn() }));
+vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { betterAuth } from "better-auth/minimal";
 import { while_token_writes_fail } from "#/__tests__/fixtures/token-writes";
 import { referral_id } from "#/helpers/referral";
+import { reset_rate_limits } from "$/auth/rate-limit";
 import * as schema from "$/pg/schema";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import {
@@ -46,7 +47,6 @@ import {
   request_login_link,
 } from "./login-link";
 import { auth_options, login_link_plugin } from "./options";
-import { reset_rate_limits } from "./rate-limit";
 
 const ORIGIN = "http://localhost:4200";
 

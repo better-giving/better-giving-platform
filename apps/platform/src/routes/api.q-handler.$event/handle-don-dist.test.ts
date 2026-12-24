@@ -44,7 +44,7 @@ const send_email_or_throw = vi.hoisted(() => vi.fn(async (_: any) => ({})));
 vi.mock("$/email", () => ({ send_email, send_email_or_throw }));
 const report_error = vi.hoisted(() => vi.fn());
 const report_degraded = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error, report_degraded }));
+vi.mock("@/errors/report", () => ({ report_error, report_degraded }));
 // real against pglite; wrapped so a test can make one write reject
 const dist_writes = vi.hoisted(() => ({
   release_dist_notice: vi.fn(),

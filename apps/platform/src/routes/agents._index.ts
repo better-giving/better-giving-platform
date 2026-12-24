@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ActionFunction, LoaderFunction } from "react-router";
-import { client_ip, limit_shared } from "#/.server/auth/rate-limit";
-import { report_error } from "#/errors/report";
+import { report_error } from "@/errors/report";
+import { client_ip, limit_shared } from "$/auth/rate-limit";
 import {
   AgentDonationError,
   create_quote,

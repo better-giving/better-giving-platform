@@ -1,5 +1,5 @@
+import { client_ip, consume, type Quota } from "$/auth/rate-limit";
 import { auth } from "./auth";
-import { client_ip, consume, type Quota } from "./rate-limit";
 
 /** how many rows one source may open in a window. per-ip only, deliberately:
  * this call is idempotent per address, so a per-email bucket would be spent

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { loader } from "./[.well-known].api-catalog";
 import { loader as openapi } from "./[openapi.json]";
 import { loader as guide } from "./agents._index";

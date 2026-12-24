@@ -2,9 +2,9 @@ import { ExtLink, Honeypot, LoadText, RmxForm } from "@better-giving/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CountryCombo } from "#/components/country-combo";
 import { Turnstile } from "#/components/turnstile";
-import { BOOK_A_DEMO } from "#/constants/urls";
 import { FormNotice } from "#/pages/@sections/form-notice";
 import { SignedInNotice } from "#/pages/@sections/signed-in-notice";
+import { BOOK_A_DEMO } from "@/constants/urls";
 import type { ILeadValues } from "@/reg/lead";
 
 export interface IEligibilityErrors {

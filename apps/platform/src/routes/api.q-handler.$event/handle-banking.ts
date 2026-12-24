@@ -1,5 +1,5 @@
 import { banking } from "emails";
-import { report_error } from "#/errors/report";
+import { report_error } from "@/errors/report";
 import type { IBankingPayload } from "@/queue";
 import { send_email_or_throw } from "$/email";
 import { base_url, stage } from "$/env";

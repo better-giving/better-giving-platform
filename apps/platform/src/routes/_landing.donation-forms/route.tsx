@@ -1,9 +1,9 @@
 import { href } from "react-router";
-import { app_name, base_url } from "#/constants/env";
 import { metas } from "#/helpers/seo";
 import { FAQ, faqs } from "#/pages/@sections/faq";
 import { Partners } from "#/pages/@sections/partners";
 import { Steps } from "#/pages/@sections/steps";
+import { app_name, base_url } from "@/constants/env";
 import type { Route } from "./+types/route";
 import { BottomCta } from "./bottom-cta";
 import { Ctas } from "./ctas";

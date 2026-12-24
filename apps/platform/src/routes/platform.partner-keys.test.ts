@@ -16,7 +16,7 @@ import {
   test,
   vi,
 } from "vitest";
-import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 // the staff action under its real parent: the route config fs-routes builds,
@@ -49,7 +49,7 @@ vi.mock("#/.server/auth/auth", () => ({
     },
   },
 }));
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { user } = await import("$/pg/schema/auth");

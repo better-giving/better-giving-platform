@@ -6,13 +6,13 @@ import {
 } from "@stripe/react-stripe-js";
 import { useRef } from "react";
 import { href } from "react-router";
-import { report_degraded, report_error } from "#/errors/report";
 import { GENERIC_ERROR_MESSAGE } from "@/constants/common";
 import type {
   IDonationIntent,
   IDonorAddressFv,
   IStripeIntentReturn,
 } from "@/donations";
+import { report_degraded, report_error } from "@/errors/report";
 import { apply_campaign } from "../../../apply-campaign";
 import { use_donation_redirect } from "../../../common/redirect";
 import {

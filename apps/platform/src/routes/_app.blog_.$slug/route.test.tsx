@@ -2,7 +2,7 @@ import type { POST_QUERY_RESULT } from "blog-types";
 import { createRoutesStub } from "react-router";
 import { describe, expect, it } from "vitest";
 import { render } from "vitest-browser-react";
-import { base_url } from "#/constants/env";
+import { base_url } from "@/constants/env";
 import Post, { meta } from "./route";
 
 type PostData = NonNullable<POST_QUERY_RESULT>;

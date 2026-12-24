@@ -9,10 +9,10 @@ import {
   test,
   vi,
 } from "vitest";
+import { limit_shared, reserve_shared } from "$/auth/rate-limit";
 import type { Db } from "$/pg/db";
 import { rate_limit_windows } from "$/pg/schema/rate-limit";
 import { create_test_db, type TestDb } from "$/pg/test-utils/pglite";
-import { limit_shared, reserve_shared } from "./rate-limit";
 
 const as_db = (x: unknown) => x as Db;
 

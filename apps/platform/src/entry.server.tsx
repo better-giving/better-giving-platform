@@ -17,43 +17,21 @@ import {
 import { prefers_markdown } from "#/.server/markdown/negotiate";
 import { page_markdown } from "#/.server/markdown/page";
 import { render_html } from "#/.server/render-html";
-import { redact } from "#/errors/redact";
-import { report_error } from "#/errors/report";
-import { scrub_event, scrub_url } from "#/errors/scrub-event";
 import {
   type ISentryConfig,
   SentryConfigContext,
 } from "#/errors/sentry-config";
-import * as Sentry from "#/errors/sentry.server";
+import { report_error } from "@/errors/report";
+import { scrub_url } from "@/errors/scrub-event";
 import { sentry, stage } from "$/env";
+import { setup_sentry } from "$/errors/sentry-setup";
 
 const sentry_config = (): ISentryConfig => ({
   dsn: sentry.dsn ?? null,
   environment: stage?.trim() || undefined,
 });
 
-// report whenever SENTRY_DSN is configured for this deployment.
-if (sentry.dsn) {
-  Sentry.init({
-    dsn: sentry.dsn,
-    environment: stage?.trim() || undefined,
-    sendDefaultPii: false,
-    tracesSampleRate: 0,
-    // cookies are a session; dropping them here also drops the `cookie` header.
-    // a body is a sign-in password or a donor's details. headers stay on
-    // because the SDK keeps all of them or none, so `scrub_event` decides
-    // which values survive
-    integrations: [
-      Sentry.requestDataIntegration({
-        include: { cookies: false, data: false },
-      }),
-    ],
-    // the request url, breadcrumbs and messages can all carry a photo-upload or reset token;
-    // the request's headers, cookies and query carry proxy secrets and sessions
-    beforeSend: (event) => redact(scrub_event(event)),
-    beforeSendTransaction: (event) => redact(scrub_event(event)),
-  });
-}
+setup_sentry();
 
 export const streamTimeout = 5_000;
 

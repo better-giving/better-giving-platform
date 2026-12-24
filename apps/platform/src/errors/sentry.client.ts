@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/react-router";
+import { redact } from "@/errors/redact";
+import { report_error, report_unhandled } from "@/errors/report";
 import { client_integrations } from "./integrations";
-import { redact } from "./redact";
-import { report_error, report_unhandled } from "./report";
 
 let initialized = false;
 

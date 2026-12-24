@@ -14,7 +14,7 @@ const stripe_env = vi.hoisted(() => ({ connect_routing: true }));
 const v2_account = vi.hoisted(() => vi.fn());
 
 vi.mock("$/email", () => ({ send_email, send_email_or_throw: vi.fn() }));
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 vi.mock("$/env", () => ({
   base_url: "http://x",
   hubspot: { owner_id: "1" },
@@ -282,5 +282,20 @@ describe("hubspot bank fields", () => {
 
     expect(v2_account).not.toHaveBeenCalled();
     expect(company_of()).not.toHaveProperty("bank_statament");
+  });
+});
+
+describe("hubspot contact phone", () => {
+  test.each([
+    ["a number", "5550100", "5550100"],
+    ["never given", undefined, "Not specified"],
+    ["cleared", "", "Not specified"],
+  ])("%s", async (_, r_contact_number, expected) => {
+    await handle_reg_updated(stripe_only({ r_contact_number }));
+
+    expect(update_or_create_contact).toHaveBeenCalledWith(
+      "ada@test.com",
+      expect.objectContaining({ contract_phone_number: expected })
+    );
   });
 });

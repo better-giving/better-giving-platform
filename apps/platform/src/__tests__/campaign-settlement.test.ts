@@ -55,7 +55,7 @@ vi.mock("$/kit/slack", () => ({
   fiat_monitor: { send_alert: vi.fn() },
 }));
 
-vi.mock("#/errors/report", () => ({
+vi.mock("@/errors/report", () => ({
   report_error: vi.fn(),
   report_degraded: vi.fn(),
   report_null: vi.fn(() => null),

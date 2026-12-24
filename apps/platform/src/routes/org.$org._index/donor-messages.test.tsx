@@ -6,7 +6,7 @@ import { mswWorker } from "#/setup-tests-browser";
 import { use_donor_messages } from "./donor-messages";
 
 const report_error = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 
 afterEach(async () => {
   await cleanup();

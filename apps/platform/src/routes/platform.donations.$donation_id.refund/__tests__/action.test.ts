@@ -63,7 +63,7 @@ vi.mock("$/kit/stripe", () => ({
 }));
 vi.mock("$/kit/queue", () => ({ enqueue }));
 vi.mock("$/kit/slack", () => ({ fiat_monitor: { send_alert: vi.fn() } }));
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 
 const { action, loader } = await import("../api");
 const { owed_for_donation } = await import("$/pg/queries/owed");
@@ -82,8 +82,8 @@ const {
   clear_card_gifts,
   seed_card_gift,
   transfer_of,
-} = await import("#/__tests__/fixtures/card-gift");
-const { seed_npo } = await import("#/__tests__/fixtures/funds");
+} = await import("$/__tests__/fixtures/card-gift");
+const { seed_npo } = await import("$/__tests__/fixtures/funds");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 
 const db = () => test_db.current!.db;

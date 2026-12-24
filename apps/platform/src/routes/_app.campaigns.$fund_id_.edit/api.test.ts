@@ -7,8 +7,8 @@ import {
   it,
   vi,
 } from "vitest";
-import { seed_fund, seed_npo, seed_user } from "#/__tests__/fixtures/funds";
-import { doc_args } from "#/__tests__/fixtures/route-args";
+import { seed_fund, seed_npo, seed_user } from "$/__tests__/fixtures/funds";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { user } from "$/pg/schema/auth";
 import { campaigns } from "$/pg/schema/campaign";
 import { fund_members, funds } from "$/pg/schema/fund";

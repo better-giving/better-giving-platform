@@ -21,8 +21,6 @@ import {
   test,
   vi,
 } from "vitest";
-import { reset_rate_limits } from "#/.server/auth/rate-limit";
-import { seed_npo, seed_user } from "#/__tests__/fixtures/funds";
 import { PhotoUploadPage } from "#/components/photo-upload";
 import {
   photo_too_large,
@@ -30,6 +28,8 @@ import {
   photo_wrong_type,
   upload_limits,
 } from "@/constants/upload";
+import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
+import { reset_rate_limits } from "$/auth/rate-limit";
 import {
   issue_photo_link,
   PHOTO_CLAIM_PENDING_MS,

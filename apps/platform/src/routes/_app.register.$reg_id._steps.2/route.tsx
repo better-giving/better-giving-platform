@@ -15,11 +15,8 @@ import {
   useNavigate,
   useRouteLoaderData,
 } from "react-router";
-import { base_url } from "#/constants/env";
-import { TERMS_OF_USE_NPO } from "#/constants/urls";
 import { FormNotice } from "#/pages/@sections/form-notice";
 import { step_loader } from "#/pages/registration/data/step-loader";
-import { after_org, steps } from "#/pages/registration/routes";
 import type { Reg$IdData, TStepAnswer } from "#/pages/registration/types";
 import { update_action } from "#/pages/registration/update-action";
 import {
@@ -27,8 +24,11 @@ import {
   suggest_slug,
 } from "#/routes/admin.$id.campaigns/link-field";
 import { country_names as cnames } from "@/constants/countries";
+import { base_url } from "@/constants/env";
+import { TERMS_OF_USE_NPO } from "@/constants/urls";
 import type { TRegUpdate } from "@/reg";
 import { Progress } from "@/reg/progress";
+import { after_org, steps } from "@/reg/routes";
 import { type OrgDesignation, org_designations } from "@/schemas";
 import type { Route } from "./+types/route";
 import type { FV } from "./schema";

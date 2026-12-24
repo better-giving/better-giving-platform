@@ -76,11 +76,11 @@ vi.mock("$/pg/queries/donation", async (orig) => {
 });
 
 const report_error = vi.hoisted(() => vi.fn());
-vi.mock("#/errors/report", () => ({ report_error }));
+vi.mock("@/errors/report", () => ({ report_error }));
 
 // --- imports (after mocks) ---
 
-import { seed_fund, seed_user } from "#/__tests__/fixtures/funds";
+import { seed_fund, seed_user } from "$/__tests__/fixtures/funds";
 import { claim_receipt_send, RECEIPT_LEASE_MS } from "$/pg/queries/donation";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { handle_don_fund_receipt, handle_don_receipt } from ".";
