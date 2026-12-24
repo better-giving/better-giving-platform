@@ -9,8 +9,10 @@ import type { IReg } from "@/reg";
 import { agreement_of } from "@/reg/agreement";
 import { Progress } from "@/reg/progress";
 import {
-  awaiting_fsa_review,
+  agreement_signed,
+  awaiting_signature,
   is_fs_type,
+  needs_agreement,
   org_type_labels,
   payout_holder_name,
 } from "@/reg/schema";
@@ -33,7 +35,7 @@ export default function Loaded(
   }
 ) {
   const { search } = useLocation();
-  const held = awaiting_fsa_review(props);
+  const unsigned = needs_agreement(props);
   const prev_verdict =
     props.status === "03"
       ? "approved"
@@ -43,21 +45,27 @@ export default function Loaded(
 
   const path_a = props.o_type === "us-npo-no-irs-letter";
   const model_c = props.o_type === "us-model-c";
-  const draft = (path_a || model_c) && props.status === "01";
-  const review_status = held
-    ? "Agreement review"
-    : draft && props.fsa_released_at
-      ? "Signing allowed"
+  const draft = props.status === "01";
+  const review_status = awaiting_signature(props)
+    ? "Waiting for signature"
+    : agreement_signed(props)
+      ? "Agreement signed"
       : null;
-  const holder = model_c && payout_holder_name(props);
+  const grantee_holds = props.o_payout_holder_type === "grantee";
+  const holder_name = payout_holder_name(props);
+  const holder =
+    model_c &&
+    (holder_name || (grantee_holds && "The project's own legal name"));
   const holder_row = holder && (
     <Row label="Account must be in the name of">
       <span className="grid gap-1">
         <span>{holder}</span>
         <span className="text-gray-11">
-          {props.o_payout_holder_type === "grantee"
-            ? "Legal name on the agreement"
-            : "Responsible individual"}
+          {!grantee_holds
+            ? "Responsible individual"
+            : holder_name
+              ? "Legal name on the agreement"
+              : "The applicant gives it with the agreement"}
         </span>
       </span>
     </Row>
@@ -134,31 +142,46 @@ export default function Loaded(
                     label="Signed W-9"
                     direct
                   />
-                ) : draft ? (
-                  props.fsa_released_at ? (
-                    "Not signed yet."
-                  ) : (
-                    "Not signed yet. The applicant signs it once signing is allowed."
-                  )
+                ) : unsigned ? (
+                  "Not signed yet. The applicant signs it with the agreement."
                 ) : (
                   "N/A"
                 )}
               </Row>
-              <Row label="Government IDs">
+              <Row label="Responsible individuals">
                 {props.o_responsible_individuals?.length ? (
-                  <ul className="grid gap-2 w-full">
+                  <ul className="grid gap-4 w-full">
                     {props.o_responsible_individuals.map((p, i) => (
-                      <li
-                        key={i}
-                        className="grid sm:grid-cols-[minmax(0,10rem)_1fr] gap-x-4"
-                      >
-                        <span>{p.name}</span>
+                      <li key={i} className="grid gap-1">
+                        <span className="font-semibold">{p.name}</span>
+                        <span className="text-gray-11">{p.role}</span>
+                        <span className="text-gray-11 wrap-anywhere">
+                          {p.email}
+                        </span>
                         <DocLink url={p.id_doc} />
                       </li>
                     ))}
                   </ul>
                 ) : (
                   "N/A"
+                )}
+              </Row>
+              <Row label="Expected budget for the next 12 months">
+                {props.o_budget_doc ? (
+                  <DocLink url={props.o_budget_doc} />
+                ) : (
+                  <span className="grid gap-1">
+                    <span>
+                      {props.o_budget_amount != null
+                        ? `${usd.format(props.o_budget_amount)} USD`
+                        : "N/A"}
+                    </span>
+                    {props.o_budget_costs && (
+                      <span className="text-gray-11 whitespace-pre-line">
+                        {props.o_budget_costs}
+                      </span>
+                    )}
+                  </span>
                 )}
               </Row>
             </>
@@ -193,7 +216,10 @@ export default function Loaded(
           )}
         </dl>
       </Container>
-      {is_fs_type(props.o_type) && <Agreement {...props} />}
+      {/* answered only after staff send the agreement */}
+      {is_fs_type(props.o_type) && props.o_legal_entity_type && (
+        <Agreement {...props} />
+      )}
       {props.bank && (
         <Container title="Banking details">
           <dl className="grid sm:grid-cols-[auto_auto_1fr]">
@@ -240,13 +266,6 @@ export default function Loaded(
           </p>
         </Container>
       )}
-      {/* a draft reaches banking only after it is signed, so while staff
-          review the agreement the name is all there is to check */}
-      {draft && holder_row && !props.o_bank_id && !is_stripe_only(props) && (
-        <Container title="Payout">
-          <dl className="grid sm:grid-cols-[auto_auto_1fr]">{holder_row}</dl>
-        </Container>
-      )}
       {props.bank_unavailable && (
         <Container title="Banking details">
           <dl className="grid sm:grid-cols-[auto_auto_1fr]">
@@ -279,17 +298,22 @@ export default function Loaded(
             Reject
           </NavLink>
         )}
-        {(!draft || held) && (
+        {!draft && (
           <NavLink
             // approval reads a bank account on file, so wise unreachable
             // disables it; so does having neither a bank nor stripe, or
-            // stripe alone while routing is off
-            aria-disabled={!held && !props.approvable}
-            to={{ pathname: held ? "release" : "approved", search }}
+            // stripe alone while routing is off. an unsigned agreement is
+            // sent instead, on the same terms: signing it approves
+            aria-disabled={!props.approvable}
+            to={{ pathname: unsigned ? "release" : "approved", search }}
             className="min-w-24 btn btn-success"
             preventScrollReset
           >
-            {held ? "Allow signing" : "Approve"}
+            {!unsigned
+              ? "Approve"
+              : props.fsa_released_at
+                ? "Send again"
+                : "Send agreement"}
           </NavLink>
         )}
         {/** review route renders here */}
@@ -302,7 +326,6 @@ export default function Loaded(
 /** grantee and attachment a details for review and signing */
 function Agreement(props: IReg) {
   const a = agreement_of(props);
-  const people = props.o_responsible_individuals ?? [];
   const model_c = props.o_type === "us-model-c";
   const attachment = new Progress(props, false).attachment_a;
   return (
@@ -334,57 +357,27 @@ function Agreement(props: IReg) {
             <Row label="Purpose">{a.project_purpose}</Row>
             <Row label="Main activities">{a.project_activities}</Row>
             <Row label="Countries and locations">{a.project_locations}</Row>
-            <Row label="Expected budget for the next 12 months">
-              {model_c && props.o_budget_doc ? (
-                <DocLink url={props.o_budget_doc} />
-              ) : model_c ? (
-                <span className="grid gap-1">
-                  <span>
-                    {props.o_budget_amount != null
-                      ? `${usd.format(props.o_budget_amount)} USD`
-                      : "N/A"}
+            {!model_c && (
+              <>
+                <Row label="Expected budget for the next 12 months">
+                  <span className="whitespace-pre-line">
+                    {a.project_budget_summary}
                   </span>
-                  {props.o_budget_costs && (
-                    <span className="text-gray-11 whitespace-pre-line">
-                      {props.o_budget_costs}
-                    </span>
-                  )}
-                </span>
-              ) : (
-                <span className="whitespace-pre-line">
-                  {a.project_budget_summary}
-                </span>
-              )}
-            </Row>
-            <Row label="Responsible individuals">
-              {model_c ? (
-                <ul className="grid gap-2 w-full">
-                  {people.map((p, i) => (
-                    <li
-                      key={i}
-                      className="grid sm:grid-cols-[minmax(0,10rem)_minmax(0,9rem)_1fr] gap-x-4"
-                    >
-                      <span className="font-semibold">{p.name}</span>
-                      <span className="text-gray-11">{p.role}</span>
-                      <span className="text-gray-11 wrap-anywhere">
-                        {p.email}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <span className="whitespace-pre-line">
-                  {a.project_individuals}
-                </span>
-              )}
-            </Row>
+                </Row>
+                <Row label="Responsible individuals">
+                  <span className="whitespace-pre-line">
+                    {a.project_individuals}
+                  </span>
+                </Row>
+              </>
+            )}
             <Row label="How results are made public">
               {a.project_public_results}
             </Row>
           </dl>
         </>
       )}
-      {!awaiting_fsa_review(props) && props.o_fsa_signed_doc_url && (
+      {props.o_fsa_signed_doc_url && (
         <dl className="grid sm:grid-cols-[auto_auto_1fr]">
           <Row label="Signed agreement">
             <DocLink url={props.o_fsa_signed_doc_url} direct />

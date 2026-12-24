@@ -7,7 +7,7 @@ import {
   test,
   vi,
 } from "vitest";
-import type { TStatus } from "@/reg/schema";
+import type { TOrgType, TStatus } from "@/reg/schema";
 import type { TestDb } from "../test-utils/pglite";
 
 // --- hoisted refs ---
@@ -54,14 +54,20 @@ beforeEach(async () => {
   await test_db.current!.db.delete(registrations);
 });
 
-const seed = (status: TStatus) =>
+type Row = typeof registrations.$inferInsert;
+
+/** a sent agreement waiting for its signature */
+const seed = (columns: Partial<Row> = {}) =>
   test_db.current!.db.insert(registrations).values({
     id: "r-1",
     r_id: "jane@test.com",
-    status,
+    status: "02",
+    o_type: "other",
+    fsa_released_at: SEEN_AT,
     o_fsa_signing_url: "https://anvil.test/sign",
     o_fsa_doc_eid: EID,
     updated_at: SEEN_AT,
+    ...columns,
   });
 
 const row = async () =>
@@ -73,42 +79,43 @@ const row = async () =>
   )[0]!;
 
 describe("reg_fsa_signed", () => {
-  test("records the signed agreement on a draft row", async () => {
-    await seed("01");
+  test.each<TOrgType>(["other", "us-npo-no-irs-letter", "us-model-c"])(
+    "records the signed %s agreement of an application in review",
+    async (o_type) => {
+      await seed({ o_type });
 
-    const res = await reg_fsa_signed("r-1", EID, URL);
-
-    expect(res.won).toBe(true);
-    expect((await row()).o_fsa_signed_doc_url).toBe(URL);
-  });
-
-  // the packet write already put the row back to draft; a replay landing after
-  // an admin rejection must not reopen it.
-  test("records the agreement on a rejected row without reopening it", async () => {
-    await seed("04");
-
-    const res = await reg_fsa_signed("r-1", EID, URL);
-
-    expect(res).toMatchObject({ won: true, row: { status: "04" } });
-    const after = await row();
-    expect(after.status).toBe("04");
-    expect(after.o_fsa_signed_doc_url).toBe(URL);
-  });
-
-  // anvil replays its webhook; a replay landing after submit or approval must
-  // not pull the application back to draft.
-  test.each<TStatus>(["02", "03"])(
-    "leaves a %s row untouched and reports the miss",
-    async (status) => {
-      await seed(status);
-
-      const res = await reg_fsa_signed("r-1", EID, URL);
-
-      expect(res).toMatchObject({ won: false, row: { status } });
-      const after = await row();
-      expect(after.status).toBe(status);
-      expect(after.o_fsa_signed_doc_url).toBeNull();
-      expect(after.updated_at).toBe(SEEN_AT);
+      expect(await reg_fsa_signed("r-1", EID, URL)).toMatchObject({
+        won: true,
+        row: { status: "02", o_fsa_signed_doc_url: URL },
+      });
     }
   );
+
+  // an international applicant could sign as a draft before the agreement
+  // moved behind review, and that signature was paid for
+  test.each<TStatus>(["01", "04"])(
+    "records an international packet handed out on a %s row, status unchanged",
+    async (status) => {
+      await seed({ status, fsa_released_at: null });
+
+      expect(await reg_fsa_signed("r-1", EID, URL)).toMatchObject({
+        won: true,
+        row: { status, o_fsa_signed_doc_url: URL },
+      });
+    }
+  );
+
+  test.each<[string, Partial<Row>]>([
+    ["an approved application", { status: "03" }],
+    ["an agreement staff haven't sent", { fsa_released_at: null }],
+    ["an agreement already signed", { o_fsa_signed_doc_url: "signed" }],
+    ["another packet", { o_fsa_doc_eid: "docGroup2" }],
+    ["a U.S. draft", { status: "01", o_type: "us-model-c" }],
+  ])("leaves %s untouched and reports the miss", async (_, columns) => {
+    await seed(columns);
+    const before = await row();
+
+    expect((await reg_fsa_signed("r-1", EID, URL)).won).toBe(false);
+    expect(await row()).toEqual(before);
+  });
 });

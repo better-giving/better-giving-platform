@@ -69,16 +69,22 @@ describe("Progress.step", () => {
     expect(progress(reg(us_identity, contact)).step).toBe(2);
   });
 
-  it("holds an international org at the agreement until it is signed", () => {
+  it("holds an international org at its documents until both are uploaded", () => {
     expect(progress(reg(intl_identity, contact, org)).step).toBe(3);
 
-    const { o_fsa_signed_doc_url: _, ...unsigned } = fsa_docs;
-    expect(progress(reg(intl_identity, contact, org, unsigned)).step).toBe(3);
-  });
-
-  it("moves an international org to banking once the agreement is signed", () => {
-    const r = progress(reg(intl_identity, contact, org, fsa_docs));
-    expect(r.step).toBe(4);
+    const { r_proof_of_identity, o_proof_of_reg } = fsa_docs;
+    expect(
+      progress(reg(intl_identity, contact, org, { r_proof_of_identity })).step
+    ).toBe(3);
+    // the agreement is signed after review, so nothing of it is asked here
+    expect(
+      progress(
+        reg(intl_identity, contact, org, {
+          r_proof_of_identity,
+          o_proof_of_reg,
+        })
+      ).step
+    ).toBe(4);
   });
 
   it("reaches review from either branch once banking is done", () => {
@@ -95,7 +101,7 @@ describe("Progress.step", () => {
   });
 });
 
-/** the agreement step of a u.s. fiscal sponsorship path */
+/** the agreement of a u.s. fiscal sponsorship path */
 const grantee = {
   o_legal_name: "Hope Water Inc.",
   o_legal_entity_type: "Nonprofit corporation",
@@ -114,7 +120,6 @@ const typed_budget_people = {
 } as const;
 
 const signed = {
-  fsa_review_requested_at: "2026-12-23T10:00:00.000Z",
   fsa_released_at: "2026-12-23T11:00:00.000Z",
   o_fsa_signing_url: "https://anvil.test/sign",
   o_fsa_signed_doc_url: "https://example.com/signed.pdf",
@@ -183,12 +188,12 @@ describe("Progress — fiscal sponsorship paths", () => {
       );
       expect(r.fs_details).toBeDefined();
       expect(r.docs_fsa).toBeUndefined();
-      expect(r.step).toBe(3);
+      expect(r.fsa_signed).toBeUndefined();
     }
   );
 
   it.each(Object.keys(path_a_docs) as (keyof typeof path_a_docs)[])(
-    "holds path a at the agreement without its %s",
+    "holds path a at its documents without its %s",
     (key) => {
       const r = progress(
         reg(
@@ -208,36 +213,19 @@ describe("Progress — fiscal sponsorship paths", () => {
   );
 
   it.each([
-    [path_a, path_a_docs, grantee],
-    [
-      path_b,
-      { ...path_b_project, o_payout_holder_type: "grantee" },
-      individual,
-    ],
+    [path_a, path_a_docs],
+    [path_b, { ...path_b_project, o_w9_doc_eid: null }],
   ] as const)(
-    "keeps unreleased %o at the agreement even with a stored packet and bank",
-    (path, details, entity) => {
-      const r = progress(
-        reg(
-          path,
-          contact,
-          org,
-          details,
-          entity,
-          typed_budget_people,
-          signed,
-          banking,
-          { fsa_released_at: null }
-        )
-      );
-      expect(r.docs_fsa).toBeDefined();
-      expect(r.fsa_url).toBeUndefined();
-      expect(r.banking).toBeUndefined();
-      expect(r.step).toBe(3);
+    "takes %o to review with no agreement answers, W-9 or signature",
+    (path, details) => {
+      const r = progress(reg(path, contact, org, details, banking));
+      expect(r.step).toBe(5);
+      expect(r.docs_fsa).toBeUndefined();
+      expect(r.fsa_signed).toBeUndefined();
     }
   );
 
-  it("moves path a to banking once documents and agreement are done", () => {
+  it("completes path a's agreement with the ein as its registration number", () => {
     const r = progress(
       reg(
         path_a,
@@ -249,12 +237,11 @@ describe("Progress — fiscal sponsorship paths", () => {
         signed
       )
     );
-    expect(r.docs_fsa).toMatchObject({ o_registration_number: "123456789" });
-    expect(r.step).toBe(4);
+    expect(r.fsa_signed).toMatchObject({ o_registration_number: "123456789" });
   });
 
   it.each(["o_project_budget_summary", "o_project_individuals"] as const)(
-    "holds path a at the agreement without %s",
+    "keeps path a's agreement incomplete without %s",
     (key) => {
       const application = reg(
         path_a,
@@ -267,12 +254,11 @@ describe("Progress — fiscal sponsorship paths", () => {
       );
       const r = progress({ ...application, [key]: undefined });
       expect(r.docs_fsa).toBeUndefined();
-      expect(r.step).toBe(3);
     }
   );
 
   it.each(["Individual", "Corporation", "Limited liability company"])(
-    "keeps a %s with a responsible individual's account at the agreement",
+    "refuses an agreement for a %s with a responsible individual's account",
     (o_legal_entity_type) => {
       const r = progress(
         reg(path_b, contact, org, path_b_project, grantee, signed, banking, {
@@ -281,7 +267,6 @@ describe("Progress — fiscal sponsorship paths", () => {
       );
       expect(r.fs_details).toBeDefined();
       expect(r.docs_fsa).toBeUndefined();
-      expect(r.step).toBe(3);
     }
   );
 
@@ -361,29 +346,6 @@ describe("Progress — fiscal sponsorship paths", () => {
     ).toBe(4);
   });
 
-  it("accepts a project for review before the W-9, but never opens banking", () => {
-    const r = progress(
-      reg(path_b, contact, org, individual, path_b_project, {
-        o_w9_doc_eid: null,
-        o_payout_holder_type: "grantee",
-        o_payout_holder_name: null,
-      })
-    );
-    expect(r.docs_fsa).toBeDefined();
-    expect(r.fsa_url).toBeUndefined();
-    expect(r.step).toBe(3);
-  });
-
-  it("requires a signed W-9 after staff release", () => {
-    const r = progress(
-      reg(path_b, contact, org, individual, signed, {
-        ...path_b_project,
-        o_w9_doc_eid: undefined,
-      })
-    );
-    expect(r.fs_details).toBeUndefined();
-  });
-
   it("pays an unincorporated group to the responsible individual it chose", () => {
     const application = reg(
       path_b,
@@ -420,54 +382,39 @@ describe("Progress — fiscal sponsorship paths", () => {
     "r_proof_of_identity",
     "o_proof_of_reg",
     "o_registration_number",
-    "o_legal_entity_type",
-  ] as const)("holds `other` at the agreement without its %s", (key) => {
+  ] as const)("holds `other` at its documents without its %s", (key) => {
     const complete = reg(intl_identity, contact, org, fsa_docs);
-    expect(progress(complete).docs_fsa).toBeDefined();
-
-    const r = progress({ ...complete, [key]: undefined });
-    expect(r.docs_fsa).toBeUndefined();
-    expect(r.step).toBe(3);
+    expect(progress(complete).step).toBe(4);
+    expect(progress({ ...complete, [key]: undefined }).step).toBe(3);
   });
 
-  it("holds `other` with no project description until attachment a is answered", () => {
-    const { o_project_description: _, ...no_description } = fsa_docs;
-    const { o_project_purpose: __, ...partial } = grantee;
+  it("completes the `other` agreement with a project description or attachment a", () => {
+    const application = reg(intl_identity, contact, org, fsa_docs);
+    expect(progress(application).fsa_signed).toBeDefined();
     expect(
-      progress(
-        reg(
-          intl_identity,
-          contact,
-          org,
-          no_description,
-          partial,
-          typed_budget_people
-        )
-      ).step
-    ).toBe(3);
+      progress({ ...application, o_legal_entity_type: undefined }).docs_fsa
+    ).toBeUndefined();
+
+    const undescribed = { ...application, o_project_description: undefined };
+    expect(progress(undescribed).docs_fsa).toBeUndefined();
     expect(
-      progress(
-        reg(
-          intl_identity,
-          contact,
-          org,
-          no_description,
-          grantee,
-          typed_budget_people,
-          { o_legal_entity_type: "Foreign charity" }
-        )
-      ).step
-    ).toBe(4);
+      progress({
+        ...undescribed,
+        ...grantee,
+        ...typed_budget_people,
+        o_legal_entity_type: "Foreign charity",
+      }).docs_fsa
+    ).toBeDefined();
   });
 });
 
 describe("Progress.steps", () => {
-  it("marks the agreement done for a 501(c)(3) that never signs one", () => {
+  it("marks documents done for a 501(c)(3) that uploads none", () => {
     const r = progress(reg(us_identity, contact, org, banking));
     expect(r.steps).toEqual([true, true, true, true]);
   });
 
-  it("leaves the agreement pending for an unsigned international org", () => {
+  it("leaves documents pending for an international org with none", () => {
     const r = progress(reg(intl_identity, contact, org));
     expect(r.steps).toEqual([true, true, false, false]);
   });

@@ -68,7 +68,7 @@ export function DocumentsForm({ reg, done, ...step }: IDocumentsForm) {
 
   const submit: SubmitHandler<IDocumentsFv> = (fv) => {
     if (busy) return;
-    if (!isDirty && done) return navigate(`../${steps.fsa}`);
+    if (!isDirty && done) return navigate(`../${steps.banking}`);
     const update: TRegUpdate = { update_type: "fs-details", ...fv };
     step.submit(update);
   };

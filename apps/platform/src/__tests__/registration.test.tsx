@@ -198,7 +198,6 @@ vi.mock("@better-giving/ui", async (importOriginal) => {
 import { createFormData } from "remix-hook-form";
 import { get_session } from "#/.server/auth";
 import { gen_fsa_signing_url } from "#/.server/registration/gen-fsa-signing-url";
-import { action as fsa_action_handler } from "#/pages/registration/data/fsa-action";
 import { reg_loader, step_loader } from "#/pages/registration/data/step-loader";
 import { new_application } from "#/pages/registration/new-application";
 import { update_action } from "#/pages/registration/update-action";
@@ -233,7 +232,11 @@ import {
   loader as identity_loader,
 } from "../routes/_app.register.$reg_id.identity/api";
 import ChangeIdentity from "../routes/_app.register.$reg_id.identity/route";
-import { action as w9_start } from "../routes/_app.register.$reg_id.w9-start/route";
+import {
+  action as sign_action,
+  loader as sign_loader,
+} from "../routes/_app.register.$reg_id.sign/api";
+import SignAgreement from "../routes/_app.register.$reg_id.sign/route";
 import {
   action as start_action,
   loader as start_loader,
@@ -261,6 +264,7 @@ const original_fetch = globalThis.fetch;
 beforeEach(async () => {
   await test_db.current!.db.delete(registrations);
   mock_get_session.mockReset();
+  vi.mocked(gen_fsa_signing_url).mockClear();
   // mswWorker.use() runtime overrides don't work in browser mode — spy on fetch instead
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url =
@@ -368,7 +372,7 @@ const ORG_FIELDS = {
   o_designation: "Charity",
 } as const;
 
-// what the agreement step collects before it can be signed
+// an international org's documents, and its answers on the agreement
 const FSA_DOC_FIELDS = {
   o_legal_entity_type: "Nonprofit Corporation",
   o_project_description: "Providing humanitarian aid globally",
@@ -400,7 +404,7 @@ async function sign_result_loader({ params }: LoaderFunctionArgs) {
     .current!.db.update(registrations)
     .set({ o_fsa_signed_doc_url: "https://example.com/signed-fsa.pdf" })
     .where(eq(registrations.id, rid));
-  return redirect(`/register/${rid}/4`);
+  return redirect(`/register/${rid}/5`);
 }
 
 // --- route tree ---
@@ -471,12 +475,6 @@ function render_registration(id?: string, initial_step = "1") {
               Component: Fsa,
               loader: fsa_step_loader as any,
               action: update_action("4"),
-              children: [
-                {
-                  path: "fsa",
-                  action: fsa_action_handler,
-                },
-              ],
             },
             {
               path: "4",
@@ -498,7 +496,12 @@ function render_registration(id?: string, initial_step = "1") {
           loader: identity_loader as any,
           action: identity_action as any,
         },
-        { path: "w9-start", action: w9_start },
+        {
+          path: "sign",
+          Component: SignAgreement as any,
+          loader: sign_loader as any,
+          action: sign_action,
+        },
         {
           path: "sign-result",
           loader: sign_result_loader,
@@ -588,6 +591,56 @@ async function fill_bank(screen: TScreen, holder: string) {
   await screen.getByRole("button", { name: /submit/i }).click();
 }
 
+/** submits from the summary: nothing is signed, and no agreement exists yet */
+async function submit_unsigned(screen: TScreen, id: string) {
+  await expect.element(screen.getByText(/summary/i)).toBeVisible();
+  await screen.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect.element(screen.getByText(/submitted for review/i)).toBeVisible();
+  expect(await get_reg(id)).toMatchObject({
+    status: "02",
+    fsa_released_at: null,
+    o_fsa_doc_eid: null,
+    o_fsa_signing_url: null,
+    o_fsa_signed_doc_url: null,
+    o_w9_weld_eid: null,
+    o_w9_doc_eid: null,
+  });
+  expect(gen_fsa_signing_url).not.toHaveBeenCalled();
+}
+
+/** staff send the agreement, and the applicant opens the page its email
+ * links to */
+async function open_agreement(id: string) {
+  const submitted = await get_reg(id);
+  const response = await staff_action({
+    request: new Request(
+      `https://example.org/platform/applications/${id}/release`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ updated_at: submitted.updated_at }),
+      }
+    ),
+    params: { id, verdict: "release" },
+    context: { get: () => ({ role: "admin" }) },
+  } as any);
+  expect(response).toMatchObject({ status: 302 });
+  await cleanup();
+  return render_registration(id, "sign");
+}
+
+async function sign_agreement(screen: TScreen, id: string) {
+  await screen.getByRole("button", { name: "Sign agreement" }).click();
+  await expect
+    .element(screen.getByText(/Your agreement is signed/))
+    .toBeVisible();
+  expect(gen_fsa_signing_url).toHaveBeenCalledOnce();
+  expect(await get_reg(id)).toMatchObject({
+    status: "02",
+    o_fsa_signed_doc_url: "https://example.com/signed-fsa.pdf",
+  });
+}
+
 // --- E2E tests ---
 
 describe("E2E: US path (501c3)", () => {
@@ -595,7 +648,7 @@ describe("E2E: US path (501c3)", () => {
     window.dataLayer = [];
   });
 
-  it("threads contact → org → banking → review → submit, skipping the agreement", async () => {
+  it("threads contact → org → banking → review → submit, skipping the documents", async () => {
     const id = await create_reg();
     clear_queue_events();
     const screen = await render_registration(id);
@@ -659,7 +712,7 @@ describe("E2E: US path (501c3)", () => {
 });
 
 describe("E2E: non-US path (FSA)", () => {
-  it("threads contact → org → FSA docs → sign → banking → review → submit", async () => {
+  it("threads contact → org → documents → banking → submit, then signs once staff send the agreement", async () => {
     const id = await create_reg(INTL_IDENTITY);
     clear_queue_events();
     const screen = await render_registration(id);
@@ -698,20 +751,14 @@ describe("E2E: non-US path (FSA)", () => {
 
     await screen.getByRole("button", { name: "Continue", exact: true }).click();
 
-    // --- step 3: fiscal-sponsorship agreement ---
+    // --- step 3: documents, with nothing of the agreement ---
     await expect
       .element(screen.getByLabelText(/registration number/i))
       .toBeVisible();
-
-    // the u.s. paths' project questions are not asked here
     await expect
-      .element(screen.getByLabelText(/^project name/i))
+      .element(screen.getByLabelText(/legal entity|charitable activities/i))
       .not.toBeInTheDocument();
     await screen.getByLabelText(/registration number/i).fill("abc123xyz");
-    await screen.getByLabelText(/legal entity/i).fill("Nonprofit Corporation");
-    await screen
-      .getByLabelText(/charitable activities/i)
-      .fill("Providing humanitarian aid globally");
 
     // fill file dropzones (proof of identity + proof of registration)
     const dropzones = screen.getByTestId("file-dropzone");
@@ -722,68 +769,17 @@ describe("E2E: non-US path (FSA)", () => {
     const por_input = page.elementLocator(por_dropzone).getByRole("textbox");
     await por_input.fill(doc("registration.pdf"));
 
-    // click Sign — triggers fsa-action
-    await screen.getByRole("button", { name: /sign/i }).click();
-
-    // fsa-action writes docs to DB, redirects to sign-result
-    // sign-result loader seeds o_fsa_signed_doc_url, redirects to step 4
+    await screen.getByRole("button", { name: "Continue", exact: true }).click();
 
     // --- step 4: banking ---
     await expect
       .element(screen.getByText(/bank account currency/i))
       .toBeVisible();
 
-    // assert o_registration_number written to DB
-    const mid_row = await get_reg(id);
-    expect(mid_row.o_registration_number).toBe("abc123xyz");
-    expect(mid_row.o_project_description).toBe(
-      "Providing humanitarian aid globally"
-    );
-    expect(mid_row.o_fsa_signed_doc_url).toBe(
-      "https://example.com/signed-fsa.pdf"
-    );
-
-    // select currency EUR
-    const currency_input = screen.getByRole("combobox", {
-      name: /currency/i,
-    });
-    // wait for combobox to be enabled (currencies load async)
-    await vi.waitFor(() => {
-      expect(currency_input.element()).not.toBeDisabled();
-    });
-    await currency_input.clear();
-    await currency_input.fill("EUR");
-    await expect
-      .element(screen.getByRole("option", { name: /EUR/i }))
-      .toBeVisible();
-    await screen.getByRole("option", { name: /EUR/i }).click();
-
-    // wait for requirements
-    await expect.element(screen.getByPlaceholder("Jane Doe")).toBeVisible();
-
-    await screen.getByPlaceholder("Jane Doe").fill("Alice Smith");
-    await screen
-      .getByPlaceholder("DE89370400440532013000")
-      .fill("DE89370400440532013000");
-
-    // bank statement upload
-    const bank_dropzones = screen.getByTestId("file-dropzone");
-    const bank_stmt_dropzone =
-      bank_dropzones.elements()[bank_dropzones.elements().length - 1];
-    const bank_stmt_input = page
-      .elementLocator(bank_stmt_dropzone)
-      .getByRole("textbox");
-    await bank_stmt_input.fill(doc("bank.pdf"));
-
-    await screen.getByRole("button", { name: /submit/i }).click();
+    await fill_bank(screen, "Alice Smith");
 
     // --- step 5: review ---
     await expect.element(screen.getByText(/summary/i)).toBeVisible();
-
-    // the agreement gets its own row for an international org
-    await expect
-      .element(screen.getByText(/fiscal sponsorship agreement/i))
-      .toBeInTheDocument();
 
     const row = await get_reg(id);
     expect(row.r_first_name).toBe("Alice");
@@ -793,17 +789,21 @@ describe("E2E: non-US path (FSA)", () => {
     expect(row.o_bank_id).toBe("999");
     expect(row.status).toBe("01");
 
-    // submit
-    await screen.getByRole("button", { name: "Continue", exact: true }).click();
+    await submit_unsigned(screen, id);
 
-    await vi.waitFor(async () => {
-      const r = await get_reg(id);
-      expect(r.status).toBe("02");
+    const agreement = await open_agreement(id);
+    await agreement.getByLabelText(/legal entity/i).fill("Trust");
+    await agreement
+      .getByLabelText(/charitable activities/i)
+      .fill("Providing humanitarian aid globally");
+    await sign_agreement(agreement, id);
+    expect(await get_reg(id)).toMatchObject({
+      o_legal_entity_type: "Trust",
+      o_project_description: "Providing humanitarian aid globally",
+      o_registration_number: "abc123xyz",
+      r_proof_of_identity: doc("passport.pdf"),
+      o_proof_of_reg: doc("registration.pdf"),
     });
-
-    await expect
-      .element(screen.getByText(/submitted for review/i))
-      .toBeInTheDocument();
   }, 60_000);
 });
 
@@ -811,84 +811,6 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
   beforeEach(() => {
     window.dataLayer = [];
   });
-
-  async function release_and_sign(screen: TScreen) {
-    vi.mocked(gen_fsa_signing_url).mockClear();
-    await screen.getByRole("button", { name: "Submit for review" }).click();
-    await expect
-      .element(screen.getByRole("button", { name: "Awaiting review" }))
-      .toBeDisabled();
-    expect(gen_fsa_signing_url).not.toHaveBeenCalled();
-    const [held] = await test_db.current!.db.select().from(registrations);
-    expect(held).toMatchObject({
-      status: "01",
-      fsa_review_requested_at: expect.any(String),
-      fsa_released_at: null,
-      o_fsa_doc_eid: null,
-      o_fsa_signing_url: null,
-      o_fsa_signed_doc_url: null,
-    });
-    if (held.o_type === "us-model-c") {
-      expect(held.o_w9_doc_eid).toBeNull();
-      expect(held.o_w9_weld_eid).toBeNull();
-    }
-    const response = await staff_action({
-      request: new Request(
-        `https://example.org/platform/applications/${held.id}/release`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ updated_at: held.updated_at }),
-        }
-      ),
-      params: { id: held.id, verdict: "release" },
-      context: { get: () => ({ role: "admin" }) },
-    } as any);
-    expect(response).toMatchObject({ status: 302 });
-    expect(gen_fsa_signing_url).not.toHaveBeenCalled();
-    await cleanup();
-    const resumed = await render_registration(held.id, "3");
-    if (held.o_type === "us-model-c") {
-      await expect
-        .element(resumed.getByRole("button", { name: "Sign", exact: true }))
-        .not.toBeInTheDocument();
-      await resumed.getByRole("button", { name: "Fill and sign W-9" }).click();
-      await resumed.getByRole("link", { name: "Complete W-9" }).click();
-      await expect.element(resumed.getByText("W-9 signed")).toBeVisible();
-      await expect
-        .element(resumed.getByRole("link", { name: /download/i }))
-        .toHaveAttribute("href", "/api/anvil-doc/doc-group-1");
-      await resumed.getByRole("button", { name: "Edit Maria Lopez" }).click();
-      const edit = resumed.getByRole("dialog", { name: "Edit person" });
-      await expect
-        .element(edit.getByTestId("file-dropzone").getByRole("textbox"))
-        .toHaveValue(doc("id.pdf"));
-      await edit.getByRole("button", { name: "Cancel" }).click();
-      await expect.element(edit).not.toBeInTheDocument();
-      await screen
-        .getByRole("button", { name: "Continue", exact: true })
-        .click();
-    }
-    await resumed.getByRole("button", { name: "Sign", exact: true }).click();
-    await expect
-      .element(resumed.getByText(/bank account currency/i))
-      .toBeVisible();
-    expect(gen_fsa_signing_url).toHaveBeenCalledOnce();
-    return resumed;
-  }
-
-  async function submit_for_review(screen: TScreen, holder: string) {
-    await fill_bank(screen, holder);
-    await expect
-      .element(
-        screen.getByText("Fiscal Sponsorship Agreement", { exact: true })
-      )
-      .toBeVisible();
-    await screen.getByRole("button", { name: "Continue", exact: true }).click();
-    await expect
-      .element(screen.getByText(/submitted for review/i))
-      .toBeVisible();
-  }
 
   afterEach(reset_viewport);
 
@@ -974,28 +896,28 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
         .getByRole("button", { name: "Continue", exact: true })
         .click();
 
+      await fill_bank(screen, "Test Org");
+      await submit_unsigned(screen, reference);
+
+      const agreement = await open_agreement(reference);
       await expect
-        .element(screen.getByLabelText(/^legal name/i))
+        .element(agreement.getByLabelText(/^legal name/i))
         .toHaveDisplayValue("Test Org");
       await expect
-        .element(screen.getByRole("combobox", { name: /entity type/i }))
+        .element(agreement.getByRole("combobox", { name: /entity type/i }))
         .toHaveTextContent("Nonprofit corporation");
       await expect
-        .element(screen.getByRole("combobox", { name: /laws of/i }))
+        .element(agreement.getByRole("combobox", { name: /laws of/i }))
         .toHaveTextContent("Texas");
-      await expect
-        .element(screen.getByLabelText(/^registration number/i))
-        .not.toBeInTheDocument();
-      await expect
-        .element(screen.getByText(/proof of registration/i))
-        .not.toBeInTheDocument();
-      await fill_attachment_a(screen);
-      await screen.getByLabelText(/^expected budget/i).fill("$20,000 for food");
-      await screen
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+      await fill_attachment_a(agreement);
+      await agreement
+        .getByLabelText(/^expected budget/i)
+        .fill("$20,000 for food");
+      await agreement
         .getByLabelText(/^responsible individuals/i)
         .fill("Ann Lee, director");
-      const resumed = await release_and_sign(screen);
-      await submit_for_review(resumed, "Test Org");
+      await sign_agreement(agreement, reference);
       expect(await get_reg(reference)).toMatchObject({
         o_type: "us-npo-no-irs-letter",
         o_hq_country: "United States",
@@ -1008,7 +930,7 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
     60_000
   );
 
-  it("restores the U.S. project after signing a W-9 and submits with the chosen account holder", async () => {
+  it("submits a U.S. project with the chosen account holder, then signs a W-9 and the agreement", async () => {
     const start = await render_registration();
     await start.getByText(/individual, unincorporated group/i).click();
     await expect
@@ -1058,29 +980,35 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
     await screen.getByRole("combobox", { name: /account holder/i }).click();
     await screen.getByRole("option", { name: "Maria Lopez" }).click();
 
-    await expect
-      .element(screen.getByRole("button", { name: "Fill and sign W-9" }))
-      .not.toBeInTheDocument();
     await screen.getByRole("button", { name: "Continue", exact: true }).click();
 
-    await expect.element(screen.getByText("$48,000 USD")).toBeVisible();
     await expect
-      .element(screen.getByText("Maria Lopez · Treasurer"))
-      .toBeVisible();
-    await screen.getByRole("combobox", { name: /entity type/i }).click();
-    await screen
-      .getByRole("option", { name: "Unincorporated association" })
-      .click();
-    await screen.getByRole("combobox", { name: /laws of/i }).click();
-    await screen.getByRole("option", { name: "California" }).click();
-    await fill_attachment_a(screen);
-    const resumed = await release_and_sign(screen);
-    await expect
-      .element(resumed.getByText(/The bank account must be in the name of/))
+      .element(screen.getByText(/The bank account must be in the name of/))
       .toHaveTextContent(
         "The bank account must be in the name of Maria Lopez."
       );
-    await submit_for_review(resumed, "Maria Lopez");
+    await fill_bank(screen, "Maria Lopez");
+    await submit_unsigned(screen, reference);
+
+    const agreement = await open_agreement(reference);
+    await expect.element(agreement.getByText("$48,000 USD")).toBeVisible();
+    await expect
+      .element(agreement.getByText("Maria Lopez · Treasurer"))
+      .toBeVisible();
+    await expect
+      .element(agreement.getByRole("combobox", { name: /entity type/i }))
+      .toHaveTextContent("Unincorporated association");
+    await agreement.getByRole("combobox", { name: /laws of/i }).click();
+    await agreement.getByRole("option", { name: "California" }).click();
+    await fill_attachment_a(agreement);
+    await agreement.getByRole("button", { name: "Continue to W-9" }).click();
+    await agreement.getByRole("link", { name: "Complete W-9" }).click();
+    // back from the w-9, with the answers kept
+    await expect
+      .element(agreement.getByLabelText(/^project name/i))
+      .toHaveDisplayValue("River cleanup");
+    expect(gen_fsa_signing_url).not.toHaveBeenCalled();
+    await sign_agreement(agreement, reference);
     expect(await get_reg(reference)).toMatchObject({
       o_type: "us-model-c",
       o_hq_country: "United States",
@@ -1098,8 +1026,10 @@ describe("E2E: back navigation", () => {
     );
     const screen = await render_registration(id, "3");
 
-    // step 3 renders (the agreement)
-    await expect.element(screen.getByLabelText(/legal entity/i)).toBeVisible();
+    // step 3 renders (the documents)
+    await expect
+      .element(screen.getByLabelText(/registration number/i))
+      .toBeVisible();
 
     // click Back → step 2
     await screen.getByRole("link", { name: /back/i }).click();
@@ -1125,7 +1055,7 @@ describe("E2E: back navigation", () => {
   }, 30_000);
 });
 
-describe("E2E: the agreement step is closed to a 501(c)(3)", () => {
+describe("E2E: the documents step is closed to a 501(c)(3)", () => {
   it("sends a US applicant landing on step 3 to banking instead", async () => {
     const { id } = await seed_reg({ ...CONTACT_FIELDS, ...ORG_FIELDS });
     const screen = await render_registration(id, "3");
@@ -1134,7 +1064,7 @@ describe("E2E: the agreement step is closed to a 501(c)(3)", () => {
       .element(screen.getByText(/bank account currency/i))
       .toBeVisible();
     await expect
-      .element(screen.getByLabelText(/legal entity/i))
+      .element(screen.getByLabelText(/registration number/i))
       .not.toBeInTheDocument();
   }, 30_000);
 
@@ -1152,7 +1082,9 @@ describe("E2E: the agreement step is closed to a 501(c)(3)", () => {
     const screen = await render_registration(id, "3");
 
     // renders rather than redirecting anywhere
-    await expect.element(screen.getByLabelText(/legal entity/i)).toBeVisible();
+    await expect
+      .element(screen.getByText("Proof of registration as a 501(c)(3)"))
+      .toBeVisible();
     await expect
       .element(screen.getByText(/bank account currency/i))
       .not.toBeInTheDocument();
@@ -1219,7 +1151,7 @@ describe("E2E: changing the organization type", () => {
   // prod rows exist with no o_type at all: `Progress.org_type` is undefined
   // for them, so the agreement and the EIN branch are both closed and the
   // wizard has nowhere to send them. the Change link is their only way out.
-  it("gets a row with no organization type past the agreement step", async () => {
+  it("gets a row with no organization type past the documents step", async () => {
     const { id } = await seed_reg({
       ...CONTACT_FIELDS,
       ...ORG_FIELDS,
@@ -1244,7 +1176,7 @@ describe("E2E: changing the organization type", () => {
       .fill("12-3456789");
     await screen.getByRole("button", { name: /save/i }).click();
 
-    // a 501(c)(3) has no agreement to sign — banking is the next open step
+    // a 501(c)(3) has no documents to add — banking is the next open step
     await expect
       .element(screen.getByText(/bank account currency/i))
       .toBeVisible();
@@ -1257,7 +1189,7 @@ describe("E2E: changing the organization type", () => {
 
   // prod rows also carry a type with no EIN under it — the same dead end,
   // reached from the other side.
-  it("gets a 501(c)(3) with no EIN past the agreement step", async () => {
+  it("gets a 501(c)(3) with no EIN past the documents step", async () => {
     const { id } = await seed_reg({
       ...CONTACT_FIELDS,
       ...ORG_FIELDS,
@@ -1358,8 +1290,10 @@ describe("E2E: changing the organization type", () => {
     await screen.getByRole("option", { name: /Kenya/i }).nth(0).click();
     await screen.getByRole("button", { name: /save/i }).click();
 
-    // the agreement is unfinished again, so that is where the wizard lands
-    await expect.element(screen.getByLabelText(/legal entity/i)).toBeVisible();
+    // the documents are unfinished again, so that is where the wizard lands
+    await expect
+      .element(screen.getByLabelText(/registration number/i))
+      .toBeVisible();
 
     const row = await get_reg(id);
     expect(row.o_hq_country).toBe("Kenya");
@@ -1399,8 +1333,8 @@ describe("E2E: changing the organization type", () => {
   }, 40_000);
 
   // `Progress` derives the step from the columns, so nothing has to walk the
-  // applicant back — the agreement simply becomes unfinished again.
-  it("falls back to the agreement when a 501(c)(3) at banking goes international", async () => {
+  // applicant back — the documents simply become unfinished again.
+  it("falls back to the documents when a 501(c)(3) at banking goes international", async () => {
     const { id } = await seed_reg({
       ...CONTACT_FIELDS,
       ...ORG_FIELDS,
@@ -1419,7 +1353,9 @@ describe("E2E: changing the organization type", () => {
     await screen.getByLabelText(/registration number/i).fill("KE-99");
     await screen.getByRole("button", { name: /save/i }).click();
 
-    await expect.element(screen.getByLabelText(/legal entity/i)).toBeVisible();
+    await expect
+      .element(screen.getByText("Proof of registration as a 501(c)(3)"))
+      .toBeVisible();
 
     const row = await get_reg(id);
     expect(row.o_type).toBe("other");
@@ -1534,8 +1470,8 @@ describe("E2E: dashboard update", () => {
     await screen.getByLabelText(/first name/i).fill("Janet");
     await screen.getByRole("button", { name: "Continue", exact: true }).click();
 
-    // the agreement is unfinished again, so the summary bounces back to it
-    await expect.element(screen.getByLabelText(/legal entity/i)).toBeVisible();
+    // the reviewed documents still stand, so the application is still complete
+    await expect.element(screen.getByText(/summary/i)).toBeVisible();
 
     const row = await get_reg(id);
     expect(row.r_first_name).toBe("Janet");

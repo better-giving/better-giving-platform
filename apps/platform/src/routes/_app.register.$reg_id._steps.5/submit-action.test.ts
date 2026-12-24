@@ -354,10 +354,6 @@ describe("submit_action", () => {
       o_registration_number: "abc123",
       r_proof_of_identity: "https://example.com/id.pdf",
       o_proof_of_reg: "https://example.com/reg.pdf",
-      o_project_description: "aid work",
-      o_legal_entity_type: "Nonprofit Corporation",
-      o_fsa_signing_url: "https://anvil.test/sign",
-      o_fsa_signed_doc_url: "https://example.com/signed.pdf",
     } as any);
 
     const res = await submit();

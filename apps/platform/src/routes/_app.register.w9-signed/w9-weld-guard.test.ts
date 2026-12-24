@@ -16,8 +16,6 @@ const session = vi.hoisted(() => ({
 }));
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
 const request_graphql = vi.hoisted(() => vi.fn());
-const weld_fn = vi.hoisted(() => vi.fn());
-const weld_data_create = vi.hoisted(() => vi.fn());
 const user_update = vi.hoisted(() => vi.fn());
 
 vi.mock("#/.server/auth", () => ({ to_auth: vi.fn(() => "to-auth") }));
@@ -33,15 +31,9 @@ vi.mock("$/pg/db", () => ({
 }));
 vi.mock("$/pg/queries/user", () => ({ user_update }));
 vi.mock("$/kit/anvil", () => ({ anvil: { requestGraphQL: request_graphql } }));
-vi.mock(import("#/.server/registration/weld-data"), async (importOriginal) => ({
-  ...(await importOriginal()),
-  weld_data_create,
-  weld_fn,
-}));
 
 // --- imports (after mocks hoisted) ---
 
-import { action } from "#/routes/_app.register.$reg_id.w9-start/route";
 import { reg_get, reg_owner_by_w9_doc_eid } from "$/pg/queries/registration";
 import { registrations } from "$/pg/schema/registration";
 import { create_test_db, type TestDb } from "$/pg/test-utils/pglite";
@@ -57,7 +49,6 @@ const complete = weld_response({
   isAllComplete: true,
   documentGroup: { eid: DOC },
 });
-const CONTINUE = "https://app.useanvil.com/form/bg/reg-w9/weld-data-mine";
 
 beforeAll(async () => {
   test_db.current = await create_test_db();
@@ -75,13 +66,11 @@ beforeEach(async () => {
   await db.insert(registrations).values({
     id: RID,
     r_id: OWNER,
-    status: "01",
+    status: "02",
     o_type: "us-model-c",
     fsa_released_at: RELEASED,
   });
   request_graphql.mockResolvedValue(complete);
-  weld_fn.mockResolvedValue({ eid: "weld-1" });
-  weld_data_create.mockResolvedValue({ eid: MINE, continueURL: CONTINUE });
 });
 
 const settle = async (p: Promise<unknown>): Promise<Response> => {
@@ -92,19 +81,6 @@ const settle = async (p: Promise<unknown>): Promise<Response> => {
     throw e;
   }
 };
-
-const start = () =>
-  settle(
-    (action as any)({
-      ...doc_args(
-        new Request(`https://app.test/register/${RID}/w9-start`, {
-          method: "POST",
-        })
-      ),
-      params: { reg_id: RID },
-      context: {},
-    })
-  );
 
 const signed = (eid: string, wd = eid) => {
   const q = `?weldDataEid=${eid}&wd=${wd}&weldDataStatus=completed`;
@@ -117,63 +93,6 @@ const signed = (eid: string, wd = eid) => {
   );
 };
 
-describe("w-9 start", () => {
-  it("keeps the W-9 closed until staff release, even on a direct post", async () => {
-    await test_db
-      .current!.db.update(registrations)
-      .set({ fsa_released_at: null });
-
-    expect((await start()).status).toBe(409);
-    expect(weld_fn).not.toHaveBeenCalled();
-    expect(weld_data_create).not.toHaveBeenCalled();
-  });
-
-  it("stores the minted eid on the registration, then sends the signer to anvil", async () => {
-    const res = await start();
-
-    expect(weld_fn).toHaveBeenCalledWith("reg-w9");
-    expect((await reg_get(RID))?.o_w9_weld_eid).toBe(MINE);
-    expect(res.headers.get("location")).toBe(CONTINUE);
-  });
-
-  it.each([
-    ["the applicant switches paths", { o_type: "501c3" }],
-    ["staff withdraw release", { fsa_released_at: null }],
-    ["another tab opens a W-9", { o_w9_weld_eid: "new-weld" }],
-  ] as const)("discards a form minted while %s", async (_, change) => {
-    weld_data_create.mockImplementationOnce(async () => {
-      await test_db.current!.db.update(registrations).set(change);
-      return { eid: MINE, continueURL: CONTINUE };
-    });
-    expect((await start()).status).toBe(409);
-    expect(await reg_get(RID)).toMatchObject({
-      o_w9_weld_eid: null,
-      ...change,
-    });
-  });
-
-  it("refuses anyone but the applicant, staff included", async () => {
-    session.user = { email: "ops@example.com", role: "admin" };
-
-    const res = await start();
-
-    expect(res.status).toBe(403);
-    expect(weld_data_create).not.toHaveBeenCalled();
-  });
-
-  it("says the w-9 could not open when anvil fails", async () => {
-    weld_data_create.mockRejectedValueOnce(new Error("anvil"));
-
-    const res = await start();
-
-    expect(res.status).toBe(502);
-    expect(await res.json()).toMatchObject({
-      message: "We couldn't open the W-9. Try again later.",
-    });
-    expect((await reg_get(RID))?.o_w9_weld_eid).toBeNull();
-  });
-});
-
 describe("w-9 callback", () => {
   beforeEach(async () => {
     await test_db
@@ -181,63 +100,46 @@ describe("w-9 callback", () => {
       .set({ o_w9_weld_eid: MINE });
   });
 
-  it("a replacement W-9 needs another review, a repeated callback keeps the release", async () => {
-    const released = {
-      fsa_review_requested_at: RELEASED,
+  it("a replacement W-9 is saved while the agreement waits, and a repeated callback changes nothing", async () => {
+    const sent = {
+      status: "02",
       fsa_released_at: RELEASED,
-      fsa_alerted_at: RELEASED,
       o_fsa_signing_url: "https://example.org/sign",
-    };
-    const db = test_db.current!.db;
-    await db.update(registrations).set({ ...released, o_w9_doc_eid: "old" });
+    } as const;
+    await test_db
+      .current!.db.update(registrations)
+      .set({ ...sent, o_w9_doc_eid: "old" });
+
     expect((await signed(MINE)).status).toBe(302);
+    const saved = await reg_get(RID);
+    expect(saved).toMatchObject({ ...sent, o_w9_doc_eid: DOC });
+
     expect((await signed(MINE)).status).toBe(302);
-    expect(await reg_get(RID)).toMatchObject({
-      o_w9_doc_eid: DOC,
-      fsa_review_requested_at: null,
-      fsa_released_at: null,
-      fsa_alerted_at: RELEASED,
-      o_fsa_signing_url: null,
-    });
-    await db.update(registrations).set(released);
-    expect((await signed(MINE)).status).toBe(302);
-    expect(await reg_get(RID)).toMatchObject(released);
+    expect(await reg_get(RID)).toEqual(saved);
   });
 
-  it("keeps staff release on the first signed W-9 and returns to the project", async () => {
+  it("saves the signed W-9 and returns to the signing page", async () => {
     const res = await signed(MINE);
 
     expect(await reg_get(RID)).toMatchObject({
       o_w9_doc_eid: DOC,
       fsa_released_at: RELEASED,
     });
-    expect(res.headers.get("location")).toBe(`/register/${RID}/details`);
+    expect(res.headers.get("location")).toBe(`/register/${RID}/sign`);
     // the applicant's own tax form stays as it was
     expect(user_update).not.toHaveBeenCalled();
   });
 
-  it("refuses a pending W-9 after staff withdraw release", async () => {
-    await test_db
-      .current!.db.update(registrations)
-      .set({ fsa_released_at: null });
-    expect((await signed(MINE)).status).toBe(409);
-    expect(request_graphql).not.toHaveBeenCalled();
-    expect((await reg_get(RID))?.o_w9_doc_eid).toBeNull();
-  });
-
   it.each([
-    ["switches paths", { o_type: "501c3" }],
-    ["loses release", { fsa_released_at: null }],
+    ["the application is rejected", { status: "04", fsa_released_at: null }],
+    ["the application is no longer sent", { fsa_released_at: null }],
+    ["the agreement is signed", { o_fsa_signed_doc_url: "https://s/signed" }],
     [
-      "gets a different release",
-      { fsa_released_at: "2026-12-25T09:00:00.000Z" },
-    ],
-    [
-      "starts another W-9",
+      "the applicant starts another W-9",
       { o_w9_weld_eid: "new-weld", o_w9_doc_eid: "new-doc" },
     ],
   ] as const)(
-    "discards a delayed callback if the applicant %s",
+    "discards a delayed callback if meanwhile %s",
     async (_, change) => {
       request_graphql.mockImplementationOnce(async () => {
         await test_db.current!.db.update(registrations).set(change);

@@ -67,7 +67,11 @@ export const registrations = pgTable(
     // the anvil template the row's packet was cast from: which version of the
     // agreement it holds. a packet with none stored holds the 2024 agreement.
     o_fsa_template_eid: text("o_fsa_template_eid"),
+    // unused, like `fsa_alerted_at` below. both stay until no live worker
+    // selects them: a whole-row select names every column, so a migration that
+    // drops them has to ship after this code does.
     fsa_review_requested_at: timestamptz("fsa_review_requested_at"),
+    // when staff last sent the agreement for signing
     fsa_released_at: timestamptz("fsa_released_at"),
     fsa_alerted_at: timestamptz("fsa_alerted_at"),
 

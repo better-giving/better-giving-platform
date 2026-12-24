@@ -1,17 +1,17 @@
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { useController, useForm } from "react-hook-form";
-import { us_entity_types } from "@/reg/schema";
+import { entity_types } from "@/reg/schema";
 import { type FV, type Props, schema_of } from "./types";
 
 export const use_rhf = ({ reg }: Props) => {
   const path_a = reg.o_type === "us-npo-no-irs-letter";
   const model_c = reg.o_type === "us-model-c";
-  const entity_types = us_entity_types(reg.o_type);
+  const types = entity_types(reg);
+  // an answer the row can't take any more is asked again
+  const saved_type = types.find((t) => t === reg.o_legal_entity_type);
   const init: FV = {
     o_legal_name: reg.o_legal_name || reg.o_name || "",
-    // a path a grantee is a nonprofit corporation by the path's definition
-    o_legal_entity_type:
-      reg.o_legal_entity_type || (path_a ? (entity_types[0] ?? "") : ""),
+    o_legal_entity_type: saved_type ?? (types.length === 1 ? types[0] : ""),
     o_jurisdiction:
       reg.o_jurisdiction || (path_a ? reg.o_incorporation_state : "") || "",
     o_registration_number: reg.o_registration_number ?? "",
@@ -54,7 +54,7 @@ export const use_rhf = ({ reg }: Props) => {
     errors,
     isDirty,
     entity_type,
-    entity_types,
+    entity_types: types,
     jurisdiction,
   };
 };

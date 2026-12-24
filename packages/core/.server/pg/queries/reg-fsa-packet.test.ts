@@ -7,7 +7,7 @@ import {
   test,
   vi,
 } from "vitest";
-import type { TStatus } from "@/reg/schema";
+import type { TOrgType, TStatus } from "@/reg/schema";
 import type { TestDb } from "../test-utils/pglite";
 
 // --- hoisted refs ---
@@ -36,11 +36,7 @@ vi.mock("../db", () => ({
 import { eq } from "drizzle-orm";
 import { registrations } from "../schema/registration";
 import { create_test_db } from "../test-utils/pglite";
-import {
-  reg_claim_fsa_alert,
-  reg_fsa_packet,
-  reg_fsa_signed,
-} from "./registration";
+import { reg_fsa_packet } from "./registration";
 
 const SEEN_AT = "2026-08-24T10:00:00.000Z";
 const PACKET = {
@@ -61,7 +57,9 @@ beforeEach(async () => {
   await test_db.current!.db.insert(registrations).values({
     id: "r-1",
     r_id: "jane@test.com",
-    status: "01",
+    status: "02",
+    o_type: "other",
+    fsa_released_at: SEEN_AT,
     updated_at: SEEN_AT,
   });
 });
@@ -74,64 +72,48 @@ const row = async () =>
       .where(eq(registrations.id, "r-1"))
   )[0]!;
 
-const set_status = (status: TStatus | null) =>
+const set = (columns: Partial<typeof registrations.$inferInsert>) =>
   test_db
     .current!.db.update(registrations)
-    .set({ status })
+    .set(columns)
     .where(eq(registrations.id, "r-1"));
 
 describe("reg_fsa_packet", () => {
-  test("writes onto the row the packet was generated from", async () => {
-    const res = await reg_fsa_packet("r-1", SEEN_AT, PACKET);
-
-    expect(res.won).toBe(true);
-    expect((await row()).o_fsa_doc_eid).toBe("docGroupNew");
-  });
+  test.each<TOrgType>(["other", "us-npo-no-irs-letter", "us-model-c"])(
+    "records the packet of a sent %s agreement, still in review",
+    async (o_type) => {
+      await set({ o_type });
+      expect(await reg_fsa_packet("r-1", SEEN_AT, PACKET)).toMatchObject({
+        won: true,
+        row: { status: "02", o_fsa_doc_eid: "docGroupNew" },
+      });
+    }
+  );
 
   // anvil mints the packet over the network, so a reset has a window to commit
   // between the read that fed it and this write.
   test("refuses a row that moved on while the packet was minted", async () => {
-    await test_db
-      .current!.db.update(registrations)
-      .set({ updated_at: "2026-08-24T10:00:01.000Z" })
-      .where(eq(registrations.id, "r-1"));
+    await set({ updated_at: "2026-08-24T10:00:01.000Z" });
 
     expect((await reg_fsa_packet("r-1", SEEN_AT, PACKET)).won).toBe(false);
     expect((await row()).o_fsa_doc_eid).toBeNull();
   });
 
-  // a packet for an application in review or approved is one nobody should be
-  // signing.
-  test.each<TStatus>(["02", "03"])(
-    "leaves a %s row untouched and reports the miss",
-    async (status) => {
-      await set_status(status);
+  // each signature is paid for, so nobody signs before staff review or twice
+  test.each<[string, Partial<typeof registrations.$inferInsert>]>([
+    ["a draft", { status: "01" satisfies TStatus }],
+    ["an approved application", { status: "03" satisfies TStatus }],
+    ["a rejected application", { status: "04" satisfies TStatus }],
+    ["an agreement staff haven't sent", { fsa_released_at: null }],
+    ["a signed agreement", { o_fsa_signed_doc_url: "signed" }],
+    ["a 501(c)(3)", { o_type: "501c3" }],
+  ])("refuses a packet for %s", async (_, columns) => {
+    await set(columns);
+    const before = await row();
 
-      const res = await reg_fsa_packet("r-1", SEEN_AT, PACKET);
-
-      expect(res).toMatchObject({ won: false, row: { status } });
-      const after = await row();
-      expect(after.status).toBe(status);
-      expect(after.o_fsa_doc_eid).toBeNull();
-      expect(after.updated_at).toBe(SEEN_AT);
-    }
-  );
-
-  // a rejected application being re-signed goes back to draft with its packet.
-  test.each<TStatus>(["01", "04"])(
-    "writes the packet and draft status onto a %s row",
-    async (status) => {
-      await set_status(status);
-
-      const res = await reg_fsa_packet("r-1", SEEN_AT, PACKET);
-
-      expect(res).toMatchObject({
-        won: true,
-        row: { status: "01", o_fsa_doc_eid: "docGroupNew" },
-      });
-      expect((await row()).status).toBe("01");
-    }
-  );
+    expect((await reg_fsa_packet("r-1", SEEN_AT, PACKET)).won).toBe(false);
+    expect(await row()).toEqual(before);
+  });
 
   test("stamps its own updated_at, so the next packet needs the new one", async () => {
     await reg_fsa_packet("r-1", SEEN_AT, PACKET);
@@ -143,46 +125,3 @@ describe("reg_fsa_packet", () => {
     expect(again.won).toBe(false);
   });
 });
-
-test("only one delivery claims the review alert, and the claim leaves updated_at alone", async () => {
-  await test_db.current!.db.update(registrations).set({
-    o_type: "us-model-c",
-    fsa_review_requested_at: SEEN_AT,
-  });
-  const claims = await Promise.all([
-    reg_claim_fsa_alert("r-1"),
-    reg_claim_fsa_alert("r-1"),
-  ]);
-  expect(claims.sort()).toEqual([false, true]);
-  expect(await row()).toMatchObject({
-    fsa_alerted_at: expect.any(String),
-    updated_at: SEEN_AT,
-  });
-});
-
-test.each(["us-npo-no-irs-letter", "us-model-c"] as const)(
-  "%s blocks a new packet, and the completion of a stored one, until staff release",
-  async (o_type) => {
-    const { db } = test_db.current!;
-    await db.update(registrations).set({
-      o_type,
-      o_fsa_doc_eid: "stale",
-    });
-    expect(await reg_claim_fsa_alert("r-1")).toBe(false);
-    await db.update(registrations).set({ fsa_review_requested_at: SEEN_AT });
-    expect((await reg_fsa_packet("r-1", SEEN_AT, PACKET)).won).toBe(false);
-    expect((await reg_fsa_signed("r-1", "stale", "signed")).won).toBe(false);
-    expect(await row()).toMatchObject({
-      o_fsa_doc_eid: "stale",
-      o_fsa_signed_doc_url: null,
-      updated_at: SEEN_AT,
-    });
-    await db.update(registrations).set({ fsa_released_at: SEEN_AT });
-    expect(await reg_claim_fsa_alert("r-1")).toBe(false);
-    expect((await reg_fsa_packet("r-1", SEEN_AT, PACKET)).won).toBe(true);
-    expect(
-      (await reg_fsa_signed("r-1", PACKET.o_fsa_doc_eid, "signed")).won
-    ).toBe(true);
-    expect((await row()).o_fsa_signed_doc_url).toBe("signed");
-  }
-);

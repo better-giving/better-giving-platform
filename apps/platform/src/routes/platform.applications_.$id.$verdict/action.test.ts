@@ -127,7 +127,7 @@ import { update_or_create_company } from "#/routes/api.q-handler.$event/handle-r
 import { DEDUPE_WINDOW_MS, enqueue } from "$/kit/queue";
 import { bg_sales } from "$/kit/slack";
 import { wise } from "$/kit/wise";
-import { reg_get, regs } from "$/pg/queries/registration";
+import { reg_get } from "$/pg/queries/registration";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { action } from "./route";
 
@@ -272,7 +272,6 @@ const project = {
   o_budget_amount: 500,
   o_w9_doc_eid: "w9",
   o_payout_holder_type: "grantee",
-  fsa_review_requested_at: "2026-12-23T09:00:00.000Z",
   fsa_released_at: "2026-12-23T10:00:00.000Z",
   o_fsa_signing_url: "https://s/sign",
   o_fsa_signed_doc_url: "https://s/signed",
@@ -302,16 +301,19 @@ const international = {
   o_project_description: "Clean water for rural schools",
   r_proof_of_identity: "https://s/passport.pdf",
   o_proof_of_reg: "https://s/registration.pdf",
+  fsa_released_at: "2026-12-23T10:00:00.000Z",
   o_fsa_signing_url: "https://s/sign",
   o_fsa_signed_doc_url: "https://s/signed",
 } satisfies typeof registrations.$inferInsert;
 
-describe("staff review before signing", () => {
+describe("sending the agreement", () => {
   const version = "2026-12-23T09:00:00.000Z";
-  const hold = async () => {
+  /** in review with every answer in, and nothing sent or signed */
+  const unsent = async (
+    fields: Partial<typeof registrations.$inferInsert> = project
+  ) => {
     await test_db.current!.db.update(registrations).set({
-      ...project,
-      status: "01",
+      ...fields,
       updated_at: version,
       fsa_released_at: null,
       o_fsa_signing_url: null,
@@ -319,7 +321,7 @@ describe("staff review before signing", () => {
     });
     return (await reg_get(RID))!;
   };
-  const release = async (role: string, updated_at = version) => {
+  const release = async (updated_at: string | null | undefined = version) => {
     const res = await Promise.resolve(
       action({
         request: new Request(
@@ -331,7 +333,7 @@ describe("staff review before signing", () => {
           }
         ),
         params: { id: RID, verdict: "release" },
-        context: { get: () => ({ role, email: "reviewer@example.org" }) },
+        context: {},
       } as any)
     ).catch((err: unknown) => {
       if (err instanceof Response) return err;
@@ -340,8 +342,53 @@ describe("staff review before signing", () => {
     return (res as Response).status;
   };
 
-  test("an answer saved while the release is being written keeps it held", async () => {
-    const read = await hold();
+  test.each([
+    // the applicant signs the w-9 on the way to the agreement
+    ["a project with no W-9 yet", { ...project, o_w9_doc_eid: null }],
+    ["a nonprofit without an IRS letter", no_irs_letter],
+    ["an international organization", international],
+  ] as const)(
+    "%s is sent its agreement and stays in review",
+    async (_, fields) => {
+      await unsent(fields);
+
+      expect(await release()).toBe(302);
+
+      const row = await reg_get(RID);
+      expect(row?.fsa_released_at).toBeTruthy();
+      expect(row).toMatchObject({ status: "02", status_approved_npo_id: null });
+      expect(enqueued).toHaveLength(1);
+      await handle_reg_updated(enqueued[0]!.payload as any);
+      expect(send_email.mock.calls.map(([m]) => m)).toEqual([
+        expect.objectContaining({
+          to: [EMAIL],
+          subject: "Your fiscal sponsorship agreement is ready to sign",
+        }),
+      ]);
+      expect(await test_db.current!.db.select().from(npos)).toEqual([]);
+    }
+  );
+
+  test("sending again mails the link again and keeps the packet the applicant opened", async () => {
+    await unsent();
+    await release();
+    const packet = { o_fsa_doc_eid: "doc", o_fsa_signing_url: "https://s/s" };
+    await test_db
+      .current!.db.update(registrations)
+      .set({ ...packet, updated_at: "2026-12-23T11:00:00.000Z" });
+
+    // the page still open from the first send
+    expect(await release()).toBe(409);
+    expect(await release("2026-12-23T11:00:00.000Z")).toBe(302);
+
+    expect(await reg_get(RID)).toMatchObject({ status: "02", ...packet });
+    expect(reg_updates()).toHaveLength(2);
+    // the queue drops a repeat that carries the first send's key
+    expect(dedupe_keys("reg-updated").size).toBe(2);
+  });
+
+  test("an answer saved while the release is being written keeps it unsent", async () => {
+    const read = await unsent();
     vi.mocked(reg_get).mockImplementationOnce(async () => {
       await test_db.current!.db.update(registrations).set({
         o_project_purpose: "Arts",
@@ -350,19 +397,20 @@ describe("staff review before signing", () => {
       return read;
     });
 
-    expect(await release("admin")).toBe(409);
+    expect(await release()).toBe(409);
     expect(await reg_get(RID)).toMatchObject({
       fsa_released_at: null,
       o_project_purpose: "Arts",
     });
+    expect(enqueued).toHaveLength(0);
   });
 
-  test("staff cannot release an application without a distinct U.S. template", async () => {
-    await hold();
+  test("staff cannot send an agreement without a distinct U.S. template", async () => {
+    await unsent();
     try {
       for (const missing of [undefined, templates.fsa_template_id]) {
         templates.fsa_2026_template_id = missing;
-        expect(await release("admin")).toBe(409);
+        expect(await release()).toBe(409);
         expect((await reg_get(RID))?.fsa_released_at).toBeNull();
       }
     } finally {
@@ -370,98 +418,137 @@ describe("staff review before signing", () => {
     }
   });
 
-  test("only staff can release the version they reviewed and release cannot approve", async () => {
-    await hold();
-    expect(await release("user")).toBe(403);
-    expect(await release("admin", "2026-12-22T09:00:00.000Z")).toBe(409);
-    expect((await verdict("approved")).status).toBe(409);
+  test.each([
+    ["with an answer missing", { o_budget_amount: null }],
+    ["still a draft", { status: "01" }],
+    ["already signed", { o_fsa_signed_doc_url: "https://s/signed" }],
+    ["that needs no agreement", { ...IN_REVIEW, o_ein: "123456789" }],
+  ] as const)("an application %s is not sent one", async (_, change) => {
+    await unsent();
+    await test_db
+      .current!.db.update(registrations)
+      .set({ ...change, updated_at: version });
+
+    expect(await release()).toBe(409);
+
     expect((await reg_get(RID))?.fsa_released_at).toBeNull();
-    expect(await release("admin")).toBe(302);
-    const row = await reg_get(RID);
-    expect(row?.fsa_released_at).toBeTruthy();
-    expect(row).toMatchObject({
-      status: "01",
-      o_fsa_signing_url: null,
-      status_approved_npo_id: null,
-    });
-    expect(await release("admin")).toBe(409);
     expect(enqueued).toHaveLength(0);
-    expect(send_email).not.toHaveBeenCalled();
   });
+});
 
-  test("a nonprofit without an IRS letter triggers its own alert and release", async () => {
-    await hold();
-    await test_db.current!.db.update(registrations).set({
-      o_type: "us-npo-no-irs-letter",
-      o_ein: "123456789",
-      o_legal_entity_type: "Nonprofit corporation",
-      o_incorporation_state: "Maine",
-      o_articles_of_incorporation: "https://s/articles",
-      o_ein_letter: "https://s/letter",
-      o_good_standing_cert: "https://s/cert",
-      o_project_budget_summary: "$10,000 for textbooks",
-      o_project_individuals: "Jane Doe",
+describe("the applicant's signature", () => {
+  const alert = vi.mocked(bg_sales.send_alert);
+  /** what the signing webhook announces */
+  const signed = async (
+    fields: Partial<typeof registrations.$inferInsert> = project
+  ) => {
+    await test_db.current!.db.update(registrations).set(fields);
+    alert.mockClear();
+    return (await reg_get(RID))! as Parameters<typeof handle_reg_updated>[0];
+  };
+
+  test("approves the application staff sent the agreement for, once", async () => {
+    const row = await signed();
+
+    await handle_reg_updated(row);
+    await handle_reg_updated(row);
+
+    const listed = await test_db.current!.db.select().from(npos);
+    expect(listed).toMatchObject([{ name: project.o_name }]);
+    expect(await reg_get(RID)).toMatchObject({
+      status: "03",
+      status_approved_npo_id: listed[0]!.id,
     });
-    const alert = vi.mocked(bg_sales.send_alert).mockClear();
-    const row = (await reg_get(RID))!;
-    await Promise.all([handle_reg_updated(row), handle_reg_updated(row)]);
-    expect(alert).toHaveBeenCalledOnce();
-    expect(await release("admin")).toBe(302);
-    expect((await reg_get(RID))?.fsa_released_at).toBeTruthy();
-    await handle_reg_updated(row);
-    expect(alert).toHaveBeenCalledOnce();
-  });
-
-  test("a complete project can be released to fill out its W-9", async () => {
-    await hold();
-    await test_db
-      .current!.db.update(registrations)
-      .set({ o_w9_doc_eid: null, updated_at: version });
-    expect(await release("admin")).toBe(302);
-    expect((await reg_get(RID))?.fsa_released_at).toBeTruthy();
-  });
-
-  test("an incomplete intake cannot be released", async () => {
-    await hold();
-    await test_db
-      .current!.db.update(registrations)
-      .set({ o_budget_amount: null, updated_at: version });
-    expect(await release("admin")).toBe(409);
-    expect((await reg_get(RID))?.fsa_released_at).toBeNull();
-  });
-
-  test("the first held update alerts staff once across redeliveries and later saves", async () => {
-    const row = await hold();
-    const alert = vi.mocked(bg_sales.send_alert).mockClear();
-    await handle_reg_updated(row);
-    await handle_reg_updated(row);
-    await handle_reg_updated({ ...row, updated_at: new Date().toISOString() });
-    expect(alert).toHaveBeenCalledOnce();
-    expect(alert.mock.calls[0][0].action?.url).toContain(
-      `/platform/applications/${RID}`
-    );
-    expect((await reg_get(RID))?.updated_at).toBe(version);
-    expect(send_email).not.toHaveBeenCalled();
-  });
-
-  test("a refused alert leaves the application visible and held", async () => {
-    const row = await hold();
-    const alert = vi
-      .mocked(bg_sales.send_alert)
-      .mockClear()
-      .mockRejectedValueOnce(new Error("refused"));
-    await handle_reg_updated(row);
-    await handle_reg_updated(row);
-    expect(alert).toHaveBeenCalledOnce();
-    expect(report_error).toHaveBeenCalled();
-    expect((await regs()).items).toMatchObject([
-      {
-        id: RID,
-        status: "01",
-        fsa_review_requested_at: version,
-        fsa_released_at: null,
-      },
+    expect(reg_updates().map((m) => m.payload)).toEqual([
+      expect.objectContaining({ id: RID, status: "03" }),
     ]);
+    expect(alert).not.toHaveBeenCalled();
+    expect(report_error).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["rejected", { status: "04", fsa_released_at: null }],
+    // rejected and submitted again: staff review it before it is approved
+    ["submitted again", { fsa_released_at: null }],
+  ] as const)(
+    "approves nothing when the application was %s before the message arrived",
+    async (_, change) => {
+      const row = await signed();
+      await test_db.current!.db.update(registrations).set(change);
+
+      await handle_reg_updated(row);
+
+      expect(await test_db.current!.db.select().from(npos)).toEqual([]);
+      expect(await reg_get(RID)).toMatchObject(change);
+      expect(alert).not.toHaveBeenCalled();
+    }
+  );
+
+  test.each([
+    [
+      "wise can't return the account",
+      project,
+      () => vi.mocked(wise.v2_account).mockRejectedValueOnce(new Error("503")),
+      "503",
+    ],
+    [
+      "its Stripe account was disconnected",
+      { ...project, o_bank_id: null, o_bank_statement: null },
+      () => {},
+      "signed registration has incomplete steps",
+    ],
+    [
+      "another application holds its Stripe account",
+      { ...project, o_stripe_account_id: "acct_taken" },
+      () =>
+        test_db.current!.db.insert(registrations).values({
+          ...IN_REVIEW,
+          id: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+          o_stripe_account_id: "acct_taken",
+        }),
+      expect.stringMatching(/^409: stripe account acct_taken/),
+    ],
+  ] as const)(
+    "tells staff to approve by hand when %s",
+    async (_, fields, break_it, message) => {
+      const row = await signed(fields);
+      await break_it();
+
+      await handle_reg_updated(row);
+
+      expect(await test_db.current!.db.select().from(npos)).toEqual([]);
+      expect((await reg_get(RID))?.status).toBe("02");
+      expect(report_error).toHaveBeenCalledWith(
+        expect.objectContaining({ message }),
+        { reg_id: RID, during: "approval on signature" }
+      );
+      expect(alert).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          title: "A signed application needs approval by hand",
+          action: expect.objectContaining({
+            url: expect.stringContaining(`/platform/applications/${RID}`),
+          }),
+        })
+      );
+    }
+  );
+
+  test("still files the company when that alert is refused, and staff can approve by hand", async () => {
+    const row = await signed();
+    const refusal = new Error("slack invalid_auth");
+    vi.mocked(wise.v2_account).mockRejectedValueOnce(new Error("503"));
+    alert.mockRejectedValueOnce(refusal);
+    vi.mocked(update_or_create_company).mockClear();
+
+    await handle_reg_updated(row);
+
+    expect(report_error).toHaveBeenCalledWith(refusal, {
+      reg_id: RID,
+      during: "signed alert",
+    });
+    expect(update_or_create_company).toHaveBeenCalledOnce();
+    expect((await verdict("approved")).status).toBe(302);
+    expect((await reg_get(RID))?.status).toBe("03");
   });
 });
 
@@ -540,12 +627,12 @@ describe("approve", () => {
       { ...project, o_fsa_signed_doc_url: null },
     ],
     [
-      "a project whose W-9 is unsigned is not approved",
-      { ...project, o_w9_doc_eid: null },
-    ],
-    [
       "a nonprofit without an IRS letter whose agreement is unsigned is not approved",
       { ...no_irs_letter, o_fsa_signed_doc_url: null },
+    ],
+    [
+      "an international organization whose agreement is unsigned is not approved",
+      { ...international, o_fsa_signed_doc_url: null },
     ],
   ] as const)("%s", async (_, fields) => {
     const db = test_db.current!.db;
@@ -553,8 +640,8 @@ describe("approve", () => {
 
     const res = await verdict("approved");
 
-    expect(res.status).toBe(400);
-    expect(await res.text()).toMatch(/incomplete steps/);
+    expect(res.status).toBe(409);
+    expect(await res.text()).toMatch(/agreement isn't signed/);
     expect(await db.select().from(npos)).toEqual([]);
     expect((await reg_get(RID))?.status).toBe("02");
   });
@@ -1217,5 +1304,50 @@ describe("reject", () => {
     expect(statuses).toEqual([302, 302]);
     expect(reg_updates()[0].payload).toMatchObject({ status: "04" });
     expect(dedupe_keys("reg-updated").size).toBe(1);
+  });
+
+  describe("a fiscal sponsorship", () => {
+    const packet = {
+      o_fsa_signing_url: "https://s/sign",
+      o_fsa_doc_eid: "doc",
+      o_fsa_template_eid: "us",
+    };
+
+    test("takes back an agreement that was sent and not signed", async () => {
+      await test_db.current!.db.update(registrations).set({
+        ...project,
+        ...packet,
+        o_w9_weld_eid: "weld",
+        o_fsa_signed_doc_url: null,
+      });
+
+      expect((await verdict("rejected")).status).toBe(302);
+
+      expect(await reg_get(RID)).toMatchObject({
+        status: "04",
+        fsa_released_at: null,
+        o_w9_weld_eid: null,
+        o_fsa_signing_url: null,
+        o_fsa_doc_eid: null,
+        o_fsa_template_eid: null,
+        // a W-9 already signed is still theirs
+        o_w9_doc_eid: project.o_w9_doc_eid,
+      });
+    });
+
+    test("keeps an agreement already signed, and asks for review again", async () => {
+      await test_db
+        .current!.db.update(registrations)
+        .set({ ...project, ...packet });
+
+      expect((await verdict("rejected")).status).toBe(302);
+
+      expect(await reg_get(RID)).toMatchObject({
+        status: "04",
+        fsa_released_at: null,
+        ...packet,
+        o_fsa_signed_doc_url: project.o_fsa_signed_doc_url,
+      });
+    });
   });
 });

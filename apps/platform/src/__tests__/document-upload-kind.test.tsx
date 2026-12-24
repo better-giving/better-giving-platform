@@ -3,7 +3,7 @@ import { createRoutesStub } from "react-router";
 import { describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { RecipientDetailsForm } from "#/components/bank-details/recipient-details/recipient-details-form";
-import { InternationalFsaForm } from "#/routes/_app.register.$reg_id._steps.3/fsa/international";
+import { DocumentsForm } from "#/routes/_app.register.$reg_id._steps.3/documents-form";
 import { mswWorker } from "#/setup-tests-browser";
 import type { IReg } from "@/reg";
 
@@ -68,7 +68,7 @@ describe("document dropzones upload as documents", () => {
       {
         path: "/",
         Component: () => (
-          <InternationalFsaForm reg={{ id: "r1", o_type: "other" } as IReg} />
+          <DocumentsForm reg={{ id: "r1", o_type: "other" } as IReg} />
         ),
         HydrateFallback: () => null,
       },

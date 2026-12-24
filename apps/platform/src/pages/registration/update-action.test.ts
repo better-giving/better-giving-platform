@@ -308,9 +308,7 @@ describe("update_action — fiscal sponsorship details", () => {
       o_project_activities: "Tutoring",
       o_project_locations: "Schools",
       o_results_publication: "Blog",
-      fsa_review_requested_at: SEEN_AT,
       fsa_released_at: SEEN_AT,
-      fsa_alerted_at: SEEN_AT,
       o_fsa_template_eid: "first-template",
       o_fsa_signing_url: "https://anvil.test/sign",
       o_fsa_signed_doc_url: "https://anvil.test/download/doc",
@@ -380,7 +378,7 @@ describe("update_action — fiscal sponsorship details", () => {
     ],
     ["budget", project, { o_budget_amount: 600 }],
   ] as const)(
-    "changing %s before signing resets the release but preserves the alert",
+    "changing %s before signing takes the agreement back",
     async (_, details, edit) => {
       await signed({
         ...details,
@@ -393,9 +391,7 @@ describe("update_action — fiscal sponsorship details", () => {
       expect((await save(edit)).status).toBe(302);
       expect(await reg_get(RID)).toMatchObject({
         o_w9_weld_eid: null,
-        fsa_review_requested_at: null,
         fsa_released_at: null,
-        fsa_alerted_at: SEEN_AT,
       });
     }
   );
@@ -452,15 +448,11 @@ describe("update_action — fiscal sponsorship details", () => {
   );
 
   test.each([
-    ["a new signer name clears", { r_first_name: "Jill" }, null],
-    [
-      "a role described in other words keeps",
-      { r_org_role_other: "Trustee" },
-      "https://anvil.test/download/doc",
-    ],
+    ["a new signer name", { r_first_name: "Jill" }],
+    ["a role described in other words", { r_org_role_other: "Trustee" }],
   ])(
-    "international: %s the signed agreement, and the save goes to the summary",
-    async (_, edit, signed_doc) => {
+    "international: %s clears the signed agreement, and the save goes to the summary",
+    async (_, edit) => {
       await signed({
         o_type: "other",
         o_hq_country: "Kenya",
@@ -471,9 +463,7 @@ describe("update_action — fiscal sponsorship details", () => {
         r_proof_of_identity: OWN_DOC,
         r_org_role: "other",
         r_org_role_other: "Lead trustee",
-        fsa_review_requested_at: null,
         fsa_released_at: null,
-        fsa_alerted_at: null,
       });
 
       const res = await save({ update_type: "contact", ...edit });
@@ -481,7 +471,7 @@ describe("update_action — fiscal sponsorship details", () => {
       expect(res.headers.get("location")).toBe("../5");
       expect(await reg_get(RID)).toMatchObject({
         ...edit,
-        o_fsa_signed_doc_url: signed_doc,
+        o_fsa_signed_doc_url: null,
       });
     }
   );
@@ -489,7 +479,6 @@ describe("update_action — fiscal sponsorship details", () => {
   test("a new payee clears the signed W-9 when there is no release left to reset", async () => {
     await signed({
       ...project,
-      fsa_review_requested_at: null,
       fsa_released_at: null,
       o_fsa_template_eid: null,
       o_fsa_signing_url: null,
@@ -506,7 +495,7 @@ describe("update_action — fiscal sponsorship details", () => {
       update_type: "fsa-doc",
       o_project_purpose: "Arts",
     });
-    expect(res.headers.get("location")).toBe("../3");
+    expect(res.headers.get("location")).toBe("../5");
     expect(await reg_get(RID)).toMatchObject({
       o_project_purpose: "Arts",
       o_fsa_signing_url: null,
@@ -651,11 +640,11 @@ describe("update_action — fiscal sponsorship details", () => {
     ],
     ["incorporation state", corporation, { o_incorporation_state: "Maine" }],
   ] as const)(
-    "a change to %s clears the signed agreement and returns to the agreement step",
+    "a change to %s clears the signed agreement and returns to the summary",
     async (_, details, edit) => {
       await signed(details);
       const res = await save(edit);
-      expect(res.headers.get("location")).toBe("../3");
+      expect(res.headers.get("location")).toBe("../5");
       expect(await reg_get(RID)).toMatchObject({
         ...edit,
         ...(details === corporation && { o_jurisdiction: "Maine" }),

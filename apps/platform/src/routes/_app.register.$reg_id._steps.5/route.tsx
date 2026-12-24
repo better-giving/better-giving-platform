@@ -28,19 +28,18 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
 
       <Step num={1} disabled={is_steps_disabled} />
       <Step num={2} disabled={is_steps_disabled} slug={reg.o_slug} />
-      {fs_details_type(reg.o_type) && (
+      {/* a 501(c)(3) has no documents step — no row to send it back to */}
+      {is_fs_type(reg.o_type) && (
         <Step
-          num="details"
+          num={fs_details_type(reg.o_type) ? "details" : 3}
           label={reg.o_type === "us-model-c" ? "Project" : "Documents"}
           disabled={is_steps_disabled}
         />
       )}
-      {/* a 501(c)(3) never signed an agreement — no row to send it back to */}
-      {is_fs_type(reg.o_type) && <Step num={3} disabled={is_steps_disabled} />}
       <Step num={4} disabled={is_steps_disabled} />
 
       {refusal && <FormNotice classes="mt-6">{refusal}</FormNotice>}
-      <EndowmentStatus status={reg.status} classes="mt-6" />
+      <EndowmentStatus reg={reg} classes="mt-6" />
       {/** render prompts */}
       <Outlet />
     </div>

@@ -1,4 +1,3 @@
-import type { FileSpec } from "@better-giving/ui";
 import * as v from "valibot";
 import type { IReg } from "@/reg";
 import { fsa_docs_fv } from "@/reg/schema";
@@ -6,12 +5,6 @@ import { fsa_docs_fv } from "@/reg/schema";
 export interface Props {
   reg: IReg;
 }
-
-/** the international form's documents */
-export const fileSpec: FileSpec = {
-  mbLimit: 4,
-  mimeTypes: ["image/jpeg", "image/png", "application/pdf", "image/webp"],
-};
 
 /** both u.s. paths answer these; `o_legal_entity_type` is required by
  * `fsa_docs_fv` itself */

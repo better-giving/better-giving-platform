@@ -13,7 +13,7 @@ import {
 } from "react-router";
 import { nonEmpty, object, pipe, string, trim } from "valibot";
 import { RouteModal } from "#/components/route-modal";
-import { type IReg, paid_by_hand } from "@/reg/schema";
+import { fs_details_type, type IReg, paid_by_hand } from "@/reg/schema";
 
 function Content() {
   const { verdict } = useParams();
@@ -57,7 +57,9 @@ function Content() {
     >
       <div className="relative w-full">
         <p className="sm:text-xl font-bold text-center border-b border-hairline px-16 py-5">
-          {release ? "Agreement review" : "Changing application status"}
+          {release
+            ? "Fiscal sponsorship agreement"
+            : "Changing application status"}
         </p>
         <Link
           aria-label="Close"
@@ -79,9 +81,11 @@ function Content() {
       <h3 className="text-center text-2xl mb-2 leading-tight px-3 sm:px-8">
         <div className="first-letter:uppercase">
           {missing_template
-            ? "Signing on hold"
+            ? "Agreement not ready"
             : release
-              ? "Allow signing?"
+              ? reg.fsa_released_at
+                ? "Send the agreement again?"
+                : "Send the agreement?"
               : verdict}
         </div>
         {!release && <div>Nonprofit</div>}
@@ -99,9 +103,9 @@ function Content() {
       {verdict === "approved" || release ? (
         <div className="px-6 pb-4 text-center text-gray-11">
           {missing_template
-            ? "The U.S. agreement template is not ready. Keep this application in review."
+            ? "The agreement template isn't set up yet. Keep this application in review."
             : release
-              ? "The application still needs approval. Contact the applicant separately to let them know they can return and sign."
+              ? "We'll email the applicant a link to sign. Their signature approves the application right away, with no second review, and that can't be undone."
               : paid_by_hand(reg.o_type)
                 ? "No money is sent when you approve. Staff review the pending payouts, send one wire by hand and record that wire on the Manual wires page. Approving is irreversible."
                 : reg.o_bank_id
@@ -112,19 +116,19 @@ function Content() {
 
       {!missing_template && (
         <div className="px-6 pb-4 text-center text-gray-11 font-bold">
-          {release
-            ? "Confirm that both Terms are in effect and legal review is complete for this applicant's agreement."
+          {release && fs_details_type(reg.o_type)
+            ? "Confirm all submitted details and documents, that both Terms are in effect, and that legal review of this agreement is complete."
             : "Please ensure you have confirmed all submitted details and supporting documentation before proceeding!"}
         </div>
       )}
 
       {!missing_template && (
         <div className="flex items-center gap-2 mb-6">
-          <Badge>{release ? "In review" : "Under review"}</Badge>
+          <Badge>Under review</Badge>
           <ChevronRight className="icon-xs" />
           {verdict === "approved" || release ? (
             <Badge variant="success">
-              {release ? "Ready to sign" : "Approved"}
+              {release ? "Waiting for signature" : "Approved"}
             </Badge>
           ) : (
             <Badge variant="destructive">Rejected</Badge>
@@ -160,7 +164,7 @@ function Content() {
           type="submit"
           className="btn btn-primary"
         >
-          {release ? "Allow signing" : "Submit"}
+          {release ? "Send agreement" : "Submit"}
         </button>
       </Actions>
     </form>

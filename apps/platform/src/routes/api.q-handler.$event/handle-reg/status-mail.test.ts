@@ -24,11 +24,9 @@ vi.mock("$/kit/slack", () => ({ bg_sales: { send_alert } }));
 vi.mock("$/kit/wise", () => ({ wise: { v2_account } }));
 vi.mock("#/.server/auth/auth", () => ({ auth: {} }));
 vi.mock("#/.server/auth/resume-link", () => ({ mint_resume_link: vi.fn() }));
-const claim_review_alert = vi.hoisted(() => vi.fn());
-vi.mock("$/pg/queries/registration", () => ({
-  reg_get: vi.fn(),
-  reg_claim_fsa_alert: claim_review_alert,
-}));
+vi.mock("$/pg/queries/registration", () => ({ reg_get: vi.fn() }));
+const approve_signed = vi.hoisted(() => vi.fn());
+vi.mock("./approve-signed", () => ({ approve_signed }));
 vi.mock("./hubspot", () => ({
   create_deal: vi.fn(),
   update_or_create_company: vi.fn(async () => ({ id: "c" })),
@@ -77,73 +75,76 @@ const stripe_only = (o: Partial<IReg> = {}) =>
     ...o,
   });
 
-describe("sponsorship agreement review", () => {
-  const requested = "2026-12-24T00:00:00.000Z";
+describe("a fiscal sponsorship in review", () => {
+  const sent_at = "2026-12-24T00:00:00.000Z";
+
   test.each([
-    ["us-npo-no-irs-letter", /U\.S\. nonprofit agreement\. Confirm both Terms/],
-    ["us-model-c", /Confirm the W-9 form is set up and both Terms/],
+    ["us-model-c", undefined, true],
+    ["us-model-c", "w9-doc", false],
+    ["us-npo-no-irs-letter", undefined, false],
+    ["other", undefined, false],
   ] as const)(
-    "%s alert tells staff what to confirm without submitting the application",
-    async (o_type, body) => {
-      const held = reg({
-        status: "01",
-        o_type,
-        fsa_review_requested_at: requested,
-      });
-      claim_review_alert.mockResolvedValueOnce(true);
-      await handle_reg_updated(held);
-      expect(claim_review_alert).toHaveBeenCalledWith(held.id);
-      expect(send_alert).toHaveBeenCalledOnce();
-      expect(send_alert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: "A U.S. sponsorship application needs legal review",
-          body: expect.stringMatching(body),
-          action: expect.objectContaining({
-            url: "http://x/platform/applications/reg-1",
-          }),
+    "once sent, a %s applicant (signed W-9: %s) is mailed the link to sign",
+    async (o_type, o_w9_doc_eid, asks_w9) => {
+      await handle_reg_updated(
+        reg({
+          status: "02",
+          o_type,
+          o_w9_doc_eid,
+          o_name: "River cleanup",
+          fsa_released_at: sent_at,
         })
       );
-      expect(send_email).not.toHaveBeenCalled();
+
+      expect(send_email).toHaveBeenCalledOnce();
+      expect(send_email.mock.calls[0]![0].to).toEqual(["ada@test.com"]);
+      const { subject, text } = await sent();
+      expect(subject).toBe(
+        "Your fiscal sponsorship agreement is ready to sign"
+      );
+      expect(text).toMatch(/http:\/\/x\/register\/reg-1\/sign\b/);
+      expect(text).toMatch(/application for River cleanup passed/);
+      expect(/W-9/.test(text)).toBe(asks_w9);
+      // sales heard of the application when it was submitted
+      expect(send_alert).not.toHaveBeenCalled();
       expect(create_deal).not.toHaveBeenCalled();
+      expect(approve_signed).not.toHaveBeenCalled();
     }
   );
 
-  test("a review alert Slack refuses is reported with the registration ID", async () => {
-    const held = reg({
-      status: "01",
-      o_type: "us-model-c",
-      fsa_review_requested_at: requested,
-    });
-    const refusal = new Error("slack invalid_auth");
-    claim_review_alert.mockResolvedValueOnce(true);
-    send_alert.mockRejectedValueOnce(refusal);
-    await handle_reg_updated(held);
-    expect(report_error).toHaveBeenCalledWith(refusal, {
-      reg_id: held.id,
-      during: "sponsorship review alert",
-    });
+  test("once signed, goes to approval with no second link or sales alert", async () => {
+    await handle_reg_updated(
+      reg({
+        status: "02",
+        o_type: "us-model-c",
+        fsa_released_at: sent_at,
+        o_fsa_signed_doc_url: "https://s/signed",
+      })
+    );
+
+    expect(approve_signed).toHaveBeenCalledExactlyOnceWith("reg-1");
+    expect(send_email).not.toHaveBeenCalled();
+    expect(send_alert).not.toHaveBeenCalled();
+    expect(create_deal).not.toHaveBeenCalled();
   });
 
-  test("unfinished, released and existing registrations need no review alert", async () => {
-    for (const row of [
-      reg({ status: "01", o_type: "us-model-c" }),
-      reg({
-        status: "01",
-        o_type: "us-npo-no-irs-letter",
-        fsa_review_requested_at: requested,
-        fsa_released_at: requested,
-      }),
-      reg({
-        status: "01",
-        o_type: "other",
-        fsa_review_requested_at: requested,
-      }),
-      reg({ status: "01", o_type: "501c3" }),
-    ])
-      await handle_reg_updated(row);
-    expect(claim_review_alert).not.toHaveBeenCalled();
-    expect(send_alert).not.toHaveBeenCalled();
-  });
+  test.each([
+    ["with nothing signed", undefined],
+    // signed before a rejection, then submitted again
+    ["with its agreement signed earlier", "https://s/signed"],
+  ])(
+    "on submit %s, is announced to sales and waits for staff",
+    async (_, o_fsa_signed_doc_url) => {
+      await handle_reg_updated(
+        reg({ status: "02", o_type: "us-model-c", o_fsa_signed_doc_url })
+      );
+
+      expect(send_alert).toHaveBeenCalledOnce();
+      expect(create_deal).toHaveBeenCalledOnce();
+      expect(send_email).not.toHaveBeenCalled();
+      expect(approve_signed).not.toHaveBeenCalled();
+    }
+  );
 });
 
 describe("registration status mails", () => {

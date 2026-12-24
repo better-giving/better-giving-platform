@@ -36,8 +36,6 @@ const REG = {
   o_active_in_countries: [],
 };
 
-const RELEASED = { fsa_released_at: "2026-12-22T12:00:00.000Z" };
-
 const ANSWERED = {
   o_responsible_individuals: [
     {
@@ -47,7 +45,6 @@ const ANSWERED = {
       id_doc: "https://docs.test/maria-id.pdf",
     },
   ],
-  o_w9_doc_eid: "doc-group-1",
   o_budget_amount: 48000,
   o_budget_costs: "Rent help",
   o_payout_holder_type: "person",
@@ -56,13 +53,11 @@ const ANSWERED = {
 
 interface IStubRoutes {
   action?: (args: { request: Request }) => unknown;
-  w9_start?: (args: { request: Request }) => unknown;
   reg?: Record<string, unknown>;
 }
 
 const render_step = async ({
   action = vi.fn(),
-  w9_start = vi.fn(),
   reg = {},
 }: IStubRoutes = {}) => {
   const Stub = createRoutesStub([
@@ -78,8 +73,7 @@ const render_step = async ({
           loader: () => ({ ...REG, ...reg }),
           action,
         },
-        { path: "w9-start", action: w9_start },
-        { path: "3", Component: () => <p>step three</p> },
+        { path: "4", Component: () => <p>banking</p> },
       ],
     },
   ]);
@@ -124,7 +118,6 @@ afterEach(async () => {
   vi.mocked(upload_document).mockReset();
   await cleanup();
   await reset_viewport();
-  sessionStorage.clear();
 });
 
 test("path a waits for all three documents and saves their URLs with the state", async () => {
@@ -170,7 +163,7 @@ describe("path a documents step", () => {
 
     await screen.getByRole("button", { name: "Continue" }).click();
 
-    await expect.element(screen.getByText("step three")).toBeVisible();
+    await expect.element(screen.getByText("banking")).toBeVisible();
     expect(action).not.toHaveBeenCalled();
   });
 
@@ -240,48 +233,6 @@ describe("path b project step", () => {
     await expect
       .element(row.getByText("PDF, JPG, PNG or WEBP, up to 4 MB."))
       .toBeVisible();
-  });
-
-  test("keeps the people added and the budget draft across the W-9 trip", async () => {
-    const reg = { ...ANSWERED, ...RELEASED, o_responsible_individuals: null };
-    const w9_start = vi.fn(() => null);
-    const screen = await render_step({
-      reg: { ...reg, o_w9_doc_eid: null },
-      w9_start,
-    });
-    await screen.getByRole("button", { name: "Add a person" }).click();
-    const dialog = screen.getByRole("dialog", { name: "Add a person" });
-    await dialog.getByLabelText("Full name").fill("Maria Lopez");
-    await dialog.getByLabelText("Title or role").fill("Organizer");
-    await dialog.getByLabelText("Email").fill("maria@westsidetenants.org");
-    const save = dialog.getByRole("button", { name: "Save" });
-    const finish = start_upload(dialog.element() as HTMLElement, 0);
-    await expect.element(save).toBeDisabled();
-    finish("https://docs.test/maria-id.pdf");
-    await save.click();
-    await expect.element(dialog).not.toBeInTheDocument();
-    await screen.getByLabelText("Main costs").fill("School supplies");
-    await screen.getByRole("button", { name: "Fill and sign W-9" }).click();
-    await vi.waitFor(() => expect(w9_start).toHaveBeenCalledOnce());
-    await cleanup();
-
-    let body: unknown;
-    const returned = await render_step({
-      reg,
-      action: async ({ request }) => {
-        body = await request.json();
-        return null;
-      },
-    });
-    await expect.element(returned.getByText("W-9 signed")).toBeVisible();
-    await returned.getByRole("button", { name: "Continue" }).click();
-    await vi.waitFor(() =>
-      expect(body).toMatchObject({
-        o_responsible_individuals: ANSWERED.o_responsible_individuals,
-        o_budget_amount: 48000,
-        o_budget_costs: "School supplies",
-      })
-    );
   });
 
   test("waits for a budget upload and ignores hidden summary errors", async () => {
@@ -367,7 +318,7 @@ describe("path b project step", () => {
 
     await screen.getByRole("button", { name: "Remove Maria Lopez" }).click();
     await expect.element(edit).toHaveFocus();
-    await screen.getByText(/^The legal name on your agreement/).click();
+    await screen.getByText(/^The project's own legal name/).click();
     await screen.getByRole("button", { name: "Continue" }).click();
     await vi.waitFor(() =>
       expect(body).toMatchObject({
@@ -413,7 +364,7 @@ describe("path b project step", () => {
       reg: { ...ANSWERED, o_name: "Maria Lopez" },
     });
     await expect
-      .element(screen.getByRole("radio", { name: "A responsible individual" }))
+      .element(screen.getByRole("radio", { name: /^A responsible individual/ }))
       .toBeChecked();
     await expect
       .element(screen.getByRole("combobox", { name: /Account holder/ }))
@@ -445,127 +396,6 @@ describe("path b project step", () => {
       o_payout_holder_type: "person",
       o_payout_holder_name: "Maria Lopez",
     });
-  });
-
-  test("saves project details without a W-9 before staff release", async () => {
-    let body: unknown;
-    const screen = await render_step({
-      reg: { ...ANSWERED, o_w9_doc_eid: null },
-      action: async ({ request }) => {
-        body = await request.json();
-        return null;
-      },
-    });
-
-    await expect
-      .element(screen.getByRole("heading", { name: "Tax form" }))
-      .not.toBeInTheDocument();
-    await screen.getByLabelText("Main costs").fill("School supplies");
-    await screen.getByRole("button", { name: "Continue" }).click();
-    await vi.waitFor(() =>
-      expect(body).toMatchObject({
-        update_type: "fs-details",
-        o_budget_costs: "School supplies",
-        o_responsible_individuals: ANSWERED.o_responsible_individuals,
-      })
-    );
-  });
-
-  test("requires a signed W-9 after staff release even with a stale draft", async () => {
-    sessionStorage.setItem(
-      `reg-project-draft:${RID}`,
-      JSON.stringify({ w9_signed: true })
-    );
-    const action = vi.fn();
-    const screen = await render_step({
-      action,
-      reg: { ...ANSWERED, ...RELEASED, o_w9_doc_eid: null },
-    });
-
-    await screen.getByRole("button", { name: "Continue", exact: true }).click();
-
-    await expect
-      .element(screen.getByText("required", { exact: true }))
-      .toBeVisible();
-    expect(action).not.toHaveBeenCalled();
-  });
-
-  test("saves a changed payee after staff release without a signed W-9", async () => {
-    let body: unknown;
-    const screen = await render_step({
-      reg: { ...ANSWERED, ...RELEASED, o_w9_doc_eid: null },
-      action: async ({ request }) => {
-        body = await request.json();
-        return null;
-      },
-    });
-
-    await screen.getByText(/^The legal name on your agreement/).click();
-    await screen.getByRole("button", { name: "Continue" }).click();
-
-    await vi.waitFor(() =>
-      expect(body).toMatchObject({
-        o_payout_holder_type: "grantee",
-        o_payout_holder_name: null,
-      })
-    );
-  });
-
-  test("still requires the W-9 when the only new entry is one a save leaves out", async () => {
-    // a budget file kept from before the applicant went back to a summary
-    sessionStorage.setItem(
-      `reg-project-draft:${RID}`,
-      JSON.stringify({ budget_doc: "https://docs.test/unused-budget.pdf" })
-    );
-    const action = vi.fn();
-    const screen = await render_step({
-      action,
-      reg: { ...ANSWERED, ...RELEASED, o_w9_doc_eid: null },
-    });
-
-    await screen.getByRole("button", { name: "Continue" }).click();
-
-    await expect
-      .element(screen.getByText("required", { exact: true }))
-      .toBeVisible();
-    expect(action).not.toHaveBeenCalled();
-  });
-
-  test("says the w-9 couldn't open, and to try again later", async () => {
-    const w9_start = vi.fn(() =>
-      resp.fail(502, "We couldn't open the W-9. Try again later.")
-    );
-    const screen = await render_step({ w9_start, reg: RELEASED });
-
-    await screen.getByRole("button", { name: "Fill and sign W-9" }).click();
-
-    await expect
-      .element(screen.getByText("We couldn't open the W-9. Try again later."))
-      .toBeVisible();
-    expect(w9_start).toHaveBeenCalledOnce();
-  });
-
-  test("opens the form again when Back returns from the W-9", async () => {
-    const w9_start = vi.fn(() => new Promise<Response>(() => {}));
-    const screen = await render_step({
-      w9_start,
-      reg: { ...ANSWERED, ...RELEASED, o_w9_doc_eid: null },
-    });
-    await screen.getByLabelText("Main costs").fill("School supplies");
-    await screen.getByRole("button", { name: "Fill and sign W-9" }).click();
-    await expect.element(screen.getByText("Opening..")).toBeVisible();
-
-    window.dispatchEvent(
-      new PageTransitionEvent("pageshow", { persisted: true })
-    );
-
-    await expect
-      .element(screen.getByRole("button", { name: "Fill and sign W-9" }))
-      .toBeEnabled();
-    await expect
-      .element(screen.getByLabelText("Main costs"))
-      .toHaveValue("School supplies");
-    expect(sessionStorage.length).toBe(0);
   });
 
   test("locks the answers while saving, then shows a refusal and keeps the payout choice", async () => {
@@ -618,56 +448,20 @@ describe("path b project step", () => {
     answer(new Response(null, { status: 204 }));
   });
 
-  test("stops an incorporated group from being paid into a personal account", async () => {
-    const screen = await render_step({
-      reg: { ...ANSWERED, o_legal_entity_type: "Corporation" },
-    });
-    const next = screen.getByRole("button", { name: "Continue" });
-    await expect
-      .element(screen.getByText("choose the legal name on your agreement"))
-      .toBeVisible();
-    await expect.element(next).toBeDisabled();
-
-    await screen.getByText(/^The legal name on your agreement/).click();
-    await expect.element(next).toBeEnabled();
-  });
-
   test("Continue on finished, unchanged answers moves on without saving", async () => {
     const action = vi.fn();
     const screen = await render_step({ action, reg: ANSWERED });
 
     await screen.getByRole("button", { name: "Continue" }).click();
 
-    await expect.element(screen.getByText("step three")).toBeVisible();
+    await expect.element(screen.getByText("banking")).toBeVisible();
     expect(action).not.toHaveBeenCalled();
-  });
-
-  test("offers the signed w-9 for download through the document route", async () => {
-    const screen = await render_step({ reg: ANSWERED });
-
-    await expect.element(screen.getByText("W-9 signed")).toBeVisible();
-    await expect
-      .element(screen.getByRole("button", { name: "Sign again" }))
-      .not.toBeInTheDocument();
-    await expect
-      .element(screen.getByRole("link", { name: /^Download/ }))
-      .toHaveAttribute("href", "/api/anvil-doc/doc-group-1");
-  });
-
-  test("warns that a change needs another review only once signing is allowed", async () => {
-    const warning = /review the application again before you can sign/i;
-    const held = await render_step({ reg: ANSWERED });
-    await expect.element(held.getByText(warning)).not.toBeInTheDocument();
-    await cleanup();
-    const released = await render_step({ reg: { ...ANSWERED, ...RELEASED } });
-    await expect.element(released.getByText(warning)).toBeVisible();
   });
 
   test("warns that a change means signing again once the agreement is signed", async () => {
     const screen = await render_step({
       reg: {
         ...ANSWERED,
-        ...RELEASED,
         o_fsa_signed_doc_url: "https://docs.test/signed.pdf",
       },
     });
@@ -675,20 +469,9 @@ describe("path b project step", () => {
     await expect
       .element(
         screen.getByText(
-          "If you change anything here, we'll review the application again and you'll need to sign the agreement again."
+          "If you change anything here, you'll need to sign the agreement again."
         )
       )
-      .toBeVisible();
-    await expect
-      .element(screen.getByText(/before you can sign/))
-      .not.toBeInTheDocument();
-  });
-
-  test("offers to sign the w-9 again once the project is released", async () => {
-    const screen = await render_step({ reg: { ...ANSWERED, ...RELEASED } });
-
-    await expect
-      .element(screen.getByRole("button", { name: "Sign again" }))
       .toBeVisible();
   });
 });

@@ -26,21 +26,10 @@ vi.mock("$/pg/db", () => ({
 }));
 
 const routing = vi.hoisted(() => ({ on: true }));
-/** the u.s. fiscal sponsorship template, unset unless a test sets it */
-const us_template = vi.hoisted(() => ({
-  eid: undefined as string | undefined,
-}));
 vi.mock("$/env", async (importOriginal) => {
   const env = await importOriginal<typeof import("$/env")>();
   return {
     ...env,
-    anvil: {
-      ...env.anvil,
-      fsa_template_id: "international-template",
-      get fsa_2026_template_id() {
-        return us_template.eid;
-      },
-    },
     stripe: {
       ...env.stripe,
       get connect_routing() {
@@ -56,7 +45,7 @@ vi.mock("#/.server/auth", async () =>
 
 import { get_session } from "#/.server/auth";
 import { create_test_db } from "$/pg/test-utils/pglite";
-import { reg_loader, step_loader } from "./step-loader";
+import { reg_loader, sign_exit, step_loader } from "./step-loader";
 
 const RID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const EMAIL = "jane@test.com";
@@ -86,7 +75,6 @@ afterAll(async () => {
 
 beforeEach(async () => {
   routing.on = true;
-  us_template.eid = undefined;
   await test_db.current!.db.delete(registrations);
   await test_db
     .current!.db.insert(registrations)
@@ -105,107 +93,6 @@ const args = (path: string) => {
     context: {} as any,
   } as any;
 };
-
-test("neither the layout nor the step exposes a held signing packet", async () => {
-  await test_db.current!.db.update(registrations).set({
-    o_type: "us-npo-no-irs-letter",
-    o_fsa_doc_eid: "stale",
-    o_fsa_signing_url: "https://anvil.test/open",
-    o_fsa_signed_doc_url: "https://anvil.test/signed",
-  });
-  const hidden = {
-    o_fsa_doc_eid: undefined,
-    o_fsa_signing_url: undefined,
-    o_fsa_signed_doc_url: undefined,
-  };
-  expect(await reg_loader(args("1"))).toMatchObject({ reg: hidden });
-  expect(await step_loader(1)(args("1"))).toMatchObject(hidden);
-});
-
-const RELEASED_AT = "2026-09-01T00:00:00.000Z";
-const HELD = {
-  o_fsa_doc_eid: "doc-1",
-  o_fsa_signing_url: "https://anvil.test/open",
-  o_fsa_signed_doc_url: "https://anvil.test/signed",
-};
-const UNSIGNED = { ...HELD, o_fsa_signed_doc_url: null };
-
-test.each<[string, string | undefined, object, object]>([
-  [
-    "an `other` application keeps its packet",
-    undefined,
-    { o_type: "other", ...HELD },
-    HELD,
-  ],
-  [
-    "a released, signed agreement stays visible with no template configured",
-    undefined,
-    { fsa_released_at: RELEASED_AT, ...HELD },
-    HELD,
-  ],
-  [
-    "a released packet on the configured template stays open",
-    "us-template",
-    {
-      fsa_released_at: RELEASED_AT,
-      ...UNSIGNED,
-      o_fsa_template_eid: "us-template",
-    },
-    { o_fsa_doc_eid: "doc-1", o_fsa_signing_url: HELD.o_fsa_signing_url },
-  ],
-  [
-    "a released packet on another template loses its link, not its release",
-    "us-template",
-    {
-      fsa_released_at: RELEASED_AT,
-      ...UNSIGNED,
-      o_fsa_template_eid: "old-template",
-    },
-    {
-      fsa_released_at: expect.any(String),
-      o_fsa_doc_eid: undefined,
-      o_fsa_signing_url: undefined,
-    },
-  ],
-  [
-    "a released packet with no link yet keeps its doc id",
-    "us-template",
-    { fsa_released_at: RELEASED_AT, o_fsa_doc_eid: "doc-1" },
-    { fsa_released_at: expect.any(String), o_fsa_doc_eid: "doc-1" },
-  ],
-  [
-    "a released U.S. packet is withheld when both templates share an ID",
-    "international-template",
-    {
-      fsa_released_at: RELEASED_AT,
-      ...UNSIGNED,
-      o_fsa_template_eid: "international-template",
-    },
-    {
-      fsa_released_at: null,
-      o_fsa_doc_eid: undefined,
-      o_fsa_signing_url: undefined,
-    },
-  ],
-  [
-    "a released, unsigned packet is withheld with no template configured",
-    undefined,
-    { fsa_released_at: RELEASED_AT, ...UNSIGNED },
-    {
-      fsa_released_at: null,
-      o_fsa_doc_eid: undefined,
-      o_fsa_signing_url: undefined,
-    },
-  ],
-])("%s", async (_, template, columns, shown) => {
-  us_template.eid = template;
-  await test_db
-    .current!.db.update(registrations)
-    .set({ o_type: "us-model-c", ...columns });
-
-  expect(await reg_loader(args("1"))).toMatchObject({ reg: shown });
-  expect(await step_loader(1)(args("1"))).toMatchObject(shown);
-});
 
 describe("step_loader", () => {
   test("opens the summary to a stripe-only application while routing is on", async () => {
@@ -267,4 +154,26 @@ describe("reg_loader", () => {
       expect(res).toMatchObject({ connect_routing: on });
     }
   );
+});
+
+describe("sign_exit", () => {
+  const sent = {
+    id: RID,
+    status: "02",
+    o_type: "other",
+    fsa_released_at: "2026-12-24T10:00:00.000Z",
+    o_fsa_signed_doc_url: null,
+  } as const;
+  const summary = `/register/${RID}/5`;
+
+  test.each([
+    ["stays on an agreement staff sent", {}, undefined],
+    ["leaves before staff send it", { fsa_released_at: null }, summary],
+    ["leaves once it is signed", { o_fsa_signed_doc_url: "signed" }, summary],
+    ["leaves a draft", { status: "01" }, summary],
+    ["leaves a rejected application", { status: "04" }, summary],
+    ["leaves a 501(c)(3)", { o_type: "501c3" }, summary],
+  ] as const)("%s", (_, columns, to) => {
+    expect(sign_exit({ ...sent, ...columns })).toBe(to);
+  });
 });

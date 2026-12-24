@@ -142,19 +142,27 @@ describe("step 5 rows", () => {
       .toHaveAttribute("href", `/register/${RID}/details`);
   });
 
-  test.each(["501c3", "other"])(
-    "%s has no documents or project row",
-    async (o_type) => {
-      const Stub = stub(vi.fn(), { o_type });
-      const screen = await render(
-        <Stub initialEntries={[`/register/${RID}/5`]} />
-      );
+  test("an international project sends Documents to its own step", async () => {
+    const Stub = stub(vi.fn(), { o_type: "other" });
+    const screen = await render(
+      <Stub initialEntries={[`/register/${RID}/5`]} />
+    );
 
-      await expect
-        .element(screen.getByText("Banking", { exact: true }))
-        .toBeVisible();
-      expect(screen.getByText("Documents", { exact: true }).query()).toBeNull();
-      expect(screen.getByText("Project", { exact: true }).query()).toBeNull();
-    }
-  );
+    await expect
+      .element(update_of(screen, "Documents"))
+      .toHaveAttribute("href", `/register/${RID}/3`);
+  });
+
+  test("a 501(c)(3) has no documents or project row", async () => {
+    const Stub = stub(vi.fn(), { o_type: "501c3" });
+    const screen = await render(
+      <Stub initialEntries={[`/register/${RID}/5`]} />
+    );
+
+    await expect
+      .element(screen.getByText("Banking", { exact: true }))
+      .toBeVisible();
+    expect(screen.getByText("Documents", { exact: true }).query()).toBeNull();
+    expect(screen.getByText("Project", { exact: true }).query()).toBeNull();
+  });
 });

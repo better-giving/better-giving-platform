@@ -33,17 +33,17 @@ const render_prompt = (
 
 const first_answers = {
   o_type: "us-model-c",
-  status: "01",
+  status: "02",
   o_name: "River cleanup",
-  o_legal_name: "River Cleanup Group",
+  r_first_name: "Maria",
+  r_last_name: "Lopez",
   updated_at: "2026-12-24T09:00:00Z",
-  fsa_review_requested_at: "2026-12-24T09:00:00Z",
 } as IReg;
 const resubmitted = {
   ...first_answers,
-  o_legal_name: "River Cleanup Collective",
+  r_first_name: "Daniel",
+  r_last_name: "Okafor",
   updated_at: "2026-12-24T10:00:00Z",
-  fsa_review_requested_at: "2026-12-24T10:00:00Z",
 } as IReg;
 
 /** staff read the first answers, go back to the list and open the application
@@ -68,7 +68,7 @@ const reopen_from_cache = async (id: string, latest: Promise<IReg>) => {
           {...loaderData.reg}
           bank={null}
           bank_unavailable={false}
-          approvable={false}
+          approvable
         />
       )),
       children: [
@@ -88,7 +88,7 @@ const reopen_from_cache = async (id: string, latest: Promise<IReg>) => {
     <Stub initialEntries={["/platform/applications"]} />
   );
   await screen.getByRole("link", { name: "Open" }).click();
-  await expect.element(screen.getByText("River Cleanup Group")).toBeVisible();
+  await expect.element(screen.getByText("Maria Lopez")).toBeVisible();
   await screen.getByRole("link", { name: "Back" }).click();
   await screen.getByRole("link", { name: "Open" }).click();
   return { screen, posted };
@@ -125,25 +125,24 @@ describe("registration approve prompt", () => {
     expect(screen.getByText("Pending", { exact: true }).query()).toBeNull();
   });
 
-  test("a missing U.S. agreement keeps signing on hold", async () => {
+  test("a missing U.S. template keeps the agreement unsent", async () => {
     const screen = await render_prompt("release");
     await expect
-      .element(screen.getByText(/template is not ready/))
+      .element(screen.getByText(/template isn't set up yet/))
       .toBeVisible();
     await expect
-      .element(screen.getByRole("button", { name: "Allow signing" }))
+      .element(screen.getByRole("button", { name: "Send agreement" }))
       .toBeDisabled();
-    expect(screen.getByText("Ready to sign").query()).toBeNull();
+    expect(screen.getByText("Waiting for signature").query()).toBeNull();
   });
 
-  test("staff can allow signing only for the application they reviewed", async () => {
+  test("staff send the agreement for the application they reviewed", async () => {
     const reg = {
       id: "r1",
       o_type: "us-model-c",
-      status: "01",
+      status: "02",
       o_name: "River cleanup",
       updated_at: "2026-12-24T09:00:00Z",
-      fsa_review_requested_at: "2026-12-24T09:00:00Z",
     } as IReg;
     const posted = vi.fn();
     const Stub = createRoutesStub([
@@ -156,12 +155,7 @@ describe("registration approve prompt", () => {
         path: "/platform/applications/:id",
         loader: () => ({ reg }),
         Component: () => (
-          <Loaded
-            {...reg}
-            bank={null}
-            bank_unavailable={false}
-            approvable={false}
-          />
+          <Loaded {...reg} bank={null} bank_unavailable={false} approvable />
         ),
         children: [
           {
@@ -179,18 +173,18 @@ describe("registration approve prompt", () => {
     const screen = await render(
       <Stub initialEntries={["/platform/applications"]} />
     );
-    await expect.element(screen.getByText("Agreement review")).toBeVisible();
+    await expect.element(screen.getByText("Under review")).toBeVisible();
     await screen.getByRole("link").click();
-    const allow = screen.getByRole("link", { name: "Allow signing" });
+    const send = screen.getByRole("link", { name: "Send agreement" });
     await expect
-      .element(allow)
+      .element(send)
       .toHaveAttribute("href", "/platform/applications/r1/release");
-    expect(screen.getByRole("link", { name: "Reject" }).query()).toBeNull();
-    await allow.click();
+    expect(screen.getByRole("link", { name: "Approve" }).query()).toBeNull();
+    await send.click();
     await expect
-      .element(screen.getByText(/legal review is complete/))
+      .element(screen.getByText(/legal review of this agreement is complete/))
       .toBeVisible();
-    await screen.getByRole("button", { name: "Allow signing" }).click();
+    await screen.getByRole("button", { name: "Send agreement" }).click();
     await vi.waitFor(() =>
       expect(posted).toHaveBeenCalledWith({
         updated_at: "2026-12-24T09:00:00Z",
@@ -198,17 +192,15 @@ describe("registration approve prompt", () => {
     );
   });
 
-  test("a reopened application is released at the resubmitted version it displays", async () => {
+  test("a reopened application is sent its agreement at the resubmitted version it displays", async () => {
     const { screen, posted } = await reopen_from_cache(
       "resubmitted-before-prompt",
       Promise.resolve(resubmitted)
     );
-    await expect
-      .element(screen.getByText("River Cleanup Collective"))
-      .toBeVisible();
+    await expect.element(screen.getByText("Daniel Okafor")).toBeVisible();
 
-    await screen.getByRole("link", { name: "Allow signing" }).click();
-    await screen.getByRole("button", { name: "Allow signing" }).click();
+    await screen.getByRole("link", { name: "Send agreement" }).click();
+    await screen.getByRole("button", { name: "Send agreement" }).click();
 
     await vi.waitFor(() =>
       expect(posted).toHaveBeenCalledWith({
@@ -217,7 +209,7 @@ describe("registration approve prompt", () => {
     );
   });
 
-  test("answers that arrive under the open prompt are not released unread", async () => {
+  test("answers that arrive under the open prompt are not sent an agreement unread", async () => {
     let arrive!: (reg: IReg) => void;
     const { screen, posted } = await reopen_from_cache(
       "resubmitted-under-prompt",
@@ -225,16 +217,14 @@ describe("registration approve prompt", () => {
         arrive = resolve;
       })
     );
-    await screen.getByRole("link", { name: "Allow signing" }).click();
+    await screen.getByRole("link", { name: "Send agreement" }).click();
     await expect
-      .element(screen.getByText(/legal review is complete/))
+      .element(screen.getByText(/legal review of this agreement is complete/))
       .toBeVisible();
     arrive(resubmitted);
-    await expect
-      .element(screen.getByText("River Cleanup Collective"))
-      .toBeVisible();
+    await expect.element(screen.getByText("Daniel Okafor")).toBeVisible();
 
-    await screen.getByRole("button", { name: "Allow signing" }).click();
+    await screen.getByRole("button", { name: "Send agreement" }).click();
 
     await vi.waitFor(() =>
       expect(posted).toHaveBeenCalledWith({

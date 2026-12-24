@@ -122,7 +122,6 @@ export const change_identity = async (
   if (replaced) {
     // an agreement signed against a different legal identity is not evidence
     // for this one, in either direction.
-    attrs.fsa_review_requested_at = null;
     attrs.fsa_released_at = null;
     attrs.o_w9_weld_eid = null;
     attrs.o_fsa_template_eid = null;

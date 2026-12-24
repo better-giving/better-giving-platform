@@ -114,8 +114,7 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
     );
   }, [fetcher.state, fetcher.data, ask_prompt]);
 
-  const holder =
-    reg.o_type === "us-model-c" ? payout_holder_name(reg) : undefined;
+  const holder = payout_holder_name(reg);
   const bank_saved = !!reg.o_bank_id;
   const shows_saved = bank_saved && !is_changing;
   // the form that held focus is gone once the saved card replaces it; a
@@ -152,12 +151,14 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
           Cancel
         </button>
       )}
-      {holder && (
+      {reg.o_type === "us-model-c" && (
         <p className="mb-3 flex w-fit items-start gap-1.5 rounded border border-warning-6 bg-warning-subtle px-3 py-2 text-xs text-warning-subtle-fg">
           <TriangleAlert className="size-3 shrink-0 mt-0.5" aria-hidden />
           <span>
-            The bank account must be in the name of{" "}
-            <strong className="font-semibold">{holder}</strong>.
+            {/* its legal name is asked with its agreement, after review */}
+            The bank account must be in{" "}
+            {holder ? "the name of" : "the project's own"}{" "}
+            <strong className="font-semibold">{holder ?? "legal name"}</strong>.
           </span>
         </p>
       )}

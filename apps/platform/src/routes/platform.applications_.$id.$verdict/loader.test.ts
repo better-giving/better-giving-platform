@@ -77,16 +77,14 @@ it("keeps a direct release prompt off ordinary and incomplete drafts", async () 
     reg({
       status: "01",
       o_type: "us-model-c",
-      fsa_review_requested_at: "2026-12-23T09:00:00.000Z",
     })
   );
   expect(await redirected_to("release")).toBe(DETAIL);
   expect(await redirected_to("approved")).toBe(DETAIL);
 });
 
-/** a path b intake, every answer in, waiting on staff to release it */
+/** a path b application in review, waiting on staff to send its agreement */
 const AWAITING_REVIEW = {
-  status: "01",
   r_first_name: "Jane",
   r_last_name: "Doe",
   r_org_role: "ceo",
@@ -113,7 +111,6 @@ const AWAITING_REVIEW = {
   ],
   o_budget_amount: 500,
   o_payout_holder_type: "grantee",
-  fsa_review_requested_at: "2026-12-23T09:00:00.000Z",
 };
 
 it.each<[string, string | undefined, boolean]>([
@@ -128,6 +125,23 @@ it.each<[string, string | undefined, boolean]>([
     expect(await call("release")).toEqual({ template_ready });
   }
 );
+
+it("opens the release prompt until the agreement is signed, and the approve prompt after", async () => {
+  reg_get.mockResolvedValue(reg(AWAITING_REVIEW));
+  expect(await redirected_to("approved")).toBe(DETAIL);
+
+  reg_get.mockResolvedValue(
+    reg({ ...AWAITING_REVIEW, o_fsa_signed_doc_url: "https://s/signed" })
+  );
+  expect(await redirected_to("release")).toBe(DETAIL);
+  expect(await redirected_to("approved")).toBeNull();
+});
+
+it("keeps the release prompt off an application that needs no agreement", async () => {
+  reg_get.mockResolvedValue(reg({ o_type: "501c3" }));
+
+  expect(await redirected_to("release")).toBe(DETAIL);
+});
 
 describe("the approve prompt opened by URL", () => {
   it("renders for an application in review with bank details", async () => {

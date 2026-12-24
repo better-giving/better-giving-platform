@@ -4,13 +4,13 @@ import { useState } from "react";
 import { useLocation } from "react-router";
 import type { IReg, Progress } from "@/reg";
 import { steps } from "@/reg/routes";
+import { fs_details_type } from "@/reg/schema";
 
 interface IRow {
   label: string;
   /** the step's path segment */
   key: string;
-  /** where the row sits against `Progress["step"]`: path a and b's own page
-   * comes before the agreement within step 3 */
+  /** the `Progress["step"]` the row stands for */
   rank: number;
 }
 
@@ -23,35 +23,35 @@ const rows_of = (o_type: IReg["o_type"]): IRow[] => {
     { label: "Banking", key: steps.banking, rank: 4 },
     { label: "Review", key: steps.summary, rank: 5 },
   ];
-  const fsa: IRow = { label: "Fiscal Sponsorship", key: steps.fsa, rank: 3 };
   if (o_type === "501c3") return [...head, ...tail];
-  if (o_type === "us-npo-no-irs-letter" || o_type === "us-model-c") {
-    const label = o_type === "us-model-c" ? "Project" : "Documents";
-    return [...head, { label, key: steps.fs_details, rank: 2.5 }, fsa, ...tail];
-  }
-  return [...head, fsa, ...tail];
+  const docs: IRow = {
+    label: o_type === "us-model-c" ? "Project" : "Documents",
+    // the u.s. fiscal sponsorship paths answer step 3 on a page of their own
+    key: fs_details_type(o_type) ? steps.fs_details : steps.fs_docs,
+    rank: 3,
+  };
+  return [...head, docs, ...tail];
 };
 
 interface IProgressIndicator {
   step: Progress["step"];
   o_type: IReg["o_type"];
-  /** whether path a or b has answered its own page (`Progress.fs_details`) */
-  details_done: boolean;
   classes?: string;
 }
 
 export function ProgressIndicator({
   step,
   o_type,
-  details_done,
   classes = "",
 }: IProgressIndicator) {
   const { pathname } = useLocation();
   const curr_path = pathname.split("/").at(-1);
-  // a 501(c)(3) with no EIN on file is sent to step 3, the agreement's page,
-  // which has no row for its type: Banking, the next row, shows as current
+  // a 501(c)(3) with no EIN on file is sent to step 3, the documents
+  // page, which has no row for its type: Banking, the next row, shows as current
   const curr_key =
-    o_type === "501c3" && curr_path === steps.fsa ? steps.banking : curr_path;
+    o_type === "501c3" && curr_path === steps.fs_docs
+      ? steps.banking
+      : curr_path;
 
   const labels = rows_of(o_type);
   const active_index = labels.findIndex((r) => r.key === curr_key);
@@ -63,8 +63,7 @@ export function ProgressIndicator({
   // renders — so the rows behind the current step are marked here instead.
   // `step` is where the row data says the applicant is, which can sit ahead of
   // the page being viewed (back button, a stale link).
-  const at = step === 3 && !details_done ? 2.5 : step;
-  const completed = labels.filter((r) => r.rank < at).length;
+  const completed = labels.filter((r) => r.rank < step).length;
 
   // mobile expansion only; desktop renders all items via CSS regardless.
   // avoids JS-driven `isDesktop` state which caused SSR/hydration layout flash.

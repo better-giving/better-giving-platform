@@ -24,9 +24,8 @@ export default function Success({
     "routes/_app.register.$reg_id"
   ) as Reg$IdData;
   const step = new Progress(reg, connect_routing).step;
-  // anvil can return the signer before its webhook saves the signature, and
-  // the bank step opens only once it is saved
-  const is_saved = step >= 4;
+  // anvil can return the signer before its webhook saves the signature
+  const is_saved = !!reg.o_fsa_signed_doc_url;
 
   const [gave_up, set_gave_up] = useState(false);
   useEffect(() => {
@@ -62,6 +61,12 @@ export default function Success({
             ? "Fiscal Sponsorship Agreement signature saved"
             : "Fiscal Sponsorship Agreement signed"}
         </h1>
+        {is_saved && reg.status === "02" && (
+          <p className="mt-4">
+            We're finishing your approval. We'll email you when your account is
+            live.
+          </p>
+        )}
         {!is_saved && gave_up && (
           <p className="mt-4">
             Your signature is taking longer than usual to save. You don't need

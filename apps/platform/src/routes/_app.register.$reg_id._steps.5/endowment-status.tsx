@@ -1,17 +1,19 @@
 import { Button } from "@better-giving/ui";
-import { CircleAlert, Hourglass } from "lucide-react";
+import { CircleAlert, FileSignature, Hourglass } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useFetcher } from "react-router";
-import type { TStatus } from "@/reg";
-import { steps } from "@/reg/routes";
+import type { IReg } from "@/reg";
+import { routes, steps } from "@/reg/routes";
+import { awaiting_signature, is_fs_type } from "@/reg/schema";
 import type { submit_action } from "./submit-action";
 
 type Props = {
-  status?: TStatus;
+  reg: IReg;
   classes?: string;
 };
 
-export function EndowmentStatus({ status, classes = "" }: Props) {
+export function EndowmentStatus({ reg, classes = "" }: Props) {
+  const { status } = reg;
   const fetcher = useFetcher<typeof submit_action>({ key: "reg-sub" });
   const is_submitting = fetcher.state !== "idle";
   const conversion_pushed = useRef(false);
@@ -73,15 +75,36 @@ export function EndowmentStatus({ status, classes = "" }: Props) {
     );
   }
 
+  if (awaiting_signature(reg)) {
+    return (
+      <div className={`grid justify-items-start gap-4 ${classes}`}>
+        <p>
+          <FileSignature
+            className="icon-lg relative bottom-px inline mr-2 text-gray-11"
+            aria-hidden
+          />
+          Your application passed review. Sign your fiscal sponsorship agreement
+          and you're approved.
+        </p>
+        <Button variant="primary" to={`../${routes.sign}`} classes="min-w-32">
+          Go to your agreement
+        </Button>
+      </div>
+    );
+  }
+
   if (status === "02") {
+    const text = !is_fs_type(reg.o_type)
+      ? "Your application has been submitted for review"
+      : reg.o_fsa_signed_doc_url
+        ? "Your agreement is signed and your application is with us for approval"
+        : "Your application has been submitted for review. If it passes, we'll email you an agreement to sign.";
     return (
       <div
         className={`max-sm:grid justify-items-center gap-2 text-gray-11 ${classes}`}
       >
         <Hourglass className="icon-lg relative bottom-px inline mr-2" />
-        <span className="max-sm:text-center">
-          Your application has been submitted for review
-        </span>
+        <span className="max-sm:text-center">{text}</span>
       </div>
     );
   }

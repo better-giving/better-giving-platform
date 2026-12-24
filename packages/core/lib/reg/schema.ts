@@ -96,22 +96,32 @@ export const org_type_labels: Record<TOrgType, string> = {
 export const is_fs_type = (t: TOrgType | null | undefined) =>
   !!t && t !== "501c3";
 
-/** whether the type has its own step before the agreement: documents for
+/** whether the type answers step 3 on a page of its own: documents for
  * path a, the project for path b */
 export const fs_details_type = (t: TOrgType | null | undefined) =>
   t === "us-npo-no-irs-letter" || t === "us-model-c";
 
-/** A completed U.S. sponsorship intake awaiting release for signing. */
-export const awaiting_fsa_review = (
-  reg: Pick<
-    IReg,
-    "o_type" | "status" | "fsa_review_requested_at" | "fsa_released_at"
-  >
-) =>
-  fs_details_type(reg.o_type) &&
-  reg.status === "01" &&
-  !!reg.fsa_review_requested_at &&
-  !reg.fsa_released_at;
+/** what says where an application is with its agreement, off the row */
+interface IAgreementRow {
+  o_type?: TOrgType | null;
+  status?: TStatus | null;
+  o_fsa_signed_doc_url?: string | null;
+  fsa_released_at?: string | null;
+}
+
+/** whether a fiscal sponsorship application in review still needs its
+ * agreement signed. approval takes the signature, so staff send the agreement
+ * instead of approving */
+export const needs_agreement = (reg: IAgreementRow) =>
+  is_fs_type(reg.o_type) && reg.status === "02" && !reg.o_fsa_signed_doc_url;
+
+/** whether staff sent the agreement and the applicant is yet to sign it */
+export const awaiting_signature = (reg: IAgreementRow) =>
+  needs_agreement(reg) && !!reg.fsa_released_at;
+
+/** whether the agreement is signed and the approval that follows is yet to land */
+export const agreement_signed = (reg: IAgreementRow) =>
+  is_fs_type(reg.o_type) && reg.status === "02" && !!reg.o_fsa_signed_doc_url;
 
 /** whether staff send this path's payouts by hand: the agreement pays path b
  * grantees in installments that staff approve against the project's budget */
@@ -119,12 +129,6 @@ export const paid_by_hand = (t: TOrgType | null | undefined) =>
   t === "us-model-c";
 
 const unincorporated_group = "Unincorporated association";
-
-/** whether a path b grantee of this entity type may be paid to a responsible
- * individual's own account. true while the type is unanswered: the project
- * step comes before the agreement, which holds the entity type */
-export const may_pay_person = (entity: string | null | undefined) =>
-  !entity || entity === unincorporated_group;
 
 /** whether path b's choice of account name is complete: the grantee's own
  * name needs no more, a person must be one of the responsible individuals */
@@ -167,15 +171,20 @@ export const same_w9_payee = (a: IReg, b: IReg) =>
   (a.o_legal_entity_type ?? "") === (b.o_legal_entity_type ?? "") &&
   (a.o_registration_number ?? "") === (b.o_registration_number ?? "");
 
-export const us_entity_types = (t: TOrgType | null | undefined): string[] => {
-  if (t === "us-npo-no-irs-letter") return ["Nonprofit corporation"];
-  if (t === "us-model-c") {
-    return [
-      "Individual",
-      unincorporated_group,
-      "Limited liability company",
-      "Corporation",
-    ];
+export const entity_types = (
+  r: Pick<IReg, "o_type" | "o_payout_holder_type">
+): string[] => {
+  if (r.o_type === "us-npo-no-irs-letter") return ["Nonprofit corporation"];
+  if (r.o_type === "us-model-c") {
+    // no other group may be paid to a responsible individual's own account
+    return r.o_payout_holder_type === "person"
+      ? [unincorporated_group]
+      : [
+          "Individual",
+          unincorporated_group,
+          "Limited liability company",
+          "Corporation",
+        ];
   }
   return [];
 };
@@ -365,7 +374,7 @@ export const fsa_docs_fv = v.object({
 
 const fsa_docs = v.object({
   ...fsa_docs_fv.entries,
-  /** `other` only */
+  /** `other` only, asked in the application */
   r_proof_of_identity: v.optional(url),
   o_proof_of_reg: v.optional(url),
 });
@@ -550,9 +559,8 @@ export interface IRegUpdateables
 }
 
 export interface IRegUpdateInternal {
-  fsa_review_requested_at?: string | null;
+  /** when staff last sent the agreement for signing */
   fsa_released_at?: string | null;
-  fsa_alerted_at?: string | null;
   o_fsa_signing_url?: string;
   o_fsa_signed_doc_url?: string;
   o_fsa_doc_eid?: string;
@@ -607,4 +615,9 @@ export const regs_search = v.pipe(
 export interface IRegsSearch extends v.InferInput<typeof regs_search> {}
 export interface IRegsSearchObj extends v.InferOutput<typeof regs_search> {}
 
-export const fsa_docs_or_signer = v.union([fsa_docs, $req /** signer eid */]);
+/** the documents of an international applicant were reviewed: the signing page
+ * sends the agreement's answers only */
+export const fsa_docs_or_signer = v.union([
+  fsa_docs_fv,
+  $req /** signer eid */,
+]);
