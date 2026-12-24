@@ -1,7 +1,7 @@
 import type { MetaDescriptor } from "react-router";
 import { describe, expect, test } from "vitest";
 import { split_suits } from "#/components/compare/format";
-import { compare_pages } from "#/content/compare/data";
+import { compare_index, compare_pages } from "#/content/compare/data";
 import { base_url } from "@/constants/env";
 import { loader, meta } from "./route";
 
@@ -93,6 +93,37 @@ describe("compare data the pages lean on", () => {
       expect(flags.indexOf(false), p.slug).toBeGreaterThanOrEqual(12);
       expect(flags.slice(0, 12), p.slug).not.toContain(false);
     }
+  });
+
+  test("our savings are called FDIC-insured only where the coverage link follows", () => {
+    const linkable = [
+      ...compare_index.includes,
+      ...compare_pages.flatMap((p) => p.sections),
+    ];
+    for (const { text, coverage_link } of linkable) {
+      expect(!!coverage_link, text).toBe(text.includes("FDIC"));
+      // the link renders after the text, so the claim comes last
+      if (coverage_link)
+        expect(text).toMatch(
+          /held in FDIC-insured accounts \(limits apply\)\.$/
+        );
+    }
+
+    // the pages render no coverage link after these fields
+    const plain = [
+      compare_index.meta_description,
+      ...compare_index.switching_steps.map((s) => s.text),
+      ...compare_index.faq.map((f) => f.a),
+      ...compare_pages.flatMap((p) => [
+        p.meta_description,
+        p.intro_p1,
+        p.intro_p2,
+        p.who_each_suits,
+        ...p.faq.map((f) => f.a),
+        ...p.rows.map((r) => r.better_giving),
+      ]),
+    ];
+    for (const text of plain) expect(text).not.toContain("FDIC");
   });
 
   test("who_each_suits is one claim per platform on every page", () => {

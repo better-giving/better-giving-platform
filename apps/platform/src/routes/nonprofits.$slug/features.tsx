@@ -31,8 +31,7 @@ export const items: Item[] = [
   },
   {
     title: "Bulletproof Security & Compliance",
-    description:
-      "Card data is handled by Stripe (PCI SAQ A). Savings are held in FDIC-insured accounts.",
+    description: "Card data is handled by Stripe (PCI SAQ A).",
     result: "Result: Sleep easy knowing everything's secure.",
     icon: <Shield className="text-primary-fg pictogram-sm" />,
   },

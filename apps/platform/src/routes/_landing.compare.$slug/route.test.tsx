@@ -8,6 +8,7 @@ import {
   compare_page,
   compare_pages,
 } from "#/content/compare/data";
+import SecurityPolicy from "../_app.security-policy/route";
 import Page, { meta } from "./route";
 
 const GB = compare_page("givebutter")!;
@@ -23,6 +24,7 @@ function render_slug(slug = "givebutter", override?: Partial<typeof GB>) {
     },
     { path: "/register", Component: () => null },
     { path: "/pricing", Component: () => null },
+    { path: "/security-policy", Component: SecurityPolicy },
   ]);
   return render(<Stub initialEntries={[`/compare/${slug}`]} />);
 }
@@ -110,6 +112,24 @@ describe("compare page", () => {
     await expect
       .element(screen.getByRole("button", { name: GB.faq[0].q }))
       .toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("the savings coverage link ends the one section with the FDIC claim and lands on the policy's savings heading", async () => {
+    const screen = await render_slug();
+    const link = screen.getByRole("link", { name: "How coverage works" });
+    await expect
+      .element(link)
+      .toHaveAttribute("href", "/security-policy#savings");
+    const claimed = GB.sections.filter((s) => s.coverage_link);
+    expect(claimed).toHaveLength(1);
+    expect(link.element().closest("p")?.textContent).toBe(
+      `${claimed[0]!.text} How coverage works`
+    );
+
+    await link.click();
+    await expect
+      .element(screen.getByRole("heading", { name: /savings/i }))
+      .toHaveAttribute("id", "savings");
   });
 
   test("the footer note reads the date in words and Tell us mails support", async () => {
