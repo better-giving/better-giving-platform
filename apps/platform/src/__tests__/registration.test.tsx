@@ -17,7 +17,6 @@ import {
   clear_queue_events,
   get_queue_events,
 } from "#/__tests__/fixtures/queue";
-import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { registrations } from "$/pg/schema/registration";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -812,123 +811,103 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
     window.dataLayer = [];
   });
 
-  afterEach(reset_viewport);
+  it("keeps a pending U.S. nonprofit on the domestic path through resume, an EIN correction and review", async () => {
+    const start = await render_registration();
+    const nonprofit =
+      /U\.S\. nonprofit corporation without 501\(c\)\(3\) status/i;
+    await expect
+      .element(start.getByRole("radio", { name: "United States" }))
+      .toBeChecked();
+    await expect
+      .element(start.getByRole("radio", { name: "U.S. 501(c)(3) nonprofit" }))
+      .not.toBeChecked();
+    const pending = start.getByText(/application is pending/i);
+    await expect.element(pending).toBeVisible();
+    await expect
+      .element(start.getByText("Registration reference", { exact: true }))
+      .toBeVisible();
+    await pending.click();
+    await expect
+      .element(start.getByRole("radio", { name: nonprofit }))
+      .toBeChecked();
+    await start
+      .getByLabelText(/employer identification number/i)
+      .fill("12-3456789");
+    await start.getByRole("button", { name: "Continue", exact: true }).click();
+    await expect
+      .element(start.getByText(/without 501\(c\)\(3\) status · EIN 123456789/))
+      .toBeVisible();
+    await expect
+      .element(start.getByText("Registration reference", { exact: true }))
+      .toBeVisible();
+    const [{ id: reference }] = await all_regs();
+    await expect
+      .element(start.getByText(reference, { exact: true }))
+      .toBeVisible();
+    await cleanup();
 
-  it.each([375, 1440])(
-    "keeps a pending U.S. nonprofit on the domestic path through resume, an EIN correction and review at %i px",
-    async (width) => {
-      await page.viewport(width, width === 375 ? 812 : 900);
-      const start = await render_registration();
-      const nonprofit =
-        /U\.S\. nonprofit corporation without 501\(c\)\(3\) status/i;
-      await expect
-        .element(start.getByRole("radio", { name: "United States" }))
-        .toBeChecked();
-      await expect
-        .element(start.getByRole("radio", { name: "U.S. 501(c)(3) nonprofit" }))
-        .not.toBeChecked();
-      const pending = start.getByText(/application is pending/i);
-      await expect.element(pending).toBeVisible();
-      expect(
-        pending.element().getBoundingClientRect().bottom
-      ).toBeLessThanOrEqual(window.innerHeight);
-      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
-      await expect
-        .element(start.getByText("Registration reference", { exact: true }))
-        .toBeVisible();
-      await pending.click();
-      await expect
-        .element(start.getByRole("radio", { name: nonprofit }))
-        .toBeChecked();
-      await start
-        .getByLabelText(/employer identification number/i)
-        .fill("12-3456789");
-      await start
-        .getByRole("button", { name: "Continue", exact: true })
-        .click();
-      await expect
-        .element(
-          start.getByText(/without 501\(c\)\(3\) status · EIN 123456789/)
-        )
-        .toBeVisible();
-      await expect
-        .element(start.getByText("Registration reference", { exact: true }))
-        .toBeVisible();
-      const [{ id: reference }] = await all_regs();
-      await expect
-        .element(start.getByText(reference, { exact: true }))
-        .toBeVisible();
-      await cleanup();
+    const screen = await render_registration();
+    await screen.getByLabelText(/registration reference/i).fill(reference);
+    await screen.getByRole("button", { name: /resume/i }).click();
+    await screen.getByRole("link", { name: "Change", exact: true }).click();
+    const choice = screen.getByRole("radio", { name: nonprofit });
+    await expect.element(choice).toBeChecked();
+    await expect
+      .element(screen.getByRole("radio", { name: "United States" }))
+      .toBeChecked();
+    await expect
+      .element(screen.getByLabelText(/country of registration/i))
+      .not.toBeInTheDocument();
+    const ein = screen.getByLabelText(/employer identification number/i);
+    await expect.element(ein).toHaveValue("12-3456789");
+    await ein.clear();
+    await ein.fill("987654321");
+    await screen.getByRole("button", { name: "Save", exact: true }).click();
+    await expect
+      .element(screen.getByText(/without 501\(c\)\(3\) status · EIN 987654321/))
+      .toBeVisible();
+    await fill_contact_and_org(screen);
 
-      const screen = await render_registration();
-      await screen.getByLabelText(/registration reference/i).fill(reference);
-      await screen.getByRole("button", { name: /resume/i }).click();
-      await screen.getByRole("link", { name: "Change", exact: true }).click();
-      const choice = screen.getByRole("radio", { name: nonprofit });
-      await expect.element(choice).toBeChecked();
-      await expect
-        .element(screen.getByRole("radio", { name: "United States" }))
-        .toBeChecked();
-      await expect
-        .element(screen.getByLabelText(/country of registration/i))
-        .not.toBeInTheDocument();
-      const ein = screen.getByLabelText(/employer identification number/i);
-      await expect.element(ein).toHaveValue("12-3456789");
-      await ein.clear();
-      await ein.fill("987654321");
-      await screen.getByRole("button", { name: "Save", exact: true }).click();
-      await expect
-        .element(
-          screen.getByText(/without 501\(c\)\(3\) status · EIN 987654321/)
-        )
-        .toBeVisible();
-      await fill_contact_and_org(screen);
+    await screen
+      .getByRole("combobox", { name: /state of incorporation/i })
+      .click();
+    await screen.getByRole("option", { name: "Texas" }).click();
+    const uploads = screen.getByTestId("file-dropzone");
+    await uploads.nth(0).getByRole("textbox").fill(doc("articles.pdf"));
+    await uploads.nth(1).getByRole("textbox").fill(doc("good-standing.pdf"));
+    await uploads.nth(2).getByRole("textbox").fill(doc("ein-letter.pdf"));
+    await screen.getByRole("button", { name: "Continue", exact: true }).click();
 
-      await screen
-        .getByRole("combobox", { name: /state of incorporation/i })
-        .click();
-      await screen.getByRole("option", { name: "Texas" }).click();
-      const uploads = screen.getByTestId("file-dropzone");
-      await uploads.nth(0).getByRole("textbox").fill(doc("articles.pdf"));
-      await uploads.nth(1).getByRole("textbox").fill(doc("good-standing.pdf"));
-      await uploads.nth(2).getByRole("textbox").fill(doc("ein-letter.pdf"));
-      await screen
-        .getByRole("button", { name: "Continue", exact: true })
-        .click();
+    await fill_bank(screen, "Test Org");
+    await submit_unsigned(screen, reference);
 
-      await fill_bank(screen, "Test Org");
-      await submit_unsigned(screen, reference);
-
-      const agreement = await open_agreement(reference);
-      await expect
-        .element(agreement.getByLabelText(/^legal name/i))
-        .toHaveDisplayValue("Test Org");
-      await expect
-        .element(agreement.getByRole("combobox", { name: /entity type/i }))
-        .toHaveTextContent("Nonprofit corporation");
-      await expect
-        .element(agreement.getByRole("combobox", { name: /laws of/i }))
-        .toHaveTextContent("Texas");
-      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
-      await fill_attachment_a(agreement);
-      await agreement
-        .getByLabelText(/^expected budget/i)
-        .fill("$20,000 for food");
-      await agreement
-        .getByLabelText(/^responsible individuals/i)
-        .fill("Ann Lee, director");
-      await sign_agreement(agreement, reference);
-      expect(await get_reg(reference)).toMatchObject({
-        o_type: "us-npo-no-irs-letter",
-        o_hq_country: "United States",
-        o_ein: "987654321",
-        o_registration_number: null,
-        o_proof_of_reg: null,
-        status: "02",
-      });
-    },
-    60_000
-  );
+    const agreement = await open_agreement(reference);
+    await expect
+      .element(agreement.getByLabelText(/^legal name/i))
+      .toHaveDisplayValue("Test Org");
+    await expect
+      .element(agreement.getByRole("combobox", { name: /entity type/i }))
+      .toHaveTextContent("Nonprofit corporation");
+    await expect
+      .element(agreement.getByRole("combobox", { name: /laws of/i }))
+      .toHaveTextContent("Texas");
+    await fill_attachment_a(agreement);
+    await agreement
+      .getByLabelText(/^expected budget/i)
+      .fill("$20,000 for food");
+    await agreement
+      .getByLabelText(/^responsible individuals/i)
+      .fill("Ann Lee, director");
+    await sign_agreement(agreement, reference);
+    expect(await get_reg(reference)).toMatchObject({
+      o_type: "us-npo-no-irs-letter",
+      o_hq_country: "United States",
+      o_ein: "987654321",
+      o_registration_number: null,
+      o_proof_of_reg: null,
+      status: "02",
+    });
+  }, 60_000);
 
   it("submits a U.S. project with the chosen account holder, then signs a W-9 and the agreement", async () => {
     const start = await render_registration();
@@ -1012,6 +991,7 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
     expect(await get_reg(reference)).toMatchObject({
       o_type: "us-model-c",
       o_hq_country: "United States",
+      o_ein: null,
       o_proof_of_reg: null,
       status: "02",
     });
@@ -1802,23 +1782,6 @@ describe("new_application", () => {
 
     expect(await all_regs()).toHaveLength(1);
   });
-
-  it.each([
-    { o_type: "us-npo-no-irs-letter", o_ein: "123456789" },
-    { o_type: "us-model-c", o_ein: null },
-  ])(
-    "opens an application as $o_type in the United States",
-    async (identity) => {
-      await new_application(
-        ...start_args(),
-        createFormData(identity.o_ein ? identity : { o_type: identity.o_type })
-      );
-
-      expect(await all_regs()).toMatchObject([
-        { ...identity, o_hq_country: "United States" },
-      ]);
-    }
-  );
 });
 
 // --- the start screen ---

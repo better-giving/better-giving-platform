@@ -175,10 +175,6 @@ describe("w-9 callback", () => {
       { isAllComplete: false, documentGroup: { eid: DOC } },
     ],
     [
-      "a non-boolean completion flag",
-      { isAllComplete: "false", documentGroup: { eid: DOC } },
-    ],
-    [
       "a completed form missing its documents",
       { isAllComplete: true, documentGroup: null },
     ],

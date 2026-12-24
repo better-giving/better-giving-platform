@@ -420,16 +420,44 @@ describe("path b's W-9", () => {
     });
   });
 
-  test("is signed again for another payee, not for another answer", async () => {
-    await seed(project_w9);
+  test.each([
+    ["the grantee's legal name", { o_legal_name: "River Inc." }, true],
+    ["its entity type", { o_legal_entity_type: "Corporation" }, true],
+    ["its tax number", { o_registration_number: "987654321" }, true],
+    ["the project's purpose", { o_project_purpose: "Changed" }, false],
+  ] as const)(
+    "a change to %s asks for a new W-9 only for another payee",
+    async (_, edit, again) => {
+      await seed(project_w9);
 
-    const purpose = { ...project_docs, o_project_purpose: "Changed" };
-    expect((await post_docs(purpose)).headers.get("location")).toBe(
-      "https://anvil.test/sign"
-    );
-    const payee = { ...purpose, o_legal_name: "River Services Inc." };
-    expect((await post_docs(payee)).headers.get("location")).toBe(W9_URL);
-    expect(await reg_get(RID)).toMatchObject({ ...payee, o_w9_doc_eid: null });
+      const res = await post_docs({ ...project_docs, ...edit });
+
+      expect(res.headers.get("location")).toBe(
+        again ? W9_URL : "https://anvil.test/sign"
+      );
+      expect(await reg_get(RID)).toMatchObject({
+        ...edit,
+        o_w9_doc_eid: again ? null : "w9",
+      });
+    }
+  );
+
+  test("still stands after the group is renamed when a person is paid", async () => {
+    const docs = {
+      ...project_docs,
+      o_legal_entity_type: "Unincorporated association",
+    };
+    await seed({
+      ...project_w9,
+      ...docs,
+      o_payout_holder_type: "person",
+      o_payout_holder_name: "Jane Doe",
+    });
+
+    const res = await post_docs({ ...docs, o_legal_name: "River Group" });
+
+    expect(res.headers.get("location")).toBe("https://anvil.test/sign");
+    expect((await reg_get(RID))?.o_w9_doc_eid).toBe("w9");
   });
 
   test("staff never open one in the applicant's name", async () => {
@@ -529,11 +557,11 @@ describe("signing page", () => {
   };
 
   test.each([
-    ["the current template", "tpl-2026", PACKET.o_fsa_signing_url],
-    ["a superseded template", TPL_2024, undefined],
-    ["no template", null, undefined],
+    ["the current one", "tpl-2026", PACKET.o_fsa_signing_url],
+    ["a superseded one", TPL_2024, undefined],
+    ["none recorded", null, undefined],
   ] as const)(
-    "resumes an unsigned packet cast from %s",
+    "offers an unsigned packet again only from the current template: %s",
     async (_, o_fsa_template_eid, resumed) => {
       await seed({ ...project_w9, ...PACKET, o_fsa_template_eid });
 

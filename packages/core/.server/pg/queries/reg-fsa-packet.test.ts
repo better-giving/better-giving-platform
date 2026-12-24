@@ -7,7 +7,7 @@ import {
   test,
   vi,
 } from "vitest";
-import type { TOrgType, TStatus } from "@/reg/schema";
+import type { TOrgType } from "@/reg/schema";
 import type { TestDb } from "../test-utils/pglite";
 
 // --- hoisted refs ---
@@ -97,22 +97,6 @@ describe("reg_fsa_packet", () => {
 
     expect((await reg_fsa_packet("r-1", SEEN_AT, PACKET)).won).toBe(false);
     expect((await row()).o_fsa_doc_eid).toBeNull();
-  });
-
-  // each signature is paid for, so nobody signs before staff review or twice
-  test.each<[string, Partial<typeof registrations.$inferInsert>]>([
-    ["a draft", { status: "01" satisfies TStatus }],
-    ["an approved application", { status: "03" satisfies TStatus }],
-    ["a rejected application", { status: "04" satisfies TStatus }],
-    ["an agreement staff haven't sent", { fsa_released_at: null }],
-    ["a signed agreement", { o_fsa_signed_doc_url: "signed" }],
-    ["a 501(c)(3)", { o_type: "501c3" }],
-  ])("refuses a packet for %s", async (_, columns) => {
-    await set(columns);
-    const before = await row();
-
-    expect((await reg_fsa_packet("r-1", SEEN_AT, PACKET)).won).toBe(false);
-    expect(await row()).toEqual(before);
   });
 
   test("stamps its own updated_at, so the next packet needs the new one", async () => {

@@ -1,6 +1,6 @@
 import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { cleanup, render } from "vitest-browser-react";
 import { page } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { resp } from "@/helpers/https";
@@ -99,6 +99,11 @@ describe("step 5 organization row", () => {
 });
 
 describe("step 5 summary", () => {
+  const render_summary = (reg: Record<string, unknown>) => {
+    const Stub = stub(vi.fn(), reg);
+    return render(<Stub initialEntries={[`/register/${RID}/5`]} />);
+  };
+
   test("a refused submit keeps the summary up and says why beside Continue", async () => {
     const Stub = stub(() => resp.fail(409, CLAIMED));
     const screen = await render(
@@ -116,6 +121,25 @@ describe("step 5 summary", () => {
     await expect
       .element(screen.getByRole("button", { name: "Continue", exact: true }))
       .toBeEnabled();
+  });
+
+  test("a sponsored application in review links to its agreement once staff send it", async () => {
+    const in_review = { status: "02", o_type: "us-npo-no-irs-letter" };
+    const waiting = await render_summary(in_review);
+    await expect
+      .element(waiting.getByText(/we'll email you an agreement to sign/))
+      .toBeVisible();
+    expect(waiting.getByRole("link", { name: /agreement/ }).query()).toBeNull();
+    await cleanup();
+
+    const sent = await render_summary({
+      ...in_review,
+      fsa_released_at: "2026-12-24T10:00:00.000Z",
+    });
+    await expect
+      .element(sent.getByRole("link", { name: "Go to your agreement" }))
+      .toHaveAttribute("href", `/register/${RID}/sign`);
+    expect(sent.getByText(/we'll email you an agreement/).query()).toBeNull();
   });
 });
 

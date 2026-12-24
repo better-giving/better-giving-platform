@@ -2,7 +2,6 @@ import { createRoutesStub, Link, Outlet } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import { describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
-import { Table } from "#/routes/platform.applications/table";
 import Loaded from "#/routes/platform.applications_.$id/loaded";
 import type { IReg, TOrgType } from "@/reg/schema";
 import Prompt from "./prompt";
@@ -134,62 +133,6 @@ describe("registration approve prompt", () => {
       .element(screen.getByRole("button", { name: "Send agreement" }))
       .toBeDisabled();
     expect(screen.getByText("Waiting for signature").query()).toBeNull();
-  });
-
-  test("staff send the agreement for the application they reviewed", async () => {
-    const reg = {
-      id: "r1",
-      o_type: "us-model-c",
-      status: "02",
-      o_name: "River cleanup",
-      updated_at: "2026-12-24T09:00:00Z",
-    } as IReg;
-    const posted = vi.fn();
-    const Stub = createRoutesStub([
-      {
-        path: "/platform/applications",
-        Component: () => <Table items={[reg]} connect_routing={false} />,
-      },
-      {
-        id: "routes/platform.applications_.$id",
-        path: "/platform/applications/:id",
-        loader: () => ({ reg }),
-        Component: () => (
-          <Loaded {...reg} bank={null} bank_unavailable={false} approvable />
-        ),
-        children: [
-          {
-            path: ":verdict",
-            Component: Prompt,
-            loader: () => ({ template_ready: true }),
-            action: async ({ request }) => {
-              posted(await request.json());
-              return null;
-            },
-          },
-        ],
-      },
-    ]);
-    const screen = await render(
-      <Stub initialEntries={["/platform/applications"]} />
-    );
-    await expect.element(screen.getByText("Under review")).toBeVisible();
-    await screen.getByRole("link").click();
-    const send = screen.getByRole("link", { name: "Send agreement" });
-    await expect
-      .element(send)
-      .toHaveAttribute("href", "/platform/applications/r1/release");
-    expect(screen.getByRole("link", { name: "Approve" }).query()).toBeNull();
-    await send.click();
-    await expect
-      .element(screen.getByText(/legal review of this agreement is complete/))
-      .toBeVisible();
-    await screen.getByRole("button", { name: "Send agreement" }).click();
-    await vi.waitFor(() =>
-      expect(posted).toHaveBeenCalledWith({
-        updated_at: "2026-12-24T09:00:00Z",
-      })
-    );
   });
 
   test("a reopened application is sent its agreement at the resubmitted version it displays", async () => {

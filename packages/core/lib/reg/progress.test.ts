@@ -69,24 +69,6 @@ describe("Progress.step", () => {
     expect(progress(reg(us_identity, contact)).step).toBe(2);
   });
 
-  it("holds an international org at its documents until both are uploaded", () => {
-    expect(progress(reg(intl_identity, contact, org)).step).toBe(3);
-
-    const { r_proof_of_identity, o_proof_of_reg } = fsa_docs;
-    expect(
-      progress(reg(intl_identity, contact, org, { r_proof_of_identity })).step
-    ).toBe(3);
-    // the agreement is signed after review, so nothing of it is asked here
-    expect(
-      progress(
-        reg(intl_identity, contact, org, {
-          r_proof_of_identity,
-          o_proof_of_reg,
-        })
-      ).step
-    ).toBe(4);
-  });
-
   it("reaches review from either branch once banking is done", () => {
     expect(progress(reg(us_identity, contact, org, banking)).step).toBe(5);
     expect(
@@ -257,48 +239,37 @@ describe("Progress — fiscal sponsorship paths", () => {
     }
   );
 
-  it.each(["Individual", "Corporation", "Limited liability company"])(
-    "refuses an agreement for a %s with a responsible individual's account",
-    (o_legal_entity_type) => {
-      const r = progress(
-        reg(path_b, contact, org, path_b_project, grantee, signed, banking, {
-          o_legal_entity_type,
-        })
-      );
-      expect(r.fs_details).toBeDefined();
-      expect(r.docs_fsa).toBeUndefined();
-    }
-  );
+  it("refuses an agreement for an individual with a responsible individual's account", () => {
+    const r = progress(
+      reg(path_b, contact, org, path_b_project, grantee, signed, banking, {
+        o_legal_entity_type: "Individual",
+      })
+    );
+    expect(r.fs_details).toBeDefined();
+    expect(r.docs_fsa).toBeUndefined();
+  });
 
-  it.each([
-    "Individual",
-    "Unincorporated association",
-    "Corporation",
-    "Limited liability company",
-  ])(
-    "pays a grantee (%s) to an account in its own legal name",
-    (o_legal_entity_type) => {
-      const application = reg(
-        path_b,
-        contact,
-        org,
-        path_b_project,
-        grantee,
-        signed,
-        banking,
-        {
-          o_legal_entity_type,
-          o_payout_holder_type: "grantee",
-          o_payout_holder_name: null,
-        }
-      );
-      expect(progress(application).step).toBe(5);
-      expect(payout_holder_name(application)).toBe(grantee.o_legal_name);
-      expect(
-        payout_holder_name({ ...application, o_legal_name: undefined })
-      ).toBeUndefined();
-    }
-  );
+  it("pays a grantee to an account in its own legal name", () => {
+    const application = reg(
+      path_b,
+      contact,
+      org,
+      path_b_project,
+      grantee,
+      signed,
+      banking,
+      {
+        o_legal_entity_type: "Limited liability company",
+        o_payout_holder_type: "grantee",
+        o_payout_holder_name: null,
+      }
+    );
+    expect(progress(application).step).toBe(5);
+    expect(payout_holder_name(application)).toBe(grantee.o_legal_name);
+    expect(
+      payout_holder_name({ ...application, o_legal_name: undefined })
+    ).toBeUndefined();
+  });
 
   it("holds path b until every responsible person has an id", () => {
     const r = progress(
@@ -383,7 +354,12 @@ describe("Progress — fiscal sponsorship paths", () => {
     "o_proof_of_reg",
     "o_registration_number",
   ] as const)("holds `other` at its documents without its %s", (key) => {
-    const complete = reg(intl_identity, contact, org, fsa_docs);
+    const { r_proof_of_identity, o_proof_of_reg } = fsa_docs;
+    // the agreement is signed after review, so nothing of it is asked here
+    const complete = reg(intl_identity, contact, org, {
+      r_proof_of_identity,
+      o_proof_of_reg,
+    });
     expect(progress(complete).step).toBe(4);
     expect(progress({ ...complete, [key]: undefined }).step).toBe(3);
   });

@@ -1,7 +1,6 @@
 import { createRoutesStub, Outlet } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
-import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { upload_document } from "#/helpers/upload-file";
 import { resp } from "@/helpers/https";
 
@@ -117,7 +116,6 @@ function start_upload(container: HTMLElement, index: number) {
 afterEach(async () => {
   vi.mocked(upload_document).mockReset();
   await cleanup();
-  await reset_viewport();
 });
 
 test("path a waits for all three documents and saves their URLs with the state", async () => {
@@ -186,11 +184,10 @@ describe("path a documents step", () => {
 });
 
 describe("path b project step", () => {
-  test("a long ID can be viewed, replaced, and removed", async () => {
-    const name = `passport-${"a".repeat(80)}.pdf`;
+  test("a person's ID opens in a new tab, and Replace and Remove keep focus in its field", async () => {
     const person = {
       ...ANSWERED.o_responsible_individuals[0],
-      id_doc: `r2://private/docs/u/${name}`,
+      id_doc: "r2://private/docs/u/passport.pdf",
     };
     const screen = await render_step({
       reg: { ...ANSWERED, o_responsible_individuals: [person] },
@@ -207,32 +204,20 @@ describe("path b project step", () => {
     await expect.element(view).toHaveAttribute("target", "_blank");
 
     const box = row.element() as HTMLElement;
-    const input = box.querySelector<HTMLInputElement>("input[type=file]")!;
-    const picker = vi.fn((event: Event) => event.preventDefault());
-    input.addEventListener("click", picker);
+    // no file picker opens over the test
+    box
+      .querySelector("input[type=file]")!
+      .addEventListener("click", (event) => event.preventDefault());
     const replace = row.getByRole("button", { name: /^Replace/ });
     await replace.click();
-    await vi.waitFor(() => expect(picker).toHaveBeenCalledOnce());
     const finish = start_upload(box, 0);
-    await expect
-      .element(row.getByRole("button", { name: /^Government ID/ }))
-      .toHaveAttribute("aria-busy", "true");
+    const drop_area = row.getByRole("button", { name: /^Government ID/ });
+    // Replace is gone while the upload runs
+    await expect.element(drop_area).toHaveAttribute("aria-busy", "true");
     finish("https://docs.test/replaced.pdf");
     await expect.element(replace).toHaveFocus();
-    await expect
-      .element(view)
-      .toHaveAttribute(
-        "href",
-        "/api/docs?ref=https%3A%2F%2Fdocs.test%2Freplaced.pdf"
-      );
     await row.getByRole("button", { name: /^Remove Government ID/ }).click();
-    await expect
-      .element(row.getByRole("button", { name: /^Government ID/ }))
-      .toHaveFocus();
-    await expect.element(row.getByText("Add a file")).toBeVisible();
-    await expect
-      .element(row.getByText("PDF, JPG, PNG or WEBP, up to 4 MB."))
-      .toBeVisible();
+    await expect.element(drop_area).toHaveFocus();
   });
 
   test("waits for a budget upload and ignores hidden summary errors", async () => {

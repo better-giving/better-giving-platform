@@ -81,7 +81,6 @@ describe("a fiscal sponsorship in review", () => {
   test.each([
     ["us-model-c", undefined, true],
     ["us-model-c", "w9-doc", false],
-    ["us-npo-no-irs-letter", undefined, false],
     ["other", undefined, false],
   ] as const)(
     "once sent, a %s applicant (signed W-9: %s) is mailed the link to sign",

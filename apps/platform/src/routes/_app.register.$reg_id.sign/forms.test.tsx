@@ -2,13 +2,17 @@ import { createRoutesStub } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { page } from "vitest/browser";
+import { resp } from "@/helpers/https";
 import type { IReg } from "@/reg";
 import { InternationalForm } from "./international-form";
 import { UsForm } from "./us-form";
 
 const posted = { body: null as unknown };
 
-async function render_form(reg: Partial<IReg>) {
+async function render_form(
+  reg: Partial<IReg>,
+  answer: () => Response | null = () => null
+) {
   posted.body = null;
   const application = { id: "r1", status: "02", ...reg } as IReg;
   const Agreement = reg.o_type === "other" ? InternationalForm : UsForm;
@@ -19,7 +23,7 @@ async function render_form(reg: Partial<IReg>) {
       HydrateFallback: () => null,
       action: async ({ request }) => {
         posted.body = await request.json();
-        return null;
+        return answer();
       },
     },
   ]);
@@ -194,6 +198,29 @@ describe("UsForm", () => {
       o_project_locations: "Sacramento",
       o_results_publication: "A yearly report",
     });
+  });
+
+  it("path b: a W-9 that can't be opened says why and can be tried again", async () => {
+    const why = "We couldn't open the W-9. Try again later.";
+    const screen = await render_form(
+      {
+        ...PATH_B,
+        o_payout_holder_type: "person",
+        o_payout_holder_name: "Maria Lopez",
+      },
+      () => resp.fail(502, why)
+    );
+
+    await fill_attachment(screen);
+    await screen.getByRole("button", { name: "Continue to W-9" }).click();
+
+    await expect.element(screen.getByText(why)).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Continue to W-9" }))
+      .toBeEnabled();
+    await expect
+      .element(screen.getByLabelText(/^Purpose/))
+      .toHaveValue("Clean the river");
   });
 
   it("path b: payouts to a person leave one entity type, already chosen", async () => {

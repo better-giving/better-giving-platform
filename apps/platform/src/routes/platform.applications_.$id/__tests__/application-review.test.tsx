@@ -1056,6 +1056,9 @@ describe("u.s. fiscal sponsorship applications", () => {
       .toBeVisible();
     // the payout provider's own holder name, to compare with the required one
     await expect
+      .element(screen.getByText("Name on the bank account"))
+      .toBeVisible();
+    await expect
       .element(screen.getByRole("definition").filter({ hasText: "Test Org" }))
       .toBeVisible();
   });
@@ -1078,66 +1081,31 @@ describe("u.s. fiscal sponsorship applications", () => {
     await expect.element(account).toMatchTextContent("River Services Inc.");
   });
 
-  it("path b: shows whose name the account is in on a stripe-only payout", async () => {
-    const id = await seed_reg({
-      ...ALL_FIELDS,
-      o_type: "us-model-c",
-      o_ein: null,
-      o_bank_id: null,
-      o_bank_statement: null,
-      o_stripe_account_id: "acct_only123",
-      o_payout_holder_type: "person",
-      o_payout_holder_name: "Maria Lopez",
-    });
-    const screen = await render_review_live(id);
+  it.each([
+    ["a stripe-only payout", "acct_only123", /stripe only/i],
+    ["no payout on file", null, "None on file (Stripe disconnected)"],
+  ])(
+    "path b: shows whose name the account must be in with %s",
+    async (_, o_stripe_account_id, payout) => {
+      const id = await seed_reg({
+        ...ALL_FIELDS,
+        o_type: "us-model-c",
+        o_ein: null,
+        o_bank_id: null,
+        o_bank_statement: null,
+        o_stripe_account_id,
+        o_payout_holder_type: "person",
+        o_payout_holder_name: "Maria Lopez",
+      });
+      const screen = await render_review_live(id);
 
-    await expect.element(screen.getByText(/stripe only/i)).toBeInTheDocument();
-    await expect
-      .element(screen.getByText("Account must be in the name of"))
-      .toBeVisible();
-    await expect.element(screen.getByText("Maria Lopez")).toBeVisible();
-  });
-
-  it("path b: shows whose name the account is in with no payout on file", async () => {
-    const id = await seed_reg({
-      ...ALL_FIELDS,
-      o_type: "us-model-c",
-      o_ein: null,
-      o_bank_id: null,
-      o_bank_statement: null,
-      o_stripe_account_id: null,
-      o_payout_holder_type: "person",
-      o_payout_holder_name: "Maria Lopez",
-    });
-    const screen = await render_review_live(id);
-
-    await expect
-      .element(screen.getByText("None on file (Stripe disconnected)"))
-      .toBeInTheDocument();
-    await expect
-      .element(screen.getByText("Account must be in the name of"))
-      .toBeVisible();
-    await expect.element(screen.getByText("Maria Lopez")).toBeVisible();
-  });
-
-  it("path b: a project with a bank on file names the account holder once", async () => {
-    const id = await seed_reg({
-      ...ALL_FIELDS,
-      ...ATTACHMENT_A,
-      o_type: "us-model-c",
-      o_ein: null,
-      o_payout_holder_type: "person",
-      o_payout_holder_name: "Maria Lopez",
-    });
-    const screen = await render_review_live(id);
-
-    await expect
-      .element(screen.getByText("Name on the bank account"))
-      .toBeVisible();
-    await expect
-      .element(screen.getByText("Account must be in the name of"))
-      .toBeVisible();
-  });
+      await expect.element(screen.getByText(payout)).toBeInTheDocument();
+      await expect
+        .element(screen.getByText("Account must be in the name of"))
+        .toBeVisible();
+      await expect.element(screen.getByText("Maria Lopez")).toBeVisible();
+    }
+  );
 
   it("international: shows its registration number once", async () => {
     const id = await seed_reg({
