@@ -53,6 +53,12 @@ vi.mock("$/kit/queue", async (orig) => ({
   }),
 }));
 
+// real reads, unless a test lands another write right after one
+vi.mock("$/pg/queries/registration", async (orig) => {
+  const real = await orig<typeof import("$/pg/queries/registration")>();
+  return { ...real, reg_get: vi.fn(real.reg_get) };
+});
+
 // hosting is off unless a test turns it on
 const hosting = vi.hoisted(() => ({ on: false }));
 vi.mock("$/hosting/client", async (orig) => ({
@@ -72,11 +78,16 @@ vi.mock("$/kit/wise", () => ({
   },
 }));
 
+const templates = vi.hoisted(() => ({
+  fsa_template_id: "international",
+  fsa_2026_template_id: "us" as string | undefined,
+}));
 const routing = vi.hoisted(() => ({ on: true }));
 vi.mock("$/env", async (importOriginal) => {
   const env = await importOriginal<typeof import("$/env")>();
   return {
     ...env,
+    anvil: templates,
     stripe: {
       ...env.stripe,
       get connect_routing() {
@@ -112,9 +123,11 @@ import { render } from "react-email";
 import Stripe from "stripe";
 import { user_ctx } from "#/.server/auth";
 import { handle_reg_updated } from "#/routes/api.q-handler.$event/handle-reg";
+import { update_or_create_company } from "#/routes/api.q-handler.$event/handle-reg/hubspot";
 import { DEDUPE_WINDOW_MS, enqueue } from "$/kit/queue";
+import { bg_sales } from "$/kit/slack";
 import { wise } from "$/kit/wise";
-import { reg_get } from "$/pg/queries/registration";
+import { reg_get, regs } from "$/pg/queries/registration";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { action } from "./route";
 
@@ -196,19 +209,20 @@ afterEach(() => {
 const verdict = (
   type: "approved" | "rejected",
   reason = "no",
-  actor?: string
+  actor?: string,
+  id = RID
 ) =>
   Promise.resolve(
     action({
       request: new Request(
-        `http://localhost/platform/applications/${RID}/${type}`,
+        `http://localhost/platform/applications/${id}/${type}`,
         {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(type === "rejected" ? { reason } : {}),
         }
       ),
-      params: { id: RID, verdict: type },
+      params: { id, verdict: type },
       context: actor
         ? {
             get: (k: unknown) =>
@@ -234,7 +248,317 @@ const reg_updates = () => enqueued.filter((m) => m.id === "reg-updated");
 const dedupe_keys = (kind: string) =>
   new Set(enqueued.filter((m) => m.id === kind).map((m) => m.dedupe));
 
+const project = {
+  ...IN_REVIEW,
+  o_type: "us-model-c",
+  o_ein: null,
+  o_name: "Reading project",
+  o_legal_name: "Jane Doe",
+  o_legal_entity_type: "Individual",
+  o_jurisdiction: "Maine",
+  o_project_name: "Reading project",
+  o_project_purpose: "Literacy",
+  o_project_activities: "Tutoring",
+  o_project_locations: "Schools",
+  o_results_publication: "Annual report",
+  o_responsible_individuals: [
+    {
+      name: "Jane Doe",
+      email: EMAIL,
+      role: "Chair",
+      id_doc: "https://s/id.pdf",
+    },
+  ],
+  o_budget_amount: 500,
+  o_w9_doc_eid: "w9",
+  o_payout_holder_type: "grantee",
+  fsa_review_requested_at: "2026-12-23T09:00:00.000Z",
+  fsa_released_at: "2026-12-23T10:00:00.000Z",
+  o_fsa_signing_url: "https://s/sign",
+  o_fsa_signed_doc_url: "https://s/signed",
+} satisfies typeof registrations.$inferInsert;
+
+const no_irs_letter = {
+  ...project,
+  o_type: "us-npo-no-irs-letter",
+  o_ein: "123456789",
+  o_registration_number: null,
+  o_legal_entity_type: "Nonprofit corporation",
+  o_incorporation_state: "Delaware",
+  o_articles_of_incorporation: "r2://private/docs/u-1/articles.pdf",
+  o_good_standing_cert: "r2://private/docs/u-1/good-standing.pdf",
+  o_ein_letter: "r2://private/docs/u-1/ein-letter.pdf",
+  o_project_budget_summary: "salaries and supplies",
+  o_project_individuals: "Jane Doe",
+} satisfies typeof registrations.$inferInsert;
+
+const international = {
+  ...IN_REVIEW,
+  o_type: "other",
+  o_ein: null,
+  o_hq_country: "Kenya",
+  o_registration_number: "kn-123",
+  o_legal_entity_type: "Trust",
+  o_project_description: "Clean water for rural schools",
+  r_proof_of_identity: "https://s/passport.pdf",
+  o_proof_of_reg: "https://s/registration.pdf",
+  o_fsa_signing_url: "https://s/sign",
+  o_fsa_signed_doc_url: "https://s/signed",
+} satisfies typeof registrations.$inferInsert;
+
+describe("staff review before signing", () => {
+  const version = "2026-12-23T09:00:00.000Z";
+  const hold = async () => {
+    await test_db.current!.db.update(registrations).set({
+      ...project,
+      status: "01",
+      updated_at: version,
+      fsa_released_at: null,
+      o_fsa_signing_url: null,
+      o_fsa_signed_doc_url: null,
+    });
+    return (await reg_get(RID))!;
+  };
+  const release = async (role: string, updated_at = version) => {
+    const res = await Promise.resolve(
+      action({
+        request: new Request(
+          `http://localhost/platform/applications/${RID}/release`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ updated_at }),
+          }
+        ),
+        params: { id: RID, verdict: "release" },
+        context: { get: () => ({ role, email: "reviewer@example.org" }) },
+      } as any)
+    ).catch((err: unknown) => {
+      if (err instanceof Response) return err;
+      throw err;
+    });
+    return (res as Response).status;
+  };
+
+  test("an answer saved while the release is being written keeps it held", async () => {
+    const read = await hold();
+    vi.mocked(reg_get).mockImplementationOnce(async () => {
+      await test_db.current!.db.update(registrations).set({
+        o_project_purpose: "Arts",
+        updated_at: "2026-12-23T09:00:01.000Z",
+      });
+      return read;
+    });
+
+    expect(await release("admin")).toBe(409);
+    expect(await reg_get(RID)).toMatchObject({
+      fsa_released_at: null,
+      o_project_purpose: "Arts",
+    });
+  });
+
+  test("staff cannot release an application without a distinct U.S. template", async () => {
+    await hold();
+    try {
+      for (const missing of [undefined, templates.fsa_template_id]) {
+        templates.fsa_2026_template_id = missing;
+        expect(await release("admin")).toBe(409);
+        expect((await reg_get(RID))?.fsa_released_at).toBeNull();
+      }
+    } finally {
+      templates.fsa_2026_template_id = "us";
+    }
+  });
+
+  test("only staff can release the version they reviewed and release cannot approve", async () => {
+    await hold();
+    expect(await release("user")).toBe(403);
+    expect(await release("admin", "2026-12-22T09:00:00.000Z")).toBe(409);
+    expect((await verdict("approved")).status).toBe(409);
+    expect((await reg_get(RID))?.fsa_released_at).toBeNull();
+    expect(await release("admin")).toBe(302);
+    const row = await reg_get(RID);
+    expect(row?.fsa_released_at).toBeTruthy();
+    expect(row).toMatchObject({
+      status: "01",
+      o_fsa_signing_url: null,
+      status_approved_npo_id: null,
+    });
+    expect(await release("admin")).toBe(409);
+    expect(enqueued).toHaveLength(0);
+    expect(send_email).not.toHaveBeenCalled();
+  });
+
+  test("a nonprofit without an IRS letter triggers its own alert and release", async () => {
+    await hold();
+    await test_db.current!.db.update(registrations).set({
+      o_type: "us-npo-no-irs-letter",
+      o_ein: "123456789",
+      o_legal_entity_type: "Nonprofit corporation",
+      o_incorporation_state: "Maine",
+      o_articles_of_incorporation: "https://s/articles",
+      o_ein_letter: "https://s/letter",
+      o_good_standing_cert: "https://s/cert",
+      o_project_budget_summary: "$10,000 for textbooks",
+      o_project_individuals: "Jane Doe",
+    });
+    const alert = vi.mocked(bg_sales.send_alert).mockClear();
+    const row = (await reg_get(RID))!;
+    await Promise.all([handle_reg_updated(row), handle_reg_updated(row)]);
+    expect(alert).toHaveBeenCalledOnce();
+    expect(await release("admin")).toBe(302);
+    expect((await reg_get(RID))?.fsa_released_at).toBeTruthy();
+    await handle_reg_updated(row);
+    expect(alert).toHaveBeenCalledOnce();
+  });
+
+  test("a complete project can be released to fill out its W-9", async () => {
+    await hold();
+    await test_db
+      .current!.db.update(registrations)
+      .set({ o_w9_doc_eid: null, updated_at: version });
+    expect(await release("admin")).toBe(302);
+    expect((await reg_get(RID))?.fsa_released_at).toBeTruthy();
+  });
+
+  test("an incomplete intake cannot be released", async () => {
+    await hold();
+    await test_db
+      .current!.db.update(registrations)
+      .set({ o_budget_amount: null, updated_at: version });
+    expect(await release("admin")).toBe(409);
+    expect((await reg_get(RID))?.fsa_released_at).toBeNull();
+  });
+
+  test("the first held update alerts staff once across redeliveries and later saves", async () => {
+    const row = await hold();
+    const alert = vi.mocked(bg_sales.send_alert).mockClear();
+    await handle_reg_updated(row);
+    await handle_reg_updated(row);
+    await handle_reg_updated({ ...row, updated_at: new Date().toISOString() });
+    expect(alert).toHaveBeenCalledOnce();
+    expect(alert.mock.calls[0][0].action?.url).toContain(
+      `/platform/applications/${RID}`
+    );
+    expect((await reg_get(RID))?.updated_at).toBe(version);
+    expect(send_email).not.toHaveBeenCalled();
+  });
+
+  test("a refused alert leaves the application visible and held", async () => {
+    const row = await hold();
+    const alert = vi
+      .mocked(bg_sales.send_alert)
+      .mockClear()
+      .mockRejectedValueOnce(new Error("refused"));
+    await handle_reg_updated(row);
+    await handle_reg_updated(row);
+    expect(alert).toHaveBeenCalledOnce();
+    expect(report_error).toHaveBeenCalled();
+    expect((await regs()).items).toMatchObject([
+      {
+        id: RID,
+        status: "01",
+        fsa_review_requested_at: version,
+        fsa_released_at: null,
+      },
+    ]);
+  });
+});
+
 describe("approve", () => {
+  test("keeps the project grantee number off the company record", async () => {
+    await test_db
+      .current!.db.update(registrations)
+      .set({ ...project, o_registration_number: "123456789", status: "01" });
+    await handle_reg_updated((await reg_get(RID))!);
+    expect(update_or_create_company).toHaveBeenCalledWith(
+      RID,
+      expect.objectContaining({ name: project.o_name })
+    );
+    expect(
+      vi.mocked(update_or_create_company).mock.lastCall?.[1]
+    ).not.toHaveProperty("ein_or_charity_registration_number");
+  });
+  test("projects with shared or missing grantee numbers get independent listing keys", async () => {
+    const db = test_db.current!.db;
+    const number = "123456789";
+    const projects = [number, number, null].map((o_registration_number, i) => ({
+      ...project,
+      id: crypto.randomUUID(),
+      o_bank_id: String(800 + i),
+      o_registration_number,
+    }));
+    await db.insert(registrations).values(projects);
+    for (const { id, o_registration_number } of projects) {
+      expect((await verdict("approved", "no", undefined, id)).status).toBe(302);
+      expect((await reg_get(id))?.o_registration_number).toBe(
+        o_registration_number
+      );
+    }
+    const listings = await db.select().from(npos);
+    expect(listings).toHaveLength(3);
+    for (const listing of listings) {
+      expect(listing.registration_number).toMatch(/^project:/);
+    }
+  });
+
+  test.each([
+    [
+      "a sponsored project waits for a wire staff send",
+      project,
+      { fiscal_sponsored: true, payout_method: "manual_wire" },
+    ],
+    [
+      "a 501(c)(3) is unsponsored and paid by the grants run",
+      {},
+      { fiscal_sponsored: false, payout_method: "wise" },
+    ],
+    [
+      "a nonprofit without an IRS letter is sponsored and paid by the grants run",
+      no_irs_letter,
+      {
+        registration_number: "123456789",
+        fiscal_sponsored: true,
+        payout_method: "wise",
+      },
+    ],
+    [
+      "an international organization is sponsored and paid by the grants run",
+      international,
+      { fiscal_sponsored: true, payout_method: "wise" },
+    ],
+  ] as const)("%s", async (_, fields, listing) => {
+    const db = test_db.current!.db;
+    await db.update(registrations).set({ ...IN_REVIEW, ...fields });
+    expect((await verdict("approved")).status).toBe(302);
+    expect(await db.select().from(npos)).toMatchObject([listing]);
+  });
+
+  test.each([
+    [
+      "a project whose agreement is unsigned is not approved",
+      { ...project, o_fsa_signed_doc_url: null },
+    ],
+    [
+      "a project whose W-9 is unsigned is not approved",
+      { ...project, o_w9_doc_eid: null },
+    ],
+    [
+      "a nonprofit without an IRS letter whose agreement is unsigned is not approved",
+      { ...no_irs_letter, o_fsa_signed_doc_url: null },
+    ],
+  ] as const)("%s", async (_, fields) => {
+    const db = test_db.current!.db;
+    await db.update(registrations).set({ ...IN_REVIEW, ...fields });
+
+    const res = await verdict("approved");
+
+    expect(res.status).toBe(400);
+    expect(await res.text()).toMatch(/incomplete steps/);
+    expect(await db.select().from(npos)).toEqual([]);
+    expect((await reg_get(RID))?.status).toBe("02");
+  });
+
   test("approval files the registration's bank as the default, and refuses nothing over whose account it is", async () => {
     const res = await verdict("approved");
 
@@ -497,64 +821,6 @@ describe("approve", () => {
     expect(wise.v2_account).not.toHaveBeenCalled();
     expect(await test_db.current!.db.select().from(npos)).toHaveLength(0);
     expect(enqueued).toHaveLength(0);
-  });
-
-  // complete through banking, so nothing but the type can refuse approval
-  test.each<[string, Partial<typeof registrations.$inferInsert>]>([
-    [
-      "us-npo-no-irs-letter",
-      {
-        o_type: "us-npo-no-irs-letter",
-        o_incorporation_state: "Delaware",
-        o_articles_of_incorporation: "r2://private/docs/u-1/articles.pdf",
-        o_good_standing_cert: "r2://private/docs/u-1/good-standing.pdf",
-        o_ein_letter: "r2://private/docs/u-1/ein-letter.pdf",
-        o_legal_entity_type: "Nonprofit corporation",
-        o_project_budget_summary: "salaries and supplies",
-        o_project_individuals: "Jane Doe",
-      },
-    ],
-    [
-      "us-model-c",
-      {
-        o_type: "us-model-c",
-        o_ein: null,
-        o_responsible_individuals: [
-          {
-            name: "Jane Doe",
-            role: "Director",
-            email: EMAIL,
-            id_doc: "r2://private/docs/u-1/passport.pdf",
-          },
-        ],
-        o_w9_doc_eid: "w9-1",
-        o_budget_amount: 10_000,
-        o_payout_holder_type: "grantee",
-        o_legal_entity_type: "Limited liability company",
-      },
-    ],
-  ])("refuses to approve a %s application with 409", async (_, answers) => {
-    const db = test_db.current!.db;
-    await db.update(registrations).set({
-      ...answers,
-      o_legal_name: "Test Org",
-      o_jurisdiction: "Delaware",
-      o_project_name: "Clean Water",
-      o_project_purpose: "safe drinking water",
-      o_project_activities: "drilling wells",
-      o_project_locations: "Austin",
-      o_results_publication: "our website",
-      o_fsa_signing_url: "https://anvil.test/sign",
-      o_fsa_signed_doc_url: "https://anvil.test/signed.pdf",
-      fsa_released_at: "2026-01-02T00:00:00.000Z",
-    });
-
-    const res = await verdict("approved");
-
-    expect(res.status).toBe(409);
-    expect(await res.text()).toMatch(/not open for approval/);
-    expect(await db.select().from(npos)).toEqual([]);
-    expect((await reg_get(RID))?.status).toBe("02");
   });
 
   test("a bank account already filed by another nonprofit creates no npo", async () => {

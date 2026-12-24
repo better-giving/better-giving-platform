@@ -10,7 +10,7 @@ import type { IPaginator } from "#/types/components";
 import { toPP } from "@/helpers/date";
 import type { IReg, TStatus } from "@/reg";
 import { Progress } from "@/reg/progress";
-import type { TRegsSortKey } from "@/reg/schema";
+import { awaiting_fsa_review, type TRegsSortKey } from "@/reg/schema";
 
 interface Props extends IPaginator<IReg> {
   empty_msg?: string;
@@ -125,7 +125,9 @@ export function Table({
                 <td>
                   <NavLink
                     to={
-                      row.status === "01"
+                      row.status === "01" &&
+                      !awaiting_fsa_review(row) &&
+                      !row.fsa_released_at
                         ? href("/register/:reg_id", { reg_id: row.id })
                         : `${href("/platform/applications/:id", { id: row.id })}${view}`
                     }
@@ -192,7 +194,11 @@ function Status({ status, reg, connect_routing }: IStatusProps) {
         <span
           className={`${dot_color[status]} size-2 rounded-full inline-block shrink-0`}
         />
-        {text[status]}
+        {awaiting_fsa_review(reg)
+          ? "Agreement review"
+          : status === "01" && reg.fsa_released_at
+            ? "Signing allowed"
+            : text[status]}
       </span>
       {progress && (
         <div

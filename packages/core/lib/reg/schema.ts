@@ -1,3 +1,4 @@
+import { country_names } from "../constants/countries";
 import { $, $req, https_url, org_designation, org_slug } from "../schemas";
 import { person_name } from "../schemas/person-name";
 
@@ -63,7 +64,7 @@ export const EDITABLE: TStatus[] = ["01", "04"];
 const ein_9 = v.pipe(
   $req,
   v.transform((x) => x.replace(/[\s-]/g, "")),
-  v.regex(/^\d{9}$/, "Enter a valid 9-digit EIN (for example 12-3456789).")
+  v.regex(/^\d{9}$/, "9 digits, like 12-3456789")
 );
 
 /** - `501c3`: a u.s. 501(c)(3) with an irs determination letter
@@ -159,6 +160,13 @@ export const payout_holder_name = (
   return name?.trim() || undefined;
 };
 
+/** whether a signed w-9 still names who gets paid: it carries a name, an entity
+ * type and a tax number, so a change to any of them needs a new one */
+export const same_w9_payee = (a: IReg, b: IReg) =>
+  payout_holder_name(a) === payout_holder_name(b) &&
+  (a.o_legal_entity_type ?? "") === (b.o_legal_entity_type ?? "") &&
+  (a.o_registration_number ?? "") === (b.o_registration_number ?? "");
+
 export const us_entity_types = (t: TOrgType | null | undefined): string[] => {
   if (t === "us-npo-no-irs-letter") return ["Nonprofit corporation"];
   if (t === "us-model-c") {
@@ -231,9 +239,13 @@ const us_model_c_identity = {
   o_hq_country: v.literal(US_COUNTRY),
 } as const;
 
+const international_country = (country: string) =>
+  country !== US_COUNTRY && country_names.includes(country);
+const country_message = "Select your country of registration.";
+
 const intl_identity = {
   o_type: v.literal("other"),
-  o_hq_country: $req,
+  o_hq_country: v.pipe($req, v.check(international_country, country_message)),
   o_registration_number: v.pipe($req, v.toLowerCase()),
 } as const;
 
@@ -246,15 +258,10 @@ const reg_new_base = {
   o_name: v.optional($req),
 } as const;
 
-const registration_input = v.variant("o_type", [
+export const reg_new = v.variant("o_type", [
   v.object({ ...reg_new_base, ...us_501c3_identity }),
   v.object({ ...reg_new_base, ...us_npo_identity }),
   v.object({ ...reg_new_base, ...us_model_c_identity }),
-  v.object({ ...reg_new_base, ...intl_identity }),
-]);
-
-export const reg_new = v.variant("o_type", [
-  v.object({ ...reg_new_base, ...us_501c3_identity }),
   v.object({ ...reg_new_base, ...intl_identity }),
 ]);
 
@@ -265,10 +272,7 @@ export const reg_new = v.variant("o_type", [
  * server. */
 export const reg_start_fv = v.pipe(
   v.object({
-    o_type: v.pipe(
-      org_type,
-      v.check((t) => !fs_details_type(t))
-    ),
+    o_type: org_type,
     // the branch that isn't showing submits nothing, so every identity field
     // has to survive its own absence — requiredness is the partialChecks' job
     o_ein: v.optional(
@@ -284,16 +288,16 @@ export const reg_start_fv = v.pipe(
   v.forward(
     v.partialCheck(
       [["o_type"], ["o_ein"]],
-      (i) => i.o_type !== "501c3" || /^\d{9}$/.test(i.o_ein),
-      "Enter a valid 9-digit EIN (for example 12-3456789)."
+      (i) => !ein_type(i.o_type) || /^\d{9}$/.test(i.o_ein),
+      "9 digits, like 12-3456789"
     ),
     ["o_ein"]
   ),
   v.forward(
     v.partialCheck(
       [["o_type"], ["o_hq_country"]],
-      (i) => i.o_type !== "other" || !!i.o_hq_country,
-      "Select your country of registration."
+      (i) => i.o_type !== "other" || international_country(i.o_hq_country),
+      country_message
     ),
     ["o_hq_country"]
   ),
@@ -335,22 +339,35 @@ const short_text = v.pipe(
   )
 );
 
+/** the agreement step as a form. which answers it requires depends on the
+ * org type, so every one is optional here and `schema_of` names the
+ * required ones; `Progress.docs_fsa` is what the server holds the merged row
+ * to. */
 export const fsa_docs_fv = v.object({
-  o_registration_number: v.pipe($req, v.toLowerCase()),
+  o_legal_name: v.optional(short_text),
   o_legal_entity_type: $req,
-  o_project_description: v.pipe(
-    $req,
-    v.maxLength(
-      o_project_description_max_length,
-      ({ requirement }) => `can't be more than ${requirement} chars`
-    )
-  ),
+  /** a u.s. state, asked on the u.s. paths; `other` falls back to
+   * `o_hq_country` */
+  o_jurisdiction: v.optional(short_text),
+  /** required for `other`; optional for path b; path a's is `o_ein` */
+  o_registration_number: v.optional(v.pipe($, v.toLowerCase())),
+  /** project description for the 2024 agreement */
+  o_project_description: v.optional(long_text),
+  o_project_name: v.optional(short_text),
+  o_project_purpose: v.optional(long_text),
+  o_project_activities: v.optional(long_text),
+  o_project_locations: v.optional(long_text),
+  /** typed on the agreement by path a; path b's comes from its project step */
+  o_project_budget_summary: v.optional(long_text),
+  o_project_individuals: v.optional(long_text),
+  o_results_publication: v.optional(long_text),
 });
 
 const fsa_docs = v.object({
   ...fsa_docs_fv.entries,
-  r_proof_of_identity: url,
-  o_proof_of_reg: url,
+  /** `other` only */
+  r_proof_of_identity: v.optional(url),
+  o_proof_of_reg: v.optional(url),
 });
 
 /** o_budget_amount is a signed 32-bit integer in Postgres. */
@@ -383,7 +400,7 @@ export const fs_details_fv = v.object({
 });
 
 export interface IFsaDocs extends v.InferOutput<typeof fsa_docs> {}
-export type IRegNew = v.InferOutput<typeof registration_input>;
+export type IRegNew = v.InferOutput<typeof reg_new>;
 
 export const _update_contact_fv = v.object({
   r_first_name: person_name,
@@ -473,17 +490,8 @@ export interface IRegIdentity {
   o_ein?: string;
 }
 
-/** the agreement's answers and the w-9's ids; `reg_update` accepts none of them */
+/** what only the server writes for the u.s. fiscal sponsorship paths */
 export interface IRegUsFsPaths {
-  o_legal_name?: string;
-  o_jurisdiction?: string;
-  o_project_name?: string;
-  o_project_purpose?: string;
-  o_project_activities?: string;
-  o_project_locations?: string;
-  o_project_budget_summary?: string;
-  o_project_individuals?: string;
-  o_results_publication?: string;
   /** weld-data eid of the applicant's current w-9 form; the callback
    * must accept only this one */
   o_w9_weld_eid?: string | null;
@@ -522,10 +530,11 @@ export const reg_update = v.variant("update_type", [
   update_contact,
   update_org,
   update_fsa_docs,
+  update_fs_details,
   update_bank,
 ]);
 
-export type TRegUpdate = v.InferOutput<typeof reg_update> | IUpdateFsDetails;
+export type TRegUpdate = v.InferOutput<typeof reg_update>;
 
 type Attr<T extends { update_type: string }> = Omit<T, "update_type">;
 

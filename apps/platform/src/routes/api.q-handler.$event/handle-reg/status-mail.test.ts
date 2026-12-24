@@ -24,7 +24,11 @@ vi.mock("$/kit/slack", () => ({ bg_sales: { send_alert } }));
 vi.mock("$/kit/wise", () => ({ wise: { v2_account } }));
 vi.mock("#/.server/auth/auth", () => ({ auth: {} }));
 vi.mock("#/.server/auth/resume-link", () => ({ mint_resume_link: vi.fn() }));
-vi.mock("$/pg/queries/registration", () => ({ reg_get: vi.fn() }));
+const claim_review_alert = vi.hoisted(() => vi.fn());
+vi.mock("$/pg/queries/registration", () => ({
+  reg_get: vi.fn(),
+  reg_claim_fsa_alert: claim_review_alert,
+}));
 vi.mock("./hubspot", () => ({
   create_deal: vi.fn(),
   update_or_create_company: vi.fn(async () => ({ id: "c" })),
@@ -72,6 +76,75 @@ const stripe_only = (o: Partial<IReg> = {}) =>
     o_stripe_account_id: "acct_1",
     ...o,
   });
+
+describe("sponsorship agreement review", () => {
+  const requested = "2026-12-24T00:00:00.000Z";
+  test.each([
+    ["us-npo-no-irs-letter", /U\.S\. nonprofit agreement\. Confirm both Terms/],
+    ["us-model-c", /Confirm the W-9 form is set up and both Terms/],
+  ] as const)(
+    "%s alert tells staff what to confirm without submitting the application",
+    async (o_type, body) => {
+      const held = reg({
+        status: "01",
+        o_type,
+        fsa_review_requested_at: requested,
+      });
+      claim_review_alert.mockResolvedValueOnce(true);
+      await handle_reg_updated(held);
+      expect(claim_review_alert).toHaveBeenCalledWith(held.id);
+      expect(send_alert).toHaveBeenCalledOnce();
+      expect(send_alert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "A U.S. sponsorship application needs legal review",
+          body: expect.stringMatching(body),
+          action: expect.objectContaining({
+            url: "http://x/platform/applications/reg-1",
+          }),
+        })
+      );
+      expect(send_email).not.toHaveBeenCalled();
+      expect(create_deal).not.toHaveBeenCalled();
+    }
+  );
+
+  test("a review alert Slack refuses is reported with the registration ID", async () => {
+    const held = reg({
+      status: "01",
+      o_type: "us-model-c",
+      fsa_review_requested_at: requested,
+    });
+    const refusal = new Error("slack invalid_auth");
+    claim_review_alert.mockResolvedValueOnce(true);
+    send_alert.mockRejectedValueOnce(refusal);
+    await handle_reg_updated(held);
+    expect(report_error).toHaveBeenCalledWith(refusal, {
+      reg_id: held.id,
+      during: "sponsorship review alert",
+    });
+  });
+
+  test("unfinished, released and existing registrations need no review alert", async () => {
+    for (const row of [
+      reg({ status: "01", o_type: "us-model-c" }),
+      reg({
+        status: "01",
+        o_type: "us-npo-no-irs-letter",
+        fsa_review_requested_at: requested,
+        fsa_released_at: requested,
+      }),
+      reg({
+        status: "01",
+        o_type: "other",
+        fsa_review_requested_at: requested,
+      }),
+      reg({ status: "01", o_type: "501c3" }),
+    ])
+      await handle_reg_updated(row);
+    expect(claim_review_alert).not.toHaveBeenCalled();
+    expect(send_alert).not.toHaveBeenCalled();
+  });
+});
 
 describe("registration status mails", () => {
   test("an approval for a blank first and org name greets and names without a placeholder", async () => {

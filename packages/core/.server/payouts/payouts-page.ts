@@ -20,6 +20,8 @@ export interface IPayoutsStanding {
   has_bank: boolean;
   /** no default bank, and one filed waits for review */
   bank_pending: boolean;
+  /** staff send its payouts by hand, on no schedule */
+  by_hand: boolean;
   /** the held card speaks of stripe, so it is for a nonprofit with no bank
    * that linked stripe instead (`stripe_standing`). null for any other */
   held_rails: HeldRails | null;
@@ -37,6 +39,7 @@ export async function payouts_standing(
   return {
     has_bank: !!bank,
     bank_pending: !bank && in_review,
+    by_hand: npo?.payout_method === "manual_wire",
     held_rails:
       bank || !stripe ? null : stripe === "linked" ? "stripe" : "none",
   };

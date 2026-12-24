@@ -20,11 +20,17 @@ const CLAIMED =
 const stub = (action: () => unknown, reg: Record<string, unknown> = {}) =>
   createRoutesStub([
     {
-      path: "/register/:reg_id/5",
-      Component: Page as any,
-      loader: () => ({ id: RID, status: "01", o_type: "501c3", ...reg }),
-      action,
-      ErrorBoundary: () => <p>error boundary</p>,
+      // nested as in the app: a row's `../` link resolves against this route
+      path: "/register/:reg_id",
+      children: [
+        {
+          path: "5",
+          Component: Page as any,
+          loader: () => ({ id: RID, status: "01", o_type: "501c3", ...reg }),
+          action,
+          ErrorBoundary: () => <p>error boundary</p>,
+        },
+      ],
     },
   ]);
 
@@ -111,4 +117,44 @@ describe("step 5 summary", () => {
       .element(screen.getByRole("button", { name: "Continue", exact: true }))
       .toBeEnabled();
   });
+});
+
+describe("step 5 rows", () => {
+  const update_of = (screen: Awaited<ReturnType<typeof render>>, row: string) =>
+    page
+      .elementLocator(
+        screen.getByText(row, { exact: true }).element().closest("div.grid")!
+      )
+      .getByRole("link", { name: "Update" });
+
+  test.each([
+    ["us-npo-no-irs-letter", "Documents"],
+    ["us-model-c", "Project"],
+  ])("%s lists its own page and sends Update there", async (o_type, row) => {
+    const Stub = stub(vi.fn(), { o_type });
+    const screen = await render(
+      <Stub initialEntries={[`/register/${RID}/5`]} />
+    );
+
+    await expect.element(screen.getByText(row, { exact: true })).toBeVisible();
+    await expect
+      .element(update_of(screen, row))
+      .toHaveAttribute("href", `/register/${RID}/details`);
+  });
+
+  test.each(["501c3", "other"])(
+    "%s has no documents or project row",
+    async (o_type) => {
+      const Stub = stub(vi.fn(), { o_type });
+      const screen = await render(
+        <Stub initialEntries={[`/register/${RID}/5`]} />
+      );
+
+      await expect
+        .element(screen.getByText("Banking", { exact: true }))
+        .toBeVisible();
+      expect(screen.getByText("Documents", { exact: true }).query()).toBeNull();
+      expect(screen.getByText("Project", { exact: true }).query()).toBeNull();
+    }
+  );
 });

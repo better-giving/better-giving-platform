@@ -39,8 +39,8 @@ describe("admin document links", () => {
       id: "reg-1",
       status: "02",
       updated_at: "2026-01-01T00:00:00Z",
-      o_type: "501c3",
-      o_ein: "12-3456789",
+      // a type that signs the fiscal sponsorship agreement, so the signed file shows
+      o_type: "other",
       r_first_name: "Jane",
       r_last_name: "Doe",
       r_id: "jane@example.com",
@@ -57,6 +57,9 @@ describe("admin document links", () => {
     const screen = await mount(() => <ApplicationReview {...(props as any)} />);
 
     expect(href_of(link_to(screen, /id-aaa/))).toBe(through_docs("id-aaa.pdf"));
+    await expect
+      .element(link_to(screen, /id-aaa/))
+      .toHaveTextContent("id-aaa.pdf");
     expect(href_of(link_to(screen, /reg-bbb/))).toBe(
       through_docs("reg-bbb.pdf")
     );

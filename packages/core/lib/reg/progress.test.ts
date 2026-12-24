@@ -361,7 +361,20 @@ describe("Progress — fiscal sponsorship paths", () => {
     ).toBe(4);
   });
 
-  it("holds path b until the w-9 is signed", () => {
+  it("accepts a project for review before the W-9, but never opens banking", () => {
+    const r = progress(
+      reg(path_b, contact, org, individual, path_b_project, {
+        o_w9_doc_eid: null,
+        o_payout_holder_type: "grantee",
+        o_payout_holder_name: null,
+      })
+    );
+    expect(r.docs_fsa).toBeDefined();
+    expect(r.fsa_url).toBeUndefined();
+    expect(r.step).toBe(3);
+  });
+
+  it("requires a signed W-9 after staff release", () => {
     const r = progress(
       reg(path_b, contact, org, individual, signed, {
         ...path_b_project,

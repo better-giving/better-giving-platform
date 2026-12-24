@@ -20,7 +20,12 @@ vi.mock("#/.server/auth", async () =>
 );
 vi.mock("./npo-new", () => ({ npo_new: vi.fn(), announce_approval: vi.fn() }));
 const routing = vi.hoisted(() => ({ on: true }));
+const templates = vi.hoisted(() => ({
+  fsa_template_id: "international",
+  fsa_2026_template_id: "us" as string | undefined,
+}));
 vi.mock("$/env", () => ({
+  anvil: templates,
   stripe: {
     get connect_routing() {
       return routing.on;
@@ -62,7 +67,67 @@ beforeEach(() => {
   wise.v2_account.mockReset();
   wise.v2_account.mockResolvedValue({ id: 777, currency: "USD" });
   routing.on = true;
+  templates.fsa_2026_template_id = "us";
 });
+
+it("keeps a direct release prompt off ordinary and incomplete drafts", async () => {
+  reg_get.mockResolvedValue(reg({ status: "01" }));
+  expect(await redirected_to("release")).toBe(DETAIL);
+  reg_get.mockResolvedValue(
+    reg({
+      status: "01",
+      o_type: "us-model-c",
+      fsa_review_requested_at: "2026-12-23T09:00:00.000Z",
+    })
+  );
+  expect(await redirected_to("release")).toBe(DETAIL);
+  expect(await redirected_to("approved")).toBe(DETAIL);
+});
+
+/** a path b intake, every answer in, waiting on staff to release it */
+const AWAITING_REVIEW = {
+  status: "01",
+  r_first_name: "Jane",
+  r_last_name: "Doe",
+  r_org_role: "ceo",
+  rm: "search-engines",
+  o_website: "https://example.org",
+  o_hq_country: "United States",
+  o_designation: "Charity",
+  o_type: "us-model-c",
+  o_legal_name: "Jane Doe",
+  o_legal_entity_type: "Individual",
+  o_jurisdiction: "Maine",
+  o_project_name: "Reading project",
+  o_project_purpose: "Literacy",
+  o_project_activities: "Tutoring",
+  o_project_locations: "Schools",
+  o_results_publication: "Annual report",
+  o_responsible_individuals: [
+    {
+      name: "Jane Doe",
+      email: "jane@test.com",
+      role: "Chair",
+      id_doc: "https://s/id.pdf",
+    },
+  ],
+  o_budget_amount: 500,
+  o_payout_holder_type: "grantee",
+  fsa_review_requested_at: "2026-12-23T09:00:00.000Z",
+};
+
+it.each<[string, string | undefined, boolean]>([
+  ["ready once the U.S. template is configured", "us", true],
+  ["not ready while the U.S. template is missing", undefined, false],
+])(
+  "tells the release prompt the agreement is %s",
+  async (_, template, template_ready) => {
+    templates.fsa_2026_template_id = template;
+    reg_get.mockResolvedValue(reg(AWAITING_REVIEW));
+
+    expect(await call("release")).toEqual({ template_ready });
+  }
+);
 
 describe("the approve prompt opened by URL", () => {
   it("renders for an application in review with bank details", async () => {

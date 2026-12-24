@@ -10,12 +10,12 @@ import { report_error } from "@/errors/report";
 import type { CompanyProperties, ContactProperties } from "@/hubspot";
 import type { IRegCreatedPayload } from "@/queue";
 import { Progress } from "@/reg/progress";
-import type { IReg } from "@/reg/schema";
+import { awaiting_fsa_review, type IReg } from "@/reg/schema";
 import { send_email, send_email_or_throw } from "$/email";
 import { base_url, hubspot, stripe as stripe_env } from "$/env";
 import { bg_sales } from "$/kit/slack";
 import { wise } from "$/kit/wise";
-import { reg_get } from "$/pg/queries/registration";
+import { reg_claim_fsa_alert, reg_get } from "$/pg/queries/registration";
 import { REFERRALS, ROLES } from "./constants";
 import {
   create_deal,
@@ -147,6 +147,25 @@ export async function handle_reg_updated(reg: IReg) {
       fsa_signed.o_fsa_signed_doc_url;
   }
 
+  if (awaiting_fsa_review(reg) && (await reg_claim_fsa_alert(reg.id))) {
+    try {
+      await bg_sales.send_alert({
+        from: "Better Giving registration",
+        title: "A U.S. sponsorship application needs legal review",
+        body:
+          reg.o_type === "us-model-c"
+            ? "Expedite review of this applicant's agreement. Confirm the W-9 form is set up and both Terms are in effect before allowing signing."
+            : "Expedite review of the U.S. nonprofit agreement. Confirm both Terms are in effect before allowing signing.",
+        fields: [{ name: "Registration ID", value: reg.id }],
+        action: {
+          text: "Review application",
+          url: new URL(`/platform/applications/${reg.id}`, base_url).toString(),
+        },
+      });
+    } catch (err) {
+      report_error(err, { reg_id: reg.id, during: "sponsorship review alert" });
+    }
+  }
   if (reg.status === "02") {
     // at-most-once, so a refused post is reported and left: the deal and the
     // contact sync below still run.

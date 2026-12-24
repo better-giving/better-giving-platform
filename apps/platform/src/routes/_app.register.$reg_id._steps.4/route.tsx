@@ -1,4 +1,5 @@
 import { Actions, Button, use_ask_prompt } from "@better-giving/ui";
+import { TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { BankDetails, type OnSubmit } from "#/components/bank-details";
@@ -16,6 +17,7 @@ import { step_loader } from "#/pages/registration/data/step-loader";
 import { update_action } from "#/pages/registration/update-action";
 import type { TRegUpdate } from "@/reg";
 import { before_banking, steps } from "@/reg/routes";
+import { paid_by_hand, payout_holder_name } from "@/reg/schema";
 import {
   connect_notice,
   connect_start_href,
@@ -112,6 +114,8 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
     );
   }, [fetcher.state, fetcher.data, ask_prompt]);
 
+  const holder =
+    reg.o_type === "us-model-c" ? payout_holder_name(reg) : undefined;
   const bank_saved = !!reg.o_bank_id;
   const shows_saved = bank_saved && !is_changing;
   // the form that held focus is gone once the saved card replaces it; a
@@ -133,6 +137,7 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
     <SavedBank
       account_id={reg.o_bank_id ?? ""}
       statement_ref={reg.o_bank_statement ?? ""}
+      by_hand={paid_by_hand(reg.o_type)}
       onChange={() => set_is_changing(true)}
       heading_ref={saved_heading}
     />
@@ -146,6 +151,15 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
         >
           Cancel
         </button>
+      )}
+      {holder && (
+        <p className="mb-3 flex w-fit items-start gap-1.5 rounded border border-warning-6 bg-warning-subtle px-3 py-2 text-xs text-warning-subtle-fg">
+          <TriangleAlert className="size-3 shrink-0 mt-0.5" aria-hidden />
+          <span>
+            The bank account must be in the name of{" "}
+            <strong className="font-semibold">{holder}</strong>.
+          </span>
+        </p>
       )}
       <BankDetails
         verified

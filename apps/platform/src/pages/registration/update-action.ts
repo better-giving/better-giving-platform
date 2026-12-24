@@ -2,7 +2,10 @@ import { type ActionFunction, data, redirect, replace } from "react-router";
 import { safeParse } from "valibot";
 import { check_email_url, request_login_link, to_auth } from "#/.server/auth";
 import { reg_user } from "#/pages/registration/data/reg-user";
-import { wizard_exit } from "#/pages/registration/data/step-loader";
+import {
+  current_version,
+  wizard_exit,
+} from "#/pages/registration/data/step-loader";
 import type { IStepFieldErrors } from "#/pages/registration/types";
 import { resp } from "@/helpers/https";
 import { msg } from "@/queue";
@@ -11,10 +14,21 @@ import { Progress } from "@/reg/progress";
 import { GRANT_UPDATE_TYPE, steps } from "@/reg/routes";
 import {
   EDITABLE,
+  fs_details_type,
+  type IFsaDocs,
+  type IResponsibleIndividual,
+  type IUpdateFsDetails,
   reg_id,
   reg_update as reg_update_schema,
+  same_w9_payee,
+  valid_payout_holder,
 } from "@/reg/schema";
-import { FOREIGN_DOC, may_store_doc, REG_DOC_FIELDS } from "$/doc-access";
+import {
+  FOREIGN_DOC,
+  may_store_doc,
+  REG_DOC_FIELDS,
+  reg_id_docs,
+} from "$/doc-access";
 import { stripe as stripe_env } from "$/env";
 import { enqueue } from "$/kit/queue";
 import { db } from "$/pg/db";
@@ -25,8 +39,37 @@ import {
   type TRegAttrs,
 } from "$/pg/queries/registration";
 
-const changed = <T extends boolean | string | number | undefined>(a: T, b: T) =>
-  a != null && b != null && a !== b;
+const details_path: Record<
+  keyof Omit<IUpdateFsDetails, "update_type">,
+  "us-npo-no-irs-letter" | "us-model-c"
+> = {
+  o_incorporation_state: "us-npo-no-irs-letter",
+  o_articles_of_incorporation: "us-npo-no-irs-letter",
+  o_good_standing_cert: "us-npo-no-irs-letter",
+  o_ein_letter: "us-npo-no-irs-letter",
+  o_responsible_individuals: "us-model-c",
+  o_budget_doc: "us-model-c",
+  o_budget_amount: "us-model-c",
+  o_budget_costs: "us-model-c",
+  o_payout_holder_type: "us-model-c",
+  o_payout_holder_name: "us-model-c",
+};
+
+const changed = (prev: string | undefined, next: string | undefined) =>
+  next !== undefined && prev !== next;
+
+const same_people = (
+  a: IResponsibleIndividual[] = [],
+  b: IResponsibleIndividual[] = []
+) =>
+  a.length === b.length &&
+  a.every(
+    (p, i) =>
+      p.name === b[i].name &&
+      p.email === b[i].email &&
+      p.role === b[i].role &&
+      p.id_doc === b[i].id_doc
+  );
 
 export interface IUpdateActionOpts {
   /** the contact step: reachable by a draft-grant holder, whose address is not
@@ -70,26 +113,106 @@ export const update_action =
     }
 
     const { update_type, ...fields } = upd8;
+    if (
+      update_type === "org" &&
+      upd8.o_hq_country !== undefined &&
+      upd8.o_hq_country !== reg.o_hq_country
+    ) {
+      return resp.fail(
+        400,
+        "Change your country on the organization type step."
+      );
+    }
+    if (update_type === "fs-details") {
+      const keys = Object.keys(fields) as (keyof typeof details_path)[];
+      if (
+        !keys.length ||
+        keys.some((key) => details_path[key] !== reg.o_type)
+      ) {
+        return resp.fail(
+          400,
+          "These details don't match the application type."
+        );
+      }
+    }
+    if (update_type === "fs-details" && reg.o_type === "us-model-c") {
+      const project = { ...reg, ...upd8 };
+      if (
+        project.o_budget_doc &&
+        (project.o_budget_amount != null || project.o_budget_costs)
+      ) {
+        return resp.fail(
+          400,
+          "Choose either a budget upload or a spending summary."
+        );
+      }
+      if (
+        (project.o_payout_holder_name != null ||
+          project.o_payout_holder_type != null) &&
+        !valid_payout_holder(project)
+      ) {
+        return resp.fail(
+          400,
+          "Choose the legal name on your agreement or a listed person as the account holder."
+        );
+      }
+    }
     const attrs: TRegAttrs = { ...fields, status: "01" as const };
-    const foreign = REG_DOC_FIELDS.some((k) => {
-      const next = attrs[k];
-      return next != null && !may_store_doc(user.id, next, reg[k]);
-    });
+    const stored_ids = reg_id_docs(reg.o_responsible_individuals);
+    const foreign =
+      REG_DOC_FIELDS.some((k) => {
+        const next = attrs[k];
+        return next != null && !may_store_doc(user.id, next, reg[k]);
+      }) ||
+      // a person's id may move between rows as people are added and removed
+      reg_id_docs(attrs.o_responsible_individuals).some(
+        (next) =>
+          !stored_ids.includes(next) && !may_store_doc(user.id, next, undefined)
+      );
     if (foreign) return resp.fail(400, FOREIGN_DOC);
 
     //resets
     const prog = new Progress(reg, stripe_env.connect_routing);
-    const done_fsa_url = prog.fsa_url;
+    const state_changed =
+      update_type === "fs-details" &&
+      upd8.o_incorporation_state !== undefined &&
+      upd8.o_incorporation_state !== reg.o_incorporation_state;
+    if (state_changed) attrs.o_jurisdiction = upd8.o_incorporation_state;
 
+    const details_changed =
+      update_type === "fs-details" &&
+      (Object.keys(fields) as (keyof typeof details_path)[]).some((key) =>
+        key === "o_responsible_individuals"
+          ? !same_people(reg[key] ?? [], upd8[key])
+          : (upd8[key] ?? null) !== (reg[key] ?? null)
+      );
+
+    const reviewed = fs_details_type(reg.o_type);
     const contact_changed =
       update_type === GRANT_UPDATE_TYPE &&
       (changed(reg.r_first_name, upd8.r_first_name) ||
         changed(reg.r_last_name, upd8.r_last_name) ||
         changed(reg.o_name, upd8.o_name) ||
-        changed(reg.r_org_role, upd8.r_org_role));
+        changed(reg.r_org_role, upd8.r_org_role) ||
+        (reviewed && changed(reg.r_org_role_other, upd8.r_org_role_other)));
 
-    // a change in fsa country -> US doesn't mean NPO is 501c3
-    if (done_fsa_url && contact_changed) {
+    const docs_changed =
+      update_type === "fsa-doc" &&
+      (Object.keys(fields) as (keyof IFsaDocs)[]).some(
+        (key) => upd8[key] !== reg[key]
+      );
+    const reset_agreement = reviewed
+      ? (reg.fsa_review_requested_at ||
+          reg.fsa_released_at ||
+          reg.o_fsa_signing_url ||
+          reg.o_fsa_doc_eid) &&
+        (details_changed || contact_changed || docs_changed)
+      : prog.fsa_url && contact_changed;
+    if (reset_agreement) {
+      attrs.fsa_review_requested_at = null;
+      attrs.fsa_released_at = null;
+      attrs.o_w9_weld_eid = null;
+      attrs.o_fsa_template_eid = null;
       attrs.o_fsa_signing_url = null;
       attrs.o_fsa_signed_doc_url = null;
       // the eid is what `is_fsa_doc_eid` recognises the agreement by, so it is
@@ -97,6 +220,8 @@ export const update_action =
       // it behind revokes the record and not the capability.
       attrs.o_fsa_doc_eid = null;
     }
+    if (reg.o_w9_doc_eid && !same_w9_payee(reg, { ...reg, ...fields }))
+      attrs.o_w9_doc_eid = null;
 
     /* identity + its resets are change-identity.ts's, not a step's */
 
@@ -117,7 +242,13 @@ export const update_action =
       }
     }
 
-    const updated = await reg_update_from(db, rid, EDITABLE, attrs);
+    const updated = await reg_update_from(
+      db,
+      rid,
+      EDITABLE,
+      attrs,
+      current_version(reg)
+    );
     if (!updated.won) {
       // a tab left open past submit or approval: where its loader would send it
       const exit = updated.row && wizard_exit(updated.row);
@@ -141,6 +272,7 @@ export const update_action =
       return redirect(check_email_url({ email: user.email, redirect_to: to }));
     }
 
+    if (reviewed && reset_agreement) return redirect(`../${steps.fsa}`);
     if (prog.step === 5 && !opts?.next_always)
       return redirect(`../${steps.summary}`);
     const to = `../${typeof next === "string" ? next : next(reg)}`;

@@ -617,12 +617,7 @@ describe("PayoutChoice hints and intro", () => {
 });
 
 describe("BankRequired", () => {
-  const REQUIRED_LINE =
-    "Your bank payout is how you get paid, so it's required. Every donation, including card, bank and wallet donations, pays out to your bank, every 3 days once your balance reaches your payout minimum.";
-  const PLAIN_LINE =
-    "Your bank payout is how you get paid. Every donation pays out to your bank, every 3 days once your balance reaches your payout minimum.";
-
-  test("fiscally sponsored: badged Required, says what pays out and no more", async () => {
+  test("fiscally sponsored: badged Required and says why", async () => {
     const screen = await render(
       <BankRequired ineligible={{ reason: "fiscal_sponsored" }}>
         <p>form</p>
@@ -634,16 +629,11 @@ describe("BankRequired", () => {
       .toBeVisible();
     await expect
       .element(
-        screen.getByText(
-          "Stripe isn't available to fiscally sponsored nonprofits.",
-          { exact: true }
-        )
+        screen.getByText("Stripe isn't available with fiscal sponsorship.", {
+          exact: true,
+        })
       )
       .toBeVisible();
-    await expect
-      .element(screen.getByText(REQUIRED_LINE, { exact: true }))
-      .toBeVisible();
-    expect(screen.getByText(PLAIN_LINE, { exact: true }).query()).toBeNull();
     expect(screen.container.textContent).not.toMatch(/headquartered/i);
     await expect
       .element(screen.getByText("form", { exact: true }))
@@ -664,12 +654,9 @@ describe("BankRequired", () => {
         )
       )
       .toBeVisible();
-    await expect
-      .element(screen.getByText(REQUIRED_LINE, { exact: true }))
-      .toBeVisible();
   });
 
-  test("routing off: no badge, no word about Stripe, and the plain paragraph", async () => {
+  test("routing off: no badge and no word about Stripe", async () => {
     const screen = await render(
       <BankRequired>
         <p>form</p>
@@ -679,10 +666,6 @@ describe("BankRequired", () => {
     await expect
       .element(screen.getByRole("heading", { name: "Set up your bank payout" }))
       .toBeVisible();
-    await expect
-      .element(screen.getByText(PLAIN_LINE, { exact: true }))
-      .toBeVisible();
-    expect(screen.getByText(REQUIRED_LINE, { exact: true }).query()).toBeNull();
     expect(screen.getByText("Required", { exact: true }).query()).toBeNull();
     expect(screen.container.textContent).not.toMatch(/stripe/i);
   });

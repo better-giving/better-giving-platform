@@ -7,7 +7,7 @@ import { resp } from "@/helpers/https";
 import type { IRegStartFv } from "@/reg";
 import { Progress } from "@/reg/progress";
 import { routes, steps } from "@/reg/routes";
-import { EDITABLE, reg_id } from "@/reg/schema";
+import { EDITABLE, needs_us_choice, reg_id, US_COUNTRY } from "@/reg/schema";
 import { stripe as stripe_env } from "$/env";
 import { reg_get } from "$/pg/queries/registration";
 import type { Route } from "./+types/route";
@@ -37,18 +37,21 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
     return redirect(`../${steps.summary}`);
   }
 
-  /* a row with no `o_type` at all predates the column, so nothing on it says
-   * which branch it belonged to except an hq country that isn't the one the
-   * US branch pins. */
-  const o_type: IRegStartFv["o_type"] =
-    reg.o_type ??
-    (reg.o_hq_country && reg.o_hq_country !== "United States"
-      ? "other"
-      : "501c3");
+  // A foreign headquarters implies the international path. A U.S. address
+  // alone cannot tell us whether the IRS recognizes the organization.
+  const o_type =
+    reg.o_type === "other" && reg.o_hq_country === US_COUNTRY
+      ? undefined
+      : (reg.o_type ??
+        (reg.o_hq_country && reg.o_hq_country !== US_COUNTRY
+          ? "other"
+          : undefined));
 
   return {
     /** where "Cancel" goes back to */
-    step: new Progress(reg, stripe_env.connect_routing).step,
+    step: needs_us_choice(reg)
+      ? 1
+      : new Progress(reg, stripe_env.connect_routing).step,
     values: {
       o_type,
       o_ein: reg.o_ein ?? "",
@@ -56,7 +59,7 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
       // field would make it look like a choice the applicant made.
       o_hq_country: o_type === "other" ? (reg.o_hq_country ?? "") : "",
       o_registration_number: reg.o_registration_number ?? "",
-    } satisfies IRegStartFv,
+    } satisfies Partial<IRegStartFv>,
   };
 };
 

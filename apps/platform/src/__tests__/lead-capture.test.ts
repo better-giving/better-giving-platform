@@ -558,7 +558,7 @@ describe("marketing lead → application", () => {
     } as any);
 
     expect(res.init.status).toBe(400);
-    expect(res.data.errors.o_ein).toContain("9-digit EIN");
+    expect(res.data.errors.o_ein).toBe("9 digits, like 12-3456789");
     expect(await all_users()).toHaveLength(0);
     expect(await all_regs()).toHaveLength(0);
   }, 30_000);

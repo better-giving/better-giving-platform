@@ -1,9 +1,11 @@
 import { Prompt } from "@better-giving/ui";
-import { useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate, useOutletContext } from "react-router";
+import type { IReg } from "@/reg";
 
 const SuccessPrompt = () => {
   const navigate = useNavigate();
   const { search } = useLocation();
+  const reg = useOutletContext<IReg>();
   // closing lands on the review page, whose Back returns to the list's view
   return (
     <Prompt
@@ -15,7 +17,7 @@ const SuccessPrompt = () => {
         )
       }
     >
-      Review submitted
+      {reg.status === "01" ? "Signing allowed" : "Review submitted"}
     </Prompt>
   );
 };

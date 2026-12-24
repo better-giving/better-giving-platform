@@ -1,25 +1,30 @@
 import { href, NavLink } from "react-router";
 import type { IReg } from "@/reg";
-import { EDITABLE } from "@/reg/schema";
+import {
+  EDITABLE,
+  ein_type,
+  needs_us_choice,
+  org_type_labels,
+} from "@/reg/schema";
 
 type Props = {
   reg: IReg;
   classes?: string;
 };
 
-const type_label = { "501c3": "U.S. 501(c)(3)", other: "International" };
-
 /** the one answer the wizard never asks again: what the applicant said they
  * are. Stored rows exist with no identity and even with no type at all, so
  * every part of this is allowed to be missing — what must always be reachable
  * is the way to correct it. */
 export function IdentitySummary({ reg, classes = "" }: Props) {
-  const label =
-    reg.o_type === "501c3" || reg.o_type === "other"
-      ? type_label[reg.o_type]
-      : undefined;
+  const choose = needs_us_choice(reg);
+  const label = choose
+    ? "United States · Choose your organization type"
+    : reg.o_type && org_type_labels[reg.o_type];
   const detail = (() => {
-    if (reg.o_type === "501c3") return reg.o_ein ? `EIN ${reg.o_ein}` : "";
+    if (choose) return "";
+    if (ein_type(reg.o_type)) return reg.o_ein ? `EIN ${reg.o_ein}` : "";
+    if (reg.o_type === "us-model-c") return "";
     if (reg.o_type === "other") {
       return [reg.o_hq_country, reg.o_registration_number]
         .filter(Boolean)

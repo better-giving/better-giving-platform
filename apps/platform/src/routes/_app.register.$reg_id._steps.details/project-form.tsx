@@ -60,10 +60,13 @@ interface IPersonDialog {
  * entries and restores them on return */
 const draft_key = (reg_id: string) => `reg-project-draft:${reg_id}`;
 
+const w9_status = (reg: IReg) =>
+  reg.o_w9_doc_eid ? true : reg.fsa_released_at ? false : null;
+
 const defaults_of = (reg: IReg): IProjectFv => {
   return {
     people: reg.o_responsible_individuals ?? [],
-    w9_signed: !!reg.o_w9_doc_eid,
+    w9_signed: w9_status(reg),
     budget_mode: (reg.o_budget_doc
       ? "upload"
       : reg.o_budget_amount != null
@@ -80,6 +83,28 @@ const defaults_of = (reg: IReg): IProjectFv => {
         : "",
   };
 };
+
+/** the answers a save sends: only the chosen budget and payout */
+const update_of = (fv: IProjectFv): TRegUpdate => {
+  const upload = fv.budget_mode === "upload";
+  return {
+    update_type: "fs-details",
+    o_responsible_individuals: fv.people.map((p) => ({
+      name: p.name,
+      role: p.role,
+      email: p.email,
+      id_doc: p.id_doc,
+    })),
+    o_budget_doc: upload ? fv.budget_doc : null,
+    o_budget_amount: upload ? null : dollars(fv.budget_amount),
+    o_budget_costs: upload ? null : fv.budget_costs.trim() || null,
+    o_payout_holder_type: fv.payout,
+    o_payout_holder_name: fv.payout === "person" ? fv.payout_person : null,
+  };
+};
+
+const answers_changed = (fv: IProjectFv, reg: IReg) =>
+  JSON.stringify(update_of(fv)) !== JSON.stringify(update_of(defaults_of(reg)));
 
 const validate_project = valibotResolver(project_fv);
 
@@ -99,9 +124,15 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
     // keep both budget drafts in the form, but validate only the chosen one.
     resolver: (values, context, options) =>
       validate_project(
-        values.budget_mode === "upload"
-          ? { ...values, budget_amount: "", budget_costs: "" }
-          : { ...values, budget_doc: "" },
+        {
+          ...values,
+          // saving a change withdraws the release, and can clear a signed w-9,
+          // so the w-9 waits for the next release
+          w9_signed: answers_changed(values, reg) ? null : w9_status(reg),
+          ...(values.budget_mode === "upload"
+            ? { budget_amount: "", budget_costs: "" }
+            : { budget_doc: "" }),
+        },
         context,
         options
       ),
@@ -195,11 +226,12 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
     const saved = sessionStorage.getItem(key);
     if (!saved) return;
     sessionStorage.removeItem(key);
+    if (!reg.fsa_released_at && !reg.o_w9_doc_eid) return;
     const { w9_signed: _, ...rest } = JSON.parse(saved) as IProjectFv;
     for (const [k, val] of Object.entries(rest)) {
       setValue(k as keyof typeof rest, val, { shouldDirty: true });
     }
-  }, [reg.id, setValue]);
+  }, [reg.id, reg.fsa_released_at, reg.o_w9_doc_eid, setValue]);
 
   const w9_failed =
     w9.state === "idle" && w9.data && "message" in w9.data
@@ -208,6 +240,19 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
   useEffect(() => {
     if (w9_failed) sessionStorage.removeItem(draft_key(reg.id));
   }, [w9_failed, reg.id]);
+
+  // Back from the w-9 can restore this page as it was left, still opening and
+  // with its answers in place, so the draft isn't needed
+  const { reset: reset_w9 } = w9;
+  useEffect(() => {
+    const on_show = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      sessionStorage.removeItem(draft_key(reg.id));
+      reset_w9();
+    };
+    window.addEventListener("pageshow", on_show);
+    return () => window.removeEventListener("pageshow", on_show);
+  }, [reset_w9, reg.id]);
 
   const start_w9 = () => {
     sessionStorage.setItem(draft_key(reg.id), JSON.stringify(getValues()));
@@ -221,22 +266,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
   const submit: SubmitHandler<IProjectFv> = (fv) => {
     if (busy || personal_account) return;
     if (!isDirty && done) return navigate(`../${steps.fsa}`);
-    const upload = fv.budget_mode === "upload";
-    const update: TRegUpdate = {
-      update_type: "fs-details",
-      o_responsible_individuals: fv.people.map((p) => ({
-        name: p.name,
-        role: p.role,
-        email: p.email,
-        id_doc: p.id_doc,
-      })),
-      o_budget_doc: upload ? fv.budget_doc : null,
-      o_budget_amount: upload ? null : dollars(fv.budget_amount),
-      o_budget_costs: upload ? null : fv.budget_costs || null,
-      o_payout_holder_type: fv.payout,
-      o_payout_holder_name: fv.payout === "person" ? fv.payout_person : null,
-    };
-    step.submit(update);
+    step.submit(update_of(fv));
   };
 
   return (
@@ -246,9 +276,13 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
         onSubmit={handleSubmit(submit, step.clear_refusal)}
       >
         <h2 className="text-xl mb-2">Project details</h2>
-        <p className="text-sm text-gray-11">
-          Who runs the project, its budget, and who gets paid.
-        </p>
+        {(reg.o_fsa_signed_doc_url || reg.fsa_released_at) && (
+          <p className="text-sm text-gray-11">
+            {reg.o_fsa_signed_doc_url
+              ? "If you change anything here, we'll review the application again and you'll need to sign the agreement again."
+              : "If you change anything here, we'll review the application again before you can sign."}
+          </p>
+        )}
 
         <h3 className="text-lg mt-10 mb-1">Responsible individuals</h3>
         <p className="text-sm text-gray-11 mb-4">
@@ -312,66 +346,74 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
           </p>
         )}
 
-        <h3 className="text-lg mt-10 mb-3">Tax form</h3>
-        <Label required className="mb-1">
-          W-9
-        </Label>
-        <p className="text-sm text-gray-11 mb-3">
-          You'll fill it in and sign it on Anvil, our e-signature provider, then
-          come back here.
-        </p>
-        {reg.o_w9_doc_eid ? (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-            <span className="font-medium">W-9 signed</span>
-            <ExtLink
-              href={`/api/anvil-doc/${reg.o_w9_doc_eid}`}
-              className="link inline-flex items-center gap-1"
-            >
-              Download
-              <SquareArrowOutUpRight className="size-3.5" aria-hidden />
-            </ExtLink>
-            <button
-              type="button"
-              className="link disabled:text-gray-11"
-              disabled={busy}
-              aria-describedby={w9_failed ? w9_failed_id : undefined}
-              onClick={start_w9}
-            >
-              <LoadText is_loading={w9.state !== "idle"} text="Opening..">
-                Sign again
-              </LoadText>
-            </button>
-          </div>
-        ) : (
-          <button
-            ref={w9_signed.ref}
-            type="button"
-            className="btn btn-secondary"
-            disabled={busy}
-            aria-describedby={
-              [
-                errors.w9_signed?.message ? w9_error_id : undefined,
-                w9_failed ? w9_failed_id : undefined,
-              ]
-                .filter(Boolean)
-                .join(" ") || undefined
-            }
-            onClick={start_w9}
-          >
-            <LoadText is_loading={w9.state !== "idle"} text="Opening..">
-              Fill and sign W-9
-            </LoadText>
-          </button>
-        )}
-        {errors.w9_signed?.message && !reg.o_w9_doc_eid && (
-          <p id={w9_error_id} role="alert" className="field-err mt-1">
-            {errors.w9_signed.message}
-          </p>
-        )}
-        {w9_failed && (
-          <p id={w9_failed_id} role="alert" className="field-err mt-1">
-            {w9_failed}
-          </p>
+        {(reg.fsa_released_at || reg.o_w9_doc_eid) && (
+          <>
+            <h3 className="text-lg mt-10 mb-3">Tax form</h3>
+            <Label required className="mb-1">
+              W-9
+            </Label>
+            {!reg.o_w9_doc_eid && (
+              <p className="text-sm text-gray-11 mb-3">
+                You'll fill it in and sign it on Anvil, our e-signature
+                provider, then come back here.
+              </p>
+            )}
+            {reg.o_w9_doc_eid ? (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                <span className="font-medium">W-9 signed</span>
+                <ExtLink
+                  href={`/api/anvil-doc/${reg.o_w9_doc_eid}`}
+                  className="link inline-flex items-center gap-1"
+                >
+                  Download
+                  <SquareArrowOutUpRight className="size-3.5" aria-hidden />
+                </ExtLink>
+                {reg.fsa_released_at && (
+                  <button
+                    type="button"
+                    className="link disabled:text-gray-11"
+                    disabled={busy}
+                    aria-describedby={w9_failed ? w9_failed_id : undefined}
+                    onClick={start_w9}
+                  >
+                    <LoadText is_loading={w9.state !== "idle"} text="Opening..">
+                      Sign again
+                    </LoadText>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <button
+                ref={w9_signed.ref}
+                type="button"
+                className="btn btn-secondary"
+                disabled={busy}
+                aria-describedby={
+                  [
+                    errors.w9_signed?.message ? w9_error_id : undefined,
+                    w9_failed ? w9_failed_id : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(" ") || undefined
+                }
+                onClick={start_w9}
+              >
+                <LoadText is_loading={w9.state !== "idle"} text="Opening..">
+                  Fill and sign W-9
+                </LoadText>
+              </button>
+            )}
+            {errors.w9_signed?.message && !reg.o_w9_doc_eid && (
+              <p id={w9_error_id} role="alert" className="field-err mt-1">
+                {errors.w9_signed.message}
+              </p>
+            )}
+            {w9_failed && (
+              <p id={w9_failed_id} role="alert" className="field-err mt-1">
+                {w9_failed}
+              </p>
+            )}
+          </>
         )}
 
         <h3 className="text-lg mt-10 mb-3">Project budget</h3>

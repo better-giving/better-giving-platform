@@ -515,19 +515,20 @@ export async function is_fsa_doc_eid(eid: string): Promise<boolean> {
 
 /** the registration holding a path b w-9 weld, by the weld-data eid
  * stored on it for the signer's anvil session */
-export async function reg_by_w9_weld_eid(
-  eid: string
-): Promise<{ id: string; r_id: string; status: TStatus | null } | undefined> {
-  const [row] = await db
+export async function reg_by_w9_weld_eid(eid: string) {
+  const rows = await db
     .select({
       id: registrations.id,
       r_id: registrations.r_id,
       status: registrations.status,
+      o_type: registrations.o_type,
+      o_w9_doc_eid: registrations.o_w9_doc_eid,
+      fsa_released_at: registrations.fsa_released_at,
     })
     .from(registrations)
     .where(eq(registrations.o_w9_weld_eid, eid))
     .limit(1);
-  return row;
+  return rows.at(0);
 }
 
 /** the applicant whose path b registration holds the signed w-9 `eid` */

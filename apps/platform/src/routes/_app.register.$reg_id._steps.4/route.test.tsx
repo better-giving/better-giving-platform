@@ -704,6 +704,66 @@ describe("registration step 4: choose how you get paid", () => {
       return id;
     };
 
+    it.each([
+      ["Unincorporated association", "person", "Maria Lopez", "Maria Lopez"],
+      ["Limited liability company", "grantee", null, "River Services LLC"],
+    ] as const)(
+      "names the required account holder and no schedule for a U.S. project (%s)",
+      async (entity, holder_type, holder, expected) => {
+        const id = await seed_step_4();
+        await test_db
+          .current!.db.update(registrations)
+          .set({
+            o_type: "us-model-c",
+            fsa_review_requested_at: "2026-12-23T09:00:00.000Z",
+            fsa_released_at: "2026-12-23T10:00:00.000Z",
+            o_ein: null,
+            o_responsible_individuals: [
+              {
+                name: "Maria Lopez",
+                role: "Treasurer",
+                email: "maria@example.com",
+                id_doc: "r2://private/docs/test-user-id/id.pdf",
+              },
+            ],
+            o_w9_doc_eid: "doc-group-1",
+            o_budget_amount: 48000,
+            o_payout_holder_type: holder_type,
+            o_payout_holder_name: holder,
+            o_legal_name: "River Services LLC",
+            o_legal_entity_type: entity,
+            o_jurisdiction: "California",
+            o_project_name: "River cleanup",
+            o_project_purpose: "Clean the river",
+            o_project_activities: "Weekly cleanups",
+            o_project_locations: "Sacramento",
+            o_results_publication: "A yearly report",
+            o_fsa_signing_url: "https://example.com/sign",
+            o_fsa_signed_doc_url: "https://example.com/signed.pdf",
+          })
+          .where(eq(registrations.id, id));
+        const screen = await render_step_4(id);
+
+        await expect
+          .element(screen.getByText(/The bank account must be in the name of/))
+          .toHaveTextContent(
+            `The bank account must be in the name of ${expected}.`
+          );
+
+        // staff send these payouts by hand, so the saved card names no schedule
+        await submit_bank(screen).click();
+        await expect
+          .element(saved_bank(screen).getByText(/our team reviews and sends/i))
+          .toBeVisible();
+        expect(
+          saved_bank(screen)
+            .getByText(/every 3 days/)
+            .query()
+        ).toBeNull();
+      },
+      30_000
+    );
+
     it("requires the bank, says why, and continues once it is saved", async () => {
       const id = await sponsored();
       const screen = await render_step_4(id);
@@ -716,9 +776,7 @@ describe("registration step 4: choose how you get paid", () => {
         .toBeVisible();
       await expect
         .element(
-          required.getByText(
-            "Stripe isn't available to fiscally sponsored nonprofits."
-          )
+          required.getByText("Stripe isn't available with fiscal sponsorship.")
         )
         .toBeVisible();
       expect(radio(screen, "Stripe").query()).toBeNull();

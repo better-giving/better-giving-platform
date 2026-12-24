@@ -3,8 +3,9 @@ import { createRoutesStub } from "react-router";
 import { describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { RecipientDetailsForm } from "#/components/bank-details/recipient-details/recipient-details-form";
-import { FsaForm } from "#/routes/_app.register.$reg_id._steps.3/fsa";
+import { InternationalFsaForm } from "#/routes/_app.register.$reg_id._steps.3/fsa/international";
 import { mswWorker } from "#/setup-tests-browser";
+import type { IReg } from "@/reg";
 
 /** the dropzone call sites run the real `uploadFile`; what reaches the
  * server is what these tests read, so a site wired to the wrong kind goes red */
@@ -66,7 +67,9 @@ describe("document dropzones upload as documents", () => {
     const Stub = createRoutesStub([
       {
         path: "/",
-        Component: () => <FsaForm />,
+        Component: () => (
+          <InternationalFsaForm reg={{ id: "r1", o_type: "other" } as IReg} />
+        ),
         HydrateFallback: () => null,
       },
     ]);
