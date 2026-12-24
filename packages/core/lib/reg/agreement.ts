@@ -17,7 +17,7 @@ export interface IFsaAgreement {
   project_budget_summary: string;
   project_individuals: string;
   project_public_results: string;
-  /** The 2024 template accepts either a project description or the text of Attachment A. */
+  /** the one description an international applicant writes */
   project_description: string;
 }
 
@@ -46,7 +46,7 @@ export const individuals_of = (r: IReg): string =>
 
 export const agreement_of = (r: IReg): IFsaAgreement => {
   const model_c = r.o_type === "us-model-c";
-  const a = {
+  return {
     legal_name: r.o_legal_name || r.o_name || "",
     entity_type: r.o_legal_entity_type ?? "",
     jurisdiction: r.o_jurisdiction || r.o_hq_country || "",
@@ -65,23 +65,6 @@ export const agreement_of = (r: IReg): IFsaAgreement => {
       ? individuals_of(r)
       : (r.o_project_individuals ?? ""),
     project_public_results: r.o_results_publication ?? "",
-  };
-  const attachment = [
-    ["Project name", a.project_name],
-    ["Purpose", a.project_purpose],
-    ["Main activities", a.project_activities],
-    ["Countries and locations", a.project_locations],
-    ["Expected budget for the next 12 months", a.project_budget_summary],
-    ["Responsible individuals", a.project_individuals],
-    ["How results are made public", a.project_public_results],
-  ]
-    .filter(([, v]) => v)
-    .map(([k, v]) => `${k}: ${v}`)
-    .join("\n");
-  return {
-    ...a,
-    project_description: a.project_name
-      ? attachment
-      : (r.o_project_description ?? ""),
+    project_description: r.o_project_description ?? "",
   };
 };

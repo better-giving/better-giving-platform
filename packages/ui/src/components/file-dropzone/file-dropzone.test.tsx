@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useController, useForm } from "react-hook-form";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import { FileDropzone } from "./file-dropzone";
 import type { FileOutput, FileSpec } from "./types";
 

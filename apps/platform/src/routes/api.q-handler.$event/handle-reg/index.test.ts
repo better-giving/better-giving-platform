@@ -109,6 +109,7 @@ import { referral_id } from "#/helpers/referral";
 import { new_application } from "#/pages/registration/new-application";
 import { doc_href } from "@/docs";
 import { base_url } from "$/env";
+import { reg_get } from "$/pg/queries/registration";
 import * as schema from "$/pg/schema";
 import {
   account,
@@ -117,13 +118,9 @@ import {
   verification,
 } from "$/pg/schema/auth";
 import { registrations } from "$/pg/schema/registration";
-import { reg_get } from "$/pg/queries/registration";
 import { create_test_db } from "$/pg/test-utils/pglite";
+import { update_or_create_company, update_or_create_contact } from "./hubspot";
 import { handle_reg_created, handle_reg_updated } from ".";
-import {
-  update_or_create_company,
-  update_or_create_contact,
-} from "./hubspot";
 
 const BASE_URL = "http://localhost:4200";
 const TEST_SECRET = "test-secret-at-least-32-characters-long!!";

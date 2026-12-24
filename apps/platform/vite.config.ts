@@ -420,8 +420,6 @@ export default defineConfig((config) => {
           "src/routes/_app.terms-of-use/**",
           "src/routes/_app.terms-of-use-npo/**",
           "src/routes/_app.terms-of-use-npo-2024/**",
-          "src/routes/_app.terms-of-use-npo-2026-10/**",
-          "src/routes/_app.terms-of-use-2026-10/**",
           "src/routes/_app.terms-of-use-referrals/**",
           "src/routes/_app.terms-of-use-sms/**",
 
