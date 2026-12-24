@@ -129,7 +129,7 @@ export function FsaForm(props: Props) {
         sub={
           needs_review
             ? "Use the legal name of the person or organization applying."
-            : "The person or group the agreement is with."
+            : "The legal name the agreement is with."
         }
       >
         <div className="grid lg:grid-cols-2 gap-x-4 gap-y-6">
@@ -175,7 +175,7 @@ export function FsaForm(props: Props) {
             <Field
               {...register("o_registration_number")}
               label="EIN or registration number"
-              tooltip="Optional. Leave blank if the group has none."
+              tooltip="Optional. Leave blank if there is none."
               error={errors.o_registration_number?.message}
             />
           )}
