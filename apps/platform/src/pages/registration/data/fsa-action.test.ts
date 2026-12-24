@@ -453,6 +453,20 @@ describe("fsa action — documentation form", () => {
     expect(enqueue).not.toHaveBeenCalled();
   });
 
+  test("a 501(c)(3) missing its EIN cannot sign an international agreement", async () => {
+    await seed("01", {
+      ...READY,
+      o_hq_country: "United States",
+      o_type: "501c3",
+      o_ein: null,
+    });
+    const before = await reg_get(RID);
+    expect((await post_docs()).status).toBe(400);
+    expect(gen_fsa_signing_url).not.toHaveBeenCalled();
+    expect(enqueue).not.toHaveBeenCalled();
+    expect(await reg_get(RID)).toEqual(before);
+  });
+
   // nothing may move a rejected row to draft but a recorded packet: step 5
   // would offer Submit over a reason the applicant never addressed.
   test("a request refused before anvil leaves a rejected row as it was", async () => {

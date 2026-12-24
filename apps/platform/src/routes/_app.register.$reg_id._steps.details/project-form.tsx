@@ -154,8 +154,8 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
   const edit_button = (index: number) =>
     people_ref.current?.children[index]?.querySelector("button") ?? null;
 
-  // a removal unmounts the focused button: the next person's Edit takes focus,
-  // the last one's when there is no next, or Add on an empty list
+  // after removal, focus the next person's Edit, the previous person's
+  // if the last was removed, or Add if the list is empty
   useLayoutEffect(() => {
     if (removed.current == null) return;
     const index = Math.min(removed.current, people.value.length - 1);
@@ -500,7 +500,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
           name="payout"
           error={
             personal_account
-              ? "Only an unincorporated group can use a responsible individual's account. Choose the legal name on your agreement."
+              ? "choose the legal name on your agreement"
               : errors.payout?.message
           }
         >
@@ -630,6 +630,9 @@ function PersonForm({
     resolver: valibotResolver(person_fv),
     defaultValues: person ?? NO_PERSON,
   });
+  const name_field = register("name");
+  const role_field = register("role");
+  const email_field = register("email");
   const { field: id_doc } = useController({ control, name: "id_doc" });
 
   useEffect(() => {
@@ -645,7 +648,7 @@ function PersonForm({
         </h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
-            {...register("name")}
+            {...name_field}
             label="Full name"
             placeholder="e.g. Jane Doe"
             required
@@ -653,7 +656,7 @@ function PersonForm({
             error={errors.name?.message}
           />
           <Field
-            {...register("role")}
+            {...role_field}
             label="Title or role"
             placeholder="e.g. Program director"
             required
@@ -661,7 +664,7 @@ function PersonForm({
           />
         </div>
         <Field
-          {...register("email")}
+          {...email_field}
           type="email"
           label="Email"
           placeholder="e.g. jane@example.org"

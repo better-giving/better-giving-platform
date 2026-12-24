@@ -53,7 +53,9 @@ describe("dashboard Payout", () => {
       true
     );
     await expect
-      .element(screen.getByText(/after our team reviews it\.$/))
+      .element(
+        screen.getByText(/our team will review your payout and send it to/i)
+      )
       .toBeVisible();
     expect(screen.getByText(/2026/).query()).toBeNull();
   });

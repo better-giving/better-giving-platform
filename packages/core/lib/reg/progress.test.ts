@@ -253,10 +253,23 @@ describe("Progress — fiscal sponsorship paths", () => {
     expect(r.step).toBe(4);
   });
 
-  it("asks path a for the budget and people it types on the agreement", () => {
-    const r = progress(reg(path_a, contact, org, path_a_docs, grantee, signed));
-    expect(r.docs_fsa).toBeUndefined();
-  });
+  it.each(["o_project_budget_summary", "o_project_individuals"] as const)(
+    "holds path a at the agreement without %s",
+    (key) => {
+      const application = reg(
+        path_a,
+        contact,
+        org,
+        path_a_docs,
+        grantee,
+        typed_budget_people,
+        signed
+      );
+      const r = progress({ ...application, [key]: undefined });
+      expect(r.docs_fsa).toBeUndefined();
+      expect(r.step).toBe(3);
+    }
+  );
 
   it.each(["Individual", "Corporation", "Limited liability company"])(
     "keeps a %s with a responsible individual's account at the agreement",
@@ -326,15 +339,26 @@ describe("Progress — fiscal sponsorship paths", () => {
     expect(r.step).toBe(3);
   });
 
-  it("takes a budget document in place of a typed amount", () => {
-    const r = progress(
-      reg(path_b, contact, org, path_b_project, individual, signed, {
+  it("requires a budget document when a project has no typed amount", () => {
+    const application = reg(
+      path_b,
+      contact,
+      org,
+      path_b_project,
+      individual,
+      signed,
+      {
         o_payout_holder_type: "grantee",
         o_budget_amount: undefined,
-        o_budget_doc: "r2://private/docs/u-1/budget.pdf",
-      })
+      }
     );
-    expect(r.step).toBe(4);
+    expect(progress(application).step).toBe(3);
+    expect(
+      progress({
+        ...application,
+        o_budget_doc: "r2://private/docs/u-1/budget.pdf",
+      }).step
+    ).toBe(4);
   });
 
   it("accepts a project for review before the W-9, but never opens banking", () => {

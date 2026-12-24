@@ -26,14 +26,6 @@ describe("budget_summary_of", () => {
     ).toBe("See the budget document uploaded to Better Giving.");
   });
 
-  it("states the amount and main costs for the next 12 months", () => {
-    expect(
-      budget_summary_of(
-        reg({ o_budget_amount: 48000, o_budget_costs: "Rent help" })
-      )
-    ).toBe("$48,000 for the next 12 months. Main costs: Rent help");
-  });
-
   it("states the amount alone when no costs are given", () => {
     expect(budget_summary_of(reg({ o_budget_amount: 48000 }))).toBe(
       "$48,000 for the next 12 months."

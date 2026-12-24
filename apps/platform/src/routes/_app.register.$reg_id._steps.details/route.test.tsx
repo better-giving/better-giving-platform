@@ -626,9 +626,7 @@ describe("path b project step", () => {
     });
     const next = screen.getByRole("button", { name: "Continue" });
     await expect
-      .element(
-        screen.getByText(/^Only an unincorporated group can use a responsible/)
-      )
+      .element(screen.getByText("choose the legal name on your agreement"))
       .toBeVisible();
     await expect.element(next).toBeDisabled();
 

@@ -54,17 +54,26 @@ export function Payout({ classes = "", ...p }: Props) {
         className="py-1 rounded-full inset-shadow-track mb-2"
       />
       <p className="text-sm">
-        {progress < 1 ? "Once desired amount is accumulated, " : ""}
-        will be paid out to{" "}
-        {
-          <Link to="../banking" className="link font-medium">
-            {p.to.summary}
-          </Link>
-        }{" "}
         {p.by_hand ? (
-          "after our team reviews it."
+          progress < 1 ? (
+            "Once your balance reaches your payout minimum, our team will review your payout and send it to "
+          ) : (
+            "Our team will review your payout and send it to "
+          )
         ) : (
           <>
+            {progress < 1 ? "Once desired amount is accumulated, " : ""}
+            will be paid out to{" "}
+          </>
+        )}
+        <Link to="../banking" className="link font-medium">
+          {p.to.summary}
+        </Link>
+        {p.by_hand ? (
+          "."
+        ) : (
+          <>
+            {" "}
             on {format(p.next_payout, "PP")}
             <span className="text-gray-11">
               - in {formatDistance(p.next_payout, new Date())}

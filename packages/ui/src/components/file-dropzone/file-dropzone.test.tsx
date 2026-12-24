@@ -22,6 +22,7 @@ function Controlled({
 }: {
   initial?: FileOutput;
   document_hint?: string;
+  view_href?: (url: string) => string;
 }) {
   const [value, set_value] = useState<FileOutput>(initial);
   return (
@@ -528,14 +529,20 @@ describe("FileDropzone", () => {
       <Controlled
         initial="https://files.test/articles.pdf"
         document_hint="PDF, up to 6 MB."
+        view_href={(url) => url}
       />
     );
-
-    picker(screen.container, file)();
 
     const replace = screen.getByRole("button", {
       name: "Replace Supporting document",
     });
+    const input =
+      screen.container.querySelector<HTMLInputElement>("input[type='file']")!;
+    const opened = vi.spyOn(input, "click").mockImplementation(() => {});
+    await replace.click();
+    await vi.waitFor(() => expect(opened).toHaveBeenCalledOnce());
+    picker(screen.container, file)();
+    const view = screen.getByRole("link", { name: /View uploaded file/ });
     await expect
       .element(replace)
       .toHaveAccessibleDescription(`${error} PDF, up to 6 MB.`);
@@ -543,8 +550,15 @@ describe("FileDropzone", () => {
       .element(screen.getByRole("status"))
       .toHaveTextContent(`${error}. articles.pdf is still attached`);
 
+    await expect
+      .element(view)
+      .toHaveAttribute("href", "https://files.test/articles.pdf");
+
     // the next good file replaces it and clears the message
     picker(screen.container)();
+    await expect
+      .element(view)
+      .toHaveAttribute("href", "https://files.test/statement.pdf");
     await expect
       .element(screen.getByRole("status"))
       .toHaveTextContent("Uploaded statement.pdf");

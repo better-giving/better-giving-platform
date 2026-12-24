@@ -846,7 +846,9 @@ describe("dashboard loader — where payouts go", () => {
     const screen = await render_dashboard(npo!.id);
 
     await expect
-      .element(screen.getByText(/after our team reviews it\.$/))
+      .element(
+        screen.getByText(/our team will review your payout and send it to/i)
+      )
       .toBeVisible();
   });
 });
