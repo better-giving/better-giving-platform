@@ -1,11 +1,5 @@
 import { reg_ineligibility } from "../stripe-connect/card-data";
-import {
-  fs_details_type,
-  type IReg,
-  may_pay_person,
-  us_entity_types,
-  valid_payout_holder,
-} from "./schema";
+import { entity_types, type IReg, valid_payout_holder } from "./schema";
 
 export class Progress {
   r: IReg;
@@ -76,9 +70,8 @@ export class Progress {
     return $ && ot ? { o_type: ot, ...$ } : undefined;
   }
 
-  /** the u.s. fiscal sponsorship paths' own step, before the agreement:
-   * documents for path a, the project for path b. undefined for any other
-   * type, which has no such step */
+  /** the u.s. fiscal sponsorship paths' own step: documents for path a, the
+   * project for path b. undefined for any other type, which has no such step */
   get fs_details() {
     const $ = this.org_type;
     if (!$) return undefined;
@@ -96,11 +89,49 @@ export class Progress {
       const ok =
         people.length > 0 &&
         people.every((p) => p.id_doc) &&
-        // staff review the project before the applicant signs the W-9.
-        (!r.fsa_released_at || r.o_w9_doc_eid) &&
         (r.o_budget_doc || r.o_budget_amount != null) &&
         valid_payout_holder(r);
       return ok ? $ : undefined;
+    }
+    return undefined;
+  }
+
+  /** step 3: what staff review of a fiscal sponsorship applicant, before any
+   * agreement is sent */
+  get fs_docs() {
+    const $ = this.org_type;
+    if (!$) return undefined;
+    const { o_type, ...rest3 } = $;
+    const r = this.r;
+    if (o_type === "other") {
+      const {
+        r_proof_of_identity: poi,
+        o_proof_of_reg: por,
+        o_registration_number: rn,
+      } = r;
+      return poi && por && rn
+        ? {
+            r_proof_of_identity: poi,
+            o_proof_of_reg: por,
+            o_registration_number: rn,
+            o_type,
+            ...rest3,
+          }
+        : undefined;
+    }
+    if (o_type === "us-npo-no-irs-letter" || o_type === "us-model-c") {
+      if (!this.fs_details) return undefined;
+      return {
+        // path a and b upload other documents (`fs_details`)
+        r_proof_of_identity: undefined,
+        o_proof_of_reg: undefined,
+        o_registration_number:
+          (o_type === "us-npo-no-irs-letter"
+            ? r.o_ein
+            : r.o_registration_number) ?? undefined,
+        o_type,
+        ...rest3,
+      };
     }
     return undefined;
   }
@@ -128,85 +159,40 @@ export class Progress {
       : undefined;
   }
 
-  /** step 3: the agreement's answers, every fiscal sponsorship path */
+  /** the agreement's answers on top of `fs_docs`: asked once staff send the
+   * agreement, so an application is submitted without them */
   get docs_fsa() {
-    const $ = this.org_type;
+    const $ = this.fs_docs;
     if (!$) return undefined;
-    const { o_type, ...rest3 } = $;
     const r = this.r;
-    const grantee =
-      r.o_legal_name &&
-      r.o_legal_entity_type &&
-      r.o_jurisdiction &&
-      this.attachment_a;
+    const entity = r.o_legal_entity_type;
+    if (!entity) return undefined;
+    const grantee = r.o_legal_name && r.o_jurisdiction && this.attachment_a;
 
-    if (o_type === "other") {
-      const {
-        r_proof_of_identity: poi,
-        o_proof_of_reg: por,
-        o_registration_number: rn,
-        o_project_description: pd,
-        o_legal_entity_type: lt,
-      } = r;
+    if ($.o_type === "other") {
       // a single project description satisfies the 2024 agreement.
-      if (poi && por && rn && lt && (pd || grantee)) {
-        return {
-          r_proof_of_identity: poi,
-          o_proof_of_reg: por,
-          o_registration_number: rn,
-          o_legal_entity_type: lt,
-          o_type,
-          ...rest3,
-        };
-      }
+      if (!r.o_project_description && !grantee) return undefined;
+    } else if (!grantee || !entity_types(r).includes(entity)) {
       return undefined;
     }
-
-    if (o_type === "us-npo-no-irs-letter" || o_type === "us-model-c") {
-      if (!this.fs_details || !grantee) return undefined;
-      const entity = r.o_legal_entity_type;
-      if (!entity || !us_entity_types(o_type).includes(entity))
-        return undefined;
-      if (
-        o_type === "us-model-c" &&
-        r.o_payout_holder_type === "person" &&
-        !may_pay_person(entity)
-      )
-        return undefined;
-      return {
-        // path a and b upload other documents (`fs_details`)
-        r_proof_of_identity: undefined,
-        o_proof_of_reg: undefined,
-        o_registration_number:
-          (o_type === "us-npo-no-irs-letter"
-            ? r.o_ein
-            : r.o_registration_number) ?? undefined,
-        o_legal_entity_type: entity,
-        o_type,
-        ...rest3,
-      };
-    }
-
-    return undefined;
+    return { ...$, o_legal_entity_type: entity };
   }
 
-  /** step 3b fsa */
+  /** the agreement's signing link */
   get fsa_url() {
-    if (fs_details_type(this.r.o_type) && !this.r.fsa_released_at)
-      return undefined;
     const $ = this.docs_fsa;
     const { o_fsa_signing_url: u } = this.r;
     return u && $ ? { o_fsa_signing_url: u, ...$ } : undefined;
   }
 
-  /** step 3c fsa */
+  /** the signed agreement */
   get fsa_signed() {
     const $ = this.fsa_url;
     const { o_fsa_signed_doc_url: x } = this.r;
     return $ && x ? { o_fsa_signed_doc_url: x, ...$ } : undefined;
   }
 
-  /** 501(c)(3) counterpart of `fsa_signed` — seeded on screen 1, crosses org
+  /** 501(c)(3) counterpart of `fs_docs` — seeded on screen 1, crosses org
    * details into banking; not a step anyone visits */
   get docs_ein() {
     const $ = this.org_type;
@@ -221,14 +207,14 @@ export class Progress {
   /** whether stripe can ever pay this org, fiscal sponsorship and hq country
    * judged; undefined until the identity step is done */
   get stripe_eligible() {
-    const $3 = this.fsa_signed || this.docs_ein;
+    const $3 = this.fs_docs || this.docs_ein;
     return $3 && reg_ineligibility($3) === null;
   }
 
   /** step 4: a saved bank, or a stripe account connected in any status from
    * an org stripe can serve, whatever the `STRIPE_CONNECT_ROUTING` switch */
   get banking() {
-    const $3 = this.fsa_signed || this.docs_ein;
+    const $3 = this.fs_docs || this.docs_ein;
     if (!$3) return undefined;
     const { o_bank_id: bid, o_bank_statement: bos } = this.r;
     const acct = this.r.o_stripe_account_id ?? null;
@@ -247,25 +233,26 @@ export class Progress {
     return b && (b.o_bank_id || routing_on) ? b : undefined;
   }
 
-  /** 1 contact · 2 org · 3 fsa agreement · 4 banking · 5 review & submit —
-   * a fiscal sponsorship type sits at 3 until it signs (path a and b do their
-   * own step, `fs_details`, there too). the seeded ein satisfies `docs_ein`,
+  /** 1 contact · 2 org · 3 documents · 4 banking · 5 review & submit —
+   * a fiscal sponsorship type sits at 3 until its documents are in (path a and
+   * b on their own page, `fs_details`). the agreement is no step: it is signed
+   * after review. the seeded ein satisfies `docs_ein`,
    * so a 501(c)(3) crosses 2 → 4; a stored one with no ein, or a row with no
    * `o_type`, stays at 3 */
   get step() {
     if (this.banking_with(this.routing_on)) return 5;
-    if (this.docs_ein || this.fsa_signed) return 4;
+    if (this.docs_ein || this.fs_docs) return 4;
     if (this.org) return 3;
     if (this.contact) return 2;
     return 1;
   }
-  /** the four collecting steps, review excluded — index 2 (the agreement) is
+  /** the four collecting steps, review excluded — index 2 (documents) is
    * already true for a 501(c)(3) */
   get steps(): boolean[] {
     return [
       this.contact,
       this.org,
-      this.docs_ein || this.fsa_signed,
+      this.docs_ein || this.fs_docs,
       this.banking_with(this.routing_on),
     ].map((x) => !!x);
   }

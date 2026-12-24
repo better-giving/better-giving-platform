@@ -111,11 +111,7 @@ describe("payment method form state persistence", () => {
         base_url: "",
         source: "bg-marketplace",
         mode: "live",
-        recipient: donation_recipient_init({
-          id: "20",
-          name: "Harbor Nonprofit",
-          hide_bg_tip: true,
-        }),
+        recipient: donation_recipient_init({ hide_bg_tip: true }),
         donor: donor_fv_blank,
         config: all_methods_config,
         method: c.method,
@@ -144,9 +140,6 @@ describe("payment method form state persistence", () => {
       }
 
       await c.arrived(screen);
-      await expect
-        .element(screen.getByText(/as a recommendation for Harbor Nonprofit/))
-        .toBeVisible();
 
       await screen.getByRole("button", { name: /go back/i }).click();
 

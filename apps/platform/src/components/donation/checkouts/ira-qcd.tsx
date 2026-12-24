@@ -27,7 +27,8 @@ export function IraQcdCheckout(props: IraQcdDonationDetails) {
   const total = +props.amount + tipv;
   const url = `${don.base_url}${path}`;
   const project = don.config?.campaign_url ?? url;
-  const reference = don.config?.campaign_name ?? don.recipient.name;
+  const grantee = don.recipient.name;
+  const reference = don.config?.campaign_name ?? grantee;
 
   const instructions_text = [
     `Payee name: ${LEGAL_NAME}`,
@@ -211,7 +212,7 @@ export function IraQcdCheckout(props: IraQcdDonationDetails) {
       )}
 
       <DonationTerms
-        recipient={don.recipient}
+        endowName={grantee}
         classes="mt-5 border-t border-hairline pt-4"
       />
     </div>

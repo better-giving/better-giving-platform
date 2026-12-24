@@ -324,7 +324,7 @@ export function ChariotCheckout(props: DafDonationDetails) {
         <StuckMsg dest={paid} classes="mt-4 text-sm text-gray-11" />
       )}
       <DonationTerms
-        recipient={don.recipient}
+        endowName={don.recipient.name}
         classes="border-t border-hairline mt-5 pt-4 "
       />
     </Summary>

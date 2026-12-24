@@ -1,21 +1,11 @@
-import {
-  Actions,
-  ExtLink,
-  Field,
-  Form as Frm,
-  LoadText,
-  Select,
-} from "@better-giving/ui";
-import { SquareArrowOutUpRight } from "lucide-react";
-import { type ReactNode, type SubmitEventHandler, useState } from "react";
-import { Link, useFetcher, useNavigate } from "react-router";
+import { EMAILS } from "@better-giving/brand";
+import { ExtLink, Field, Form as Frm, Select } from "@better-giving/ui";
+import type { ReactNode } from "react";
 import { states } from "#/constants/us-states";
 import { doc_href } from "@/docs";
 import type { IFsaDocs, IReg } from "@/reg";
-import { before_fsa, steps } from "@/reg/routes";
-import { awaiting_fsa_review, may_pay_person } from "@/reg/schema";
-import type { FV, Props } from "./types";
-import { use_rhf } from "./use-rhf";
+import { SignActions, use_sign } from "./sign-actions";
+import { type FV, use_rhf } from "./use-rhf";
 
 const usd = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -49,9 +39,12 @@ const docs_of = (o_type: IReg["o_type"], fv: FV): IFsaDocs => {
   return filled;
 };
 
-/** the agreement step of the u.s. fiscal sponsorship paths */
-export function FsaForm(props: Props) {
-  const { reg } = props;
+interface IUsReg {
+  reg: IReg;
+}
+
+/** the agreement of the u.s. fiscal sponsorship paths */
+export function UsForm({ reg }: IUsReg) {
   const {
     entity_type,
     entity_types,
@@ -60,75 +53,16 @@ export function FsaForm(props: Props) {
     handleSubmit,
     errors,
     register,
-  } = use_rhf(props);
+  } = use_rhf(reg);
   const model_c = reg.o_type === "us-model-c";
-  const needs_review = !reg.fsa_released_at || isDirty;
-  const waiting = awaiting_fsa_review(reg) && !isDirty;
-  const entity_issue =
-    model_c &&
-    reg.o_payout_holder_type === "person" &&
-    !may_pay_person(entity_type.value)
-      ? "Only an unincorporated group can be paid to a responsible individual's account. Select Back and choose the legal name under Payouts."
-      : entity_type.value && !entity_types.includes(entity_type.value)
-        ? "Choose an entity type for this application."
-        : undefined;
-
-  const fetcher = useFetcher();
-  const [is_redirecting, set_is_redirecting] = useState(false);
-  const is_submitting = fetcher.state !== "idle";
-
-  //use separate state to show redirection
-  const navigate = useNavigate();
-
-  const busy = is_submitting || is_redirecting;
-  const save = handleSubmit((fv) => {
-    fetcher.submit(docs_of(reg.o_type, fv), {
-      encType: "application/json",
-      method: "POST",
-      action: "fsa",
-    });
-  });
-
-  const submit: SubmitEventHandler<HTMLFormElement> = (event) => {
-    event.preventDefault();
-    if (busy || entity_issue || waiting) return;
-    if (needs_review) return save(event);
-
-    //signed agreement and user didn't change any answers
-    if (!isDirty && reg.o_fsa_signed_doc_url) {
-      return navigate(`../${steps.banking}`);
-    }
-
-    //existing url and user doesn't change any answers
-    if (!isDirty && reg.o_fsa_signing_url) {
-      set_is_redirecting(true);
-      window.location.href = reg.o_fsa_signing_url;
-      return;
-    }
-
-    return save(event);
-  };
+  const { send, pending, refusal } = use_sign(reg);
 
   return (
-    <Frm className="w-full" noValidate onSubmit={submit}>
-      <h2 className="text-xl mb-2">
-        {needs_review
-          ? "Fiscal sponsorship review"
-          : "Fiscal sponsorship agreement"}
-      </h2>
-      <p className="text-sm text-gray-11">
-        {waiting
-          ? "Your application is saved. Return here to sign once Better Giving confirms you can continue."
-          : needs_review
-            ? "You can sign the agreement once we've reviewed these details."
-            : reg.o_fsa_signed_doc_url
-              ? "If you change anything here, we'll review the application again and you'll need to sign the agreement again."
-              : "These details go into your agreement. Check them, then sign."}
-      </p>
-
-      <Section
-        title={needs_review ? "About the applicant" : "About the grantee"}
-      >
+    <Frm
+      noValidate
+      onSubmit={handleSubmit((fv) => send(docs_of(reg.o_type, fv), isDirty))}
+    >
+      <Section title="About the grantee">
         <div className="grid lg:grid-cols-2 gap-x-4 gap-y-6">
           <Field
             {...register("o_legal_name")}
@@ -150,7 +84,7 @@ export function FsaForm(props: Props) {
             }}
             options={entity_types}
             option_disp={(t) => t}
-            error={entity_issue ?? errors.o_legal_entity_type?.message}
+            error={errors.o_legal_entity_type?.message}
           />
           <Select<string>
             ref={jurisdiction.ref}
@@ -177,11 +111,19 @@ export function FsaForm(props: Props) {
             />
           )}
         </div>
+        {model_c && entity_types.length === 1 && (
+          <p className="text-sm text-gray-11 mt-4">
+            Payouts go to a person, so the grantee is an unincorporated
+            association. If that's wrong, email{" "}
+            <a href={`mailto:${EMAILS.support}`} className="link underline">
+              {EMAILS.support}
+            </a>{" "}
+            before you sign.
+          </p>
+        )}
       </Section>
 
-      <Section
-        title={needs_review ? "About the project" : "Attachment A: the project"}
-      >
+      <Section title="About the project">
         <div className="grid gap-6">
           <Field
             {...register("o_project_name")}
@@ -217,7 +159,7 @@ export function FsaForm(props: Props) {
             error={errors.o_project_locations?.message}
           />
           {model_c ? (
-            <FromProject reg={reg} />
+            <FromApplication reg={reg} />
           ) : (
             <>
               <Field
@@ -257,44 +199,7 @@ export function FsaForm(props: Props) {
         </div>
       </Section>
 
-      {!needs_review && reg.o_fsa_signed_doc_url ? (
-        <ExtLink
-          href={reg.o_fsa_signed_doc_url}
-          className="text-sm link flex items-center gap-2 mt-8"
-        >
-          <SquareArrowOutUpRight className="size-3.5 shrink-0" />
-          <span>Signed fiscal sponsorship agreement</span>
-        </ExtLink>
-      ) : null}
-
-      <Actions classes="mt-8">
-        <Link
-          aria-disabled={busy}
-          onClick={busy ? (event) => event.preventDefault() : undefined}
-          to={`../${before_fsa(reg.o_type)}`}
-          className="min-w-32 btn-secondary btn"
-        >
-          Back
-        </Link>
-        <button
-          disabled={busy || !!entity_issue || waiting}
-          type="submit"
-          className="min-w-32 btn btn-primary"
-        >
-          <LoadText
-            is_loading={is_submitting || is_redirecting}
-            text={is_submitting ? "Submitting.." : "Redirecting.."}
-          >
-            {waiting
-              ? "Awaiting review"
-              : needs_review
-                ? "Submit for review"
-                : reg.o_fsa_signed_doc_url
-                  ? "Continue"
-                  : "Sign"}
-          </LoadText>
-        </button>
-      </Actions>
+      <SignActions pending={pending} refusal={refusal} label="Sign agreement" />
     </Frm>
   );
 }
@@ -313,12 +218,12 @@ function Section({ title, children }: ISection) {
   );
 }
 
-/** path b's budget and people, as its project step holds them */
-function FromProject({ reg }: Props) {
+/** path b's budget and people, as staff reviewed them */
+function FromApplication({ reg }: IUsReg) {
   const people = reg.o_responsible_individuals ?? [];
   return (
     <dl className="grid divide-y divide-hairline border-y border-hairline">
-      <FromProjectRow term="Expected budget for the next 12 months">
+      <FromApplicationRow term="Expected budget for the next 12 months">
         {reg.o_budget_doc ? (
           <ExtLink href={doc_href(reg.o_budget_doc)} className="link">
             Budget document
@@ -337,8 +242,8 @@ function FromProject({ reg }: Props) {
             )}
           </>
         )}
-      </FromProjectRow>
-      <FromProjectRow term="Responsible individuals">
+      </FromApplicationRow>
+      <FromApplicationRow term="Responsible individuals">
         <ul className="grid gap-2">
           {people.map((p, i) => (
             <li key={i}>
@@ -349,30 +254,21 @@ function FromProject({ reg }: Props) {
             </li>
           ))}
         </ul>
-      </FromProjectRow>
+      </FromApplicationRow>
     </dl>
   );
 }
 
-interface IFromProjectRow {
+interface IFromApplicationRow {
   term: string;
   children: ReactNode;
 }
 
-function FromProjectRow({ term, children }: IFromProjectRow) {
+function FromApplicationRow({ term, children }: IFromApplicationRow) {
   return (
     <div className="grid gap-1 py-4 text-sm">
       <dt className="font-medium">{term}</dt>
-      <dd className="flex items-start justify-between gap-4">
-        <div className="grid gap-1 min-w-0 wrap-anywhere">{children}</div>
-        <Link
-          to={`../${steps.fs_details}`}
-          aria-label={`Edit in Project: ${term}`}
-          className="link shrink-0"
-        >
-          Edit in Project
-        </Link>
-      </dd>
+      <dd className="grid gap-1 min-w-0 wrap-anywhere">{children}</dd>
     </div>
   );
 }

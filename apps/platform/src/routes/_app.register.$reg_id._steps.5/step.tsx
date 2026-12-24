@@ -57,6 +57,6 @@ const title: { [key in TStep]: string } = {
   1: "Contact Details",
   2: "Organization",
   details: "Documents",
-  3: "Fiscal Sponsorship Agreement",
+  3: "Documents",
   4: "Banking",
 };

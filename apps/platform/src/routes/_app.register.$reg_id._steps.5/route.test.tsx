@@ -1,6 +1,6 @@
 import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { cleanup, render } from "vitest-browser-react";
 import { page } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { resp } from "@/helpers/https";
@@ -99,6 +99,11 @@ describe("step 5 organization row", () => {
 });
 
 describe("step 5 summary", () => {
+  const render_summary = (reg: Record<string, unknown>) => {
+    const Stub = stub(vi.fn(), reg);
+    return render(<Stub initialEntries={[`/register/${RID}/5`]} />);
+  };
+
   test("a refused submit keeps the summary up and says why beside Continue", async () => {
     const Stub = stub(() => resp.fail(409, CLAIMED));
     const screen = await render(
@@ -116,6 +121,39 @@ describe("step 5 summary", () => {
     await expect
       .element(screen.getByRole("button", { name: "Continue", exact: true }))
       .toBeEnabled();
+  });
+
+  test("a sponsored application in review links to its open document, and says when all are signed", async () => {
+    const in_review = { status: "02", o_type: "us-model-c" };
+    const at = "2026-12-24T10:00:00.000Z";
+    const waiting = await render_summary(in_review);
+    await expect
+      .element(waiting.getByText(/We'll email you when there's a document/))
+      .toBeVisible();
+    expect(
+      waiting.getByRole("link", { name: /Go to your/ }).query()
+    ).toBeNull();
+    await cleanup();
+
+    // both open: the W-9 is the one the signing page shows first
+    const both = { ...in_review, w9_sent_at: at, fsa_released_at: at };
+    const w9_signed = { ...both, o_w9_doc_eid: "w9" };
+    for (const [reg, name] of [
+      [both, "Go to your W-9"],
+      [w9_signed, "Go to your agreement"],
+    ] as const) {
+      const sent = await render_summary(reg);
+      await expect
+        .element(sent.getByRole("link", { name }))
+        .toHaveAttribute("href", `/register/${RID}/sign`);
+      await cleanup();
+    }
+
+    const done = await render_summary({
+      ...w9_signed,
+      o_fsa_signed_doc_url: "https://s/signed",
+    });
+    await expect.element(done.getByText(/Everything is signed/)).toBeVisible();
   });
 });
 
@@ -142,19 +180,27 @@ describe("step 5 rows", () => {
       .toHaveAttribute("href", `/register/${RID}/details`);
   });
 
-  test.each(["501c3", "other"])(
-    "%s has no documents or project row",
-    async (o_type) => {
-      const Stub = stub(vi.fn(), { o_type });
-      const screen = await render(
-        <Stub initialEntries={[`/register/${RID}/5`]} />
-      );
+  test("an international project sends Documents to its own step", async () => {
+    const Stub = stub(vi.fn(), { o_type: "other" });
+    const screen = await render(
+      <Stub initialEntries={[`/register/${RID}/5`]} />
+    );
 
-      await expect
-        .element(screen.getByText("Banking", { exact: true }))
-        .toBeVisible();
-      expect(screen.getByText("Documents", { exact: true }).query()).toBeNull();
-      expect(screen.getByText("Project", { exact: true }).query()).toBeNull();
-    }
-  );
+    await expect
+      .element(update_of(screen, "Documents"))
+      .toHaveAttribute("href", `/register/${RID}/3`);
+  });
+
+  test("a 501(c)(3) has no documents or project row", async () => {
+    const Stub = stub(vi.fn(), { o_type: "501c3" });
+    const screen = await render(
+      <Stub initialEntries={[`/register/${RID}/5`]} />
+    );
+
+    await expect
+      .element(screen.getByText("Banking", { exact: true }))
+      .toBeVisible();
+    expect(screen.getByText("Documents", { exact: true }).query()).toBeNull();
+    expect(screen.getByText("Project", { exact: true }).query()).toBeNull();
+  });
 });

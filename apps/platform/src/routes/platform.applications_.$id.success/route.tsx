@@ -1,6 +1,7 @@
 import { Prompt } from "@better-giving/ui";
 import { useLocation, useNavigate, useOutletContext } from "react-router";
 import type { IReg } from "@/reg";
+import { open_docs } from "@/reg/schema";
 
 const SuccessPrompt = () => {
   const navigate = useNavigate();
@@ -17,7 +18,7 @@ const SuccessPrompt = () => {
         )
       }
     >
-      {reg.status === "01" ? "Signing allowed" : "Review submitted"}
+      {open_docs(reg).length > 0 ? "Document sent" : "Review submitted"}
     </Prompt>
   );
 };

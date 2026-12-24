@@ -1,3 +1,4 @@
+import { and } from "drizzle-orm";
 import { type ActionFunction, href, redirect } from "react-router";
 import { safeParse } from "valibot";
 import { get_session, to_auth } from "#/.server/auth";
@@ -7,39 +8,30 @@ import {
   is_2026_fsa_template,
 } from "#/.server/registration/gen-fsa-signing-url/template";
 import { reg_id_from_signer_eid } from "#/.server/registration/helpers";
+import { weld_data_create, weld_fn } from "#/.server/registration/weld-data";
 import {
   current_version,
-  wizard_exit,
+  sign_exit,
 } from "#/pages/registration/data/step-loader";
 import { roles } from "#/routes/_app.register.$reg_id._steps.1/constants";
+import { report_error } from "@/errors/report";
 import { resp } from "@/helpers/https";
-import { msg } from "@/queue";
-import type { IFsaSigner, IReg } from "@/reg";
+import type { IFsaDocs, IFsaSigner, IReg } from "@/reg";
 import { agreement_of } from "@/reg/agreement";
 import { Progress } from "@/reg/progress";
-import {
-  awaiting_fsa_review,
-  EDITABLE,
-  fs_details_type,
-  fsa_docs_or_signer,
-  type IFsaDocs,
-  needs_us_choice,
-  reg_id,
-  same_w9_payee,
-} from "@/reg/schema";
-import { FOREIGN_DOC, may_store_doc } from "$/doc-access";
+import { fsa_docs_or_signer, open_docs, reg_id } from "@/reg/schema";
 import { stripe as stripe_env } from "$/env";
-import { enqueue } from "$/kit/queue";
 import { db } from "$/pg/db";
 import {
   reg_fsa_packet,
   reg_get,
   reg_update_from,
+  w9_open,
 } from "$/pg/queries/registration";
 
 /** who signs, and over which answers: the row as it stands, with the
  * agreement form's answers on top when the form is what posted. undefined
- * when that leaves the agreement step unanswered. */
+ * when that leaves the agreement unanswered. */
 const signer_of = (
   reg: IReg,
   docs: IFsaDocs | undefined
@@ -74,78 +66,49 @@ const attachment_answered = (signer: IFsaSigner): boolean => {
   ].every((v) => v.trim().length > 0);
 };
 
-const same_answers = (
-  reg: Partial<Record<keyof IFsaDocs, string | null>>,
-  docs: IFsaDocs
-) =>
-  (Object.keys(docs) as (keyof IFsaDocs)[]).every(
-    (key) => (reg[key] ?? "") === (docs[key] ?? "")
-  );
+/** the w-9 weld a path b applicant signs. a literal, never read off the
+ * request. anvil sends the signer from it to `/register/w9-signed`. */
+const REG_W9_WELD = "reg-w9";
 
-const request_review = async (reg: IReg, docs: IFsaDocs) => {
-  const back = `${href("/register/:reg_id", { reg_id: reg.id })}/3`;
-  if (
-    awaiting_fsa_review(reg) &&
-    same_answers(reg, docs) &&
-    !reg.o_fsa_doc_eid &&
-    !reg.o_fsa_signing_url &&
-    !reg.o_fsa_signed_doc_url
-  ) {
-    // a retry after a failed enqueue must use the original queue dedupe key.
-    if (!reg.fsa_alerted_at) await enqueue(msg("reg-updated", reg));
-    return redirect(back);
-  }
+const CHANGED = "This application changed. Reload and try again.";
+
+/** opens the w-9 for the applicant. the minted eid is stored before the signer
+ * can reach the form, so `/register/w9-signed` has something to match the eid
+ * anvil hands back against. the applicant's own `user.w_form` is never
+ * touched. */
+const start_w9 = async (reg: IReg) => {
+  const weld = await weld_fn(REG_W9_WELD)
+    .then((w) => weld_data_create(w.eid))
+    .catch((err) => {
+      report_error(err, { reg_id: reg.id, during: "w-9 start" });
+    });
+  if (!weld)
+    return resp.fail(502, "We couldn't open the W-9. Try again later.");
+
   const { won, row } = await reg_update_from(
     db,
     reg.id,
-    EDITABLE,
-    {
-      ...docs,
-      status: "01",
-      fsa_review_requested_at: new Date().toISOString(),
-      fsa_released_at: null,
-      o_w9_weld_eid: null,
-      o_fsa_signing_url: null,
-      o_fsa_signed_doc_url: null,
-      o_fsa_doc_eid: null,
-      o_fsa_template_eid: null,
-      ...(!same_w9_payee(reg, { ...reg, ...docs }) && { o_w9_doc_eid: null }),
-    },
-    current_version(reg)
+    ["02"],
+    { o_w9_weld_eid: weld.eid },
+    and(w9_open, current_version(reg))
   );
-  if (!row) throw resp.status(409, "This application is no longer available.");
   if (!won) {
-    const exit = wizard_exit(row, 3);
+    const exit = row && sign_exit(row);
     if (exit) return redirect(exit);
-    if (
-      row.o_type !== reg.o_type ||
-      !row.fsa_review_requested_at ||
-      row.fsa_released_at ||
-      !same_answers(row, docs)
-    ) {
-      throw resp.status(409, "This application changed. Reload and try again.");
-    }
+    throw resp.status(409, CHANGED);
   }
-  if (won || !row.fsa_alerted_at) await enqueue(msg("reg-updated", row));
-  return redirect(back);
+  return redirect(weld.continueURL);
 };
 
-/** the step 3 documentation form and the sign-result page's retry both post
- * here: the first with the documents as json, the second with the signer eid
- * of a packet it wants reissued. */
+/** what the signing pages post: the agreement's answers as json, or, as form
+ * data, `doc=w9` to open the w-9 and the signer eid of a packet the
+ * sign-result page wants reissued. */
 export const action: ActionFunction = async ({ request, params, url }) => {
   const { user } = await get_session(request);
   if (!user) return to_auth(url);
 
-  const content_type = request.headers.get("content-type");
-  const payload =
-    content_type === "application/json"
-      ? await request.json()
-      : await request.formData().then((fv) => fv.get("signer_eid")?.toString());
-
-  const p1 = safeParse(fsa_docs_or_signer, payload);
-  if (p1.issues) throw resp.status(400, p1.issues[0].message);
-  const docs_or_eid = p1.output;
+  const is_json = request.headers.get("content-type") === "application/json";
+  const form = is_json ? undefined : await request.formData();
 
   const p2 = safeParse(reg_id, params.reg_id);
   if (p2.issues) throw resp.status(400, p2.issues[0].message);
@@ -156,32 +119,34 @@ export const action: ActionFunction = async ({ request, params, url }) => {
   if (reg.r_id !== user.email && user.role !== "admin") {
     throw resp.status(403);
   }
-  if (typeof docs_or_eid !== "string") {
-    const { o_proof_of_reg: por, r_proof_of_identity: poi } = docs_or_eid;
-    const own =
-      (por == null || may_store_doc(user.id, por, reg.o_proof_of_reg)) &&
-      (poi == null || may_store_doc(user.id, poi, reg.r_proof_of_identity));
-    if (!own) throw resp.status(400, FOREIGN_DOC);
+
+  const exit = sign_exit(reg);
+  if (exit) return redirect(exit);
+  const page = href("/register/:reg_id/sign", { reg_id: rid });
+  const open = open_docs(reg);
+
+  if (form?.get("doc") === "w9") {
+    // signed in another tab: the page shows what is left
+    if (!open.includes("w9")) return redirect(page);
+    // the applicant signs the w-9; staff never sign one in their name
+    if (reg.r_id !== user.email) throw resp.status(403);
+    return start_w9(reg);
   }
 
-  // a packet for an application in review or approved is one nobody should be
-  // signing. the packet write re-checks it.
-  const exit = wizard_exit(reg, 3);
-  if (exit) return redirect(exit);
-  if (needs_us_choice(reg)) {
-    return redirect(href("/register/:reg_id/identity", { reg_id: rid }));
-  }
-  const docs = typeof docs_or_eid === "string" ? undefined : docs_or_eid;
-  if (
-    fs_details_type(reg.o_type) &&
-    (!reg.fsa_released_at || (docs && !same_answers(reg, docs)))
-  ) {
-    if (!docs)
-      return redirect(`${href("/register/:reg_id", { reg_id: rid })}/3`);
-    // saving closes signing, so the W-9 a released project signs isn't due yet
-    if (!signer_of({ ...reg, fsa_released_at: null }, docs))
-      throw resp.status(400, "Answer every question on the agreement.");
-    return request_review(reg, docs);
+  const p1 = safeParse(
+    fsa_docs_or_signer,
+    form ? form.get("signer_eid")?.toString() : await request.json()
+  );
+  if (p1.issues) throw resp.status(400, p1.issues[0].message);
+  const docs_or_eid = p1.output;
+  if (!open.includes("fsa")) return redirect(page);
+
+  let docs: IFsaDocs | undefined;
+  if (typeof docs_or_eid !== "string") {
+    const { o_registration_number, ...rest } = docs_or_eid;
+    // the other types gave theirs in the application, and staff reviewed it
+    docs =
+      reg.o_type === "us-model-c" ? { ...rest, o_registration_number } : rest;
   }
   const template_eid = fsa_template_eid(reg.o_type);
   if (!template_eid)
@@ -194,16 +159,13 @@ export const action: ActionFunction = async ({ request, params, url }) => {
     !signer ||
     (is_2026_fsa_template(template_eid) && !attachment_answered(signer))
   ) {
-    // the retry has no form of its own: the missing answers are on step 3
-    if (typeof docs_or_eid === "string") {
-      return redirect(`${href("/register/:reg_id", { reg_id: rid })}/3`);
-    }
+    // the retry has no form of its own: what is missing is on the signing page
+    if (!docs) return redirect(page);
     throw resp.status(
       400,
       "Answer every question on the agreement, then sign."
     );
   }
-
   if (
     typeof docs_or_eid === "string" &&
     (await reg_id_from_signer_eid(docs_or_eid)) !== rid
@@ -220,26 +182,20 @@ export const action: ActionFunction = async ({ request, params, url }) => {
     template_eid
   );
 
-  /* the packet anvil just minted asserts the identity read above. a reset
-   * committing while it was being minted leaves the row carrying a different
-   * one, so the packet is dropped rather than recorded; so is one for a row
-   * submitted meanwhile, which goes where the step loader would send it. */
+  /* the packet anvil just minted asserts the identity read above. one minted
+   * for a row that changed or was rejected meanwhile is dropped rather than
+   * recorded. */
   const packet = await reg_fsa_packet(rid, reg.updated_at, {
-    ...(typeof docs_or_eid === "string" ? {} : docs_or_eid),
+    ...docs,
     o_fsa_signing_url: signing_url,
     o_fsa_doc_eid: doc_eid,
-    // an international applicant keeps the agreement they signed until the new
-    // one is
-    ...(fs_details_type(reg.o_type) && { o_fsa_signed_doc_url: null }),
     o_fsa_template_eid: template_eid,
   });
   if (!packet.won) {
-    const moved = packet.row && wizard_exit(packet.row, 3);
+    const moved = packet.row && sign_exit(packet.row);
     if (moved) return redirect(moved);
-    throw resp.status(409, "application changed while signing");
+    throw resp.status(409, CHANGED);
   }
-
-  await enqueue(msg("reg-updated", packet.row));
 
   return redirect(signing_url);
 };

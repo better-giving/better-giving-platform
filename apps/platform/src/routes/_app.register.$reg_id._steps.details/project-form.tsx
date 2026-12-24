@@ -1,6 +1,5 @@
 import {
   Actions,
-  ExtLink,
   Field,
   FileDropzone,
   Label,
@@ -13,7 +12,7 @@ import {
 } from "@better-giving/ui";
 import { dollar } from "@better-giving/ui/masks";
 import { valibotResolver } from "@hookform/resolvers/valibot";
-import { Plus, SquareArrowOutUpRight } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   type SubmitHandler,
@@ -21,13 +20,12 @@ import {
   useForm,
   useWatch,
 } from "react-hook-form";
-import { NavLink, useFetcher, useNavigate } from "react-router";
+import { NavLink, useNavigate } from "react-router";
 import { upload_document } from "#/helpers/upload-file";
 import { doc_href } from "@/docs";
 import { report_error } from "@/errors/report";
 import type { IReg, TRegUpdate } from "@/reg";
 import { steps } from "@/reg/routes";
-import { may_pay_person } from "@/reg/schema";
 import {
   document_hint,
   dollars,
@@ -56,17 +54,9 @@ interface IPersonDialog {
   person?: IPersonFv;
 }
 
-/** the w-9 signs on anvil, a full page away: the draft keeps this tab's
- * entries and restores them on return */
-const draft_key = (reg_id: string) => `reg-project-draft:${reg_id}`;
-
-const w9_status = (reg: IReg) =>
-  reg.o_w9_doc_eid ? true : reg.fsa_released_at ? false : null;
-
 const defaults_of = (reg: IReg): IProjectFv => {
   return {
     people: reg.o_responsible_individuals ?? [],
-    w9_signed: w9_status(reg),
     budget_mode: (reg.o_budget_doc
       ? "upload"
       : reg.o_budget_amount != null
@@ -103,22 +93,16 @@ const update_of = (fv: IProjectFv): TRegUpdate => {
   };
 };
 
-const answers_changed = (fv: IProjectFv, reg: IReg) =>
-  JSON.stringify(update_of(fv)) !== JSON.stringify(update_of(defaults_of(reg)));
-
 const validate_project = valibotResolver(project_fv);
 
-/** path b: who runs the project, its w-9, its budget, and whose name the
- * payout account is in */
+/** path b: who runs the project, its budget, and whose name the payout account
+ * is in */
 export function ProjectForm({ reg, done, ...step }: IProjectForm) {
   const navigate = useNavigate();
-  const w9 = useFetcher<{ status: number; message: string }>();
   const {
     control,
     register,
     handleSubmit,
-    getValues,
-    setValue,
     formState: { errors, isDirty },
   } = useForm<IProjectFv>({
     // keep both budget drafts in the form, but validate only the chosen one.
@@ -126,9 +110,6 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
       validate_project(
         {
           ...values,
-          // saving a change withdraws the release, and can clear a signed w-9,
-          // so the w-9 waits for the next release
-          w9_signed: answers_changed(values, reg) ? null : w9_status(reg),
           ...(values.budget_mode === "upload"
             ? { budget_amount: "", budget_costs: "" }
             : { budget_doc: "" }),
@@ -147,9 +128,6 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
   const add_ref = useRef<HTMLButtonElement>(null);
   const removed = useRef<number | null>(null);
   const people_error_id = useId();
-  const { field: w9_signed } = useController({ control, name: "w9_signed" });
-  const w9_error_id = useId();
-  const w9_failed_id = useId();
 
   const edit_button = (index: number) =>
     people_ref.current?.children[index]?.querySelector("button") ?? null;
@@ -164,8 +142,8 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
   }, [people.value]);
 
   // a failed submit focuses the first invalid field in the order the names
-  // were first registered, so the names after `people` and `w9_signed` are
-  // registered here, in the order they render
+  // were first registered, so the names after `people` are registered
+  // here, in the order they render
   register("budget_mode");
   const { field: budget_doc } = useController({ control, name: "budget_doc" });
   const { field: budget_amount } = useController({
@@ -214,58 +192,16 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
     control,
     name: ["budget_mode", "payout"],
   });
-  const legal_name_only = !may_pay_person(reg.o_legal_entity_type);
-  const personal_account = legal_name_only && payout === "person";
   const legal_name = reg.o_legal_name?.trim();
   const names = [...new Set(people.value.map((p) => p.name))];
 
-  // a draft saved on the way to the w-9 is read once, on arrival, and comes
-  // back as changes, so the form saves it on Continue
-  useEffect(() => {
-    const key = draft_key(reg.id);
-    const saved = sessionStorage.getItem(key);
-    if (!saved) return;
-    sessionStorage.removeItem(key);
-    if (!reg.fsa_released_at && !reg.o_w9_doc_eid) return;
-    const { w9_signed: _, ...rest } = JSON.parse(saved) as IProjectFv;
-    for (const [k, val] of Object.entries(rest)) {
-      setValue(k as keyof typeof rest, val, { shouldDirty: true });
-    }
-  }, [reg.id, reg.fsa_released_at, reg.o_w9_doc_eid, setValue]);
-
-  const w9_failed =
-    w9.state === "idle" && w9.data && "message" in w9.data
-      ? w9.data.message
-      : undefined;
-  useEffect(() => {
-    if (w9_failed) sessionStorage.removeItem(draft_key(reg.id));
-  }, [w9_failed, reg.id]);
-
-  // Back from the w-9 can restore this page as it was left, still opening and
-  // with its answers in place, so the draft isn't needed
-  const { reset: reset_w9 } = w9;
-  useEffect(() => {
-    const on_show = (e: PageTransitionEvent) => {
-      if (!e.persisted) return;
-      sessionStorage.removeItem(draft_key(reg.id));
-      reset_w9();
-    };
-    window.addEventListener("pageshow", on_show);
-    return () => window.removeEventListener("pageshow", on_show);
-  }, [reset_w9, reg.id]);
-
-  const start_w9 = () => {
-    sessionStorage.setItem(draft_key(reg.id), JSON.stringify(getValues()));
-    w9.submit({}, { method: "POST", action: `/register/${reg.id}/w9-start` });
-  };
-
   const uploading_budget = budget_doc.value === "loading";
-  const leaving = step.busy || w9.state !== "idle";
+  const leaving = step.busy;
   const busy = leaving || uploading_budget;
 
   const submit: SubmitHandler<IProjectFv> = (fv) => {
-    if (busy || personal_account) return;
-    if (!isDirty && done) return navigate(`../${steps.fsa}`);
+    if (busy) return;
+    if (!isDirty && done) return navigate(`../${steps.banking}`);
     step.submit(update_of(fv));
   };
 
@@ -276,13 +212,6 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
         onSubmit={handleSubmit(submit, step.clear_refusal)}
       >
         <h2 className="text-xl mb-2">Project details</h2>
-        {(reg.o_fsa_signed_doc_url || reg.fsa_released_at) && (
-          <p className="text-sm text-gray-11">
-            {reg.o_fsa_signed_doc_url
-              ? "If you change anything here, we'll review the application again and you'll need to sign the agreement again."
-              : "If you change anything here, we'll review the application again before you can sign."}
-          </p>
-        )}
 
         <h3 className="text-lg mt-10 mb-1">Responsible individuals</h3>
         <p className="text-sm text-gray-11 mb-4">
@@ -344,76 +273,6 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
           <p id={people_error_id} role="alert" className="field-err mt-1">
             {errors.people.message}
           </p>
-        )}
-
-        {(reg.fsa_released_at || reg.o_w9_doc_eid) && (
-          <>
-            <h3 className="text-lg mt-10 mb-3">Tax form</h3>
-            <Label required className="mb-1">
-              W-9
-            </Label>
-            {!reg.o_w9_doc_eid && (
-              <p className="text-sm text-gray-11 mb-3">
-                You'll fill it in and sign it on Anvil, our e-signature
-                provider, then come back here.
-              </p>
-            )}
-            {reg.o_w9_doc_eid ? (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-                <span className="font-medium">W-9 signed</span>
-                <ExtLink
-                  href={`/api/anvil-doc/${reg.o_w9_doc_eid}`}
-                  className="link inline-flex items-center gap-1"
-                >
-                  Download
-                  <SquareArrowOutUpRight className="size-3.5" aria-hidden />
-                </ExtLink>
-                {reg.fsa_released_at && (
-                  <button
-                    type="button"
-                    className="link disabled:text-gray-11"
-                    disabled={busy}
-                    aria-describedby={w9_failed ? w9_failed_id : undefined}
-                    onClick={start_w9}
-                  >
-                    <LoadText is_loading={w9.state !== "idle"} text="Opening..">
-                      Sign again
-                    </LoadText>
-                  </button>
-                )}
-              </div>
-            ) : (
-              <button
-                ref={w9_signed.ref}
-                type="button"
-                className="btn btn-secondary"
-                disabled={busy}
-                aria-describedby={
-                  [
-                    errors.w9_signed?.message ? w9_error_id : undefined,
-                    w9_failed ? w9_failed_id : undefined,
-                  ]
-                    .filter(Boolean)
-                    .join(" ") || undefined
-                }
-                onClick={start_w9}
-              >
-                <LoadText is_loading={w9.state !== "idle"} text="Opening..">
-                  Fill and sign W-9
-                </LoadText>
-              </button>
-            )}
-            {errors.w9_signed?.message && !reg.o_w9_doc_eid && (
-              <p id={w9_error_id} role="alert" className="field-err mt-1">
-                {errors.w9_signed.message}
-              </p>
-            )}
-            {w9_failed && (
-              <p id={w9_failed_id} role="alert" className="field-err mt-1">
-                {w9_failed}
-              </p>
-            )}
-          </>
         )}
 
         <h3 className="text-lg mt-10 mb-3">Project budget</h3>
@@ -498,11 +357,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
           // own `disabled` as unchecked, which would drop the choice
           disabled={leaving}
           name="payout"
-          error={
-            personal_account
-              ? "choose the legal name on your agreement"
-              : errors.payout?.message
-          }
+          error={errors.payout?.message}
         >
           <div className="grid gap-1">
             <Radio
@@ -510,19 +365,18 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
               value="grantee"
               classes="items-start py-0.5 [&>input]:mt-0.5"
             >
-              The legal name on your agreement{legal_name && `: ${legal_name}`}
+              The project's own legal name{legal_name && `: ${legal_name}`}
             </Radio>
             <Radio
               {...register("payout")}
               value="person"
-              disabled={legal_name_only}
               classes="items-start py-0.5 [&>input]:mt-0.5"
             >
               A responsible individual (unincorporated groups only)
             </Radio>
           </div>
         </RadioGroup>
-        {!legal_name_only && payout === "person" && (
+        {payout === "person" && (
           <Select<string>
             ref={payout_person.ref}
             disabled={leaving}
@@ -562,7 +416,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
             Back
           </NavLink>
           <button
-            disabled={busy || personal_account}
+            disabled={busy}
             type="submit"
             className="min-w-32 btn btn-primary"
           >

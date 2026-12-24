@@ -28,7 +28,8 @@ export function Stocks(props: StocksDonationDetails) {
   const shares = ru_vdec(tipv + +props.ticker.amount, props.ticker.usdpu);
   const url = `${don.base_url}${path}`;
   const project = don.config?.campaign_url ?? url;
-  const reference = don.config?.campaign_name ?? don.recipient.name;
+  const grantee = don.recipient.name;
+  const reference = don.config?.campaign_name ?? grantee;
 
   const instructions_text = [
     `Shares: ${shares}`,
@@ -178,7 +179,7 @@ export function Stocks(props: StocksDonationDetails) {
       )}
 
       <DonationTerms
-        recipient={don.recipient}
+        endowName={grantee}
         classes="mt-5 border-t border-hairline pt-4"
       />
     </div>

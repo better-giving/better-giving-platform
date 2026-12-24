@@ -30,23 +30,23 @@ describe("donation receipt mail", () => {
   });
 
   /** the receipt `build_receipt` mails for a $250 gift to one nonprofit, as plain text */
-  const receipt_text = (via: string, extras = { tip: 0, fee_allowance: 0 }) =>
+  const receipt_text = (via: string) =>
     render(
       dr.template(
         to_receipt(
           {
             id: "don-9",
             to_id: "20",
-            to_name: "Freegan Food Foundation Inc.",
+            to_name: "Freegan Food Foundation",
             to_type: "npo",
             created_at: "2026-10-03T00:00:00.000Z",
-            amount: { base: 250, ...extras },
+            amount: { base: 250, tip: 0, fee_allowance: 0 },
             upusd: 1,
             currency: "USD",
             via,
           },
           [20],
-          [{ id: 20, name: "Freegan Food Foundation Inc." }],
+          [{ id: 20, name: "Freegan Food Foundation" }],
           {
             from: { first_name: "Jane", full_name: "Jane Doe" },
             tax_receipt_id: "R-9",
@@ -57,35 +57,6 @@ describe("donation receipt mail", () => {
       ).node,
       { plainText: true }
     );
-
-  test("a nonprofit gift names the recommendation and who decides the grant", async () => {
-    const text = await receipt_text("stripe:card", {
-      tip: 10,
-      fee_allowance: 5,
-    });
-
-    expect(text).toContain(
-      "donation to Better Giving, recommended for Freegan Food Foundation Inc. Your support"
-    );
-    expect(text).toContain(
-      "You recommended this donation for Freegan Food Foundation Inc. Better Giving has exclusive legal control over it and makes the final decision on grants."
-    );
-  });
-
-  test("a direct gift thanks the donor without a grant recommendation", async () => {
-    const { node } = dr.template({
-      ...data,
-      to_name: "Better Giving",
-      is_bg: true,
-      lines: [
-        { kind: "beneficiary", name: "Better Giving", amount: data.amount },
-      ],
-    });
-    const text = await render(node, { plainText: true });
-
-    expect(text).toContain("generous donation. Your support for Better Giving");
-    expect(text).not.toContain("You recommended");
-  });
 
   test("a settled stock gift reads as securities sold, keeps its USD total, and drops the cash deduction claim", async () => {
     const text = await receipt_text("stocks");

@@ -12,18 +12,17 @@ import { use_step_submit } from "./step-notice";
 
 export { ErrorBoundary } from "#/components/error";
 
-/** the u.s. fiscal sponsorship paths' step before the agreement: documents
- * for path a, the project for path b. it opens once org details is done, as
- * the agreement does; any other type goes to the agreement, whose own loader
- * sends a 501(c)(3) on to banking. */
+/** the u.s. fiscal sponsorship paths' step 3: documents for path a, the
+ * project for path b. any other type goes to `/3`, whose own loader sends a
+ * 501(c)(3) on to banking. */
 export const loader = async (args: Route.LoaderArgs) => {
   const res = await step_loader(3)(args);
   if (res instanceof Response) return res;
-  if (!fs_details_type(res.o_type)) return redirect(`../${steps.fsa}`);
+  if (!fs_details_type(res.o_type)) return redirect(`../${steps.fs_docs}`);
   return res;
 };
 
-export const action = update_action(steps.fsa);
+export const action = update_action(steps.banking);
 
 export default function Page({ loaderData: reg }: Route.ComponentProps) {
   const { connect_routing } = useRouteLoaderData(

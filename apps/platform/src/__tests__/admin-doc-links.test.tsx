@@ -67,7 +67,7 @@ describe("admin document links", () => {
       through_docs("bank-ccc.pdf")
     );
     // not a stored document: `/api/docs` would refuse it, so its own link is used
-    expect(href_of(link_to(screen, /signed\.pdf/))).toBe(FSA);
+    expect(href_of(link_to(screen, /^open agreement$/i))).toBe(FSA);
   });
 
   test("the application review still links the bank statement when the payout provider is down", async () => {

@@ -273,7 +273,6 @@ describe("update_action — fiscal sponsorship details", () => {
     o_budget_costs: "Supplies",
     o_payout_holder_type: "person",
     o_payout_holder_name: person.name,
-    o_w9_doc_eid: "w9",
   } satisfies Partial<typeof registrations.$inferInsert>;
   const corporation = {
     o_type: "us-npo-no-irs-letter",
@@ -286,6 +285,18 @@ describe("update_action — fiscal sponsorship details", () => {
     o_ein_letter: OWN_DOC,
     o_project_budget_summary: "Supplies",
     o_project_individuals: "Jane Doe",
+  } as const;
+
+  const international = {
+    o_type: "other",
+    o_hq_country: "Kenya",
+    o_registration_number: "ke-1",
+    o_legal_entity_type: "Trust",
+    o_project_description: "Clean water",
+    o_proof_of_reg: OWN_DOC,
+    r_proof_of_identity: OWN_DOC,
+    r_org_role: "other",
+    r_org_role_other: "Lead trustee",
   } as const;
 
   const signed = (details: Partial<typeof registrations.$inferInsert>) =>
@@ -308,9 +319,8 @@ describe("update_action — fiscal sponsorship details", () => {
       o_project_activities: "Tutoring",
       o_project_locations: "Schools",
       o_results_publication: "Blog",
-      fsa_review_requested_at: SEEN_AT,
-      fsa_released_at: SEEN_AT,
-      fsa_alerted_at: SEEN_AT,
+      // an editable application has nothing sent
+      fsa_released_at: null,
       o_fsa_template_eid: "first-template",
       o_fsa_signing_url: "https://anvil.test/sign",
       o_fsa_signed_doc_url: "https://anvil.test/download/doc",
@@ -331,75 +341,6 @@ describe("update_action — fiscal sponsorship details", () => {
       } as any)
     );
 
-  test.each([
-    ["project", project, { o_budget_amount: 500 }],
-    ["corporation", corporation, { o_incorporation_state: "Iowa" }],
-  ] as const)(
-    "keeps the signed agreement and returns to the summary for unchanged %s details",
-    async (_, details, answers) => {
-      await signed(details);
-
-      const res = await save(answers);
-
-      expect(res.headers.get("location")).toBe("../5");
-      expect(await reg_get(RID)).toMatchObject({
-        o_fsa_signing_url: "https://anvil.test/sign",
-        o_fsa_signed_doc_url: "https://anvil.test/download/doc",
-        o_fsa_doc_eid: "doc",
-        o_fsa_template_eid: "first-template",
-        fsa_released_at: SEEN_AT,
-      });
-    }
-  );
-
-  test.each([
-    [
-      "signer role",
-      project,
-      { update_type: "contact", r_org_role_other: "Trustee" },
-    ],
-    ["name", project, { update_type: "contact", r_first_name: "Jill" }],
-    [
-      "agreement",
-      project,
-      { update_type: "fsa-doc", o_project_purpose: "Arts" },
-    ],
-    [
-      "identity document",
-      project,
-      {
-        o_responsible_individuals: [
-          { ...person, id_doc: `${STORE}/docs/u-1/photo.pdf` },
-        ],
-      },
-    ],
-    [
-      "certificate",
-      corporation,
-      { o_good_standing_cert: `${STORE}/docs/u-1/new-cert.pdf` },
-    ],
-    ["budget", project, { o_budget_amount: 600 }],
-  ] as const)(
-    "changing %s before signing resets the release but preserves the alert",
-    async (_, details, edit) => {
-      await signed({
-        ...details,
-        o_w9_weld_eid: "pending",
-        o_fsa_doc_eid: null,
-        o_fsa_template_eid: null,
-        o_fsa_signing_url: null,
-        o_fsa_signed_doc_url: null,
-      });
-      expect((await save(edit)).status).toBe(302);
-      expect(await reg_get(RID)).toMatchObject({
-        o_w9_weld_eid: null,
-        fsa_review_requested_at: null,
-        fsa_released_at: null,
-        fsa_alerted_at: SEEN_AT,
-      });
-    }
-  );
-
   test("the org step cannot move a project to another country", async () => {
     await signed(project);
     expect(
@@ -409,112 +350,51 @@ describe("update_action — fiscal sponsorship details", () => {
   });
 
   test.each([
-    ["the account holder", { o_payout_holder_type: "grantee" }, null],
-    ["the budget", { o_budget_amount: 600 }, "w9"],
-    [
-      "the entity type",
-      { update_type: "fsa-doc", o_legal_entity_type: "Individual" },
-      null,
-    ],
-    [
-      "the tax number",
-      { update_type: "fsa-doc", o_registration_number: "987654321" },
-      null,
-    ],
-    [
-      "the project's purpose",
-      { update_type: "fsa-doc", o_project_purpose: "Arts" },
-      "w9",
-    ],
-    [
-      "the paid person",
-      {
-        o_responsible_individuals: [
-          person,
-          { ...person, name: "Sam Lee", email: "sam@test.com" },
-        ],
-        o_payout_holder_name: "Sam Lee",
-      },
-      null,
-    ],
-    [
-      "the legal name while a person is paid",
-      { update_type: "fsa-doc", o_legal_name: "Renamed Org" },
-      "w9",
-    ],
-  ] as const)(
-    "changing %s keeps the signed W-9 only while it names the same payee",
-    async (_, edit, w9) => {
-      await signed(project);
-      expect((await save(edit)).status).toBe(302);
-      expect(await reg_get(RID)).toHaveProperty("o_w9_doc_eid", w9);
-    }
-  );
-
-  test.each([
-    ["a new signer name clears", { r_first_name: "Jill" }, null],
-    [
-      "a role described in other words keeps",
-      { r_org_role_other: "Trustee" },
-      "https://anvil.test/download/doc",
-    ],
+    ["a new signer name", { r_first_name: "Jill" }],
+    ["a role described in other words", { r_org_role_other: "Trustee" }],
   ])(
-    "international: %s the signed agreement, and the save goes to the summary",
-    async (_, edit, signed_doc) => {
-      await signed({
-        o_type: "other",
-        o_hq_country: "Kenya",
-        o_registration_number: "KE-1",
-        o_legal_entity_type: "Trust",
-        o_project_description: "Clean water",
-        o_proof_of_reg: OWN_DOC,
-        r_proof_of_identity: OWN_DOC,
-        r_org_role: "other",
-        r_org_role_other: "Lead trustee",
-        fsa_review_requested_at: null,
-        fsa_released_at: null,
-        fsa_alerted_at: null,
-      });
+    "international: %s clears the signed agreement, and the save goes to the summary",
+    async (_, edit) => {
+      await signed(international);
 
       const res = await save({ update_type: "contact", ...edit });
 
       expect(res.headers.get("location")).toBe("../5");
       expect(await reg_get(RID)).toMatchObject({
         ...edit,
-        o_fsa_signed_doc_url: signed_doc,
+        o_fsa_signed_doc_url: null,
       });
     }
   );
 
-  test("a new payee clears the signed W-9 when there is no release left to reset", async () => {
-    await signed({
-      ...project,
-      fsa_review_requested_at: null,
-      fsa_released_at: null,
-      o_fsa_template_eid: null,
-      o_fsa_signing_url: null,
-      o_fsa_signed_doc_url: null,
-      o_fsa_doc_eid: null,
-    });
-    expect((await save({ o_payout_holder_type: "grantee" })).status).toBe(302);
-    expect(await reg_get(RID)).toHaveProperty("o_w9_doc_eid", null);
-  });
+  // the documents step posts all three fields, changed or not
+  test.each([
+    ["another registration document", `${STORE}/docs/u-1/new-reg.pdf`, true],
+    ["the same documents", OWN_DOC, false],
+  ])(
+    "international: saving %s takes back only an agreement signed over others",
+    async (_, o_proof_of_reg, revoked) => {
+      await signed(international);
 
-  test("an agreement edit through a step save also revokes the signed packet", async () => {
-    await signed(project);
-    const res = await save({
-      update_type: "fsa-doc",
-      o_project_purpose: "Arts",
-    });
-    expect(res.headers.get("location")).toBe("../3");
-    expect(await reg_get(RID)).toMatchObject({
-      o_project_purpose: "Arts",
-      o_fsa_signing_url: null,
-      o_fsa_signed_doc_url: null,
-      o_fsa_doc_eid: null,
-      o_fsa_template_eid: null,
-    });
-  });
+      const res = await save({
+        update_type: "fsa-doc",
+        o_registration_number: international.o_registration_number,
+        r_proof_of_identity: international.r_proof_of_identity,
+        o_proof_of_reg,
+      });
+
+      expect(res.headers.get("location")).toBe("../5");
+      expect(await reg_get(RID)).toMatchObject({
+        o_proof_of_reg,
+        o_fsa_signing_url: revoked ? null : "https://anvil.test/sign",
+        o_fsa_signed_doc_url: revoked
+          ? null
+          : "https://anvil.test/download/doc",
+        o_fsa_doc_eid: revoked ? null : "doc",
+        o_fsa_template_eid: revoked ? null : "first-template",
+      });
+    }
+  );
 
   test.each([
     ["a project name for a person", { o_payout_holder_name: "Test Org" }],
@@ -533,16 +413,6 @@ describe("update_action — fiscal sponsorship details", () => {
       ...project,
       o_fsa_doc_eid: "doc",
     });
-  });
-
-  test("moves the account from a person to the grantee's legal name", async () => {
-    await signed(project);
-    const grantee = {
-      o_payout_holder_type: "grantee",
-      o_payout_holder_name: null,
-    };
-    expect((await save(grantee)).status).toBe(302);
-    expect(await reg_get(RID)).toMatchObject(grantee);
   });
 
   test("accepts an unanswered draft but refuses an incomplete holder choice", async () => {
@@ -604,38 +474,19 @@ describe("update_action — fiscal sponsorship details", () => {
     }
   );
 
-  test("an uploaded budget cannot coexist with a saved spending summary", async () => {
+  test("rejects a save that mixes in another path's fields", async () => {
     await signed(project);
-    const res = await save({ o_budget_doc: OWN_DOC });
+    const res = await save({
+      o_budget_amount: 700,
+      o_incorporation_state: "Maine",
+    });
     expect(res.status).toBe(400);
     expect(await reg_get(RID)).toMatchObject({
       ...project,
-      o_budget_doc: null,
       o_fsa_doc_eid: "doc",
     });
+    expect(enqueue).not.toHaveBeenCalled();
   });
-
-  test.each([
-    [
-      "project",
-      project,
-      { o_budget_amount: 700, o_incorporation_state: "Maine" },
-    ],
-    ["corporation", corporation, { o_budget_doc: OWN_DOC }],
-    ["501c3", { o_type: "501c3" }, { o_budget_amount: 400 }],
-    ["international", { o_type: "other" }, { o_incorporation_state: "Maine" }],
-  ] as const)(
-    "rejects fields from another path on %s",
-    async (_, details, edit) => {
-      await signed(details);
-      expect((await save(edit)).status).toBe(400);
-      expect(await reg_get(RID)).toMatchObject({
-        ...details,
-        o_fsa_doc_eid: "doc",
-      });
-      expect(enqueue).not.toHaveBeenCalled();
-    }
-  );
 
   test.each([
     ["budget", project, { o_budget_amount: 700 }],
@@ -649,20 +500,32 @@ describe("update_action — fiscal sponsorship details", () => {
       project,
       { o_responsible_individuals: [{ ...person, role: "Treasurer" }] },
     ],
+    [
+      "identity document",
+      project,
+      {
+        o_responsible_individuals: [
+          { ...person, id_doc: `${STORE}/docs/u-1/photo.pdf` },
+        ],
+      },
+    ],
     ["incorporation state", corporation, { o_incorporation_state: "Maine" }],
   ] as const)(
-    "a change to %s clears the signed agreement and returns to the agreement step",
+    "a change to %s is saved and returns to the summary",
     async (_, details, edit) => {
-      await signed(details);
-      const res = await save(edit);
-      expect(res.headers.get("location")).toBe("../3");
-      expect(await reg_get(RID)).toMatchObject({
-        ...edit,
-        ...(details === corporation && { o_jurisdiction: "Maine" }),
+      await signed({
+        ...details,
+        o_fsa_template_eid: null,
         o_fsa_signing_url: null,
         o_fsa_signed_doc_url: null,
         o_fsa_doc_eid: null,
-        o_fsa_template_eid: null,
+      });
+      const res = await save(edit);
+      expect(res.headers.get("location")).toBe("../5");
+      expect(await reg_get(RID)).toMatchObject({
+        ...details,
+        ...edit,
+        ...(details === corporation && { o_jurisdiction: "Maine" }),
       });
     }
   );

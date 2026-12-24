@@ -14,13 +14,11 @@ import { Progress } from "@/reg/progress";
 import { GRANT_UPDATE_TYPE, steps } from "@/reg/routes";
 import {
   EDITABLE,
-  fs_details_type,
   type IFsaDocs,
   type IResponsibleIndividual,
   type IUpdateFsDetails,
   reg_id,
   reg_update as reg_update_schema,
-  same_w9_payee,
   valid_payout_holder,
 } from "@/reg/schema";
 import {
@@ -34,6 +32,7 @@ import { enqueue } from "$/kit/queue";
 import { db } from "$/pg/db";
 import { npo_slug_taken } from "$/pg/queries/npo";
 import {
+  nothing_signed,
   reg_get,
   reg_update_from,
   type TRegAttrs,
@@ -187,41 +186,25 @@ export const update_action =
           : (upd8[key] ?? null) !== (reg[key] ?? null)
       );
 
-    const reviewed = fs_details_type(reg.o_type);
     const contact_changed =
       update_type === GRANT_UPDATE_TYPE &&
       (changed(reg.r_first_name, upd8.r_first_name) ||
         changed(reg.r_last_name, upd8.r_last_name) ||
         changed(reg.o_name, upd8.o_name) ||
         changed(reg.r_org_role, upd8.r_org_role) ||
-        (reviewed && changed(reg.r_org_role_other, upd8.r_org_role_other)));
+        changed(reg.r_org_role_other, upd8.r_org_role_other));
 
     const docs_changed =
       update_type === "fsa-doc" &&
       (Object.keys(fields) as (keyof IFsaDocs)[]).some(
         (key) => upd8[key] !== reg[key]
       );
-    const reset_agreement = reviewed
-      ? (reg.fsa_review_requested_at ||
-          reg.fsa_released_at ||
-          reg.o_fsa_signing_url ||
-          reg.o_fsa_doc_eid) &&
-        (details_changed || contact_changed || docs_changed)
-      : prog.fsa_url && contact_changed;
-    if (reset_agreement) {
-      attrs.fsa_review_requested_at = null;
-      attrs.fsa_released_at = null;
-      attrs.o_w9_weld_eid = null;
-      attrs.o_fsa_template_eid = null;
-      attrs.o_fsa_signing_url = null;
-      attrs.o_fsa_signed_doc_url = null;
-      // the eid is what `is_fsa_doc_eid` recognises the agreement by, so it is
-      // also what keeps the download open to anyone holding the link. leaving
-      // it behind revokes the record and not the capability.
-      attrs.o_fsa_doc_eid = null;
-    }
-    if (reg.o_w9_doc_eid && !same_w9_payee(reg, { ...reg, ...fields }))
-      attrs.o_w9_doc_eid = null;
+    // a stored international draft can hold an agreement: it stands for the
+    // answers it was signed over
+    const has_agreement =
+      reg.o_fsa_signing_url || reg.o_fsa_doc_eid || reg.o_fsa_signed_doc_url;
+    if (has_agreement && (details_changed || contact_changed || docs_changed))
+      Object.assign(attrs, nothing_signed);
 
     /* identity + its resets are change-identity.ts's, not a step's */
 
@@ -273,7 +256,6 @@ export const update_action =
       return redirect(check_email_url({ email: user.email, redirect_to: to }));
     }
 
-    if (reviewed && reset_agreement) return redirect(`../${steps.fsa}`);
     if (prog.step === 5 && !opts?.next_always)
       return redirect(`../${steps.summary}`);
     const to = `../${typeof next === "string" ? next : next(reg)}`;

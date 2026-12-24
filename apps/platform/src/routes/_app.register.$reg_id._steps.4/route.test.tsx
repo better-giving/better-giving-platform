@@ -684,7 +684,7 @@ describe("registration step 4: choose how you get paid", () => {
     };
 
     // the country is one stripe could route to (the seed's United States):
-    // sponsorship alone rules it out. the other types' fsa steps must be seeded
+    // sponsorship alone rules it out. its documents must be seeded
     // for the loader to let the applicant reach step 4.
     const sponsored = async () => {
       const id = await seed_step_4();
@@ -695,28 +695,22 @@ describe("registration step 4: choose how you get paid", () => {
           r_proof_of_identity: "https://example.com/id.pdf",
           o_proof_of_reg: "https://example.com/reg.pdf",
           o_registration_number: "REG-1",
-          o_project_description: "A project",
-          o_legal_entity_type: "association",
-          o_fsa_signing_url: "https://example.com/sign",
-          o_fsa_signed_doc_url: "https://example.com/signed.pdf",
         })
         .where(eq(registrations.id, id));
       return id;
     };
 
     it.each([
-      ["Unincorporated association", "person", "Maria Lopez", "Maria Lopez"],
-      ["Limited liability company", "grantee", null, "River Services LLC"],
+      ["person", "Maria Lopez", "the name of Maria Lopez"],
+      ["grantee", null, "the project's own legal name"],
     ] as const)(
       "names the required account holder and no schedule for a U.S. project (%s)",
-      async (entity, holder_type, holder, expected) => {
+      async (holder_type, holder, expected) => {
         const id = await seed_step_4();
         await test_db
           .current!.db.update(registrations)
           .set({
             o_type: "us-model-c",
-            fsa_review_requested_at: "2026-12-23T09:00:00.000Z",
-            fsa_released_at: "2026-12-23T10:00:00.000Z",
             o_ein: null,
             o_responsible_individuals: [
               {
@@ -726,29 +720,16 @@ describe("registration step 4: choose how you get paid", () => {
                 id_doc: "r2://private/docs/test-user-id/id.pdf",
               },
             ],
-            o_w9_doc_eid: "doc-group-1",
             o_budget_amount: 48000,
             o_payout_holder_type: holder_type,
             o_payout_holder_name: holder,
-            o_legal_name: "River Services LLC",
-            o_legal_entity_type: entity,
-            o_jurisdiction: "California",
-            o_project_name: "River cleanup",
-            o_project_purpose: "Clean the river",
-            o_project_activities: "Weekly cleanups",
-            o_project_locations: "Sacramento",
-            o_results_publication: "A yearly report",
-            o_fsa_signing_url: "https://example.com/sign",
-            o_fsa_signed_doc_url: "https://example.com/signed.pdf",
           })
           .where(eq(registrations.id, id));
         const screen = await render_step_4(id);
 
         await expect
-          .element(screen.getByText(/The bank account must be in the name of/))
-          .toHaveTextContent(
-            `The bank account must be in the name of ${expected}.`
-          );
+          .element(screen.getByText(/The bank account must be in/))
+          .toHaveTextContent(`The bank account must be in ${expected}.`);
 
         // staff send these payouts by hand, so the saved card names no schedule
         await submit_bank(screen).click();

@@ -896,99 +896,91 @@ describe("u.s. fiscal sponsorship applications", () => {
     o_fsa_signed_doc_url: "https://example.com/signed.pdf",
   };
 
-  it.each(["us-model-c", "us-npo-no-irs-letter"] as const)(
-    "offers only signing release on held %s applications",
-    async (o_type) => {
+  const SENT = "2026-12-23T10:00:00.000Z";
+
+  it.each([
+    ["to send", null, ""],
+    ["to send again", SENT, " again"],
+  ])(
+    "offers each unsigned document %s, and holds Approve",
+    async (_, sent_at, again) => {
       const id = await seed_reg({
         ...ALL_FIELDS,
         ...ATTACHMENT_A,
-        status: "01",
-        o_type,
-        o_bank_id: null,
-        o_bank_statement: null,
-        fsa_review_requested_at: "2026-12-23T09:00:00.000Z",
+        o_type: "us-model-c",
+        o_fsa_signed_doc_url: null,
+        w9_sent_at: sent_at,
+        fsa_released_at: sent_at,
       });
-      const screen = await render_review_live(id);
-      await expect.element(screen.getByText("Agreement review")).toBeVisible();
+      const screen = await render_review(id);
+
+      for (const [name, verdict] of [
+        [`Send W-9${again}`, "send-w9"],
+        [`Send agreement${again}`, "send-fsa"],
+      ]) {
+        const send = screen.getByRole("link", { name, exact: true });
+        await expect
+          .element(send)
+          .toHaveAttribute("href", `/platform/applications/${id}/${verdict}`);
+        await expect.element(send).not.toHaveAttribute("aria-disabled", "true");
+      }
       await expect
-        .element(screen.getByRole("link", { name: "Allow signing" }))
-        .toHaveAttribute("href", `/platform/applications/${id}/release`);
+        .element(screen.getByRole("link", { name: "Approve" }))
+        .toHaveAttribute("aria-disabled", "true");
       await expect
-        .element(screen.getByRole("link", { name: /^(Approve|Reject)$/ }))
-        .not.toBeInTheDocument();
-      await expect
-        .element(screen.getByText("Signed agreement"))
-        .not.toBeInTheDocument();
+        .element(screen.getByRole("link", { name: "Reject" }))
+        .not.toHaveAttribute("aria-disabled", "true");
+      expect(screen.getByText("Waiting for signature").elements()).toHaveLength(
+        sent_at ? 1 : 0
+      );
     }
   );
 
-  it("shows release without offering a final verdict while the applicant resumes", async () => {
+  it("opens Approve once every document is signed", async () => {
     const id = await seed_reg({
       ...ALL_FIELDS,
-      status: "01",
+      ...ATTACHMENT_A,
       o_type: "us-model-c",
-      o_bank_id: null,
-      fsa_released_at: "2026-12-23T10:00:00.000Z",
+      w9_sent_at: SENT,
+      o_w9_doc_eid: "w9-group-1",
+      fsa_released_at: SENT,
     });
-    const screen = await render_review_live(id);
-    await expect.element(screen.getByText("Signing allowed")).toBeVisible();
+    const screen = await render_review(id);
+
+    await expect.element(screen.getByText("Ready to approve")).toBeVisible();
+    const approve = screen.getByRole("link", { name: "Approve" });
     await expect
-      .element(screen.getByText("Not signed yet.", { exact: true }))
-      .toBeVisible();
-    await expect
-      .element(
-        screen.getByRole("link", { name: /^(Approve|Reject|Allow signing)$/ })
-      )
-      .not.toBeInTheDocument();
+      .element(approve)
+      .toHaveAttribute("href", `/platform/applications/${id}/approved`);
+    await expect.element(approve).not.toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("link", { name: /^Send/ }).query()).toBeNull();
   });
 
-  it("confirms a release as signing allowed, not as a submitted review", async () => {
+  it("holds back the documents while there is nothing to pay out to", async () => {
     const id = await seed_reg({
       ...ALL_FIELDS,
-      status: "01",
+      o_type: "us-model-c",
+      o_bank_id: null,
+      o_bank_statement: null,
+    });
+    const screen = await render_review_live(id);
+
+    for (const name of ["Send W-9", "Send agreement"]) {
+      await expect
+        .element(screen.getByRole("link", { name }))
+        .toHaveAttribute("aria-disabled", "true");
+    }
+  });
+
+  it("confirms the document was sent, not that a review was submitted", async () => {
+    const id = await seed_reg({
+      ...ALL_FIELDS,
       o_type: "us-model-c",
       fsa_released_at: "2026-12-23T10:00:00.000Z",
     });
     const screen = await render_review_from_list(id, "/success");
     await expect
-      .element(screen.getByRole("dialog").getByText("Signing allowed"))
-      .toBeVisible();
-  });
-
-  it("path b: shows whose name the account must be in while the agreement is reviewed", async () => {
-    await seed_user();
-    set_authed();
-    const id = await seed_reg({
-      ...ALL_FIELDS,
-      ...ATTACHMENT_A,
-      status: "01",
-      o_type: "us-model-c",
-      o_ein: null,
-      o_bank_id: null,
-      o_bank_statement: null,
-      o_stripe_account_id: null,
-      o_payout_holder_type: "person",
-      o_payout_holder_name: "Maria Lopez",
-      fsa_review_requested_at: "2026-12-23T10:00:00.000Z",
-    });
-    const screen = await render_review_live(id);
-    await expect
-      .element(screen.getByRole("link", { name: "Allow signing" }))
-      .toBeVisible();
-    await expect
-      .element(screen.getByText("Account must be in the name of"))
-      .toBeVisible();
-    await expect
-      .element(
-        screen.getByRole("definition").filter({ hasText: "Maria Lopez" })
-      )
-      .toBeVisible();
-    await expect
-      .element(
-        screen.getByText(
-          "Not signed yet. The applicant signs it once signing is allowed."
-        )
-      )
+      .element(screen.getByRole("dialog").getByText("Document sent"))
       .toBeVisible();
   });
 
@@ -1026,7 +1018,7 @@ describe("u.s. fiscal sponsorship applications", () => {
     await expect
       .element(screen.getByText(/U\.S\. individual, unincorporated group/))
       .toBeVisible();
-    const w9 = screen.getByRole("link", { name: "Signed W-9" });
+    const w9 = screen.getByRole("link", { name: "Open W-9" });
     await expect
       .element(w9)
       .toHaveAttribute("href", "/api/anvil-doc/w9-group-1");
@@ -1051,6 +1043,9 @@ describe("u.s. fiscal sponsorship applications", () => {
       .toBeVisible();
     // the payout provider's own holder name, to compare with the required one
     await expect
+      .element(screen.getByText("Name on the bank account"))
+      .toBeVisible();
+    await expect
       .element(screen.getByRole("definition").filter({ hasText: "Test Org" }))
       .toBeVisible();
   });
@@ -1073,68 +1068,31 @@ describe("u.s. fiscal sponsorship applications", () => {
     await expect.element(account).toMatchTextContent("River Services Inc.");
   });
 
-  it("path b: shows whose name the account is in on a stripe-only payout", async () => {
-    const id = await seed_reg({
-      ...ALL_FIELDS,
-      o_type: "us-model-c",
-      o_ein: null,
-      o_bank_id: null,
-      o_bank_statement: null,
-      o_stripe_account_id: "acct_only123",
-      o_payout_holder_type: "person",
-      o_payout_holder_name: "Maria Lopez",
-    });
-    const screen = await render_review_live(id);
+  it.each([
+    ["a stripe-only payout", "acct_only123", /stripe only/i],
+    ["no payout on file", null, "None on file (Stripe disconnected)"],
+  ])(
+    "path b: shows whose name the account must be in with %s",
+    async (_, o_stripe_account_id, payout) => {
+      const id = await seed_reg({
+        ...ALL_FIELDS,
+        o_type: "us-model-c",
+        o_ein: null,
+        o_bank_id: null,
+        o_bank_statement: null,
+        o_stripe_account_id,
+        o_payout_holder_type: "person",
+        o_payout_holder_name: "Maria Lopez",
+      });
+      const screen = await render_review_live(id);
 
-    await expect.element(screen.getByText(/stripe only/i)).toBeInTheDocument();
-    await expect
-      .element(screen.getByText("Account must be in the name of"))
-      .toBeVisible();
-    await expect.element(screen.getByText("Maria Lopez")).toBeVisible();
-  });
-
-  it("path b: shows whose name the account is in with no payout on file", async () => {
-    const id = await seed_reg({
-      ...ALL_FIELDS,
-      o_type: "us-model-c",
-      o_ein: null,
-      o_bank_id: null,
-      o_bank_statement: null,
-      o_stripe_account_id: null,
-      o_payout_holder_type: "person",
-      o_payout_holder_name: "Maria Lopez",
-    });
-    const screen = await render_review_live(id);
-
-    await expect
-      .element(screen.getByText("None on file (Stripe disconnected)"))
-      .toBeInTheDocument();
-    await expect
-      .element(screen.getByText("Account must be in the name of"))
-      .toBeVisible();
-    await expect.element(screen.getByText("Maria Lopez")).toBeVisible();
-  });
-
-  it("path b: a held project with a bank on file names the account holder once", async () => {
-    const id = await seed_reg({
-      ...ALL_FIELDS,
-      ...ATTACHMENT_A,
-      status: "01",
-      o_type: "us-model-c",
-      o_ein: null,
-      o_payout_holder_type: "person",
-      o_payout_holder_name: "Maria Lopez",
-      fsa_review_requested_at: "2026-12-23T10:00:00.000Z",
-    });
-    const screen = await render_review_live(id);
-
-    await expect
-      .element(screen.getByText("Name on the bank account"))
-      .toBeVisible();
-    await expect
-      .element(screen.getByText("Account must be in the name of"))
-      .toBeVisible();
-  });
+      await expect.element(screen.getByText(payout)).toBeInTheDocument();
+      await expect
+        .element(screen.getByText("Account must be in the name of"))
+        .toBeVisible();
+      await expect.element(screen.getByText("Maria Lopez")).toBeVisible();
+    }
+  );
 
   it("international: shows its registration number once", async () => {
     const id = await seed_reg({

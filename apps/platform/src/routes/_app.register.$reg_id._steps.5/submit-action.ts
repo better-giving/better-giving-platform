@@ -7,7 +7,8 @@ import { wizard_exit } from "#/pages/registration/data/step-loader";
 import { resp } from "@/helpers/https";
 import { msg } from "@/queue";
 import { Progress } from "@/reg/progress";
-import { EDITABLE, reg_id } from "@/reg/schema";
+import { routes } from "@/reg/routes";
+import { EDITABLE, needs_us_choice, reg_id } from "@/reg/schema";
 import { stripe as stripe_env } from "$/env";
 import { enqueue, in_dedupe_window } from "$/kit/queue";
 import { db } from "$/pg/db";
@@ -38,6 +39,9 @@ export const submit_action = async ({
   if (user.email !== reg.r_id && user.role !== "admin") {
     throw resp.status(403);
   }
+
+  // the summary has no error of its own for this: the choice is a page away
+  if (needs_us_choice(reg)) return redirect(`../${routes.identity}`);
 
   const routing_on = stripe_env.connect_routing;
   const prog = new Progress(reg, routing_on);

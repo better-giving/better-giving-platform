@@ -10,12 +10,12 @@ import { report_error } from "@/errors/report";
 import type { CompanyProperties, ContactProperties } from "@/hubspot";
 import type { IRegCreatedPayload } from "@/queue";
 import { Progress } from "@/reg/progress";
-import { awaiting_fsa_review, type IReg } from "@/reg/schema";
+import { all_signed, type IReg, sign_docs } from "@/reg/schema";
 import { send_email, send_email_or_throw } from "$/email";
 import { base_url, hubspot, stripe as stripe_env } from "$/env";
 import { bg_sales } from "$/kit/slack";
 import { wise } from "$/kit/wise";
-import { reg_claim_fsa_alert, reg_get } from "$/pg/queries/registration";
+import { reg_get } from "$/pg/queries/registration";
 import { REFERRALS, ROLES } from "./constants";
 import {
   create_deal,
@@ -110,23 +110,23 @@ export async function handle_reg_updated(reg: IReg) {
     cmp.country = o.o_hq_country;
   }
 
-  const dfsa = prog.docs_fsa;
-  if (dfsa?.r_proof_of_identity && ctp) {
+  const docs = prog.fs_docs;
+  if (docs?.r_proof_of_identity && ctp) {
     ctp.identification_documentation = doc_href(
-      dfsa.r_proof_of_identity,
+      docs.r_proof_of_identity,
       base_url
     );
   }
 
-  if (dfsa && cmp) {
-    if (dfsa.o_proof_of_reg) {
+  if (docs && cmp) {
+    if (docs.o_proof_of_reg) {
       cmp.proof_of_charity_registration_documentation = doc_href(
-        dfsa.o_proof_of_reg,
+        docs.o_proof_of_reg,
         base_url
       );
     }
-    if (dfsa.o_type !== "us-model-c" && dfsa.o_registration_number) {
-      cmp.ein_or_charity_registration_number = dfsa.o_registration_number;
+    if (docs.o_type !== "us-model-c" && docs.o_registration_number) {
+      cmp.ein_or_charity_registration_number = docs.o_registration_number;
     }
   }
 
@@ -147,26 +147,31 @@ export async function handle_reg_updated(reg: IReg) {
       fsa_signed.o_fsa_signed_doc_url;
   }
 
-  if (awaiting_fsa_review(reg) && (await reg_claim_fsa_alert(reg.id))) {
-    try {
-      await bg_sales.send_alert({
-        from: "Better Giving registration",
-        title: "A U.S. sponsorship application needs legal review",
-        body:
-          reg.o_type === "us-model-c"
-            ? "Expedite review of this applicant's agreement. Confirm the W-9 form is set up and both Terms are in effect before allowing signing."
-            : "Expedite review of the U.S. nonprofit agreement. Confirm both Terms are in effect before allowing signing.",
-        fields: [{ name: "Registration ID", value: reg.id }],
-        action: {
-          text: "Review application",
-          url: new URL(`/platform/applications/${reg.id}`, base_url).toString(),
-        },
-      });
-    } catch (err) {
-      report_error(err, { reg_id: reg.id, during: "sponsorship review alert" });
+  const docs_sent = sign_docs(reg).some((d) => d.sent_at);
+  if (reg.status === "02" && docs_sent) {
+    // the signature that completes the set; an earlier one tells staff nothing
+    if (all_signed(reg)) {
+      try {
+        await bg_sales.send_alert({
+          from: `registration lambda:${reg.env}`,
+          title: "Application signed and ready to approve",
+          fields: [
+            { name: "Registration id", value: reg.id },
+            { name: "NPO name", value: reg.o_name || "missing" },
+          ],
+          action: {
+            text: "Review application",
+            url: new URL(
+              `/platform/applications/${reg.id}`,
+              base_url
+            ).toString(),
+          },
+        });
+      } catch (err) {
+        report_error(err, { reg_id: reg.id, during: "signed alert" });
+      }
     }
-  }
-  if (reg.status === "02") {
+  } else if (reg.status === "02") {
     // at-most-once, so a refused post is reported and left: the deal and the
     // contact sync below still run.
     try {

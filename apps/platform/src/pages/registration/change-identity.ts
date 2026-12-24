@@ -29,6 +29,7 @@ import { enqueue } from "$/kit/queue";
 import { db } from "$/pg/db";
 import { npo_owned_by_regnum } from "$/pg/queries/npo";
 import {
+  nothing_signed,
   reg_get,
   reg_update_from,
   type TRegAttrs,
@@ -122,16 +123,7 @@ export const change_identity = async (
   if (replaced) {
     // an agreement signed against a different legal identity is not evidence
     // for this one, in either direction.
-    attrs.fsa_review_requested_at = null;
-    attrs.fsa_released_at = null;
-    attrs.o_w9_weld_eid = null;
-    attrs.o_fsa_template_eid = null;
-    attrs.o_fsa_signing_url = null;
-    attrs.o_fsa_signed_doc_url = null;
-    // and the eid with them: it is what `is_fsa_doc_eid` recognises the
-    // agreement by, so a surviving one keeps the superseded document
-    // downloadable by anyone holding its link.
-    attrs.o_fsa_doc_eid = null;
+    Object.assign(attrs, nothing_signed);
     // the answers that assert something about *the entity*: its legal name
     // and form, where it is organized, and its registration documents. The
     // project description and the registrant's own ID survive.
@@ -144,7 +136,6 @@ export const change_identity = async (
     attrs.o_good_standing_cert = null;
     attrs.o_ein_letter = null;
     if (switched && reg.o_type === "us-model-c") {
-      attrs.o_w9_doc_eid = null;
       attrs.o_responsible_individuals = null;
       attrs.o_payout_holder_type = null;
       attrs.o_payout_holder_name = null;

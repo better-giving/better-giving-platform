@@ -249,6 +249,8 @@ describe("to_receipt", () => {
       ctx
     );
 
+    // the non-bg wording thanks the donor for giving "via Better Giving to
+    // Better Giving"
     expect(r.is_bg).toBe(true);
     expect(r.to_name).toBe("Better Giving");
     expect(printed(r)).toEqual([

@@ -40,21 +40,14 @@ export const dollars = (x: string) => {
     : Number.NaN;
 };
 
-/** path b: who runs the project, its w-9, budget, and whose name the payout
- * account is in. null defers the w-9 until staff release, or until the next
- * release when an answer on a released project has changed. */
+/** path b: who runs the project, its budget, and whose name the payout account
+ * is in */
 export const project_fv = v.pipe(
   v.object({
     people: v.pipe(
       v.array(person_fv),
       v.minLength(1, "Add at least one person."),
       v.maxLength(MAX_PEOPLE, `Add at most ${MAX_PEOPLE} people.`)
-    ),
-    w9_signed: v.nullable(
-      v.pipe(
-        v.boolean(),
-        v.check((x) => x, "required")
-      )
     ),
     budget_mode: v.picklist(budget_modes, "required"),
     budget_doc: fileOutput(),

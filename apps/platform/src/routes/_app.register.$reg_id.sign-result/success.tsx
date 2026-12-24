@@ -10,6 +10,7 @@ import {
 } from "react-router";
 import type { Reg$IdData } from "#/pages/registration/types";
 import { Progress } from "@/reg/progress";
+import { all_signed } from "@/reg/schema";
 import type { SignerCompleteQueryParams } from "./types";
 
 const RECHECK_MS = 2_000;
@@ -24,9 +25,8 @@ export default function Success({
     "routes/_app.register.$reg_id"
   ) as Reg$IdData;
   const step = new Progress(reg, connect_routing).step;
-  // anvil can return the signer before its webhook saves the signature, and
-  // the bank step opens only once it is saved
-  const is_saved = step >= 4;
+  // anvil can return the signer before its webhook saves the signature
+  const is_saved = !!reg.o_fsa_signed_doc_url;
 
   const [gave_up, set_gave_up] = useState(false);
   useEffect(() => {
@@ -62,10 +62,16 @@ export default function Success({
             ? "Fiscal Sponsorship Agreement signature saved"
             : "Fiscal Sponsorship Agreement signed"}
         </h1>
+        {is_saved && reg.status === "02" && all_signed(reg) && (
+          <p className="mt-4">
+            Everything is signed. Your application is with us for final
+            approval.
+          </p>
+        )}
         {!is_saved && gave_up && (
           <p className="mt-4">
-            Your signature is taking longer than usual to save. You don't need
-            to sign again. Refresh this page in a few minutes.
+            Your signature is taking longer than usual to save. Check your
+            application in a few minutes.
           </p>
         )}
       </div>
@@ -78,7 +84,7 @@ export default function Success({
         <ArrowDownToLine className="icon-lg inline bottom-px relative mr-1" />
         <span className="text-sm font-semibold">Download</span>
       </a>
-      {is_saved ? (
+      {is_saved || gave_up ? (
         <Link
           aria-disabled={is_loading}
           className="w-full max-w-105 btn btn-primary mt-4"
@@ -92,7 +98,7 @@ export default function Success({
           disabled
           className="w-full max-w-105 btn btn-primary mt-4"
         >
-          <LoadText is_loading={!gave_up} text="Saving your signature...">
+          <LoadText is_loading text="Saving your signature...">
             Continue
           </LoadText>
         </button>

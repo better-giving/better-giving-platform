@@ -205,9 +205,9 @@ const mid_way = {
   o_ein: "12-3456789",
 };
 
-/** a u.s. sponsorship application with the agreement released and signed. the
+/** a u.s. sponsorship application with the agreement sent and signed. the
  * signed document's url reaches the crm only when `Progress` accepts the
- * agreement step. the identity and registration-proof links are on the row so
+ * signed agreement. the identity and registration-proof links are on the row so
  * that leaving them out is the type's rule and not an empty column */
 const sponsored = {
   ...mid_way,
@@ -287,8 +287,8 @@ describe("handle_reg_created", () => {
 
   it("lands the applicant on the step they left, not back at the start", async () => {
     await create_unverified_user({ email: "lead@example.org" });
-    // contact + org details answered, and a 501(c)(3) identity — which crosses
-    // the agreement step, so `Progress` puts them on banking
+    // contact + org details answered, and a 501(c)(3) identity — which has
+    // no documents step, so `Progress` puts them on banking
     const rid = await seed_reg("lead@example.org", mid_way);
 
     await handle_reg_created({

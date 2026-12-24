@@ -27,6 +27,25 @@ beforeEach(async () => {
   await cleanup();
 });
 
+test("Back returns to the signing page", async () => {
+  const Stub = createRoutesStub([
+    {
+      path: "/register/:reg_id",
+      children: [
+        { path: "sign-result", Component: () => <ErrorPage {...base} /> },
+        { path: "sign", Component: () => <p>signing page</p> },
+      ],
+    },
+  ]);
+  const screen = await render(
+    <Stub initialEntries={["/register/reg-1/sign-result"]} />
+  );
+
+  await screen.getByRole("link", { name: "Back" }).click();
+
+  await expect.element(screen.getByText("signing page")).toBeVisible();
+});
+
 describe("the signing error's detail box", () => {
   test.each([
     ["both empty", {}],

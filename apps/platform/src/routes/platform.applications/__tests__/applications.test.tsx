@@ -357,23 +357,36 @@ describe("applications — status filter", () => {
   });
 
   it.each([
-    ["held for review", null, /Agreement review/],
-    ["allowed to sign", days_ago(1), /Signing allowed/],
-  ])("opens a draft %s on its staff page", async (_, released_at, status) => {
+    ["not sent its agreement", {}, /Under review/],
+    [
+      "sent its agreement",
+      { fsa_released_at: days_ago(1) },
+      /Waiting for signature/,
+    ],
+    [
+      "with its W-9 and agreement signed",
+      {
+        w9_sent_at: days_ago(1),
+        o_w9_doc_eid: "w9-doc",
+        fsa_released_at: days_ago(1),
+        o_fsa_signed_doc_url: "https://s/signed.pdf",
+      },
+      /Ready to approve/,
+    ],
+  ])("tells staff where a project %s stands", async (_, fields, status) => {
     await test_db.current!.db.insert(registrations).values({
-      ...SEEDS[0]!,
-      id: "reg-held",
-      o_name: "Held Project",
+      ...SEEDS[1]!,
+      id: "reg-project",
+      o_name: "River Project",
       o_type: "us-model-c",
-      fsa_review_requested_at: days_ago(2),
-      fsa_released_at: released_at,
+      ...fields,
     });
     const screen = await render_applications();
-    const row = screen.getByRole("row").filter({ hasText: "Held Project" });
+    const row = screen.getByRole("row").filter({ hasText: "River Project" });
     await expect.element(row).toMatchTextContent(status);
     await expect
       .element(row.getByRole("link", { name: /application details/i }))
-      .toHaveAttribute("href", "/platform/applications/reg-held");
+      .toHaveAttribute("href", "/platform/applications/reg-project");
   });
 
   it("shows incomplete registrations with progress and links to /register", async () => {

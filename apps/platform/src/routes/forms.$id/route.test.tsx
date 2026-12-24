@@ -41,10 +41,10 @@ async function reach_checkout(recipient_npo_id: number, npo_name: string) {
   return screen;
 }
 
-test("the embedded form recommends the nonprofit by its current name at checkout", async () => {
+test("the embedded form names the nonprofit by its current name at checkout", async () => {
   const screen = await reach_checkout(20, "Harbor Nonprofit");
   await expect
-    .element(screen.getByText(/as a recommendation for Harbor Nonprofit/))
+    .element(screen.getByText(/grants unrestricted funds to Harbor Nonprofit/))
     .toBeVisible();
 });
 

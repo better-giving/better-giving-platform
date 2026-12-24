@@ -126,9 +126,7 @@ test("leaving the project path detaches its documents, payout details and agreem
     o_budget_doc: "https://s/budget.pdf",
     o_fsa_signing_url: "https://anvil.test/sign",
     o_fsa_doc_eid: "legacy-packet",
-    fsa_review_requested_at: "2026-09-01T00:00:00.000Z",
     fsa_released_at: "2026-09-02T00:00:00.000Z",
-    fsa_alerted_at: "2026-09-01T00:00:00.000Z",
   });
   await reidentify();
   expect(await reg_get(RID)).toMatchObject({
@@ -144,9 +142,7 @@ test("leaving the project path detaches its documents, payout details and agreem
     o_fsa_signing_url: null,
     o_fsa_doc_eid: null,
     o_fsa_template_eid: null,
-    fsa_review_requested_at: null,
     fsa_released_at: null,
-    fsa_alerted_at: "2026-09-01T00:00:00.000Z",
   });
 });
 
@@ -234,7 +230,6 @@ test("a 501(c)(3) that is really a project drops its EIN", async () => {
 
 /** every column a new identity of the same type clears, each holding a value */
 const ON_FILE = {
-  fsa_review_requested_at: "2026-09-01T00:00:00.000Z",
   fsa_released_at: "2026-09-02T00:00:00.000Z",
   o_w9_weld_eid: "weld",
   o_fsa_template_eid: "us-template",
@@ -290,7 +285,7 @@ test.each<[string, TStored, Record<string, string>]>([
     },
   ],
 ])(
-  "%s saving the same identity keeps its review, release and agreement",
+  "%s saving the same identity keeps its documents and agreement",
   async (_, stored, identity) => {
     await seed_on_file(stored);
 
@@ -328,7 +323,7 @@ test.each<[string, TStored, Record<string, string>, TStored]>([
     { o_hq_country: "Uganda" },
   ],
 ])(
-  "a new %s under the same type clears review, release and agreement",
+  "a new %s under the same type clears its documents and agreement",
   async (_, stored, identity, moved) => {
     await seed_on_file(stored);
 
