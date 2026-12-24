@@ -128,11 +128,6 @@ export function FsaForm(props: Props) {
 
       <Section
         title={needs_review ? "About the applicant" : "About the grantee"}
-        sub={
-          needs_review
-            ? "Use the legal name of the person or organization applying."
-            : "The legal name the agreement is with."
-        }
       >
         <div className="grid lg:grid-cols-2 gap-x-4 gap-y-6">
           <Field
@@ -306,15 +301,13 @@ export function FsaForm(props: Props) {
 
 interface ISection {
   title: string;
-  sub?: string;
   children: ReactNode;
 }
 
-function Section({ title, sub, children }: ISection) {
+function Section({ title, children }: ISection) {
   return (
     <section className="mt-10">
-      <h3 className={`text-lg ${sub ? "mb-1" : "mb-6"}`}>{title}</h3>
-      {sub && <p className="text-sm text-gray-11 mb-6">{sub}</p>}
+      <h3 className="text-lg mb-6">{title}</h3>
       {children}
     </section>
   );
