@@ -499,6 +499,64 @@ describe("approve", () => {
     expect(enqueued).toHaveLength(0);
   });
 
+  // complete through banking, so nothing but the type can refuse approval
+  test.each<[string, Partial<typeof registrations.$inferInsert>]>([
+    [
+      "us-npo-no-irs-letter",
+      {
+        o_type: "us-npo-no-irs-letter",
+        o_incorporation_state: "Delaware",
+        o_articles_of_incorporation: "r2://private/docs/u-1/articles.pdf",
+        o_good_standing_cert: "r2://private/docs/u-1/good-standing.pdf",
+        o_ein_letter: "r2://private/docs/u-1/ein-letter.pdf",
+        o_legal_entity_type: "Nonprofit corporation",
+        o_project_budget_summary: "salaries and supplies",
+        o_project_individuals: "Jane Doe",
+      },
+    ],
+    [
+      "us-model-c",
+      {
+        o_type: "us-model-c",
+        o_ein: null,
+        o_responsible_individuals: [
+          {
+            name: "Jane Doe",
+            role: "Director",
+            email: EMAIL,
+            id_doc: "r2://private/docs/u-1/passport.pdf",
+          },
+        ],
+        o_w9_doc_eid: "w9-1",
+        o_budget_amount: 10_000,
+        o_payout_holder_type: "grantee",
+        o_legal_entity_type: "Limited liability company",
+      },
+    ],
+  ])("refuses to approve a %s application with 409", async (_, answers) => {
+    const db = test_db.current!.db;
+    await db.update(registrations).set({
+      ...answers,
+      o_legal_name: "Test Org",
+      o_jurisdiction: "Delaware",
+      o_project_name: "Clean Water",
+      o_project_purpose: "safe drinking water",
+      o_project_activities: "drilling wells",
+      o_project_locations: "Austin",
+      o_results_publication: "our website",
+      o_fsa_signing_url: "https://anvil.test/sign",
+      o_fsa_signed_doc_url: "https://anvil.test/signed.pdf",
+      fsa_released_at: "2026-01-02T00:00:00.000Z",
+    });
+
+    const res = await verdict("approved");
+
+    expect(res.status).toBe(409);
+    expect(await res.text()).toMatch(/not open for approval/);
+    expect(await db.select().from(npos)).toEqual([]);
+    expect((await reg_get(RID))?.status).toBe("02");
+  });
+
   test("a bank account already filed by another nonprofit creates no npo", async () => {
     const db = test_db.current!.db;
     const [other] = await db

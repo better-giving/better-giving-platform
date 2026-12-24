@@ -88,13 +88,15 @@ const seed = (status: TStatus) =>
     o_bank_statement: "https://s/b.pdf",
   });
 
-const reidentify = () =>
+const reidentify = (
+  identity: Record<string, string> = { o_type: "501c3", o_ein: "987654321" }
+) =>
   Promise.resolve(
     change_identity(
       new Request(URL_, { method: "POST" }),
       URL_,
       RID,
-      createFormData({ o_type: "501c3", o_ein: "987654321" })
+      createFormData(identity)
     )
   ).catch((thrown: unknown) => {
     if (thrown instanceof Response) return thrown;
@@ -132,6 +134,21 @@ describe("a rejected application", () => {
     const row = await reg_get(RID);
     expect(row?.o_ein).toBe("987654321");
     expect(row?.status).toBe("01");
+  });
+});
+
+test.each<Record<string, string>>([
+  { o_type: "us-npo-no-irs-letter", o_ein: "987654321" },
+  { o_type: "us-model-c" },
+])("does not take $o_type as a new identity", async (identity) => {
+  await seed("01");
+
+  const res = await reidentify(identity);
+
+  expect((res as any).errors?.o_type).toBeTruthy();
+  expect(await reg_get(RID)).toMatchObject({
+    o_type: "501c3",
+    o_ein: "123456789",
   });
 });
 

@@ -235,6 +235,8 @@ const TEST_VARS = {
   ...SANDBOX_VARS,
   STAGE: "test",
   AI_GATEWAY_ID: "bg-platform-test",
+  // a test-only copy of the 2026 agreement, marked as a test on the page
+  ANVIL_FSA_2026_TEMPLATE_ID: "3mSQtymFZjhPwQDF5dd0",
   BASE_URL: "https://test.better.giving",
   SITE_DOMAIN: "test.better.giving",
   // Cloudflare's always-pass test key: it passes only with the matching test

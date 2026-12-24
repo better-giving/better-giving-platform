@@ -156,6 +156,64 @@ describe("update_action — step save", () => {
       expect(enqueue).toHaveBeenCalledOnce();
     }
   );
+
+  test("does not take an fs-details save yet", async () => {
+    await seed("01");
+    await test_db
+      .current!.db.update(registrations)
+      .set({ o_type: "us-npo-no-irs-letter", updated_at: SEEN_AT });
+
+    const res = await settle(
+      update_action("3")({
+        request: new Request(`http://localhost/register/${RID}/3`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            update_type: "fs-details",
+            o_incorporation_state: "Delaware",
+          }),
+        }),
+        params: { reg_id: RID },
+        context: {} as any,
+      } as any)
+    );
+
+    expect(res.status).toBe(400);
+    expect(await reg_get(RID)).toMatchObject({
+      o_incorporation_state: null,
+      updated_at: SEEN_AT,
+    });
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  test("an org save carrying a type keeps the stored one", async () => {
+    await seed("01");
+    await test_db
+      .current!.db.update(registrations)
+      .set({ o_type: "501c3", updated_at: SEEN_AT });
+
+    const res = await settle(
+      update_action("3")({
+        request: new Request(`http://localhost/register/${RID}/2`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            update_type: "org",
+            o_website: "https://after.org",
+            o_type: "us-model-c",
+          }),
+        }),
+        params: { reg_id: RID },
+        context: {} as any,
+      } as any)
+    );
+
+    expect(res.status).toBe(302);
+    expect(await reg_get(RID)).toMatchObject({
+      o_website: "https://after.org",
+      o_type: "501c3",
+    });
+  });
 });
 
 describe("update_action — where a save lands", () => {

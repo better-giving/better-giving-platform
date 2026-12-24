@@ -9,15 +9,22 @@ import { ProgressIndicator } from "./progress-indicator";
 afterEach(reset_viewport);
 
 async function render_at(
-  url_step: number,
+  url_step: number | string,
   o_type: IReg["o_type"],
-  step: 1 | 2 | 3 | 4 | 5
+  step: 1 | 2 | 3 | 4 | 5,
+  details_done = false
 ) {
   const Stub = createRoutesStub([
     {
       path: "/register/:reg_id/:step",
       HydrateFallback: () => null,
-      Component: () => <ProgressIndicator step={step} o_type={o_type} />,
+      Component: () => (
+        <ProgressIndicator
+          step={step}
+          o_type={o_type}
+          details_done={details_done}
+        />
+      ),
     },
   ]);
   const screen = await render(
@@ -56,11 +63,47 @@ describe("ProgressIndicator", () => {
     ]);
   });
 
+  it.each([
+    ["us-npo-no-irs-letter", "Documents"],
+    ["us-model-c", "Project"],
+  ] as const)(
+    "gives %s its own page before the agreement",
+    async (t, label) => {
+      const r = await render_at("details", t, 3);
+      expect(r.labels).toEqual([
+        "Contact Details",
+        "Organization",
+        label,
+        "Fiscal Sponsorship",
+        "Banking",
+        "Review",
+      ]);
+      expect(r.current).toContain(label);
+      expect(r.complete).toEqual([true, true, false, false, false, false]);
+    }
+  );
+
+  it("shades a u.s. path's own page once it is answered", async () => {
+    expect((await render_at(3, "us-model-c", 3, true)).complete).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+
   // url step 4 is banking for everyone, but it is the 3rd label for a
   // 501(c)(3) and the 4th for an international org — get the shift wrong and
   // the highlight sits on the wrong row for every US applicant past step 2.
   it("highlights banking at url step 4 for a 501(c)(3)", async () => {
     expect((await render_at(4, "501c3", 4)).current).toContain("Banking");
+  });
+
+  // a 501(c)(3) with no EIN sits at step 3, which has no row of its own
+  it("highlights banking at url step 3 for a 501(c)(3)", async () => {
+    expect((await render_at(3, "501c3", 3)).current).toContain("Banking");
   });
 
   it("highlights banking at url step 4 for an international org", async () => {
@@ -116,28 +159,25 @@ describe("ProgressIndicator", () => {
     ]);
   });
 
-  // collapsed below md the current row shows alone, so a connector above it
-  // would hang off nothing
-  it("draws no connector above the lone row when collapsed on a phone", async () => {
+  it("shows the current step on a phone and opens the other steps on request", async () => {
     await page.viewport(390, 844);
     const Stub = createRoutesStub([
       {
         path: "/register/:reg_id/:step",
         HydrateFallback: () => null,
-        Component: () => <ProgressIndicator step={2} o_type="501c3" />,
+        Component: () => (
+          <ProgressIndicator step={2} o_type="501c3" details_done={false} />
+        ),
       },
     ]);
     const screen = await render(<Stub initialEntries={["/register/abc/2"]} />);
-    const connector = () =>
-      screen.container.querySelector<HTMLElement>(
-        "[data-curr] > div:first-child"
-      );
-    await expect.poll(() => connector()).not.toBeNull();
-    expect(getComputedStyle(connector()!).display).toBe("none");
-
+    await expect.element(screen.getByText("Organization")).toBeVisible();
+    await expect.element(screen.getByText("Contact Details")).not.toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Expand steps" }));
+    await expect.element(screen.getByText("Contact Details")).toBeVisible();
+    await expect.element(screen.getByText("Review")).toBeVisible();
     await expect
-      .poll(() => getComputedStyle(connector()!).display)
-      .not.toBe("none");
+      .element(screen.getByRole("button", { name: "Collapse steps" }))
+      .toHaveAttribute("aria-expanded", "true");
   });
 });

@@ -9,6 +9,7 @@ import {
   like,
   lte,
   ne,
+  not,
   or,
   type SQL,
   sql,
@@ -60,17 +61,12 @@ export async function reg_put(data: IRegNew): Promise<string> {
     r_id: data.r_id,
     status: "01" as const,
     // o_type travels with its identity column and hq country — see `reg_new`
-    ...(data.o_type === "501c3"
-      ? {
-          o_type: data.o_type,
-          o_ein: data.o_ein,
-          o_hq_country: data.o_hq_country,
-        }
-      : {
-          o_type: data.o_type,
-          o_hq_country: data.o_hq_country,
-          o_registration_number: data.o_registration_number,
-        }),
+    o_type: data.o_type,
+    o_hq_country: data.o_hq_country,
+    ...("o_ein" in data && { o_ein: data.o_ein }),
+    ...("o_registration_number" in data && {
+      o_registration_number: data.o_registration_number,
+    }),
     ...(data.o_name && { o_name: data.o_name }),
     ...(data.referrer && {
       rm: "referral",
@@ -395,10 +391,40 @@ export async function regs(opts?: IRegsSearchObj): Promise<IPage<IReg>> {
   };
 }
 
+const requires_release = inArray(registrations.o_type, [
+  "us-npo-no-irs-letter",
+  "us-model-c",
+]);
+
+const signing_allowed = or(
+  isNull(registrations.o_type),
+  not(requires_release),
+  isNotNull(registrations.fsa_released_at)
+);
+
+/** The alert is claimed once per application. It must not advance the version
+ * staff use to release the reviewed answers. */
+export async function reg_claim_fsa_alert(id: string): Promise<boolean> {
+  const [claimed] = await db
+    .update(registrations)
+    .set({ fsa_alerted_at: sql`now()` })
+    .where(
+      and(
+        eq(registrations.id, id),
+        status_in(EDITABLE),
+        requires_release,
+        isNotNull(registrations.fsa_review_requested_at),
+        isNull(registrations.fsa_released_at),
+        isNull(registrations.fsa_alerted_at)
+      )
+    )
+    .returning({ id: registrations.id });
+  return !!claimed;
+}
+
 /** records a signing packet, and only onto the row it was generated from while
- * that row is still editable, putting it back to draft in the same write. a
- * miss means the row has moved on — the packet is orphaned, and the caller has
- * to start the agreement again rather than record it.
+ * that row is editable and cleared for signing, putting it back to draft in
+ * the same write. a miss leaves the packet orphaned.
  *
  * `updated_at` is the version column: anvil mints the packet over the network,
  * and an identity or contact reset committing during that call would be undone
@@ -414,14 +440,18 @@ export function reg_fsa_packet(
   return reg_cas(
     db,
     id,
-    and(status_in(EDITABLE), eq(registrations.updated_at, seen_at)),
+    and(
+      status_in(EDITABLE),
+      signing_allowed,
+      eq(registrations.updated_at, seen_at)
+    ),
     { ...attrs, status: "01" }
   );
 }
 
 /** records the signed agreement, and only for the packet the row is still
- * waiting on, while the row is still editable. a miss is a superseded packet
- * or a replay after submit, not a failure. the status is left alone:
+ * waiting on, while the row is editable and cleared for signing.
+ * the status is left alone:
  * `reg_fsa_packet` set draft when it minted, and a replay landing after a
  * rejection would otherwise reopen the row.
  *
@@ -445,9 +475,14 @@ export function reg_fsa_signed(
       isNotNull(registrations.o_fsa_signing_url)
     )
   );
-  return reg_cas(db, id, and(status_in(EDITABLE), awaited_packet), {
-    o_fsa_signed_doc_url: url,
-  });
+  return reg_cas(
+    db,
+    id,
+    and(status_in(EDITABLE), signing_allowed, awaited_packet),
+    {
+      o_fsa_signed_doc_url: url,
+    }
+  );
 }
 
 /** whether `eid` names a fund services agreement of ours.
@@ -476,6 +511,35 @@ export async function is_fsa_doc_eid(eid: string): Promise<boolean> {
     )
     .limit(1);
   return !!row;
+}
+
+/** the registration holding a path b w-9 weld, by the weld-data eid
+ * stored on it for the signer's anvil session */
+export async function reg_by_w9_weld_eid(
+  eid: string
+): Promise<{ id: string; r_id: string; status: TStatus | null } | undefined> {
+  const [row] = await db
+    .select({
+      id: registrations.id,
+      r_id: registrations.r_id,
+      status: registrations.status,
+    })
+    .from(registrations)
+    .where(eq(registrations.o_w9_weld_eid, eid))
+    .limit(1);
+  return row;
+}
+
+/** the applicant whose path b registration holds the signed w-9 `eid` */
+export async function reg_owner_by_w9_doc_eid(
+  eid: string
+): Promise<string | undefined> {
+  const [row] = await db
+    .select({ r_id: registrations.r_id })
+    .from(registrations)
+    .where(eq(registrations.o_w9_doc_eid, eid))
+    .limit(1);
+  return row?.r_id;
 }
 
 /** the ein a public page may show for `npo_id`.

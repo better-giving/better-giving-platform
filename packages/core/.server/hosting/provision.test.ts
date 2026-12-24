@@ -213,6 +213,7 @@ describe("first provision", () => {
     expect(body.org).toMatchObject({
       name: "Hope Water",
       website: "https://hope.example",
+      ein: npo.registration_number,
     });
     expect(body.members).toEqual([
       { email: expect.stringContaining("@hope.test"), money: true },
@@ -309,6 +310,27 @@ describe("first provision", () => {
       address: { street: null, city: null, state: null, postal_code: null },
       notify_email: "bare@hope.test",
     });
+  });
+
+  // a fiscally sponsored project's key fills the unique registration_number
+  // column; it is not an ein
+  test("a project key is not sent as an ein", async () => {
+    const npo = (await seed_npo(t.db, {
+      slug: "sponsored-project",
+      registration_number: "project:00000000-0000-4000-8000-000000000000",
+    }))!;
+    const u = (await seed_user(t.db, "project@hope.test"))!;
+    await t.db
+      .insert(user_npo_memberships)
+      .values({ user_id: u.id, npo_id: npo.id });
+    const hosting = new FakeHosting();
+
+    await run(hosting, npo.id);
+
+    const body = hosting.calls.find((c) => c.op === "put_tenant")!.body as {
+      org: unknown;
+    };
+    expect(body.org).toMatchObject({ ein: null });
   });
 
   test("a nonprofit with no member is refused and nothing is made", async () => {

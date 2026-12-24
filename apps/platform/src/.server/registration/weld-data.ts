@@ -2,7 +2,8 @@ import { anvil as anvil_env } from "$/env";
 import { anvil } from "$/kit/anvil";
 
 interface WeldData {
-  /** null until the signer finishes — a minted submission exists long before it. */
+  isAllComplete: boolean | null;
+  /** null until the signer finishes: a minted submission exists long before it. */
   documentGroup: {
     eid: string;
   } | null;
@@ -11,10 +12,10 @@ export async function weld_data_fn(eid: string): Promise<WeldData> {
   const response = await anvil.requestGraphQL({
     query: `query WeldDataQuery($eid: String!) {
         data: weldData(eid: $eid) {
+          isAllComplete
           documentGroup {
             eid
           }
-          
         }
       }`,
     variables: { eid },

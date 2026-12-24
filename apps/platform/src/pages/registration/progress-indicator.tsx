@@ -2,44 +2,69 @@ import { Steps } from "@ark-ui/react/steps";
 import { DrawerIcon } from "@better-giving/ui";
 import { useState } from "react";
 import { useLocation } from "react-router";
-import { id_param_to_num } from "#/helpers/id-param-to-num";
 import type { IReg, Progress } from "@/reg";
+import { steps } from "@/reg/routes";
 
-const FSA_LABEL = "Fiscal Sponsorship";
-const labels_501c3 = ["Contact Details", "Organization", "Banking", "Review"];
-const labels_other = [
-  "Contact Details",
-  "Organization",
-  FSA_LABEL,
-  "Banking",
-  "Review",
-];
+interface IRow {
+  label: string;
+  /** the step's path segment */
+  key: string;
+  /** where the row sits against `Progress["step"]`: path a and b's own page
+   * comes before the agreement within step 3 */
+  rank: number;
+}
 
-type Props = {
-  step: Progress["step"];
-  o_type: IReg["o_type"];
-  classes?: string;
+const rows_of = (o_type: IReg["o_type"]): IRow[] => {
+  const head: IRow[] = [
+    { label: "Contact Details", key: steps.contact, rank: 1 },
+    { label: "Organization", key: steps.org_details, rank: 2 },
+  ];
+  const tail: IRow[] = [
+    { label: "Banking", key: steps.banking, rank: 4 },
+    { label: "Review", key: steps.summary, rank: 5 },
+  ];
+  const fsa: IRow = { label: "Fiscal Sponsorship", key: steps.fsa, rank: 3 };
+  if (o_type === "501c3") return [...head, ...tail];
+  if (o_type === "us-npo-no-irs-letter" || o_type === "us-model-c") {
+    const label = o_type === "us-model-c" ? "Project" : "Documents";
+    return [...head, { label, key: steps.fs_details, rank: 2.5 }, fsa, ...tail];
+  }
+  return [...head, fsa, ...tail];
 };
 
-export function ProgressIndicator({ step, o_type, classes = "" }: Props) {
+interface IProgressIndicator {
+  step: Progress["step"];
+  o_type: IReg["o_type"];
+  /** whether path a or b has answered its own page (`Progress.fs_details`) */
+  details_done: boolean;
+  classes?: string;
+}
+
+export function ProgressIndicator({
+  step,
+  o_type,
+  details_done,
+  classes = "",
+}: IProgressIndicator) {
   const { pathname } = useLocation();
-  const paths = pathname.split("/");
-  const curr_path = id_param_to_num(paths.at(-1));
+  const curr_path = pathname.split("/").at(-1);
+  // a 501(c)(3) with no EIN on file is sent to step 3, the agreement's page,
+  // which has no row for its type: Banking, the next row, shows as current
+  const curr_key =
+    o_type === "501c3" && curr_path === steps.fsa ? steps.banking : curr_path;
 
-  // step numbers are the same for everyone, but a 501(c)(3) has no step 3 —
-  // so its four labels sit one position left of steps 4 and 5.
-  const is_501c3 = o_type === "501c3";
-  const labels = is_501c3 ? labels_501c3 : labels_other;
-  const pos = (n: number) => (is_501c3 && n >= 4 ? n - 1 : n);
-
-  const active_index = pos(curr_path) - 1;
+  const labels = rows_of(o_type);
+  const active_index = labels.findIndex((r) => r.key === curr_key);
+  // an unmatched segment shows the first row, so the narrow stepper stays visible
+  const current_index = Math.max(active_index, 0);
 
   // `Steps.Item` carries no completion state of its own — zag puts
   // `data-complete` on Trigger/Indicator/Separator, none of which this stepper
   // renders — so the rows behind the current step are marked here instead.
   // `step` is where the row data says the applicant is, which can sit ahead of
   // the page being viewed (back button, a stale link).
-  const completed = pos(step) - 1;
+  const at = step === 3 && !details_done ? 2.5 : step;
+  const completed = labels.filter((r) => r.rank < at).length;
 
   // mobile expansion only; desktop renders all items via CSS regardless.
   // avoids JS-driven `isDesktop` state which caused SSR/hydration layout flash.
@@ -47,7 +72,7 @@ export function ProgressIndicator({ step, o_type, classes = "" }: Props) {
 
   // anchor mobile toggle button to whichever row is first-visible:
   // expanded → row 0 (Contact); collapsed → the active row (only one shown).
-  const first_visible = is_expanded ? 0 : active_index;
+  const first_visible = is_expanded ? 0 : current_index;
 
   return (
     <div
@@ -55,18 +80,18 @@ export function ProgressIndicator({ step, o_type, classes = "" }: Props) {
       className={`pb-4 pt-4 md:pt-2 max-md:pr-(--gutter) pl-12 md:pl-14 max-md:border-b border-hairline ${classes}`}
     >
       <Steps.Root
-        step={Math.max(active_index, 0)}
+        step={current_index}
         count={labels.length}
         orientation="vertical"
         data-expanded={is_expanded || undefined}
         className="group/root w-full"
       >
         <Steps.List>
-          {labels.map((label, i) => (
+          {labels.map(({ label }, i) => (
             <Steps.Item
-              key={i}
+              key={label}
               index={i}
-              data-curr={i === active_index || undefined}
+              data-curr={i === current_index || undefined}
               data-complete={i < completed || undefined}
               className="group hidden data-curr:block group-data-expanded/root:block md:block"
             >

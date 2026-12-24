@@ -29,7 +29,21 @@ export { npo_donor_count } from "./donor";
 type NpoRow = typeof npos.$inferSelect;
 type NpoInsert = typeof npos.$inferInsert;
 
-const npo_cols = getTableColumns(npos);
+// project listings need a unique key, but their grantee's number belongs to
+// the agreement. only a complete internal key is reserved.
+export const project_registration_number = () =>
+  `project:${globalThis.crypto.randomUUID()}`;
+
+const project_key =
+  /^project:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const not_project_key = sql`${npos.registration_number} !~ ${project_key.source}`;
+
+export const listing_registration_number = sql<string>`case when ${not_project_key} then ${npos.registration_number} else '' end`;
+
+const npo_cols = {
+  ...getTableColumns(npos),
+  registration_number: listing_registration_number,
+};
 
 // npo row with target XOR columns converted + contributions from v_contributions JOIN
 export type INpo = Omit<NpoRow, "target_number" | "target_smart"> & {
@@ -269,7 +283,13 @@ export async function npo_by_regnum(
       registration_number: npos.registration_number,
     })
     .from(npos)
-    .where(and(eq(npos.registration_number, rn), eq(npos.hq_country, country)));
+    .where(
+      and(
+        eq(npos.registration_number, rn),
+        eq(npos.hq_country, country),
+        not_project_key
+      )
+    );
   return row;
 }
 
@@ -300,6 +320,7 @@ export async function npos_by_regnums(
     .where(
       and(
         eq(npos.hq_country, "United States"),
+        not_project_key,
         sql`regexp_replace(${npos.registration_number}, '[^0-9]', '', 'g') in (${sql.join(
           digits.map((ein) => sql`${ein}`),
           sql`, `
@@ -332,6 +353,7 @@ export async function npo_owned_by_regnum(
           rn.trim().toLowerCase()
         ),
         eq(sql`LOWER(BTRIM(${npos.hq_country}))`, country.trim().toLowerCase()),
+        not_project_key,
         exists(
           db
             .select({ x: sql`1` })
@@ -558,7 +580,7 @@ export async function npo_name_search(query: string): Promise<INpoNameHit[]> {
     .select({
       id: npos.id,
       name: npos.name,
-      registration_number: npos.registration_number,
+      registration_number: listing_registration_number,
       hq_country: npos.hq_country,
       tagline: npos.tagline,
       active: npos.active,
@@ -630,7 +652,7 @@ export async function npo_search(
       or(
         sql`similarity(${npos.name}, ${q}) > 0.1`,
         sql`similarity(${npos.tagline}, ${q}) > 0.1`,
-        sql`${npos.registration_number} ILIKE ${`%${q}%`}`
+        sql`${listing_registration_number} ILIKE ${`%${q}%`}`
       )!
     );
   }
@@ -639,7 +661,7 @@ export async function npo_search(
     ? sql<number>`GREATEST(
         similarity(${npos.name}, ${q}) * 3,
         similarity(COALESCE(${npos.tagline}, ''), ${q}) * 2,
-        similarity(${npos.registration_number}, ${q})
+        similarity(${listing_registration_number}, ${q})
       )`
     : null;
 
@@ -655,7 +677,7 @@ export async function npo_search(
       sdgs: npos.sdgs,
       active_in_countries: npos.active_in_countries,
       endow_designation: npos.endow_designation,
-      registration_number: npos.registration_number,
+      registration_number: listing_registration_number,
       kyc_donors_only: npos.kyc_donors_only,
       published: npos.published,
       active: npos.active,

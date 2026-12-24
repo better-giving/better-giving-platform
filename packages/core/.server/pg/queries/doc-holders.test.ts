@@ -34,6 +34,11 @@ const OLD_POI = "https://old.example/u/poi-a.pdf";
 const OLD_STALE = "https://old.example/u/stale.pdf";
 const BANK_B = "r2://private/docs/u2/bank-b.pdf";
 const OLD_BANK_B = "https://old.example/bank-b.pdf";
+const ARTICLES = "r2://private/docs/u3/articles.pdf";
+const GOV_ID = "r2://private/docs/u3/passport.pdf";
+const GOOD_STANDING = "r2://private/docs/u3/good-standing.pdf";
+const EIN_LETTER = "r2://private/docs/u3/cp575.pdf";
+const BUDGET = "r2://private/docs/u3/budget.pdf";
 
 let npo_id = 0;
 let npo_b = 0;
@@ -83,6 +88,17 @@ beforeAll(async () => {
     o_proof_of_reg: POR,
     o_bank_statement: BANK,
   });
+  await db.insert(registrations).values({
+    id: "reg-2",
+    r_id: "fs@example.com",
+    o_articles_of_incorporation: ARTICLES,
+    o_good_standing_cert: GOOD_STANDING,
+    o_ein_letter: EIN_LETTER,
+    o_budget_doc: BUDGET,
+    o_responsible_individuals: [
+      { name: "A", role: "Lead", email: "a@example.com", id_doc: GOV_ID },
+    ],
+  });
   await db.insert(banking_apps).values([
     { id: "bank-1", npo_id, bank_statement_url: BANK },
     { id: "bank-2", npo_id: npo_b, bank_statement_url: BANK_B },
@@ -105,6 +121,19 @@ describe("doc_holders", () => {
   ])("a registration's %s names its owner only", async (_, ref) => {
     expect(await doc_holders(ref)).toEqual({
       reg_owners: ["owner@example.com"],
+      npo_ids: [],
+    });
+  });
+
+  test.each([
+    ["articles of incorporation", ARTICLES],
+    ["responsible individual's government id", GOV_ID],
+    ["certificate of good standing", GOOD_STANDING],
+    ["ein letter", EIN_LETTER],
+    ["budget document", BUDGET],
+  ])("a u.s. fiscal sponsorship %s names its owner only", async (_, ref) => {
+    expect(await doc_holders(ref)).toEqual({
+      reg_owners: ["fs@example.com"],
       npo_ids: [],
     });
   });

@@ -27,6 +27,8 @@ export interface LoaderData {
   has_bank: boolean;
   /** no default bank, and one filed waits for review */
   bank_pending: boolean;
+  /** staff send its payouts by hand, on no schedule */
+  by_hand: boolean;
   /** what waits for a bank, once stripe stands in for one. null beside a
    * bank, and wherever `stripe_standing` is: the held card speaks of stripe */
   held: IHeldMoney | null;
@@ -54,6 +56,7 @@ export const loader = async (x: Route.LoaderArgs) => {
     connect_routing,
     has_bank: !!bank,
     bank_pending: !bank && in_review,
+    by_hand: npo?.payout_method === "manual_wire",
     held: held_for ? await held_money_net(db, id) : null,
   } satisfies LoaderData;
 };
