@@ -11,5 +11,9 @@ export {
   type THeldRails,
 } from "./held-money";
 export { type IPayoutChoice, PayoutChoice } from "./payout-choice";
-export { BANK_PAYOUT_LEAD, type TPayoutOption } from "./rows";
+export {
+  BANK_PAYOUT_LEAD,
+  BY_HAND_PAYOUT_SENTENCE,
+  type TPayoutOption,
+} from "./rows";
 export { type ISavedBank, SavedBank } from "./saved-bank";
