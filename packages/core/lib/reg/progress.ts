@@ -248,9 +248,10 @@ export class Progress {
   }
 
   /** 1 contact · 2 org · 3 fsa agreement · 4 banking · 5 review & submit —
-   * only a fiscal sponsorship type ever sits at 3 (path a and b do their own
-   * step, `fs_details`, there too); the seeded identity satisfies
-   * `docs_ein`, so a 501(c)(3) crosses 2 → 4 */
+   * a fiscal sponsorship type sits at 3 until it signs (path a and b do their
+   * own step, `fs_details`, there too). the seeded ein satisfies `docs_ein`,
+   * so a 501(c)(3) crosses 2 → 4; a stored one with no ein, or a row with no
+   * `o_type`, stays at 3 */
   get step() {
     if (this.banking_with(this.routing_on)) return 5;
     if (this.docs_ein || this.fsa_signed) return 4;

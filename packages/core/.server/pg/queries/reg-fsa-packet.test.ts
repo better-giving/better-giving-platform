@@ -144,7 +144,7 @@ describe("reg_fsa_packet", () => {
   });
 });
 
-test("only one delivery claims the review alert without invalidating the applicant’s saved version", async () => {
+test("only one delivery claims the review alert, and the claim leaves updated_at alone", async () => {
   await test_db.current!.db.update(registrations).set({
     o_type: "us-model-c",
     fsa_review_requested_at: SEEN_AT,
@@ -161,7 +161,7 @@ test("only one delivery claims the review alert without invalidating the applica
 });
 
 test.each(["us-npo-no-irs-letter", "us-model-c"] as const)(
-  "%s blocks a stale packet and its completion until staff release",
+  "%s blocks a new packet, and the completion of a stored one, until staff release",
   async (o_type) => {
     const { db } = test_db.current!;
     await db.update(registrations).set({

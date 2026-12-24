@@ -3,6 +3,7 @@ import { anvil } from "$/kit/anvil";
 
 interface WeldData {
   isAllComplete: boolean | null;
+  /** null until the signer finishes: a minted submission exists long before it. */
   documentGroup: {
     eid: string;
   } | null;
