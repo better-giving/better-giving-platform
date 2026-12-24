@@ -311,6 +311,26 @@ describe("first provision", () => {
     });
   });
 
+  // a fiscally sponsored project's key holds the row's unique slot; it is no ein
+  test("a project key is sent as no ein", async () => {
+    const npo = (await seed_npo(t.db, {
+      slug: "sponsored-project",
+      registration_number: "project:00000000-0000-4000-8000-000000000000",
+    }))!;
+    const u = (await seed_user(t.db, "project@hope.test"))!;
+    await t.db
+      .insert(user_npo_memberships)
+      .values({ user_id: u.id, npo_id: npo.id });
+    const hosting = new FakeHosting();
+
+    await run(hosting, npo.id);
+
+    const body = hosting.calls.find((c) => c.op === "put_tenant")!.body as {
+      org: unknown;
+    };
+    expect(body.org).toMatchObject({ ein: null });
+  });
+
   test("a nonprofit with no member is refused and nothing is made", async () => {
     const npo = await seed_site_npo("lonely", false);
     const hosting = new FakeHosting();

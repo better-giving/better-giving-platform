@@ -84,6 +84,12 @@ vi.mock("#/.server/cookie", () => ({
   },
 }));
 
+vi.mock("./hubspot", () => ({
+  create_deal: vi.fn(),
+  update_or_create_company: vi.fn(async () => ({ id: "c" })),
+  update_or_create_contact: vi.fn(async () => ({ id: "c" })),
+}));
+
 // --- imports (after mocks) ---
 
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -101,6 +107,8 @@ import {
 import { create_unverified_user } from "#/.server/auth/unverified-user";
 import { referral_id } from "#/helpers/referral";
 import { new_application } from "#/pages/registration/new-application";
+import { doc_href } from "@/docs";
+import { base_url } from "$/env";
 import * as schema from "$/pg/schema";
 import {
   account,
@@ -109,8 +117,13 @@ import {
   verification,
 } from "$/pg/schema/auth";
 import { registrations } from "$/pg/schema/registration";
+import { reg_get } from "$/pg/queries/registration";
 import { create_test_db } from "$/pg/test-utils/pglite";
-import { handle_reg_created } from ".";
+import { handle_reg_created, handle_reg_updated } from ".";
+import {
+  update_or_create_company,
+  update_or_create_contact,
+} from "./hubspot";
 
 const BASE_URL = "http://localhost:4200";
 const TEST_SECRET = "test-secret-at-least-32-characters-long!!";
@@ -405,5 +418,46 @@ describe("handle_reg_created", () => {
     expect(send_email_or_throw.mock.calls[0]![0]).toMatchObject({
       to: ["founder@example.org"],
     });
+  });
+});
+
+describe("handle_reg_updated", () => {
+  it("sends an `other` application's ID, registration proof and number to the crm", async () => {
+    const id = await seed_reg("charity@example.org", {
+      r_first_name: "Ada",
+      r_last_name: "Lovelace",
+      o_name: "Analytical Engines",
+      r_org_role: "ceo",
+      rm: "other",
+      o_website: "https://ae.org",
+      o_hq_country: "Kenya",
+      o_designation: "charity",
+      o_type: "other",
+      o_registration_number: "CR-1234",
+      o_legal_entity_type: "Nonprofit Corporation",
+      o_project_description: "schools",
+      r_proof_of_identity: "r2://private/docs/u-1/passport.pdf",
+      o_proof_of_reg: "r2://private/docs/u-1/certificate.pdf",
+    });
+
+    await handle_reg_updated((await reg_get(id))!);
+
+    expect(vi.mocked(update_or_create_contact).mock.calls[0]![1]).toMatchObject(
+      {
+        identification_documentation: doc_href(
+          "r2://private/docs/u-1/passport.pdf",
+          base_url
+        ),
+      }
+    );
+    expect(vi.mocked(update_or_create_company).mock.calls[0]![1]).toMatchObject(
+      {
+        proof_of_charity_registration_documentation: doc_href(
+          "r2://private/docs/u-1/certificate.pdf",
+          base_url
+        ),
+        ein_or_charity_registration_number: "CR-1234",
+      }
+    );
   });
 });
