@@ -133,7 +133,7 @@ describe("step 5 summary", () => {
     expect(waiting.getByRole("link", { name: /Sign your/ }).query()).toBeNull();
     await cleanup();
 
-    // both open: the W-9 is the one the signing page shows first
+    // both open: the W-9 is the one the signing link opens first
     const both = { ...in_review, w9_sent_at: at, fsa_released_at: at };
     const w9_signed = { ...both, o_w9_doc_eid: "w9" };
     for (const [reg, name] of [
