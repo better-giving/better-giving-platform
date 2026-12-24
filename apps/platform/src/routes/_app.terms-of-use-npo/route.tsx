@@ -220,7 +220,8 @@ export default function TermsNonprofits() {
                   we take steps to confirm that you are recognized as the
                   equivalent of the charitable organization by the relevant
                   regulatory and/or governmental agencies in your jurisdiction,
-                  and that such recognition is not currently revoked.
+                  and that such recognition is not currently revoked. You may
+                  receive grants only as a fiscally sponsored NPO.
                 </li>
                 <li>
                   <U>

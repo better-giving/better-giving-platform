@@ -214,6 +214,18 @@ describe("nonprofit terms", () => {
     );
   });
 
+  test("2(a) still requires organizations outside the United States to sign the sponsorship agreement to receive grants", async () => {
+    const screen = await render_terms();
+    const a = clause(screen.container, 2, "a");
+
+    expect(a).toMatch(
+      /outside of the United States, we take steps .+? You may receive grants only as a fiscally sponsored NPO\./
+    );
+    expect(a).toContain(
+      "If you are a fiscally sponsored NPO of any kind, you are required to enter into and comply with the terms and conditions of the Fiscal Sponsorship and Grant Agreement"
+    );
+  });
+
   test("2(a) makes no individual, unincorporated group or company outside the United States eligible", async () => {
     const screen = await render_terms();
 
