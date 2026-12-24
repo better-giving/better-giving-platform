@@ -36,9 +36,9 @@ vi.mock("$/pg/queries/npo", async (importOriginal) => {
   const actual = await importOriginal<typeof import("$/pg/queries/npo")>();
   return {
     ...actual,
-    npo_by_slug: async (slug: string) => {
-      if (collide.on) return undefined;
-      return actual.npo_by_slug(slug);
+    npo_slug_taken: async (slug: string) => {
+      if (collide.on) return false;
+      return actual.npo_slug_taken(slug);
     },
   };
 });
@@ -61,6 +61,7 @@ afterAll(async () => {
 beforeEach(async () => {
   collide.on = false;
   await db().delete(npo_status_audit);
+  await db().delete(npo_slug_history);
   await db().delete(npos);
 });
 
@@ -134,11 +135,12 @@ describe("endowUpdate slug collision", () => {
   });
 });
 
-test("another organization's former slug is a 400", async () => {
+test("a deleted organization's former slug is a 400", async () => {
   const holder = await seed("holder", "renamed");
   await db()
     .insert(npo_slug_history)
     .values({ slug: "before", npo_id: holder.id });
+  await db().delete(npos).where(eq(npos.id, holder.id));
   const other = await seed("other");
 
   const res = await save(other.id, "Before");
