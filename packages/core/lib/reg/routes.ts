@@ -53,6 +53,8 @@ export enum routes {
   index = "",
   success = "success",
   sign_notice = "sign-notice",
+  /** the documents staff send for signing */
+  sign = "sign",
   sign_result = "sign-result",
   identity = "identity",
 }

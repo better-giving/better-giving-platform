@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 import { create_test_db } from "../test-utils/pglite";
 
-// 0117 and 0118 add the U.S. fiscal sponsorship paths' columns to registrations.
-test("0117 and 0118 add nullable columns and leave an existing registration as it was", async () => {
+// 0117, 0118 and 0120 add the U.S. fiscal sponsorship paths' columns to registrations.
+test("0117, 0118 and 0120 add nullable columns and leave an existing registration as it was", async () => {
   const pre = await create_test_db({ stop_before: "0117" });
   try {
     await pre.client.query(
@@ -47,6 +47,7 @@ test("0117 and 0118 add nullable columns and leave an existing registration as i
       "fsa_review_requested_at",
       "fsa_released_at",
       "fsa_alerted_at",
+      "w9_sent_at",
     ];
     expect(expected.filter((k) => !added.includes(k))).toEqual([]);
     expect(
@@ -100,6 +101,7 @@ test("0117 and 0118 add nullable columns and leave an existing registration as i
       fsa_review_requested_at: "timestamp with time zone",
       fsa_released_at: "timestamp with time zone",
       fsa_alerted_at: "timestamp with time zone",
+      w9_sent_at: "timestamp with time zone",
     };
     for (const [column_name, data_type] of Object.entries(expected_types)) {
       expect(

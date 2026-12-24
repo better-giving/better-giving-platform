@@ -29,6 +29,7 @@ import { handle_invite } from "./handle-invite";
 import { handle_owed_notice } from "./handle-owed-notice";
 import { handle_paypal_order_capture } from "./handle-paypal-order";
 import { handle_reg_created, handle_reg_updated } from "./handle-reg";
+import { handle_reg_doc_sent } from "./handle-reg/doc-sent";
 import { handle_tip_received } from "./handle-rev-log";
 import {
   handle_sub_cancel_failed_email,
@@ -59,6 +60,7 @@ export const handlers: Handlers = {
   "partner-event": (p) => deliver_event(db, p.id),
   "paypal-order-capture": handle_paypal_order_capture,
   "reg-created": handle_reg_created,
+  "reg-doc-sent": handle_reg_doc_sent,
   "reg-updated": handle_reg_updated,
   "sub-cancel-failed-email": handle_sub_cancel_failed_email,
   "sub-deactivated": handle_sub_deactivated,

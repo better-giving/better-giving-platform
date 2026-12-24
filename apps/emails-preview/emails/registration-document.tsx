@@ -1,9 +1,9 @@
-import { registration_agreement } from "emails";
+import { registration_document } from "emails";
 
-const { node } = registration_agreement.template({
+const { node } = registration_document.template({
+  doc: "fsa",
   registrant_first_name: "Jane",
   org_name: "Save The Rainforest Foundation",
-  w9: true,
   sign_url:
     "https://better.giving/register/00000000-0000-0000-0000-000000000000/sign",
 });

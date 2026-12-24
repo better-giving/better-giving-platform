@@ -3,7 +3,7 @@ import type {
   IDonationSettled,
   TDonationSource,
 } from "../donations";
-import type { IReg } from "../reg/schema";
+import type { IReg, TSignDoc } from "../reg/schema";
 import type { TFrequency } from "../schemas";
 import type { Alert } from "../slack";
 import type { ISub } from "../subscriptions";
@@ -160,6 +160,14 @@ export interface IRegCreatedPayload {
   unproven: boolean;
 }
 
+/** staff sent a fiscal sponsorship applicant a document to sign */
+export interface IRegDocSentPayload {
+  id: string;
+  doc: TSignDoc;
+  /** the send's own time on the row, so each send keys apart */
+  sent_at: string;
+}
+
 interface ISubDeactivatedBase {
   id: string;
   platform: string;
@@ -234,6 +242,7 @@ export type Payloads = {
   "partner-event": IPartnerEventPayload;
   "paypal-order-capture": IPaypalOrderCapturePayload;
   "reg-created": IRegCreatedPayload;
+  "reg-doc-sent": IRegDocSentPayload;
   "reg-updated": IReg;
   "sub-cancel-failed-email": ISubCancelFailedEmailPayload;
   "sub-deactivated": ISubDeactivatedPayload;
@@ -303,6 +312,9 @@ const dedupe: { [K in Kind]: (p: Payloads[K]) => string } = {
   "partner-event": (p) => `partner.event_${p.id}`,
   "paypal-order-capture": (p) => `paypal.order-capture_${p.order_id}`,
   "reg-created": (p) => `reg.created_${p.id}`,
+  // one per send: a document sent again is its own mail
+  "reg-doc-sent": (p) =>
+    `reg.doc-sent_${p.id}_${p.doc}_${p.sent_at.replace(/:/g, "")}`,
   // one key per row state: every write stamps updated_at, so a new save is a
   // new key and a repeat enqueue of the same row is not.
   "reg-updated": (p) =>
@@ -374,6 +386,7 @@ const delivery: Partial<{ [K in Kind]: IDelivery }> = {
   "owed-notice": { retries: 3 },
   // only the welcome mail; registration's update side is `reg-updated`.
   "reg-created": { retries: 3 },
+  "reg-doc-sent": { retries: 3 },
   "sub-cancel-failed-email": { retries: 3 },
   "tip-received": { retries: 3 },
   // a lost cancel keeps charging a donor who cancelled. a stripe repeat is
