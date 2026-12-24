@@ -96,6 +96,26 @@ describe("npo_update slug", () => {
     }
   });
 
+  test("a first assignment cannot take another nonprofit's former slug", async () => {
+    const owner = await seed("original");
+    const other = await seed();
+    const { db } = test_db;
+    await db
+      .update(npos)
+      .set({ slug: "new-name" })
+      .where(eq(npos.id, owner.id));
+    await expect(
+      npo_update(as_db(db), other.id, { slug: "Original", tagline: "after" })
+    ).rejects.toSatisfy((err: unknown) =>
+      is_unique_violation(err, "npos_slug_lower_idx")
+    );
+    expect((await row(owner.id)).slug).toBe("new-name");
+    expect(await row(other.id)).toEqual({ slug: null, tagline: "before" });
+    await expect(seed("ORIGINAL")).rejects.toSatisfy((err: unknown) =>
+      is_unique_violation(err, "npos_slug_lower_idx")
+    );
+  });
+
   test("a second organization cannot take a slug another organization holds", async () => {
     await seed("shared");
     const other = await seed();

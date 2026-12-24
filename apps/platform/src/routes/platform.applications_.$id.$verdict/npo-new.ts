@@ -94,9 +94,9 @@ export async function announce_approval(row: IApprovedRow | null) {
   return npo_id;
 }
 
-/** a slug a nonprofit holds by now, case aside (applications don't reserve
- * one), leaves the new nonprofit without: it can set one in Manage. Runs in
- * a savepoint, since the unique violation would abort the approval's
+/** a slug a nonprofit holds or once held, case aside (applications don't
+ * reserve one), leaves the new nonprofit without: it can set one in Manage.
+ * Runs in a savepoint, since the unique violation would abort the approval's
  * transaction */
 async function slug_put(tx: Tx, id: number, slug: string) {
   try {

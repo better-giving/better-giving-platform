@@ -180,6 +180,14 @@ export const npos = pgTable(
   ]
 );
 
+// written only by the remember_npo_slug trigger. after a change it holds the
+// current slug as well as the former ones.
+export const npo_slug_history = pgTable("npo_slug_history", {
+  slug: text("slug").primaryKey(),
+  // slugs in this table stay reserved after the nonprofit is deleted
+  npo_id: integer("npo_id").references(() => npos.id, { onDelete: "set null" }),
+});
+
 export const npo_status_audit = pgTable(
   "npo_status_audit",
   {
