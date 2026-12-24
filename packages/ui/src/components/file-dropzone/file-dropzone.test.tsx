@@ -569,7 +569,9 @@ describe("FileDropzone", () => {
     put();
     await expect
       .element(status)
-      .toHaveTextContent("new.txt is not an accepted file type");
+      .toHaveTextContent(
+        "new.txt is not an accepted file type. articles.pdf is still attached"
+      );
 
     await screen
       .getByRole("button", { name: "Remove Supporting document" })
