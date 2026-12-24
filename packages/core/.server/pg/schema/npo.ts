@@ -184,7 +184,7 @@ export const npos = pgTable(
 // the app only reads it: staff add the old slug as they change one.
 export const npo_slug_history = pgTable("npo_slug_history", {
   slug: text("slug").primaryKey(),
-  // a former slug stays reserved after the nonprofit is deleted
+  // null once the nonprofit is deleted
   npo_id: integer("npo_id").references(() => npos.id, { onDelete: "set null" }),
 });
 
