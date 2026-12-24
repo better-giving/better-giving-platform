@@ -318,8 +318,9 @@ describe("FileDropzone", () => {
     );
   });
 
-  test("calls onChange('failure') when upload fails", async () => {
-    upload_mock.mockRejectedValue(new Error("network error"));
+  test("reports the thrown error and calls onChange('failure') when upload fails", async () => {
+    const thrown = new Error("network error");
+    upload_mock.mockRejectedValue(thrown);
     const on_change = vi.fn();
 
     const screen = await render(
@@ -347,6 +348,8 @@ describe("FileDropzone", () => {
     input.dispatchEvent(new Event("input", { bubbles: true }));
 
     await vi.waitFor(() => expect(on_change).toHaveBeenCalledWith("failure"));
+    expect(report_error_mock).toHaveBeenCalledOnce();
+    expect(report_error_mock.mock.calls[0]![0]).toBe(thrown);
   });
 
   test("stays focusable and reports busy while uploading", async () => {
