@@ -1430,6 +1430,19 @@ describe("new_application", () => {
 
     expect(await all_regs()).toHaveLength(1);
   });
+
+  it.each([
+    { o_type: "us-npo-no-irs-letter" as const, o_ein: "123456789" },
+    { o_type: "us-model-c" as const },
+  ])("does not open an application as $o_type", async (identity) => {
+    const res = await new_application(
+      ...start_args(),
+      createFormData(identity)
+    );
+
+    expect((res as any).errors?.o_type).toBeTruthy();
+    expect(await all_regs()).toHaveLength(0);
+  });
 });
 
 // --- the start screen ---
