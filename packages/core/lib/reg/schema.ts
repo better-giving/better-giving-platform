@@ -547,8 +547,6 @@ export interface IRegUpdateables
 export interface IRegUpdateInternal {
   fsa_review_requested_at?: string | null;
   fsa_released_at?: string | null;
-  /** when staff last sent the w-9 for signing */
-  w9_sent_at?: string | null;
   fsa_alerted_at?: string | null;
   o_fsa_signing_url?: string;
   o_fsa_signed_doc_url?: string;
@@ -559,6 +557,8 @@ export interface IRegUpdateInternal {
   o_stripe_account_id?: string | null;
   status: TStatus;
   status_approved_npo_id?: number;
+  /** when staff last sent the w-9 for signing */
+  w9_sent_at?: string | null;
 }
 
 export interface IReg
