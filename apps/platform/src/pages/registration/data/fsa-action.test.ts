@@ -271,6 +271,20 @@ test("a retry after enqueue fails delivers the saved request under the same key"
   expect(gen_fsa_signing_url).not.toHaveBeenCalled();
 });
 
+test.each([
+  ["legal name", { o_legal_name: "River Services Inc." }, null],
+  ["entity type", { o_legal_entity_type: "Limited liability company" }, null],
+  ["tax number", { o_registration_number: "987654321" }, null],
+  ["project purpose", { o_project_purpose: "Changed purpose" }, "w9"],
+])(
+  "resubmitting a changed %s keeps the signed W-9 only while it names the same payee",
+  async (_, edit, w9) => {
+    await seed("01", { ...project, ...project_docs, ...released });
+    await post_docs({ ...project_docs, ...edit });
+    expect(await reg_get(RID)).toMatchObject({ ...edit, o_w9_doc_eid: w9 });
+  }
+);
+
 test("an admin posting new answers replaces the released packet with a review request, retaining the alert", async () => {
   await seed("01", {
     ...project,

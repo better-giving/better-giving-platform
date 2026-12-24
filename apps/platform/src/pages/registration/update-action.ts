@@ -19,6 +19,7 @@ import {
   type IUpdateFsDetails,
   reg_id,
   reg_update as reg_update_schema,
+  same_w9_payee,
   valid_payout_holder,
 } from "@/reg/schema";
 import {
@@ -216,6 +217,8 @@ export const update_action =
       // it behind revokes the record and not the capability.
       attrs.o_fsa_doc_eid = null;
     }
+    if (reg.o_w9_doc_eid && !same_w9_payee(reg, { ...reg, ...fields }))
+      attrs.o_w9_doc_eid = null;
 
     /* identity + its resets are change-identity.ts's, not a step's */
 

@@ -407,6 +407,33 @@ describe("update_action — fiscal sponsorship details", () => {
     expect((await reg_get(RID))?.o_hq_country).toBe("United States");
   });
 
+  test.each([
+    ["the account holder", { o_payout_holder_type: "grantee" }, null],
+    ["the budget", { o_budget_amount: 600 }, "w9"],
+    [
+      "the entity type",
+      { update_type: "fsa-doc", o_legal_entity_type: "Individual" },
+      null,
+    ],
+    [
+      "the tax number",
+      { update_type: "fsa-doc", o_registration_number: "987654321" },
+      null,
+    ],
+    [
+      "the project's purpose",
+      { update_type: "fsa-doc", o_project_purpose: "Arts" },
+      "w9",
+    ],
+  ] as const)(
+    "changing %s keeps the signed W-9 only while it names the same payee",
+    async (_, edit, w9) => {
+      await signed(project);
+      expect((await save(edit)).status).toBe(302);
+      expect(await reg_get(RID)).toHaveProperty("o_w9_doc_eid", w9);
+    }
+  );
+
   test("an agreement edit through a step save also revokes the signed packet", async () => {
     await signed(project);
     const res = await save({

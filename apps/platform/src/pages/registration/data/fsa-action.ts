@@ -25,6 +25,7 @@ import {
   type IFsaDocs,
   needs_us_choice,
   reg_id,
+  same_w9_payee,
 } from "@/reg/schema";
 import { FOREIGN_DOC, may_store_doc } from "$/doc-access";
 import { stripe as stripe_env } from "$/env";
@@ -108,6 +109,7 @@ const request_review = async (reg: IReg, docs: IFsaDocs) => {
       o_fsa_signed_doc_url: null,
       o_fsa_doc_eid: null,
       o_fsa_template_eid: null,
+      ...(!same_w9_payee(reg, { ...reg, ...docs }) && { o_w9_doc_eid: null }),
     },
     current_version(reg)
   );

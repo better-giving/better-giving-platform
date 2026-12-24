@@ -160,6 +160,13 @@ export const payout_holder_name = (
   return name?.trim() || undefined;
 };
 
+/** whether a signed w-9 still names who gets paid: it carries a name, an entity
+ * type and a tax number, so a change to any of them needs a new one */
+export const same_w9_payee = (a: IReg, b: IReg) =>
+  payout_holder_name(a) === payout_holder_name(b) &&
+  (a.o_legal_entity_type ?? "") === (b.o_legal_entity_type ?? "") &&
+  (a.o_registration_number ?? "") === (b.o_registration_number ?? "");
+
 export const us_entity_types = (t: TOrgType | null | undefined): string[] => {
   if (t === "us-npo-no-irs-letter") return ["Nonprofit corporation"];
   if (t === "us-model-c") {
