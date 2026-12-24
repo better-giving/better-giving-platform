@@ -108,6 +108,22 @@ describe("sponsorship agreement review", () => {
     }
   );
 
+  test("a review alert Slack refuses is reported, so staff can still find the application", async () => {
+    const held = reg({
+      status: "01",
+      o_type: "us-model-c",
+      fsa_review_requested_at: requested,
+    });
+    const refusal = new Error("slack invalid_auth");
+    claim_review_alert.mockResolvedValueOnce(true);
+    send_alert.mockRejectedValueOnce(refusal);
+    await handle_reg_updated(held);
+    expect(report_error).toHaveBeenCalledWith(refusal, {
+      reg_id: held.id,
+      during: "sponsorship review alert",
+    });
+  });
+
   test("unfinished, released and existing registrations need no review alert", async () => {
     for (const row of [
       reg({ status: "01", o_type: "us-model-c" }),
