@@ -35,5 +35,12 @@ describe("October 2026 nonprofit terms", () => {
         })
       )
       .toHaveAttribute("href", "/terms-of-use-npo");
+    await expect
+      .element(
+        screen.getByRole("link", {
+          name: "Nonprofit Terms of Use (October 2024)",
+        })
+      )
+      .toHaveAttribute("href", "/terms-of-use-npo-2024");
   });
 });

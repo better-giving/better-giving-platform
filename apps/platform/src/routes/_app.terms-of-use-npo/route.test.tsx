@@ -12,7 +12,7 @@ const render_terms = () =>
 
 /** the numbered sections: the items of the page's outermost list */
 const sections_of = (root: HTMLElement) =>
-  Array.from(root.querySelectorAll(".page > ol > li")) as HTMLElement[];
+  Array.from(root.querySelectorAll("main > ol > li")) as HTMLElement[];
 
 /** the lettered items directly under section `n` */
 const items_of = (root: HTMLElement, n: number) =>
@@ -199,6 +199,26 @@ describe("nonprofit terms", () => {
 
     expect(screen.container.textContent).toContain(
       "Unless you make a different recommendation, all donations are allocated to Grant."
+    );
+  });
+
+  test("1(c) pays grants at least monthly from the payout minimum, except to sponsored projects, paid in installments", async () => {
+    const screen = await render_terms();
+    const c = clause(screen.container, 1, "c");
+
+    expect(c).toContain(
+      "Donations allocated for Grant are granted to the NPO at least monthly, on a schedule set by Better Giving, once the NPO’s balance reaches its payout minimum"
+    );
+    expect(c).toContain(
+      "For fiscally sponsored individuals, unincorporated groups and companies in the United States, this schedule does not apply. Grants are made in installments against an approved project budget"
+    );
+  });
+
+  test("2(a) makes no individual, unincorporated group or company outside the United States eligible", async () => {
+    const screen = await render_terms();
+
+    expect(clause(screen.container, 2, "a")).toContain(
+      "Outside the United States, an individual, unincorporated group or company is not eligible"
     );
   });
 

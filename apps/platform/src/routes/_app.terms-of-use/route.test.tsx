@@ -81,11 +81,22 @@ describe("donor terms", () => {
     );
   });
 
-  test("sponsored projects are paid in installments, as the Nonprofit Terms say", async () => {
+  test("grants are paid at least monthly from the payout minimum, sponsored projects in installments, as the Nonprofit Terms say", async () => {
     const { text } = await item("Donation for Immediate Grant");
 
     expect(text).toContain(
+      "Donations allocated for Grant are granted to the NPO at least monthly, on a schedule set by Better Giving, once the NPO’s balance reaches its payout minimum"
+    );
+    expect(text).toContain(
       "Grants to fiscally sponsored individuals, unincorporated groups and companies in the United States are instead made in installments against an approved project budget."
+    );
+  });
+
+  test("Charitable Use allows a grant to an individual only for a U.S. resident's fiscally sponsored project", async () => {
+    const { text } = await item("Charitable Use");
+
+    expect(text).toContain(
+      "to individuals, except to an individual resident in the United States to carry out a charitable project under a fiscal sponsorship agreement with Better Giving"
     );
   });
 
