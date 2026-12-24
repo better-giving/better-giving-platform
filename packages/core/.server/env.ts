@@ -51,7 +51,8 @@ export const ai_gateway = {
 
 export const anvil = {
   api_key: process.env.ANVIL_API_KEY,
-  /** default template for fiscal sponsorship, including international applicants */
+  /** fiscal sponsorship template for international (`other`) applicants.
+   * `fsa_template_eid` never picks it for the u.s. sponsorship types */
   fsa_template_id: process.env.ANVIL_FSA_TEMPLATE_ID,
   /** optional template for U.S. fiscal sponsorship after staff release */
   fsa_2026_template_id:

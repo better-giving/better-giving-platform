@@ -311,8 +311,9 @@ describe("first provision", () => {
     });
   });
 
-  // a fiscally sponsored project's key holds the row's unique slot; it is no ein
-  test("a project key is sent as no ein", async () => {
+  // a fiscally sponsored project's key fills the unique registration_number
+  // column; it is not an ein
+  test("a project key is not sent as an ein", async () => {
     const npo = (await seed_npo(t.db, {
       slug: "sponsored-project",
       registration_number: "project:00000000-0000-4000-8000-000000000000",

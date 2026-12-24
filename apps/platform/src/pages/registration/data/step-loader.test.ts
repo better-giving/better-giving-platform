@@ -137,7 +137,7 @@ test.each<[string, string | undefined, object, object]>([
     HELD,
   ],
   [
-    "a released, signed agreement stays with no template configured",
+    "a released, signed agreement stays visible with no template configured",
     undefined,
     { fsa_released_at: RELEASED_AT, ...HELD },
     HELD,

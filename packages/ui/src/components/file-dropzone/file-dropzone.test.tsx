@@ -397,7 +397,7 @@ describe("FileDropzone", () => {
           await userEvent.keyboard(gesture);
         };
 
-        // the gesture opens the picker while idle, so the silence below is the guard
+        // while idle the gesture opens the picker, so silence below is the busy guard
         await act_on_dropzone();
         await expect.poll(() => picker_opened).toHaveBeenCalled();
 

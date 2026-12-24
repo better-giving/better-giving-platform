@@ -499,7 +499,7 @@ describe("approve", () => {
     expect(enqueued).toHaveLength(0);
   });
 
-  // complete through banking, so the type is all approval can refuse
+  // complete through banking, so nothing but the type can refuse approval
   test.each<[string, Partial<typeof registrations.$inferInsert>]>([
     [
       "us-npo-no-irs-letter",
