@@ -393,7 +393,7 @@ function OrgGroup({ init, id, base_url, set_prompt }: IOrgGroup) {
             name="registration_number"
             label="EIN / Registration#"
             error={form.errors.registration_number?.message}
-            required
+            required={form.number_required}
           />
           <Select<OrgDesignation>
             required

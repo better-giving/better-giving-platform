@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // --- mocks (hoisted) ---
 
 const session = vi.hoisted(() => ({
-  user: null as { id: string; email: string } | null,
+  user: null as { id: string; email: string; role?: string } | null,
 }));
 
 const w_form_owner = vi.hoisted(() => ({
@@ -16,13 +16,18 @@ const user_by_w_form = vi.hoisted(() => vi.fn());
 
 const is_fsa_doc_eid = vi.hoisted(() => vi.fn());
 
+const reg_owner_by_w9_doc_eid = vi.hoisted(() => vi.fn());
+
 vi.mock("#/.server/auth", () => ({
   get_session: vi.fn(async () => ({ user: session.user ?? undefined })),
 }));
 
 vi.mock("$/pg/queries/user", () => ({ user_by_w_form }));
 
-vi.mock("$/pg/queries/registration", () => ({ is_fsa_doc_eid }));
+vi.mock("$/pg/queries/registration", () => ({
+  is_fsa_doc_eid,
+  reg_owner_by_w9_doc_eid,
+}));
 
 vi.mock("$/kit/anvil", () => ({ download_documents: download }));
 
@@ -35,6 +40,8 @@ const OTHER = { id: "user-2", email: "two@example.com" };
 
 const EID = "eid-w9";
 const FSA = "eid-fsa";
+/** a path b registration's w-9, held on the registration, not the user */
+const REG_W9 = "eid-reg-w9";
 
 beforeEach(() => {
   session.user = null;
@@ -45,6 +52,10 @@ beforeEach(() => {
   user_by_w_form.mockImplementation(async () => w_form_owner.row ?? undefined);
   is_fsa_doc_eid.mockReset();
   is_fsa_doc_eid.mockImplementation(async (eid: string) => eid === FSA);
+  reg_owner_by_w9_doc_eid.mockReset();
+  reg_owner_by_w9_doc_eid.mockImplementation(async (eid: string) =>
+    eid === REG_W9 ? OWNER.email : undefined
+  );
 });
 
 afterEach(() => {
@@ -146,6 +157,44 @@ describe("anvil doc download", () => {
     const res = await call(undefined);
 
     expect(res.status).toBe(404);
+    expect(download).not.toHaveBeenCalled();
+  });
+});
+
+describe("a registration's w-9", () => {
+  it("is served to the registration's applicant", async () => {
+    session.user = { ...OWNER };
+
+    const res = await call(REG_W9);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-disposition")).toContain(
+      "bettergiving-w9.zip"
+    );
+    expect(download).toHaveBeenCalledOnce();
+  });
+
+  it("is served to staff", async () => {
+    session.user = { id: "admin-1", email: "ops@example.com", role: "admin" };
+
+    const res = await call(REG_W9);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-disposition")).toContain(
+      "bettergiving-w9.zip"
+    );
+    expect(download).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["no session", null],
+    ["another user", { ...OTHER }],
+  ])("is refused to %s", async (_, user) => {
+    session.user = user;
+
+    const res = await call(REG_W9);
+
+    expect(res.status).toBe(403);
     expect(download).not.toHaveBeenCalled();
   });
 });

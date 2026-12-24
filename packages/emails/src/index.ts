@@ -35,6 +35,7 @@ export * as npo_terms_notice from "./templates/npo-terms-notice";
 export * as owed_npo_notif from "./templates/owed-npo-notif";
 export * as owed_referrer_notif from "./templates/owed-referrer-notif";
 // registration
+export * as registration_agreement from "./templates/registration-agreement";
 export * as registration_approved from "./templates/registration-approved";
 export * as registration_new from "./templates/registration-new";
 export * as registration_rejected from "./templates/registration-rejected";
