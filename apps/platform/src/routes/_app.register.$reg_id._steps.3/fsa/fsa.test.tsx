@@ -197,6 +197,11 @@ describe("FsaForm", () => {
       o_fsa_signed_doc_url: "https://docs.test/signed.pdf",
     });
 
+    await expect
+      .element(
+        screen.getByText(/you signed this agreement.*sign the agreement again/i)
+      )
+      .toBeVisible();
     await screen.getByRole("button", { name: "Continue" }).click();
 
     await expect.element(screen.getByText("Banking")).toBeVisible();

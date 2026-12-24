@@ -121,7 +121,9 @@ export function FsaForm(props: Props) {
           ? "Your application is saved and awaiting review. Return here to sign once Better Giving confirms you can continue."
           : needs_review
             ? "Submit these details for review before you can sign the agreement."
-            : "These details go into your agreement. Check them, then sign."}
+            : reg.o_fsa_signed_doc_url
+              ? "You signed this agreement. If you change anything here, we'll review the application again and you'll need to sign the agreement again."
+              : "These details go into your agreement. Check them, then sign."}
       </p>
 
       <Section
