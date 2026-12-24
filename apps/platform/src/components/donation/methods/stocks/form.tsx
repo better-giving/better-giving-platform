@@ -126,7 +126,7 @@ export function Form(props: TMethodState<"stocks">) {
       options={{ search: search_tickers }}
       // the control is as narrow as a symbol; the list is not
       popup_width="w-56"
-      indicator={<CheckIcon className="text-gray-11 icon-sm" />}
+      indicator={<CheckIcon className="text-gray-11 icon-xs" />}
       popup_vars={popup_vars}
       render={(t) => (
         <span className="grid gap-y-0.5 text-xs">

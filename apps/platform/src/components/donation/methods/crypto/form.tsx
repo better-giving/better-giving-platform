@@ -102,7 +102,7 @@ export function Form(props: TMethodState<"crypto">) {
       options={{ search: search_tokens }}
       // the control is as narrow as a symbol; the list is not
       popup_width="w-56"
-      indicator={<CheckIcon className="text-gray-11 icon-sm" />}
+      indicator={<CheckIcon className="text-gray-11 icon-xs" />}
       popup_vars={popup_vars}
       render={(t) => (
         <>
