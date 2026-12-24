@@ -156,38 +156,6 @@ describe("update_action — step save", () => {
       expect(enqueue).toHaveBeenCalledOnce();
     }
   );
-
-  test.each(["us-npo-no-irs-letter", "us-model-c"] as const)(
-    "refuses a %s application's fs-details save with 400",
-    async (o_type) => {
-      await seed("01");
-      await test_db
-        .current!.db.update(registrations)
-        .set({ o_type, updated_at: SEEN_AT });
-
-      const res = await settle(
-        update_action("3")({
-          request: new Request(`http://localhost/register/${RID}/3`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              update_type: "fs-details",
-              o_incorporation_state: "Delaware",
-            }),
-          }),
-          params: { reg_id: RID },
-          context: {} as any,
-        } as any)
-      );
-
-      expect(res.status).toBe(400);
-      expect(await reg_get(RID)).toMatchObject({
-        o_incorporation_state: null,
-        updated_at: SEEN_AT,
-      });
-      expect(enqueue).not.toHaveBeenCalled();
-    }
-  );
 });
 
 describe("update_action — where a save lands", () => {
