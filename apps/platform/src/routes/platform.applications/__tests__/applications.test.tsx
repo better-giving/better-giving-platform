@@ -358,7 +358,7 @@ describe("applications — status filter", () => {
 
   it.each([
     ["held for review", null, /Agreement review/],
-    ["allowed to sign", days_ago(1), /Incomplete/],
+    ["allowed to sign", days_ago(1), /Signing allowed/],
   ])("opens a draft %s on its staff page", async (_, released_at, status) => {
     await test_db.current!.db.insert(registrations).values({
       ...SEEDS[0]!,

@@ -194,7 +194,11 @@ function Status({ status, reg, connect_routing }: IStatusProps) {
         <span
           className={`${dot_color[status]} size-2 rounded-full inline-block shrink-0`}
         />
-        {awaiting_fsa_review(reg) ? "Agreement review" : text[status]}
+        {awaiting_fsa_review(reg)
+          ? "Agreement review"
+          : status === "01" && reg.fsa_released_at
+            ? "Signing allowed"
+            : text[status]}
       </span>
       {progress && (
         <div
