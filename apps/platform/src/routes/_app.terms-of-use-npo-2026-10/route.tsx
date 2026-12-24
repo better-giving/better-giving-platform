@@ -6,10 +6,10 @@ import { base_url } from "@/constants/env";
 import { TERMS_ZONE, terms_date_label } from "@/terms";
 import type { Route } from "./+types/route";
 
-/** the October 23, 2026 nonprofit terms, kept word for word below the opening
- * note as they stood before the January 4, 2027 version replaced
- * them. dates are fixed here, not read from `TERMS_RECOVERY_FROM`, so the
- * archive keeps its published text if that constant moves */
+/** the October 23, 2026 nonprofit terms, in effect until January 4, 2027,
+ * kept word for word below the opening note. dates are fixed here, not read
+ * from `TERMS_RECOVERY_FROM`, so the archive keeps its published text if that
+ * constant moves */
 const EFFECTIVE = terms_date_label("2026-10-23");
 const RECOVERY_FROM = terms_date_label("2026-10-23");
 const SUPERSEDED = terms_date_label("2027-01-04");
@@ -27,7 +27,7 @@ export const meta: Route.MetaFunction = () => [
     url: `${base_url}${href("/terms-of-use-npo-2026-10")}`,
     title: "Terms of use (NPO), October 23, 2026 version",
   }),
-  // superseded copy: kept reachable for the record, out of search results
+  // archive copy: kept reachable for the record, out of search results
   { name: "robots", content: "noindex" },
 ];
 export default function TermsNonprofits2026Oct() {

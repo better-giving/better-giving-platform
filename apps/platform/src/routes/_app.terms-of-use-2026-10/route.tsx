@@ -6,9 +6,8 @@ import { base_url } from "@/constants/env";
 import { terms_date_label } from "@/terms";
 import type { Route } from "./+types/route";
 
-/** the October 23, 2026 donor terms, kept word for word below the opening
- * note as they stood before the January 4, 2027 version replaced
- * them */
+/** the October 23, 2026 donor terms, in effect until January 4, 2027, kept
+ * word for word below the opening note */
 const EFFECTIVE = terms_date_label("2026-10-23");
 const SUPERSEDED = terms_date_label("2027-01-04");
 
@@ -24,7 +23,7 @@ export const meta: Route.MetaFunction = () => [
     url: `${base_url}${href("/terms-of-use-2026-10")}`,
     title: "Terms of use (donor), October 23, 2026 version",
   }),
-  // superseded copy: kept reachable for the record, out of search results
+  // archive copy: kept reachable for the record, out of search results
   { name: "robots", content: "noindex" },
 ];
 
