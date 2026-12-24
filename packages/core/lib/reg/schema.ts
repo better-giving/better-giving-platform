@@ -381,7 +381,7 @@ const short_text = v.pipe(
   )
 );
 
-/** the agreement step as a form. which answers it requires depends on the
+/** the agreement's answers as a form. which answers it requires depends on the
  * org type, so every one is optional here and `schema_of` names the
  * required ones; `Progress.docs_fsa` is what the server holds the merged row
  * to. */

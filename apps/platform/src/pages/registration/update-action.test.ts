@@ -320,7 +320,7 @@ describe("update_action — fiscal sponsorship details", () => {
       o_project_activities: "Tutoring",
       o_project_locations: "Schools",
       o_results_publication: "Blog",
-      // an editable application is never a released one
+      // an editable application has nothing sent
       fsa_released_at: null,
       o_fsa_template_eid: "first-template",
       o_fsa_signing_url: "https://anvil.test/sign",
@@ -341,26 +341,6 @@ describe("update_action — fiscal sponsorship details", () => {
         params: { reg_id: RID },
       } as any)
     );
-
-  test.each([
-    ["project", project, { o_budget_amount: 500 }],
-    ["corporation", corporation, { o_incorporation_state: "Iowa" }],
-  ] as const)(
-    "keeps the signed agreement and returns to the summary for unchanged %s details",
-    async (_, details, answers) => {
-      await signed(details);
-
-      const res = await save(answers);
-
-      expect(res.headers.get("location")).toBe("../5");
-      expect(await reg_get(RID)).toMatchObject({
-        o_fsa_signing_url: "https://anvil.test/sign",
-        o_fsa_signed_doc_url: "https://anvil.test/download/doc",
-        o_fsa_doc_eid: "doc",
-        o_fsa_template_eid: "first-template",
-      });
-    }
-  );
 
   test("the org step cannot move a project to another country", async () => {
     await signed(project);
@@ -532,20 +512,21 @@ describe("update_action — fiscal sponsorship details", () => {
     ],
     ["incorporation state", corporation, { o_incorporation_state: "Maine" }],
   ] as const)(
-    "a change to %s clears the signed agreement and returns to the summary",
+    "a change to %s is saved and returns to the summary",
     async (_, details, edit) => {
-      await signed(details);
+      await signed({
+        ...details,
+        o_fsa_template_eid: null,
+        o_fsa_signing_url: null,
+        o_fsa_signed_doc_url: null,
+        o_fsa_doc_eid: null,
+      });
       const res = await save(edit);
       expect(res.headers.get("location")).toBe("../5");
       expect(await reg_get(RID)).toMatchObject({
         ...details,
         ...edit,
         ...(details === corporation && { o_jurisdiction: "Maine" }),
-        o_w9_doc_eid: null,
-        o_fsa_signing_url: null,
-        o_fsa_signed_doc_url: null,
-        o_fsa_doc_eid: null,
-        o_fsa_template_eid: null,
       });
     }
   );

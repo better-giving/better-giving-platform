@@ -1,3 +1,4 @@
+import { EMAILS } from "@better-giving/brand";
 import { ExtLink, Field, Form as Frm, Select } from "@better-giving/ui";
 import type { ReactNode } from "react";
 import { states } from "#/constants/us-states";
@@ -113,7 +114,11 @@ export function UsForm({ reg }: IUsReg) {
         {model_c && entity_types.length === 1 && (
           <p className="text-sm text-gray-11 mt-4">
             Payouts go to a person, so the grantee is an unincorporated
-            association.
+            association. If that's wrong, email{" "}
+            <a href={`mailto:${EMAILS.support}`} className="link underline">
+              {EMAILS.support}
+            </a>{" "}
+            before you sign.
           </p>
         )}
       </Section>

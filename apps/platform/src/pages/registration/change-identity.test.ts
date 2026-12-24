@@ -285,7 +285,7 @@ test.each<[string, TStored, Record<string, string>]>([
     },
   ],
 ])(
-  "%s saving the same identity keeps its review, release and agreement",
+  "%s saving the same identity keeps its documents and agreement",
   async (_, stored, identity) => {
     await seed_on_file(stored);
 
@@ -323,7 +323,7 @@ test.each<[string, TStored, Record<string, string>, TStored]>([
     { o_hq_country: "Uganda" },
   ],
 ])(
-  "a new %s under the same type clears review, release and agreement",
+  "a new %s under the same type clears its documents and agreement",
   async (_, stored, identity, moved) => {
     await seed_on_file(stored);
 

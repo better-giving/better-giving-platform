@@ -653,7 +653,7 @@ describe("E2E: US path (501c3)", () => {
 
     await fill_contact_and_org(screen);
 
-    // --- step 4: banking (step 3 is skipped — no agreement for a 501c3) ---
+    // --- step 4: banking (step 3 is skipped — no documents for a 501c3) ---
     await expect
       .element(screen.getByText(/bank account currency/i))
       .toBeVisible();
@@ -1133,7 +1133,7 @@ describe("E2E: changing the organization type", () => {
   }, 30_000);
 
   // prod rows exist with no o_type at all: `Progress.org_type` is undefined
-  // for them, so the agreement and the EIN branch are both closed and the
+  // for them, so the documents and the EIN branch are both closed and the
   // wizard has nowhere to send them. the Change link is their only way out.
   it("gets a row with no organization type past the documents step", async () => {
     const { id } = await seed_reg({
@@ -1454,7 +1454,7 @@ describe("E2E: dashboard update", () => {
     await screen.getByLabelText(/first name/i).fill("Janet");
     await screen.getByRole("button", { name: "Continue", exact: true }).click();
 
-    // the reviewed documents still stand, so the application is still complete
+    // the documents still stand, so the application is still complete
     await expect.element(screen.getByText(/summary/i)).toBeVisible();
 
     const row = await get_reg(id);

@@ -30,8 +30,8 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
           Sign your fiscal sponsorship agreement
         </h1>
         <p className="text-gray-11 text-sm mt-1.5 text-pretty">
-          These answers go into your agreement. Our team does the final approval
-          after you sign.
+          These answers go into your agreement. Our team makes the final
+          decision once everything is signed.
         </p>
         {fs_details_type(reg.o_type) ? (
           <UsForm key={key} reg={reg} />

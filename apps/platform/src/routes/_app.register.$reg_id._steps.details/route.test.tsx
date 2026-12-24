@@ -442,21 +442,4 @@ describe("path b project step", () => {
     await expect.element(screen.getByText("banking")).toBeVisible();
     expect(action).not.toHaveBeenCalled();
   });
-
-  test("warns that a change means signing again once the agreement is signed", async () => {
-    const screen = await render_step({
-      reg: {
-        ...ANSWERED,
-        o_fsa_signed_doc_url: "https://docs.test/signed.pdf",
-      },
-    });
-
-    await expect
-      .element(
-        screen.getByText(
-          "If you change anything here, you'll need to sign the agreement again."
-        )
-      )
-      .toBeVisible();
-  });
 });

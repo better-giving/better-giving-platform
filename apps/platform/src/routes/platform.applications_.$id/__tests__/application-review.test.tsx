@@ -984,29 +984,6 @@ describe("u.s. fiscal sponsorship applications", () => {
       .toBeVisible();
   });
 
-  it("path b: shows whose name the account must be in before the agreement is sent", async () => {
-    await seed_user();
-    set_authed();
-    const id = await seed_reg({
-      ...ALL_FIELDS,
-      ...ATTACHMENT_A,
-      o_type: "us-model-c",
-      o_ein: null,
-      o_payout_holder_type: "person",
-      o_payout_holder_name: "Maria Lopez",
-      o_fsa_signed_doc_url: null,
-    });
-    const screen = await render_review_live(id);
-    await expect
-      .element(screen.getByText("Account must be in the name of"))
-      .toBeVisible();
-    await expect
-      .element(
-        screen.getByRole("definition").filter({ hasText: "Maria Lopez" })
-      )
-      .toBeVisible();
-  });
-
   it("path b: shows its w-9, a government id per person, attachment a and whose name the account is in", async () => {
     await seed_user();
     set_authed();

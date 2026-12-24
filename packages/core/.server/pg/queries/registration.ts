@@ -450,8 +450,8 @@ export function reg_fsa_packet(
 /** records the signed agreement, and only for the packet the row is still
  * waiting on, while the row is open for signing.
  *
- * an international applicant signed while the application was a draft until the
- * agreement moved behind review, so a packet handed out then is still taken.
+ * a stored international draft can hold a packet, so its signature is taken
+ * too.
  *
  * the predicate belongs in the statement rather than a caller's `if`, because
  * anvil's webhook races the reset paths: an identity or contact change

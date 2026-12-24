@@ -359,7 +359,7 @@ function DocsToSign({ reg, approvable }: IDocsToSign) {
   );
 }
 
-/** grantee and attachment a details for review and signing */
+/** the applicant's answers on the agreement */
 function Agreement(props: IReg) {
   const a = agreement_of(props);
   const model_c = props.o_type === "us-model-c";

@@ -91,8 +91,8 @@ describe("reg_fsa_signed", () => {
     }
   );
 
-  // an international applicant could sign as a draft before the agreement
-  // moved behind review, and that signature was paid for
+  // a stored international application can hold a packet staff never sent, and
+  // its signature was paid for
   test.each<TStatus>(["01", "04"])(
     "records an international packet handed out on a %s row, status unchanged",
     async (status) => {

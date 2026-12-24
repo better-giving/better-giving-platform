@@ -199,9 +199,8 @@ export const update_action =
       (Object.keys(fields) as (keyof IFsaDocs)[]).some(
         (key) => upd8[key] !== reg[key]
       );
-    // an international applicant signed before submitting until signing moved
-    // into review, so a draft can hold an agreement: it stands for the answers
-    // it was signed over
+    // a stored international draft can hold an agreement: it stands for the
+    // answers it was signed over
     const has_agreement =
       reg.o_fsa_signing_url || reg.o_fsa_doc_eid || reg.o_fsa_signed_doc_url;
     if (has_agreement && (details_changed || contact_changed || docs_changed))

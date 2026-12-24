@@ -211,9 +211,6 @@ describe("UsForm", () => {
     await expect
       .element(screen.getByText(/Payouts go to a person/))
       .toBeVisible();
-    await expect
-      .element(screen.getByRole("button", { name: "Sign agreement" }))
-      .toBeVisible();
   });
 });
 

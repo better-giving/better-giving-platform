@@ -185,7 +185,7 @@ export class Progress {
     return u && $ ? { o_fsa_signing_url: u, ...$ } : undefined;
   }
 
-  /** the signed agreement: what approving a fiscal sponsorship takes */
+  /** the signed agreement */
   get fsa_signed() {
     const $ = this.fsa_url;
     const { o_fsa_signed_doc_url: x } = this.r;

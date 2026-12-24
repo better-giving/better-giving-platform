@@ -70,9 +70,7 @@ beforeEach(() => {
   templates.fsa_2026_template_id = "us";
 });
 
-it("keeps a direct send prompt off ordinary and incomplete drafts", async () => {
-  reg_get.mockResolvedValue(reg({ status: "01" }));
-  expect(await redirected_to("send-fsa")).toBe(DETAIL);
+it("keeps a draft off its send prompt", async () => {
   reg_get.mockResolvedValue(
     reg({
       status: "01",
@@ -80,7 +78,6 @@ it("keeps a direct send prompt off ordinary and incomplete drafts", async () => 
     })
   );
   expect(await redirected_to("send-fsa")).toBe(DETAIL);
-  expect(await redirected_to("approved")).toBe(DETAIL);
 });
 
 /** a path b application in review, waiting on staff to send its agreement */

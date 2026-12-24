@@ -99,7 +99,7 @@ test("holds Continue until the signature is saved, then says what is next and op
   await expect.element(screen.getByText("summary")).toBeVisible();
 });
 
-test("a draft signed before review came first goes on to its bank step", async () => {
+test("a signed draft goes on to its bank step", async () => {
   const screen = await open(() => ({
     ...signed,
     status: "01",

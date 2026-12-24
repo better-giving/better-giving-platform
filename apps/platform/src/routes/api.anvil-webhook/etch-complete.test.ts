@@ -121,7 +121,7 @@ describe("etch_complete", () => {
       id: "reg-updated",
       payload: {
         id: "r-1",
-        // approved on the way out of the queue, not here
+        // signing never approves
         status: "02",
         o_fsa_signed_doc_url: `${BASE}/api/anvil-doc/${EID}`,
       },
@@ -149,7 +149,7 @@ describe("etch_complete", () => {
     expect((await row()).o_fsa_signed_doc_url).toBeNull();
   });
 
-  test("records a draft signed before the agreement moved behind review", async () => {
+  test("records the signature of an international draft that holds a packet", async () => {
     // the row can predate the eid column too: with nothing to compare against,
     // the signing url stands in, which the reset paths clear as well.
     await seed({

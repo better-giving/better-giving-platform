@@ -425,7 +425,11 @@ describe("sending a document", () => {
     ],
     ["with it already signed", "w9", { o_w9_doc_eid: "w9" }],
     ["that signs none", "fsa", IN_REVIEW],
-    ["of a nonprofit corporation", "w9", no_irs_letter],
+    [
+      "of a nonprofit corporation",
+      "w9",
+      { ...no_irs_letter, o_w9_doc_eid: null },
+    ],
   ] as const)(
     "an application %s is not sent its %s",
     async (_, doc, change) => {
