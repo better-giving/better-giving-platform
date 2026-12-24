@@ -273,7 +273,6 @@ describe("update_action — fiscal sponsorship details", () => {
     o_budget_costs: "Supplies",
     o_payout_holder_type: "person",
     o_payout_holder_name: person.name,
-    o_w9_doc_eid: "w9",
   } satisfies Partial<typeof registrations.$inferInsert>;
   const corporation = {
     o_type: "us-npo-no-irs-letter",

@@ -65,6 +65,6 @@ it.each<[string, Partial<IReg>, string[], string | undefined, boolean]>([
 });
 
 it("nothing is open to sign outside review", () => {
-  const sent = { o_type: "other", fsa_released_at: at };
-  expect(open_docs(reg({ ...sent, status: "04" }))).toEqual([]);
+  const rejected = reg({ o_type: "other", fsa_released_at: at, status: "04" });
+  expect(open_docs(rejected)).toEqual([]);
 });
