@@ -78,10 +78,7 @@ export function DocumentsForm({ reg, done, ...step }: IDocumentsForm) {
       className="w-full"
       onSubmit={handleSubmit(submit, step.clear_refusal)}
     >
-      <h2 className="text-xl mb-2">Corporation documents</h2>
-      <p className="text-sm text-gray-11 mb-6">
-        Upload clear copies of each document.
-      </p>
+      <h2 className="text-xl mb-6">Corporation documents</h2>
 
       <Select<string>
         ref={state.ref}
@@ -112,7 +109,7 @@ export function DocumentsForm({ reg, done, ...step }: IDocumentsForm) {
         control={control}
         name="o_good_standing_cert"
         label="Certificate of good standing"
-        sub="A current one from your state's Secretary of State."
+        sub="A current one from the state office that registers corporations."
         disabled={busy}
       />
       <DocField

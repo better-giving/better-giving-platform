@@ -35,7 +35,7 @@ const us_type_opts: { value: TUsType; label: string; description: string }[] = [
     value: "us-npo-no-irs-letter",
     label: org_type_labels["us-npo-no-irs-letter"],
     description:
-      "Your IRS application is pending or you haven’t applied. You’ll apply for fiscal sponsorship.",
+      "Your IRS application is pending or you haven't applied. You'll apply for fiscal sponsorship.",
   },
   {
     value: "us-model-c",

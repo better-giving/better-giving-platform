@@ -276,13 +276,13 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
         onSubmit={handleSubmit(submit, step.clear_refusal)}
       >
         <h2 className="text-xl mb-2">Project details</h2>
-        <p className="text-sm text-gray-11">
-          Who runs the project, its budget, and who gets paid.
-          {reg.o_fsa_signed_doc_url
-            ? " If you change anything here, we'll review the application again and you'll need to sign the agreement again."
-            : reg.fsa_released_at &&
-              " If you change anything here, we'll review the application again before you can sign."}
-        </p>
+        {(reg.o_fsa_signed_doc_url || reg.fsa_released_at) && (
+          <p className="text-sm text-gray-11">
+            {reg.o_fsa_signed_doc_url
+              ? "If you change anything here, we'll review the application again and you'll need to sign the agreement again."
+              : "If you change anything here, we'll review the application again before you can sign."}
+          </p>
+        )}
 
         <h3 className="text-lg mt-10 mb-1">Responsible individuals</h3>
         <p className="text-sm text-gray-11 mb-4">
