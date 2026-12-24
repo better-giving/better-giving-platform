@@ -90,12 +90,7 @@ describe("ira qcd checkout", () => {
     await expect
       .element(terms)
       .toMatchTextContent(
-        "100% of your donation is tax-deductible to the extent allowed by US law."
-      );
-    await expect
-      .element(terms)
-      .toMatchTextContent(
-        "Better Giving makes the final decision and may grant it to another eligible charity."
+        "100% of your donation is tax-deductible to the extent allowed by US law. Your donation is made to Better Giving, a US 501(c)(3) charity, as a recommendation for Harbor Nonprofit. Better Giving makes the final decision and may grant it to another eligible charity."
       );
     await expect
       .element(terms.getByRole("link", { name: "Terms of Service" }))
