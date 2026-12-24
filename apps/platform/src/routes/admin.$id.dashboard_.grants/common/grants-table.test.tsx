@@ -16,7 +16,7 @@ const grant = (id: string, amount: number, o: Partial<IGrantLine> = {}) =>
   }) as IGrantLine;
 
 const WHY =
-  "Your bank sent this grant back, so it isn't counted in your grant totals. It goes out again once new bank details are approved.";
+  "Your bank sent this grant back, so it isn't counted in your grant totals. Once the money is sent again, it's listed as a new grant.";
 
 describe("grants table — a returned grant", () => {
   test("strikes the amount, marks it Returned and says why on open", async () => {
@@ -148,7 +148,7 @@ describe("grants table — sending and bounced grants", () => {
       await expect
         .element(
           screen.getByRole("tooltip", {
-            name: "Your bank didn't accept this grant, so it isn't counted in your grant totals. The money is on its way back to your balance. Check your bank details.",
+            name: "Your bank didn't accept this grant, so it isn't counted in your grant totals. The money is on its way back to your balance. Once it's sent again, it's listed as a new grant.",
           })
         )
         .toBeVisible();

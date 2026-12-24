@@ -884,6 +884,43 @@ describe("dashboard — returned payout notice", () => {
       .toBeVisible();
   });
 
+  it("once new bank details are filed, says they are under review and asks for nothing", async () => {
+    const npo = await seed_npo();
+    await seed_nav_log({ price: 1, units: 0, value: 0 });
+    await test_db.current!.db.insert(banking_apps).values([
+      { id: "bank-1", npo_id: npo.id, status: "default", bank_summary: "" },
+      {
+        id: "bank-2",
+        npo_id: npo.id,
+        status: "under-review",
+        bank_summary: "",
+      },
+    ]);
+    await seed_payout(npo.id, "p-ret", {
+      type: "returned",
+      amount: 250,
+      date: "2026-11-09T15:00:00.000Z",
+    });
+
+    const screen = await render_dashboard(npo.id);
+
+    await expect
+      .element(
+        page
+          .elementLocator(notice(screen).element())
+          .getByText(
+            "$250.00 from Nov 9 didn't reach your bank account, so it's back in your balance. Your new bank details are under review. Once they're approved, the payout goes out again.",
+            { exact: true }
+          )
+      )
+      .toBeVisible();
+    await expect
+      .element(
+        screen.getByRole("link", { name: "View bank details", exact: true })
+      )
+      .toHaveAttribute("href", `/admin/${npo.id}/banking`);
+  });
+
   it("counts several returned payouts and sums them", async () => {
     const npo = await seed_npo();
     await seed_nav_log({ price: 1, units: 0, value: 0 });
@@ -999,7 +1036,7 @@ describe("dashboard — bounced payout notice", () => {
         page
           .elementLocator(bounce_notice(screen).element())
           .getByText(
-            `$481.50 from ${SENT_ON} couldn't be delivered to your bank account and is on its way back to your balance. Check your bank details and update them if they're wrong.`,
+            `$481.50 from ${SENT_ON} couldn't be delivered to your bank account and is on its way back to your balance. Update your bank details. Once the new ones are approved, the money goes out again when it's back in your balance.`,
             { exact: true }
           )
       )
@@ -1007,7 +1044,7 @@ describe("dashboard — bounced payout notice", () => {
     expect(screen.getByText(/paused until/).query()).toBeNull();
     await expect
       .element(
-        screen.getByRole("link", { name: "Check bank details", exact: true })
+        screen.getByRole("link", { name: "Update bank details", exact: true })
       )
       .toHaveAttribute("href", `/admin/${npo.id}/banking`);
     await expect
@@ -1017,6 +1054,30 @@ describe("dashboard — bounced payout notice", () => {
       );
     expect(return_hold(screen).query()).toBeNull();
     expect(screen.getByText(/will be paid out/).query()).toBeNull();
+  });
+
+  it("with new bank details under review, the notice says so and the hold waits on their approval", async () => {
+    const npo = await seed_npo();
+    await seed_nav_log({ price: 1, units: 0, value: 0 });
+    await file_bank(npo.id);
+    await test_db.current!.db.insert(banking_apps).values({
+      id: "bank-new",
+      npo_id: npo.id,
+      status: "under-review",
+      bank_summary: "Chase ••9999",
+    });
+    await seed_bounced(npo.id, "p-b", 481.5);
+
+    const screen = await render_dashboard(npo.id);
+
+    await expect
+      .element(
+        page
+          .elementLocator(bounce_notice(screen).element())
+          .getByText(/Your new bank details are under review\.$/)
+      )
+      .toBeVisible();
+    await expect.element(return_hold(screen)).toBeVisible();
   });
 
   it("counts several bounced payouts and sums them", async () => {
@@ -1032,7 +1093,7 @@ describe("dashboard — bounced payout notice", () => {
         page
           .elementLocator(bounce_notice(screen).element())
           .getByText(
-            "2 payouts ($500.00) couldn't be delivered to your bank account and are on their way back to your balance. Check your bank details and update them if they're wrong.",
+            "2 payouts ($500.00) couldn't be delivered to your bank account and are on their way back to your balance. Update your bank details. Once the new ones are approved, the money goes out again when it's back in your balance.",
             { exact: true }
           )
       )
@@ -1083,7 +1144,7 @@ describe("dashboard — bounced payout notice", () => {
             notice(screen, "Your bank sent a payout back").element()
           )
           .getByText(
-            "2 payouts ($731.50) didn't reach your bank account: 1 back in your balance and 1 still on the way back. Update your bank details, and they go out again once the new ones are approved.",
+            "2 payouts ($731.50) didn't reach your bank account: 1 back in your balance and 1 still on the way back. Update your bank details. Once the new ones are approved, each payout goes out again when its money is back in your balance.",
             { exact: true }
           )
       )
@@ -1229,6 +1290,36 @@ describe("dashboard — bounced payout notice", () => {
       expect(return_hold(screen).query()).toBeNull();
       expect(bounce_hold(screen).query()).toBeNull();
       expect(screen.getByText(/will be paid out/).query()).toBeNull();
+    });
+
+    it("with a new account under review, the notice and the hold wait on its approval", async () => {
+      const npo = await seed_npo();
+      await seed_nav_log({ price: 1, units: 0, value: 0 });
+      await file_bank(npo.id);
+      await test_db.current!.db.insert(banking_apps).values({
+        id: "bank-new",
+        npo_id: npo.id,
+        status: "under-review",
+        bank_summary: "Chase ••9999",
+      });
+      await seed_bounced(npo.id, "p-c", 481.5, "bounced", "charged_back");
+
+      const screen = await render_dashboard(npo.id);
+
+      await expect
+        .element(
+          page
+            .elementLocator(charged_notice(screen).element())
+            .getByText(
+              /Your new bank account is under review, and payouts stay paused until it's approved\.$/
+            )
+        )
+        .toBeVisible();
+      await expect
+        .element(screen.getByText(/Payouts are on hold until your new/))
+        .toHaveTextContent(
+          "Payouts are on hold until your new bank account is approved. Donations wait in your Better Giving balance."
+        );
     });
 
     it("the rows explain a reversed payout and grant, not a bounce", async () => {
@@ -1603,7 +1694,9 @@ describe("dashboard — awaiting repair notice", () => {
         children: [
           {
             path: "dashboard",
-            Component: () => <AwaitingNotice amount={1250} date={sent} />,
+            Component: () => (
+              <AwaitingNotice amount={1250} date={sent} in_review={false} />
+            ),
           },
         ],
       },

@@ -1,7 +1,7 @@
 import type { LoaderFunction } from "react-router";
 import { get_session } from "#/.server/auth";
 import { resp } from "@/helpers/https";
-import { anvil } from "$/kit/anvil";
+import { download_documents } from "$/kit/anvil";
 import { is_fsa_doc_eid } from "$/pg/queries/registration";
 import { user_by_w_form } from "$/pg/queries/user";
 
@@ -50,12 +50,15 @@ export const loader: LoaderFunction = async ({ request, params: { eid } }) => {
     }
   }
 
-  const { data, statusCode } = await anvil.downloadDocuments(eid, {
-    dataType: "stream",
-  });
+  const doc = await download_documents(eid);
+  if (!doc.ok) {
+    return resp.status(
+      doc.status,
+      "We couldn't download this document. Try again in a few minutes."
+    );
+  }
 
-  return new Response(data, {
-    status: statusCode,
+  return new Response(doc.body, {
     headers: {
       "content-type": "application/zip",
       "content-disposition": `attachment; filename="bettergiving-fs-ga.zip"`,

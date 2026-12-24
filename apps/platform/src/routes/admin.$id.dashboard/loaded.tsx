@@ -39,19 +39,32 @@ export function Loaded({ classes = "", ...props }: Props) {
       {/* one notice at a time: awaiting repair, then charged back, then
           returned (with any bounced beside it), then bounced */}
       {props.awaiting_repair ? (
-        <AwaitingNotice {...props.awaiting_repair} classes="mb-4" />
+        <AwaitingNotice
+          {...props.awaiting_repair}
+          in_review={props.bank_in_review}
+          classes="mb-4"
+        />
       ) : props.charged_back ? (
-        <ChargedBackNotice {...props.charged_back} classes="mb-4" />
+        <ChargedBackNotice
+          {...props.charged_back}
+          in_review={props.bank_in_review}
+          classes="mb-4"
+        />
       ) : props.returned ? (
         <ReturnedNotice
           returned={props.returned}
           bounced={props.bounced}
+          in_review={props.bank_in_review}
           classes="mb-4"
         />
       ) : (
         props.bounced &&
         props.bounce_hold && (
-          <BouncedNotice bounced={props.bounced} classes="mb-4" />
+          <BouncedNotice
+            bounced={props.bounced}
+            in_review={props.bank_in_review}
+            classes="mb-4"
+          />
         )
       )}
       <div className="grid gap-4 @lg:grid-cols-2">
@@ -185,10 +198,11 @@ export function Loaded({ classes = "", ...props }: Props) {
             props.payout_to.kind !== "bank") && (
             <div className="mt-3">
               {props.payout_to.kind === "bank" && props.charged_back ? (
-                <ChargedBackHold />
+                <ChargedBackHold in_review={props.bank_in_review} />
               ) : props.payout_to.kind === "bank" &&
                 ((props.return_hold && !props.bounce_hold) ||
-                  (props.bounce_hold && props.returned)) ? (
+                  (props.bounce_hold &&
+                    (props.returned || props.bank_in_review))) ? (
                 <ReturnHold />
               ) : props.payout_to.kind === "bank" && props.bounce_hold ? (
                 <BounceHold count={props.bounced?.count ?? 1} />
@@ -232,51 +246,68 @@ interface IReturnedNotice {
   returned: IReturnedPayouts;
   /** payouts still on their way back: the one notice counts them too */
   bounced?: IReturnedPayouts | null;
+  /** new bank details are filed, so there is nothing left to update */
+  in_review: boolean;
   classes?: string;
 }
 
-function ReturnedNotice({ returned, bounced, classes = "" }: IReturnedNotice) {
+function ReturnedNotice({
+  returned,
+  bounced,
+  in_review,
+  classes = "",
+}: IReturnedNotice) {
   const total = to_usd(returned.total + (bounced?.total ?? 0), 2);
+  const one = returned.count === 1;
+  const next = bounced
+    ? `${in_review ? "Your new bank details are under review. Once they're" : "Update your bank details. Once the new ones are"} approved, each payout goes out again when its money is back in your balance.`
+    : in_review
+      ? `Your new bank details are under review. Once they're approved, the ${one ? "payout goes" : "payouts go"} out again.`
+      : `Update your bank details, and ${one ? "it goes" : "they go"} out again once the new ones are approved.`;
   return (
     <WarningCallout
       title="Your bank sent a payout back"
       classes={classes}
       action={
         <Link to="../banking" className="btn btn-primary btn-sm">
-          Update bank details
+          {in_review ? "View bank details" : "Update bank details"}
         </Link>
       }
     >
       {bounced
-        ? `${returned.count + bounced.count} payouts (${total}) didn't reach your bank account: ${returned.count} back in your balance and ${bounced.count} still on the way back. Update your bank details, and they go out again once the new ones are approved.`
+        ? `${returned.count + bounced.count} payouts (${total}) didn't reach your bank account: ${returned.count} back in your balance and ${bounced.count} still on the way back. ${next}`
         : returned.count === 1
-          ? `${total} from ${format(returned.latest_date, "MMM d")} didn't reach your bank account, so it's back in your balance. Update your bank details, and it goes out again once the new ones are approved.`
-          : `${returned.count} payouts (${total}) didn't reach your bank account, so they're back in your balance. Update your bank details, and they go out again once the new ones are approved.`}
+          ? `${total} from ${format(returned.latest_date, "MMM d")} didn't reach your bank account, so it's back in your balance. ${next}`
+          : `${returned.count} payouts (${total}) didn't reach your bank account, so they're back in your balance. ${next}`}
     </WarningCallout>
   );
 }
 
 interface IBouncedNotice {
   bounced: IReturnedPayouts;
+  in_review: boolean;
   classes?: string;
 }
 
 /** wise reports a transfer bounced: the npo is held, and the bank may still be fixed */
-function BouncedNotice({ bounced, classes = "" }: IBouncedNotice) {
+function BouncedNotice({ bounced, in_review, classes = "" }: IBouncedNotice) {
   const total = to_usd(bounced.total, 2);
+  const next = in_review
+    ? "Your new bank details are under review."
+    : "Update your bank details. Once the new ones are approved, the money goes out again when it's back in your balance.";
   return (
     <WarningCallout
       title="Your bank didn't accept a payout"
       classes={classes}
       action={
         <Link to="../banking" className="btn btn-primary btn-sm">
-          Check bank details
+          {in_review ? "View bank details" : "Update bank details"}
         </Link>
       }
     >
       {bounced.count === 1
-        ? `${total} from ${format(bounced.latest_date, "MMM d")} couldn't be delivered to your bank account and is on its way back to your balance. Check your bank details and update them if they're wrong.`
-        : `${bounced.count} payouts (${total}) couldn't be delivered to your bank account and are on their way back to your balance. Check your bank details and update them if they're wrong.`}
+        ? `${total} from ${format(bounced.latest_date, "MMM d")} couldn't be delivered to your bank account and is on its way back to your balance. ${next}`
+        : `${bounced.count} payouts (${total}) couldn't be delivered to your bank account and are on their way back to your balance. ${next}`}
     </WarningCallout>
   );
 }
@@ -284,6 +315,7 @@ function BouncedNotice({ bounced, classes = "" }: IBouncedNotice) {
 interface IAwaitingNotice {
   amount: number;
   date: string;
+  in_review: boolean;
   classes?: string;
 }
 
@@ -291,6 +323,7 @@ interface IAwaitingNotice {
 export function AwaitingNotice({
   amount,
   date,
+  in_review,
   classes = "",
 }: IAwaitingNotice) {
   return (
@@ -299,11 +332,15 @@ export function AwaitingNotice({
       classes={classes}
       action={
         <Link to="../banking" className="btn btn-primary btn-sm">
-          Update bank details
+          {in_review ? "View bank details" : "Update bank details"}
         </Link>
       }
     >
-      {`${to_usd(amount, 2)} from ${format(date, "MMM d")} didn't reach your bank account. We're checking which donations it covered and will add them back to your balance. Payouts are paused until you update your bank details and the new ones are approved.`}
+      {`${to_usd(amount, 2)} from ${format(date, "MMM d")} didn't reach your bank account. We're checking which donations it covered and will add them back to your balance. ${
+        in_review
+          ? "Your new bank details are under review, and payouts are paused until they're approved."
+          : "Payouts are paused until you update your bank details and the new ones are approved."
+      }`}
     </WarningCallout>
   );
 }
@@ -312,7 +349,7 @@ interface IBounceHold {
   count: number;
 }
 
-/** a bounce is open: payouts wait on how it resolves, which needs nothing new approved yet */
+/** a bounce is open and no new bank details are filed: payouts wait on how it resolves */
 function BounceHold({ count }: IBounceHold) {
   return (
     <p className="text-sm">
@@ -324,8 +361,23 @@ function BounceHold({ count }: IBounceHold) {
   );
 }
 
+interface IChargedBackHold {
+  in_review: boolean;
+}
+
 /** the transfer was reversed for good: the money is not accounted for, so no "nothing is lost" */
-function ChargedBackHold() {
+function ChargedBackHold({ in_review }: IChargedBackHold) {
+  if (in_review) {
+    return (
+      <p className="text-sm">
+        Payouts are on hold until your new{" "}
+        <Link to="../banking" className="link font-medium">
+          bank account
+        </Link>{" "}
+        is approved. Donations wait in your Better Giving balance.
+      </p>
+    );
+  }
   return (
     <p className="text-sm">
       Payouts are on hold until you add a different{" "}
@@ -340,22 +392,32 @@ function ChargedBackHold() {
 interface IChargedBackNotice {
   amount: number;
   date: string;
+  in_review: boolean;
   classes?: string;
 }
 
 /** a transfer was reversed after it was sent: nothing is credited, and ops sorts it out by hand */
-function ChargedBackNotice({ amount, date, classes = "" }: IChargedBackNotice) {
+function ChargedBackNotice({
+  amount,
+  date,
+  in_review,
+  classes = "",
+}: IChargedBackNotice) {
   return (
     <WarningCallout
       title="A payout was reversed"
       classes={classes}
       action={
         <Link to="../banking" className="btn btn-primary btn-sm">
-          Add bank account
+          {in_review ? "View bank details" : "Add bank account"}
         </Link>
       }
     >
-      {`${to_usd(amount, 2)} from ${format(date, "MMM d")} was reversed after it was sent, and it hasn't come back to your balance. We're sorting it out by hand. Payouts stay paused until you add a different bank account and it's approved.`}
+      {`${to_usd(amount, 2)} from ${format(date, "MMM d")} was reversed after it was sent, and it hasn't come back to your balance. We're sorting it out by hand. ${
+        in_review
+          ? "Your new bank account is under review, and payouts stay paused until it's approved."
+          : "Payouts stay paused until you add a different bank account and it's approved."
+      }`}
     </WarningCallout>
   );
 }
