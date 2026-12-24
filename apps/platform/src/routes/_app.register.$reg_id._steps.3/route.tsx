@@ -11,7 +11,7 @@ export { ErrorBoundary } from "#/components/error";
 
 /** the agreement is the one conditional step — `Progress` lets a 501(c)(3) past
  * it (a seeded identity already opens banking), so `step_loader`'s "not that
- * far yet" guard never fires here and a stale link would sit a US applicant in
+ * far yet" guard never fires here and a stale link would sit a 501(c)(3) in
  * front of an agreement it has no business signing. redirect forward only, and
  * only when `Progress` puts the visitor past 3: `step_loader` owns the backward
  * direction and sends anyone at or below 3 back here, so a forward redirect

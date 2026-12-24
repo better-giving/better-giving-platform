@@ -36,9 +36,9 @@ interface Props {
    * link renders — a stored value may be a private-store url, which opens
    * nothing on its own. */
   view_href?: (value: string) => string;
-  /** where a failed upload goes (sentry, a logger). required: `onChange("failure")`
-   * is the user-visible outcome, so without this a failed upload is silent to
-   * everyone but the donor in front of it. */
+  /** where a failed upload goes (sentry, a logger). required: only the
+   * person uploading sees the failure, so without this nobody else hears of
+   * it. */
   report_error: (err: unknown) => void;
 }
 /** the form focuses the drop area or Replace. zag hides the file input from

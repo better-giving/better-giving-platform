@@ -17,7 +17,7 @@ import { stripe as stripe_env } from "$/env";
 import { reg_get } from "$/pg/queries/registration";
 import { registrations } from "$/pg/schema/registration";
 
-/** The answers used to decide whether a release survives must still be current. */
+/** matches the row only while it is still the version `reg` was read at */
 export const current_version = (reg: IReg) =>
   reg.updated_at == null
     ? isNull(registrations.updated_at)
