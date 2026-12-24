@@ -29,32 +29,32 @@ const methods: {
 } = {
   stripe: {
     name: "Card",
-    icon: <CreditCard className="icon-lg shrink-0" />,
+    icon: <CreditCard className="icon-sm shrink-0" />,
     panel: Stripe,
   },
   stripe_bank: {
     name: "Bank Transfer",
-    icon: <Landmark className="icon-lg shrink-0" />,
+    icon: <Landmark className="icon-sm shrink-0" />,
     panel: StripeBank,
   },
   stocks: {
     name: "Stocks",
-    icon: <ChartSpline className="icon-lg shrink-0" />,
+    icon: <ChartSpline className="icon-sm shrink-0" />,
     panel: Stocks,
   },
   daf: {
     name: "Donor Advised Fund",
-    icon: <Image src={dafPayLogo} className="shrink-0 h-4" />,
+    icon: <Image src={dafPayLogo} className="shrink-0 h-3.5" />,
     panel: Daf,
   },
   ira_qcd: {
     name: "IRA / QCD",
-    icon: <Building2 className="icon-lg shrink-0" />,
+    icon: <Building2 className="icon-sm shrink-0" />,
     panel: IraQcd,
   },
   crypto: {
     name: "Crypto",
-    icon: <Coins className="shrink-0 icon-xl" />,
+    icon: <Coins className="icon-sm shrink-0" />,
     panel: Crypto,
   },
 };

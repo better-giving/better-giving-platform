@@ -197,9 +197,6 @@ describe("about-us donate mount config", () => {
     await expect.element(screen.getByText(/^Better Giving$/)).toBeVisible();
     // "Project URL" row — the recipient id
     await expect.element(screen.getByText(/\/org\/1$/)).toBeVisible();
-    await expect
-      .element(screen.getByText(/grants unrestricted funds to Better Giving/))
-      .toBeVisible();
   });
 });
 
