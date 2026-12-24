@@ -22,6 +22,9 @@ export interface ICompareFaq {
 export interface ICompareSection {
   h2: string;
   text: string;
+  /** the text says our Savings are FDIC-insured, so the page puts the coverage
+   * link right after it */
+  coverage_link?: boolean;
 }
 
 export interface IComparePage {
@@ -47,6 +50,9 @@ export interface IComparePage {
 export interface ICompareIncludeItem {
   h3: string;
   text: string;
+  /** the text says our Savings are FDIC-insured, so the page puts the coverage
+   * link after its source numbers. read on `includes` only */
+  coverage_link?: boolean;
   sources: ICompareSource[];
 }
 

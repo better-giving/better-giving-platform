@@ -1,3 +1,5 @@
+import { SavingsCoverage } from "#/components/savings-coverage";
+
 interface IGrowPlaces {
   classes?: string;
 }
@@ -16,12 +18,12 @@ export function GrowPlaces({ classes = "" }: IGrowPlaces) {
           <div className="card grid gap-3.5 content-start">
             <div className="grid gap-1">
               <h3 className="text-2xl font-bold">High-yield savings</h3>
-              <p className="text-gray-11">No market risk</p>
+              <p className="text-gray-11">Variable interest</p>
             </div>
             <p className="text-base/relaxed text-gray-12">
-              FDIC-insured. A reliable way to build reserves while funds stay
-              safe and liquid. Withdrawals are paid out every 3 days once your
-              balance reaches your payout minimum.
+              Build reserves you can draw on. Withdrawals are paid out every 3
+              days once your balance reaches your payout minimum.{" "}
+              <SavingsCoverage />
             </p>
           </div>
           <div className="surface-primary rounded-card p-9 grid gap-3.5 content-start">
@@ -33,6 +35,9 @@ export function GrowPlaces({ classes = "" }: IGrowPlaces) {
               A professionally managed, pooled investment fund designed for
               long-term stability: your path to an endowment-style reserve,
               whatever your size. DAF gifts can route straight into it.
+            </p>
+            <p className="text-base/relaxed">
+              Not FDIC-insured. May lose value.
             </p>
           </div>
         </div>

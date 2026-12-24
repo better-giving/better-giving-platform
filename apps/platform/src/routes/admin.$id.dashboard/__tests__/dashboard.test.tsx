@@ -441,7 +441,9 @@ describe("dashboard — transfer savings → investments", () => {
         })
       )
       .toBeInTheDocument();
-    await expect.element(screen.getByText("Savings")).toBeInTheDocument();
+    await expect
+      .element(screen.getByText("Savings", { exact: true }))
+      .toBeInTheDocument();
     await expect.element(screen.getByText("Investments")).toBeInTheDocument();
     await expect
       .element(screen.getByRole("link", { name: /deposit/i }))
@@ -982,7 +984,9 @@ describe("dashboard — returned payout notice", () => {
 
     const screen = await render_dashboard(npo.id);
 
-    await expect.element(screen.getByText("Savings")).toBeVisible();
+    await expect
+      .element(screen.getByText("Savings", { exact: true }))
+      .toBeVisible();
     expect(screen.getByText("Your bank sent a payout back").query()).toBeNull();
   });
 });
@@ -1456,7 +1460,9 @@ describe("dashboard — bounced payout notice", () => {
 
     const screen = await render_dashboard(npo.id);
 
-    await expect.element(screen.getByText("Savings")).toBeVisible();
+    await expect
+      .element(screen.getByText("Savings", { exact: true }))
+      .toBeVisible();
     expect(bounce_notice(screen).query()).toBeNull();
   });
 });
