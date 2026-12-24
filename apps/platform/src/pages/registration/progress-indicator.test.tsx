@@ -101,6 +101,11 @@ describe("ProgressIndicator", () => {
     expect((await render_at(4, "501c3", 4)).current).toContain("Banking");
   });
 
+  // a 501(c)(3) with no EIN sits at step 3, which has no row of its own
+  it("highlights banking at url step 3 for a 501(c)(3)", async () => {
+    expect((await render_at(3, "501c3", 3)).current).toContain("Banking");
+  });
+
   it("highlights banking at url step 4 for an international org", async () => {
     expect((await render_at(4, "other", 4)).current).toContain("Banking");
   });
