@@ -331,7 +331,7 @@ export default function TermsNonprofits() {
                 </li>
                 <li>
                   A signed copy of the Fiscal Sponsorship and Grant Agreement
-                  (Only for fiscally sponsored NPOs)
+                  (Only for fiscally sponsored NPOs);
                 </li>
                 <li>A valid, working email address; and</li>
                 <li>
@@ -537,12 +537,12 @@ export default function TermsNonprofits() {
               donations made on or after the later of (i) 12:00 a.m. Eastern
               Time ({TERMS_ZONE}) on{" "}
               {/* the recovery cut-off follows TERMS_RECOVERY_FROM, not the effective line */}
-              {RECOVERY_FROM} and (ii) the date these Terms take effect under
-              Section 9(d). A donation is “made” when the Donor’s payment is
-              authorized or, for securities, cryptocurrency or other digital
-              assets, when Better Giving receives the asset. The terms “Reversed
-              Donation” and “Recovery Amount” defined in Section 4(g) apply
-              throughout Section 4.
+              {RECOVERY_FROM} and (ii) the date the October 2026 version of
+              these Terms took effect under Section 9(d). A donation is “made”
+              when the Donor’s payment is authorized or, for securities,
+              cryptocurrency or other digital assets, when Better Giving
+              receives the asset. The terms “Reversed Donation” and “Recovery
+              Amount” defined in Section 4(g) apply throughout Section 4.
             </li>
             <li>
               <b>Fees:</b> Registering on the Platform is free. For fiscally

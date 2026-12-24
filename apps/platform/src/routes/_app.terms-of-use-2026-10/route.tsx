@@ -6,8 +6,8 @@ import { base_url } from "@/constants/env";
 import { terms_date_label } from "@/terms";
 import type { Route } from "./+types/route";
 
-/** the October 23, 2026 donor terms, kept word for word below the "Prior
- * version" banner as they stood before the January 4, 2027 version replaced
+/** the October 23, 2026 donor terms, kept word for word below the opening
+ * note as they stood before the January 4, 2027 version replaced
  * them */
 const EFFECTIVE = terms_date_label("2026-10-23");
 const SUPERSEDED = terms_date_label("2027-01-04");
@@ -32,8 +32,8 @@ export default function TermsDonors2026Oct() {
   return (
     <main className="prose lg:prose-lg page py-20">
       <p>
-        <b>Prior version.</b> These are the Donor Terms of Use effective from{" "}
-        {EFFECTIVE} until {SUPERSEDED}. The current version is at{" "}
+        These are the Donor Terms of Use effective from {EFFECTIVE} until{" "}
+        {SUPERSEDED}. The version that replaces them is at{" "}
         <Link to={href("/terms-of-use")}>Donor Terms of Use</Link>.
       </p>
       <i className="text-gray-11 text-right block">Effective {EFFECTIVE}</i>

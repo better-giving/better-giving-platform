@@ -6,8 +6,8 @@ import { base_url } from "@/constants/env";
 import { TERMS_ZONE, terms_date_label } from "@/terms";
 import type { Route } from "./+types/route";
 
-/** the October 23, 2026 nonprofit terms, kept word for word below the "Prior
- * version" banner as they stood before the January 4, 2027 version replaced
+/** the October 23, 2026 nonprofit terms, kept word for word below the opening
+ * note as they stood before the January 4, 2027 version replaced
  * them. dates are fixed here, not read from `TERMS_RECOVERY_FROM`, so the
  * archive keeps its published text if that constant moves */
 const EFFECTIVE = terms_date_label("2026-10-23");
@@ -34,8 +34,8 @@ export default function TermsNonprofits2026Oct() {
   return (
     <div className="page prose lg:prose-lg py-20">
       <p>
-        <b>Prior version.</b> These are the Nonprofit Organization Terms of Use
-        effective from {EFFECTIVE} until {SUPERSEDED}. The current version is at{" "}
+        These are the Nonprofit Organization Terms of Use effective from{" "}
+        {EFFECTIVE} until {SUPERSEDED}. The version that replaces them is at{" "}
         <Link to={href("/terms-of-use-npo")}>Nonprofit Terms of Use</Link>.
       </p>
       <i className="text-gray-11 text-right block">Effective {EFFECTIVE}</i>

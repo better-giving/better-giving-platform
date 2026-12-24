@@ -21,7 +21,7 @@ describe("terms pages", () => {
       page: TermsNonprofits,
       effective_line: "Effective January 4, 2027",
       n: 1,
-      cutoff: `the later of (i) 12:00 a.m. Eastern Time (${TERMS_ZONE}) on March 5, 2027 and (ii) the date these Terms take effect under Section 9(d).`,
+      cutoff: `the later of (i) 12:00 a.m. Eastern Time (${TERMS_ZONE}) on March 5, 2027 and (ii) the date the October 2026 version of these Terms took effect under Section 9(d).`,
     },
     {
       name: "donor",
