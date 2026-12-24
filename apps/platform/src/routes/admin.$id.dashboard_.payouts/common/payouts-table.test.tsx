@@ -62,7 +62,7 @@ describe("payouts table — returned and void", () => {
     await expect
       .element(
         screen.getByRole("tooltip", {
-          name: "Your bank sent this back, and the money is in your balance. Update your bank details; it goes out again once the new ones are approved.",
+          name: "Your bank sent this back, and the money is in your balance. It goes out again once new bank details are approved.",
         })
       )
       .toBeVisible();
@@ -139,7 +139,7 @@ describe("payouts table — sending and bounced", () => {
     await expect
       .element(
         screen.getByRole("tooltip", {
-          name: "Your bank didn't accept this payout, and the money is on its way back to your balance. Check that your bank details are right and update them if not. It goes out again once the new ones are approved.",
+          name: "Your bank didn't accept this payout, and the money is on its way back to your balance. It goes out again once it's back and new bank details are approved.",
         })
       )
       .toBeVisible();

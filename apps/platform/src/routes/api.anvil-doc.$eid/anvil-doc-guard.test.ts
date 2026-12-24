@@ -149,8 +149,6 @@ describe("anvil doc download", () => {
     const res = await call(FSA);
 
     expect(res.status).toBe(404);
-    // the browser would save an attachment, and the applicant would open an
-    // error as if it were their document
     expect(res.headers.get("content-disposition")).toBeNull();
     expect(await res.text()).toContain("Try again");
   });
