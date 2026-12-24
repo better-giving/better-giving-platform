@@ -216,7 +216,7 @@ describe("Progress — u.s. fiscal sponsorship paths", () => {
       individual,
     ],
   ] as const)(
-    "keeps unreleased %o at review even with a stored packet and bank",
+    "keeps unreleased %o at the agreement even with a stored packet and bank",
     (path, details, entity) => {
       const r = progress(
         reg(
@@ -368,7 +368,7 @@ describe("Progress — u.s. fiscal sponsorship paths", () => {
     ["person", undefined],
     [undefined, person.name],
   ] as const)(
-    "rejects a person's account that names none of the responsible individuals (%s, %s)",
+    "rejects a payout choice with no holder type, or a person who isn't a responsible individual (%s, %s)",
     (o_payout_holder_type, o_payout_holder_name) => {
       const r = progress(
         reg(path_b, contact, org, path_b_project, {
