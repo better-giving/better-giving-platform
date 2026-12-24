@@ -1036,7 +1036,7 @@ describe("dashboard — bounced payout notice", () => {
         page
           .elementLocator(bounce_notice(screen).element())
           .getByText(
-            `$481.50 from ${SENT_ON} couldn't be delivered to your bank account and is on its way back to your balance. Check your bank details and update them if they're wrong.`,
+            `$481.50 from ${SENT_ON} couldn't be delivered to your bank account and is on its way back to your balance. Update your bank details. Once the new ones are approved, the money goes out again when it's back in your balance.`,
             { exact: true }
           )
       )
@@ -1044,7 +1044,7 @@ describe("dashboard — bounced payout notice", () => {
     expect(screen.getByText(/paused until/).query()).toBeNull();
     await expect
       .element(
-        screen.getByRole("link", { name: "Check bank details", exact: true })
+        screen.getByRole("link", { name: "Update bank details", exact: true })
       )
       .toHaveAttribute("href", `/admin/${npo.id}/banking`);
     await expect
@@ -1093,7 +1093,7 @@ describe("dashboard — bounced payout notice", () => {
         page
           .elementLocator(bounce_notice(screen).element())
           .getByText(
-            "2 payouts ($500.00) couldn't be delivered to your bank account and are on their way back to your balance. Check your bank details and update them if they're wrong.",
+            "2 payouts ($500.00) couldn't be delivered to your bank account and are on their way back to your balance. Update your bank details. Once the new ones are approved, the money goes out again when it's back in your balance.",
             { exact: true }
           )
       )

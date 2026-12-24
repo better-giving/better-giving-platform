@@ -294,14 +294,14 @@ function BouncedNotice({ bounced, in_review, classes = "" }: IBouncedNotice) {
   const total = to_usd(bounced.total, 2);
   const next = in_review
     ? "Your new bank details are under review."
-    : "Check your bank details and update them if they're wrong.";
+    : "Update your bank details. Once the new ones are approved, the money goes out again when it's back in your balance.";
   return (
     <WarningCallout
       title="Your bank didn't accept a payout"
       classes={classes}
       action={
         <Link to="../banking" className="btn btn-primary btn-sm">
-          {in_review ? "View bank details" : "Check bank details"}
+          {in_review ? "View bank details" : "Update bank details"}
         </Link>
       }
     >
