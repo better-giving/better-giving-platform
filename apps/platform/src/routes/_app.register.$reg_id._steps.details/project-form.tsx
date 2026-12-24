@@ -217,6 +217,19 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
     if (w9_failed) sessionStorage.removeItem(draft_key(reg.id));
   }, [w9_failed, reg.id]);
 
+  // Back from the w-9 can restore this page as it was left, still opening and
+  // with its answers in place, so the draft isn't needed
+  const { reset: reset_w9 } = w9;
+  useEffect(() => {
+    const on_show = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      sessionStorage.removeItem(draft_key(reg.id));
+      reset_w9();
+    };
+    window.addEventListener("pageshow", on_show);
+    return () => window.removeEventListener("pageshow", on_show);
+  }, [reset_w9, reg.id]);
+
   const start_w9 = () => {
     sessionStorage.setItem(draft_key(reg.id), JSON.stringify(getValues()));
     w9.submit({}, { method: "POST", action: `/register/${reg.id}/w9-start` });

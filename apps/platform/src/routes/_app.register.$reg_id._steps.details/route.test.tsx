@@ -469,6 +469,105 @@ describe("path b project step", () => {
     expect(w9_start).toHaveBeenCalledOnce();
   });
 
+  test("opens the form again when Back returns from the W-9", async () => {
+    const w9_start = vi.fn(() => new Promise<Response>(() => {}));
+    const screen = await render_step({
+      w9_start,
+      reg: { ...ANSWERED, ...RELEASED, o_w9_doc_eid: null },
+    });
+    await screen.getByLabelText("Main costs").fill("School supplies");
+    await screen.getByRole("button", { name: "Fill and sign W-9" }).click();
+    await expect.element(screen.getByText("Opening..")).toBeVisible();
+
+    window.dispatchEvent(
+      new PageTransitionEvent("pageshow", { persisted: true })
+    );
+
+    await expect
+      .element(screen.getByRole("button", { name: "Fill and sign W-9" }))
+      .toBeEnabled();
+    await expect
+      .element(screen.getByLabelText("Main costs"))
+      .toHaveValue("School supplies");
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  test("locks the answers while saving, then shows a refusal and keeps the payout choice", async () => {
+    let answer!: (res: Response) => void;
+    const bodies: unknown[] = [];
+    const screen = await render_step({
+      reg: ANSWERED,
+      action: async ({ request }) => {
+        bodies.push(await request.json());
+        return new Promise<Response>((resolve) => {
+          answer = resolve;
+        });
+      },
+    });
+    const costs = screen.getByLabelText("Main costs");
+    const next = screen.getByRole("button", { name: "Continue" });
+    const holder = screen.getByRole("combobox", { name: /Account holder/ });
+    const person = screen.getByRole("radio", {
+      name: /^A responsible individual/,
+    });
+    await costs.fill("School supplies");
+    await next.click();
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1));
+    await expect
+      .element(screen.getByLabelText("Expected budget for the next 12 months"))
+      .toHaveAttribute("readonly");
+    await expect.element(costs).toBeDisabled();
+    await expect.element(person).toBeDisabled();
+    await expect.element(holder).toBeDisabled();
+
+    answer(resp.fail(409, "This application can't be changed now."));
+    const refusal = screen.getByText("This application can't be changed now.");
+    await expect.element(refusal).toBeVisible();
+    await vi.waitFor(() =>
+      expect(document.activeElement?.contains(refusal.element())).toBe(true)
+    );
+    expect(document.activeElement).not.toBe(document.body);
+    await expect.element(person).toBeChecked();
+    await expect.element(holder).toHaveTextContent("Maria Lopez");
+
+    await next.click();
+    await vi.waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]).toEqual(bodies[0]);
+    expect(bodies[1]).toMatchObject({
+      o_budget_costs: "School supplies",
+      o_payout_holder_type: "person",
+      o_payout_holder_name: "Maria Lopez",
+    });
+    answer(new Response(null, { status: 204 }));
+  });
+
+  test("stops an incorporated group from being paid into a personal account", async () => {
+    const screen = await render_step({
+      reg: { ...ANSWERED, o_legal_entity_type: "Corporation" },
+    });
+    const next = screen.getByRole("button", { name: "Continue" });
+    await expect
+      .element(
+        screen.getByText(/^Only an unincorporated group can use a responsible/)
+      )
+      .toBeVisible();
+    await expect.element(next).toBeDisabled();
+
+    await screen.getByText(/^The legal name on your agreement/).click();
+    await expect.element(next).toBeEnabled();
+  });
+
+  test("Continue on finished, unchanged answers moves on without saving", async () => {
+    const action = vi.fn();
+    const screen = await render_step({ action, reg: ANSWERED });
+
+    await screen.getByRole("button", { name: "Continue" }).click();
+
+    await expect.element(screen.getByText("step three")).toBeVisible();
+    expect(action).not.toHaveBeenCalled();
+  });
+
   test("offers the signed w-9 for download through the document route", async () => {
     const screen = await render_step({ reg: ANSWERED });
 
