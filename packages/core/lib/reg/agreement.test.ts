@@ -117,7 +117,7 @@ describe("agreement_of", () => {
     });
   });
 
-  it("reads path b's budget, people and regnum off its project step", () => {
+  it("reads path b's budget and people off its project step, and uses the registration number on file", () => {
     const a = agreement_of(
       reg({
         o_type: "us-model-c",
