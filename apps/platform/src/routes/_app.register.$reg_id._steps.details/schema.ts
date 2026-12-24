@@ -41,7 +41,8 @@ export const dollars = (x: string) => {
 };
 
 /** path b: who runs the project, its w-9, budget, and whose name the payout
- * account is in. null defers the w-9 until staff release. */
+ * account is in. null defers the w-9 until staff release, or until the next
+ * release when an answer on a released project has changed. */
 export const project_fv = v.pipe(
   v.object({
     people: v.pipe(
