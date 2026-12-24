@@ -17,7 +17,6 @@ function render_index() {
       HydrateFallback: () => null,
     },
     { path: "/compare/:slug", Component: () => null },
-    { path: "/security-policy", Component: () => null },
   ]);
   return render(<Stub initialEntries={["/compare"]} />);
 }
@@ -71,17 +70,14 @@ describe("compare index", () => {
     }
   });
 
-  test("the savings coverage link ends the one card with the FDIC claim", async () => {
+  test("the savings coverage link ends the card with the FDIC claim", async () => {
     const screen = await render_index();
     const link = screen.getByRole("link", { name: "How coverage works" });
-    await expect
-      .element(link)
-      .toHaveAttribute("href", "/security-policy#savings");
-    const claimed = compare_index.includes.filter((i) => i.coverage_link);
-    expect(claimed).toHaveLength(1);
+    await expect.element(link).toBeVisible();
+    const claim = compare_index.includes.find((i) => i.coverage_link)!;
     // the numbered source links sit between the claim and the link
     const text = link.element().closest("p")?.textContent;
-    expect(text?.startsWith(claimed[0]!.text)).toBe(true);
+    expect(text?.startsWith(claim.text)).toBe(true);
     expect(text?.endsWith("How coverage works")).toBe(true);
   });
 

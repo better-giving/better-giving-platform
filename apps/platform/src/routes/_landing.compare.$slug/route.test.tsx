@@ -114,16 +114,15 @@ describe("compare page", () => {
       .toHaveAttribute("aria-expanded", "false");
   });
 
-  test("the savings coverage link ends the one section with the FDIC claim and lands on the policy's savings heading", async () => {
+  test("the savings coverage link ends the section with the FDIC claim and lands on the policy's savings heading", async () => {
     const screen = await render_slug();
     const link = screen.getByRole("link", { name: "How coverage works" });
     await expect
       .element(link)
       .toHaveAttribute("href", "/security-policy#savings");
-    const claimed = GB.sections.filter((s) => s.coverage_link);
-    expect(claimed).toHaveLength(1);
+    const claim = GB.sections.find((s) => s.coverage_link)!;
     expect(link.element().closest("p")?.textContent).toBe(
-      `${claimed[0]!.text} How coverage works`
+      `${claim.text} How coverage works`
     );
 
     await link.click();

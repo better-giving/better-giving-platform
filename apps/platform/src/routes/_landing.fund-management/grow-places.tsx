@@ -21,9 +21,8 @@ export function GrowPlaces({ classes = "" }: IGrowPlaces) {
               <p className="text-gray-11">Variable interest</p>
             </div>
             <p className="text-base/relaxed text-gray-12">
-              Build reserves you can draw on. Withdrawals are paid out every 3
-              days once your balance reaches your payout minimum.{" "}
-              <SavingsCoverage />
+              Withdrawals are paid out every 3 days once your balance reaches
+              your payout minimum. <SavingsCoverage />
             </p>
           </div>
           <div className="surface-primary rounded-card p-9 grid gap-3.5 content-start">
