@@ -381,4 +381,71 @@ describe("fsa action — sign-result retry", () => {
     });
     expect(enqueue).toHaveBeenCalledOnce();
   });
+
+  // complete and released, so the type is all there is to refuse
+  test.each<[string, Partial<typeof registrations.$inferInsert>]>([
+    [
+      "us-npo-no-irs-letter",
+      {
+        o_type: "us-npo-no-irs-letter",
+        o_ein: "123456789",
+        o_legal_entity_type: "Nonprofit corporation",
+        o_incorporation_state: "Texas",
+        o_articles_of_incorporation: `${STORE}/docs/u-1/articles.pdf`,
+        o_good_standing_cert: `${STORE}/docs/u-1/good-standing.pdf`,
+        o_ein_letter: `${STORE}/docs/u-1/cp575.pdf`,
+        o_project_budget_summary: "$12,000",
+        o_project_individuals: "Ada Lovelace, Director",
+      },
+    ],
+    [
+      "us-model-c",
+      {
+        o_type: "us-model-c",
+        o_legal_entity_type: "Corporation",
+        o_responsible_individuals: [
+          {
+            name: "Ada Lovelace",
+            role: "Director",
+            email: "ada@example.org",
+            id_doc: `${STORE}/docs/u-1/id.pdf`,
+          },
+        ],
+        o_w9_doc_eid: "w9-doc",
+        o_budget_amount: 12000,
+        o_payout_holder_type: "grantee",
+      },
+    ],
+  ])("reissues no packet on a %s application", async (_, path) => {
+    await seed("01", {
+      ...READY,
+      o_hq_country: "United States",
+      o_legal_name: "Hope Water Inc.",
+      o_jurisdiction: "Texas",
+      o_project_name: "Clean Wells",
+      o_project_purpose: "Safe water",
+      o_project_activities: "Drilling",
+      o_project_locations: "Kenya",
+      o_results_publication: "Yearly report",
+      o_project_description: "Safe water for rural schools",
+      fsa_review_requested_at: SEEN_AT,
+      fsa_released_at: SEEN_AT,
+      o_fsa_signing_url: "https://anvil.test/expired",
+      o_fsa_doc_eid: "doc-0",
+      ...path,
+    });
+    vi.mocked(reg_id_from_signer_eid).mockResolvedValue(RID);
+
+    const res = await post_eid();
+
+    expect(res.status).toBe(400);
+    expect(res.statusText).toMatch(/doesn't contain fsa docs/);
+    expect(gen_fsa_signing_url).not.toHaveBeenCalled();
+    expect(await reg_get(RID)).toMatchObject({
+      updated_at: SEEN_AT,
+      o_fsa_signing_url: "https://anvil.test/expired",
+      o_fsa_doc_eid: "doc-0",
+    });
+    expect(enqueue).not.toHaveBeenCalled();
+  });
 });

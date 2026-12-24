@@ -813,6 +813,20 @@ describe("dashboard loader — where payouts go", () => {
     expect(data.payout_to).toEqual({ kind: "none" });
     expect(data.bank_pending).toBe(false);
   });
+
+  it.each([
+    ["manual_wire", true],
+    ["wise", false],
+  ] as const)(
+    "a nonprofit paid by %s is sent by hand: %s",
+    async (payout_method, by_hand) => {
+      const npo = await seed_npo({ payout_method });
+
+      const data = await load(npo!.id);
+
+      expect(data.by_hand).toBe(by_hand);
+    }
+  );
 });
 
 describe("dashboard — returned payout notice", () => {

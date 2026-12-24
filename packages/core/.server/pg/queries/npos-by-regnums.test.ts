@@ -7,12 +7,15 @@ import {
   test,
   vi,
 } from "vitest";
+import { user } from "../schema/auth";
 import { npos } from "../schema/npo";
+import { user_npo_memberships } from "../schema/user";
 import { create_test_db, type TestDb } from "../test-utils/pglite";
 import {
   npo_by_regnum,
   npo_get,
   npo_name_search,
+  npo_owned_by_regnum,
   npo_public,
   npo_search,
   npos_by_regnums,
@@ -74,6 +77,33 @@ test("projects are discoverable by name without exposing the internal registrati
   expect(real.items.map((r) => r.registration_number)).toEqual([
     "project:1042",
   ]);
+});
+
+describe("npo_owned_by_regnum", () => {
+  test("an owned nonprofit stored under a project key is not matched by it", async () => {
+    const key = "project:1234567a-abcd-4abc-8abc-abcdefabcdef";
+    const [project] = await seed(key).returning({ id: npos.id });
+    const [real] = await seed("12-3456789").returning({ id: npos.id });
+    await test_db.db.insert(user).values({
+      id: "owner-1",
+      name: "Own Er",
+      email: "owner-1@example.com",
+      emailVerified: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      first_name: "Own",
+      last_name: "Er",
+    });
+    await test_db.db.insert(user_npo_memberships).values([
+      { user_id: "owner-1", npo_id: project!.id },
+      { user_id: "owner-1", npo_id: real!.id },
+    ]);
+
+    expect(await npo_owned_by_regnum(key, "United States")).toBeUndefined();
+    expect(
+      await npo_owned_by_regnum("12-3456789", "United States")
+    ).toMatchObject({ id: real!.id });
+  });
 });
 
 describe("npos_by_regnums", () => {

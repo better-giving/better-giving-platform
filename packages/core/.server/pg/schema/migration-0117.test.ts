@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 import { create_test_db } from "../test-utils/pglite";
 
-// 0117 adds the U.S. fiscal sponsorship paths' columns to registrations.
-test("0117 adds nullable columns and leaves an existing registration as it was", async () => {
+// 0117 and 0118 add the U.S. fiscal sponsorship paths' columns to registrations.
+test("0117 and 0118 add nullable columns and leaves an existing registration as it was", async () => {
   const pre = await create_test_db({ stop_before: "0117" });
   try {
     await pre.client.query(
@@ -44,6 +44,9 @@ test("0117 adds nullable columns and leaves an existing registration as it was",
       "o_project_budget_summary",
       "o_project_individuals",
       "o_results_publication",
+      "fsa_review_requested_at",
+      "fsa_released_at",
+      "fsa_alerted_at",
     ];
     expect(expected.filter((k) => !added.includes(k))).toEqual([]);
     expect(
@@ -72,7 +75,8 @@ test("0117 adds nullable columns and leaves an existing registration as it was",
       });
     }
     // The fiscal sponsorship columns hold document ids and free-form answers as
-    // text, structured individuals as jsonb, and the budget total as integer.
+    // text, structured individuals as jsonb, the budget total as integer, and
+    // the review's marks as timestamps.
     const expected_types: Record<string, string> = {
       o_fsa_template_eid: "text",
       o_incorporation_state: "text",
@@ -96,6 +100,9 @@ test("0117 adds nullable columns and leaves an existing registration as it was",
       o_project_budget_summary: "text",
       o_project_individuals: "text",
       o_results_publication: "text",
+      fsa_review_requested_at: "timestamp with time zone",
+      fsa_released_at: "timestamp with time zone",
+      fsa_alerted_at: "timestamp with time zone",
     };
     for (const [column_name, data_type] of Object.entries(expected_types)) {
       expect(

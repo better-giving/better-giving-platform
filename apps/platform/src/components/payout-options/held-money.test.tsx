@@ -504,6 +504,7 @@ describe("BankPayoutSection: Banking", () => {
     table?: ReactNode;
     has_bank?: boolean;
     bank_pending?: boolean;
+    by_hand?: boolean;
     stripe_status: TConnectStatus;
     holds_money: boolean;
   }) =>
@@ -532,6 +533,26 @@ describe("BankPayoutSection: Banking", () => {
       .element(section.getByRole("link", { name: "Add bank account" }))
       .toHaveAttribute("href", "/new");
     no_wise(section);
+  });
+
+  test("paid by hand: says the team sends each payout, with no schedule", async () => {
+    const screen = await render_section({
+      table: TABLE,
+      has_bank: true,
+      by_hand: true,
+      stripe_status: "not_connected",
+      holds_money: false,
+    });
+    const section = screen.getByRole("region", { name: "Bank payout" });
+    await expect
+      .element(
+        section.getByText(
+          "Our team reviews and sends each payout to your bank account once your balance reaches your payout minimum.",
+          { exact: true }
+        )
+      )
+      .toBeVisible();
+    expect(section.element().textContent).not.toMatch(/every 3 days/);
   });
 
   test("bank and Stripe ready: says what the bank no longer gets", async () => {

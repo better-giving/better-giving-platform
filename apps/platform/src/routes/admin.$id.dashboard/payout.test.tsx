@@ -42,6 +42,8 @@ describe("dashboard Payout", () => {
     await expect
       .element(screen.getByRole("link", { name: "Chase •4242" }))
       .toBeVisible();
+    // midnight UTC is the 7th west of Greenwich
+    await expect.element(screen.getByText(/on Nov [78], 2026/)).toBeVisible();
   });
 
   test("paid by hand: waits for the team's review, with no date", async () => {

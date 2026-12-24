@@ -91,7 +91,7 @@ describe("agreement_of", () => {
         o_type: "us-npo-no-irs-letter",
         o_legal_name: "Hope Water Inc.",
         o_name: "Hope Water",
-        o_legal_entity_type: "Nonprofit Corporation",
+        o_legal_entity_type: "Nonprofit corporation",
         o_jurisdiction: "Texas",
         o_hq_country: "United States",
         o_ein: "123456789",
@@ -103,7 +103,7 @@ describe("agreement_of", () => {
 
     expect(a).toEqual({
       legal_name: "Hope Water Inc.",
-      entity_type: "Nonprofit Corporation",
+      entity_type: "Nonprofit corporation",
       jurisdiction: "Texas",
       registration_number: "123456789",
       project_name: "Clean Wells",
