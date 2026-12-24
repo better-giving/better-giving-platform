@@ -558,7 +558,7 @@ describe("marketing lead → application", () => {
     } as any);
 
     expect(res.init.status).toBe(400);
-    expect(res.data.errors.o_ein).toMatch(/9 digits/);
+    expect(res.data.errors.o_ein).toMatch(/9[- ]digit/);
     expect(await all_users()).toHaveLength(0);
     expect(await all_regs()).toHaveLength(0);
   }, 30_000);
