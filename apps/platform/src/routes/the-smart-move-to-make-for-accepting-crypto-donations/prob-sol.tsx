@@ -51,7 +51,7 @@ const solutions = [
     problemDescription:
       "Some platforms make setting up recurring gifts or fundraising campaigns complicated or costly.",
     solutionDescription:
-      "Recurring donation tools and your own fundraising campaigns come built in, at no extra cost. Campaigns accept all donation types, including crypto.",
+      "Tools for recurring donations and your own fundraising campaigns come built in, at no extra cost. Campaigns accept all donation types, including crypto.",
   },
   {
     problem: "Lack of Financial Security & Long-Term Growth Support",
