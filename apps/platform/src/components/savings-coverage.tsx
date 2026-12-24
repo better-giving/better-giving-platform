@@ -1,13 +1,20 @@
+import type { ReactNode } from "react";
 import { href, Link } from "react-router";
 
-/** goes right beside every claim that Savings are FDIC-insured */
-export function CoverageLink() {
+interface ICoverageLink {
+  children?: ReactNode;
+}
+
+/** goes on, or right beside, every claim that Savings are FDIC-insured */
+export function CoverageLink({
+  children = "How coverage works",
+}: ICoverageLink) {
   return (
     <Link
       to={{ pathname: href("/security-policy"), hash: "savings" }}
       className="link underline"
     >
-      How coverage works
+      {children}
     </Link>
   );
 }
