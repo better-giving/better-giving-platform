@@ -85,13 +85,17 @@ beforeEach(async () => {
   });
 });
 
-async function org(active = true, url: string | null = null) {
+async function org(
+  active = true,
+  url: string | null = null,
+  slug: string | null = "acme"
+) {
   const [row] = await test_db
     .current!.db.insert(npos)
     .values({
       registration_number: "EIN-PUBLIC",
       name: "Acme",
-      slug: "acme",
+      slug,
       endow_designation: "Charity",
       overview_pt: "[]",
       hq_country: "United States",
@@ -424,11 +428,7 @@ describe("public campaign page", () => {
   });
 
   it("serves a slugless owner's campaign at the owner's id url", async () => {
-    const npo = await org();
-    await test_db
-      .current!.db.update(npos)
-      .set({ slug: null })
-      .where(eq(npos.id, npo.id));
+    const npo = await org(true, null, null);
     await campaign(npo.id);
 
     const data = await load(`https://x/org/${npo.id}/winter`);
