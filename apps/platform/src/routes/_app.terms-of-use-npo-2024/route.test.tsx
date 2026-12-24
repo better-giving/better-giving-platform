@@ -8,7 +8,7 @@ const Stub = createRoutesStub([
 ]);
 
 describe("prior nonprofit terms", () => {
-  test("keep the October 2024 text, say when it stopped applying and link the current one", async () => {
+  test("keep the October 2024 text, say when it stopped applying and link the version that replaced it", async () => {
     const screen = await render(
       <Stub initialEntries={["/terms-of-use-npo-2024"]} />
     );
@@ -24,8 +24,12 @@ describe("prior nonprofit terms", () => {
     );
     expect(screen.container.textContent).not.toContain("Recovery Amount");
     await expect
-      .element(screen.getByRole("link", { name: "Nonprofit Terms of Use" }))
-      .toHaveAttribute("href", "/terms-of-use-npo");
+      .element(
+        screen.getByRole("link", {
+          name: "Nonprofit Terms of Use (October 2026)",
+        })
+      )
+      .toHaveAttribute("href", "/terms-of-use-npo-2026-10");
   });
 
   test("the archived body is untouched: its old fee claim, its 9(e) pointer and its survival list stand as published", async () => {
