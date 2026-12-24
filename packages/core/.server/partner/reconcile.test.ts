@@ -537,6 +537,29 @@ describe("payout events a failed write lost", () => {
     ]);
   });
 
+  test("a rebuilt payout.settled carries what the settlement recorded as sent, and its fee", async () => {
+    const { npo_id } = await seed();
+    await run(npo_id, {
+      arrived_minor: 9142,
+      arrived_currency: "EUR",
+      fee_minor: 113,
+    });
+
+    await reconcile_events(db());
+
+    expect(await events_of(t.db, npo_id)).toMatchObject([
+      {
+        type: "payout.settled",
+        data: {
+          amount: 10_000,
+          arrived_amount: 9142,
+          arrived_currency: "EUR",
+          fee: 113,
+        },
+      },
+    ]);
+  });
+
   test("a run stored as delivered before Wise's states were kept is told settled too, once, with the day it settled", async () => {
     const { npo_id } = await seed();
     await run(npo_id, { status: "settled", amount: 62.07 });

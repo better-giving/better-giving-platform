@@ -350,6 +350,13 @@ export async function npos_with_returned_payouts(): Promise<number[]> {
 export type SettlementRow = typeof settlements.$inferSelect;
 type SettlementInsert = typeof settlements.$inferInsert;
 
+/** what a payout's provider sent and its fee, null when unknown. the arrived
+ * amount and its currency are known together */
+export type ISentFigures = Pick<
+  SettlementRow,
+  "arrived_minor" | "arrived_currency" | "fee_minor"
+>;
+
 /** a grant as the npo's pages list it: `bounced` is set when it holds the npo
  * (a payout wise bounced, or one a donor refund then took), which tells a
  * transfer wise cancelled from history ops cancelled */
@@ -430,6 +437,25 @@ export async function settlement_recipient_fill(
     .update(settlements)
     .set({ recipient_id })
     .where(and(eq(settlements.id, id), isNull(settlements.recipient_id)));
+}
+
+/** stores what the provider sent and its fee, on the first delivery alone:
+ * call it before the payouts settle, as a dated one means an earlier delivery.
+ * a late delivery after a bounce keeps what the first said, unknown included */
+export async function settlement_figures_fill(
+  db_: DbOrTx,
+  id: string,
+  figures: ISentFigures
+) {
+  await db_
+    .update(settlements)
+    .set(figures)
+    .where(
+      and(
+        eq(settlements.id, id),
+        sql`not exists (select 1 from ${payouts} where ${payouts.settled_id} = ${settlements.id} and ${payouts.settled_date} is not null)`
+      )
+    );
 }
 
 /** returned, awaiting-repair or bounced settlements of a real wise transfer,

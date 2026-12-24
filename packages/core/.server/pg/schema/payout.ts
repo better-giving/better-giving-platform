@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  bigint,
   check,
   date,
   index,
@@ -61,6 +62,12 @@ export const settlements = pgTable(
      * `targetAccount`): what a return hold compares the npo's current account
      * with. null on a run from before it was stored, until a poll reads it */
     recipient_id: text("recipient_id"),
+    /** what the provider sent to the npo's bank, in minor units of
+     * `arrived_currency`; null when unknown (`$/payouts/sent-figures`) */
+    arrived_minor: bigint("arrived_minor", { mode: "number" }),
+    arrived_currency: text("arrived_currency"),
+    /** what the provider took out of `amount`, usd cents; null when unknown */
+    fee_minor: bigint("fee_minor", { mode: "number" }),
   },
   (t) => [index("settlements_npo_id_date_idx").on(t.npo_id, t.date)]
 );

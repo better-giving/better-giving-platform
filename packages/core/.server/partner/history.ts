@@ -1,5 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { DELIVERED_STATES } from "@/payouts/wise-path";
+import { sent_fields } from "../payouts/sent-figures";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { decode_cursor, encode_cursor } from "../pg/queries/helpers";
 import { bal_txs } from "../pg/schema/bal-tx";
@@ -296,6 +297,9 @@ async function enrich(
             id: settlements.id,
             amount: settlements.amount,
             sources: settlements.sources,
+            arrived_minor: settlements.arrived_minor,
+            arrived_currency: settlements.arrived_currency,
+            fee_minor: settlements.fee_minor,
           })
           .from(settlements)
           .where(inArray(settlements.id, run_ids))
@@ -387,13 +391,17 @@ async function enrich(
           id: r.id,
           type: "payout.settled",
           at: r.at,
-          data: seen ?? {
-            payout_id: r.ref,
-            amount: Math.round((s?.amount ?? 0) * 100),
-            currency: "USD",
-            settled_at: r.at,
-            payment_ids: payment_ids.get(r.ref) ?? [],
-          },
+          data: seen
+            ? // an event recorded without the figures says they are unknown
+              { ...sent_fields(undefined), ...seen }
+            : {
+                payout_id: r.ref,
+                amount: Math.round((s?.amount ?? 0) * 100),
+                currency: "USD",
+                settled_at: r.at,
+                payment_ids: payment_ids.get(r.ref) ?? [],
+                ...sent_fields(s),
+              },
         });
         break;
       }
