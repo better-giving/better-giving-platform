@@ -47,11 +47,11 @@ const solutions = [
       "We’re a nonprofit too. Our mission aligns with yours—helping nonprofits maximize donations without unnecessary fees.",
   },
   {
-    problem: "Missed Recurring or Peer-to-Peer Fundraising Opportunities",
+    problem: "Missed Recurring or Campaign Fundraising Opportunities",
     problemDescription:
-      "Some platforms make setting up recurring gifts or peer-to-peer campaigns complicated or costly.",
+      "Some platforms make setting up recurring gifts or fundraising campaigns complicated or costly.",
     solutionDescription:
-      "Recurring donation tools and peer-to-peer fundraising come built-in, at no extra cost. Campaigns accept all donation types, including crypto.",
+      "Recurring donation tools and your own fundraising campaigns come built in, at no extra cost. Campaigns accept all donation types, including crypto.",
   },
   {
     problem: "Lack of Financial Security & Long-Term Growth Support",
