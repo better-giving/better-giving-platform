@@ -1,7 +1,7 @@
 import type { IReg } from "./schema";
 
 /** what the fiscal sponsorship agreement is filled with, read off a
- * registration whose agreement step is answered */
+ * registration whose agreement answers are filled in */
 export interface IFsaAgreement {
   /** the grantee's legal name: the agreement's answer, else the org name */
   legal_name: string;
