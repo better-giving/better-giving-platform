@@ -10,6 +10,7 @@ import {
   vi,
 } from "vitest";
 import type { TStatus } from "@/reg/schema";
+import { FOREIGN_DOC } from "$/doc-access";
 import { npos } from "$/pg/schema/npo";
 import { registrations } from "$/pg/schema/registration";
 import type { TestDb } from "$/pg/test-utils/pglite";
@@ -561,6 +562,47 @@ describe("update_action — fiscal sponsorship details", () => {
       o_payout_holder_name: null,
     });
   });
+
+  test.each([
+    [
+      "articles of incorporation",
+      corporation,
+      { o_articles_of_incorporation: OTHERS_DOC },
+    ],
+    [
+      "a good standing certificate",
+      corporation,
+      { o_good_standing_cert: OTHERS_DOC },
+    ],
+    ["an EIN letter", corporation, { o_ein_letter: OTHERS_DOC }],
+    [
+      "a budget document",
+      project,
+      // the summary is cleared so that the file alone is a valid budget
+      {
+        o_budget_doc: OTHERS_DOC,
+        o_budget_amount: null,
+        o_budget_costs: null,
+      },
+    ],
+    [
+      "a responsible individual's ID",
+      project,
+      { o_responsible_individuals: [{ ...person, id_doc: OTHERS_DOC }] },
+    ],
+  ] as const)(
+    "refuses %s from another user's uploads, writing nothing",
+    async (_, details, edit) => {
+      await signed(details);
+      const before = await reg_get(RID);
+
+      const res = await save(edit);
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ message: FOREIGN_DOC });
+      expect(await reg_get(RID)).toEqual(before);
+    }
+  );
 
   test("an uploaded budget cannot coexist with a saved spending summary", async () => {
     await signed(project);

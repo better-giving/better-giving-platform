@@ -42,7 +42,7 @@ vi.mock(import("#/.server/registration/weld-data"), async (importOriginal) => ({
 // --- imports (after mocks hoisted) ---
 
 import { action } from "#/routes/_app.register.$reg_id.w9-start/route";
-import { reg_get } from "$/pg/queries/registration";
+import { reg_get, reg_owner_by_w9_doc_eid } from "$/pg/queries/registration";
 import { registrations } from "$/pg/schema/registration";
 import { create_test_db, type TestDb } from "$/pg/test-utils/pglite";
 import { loader } from "./api";
@@ -299,5 +299,26 @@ describe("w-9 callback", () => {
 
     expect(res.status).toBe(500);
     expect((await reg_get(RID))?.o_w9_doc_eid).toBeNull();
+  });
+});
+
+describe("signed w-9 owner", () => {
+  it("is the applicant whose application holds that w-9", async () => {
+    const { db } = test_db.current!;
+    await db
+      .update(registrations)
+      .set({ o_w9_weld_eid: MINE, o_w9_doc_eid: DOC });
+    await db.insert(registrations).values({
+      id: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      r_id: "two@example.com",
+      o_w9_weld_eid: "weld-data-theirs",
+      o_w9_doc_eid: "doc-group-2",
+    });
+
+    expect(await reg_owner_by_w9_doc_eid(DOC)).toBe(OWNER);
+    expect(await reg_owner_by_w9_doc_eid("doc-group-2")).toBe(
+      "two@example.com"
+    );
+    expect(await reg_owner_by_w9_doc_eid("doc-group-unknown")).toBeUndefined();
   });
 });
