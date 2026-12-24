@@ -232,7 +232,7 @@ test("a 501(c)(3) that is really a project drops its EIN", async () => {
   });
 });
 
-/** every column a replaced identity clears, each holding a value */
+/** every column a new identity of the same type clears, each holding a value */
 const ON_FILE = {
   fsa_review_requested_at: "2026-09-01T00:00:00.000Z",
   fsa_released_at: "2026-09-02T00:00:00.000Z",

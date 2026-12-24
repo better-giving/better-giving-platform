@@ -18,8 +18,8 @@ import { type IReg, paid_by_hand } from "@/reg/schema";
 function Content() {
   const { verdict } = useParams();
   const { search } = useLocation();
-  // the page can swap in newer answers under the open dialog, so the verdict
-  // stays on the ones staff had read when they opened it
+  // the page can swap in newer answers under the open dialog, which keeps the
+  // ones staff had read when they opened it: a release sends their version
   const [reg] = useState(useOutletContext<IReg>());
   const release = verdict === "release";
   const settings = useLoaderData<{ template_ready: boolean } | null>();
