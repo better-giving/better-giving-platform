@@ -969,7 +969,6 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
     await submit_unsigned(screen, reference);
 
     const w9 = await open_doc(reference, "w9");
-    await w9.getByRole("button", { name: "Open the W-9" }).click();
     await w9.getByRole("link", { name: "Complete W-9" }).click();
     // nothing else is open until staff send it
     await expect

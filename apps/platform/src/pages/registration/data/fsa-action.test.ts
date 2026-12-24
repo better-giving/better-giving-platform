@@ -63,12 +63,22 @@ vi.mock("#/.server/registration/weld-data", () => ({
     eid: "w9-submission",
     continueURL: W9_URL,
   })),
+  weld_data_fn: vi.fn(async () => ({
+    isAllComplete: false,
+    isExpired: false,
+    continueURL: `${W9_URL}/started`,
+    documentGroup: null,
+  })),
 }));
 
 import { get_session } from "#/.server/auth";
 import { gen_fsa_signing_url } from "#/.server/registration/gen-fsa-signing-url";
 import { reg_id_from_signer_eid } from "#/.server/registration/helpers";
-import { weld_data_create, weld_fn } from "#/.server/registration/weld-data";
+import {
+  weld_data_create,
+  weld_data_fn,
+  weld_fn,
+} from "#/.server/registration/weld-data";
 import { loader } from "#/routes/_app.register.$reg_id.sign/api";
 import { reg_get } from "$/pg/queries/registration";
 import { create_test_db } from "$/pg/test-utils/pglite";
@@ -176,8 +186,13 @@ const post_docs = (docs: object = DOCS) =>
     body: JSON.stringify(docs),
   });
 
-/** the W-9 page's button */
-const post_w9 = () => post({ body: new URLSearchParams({ doc: "w9" }) });
+/** the signing page, where the documents' emails link */
+const open_page = (): Promise<any> =>
+  loader({
+    ...doc_args(new Request(`http://localhost/register/${RID}/sign`)),
+    params: { reg_id: RID },
+    context: {} as any,
+  } as any).catch((thrown: unknown) => thrown);
 
 /** the sign-result page's retry */
 const post_eid = () =>
@@ -405,15 +420,16 @@ describe("signing page form", () => {
   });
 });
 
-describe("the W-9 page", () => {
-  test("opens the W-9 staff sent, and writes nothing else", async () => {
+describe("opening the W-9", () => {
+  test("goes straight to the W-9 staff sent, and writes nothing else", async () => {
     await seed(w9_sent);
     const before = await reg_get(RID);
 
-    const res = await post_w9();
+    const res = await open_page();
 
     expect(res.headers.get("location")).toBe(W9_URL);
     expect(weld_fn).toHaveBeenCalledWith("reg-w9");
+    expect(weld_data_fn).not.toHaveBeenCalled();
     expect(gen_fsa_signing_url).not.toHaveBeenCalled();
     expect(await reg_get(RID)).toEqual({
       ...before,
@@ -422,25 +438,51 @@ describe("the W-9 page", () => {
     });
   });
 
-  test.each<[string, Partial<Row>, string]>([
-    ["not sent", project, `/register/${RID}/sign`],
-    [
-      "already signed",
-      { ...w9_sent, fsa_released_at: SEEN_AT, o_w9_doc_eid: "w9" },
-      `/register/${RID}/sign`,
-    ],
-    [
-      "signed as the last document",
-      { ...w9_sent, o_w9_doc_eid: "w9" },
-      `/register/${RID}/5`,
-    ],
-  ])("opens no W-9 that is %s", async (_, row, location) => {
-    await seed(row);
+  test("comes back to the W-9 the applicant already started", async () => {
+    await seed({ ...w9_sent, o_w9_weld_eid: "w9-started" });
     const before = await reg_get(RID);
 
-    expect((await post_w9()).headers.get("location")).toBe(location);
-    no_packet();
+    const res = await open_page();
+
+    expect(res.headers.get("location")).toBe(`${W9_URL}/started`);
+    expect(weld_data_fn).toHaveBeenCalledWith("w9-started");
+    expect(weld_data_create).not.toHaveBeenCalled();
     expect(await reg_get(RID)).toEqual(before);
+  });
+
+  test("records one signed at Anvil whose return never landed", async () => {
+    await seed({ ...w9_sent, o_w9_weld_eid: "w9-started" });
+    vi.mocked(weld_data_fn).mockResolvedValueOnce({
+      isAllComplete: true,
+      isExpired: false,
+      continueURL: `${W9_URL}/started`,
+      documentGroup: { eid: "w9" },
+    });
+
+    expect((await open_page()).headers.get("location")).toBe(
+      "/register/w9-signed?weldDataEid=w9-started"
+    );
+    expect(weld_data_create).not.toHaveBeenCalled();
+  });
+
+  test("starts a new one when the last expired", async () => {
+    await seed({ ...w9_sent, o_w9_weld_eid: "w9-started" });
+    vi.mocked(weld_data_fn).mockResolvedValueOnce({
+      isAllComplete: false,
+      isExpired: true,
+      continueURL: `${W9_URL}/started`,
+      documentGroup: null,
+    });
+
+    expect((await open_page()).headers.get("location")).toBe(W9_URL);
+    expect((await reg_get(RID))?.o_w9_weld_eid).toBe("w9-submission");
+  });
+
+  test("a signed one is followed by the agreement staff sent", async () => {
+    await seed({ ...w9_sent, fsa_released_at: SEEN_AT, o_w9_doc_eid: "w9" });
+
+    expect(await open_page()).toMatchObject({ id: RID });
+    expect(weld_data_create).not.toHaveBeenCalled();
   });
 
   test("the agreement can't be signed on a W-9's send alone", async () => {
@@ -456,16 +498,17 @@ describe("the W-9 page", () => {
     await seed(w9_sent);
     signed_in_as("ops@test.com", "admin");
 
-    expect((await post_w9()).status).toBe(403);
-    no_packet();
+    expect((await open_page()).status).toBe(403);
+    expect(weld_data_create).not.toHaveBeenCalled();
   });
 
-  test("a failure to open it saves nothing and says so", async () => {
+  test("a failure to open it saves nothing and offers another try", async () => {
     await seed(w9_sent);
     const before = await reg_get(RID);
     vi.mocked(weld_data_create).mockRejectedValueOnce(new Error("anvil"));
 
-    expect((await post_w9()).status).toBe(502);
+    // the status whose error page has a "Try again" button
+    expect((await open_page()).status).toBe(500);
     expect(await reg_get(RID)).toEqual(before);
   });
 
@@ -480,7 +523,7 @@ describe("the W-9 page", () => {
       return { eid: "w9-submission", continueURL: W9_URL } as any;
     });
 
-    const res = await post_w9();
+    const res = await open_page();
 
     expect(res.headers.get("location")).toBe(`/register/${RID}/5`);
     expect((await reg_get(RID))?.o_w9_weld_eid).toBeNull();
@@ -529,15 +572,6 @@ describe("sign-result retry", () => {
 });
 
 describe("signing page", () => {
-  const open = async () => {
-    const url = new URL(`http://localhost/register/${RID}/sign`);
-    return loader({
-      ...doc_args(new Request(url)),
-      params: { reg_id: RID },
-      context: {} as any,
-    } as any).catch((thrown: unknown) => thrown);
-  };
-
   test.each([
     ["the current one", "tpl-2026", PACKET.o_fsa_signing_url],
     ["a superseded one", TPL_2024, undefined],
@@ -547,7 +581,7 @@ describe("signing page", () => {
     async (_, o_fsa_template_eid, resumed) => {
       await seed({ ...answered, ...PACKET, o_fsa_template_eid });
 
-      expect(await open()).toMatchObject({
+      expect(await open_page()).toMatchObject({
         id: RID,
         o_fsa_signing_url: resumed,
       });
@@ -557,14 +591,14 @@ describe("signing page", () => {
   test("is the applicant's and staff's only", async () => {
     await seed();
     signed_in_as("mallory@test.com");
-    expect(await open()).toHaveProperty("status", 403);
+    expect(await open_page()).toHaveProperty("status", 403);
     signed_in_as("ops@test.com", "admin");
-    expect(await open()).toMatchObject({ id: RID });
+    expect(await open_page()).toMatchObject({ id: RID });
   });
 
   test("sends an application with nothing to sign to its summary", async () => {
     await seed({ ...READY, fsa_released_at: null });
-    const res = (await open()) as Response;
+    const res = (await open_page()) as Response;
     expect(res.headers.get("location")).toBe(`/register/${RID}/5`);
   });
 });

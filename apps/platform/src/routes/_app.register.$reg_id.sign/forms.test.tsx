@@ -2,11 +2,9 @@ import { createRoutesStub } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { page } from "vitest/browser";
-import { resp } from "@/helpers/https";
 import type { IReg } from "@/reg";
 import { InternationalForm } from "./international-form";
 import { UsForm } from "./us-form";
-import { W9Form } from "./w9-form";
 
 const posted = { body: null as unknown };
 
@@ -211,32 +209,5 @@ describe("UsForm", () => {
     await expect
       .element(screen.getByText(/Payouts go to a person/))
       .toBeVisible();
-  });
-});
-
-describe("W9Form", () => {
-  it("asks for the W-9, and says why one that can't be opened didn't", async () => {
-    const why = "We couldn't open the W-9. Try again later.";
-    const asked = vi.fn();
-    const Stub = createRoutesStub([
-      {
-        path: "/register/:reg_id/sign",
-        Component: W9Form,
-        action: async ({ request }) => {
-          asked((await request.formData()).get("doc"));
-          return resp.fail(502, why);
-        },
-      },
-    ]);
-    const screen = await render(
-      <Stub initialEntries={["/register/r1/sign"]} />
-    );
-    const open = screen.getByRole("button", { name: "Open the W-9" });
-
-    await open.click();
-
-    await expect.element(screen.getByText(why)).toBeVisible();
-    expect(asked).toHaveBeenCalledExactlyOnceWith("w9");
-    await expect.element(open).toBeEnabled();
   });
 });
