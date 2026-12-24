@@ -425,6 +425,22 @@ describe("update_action — fiscal sponsorship details", () => {
       { update_type: "fsa-doc", o_project_purpose: "Arts" },
       "w9",
     ],
+    [
+      "the paid person",
+      {
+        o_responsible_individuals: [
+          person,
+          { ...person, name: "Sam Lee", email: "sam@test.com" },
+        ],
+        o_payout_holder_name: "Sam Lee",
+      },
+      null,
+    ],
+    [
+      "the legal name while a person is paid",
+      { update_type: "fsa-doc", o_legal_name: "Renamed Org" },
+      "w9",
+    ],
   ] as const)(
     "changing %s keeps the signed W-9 only while it names the same payee",
     async (_, edit, w9) => {
@@ -433,6 +449,20 @@ describe("update_action — fiscal sponsorship details", () => {
       expect(await reg_get(RID)).toHaveProperty("o_w9_doc_eid", w9);
     }
   );
+
+  test("a new payee clears the signed W-9 when there is no release left to reset", async () => {
+    await signed({
+      ...project,
+      fsa_review_requested_at: null,
+      fsa_released_at: null,
+      o_fsa_template_eid: null,
+      o_fsa_signing_url: null,
+      o_fsa_signed_doc_url: null,
+      o_fsa_doc_eid: null,
+    });
+    expect((await save({ o_payout_holder_type: "grantee" })).status).toBe(302);
+    expect(await reg_get(RID)).toHaveProperty("o_w9_doc_eid", null);
+  });
 
   test("an agreement edit through a step save also revokes the signed packet", async () => {
     await signed(project);

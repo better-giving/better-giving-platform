@@ -256,10 +256,7 @@ async function render_review(id: string, sub = "") {
       loader: test_loader,
       children: [
         { path: ":verdict", Component: Prompt, action: action as any },
-        {
-          path: "success",
-          Component: () => <p>Review submitted</p>,
-        },
+        { path: "success", Component: SuccessPrompt },
       ],
     },
   ]);
@@ -341,10 +338,14 @@ describe("rejection", () => {
       screen.getByRole("button", { name: /submit/i }).element() as HTMLElement
     ).click();
 
-    // success page renders, parent revalidates with rejected state
+    // success prompt renders, parent revalidates with rejected state
     await expect
-      .element(screen.getByText(/review submitted/i))
-      .toBeInTheDocument();
+      .element(screen.getByRole("dialog").getByText("Review submitted"))
+      .toBeVisible();
+    // the prompt is modal: the page's links are out of reach until it closes
+    (
+      screen.getByRole("button", { name: "Close" }).element() as HTMLElement
+    ).click();
     await expect
       .element(screen.getByText("Rejected", { exact: true }))
       .toBeInTheDocument();
@@ -560,10 +561,14 @@ describe("approval", () => {
       screen.getByRole("button", { name: /submit/i }).element() as HTMLElement
     ).click();
 
-    // success page renders, parent revalidates with approved state
+    // success prompt renders, parent revalidates with approved state
     await expect
-      .element(screen.getByText(/review submitted/i))
-      .toBeInTheDocument();
+      .element(screen.getByRole("dialog").getByText("Review submitted"))
+      .toBeVisible();
+    // the prompt is modal: the page's links are out of reach until it closes
+    (
+      screen.getByRole("button", { name: "Close" }).element() as HTMLElement
+    ).click();
     await expect
       .element(screen.getByText("Approved", { exact: true }))
       .toBeInTheDocument();
@@ -1110,6 +1115,44 @@ describe("u.s. fiscal sponsorship applications", () => {
     await expect.element(screen.getByText("Maria Lopez")).toBeVisible();
   });
 
+  it("path b: a held project with a bank on file names the account holder once", async () => {
+    const id = await seed_reg({
+      ...ALL_FIELDS,
+      ...ATTACHMENT_A,
+      status: "01",
+      o_type: "us-model-c",
+      o_ein: null,
+      o_payout_holder_type: "person",
+      o_payout_holder_name: "Maria Lopez",
+      fsa_review_requested_at: "2026-12-23T10:00:00.000Z",
+    });
+    const screen = await render_review_live(id);
+
+    await expect
+      .element(screen.getByText("Name on the bank account"))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText("Account must be in the name of"))
+      .toBeVisible();
+  });
+
+  it("international: shows its registration number once", async () => {
+    const id = await seed_reg({
+      ...ALL_FIELDS,
+      o_type: "other",
+      o_hq_country: "Kenya",
+      o_ein: null,
+      o_registration_number: "kn-555",
+    });
+    const screen = await render_review(id);
+
+    await expect.element(screen.getByText("Registration No.")).toBeVisible();
+    await expect
+      .element(screen.getByText("kn-555", { exact: true }))
+      .toBeVisible();
+    expect(screen.getByText("EIN or registration number").query()).toBeNull();
+  });
+
   it("path a: shows its corporation documents, its ein and its typed attachment a", async () => {
     await seed_user();
     set_authed();
@@ -1147,6 +1190,10 @@ describe("u.s. fiscal sponsorship applications", () => {
     await expect
       .element(screen.getByText("State of incorporation"))
       .toBeVisible();
+    await expect
+      .element(screen.getByText("123456789", { exact: true }))
+      .toBeVisible();
+    expect(screen.getByText("EIN or registration number").query()).toBeNull();
     await expect.element(screen.getByText("$120,000 for food")).toBeVisible();
     await expect
       .element(screen.getByText("Renee Whitfield, executive director"))

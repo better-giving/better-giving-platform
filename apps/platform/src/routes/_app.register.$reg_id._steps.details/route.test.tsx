@@ -155,6 +155,43 @@ test("path a waits for all three documents and saves their URLs with the state",
   );
 });
 
+describe("path a documents step", () => {
+  const FILED = {
+    o_type: "us-npo-no-irs-letter",
+    o_incorporation_state: "Texas",
+    o_articles_of_incorporation: "https://docs.test/articles.pdf",
+    o_good_standing_cert: "https://docs.test/cert.pdf",
+    o_ein_letter: "https://docs.test/ein.pdf",
+  };
+
+  test("Continue on finished, unchanged documents moves on without saving", async () => {
+    const action = vi.fn();
+    const screen = await render_step({ action, reg: FILED });
+
+    await screen.getByRole("button", { name: "Continue" }).click();
+
+    await expect.element(screen.getByText("step three")).toBeVisible();
+    expect(action).not.toHaveBeenCalled();
+  });
+
+  test("shows a refused save", async () => {
+    const screen = await render_step({
+      reg: { ...FILED, o_ein_letter: null },
+      action: () => resp.fail(409, "This application can't be changed now."),
+    });
+    const next = screen.getByRole("button", { name: "Continue" });
+    const finish = start_upload(screen.container, 2);
+    await expect.element(next).toBeDisabled();
+    finish(FILED.o_ein_letter);
+
+    await next.click();
+
+    await expect
+      .element(screen.getByText("This application can't be changed now."))
+      .toBeVisible();
+  });
+});
+
 describe("path b project step", () => {
   test("a long ID can be viewed, replaced, and removed", async () => {
     const name = `passport-${"a".repeat(80)}.pdf`;

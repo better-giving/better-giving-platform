@@ -53,6 +53,12 @@ vi.mock("$/kit/queue", async (orig) => ({
   }),
 }));
 
+// real reads, unless a test lands another write right after one
+vi.mock("$/pg/queries/registration", async (orig) => {
+  const real = await orig<typeof import("$/pg/queries/registration")>();
+  return { ...real, reg_get: vi.fn(real.reg_get) };
+});
+
 // hosting is off unless a test turns it on
 const hosting = vi.hoisted(() => ({ on: false }));
 vi.mock("$/hosting/client", async (orig) => ({
@@ -333,6 +339,23 @@ describe("staff review before signing", () => {
     });
     return (res as Response).status;
   };
+
+  test("an answer saved while the release is being written keeps it held", async () => {
+    const read = await hold();
+    vi.mocked(reg_get).mockImplementationOnce(async () => {
+      await test_db.current!.db.update(registrations).set({
+        o_project_purpose: "Arts",
+        updated_at: "2026-12-23T09:00:01.000Z",
+      });
+      return read;
+    });
+
+    expect(await release("admin")).toBe(409);
+    expect(await reg_get(RID)).toMatchObject({
+      fsa_released_at: null,
+      o_project_purpose: "Arts",
+    });
+  });
 
   test("staff cannot release an application without a distinct U.S. template", async () => {
     await hold();
