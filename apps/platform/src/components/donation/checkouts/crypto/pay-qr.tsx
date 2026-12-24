@@ -47,7 +47,7 @@ export function PayQr({ classes = "", ...props }: Props) {
         text={props.recipient}
         classes={{
           container: "flex items-center gap-2 px-2 py-1.5 rounded border",
-          icon: "size-5",
+          icon: "icon-sm",
         }}
       >
         <span className="text-sm">Copy address</span>
@@ -75,7 +75,7 @@ function Memo({ val, label, classes = "" }: IMemo) {
         text={val}
         classes={{
           container: "flex items-center gap-2 px-2 py-1.5 rounded border",
-          icon: "size-5",
+          icon: "icon-sm",
         }}
       >
         <span className="text-sm">Copy {label}</span>

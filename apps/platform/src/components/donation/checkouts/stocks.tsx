@@ -88,7 +88,7 @@ export function Stocks(props: StocksDonationDetails) {
         </a>
         <Copier
           text={instructions_text}
-          size={14}
+          size={12}
           classes="btn btn-sm btn-secondary font-normal inline-flex items-center gap-1"
         >
           Copy instructions
