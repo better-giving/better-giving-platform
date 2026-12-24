@@ -72,7 +72,7 @@ afterEach(async () => {
   await cleanup();
 });
 
-test("holds Continue until the signature is saved, then says what is next and opens the summary", async () => {
+test("holds Continue until the signature is saved, then opens the summary", async () => {
   let reg = unsigned;
   const read = vi.fn(() => reg);
   const screen = await open(read);
@@ -91,10 +91,10 @@ test("holds Continue until the signature is saved, then says what is next and op
   await vi.waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(1), {
     timeout: 6000,
   });
-  const next = screen.getByRole("status").getByText(/Everything is signed/);
-  await expect.element(next).not.toBeInTheDocument();
   reg = signed;
-  await expect.element(next, { timeout: 8000 }).toBeVisible();
+  await expect
+    .element(screen.getByRole("heading"), { timeout: 8000 })
+    .toHaveTextContent("Fiscal Sponsorship Agreement signature saved");
   await screen.getByRole("link", { name: "Continue" }).click();
   await expect.element(screen.getByText("summary")).toBeVisible();
 });
@@ -111,18 +111,6 @@ test("a signed draft goes on to its bank step", async () => {
   await expect
     .element(screen.getByRole("link", { name: "Continue" }))
     .toHaveAttribute("href", `/register/${unsigned.id}/4`);
-  await expect
-    .element(screen.getByText(/Everything is signed/))
-    .not.toBeInTheDocument();
-});
-
-test("a project with its W-9 still to sign isn't told everything is signed", async () => {
-  const screen = await open(() => ({ ...signed, o_type: "us-model-c" }));
-
-  await expect
-    .element(screen.getByRole("heading"))
-    .toHaveTextContent("Fiscal Sponsorship Agreement signature saved");
-  expect(screen.getByText(/Everything is signed/).query()).toBeNull();
 });
 
 test("stops rechecking after a minute and lets the applicant go on", async () => {

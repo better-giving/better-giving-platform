@@ -1,9 +1,9 @@
 import { Button } from "@better-giving/ui";
-import { CircleAlert, FileSignature, Hourglass } from "lucide-react";
+import { CircleAlert, Hourglass } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { useFetcher } from "react-router";
+import { href, useFetcher } from "react-router";
 import type { IReg } from "@/reg";
-import { routes, steps } from "@/reg/routes";
+import { steps } from "@/reg/routes";
 import { all_signed, is_fs_type, open_docs } from "@/reg/schema";
 import type { submit_action } from "./submit-action";
 
@@ -78,18 +78,15 @@ export function EndowmentStatus({ reg, classes = "" }: Props) {
   const [to_sign] = open_docs(reg);
   if (to_sign) {
     return (
-      <div className={`grid justify-items-start gap-4 ${classes}`}>
-        <p>
-          <FileSignature
-            className="icon-lg relative bottom-px inline mr-2 text-gray-11"
-            aria-hidden
-          />
-          {to_sign === "w9"
-            ? "Your W-9 is ready to sign."
-            : "Your fiscal sponsorship agreement is ready to sign."}
-        </p>
-        <Button variant="primary" to={`../${routes.sign}`} classes="min-w-32">
-          {to_sign === "w9" ? "Go to your W-9" : "Go to your agreement"}
+      <div className={`grid justify-items-start ${classes}`}>
+        {/* a full page load: the w-9 opens on anvil's site, and the browser
+            shows the wait for it */}
+        <Button
+          variant="primary"
+          href={href("/register/:reg_id/sign", { reg_id: reg.id })}
+          classes="min-w-32"
+        >
+          {to_sign === "w9" ? "Sign your W-9" : "Sign your agreement"}
         </Button>
       </div>
     );

@@ -25,16 +25,10 @@ function Jsx({ doc, registrant_first_name, org_name, sign_url }: IData) {
           the IRS tax form.
         </Text>
       ) : (
-        <>
-          <Text>
-            To finish reviewing the application for {org}, we need your signed
-            fiscal sponsorship agreement.
-          </Text>
-          <Text>
-            We'll ask a few questions about your organization and project first,
-            because the answers go into the agreement.
-          </Text>
-        </>
+        <Text>
+          To finish reviewing the application for {org}, we need your signed
+          fiscal sponsorship agreement.
+        </Text>
       )}
       <Button
         href={sign_url}
@@ -51,11 +45,8 @@ function Jsx({ doc, registrant_first_name, org_name, sign_url }: IData) {
           margin: "24px 0",
         }}
       >
-        {doc === "w9" ? "Go to your W-9" : "Go to your agreement"}
+        {doc === "w9" ? "Sign your W-9" : "Sign your agreement"}
       </Button>
-      <Text>
-        Once we have everything signed, our team makes the final decision.
-      </Text>
       <Text>
         If you have any questions at all, just get in touch at{" "}
         <MailTo email={EMAILS.hi} />

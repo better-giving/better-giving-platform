@@ -10,7 +10,6 @@ import {
 } from "react-router";
 import type { Reg$IdData } from "#/pages/registration/types";
 import { Progress } from "@/reg/progress";
-import { all_signed } from "@/reg/schema";
 import type { SignerCompleteQueryParams } from "./types";
 
 const RECHECK_MS = 2_000;
@@ -62,12 +61,6 @@ export default function Success({
             ? "Fiscal Sponsorship Agreement signature saved"
             : "Fiscal Sponsorship Agreement signed"}
         </h1>
-        {is_saved && reg.status === "02" && all_signed(reg) && (
-          <p className="mt-4">
-            Everything is signed. Your application is with us for final
-            approval.
-          </p>
-        )}
         {!is_saved && gave_up && (
           <p className="mt-4">
             Your signature is taking longer than usual to save. Check your

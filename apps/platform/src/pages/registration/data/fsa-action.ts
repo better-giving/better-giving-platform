@@ -1,4 +1,3 @@
-import { and } from "drizzle-orm";
 import { type ActionFunction, href, redirect } from "react-router";
 import { safeParse } from "valibot";
 import { get_session, to_auth } from "#/.server/auth";
@@ -8,26 +7,15 @@ import {
   is_2026_fsa_template,
 } from "#/.server/registration/gen-fsa-signing-url/template";
 import { reg_id_from_signer_eid } from "#/.server/registration/helpers";
-import { weld_data_create, weld_fn } from "#/.server/registration/weld-data";
-import {
-  current_version,
-  sign_exit,
-} from "#/pages/registration/data/step-loader";
+import { sign_exit } from "#/pages/registration/data/step-loader";
 import { roles } from "#/routes/_app.register.$reg_id._steps.1/constants";
-import { report_error } from "@/errors/report";
 import { resp } from "@/helpers/https";
 import type { IFsaDocs, IFsaSigner, IReg } from "@/reg";
 import { agreement_of } from "@/reg/agreement";
 import { Progress } from "@/reg/progress";
 import { fsa_docs_or_signer, open_docs, reg_id } from "@/reg/schema";
 import { stripe as stripe_env } from "$/env";
-import { db } from "$/pg/db";
-import {
-  reg_fsa_packet,
-  reg_get,
-  reg_update_from,
-  w9_open,
-} from "$/pg/queries/registration";
+import { reg_fsa_packet, reg_get } from "$/pg/queries/registration";
 
 /** who signs, and over which answers: the row as it stands, with the
  * agreement form's answers on top when the form is what posted. undefined
@@ -66,43 +54,10 @@ const attachment_answered = (signer: IFsaSigner): boolean => {
   ].every((v) => v.trim().length > 0);
 };
 
-/** the w-9 weld a path b applicant signs. a literal, never read off the
- * request. anvil sends the signer from it to `/register/w9-signed`. */
-const REG_W9_WELD = "reg-w9";
-
 const CHANGED = "This application changed. Reload and try again.";
 
-/** opens the w-9 for the applicant. the minted eid is stored before the signer
- * can reach the form, so `/register/w9-signed` has something to match the eid
- * anvil hands back against. the applicant's own `user.w_form` is never
- * touched. */
-const start_w9 = async (reg: IReg) => {
-  const weld = await weld_fn(REG_W9_WELD)
-    .then((w) => weld_data_create(w.eid))
-    .catch((err) => {
-      report_error(err, { reg_id: reg.id, during: "w-9 start" });
-    });
-  if (!weld)
-    return resp.fail(502, "We couldn't open the W-9. Try again later.");
-
-  const { won, row } = await reg_update_from(
-    db,
-    reg.id,
-    ["02"],
-    { o_w9_weld_eid: weld.eid },
-    and(w9_open, current_version(reg))
-  );
-  if (!won) {
-    const exit = row && sign_exit(row);
-    if (exit) return redirect(exit);
-    throw resp.status(409, CHANGED);
-  }
-  return redirect(weld.continueURL);
-};
-
 /** what the signing pages post: the agreement's answers as json, or, as form
- * data, `doc=w9` to open the w-9 and the signer eid of a packet the
- * sign-result page wants reissued. */
+ * data, the signer eid of a packet the sign-result page wants reissued. */
 export const action: ActionFunction = async ({ request, params, url }) => {
   const { user } = await get_session(request);
   if (!user) return to_auth(url);
@@ -123,15 +78,6 @@ export const action: ActionFunction = async ({ request, params, url }) => {
   const exit = sign_exit(reg);
   if (exit) return redirect(exit);
   const page = href("/register/:reg_id/sign", { reg_id: rid });
-  const open = open_docs(reg);
-
-  if (form?.get("doc") === "w9") {
-    // signed in another tab: the page shows what is left
-    if (!open.includes("w9")) return redirect(page);
-    // the applicant signs the w-9; staff never sign one in their name
-    if (reg.r_id !== user.email) throw resp.status(403);
-    return start_w9(reg);
-  }
 
   const p1 = safeParse(
     fsa_docs_or_signer,
@@ -139,7 +85,7 @@ export const action: ActionFunction = async ({ request, params, url }) => {
   );
   if (p1.issues) throw resp.status(400, p1.issues[0].message);
   const docs_or_eid = p1.output;
-  if (!open.includes("fsa")) return redirect(page);
+  if (!open_docs(reg).includes("fsa")) return redirect(page);
 
   let docs: IFsaDocs | undefined;
   if (typeof docs_or_eid !== "string") {
