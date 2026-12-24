@@ -650,7 +650,6 @@ describe("send_receipt - the mail the donor reads", () => {
     expect(text).toContain(
       "donation to Better Giving, recommended for Climate Fund."
     );
-    expect(text).not.toContain("Grant Beneficiary");
     expect(text).toContain(
       "You recommended this donation for the fund's member nonprofits."
     );

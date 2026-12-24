@@ -22,9 +22,9 @@ export function DonationTerms({ classes = "", recipient }: Props) {
         </>
       ) : (
         <>
-          US 501(c)(3) charity, as a recommendation for {recipient.name}.{" "}
-          {app_name} makes the final decision and may grant it to another
-          eligible charity.
+          US 501(c)(3) charity, as a recommendation for{" "}
+          {recipient.name.replace(/\.$/, "")}. {app_name} makes the final
+          decision and may grant it to another eligible charity.
         </>
       )}{" "}
       By making a donation to {app_name}, you agree to our{" "}

@@ -31,7 +31,7 @@ export interface IData extends Omit<IDonation, "program_name"> {
   is_recurring?: boolean;
   /** is donation to Better Giving directly (vs through NPO) */
   is_bg?: boolean;
-  /** the greeting names the fund and the recommendation covers its member nonprofits */
+  /** is donation to a fund, recommended for the fund's member nonprofits */
   is_fund?: boolean;
   /** is a gift of securities Better Giving sold; `amount` is the sale proceeds */
   is_securities?: boolean;
@@ -59,10 +59,12 @@ function Jsx(d: IData) {
   ];
   // a gift to Better Giving itself is kept, not granted on
   const n_grants = d.is_bg ? 0 : beneficiaries.length;
+  // the sentences below end in their own period; "Example Inc." brings one too
+  const to_name = d.to_name.replace(/\.$/, "");
   const recommended_for = d.is_fund
     ? "the fund's member nonprofits"
     : n_grants === 1
-      ? d.to_name
+      ? to_name
       : "the nonprofits listed above";
   return (
     <PublicLayout type="donation">
@@ -70,7 +72,7 @@ function Jsx(d: IData) {
       <Text>
         We want to express our deepest gratitude for your generous{" "}
         {d.is_recurring && "recurring "}donation
-        {d.is_bg ? "." : ` to ${APP_NAME}, recommended for ${d.to_name}.`} Your
+        {d.is_bg ? "." : ` to ${APP_NAME}, recommended for ${to_name}.`} Your
         support for {d.is_bg ? APP_NAME : "them"} plays a pivotal role in
         driving positive change within our global community.
       </Text>

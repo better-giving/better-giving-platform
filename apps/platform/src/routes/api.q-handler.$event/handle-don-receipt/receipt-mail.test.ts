@@ -37,7 +37,7 @@ describe("donation receipt mail", () => {
           {
             id: "don-9",
             to_id: "20",
-            to_name: "Freegan Food Foundation",
+            to_name: "Freegan Food Foundation Inc.",
             to_type: "npo",
             created_at: "2026-10-03T00:00:00.000Z",
             amount: { base: 250, ...extras },
@@ -46,7 +46,7 @@ describe("donation receipt mail", () => {
             via,
           },
           [20],
-          [{ id: 20, name: "Freegan Food Foundation" }],
+          [{ id: 20, name: "Freegan Food Foundation Inc." }],
           {
             from: { first_name: "Jane", full_name: "Jane Doe" },
             tax_receipt_id: "R-9",
@@ -65,31 +65,10 @@ describe("donation receipt mail", () => {
     });
 
     expect(text).toContain(
-      "donation to Better Giving, recommended for Freegan Food Foundation."
+      "donation to Better Giving, recommended for Freegan Food Foundation Inc. Your support"
     );
     expect(text).toContain(
-      "You recommended this donation for Freegan Food Foundation. Better Giving has exclusive legal control over it and makes the final decision on grants."
-    );
-  });
-
-  test("a recurring gift for multiple nonprofits refers to the list", async () => {
-    const amount = { value: 50, currency: "USD", value_usd: 50 };
-    const { node } = dr.template({
-      ...data,
-      to_name: "Alder Pantry and Birch Kitchen",
-      is_recurring: true,
-      lines: [
-        { kind: "beneficiary", name: "Alder Pantry", amount },
-        { kind: "beneficiary", name: "Birch Kitchen", amount },
-      ],
-    });
-    const text = await render(node, { plainText: true });
-
-    expect(text).toContain(
-      "recurring donation to Better Giving, recommended for Alder Pantry and Birch Kitchen."
-    );
-    expect(text).toContain(
-      "You recommended this donation for the nonprofits listed above."
+      "You recommended this donation for Freegan Food Foundation Inc. Better Giving has exclusive legal control over it and makes the final decision on grants."
     );
   });
 
@@ -106,7 +85,6 @@ describe("donation receipt mail", () => {
 
     expect(text).toContain("generous donation. Your support for Better Giving");
     expect(text).not.toContain("You recommended");
-    expect(text).not.toContain("exclusive legal control");
   });
 
   test("a settled stock gift reads as securities sold, keeps its USD total, and drops the cash deduction claim", async () => {

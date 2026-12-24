@@ -108,7 +108,11 @@ describe("stocks checkout", () => {
       .toMatchTextContent(/org\/harbor\/winter/);
 
     await expect
-      .element(screen.getByText(/as a recommendation for Harbor Nonprofit/))
+      .element(
+        screen.getByText(
+          /as a recommendation for Harbor Nonprofit\. Better Giving/
+        )
+      )
       .toBeVisible();
     const body = (await email_fields(screen)).get("body") ?? "";
     expect(body).toContain("in support of Winter Drive");

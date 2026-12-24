@@ -70,7 +70,7 @@ describe("ira qcd checkout", () => {
   });
 
   test("a campaign stays on the transfer line and the nonprofit stays in the terms", async () => {
-    don_mock.recipient.name = "Harbor Nonprofit";
+    don_mock.recipient.name = "Harbor Nonprofit Inc.";
     don_mock.config = {
       campaign_name: "Winter Drive",
       campaign_url: "https://test.example.com/org/harbor/winter",
@@ -90,7 +90,7 @@ describe("ira qcd checkout", () => {
     await expect
       .element(terms)
       .toMatchTextContent(
-        "100% of your donation is tax-deductible to the extent allowed by US law. Your donation is made to Better Giving, a US 501(c)(3) charity, as a recommendation for Harbor Nonprofit. Better Giving makes the final decision and may grant it to another eligible charity."
+        "100% of your donation is tax-deductible to the extent allowed by US law. Your donation is made to Better Giving, a US 501(c)(3) charity, as a recommendation for Harbor Nonprofit Inc. Better Giving makes the final decision and may grant it to another eligible charity."
       );
     await expect
       .element(terms.getByRole("link", { name: "Terms of Service" }))
