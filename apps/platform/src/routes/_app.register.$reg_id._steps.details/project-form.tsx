@@ -420,6 +420,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
             <MaskedInput
               id="budget_amount"
               ref={budget_amount.ref}
+              disabled={leaving}
               mask={dollar}
               value={dollar.format(budget_amount.value)}
               onChange={(v) => budget_amount.onChange(dollar.unmask(v))}
@@ -433,6 +434,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
             />
             <Field
               {...register("budget_costs")}
+              disabled={leaving}
               type="textarea"
               label="Main costs"
               rows={3}
@@ -450,6 +452,9 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
               Whose name is the bank account in?
             </span>
           }
+          // on the group, not each radio: react-hook-form reads a radio with its
+          // own `disabled` as unchecked, which would drop the choice
+          disabled={leaving}
           name="payout"
           error={
             personal_account
@@ -478,6 +483,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
         {!legal_name_only && payout === "person" && (
           <Select<string>
             ref={payout_person.ref}
+            disabled={leaving}
             value={payout_person.value || undefined}
             onChange={payout_person.onChange}
             required
