@@ -343,7 +343,11 @@ function DocsToSign({ reg, approvable }: IDocsToSign) {
                       aria-label={`Send ${short}${sent_at ? " again" : ""}`}
                       aria-disabled={!approvable}
                       to={{ pathname: `send-${doc}`, search }}
-                      className={`btn sm:btn-sm ${sent_at ? "btn-secondary" : "btn-primary"}`}
+                      className={
+                        sent_at
+                          ? "btn btn-secondary sm:btn-sm"
+                          : "btn btn-primary sm:btn-sm"
+                      }
                       preventScrollReset
                     >
                       {sent_at ? "Send again" : "Send"}
