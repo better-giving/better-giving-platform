@@ -137,7 +137,7 @@ describe("a rejected application", () => {
   });
 });
 
-test.each([
+test.each<Record<string, string>>([
   { o_type: "us-npo-no-irs-letter", o_ein: "987654321" },
   { o_type: "us-model-c" },
 ])("does not take $o_type as a new identity", async (identity) => {
