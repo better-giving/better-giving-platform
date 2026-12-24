@@ -530,6 +530,31 @@ describe("approve", () => {
     expect(await db.select().from(npos)).toMatchObject([listing]);
   });
 
+  test.each([
+    [
+      "a project whose agreement is unsigned is not approved",
+      { ...project, o_fsa_signed_doc_url: null },
+    ],
+    [
+      "a project whose W-9 is unsigned is not approved",
+      { ...project, o_w9_doc_eid: null },
+    ],
+    [
+      "a nonprofit without an IRS letter whose agreement is unsigned is not approved",
+      { ...no_irs_letter, o_fsa_signed_doc_url: null },
+    ],
+  ] as const)("%s", async (_, fields) => {
+    const db = test_db.current!.db;
+    await db.update(registrations).set({ ...IN_REVIEW, ...fields });
+
+    const res = await verdict("approved");
+
+    expect(res.status).toBe(400);
+    expect(await res.text()).toMatch(/incomplete steps/);
+    expect(await db.select().from(npos)).toEqual([]);
+    expect((await reg_get(RID))?.status).toBe("02");
+  });
+
   test("approval files the registration's bank as the default, and refuses nothing over whose account it is", async () => {
     const res = await verdict("approved");
 
