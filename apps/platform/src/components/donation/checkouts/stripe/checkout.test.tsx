@@ -474,10 +474,20 @@ describe("stripe checkout", () => {
   });
 
   test("a completed payment leaves for the thank-you page", async () => {
+    use_donation_mock.mockReturnValue({
+      don: {
+        ...don_mock,
+        recipient: { id: "20", name: "Harbor Nonprofit", members: [] },
+      },
+      don_set: don_set_mock,
+    });
     const Stub = stb(<Checkout {...fv} amount="101" />);
     const screen = await render(<Stub />);
     const donateBtn = screen.getByRole("button", { name: /donate now/i });
     await expect.element(donateBtn).toBeVisible();
+    await expect
+      .element(screen.getByText(/as a recommendation for Harbor Nonprofit/))
+      .toBeVisible();
 
     confirm_payment_mock.mockResolvedValueOnce({});
     await donateBtn.click();

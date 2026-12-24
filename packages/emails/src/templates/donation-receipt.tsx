@@ -31,7 +31,7 @@ export interface IData extends Omit<IDonation, "program_name"> {
   is_recurring?: boolean;
   /** is donation to Better Giving directly (vs through NPO) */
   is_bg?: boolean;
-  /** is donation to a fund, which Better Giving grants among its members */
+  /** the greeting names the fund and the recommendation covers its member nonprofits */
   is_fund?: boolean;
   /** is a gift of securities Better Giving sold; `amount` is the sale proceeds */
   is_securities?: boolean;
@@ -59,15 +59,20 @@ function Jsx(d: IData) {
   ];
   // a gift to Better Giving itself is kept, not granted on
   const n_grants = d.is_bg ? 0 : beneficiaries.length;
+  const recommended_for = d.is_fund
+    ? "the fund's member nonprofits"
+    : n_grants === 1
+      ? d.to_name
+      : "the nonprofits listed above";
   return (
     <PublicLayout type="donation">
       <Text>Hi {d.from.first_name}</Text>
       <Text>
         We want to express our deepest gratitude for your generous{" "}
         {d.is_recurring && "recurring "}donation
-        {d.is_bg ? "." : ` via ${APP_NAME} to ${d.to_name}.`} Your support for{" "}
-        {d.is_bg ? APP_NAME : "them"} plays a pivotal role in driving positive
-        change within our global community.
+        {d.is_bg ? "." : ` to ${APP_NAME}, recommended for ${d.to_name}.`} Your
+        support for {d.is_bg ? APP_NAME : "them"} plays a pivotal role in
+        driving positive change within our global community.
       </Text>
       <Text>
         {d.tax_receipt_id && (
@@ -201,9 +206,7 @@ function Jsx(d: IData) {
             ? " No goods or services are provided to you in exchange for your gift."
             : " No goods or services are provided to you in exchange for your gift, so the full amount you paid qualifies as a charitable contribution for US tax purposes.")}
         {n_grants > 0 &&
-          (d.is_fund
-            ? ` ${APP_NAME} then grants the donation among the fund's member nonprofits on your behalf.`
-            : ` ${APP_NAME} then grants the donation to the ${n_grants === 1 ? "chosen nonprofit" : "nonprofits listed above"} on your behalf.`)}
+          ` You recommended this donation for ${recommended_for}. ${APP_NAME} has exclusive legal control over it and makes the final decision on grants.`}
       </Text>
     </PublicLayout>
   );

@@ -30,7 +30,7 @@ describe("donation receipt mail", () => {
   });
 
   /** the receipt `build_receipt` mails for a $250 gift to one nonprofit, as plain text */
-  const receipt_text = (via: string) =>
+  const receipt_text = (via: string, extras = { tip: 0, fee_allowance: 0 }) =>
     render(
       dr.template(
         to_receipt(
@@ -40,7 +40,7 @@ describe("donation receipt mail", () => {
             to_name: "Freegan Food Foundation",
             to_type: "npo",
             created_at: "2026-10-03T00:00:00.000Z",
-            amount: { base: 250, tip: 0, fee_allowance: 0 },
+            amount: { base: 250, ...extras },
             upusd: 1,
             currency: "USD",
             via,
@@ -57,6 +57,57 @@ describe("donation receipt mail", () => {
       ).node,
       { plainText: true }
     );
+
+  test("a nonprofit gift names the recommendation and who decides the grant", async () => {
+    const text = await receipt_text("stripe:card", {
+      tip: 10,
+      fee_allowance: 5,
+    });
+
+    expect(text).toContain(
+      "donation to Better Giving, recommended for Freegan Food Foundation."
+    );
+    expect(text).toContain(
+      "You recommended this donation for Freegan Food Foundation. Better Giving has exclusive legal control over it and makes the final decision on grants."
+    );
+  });
+
+  test("a recurring gift for multiple nonprofits refers to the list", async () => {
+    const amount = { value: 50, currency: "USD", value_usd: 50 };
+    const { node } = dr.template({
+      ...data,
+      to_name: "Alder Pantry and Birch Kitchen",
+      is_recurring: true,
+      lines: [
+        { kind: "beneficiary", name: "Alder Pantry", amount },
+        { kind: "beneficiary", name: "Birch Kitchen", amount },
+      ],
+    });
+    const text = await render(node, { plainText: true });
+
+    expect(text).toContain(
+      "recurring donation to Better Giving, recommended for Alder Pantry and Birch Kitchen."
+    );
+    expect(text).toContain(
+      "You recommended this donation for the nonprofits listed above."
+    );
+  });
+
+  test("a direct gift thanks the donor without a grant recommendation", async () => {
+    const { node } = dr.template({
+      ...data,
+      to_name: "Better Giving",
+      is_bg: true,
+      lines: [
+        { kind: "beneficiary", name: "Better Giving", amount: data.amount },
+      ],
+    });
+    const text = await render(node, { plainText: true });
+
+    expect(text).toContain("generous donation. Your support for Better Giving");
+    expect(text).not.toContain("You recommended");
+    expect(text).not.toContain("exclusive legal control");
+  });
 
   test("a settled stock gift reads as securities sold, keeps its USD total, and drops the cash deduction claim", async () => {
     const text = await receipt_text("stocks");

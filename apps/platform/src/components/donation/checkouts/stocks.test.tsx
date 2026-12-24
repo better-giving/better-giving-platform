@@ -11,7 +11,7 @@ import type { StocksDonationDetails } from "../types";
 import { Stocks } from "./stocks";
 
 const don_mock = vi.hoisted(() => ({
-  recipient: { id: "1", name: "test npo", members: [] },
+  recipient: { id: "20", name: "test npo", members: [] },
   source: "bg-marketplace",
   mode: "live",
   config: null as {
@@ -31,7 +31,7 @@ const fv: StocksDonationDetails = {
   tip_format: "15",
 };
 
-const PROFILE_URL = "https://test.example.com/org/1";
+const PROFILE_URL = "https://test.example.com/org/20";
 
 async function email_fields(screen: Awaited<ReturnType<typeof render>>) {
   const email = screen.getByRole("link", { name: /generate email/i });
@@ -108,9 +108,7 @@ describe("stocks checkout", () => {
       .toMatchTextContent(/org\/harbor\/winter/);
 
     await expect
-      .element(
-        screen.getByText(/grants unrestricted funds to Harbor Nonprofit/)
-      )
+      .element(screen.getByText(/as a recommendation for Harbor Nonprofit/))
       .toBeVisible();
     const body = (await email_fields(screen)).get("body") ?? "";
     expect(body).toContain("in support of Winter Drive");

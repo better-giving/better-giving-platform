@@ -152,7 +152,7 @@ export function StripeCheckout(props: IStripeCheckoutProps) {
           </Elements>
         )}
       </ErrorBoundaryClass>
-      <DonationTerms endowName={don.recipient.name} classes="mt-5" />
+      <DonationTerms recipient={don.recipient} classes="mt-5" />
     </Summary>
   );
 }

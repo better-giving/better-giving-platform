@@ -54,7 +54,7 @@ export function Crypto(props: CryptoDonationDetails) {
         tipv={tipv}
         classes="mt-4"
       />
-      <DonationTerms endowName={don.recipient.name} classes="mt-5" />
+      <DonationTerms recipient={don.recipient} classes="mt-5" />
     </Summary>
   );
 }
