@@ -629,10 +629,9 @@ describe("BankRequired", () => {
       .toBeVisible();
     await expect
       .element(
-        screen.getByText(
-          "Stripe isn't available with fiscal sponsorship.",
-          { exact: true }
-        )
+        screen.getByText("Stripe isn't available with fiscal sponsorship.", {
+          exact: true,
+        })
       )
       .toBeVisible();
     expect(screen.container.textContent).not.toMatch(/headquartered/i);

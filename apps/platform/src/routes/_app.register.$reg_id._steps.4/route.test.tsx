@@ -776,9 +776,7 @@ describe("registration step 4: choose how you get paid", () => {
         .toBeVisible();
       await expect
         .element(
-          required.getByText(
-            "Stripe isn't available with fiscal sponsorship."
-          )
+          required.getByText("Stripe isn't available with fiscal sponsorship.")
         )
         .toBeVisible();
       expect(radio(screen, "Stripe").query()).toBeNull();
