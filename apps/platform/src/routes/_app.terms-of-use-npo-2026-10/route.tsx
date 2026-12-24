@@ -487,7 +487,7 @@ export default function TermsNonprofits2026Oct() {
               and Section 4(i) as it applies to Recovery Amounts, apply only to
               donations made on or after the later of (i) 12:00 a.m. Eastern
               Time ({TERMS_ZONE}) on{" "}
-              {/* the recovery cut-off as published on October 23, 2026 */}
+              {/* the recovery cut-off date these terms printed, not TERMS_RECOVERY_FROM */}
               {RECOVERY_FROM} and (ii) the date these Terms take effect under
               Section 9(d). A donation is “made” when the Donor’s payment is
               authorized or, for securities, cryptocurrency or other digital

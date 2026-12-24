@@ -7,7 +7,7 @@ import { TERMS_RECOVERY_FROM, terms_date_label } from "@/terms";
 import type { Route } from "./+types/route";
 
 /** the October 2024 nonprofit terms, kept word for word below the "Prior
- * version" banner as they stood before the current version replaced them;
+ * version" banner as they stood before the October 2026 terms replaced them;
  * the banner's "until" date is `TERMS_RECOVERY_FROM` */
 const SUPERSEDED = terms_date_label(TERMS_RECOVERY_FROM);
 
