@@ -5,6 +5,7 @@ import { report_error } from "@/errors/report";
 import type { Alert } from "@/slack";
 import { stage } from "../env";
 import { aws_monitor } from "../kit/slack";
+import type { ITransferFigures } from "./sent-figures";
 
 /** the state a settlement takes once its money is back in the npo's books */
 export const RETURNED = "returned";
@@ -12,15 +13,24 @@ export const RETURNED = "returned";
  * final, so polling goes on, and nothing is credited until ops repairs it */
 export const AWAITING_REPAIR = "awaiting_repair";
 
+interface ITransferRead {
+  status: string;
+  recipient?: string;
+  figures?: ITransferFigures;
+}
+
 /** a transfer's wise state by its id, with the recipient it paid (wise's
- * `targetAccount`) when the caller has it */
+ * `targetAccount`) and its figures when the caller has them */
 export type TransferState = (
   transfer_id: number
-) => Promise<string | { status: string; recipient?: string }>;
+) => Promise<string | ITransferRead>;
 
-export const read_transfer = async (state_of: TransferState, id: string) => {
+export const read_transfer = async (
+  state_of: TransferState,
+  id: string
+): Promise<ITransferRead> => {
   const t = await state_of(Number(id));
-  return typeof t === "string" ? { status: t, recipient: undefined } : t;
+  return typeof t === "string" ? { status: t } : t;
 };
 
 export { CHARGED_BACK, PAID } from "@/payouts/wise-path";

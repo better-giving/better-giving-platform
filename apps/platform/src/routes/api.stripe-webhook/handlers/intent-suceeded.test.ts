@@ -715,7 +715,12 @@ describe("handle_intent_succeeded - partner recurring gifts", () => {
         latest_payment_id: ORDER_ID,
         next_charge_at: "2026-02-01T00:00:00.000Z",
       },
-      payment: { id: ORDER_ID, recurring_id: rec_id, status: "succeeded" },
+      payment: {
+        id: ORDER_ID,
+        recurring_id: rec_id,
+        status: "succeeded",
+        occurred_at: "2026-01-01T00:00:00.000Z",
+      },
     });
     expect(kinds_of(schedule.mock.calls[0]!)).toEqual(["partner-event"]);
   });

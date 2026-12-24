@@ -10,6 +10,12 @@ export async function index() {
     return {
       status: t.status,
       recipient: t.targetAccount == null ? undefined : String(t.targetAccount),
+      figures: {
+        source_value: t.sourceValue,
+        source_currency: t.sourceCurrency,
+        target_value: t.targetValue,
+        target_currency: t.targetCurrency,
+      },
     };
   });
 }

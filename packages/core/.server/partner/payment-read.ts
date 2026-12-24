@@ -101,7 +101,8 @@ export async function payment_of(
       settled: ever_settled,
       coin: donations.currency,
       coin_parts: sql<number>`${donations.amount_base} + ${donations.amount_tip} + ${donations.amount_fee_allowance}`,
-      occurred_at: donations.updated_at,
+      settled_on: donation_settlements.date,
+      updated_at: donations.updated_at,
       dist_status: dists.status,
       net: dists.net,
       fee_base: dists.fee_base,
@@ -117,6 +118,10 @@ export async function payment_of(
     })
     .from(partner_payments)
     .innerJoin(donations, eq(donations.id, partner_payments.donation_id))
+    .leftJoin(
+      donation_settlements,
+      eq(donation_settlements.donation_id, partner_payments.donation_id)
+    )
     // the nonprofit's share, written when the gift is distributed after it
     // settles
     .leftJoin(
@@ -168,7 +173,8 @@ export async function payment_of(
     fee: null,
     net_usd: row.net === null ? null : decimal_str(row.net),
     fees_usd: dist ? fees_of(row) : null,
-    occurred_at: new Date(row.occurred_at).toISOString(),
+    // the settlement's date stays put when a refund changes the payment
+    occurred_at: new Date(row.settled_on ?? row.updated_at).toISOString(),
     ...(arrival && { arrival }),
     ...split_of(row.status, dist),
   };

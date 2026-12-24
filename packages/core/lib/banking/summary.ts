@@ -11,3 +11,8 @@ export const bank_summary = (
     ? `${account} ending in ${number.slice(-4)}`
     : account;
 };
+
+/** the currency a `bank_summary` names; undefined for one worded another way,
+ * as an account filed with wise's own summary is */
+export const summary_currency = (summary: string): string | undefined =>
+  /^([A-Z]{3}) account(?: ending in |$)/.exec(summary)?.[1];
