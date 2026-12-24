@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useController, useForm } from "react-hook-form";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import { FileDropzone } from "./file-dropzone";
 import type { FileOutput, FileSpec } from "./types";
 
@@ -360,6 +361,57 @@ describe("FileDropzone", () => {
     expect(dropzone?.getAttribute("tabindex")).toBe("0");
     expect(dropzone?.getAttribute("aria-busy")).toBe("true");
     expect(dropzone?.hasAttribute("data-disabled")).toBe(false);
+  });
+
+  describe.each([
+    ["without a hint", undefined],
+    ["with a hint", "PDF or image"],
+  ])("%s", (_, document_hint) => {
+    test.each(["click", "{Enter}", " "])(
+      "a busy dropzone opens no file picker on %j",
+      async (gesture) => {
+        const dropzone_with = (value: FileOutput) => (
+          <FileDropzone
+            dropzone_name="Supporting document"
+            value={value}
+            document_hint={document_hint}
+            onChange={vi.fn()}
+            specs={specs}
+            upload={upload_mock}
+            report_error={report_error_mock}
+          />
+        );
+        const screen = await render(dropzone_with(""));
+        const dropzone = screen.container.querySelector(
+          "[data-part='dropzone']"
+        ) as HTMLElement;
+        const input = screen.container.querySelector(
+          "input[type='file']"
+        ) as HTMLInputElement;
+        const picker_opened = vi
+          .spyOn(input, "click")
+          .mockImplementation(() => {});
+        const act_on_dropzone = async () => {
+          if (gesture === "click") return userEvent.click(dropzone);
+          dropzone.focus();
+          await userEvent.keyboard(gesture);
+        };
+
+        // while idle the gesture opens the picker, so silence below is the busy guard
+        await act_on_dropzone();
+        await expect.poll(() => picker_opened).toHaveBeenCalled();
+
+        await screen.rerender(dropzone_with("loading"));
+        picker_opened.mockClear();
+        await act_on_dropzone();
+        // zag opens the picker a frame after the event
+        await new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(r))
+        );
+
+        expect(picker_opened).not.toHaveBeenCalled();
+      }
+    );
   });
 
   test("announces a rejection and an upload in the live region", async () => {

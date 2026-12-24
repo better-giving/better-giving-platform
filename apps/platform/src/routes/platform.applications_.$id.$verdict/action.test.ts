@@ -725,6 +725,28 @@ describe("approve", () => {
     expect(enqueued).toHaveLength(0);
   });
 
+  test("a nonprofit without an IRS letter is listed under its EIN and paid by the grants run", async () => {
+    const db = test_db.current!.db;
+    await db.update(registrations).set({
+      ...project,
+      o_type: "us-npo-no-irs-letter",
+      o_ein: "123456789",
+      o_registration_number: null,
+      o_legal_entity_type: "Nonprofit corporation",
+      o_incorporation_state: "Delaware",
+      o_articles_of_incorporation: "r2://private/docs/u-1/articles.pdf",
+      o_good_standing_cert: "r2://private/docs/u-1/good-standing.pdf",
+      o_ein_letter: "r2://private/docs/u-1/ein-letter.pdf",
+      o_project_budget_summary: "salaries and supplies",
+      o_project_individuals: "Jane Doe",
+    });
+
+    expect((await verdict("approved")).status).toBe(302);
+    expect(await db.select().from(npos)).toMatchObject([
+      { registration_number: "123456789", payout_method: "wise" },
+    ]);
+  });
+
   test("a bank account already filed by another nonprofit creates no npo", async () => {
     const db = test_db.current!.db;
     const [other] = await db

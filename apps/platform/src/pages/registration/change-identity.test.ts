@@ -89,13 +89,15 @@ const seed = (status: TStatus) =>
     o_bank_statement: "https://s/b.pdf",
   });
 
-const reidentify = () =>
+const reidentify = (
+  identity: Record<string, string> = { o_type: "501c3", o_ein: "987654321" }
+) =>
   Promise.resolve(
     change_identity(
       new Request(URL_, { method: "POST" }),
       URL_,
       RID,
-      createFormData({ o_type: "501c3", o_ein: "987654321" })
+      createFormData(identity)
     )
   ).catch((thrown: unknown) => {
     if (thrown instanceof Response) return thrown;
@@ -215,5 +217,17 @@ describe.each<TStatus>(["02", "03"])("a %s application", (status) => {
     const row = await reg_get(RID);
     expect(row?.o_ein).toBe("123456789");
     expect(row?.status).toBe(status);
+  });
+});
+
+test("a 501(c)(3) that is really a project drops its EIN", async () => {
+  await seed("01");
+
+  await reidentify({ o_type: "us-model-c" });
+
+  expect(await reg_get(RID)).toMatchObject({
+    o_type: "us-model-c",
+    o_hq_country: "United States",
+    o_ein: null,
   });
 });

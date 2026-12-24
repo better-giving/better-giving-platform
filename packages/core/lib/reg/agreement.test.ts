@@ -98,7 +98,6 @@ describe("agreement_of", () => {
         ...attachment,
         o_project_budget_summary: "$12,000 for the next 12 months.",
         o_project_individuals: "Ada Lovelace, Director (ada@example.org)",
-        o_project_description: "legacy description",
       })
     );
 
@@ -114,14 +113,7 @@ describe("agreement_of", () => {
       project_budget_summary: "$12,000 for the next 12 months.",
       project_individuals: "Ada Lovelace, Director (ada@example.org)",
       project_public_results: "Yearly report on our website",
-      project_description:
-        "Project name: Clean Wells\n" +
-        "Purpose: Safe water for rural schools\n" +
-        "Main activities: Drilling and upkeep\n" +
-        "Countries and locations: Kenya\n" +
-        "Expected budget for the next 12 months: $12,000 for the next 12 months.\n" +
-        "Responsible individuals: Ada Lovelace, Director (ada@example.org)\n" +
-        "How results are made public: Yearly report on our website",
+      project_description: "",
     });
   });
 
@@ -147,7 +139,6 @@ describe("agreement_of", () => {
             id_doc: "r2://private/docs/u-1/maria-id.pdf",
           },
         ],
-        o_project_description: "legacy description",
       })
     );
 
@@ -160,12 +151,6 @@ describe("agreement_of", () => {
     expect(a.project_individuals).toBe(
       "Maria Lopez, Organizer (maria@westsidetenants.org)"
     );
-    expect(a.project_description).toContain(
-      "Expected budget for the next 12 months: $48,000 for the next 12 months. Main costs: Rent help"
-    );
-    expect(a.project_description).toContain(
-      "Responsible individuals: Maria Lopez, Organizer (maria@westsidetenants.org)"
-    );
   });
 
   it("leaves the registration number empty when a path b grantee has none", () => {
@@ -176,22 +161,7 @@ describe("agreement_of", () => {
     expect(a.registration_number).toBe("");
   });
 
-  it("leaves unanswered attachment lines out of the description", () => {
-    const a = agreement_of(
-      reg({
-        o_type: "us-npo-no-irs-letter",
-        o_ein: "123456789",
-        o_project_name: "Clean Wells",
-        o_project_purpose: "Safe water for rural schools",
-      })
-    );
-
-    expect(a.project_description).toBe(
-      "Project name: Clean Wells\nPurpose: Safe water for rural schools"
-    );
-  });
-
-  it("falls back to the project description when no project name is set", () => {
+  it("carries the description an international applicant wrote", () => {
     const a = agreement_of(
       reg({
         o_type: "other",
@@ -199,7 +169,6 @@ describe("agreement_of", () => {
         o_legal_entity_type: "Nonprofit Corporation",
         o_jurisdiction: "Kenya",
         o_registration_number: "abc123",
-        o_project_purpose: "Safe water for rural schools",
         o_project_description: "Providing humanitarian aid globally",
       })
     );

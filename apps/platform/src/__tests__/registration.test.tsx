@@ -1878,6 +1878,23 @@ describe("new_application", () => {
 
     expect(await all_regs()).toHaveLength(1);
   });
+
+  it.each([
+    { o_type: "us-npo-no-irs-letter", o_ein: "123456789" },
+    { o_type: "us-model-c", o_ein: null },
+  ])(
+    "opens an application as $o_type in the United States",
+    async (identity) => {
+      await new_application(
+        ...start_args(),
+        createFormData(identity.o_ein ? identity : { o_type: identity.o_type })
+      );
+
+      expect(await all_regs()).toMatchObject([
+        { ...identity, o_hq_country: "United States" },
+      ]);
+    }
+  );
 });
 
 // --- the start screen ---
