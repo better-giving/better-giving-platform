@@ -131,7 +131,7 @@ export const update_action =
       ) {
         return resp.fail(
           400,
-          "These details don’t match the application type."
+          "These details don't match the application type."
         );
       }
     }

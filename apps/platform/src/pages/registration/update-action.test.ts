@@ -335,7 +335,7 @@ describe("update_action — fiscal sponsorship details", () => {
     ["project", project, { o_budget_amount: 500 }],
     ["corporation", corporation, { o_incorporation_state: "Iowa" }],
   ] as const)(
-    "keeps the signed agreement and returns to review for unchanged %s details",
+    "keeps the signed agreement and returns to the summary for unchanged %s details",
     async (_, details, answers) => {
       await signed(details);
 
@@ -651,7 +651,7 @@ describe("update_action — fiscal sponsorship details", () => {
     ],
     ["incorporation state", corporation, { o_incorporation_state: "Maine" }],
   ] as const)(
-    "a change to %s requires signing again before review",
+    "a change to %s clears the signed agreement and returns to the agreement step",
     async (_, details, edit) => {
       await signed(details);
       const res = await save(edit);

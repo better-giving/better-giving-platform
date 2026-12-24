@@ -10,8 +10,7 @@ import { db } from "$/pg/db";
 import { reg_by_w9_weld_eid, reg_update_from } from "$/pg/queries/registration";
 import { registrations } from "$/pg/schema/registration";
 
-const W9_SIGNED_FAILED =
-  "We couldn't record the signed W-9. Please try again later.";
+const W9_SIGNED_FAILED = "We couldn't record the signed W-9. Try again later.";
 
 /** where anvil sends a path b applicant after the `reg-w9` weld. the signed
  * document's eid is stored on the registration and the applicant goes back to
@@ -34,7 +33,10 @@ export const loader = async ({ request, url }: LoaderFunctionArgs) => {
     !EDITABLE.includes(reg.status) ||
     (!reg.fsa_released_at && !reg.o_w9_doc_eid)
   ) {
-    throw resp.status(409, "application is not editable");
+    throw resp.status(
+      409,
+      "This application isn't open for a W-9. Reopen it and try again."
+    );
   }
   const back = `/register/${reg.id}/${steps.fs_details}`;
 
@@ -44,10 +46,13 @@ export const loader = async ({ request, url }: LoaderFunctionArgs) => {
     // anvil can generate the documents before all signers finish.
     if (isAllComplete !== true || !documentGroup?.eid)
       throw resp.status(409, "W-9 not submitted");
-    // A replacement needs another review. Its own redirect may arrive twice.
+    // a replacement needs another review. its own redirect may arrive twice.
     if (reg.o_w9_doc_eid === documentGroup.eid) return redirect(back);
     if (!reg.fsa_released_at)
-      throw resp.status(409, "application is not editable");
+      throw resp.status(
+        409,
+        "This application isn't open for a W-9. Reopen it and try again."
+      );
 
     const saved = await reg_update_from(
       db,
@@ -82,7 +87,10 @@ export const loader = async ({ request, url }: LoaderFunctionArgs) => {
         r.o_w9_weld_eid !== weld_data_eid ||
         r.o_w9_doc_eid !== documentGroup.eid
       ) {
-        throw resp.status(409, "application is not editable");
+        throw resp.status(
+          409,
+          "This application isn't open for a W-9. Reopen it and try again."
+        );
       }
     }
   } catch (err) {

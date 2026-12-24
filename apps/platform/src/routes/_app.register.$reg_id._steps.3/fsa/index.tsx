@@ -118,11 +118,11 @@ export function FsaForm(props: Props) {
       </h2>
       <p className="text-sm text-gray-11">
         {waiting
-          ? "Your application is saved and awaiting review. Return here to sign once Better Giving confirms you can continue."
+          ? "Your application is saved. Return here to sign once Better Giving confirms you can continue."
           : needs_review
-            ? "Submit these details for review before you can sign the agreement."
+            ? "You can sign the agreement once we've reviewed these details."
             : reg.o_fsa_signed_doc_url
-              ? "You signed this agreement. If you change anything here, we'll review the application again and you'll need to sign the agreement again."
+              ? "If you change anything here, we'll review the application again and you'll need to sign the agreement again."
               : "These details go into your agreement. Check them, then sign."}
       </p>
 
@@ -177,7 +177,7 @@ export function FsaForm(props: Props) {
             <Field
               {...register("o_registration_number")}
               label="EIN or registration number"
-              tooltip="Optional. Leave blank if there is none."
+              tooltip="Leave blank if there is none."
               error={errors.o_registration_number?.message}
             />
           )}
@@ -186,9 +186,6 @@ export function FsaForm(props: Props) {
 
       <Section
         title={needs_review ? "About the project" : "Attachment A: the project"}
-        sub={
-          needs_review ? undefined : "This page is attached to your agreement."
-        }
       >
         <div className="grid gap-6">
           <Field

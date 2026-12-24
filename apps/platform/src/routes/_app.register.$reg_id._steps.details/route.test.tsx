@@ -533,16 +533,14 @@ describe("path b project step", () => {
 
   test("says the w-9 couldn't open, and to try again later", async () => {
     const w9_start = vi.fn(() =>
-      resp.fail(502, "We couldn't open the W-9. Please try again later.")
+      resp.fail(502, "We couldn't open the W-9. Try again later.")
     );
     const screen = await render_step({ w9_start, reg: RELEASED });
 
     await screen.getByRole("button", { name: "Fill and sign W-9" }).click();
 
     await expect
-      .element(
-        screen.getByText("We couldn't open the W-9. Please try again later.")
-      )
+      .element(screen.getByText("We couldn't open the W-9. Try again later."))
       .toBeVisible();
     expect(w9_start).toHaveBeenCalledOnce();
   });

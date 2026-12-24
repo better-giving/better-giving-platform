@@ -96,7 +96,7 @@ export class Progress {
       const ok =
         people.length > 0 &&
         people.every((p) => p.id_doc) &&
-        // Staff review the project before the applicant signs the W-9.
+        // staff review the project before the applicant signs the W-9.
         (!r.fsa_released_at || r.o_w9_doc_eid) &&
         (r.o_budget_doc || r.o_budget_amount != null) &&
         valid_payout_holder(r);

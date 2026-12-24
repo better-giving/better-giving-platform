@@ -14,7 +14,7 @@ import { registrations } from "$/pg/schema/registration";
  * request. anvil sends the signer from it to `/register/w9-signed`. */
 const REG_W9_WELD = "reg-w9";
 
-const W9_START_FAILED = "We couldn't open the W-9. Please try again later.";
+const W9_START_FAILED = "We couldn't open the W-9. Try again later.";
 
 /** mints a w-9 submission for the applicant and sends them to it. the minted
  * eid is stored on the registration before the signer can reach the form, so
@@ -32,7 +32,10 @@ export const action = async ({ request, params, url }: ActionFunctionArgs) => {
   if (reg.r_id !== ru.user.email) throw resp.status(403);
   if (reg.o_type !== "us-model-c") throw resp.status(400, "no w-9 to sign");
   if (!reg.status || !EDITABLE.includes(reg.status) || !reg.fsa_released_at) {
-    throw resp.status(409, "application is not editable");
+    throw resp.status(
+      409,
+      "This application isn't open for a W-9. Reopen it and try again."
+    );
   }
 
   let continue_url: string;
@@ -53,7 +56,11 @@ export const action = async ({ request, params, url }: ActionFunctionArgs) => {
         sql`${registrations.o_w9_weld_eid} is not distinct from ${reg.o_w9_weld_eid ?? null}`
       )
     );
-    if (!saved.won) throw resp.status(409, "application is not editable");
+    if (!saved.won)
+      throw resp.status(
+        409,
+        "This application isn't open for a W-9. Reopen it and try again."
+      );
     continue_url = weld_data.continueURL;
   } catch (err) {
     if (err instanceof Response) throw err;

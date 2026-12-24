@@ -516,7 +516,11 @@ describe("approve", () => {
     [
       "a nonprofit without an IRS letter is sponsored and paid by the grants run",
       no_irs_letter,
-      { fiscal_sponsored: true, payout_method: "wise" },
+      {
+        registration_number: "123456789",
+        fiscal_sponsored: true,
+        payout_method: "wise",
+      },
     ],
     [
       "an international organization is sponsored and paid by the grants run",
@@ -817,16 +821,6 @@ describe("approve", () => {
     expect(wise.v2_account).not.toHaveBeenCalled();
     expect(await test_db.current!.db.select().from(npos)).toHaveLength(0);
     expect(enqueued).toHaveLength(0);
-  });
-
-  test("a nonprofit without an IRS letter is listed under its EIN and paid by the grants run", async () => {
-    const db = test_db.current!.db;
-    await db.update(registrations).set(no_irs_letter);
-
-    expect((await verdict("approved")).status).toBe(302);
-    expect(await db.select().from(npos)).toMatchObject([
-      { registration_number: "123456789", payout_method: "wise" },
-    ]);
   });
 
   test("a bank account already filed by another nonprofit creates no npo", async () => {

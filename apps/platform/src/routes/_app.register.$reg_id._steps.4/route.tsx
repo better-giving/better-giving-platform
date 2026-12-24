@@ -156,7 +156,7 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
         <p className="mb-3 flex w-fit items-start gap-1.5 rounded border border-warning-6 bg-warning-subtle px-3 py-2 text-xs text-warning-subtle-fg">
           <TriangleAlert className="size-3 shrink-0 mt-0.5" aria-hidden />
           <span>
-            The bank account must be in the name{" "}
+            The bank account must be in the name of{" "}
             <strong className="font-semibold">{holder}</strong>.
           </span>
         </p>

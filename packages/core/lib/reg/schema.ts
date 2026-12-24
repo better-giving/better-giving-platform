@@ -346,18 +346,18 @@ const short_text = v.pipe(
 export const fsa_docs_fv = v.object({
   o_legal_name: v.optional(short_text),
   o_legal_entity_type: $req,
-  /** a u.s. state for the u.s. paths, a country for `other` */
+  /** a u.s. state, asked on the u.s. paths; `other` falls back to
+   * `o_hq_country` */
   o_jurisdiction: v.optional(short_text),
   /** required for `other`; optional for path b; path a's is `o_ein` */
   o_registration_number: v.optional(v.pipe($, v.toLowerCase())),
-  /** Project description for the 2024 agreement. */
+  /** project description for the 2024 agreement */
   o_project_description: v.optional(long_text),
   o_project_name: v.optional(short_text),
   o_project_purpose: v.optional(long_text),
   o_project_activities: v.optional(long_text),
   o_project_locations: v.optional(long_text),
-  /** typed on the agreement by path a and `other`; path b's comes from its
-   * project step */
+  /** typed on the agreement by path a; path b's comes from its project step */
   o_project_budget_summary: v.optional(long_text),
   o_project_individuals: v.optional(long_text),
   o_results_publication: v.optional(long_text),

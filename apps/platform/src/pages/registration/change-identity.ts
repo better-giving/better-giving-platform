@@ -79,8 +79,8 @@ export const change_identity = async (
   const owned = regnum && (await npo_owned_by_regnum(...regnum));
   if (owned) return { duplicate: { name: owned.name } } satisfies IDuplicate;
 
-  /* the identity columns always travel as a unit (`reg_new`), so all three are
-   * written whichever branch is chosen — a legacy row missing one of them
+  /* the identity columns a type has always travel as a unit (`reg_new`), so
+   * each is written whichever branch is chosen — a legacy row missing one of them
    * recovers by being rewritten whole. What is conditional is the *other*
    * branch's leftovers, which only a switch can strand. */
   const switched = reg.o_type !== parsed.o_type;

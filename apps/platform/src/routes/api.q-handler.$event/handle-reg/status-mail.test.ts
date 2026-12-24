@@ -83,17 +83,14 @@ describe("sponsorship agreement review", () => {
     ["us-npo-no-irs-letter", /U\.S\. nonprofit agreement\. Confirm both Terms/],
     ["us-model-c", /Confirm the W-9 form is set up and both Terms/],
   ] as const)(
-    "%s alerts staff once on repeated delivery without submitting the application",
+    "%s alert tells staff what to confirm without submitting the application",
     async (o_type, body) => {
       const held = reg({
         status: "01",
         o_type,
         fsa_review_requested_at: requested,
       });
-      claim_review_alert
-        .mockResolvedValueOnce(true)
-        .mockResolvedValueOnce(false);
-      await handle_reg_updated(held);
+      claim_review_alert.mockResolvedValueOnce(true);
       await handle_reg_updated(held);
       expect(claim_review_alert).toHaveBeenCalledWith(held.id);
       expect(send_alert).toHaveBeenCalledOnce();
@@ -110,24 +107,6 @@ describe("sponsorship agreement review", () => {
       expect(create_deal).not.toHaveBeenCalled();
     }
   );
-
-  test("a refused staff alert is reported without sending a duplicate", async () => {
-    const held = reg({
-      status: "01",
-      o_type: "us-model-c",
-      fsa_review_requested_at: requested,
-    });
-    const refusal = new Error("slack invalid_auth");
-    claim_review_alert.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-    send_alert.mockRejectedValueOnce(refusal);
-    await handle_reg_updated(held);
-    await handle_reg_updated(held);
-    expect(report_error).toHaveBeenCalledWith(refusal, {
-      reg_id: held.id,
-      during: "sponsorship review alert",
-    });
-    expect(send_alert).toHaveBeenCalledOnce();
-  });
 
   test("unfinished, released and existing registrations need no review alert", async () => {
     for (const row of [

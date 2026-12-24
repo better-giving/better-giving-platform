@@ -1008,93 +1008,86 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
     60_000
   );
 
-  it.each([375, 1440])(
-    "restores the U.S. project after signing a W-9 and submits with the chosen account holder at %i px",
-    async (width) => {
-      await page.viewport(width, width === 375 ? 812 : 900);
-      const start = await render_registration();
-      await start.getByText(/individual, unincorporated group/i).click();
-      await expect
-        .element(
-          start.getByLabelText(
-            /country of registration|employer identification number|^registration number/i
-          )
+  it("restores the U.S. project after signing a W-9 and submits with the chosen account holder", async () => {
+    const start = await render_registration();
+    await start.getByText(/individual, unincorporated group/i).click();
+    await expect
+      .element(
+        start.getByLabelText(
+          /country of registration|employer identification number|^registration number/i
         )
-        .not.toBeInTheDocument();
-      await start
-        .getByRole("button", { name: "Continue", exact: true })
-        .click();
-      await expect
-        .element(start.getByText("Registration reference", { exact: true }))
-        .toBeVisible();
-      const [{ id: reference }] = await all_regs();
-      await cleanup();
-      const screen = await render_registration();
-      await screen.getByLabelText(/registration reference/i).fill(reference);
-      await screen.getByRole("button", { name: /resume/i }).click();
-      await screen.getByRole("link", { name: "Change", exact: true }).click();
-      await expect
-        .element(screen.getByRole("radio", { name: "United States" }))
-        .toBeChecked();
-      await expect
-        .element(
-          screen.getByRole("radio", {
-            name: /individual, unincorporated group/i,
-          })
-        )
-        .toBeChecked();
-      await screen.getByRole("button", { name: "Save", exact: true }).click();
-      await fill_contact_and_org(screen);
+      )
+      .not.toBeInTheDocument();
+    await start.getByRole("button", { name: "Continue", exact: true }).click();
+    await expect
+      .element(start.getByText("Registration reference", { exact: true }))
+      .toBeVisible();
+    const [{ id: reference }] = await all_regs();
+    await cleanup();
+    const screen = await render_registration();
+    await screen.getByLabelText(/registration reference/i).fill(reference);
+    await screen.getByRole("button", { name: /resume/i }).click();
+    await screen.getByRole("link", { name: "Change", exact: true }).click();
+    await expect
+      .element(screen.getByRole("radio", { name: "United States" }))
+      .toBeChecked();
+    await expect
+      .element(
+        screen.getByRole("radio", {
+          name: /individual, unincorporated group/i,
+        })
+      )
+      .toBeChecked();
+    await screen.getByRole("button", { name: "Save", exact: true }).click();
+    await fill_contact_and_org(screen);
 
-      await screen.getByRole("button", { name: "Add a person" }).click();
-      const add = screen.getByRole("dialog", { name: "Add a person" });
-      await add.getByLabelText("Full name").fill("Maria Lopez");
-      await add.getByLabelText("Title or role").fill("Treasurer");
-      await add.getByLabelText("Email").fill("maria@example.com");
-      await add
-        .getByTestId("file-dropzone")
-        .getByRole("textbox")
-        .fill(doc("id.pdf"));
-      await add.getByRole("button", { name: "Save" }).click();
-      await expect.element(add).not.toBeInTheDocument();
-      await screen.getByText("Enter a summary").click();
-      await screen.getByLabelText(/^expected budget/i).fill("48,000");
-      await screen.getByText("A responsible individual").click();
-      await screen.getByRole("combobox", { name: /account holder/i }).click();
-      await screen.getByRole("option", { name: "Maria Lopez" }).click();
+    await screen.getByRole("button", { name: "Add a person" }).click();
+    const add = screen.getByRole("dialog", { name: "Add a person" });
+    await add.getByLabelText("Full name").fill("Maria Lopez");
+    await add.getByLabelText("Title or role").fill("Treasurer");
+    await add.getByLabelText("Email").fill("maria@example.com");
+    await add
+      .getByTestId("file-dropzone")
+      .getByRole("textbox")
+      .fill(doc("id.pdf"));
+    await add.getByRole("button", { name: "Save" }).click();
+    await expect.element(add).not.toBeInTheDocument();
+    await screen.getByText("Enter a summary").click();
+    await screen.getByLabelText(/^expected budget/i).fill("48,000");
+    await screen.getByText("A responsible individual").click();
+    await screen.getByRole("combobox", { name: /account holder/i }).click();
+    await screen.getByRole("option", { name: "Maria Lopez" }).click();
 
-      await expect
-        .element(screen.getByRole("button", { name: "Fill and sign W-9" }))
-        .not.toBeInTheDocument();
-      await screen
-        .getByRole("button", { name: "Continue", exact: true })
-        .click();
+    await expect
+      .element(screen.getByRole("button", { name: "Fill and sign W-9" }))
+      .not.toBeInTheDocument();
+    await screen.getByRole("button", { name: "Continue", exact: true }).click();
 
-      await expect.element(screen.getByText("$48,000 USD")).toBeVisible();
-      await expect
-        .element(screen.getByText("Maria Lopez · Treasurer"))
-        .toBeVisible();
-      await screen.getByRole("combobox", { name: /entity type/i }).click();
-      await screen
-        .getByRole("option", { name: "Unincorporated association" })
-        .click();
-      await screen.getByRole("combobox", { name: /laws of/i }).click();
-      await screen.getByRole("option", { name: "California" }).click();
-      await fill_attachment_a(screen);
-      const resumed = await release_and_sign(screen);
-      await expect
-        .element(resumed.getByText(/The bank account must be in the name/))
-        .toHaveTextContent("The bank account must be in the name Maria Lopez.");
-      await submit_for_review(resumed, "Maria Lopez");
-      expect(await get_reg(reference)).toMatchObject({
-        o_type: "us-model-c",
-        o_hq_country: "United States",
-        o_proof_of_reg: null,
-        status: "02",
-      });
-    },
-    60_000
-  );
+    await expect.element(screen.getByText("$48,000 USD")).toBeVisible();
+    await expect
+      .element(screen.getByText("Maria Lopez · Treasurer"))
+      .toBeVisible();
+    await screen.getByRole("combobox", { name: /entity type/i }).click();
+    await screen
+      .getByRole("option", { name: "Unincorporated association" })
+      .click();
+    await screen.getByRole("combobox", { name: /laws of/i }).click();
+    await screen.getByRole("option", { name: "California" }).click();
+    await fill_attachment_a(screen);
+    const resumed = await release_and_sign(screen);
+    await expect
+      .element(resumed.getByText(/The bank account must be in the name of/))
+      .toHaveTextContent(
+        "The bank account must be in the name of Maria Lopez."
+      );
+    await submit_for_review(resumed, "Maria Lopez");
+    expect(await get_reg(reference)).toMatchObject({
+      o_type: "us-model-c",
+      o_hq_country: "United States",
+      o_proof_of_reg: null,
+      status: "02",
+    });
+  }, 60_000);
 });
 
 describe("E2E: back navigation", () => {

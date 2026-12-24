@@ -113,7 +113,7 @@ function Content() {
       {!missing_template && (
         <div className="px-6 pb-4 text-center text-gray-11 font-bold">
           {release
-            ? "Confirm that both Terms are in effect and legal review is complete for this applicant’s agreement."
+            ? "Confirm that both Terms are in effect and legal review is complete for this applicant's agreement."
             : "Please ensure you have confirmed all submitted details and supporting documentation before proceeding!"}
         </div>
       )}

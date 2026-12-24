@@ -32,7 +32,7 @@ export const schema = variant("type", [approval, rejection, release]);
 const ready_for_release = (reg: IReg) =>
   awaiting_fsa_review(reg) && !!new Progress(reg, false).docs_fsa;
 
-/** Direct links require the same review state as the action. */
+/** direct links require the same review state as the action. */
 export const loader = async (args: Route.LoaderArgs) => {
   const verdict = args.params.verdict;
   if (verdict !== "approved" && verdict !== "release") return null;
@@ -100,7 +100,11 @@ export const action: ActionFunction = async ({ request, params, context }) => {
         isNull(registrations.fsa_released_at)
       )
     );
-    if (!won) throw resp.status(409, "The application changed during review.");
+    if (!won)
+      throw resp.status(
+        409,
+        "The application changed during review. Reopen it and review its latest answers."
+      );
     return redirect(success);
   }
 

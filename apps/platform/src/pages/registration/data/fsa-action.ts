@@ -91,7 +91,7 @@ const request_review = async (reg: IReg, docs: IFsaDocs) => {
     !reg.o_fsa_signing_url &&
     !reg.o_fsa_signed_doc_url
   ) {
-    // A retry after a failed enqueue must use the original queue dedupe key.
+    // a retry after a failed enqueue must use the original queue dedupe key.
     if (!reg.fsa_alerted_at) await enqueue(msg("reg-updated", reg));
     return redirect(back);
   }
@@ -164,6 +164,8 @@ export const action: ActionFunction = async ({ request, params, url }) => {
     if (!own) throw resp.status(400, FOREIGN_DOC);
   }
 
+  // a packet for an application in review or approved is one nobody should be
+  // signing. the packet write re-checks it.
   const exit = wizard_exit(reg, 3);
   if (exit) return redirect(exit);
   if (needs_us_choice(reg)) {
@@ -183,7 +185,10 @@ export const action: ActionFunction = async ({ request, params, url }) => {
   }
   const template_eid = fsa_template_eid(reg.o_type);
   if (!template_eid)
-    throw resp.status(409, "The agreement is not ready for signing.");
+    throw resp.status(
+      409,
+      "The agreement isn't ready to sign yet. Try again later."
+    );
   if (
     !signer ||
     (is_2026_fsa_template(template_eid) && !attachment_answered(signer))

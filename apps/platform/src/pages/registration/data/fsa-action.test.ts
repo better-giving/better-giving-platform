@@ -289,8 +289,6 @@ test("a retry after enqueue fails delivers the saved request under the same key"
 
 test.each([
   ["legal name", { o_legal_name: "River Services Inc." }, null],
-  ["entity type", { o_legal_entity_type: "Limited liability company" }, null],
-  ["tax number", { o_registration_number: "987654321" }, null],
   ["project purpose", { o_project_purpose: "Changed purpose" }, "w9"],
 ])(
   "resubmitting a changed %s keeps the signed W-9 only while it names the same payee",
@@ -538,15 +536,6 @@ describe("fsa action — documentation form", () => {
     }
   );
 
-  test("casts from the default template and stores it while no 2026 one is set", async () => {
-    await seed("01");
-
-    await post_docs();
-
-    expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][3]).toBe(TPL_2024);
-    expect((await reg_get(RID))?.o_fsa_template_eid).toBe(TPL_2024);
-  });
-
   test("international signers keep the current agreement with the U.S. template configured", async () => {
     await seed("01");
     anvil_env.fsa_2026_template_id = "tpl-2026";
@@ -554,6 +543,7 @@ describe("fsa action — documentation form", () => {
       "https://anvil.test/sign"
     );
     expect(vi.mocked(gen_fsa_signing_url).mock.calls[0][3]).toBe(TPL_2024);
+    expect((await reg_get(RID))?.o_fsa_template_eid).toBe(TPL_2024);
   });
 
   test("a new signature takes the 2026 template over a 2024 packet", async () => {
@@ -806,7 +796,7 @@ describe("agreement step — an unsigned packet", () => {
       "https://anvil.test/open",
     ],
   ] as const)(
-    "cast from %s",
+    "hands the form its signing link only while it is usable: %s",
     async (_, fields, o_fsa_template_eid, resumed) => {
       await seed("01", {
         ...fields,

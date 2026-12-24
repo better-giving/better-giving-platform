@@ -168,7 +168,7 @@ describe("w-9 start", () => {
 
     expect(res.status).toBe(502);
     expect(await res.json()).toMatchObject({
-      message: "We couldn't open the W-9. Please try again later.",
+      message: "We couldn't open the W-9. Try again later.",
     });
     expect((await reg_get(RID))?.o_w9_weld_eid).toBeNull();
   });

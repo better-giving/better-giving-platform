@@ -745,9 +745,9 @@ describe("registration step 4: choose how you get paid", () => {
         const screen = await render_step_4(id);
 
         await expect
-          .element(screen.getByText(/The bank account must be in the name/))
+          .element(screen.getByText(/The bank account must be in the name of/))
           .toHaveTextContent(
-            `The bank account must be in the name ${expected}.`
+            `The bank account must be in the name of ${expected}.`
           );
 
         // staff send these payouts by hand, so the saved card names no schedule
