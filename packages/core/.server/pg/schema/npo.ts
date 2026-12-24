@@ -180,6 +180,14 @@ export const npos = pgTable(
   ]
 );
 
+// former slugs, stored lowercase, so their links keep reaching the nonprofit.
+// the app only reads it: staff add the old slug as they change one.
+export const npo_slug_history = pgTable("npo_slug_history", {
+  slug: text("slug").primaryKey(),
+  // null once the nonprofit is deleted
+  npo_id: integer("npo_id").references(() => npos.id, { onDelete: "set null" }),
+});
+
 export const npo_status_audit = pgTable(
   "npo_status_audit",
   {

@@ -31,6 +31,7 @@ import { subscriptions } from "../schema/subscription";
 import { v_campaign_total_usd } from "../schema/views";
 import { from_target, to_target } from "./fmt";
 import type { DbOrTx } from "./helpers";
+import { npo_slug_owner } from "./npo";
 
 export interface ICampaignInput {
   id: string;
@@ -154,7 +155,7 @@ const PG_INT_MAX = 2_147_483_647;
 
 /** public page: draft and unknown stay absent. ended and live both return.
  * an all-digit `org` is the owner's id (a slug is never all digits), any other
- * value its slug */
+ * value its current or a former slug */
 export async function campaign_public(
   org: string,
   campaign_slug: string
@@ -164,9 +165,7 @@ export async function campaign_public(
   if (owner_id !== null && owner_id > PG_INT_MAX) return undefined;
   const [row] = await campaign_query().where(
     and(
-      owner_id === null
-        ? sql`LOWER(${npos.slug}) = LOWER(${org})`
-        : eq(campaigns.owner_npo_id, owner_id),
+      eq(campaigns.owner_npo_id, owner_id ?? npo_slug_owner(org)),
       sql`LOWER(${campaigns.slug}) = LOWER(${campaign_slug})`,
       sql`${campaigns.status} <> 'draft'`
     )
