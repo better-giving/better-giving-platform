@@ -42,7 +42,7 @@ export function PayQr({ classes = "", ...props }: Props) {
           can't credit your donation.
         </p>
       )}
-      <p className="text-sm mb-4">{props.recipient}</p>
+      <p className="text-sm text-center break-all mb-4">{props.recipient}</p>
       <Copier
         text={props.recipient}
         classes={{
