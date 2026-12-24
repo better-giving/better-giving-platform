@@ -73,7 +73,7 @@ describe("donor terms", () => {
     );
   });
 
-  test("a revision takes effect seven days after posting, not immediately", async () => {
+  test("a revision takes effect seven days after posting, not immediately, and the prior version stays linked", async () => {
     const screen = await render(<Stub initialEntries={["/terms-of-use"]} />);
     const text = (
       screen.getByText(/^We may revise and update these Terms/).element()
@@ -84,5 +84,10 @@ describe("donor terms", () => {
       "We may revise and update these Terms from time to time at our sole discretion. A change takes effect seven (7) days after we post it, unless the posting states a later date."
     );
     expect(screen.container.textContent).not.toContain("effective immediately");
+    await expect
+      .element(
+        screen.getByRole("link", { name: "Donor Terms of Use (October 2026)" })
+      )
+      .toHaveAttribute("href", "/terms-of-use-2026-10");
   });
 });

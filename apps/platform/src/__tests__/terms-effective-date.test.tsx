@@ -8,6 +8,7 @@ vi.mock("@/terms", async (io) => ({
 }));
 
 import TermsNonprofits2024 from "#/routes/_app.terms-of-use-npo-2024/route";
+import TermsNonprofits2026Oct from "#/routes/_app.terms-of-use-npo-2026-10/route";
 import TermsNonprofits from "#/routes/_app.terms-of-use-npo/route";
 import TermsReferrals from "#/routes/_app.terms-of-use-referrals/route";
 import TermsDonors from "#/routes/_app.terms-of-use/route";
@@ -42,8 +43,15 @@ describe("terms pages", () => {
       n: 1,
       cutoff: "effective from October 25, 2024 until March 5, 2027.",
     },
+    {
+      name: "October 2026 nonprofit",
+      page: TermsNonprofits2026Oct,
+      effective_line: "Effective October 23, 2026",
+      n: 0,
+      cutoff: `the later of (i) 12:00 a.m. Eastern Time (${TERMS_ZONE}) on October 23, 2026 and (ii) the date these Terms take effect under Section 9(d).`,
+    },
   ])(
-    "$name terms date the recovery cut-off from TERMS_RECOVERY_FROM and keep their own header date",
+    "$name terms keep their own header date and print TERMS_RECOVERY_FROM only where their wording follows it",
     async ({ page, effective_line, n, cutoff }) => {
       const Stub = createRoutesStub([{ path: "/", Component: page }]);
       const screen = await render(<Stub />);

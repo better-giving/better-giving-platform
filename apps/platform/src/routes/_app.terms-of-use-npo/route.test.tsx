@@ -218,7 +218,7 @@ describe("nonprofit terms", () => {
     expect(survival).not.toMatch(/invoice|collect/);
   });
 
-  test("a change takes effect seven days after posting, in 9(d) as in the intro, and the prior version stays linked", async () => {
+  test("a change takes effect seven days after posting, in 9(d) as in the intro, and both prior versions stay linked", async () => {
     const screen = await render_terms();
 
     expect(screen.container.textContent).not.toContain("effective immediately");
@@ -235,6 +235,13 @@ describe("nonprofit terms", () => {
         })
       )
       .toHaveAttribute("href", "/terms-of-use-npo-2024");
+    await expect
+      .element(
+        screen.getByRole("link", {
+          name: "Nonprofit Terms of Use (October 2026)",
+        })
+      )
+      .toHaveAttribute("href", "/terms-of-use-npo-2026-10");
   });
 
   test("4(c) discloses donor information so the npo can thank donors", async () => {
