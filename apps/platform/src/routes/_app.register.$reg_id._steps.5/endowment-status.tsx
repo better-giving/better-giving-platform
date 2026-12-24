@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { useFetcher } from "react-router";
 import type { IReg } from "@/reg";
 import { routes, steps } from "@/reg/routes";
-import { awaiting_signature, is_fs_type } from "@/reg/schema";
+import { all_signed, is_fs_type, open_docs } from "@/reg/schema";
 import type { submit_action } from "./submit-action";
 
 type Props = {
@@ -75,7 +75,8 @@ export function EndowmentStatus({ reg, classes = "" }: Props) {
     );
   }
 
-  if (awaiting_signature(reg)) {
+  const [to_sign] = open_docs(reg);
+  if (to_sign) {
     return (
       <div className={`grid justify-items-start gap-4 ${classes}`}>
         <p>
@@ -83,11 +84,12 @@ export function EndowmentStatus({ reg, classes = "" }: Props) {
             className="icon-lg relative bottom-px inline mr-2 text-gray-11"
             aria-hidden
           />
-          Your application passed review. Sign your fiscal sponsorship agreement
-          and you're approved.
+          {to_sign === "w9"
+            ? "Your W-9 is ready to sign."
+            : "Your fiscal sponsorship agreement is ready to sign."}
         </p>
         <Button variant="primary" to={`../${routes.sign}`} classes="min-w-32">
-          Go to your agreement
+          {to_sign === "w9" ? "Go to your W-9" : "Go to your agreement"}
         </Button>
       </div>
     );
@@ -96,9 +98,9 @@ export function EndowmentStatus({ reg, classes = "" }: Props) {
   if (status === "02") {
     const text = !is_fs_type(reg.o_type)
       ? "Your application has been submitted for review"
-      : reg.o_fsa_signed_doc_url
-        ? "Your agreement is signed and your application is with us for approval"
-        : "Your application has been submitted for review. If it passes, we'll email you an agreement to sign.";
+      : all_signed(reg)
+        ? "Everything is signed. Your application is with us for final approval."
+        : "We're reviewing your application. We'll email you when there's a document to sign.";
     return (
       <div
         className={`max-sm:grid justify-items-center gap-2 text-gray-11 ${classes}`}

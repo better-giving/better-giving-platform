@@ -850,6 +850,7 @@ describe("dashboard loader — where payouts go", () => {
         screen.getByText(/our team will review your payout and send it to/i)
       )
       .toBeVisible();
+    expect(screen.getByText(/will be paid out to/i).query()).toBeNull();
   });
 });
 

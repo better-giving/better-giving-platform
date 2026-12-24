@@ -15,6 +15,7 @@ export {
   type IOwedNoticePayload,
   type IPaypalOrderCapturePayload,
   type IRegCreatedPayload,
+  type IRegDocSentPayload,
   type ISubCancelFailedEmailPayload,
   type ISubDeactivatedPayload,
   type ITipReceivedPayload,

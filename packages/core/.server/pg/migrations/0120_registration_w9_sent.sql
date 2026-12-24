@@ -1,0 +1,1 @@
+ALTER TABLE "registrations" ADD COLUMN "w9_sent_at" timestamptz;

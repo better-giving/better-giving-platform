@@ -5,24 +5,33 @@ import { PublicLayout } from "../components/public-layout";
 import { EMAILS } from "../constants";
 
 export interface IData {
+  /** a w-9, or the fiscal sponsorship agreement */
+  doc: "w9" | "fsa";
   registrant_first_name: string;
   /** absent: the mail says "your organization" in its own sentences */
   org_name?: string;
-  /** the applicant also signs a w-9 on the way */
-  w9?: boolean;
   /** the application's signing page */
   sign_url: string;
 }
 
-function Jsx({ registrant_first_name, org_name, w9, sign_url }: IData) {
+function Jsx({ doc, registrant_first_name, org_name, sign_url }: IData) {
+  const org = org_name || "your organization";
   return (
     <PublicLayout type="registration">
       <Text>Hi {registrant_first_name},</Text>
-      <Text>
-        The application for {org_name || "your organization"} passed our review.
-        The last step is to sign the fiscal sponsorship agreement. Once you sign
-        it, you're approved.
-      </Text>
+      {doc === "w9" ? (
+        <Text>
+          To finish our review of the application for {org}, we need a signed
+          W-9, the IRS form for your name and tax number.
+        </Text>
+      ) : (
+        <Text>
+          To finish our review of the application for {org}, we need your
+          signature on the fiscal sponsorship agreement. You'll answer a few
+          questions about your organization and project first, because the
+          answers go into the agreement.
+        </Text>
+      )}
       <Button
         href={sign_url}
         style={{
@@ -38,13 +47,8 @@ function Jsx({ registrant_first_name, org_name, w9, sign_url }: IData) {
           margin: "24px 0",
         }}
       >
-        Go to your agreement
+        {doc === "w9" ? "Go to your W-9" : "Go to your agreement"}
       </Button>
-      <Text>
-        We'll ask a few questions about your organization and project first,
-        because the answers go into the agreement.
-        {w9 && " You'll also fill in and sign a W-9, the IRS tax form."}
-      </Text>
       <Text>
         If you have any questions at all, just get in touch at{" "}
         <MailTo email={EMAILS.hi} />
@@ -56,6 +60,9 @@ function Jsx({ registrant_first_name, org_name, w9, sign_url }: IData) {
 export const template = (data: IData) => {
   return {
     node: <Jsx {...data} />,
-    subject: "Your fiscal sponsorship agreement is ready to sign",
+    subject:
+      data.doc === "w9"
+        ? "Your W-9 is ready to sign"
+        : "Your fiscal sponsorship agreement is ready to sign",
   };
 };

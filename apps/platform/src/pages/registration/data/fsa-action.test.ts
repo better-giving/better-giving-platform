@@ -176,6 +176,9 @@ const post_docs = (docs: object = DOCS) =>
     body: JSON.stringify(docs),
   });
 
+/** the W-9 page's button */
+const post_w9 = () => post({ body: new URLSearchParams({ doc: "w9" }) });
+
 /** the sign-result page's retry */
 const post_eid = () =>
   post({ body: new URLSearchParams({ signer_eid: "signer-1" }) });
@@ -222,8 +225,14 @@ const project_docs = {
   o_legal_name: "Jane Doe",
   o_jurisdiction: "Texas",
 };
-/** a project whose answers are saved and W-9 signed */
-const project_w9 = { ...project, ...project_docs, o_w9_doc_eid: "w9" };
+/** a project whose answers are saved */
+const answered = { ...project, ...project_docs };
+/** a project sent its W-9, and nothing else */
+const w9_sent = {
+  ...project,
+  w9_sent_at: SEEN_AT,
+  fsa_released_at: null,
+} satisfies Partial<Row>;
 
 const PACKET = {
   o_fsa_signing_url: "https://anvil.test/open",
@@ -239,7 +248,7 @@ describe("signing page form", () => {
   test.each([
     ["international", READY, DOCS, TPL_2024],
     ["corporation", corporation, corporation_docs, "tpl-2026"],
-    ["project", project_w9, project_docs, "tpl-2026"],
+    ["project", project, project_docs, "tpl-2026"],
   ] as const)(
     "saves the %s answers with a packet and keeps the application in review",
     async (_, row, docs, template) => {
@@ -341,10 +350,7 @@ describe("signing page form", () => {
   });
 
   test("refuses the agreement with an answer missing", async () => {
-    await seed(project_w9);
-    await test_db
-      .current!.db.update(registrations)
-      .set({ o_project_purpose: null, updated_at: SEEN_AT });
+    await seed(project);
 
     const res = await post_docs({
       ...project_docs,
@@ -399,103 +405,85 @@ describe("signing page form", () => {
   });
 });
 
-describe("path b's W-9", () => {
-  test("comes first: the answers are saved with the W-9 opened for them", async () => {
-    await seed({ ...project, ...PACKET, o_fsa_template_eid: "tpl-2026" });
+describe("the W-9 page", () => {
+  test("opens the W-9 staff sent, and writes nothing else", async () => {
+    await seed(w9_sent);
+    const before = await reg_get(RID);
 
-    const res = await post_docs(project_docs);
+    const res = await post_w9();
 
     expect(res.headers.get("location")).toBe(W9_URL);
     expect(weld_fn).toHaveBeenCalledWith("reg-w9");
     expect(gen_fsa_signing_url).not.toHaveBeenCalled();
-    expect(await reg_get(RID)).toMatchObject({
-      ...project_docs,
-      status: "02",
-      fsa_released_at: expect.any(String),
+    expect(await reg_get(RID)).toEqual({
+      ...before,
       o_w9_weld_eid: "w9-submission",
-      o_w9_doc_eid: null,
-      o_fsa_signing_url: null,
-      o_fsa_doc_eid: null,
-      o_fsa_template_eid: null,
+      updated_at: expect.any(String),
     });
   });
 
-  test.each([
-    ["the grantee's legal name", { o_legal_name: "River Inc." }, true],
-    ["its entity type", { o_legal_entity_type: "Corporation" }, true],
-    ["its tax number", { o_registration_number: "987654321" }, true],
-    ["the project's purpose", { o_project_purpose: "Changed" }, false],
-  ] as const)(
-    "a change to %s asks for a new W-9 only for another payee",
-    async (_, edit, again) => {
-      await seed(project_w9);
+  test.each<[string, Partial<Row>, string]>([
+    ["not sent", project, `/register/${RID}/sign`],
+    [
+      "already signed",
+      { ...w9_sent, fsa_released_at: SEEN_AT, o_w9_doc_eid: "w9" },
+      `/register/${RID}/sign`,
+    ],
+    [
+      "signed as the last document",
+      { ...w9_sent, o_w9_doc_eid: "w9" },
+      `/register/${RID}/5`,
+    ],
+  ])("opens no W-9 that is %s", async (_, row, location) => {
+    await seed(row);
+    const before = await reg_get(RID);
 
-      const res = await post_docs({ ...project_docs, ...edit });
+    expect((await post_w9()).headers.get("location")).toBe(location);
+    no_packet();
+    expect(await reg_get(RID)).toEqual(before);
+  });
 
-      expect(res.headers.get("location")).toBe(
-        again ? W9_URL : "https://anvil.test/sign"
-      );
-      expect(await reg_get(RID)).toMatchObject({
-        ...edit,
-        o_w9_doc_eid: again ? null : "w9",
-      });
-    }
-  );
+  test("the agreement can't be signed on a W-9's send alone", async () => {
+    await seed(w9_sent);
 
-  test("still stands after the group is renamed when a person is paid", async () => {
-    const docs = {
-      ...project_docs,
-      o_legal_entity_type: "Unincorporated association",
-    };
-    await seed({
-      ...project_w9,
-      ...docs,
-      o_payout_holder_type: "person",
-      o_payout_holder_name: "Jane Doe",
-    });
+    const res = await post_docs(project_docs);
 
-    const res = await post_docs({ ...docs, o_legal_name: "River Group" });
-
-    expect(res.headers.get("location")).toBe("https://anvil.test/sign");
-    expect((await reg_get(RID))?.o_w9_doc_eid).toBe("w9");
+    expect(res.headers.get("location")).toBe(`/register/${RID}/sign`);
+    no_packet();
   });
 
   test("staff never open one in the applicant's name", async () => {
-    await seed(project);
+    await seed(w9_sent);
     signed_in_as("ops@test.com", "admin");
 
-    expect((await post_docs(project_docs)).status).toBe(403);
+    expect((await post_w9()).status).toBe(403);
     no_packet();
   });
 
   test("a failure to open it saves nothing and says so", async () => {
-    await seed(project);
+    await seed(w9_sent);
     const before = await reg_get(RID);
     vi.mocked(weld_data_create).mockRejectedValueOnce(new Error("anvil"));
 
-    const res = await post_docs(project_docs);
-
-    expect(res.status).toBe(502);
+    expect((await post_w9()).status).toBe(502);
     expect(await reg_get(RID)).toEqual(before);
   });
 
   test("an application rejected while it was opened keeps none of it", async () => {
-    await seed(project);
+    await seed(w9_sent);
     vi.mocked(weld_data_create).mockImplementationOnce(async () => {
-      await test_db
-        .current!.db.update(registrations)
-        .set({ status: "04", updated_at: new Date().toISOString() });
+      await test_db.current!.db.update(registrations).set({
+        status: "04",
+        w9_sent_at: null,
+        updated_at: new Date().toISOString(),
+      });
       return { eid: "w9-submission", continueURL: W9_URL } as any;
     });
 
-    const res = await post_docs(project_docs);
+    const res = await post_w9();
 
     expect(res.headers.get("location")).toBe(`/register/${RID}/5`);
-    expect(await reg_get(RID)).toMatchObject({
-      status: "04",
-      o_w9_weld_eid: null,
-      o_legal_name: null,
-    });
+    expect((await reg_get(RID))?.o_w9_weld_eid).toBeNull();
   });
 });
 
@@ -529,21 +517,15 @@ describe("sign-result retry", () => {
     no_packet();
   });
 
-  test.each([
-    ["answers", { ...project, o_w9_doc_eid: "w9" }],
-    ["the W-9", { ...project, ...project_docs }],
-  ] as const)(
-    "goes back to the signing page while %s is missing",
-    async (_, row) => {
-      await seed({ ...row, ...PACKET });
+  test("goes back to the signing page while an answer is missing", async () => {
+    await seed({ ...project, ...PACKET });
 
-      const res = await post_eid();
+    const res = await post_eid();
 
-      expect(res.headers.get("location")).toBe(`/register/${RID}/sign`);
-      no_packet();
-      expect((await reg_get(RID))?.o_fsa_doc_eid).toBe("doc-0");
-    }
-  );
+    expect(res.headers.get("location")).toBe(`/register/${RID}/sign`);
+    no_packet();
+    expect((await reg_get(RID))?.o_fsa_doc_eid).toBe("doc-0");
+  });
 });
 
 describe("signing page", () => {
@@ -563,7 +545,7 @@ describe("signing page", () => {
   ] as const)(
     "offers an unsigned packet again only from the current template: %s",
     async (_, o_fsa_template_eid, resumed) => {
-      await seed({ ...project_w9, ...PACKET, o_fsa_template_eid });
+      await seed({ ...answered, ...PACKET, o_fsa_template_eid });
 
       expect(await open()).toMatchObject({
         id: RID,

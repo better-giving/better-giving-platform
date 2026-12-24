@@ -19,7 +19,6 @@ import {
   type IUpdateFsDetails,
   reg_id,
   reg_update as reg_update_schema,
-  same_w9_payee,
   valid_payout_holder,
 } from "@/reg/schema";
 import {
@@ -33,6 +32,7 @@ import { enqueue } from "$/kit/queue";
 import { db } from "$/pg/db";
 import { npo_slug_taken } from "$/pg/queries/npo";
 import {
+  nothing_signed,
   reg_get,
   reg_update_from,
   type TRegAttrs,
@@ -199,32 +199,20 @@ export const update_action =
       (Object.keys(fields) as (keyof IFsaDocs)[]).some(
         (key) => upd8[key] !== reg[key]
       );
-    // an application opened again after signing: the agreement was sent, and
-    // signed, over the answers staff had reviewed
+    // an international applicant signed before submitting until signing moved
+    // into review, so a draft can hold an agreement: it stands for the answers
+    // it was signed over
     const has_agreement =
-      reg.fsa_released_at ||
-      reg.o_fsa_signing_url ||
-      reg.o_fsa_doc_eid ||
-      reg.o_fsa_signed_doc_url;
-    if (has_agreement && (details_changed || contact_changed || docs_changed)) {
-      attrs.fsa_released_at = null;
-      attrs.o_w9_weld_eid = null;
-      attrs.o_fsa_template_eid = null;
-      attrs.o_fsa_signing_url = null;
-      attrs.o_fsa_signed_doc_url = null;
-      // the eid is what `is_fsa_doc_eid` recognises the agreement by, so it is
-      // also what keeps the download open to anyone holding the link. leaving
-      // it behind revokes the record and not the capability.
-      attrs.o_fsa_doc_eid = null;
-    }
-    if (reg.o_w9_doc_eid && !same_w9_payee(reg, { ...reg, ...fields }))
-      attrs.o_w9_doc_eid = null;
+      reg.o_fsa_signing_url || reg.o_fsa_doc_eid || reg.o_fsa_signed_doc_url;
+    if (has_agreement && (details_changed || contact_changed || docs_changed))
+      Object.assign(attrs, nothing_signed);
 
     /* identity + its resets are change-identity.ts's, not a step's */
 
     // applications don't reserve a slug against each other: only a
-    // nonprofit's counts, and approval drops one taken by then. a
-    // non-editable application skips the lookup: the write below exits it
+    // nonprofit's current or former one counts, and approval drops one that
+    // is a nonprofit's current slug by then. a non-editable application skips
+    // the lookup: the write below exits it
     if (
       upd8.update_type === "org" &&
       upd8.o_slug &&

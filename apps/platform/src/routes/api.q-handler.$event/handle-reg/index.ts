@@ -1,5 +1,4 @@
 import {
-  registration_agreement,
   registration_approved,
   registration_new,
   registration_rejected,
@@ -11,14 +10,12 @@ import { report_error } from "@/errors/report";
 import type { CompanyProperties, ContactProperties } from "@/hubspot";
 import type { IRegCreatedPayload } from "@/queue";
 import { Progress } from "@/reg/progress";
-import { routes } from "@/reg/routes";
-import { awaiting_signature, type IReg } from "@/reg/schema";
+import { all_signed, type IReg, sign_docs } from "@/reg/schema";
 import { send_email, send_email_or_throw } from "$/email";
 import { base_url, hubspot, stripe as stripe_env } from "$/env";
 import { bg_sales } from "$/kit/slack";
 import { wise } from "$/kit/wise";
 import { reg_get } from "$/pg/queries/registration";
-import { approve_signed } from "./approve-signed";
 import { REFERRALS, ROLES } from "./constants";
 import {
   create_deal,
@@ -150,20 +147,30 @@ export async function handle_reg_updated(reg: IReg) {
       fsa_signed.o_fsa_signed_doc_url;
   }
 
-  if (awaiting_signature(reg)) {
-    const { node, subject } = registration_agreement.template({
-      registrant_first_name: reg.r_first_name || "there",
-      org_name: reg.o_name || undefined,
-      w9: reg.o_type === "us-model-c" && !reg.o_w9_doc_eid,
-      sign_url: new URL(
-        `/register/${reg.id}/${routes.sign}`,
-        base_url
-      ).toString(),
-    });
-    const res = await send_email({ node, subject, to: [reg.r_id] });
-    console.info(res.data?.id);
-  } else if (reg.status === "02" && reg.fsa_released_at) {
-    await approve_signed(reg.id);
+  const docs_sent = sign_docs(reg).some((d) => d.sent_at);
+  if (reg.status === "02" && docs_sent) {
+    // the signature that completes the set; an earlier one tells staff nothing
+    if (all_signed(reg)) {
+      try {
+        await bg_sales.send_alert({
+          from: `registration lambda:${reg.env}`,
+          title: "Application signed and ready to approve",
+          fields: [
+            { name: "Registration id", value: reg.id },
+            { name: "NPO name", value: reg.o_name || "missing" },
+          ],
+          action: {
+            text: "Review application",
+            url: new URL(
+              `/platform/applications/${reg.id}`,
+              base_url
+            ).toString(),
+          },
+        });
+      } catch (err) {
+        report_error(err, { reg_id: reg.id, during: "signed alert" });
+      }
+    }
   } else if (reg.status === "02") {
     // at-most-once, so a refused post is reported and left: the deal and the
     // contact sync below still run.

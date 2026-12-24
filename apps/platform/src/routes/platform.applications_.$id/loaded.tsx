@@ -1,20 +1,22 @@
 import { Actions, Badge, ExtLink } from "@better-giving/ui";
-import { SquareArrowOutUpRight } from "lucide-react";
+import { Check, SquareArrowOutUpRight } from "lucide-react";
 import type { PropsWithChildren } from "react";
 import { href, NavLink, Outlet, useLocation } from "react-router";
 import { list_url } from "#/routes/platform.applications/list-url";
 import type { V2RecipientAccount } from "#/types/bank-details";
 import { doc_href } from "@/docs";
+import { toPP } from "@/helpers/date";
 import type { IReg } from "@/reg";
 import { agreement_of } from "@/reg/agreement";
 import { Progress } from "@/reg/progress";
 import {
-  agreement_signed,
-  awaiting_signature,
+  all_signed,
   is_fs_type,
-  needs_agreement,
   org_type_labels,
   payout_holder_name,
+  sign_docs,
+  signing_status,
+  type TSignDoc,
 } from "@/reg/schema";
 import { is_stripe_only, lost_payout } from "./approvable";
 import { Container } from "./container";
@@ -35,7 +37,6 @@ export default function Loaded(
   }
 ) {
   const { search } = useLocation();
-  const unsigned = needs_agreement(props);
   const prev_verdict =
     props.status === "03"
       ? "approved"
@@ -46,11 +47,7 @@ export default function Loaded(
   const path_a = props.o_type === "us-npo-no-irs-letter";
   const model_c = props.o_type === "us-model-c";
   const draft = props.status === "01";
-  const review_status = awaiting_signature(props)
-    ? "Waiting for signature"
-    : agreement_signed(props)
-      ? "Agreement signed"
-      : null;
+  const review_status = signing_status(props);
   const grantee_holds = props.o_payout_holder_type === "grantee";
   const holder_name = payout_holder_name(props);
   const holder =
@@ -115,6 +112,7 @@ export default function Loaded(
         </span>
       </div>
 
+      <DocsToSign reg={props} approvable={props.approvable} />
       <Container title="nonprofit application">
         <dl className="grid sm:grid-cols-[auto_auto_1fr]">
           {props.o_type && (
@@ -135,19 +133,6 @@ export default function Loaded(
           )}
           {model_c && (
             <>
-              <Row label="W-9">
-                {props.o_w9_doc_eid ? (
-                  <DocLink
-                    url={`/api/anvil-doc/${props.o_w9_doc_eid}`}
-                    label="Signed W-9"
-                    direct
-                  />
-                ) : unsigned ? (
-                  "Not signed yet. The applicant signs it with the agreement."
-                ) : (
-                  "N/A"
-                )}
-              </Row>
               <Row label="Responsible individuals">
                 {props.o_responsible_individuals?.length ? (
                   <ul className="grid gap-4 w-full">
@@ -302,18 +287,13 @@ export default function Loaded(
           <NavLink
             // approval reads a bank account on file, so wise unreachable
             // disables it; so does having neither a bank nor stripe, or
-            // stripe alone while routing is off. an unsigned agreement is
-            // sent instead, on the same terms: signing it approves
-            aria-disabled={!props.approvable}
-            to={{ pathname: unsigned ? "release" : "approved", search }}
+            // stripe alone while routing is off, or a document still unsigned
+            aria-disabled={!props.approvable || !all_signed(props)}
+            to={{ pathname: "approved", search }}
             className="min-w-24 btn btn-success"
             preventScrollReset
           >
-            {!unsigned
-              ? "Approve"
-              : props.fsa_released_at
-                ? "Send again"
-                : "Send agreement"}
+            Approve
           </NavLink>
         )}
         {/** review route renders here */}
@@ -323,13 +303,69 @@ export default function Loaded(
   );
 }
 
+const doc_labels: Record<TSignDoc, { row: string; short: string }> = {
+  w9: { row: "W-9", short: "W-9" },
+  fsa: { row: "Fiscal sponsorship agreement", short: "agreement" },
+};
+
+interface IDocsToSign {
+  reg: IReg;
+  approvable: boolean;
+}
+
+/** what a fiscal sponsorship applicant signs before approval: each document is
+ * sent from here, and its signed copy opens from here */
+function DocsToSign({ reg, approvable }: IDocsToSign) {
+  const { search } = useLocation();
+  const in_review = reg.status === "02";
+  const docs = sign_docs(reg).filter((d) => in_review || d.signed_url);
+  if (docs.length === 0) return null;
+  return (
+    <Container title="Documents to sign">
+      <dl className="grid sm:grid-cols-[auto_auto_1fr]">
+        {docs.map(({ doc, sent_at, signed_url }) => {
+          const { row, short } = doc_labels[doc];
+          return (
+            <Row key={doc} label={row}>
+              <span className="flex flex-wrap items-center gap-x-4 gap-y-2 max-sm:mt-2 sm:min-h-6">
+                {signed_url ? (
+                  <>
+                    <span className="flex items-center gap-1.5 text-success-subtle-fg">
+                      <Check className="icon-sm" aria-hidden />
+                      Signed
+                    </span>
+                    <DocLink url={signed_url} label={`Open ${short}`} direct />
+                  </>
+                ) : (
+                  <>
+                    {sent_at && <span>Sent {toPP(sent_at)}</span>}
+                    <NavLink
+                      aria-label={`Send ${short}${sent_at ? " again" : ""}`}
+                      aria-disabled={!approvable}
+                      to={{ pathname: `send-${doc}`, search }}
+                      className={`btn sm:btn-sm ${sent_at ? "btn-secondary" : "btn-primary"}`}
+                      preventScrollReset
+                    >
+                      {sent_at ? "Send again" : "Send"}
+                    </NavLink>
+                  </>
+                )}
+              </span>
+            </Row>
+          );
+        })}
+      </dl>
+    </Container>
+  );
+}
+
 /** grantee and attachment a details for review and signing */
 function Agreement(props: IReg) {
   const a = agreement_of(props);
   const model_c = props.o_type === "us-model-c";
   const attachment = new Progress(props, false).attachment_a;
   return (
-    <Container title="Fiscal sponsorship agreement">
+    <Container title="Agreement details">
       <dl className="grid sm:grid-cols-[auto_auto_1fr]">
         <Row label="Grantee legal name">{a.legal_name}</Row>
         <Row label="Entity type">{a.entity_type}</Row>
@@ -376,13 +412,6 @@ function Agreement(props: IReg) {
             </Row>
           </dl>
         </>
-      )}
-      {props.o_fsa_signed_doc_url && (
-        <dl className="grid sm:grid-cols-[auto_auto_1fr]">
-          <Row label="Signed agreement">
-            <DocLink url={props.o_fsa_signed_doc_url} direct />
-          </Row>
-        </dl>
       )}
     </Container>
   );

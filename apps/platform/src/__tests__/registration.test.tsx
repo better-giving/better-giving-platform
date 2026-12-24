@@ -594,7 +594,9 @@ async function fill_bank(screen: TScreen, holder: string) {
 async function submit_unsigned(screen: TScreen, id: string) {
   await expect.element(screen.getByText(/summary/i)).toBeVisible();
   await screen.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect.element(screen.getByText(/submitted for review/i)).toBeVisible();
+  await expect
+    .element(screen.getByText(/reviewing your application/i))
+    .toBeVisible();
   expect(await get_reg(id)).toMatchObject({
     status: "02",
     fsa_released_at: null,
@@ -607,20 +609,19 @@ async function submit_unsigned(screen: TScreen, id: string) {
   expect(gen_fsa_signing_url).not.toHaveBeenCalled();
 }
 
-/** staff send the agreement, and the applicant opens the page its email
- * links to */
-async function open_agreement(id: string) {
-  const submitted = await get_reg(id);
+/** staff send a document, and the applicant opens the page its email links to */
+async function open_doc(id: string, doc: "w9" | "fsa") {
+  const { updated_at } = await get_reg(id);
   const response = await staff_action({
     request: new Request(
-      `https://example.org/platform/applications/${id}/release`,
+      `https://example.org/platform/applications/${id}/send-${doc}`,
       {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ updated_at: submitted.updated_at }),
+        body: JSON.stringify({ updated_at }),
       }
     ),
-    params: { id, verdict: "release" },
+    params: { id, verdict: `send-${doc}` },
     context: { get: () => ({ role: "admin" }) },
   } as any);
   expect(response).toMatchObject({ status: 302 });
@@ -630,9 +631,7 @@ async function open_agreement(id: string) {
 
 async function sign_agreement(screen: TScreen, id: string) {
   await screen.getByRole("button", { name: "Sign agreement" }).click();
-  await expect
-    .element(screen.getByText(/Your agreement is signed/))
-    .toBeVisible();
+  await expect.element(screen.getByText(/Everything is signed/)).toBeVisible();
   expect(gen_fsa_signing_url).toHaveBeenCalledOnce();
   expect(await get_reg(id)).toMatchObject({
     status: "02",
@@ -790,7 +789,7 @@ describe("E2E: non-US path (FSA)", () => {
 
     await submit_unsigned(screen, id);
 
-    const agreement = await open_agreement(id);
+    const agreement = await open_doc(id, "fsa");
     await agreement.getByLabelText(/legal entity/i).fill("Trust");
     await agreement
       .getByLabelText(/charitable activities/i)
@@ -881,7 +880,7 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
     await fill_bank(screen, "Test Org");
     await submit_unsigned(screen, reference);
 
-    const agreement = await open_agreement(reference);
+    const agreement = await open_doc(reference, "fsa");
     await expect
       .element(agreement.getByLabelText(/^legal name/i))
       .toHaveDisplayValue("Test Org");
@@ -969,7 +968,19 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
     await fill_bank(screen, "Maria Lopez");
     await submit_unsigned(screen, reference);
 
-    const agreement = await open_agreement(reference);
+    const w9 = await open_doc(reference, "w9");
+    await w9.getByRole("button", { name: "Open the W-9" }).click();
+    await w9.getByRole("link", { name: "Complete W-9" }).click();
+    // nothing else is open until staff send it
+    await expect
+      .element(w9.getByText(/We'll email you when there's a document/))
+      .toBeVisible();
+    expect(await get_reg(reference)).toMatchObject({
+      o_w9_doc_eid: "doc-group-1",
+      fsa_released_at: null,
+    });
+
+    const agreement = await open_doc(reference, "fsa");
     await expect.element(agreement.getByText("$48,000 USD")).toBeVisible();
     await expect
       .element(agreement.getByText("Maria Lopez · Treasurer"))
@@ -980,13 +991,6 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
     await agreement.getByRole("combobox", { name: /laws of/i }).click();
     await agreement.getByRole("option", { name: "California" }).click();
     await fill_attachment_a(agreement);
-    await agreement.getByRole("button", { name: "Continue to W-9" }).click();
-    await agreement.getByRole("link", { name: "Complete W-9" }).click();
-    // back from the w-9, with the answers kept
-    await expect
-      .element(agreement.getByLabelText(/^project name/i))
-      .toHaveDisplayValue("River cleanup");
-    expect(gen_fsa_signing_url).not.toHaveBeenCalled();
     await sign_agreement(agreement, reference);
     expect(await get_reg(reference)).toMatchObject({
       o_type: "us-model-c",

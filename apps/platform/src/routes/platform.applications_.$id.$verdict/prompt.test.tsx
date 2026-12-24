@@ -16,6 +16,8 @@ const render_prompt = (
       Component: () => (
         <Outlet
           context={{
+            r_id: "jane@test.com",
+            status: "02",
             o_name: "Acme Relief",
             o_bank_id: review.o_bank_id ?? "",
             o_type: review.o_type,
@@ -125,7 +127,9 @@ describe("registration approve prompt", () => {
   });
 
   test("a missing U.S. template keeps the agreement unsent", async () => {
-    const screen = await render_prompt("release");
+    const screen = await render_prompt("send-fsa", {
+      o_type: "us-model-c",
+    });
     await expect
       .element(screen.getByText(/template isn't set up yet/))
       .toBeVisible();
@@ -133,6 +137,19 @@ describe("registration approve prompt", () => {
       .element(screen.getByRole("button", { name: "Send agreement" }))
       .toBeDisabled();
     expect(screen.getByText("Waiting for signature").query()).toBeNull();
+  });
+
+  test("sending the W-9 names who is emailed, with no word on the agreement", async () => {
+    const screen = await render_prompt("send-w9", { o_type: "us-model-c" });
+    await expect
+      .element(screen.getByText("We'll email jane@test.com a link to sign it."))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Send W-9" }))
+      .toBeEnabled();
+    expect(
+      screen.getByText(/legal review of this agreement/).query()
+    ).toBeNull();
   });
 
   test("a reopened application is sent its agreement at the resubmitted version it displays", async () => {

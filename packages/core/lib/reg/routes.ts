@@ -49,7 +49,7 @@ export enum routes {
   index = "",
   success = "success",
   sign_notice = "sign-notice",
-  /** the agreement, once staff send it */
+  /** the documents staff send for signing */
   sign = "sign",
   sign_result = "sign-result",
   identity = "identity",

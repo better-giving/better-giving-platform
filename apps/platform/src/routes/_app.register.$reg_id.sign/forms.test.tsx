@@ -6,13 +6,11 @@ import { resp } from "@/helpers/https";
 import type { IReg } from "@/reg";
 import { InternationalForm } from "./international-form";
 import { UsForm } from "./us-form";
+import { W9Form } from "./w9-form";
 
 const posted = { body: null as unknown };
 
-async function render_form(
-  reg: Partial<IReg>,
-  answer: () => Response | null = () => null
-) {
+async function render_form(reg: Partial<IReg>) {
   posted.body = null;
   const application = { id: "r1", status: "02", ...reg } as IReg;
   const Agreement = reg.o_type === "other" ? InternationalForm : UsForm;
@@ -23,7 +21,7 @@ async function render_form(
       HydrateFallback: () => null,
       action: async ({ request }) => {
         posted.body = await request.json();
-        return answer();
+        return null;
       },
     },
   ]);
@@ -170,7 +168,7 @@ describe("UsForm", () => {
     expect(posted.body).not.toHaveProperty("o_registration_number");
   });
 
-  it("path b: shows the reviewed budget and people, and asks for the w-9 first", async () => {
+  it("path b: shows the reviewed budget and people", async () => {
     const screen = await render_form(PATH_B);
 
     await screen.getByRole("combobox", { name: "Entity type" }).click();
@@ -184,7 +182,7 @@ describe("UsForm", () => {
     expect(screen.getByLabelText(/^Expected budget/).query()).toBeNull();
 
     await fill_attachment(screen);
-    await screen.getByRole("button", { name: "Continue to W-9" }).click();
+    await screen.getByRole("button", { name: "Sign agreement" }).click();
 
     await vi.waitFor(() => expect(posted.body).not.toBeNull());
     expect(posted.body).toEqual({
@@ -200,35 +198,11 @@ describe("UsForm", () => {
     });
   });
 
-  it("path b: a W-9 that can't be opened says why and can be tried again", async () => {
-    const why = "We couldn't open the W-9. Try again later.";
-    const screen = await render_form(
-      {
-        ...PATH_B,
-        o_payout_holder_type: "person",
-        o_payout_holder_name: "Maria Lopez",
-      },
-      () => resp.fail(502, why)
-    );
-
-    await fill_attachment(screen);
-    await screen.getByRole("button", { name: "Continue to W-9" }).click();
-
-    await expect.element(screen.getByText(why)).toBeVisible();
-    await expect
-      .element(screen.getByRole("button", { name: "Continue to W-9" }))
-      .toBeEnabled();
-    await expect
-      .element(screen.getByLabelText(/^Purpose/))
-      .toHaveValue("Clean the river");
-  });
-
   it("path b: payouts to a person leave one entity type, already chosen", async () => {
     const screen = await render_form({
       ...PATH_B,
       o_payout_holder_type: "person",
       o_payout_holder_name: "Maria Lopez",
-      o_w9_doc_eid: "doc-group-1",
     });
 
     await expect
@@ -240,5 +214,32 @@ describe("UsForm", () => {
     await expect
       .element(screen.getByRole("button", { name: "Sign agreement" }))
       .toBeVisible();
+  });
+});
+
+describe("W9Form", () => {
+  it("asks for the W-9, and says why one that can't be opened didn't", async () => {
+    const why = "We couldn't open the W-9. Try again later.";
+    const asked = vi.fn();
+    const Stub = createRoutesStub([
+      {
+        path: "/register/:reg_id/sign",
+        Component: W9Form,
+        action: async ({ request }) => {
+          asked((await request.formData()).get("doc"));
+          return resp.fail(502, why);
+        },
+      },
+    ]);
+    const screen = await render(
+      <Stub initialEntries={["/register/r1/sign"]} />
+    );
+    const open = screen.getByRole("button", { name: "Open the W-9" });
+
+    await open.click();
+
+    await expect.element(screen.getByText(why)).toBeVisible();
+    expect(asked).toHaveBeenCalledExactlyOnceWith("w9");
+    await expect.element(open).toBeEnabled();
   });
 });

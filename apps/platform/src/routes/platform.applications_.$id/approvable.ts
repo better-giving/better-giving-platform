@@ -3,9 +3,9 @@ import type { IReg } from "@/reg";
 /** not yet decided, and with the bank account wise returned when it carries
  * one — approval reads it (`$verdict/npo-new.ts`); a stripe-only application
  * has none to read, and approves only while routing is on, as the action's
- * `banking_with` holds it. sending a fiscal sponsorship its agreement takes the
- * same, since the signature approves it. the detail page's button and its
- * prompt's loader both hold to it
+ * `banking_with` holds it. sending a document for signing takes the
+ * same, so nobody signs for an application that can't be approved. the detail
+ * page's buttons and their prompt's loader all hold to it
  * @param routing_on - the `STRIPE_CONNECT_ROUTING` switch */
 export const is_approvable = (
   reg: Pick<IReg, "status" | "o_bank_id" | "o_stripe_account_id">,

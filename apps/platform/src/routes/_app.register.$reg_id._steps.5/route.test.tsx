@@ -123,23 +123,37 @@ describe("step 5 summary", () => {
       .toBeEnabled();
   });
 
-  test("a sponsored application in review links to its agreement once staff send it", async () => {
-    const in_review = { status: "02", o_type: "us-npo-no-irs-letter" };
+  test("a sponsored application in review links to its open document, and says when all are signed", async () => {
+    const in_review = { status: "02", o_type: "us-model-c" };
+    const at = "2026-12-24T10:00:00.000Z";
     const waiting = await render_summary(in_review);
     await expect
-      .element(waiting.getByText(/we'll email you an agreement to sign/))
+      .element(waiting.getByText(/We'll email you when there's a document/))
       .toBeVisible();
-    expect(waiting.getByRole("link", { name: /agreement/ }).query()).toBeNull();
+    expect(
+      waiting.getByRole("link", { name: /Go to your/ }).query()
+    ).toBeNull();
     await cleanup();
 
-    const sent = await render_summary({
-      ...in_review,
-      fsa_released_at: "2026-12-24T10:00:00.000Z",
+    // both open: the W-9 is the one the signing page shows first
+    const both = { ...in_review, w9_sent_at: at, fsa_released_at: at };
+    const w9_signed = { ...both, o_w9_doc_eid: "w9" };
+    for (const [reg, name] of [
+      [both, "Go to your W-9"],
+      [w9_signed, "Go to your agreement"],
+    ] as const) {
+      const sent = await render_summary(reg);
+      await expect
+        .element(sent.getByRole("link", { name }))
+        .toHaveAttribute("href", `/register/${RID}/sign`);
+      await cleanup();
+    }
+
+    const done = await render_summary({
+      ...w9_signed,
+      o_fsa_signed_doc_url: "https://s/signed",
     });
-    await expect
-      .element(sent.getByRole("link", { name: "Go to your agreement" }))
-      .toHaveAttribute("href", `/register/${RID}/sign`);
-    expect(sent.getByText(/we'll email you an agreement/).query()).toBeNull();
+    await expect.element(done.getByText(/Everything is signed/)).toBeVisible();
   });
 });
 

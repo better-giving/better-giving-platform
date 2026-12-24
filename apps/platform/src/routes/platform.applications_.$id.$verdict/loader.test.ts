@@ -70,16 +70,16 @@ beforeEach(() => {
   templates.fsa_2026_template_id = "us";
 });
 
-it("keeps a direct release prompt off ordinary and incomplete drafts", async () => {
+it("keeps a direct send prompt off ordinary and incomplete drafts", async () => {
   reg_get.mockResolvedValue(reg({ status: "01" }));
-  expect(await redirected_to("release")).toBe(DETAIL);
+  expect(await redirected_to("send-fsa")).toBe(DETAIL);
   reg_get.mockResolvedValue(
     reg({
       status: "01",
       o_type: "us-model-c",
     })
   );
-  expect(await redirected_to("release")).toBe(DETAIL);
+  expect(await redirected_to("send-fsa")).toBe(DETAIL);
   expect(await redirected_to("approved")).toBe(DETAIL);
 });
 
@@ -117,31 +117,43 @@ it.each<[string, string | undefined, boolean]>([
   ["ready once the U.S. template is configured", "us", true],
   ["not ready while the U.S. template is missing", undefined, false],
 ])(
-  "tells the release prompt the agreement is %s",
+  "tells the send prompt the agreement is %s",
   async (_, template, template_ready) => {
     templates.fsa_2026_template_id = template;
     reg_get.mockResolvedValue(reg(AWAITING_REVIEW));
 
-    expect(await call("release")).toEqual({ template_ready });
+    expect(await call("send-fsa")).toEqual({ template_ready });
   }
 );
 
-it("opens the release prompt until the agreement is signed, and the approve prompt after", async () => {
-  reg_get.mockResolvedValue(reg(AWAITING_REVIEW));
-  expect(await redirected_to("approved")).toBe(DETAIL);
+it("opens each document's send prompt until it is signed, and the approve prompt after both are", async () => {
+  const opens = async (o: Record<string, unknown>) => {
+    reg_get.mockResolvedValue(reg({ ...AWAITING_REVIEW, ...o }));
+    const verdicts = ["send-w9", "send-fsa", "approved"];
+    const targets = await Promise.all(verdicts.map(redirected_to));
+    return verdicts.filter((_, i) => targets[i] === null);
+  };
+  const w9 = { o_w9_doc_eid: "w9" };
+  const fsa = { o_fsa_signed_doc_url: "https://s/signed" };
 
-  reg_get.mockResolvedValue(
-    reg({ ...AWAITING_REVIEW, o_fsa_signed_doc_url: "https://s/signed" })
-  );
-  expect(await redirected_to("release")).toBe(DETAIL);
-  expect(await redirected_to("approved")).toBeNull();
+  expect(await opens({})).toEqual(["send-w9", "send-fsa"]);
+  expect(await opens(w9)).toEqual(["send-fsa"]);
+  expect(await opens(fsa)).toEqual(["send-w9"]);
+  expect(await opens({ ...w9, ...fsa })).toEqual(["approved"]);
 });
 
-it("keeps the release prompt off an application that needs no agreement", async () => {
-  reg_get.mockResolvedValue(reg({ o_type: "501c3" }));
+it.each([
+  ["501c3", ["send-w9", "send-fsa"]],
+  ["us-npo-no-irs-letter", ["send-w9"]],
+  ["other", ["send-w9"]],
+])(
+  "keeps %s off the prompts of documents it doesn't sign",
+  async (o_type, verdicts) => {
+    reg_get.mockResolvedValue(reg({ o_type }));
 
-  expect(await redirected_to("release")).toBe(DETAIL);
-});
+    for (const v of verdicts) expect(await redirected_to(v)).toBe(DETAIL);
+  }
+);
 
 describe("the approve prompt opened by URL", () => {
   it("renders for an application in review with bank details", async () => {

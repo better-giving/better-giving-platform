@@ -19,14 +19,14 @@ import { resp } from "@/helpers/https";
 import type { IFsaDocs, IFsaSigner, IReg } from "@/reg";
 import { agreement_of } from "@/reg/agreement";
 import { Progress } from "@/reg/progress";
-import { fsa_docs_or_signer, reg_id, same_w9_payee } from "@/reg/schema";
+import { fsa_docs_or_signer, open_docs, reg_id } from "@/reg/schema";
 import { stripe as stripe_env } from "$/env";
 import { db } from "$/pg/db";
 import {
-  fsa_open,
   reg_fsa_packet,
   reg_get,
   reg_update_from,
+  w9_open,
 } from "$/pg/queries/registration";
 
 /** who signs, and over which answers: the row as it stands, with the
@@ -72,11 +72,11 @@ const REG_W9_WELD = "reg-w9";
 
 const CHANGED = "This application changed. Reload and try again.";
 
-/** saves path b's answers with a w-9 submission minted for them, and sends the
- * applicant to it. the minted eid is stored before the signer can reach the
- * form, so `/register/w9-signed` has something to match the eid anvil hands
- * back against. the applicant's own `user.w_form` is never touched. */
-const start_w9 = async (reg: IReg, docs: IFsaDocs) => {
+/** opens the w-9 for the applicant. the minted eid is stored before the signer
+ * can reach the form, so `/register/w9-signed` has something to match the eid
+ * anvil hands back against. the applicant's own `user.w_form` is never
+ * touched. */
+const start_w9 = async (reg: IReg) => {
   const weld = await weld_fn(REG_W9_WELD)
     .then((w) => weld_data_create(w.eid))
     .catch((err) => {
@@ -89,15 +89,8 @@ const start_w9 = async (reg: IReg, docs: IFsaDocs) => {
     db,
     reg.id,
     ["02"],
-    {
-      ...docs,
-      o_w9_weld_eid: weld.eid,
-      o_w9_doc_eid: null,
-      o_fsa_signing_url: null,
-      o_fsa_doc_eid: null,
-      o_fsa_template_eid: null,
-    },
-    and(fsa_open, current_version(reg))
+    { o_w9_weld_eid: weld.eid },
+    and(w9_open, current_version(reg))
   );
   if (!won) {
     const exit = row && sign_exit(row);
@@ -107,22 +100,15 @@ const start_w9 = async (reg: IReg, docs: IFsaDocs) => {
   return redirect(weld.continueURL);
 };
 
-/** the signing page's form and the sign-result page's retry both post here:
- * the first with the agreement's answers as json, the second with the signer
- * eid of a packet it wants reissued. */
+/** what the signing pages post: the agreement's answers as json, or, as form
+ * data, `doc=w9` to open the w-9 and the signer eid of a packet the
+ * sign-result page wants reissued. */
 export const action: ActionFunction = async ({ request, params, url }) => {
   const { user } = await get_session(request);
   if (!user) return to_auth(url);
 
-  const content_type = request.headers.get("content-type");
-  const payload =
-    content_type === "application/json"
-      ? await request.json()
-      : await request.formData().then((fv) => fv.get("signer_eid")?.toString());
-
-  const p1 = safeParse(fsa_docs_or_signer, payload);
-  if (p1.issues) throw resp.status(400, p1.issues[0].message);
-  const docs_or_eid = p1.output;
+  const is_json = request.headers.get("content-type") === "application/json";
+  const form = is_json ? undefined : await request.formData();
 
   const p2 = safeParse(reg_id, params.reg_id);
   if (p2.issues) throw resp.status(400, p2.issues[0].message);
@@ -136,6 +122,24 @@ export const action: ActionFunction = async ({ request, params, url }) => {
 
   const exit = sign_exit(reg);
   if (exit) return redirect(exit);
+  const page = href("/register/:reg_id/sign", { reg_id: rid });
+  const open = open_docs(reg);
+
+  if (form?.get("doc") === "w9") {
+    // signed in another tab: the page shows what is left
+    if (!open.includes("w9")) return redirect(page);
+    // the applicant signs the w-9; staff never sign one in their name
+    if (reg.r_id !== user.email) throw resp.status(403);
+    return start_w9(reg);
+  }
+
+  const p1 = safeParse(
+    fsa_docs_or_signer,
+    form ? form.get("signer_eid")?.toString() : await request.json()
+  );
+  if (p1.issues) throw resp.status(400, p1.issues[0].message);
+  const docs_or_eid = p1.output;
+  if (!open.includes("fsa")) return redirect(page);
 
   let docs: IFsaDocs | undefined;
   if (typeof docs_or_eid !== "string") {
@@ -151,28 +155,17 @@ export const action: ActionFunction = async ({ request, params, url }) => {
       "The agreement isn't ready to sign yet. Try again later."
     );
   const signer = signer_of(reg, docs);
-  // the retry has no form of its own: what is missing is on the signing page
-  const form = href("/register/:reg_id/sign", { reg_id: rid });
   if (
     !signer ||
     (is_2026_fsa_template(template_eid) && !attachment_answered(signer))
   ) {
-    if (!docs) return redirect(form);
+    // the retry has no form of its own: what is missing is on the signing page
+    if (!docs) return redirect(page);
     throw resp.status(
       400,
       "Answer every question on the agreement, then sign."
     );
   }
-  if (
-    reg.o_type === "us-model-c" &&
-    (!reg.o_w9_doc_eid || !same_w9_payee(reg, { ...reg, ...docs }))
-  ) {
-    if (!docs) return redirect(form);
-    // the applicant signs the w-9; staff never sign one in their name
-    if (reg.r_id !== user.email) throw resp.status(403);
-    return start_w9(reg, docs);
-  }
-
   if (
     typeof docs_or_eid === "string" &&
     (await reg_id_from_signer_eid(docs_or_eid)) !== rid

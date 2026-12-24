@@ -12,8 +12,8 @@ import type { Route } from "./+types/route";
 
 export { action } from "#/pages/registration/data/fsa-action";
 
-/** the agreement's page, open from the moment staff send the agreement until
- * it is signed. the email links here. */
+/** the page of the documents staff sent for signing, one at a time, open until
+ * they are signed. their emails link here. */
 export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
   const ru = await reg_user(request, false);
   if (!ru) return to_auth(url);

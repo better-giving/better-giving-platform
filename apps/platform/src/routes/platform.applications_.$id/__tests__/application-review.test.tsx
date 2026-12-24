@@ -896,52 +896,67 @@ describe("u.s. fiscal sponsorship applications", () => {
     o_fsa_signed_doc_url: "https://example.com/signed.pdf",
   };
 
+  const SENT = "2026-12-23T10:00:00.000Z";
+
   it.each([
-    ["Send agreement", null],
-    ["Send again", "2026-12-23T10:00:00.000Z"],
+    ["to send", null, ""],
+    ["to send again", SENT, " again"],
   ])(
-    "offers %s in place of Approve until the agreement is signed",
-    async (name, fsa_released_at) => {
+    "offers each unsigned document %s, and holds Approve",
+    async (_, sent_at, again) => {
       const id = await seed_reg({
         ...ALL_FIELDS,
         ...ATTACHMENT_A,
         o_type: "us-model-c",
         o_fsa_signed_doc_url: null,
-        fsa_released_at,
+        w9_sent_at: sent_at,
+        fsa_released_at: sent_at,
       });
       const screen = await render_review(id);
 
-      const send = screen.getByRole("link", { name, exact: true });
+      for (const [name, verdict] of [
+        [`Send W-9${again}`, "send-w9"],
+        [`Send agreement${again}`, "send-fsa"],
+      ]) {
+        const send = screen.getByRole("link", { name, exact: true });
+        await expect
+          .element(send)
+          .toHaveAttribute("href", `/platform/applications/${id}/${verdict}`);
+        await expect.element(send).not.toHaveAttribute("aria-disabled", "true");
+      }
       await expect
-        .element(send)
-        .toHaveAttribute("href", `/platform/applications/${id}/release`);
-      await expect.element(send).not.toHaveAttribute("aria-disabled", "true");
+        .element(screen.getByRole("link", { name: "Approve" }))
+        .toHaveAttribute("aria-disabled", "true");
       await expect
         .element(screen.getByRole("link", { name: "Reject" }))
-        .toBeVisible();
-      expect(screen.getByRole("link", { name: "Approve" }).query()).toBeNull();
+        .not.toHaveAttribute("aria-disabled", "true");
       expect(screen.getByText("Waiting for signature").elements()).toHaveLength(
-        fsa_released_at ? 1 : 0
+        sent_at ? 1 : 0
       );
     }
   );
 
-  it("offers Approve once the agreement is signed", async () => {
+  it("opens Approve once every document is signed", async () => {
     const id = await seed_reg({
       ...ALL_FIELDS,
       ...ATTACHMENT_A,
       o_type: "us-model-c",
-      fsa_released_at: "2026-12-23T10:00:00.000Z",
+      w9_sent_at: SENT,
+      o_w9_doc_eid: "w9-group-1",
+      fsa_released_at: SENT,
     });
     const screen = await render_review(id);
 
-    await expect.element(screen.getByText("Agreement signed")).toBeVisible();
+    await expect.element(screen.getByText("Ready to approve")).toBeVisible();
+    const approve = screen.getByRole("link", { name: "Approve" });
     await expect
-      .element(screen.getByRole("link", { name: "Approve" }))
+      .element(approve)
       .toHaveAttribute("href", `/platform/applications/${id}/approved`);
+    await expect.element(approve).not.toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("link", { name: /^Send/ }).query()).toBeNull();
   });
 
-  it("holds back the agreement while there is nothing to pay out to", async () => {
+  it("holds back the documents while there is nothing to pay out to", async () => {
     const id = await seed_reg({
       ...ALL_FIELDS,
       o_type: "us-model-c",
@@ -950,12 +965,14 @@ describe("u.s. fiscal sponsorship applications", () => {
     });
     const screen = await render_review_live(id);
 
-    await expect
-      .element(screen.getByRole("link", { name: "Send agreement" }))
-      .toHaveAttribute("aria-disabled", "true");
+    for (const name of ["Send W-9", "Send agreement"]) {
+      await expect
+        .element(screen.getByRole("link", { name }))
+        .toHaveAttribute("aria-disabled", "true");
+    }
   });
 
-  it("confirms the agreement was sent, not that a review was submitted", async () => {
+  it("confirms the document was sent, not that a review was submitted", async () => {
     const id = await seed_reg({
       ...ALL_FIELDS,
       o_type: "us-model-c",
@@ -963,7 +980,7 @@ describe("u.s. fiscal sponsorship applications", () => {
     });
     const screen = await render_review_from_list(id, "/success");
     await expect
-      .element(screen.getByRole("dialog").getByText("Agreement sent"))
+      .element(screen.getByRole("dialog").getByText("Document sent"))
       .toBeVisible();
   });
 
@@ -986,13 +1003,6 @@ describe("u.s. fiscal sponsorship applications", () => {
     await expect
       .element(
         screen.getByRole("definition").filter({ hasText: "Maria Lopez" })
-      )
-      .toBeVisible();
-    await expect
-      .element(
-        screen.getByText(
-          "Not signed yet. The applicant signs it with the agreement."
-        )
       )
       .toBeVisible();
   });
@@ -1031,7 +1041,7 @@ describe("u.s. fiscal sponsorship applications", () => {
     await expect
       .element(screen.getByText(/U\.S\. individual, unincorporated group/))
       .toBeVisible();
-    const w9 = screen.getByRole("link", { name: "Signed W-9" });
+    const w9 = screen.getByRole("link", { name: "Open W-9" });
     await expect
       .element(w9)
       .toHaveAttribute("href", "/api/anvil-doc/w9-group-1");

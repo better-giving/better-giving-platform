@@ -202,6 +202,18 @@ describe("submit_action", () => {
     expect(enqueue).not.toHaveBeenCalled();
   });
 
+  // stored as international before the U.S. choices existed
+  test("a U.S. application with no U.S. type goes to choose one, unsubmitted", async () => {
+    await seed("01");
+    await test_db.current!.db.update(registrations).set({ o_type: "other" });
+
+    const res = await submit();
+
+    expect(res.headers.get("location")).toBe("../identity");
+    expect((await reg_get(RID))?.status).toBe("01");
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
   test.each<TStatus>(["01", "04"])(
     "sends a %s application to review",
     async (status) => {
@@ -350,6 +362,7 @@ describe("submit_action", () => {
     await seed("01", {
       ...STRIPE_ONLY,
       o_type: "other" as any,
+      o_hq_country: "Canada",
       o_ein: undefined,
       o_registration_number: "abc123",
       r_proof_of_identity: "https://example.com/id.pdf",

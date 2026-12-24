@@ -402,6 +402,29 @@ export const fsa_open = and(
   isNull(registrations.o_fsa_signed_doc_url)
 );
 
+/** staff sent the w-9 of an application in review, and it isn't signed */
+export const w9_open = and(
+  eq(registrations.status, "02"),
+  eq(registrations.o_type, "us-model-c"),
+  isNotNull(registrations.w9_sent_at),
+  isNull(registrations.o_w9_doc_eid)
+);
+
+/** takes back every document sent for signing and every signature: they stand
+ * for the answers and the identity staff had reviewed. the agreement's eid is
+ * what `is_fsa_doc_eid` recognises it by, so one left behind would keep the
+ * download open to anyone holding its link. */
+export const nothing_signed = {
+  w9_sent_at: null,
+  o_w9_weld_eid: null,
+  o_w9_doc_eid: null,
+  fsa_released_at: null,
+  o_fsa_signing_url: null,
+  o_fsa_doc_eid: null,
+  o_fsa_template_eid: null,
+  o_fsa_signed_doc_url: null,
+} satisfies TRegAttrs;
+
 /** records a signing packet, and only onto the row it was generated from while
  * that row is open for signing. a miss leaves the packet orphaned.
  *

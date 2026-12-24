@@ -10,6 +10,7 @@ import {
 } from "react-router";
 import type { Reg$IdData } from "#/pages/registration/types";
 import { Progress } from "@/reg/progress";
+import { all_signed } from "@/reg/schema";
 import type { SignerCompleteQueryParams } from "./types";
 
 const RECHECK_MS = 2_000;
@@ -61,16 +62,16 @@ export default function Success({
             ? "Fiscal Sponsorship Agreement signature saved"
             : "Fiscal Sponsorship Agreement signed"}
         </h1>
-        {is_saved && reg.status === "02" && (
+        {is_saved && reg.status === "02" && all_signed(reg) && (
           <p className="mt-4">
-            We're finishing your approval. We'll email you when your account is
-            live.
+            Everything is signed. Your application is with us for final
+            approval.
           </p>
         )}
         {!is_saved && gave_up && (
           <p className="mt-4">
-            Your signature is taking longer than usual to save. You don't need
-            to sign again. Refresh this page in a few minutes.
+            Your signature is taking longer than usual to save. Check your
+            application in a few minutes.
           </p>
         )}
       </div>
@@ -83,7 +84,7 @@ export default function Success({
         <ArrowDownToLine className="icon-lg inline bottom-px relative mr-1" />
         <span className="text-sm font-semibold">Download</span>
       </a>
-      {is_saved ? (
+      {is_saved || gave_up ? (
         <Link
           aria-disabled={is_loading}
           className="w-full max-w-105 btn btn-primary mt-4"
@@ -97,7 +98,7 @@ export default function Success({
           disabled
           className="w-full max-w-105 btn btn-primary mt-4"
         >
-          <LoadText is_loading={!gave_up} text="Saving your signature...">
+          <LoadText is_loading text="Saving your signature...">
             Continue
           </LoadText>
         </button>

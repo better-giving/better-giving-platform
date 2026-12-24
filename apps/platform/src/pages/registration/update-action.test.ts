@@ -370,41 +370,6 @@ describe("update_action — fiscal sponsorship details", () => {
     expect((await reg_get(RID))?.o_hq_country).toBe("United States");
   });
 
-  // path b signs the W-9 first, so a rejected project can hold one with no
-  // agreement beside it
-  test.each([
-    [
-      "the account holder",
-      { o_payout_holder_type: "grantee", o_payout_holder_name: null },
-      null,
-    ],
-    ["the budget", { o_budget_amount: 600 }, "w9"],
-    [
-      "the paid person",
-      {
-        o_responsible_individuals: [
-          person,
-          { ...person, name: "Sam Lee", email: "sam@test.com" },
-        ],
-        o_payout_holder_name: "Sam Lee",
-      },
-      null,
-    ],
-  ] as const)(
-    "changing %s keeps the signed W-9 only while it names the same payee",
-    async (_, edit, o_w9_doc_eid) => {
-      await signed({
-        ...project,
-        o_fsa_template_eid: null,
-        o_fsa_signing_url: null,
-        o_fsa_signed_doc_url: null,
-        o_fsa_doc_eid: null,
-      });
-      expect((await save(edit)).status).toBe(302);
-      expect(await reg_get(RID)).toMatchObject({ ...edit, o_w9_doc_eid });
-    }
-  );
-
   test.each([
     ["a new signer name", { r_first_name: "Jill" }],
     ["a role described in other words", { r_org_role_other: "Trustee" }],
@@ -576,6 +541,7 @@ describe("update_action — fiscal sponsorship details", () => {
         ...details,
         ...edit,
         ...(details === corporation && { o_jurisdiction: "Maine" }),
+        o_w9_doc_eid: null,
         o_fsa_signing_url: null,
         o_fsa_signed_doc_url: null,
         o_fsa_doc_eid: null,

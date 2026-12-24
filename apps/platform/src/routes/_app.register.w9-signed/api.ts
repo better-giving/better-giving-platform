@@ -4,11 +4,13 @@ import { to_auth } from "#/.server/auth";
 import { weld_data_fn } from "#/.server/registration/weld-data";
 import { reg_user } from "#/pages/registration/data/reg-user";
 import { resp } from "@/helpers/https";
+import { msg } from "@/queue";
+import { enqueue } from "$/kit/queue";
 import { db } from "$/pg/db";
 import {
-  fsa_open,
   reg_by_w9_weld_eid,
   reg_update_from,
+  w9_open,
 } from "$/pg/queries/registration";
 import { registrations } from "$/pg/schema/registration";
 
@@ -16,7 +18,8 @@ const W9_SIGNED_FAILED = "We couldn't record the signed W-9. Try again later.";
 
 /** where anvil sends a path b applicant after the `reg-w9` weld. the signed
  * document's eid is stored on the registration and the applicant goes back to
- * the signing page, where the agreement comes next. */
+ * the signing page, which shows the agreement if staff sent it and the
+ * application's status if not. */
 export const loader = async ({ request, url }: LoaderFunctionArgs) => {
   const ru = await reg_user(request, false);
   if (!ru) return to_auth(url);
@@ -46,9 +49,8 @@ export const loader = async ({ request, url }: LoaderFunctionArgs) => {
       ["02"],
       { o_w9_doc_eid: documentGroup.eid },
       and(
-        fsa_open,
+        w9_open,
         eq(registrations.r_id, reg.r_id),
-        eq(registrations.o_type, "us-model-c"),
         eq(registrations.o_w9_weld_eid, weld_data_eid)
       )
     );
@@ -58,6 +60,7 @@ export const loader = async ({ request, url }: LoaderFunctionArgs) => {
         "This application isn't open for a W-9. Reopen it and try again."
       );
     }
+    if (saved.won) await enqueue(msg("reg-updated", saved.row));
   } catch (err) {
     if (err instanceof Response) throw err;
     console.error(err);

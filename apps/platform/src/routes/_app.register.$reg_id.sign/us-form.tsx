@@ -194,23 +194,7 @@ export function UsForm({ reg }: IUsReg) {
         </div>
       </Section>
 
-      {model_c && (
-        <Section title="W-9">
-          <p className="text-sm text-gray-11">
-            {reg.o_w9_doc_eid
-              ? "Signed. If you change the legal name, entity type or number above, you'll sign a new one."
-              : "You'll sign a W-9 with these details first. Then you'll come back here to sign the agreement."}
-          </p>
-        </Section>
-      )}
-
-      <SignActions
-        pending={pending}
-        refusal={refusal}
-        label={
-          model_c && !reg.o_w9_doc_eid ? "Continue to W-9" : "Sign agreement"
-        }
-      />
+      <SignActions pending={pending} refusal={refusal} label="Sign agreement" />
     </Frm>
   );
 }

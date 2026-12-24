@@ -364,12 +364,14 @@ describe("applications — status filter", () => {
       /Waiting for signature/,
     ],
     [
-      "with its agreement signed",
+      "with its W-9 and agreement signed",
       {
+        w9_sent_at: days_ago(1),
+        o_w9_doc_eid: "w9-doc",
         fsa_released_at: days_ago(1),
         o_fsa_signed_doc_url: "https://s/signed.pdf",
       },
-      /Agreement signed/,
+      /Ready to approve/,
     ],
   ])("tells staff where a project %s stands", async (_, fields, status) => {
     await test_db.current!.db.insert(registrations).values({

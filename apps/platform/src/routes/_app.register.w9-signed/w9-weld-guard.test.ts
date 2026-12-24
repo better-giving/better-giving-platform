@@ -17,6 +17,7 @@ const session = vi.hoisted(() => ({
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
 const request_graphql = vi.hoisted(() => vi.fn());
 const user_update = vi.hoisted(() => vi.fn());
+const enqueue = vi.hoisted(() => vi.fn());
 
 vi.mock("#/.server/auth", () => ({ to_auth: vi.fn(() => "to-auth") }));
 vi.mock("#/pages/registration/data/reg-user", () => ({
@@ -30,6 +31,7 @@ vi.mock("$/pg/db", () => ({
   },
 }));
 vi.mock("$/pg/queries/user", () => ({ user_update }));
+vi.mock("$/kit/queue", () => ({ enqueue }));
 vi.mock("$/kit/anvil", () => ({ anvil: { requestGraphQL: request_graphql } }));
 
 // --- imports (after mocks hoisted) ---
@@ -43,7 +45,7 @@ const RID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const OWNER = "one@example.com";
 const MINE = "weld-data-mine";
 const DOC = "doc-group-1";
-const RELEASED = "2026-12-24T09:00:00.000Z";
+const SENT = "2026-12-24T09:00:00.000Z";
 const weld_response = (data: unknown) => ({ data: { data: { data } } });
 const complete = weld_response({
   isAllComplete: true,
@@ -68,7 +70,7 @@ beforeEach(async () => {
     r_id: OWNER,
     status: "02",
     o_type: "us-model-c",
-    fsa_released_at: RELEASED,
+    w9_sent_at: SENT,
   });
   request_graphql.mockResolvedValue(complete);
 });
@@ -100,40 +102,39 @@ describe("w-9 callback", () => {
       .set({ o_w9_weld_eid: MINE });
   });
 
-  it("a replacement W-9 is saved while the agreement waits, and a repeated callback changes nothing", async () => {
-    const sent = {
-      status: "02",
-      fsa_released_at: RELEASED,
-      o_fsa_signing_url: "https://example.org/sign",
-    } as const;
-    await test_db
-      .current!.db.update(registrations)
-      .set({ ...sent, o_w9_doc_eid: "old" });
-
-    expect((await signed(MINE)).status).toBe(302);
-    const saved = await reg_get(RID);
-    expect(saved).toMatchObject({ ...sent, o_w9_doc_eid: DOC });
-
-    expect((await signed(MINE)).status).toBe(302);
-    expect(await reg_get(RID)).toEqual(saved);
-  });
-
-  it("saves the signed W-9 and returns to the signing page", async () => {
+  it("saves the signed W-9 and returns to the signing page, once", async () => {
     const res = await signed(MINE);
 
-    expect(await reg_get(RID)).toMatchObject({
-      o_w9_doc_eid: DOC,
-      fsa_released_at: RELEASED,
-    });
+    const saved = await reg_get(RID);
+    expect(saved).toMatchObject({ o_w9_doc_eid: DOC, w9_sent_at: SENT });
     expect(res.headers.get("location")).toBe(`/register/${RID}/sign`);
     // the applicant's own tax form stays as it was
     expect(user_update).not.toHaveBeenCalled();
+
+    // anvil's redirect can arrive twice
+    expect((await signed(MINE)).status).toBe(302);
+    expect(await reg_get(RID)).toEqual(saved);
+    // staff hear of it once, when it is the last signature
+    expect(enqueue).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        id: "reg-updated",
+        payload: expect.objectContaining({ id: RID, o_w9_doc_eid: DOC }),
+      })
+    );
+  });
+
+  it("saves the W-9 after an agreement signed first", async () => {
+    await test_db
+      .current!.db.update(registrations)
+      .set({ fsa_released_at: SENT, o_fsa_signed_doc_url: "https://s/signed" });
+
+    expect((await signed(MINE)).status).toBe(302);
+    expect((await reg_get(RID))?.o_w9_doc_eid).toBe(DOC);
   });
 
   it.each([
-    ["the application is rejected", { status: "04", fsa_released_at: null }],
-    ["the application is no longer sent", { fsa_released_at: null }],
-    ["the agreement is signed", { o_fsa_signed_doc_url: "https://s/signed" }],
+    ["the application is rejected", { status: "04", w9_sent_at: null }],
+    ["the W-9 is no longer sent", { w9_sent_at: null }],
     [
       "the applicant starts another W-9",
       { o_w9_weld_eid: "new-weld", o_w9_doc_eid: "new-doc" },
@@ -150,6 +151,7 @@ describe("w-9 callback", () => {
         o_w9_doc_eid: null,
         ...change,
       });
+      expect(enqueue).not.toHaveBeenCalled();
     }
   );
 

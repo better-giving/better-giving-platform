@@ -10,11 +10,7 @@ import type { IPaginator } from "#/types/components";
 import { toPP } from "@/helpers/date";
 import type { IReg, TStatus } from "@/reg";
 import { Progress } from "@/reg/progress";
-import {
-  agreement_signed,
-  awaiting_signature,
-  type TRegsSortKey,
-} from "@/reg/schema";
+import { signing_status, type TRegsSortKey } from "@/reg/schema";
 
 interface Props extends IPaginator<IReg> {
   empty_msg?: string;
@@ -179,14 +175,6 @@ const text: { [key in TStatus]: string } = {
   "01": "Incomplete",
 };
 
-/** where a fiscal sponsorship in review is with its agreement, once sent */
-const agreement_status = (reg: IReg) =>
-  awaiting_signature(reg)
-    ? "Waiting for signature"
-    : agreement_signed(reg)
-      ? "Agreement signed"
-      : undefined;
-
 interface IStatusProps {
   status: TStatus;
   reg: IReg;
@@ -204,7 +192,7 @@ function Status({ status, reg, connect_routing }: IStatusProps) {
         <span
           className={`${dot_color[status]} size-2 rounded-full inline-block shrink-0`}
         />
-        {agreement_status(reg) ?? text[status]}
+        {signing_status(reg) ?? text[status]}
       </span>
       {progress && (
         <div
