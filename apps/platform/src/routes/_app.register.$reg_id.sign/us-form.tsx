@@ -4,8 +4,7 @@ import { states } from "#/constants/us-states";
 import { doc_href } from "@/docs";
 import type { IFsaDocs, IReg } from "@/reg";
 import { SignActions, use_sign } from "./sign-actions";
-import type { FV, Props } from "./types";
-import { use_rhf } from "./use-rhf";
+import { type FV, use_rhf } from "./use-rhf";
 
 const usd = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -39,9 +38,12 @@ const docs_of = (o_type: IReg["o_type"], fv: FV): IFsaDocs => {
   return filled;
 };
 
+interface IUsReg {
+  reg: IReg;
+}
+
 /** the agreement of the u.s. fiscal sponsorship paths */
-export function UsForm(props: Props) {
-  const { reg } = props;
+export function UsForm({ reg }: IUsReg) {
   const {
     entity_type,
     entity_types,
@@ -50,7 +52,7 @@ export function UsForm(props: Props) {
     handleSubmit,
     errors,
     register,
-  } = use_rhf(props);
+  } = use_rhf(reg);
   const model_c = reg.o_type === "us-model-c";
   const { send, pending, refusal } = use_sign(reg);
 
@@ -228,7 +230,7 @@ function Section({ title, children }: ISection) {
 }
 
 /** path b's budget and people, as staff reviewed them */
-function FromApplication({ reg }: Props) {
+function FromApplication({ reg }: IUsReg) {
   const people = reg.o_responsible_individuals ?? [];
   return (
     <dl className="grid divide-y divide-hairline border-y border-hairline">

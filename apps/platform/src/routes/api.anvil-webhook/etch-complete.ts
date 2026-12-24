@@ -23,7 +23,6 @@ export const etch_complete = async (
    * row is under review or approved, and this is a replay. */
   if (!updated.won) return;
 
-  // approves the application staff sent the agreement for
   await enqueue(msg("reg-updated", updated.row));
   return fsa_url;
 };

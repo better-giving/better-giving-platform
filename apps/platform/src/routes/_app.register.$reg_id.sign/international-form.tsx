@@ -2,9 +2,9 @@ import { Field, Form as Frm } from "@better-giving/ui";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { useForm } from "react-hook-form";
 import * as v from "valibot";
+import type { IReg } from "@/reg";
 import { fsa_docs_fv } from "@/reg/schema";
 import { SignActions, use_sign } from "./sign-actions";
-import type { Props } from "./types";
 
 const schema = v.object({
   o_legal_entity_type: fsa_docs_fv.entries.o_legal_entity_type,
@@ -13,8 +13,12 @@ const schema = v.object({
 
 interface FV extends v.InferOutput<typeof schema> {}
 
+interface IInternationalForm {
+  reg: IReg;
+}
+
 /** the agreement of an applicant outside the u.s. */
-export function InternationalForm({ reg }: Props) {
+export function InternationalForm({ reg }: IInternationalForm) {
   const {
     handleSubmit,
     formState: { errors, isDirty },

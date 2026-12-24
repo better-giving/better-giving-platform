@@ -1,9 +1,33 @@
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { useController, useForm } from "react-hook-form";
-import { entity_types } from "@/reg/schema";
-import { type FV, type Props, schema_of } from "./types";
+import * as v from "valibot";
+import type { IReg } from "@/reg";
+import { entity_types, fsa_docs_fv } from "@/reg/schema";
 
-export const use_rhf = ({ reg }: Props) => {
+/** both u.s. paths answer these; `o_legal_entity_type` is required by
+ * `fsa_docs_fv` itself */
+const answered = [
+  "o_legal_name",
+  "o_jurisdiction",
+  "o_project_name",
+  "o_project_purpose",
+  "o_project_activities",
+  "o_project_locations",
+  "o_results_publication",
+] as const;
+
+/** budget and people, which path b carries over from its project step */
+const typed = ["o_project_budget_summary", "o_project_individuals"] as const;
+
+export interface FV extends v.InferOutput<typeof fsa_docs_fv> {}
+
+/** what the agreement requires of each u.s. path */
+const schema_of = (o_type: IReg["o_type"]): v.GenericSchema<FV> =>
+  o_type === "us-model-c"
+    ? v.required(fsa_docs_fv, answered)
+    : v.required(fsa_docs_fv, [...answered, ...typed]);
+
+export const use_rhf = (reg: IReg) => {
   const path_a = reg.o_type === "us-npo-no-irs-letter";
   const model_c = reg.o_type === "us-model-c";
   const types = entity_types(reg);
