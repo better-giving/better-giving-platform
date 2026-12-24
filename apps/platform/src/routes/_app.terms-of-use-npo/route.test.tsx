@@ -202,7 +202,7 @@ describe("nonprofit terms", () => {
     );
   });
 
-  test("1(c) pays grants at least monthly from the payout minimum, except to sponsored projects, paid in installments", async () => {
+  test("1(c) pays grants at least monthly once the balance reaches the payout minimum, and U.S. sponsored individuals, groups and companies in installments instead", async () => {
     const screen = await render_terms();
     const c = clause(screen.container, 1, "c");
 

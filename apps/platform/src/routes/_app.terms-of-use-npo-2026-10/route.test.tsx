@@ -8,7 +8,7 @@ const Stub = createRoutesStub([
 ]);
 
 describe("October 2026 nonprofit terms", () => {
-  test("keep the October 23, 2026 text, give its January 4, 2027 end date and link the replacing version", async () => {
+  test("keep the October 23, 2026 text, give its January 4, 2027 end date and link the replacing and October 2024 versions", async () => {
     const screen = await render(
       <Stub initialEntries={["/terms-of-use-npo-2026-10"]} />
     );

@@ -81,7 +81,7 @@ describe("donor terms", () => {
     );
   });
 
-  test("grants are paid at least monthly from the payout minimum, sponsored projects in installments, as the Nonprofit Terms say", async () => {
+  test("grants are paid at least monthly once the balance reaches the payout minimum, and to U.S. sponsored individuals, groups and companies in installments instead, as the Nonprofit Terms say", async () => {
     const { text } = await item("Donation for Immediate Grant");
 
     expect(text).toContain(
