@@ -123,8 +123,8 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
   const edit_button = (index: number) =>
     people_ref.current?.children[index]?.querySelector("button") ?? null;
 
-  // a removal unmounts the focused button: the next person's Edit takes focus,
-  // the last one's when there is no next, or Add on an empty list
+  // after removal, focus the next person's Edit, the previous person's
+  // if the last was removed, or Add if the list is empty
   useLayoutEffect(() => {
     if (removed.current == null) return;
     const index = Math.min(removed.current, people.value.length - 1);
@@ -458,7 +458,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
           name="payout"
           error={
             personal_account
-              ? "Only an unincorporated group can use a responsible individual's account. Choose the legal name on your agreement."
+              ? "Choose the legal name on your agreement."
               : errors.payout?.message
           }
         >
