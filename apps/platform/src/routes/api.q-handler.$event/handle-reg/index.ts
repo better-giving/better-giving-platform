@@ -154,7 +154,7 @@ export async function handle_reg_updated(reg: IReg) {
         title: "A U.S. sponsorship application needs legal review",
         body:
           reg.o_type === "us-model-c"
-            ? "Expedite review of this applicant’s agreement. Confirm the W-9 is ready and both Terms are in effect before allowing signing."
+            ? "Expedite review of this applicant’s agreement. Confirm the W-9 form is set up and both Terms are in effect before allowing signing."
             : "Expedite review of the U.S. nonprofit agreement. Confirm both Terms are in effect before allowing signing.",
         fields: [{ name: "Registration ID", value: reg.id }],
         action: {

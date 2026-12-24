@@ -580,6 +580,15 @@ describe("path b project step", () => {
       .toHaveAttribute("href", "/api/anvil-doc/doc-group-1");
   });
 
+  test("warns that a change needs another review only once signing is allowed", async () => {
+    const warning = /review the application again before you can sign/i;
+    const held = await render_step({ reg: ANSWERED });
+    await expect.element(held.getByText(warning)).not.toBeInTheDocument();
+    await cleanup();
+    const released = await render_step({ reg: { ...ANSWERED, ...RELEASED } });
+    await expect.element(released.getByText(warning)).toBeVisible();
+  });
+
   test("offers to sign the w-9 again once the project is released", async () => {
     const screen = await render_step({ reg: { ...ANSWERED, ...RELEASED } });
 

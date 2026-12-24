@@ -934,6 +934,50 @@ describe("u.s. fiscal sponsorship applications", () => {
       .not.toBeInTheDocument();
   });
 
+  it("confirms a release as signing allowed, not as a submitted review", async () => {
+    const id = await seed_reg({
+      ...ALL_FIELDS,
+      status: "01",
+      o_type: "us-model-c",
+      fsa_released_at: "2026-12-23T10:00:00.000Z",
+    });
+    const screen = await render_review_from_list(id, "/success");
+    await expect
+      .element(screen.getByRole("dialog").getByText("Signing allowed"))
+      .toBeVisible();
+  });
+
+  it("path b: shows whose name the account must be in while the agreement is reviewed", async () => {
+    await seed_user();
+    set_authed();
+    const id = await seed_reg({
+      ...ALL_FIELDS,
+      ...ATTACHMENT_A,
+      status: "01",
+      o_type: "us-model-c",
+      o_ein: null,
+      o_bank_id: null,
+      o_bank_statement: null,
+      o_stripe_account_id: null,
+      o_payout_holder_type: "person",
+      o_payout_holder_name: "Maria Lopez",
+      fsa_review_requested_at: "2026-12-23T10:00:00.000Z",
+    });
+    const screen = await render_review_live(id);
+    await expect
+      .element(screen.getByRole("link", { name: "Allow signing" }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText("Account must be in the name of"))
+      .toBeVisible();
+    await expect
+      .element(
+        screen.getByRole("definition").filter({ hasText: "Maria Lopez" })
+      )
+      .toBeVisible();
+    await expect.element(screen.getByText(/^Not signed yet\./)).toBeVisible();
+  });
+
   it("path b: shows its w-9, a government id per person, attachment a and whose name the account is in", async () => {
     await seed_user();
     set_authed();

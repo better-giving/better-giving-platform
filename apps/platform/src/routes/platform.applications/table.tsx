@@ -125,7 +125,9 @@ export function Table({
                 <td>
                   <NavLink
                     to={
-                      row.status === "01" && !awaiting_fsa_review(row)
+                      row.status === "01" &&
+                      !awaiting_fsa_review(row) &&
+                      !row.fsa_released_at
                         ? href("/register/:reg_id", { reg_id: row.id })
                         : `${href("/platform/applications/:id", { id: row.id })}${view}`
                     }

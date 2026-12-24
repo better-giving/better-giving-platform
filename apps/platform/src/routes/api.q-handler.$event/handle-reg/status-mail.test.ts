@@ -79,9 +79,12 @@ const stripe_only = (o: Partial<IReg> = {}) =>
 
 describe("sponsorship agreement review", () => {
   const requested = "2026-12-24T00:00:00.000Z";
-  test.each(["us-npo-no-irs-letter", "us-model-c"] as const)(
+  test.each([
+    ["us-npo-no-irs-letter", /U\.S\. nonprofit agreement\. Confirm both Terms/],
+    ["us-model-c", /Confirm the W-9 form is set up and both Terms/],
+  ] as const)(
     "%s alerts staff once on repeated delivery without submitting the application",
-    async (o_type) => {
+    async (o_type, body) => {
       const held = reg({
         status: "01",
         o_type,
@@ -97,6 +100,7 @@ describe("sponsorship agreement review", () => {
       expect(send_alert).toHaveBeenCalledWith(
         expect.objectContaining({
           title: "A U.S. sponsorship application needs legal review",
+          body: expect.stringMatching(body),
           action: expect.objectContaining({
             url: "http://x/platform/applications/reg-1",
           }),

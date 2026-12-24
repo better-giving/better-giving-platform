@@ -269,6 +269,8 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
         <h2 className="text-xl mb-2">Project details</h2>
         <p className="text-sm text-gray-11">
           Who runs the project, its budget, and who gets paid.
+          {reg.fsa_released_at &&
+            " If you change anything here, we'll review the application again before you can sign."}
         </p>
 
         <h3 className="text-lg mt-10 mb-1">Responsible individuals</h3>

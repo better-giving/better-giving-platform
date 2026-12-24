@@ -356,17 +356,21 @@ describe("applications — status filter", () => {
       .not.toBeInTheDocument();
   });
 
-  it("opens a held draft for staff review even without an alert", async () => {
+  it.each([
+    ["held for review", null, /Agreement review/],
+    ["allowed to sign", days_ago(1), /Incomplete/],
+  ])("opens a draft %s on its staff page", async (_, released_at, status) => {
     await test_db.current!.db.insert(registrations).values({
       ...SEEDS[0]!,
       id: "reg-held",
       o_name: "Held Project",
       o_type: "us-model-c",
       fsa_review_requested_at: days_ago(2),
+      fsa_released_at: released_at,
     });
     const screen = await render_applications();
     const row = screen.getByRole("row").filter({ hasText: "Held Project" });
-    await expect.element(row).toMatchTextContent(/Agreement review/);
+    await expect.element(row).toMatchTextContent(status);
     await expect
       .element(row.getByRole("link", { name: /application details/i }))
       .toHaveAttribute("href", "/platform/applications/reg-held");

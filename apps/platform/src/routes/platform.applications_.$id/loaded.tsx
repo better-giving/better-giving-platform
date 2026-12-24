@@ -134,6 +134,8 @@ export default function Loaded(
                     label="Signed W-9"
                     direct
                   />
+                ) : draft ? (
+                  "Not signed yet. The applicant signs it once signing is allowed."
                 ) : (
                   "N/A"
                 )}
@@ -234,6 +236,13 @@ export default function Loaded(
           </p>
         </Container>
       )}
+      {/* a draft reaches banking only after it is signed, so while staff
+          review the agreement the name is all there is to check */}
+      {draft && holder_row && !props.o_bank_id && !is_stripe_only(props) && (
+        <Container title="Payout">
+          <dl className="grid sm:grid-cols-[auto_auto_1fr]">{holder_row}</dl>
+        </Container>
+      )}
       {props.bank_unavailable && (
         <Container title="Banking details">
           <dl className="grid sm:grid-cols-[auto_auto_1fr]">
@@ -298,11 +307,13 @@ function Agreement(props: IReg) {
         <Row label="Grantee legal name">{a.legal_name}</Row>
         <Row label="Entity type">{a.entity_type}</Row>
         <Row label="Organized under the laws of">{a.jurisdiction}</Row>
-        <Row label="EIN or registration number">
-          {a.registration_number || (
-            <span className="text-gray-11">None given</span>
-          )}
-        </Row>
+        {model_c && (
+          <Row label="EIN or registration number">
+            {a.registration_number || (
+              <span className="text-gray-11">None given</span>
+            )}
+          </Row>
+        )}
         {!attachment && props.o_project_description && (
           <Row label="Project description">
             <span className="whitespace-pre-line">
