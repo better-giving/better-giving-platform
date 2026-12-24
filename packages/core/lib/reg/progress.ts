@@ -106,7 +106,7 @@ export class Progress {
   }
 
   /** the agreement's attachment a. path b's budget and people come from its
-   * project step, so only the other paths type them on the agreement */
+   * project step, so its agreement does not need them typed */
   get attachment_a() {
     const r = this.r;
     const typed =

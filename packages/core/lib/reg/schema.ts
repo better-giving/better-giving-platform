@@ -83,7 +83,7 @@ export const org_types = [
 const org_type = v.picklist(org_types);
 export type TOrgType = v.InferOutput<typeof org_type>;
 
-/** each org type as the applicant picks it and staff read it */
+/** each org type's label for applicants and staff */
 export const org_type_labels: Record<TOrgType, string> = {
   "501c3": "U.S. 501(c)(3) nonprofit",
   "us-npo-no-irs-letter": "U.S. nonprofit corporation without 501(c)(3) status",
@@ -122,7 +122,7 @@ const unincorporated_group = "Unincorporated association";
 
 /** whether a path b grantee of this entity type may be paid to a responsible
  * individual's own account. true while the type is unanswered: the project
- * step asks for the account before the agreement asks for the entity */
+ * step comes before the agreement, which holds the entity type */
 export const may_pay_person = (entity: string | null | undefined) =>
   !entity || entity === unincorporated_group;
 
@@ -180,7 +180,7 @@ export const us_entity_types = (t: TOrgType | null | undefined): string[] => {
   return [];
 };
 
-/** whether the start screen asks the type for an ein */
+/** whether the type is identified by an ein */
 export const ein_type = (t: TOrgType | null | undefined) =>
   t === "501c3" || t === "us-npo-no-irs-letter";
 
@@ -233,7 +233,7 @@ const us_npo_identity = {
   o_hq_country: v.literal(US_COUNTRY),
 } as const;
 
-/** path b has no ein to ask for up front: the agreement asks for one, optional */
+/** path b may have no ein, so its identity holds none */
 const us_model_c_identity = {
   o_type: v.literal("us-model-c"),
   o_hq_country: v.literal(US_COUNTRY),
@@ -493,7 +493,7 @@ export interface IRegIdentity {
 /** what only the server writes for the u.s. fiscal sponsorship paths */
 export interface IRegUsFsPaths {
   /** weld-data eid of the applicant's current w-9 form; the callback
-   * accepts only this one */
+   * must accept only this one */
   o_w9_weld_eid?: string | null;
   /** document group eid of the signed w-9 */
   o_w9_doc_eid?: string | null;

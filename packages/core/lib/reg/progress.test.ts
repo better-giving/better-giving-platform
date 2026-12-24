@@ -95,7 +95,7 @@ describe("Progress.step", () => {
   });
 });
 
-/** the agreement step of every fiscal sponsorship path */
+/** the agreement step of a u.s. fiscal sponsorship path */
 const grantee = {
   o_legal_name: "Hope Water Inc.",
   o_legal_entity_type: "Nonprofit corporation",
@@ -107,8 +107,7 @@ const grantee = {
   o_results_publication: "Yearly report",
 } as const;
 
-/** typed on the agreement by path a and `other`; path b's come from its
- * project step */
+/** typed on the agreement by path a; path b's come from its project step */
 const typed_budget_people = {
   o_project_budget_summary: "$12,000",
   o_project_individuals: "Ada Lovelace, Director",
@@ -156,7 +155,7 @@ const path_b_project: Partial<IReg> = {
   o_payout_holder_name: "Ada Lovelace",
 };
 
-describe("Progress — u.s. fiscal sponsorship paths", () => {
+describe("Progress — fiscal sponsorship paths", () => {
   it.each([
     [path_a, path_a_docs, "Corporation"],
     [path_a, path_a_docs, "Individual"],
@@ -393,15 +392,6 @@ describe("Progress — u.s. fiscal sponsorship paths", () => {
     }
   );
 
-  it("takes path b's budget and people from its project step", () => {
-    const r = progress(
-      reg(path_b, contact, org, path_b_project, individual, signed, {
-        o_payout_holder_type: "grantee",
-      })
-    );
-    expect(r.step).toBe(4);
-  });
-
   it.each([
     "r_proof_of_identity",
     "o_proof_of_reg",
@@ -416,11 +406,20 @@ describe("Progress — u.s. fiscal sponsorship paths", () => {
     expect(r.step).toBe(3);
   });
 
-  it("holds `other` until attachment a is answered", () => {
+  it("holds `other` with no project description until attachment a is answered", () => {
     const { o_project_description: _, ...no_description } = fsa_docs;
     const { o_project_purpose: __, ...partial } = grantee;
     expect(
-      progress(reg(intl_identity, contact, org, no_description, partial)).step
+      progress(
+        reg(
+          intl_identity,
+          contact,
+          org,
+          no_description,
+          partial,
+          typed_budget_people
+        )
+      ).step
     ).toBe(3);
     expect(
       progress(

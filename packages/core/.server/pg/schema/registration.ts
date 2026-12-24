@@ -94,24 +94,24 @@ export const registrations = pgTable(
       "grantee" | "person"
     >(),
     // the w-9 weld for the applicant's current w-9 form: the callback
-    // accepts only this weld-data eid, and it lives in its own column
+    // must accept only this weld-data eid, and it lives in its own column
     // rather than in `user.w_form`, the user's referral w-form
     o_w9_weld_eid: text("o_w9_weld_eid"),
     // document group eid of the signed w-9
     o_w9_doc_eid: text("o_w9_doc_eid"),
 
-    // the agreement's grantee and attachment a, every fiscal sponsorship path.
+    // the agreement's grantee and attachment a, u.s. fiscal sponsorship paths.
     // its registration number or ein is `o_registration_number` or `o_ein`;
     // its entity type is `o_legal_entity_type`
     o_legal_name: text("o_legal_name"),
-    // u.s. state (u.s. paths) or country (`other`) the grantee is organized in
+    // u.s. state the grantee is organized in
     o_jurisdiction: text("o_jurisdiction"),
     o_project_name: text("o_project_name"),
     o_project_purpose: text("o_project_purpose"),
     o_project_activities: text("o_project_activities"),
     o_project_locations: text("o_project_locations"),
-    // typed on the agreement by path a and `other`; path b's are composed
-    // from its project step
+    // typed on the agreement by path a; path b's are composed from its project
+    // step, and `other` writes `o_project_description` instead
     o_project_budget_summary: text("o_project_budget_summary"),
     o_project_individuals: text("o_project_individuals"),
     o_results_publication: text("o_results_publication"),
@@ -150,7 +150,7 @@ export const registrations = pgTable(
     ),
     // every agreement download resolves an eid through this
     index("registrations_o_fsa_doc_eid_idx").on(t.o_fsa_doc_eid),
-    // a w-9 download resolves its eid through this
+    // for looking up a signed w-9 by its eid
     index("registrations_o_w9_doc_eid_idx").on(t.o_w9_doc_eid),
     // pg_trgm fuzzy search index on org name + id
     index("registrations_search_trgm_idx").using(
