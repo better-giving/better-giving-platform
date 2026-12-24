@@ -1,27 +1,26 @@
 import { Actions, Badge, Field } from "@better-giving/ui";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { ChevronRight, CircleAlert, Info, X } from "lucide-react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import {
   Link,
   useFetcher,
   useLoaderData,
   useLocation,
+  useOutletContext,
   useParams,
-  useRouteLoaderData,
 } from "react-router";
 import { nonEmpty, object, pipe, string, trim } from "valibot";
 import { RouteModal } from "#/components/route-modal";
-import type { LoaderData } from "#/routes/platform.applications_.$id/api";
-import { paid_by_hand } from "@/reg/schema";
+import { type IReg, paid_by_hand } from "@/reg/schema";
 
 function Content() {
   const { verdict } = useParams();
   const { search } = useLocation();
-  const review = useRouteLoaderData<LoaderData>(
-    "routes/platform.applications_.$id"
-  );
-  const org_name = review?.reg.o_name ?? "";
+  // the page can swap in newer answers under the open dialog, so the verdict
+  // stays on the ones staff had read when they opened it
+  const [reg] = useState(useOutletContext<IReg>());
   const release = verdict === "release";
   const settings = useLoaderData<{ template_ready: boolean } | null>();
   const missing_template = release && !settings?.template_ready;
@@ -47,15 +46,12 @@ function Content() {
   return (
     <form
       onSubmit={handleSubmit((fv) =>
-        fetcher.submit(
-          release ? { updated_at: review?.reg.updated_at ?? "" } : fv,
-          {
-            encType: "application/json",
-            method: "POST",
-            // the list's view rides to the action, whose redirect carries it on
-            action: `.${search}`,
-          }
-        )
+        fetcher.submit(release ? { updated_at: reg.updated_at } : fv, {
+          encType: "application/json",
+          method: "POST",
+          // the list's view rides to the action, whose redirect carries it on
+          action: `.${search}`,
+        })
       )}
       className="contents"
     >
@@ -97,7 +93,7 @@ function Content() {
             ? "Applicant"
             : `You are about to ${verdict === "approved" ? "approve" : "reject"} the Application for`}
         </span>
-        <span className="font-semibold block">{org_name}</span>
+        <span className="font-semibold block">{reg.o_name}</span>
       </p>
 
       {verdict === "approved" || release ? (
@@ -106,9 +102,9 @@ function Content() {
             ? "The U.S. agreement template is not ready. Keep this application in review."
             : release
               ? "The application still needs approval. Contact the applicant separately to let them know they can return and sign."
-              : paid_by_hand(review?.reg.o_type)
+              : paid_by_hand(reg.o_type)
                 ? "No money is sent when you approve. Staff review the pending payouts, send one wire by hand and record that wire on the Manual wires page. Approving is irreversible."
-                : review?.reg.o_bank_id
+                : reg.o_bank_id
                   ? "This will immediately payout all pending funds to newly linked bank account and is irreversible."
                   : "This registration has a Stripe account and no bank account. Donations Stripe can't receive will wait in the nonprofit's balance until it adds a bank account. This is irreversible."}
         </div>
@@ -158,11 +154,7 @@ function Content() {
           Cancel
         </Link>
         <button
-          disabled={
-            fetcher.state !== "idle" ||
-            missing_template ||
-            (release && !review?.reg.updated_at)
-          }
+          disabled={fetcher.state !== "idle" || missing_template}
           type="submit"
           className="btn btn-primary"
         >

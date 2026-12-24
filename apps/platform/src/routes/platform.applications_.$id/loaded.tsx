@@ -280,7 +280,7 @@ export default function Loaded(
           </NavLink>
         )}
         {/** review route renders here */}
-        <Outlet />
+        <Outlet context={props satisfies IReg} />
       </Actions>
     </>
   );
