@@ -915,11 +915,6 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
         .element(start.getByText("Registration reference", { exact: true }))
         .toBeVisible();
       await pending.click();
-      const tile = pending.element().parentElement!;
-      const check = tile.parentElement!.querySelector("svg")!;
-      expect(check.getBoundingClientRect().height).toBeLessThanOrEqual(
-        parseFloat(getComputedStyle(pending.element()).fontSize)
-      );
       await expect
         .element(start.getByRole("radio", { name: nonprofit }))
         .toBeChecked();

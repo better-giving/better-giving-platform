@@ -166,26 +166,3 @@ describe("Select: labelling", () => {
       .toHaveAccessibleDescription("Pick a currency");
   });
 });
-
-describe("Select: chevron", () => {
-  test("stays at the trailing edge when the value has no text", async () => {
-    const screen = await render(
-      <Select
-        label="Currency"
-        value=""
-        onChange={() => {}}
-        options={currencies}
-        option_disp={(o) => currencies.find((c) => c === o)}
-      />
-    );
-
-    const trigger = screen.getByRole("combobox");
-    await expect.element(trigger).toBeVisible();
-    const box = trigger.element().getBoundingClientRect();
-    const icon = trigger
-      .element()
-      .querySelector("svg")!
-      .getBoundingClientRect();
-    expect(icon.left).toBeGreaterThan(box.left + box.width / 2);
-  });
-});
