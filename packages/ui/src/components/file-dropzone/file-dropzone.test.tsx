@@ -550,6 +550,64 @@ describe("FileDropzone", () => {
       .toHaveAccessibleDescription("PDF, up to 6 MB.");
   });
 
+  test("picking the file a Replace refused, after Remove, refuses it again", async () => {
+    const screen = await render(
+      <Controlled
+        initial="https://files.test/articles.pdf"
+        document_hint="PDF, up to 6 MB."
+      />
+    );
+    const status = screen.getByRole("status");
+    const put = picker(
+      screen.container,
+      new File(["txt"], "new.txt", { type: "text/plain" })
+    );
+
+    put();
+    await expect
+      .element(status)
+      .toHaveTextContent("new.txt is not an accepted file type");
+
+    await screen
+      .getByRole("button", { name: "Remove Supporting document" })
+      .click();
+    // clearing what zag holds is not itself a pick
+    await expect.element(status).toBeEmptyDOMElement();
+    expect(upload_mock).not.toHaveBeenCalled();
+
+    put();
+    await expect
+      .element(status)
+      .toHaveTextContent("Rejected new.txt: not an accepted file type");
+  });
+
+  test.each([
+    ["the stored document's name", "articles.pdf"],
+    ["the hint under it", "PDF, up to 6 MB."],
+  ])("the browser does not open a file dropped on %s", async (_, text) => {
+    const screen = await render(
+      <Controlled
+        initial="https://files.test/articles.pdf"
+        document_hint="PDF, up to 6 MB."
+      />
+    );
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(
+      new File(["pdf"], "new.pdf", { type: "application/pdf" })
+    );
+    const drop = new DragEvent("drop", {
+      bubbles: true,
+      cancelable: true,
+      dataTransfer,
+    });
+
+    screen.getByText(text, { exact: true }).element().dispatchEvent(drop);
+
+    expect(drop.defaultPrevented).toBe(true);
+    // the drop is refused, not taken as a Replace
+    expect(upload_mock).not.toHaveBeenCalled();
+  });
+
   test("renders each error code as text, never as a link", async () => {
     const on_change = vi.fn();
     const screen = await render(
