@@ -419,7 +419,7 @@ describe("handle_reg_created", () => {
 });
 
 describe("handle_reg_updated", () => {
-  it("sends a 501(c)(3) application's EIN to the crm, and marks the documents it never files", async () => {
+  it("sends a 501(c)(3) application's EIN to the crm, and marks the documents it never files as not applicable", async () => {
     const id = await seed_reg("charity@example.org", mid_way);
 
     await handle_reg_updated((await reg_get(id))!);

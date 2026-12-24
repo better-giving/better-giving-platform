@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { create_test_db } from "../test-utils/pglite";
 
 // 0117 and 0118 add the U.S. fiscal sponsorship paths' columns to registrations.
-test("0117 and 0118 add nullable columns and leaves an existing registration as it was", async () => {
+test("0117 and 0118 add nullable columns and leave an existing registration as it was", async () => {
   const pre = await create_test_db({ stop_before: "0117" });
   try {
     await pre.client.query(
@@ -74,9 +74,6 @@ test("0117 and 0118 add nullable columns and leaves an existing registration as 
         column_default: null,
       });
     }
-    // The fiscal sponsorship columns hold document ids and free-form answers as
-    // text, structured individuals as jsonb, the budget total as integer, and
-    // the review's marks as timestamps.
     const expected_types: Record<string, string> = {
       o_fsa_template_eid: "text",
       o_incorporation_state: "text",

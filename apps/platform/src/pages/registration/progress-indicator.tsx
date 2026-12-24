@@ -48,8 +48,8 @@ export function ProgressIndicator({
 }: IProgressIndicator) {
   const { pathname } = useLocation();
   const curr_path = pathname.split("/").at(-1);
-  // a 501(c)(3) with no EIN on file is sent to the agreement's page, which has
-  // no row of its own here: banking is the step it is short of
+  // a 501(c)(3) with no EIN on file is sent to step 3, the agreement's page,
+  // which has no row for its type: Banking, the next row, shows as current
   const curr_key =
     o_type === "501c3" && curr_path === steps.fsa ? steps.banking : curr_path;
 

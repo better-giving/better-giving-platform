@@ -818,7 +818,7 @@ describe("dashboard loader — where payouts go", () => {
     ["manual_wire", true],
     ["wise", false],
   ] as const)(
-    "a nonprofit paid by %s is sent by hand: %s",
+    "a nonprofit paid by %s: by_hand is %s",
     async (payout_method, by_hand) => {
       const npo = await seed_npo({ payout_method });
 

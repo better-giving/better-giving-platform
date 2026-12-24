@@ -42,7 +42,7 @@ describe("dashboard Payout", () => {
     await expect
       .element(screen.getByRole("link", { name: "Chase •4242" }))
       .toBeVisible();
-    // midnight UTC is the 7th west of Greenwich
+    // midnight UTC on the 8th is still the 7th west of Greenwich
     await expect.element(screen.getByText(/on Nov [78], 2026/)).toBeVisible();
   });
 
