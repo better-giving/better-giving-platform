@@ -46,7 +46,6 @@ import { dists } from "../schema/dist";
 import { donation_donors, donations } from "../schema/donation";
 import { fund_members, funds } from "../schema/fund";
 import { npos } from "../schema/npo";
-import { registrations } from "../schema/registration";
 import { create_test_db } from "../test-utils/pglite";
 import {
   campaign_accepts,
@@ -194,7 +193,6 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db().delete(connector_photo_links);
-  await db().delete(registrations);
   await db().delete(dists);
   await db().delete(donation_donors);
   await db().delete(donations);
@@ -838,29 +836,11 @@ const NPO = () => ({
   id: npo,
   name: "Riverside Food Bank",
   slug: "riverside",
-  logo: "https://img.co/logo.png",
+  logo: null,
   image: null,
-  city: "Portland",
-  state: "OR",
   fund_opt_in: true,
   published: true,
 });
-
-async function with_place() {
-  await db()
-    .update(npos)
-    .set({ logo: "https://img.co/logo.png" })
-    .where(eq(npos.id, npo));
-  await db().insert(registrations).values({
-    id: "reg-1",
-    r_id: "riverside@test.com",
-    o_city: " Portland ",
-    o_state: "OR",
-    status: "03",
-    status_approved_npo_id: npo,
-    updated_at: "2026-01-01T00:00:00.000Z",
-  });
-}
 
 async function gift(campaign_id: string, email: string, amount: number) {
   const id = crypto.randomUUID();
@@ -893,7 +873,6 @@ async function gift(campaign_id: string, email: string, amount: number) {
 
 describe("the supporter's own view", () => {
   test("of a draft holds the page and the nonprofit, and no campaign", async () => {
-    await with_place();
     const id = await sc_create({
       npo_id: npo,
       supporter_id: maren,

@@ -8,7 +8,6 @@ import {
   isNull,
   or,
   type SQL,
-  type SQLWrapper,
   sql,
 } from "drizzle-orm";
 import { parse, safeParse } from "valibot";
@@ -31,7 +30,6 @@ import {
   supporter_campaigns,
 } from "../schema/campaign";
 import { npos } from "../schema/npo";
-import { registrations } from "../schema/registration";
 import { v_campaign_total_usd } from "../schema/views";
 import {
   campaign_accepts,
@@ -445,12 +443,6 @@ export async function sc_end_by_npo(input: {
 export const sc_end_by_supporter = (supporter_id: string, id: string) =>
   end(id, by_supporter(supporter_id), "supporter", null);
 
-/** the place on the nonprofit's approved application, the only one stored */
-const reg_place = (column: SQLWrapper) =>
-  sql<
-    string | null
-  >`(SELECT nullif(btrim(${column}), '') FROM ${registrations} WHERE ${registrations.status_approved_npo_id} = ${npos.id} ORDER BY ${registrations.updated_at} DESC NULLS LAST, ${registrations.id} DESC LIMIT 1)`;
-
 /** the nonprofit and the supporter are also the campaign's owner and creator,
  * so one read gives a consistent campaign beside its request */
 const sc_query = () =>
@@ -464,8 +456,6 @@ const sc_query = () =>
         slug: npos.slug,
         logo: npos.logo,
         image: npos.image,
-        city: reg_place(registrations.o_city),
-        state: reg_place(registrations.o_state),
         fund_opt_in: npos.fund_opt_in,
         published: npos.published,
       },
