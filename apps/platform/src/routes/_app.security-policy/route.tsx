@@ -21,7 +21,7 @@ export default function SecurityPolicy() {
         <strong>{app_name} Security Policy</strong>
       </h1>
       <p className="text-center">
-        <em>Last updated: December 2026</em>
+        <em>Last updated: December 26, 2026</em>
       </p>
       <p>
         At {app_name}, safeguarding donor and member data is central to our
@@ -38,8 +38,13 @@ export default function SecurityPolicy() {
         and we take data protection seriously at every layer of that work.
       </p>
       <p>
-        We never sell or rent user, donor, or other personal data. The
-        information we collect is used for purposes that include completing
+        We do not sell or rent donors' or users' personal data for money. If you
+        accept analytics, advertising, or tracking cookies, the companies that
+        provide them may collect information about your visit. You can decline
+        them when our cookie notice appears.
+      </p>
+      <p>
+        The information we collect is used for purposes that include completing
         donations, providing statements, maintaining member accounts, and
         meeting reporting obligations.
       </p>
@@ -100,9 +105,9 @@ export default function SecurityPolicy() {
         value.
       </p>
       <p>
-        Investment assets are held at a brokerage firm that is a member of{" "}
-        <strong>SIPC</strong>. SIPC coverage has limits and doesn't protect
-        against a loss in market value.
+        Almost all investment assets are held at a brokerage firm that is a
+        member of <strong>SIPC</strong>. SIPC coverage has limits and doesn't
+        protect against a loss in market value.
       </p>
 
       <h3>Backups &amp; Continuity</h3>
@@ -113,8 +118,9 @@ export default function SecurityPolicy() {
 
       <h3>Incident Response</h3>
       <p>
-        If a security incident affects your data, we will notify you as
-        applicable law requires.
+        If a security incident affects personal data we hold, we will notify the
+        people affected, and any nonprofit whose donors' or members' data is
+        affected, as applicable law requires.
       </p>
 
       <h2>Privacy &amp; Data Use</h2>
