@@ -18,6 +18,10 @@ test("donors and nonprofits are promised the same grant schedule and default all
   );
   expect(schedules[0]).toBeDefined();
   expect(schedules[1]).toBe(schedules[0]);
+  for (const t of pages)
+    expect(t).toContain(
+      "made in installments against an approved project budget"
+    );
 
   const defaults = pages.map(
     (t) => t.match(/all donations are allocated to (\w+)\./)?.[1]

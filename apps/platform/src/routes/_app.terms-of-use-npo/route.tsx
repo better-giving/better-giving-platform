@@ -58,7 +58,7 @@ export default function TermsNonprofits() {
         endowment fund (or quasi-endowment) (hereinafter the “<b>Fund</b>”) to
         support NPOs with sustainable grant funding, at Better Giving’s sole
         discretion. Please read this Agreement carefully as these Terms explain
-        our commitments to you and our requirements of you as a NPO.
+        our commitments to you and our requirements of you as an NPO.
       </p>
 
       <p>
@@ -86,11 +86,12 @@ export default function TermsNonprofits() {
         discretion. As set out in Section 9(d), a change takes effect seven (7)
         days after we post it, unless the posting states a later date. Earlier
         versions of these Terms remain available: the version effective from
-        October 23, 2026 until January 4, 2027 at{" "}
+        October 23, 2026 until {EFFECTIVE} at{" "}
         <Link to={href("/terms-of-use-npo-2026-10")}>
           Nonprofit Terms of Use (October 2026)
         </Link>
-        , and the version effective October 25, 2024 at{" "}
+        , and the version effective from October 25, 2024 until October 23, 2026
+        at{" "}
         <Link to={href("/terms-of-use-npo-2024")}>
           Nonprofit Terms of Use (October 2024)
         </Link>
@@ -107,7 +108,7 @@ export default function TermsNonprofits() {
       <p>
         The headings and subheadings are for reference only and do not limit the
         terms or application of the applicable section. Your trust is very
-        important to us. If you have questions about this Agreement please
+        important to us. If you have questions about this Agreement, please
         contact {EMAILS.hi}.
       </p>
 
@@ -265,11 +266,11 @@ export default function TermsNonprofits() {
                 </li>
                 <li>
                   You must promptly update and notify us in case of any changes
-                  to your status as a NPO, and/or if the Internal Revenue
+                  to your status as an NPO, and/or if the Internal Revenue
                   Service or any state, local or national government agency
                   initiates an inquiry into your status. You agree to provide
                   any information that we may reasonably request related to your
-                  status as a NPO in good standing. NPOs may be required to
+                  status as an NPO in good standing. NPOs may be required to
                   submit information to us which allows us to validate their
                   continued eligibility to use the Platform. We reserve the
                   right to deny or revoke NPO status to any organization that
@@ -344,7 +345,7 @@ export default function TermsNonprofits() {
             <li>
               You will be eligible to receive grants in accordance with this
               Agreement only after we have reviewed your submitted information
-              and materials and approved you as a NPO.
+              and materials and approved you as an NPO.
             </li>
             <li>
               We reserve the right to request any additional information we may
@@ -365,19 +366,19 @@ export default function TermsNonprofits() {
             <li>
               NPOs bear sole responsibility for complying with all laws, rules
               and regulations applicable to your activities under this Agreement
-              and to your status as a NPO and public charity. You understand
-              that you may have obligations to register under state charitable
-              solicitation laws. You agree that we have no liability for your
-              failure to register properly. You agree to bear all costs
-              associated with your compliance with such requirements. You agree
-              that, for purposes of state charitable solicitation laws or
-              regulations, nothing in this Agreement is intended to cause Better
-              Giving in any way to act as a professional fundraiser or
-              fundraising counsel on your behalf.
+              and to your status as an NPO and, where it applies, as a public
+              charity. You understand that you may have obligations to register
+              under state charitable solicitation laws. You agree that we have
+              no liability for your failure to register properly. You agree to
+              bear all costs associated with your compliance with such
+              requirements. You agree that, for purposes of state charitable
+              solicitation laws or regulations, nothing in this Agreement is
+              intended to cause Better Giving in any way to act as a
+              professional fundraiser or fundraising counsel on your behalf.
             </li>
             <li>
               You hereby agree to promptly notify Better Giving in the event
-              there is any change to your status as a NPO, or ability to carry
+              there is any change to your status as an NPO, or ability to carry
               out the charitable purposes for which you have received grant
               disbursements.
             </li>
@@ -397,7 +398,7 @@ export default function TermsNonprofits() {
           <ol type="a">
             <li>
               You acknowledge that we make no promise that you will receive any
-              grants from us as a result of your status as a NPO.
+              grants from us as a result of your status as an NPO.
             </li>
             <li>
               You understand that Donors make their donations to Better Giving
@@ -427,7 +428,7 @@ export default function TermsNonprofits() {
             <li>
               On an ongoing basis, all grant recommendations made by Donors are
               reviewed and approved by Better Giving. All grant disbursements we
-              may make to you, will be made by direct bank transfer. As a
+              may make to you will be made by direct bank transfer. As a
               condition of receiving grants in accordance with the Agreement,
               you hereby represent and warrant that all bank account information
               provided to Better Giving pertains to bank account(s) held solely
@@ -572,8 +573,8 @@ export default function TermsNonprofits() {
                 <li>
                   <U>External Bank Transfer Fees</U>. External fees are applied
                   by the transacting banks when funds are granted out from
-                  Better Giving to a nonprofit bank account. These could include
-                  just the transaction costs, or, if required, currency exchange
+                  Better Giving to your bank account. These could include just
+                  the transaction costs, or, if required, currency exchange
                   costs.
                 </li>
                 <li>
@@ -604,8 +605,8 @@ export default function TermsNonprofits() {
               Better Giving hereunder; and our use, as contemplated by this
               Agreement, of materials or rights licensed hereunder, will not
               infringe the intellectual property rights or similar rights of any
-              third party; (vii) you will at all times comply with the terms and
-              conditions of this Agreement.
+              third party; and (vii) you will at all times comply with the terms
+              and conditions of this Agreement.
             </li>
             <li>
               You agree and acknowledge that all Donors who make grant
@@ -693,7 +694,7 @@ export default function TermsNonprofits() {
               LIABILITIES TO THIRD PARTIES ARISING FROM ANY SOURCE, NOR WILL WE
               BE RESPONSIBLE FOR ANY DAMAGE, LOSS, OR INJURY RESULTING FROM
               HACKING, TAMPERING, OR OTHER UNAUTHORIZED ACCESS OR USE OF THE
-              PLATFORM OR THE INFORMATION CONTAINED WITHIN IT. EVEN IF WE HAVE
+              PLATFORM OR THE INFORMATION CONTAINED WITHIN IT, EVEN IF WE HAVE
               BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES. OUR CUMULATIVE
               LIABILITY TO YOU FOR ALL CLAIMS ARISING FROM OR RELATING TO THIS
               AGREEMENT, INCLUDING, WITHOUT LIMITATION, ANY CAUSE OF ACTION
@@ -733,7 +734,7 @@ export default function TermsNonprofits() {
           </ol>
         </li>
         <li>
-          <h3 className="inline">Taxes.</h3> Notwithstanding your status as a
+          <h3 className="inline">Taxes.</h3> Notwithstanding your status as an
           NPO, you will be solely responsible for any and all taxes, duties,
           levies, charges or assessments applicable or payable in connection
           with any and all charitable grants made to you pursuant to this
@@ -756,7 +757,7 @@ export default function TermsNonprofits() {
           <ol type="a">
             <li>
               This Agreement becomes effective when you have accepted it by
-              following the instructions to register as a NPO on the Platform.
+              following the instructions to register as an NPO on the Platform.
               Once in effect, this Agreement will continue until terminated by
               either you or us.
             </li>
@@ -767,10 +768,10 @@ export default function TermsNonprofits() {
             </li>
             <li>
               Upon termination, we will deactivate the donation function to your
-              NPO on the Platform, as well as on any donation widgets and Donors
-              will no longer be able to donate to you. Better Giving will,
-              subject to the terms and conditions of this Agreement, grant any
-              donations made to you up until the date of termination.
+              NPO on the Platform, as well as on any donation widgets, and
+              Donors will no longer be able to donate to you. Better Giving
+              will, subject to the terms and conditions of this Agreement, grant
+              any donations made to you up until the date of termination.
             </li>
             <li>
               Once this Agreement is terminated, Better Giving will no longer
@@ -798,7 +799,7 @@ export default function TermsNonprofits() {
           <ol type="a">
             <li>
               This Agreement, together with any other documents incorporated
-              herein by reference constitutes the entire Agreement between us
+              herein by reference, constitutes the entire Agreement between us
               and supersedes all previous negotiations, understandings and
               agreements between us in relation to its subject matter.
             </li>
@@ -822,7 +823,7 @@ export default function TermsNonprofits() {
               Unless such a posting expressly states a later effective date, all
               amended terms shall automatically be effective and legally binding
               upon you seven (7) days after having been posted. Your
-              continuation as a NPO will constitute your complete consent and
+              continuation as an NPO will constitute your complete consent and
               acceptance to all such amended terms. If you do not accept the
               amended terms you may terminate this Agreement as set forth in
               Section 8 of this Agreement. Apart from such posting by us, this

@@ -69,7 +69,7 @@ export default function TermsDonors() {
         We may revise and update these Terms from time to time at our sole
         discretion. A change takes effect seven (7) days after we post it,
         unless the posting states a later date. The earlier version of these
-        Terms, effective from October 23, 2026 until January 4, 2027, remains
+        Terms, effective from October 23, 2026 until {EFFECTIVE}, remains
         available at{" "}
         <Link to={href("/terms-of-use-2026-10")}>
           Donor Terms of Use (October 2026)
@@ -163,15 +163,15 @@ export default function TermsDonors() {
             <li>
               <b>NPO Eligibility and Variance Power</b>. On an ongoing basis, we
               will take steps to confirm that each NPO you make grant
-              recommendations to, is registered as a public charity in good
+              recommendations to is registered as a public charity in good
               standing under Section 501(c)(3) of the Internal Revenue Code or
               in the case of non-U.S. organizations, recognized as the
               equivalent of a charitable organization by the appropriate
               regulatory and/or governmental agencies in the relevant
-              jurisdiction or, for a fiscally sponsored project, that it meets
-              the conditions of its Fiscal Sponsorship and Grant Agreement with
-              Better Giving. If circumstances make it impossible or
-              inappropriate to disburse funds to the recommended charitable
+              jurisdiction or, if it is a fiscally sponsored NPO in the United
+              States, meets the conditions of its Fiscal Sponsorship and Grant
+              Agreement with Better Giving. If circumstances make it impossible
+              or inappropriate to disburse funds to the recommended charitable
               organization, we may, at our sole discretion, select an alternate
               charitable organization to receive the grant. You acknowledge that
               the ultimate discretion in fulfilling a grant recommendation rests
@@ -311,7 +311,7 @@ export default function TermsDonors() {
             <li>
               Our failure to partially or fully exercise any right will not be
               considered a waiver of that right unless we so state in writing to
-              you. The waiver of any breach, shall not prevent a subsequent
+              you. The waiver of any breach shall not prevent a subsequent
               exercise of such right or be deemed a waiver of any subsequent
               breach of the same or any other term of this Agreement. Any
               remedies made available to us by the terms of this Agreement are
