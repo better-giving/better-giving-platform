@@ -10,13 +10,7 @@ type Toast = { type?: "success" | "error" | "info"; message: string };
 // card shows the component's only visible state.
 function Emit({ toasts }: { toasts: Toast[] }) {
   useEffect(() => {
-    // deferred by a tick: `Emit` is a child of `Toaster`, so its effect runs
-    // before ArkToaster subscribes to the manager, and a toast created first
-    // is never picked up.
-    const id = setTimeout(() => {
-      for (const t of toasts) show_toast(t);
-    }, 0);
-    return () => clearTimeout(id);
+    for (const t of toasts) show_toast(t);
   }, [toasts]);
   return null;
 }

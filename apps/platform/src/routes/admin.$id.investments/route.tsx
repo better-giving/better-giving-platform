@@ -46,55 +46,59 @@ function Page({ loaderData }: Route.ComponentProps) {
           <p className="text-sm font-medium text-gray-11">Investments</p>
           <HoverCard
             tip={
-              <HoverContent className="text-sm w-80 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-2rem)] overflow-y-auto scrollbars">
-                <span className="block mb-2 font-medium">
-                  Portfolio composition
-                </span>
-                <PieChart width={150} height={150} className="mx-auto">
-                  <Pie
-                    data={pie_data}
-                    dataKey="pct"
-                    nameKey="category"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={30}
-                    outerRadius={55}
-                    strokeWidth={0}
-                  >
-                    {pie_data.map((d) => (
-                      <Cell
-                        key={d.category}
-                        fill={
-                          category_colors[d.category as TickerCategory] ??
-                          category_colors.other
-                        }
-                      />
-                    ))}
-                  </Pie>
-                </PieChart>
-                {groups.map((g) => (
-                  <div key={g.category} className="mb-2 last:mb-0">
-                    <div className="flex items-center justify-between font-medium">
-                      <span className="flex items-center gap-1.5 capitalize">
-                        <span
-                          className="inline-block size-2.5 rounded-full"
-                          style={{
-                            backgroundColor:
-                              category_colors[g.category as TickerCategory] ??
-                              category_colors.other,
-                          }}
+              <HoverContent className="text-sm w-80 max-w-[calc(100vw-2rem)] max-h-(--available-height) flex flex-col">
+                <div className="min-h-0 overflow-y-auto scrollbars">
+                  <span className="block mb-2 font-medium">
+                    Portfolio composition
+                  </span>
+                  <PieChart width={150} height={150} className="mx-auto">
+                    <Pie
+                      data={pie_data}
+                      dataKey="pct"
+                      nameKey="category"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={30}
+                      outerRadius={55}
+                      strokeWidth={0}
+                    >
+                      {pie_data.map((d) => (
+                        <Cell
+                          key={d.category}
+                          fill={
+                            category_colors[d.category as TickerCategory] ??
+                            category_colors.other
+                          }
                         />
-                        {g.category.replace("_", " ")}
-                      </span>
-                      <span>{g.pct.toFixed(1)}%</span>
+                      ))}
+                    </Pie>
+                  </PieChart>
+                  {groups.map((g) => (
+                    <div key={g.category} className="mb-2 last:mb-0">
+                      <div className="flex items-center justify-between font-medium">
+                        <span className="flex items-center gap-1.5 capitalize">
+                          <span
+                            className="inline-block size-2.5 rounded-full"
+                            style={{
+                              backgroundColor:
+                                category_colors[g.category as TickerCategory] ??
+                                category_colors.other,
+                            }}
+                          />
+                          {g.category.replace("_", " ")}
+                        </span>
+                        <span>{g.pct.toFixed(1)}%</span>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
                 <HoverArrow />
               </HoverContent>
             }
           >
-            <CircleHelp className="text-gray-11 ml-1 icon-sm" />
+            <button type="button" aria-label="About Investments">
+              <CircleHelp className="text-gray-11 ml-1 icon-sm" />
+            </button>
           </HoverCard>
         </div>
         <div className="text-xl font-semibold">

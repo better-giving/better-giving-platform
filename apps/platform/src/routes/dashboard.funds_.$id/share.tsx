@@ -1,8 +1,9 @@
-import { Clipboard } from "@ark-ui/react/clipboard";
+import { use_copy } from "@better-giving/ui";
 import { share_links } from "#/components/share-btn";
 import { Address } from "#/components/supporter-campaign/parts";
 
 const COPIED_MS = 2000;
+const said = { copied: "Copied", failed: "Couldn't copy" };
 
 interface IShare {
   campaign: string;
@@ -11,33 +12,30 @@ interface IShare {
 
 /** a live campaign's link, to copy or to post */
 export function Share({ campaign, url }: IShare) {
+  const { result, copy } = use_copy(url, COPIED_MS);
+  const label = result ? said[result] : "Copy link";
   return (
     <section aria-labelledby="share-title" className="@container grid gap-4">
       <h2 id="share-title" className="text-2xl font-bold">
         Share your page
       </h2>
-      <Clipboard.Root value={url} timeout={COPIED_MS}>
-        <Clipboard.Context>
-          {({ copied }) => (
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <p className="grid min-h-13 min-w-0 flex-1 content-center rounded border border-input bg-surface px-4 py-3 text-sm wrap-anywhere select-all sm:text-base">
-                <span>
-                  <Address address={url.replace(/^https?:\/\//, "")} />
-                </span>
-              </p>
-              <Clipboard.Trigger
-                aria-label={copied ? "Copied" : "Copy link"}
-                className="btn btn-primary btn-lg sm:min-w-37"
-              >
-                {copied ? "Copied" : "Copy link"}
-              </Clipboard.Trigger>
-              <span role="status" className="sr-only">
-                {copied ? "Copied" : ""}
-              </span>
-            </div>
-          )}
-        </Clipboard.Context>
-      </Clipboard.Root>
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <p className="grid min-h-13 min-w-0 flex-1 content-center rounded border border-input bg-surface px-4 py-3 text-sm wrap-anywhere select-all sm:text-base">
+          <span>
+            <Address address={url.replace(/^https?:\/\//, "")} />
+          </span>
+        </p>
+        <button
+          type="button"
+          onClick={copy}
+          className="btn btn-primary btn-lg sm:min-w-37"
+        >
+          {label}
+        </button>
+        <span role="status" className="sr-only">
+          {result ? said[result] : ""}
+        </span>
+      </div>
       <ul className="grid grid-cols-5 gap-1 @2xl:gap-3">
         {share_links({ orgName: campaign, url }).map((x) => (
           <li key={x.name}>

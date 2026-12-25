@@ -53,8 +53,10 @@ describe("modal size set", () => {
     expect(unbounded).toEqual([]);
   });
 
-  test("the geometry escape hatch stays at one call site", () => {
+  test("the geometry escape hatch stays at two call sites", () => {
     expect(files_with('size="none"')).toEqual([
+      // the crop surface, sized by its image's shape: see `fixed-center` above
+      "apps/platform/src/components/img-editor/img-cropper.tsx",
       // the registry's phone drawer: an edge-anchored sheet, not a centered
       // content box
       "packages/ui/src/components/app-shell.tsx",

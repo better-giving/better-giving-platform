@@ -1,4 +1,3 @@
-import { Field as BaseField } from "@ark-ui/react/field";
 import {
   Avatar,
   Button,
@@ -504,13 +503,14 @@ function CampaignForm({
               classes={{
                 // a cell of the Increments subgrid: the "Amount" column header
                 // is the visible label
-                container: "grid w-24 grid-rows-subgrid row-span-2 sm:w-28",
+                container:
+                  "grid w-24 grid-rows-subgrid row-span-2 *:contents sm:w-28",
                 label: "sr-only",
                 input: "h-full font-medium",
               }}
               error={errors[`increments.${idx}.value`]}
             />
-            <BaseField.Root className="grid grid-rows-subgrid row-span-2">
+            <div className="grid grid-rows-subgrid row-span-2">
               <textarea
                 {...register(`increments.${idx}.label`)}
                 aria-label={`Description of suggested amount ${idx + 1}`}
@@ -518,7 +518,7 @@ function CampaignForm({
                 rows={1}
                 className="field-sizing-content w-full resize-none outline-ring rounded text-sm font-medium bg-surface px-4 py-3 border border-input hover:border-input-hover"
               />
-            </BaseField.Root>
+            </div>
           </>
         )}
       />

@@ -53,7 +53,7 @@ describe("Bank transfer form", () => {
 
     await expect
       .element(
-        screen.getByRole("checkbox", {
+        screen.getByRole("switch", {
           name: /cover 3rd party processing fees/i,
         })
       )

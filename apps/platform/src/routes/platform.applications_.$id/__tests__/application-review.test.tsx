@@ -456,7 +456,7 @@ describe("back to the list", () => {
     await expect
       .element(screen.getByText(/changing application status/i))
       .toBeVisible();
-    // zag listens for Escape a frame after the dialog opens
+    // the dialog takes Escape once it has painted
     await layer_ready();
     await userEvent.keyboard("{Escape}");
     await expect

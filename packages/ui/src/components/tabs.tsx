@@ -1,8 +1,22 @@
-import { Tabs as ArkTabs, useTabsContext } from "@ark-ui/react/tabs";
-import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
+import {
+  TabsList,
+  TabsPanel,
+  TabsTab,
+  Tabs as UiTabs,
+} from "@ui-sdk/react/tabs";
+import {
+  type ComponentProps,
+  createContext,
+  type KeyboardEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 /** full literal class strings, never composed: tailwind v4 is a jit over
- *  source text. ark marks the active trigger with `data-selected`. the list
+ *  source text. UI SDK marks the active trigger with `data-selected`. the list
  *  is the `group/list` its tabs read `data-size`, `data-stretch` and
  *  `data-scroll` from, so a tab has no size prop of its own. */
 const list_class = "group/list gap-1 border-be border-hairline";
@@ -35,7 +49,7 @@ const tab_class = [
   // only the selected tab overlaps the hairline there
   "forced-colors:mbe-0 forced-colors:border-[Canvas] forced-colors:data-[selected]:-mbe-px forced-colors:data-[selected]:border-[Highlight]",
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-  "disabled:cursor-not-allowed disabled:opacity-60",
+  "data-disabled:cursor-not-allowed data-disabled:opacity-60",
   // the hit area: --ds-hit-target tall and at least that wide, centered on the
   // tab, drawn size unchanged (44px on a coarse pointer, as button-css does)
   "after:absolute after:content-[''] after:inset-[min(0px,calc((100%_-_var(--ds-hit-target))/2))]",
@@ -45,15 +59,78 @@ const tab_class = [
 ].join(" ");
 const panel_class = "pbs-4 focus-visible:outline-2 focus-visible:outline-ring";
 
-type RootProps = Omit<ComponentProps<typeof ArkTabs.Root>, "className"> & {
+/** what the list reads from the set around it */
+const TabsContext = createContext<{
+  value: string | null;
+  select: (value: string) => void;
+  vertical: boolean;
+  manual: boolean;
+  loop: boolean;
+} | null>(null);
+
+type RootProps = Omit<ComponentProps<"div">, "className" | "defaultValue"> & {
+  /** the selected tab, held by the caller. null selects none. */
+  value?: string | null;
+  /** the tab selected first; without it none is. */
+  defaultValue?: string | null;
+  onValueChange?: (details: { value: string }) => void;
+  /** the arrow keys that move between tabs: left and right, or up and down.
+   *  @default "horizontal" */
+  orientation?: "horizontal" | "vertical";
+  /** `manual`: an arrow key moves focus, and Enter or Space selects.
+   *  @default "automatic" */
+  activationMode?: "automatic" | "manual";
+  /** arrow keys go on from the last tab to the first. @default true */
+  loopFocus?: boolean;
   /** appended last. */
   classes?: string;
 };
 
 /** the tab set. uncontrolled with `defaultValue`, controlled with `value` and
- *  `onValueChange`. arrow keys move between tabs, Home and End jump. */
-export function Tabs({ classes = "", ...props }: RootProps) {
-  return <ArkTabs.Root className={classes} {...props} />;
+ *  `onValueChange`. arrow keys move between tabs, Home and End jump. it holds
+ *  the selection itself: UI SDK, left to hold it, selects the first tab when
+ *  no other is. */
+export function Tabs({
+  classes = "",
+  value: held,
+  defaultValue = null,
+  onValueChange,
+  orientation = "horizontal",
+  activationMode = "automatic",
+  loopFocus = true,
+  ...props
+}: RootProps) {
+  const [own, set_own] = useState(defaultValue);
+  const value = held === undefined ? own : held;
+  const select = (next: string) => {
+    if (next === value) return;
+    set_own(next);
+    onValueChange?.({ value: next });
+  };
+  return (
+    <TabsContext
+      value={{
+        value,
+        select,
+        vertical: orientation === "vertical",
+        manual: activationMode === "manual",
+        loop: loopFocus,
+      }}
+    >
+      <UiTabs
+        className={classes}
+        {...props}
+        value={value}
+        orientation={orientation}
+        onValueChange={(next, details) => {
+          // UI SDK never moves the selection itself: a caller that holds `value`
+          // may keep the old one
+          details.cancel();
+          if (next !== null) select(next);
+        }}
+      />
+    </TabsContext>
+  );
 }
 
 /** scrolls the selected tab into view inside its own row and nowhere else:
@@ -88,7 +165,7 @@ function show_tab(row: HTMLElement, how: "center" | "nearest") {
     });
 }
 
-type ListProps = Omit<ComponentProps<typeof ArkTabs.List>, "className"> & {
+type ListProps = Omit<ComponentProps<"div">, "className"> & {
   classes?: string;
   /** `md` is 38px tall at 14px, `sm` 30px at 12px. */
   size?: "md" | "sm";
@@ -115,11 +192,14 @@ export function TabList({
   size = "md",
   stretch,
   scroll,
+  onKeyDown,
   ...props
 }: ListProps) {
   const scrolls = scroll === true;
   const stretches = stretch === true && !scrolls;
-  const { value } = useTabsContext();
+  const set = useContext(TabsContext);
+  if (!set) throw new Error("TabList must be inside Tabs.");
+  const { value } = set;
   const wrapper = useRef<HTMLDivElement>(null);
   const mounted = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: it runs when the selected tab changes, which it reads from the DOM
@@ -142,12 +222,45 @@ export function TabList({
       mounted.current = false;
     };
   }, []);
+  /** UI SDK's arrow keys stop on a disabled tab; these pass over it. a key
+   *  taken here is not handled again there. */
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    onKeyDown?.(e);
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    const tabs = [
+      ...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'),
+    ];
+    const from = tabs.indexOf(e.target as HTMLElement);
+    if (from < 0) return;
+    const before = tabs.slice(0, from);
+    const after = tabs.slice(from + 1);
+    const rtl = getComputedStyle(e.currentTarget).direction === "rtl";
+    const [back, on] = set.vertical
+      ? ["ArrowUp", "ArrowDown"]
+      : rtl
+        ? ["ArrowRight", "ArrowLeft"]
+        : ["ArrowLeft", "ArrowRight"];
+    // the tabs in the order the key tries them
+    let order: HTMLElement[];
+    if (e.key === "Home") order = tabs;
+    else if (e.key === "End") order = tabs.reverse();
+    else if (e.key === on) order = [...after, ...(set.loop ? before : [])];
+    else if (e.key === back)
+      order = [...before.reverse(), ...(set.loop ? after.reverse() : [])];
+    else return;
+    e.preventDefault();
+    const next = order.find((tab) => tab.ariaDisabled !== "true");
+    if (!next) return;
+    next.focus();
+    if (!set.manual) set.select(next.dataset.value as string);
+  };
   const list = (
-    <ArkTabs.List
+    <TabsList
       className={`${list_class} ${scrolls ? list_scroll : stretches ? list_stretch : list_flex}${scrolls ? "" : ` ${classes}`}`}
       data-size={size}
       data-stretch={stretches ? "" : undefined}
       data-scroll={scrolls ? "" : undefined}
+      onKeyDown={move}
       {...props}
     />
   );
@@ -160,22 +273,41 @@ export function TabList({
   );
 }
 
-type TabProps = Omit<ComponentProps<typeof ArkTabs.Trigger>, "className"> & {
+type TabProps = Omit<ComponentProps<"button">, "className" | "value"> & {
   value: string;
   classes?: string;
   children?: ReactNode;
 };
 
 export function Tab({ classes = "", ...props }: TabProps) {
-  return <ArkTabs.Trigger className={`${tab_class} ${classes}`} {...props} />;
+  return (
+    <TabsTab
+      className={`${tab_class} ${classes}`}
+      data-value={props.value}
+      {...props}
+    />
+  );
 }
 
-type PanelProps = Omit<ComponentProps<typeof ArkTabs.Content>, "className"> & {
+type PanelProps = Omit<ComponentProps<"div">, "className"> & {
   /** the `value` of the tab that shows this panel. */
   value: string;
+  /** false takes the panel out of the page while its tab is not selected, and
+   *  what was typed in it goes too. @default true */
+  keepMounted?: boolean;
   classes?: string;
 };
 
-export function TabPanel({ classes = "", ...props }: PanelProps) {
-  return <ArkTabs.Content className={`${panel_class} ${classes}`} {...props} />;
+export function TabPanel({
+  classes = "",
+  keepMounted = true,
+  ...props
+}: PanelProps) {
+  return (
+    <TabsPanel
+      className={`${panel_class} ${classes}`}
+      keepMounted={keepMounted}
+      {...props}
+    />
+  );
 }

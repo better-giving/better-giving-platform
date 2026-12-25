@@ -312,7 +312,7 @@ describe("funds — filter and display", () => {
       screen.getByRole("combobox", { name: "Creator", exact: true }).query()
     ).toBeNull();
     await expect
-      .element(screen.getByText("Supporter Drive"))
+      .element(screen.getByText("Supporter Drive", { exact: true }))
       .toBeInTheDocument();
     expect(screen.getByText("Our Gala Fund").query()).toBeNull();
 
@@ -336,7 +336,7 @@ describe("funds — filter and display", () => {
     const screen = await render_funds(npo.id);
 
     await expect
-      .element(screen.getByText("Community Fund"))
+      .element(screen.getByText("Community Fund", { exact: true }))
       .toBeInTheDocument();
   });
 
@@ -426,7 +426,7 @@ describe("funds — opt out", () => {
     // profile page shows the fund before opt-out
     let screen = await render_profile(npo.id);
     await expect
-      .element(screen.getByText("Community Drive"))
+      .element(screen.getByText("Community Drive", { exact: true }))
       .toBeInTheDocument();
     await cleanup();
 
@@ -434,7 +434,7 @@ describe("funds — opt out", () => {
     screen = await render_funds(npo.id, { ...MOCK_USER, endowments: [npo.id] });
 
     await expect
-      .element(screen.getByText("Community Drive"))
+      .element(screen.getByText("Community Drive", { exact: true }))
       .toBeInTheDocument();
 
     vi.mocked(dataWithSuccess).mockClear();
@@ -470,7 +470,7 @@ describe("funds — opt out", () => {
       )
       .not.toBeInTheDocument();
     await expect
-      .element(screen.getByText("Community Drive"))
+      .element(screen.getByText("Community Drive", { exact: true }))
       .toBeInTheDocument();
     expect(dataWithSuccess).not.toHaveBeenCalled();
 
@@ -489,7 +489,7 @@ describe("funds — opt out", () => {
     ).click();
 
     await expect
-      .element(screen.getByText("Community Drive"))
+      .element(screen.getByText("Community Drive", { exact: true }))
       .not.toBeInTheDocument();
     expect(dataWithSuccess).toHaveBeenCalledWith(
       null,
@@ -548,7 +548,9 @@ describe("funds — opt out", () => {
     );
 
     try {
-      await expect.element(screen.getByText("Held Drive")).toBeInTheDocument();
+      await expect
+        .element(screen.getByText("Held Drive", { exact: true }))
+        .toBeInTheDocument();
       await screen
         .getByRole("button", { name: /leave campaign held drive/i })
         .click();
@@ -583,7 +585,7 @@ describe("funds — opt out", () => {
     }
 
     await expect
-      .element(screen.getByText("Held Drive"))
+      .element(screen.getByText("Held Drive", { exact: true }))
       .not.toBeInTheDocument();
     expect(posts.n).toBe(1);
     expect(vi.mocked(enqueue)).toHaveBeenCalledTimes(1);
@@ -611,7 +613,9 @@ describe("funds — opt out", () => {
       endowments: [npo.id],
     });
 
-    await expect.element(screen.getByText("Solo Fund")).toBeInTheDocument();
+    await expect
+      .element(screen.getByText("Solo Fund", { exact: true }))
+      .toBeInTheDocument();
 
     await screen
       .getByRole("button", { name: /leave campaign solo fund/i })
@@ -628,7 +632,9 @@ describe("funds — opt out", () => {
     ).click();
 
     // fund disappears from supporter view
-    await expect.element(screen.getByText("Solo Fund")).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText("Solo Fund", { exact: true }))
+      .not.toBeInTheDocument();
     await cleanup();
 
     // fund deactivated — profile page won't show it (published filter requires active)

@@ -85,11 +85,11 @@ describe("Slider", () => {
     focus(thumb.element());
 
     await userEvent.keyboard("{ArrowRight}");
-    await expect.element(thumb).toHaveAttribute("aria-valuenow", "15");
+    await expect.element(thumb).toHaveValue("15");
     await userEvent.keyboard("{ArrowRight}");
-    await expect.element(thumb).toHaveAttribute("aria-valuenow", "20");
+    await expect.element(thumb).toHaveValue("20");
     await userEvent.keyboard("{ArrowLeft}");
-    await expect.element(thumb).toHaveAttribute("aria-valuenow", "15");
+    await expect.element(thumb).toHaveValue("15");
     expect(seen).toEqual([15, 20, 15]);
   });
 
@@ -152,16 +152,16 @@ describe("Slider", () => {
 
     focus(lower.element());
     await userEvent.keyboard("{ArrowRight}");
-    await expect.element(lower).toHaveAttribute("aria-valuenow", "50");
+    await expect.element(lower).toHaveValue("50");
     await userEvent.keyboard("{ArrowRight}");
-    await expect.element(lower).toHaveAttribute("aria-valuenow", "50");
-    await expect.element(upper).toHaveAttribute("aria-valuenow", "50");
+    await expect.element(lower).toHaveValue("50");
+    await expect.element(upper).toHaveValue("50");
 
     focus(upper.element());
     await userEvent.keyboard("{ArrowLeft}");
-    await expect.element(upper).toHaveAttribute("aria-valuenow", "50");
+    await expect.element(upper).toHaveValue("50");
     await userEvent.keyboard("{ArrowRight}");
-    await expect.element(upper).toHaveAttribute("aria-valuenow", "60");
+    await expect.element(upper).toHaveValue("60");
   });
 
   test("submits with its form only when named: one name, a shared name, or a pair", async () => {
@@ -198,9 +198,9 @@ describe("Slider", () => {
 
   describe("pointer", () => {
     const row_of = (container: Element) =>
-      container.querySelector('[data-part="control"]') as HTMLElement;
+      container.querySelector('[data-slot="slider-control"]') as HTMLElement;
     const now = (thumb: { element: () => Element }) =>
-      Number(thumb.element().getAttribute("aria-valuenow"));
+      Number((thumb.element() as HTMLInputElement).value);
 
     test("a press on the track moves the nearest thumb to it, and only that one", async () => {
       const screen = await render(
@@ -239,7 +239,9 @@ describe("Slider", () => {
       );
       const thumb = screen.getByRole("slider", { name: "Years" });
       // the hidden input sits inside the thumb part
-      const part = thumb.element().closest('[data-part="thumb"]') as Element;
+      const part = thumb
+        .element()
+        .closest('[data-slot="slider-thumb"]') as Element;
       const row = row_of(screen.container);
       const t = part.getBoundingClientRect();
       const r = row.getBoundingClientRect();
@@ -284,7 +286,7 @@ describe("Slider", () => {
     const thumb = screen.getByRole("slider", { name: "Years" });
     focus(thumb.element());
     await userEvent.keyboard("{ArrowRight}");
-    await expect.element(thumb).toHaveAttribute("aria-valuenow", "10");
+    await expect.element(thumb).toHaveValue("10");
     expect(seen).toEqual([]);
   });
 });

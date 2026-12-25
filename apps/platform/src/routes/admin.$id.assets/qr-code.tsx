@@ -1,8 +1,8 @@
-import { QrCode as Ark } from "@ark-ui/react/qr-code";
 import { Group, Tab, TabList, TabPanel, Tabs } from "@better-giving/ui";
 import { ArrowDownToLineIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import org_building from "#/assets/icons/org-building.svg";
+import { Qr } from "#/components/qr";
 import { break_at_slashes, UrlText } from "#/components/url-text";
 
 type QRCodeType = "profile" | "donation" | "campaign";
@@ -118,19 +118,15 @@ export function QrCode({
 
   const panel = (tab: (typeof tabs)[number]) => (
     <>
-      <Ark.Root
+      <Qr
+        id="qr-code-svg"
         value={urls[tab.id]}
-        pixelSize={256}
-        encoding={{ ecc: "H" }}
-        ids={{ frame: "qr-code-svg" }}
-        className="relative bg-white w-fit"
-        style={{ color }}
+        ecc="H"
+        color={color}
+        className="w-64 h-64"
       >
-        <Ark.Frame className="w-64 h-64 fill-current">
-          <Ark.Pattern />
-        </Ark.Frame>
         {show_logo && (
-          <Ark.Overlay className="bg-white p-1">
+          <div className="bg-white p-1">
             <img
               ref={logo_ref}
               src={logo_src}
@@ -139,9 +135,9 @@ export function QrCode({
               height={48}
               onError={() => set_failed_logo(logo)}
             />
-          </Ark.Overlay>
+          </div>
         )}
-      </Ark.Root>
+      </Qr>
       <p className="text-sm text-gray-11 mt-1">
         {tab.name}:{" "}
         {link_url ? (

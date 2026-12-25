@@ -187,6 +187,21 @@ test("copying the link takes the public address and says so", async () => {
   write.mockRestore();
 });
 
+test("a link the browser won't copy is not called copied", async () => {
+  const write = vi
+    .spyOn(navigator.clipboard, "writeText")
+    .mockRejectedValue(new Error("refused"));
+  const { screen } = await open(AS.live);
+  press(screen, "Copy link");
+  await expect
+    .element(screen.getByRole("button", { name: "Couldn't copy" }))
+    .toBeVisible();
+  await expect
+    .element(screen.getByRole("status").filter({ hasText: "Couldn't copy" }))
+    .toBeInTheDocument();
+  write.mockRestore();
+});
+
 describe("messages from the nonprofit", () => {
   test("a declined page leads with the message, in quotes", async () => {
     const { screen } = await open({
@@ -229,7 +244,8 @@ describe("messages from the nonprofit", () => {
     const notice = screen.getByRole("region", {
       name: `${NPO} declined your changes`,
     });
-    await expect.element(notice).toHaveTextContent(`${text}Edit campaign`);
+    // the tip on Dismiss keeps its hidden text after this
+    await expect.element(notice).toMatchTextContent(`${text}Edit campaign`);
     press(screen, "Dismiss");
     expect(on_action).toHaveBeenCalledExactlyOnceWith("dismiss");
   });

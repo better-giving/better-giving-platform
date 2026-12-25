@@ -1,5 +1,5 @@
-import { Field } from "@ark-ui/react/field";
 import { valibotResolver } from "@hookform/resolvers/valibot";
+import { useId } from "react";
 import { useController, useForm } from "react-hook-form";
 import { useFetcher, useSearchParams } from "react-router";
 import * as v from "valibot";
@@ -46,6 +46,7 @@ interface FV extends v.InferOutput<typeof schema> {}
 
 function Content(props: IContent) {
   const fetcher = useFetcher({ key: "bal-mov" });
+  const amount_id = useId();
 
   const {
     handleSubmit,
@@ -72,12 +73,13 @@ function Content(props: IContent) {
     >
       <h4 className="mb-2">Payout threshold</h4>
 
-      <Field.Root className="grid my-4">
-        <Field.Label className="mb-1">
+      <div className="grid my-4">
+        <label htmlFor={amount_id} className="mb-1">
           Amount
           <span className="text-destructive-subtle-fg"> *</span>
-        </Field.Label>
+        </label>
         <input
+          id={amount_id}
           placeholder="e.g. $ 100"
           name={field.name}
           onBlur={field.onBlur}
@@ -87,7 +89,7 @@ function Content(props: IContent) {
         <span className="text-destructive-subtle-fg text-xs text-right empty:hidden mt-1">
           {errors.amount?.message}
         </span>
-      </Field.Root>
+      </div>
       <button
         type="submit"
         disabled={fetcher.state !== "idle" || !isDirty}

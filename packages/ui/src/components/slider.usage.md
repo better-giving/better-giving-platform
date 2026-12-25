@@ -1,10 +1,10 @@
 # slider
 
-Registry item `slider` (file: `components/slider.tsx`). Needs the `tokens` item, `react` and `@ark-ui/react`. The plain-CSS look is `slider-css`.
+Registry item `slider` (file: `components/slider.tsx`). Needs the `tokens` item, `react`, `@ui-sdk/react` and `@ui-sdk/core`. The plain-CSS look is `slider-css`.
 
 ## API
 
-`import { Slider } from "./components/slider"`. One item for a number, a pair and a named scale, in the field anatomy, on Ark UI's slider.
+`import { Slider } from "./components/slider"`. One item for a number, a pair and a named scale, in the field anatomy, on UI SDK's slider.
 
 ```tsx
 <Slider
@@ -21,7 +21,6 @@ Registry item `slider` (file: `components/slider.tsx`). Needs the `tokens` item,
 
 <Slider
   label="Gift size"
-  hint="The smallest and largest single gift to include."
   stops={["$1", "$5", "$10", "$25", "$100", "$500", "$1,000", "$10,000"]}
   value={bounds}
   on_change={set_bounds}
@@ -42,7 +41,7 @@ Registry item `slider` (file: `components/slider.tsx`). Needs the `tokens` item,
 - `format(v)`: formats a value for the readout, the ends and `aria-valuetext`. Without it a value reads as its number. Not used with `stops`.
 - `show_readout`: draws the value at the end of the label row, a pair as "$25 – $500". Off by default. Use it when a number must be read without the thumbs.
 - `show_ends`: draws `min` and `max` (or the first and last stop) under the track's ends. Off by default.
-- `name`: adds hidden inputs, so the value submits with its form: one name for one thumb, and for two thumbs either one name given to both (lower first, read with `FormData.getAll`) or a pair. With `stops` the submitted value is the position. Without `name` nothing submits, and a form posts what it posted without the slider. A disabled slider submits nothing.
+- `name`: adds hidden inputs, so the value submits with its form: one name for one thumb, and for two thumbs either one name given to both (lower first, read with `FormData.getAll`) or a pair. With `stops` the submitted value is the position. Without `name` nothing submits, and a form posts what it posted without the slider. A disabled slider submits nothing. A reset of the form calls `on_change` with the first value the slider had. Take changes from `on_change`: React's `onChange` on the form does not hear a key or a drag on the slider.
 - `disabled`: range and thumb gray-9, label and readout gray-11, a not-allowed cursor, no thumb in the tab order, and keys and presses do nothing.
 - `classes`: appended last, on the root.
 
@@ -68,14 +67,18 @@ Each thumb's hit area is a square of `--ds-hit-target` on its `::after`, centred
 
 ## Keyboard
 
-Left and Down step a thumb down, Right and Up step it up, Page Up and Page Down move ten steps, Home and End go to the lowest and highest place the thumb can take (the other thumb's value, for a pair). Ark UI provides all of these. Pressing the label focuses the first thumb.
+Left and Down step a thumb down, Right and Up step it up, Page Up and Page Down move ten steps, Home and End go to the lowest and highest place the thumb can take (the other thumb's value, for a pair). On a right-to-left page the slider is mirrored, and Left and Right swap. Enter does nothing, so it never submits a form. Pressing the label focuses the first thumb.
 
 ## Accessibility
 
-- Each thumb is `role="slider"` with `aria-valuemin`, `aria-valuemax`, `aria-valuenow` and `aria-valuetext`. With two thumbs, each thumb's min and max are where it can go: the lower thumb's max is the upper's value.
+- Each thumb holds a native range input, whose role is `slider`, with `min`, `max`, its value and `aria-valuetext`. With two thumbs, each thumb's min and max are where it can go: the lower thumb's max is the upper's value.
 - One thumb is named by the label. Two thumbs sit in a `group` named by the label, each named by its `thumb_labels` entry.
 - Each thumb is described by the hint.
 - The readout and the ends are `aria-hidden`: each thumb already says its value.
+
+## From the Ark UI version
+
+This version runs on UI SDK, not Ark UI. A selector on Ark's `data-scope` or `data-part`, or on `aria-valuenow`, finds nothing now, and `[role="slider"]` finds the invisible range input, not the drawn thumb. Use `data-slot` (`slider-control`, `slider-track`, `slider-indicator`, `slider-thumb`), and read the value from the `input[type="range"]` in the thumb. Up and Down move a thumb too, and Page Up and Page Down move exactly ten steps, no longer rounded to a multiple of ten: from 47, Page Up goes to 57, not 60.
 
 ## Theming
 

@@ -395,8 +395,8 @@
    flex-shrink is baked in: these sit in flex rows beside text that would
    otherwise squeeze the target back under the floor.
    the button has no text node, so every call site MUST carry an aria-label
-   unless the underlying library already supplies one (zag's toast
-   CloseTrigger does). */
+   unless the underlying library already supplies one (some toast close
+   buttons do). */
 @utility glyph-btn {
   display: inline-flex;
   align-items: safe center;
@@ -543,7 +543,7 @@
   }
 }
 
-/* the link primitive: a run of text that navigates. ink, hover ink and focus —
+/* the link primitive: a run of text that navigates. ink, underline and focus —
    the whole of a text link's treatment — and nothing else. size, weight,
    spacing and display stay the caller's, the same split the type roles keep
    below.
@@ -551,9 +551,8 @@
    both rungs are the link roles', declared in the theme file: radix's text
    steps, 11 at rest and 12 hovered, in light and dark.
 
-   the hover is that colour shift and nothing else, in every context — an
-   underline that appears or disappears on hover is not this recipe. a RESTING
-   underline is still the caller's.
+   no underline at rest, in a sentence too: the ink tells it from the text. hover
+   and keyboard focus draw one, 2px off the text.
 
    no `:not([aria-disabled="true"])` guard on the hover, unlike the button
    variants: `styles/base.css` gives a disabled anchor `pointer-events: none`,
@@ -570,12 +569,15 @@
    the error ink in a destructive band. */
 @utility link {
   color: var(--link);
+  text-underline-offset: 2px;
   @media (hover: hover) and (pointer: fine) {
     &:hover {
       color: var(--link-hover);
+      text-decoration-line: underline;
     }
   }
   &:focus-visible {
+    text-decoration-line: underline;
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }

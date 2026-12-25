@@ -235,7 +235,7 @@ describe("Stripe form: initial load", () => {
     //fee coverage disabled by default
     await expect
       .element(
-        screen.getByRole("checkbox", {
+        screen.getByRole("switch", {
           name: /cover 3rd party processing fees/i,
         })
       )
@@ -283,7 +283,7 @@ describe("Stripe form: initial load", () => {
     );
 
     await expect.element(screen.getByRole("combobox")).toHaveValue("EUR");
-    // via ark's trigger: it sits over the input and would intercept a click there
+    // via the trigger: it sits over the input and would intercept a click there
     await screen.getByRole("button", { name: "Toggle suggestions" }).click();
     await expect
       .element(screen.getByRole("option", { name: "USD" }))
@@ -364,7 +364,7 @@ describe("Stripe form: initial load", () => {
 
     await expect
       .element(
-        screen.getByRole("checkbox", {
+        screen.getByRole("switch", {
           name: /cover 3rd party processing fees/i,
         })
       )
@@ -496,7 +496,7 @@ describe("Stripe form: initial load", () => {
 
     // open currency selector — all 3 currencies visible
 
-    // via ark's trigger: it sits over the input and would intercept a click there
+    // via the trigger: it sits over the input and would intercept a click there
 
     await screen.getByRole("button", { name: "Toggle suggestions" }).click();
     await expect
@@ -505,7 +505,7 @@ describe("Stripe form: initial load", () => {
 
     // type "EU" → the seam's client-side filter narrows to EUR, and the
     // selected USD is rehydrated alongside it: a selection the query drops has
-    // no label left for the input to fall back to (`internal/use-collection`)
+    // no label left for the input to fall back to (`internal/use-rows`)
     await screen.getByRole("combobox").fill("EU");
     await expect
       .element(screen.getByRole("option", { name: "EUR" }))
@@ -543,18 +543,16 @@ describe("Stripe form: initial load", () => {
       .element(screen.getByRole("radio", { name: /15%/i }))
       .not.toBeChecked();
 
-    // click a different percent via its label text — focus goes to the
-    // radio's hidden input, NOT to a text/number input that would highlight
-    // the row's bottom border.
+    // click a different percent via its text — focus goes to the radio, NOT
+    // to a text/number input that would highlight the row's bottom border.
     await screen.getByText("20%").click();
     await expect
       .element(screen.getByRole("radio", { name: /20%/i }))
       .toBeChecked();
 
-    // active element must be a radio input (not text/number)
-    const active = document.activeElement as HTMLInputElement | null;
-    expect(active?.tagName).toBe("INPUT");
-    expect(active?.type).toBe("radio");
+    await expect
+      .element(screen.getByRole("radio", { name: /20%/i }))
+      .toHaveFocus();
   });
 
   test("user selects frequency and submits", async () => {
@@ -799,7 +797,7 @@ describe("Stripe form: an express rail that can't be offered", () => {
 
     const dialog = screen.getByRole("dialog");
     await expect.element(dialog).toMatchTextContent(/donation went through/i);
-    const link = screen.getByRole("link", { name: /receipt/i });
+    const link = dialog.getByRole("link", { name: /receipt/i });
     await expect
       .element(link)
       .toHaveAttribute("href", "https://better.giving/donations/ord_1");
@@ -946,7 +944,9 @@ describe("Stripe form: an express rail that can't be offered", () => {
 
     await screen.getByTestId("express-stuck-custom").click();
 
-    const link = screen.getByRole("link", { name: /receipt/i });
+    const link = screen
+      .getByRole("dialog")
+      .getByRole("link", { name: /receipt/i });
     await expect
       .element(link)
       .toHaveAttribute("href", "https://npo.org/thanks");
@@ -993,12 +993,7 @@ describe("Stripe form: an express rail that can't be offered", () => {
 
     // monthly is a different flow shape — what's ineligible for one-time may
     // be fine here, so the rail gets another chance rather than staying hidden
-    // the ark radio input sits offscreen behind its label — click it natively
-    (
-      screen
-        .getByRole("radio", { name: /give monthly/i })
-        .element() as HTMLElement
-    ).click();
+    await screen.getByRole("radio", { name: /give monthly/i }).click();
     await expect
       .element(screen.getByRole("radio", { name: /give monthly/i }))
       .toBeChecked();

@@ -22,6 +22,17 @@
     text-wrap: pretty;
   }
 
+  /* an open dialog, sheet or drawer locks the page's scroll, and UI SDK writes
+     that same stable gutter in the root's `style`. the root pads by the
+     scrollbar's width instead: the page stays put and the scrim reaches the
+     window's edge. */
+  :root[style*="--scrollbar-width"][style*="scrollbar-gutter"] {
+    /* biome-ignore lint/complexity/noImportantStyles: over UI SDK's inline style */
+    scrollbar-gutter: auto !important;
+    /* biome-ignore lint/complexity/noImportantStyles: over an app's unlayered reset */
+    padding-right: var(--scrollbar-width) !important;
+  }
+
   /* a heading breaks evenly across its lines */
   h1,
   h2,

@@ -1,4 +1,3 @@
-import { Tabs as Ark } from "@ark-ui/react/tabs";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
@@ -7,6 +6,7 @@ import { Badge } from "./badge";
 import { Button } from "./button";
 import { MenuItem } from "./menu";
 import { PageHeader } from "./page-header";
+import { Tab, TabList, Tabs } from "./tabs";
 import type { Crumb } from "./top-bar";
 
 const parents: [Crumb, ...Crumb[]] = [{ label: "Programs", to: "/programs" }];
@@ -16,10 +16,10 @@ function At() {
 }
 
 const tab_list = (
-  <Ark.List>
-    <Ark.Trigger value="a">Alpha</Ark.Trigger>
-    <Ark.Trigger value="b">Beta</Ark.Trigger>
-  </Ark.List>
+  <TabList aria-label="Sections">
+    <Tab value="a">Alpha</Tab>
+    <Tab value="b">Beta</Tab>
+  </TabList>
 );
 
 const mount = (ui: React.ReactNode) =>
@@ -69,9 +69,9 @@ describe("PageHeader on a page with a sidebar entry", () => {
   test("tabs alone make the header, under the hidden h1", async () => {
     await page.viewport(1024, 800);
     const screen = await mount(
-      <Ark.Root defaultValue="a">
+      <Tabs defaultValue="a">
         <PageHeader title="Settings" tabs={tab_list} />
-      </Ark.Root>
+      </Tabs>
     );
     expect(screen.container.querySelector("header")).not.toBeNull();
     await expect
@@ -233,9 +233,9 @@ describe("PageHeader on a nested page", () => {
   test("tabs sit under the trail in the header", async () => {
     await page.viewport(1024, 800);
     const screen = await mount(
-      <Ark.Root defaultValue="a">
+      <Tabs defaultValue="a">
         <PageHeader parents={parents} title="Edit" tabs={tab_list} />
-      </Ark.Root>
+      </Tabs>
     );
     const h1 = screen.getByRole("heading", { level: 1 }).element();
     const tab = screen.getByRole("tab", { name: "Alpha" }).element();

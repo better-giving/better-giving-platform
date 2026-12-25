@@ -49,7 +49,7 @@ export const REGISTRY_SPELLINGS = {
     k("app-shell.tsx", "my", "[calc(0.5lh-var(--spacing)*2)]"),
     k("app-shell.tsx", "ms", "[calc(var(--spacing)*1.375)]"),
     k("app-shell.tsx", "ps", "[calc(var(--spacing)*2.875)]"),
-    k("avatar.tsx", "-ms", "[calc(var(--avatar-size)*0.25)]"),
+    k("avatar.tsx", "me", "[calc(var(--avatar-overlap)+var(--avatar-ring-w))]"),
     k("nav-list.tsx", "my", "[calc(0.5lh-var(--spacing)*2)]"),
     // the search input's icon inset: 10px icon inset + 20px icon + 8px gap, 38px
     k("form/input.tsx", "ps", "9.5"),

@@ -103,9 +103,9 @@ await screen.getByRole("option", { name: /canada/i }).click();
 
 If a combobox is non-editable and `clear()` throws, click it, read `combo.query()?.getAttribute("value") ?? ""`, and send `{Backspace}` in a loop with `userEvent.keyboard` (and name that component here).
 
-### Ark UI dialog Escape race
+### Dialog Escape race
 
-Ark UI's dismissable layer (zag-js) attaches its document `keydown` listener in a deferred `requestAnimationFrame`. A single `userEvent.keyboard("{Escape}")` right after render races registration and flakes. Retry inside `vi.waitFor` until unmounted:
+A dialog takes Escape and outside presses only once it has painted. A single `userEvent.keyboard("{Escape}")` right after render races that and flakes. Retry inside `vi.waitFor` until unmounted:
 
 ```tsx
 await vi.waitFor(() => {
@@ -116,7 +116,7 @@ await vi.waitFor(() => {
 });
 ```
 
-That synthetic event is not `cancelable`, so zag's `preventDefault()` is a no-op: fine for proving a dialog closes, wrong for proving a `busy` dialog *stays open*. For "stays open" assertions, await `layer_ready()` (`src/__tests__/fixtures/layer-ready.ts`), then press with `userEvent.keyboard("{Escape}")` (or dispatch with `cancelable: true`).
+That synthetic event is not `cancelable`, so the dialog's `preventDefault()` is a no-op: fine for proving a dialog closes, wrong for proving a `busy` dialog *stays open*. For "stays open" assertions, await `layer_ready()` (`src/__tests__/fixtures/layer-ready.ts`), then press with `userEvent.keyboard("{Escape}")` (or dispatch with `cancelable: true`).
 
 ### A press right after a route change
 
@@ -124,7 +124,7 @@ Test a single press, as a person makes it. When one press on a new route is inte
 
 ### Dialog backdrop blocking clicks
 
-Modals are **Ark UI** — `src/components/route-modal.tsx` renders `Dialog.Backdrop` as `fixed inset-0 bg-overlay z-scrim`, which Playwright's actionability check flags as intercepting pointer events. (Older test comments blame a "base-ui inert overlay"; Base UI is not a dependency, though the workaround is right.) For buttons/links inside dialogs, use a native DOM click:
+Modals are **UI SDK** dialogs: `packages/ui/src/components/modal.tsx` draws `DialogBackdrop` as `fixed inset-0 bg-overlay z-scrim`. When Playwright's actionability check says the backdrop intercepts a press on a button or link inside the dialog, use a native DOM click:
 
 ```tsx
 (screen.getByRole("button", { name: /proceed/i }).element() as HTMLElement).click();
@@ -178,7 +178,7 @@ Consequence: a file importing either module transitively without mocking it fail
 | `user.type(input, "text")` | `input.fill("text")` (use `type` only for special keys) |
 | `user.clear(combobox)` | `combobox.clear()` then `.fill()` directly on the locator |
 | `screen.unmount()` between renders | `await cleanup()` from `vitest-browser-react` — `unmount` leaves stale container divs |
-| click inside an Ark UI dialog times out | `(locator.element() as HTMLElement).click()` — native DOM click bypasses the `Dialog.Backdrop` overlay |
+| click inside a dialog times out | `(locator.element() as HTMLElement).click()` — native DOM click bypasses the `DialogBackdrop` overlay |
 | `.parentElement` on a locator | `(locator.element() as HTMLElement).parentElement` — `.element()` returns `SVGElement \| HTMLElement`, cast when needed |
 | `.element().click()` TS error | `.element()` returns `SVGElement \| HTMLElement`; cast to `HTMLElement` for `.click()`, `.closest()`, etc. |
 | `.not.toBeInTheDocument({ timeout })` | `toBeInTheDocument()` accepts 0 args — put timeout on `expect.element(loc, { timeout })` instead |

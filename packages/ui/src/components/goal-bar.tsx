@@ -1,4 +1,8 @@
-import { Progress } from "@ark-ui/react/progress";
+import {
+  Progress,
+  ProgressIndicator,
+  ProgressTrack,
+} from "@ui-sdk/react/progress";
 
 export interface IGoalBar {
   raised: number;
@@ -21,15 +25,17 @@ export function GoalBar({
   const max = goal > 0 ? goal : 1;
   const value = goal > 0 ? Math.min(raised, goal) : raised > 0 ? max : 0;
   return (
-    <Progress.Root value={value} max={max} className={`h-2 w-full ${classes}`}>
-      <Progress.Track
-        aria-label={label}
-        className="h-full w-full overflow-hidden rounded-full bg-gray-4 inset-shadow-track"
-      >
-        <Progress.Range
+    <Progress
+      value={value}
+      max={max}
+      aria-label={label}
+      className={`h-2 w-full ${classes}`}
+    >
+      <ProgressTrack className="h-full w-full overflow-hidden rounded-full bg-gray-4 inset-shadow-track">
+        <ProgressIndicator
           className={`h-full rounded-full bg-primary shadow-track-fill ${raised > 0 ? "min-w-1" : ""}`}
         />
-      </Progress.Track>
-    </Progress.Root>
+      </ProgressTrack>
+    </Progress>
   );
 }

@@ -432,7 +432,7 @@ describe("admin disables a form", () => {
     await screen.getByRole("link", { name: "Disable" }).click();
     await expect.element(screen.getByRole("dialog")).toBeVisible();
 
-    // dispatch Escape on the dialog element; ark listens via Content keydown
+    // a press inside the dialog, as from a focused control
     const dialog = screen.getByRole("dialog").element() as HTMLElement;
     dialog.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true })

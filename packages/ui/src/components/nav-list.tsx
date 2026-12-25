@@ -1,22 +1,21 @@
-import { Popover, usePopover } from "@ark-ui/react/popover";
-import { Portal } from "@ark-ui/react/portal";
-import { Tooltip } from "@ark-ui/react/tooltip";
+import {
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from "@ui-sdk/react/hover-card";
 import { ChevronRight } from "lucide-react";
 import {
   type ComponentProps,
   type ReactElement,
-  type SyntheticEvent,
-  useCallback,
-  useEffect,
   useId,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { Link, type LinkProps } from "react-router";
-import { use_theme_host } from "../helpers/theme-host";
 import { Badge } from "./badge";
-import { popup_anim, popup_shell } from "./popup";
+import { popup_anim, popup_text } from "./popup";
+import { Content, Tooltip } from "./tooltip";
 
 /** a link: `to` renders react-router's `Link`, `href` a plain `<a>`. */
 export type NavLink = {
@@ -102,10 +101,8 @@ const sub_link = `${row_box} text-gray-11 hover:not-aria-[current=true]:not-aria
 /** the chevron: right while closed (left under rtl), turned down while open */
 const chevron =
   "rtl:-scale-x-100 [[aria-expanded=true]>&]:rotate-90 [[aria-expanded=true]>&]:scale-x-100";
-/** the rail's flyout: the floating shell 8px in, at least 12rem. its start
- *  edge carries a strip back over the gap to the row, so the pointer crosses
- *  from the row to the flyout without leaving either */
-const flyout = `${popup_anim} relative min-inline-48 rounded-card border border-hairline bg-popover p-2 text-gray-12 shadow-floating z-floating before:absolute before:inset-y-0 before:-start-6.5 before:inline-6.5`;
+/** the rail's flyout: the floating shell 8px in, at least 12rem */
+const flyout = `${popup_anim} ${popup_text} min-inline-48 rounded-card border border-hairline bg-popover p-2 text-gray-12 shadow-floating`;
 /** the row from 768px; under it a 44px link in a sideways row, underlined in
  *  --primary and inked accent-11 when current, inked accent-11 on an accent-7
  *  underline as the ancestor, no fill pressed or pending. forced colors paint
@@ -326,287 +323,167 @@ const holds_current = (item: NavParent) => item.children.some((c) => c.current);
  *  focus, never on a press, which only follows the link; Tab moves into it.
  *  Escape closes it, however it opened: focus inside the flyout moves back to
  *  the link, focus on the link or anywhere else stays where it is. Enter on a
- *  flyout link follows it and closes it too, focus back on the link. Ark's
- *  popover holds the tab order into the portaled flyout, Escape from inside
- *  it, and a press or focus outside */
+ *  flyout link follows it and closes it too, focus back on the link */
 function RailParent({ item }: { item: NavParent }) {
-  const has_current = holds_current(item);
-  const [rtl, set_rtl] = useState(false);
   const [open, set_open] = useState(false);
-  const theme = use_theme_host(open);
-  const link = useRef<HTMLElement | null>(null);
-  const content = useRef<HTMLDivElement | null>(null);
-  // the focus Escape hands back to the link (or leaves on it) opens nothing;
-  // the link's next blur, or the pointer coming back, clears it
-  const escaped = useRef(false);
-  const leaving = useRef<number | undefined>(undefined);
-  useEffect(() => () => clearTimeout(leaving.current), []);
-  const show = () => {
-    clearTimeout(leaving.current);
-    if (open) return;
-    theme.place();
-    set_open(true);
-  };
-  // the pointer leaving the link for the flyout (or back) enters the other
-  // in the same dispatch, so the close waits one task. keyboard focus on the
-  // link or in the flyout keeps it open; the focus a click leaves on the link
-  // or on a flyout link does not, or the flyout would stay over the page it
-  // opened
-  const hide_soon = () => {
-    clearTimeout(leaving.current);
-    leaving.current = window.setTimeout(() => {
-      const active = document.activeElement;
-      const keyed =
-        !!active?.matches(":focus-visible") &&
-        (active === link.current || !!content.current?.contains(active));
-      if (keyed) return;
-      set_open(false);
-    });
-  };
-  // zag's placement is physical and its `dir` defaults to ltr: both follow
-  // the page's direction, read off the row as the pointer or focus reaches
-  // it. ark's types leave `dir` to its LocaleProvider
-  const zag_dir = { dir: rtl ? "rtl" : "ltr" };
-  const popover = usePopover({
-    ...zag_dir,
-    open,
-    onOpenChange: (e) => {
-      if (e.open) theme.place();
-      set_open(e.open);
-    },
-    autoFocus: false,
-    // zag would hand focus back to the link on every close, a hover's too:
-    // only Escape does, below
-    restoreFocus: false,
-    onEscapeKeyDown: () => {
-      // only a focus Escape lands on the link is held back: with focus
-      // elsewhere (the pointer opened it) nothing would clear the hold, and
-      // the next Tab onto the link would open nothing
-      const active = document.activeElement;
-      const inside = !!content.current?.contains(active);
-      escaped.current = inside || active === link.current;
-      if (inside) link.current?.focus({ preventScroll: true });
-    },
-    positioning: {
-      placement: rtl ? "left-start" : "right-start",
-      gutter: 8,
-      // the flyout's top 8px above the row's, as the frame draws it: its
-      // title 1px under the row's top
-      offset: { crossAxis: -8 },
-      getAnchorRect: rail_rect,
-      // a theme scope may clip with overflow, where body never did
-      strategy: "fixed",
-    },
-  });
-  // zag's trigger is a button opening a dialog: the link keeps its own role
-  // and is a disclosure of a nav, which no aria-haspopup value names. the
-  // flyout is not in the page while closed, so aria-controls waits for it.
-  // its handlers read nothing a link lacks
-  const { type: _type, ...button } = popover.getTriggerProps();
-  // zag's click toggles the flyout, and its pointerdown focuses the trigger
-  // on iOS and Safari, which would open it on a tap: a press on the link
-  // only follows it, so both stay off the link
-  const { onClick: _toggle, onPointerDown: _focus, ...rest } = button;
-  const trigger = {
-    ...rest,
-    "aria-haspopup": undefined,
-    "aria-controls": open ? button["aria-controls"] : undefined,
-  } as unknown as ComponentProps<"a">;
-  const reach = (el: HTMLElement) => set_rtl(is_rtl(el));
-  // Enter on a flyout link follows it and closes the flyout as Escape does,
-  // focus back on the link where the page stays: a click from the keyboard
-  // has no pointer detail, and a pointer's click closes it as it leaves
-  const close_after_key = (e: { detail: number }) => {
-    if (e.detail !== 0) return;
-    escaped.current = true;
-    set_open(false);
-    link.current?.focus({ preventScroll: true });
-  };
+  const flyout_id = useId();
+  const link = useRef<HTMLAnchorElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const [anchor] = useState(() => ({
+    getBoundingClientRect: () => rail_rect(link.current),
+  }));
+  const inside = () => !!content.current?.contains(document.activeElement);
+  // keyboard focus on the link or in the flyout holds it open; the focus a
+  // click leaves there does not, or it would stay over the page it opened
+  const keyed = () =>
+    (inside() || document.activeElement === link.current) &&
+    !!document.activeElement?.matches(":focus-visible");
   return (
-    <Popover.RootProvider value={popover} lazyMount unmountOnExit>
-      <Row
-        {...trigger}
-        ref={(el: HTMLAnchorElement | null) => {
-          link.current = el;
-          theme.anchor.current = el;
-        }}
-        item={as_link(item, false)}
-        link_class={row_link}
-        aria-current={has_current ? "true" : undefined}
-        onPointerEnter={(e) => {
-          if (!fine_pointer()) return;
-          reach(e.currentTarget);
-          escaped.current = false;
-          show();
-        }}
-        onPointerLeave={() => fine_pointer() && hide_soon()}
-        onFocus={(e) => {
-          reach(e.currentTarget);
-          // keyboard focus opens it; the focus a tap or a click gives the link
-          // does not, as the press only follows the link
-          if (!escaped.current && e.currentTarget.matches(":focus-visible"))
-            show();
-        }}
-        onBlur={(e) => {
-          trigger.onBlur?.(e);
-          escaped.current = false;
-        }}
-        // zag hears Escape from a frame after the flyout opens: the link,
-        // which holds focus from its first frame, closes it itself
-        onKeyDown={(e) => {
-          if (e.key !== "Escape" || !open) return;
-          escaped.current = true;
-          set_open(false);
-        }}
+    <HoverCard
+      open={open}
+      delay={0}
+      closeDelay={0}
+      onOpenChange={(next, details) => {
+        const hovered = details.reason === "trigger-hover";
+        if (
+          (next && hovered && !fine_pointer()) ||
+          (!next && hovered && keyed()) ||
+          // it stays open while the reader looks at another window
+          details.reason === "window-blur"
+        )
+          return details.cancel();
+        set_open(next);
+      }}
+    >
+      <HoverCardTrigger
+        ref={link}
+        render={
+          <Row
+            item={as_link(item, false)}
+            link_class={row_link}
+            aria-current={holds_current(item) ? "true" : undefined}
+            aria-expanded={open}
+            // closed, the flyout is not in the page
+            aria-controls={open ? flyout_id : undefined}
+          />
+        }
       />
-      {/* in the row's theme scope, so a themed rail's flyout keeps its look */}
-      <Portal container={theme.host}>
-        <Popover.Positioner>
-          {/* zag writes role="dialog" on the content: the flyout is a nav */}
-          <Popover.Content
-            asChild
-            role="navigation"
-            ref={content}
-            onPointerEnter={() => fine_pointer() && show()}
-            onPointerLeave={() => fine_pointer() && hide_soon()}
-          >
-            <nav aria-label={children_name(item)} className={flyout}>
-              <p aria-hidden="true" className="px-3 py-2 text-sm font-semibold">
-                {item.label}
-              </p>
-              <ul className="grid gap-0.5">
-                {item.children.map((child, i) => (
-                  <li key={i}>
-                    <Row
-                      item={child}
-                      link_class={sub_link}
-                      onClick={close_after_key}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          </Popover.Content>
-        </Popover.Positioner>
-      </Portal>
-    </Popover.RootProvider>
+      <HoverCardContent
+        ref={content}
+        id={flyout_id}
+        side="inline-end"
+        align="start"
+        sideOffset={8}
+        // the flyout's top 8px above the row's, as the frame draws it: its
+        // title 1px under the row's top
+        alignOffset={-8}
+        anchor={anchor}
+        render={<nav aria-label={children_name(item)} />}
+        className={flyout}
+        // the library holds the flyout open around any focus in it: a clicked
+        // link's is let go as the pointer leaves
+        onPointerLeave={() => {
+          if (inside() && !keyed())
+            (document.activeElement as HTMLElement).blur();
+        }}
+      >
+        <p aria-hidden="true" className="px-3 py-2 text-sm font-semibold">
+          {item.label}
+        </p>
+        <ul className="grid gap-0.5">
+          {item.children.map((child, i) => (
+            <li key={i}>
+              <Row
+                item={child}
+                link_class={sub_link}
+                in_flyout
+                // a click from the keyboard has no pointer detail; a pointer's
+                // click closes the flyout as it leaves
+                onClick={(e) => {
+                  if (e.detail === 0) set_open(false);
+                }}
+              />
+            </li>
+          ))}
+        </ul>
+      </HoverCardContent>
+    </HoverCard>
   );
 }
 
-/** the row, its end moved out to the rail's: the `<aside>` the nav sits in,
- *  whose padding would otherwise put the tip over the rail. outside one, the
- *  row itself */
-function rail_rect(link: unknown) {
-  if (!(link instanceof HTMLElement)) return null;
-  const row = link.getBoundingClientRect();
-  const rail = (link.closest("aside") ?? link).getBoundingClientRect();
-  return is_rtl(link)
-    ? {
-        x: rail.left,
-        y: row.y,
-        width: row.right - rail.left,
-        height: row.height,
-      }
-    : { x: row.x, y: row.y, width: rail.right - row.x, height: row.height };
+/** the row's box, at the width of the `<aside>` the nav sits in, whose padding
+ *  would otherwise put the flyout over the rail. outside one, the row itself */
+function rail_rect(link: HTMLElement | null) {
+  if (!link) return new DOMRect();
+  const { y, height } = link.getBoundingClientRect();
+  const { x, width } = (link.closest("aside") ?? link).getBoundingClientRect();
+  return new DOMRect(x, y, width, height);
 }
 
-/** the direction the row sits in, read off its parent: zag stamps its own
- *  `dir` on the trigger */
-const is_rtl = (link: Element) =>
-  getComputedStyle(link.parentElement ?? link).direction === "rtl";
-
 /** the row's name in the floating shell, 8px past the rail's edge: the label,
- *  and its count after a middle dot. the link is the trigger itself, so it
+ *  and its count, a gap between them. the link is the trigger itself, so it
  *  keeps its own name; the tip only shows it. */
 function Tip({ item, children }: { item: NavLink; children: ReactElement }) {
   const counted = (item.count ?? 0) > 0;
-  // zag's placement is physical and its `dir` (written on the link and the
-  // tip) defaults to ltr: both follow the page's direction, read as the row
-  // mounts and again as the pointer or focus reaches it. ark's types leave
-  // `dir` to its LocaleProvider, but Root hands it to zag
-  const [rtl, set_rtl] = useState(false);
-  const [open, set_open] = useState(false);
-  const theme = use_theme_host(open);
-  const read_dir = useCallback(
-    (link: HTMLElement | null) => {
-      theme.anchor.current = link;
-      if (link) set_rtl(is_rtl(link));
-    },
-    [theme.anchor]
-  );
-  const reread = (e: SyntheticEvent<HTMLElement>) => read_dir(e.currentTarget);
-  const zag_dir = { dir: rtl ? "rtl" : "ltr" };
   return (
-    <Tooltip.Root
-      {...zag_dir}
-      open={open}
-      onOpenChange={(e) => {
-        if (e.open) theme.place();
-        set_open(e.open);
-      }}
-      openDelay={50}
-      lazyMount
-      unmountOnExit
-      positioning={{
-        placement: rtl ? "left" : "right",
-        gutter: 8,
-        getAnchorRect: rail_rect,
-        // a theme scope may clip with overflow, where body never did
-        strategy: "fixed",
-      }}
+    <Tooltip
+      trigger="child"
+      side="inline-end"
+      close_on_press
+      tip={
+        <Content className="text-sm whitespace-nowrap">
+          {item.label}
+          {counted && (
+            <>
+              {" "}
+              <span className="ms-1 text-gray-11 tabular-nums">
+                {item.count}
+              </span>
+            </>
+          )}
+        </Content>
+      }
     >
-      <Tooltip.Trigger
-        asChild
-        ref={read_dir}
-        onPointerEnter={reread}
-        onFocus={reread}
-      >
-        {children}
-      </Tooltip.Trigger>
-      {/* in the row's theme scope, so a themed rail's tip keeps its look */}
-      <Portal container={theme.host}>
-        <Tooltip.Positioner>
-          <Tooltip.Content
-            className={`${popup_anim} ${popup_shell} text-sm whitespace-nowrap`}
-          >
-            {counted ? `${item.label} · ${item.count}` : item.label}
-          </Tooltip.Content>
-        </Tooltip.Positioner>
-      </Portal>
-    </Tooltip.Root>
+      {children}
+    </Tooltip>
   );
 }
 
 /** the icon, the label with its count on the first line, a parent's chevron,
- *  and the dot that
- *  stands in for the count where an ancestor has `data-collapsed` (the
- *  icon-only rail). each part carries `data-part` for that rail to style.
- *  a tooltip's trigger props and ref land on the link. */
+ *  and the dot that stands in for the count where an ancestor has
+ *  `data-collapsed` (the icon-only rail). each part carries `data-part` for
+ *  that rail to style. the tip's or the flyout's trigger props
+ *  and ref land on the link. */
 function Row({
   item,
   link_class,
   trail,
+  in_flyout = false,
   ...trigger
 }: {
   item: NavLink;
   link_class: string;
   /** after the label: a parent's chevron */
   trail?: ReactElement;
+  /** in the rail's flyout, which the rail's rules reach and must not style: no
+   *  part names, no dot */
+  in_flyout?: boolean;
 } & Omit<ComponentProps<"a">, "href" | "className" | "children">) {
   const counted = (item.count ?? 0) > 0;
+  const part = (name: string) => (in_flyout ? undefined : name);
   const body = (
     <>
       {item.icon}
-      <span data-part="label" className="lead-row min-inline-0 flex-1">
+      <span data-part={part("label")} className="lead-row min-inline-0 flex-1">
         <span>{item.label}</span>
         {counted && (
-          <span data-part="count" className="lead-1lh">
+          <span data-part={part("count")} className="lead-1lh">
             <Badge>{item.count}</Badge>
           </span>
         )}
       </span>
       {trail}
-      {counted && (
+      {counted && !in_flyout && (
         <span
           data-part="dot"
           aria-hidden="true"

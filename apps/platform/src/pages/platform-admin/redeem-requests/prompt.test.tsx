@@ -61,7 +61,7 @@ describe("redeem request verdict prompt", () => {
     await expect.element(dialog).toBeVisible();
     const press_escape = () =>
       document.dispatchEvent(
-        // cancelable, as a real key press is: ark holds the dialog by preventing it
+        // cancelable, as a real key press is: the dialog holds itself open by preventing it
         new KeyboardEvent("keydown", {
           key: "Escape",
           bubbles: true,
@@ -72,7 +72,7 @@ describe("redeem request verdict prompt", () => {
     press(screen.getByRole("button", { name: "Submit" }).element());
     const pending = screen.getByRole("button", { name: "Submitting…" });
     await expect.element(pending).toBeInTheDocument();
-    // spread over frames, so at least one lands after ark's deferred listener
+    // spread over frames, so at least one lands once the dialog listens
     for (let i = 0; i < 5; i++) {
       press_escape();
       await new Promise((r) => requestAnimationFrame(r));

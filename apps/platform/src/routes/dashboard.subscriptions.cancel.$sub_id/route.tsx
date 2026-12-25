@@ -1,4 +1,3 @@
-import { Dialog } from "@ark-ui/react/dialog";
 import { Actions, Field } from "@better-giving/ui";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { X } from "lucide-react";
@@ -37,18 +36,16 @@ function Content({ recipient_name }: { recipient_name: string }) {
         <p className="sm:text-xl font-bold text-center border-b border-hairline p-5">
           Cancel recurring donation
         </p>
-        <Dialog.CloseTrigger asChild>
-          <Link
-            aria-label="Close"
-            aria-disabled={busy}
-            preventScrollReset
-            replace
-            to=".."
-            className="btn btn-icon btn-secondary absolute top-1/2 right-4 -translate-y-1/2 aria-disabled:pointer-events-none"
-          >
-            <X className="icon-xl" />
-          </Link>
-        </Dialog.CloseTrigger>
+        <Link
+          aria-label="Close"
+          aria-disabled={busy}
+          preventScrollReset
+          replace
+          to=".."
+          className="btn btn-icon btn-secondary absolute top-1/2 right-4 -translate-y-1/2 aria-disabled:pointer-events-none"
+        >
+          <X className="icon-xl" />
+        </Link>
       </div>
 
       <p className="px-6 pb-4 text-gray-11 mt-4">
@@ -73,17 +70,15 @@ function Content({ recipient_name }: { recipient_name: string }) {
       </div>
 
       <Actions band>
-        <Dialog.CloseTrigger asChild>
-          <Link
-            to={".."}
-            aria-disabled={busy}
-            className="btn-secondary btn"
-            preventScrollReset
-            replace
-          >
-            Keep your support
-          </Link>
-        </Dialog.CloseTrigger>
+        <Link
+          to={".."}
+          aria-disabled={busy}
+          className="btn-secondary btn"
+          preventScrollReset
+          replace
+        >
+          Keep your support
+        </Link>
         <button disabled={busy} type="submit" className="btn btn-destructive">
           {busy ? "Canceling..." : "Cancel"}
         </button>

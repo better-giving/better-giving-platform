@@ -218,9 +218,9 @@ so leave it off. Duration is the one axis with no namespace to close: `duration-
 number and nothing fails, so a raw duration is caught by a sweep rather than by the compiler — don't write
 one. Keyframed enter/exit pairs are the six `--animate-*` shorthands: `animate-overlay-in`/`-out` (a scrim),
 `animate-popup-in`/`-out` (a dialog, menu, tooltip, toast), `animate-accordion-down`/`-up`. Each carries its
-own duration and curve, so never pair one with a `duration-*`. Driven by an Ark machine they take the state
-variant — `data-[state=open]:animate-popup-in data-[state=closed]:animate-popup-out`, both halves or the exit
-never fires. `Modal`, `Prompt` and `Toaster` already animate themselves; these are for a surface you build.
+own duration and curve, so never pair one with a `duration-*`. On a part that opens and closes they take the
+state variant — `data-open:animate-popup-in data-closed:animate-popup-out`, both halves or the exit never
+fires. `Modal`, `Prompt` and `Toaster` already animate themselves; these are for a surface you build.
 
 **A press is the one thing that is never transitioned.** The four filled button variants nudge
 `translateY(1px)` on `:active` and snap back — instantly, with no duration, because the ramp gives a

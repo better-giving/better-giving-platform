@@ -1,8 +1,8 @@
-import { RadioGroup } from "@ark-ui/react/radio-group";
 import { Field, LoadText, MaskedInput, RadioTiles } from "@better-giving/ui";
 import { ein } from "@better-giving/ui/masks";
 import { valibotResolver } from "@hookform/resolvers/valibot";
-import { type ReactNode, useState } from "react";
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { useController } from "react-hook-form";
 import type { FetcherWithComponents } from "react-router";
 import { useRemixForm } from "remix-hook-form";
@@ -46,7 +46,7 @@ const us_type_opts: { value: TUsType; label: string; description: string }[] = [
 ];
 
 const chip =
-  "flex items-center rounded-full border border-gray-7 px-4 py-2 text-sm font-semibold select-none cursor-pointer hover:not-data-[state=checked]:border-primary data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-fg data-focus-visible:outline-2 data-focus-visible:outline-offset-2 data-focus-visible:outline-ring";
+  "flex items-center rounded-full border border-gray-7 px-4 py-2 text-sm font-semibold select-none cursor-pointer hover:not-data-checked:border-primary data-checked:border-primary data-checked:bg-primary data-checked:text-primary-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 interface IIdentityForm {
   /** owned by the caller so it can read `duplicate` off `fetcher.data` and
@@ -82,6 +82,8 @@ export function IdentityForm({
   event,
 }: IIdentityForm) {
   const busy = fetcher.state !== "idle";
+  const base_id = useId();
+  const type_ref = useRef<HTMLDivElement>(null);
 
   const {
     register,
@@ -98,12 +100,10 @@ export function IdentityForm({
     defaultValues: values,
     submitConfig: { action, method: "post" },
     submitHandlers: {
-      onInvalid(errors, event) {
-        if (errors.o_type && event?.target instanceof HTMLFormElement) {
-          event.target
-            .querySelector<HTMLInputElement>(
-              'input[type="radio"][value="501c3"]'
-            )
+      onInvalid(errors) {
+        if (errors.o_type) {
+          type_ref.current
+            ?.querySelector<HTMLElement>('[role="radio"]')
             ?.focus();
         }
       },
@@ -127,46 +127,47 @@ export function IdentityForm({
   return (
     <>
       <fetcher.Form method="POST" onSubmit={handleSubmit} className={classes}>
-        <RadioGroup.Root
+        <p id={base_id} className="label mb-2">
+          Where are you based?
+        </p>
+        <RadioGroup
+          aria-labelledby={base_id}
           value={base}
-          onValueChange={(e) => {
-            if (e.value === "intl") {
+          onValueChange={(next) => {
+            if (next === "intl") {
               if (country.value === US_COUNTRY) country.onChange("");
               o_type.onChange("other");
             } else {
               o_type.onChange(us_type ?? null);
             }
           }}
+          className="flex flex-wrap gap-2"
         >
-          <RadioGroup.Label className="label mb-2">
-            Where are you based?
-          </RadioGroup.Label>
-          <div className="flex flex-wrap gap-2">
-            {base_opts.map((o) => (
-              <RadioGroup.Item key={o.value} value={o.value} className={chip}>
-                <RadioGroup.ItemText>{o.label}</RadioGroup.ItemText>
-                <RadioGroup.ItemHiddenInput />
-              </RadioGroup.Item>
-            ))}
-          </div>
-        </RadioGroup.Root>
+          {base_opts.map((o) => (
+            <Radio key={o.value} value={o.value} className={chip}>
+              {o.label}
+            </Radio>
+          ))}
+        </RadioGroup>
 
         {base === "us" ? (
           <>
             <p aria-hidden className="label mt-6 mb-2" data-required="true">
               Organization type
             </p>
-            <RadioTiles
-              label="Organization type"
-              className="[&_svg]:size-3.5"
-              hideLabel
-              items={us_type_opts}
-              value={us_type}
-              onValueChange={(t) => {
-                set_us_type(t);
-                o_type.onChange(t);
-              }}
-            />
+            <div ref={type_ref}>
+              <RadioTiles
+                label="Organization type"
+                className="[&_svg]:size-3.5"
+                hideLabel
+                items={us_type_opts}
+                value={us_type}
+                onValueChange={(t) => {
+                  set_us_type(t);
+                  o_type.onChange(t);
+                }}
+              />
+            </div>
             {errors.o_type && (
               <p role="alert" className="field-err mt-1">
                 Choose your organization type.

@@ -1103,8 +1103,8 @@ open*.
 still completes, still fires, and is invisible.
 
 Durations only: a 0.01ms curve has nothing to shape, so the easings are
-untouched. The marquee is outside the ladder (its duration comes from the Ark
-machine's own var) and carries its own `motion-reduce:animate-none`.
+untouched. The marquee is outside the ladder (its duration comes from its
+own length and speed) and carries its own `motion-reduce:animate-none`.
 
 ### A popup animates, on one named pair
 
@@ -1118,9 +1118,9 @@ classes. Both halves run at `duration-fast`, which is what the ladder's row for
 a popup opening already said.
 
 The one carve-out is a popup that unmounts on close. `RouteModal` closes by
-navigating, so the route is gone before Ark can flip `data-state` to closed,
-and a `data-[state=closed]:` class there would never fire, so it runs the enter
-half only, and its own comment says so. Decided 2026-09-08.
+navigating, so the route and its dialog are gone before the closing half can
+run, and only the enter half shows. Its own comment says so. Decided
+2026-09-08.
 
 ### What is still open
 
@@ -1305,13 +1305,13 @@ and the components beside them. `n/a` means the state does not apply to that con
    `aria-invalid` with the `--destructive` edge and say the predicate under the
    row (or once under a radio group).
 5. Rest here is a pair, not one state: off and `:checked`.
-6. Plus `data-[state=open]`, which the other controls have no equivalent of.
+6. Plus `data-open`, which the other controls have no equivalent of.
 7. `data-highlighted` is the keyboard equivalent of `:hover` and both are
-   painted; `data-[state=checked]` is the selected rung. A **disabled option has
-   no paint at all**: zag emits `data-disabled` and `option_cls` in
+   painted; `data-selected` is the selected rung. A **disabled option has
+   no paint at all**: UI SDK writes `data-disabled` and `option_cls` in
    `packages/ui/src/components/select/classes.ts` does not read it, so an
    unselectable row is indistinguishable from a selectable one.
-8. Two cues at two levels: the `SegmentGroup` draws the field's `focus-within`
+8. Two cues at two levels: `DateSegments` draws the field's `focus-within`
    ring, and the segment paints which of day/month/year the caret is on. A
    placeholder segment scopes its resting ink to `not-focus-visible` so the
    focused pair wins: the two rules are the same specificity, and the
@@ -1615,28 +1615,23 @@ read `var(--radius)` too, so a button and the field beside it share one corner
 
 ## The link primitive
 
-`link`, an `@utility` in `packages/ui/src/styles/utilities.css`: **ink, hover ink
-and focus, and nothing else.**
+`link`, an `@utility` in `packages/ui/src/styles/utilities.css`: **ink, hover ink,
+an underline on hover and keyboard focus, and the focus ring. Nothing else.**
 
 | rung | value |
 | --- | --- |
-| rest | `--primary` (accent-9) |
-| hover | `--primary-hover` (accent-10) |
-| focus | `outline: 2px solid var(--ring)`, `outline-offset: 2px`, on `:focus-visible` |
+| rest | `--link` (accent-11), no underline |
+| hover | `--link-hover` (accent-12) and an underline, where a pointer can hover |
+| focus | an underline, `outline: 2px solid var(--ring)`, `outline-offset: 2px`, on `:focus-visible` |
 
-Both rungs are read off the ramp rather than picked, and they are the state
-ladder's filled row: `--primary` is the one fill token this file blesses as ink
-(Lc 75.1 on the page, see "Fill or ink"), and `--primary-hover` is the step every
-solid variant already hovers to, so a link and the button beside it move
-together. The focus ring is the house one, restated rather than left to the UA
+Both inks are read off the ramp rather than picked: accent-11 and accent-12 are
+its two text steps. The focus ring is the house one, restated rather than left to the UA
 outline `styles/base.css` colours, because the width and the offset are what the
 state ladder specifies and a UA outline has neither.
 
-**The hover is that colour shift, in every context, and never an underline.**
-Decided with the trade-off on the table: an underline is the stronger
-affordance, and one treatment everywhere is worth more here than a second one
-per context. A *resting* underline is still the caller's and sixteen sites keep
-one.
+**The underline belongs to the utility, in every context.** No link carries one
+at rest, and no call site writes its own: `underline`, `decoration-*` and
+`underline-offset-*` beside `link` either repeat it or undo it.
 
 **What it does not carry**: size, weight, spacing, display. That is the same
 split the type roles keep by holding no colour, and the reason 139 call sites

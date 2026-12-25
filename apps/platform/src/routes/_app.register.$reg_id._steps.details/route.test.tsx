@@ -95,7 +95,7 @@ function pick(container: HTMLElement, index: number, file: File) {
   const dt = new DataTransfer();
   dt.items.add(file);
   input.files = dt.files;
-  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
 function start_upload(container: HTMLElement, index: number) {

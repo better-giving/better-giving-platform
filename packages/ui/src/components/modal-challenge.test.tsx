@@ -25,17 +25,18 @@ const next_frame = () =>
     requestAnimationFrame(() => resolve());
   });
 
-// zag attaches outside-pointer listeners a frame after open, and `data-inert`
-// lands on <body> in a microtask. a press before then hits no listener.
+// the page behind is made inert after the dialog's first paint. a press before
+// then can hit no listener.
 const layer_ready = async () => {
-  await expect.poll(() => document.body.hasAttribute("data-inert")).toBe(true);
+  await expect
+    .poll(() => document.querySelector("body > [inert]"))
+    .not.toBeNull();
   await next_frame();
 };
 
-// the open dialog sets `pointer-events: none` on <body>, which the portalled
-// backdrop inherits, so the click lands on the root, at a corner the content
-// box never reaches. same call as modal.test.tsx — `HTMLElement.click()` does
-// not hit-test and is not proof the frame can be clicked.
+// a corner the content box never reaches. same call as modal.test.tsx:
+// `HTMLElement.click()` does not hit-test and is not proof the frame can be
+// clicked.
 const click_corner = () =>
   page
     .elementLocator(document.documentElement)
@@ -87,9 +88,14 @@ test("opt-in on, a body challenge keeps the viewport, focus, and dismiss", async
   onTestFinished(() => root.remove());
   document.body.appendChild(root);
 
-  await expect.poll(() => getComputedStyle(button).pointerEvents).toBe("auto");
   // dismiss flags commit on the render after the observer. a frame is after that.
   await next_frame();
+  await next_frame();
+  const authenticated = vi.fn();
+  button.addEventListener("click", authenticated);
+  await page.elementLocator(button).click();
+  expect(authenticated).toHaveBeenCalledOnce();
+  expect(on_close).not.toHaveBeenCalled();
   expect(root.parentElement).toBe(document.body);
   expect(root.closest("[role=dialog]")).toBeNull();
   const width = root.getBoundingClientRect().width;
@@ -115,23 +121,25 @@ test("opt-in on, a body challenge keeps the viewport, focus, and dismiss", async
   });
 });
 
-test("opt-in on, stripe wiping pointer-events does not drop the frame", async () => {
-  await render(<OpenDonate adopt on_close={() => {}} />);
+test("opt-in on, stripe wiping the frame's styles does not drop the frame", async () => {
+  const on_close = vi.fn();
+  await render(<OpenDonate adopt on_close={on_close} />);
   await expect
     .element(page.getByRole("dialog", { name: "Donate" }))
     .toBeVisible();
   await layer_ready();
 
-  const { root } = stripe_challenge();
+  const { root, button } = stripe_challenge();
   onTestFinished(() => root.remove());
   document.body.appendChild(root);
   await next_frame();
   await next_frame();
-  expect(root.style.pointerEvents).toBe("auto");
 
   root.style.pointerEvents = "";
   await next_frame();
-  expect(root.style.pointerEvents).toBe("auto");
+  expect(root.closest("[inert]")).toBeNull();
+  await page.elementLocator(button).click();
+  expect(on_close).not.toHaveBeenCalled();
 });
 
 test("opt-in on, tab from the dialog reaches the challenge frame", async () => {
@@ -181,8 +189,6 @@ test("opt-in on, a stripe controller iframe does not block dismiss", async () =>
   await next_frame();
 
   expect(frame.parentElement).toBe(document.body);
-  expect(frame.style.pointerEvents).toBe("");
-  expect(getComputedStyle(frame).pointerEvents).toBe("none");
 
   await vi.waitFor(async () => {
     on_close.mockClear();
@@ -191,13 +197,14 @@ test("opt-in on, a stripe controller iframe does not block dismiss", async () =>
   });
 });
 
-test("opt-in off, the focus trap pulls focus back from a body challenge", async () => {
-  await render(<OpenDonate adopt={false} on_close={() => {}} />);
+test("opt-in off, a press on a body challenge closes the dialog", async () => {
+  const on_close = vi.fn();
+  await render(<OpenDonate adopt={false} on_close={on_close} />);
   const dialog = page.getByRole("dialog", { name: "Donate" });
   await expect.element(dialog).toBeVisible();
   await layer_ready();
 
-  const { root, frame } = stripe_challenge();
+  const { root, button } = stripe_challenge();
   onTestFinished(() => root.remove());
   document.body.appendChild(root);
   await next_frame();
@@ -205,9 +212,8 @@ test("opt-in off, the focus trap pulls focus back from a body challenge", async 
   expect(root.parentElement).toBe(document.body);
   expect(root.closest("[role=dialog]")).toBeNull();
 
-  frame.focus();
-  await next_frame();
-  expect(document.activeElement).not.toBe(frame);
+  await page.elementLocator(button).click();
+  expect(on_close).toHaveBeenCalled();
 });
 
 test("opt-in on, a plain div on body does not block dismiss", async () => {
@@ -265,7 +271,6 @@ test("dialog closed, appending a stripe challenge does not throw", async () => {
   await next_frame();
 
   expect(root.parentElement).toBe(document.body);
-  expect(root.style.pointerEvents).toBe("");
   expect(document.querySelector("[role=dialog]")).toBeNull();
 });
 

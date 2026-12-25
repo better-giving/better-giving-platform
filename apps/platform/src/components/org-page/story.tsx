@@ -26,7 +26,7 @@ interface IStoryButton {
   on_click: () => void;
 }
 
-/** "Read the full story" / "Show less", an underlined link under the story.
+/** "Read the full story" / "Show less", a link under the story.
  * closing snaps the story back to its cut, which leaves the button far above
  * the viewport: it scrolls back into view, so the reader isn't stranded */
 function StoryButton({ open, controls, on_click }: IStoryButton) {
@@ -45,7 +45,7 @@ function StoryButton({ open, controls, on_click }: IStoryButton) {
       aria-expanded={open}
       aria-controls={controls}
       onClick={on_click}
-      className="link min-h-11 self-start font-semibold underline underline-offset-4"
+      className="link min-h-11 self-start font-semibold"
     >
       {open ? "Show less" : "Read the full story"}
     </button>

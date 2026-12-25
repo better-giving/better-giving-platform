@@ -1,6 +1,4 @@
-import { Dialog } from "@ark-ui/react/dialog";
-import { Portal } from "@ark-ui/react/portal";
-import type { AskProps } from "@better-giving/ui";
+import { type AskProps, Modal } from "@better-giving/ui";
 import { Save } from "lucide-react";
 import { useMemo, useRef } from "react";
 import { file_from_crop } from "./crop-output";
@@ -40,42 +38,34 @@ export function ImgCropper({
   };
 
   return (
-    <Dialog.Root
+    <Modal
       open={open}
-      onOpenChange={(e) => {
-        // dismissed — no file, and `ask` answers undefined
-        if (!e.open) resolve();
-      }}
-      lazyMount
-      unmountOnExit
+      size="none"
+      title="Crop image"
+      // dismissed: no file, and `ask` answers undefined
+      onClose={() => resolve()}
       onExitComplete={on_closed}
+      classes="fixed-center bg-popover rounded-card overflow-hidden"
     >
-      <Portal>
-        <Dialog.Backdrop className="fixed inset-0 bg-overlay z-scrim" />
-        <Dialog.Positioner className="contents">
-          <Dialog.Content className="z-modal fixed-center bg-popover rounded-card overflow-hidden">
-            <div className="flex items-center justify-end gap-2 p-1 border-b border-hairline">
-              <button
-                type="button"
-                aria-label="Save cropped image"
-                className="glyph-btn hover:text-primary"
-                onClick={handle_save}
-              >
-                <Save className="icon-xl" />
-              </button>
-            </div>
-            <div style={content_style}>
-              <Cropper
-                src={src}
-                aspect={aspect}
-                mime={input.type}
-                rounded={rounded}
-                ref={cropper_ref}
-              />
-            </div>
-          </Dialog.Content>
-        </Dialog.Positioner>
-      </Portal>
-    </Dialog.Root>
+      <div className="flex items-center justify-end gap-2 p-1 border-b border-hairline">
+        <button
+          type="button"
+          aria-label="Save cropped image"
+          className="glyph-btn hover:text-primary"
+          onClick={handle_save}
+        >
+          <Save className="icon-xl" />
+        </button>
+      </div>
+      <div style={content_style}>
+        <Cropper
+          src={src}
+          aspect={aspect}
+          mime={input.type}
+          rounded={rounded}
+          ref={cropper_ref}
+        />
+      </div>
+    </Modal>
   );
 }

@@ -32,7 +32,7 @@ const pick_pdf = (container: HTMLElement, n: number) => {
     value: dt.files,
     configurable: true,
   });
-  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.dispatchEvent(new Event("change", { bubbles: true }));
 };
 
 describe("document dropzones upload as documents", () => {

@@ -185,8 +185,8 @@ describe("icon-only controls", () => {
     // that renders one IS a disclosure. WCAG 4.1.2 wants its *value*, and a
     // name that changes with the state ("Show…"/"Hide…") is not the same
     // thing — assistive tech surfaces expanded/collapsed as a property users
-    // query and navigate by. the ark triggers are exempt by construction:
-    // zag writes `aria-expanded` onto them, and none of them is a `<button>`
+    // query and navigate by. UI SDK's triggers are exempt by construction:
+    // it writes `aria-expanded` onto them, and none of them is a `<button>`
     // element in source.
     const offenders = sources.flatMap(({ file, text }) =>
       [...text.matchAll(/<button\b/g)].flatMap((m) => {

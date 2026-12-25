@@ -46,16 +46,16 @@ async function typeStart(month: string, day: string, year: string) {
   };
   // the day goes last, so the date only completes (and clamps) on it
   await fill(2, year);
-  await expect.element(segments.nth(2)).toHaveTextContent(year);
+  await expect.element(segments.nth(2)).toHaveValue(year);
   await fill(0, month);
-  await expect.element(segments.nth(0)).toHaveTextContent(String(+month));
+  await expect.element(segments.nth(0)).toHaveValue(month);
   await fill(1, day);
   await userEvent.tab();
   const shown = () =>
     segments
       .elements()
       .slice(0, 3)
-      .map((el) => el.textContent)
+      .map((el) => (el as HTMLInputElement).value)
       .join("/");
   return { changes, shown };
 }
@@ -66,7 +66,7 @@ function server_shown(node: React.ReactElement) {
     "text/html"
   );
   return [...doc.querySelectorAll('[role="spinbutton"]')]
-    .map((el) => el.textContent)
+    .map((el) => el.getAttribute("value"))
     .join("/");
 }
 
@@ -90,7 +90,7 @@ describe("DateRangeField maxToday", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     const { changes, shown } = await typeStart("03", "15", "2026");
-    await expect.poll(shown).toBe("3/15/2026");
+    await expect.poll(shown).toBe("03/15/2026");
     expect(changes.at(-1)).toBe("2026-03-15");
   });
 
@@ -98,7 +98,7 @@ describe("DateRangeField maxToday", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     const { shown } = await typeStart("03", "16", "2026");
-    await expect.poll(shown).toBe("3/15/2026");
+    await expect.poll(shown).toBe("03/15/2026");
   });
 
   // a server render has no viewer zone, so the upper bound is the date in UTC+14,
@@ -120,7 +120,7 @@ describe("DateRangeField maxToday", () => {
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(SERVER_NOW);
       expect(render_range("2026-03-15", "2026-03-15")).toBe(
-        "3/15/2026/3/15/2026"
+        "03/15/2026/03/15/2026"
       );
     });
 
@@ -128,7 +128,7 @@ describe("DateRangeField maxToday", () => {
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(SERVER_NOW);
       expect(render_range("2026-03-16", "2026-03-16")).toBe(
-        "3/15/2026/3/15/2026"
+        "03/15/2026/03/15/2026"
       );
     });
 
@@ -136,7 +136,7 @@ describe("DateRangeField maxToday", () => {
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(SERVER_NOW);
       expect(render_range("2026-03-16", "2026-03-16", false)).toBe(
-        "3/16/2026/3/16/2026"
+        "03/16/2026/03/16/2026"
       );
     });
   });

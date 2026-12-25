@@ -1,7 +1,7 @@
 import { Link, createRoutesStub } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { layer_ready, settle_frames } from "#/__tests__/fixtures/layer-ready";
 import type { HubspotCreateOptions } from "./hubspot-newsletter-embed";
 import { NewsletterForm } from "./newsletter-form";
@@ -265,7 +265,7 @@ describe("newsletter modal flow", () => {
 
     await userEvent.keyboard("{Escape}");
     document
-      .querySelector<HTMLElement>('[data-part="backdrop"]')
+      .querySelector<HTMLElement>('[data-slot="dialog-backdrop"]')
       ?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     await settle_frames();
     await expect.element(screen.getByRole("dialog")).toBeVisible();
@@ -563,25 +563,60 @@ describe("newsletter modal flow", () => {
     document.body.appendChild(challenge_wrap);
 
     try {
-      await vi.waitFor(() => {
-        expect(challenge_wrap.style.pointerEvents).toBe("auto");
-      });
-
+      await settle_frames();
       await userEvent.keyboard("{Escape}");
       await settle_frames();
       await expect.element(screen.getByRole("dialog")).toBeVisible();
 
-      // Google starts hiding the wrapper with a 0.3s transition (inline opacity: 0
-      // before computed opacity reaches 0) -> immediately resets pointerEvents and restores Escape
+      // Google hides the wrapper with a 0.3s transition: inline opacity is 0
+      // before computed opacity is, and Escape works from then on
       challenge_wrap.style.transition = "opacity 300ms linear";
       challenge_wrap.style.opacity = "0";
-      await vi.waitFor(() => {
-        expect(challenge_wrap.style.pointerEvents).toBe("");
-      });
+      await settle_frames();
       await userEvent.keyboard("{Escape}");
       await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
     } finally {
       challenge_wrap.remove();
+    }
+  });
+
+  test("a reCAPTCHA challenge already on the page when the modal opens can still be answered", async () => {
+    const hs = install_hubspot_stub("ready");
+    const Stub = make_stub();
+
+    // google leaves its hidden wrapper on the page between two openings
+    const wrap = document.createElement("div");
+    wrap.style.cssText =
+      "position:fixed;inset:0 auto auto 0;z-index:2147483647;visibility:hidden";
+    const frame = document.createElement("iframe");
+    frame.title = "recaptcha challenge expires in two minutes";
+    const verify = document.createElement("button");
+    verify.type = "button";
+    verify.textContent = "Verify";
+    const verified = vi.fn();
+    verify.addEventListener("click", verified);
+    wrap.append(frame, verify);
+    document.body.appendChild(wrap);
+
+    try {
+      const screen = await render(<Stub />);
+      await screen
+        .getByRole("button", { name: "Subscribe to our newsletter" })
+        .click();
+      await vi.waitFor(() => expect(hs.mounts).toHaveLength(1));
+      await layer_ready();
+
+      wrap.style.visibility = "visible";
+      await settle_frames();
+      expect(wrap.inert).toBe(false);
+      await page.elementLocator(verify).click({ timeout: 2000 });
+      expect(verified).toHaveBeenCalledOnce();
+      frame.focus();
+      await settle_frames();
+      expect(document.activeElement).toBe(frame);
+      await expect.element(screen.getByRole("dialog")).toBeVisible();
+    } finally {
+      wrap.remove();
     }
   });
 });

@@ -1,8 +1,8 @@
-import { Field } from "@ark-ui/react/field";
 import { MaskedInput } from "@better-giving/ui";
 import { dollar } from "@better-giving/ui/masks";
 import { Arrow, Content, Tooltip } from "@better-giving/ui/tooltip";
 import { CircleHelpIcon } from "lucide-react";
+import { useId } from "react";
 import { methods, methodsArr, type OgInput } from "#/types/donation-calculator";
 import { PctSlider } from "./pct-slider";
 
@@ -13,6 +13,8 @@ interface Props {
 }
 
 export function Form1({ classes = "", state, setState }: Props) {
+  const covered_id = useId();
+  const covered_sub_id = `${covered_id}sub`;
   return (
     <form className={`${classes} p-6 @container`}>
       <h2 className="text-lg sm:text-xl mb-4">
@@ -67,9 +69,11 @@ export function Form1({ classes = "", state, setState }: Props) {
         }}
       />
 
-      <Field.Root className="mt-6">
+      <div className="mt-6">
         <div className="flex items-center gap-2">
-          <Field.Input
+          <input
+            id={covered_id}
+            aria-describedby={covered_sub_id}
             checked={state.processingFeeCovered}
             onChange={(e) => {
               setState({
@@ -80,15 +84,15 @@ export function Form1({ classes = "", state, setState }: Props) {
             type="checkbox"
             className="checkbox"
           />
-          <Field.Label className="label text-sm">
+          <label htmlFor={covered_id} className="label text-sm">
             Donors can cover processing fees
-          </Field.Label>
+          </label>
         </div>
-        <Field.HelperText className=" text-gray-11 mt-1 text-sm">
+        <p id={covered_sub_id} className="text-gray-11 mt-1 text-sm">
           Better Giving enables donors to cover fees, and our data shows 80% opt
           to do so.
-        </Field.HelperText>
-      </Field.Root>
+        </p>
+      </div>
 
       <p className="mt-6 label ">
         Donation types currently accepted
@@ -109,8 +113,8 @@ export function Form1({ classes = "", state, setState }: Props) {
       <div className="grid gap-y-1 mt-2 @md:grid-cols-2 @lg:grid-cols-3">
         {methodsArr.map((m) => {
           return (
-            <Field.Root key={m} className="flex items-center gap-2">
-              <Field.Input
+            <label key={m} className="flex items-center gap-2">
+              <input
                 type="checkbox"
                 className="checkbox"
                 checked={state.donMethods.includes(m)}
@@ -130,8 +134,8 @@ export function Form1({ classes = "", state, setState }: Props) {
                   }
                 }}
               />
-              <Field.Label className="text-sm">{methods[m]}</Field.Label>
-            </Field.Root>
+              <span className="text-sm">{methods[m]}</span>
+            </label>
           );
         })}
       </div>

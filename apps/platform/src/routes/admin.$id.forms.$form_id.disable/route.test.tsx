@@ -25,7 +25,7 @@ const held_action = () => {
 
 const press_escape = () =>
   document.dispatchEvent(
-    // cancelable, as a real key press is: ark holds the dialog by preventing it
+    // cancelable, as a real key press is: the dialog holds itself open by preventing it
     new KeyboardEvent("keydown", {
       key: "Escape",
       bubbles: true,
@@ -72,7 +72,7 @@ describe("admin disable-form prompt", () => {
       .element(screen.getByRole("button", { name: "Submitting..." }))
       .toBeVisible();
 
-    // spread over frames, so at least one lands after ark's deferred listener
+    // spread over frames, so at least one lands once the dialog listens
     for (let i = 0; i < 5; i++) {
       press_escape();
       await new Promise((r) => requestAnimationFrame(r));

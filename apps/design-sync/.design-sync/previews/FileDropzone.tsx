@@ -12,7 +12,7 @@ const statement_spec: FileSpec = {
 
 // injected app reaches: the dropzone knows no endpoint and no error sink, so
 // every call site hands it both. these stand in for the app's upload route and
-// its reporter. `dropzone_name` is the drop area's accessible name — zag's
+// its reporter. `dropzone_name` is the drop area's accessible name — the
 // generic "dropzone" only reads unambiguously when a form holds one.
 const upload = async (f: File) => `https://cdn.better.giving/uploads/${f.name}`;
 const report_error = (err: unknown) => console.error(err);

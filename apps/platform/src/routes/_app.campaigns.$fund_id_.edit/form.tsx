@@ -1,4 +1,3 @@
-import { Field as BaseField } from "@ark-ui/react/field";
 import {
   Field,
   Fieldset,
@@ -210,13 +209,13 @@ export function Sections({ fund, init_slug = "", base_url }: Props) {
                     classes={{
                       // a cell of the Increments subgrid: the "Amount" column header is
                       // the visible label
-                      container: "grid grid-rows-subgrid row-span-2",
+                      container: "grid grid-rows-subgrid row-span-2 *:contents",
                       label: "sr-only",
                       input: "h-full font-medium",
                     }}
                     error={goal.errors.increments?.[idx]?.value?.message}
                   />
-                  <BaseField.Root className="grid grid-rows-subgrid row-span-2">
+                  <div className="grid grid-rows-subgrid row-span-2">
                     <textarea
                       {...goal.register(`increments.${idx}.label`)}
                       rows={2}
@@ -230,7 +229,7 @@ export function Sections({ fund, init_slug = "", base_url }: Props) {
                     >
                       {goal.incs[idx].label.length}/{increment_label_max_chars}
                     </p>
-                  </BaseField.Root>
+                  </div>
                 </>
               )}
             />

@@ -149,7 +149,7 @@ describe("PageState copy reference", () => {
         labels={{ reference: "Code", copy: "Copy code", copied: "Done" }}
       />
     );
-    await expect.element(screen.getByText("Code")).toBeVisible();
+    await expect.element(screen.getByText("Code REF-9")).toBeVisible();
     expect(screen.getByText("Reference").query()).toBeNull();
     expect(
       screen.getByRole("button", { name: "Copy reference" }).query()

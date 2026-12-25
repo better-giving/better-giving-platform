@@ -238,7 +238,7 @@ where this app **declares `playwright` itself**.
 `package-validate.mjs` ends on one standing `[TOKENS_MISSING]` warning naming six custom
 properties: `--transform-origin`, `--marquee-duration`, `--marquee-delay`, `--marquee-loop-count`,
 `--marquee-translate`, `--gutter`. All six are injected at runtime, never declared in a
-stylesheet: the first five come from Ark UI's positioning/marquee machines, and `--gutter` is an
+stylesheet: UI SDK writes the first, `partners/marquee.tsx` the next four, and `--gutter` is an
 inline style on `pages/registration/progress-indicator.tsx:54`. This is the case the warning
 itself calls expected; there is nothing to set `cfg.tokensPkg` to.
 
@@ -314,20 +314,21 @@ fallback.
   use router links internally (`Breadcrumb`) are fine; only preview-authored imports are unsafe.
 
 - **Overlays need to be opened synthetically.** `Modal` takes a real `open` prop, but neither
-  `Tooltip` nor `HoverCard` does: `Tooltip` holds `useState(false)` and passes it to Ark as a
-  *controlled* value (so `defaultOpen` is unreachable too) and `HoverCard` passes nothing. From
-  a `useEffect` on a wrapper: click `[data-scope="tooltip"][data-part="trigger"]`, and dispatch
-  a `pointerover` `PointerEvent` with `pointerType:"mouse"` on
-  `[data-scope="hover-card"][data-part="trigger"]`. Don't query by ref-on-child: Ark's
-  `asChild` clones the child and overwrites its ref.
+  `Tooltip` nor `HoverCard` does: `Tooltip` holds `useState(false)` and passes it to UI SDK as a
+  *controlled* value (so `defaultOpen` is unreachable too) and `HoverCard` passes nothing. From a
+  `useEffect` on a wrapper: click `[data-slot="tooltip-trigger"]`, and dispatch a `pointerenter`
+  `PointerEvent` with `pointerType:"mouse"` on `[data-slot="hover-card-trigger"]`. Don't query by
+  ref-on-child: the library puts its own ref on the child.
 
-- **`Toaster` needs its toast deferred by a tick.** Toasts are pushed imperatively into a
-  module-scope manager, and a component that calls `show_toast` from an effect while sitting
-  inside `<Toaster>`'s children runs *before* `ArkToaster` subscribes: the toast is created
-  and never picked up, leaving a zero-height group and an empty card. A `setTimeout(…, 0)`
-  around the create fixes it. Note also that `createToaster` is configured `overlap: true`, so
-  a second simultaneous toast stacks *behind* the first rather than tiling; a "stacked" cell
-  reads as a clipping bug and was dropped rather than shipped.
+- **A tip has to be a `TooltipContent`, or a `HoverCardContent` in a `HoverCard`.** It is the part
+  that floats: anything else passed as `tip` is drawn in the page, open or not.
+  `types/tooltip-content.d.ts` gives both names their types, since only `entry.tsx` exports them
+  under `@better-giving/ui`.
+
+- **`Toaster` piles its toasts.** A second simultaneous toast lies *behind* the first until the
+  pointer or the keyboard's focus opens the pile, so a "stacked" cell reads as a clipping bug and
+  was dropped rather than shipped. A toast raised from an effect inside `<Toaster>`'s children is
+  kept and shown: the queue outlives the region.
 
 - **`fixed` inside a card resolves against the story root, not the viewport.** The harness's
   cell establishes a containing block, so `fixed bottom-4 right-4` lands wherever that box is
@@ -385,9 +386,8 @@ variants (`translateY(1px)`, added 2026-09-02 in `746292a`), focus / focus-visib
 hover and `data-highlighted` option rows, drag-over on `FileDropzone`, `:user-invalid`,
 `MaskedInput`'s caret restoration, `Copier`'s 700ms `text-success` check, `VerifiedIcon`'s
 hover tooltip, `DrawerIcon`'s rotation transition (its endpoints are both shown), and the open
-option popups on `Combo`/`MultiCombo`/`CurrencySelector` (Ark `lazyMount` + `unmountOnExit`,
-portalled through `use_dialog_container`: the closed control carries the component's identity
-anyway).
+option popups on `Combo`/`MultiCombo`/`CurrencySelector` (UI SDK, drawn in place beside the
+trigger and unmounted while closed: the closed control carries the component's identity anyway).
 
 ## Preview scope decisions
 

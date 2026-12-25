@@ -115,7 +115,7 @@ export function UsForm({ reg }: IUsReg) {
           <p className="text-sm text-gray-11 mt-4">
             Payouts go to a person, so the grantee is an unincorporated
             association. If that's wrong, email{" "}
-            <a href={`mailto:${EMAILS.support}`} className="link underline">
+            <a href={`mailto:${EMAILS.support}`} className="link">
               {EMAILS.support}
             </a>{" "}
             before you sign.

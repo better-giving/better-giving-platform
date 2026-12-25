@@ -1,4 +1,3 @@
-import { Field as BaseField } from "@ark-ui/react/field";
 import { Field, Form, Increments } from "@better-giving/ui";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { useController, useFieldArray, useForm } from "react-hook-form";
@@ -93,14 +92,14 @@ export function SettingsBasic({
       />
 
       <p className="mt-8 label">Style</p>
-      <BaseField.Root className="flex items-center gap-2 mt-1">
+      <label className="flex items-center gap-2 mt-1">
         <input type="color" {...register("accent_primary")} />
-        <BaseField.Label className="text-sm"> Accent primary</BaseField.Label>
-      </BaseField.Root>
-      <BaseField.Root className="flex items-center gap-2 mt-2">
+        <span className="text-sm">Accent primary</span>
+      </label>
+      <label className="flex items-center gap-2 mt-2">
         <input type="color" {...register("accent_secondary")} />
-        <BaseField.Label className="text-sm">Accent secondary</BaseField.Label>
-      </BaseField.Root>
+        <span className="text-sm">Accent secondary</span>
+      </label>
 
       <Increments
         classes="mt-8 mb-10"
@@ -123,13 +122,13 @@ export function SettingsBasic({
               classes={{
                 // a cell of the Increments subgrid: the "Amount" column header is
                 // the visible label
-                container: "grid grid-rows-subgrid row-span-2",
+                container: "grid grid-rows-subgrid row-span-2 *:contents",
                 label: "sr-only",
                 input: "h-full font-medium",
               }}
               error={errors.increments?.[idx]?.value?.message}
             />
-            <BaseField.Root className="grid grid-rows-subgrid row-span-2">
+            <div className="grid grid-rows-subgrid row-span-2">
               <textarea
                 rows={2}
                 {...register(`increments.${idx}.label`)}
@@ -141,7 +140,7 @@ export function SettingsBasic({
               >
                 {incs[idx].label.length}/{increment_label_max_chars}
               </p>
-            </BaseField.Root>
+            </div>
           </>
         )}
       />

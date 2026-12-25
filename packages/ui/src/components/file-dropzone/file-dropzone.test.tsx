@@ -15,7 +15,7 @@ const specs: FileSpec = {
 };
 
 /** the shape every call site uses: `value` is state the parent owns, so the
- * live region and the drop area actually advance through the machine's states */
+ * live region and the drop area actually advance through the upload's states */
 function Controlled({
   initial = "",
   ...props
@@ -55,7 +55,7 @@ function picker(
       value: dt.files,
       configurable: true,
     });
-    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
   };
 }
 
@@ -122,7 +122,9 @@ describe("FileDropzone", () => {
       />
     );
 
-    const dropzone = screen.container.querySelector("[data-part='dropzone']");
+    const dropzone = screen.container.querySelector(
+      "[data-slot='file-input-dropzone']"
+    );
     // the drop area shows the name as it was picked, not the whole url
     expect(dropzone).toMatchTextContent("annual report.pdf");
     expect(dropzone).not.toMatchTextContent("https://");
@@ -162,7 +164,9 @@ describe("FileDropzone", () => {
         report_error={report_error_mock}
       />
     );
-    const dropzone = screen.container.querySelector("[data-part='dropzone']");
+    const dropzone = screen.container.querySelector(
+      "[data-slot='file-input-dropzone']"
+    );
     expect(dropzone).toMatchTextContent("a.pdf");
     expect(screen.container.querySelector("a")).toBeNull();
   });
@@ -189,7 +193,7 @@ describe("FileDropzone", () => {
     upload_mock.mockResolvedValue("https://example.com/statement.pdf");
     const screen = await render(<Resettable />);
     const dropzone = () =>
-      screen.container.querySelector("[data-part='dropzone']");
+      screen.container.querySelector("[data-slot='file-input-dropzone']");
 
     picker(screen.container)();
     await vi.waitFor(() =>
@@ -245,7 +249,7 @@ describe("FileDropzone", () => {
     const dt = new DataTransfer();
     dt.items.add(bad_file);
     Object.defineProperty(input, "files", { value: dt.files });
-    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
 
     await vi.waitFor(() =>
       expect(on_change).toHaveBeenCalledWith("invalid-type")
@@ -277,7 +281,7 @@ describe("FileDropzone", () => {
     const dt = new DataTransfer();
     dt.items.add(big_file);
     Object.defineProperty(input, "files", { value: dt.files });
-    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
 
     await vi.waitFor(() =>
       expect(on_change).toHaveBeenCalledWith("exceeds-size")
@@ -310,7 +314,7 @@ describe("FileDropzone", () => {
     const dt = new DataTransfer();
     dt.items.add(valid_file);
     Object.defineProperty(input, "files", { value: dt.files });
-    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
 
     await vi.waitFor(() => expect(on_change).toHaveBeenCalledWith("loading"));
 
@@ -348,7 +352,7 @@ describe("FileDropzone", () => {
     const dt = new DataTransfer();
     dt.items.add(valid_file);
     Object.defineProperty(input, "files", { value: dt.files });
-    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
 
     await vi.waitFor(() => expect(on_change).toHaveBeenCalledWith("failure"));
     expect(report_error_mock).toHaveBeenCalledOnce();
@@ -368,12 +372,14 @@ describe("FileDropzone", () => {
       />
     );
 
-    const dropzone = screen.container.querySelector("[data-part='dropzone']");
-    // uploading is busy, not disabled: routing it through zag's `disabled`
-    // stripped tabIndex mid-interaction and dropped focus to <body>
+    const dropzone = screen.container.querySelector(
+      "[data-slot='file-input-dropzone']"
+    );
+    // uploading is busy, not disabled: losing the tab stop mid-interaction
+    // would drop focus to <body>
     expect(dropzone?.getAttribute("tabindex")).toBe("0");
     expect(dropzone?.getAttribute("aria-busy")).toBe("true");
-    expect(dropzone?.hasAttribute("data-disabled")).toBe(false);
+    expect(dropzone?.hasAttribute("aria-disabled")).toBe(false);
   });
 
   describe.each([
@@ -396,7 +402,7 @@ describe("FileDropzone", () => {
         );
         const screen = await render(dropzone_with(""));
         const dropzone = screen.container.querySelector(
-          "[data-part='dropzone']"
+          "[data-slot='file-input-dropzone']"
         ) as HTMLElement;
         const input = screen.container.querySelector(
           "input[type='file']"
@@ -417,11 +423,6 @@ describe("FileDropzone", () => {
         await screen.rerender(dropzone_with("loading"));
         picker_opened.mockClear();
         await act_on_dropzone();
-        // zag opens the picker a frame after the event
-        await new Promise((r) =>
-          requestAnimationFrame(() => requestAnimationFrame(r))
-        );
-
         expect(picker_opened).not.toHaveBeenCalled();
       }
     );
@@ -447,7 +448,7 @@ describe("FileDropzone", () => {
         value: dt.files,
         configurable: true,
       });
-      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
     };
 
     put(new File(["data"], "notes.txt", { type: "text/plain" }));
@@ -487,9 +488,6 @@ describe("FileDropzone", () => {
     await vi.waitFor(() => expect(upload_mock).toHaveBeenCalledTimes(3));
   });
 
-  // three picks, not two: zag fires a FILE_EXISTS rejection only when it differs
-  // from the previous one, so a held file lets the second pick through and
-  // swallows the third
   test("picking the same file three times uploads it three times", async () => {
     upload_mock.mockResolvedValue("https://cdn.example.com/statement.pdf");
     const screen = await render(<Controlled />);
@@ -592,7 +590,7 @@ describe("FileDropzone", () => {
     await screen
       .getByRole("button", { name: "Remove Supporting document" })
       .click();
-    // clearing what zag holds is not itself a pick
+    // removing is not itself a pick
     await expect.element(status).toBeEmptyDOMElement();
     expect(upload_mock).not.toHaveBeenCalled();
 
@@ -642,7 +640,9 @@ describe("FileDropzone", () => {
       />
     );
 
-    const dropzone = screen.container.querySelector("[data-part='dropzone']");
+    const dropzone = screen.container.querySelector(
+      "[data-slot='file-input-dropzone']"
+    );
     expect(dropzone).toMatchTextContent("Not an accepted file type");
     // the codes must not fall through to the url branch: href="invalid-type"
     expect(screen.container.querySelector("a")).toBeNull();
@@ -662,10 +662,13 @@ describe("FileDropzone", () => {
       />
     );
 
-    await vi.waitFor(() => {
-      const dropzone = screen.container.querySelector("[data-disabled]");
-      expect(dropzone).not.toBeNull();
+    const dropzone = screen.getByRole("button", {
+      name: "Supporting document",
     });
+    await expect.element(dropzone).toHaveAttribute("aria-disabled", "true");
+    await expect.element(dropzone).toHaveAttribute("tabindex", "-1");
+    picker(screen.container)();
+    expect(on_change).not.toHaveBeenCalled();
   });
 });
 
@@ -706,7 +709,6 @@ describe("FileDropzone: focus target", () => {
 
     await vi.waitFor(() => {
       const active = document.activeElement;
-      expect(active?.getAttribute("data-part")).toBe("dropzone");
       expect(active?.getAttribute("role")).toBe("button");
       expect(active?.getAttribute("aria-label")).toBe("Bank statement");
     });
@@ -725,7 +727,9 @@ describe("FileDropzone: focus target", () => {
       />
     );
 
-    const dropzone = screen.container.querySelector("[data-part='dropzone']");
+    const dropzone = screen.container.querySelector(
+      "[data-slot='file-input-dropzone']"
+    );
     const err_id = dropzone?.getAttribute("aria-describedby");
     expect(err_id).toBeTruthy();
 

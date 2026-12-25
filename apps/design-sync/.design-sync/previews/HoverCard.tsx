@@ -1,27 +1,21 @@
-import { HoverCard } from "@better-giving/ui";
+import { HoverCard, HoverCardContent } from "@better-giving/ui";
 import { useEffect, useRef } from "react";
 
-// HoverCard has no `open` prop — it opens on pointer-enter (zag POINTER_ENTER)
-// or trigger focus. a static preview dispatches a mouse `pointerover` on the
-// trigger at mount, so the card is painted in the shot.
-// `Content` is not on the design-system export surface, so the tip is a plain
-// popover-styled div; Ark's Positioner places it and renders the arrow.
+// HoverCard has no `open` prop — it opens on pointer-enter or trigger focus. a
+// static preview dispatches a mouse `pointerenter` on the trigger at mount, so
+// the card is painted in the shot. the tip has to be a `HoverCardContent`: that
+// is the part that floats, and anything else is drawn in the page, always.
 function useAutoOpen() {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const t = box.current?.querySelector<HTMLElement>(
-      '[data-scope="hover-card"][data-part="trigger"]'
+      '[data-slot="hover-card-trigger"]'
     );
     if (!t) return;
-    t.dispatchEvent(
-      new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })
-    );
+    t.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
   }, []);
   return box;
 }
-
-const card_cls =
-  "bg-card text-gray-12 text-sm w-80 p-4 rounded-card shadow-floating";
 
 export const Open = () => {
   const box = useAutoOpen();
@@ -29,7 +23,7 @@ export const Open = () => {
     <div ref={box} className="pt-2 pb-64">
       <HoverCard
         tip={
-          <div className={card_cls}>
+          <HoverCardContent className="text-sm w-80">
             <span className="block mb-2 font-medium">
               Portfolio composition
             </span>
@@ -47,7 +41,7 @@ export const Open = () => {
                 <span className="font-medium">10%</span>
               </li>
             </ul>
-          </div>
+          </HoverCardContent>
         }
       >
         <button type="button" className="btn btn-secondary">
@@ -68,7 +62,7 @@ export const OnFigure = () => {
         <div className="mt-3 flex items-center">
           <HoverCard
             tip={
-              <div className={card_cls}>
+              <HoverCardContent className="text-sm w-80">
                 <span className="block mb-2 font-medium">
                   Where this came from
                 </span>
@@ -89,7 +83,7 @@ export const OnFigure = () => {
                 <p className="text-gray-11 mt-3">
                   Settled donations through Nov 14, 2025.
                 </p>
-              </div>
+              </HoverCardContent>
             }
           >
             <button type="button" className="text-gray-11 text-sm underline">

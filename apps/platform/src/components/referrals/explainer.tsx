@@ -1,5 +1,9 @@
-import { Collapsible } from "@ark-ui/react/collapsible";
 import { DrawerIcon, ExtLink } from "@better-giving/ui";
+import {
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
+} from "@ui-sdk/react/collapsible";
 import {
   BrainIcon,
   CheckIcon,
@@ -25,7 +29,7 @@ export function Explainer({ classes = "" }) {
 
   return (
     <div className={`card w-full ${classes}`}>
-      <Collapsible.Root open={open} onOpenChange={(e) => set_open(e.open)}>
+      <Collapsible open={open} onOpenChange={set_open}>
         <div className="flex items-center gap-x-2 mb-1">
           <LightBulbIcon className="max-md:hidden text-primary shrink-0 icon-xl" />
           <h3 className="text-lg">About the {app_name} Referral Program</h3>
@@ -36,7 +40,10 @@ export function Explainer({ classes = "" }) {
           of the contributions made by donors to support {app_name} — for the
           next 3 years.
         </p>
-        <Collapsible.Content className="overflow-hidden data-[state=open]:animate-accordion-down data-[state=closed]:animate-accordion-up">
+        <CollapsiblePanel
+          keepMounted
+          className="overflow-hidden [--height:var(--collapsible-panel-height)] data-open:animate-accordion-down data-ending-style:animate-accordion-up"
+        >
           <div className="flex items-start gap-3 mt-4 max-w-4xl">
             <BrainIcon className="icon-lg max-md:hidden text-primary shrink-0 mt-0.5" />
             <div>
@@ -88,17 +95,17 @@ export function Explainer({ classes = "" }) {
               Referral FAQ
             </ExtLink>
           </div>
-        </Collapsible.Content>
+        </CollapsiblePanel>
 
-        <Collapsible.Trigger
+        <CollapsibleTrigger
           className={`flex items-center justify-center text-primary ${open ? "mt-4" : "mt-2"}`}
         >
           <span className="text-sm font-medium mr-1">
             {open ? "Show less" : "Read more"}
           </span>
           <DrawerIcon className="icon-lg" is_open={open} />
-        </Collapsible.Trigger>
-      </Collapsible.Root>
+        </CollapsibleTrigger>
+      </Collapsible>
     </div>
   );
 }

@@ -17,19 +17,17 @@ const NOT_CONTENT = [
 ].join(",");
 
 /**
- * an ark/zag accordion renders each question as a `<button>` and each closed
+ * the shared accordion renders each question as a `<button>` and each closed
  * answer `hidden`, both in NOT_CONTENT — the question becomes a paragraph
  * and the answer is shown before stripping
  */
 function open_accordions(main: HTMLElement) {
   for (const trigger of main.querySelectorAll(
-    '[data-scope="accordion"][data-part="item-trigger"]'
+    '[data-slot="accordion-trigger"]'
   )) {
     trigger.replaceWith(`<p>${trigger.innerHTML}</p>`);
   }
-  for (const panel of main.querySelectorAll(
-    '[data-scope="accordion"][data-part="item-content"]'
-  )) {
+  for (const panel of main.querySelectorAll('[data-slot="accordion-panel"]')) {
     panel.removeAttribute("hidden");
   }
 }

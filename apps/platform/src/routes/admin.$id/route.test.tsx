@@ -115,7 +115,7 @@ describe("npo admin org switcher", () => {
       .element(screen.getByRole("menuitem", { name: "Second Org" }))
       .toHaveAttribute("data-highlighted");
     // registry gap: `Menu` has no `navigate` hook, so Enter on a link row is
-    // zag's default full-page load, which would reload this test's iframe. the
+    // a full-page load, which would reload this test's iframe. the
     // keyboard reached the row; the pointer press takes the client-side route
     await screen.getByRole("menuitem", { name: "Second Org" }).click();
 

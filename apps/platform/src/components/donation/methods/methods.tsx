@@ -1,5 +1,5 @@
-import { Tabs } from "@ark-ui/react/tabs";
 import { Image, Label } from "@better-giving/ui";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import {
   Building2,
   ChartSpline,
@@ -87,7 +87,7 @@ export function DonateMethods(props: TDonation) {
   }
 
   return (
-    <Tabs.Root
+    <Tabs
       data-testid="donate-methods"
       className={
         props.pin
@@ -95,8 +95,6 @@ export function DonateMethods(props: TDonation) {
           : "grid @xl/steps:grid-cols-[auto_1fr]"
       }
       defaultValue={tabs[tab_idx_found === -1 ? 0 : tab_idx_found]}
-      lazyMount
-      unmountOnExit
     >
       <Label
         className={
@@ -107,7 +105,8 @@ export function DonateMethods(props: TDonation) {
       >
         Payment method
       </Label>
-      <Tabs.List
+      <TabsList
+        aria-label="Payment method"
         className={
           props.pin
             ? "grid @md/steps:grid-cols-2 gap-2 px-5 sm:px-6 py-4 content-start"
@@ -115,7 +114,7 @@ export function DonateMethods(props: TDonation) {
         }
       >
         {tabs.map((tab) => (
-          <Tabs.Trigger key={tab} value={tab} className={tab_classes}>
+          <TabsTab key={tab} value={tab} className={tab_classes}>
             {methods[tab].icon}
             <span className="text-left text-sm">
               {methods[tab].name}
@@ -125,9 +124,9 @@ export function DonateMethods(props: TDonation) {
                 </span>
               )}
             </span>
-          </Tabs.Trigger>
+          </TabsTab>
         ))}
-      </Tabs.List>
+      </TabsList>
       <div
         className={
           props.pin
@@ -142,12 +141,12 @@ export function DonateMethods(props: TDonation) {
             step: "form",
           };
           return (
-            <Tabs.Content key={tab} value={tab}>
+            <TabsPanel key={tab} value={tab}>
               <Panel {...(s as any)} />
-            </Tabs.Content>
+            </TabsPanel>
           );
         })}
       </div>
-    </Tabs.Root>
+    </Tabs>
   );
 }

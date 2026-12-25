@@ -1,4 +1,4 @@
-import { RadioGroup as Ark } from "@ark-ui/react/radio-group";
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { Check } from "lucide-react";
 import { type ReactNode, useId } from "react";
 
@@ -31,7 +31,7 @@ interface Props<T extends string> {
 // the label keeps its resting ink when checked: the fill, border and check
 // carry the state, and `--primary` on `--secondary-active` has no ledger entry.
 const tile_item =
-  "group flex cursor-pointer items-center gap-3 rounded border border-gray-7 p-4 transition-colors hover:not-data-disabled:border-primary data-[state=checked]:border-primary data-[state=checked]:not-data-disabled:bg-secondary-active data-disabled:cursor-default data-disabled:bg-gray-3 data-disabled:text-gray-11 data-focus-visible:outline-2 data-focus-visible:outline-offset-2 data-focus-visible:outline-ring";
+  "group relative flex cursor-pointer items-center gap-3 rounded border border-gray-7 p-4 transition-colors hover:not-data-disabled:border-primary has-data-checked:border-primary has-data-checked:not-data-disabled:bg-secondary-active data-disabled:cursor-default data-disabled:bg-gray-3 data-disabled:text-gray-11 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring";
 
 /** a bordered card per option, text and an optional icon, no picture. the
  *  registry's `radio-card` needs a 4:3 cover, which these choices don't have,
@@ -48,32 +48,31 @@ export function RadioTiles<T extends string>({
 }: Props<T>) {
   const id = useId();
   return (
-    <Ark.Root
-      value={value}
-      defaultValue={defaultValue}
-      // null only when nothing is checked, which a click or arrow key never causes
-      onValueChange={
-        onValueChange &&
-        ((e) => e.value !== null && onValueChange(e.value as T))
-      }
-      className={className}
-    >
-      <Ark.Label className={hideLabel ? "sr-only" : "label mb-2"}>
+    <div className={className}>
+      <div id={`${id}-label`} className={hideLabel ? "sr-only" : "label mb-2"}>
         {label}
-      </Ark.Label>
-      <div className={`grid gap-3 ${columns === 2 ? "sm:grid-cols-2" : ""}`}>
+      </div>
+      <RadioGroup
+        aria-labelledby={`${id}-label`}
+        value={value}
+        defaultValue={defaultValue}
+        // null only when nothing is checked, which a click or arrow key never causes
+        onValueChange={
+          onValueChange && ((next) => next !== null && onValueChange(next as T))
+        }
+        className={`grid gap-3 ${columns === 2 ? "sm:grid-cols-2" : ""}`}
+      >
         {items.map((it, i) => (
-          <Ark.Item
+          <label
             key={it.value}
-            value={it.value}
-            disabled={it.disabled}
+            data-disabled={it.disabled ? "" : undefined}
             className={tile_item}
           >
             {it.icon}
             <span className="grid flex-1 gap-1">
-              <Ark.ItemText className="text-sm font-medium">
+              <span id={`${id}-${i}-name`} className="text-sm font-medium">
                 {it.label}
-              </Ark.ItemText>
+              </span>
               {it.description && (
                 <span id={`${id}-${i}-desc`} className="text-sm text-gray-11">
                   {it.description}
@@ -82,15 +81,20 @@ export function RadioTiles<T extends string>({
             </span>
             <Check
               aria-hidden
-              className="icon-xl shrink-0 text-transparent group-data-[state=checked]:text-primary"
+              className="icon-xl shrink-0 text-transparent group-has-data-checked:text-primary"
             />
-            {/* zag names the input by ItemText alone, so the description reaches a screen reader only through aria-describedby */}
-            <Ark.ItemHiddenInput
+            {/* named by the option alone, not by all of the tile's text, with
+                the description read after it */}
+            <Radio
+              value={it.value}
+              disabled={it.disabled}
+              aria-labelledby={`${id}-${i}-name`}
               aria-describedby={it.description ? `${id}-${i}-desc` : undefined}
+              className="sr-only"
             />
-          </Ark.Item>
+          </label>
         ))}
-      </div>
-    </Ark.Root>
+      </RadioGroup>
+    </div>
   );
 }

@@ -1,5 +1,9 @@
-import { Dialog } from "@ark-ui/react/dialog";
-import { Portal } from "@ark-ui/react/portal";
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogContent,
+  DialogTitle,
+} from "@ui-sdk/react/dialog";
 import {
   type PropsWithChildren,
   useId,
@@ -8,6 +12,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { BodyPortal } from "../helpers/body-portal";
+import { focus_into } from "../helpers/dialog-focus";
 import { name_from_heading } from "../helpers/dialog-name";
 import {
   dialog_return_target,
@@ -21,16 +27,16 @@ interface Props extends PropsWithChildren {
   /**
    * content-box geometry tier. defaults to `sm` (512px).
    *
-   * `"none"` is for a dialog that is not a centered content box — the
-   * dashboard's edge-anchored sidebar drawer, its only user. it brings its own
-   * position and size through `classes` and takes only the stacking context
-   * from here. prefer a tier.
+   * `"none"` is for a dialog that is not a centered content box, such as
+   * an edge-anchored sidebar drawer. it brings its own position and size
+   * through `classes` and takes only the stacking context from here. prefer a
+   * tier.
    */
   size?: ModalSize | "none";
   open: boolean;
   onClose: () => void;
   /**
-   * fired once the close animation has finished and the content is unmounted.
+   * fired once the close animation has finished, as the content unmounts.
    * for a caller that owns this dialog's own mount and has to hold it until
    * then.
    */
@@ -42,8 +48,8 @@ interface Props extends PropsWithChildren {
   title?: string;
   /**
    * holds the dialog open against Escape and outside clicks, e.g. mid-submit.
-   * a `Dialog.CloseTrigger` in the content, or the caller's own close
-   * controls, still close it — those stay the caller's to disable.
+   * a `DialogClose` in the content, or the caller's own close controls, still
+   * close it — those stay the caller's to disable.
    */
   busy?: boolean;
   /**
@@ -60,11 +66,15 @@ interface Props extends PropsWithChildren {
    * that remounted it), or nothing had it. called once per close, against the
    * DOM as it stands then; never while that element is still connected. an
    * element that isn't focusable on its own (a table cell, a heading) holds a
-   * tab stop only while focused. `null` leaves focus to zag, which has no
-   * live element left to return to, so it lands on `<body>`.
+   * tab stop only while focused. `null` sends focus to the control nearest to
+   * where that element was, or to `<body>` when nothing had it.
    */
   returnFocusFallback?: () => HTMLElement | null;
-  /** element focused when the dialog opens. zag's trap uses it when trap focus is on. */
+  /**
+   * the element focused when the dialog opens. when it is absent, `null` or
+   * can't take focus: what the content focused itself (an `autoFocus`), else
+   * the first control a keyboard would reach, else the dialog.
+   */
   initialFocusEl?: () => HTMLElement | null;
 }
 /**
@@ -93,12 +103,18 @@ export function Modal({
   ...props
 }: Props) {
   const title_id = useId();
-  const content_id = useId();
-  const name_ref = useMemo(() => name_from_heading(title_id), [title_id]);
+  const content = useRef<HTMLDivElement | null>(null);
+  const content_ref = useMemo(() => {
+    const name = name_from_heading(title_id);
+    return (el: HTMLDivElement | null) => {
+      content.current = el;
+      return name(el);
+    };
+  }, [title_id]);
   const [challenge, set_challenge] = useState(false);
-  // zag records its own return target a frame after opening; by then a form
-  // that raised this from its submit handler has its submit button disabled
-  // and focus on `<body>`
+  // recorded as it opens, before anything in it takes focus. a form that
+  // raised this from its submit handler has its submit button disabled and
+  // focus on `<body>`
   const return_to = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (props.open) return_to.current = dialog_return_target();
@@ -108,43 +124,51 @@ export function Modal({
     return watch_stripe_challenge(set_challenge);
   }, [props.open, adoptStripeChallenge]);
   return (
-    <Dialog.Root
-      ids={{ title: title_id, content: content_id }}
-      finalFocusEl={() =>
-        settle_return_target(
-          return_to.current,
-          document.getElementById(content_id),
-          props.returnFocusFallback
-        )
-      }
+    <Dialog
       open={props.open}
-      initialFocusEl={props.initialFocusEl}
-      // zag arms the trap on open and does not re-run it when this changes.
-      // watch_stripe_challenge keeps focus in the frame while one is up.
-      trapFocus={!challenge}
-      closeOnEscape={!busy && !challenge}
-      closeOnInteractOutside={!busy && !challenge}
-      onOpenChange={(e) => {
-        if (!e.open) props.onClose();
+      dismissible={!busy && !challenge}
+      onOpenChange={(open) => {
+        if (!open) props.onClose();
       }}
-      lazyMount
-      unmountOnExit
-      onExitComplete={props.onExitComplete}
+      onOpenChangeComplete={(open) => {
+        if (!open) props.onExitComplete?.();
+      }}
     >
-      <Portal>
-        <Dialog.Backdrop className="fixed inset-0 bg-overlay z-scrim data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out" />
-        <Dialog.Positioner className="contents">
-          <Dialog.Content
-            ref={props.title ? undefined : name_ref}
-            className={`data-[state=open]:animate-popup-in data-[state=closed]:animate-popup-out ${size === "none" ? "z-modal" : modal_box[size]} ${props.classes ?? ""}`}
-          >
-            {props.title && (
-              <Dialog.Title className="sr-only">{props.title}</Dialog.Title>
-            )}
-            {props.children}
-          </Dialog.Content>
-        </Dialog.Positioner>
-      </Portal>
-    </Dialog.Root>
+      <BodyPortal>
+        <DialogBackdrop className="fixed inset-0 bg-overlay z-scrim data-open:animate-overlay-in data-closed:animate-overlay-out" />
+        <DialogContent
+          ref={content_ref}
+          // out of the top layer, so a page's floating parts and a payment
+          // frame stay above it by their z-index
+          inline
+          initialFocus={() => {
+            const box = content.current;
+            return box && focus_into(box, props.initialFocusEl?.());
+          }}
+          finalFocus={() =>
+            settle_return_target(
+              return_to.current,
+              content.current,
+              props.returnFocusFallback
+            )
+          }
+          className={`data-open:animate-popup-in data-closed:animate-popup-out ${size === "none" ? "z-modal" : modal_box[size]} ${props.classes ?? ""}`}
+          // without a title the library names the dialog by a trigger it does
+          // not have; name_from_heading writes the attribute instead
+          render={(part) => (
+            // biome-ignore lint/a11y/useAriaPropsSupportedByRole: its role is in `part`
+            <div
+              {...part}
+              aria-labelledby={props.title && part["aria-labelledby"]}
+            />
+          )}
+        >
+          {props.title && (
+            <DialogTitle className="sr-only">{props.title}</DialogTitle>
+          )}
+          {props.children}
+        </DialogContent>
+      </BodyPortal>
+    </Dialog>
   );
 }

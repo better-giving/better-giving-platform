@@ -5,8 +5,8 @@ import { Select } from "./select";
 
 const currencies = ["usd", "eur", "gbp"];
 
-// zag's select puts `aria-invalid` on the trigger and nothing that says why,
-// so the link to the message is ours to make.
+// `aria-invalid` on the trigger says nothing about why, so the link to the
+// message is ours to make.
 describe("Select: error announcement", () => {
   test("names the message as the trigger's description", async () => {
     const screen = await render(
@@ -80,8 +80,8 @@ describe("Select: compact trigger", () => {
 });
 
 describe("Select: labelling", () => {
-  // ark's `Select.Label` points `htmlFor` at the `HiddenSelect` this never
-  // renders; a `<label>` whose `.control` is null names nothing
+  // the trigger is a button, so the label names it by id. a `<label>` whose
+  // `.control` is null names nothing
   test("renders no <label> pointing at a missing control", async () => {
     const screen = await render(
       <Select

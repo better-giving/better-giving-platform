@@ -1,6 +1,6 @@
 # bare-icon-button
 
-Registry item `bare-icon-button` (file: `components/bare-icon-button.tsx`). Needs the `tokens` item, the `tooltip` item (for the tip on hover and focus), `react`, `@ark-ui/react` (through `tooltip`) and `lucide-react`.
+Registry item `bare-icon-button` (file: `components/bare-icon-button.tsx`). Needs the `tokens` item, the `tooltip` item (for the tip on hover and focus), `react`, `@ui-sdk/react` and `@ui-sdk/core` (through `tooltip`) and `lucide-react`.
 
 The glyph alone, with no container or padding: a row's "more", a close, a copy, a clear. Beside a ghost or icon `button`, it is the quieter rank, for controls that repeat on every row or sit inside a header.
 

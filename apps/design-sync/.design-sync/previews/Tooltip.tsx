@@ -1,30 +1,32 @@
-import { Tooltip } from "@better-giving/ui";
+import { Tooltip, TooltipContent } from "@better-giving/ui";
 import { useEffect, useRef } from "react";
 
 // Tooltip owns its `open` state internally (no `open` prop), so a static
-// preview has to trigger it: the Ark trigger opens on click, and the harness
-// screenshots after mount. `Content` is not on the design-system export
-// surface, so the tip is a plain popover-styled div — Ark's Positioner places
-// it and Tooltip renders its own arrow either way.
+// preview has to trigger it: the trigger opens on click, and the harness
+// screenshots after mount. the tip has to be a `TooltipContent`: that is the
+// part that floats, and anything else is drawn in the page, always.
 function useAutoOpen() {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const t = box.current?.querySelector<HTMLElement>(
-      '[data-scope="tooltip"][data-part="trigger"]'
+      '[data-slot="tooltip-trigger"]'
     );
     t?.click();
   }, []);
   return box;
 }
 
-const tip_cls =
-  "bg-card text-gray-12 px-4 py-2 rounded-card text-sm shadow-floating";
-
 export const Open = () => {
   const box = useAutoOpen();
   return (
     <div ref={box} className="pt-2 pb-24">
-      <Tooltip tip={<div className={tip_cls}>Verified nonprofit</div>}>
+      <Tooltip
+        tip={
+          <TooltipContent className="text-sm">
+            Verified nonprofit
+          </TooltipContent>
+        }
+      >
         <button type="button" className="btn btn-secondary">
           Rainforest Trust
         </button>
@@ -39,9 +41,9 @@ export const LongTip = () => {
     <div ref={box} className="pt-2 pb-32">
       <Tooltip
         tip={
-          <div className={`${tip_cls} max-w-xs`}>
+          <TooltipContent className="text-sm max-w-xs">
             Savings earn variable interest. Better Giving is not a bank.
-          </div>
+          </TooltipContent>
         }
       >
         <button type="button" className="btn btn-secondary">
@@ -62,9 +64,9 @@ export const OnFigure = () => {
         <div className="mt-3 flex items-center">
           <Tooltip
             tip={
-              <div className={`${tip_cls} max-w-xs`}>
+              <TooltipContent className="text-sm max-w-xs">
                 Settled transfers to your bank account, net of processing fees.
-              </div>
+              </TooltipContent>
             }
           >
             <button type="button" className="text-gray-11 text-sm underline">

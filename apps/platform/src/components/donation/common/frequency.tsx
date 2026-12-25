@@ -1,9 +1,10 @@
-import { RadioGroup } from "@ark-ui/react/radio-group";
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
+import { useId } from "react";
 import type { TFrequency } from "@/schemas";
 import { freqs_default, freqs_shown } from "./constants";
 
 const opt_style =
-  "group text-sm rounded px-4 py-2 border border-gray-7 hover:not-data-[state=checked]:border-gray-8 flex items-center justify-center @md/frequency:justify-start hover:not-data-[state=checked]:bg-(--form-secondary) data-[state=checked]:bg-(--form-primary) data-[state=checked]:text-primary-fg data-[state=checked]:border-none data-focus-visible:outline-2 data-focus-visible:outline-ring data-focus-visible:outline-offset-2 select-none";
+  "text-sm rounded px-4 py-2 border border-gray-7 hover:not-data-checked:border-gray-8 flex items-center justify-center @md/frequency:justify-start hover:not-data-checked:bg-(--form-secondary) data-checked:bg-(--form-primary) data-checked:text-primary-fg data-checked:border-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 select-none";
 
 const freqs_disp = {
   "one-time": "once",
@@ -33,24 +34,24 @@ export function Frequency({
   error,
   opts = freqs_default,
 }: Props) {
+  const label_id = useId();
   return (
     <div className="@container/frequency">
-      <RadioGroup.Root
+      <span id={label_id} className="mb-1 label">
+        Frequency <span className="text-destructive-subtle-fg">*</span>
+      </span>
+      <RadioGroup
+        aria-labelledby={label_id}
         value={value}
-        onValueChange={(e) => onChange(e.value as TFrequency)}
+        onValueChange={(next) => onChange(next as TFrequency)}
+        className="grid grid-cols-2 gap-2 @md/frequency:flex"
       >
-        <RadioGroup.Label className="mb-1 label">
-          Frequency <span className="text-destructive-subtle-fg">*</span>
-        </RadioGroup.Label>
-        <div className="grid grid-cols-2 gap-2 @md/frequency:flex">
-          {opts.map((f) => (
-            <RadioGroup.Item key={f} value={f} className={opt_style}>
-              <RadioGroup.ItemText>Give {freqs_disp[f]}</RadioGroup.ItemText>
-              <RadioGroup.ItemHiddenInput />
-            </RadioGroup.Item>
-          ))}
-        </div>
-      </RadioGroup.Root>
+        {opts.map((f) => (
+          <Radio key={f} value={f} className={opt_style}>
+            Give {freqs_disp[f]}
+          </Radio>
+        ))}
+      </RadioGroup>
       {error && <p className="field-err text-left mt-1">{error}</p>}
       <p className="text-gray-11 text-sm my-2">
         <span className="font-medium text-sm">Recurring donations</span> help

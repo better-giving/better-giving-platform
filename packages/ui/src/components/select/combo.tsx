@@ -1,5 +1,10 @@
-import { Combobox } from "@ark-ui/react/combobox";
-import { useFilter } from "@ark-ui/react/locale";
+import {
+  Combobox,
+  ComboboxClear,
+  ComboboxContent,
+  ComboboxInput,
+  ComboboxTrigger,
+} from "@ui-sdk/react/combobox";
 import { X } from "lucide-react";
 import {
   type ReactNode,
@@ -14,15 +19,15 @@ import {
   ornament_end_inboard_cls,
   ornament_start_cls,
 } from "../form/ornament";
-import { use_dialog_container } from "../use-dialog-container";
 import { RESULT_LIMIT } from "./classes";
+import { contains } from "./internal/contains";
 import { FieldFrame } from "./internal/field-frame";
 import { use_opt } from "./internal/opt";
 import { Options } from "./internal/options";
-import { Popup } from "./internal/popup";
+import { popup_class } from "./internal/popup";
 import { Status } from "./internal/status";
-import { use_collection } from "./internal/use-collection";
-import { SelectedInputSync } from "./internal/use-selected-input";
+import { use_popup } from "./internal/use-popup";
+import { use_rows } from "./internal/use-rows";
 import { use_source } from "./internal/use-source";
 import type { FieldProps, Opt, Source } from "./types";
 
@@ -57,7 +62,8 @@ export interface Props<T> extends Omit<FieldProps, "classes">, Opt<T> {
   /** rows rendered from the filtered list; default `RESULT_LIMIT` */
   limit?: number;
   /**
-   * matcher over `item_text(v)`; default `useFilter({ sensitivity: "base" }).contains`.
+   * matcher over `item_text(v)`; default: contains, whatever
+   * the case or accents.
    *
    * an `AsyncSource` does its own matching, so nothing here runs for one.
    */
@@ -74,10 +80,11 @@ export interface Props<T> extends Omit<FieldProps, "classes">, Opt<T> {
   clearable?: boolean;
   /** the popup tracks the control's width unless the host says otherwise */
   popup_width?: string;
-  /** drawn on the selected row only — ark hides it on the rest */
+  /** drawn on the selected row only */
   indicator?: ReactNode;
   /**
-   * the typed text is a value in its own right — ark's `allowCustomValue`.
+   * the typed text is a value in its own right: it is taken when its row is
+   * picked, and when the popup closes on it.
    *
    * only coherent when the option type IS its own text: the row offered for a
    * query is the query, and nothing can widen a string into an arbitrary `T`.
@@ -92,20 +99,17 @@ export interface Props<T> extends Omit<FieldProps, "classes">, Opt<T> {
 }
 
 /**
- * single-select over the combobox machine — text entry, filtering, one value.
+ * single-select over UI SDK's combobox — text entry, filtering, one value.
  *
- * `inputValue` is deliberately NOT controlled: that is what lets zag keep the
- * displayed text in step with an externally-changed value (RHF `reset()`), and
- * `internal/use-selected-input` documents the whole contract.
+ * the input's text is deliberately NOT controlled: that is what keeps it in
+ * step with an externally-changed value (RHF `reset()`), and puts the value's
+ * label back when the popup closes on text that picked nothing.
  *
  * the chrome is the caller's the moment it says so — `classes.input` present
  * and this draws no field box, so the control can live inside one its host
  * already drew.
  */
 export function Combo<T>({ ref, ...p }: Props<T>) {
-  const ctrl_ref = useRef<HTMLDivElement>(null);
-  const dialog = use_dialog_container(ctrl_ref);
-  const { contains } = useFilter({ sensitivity: "base" });
   const opt = use_opt(p);
   const src = use_source(p.options);
   const [query, set_query] = useState("");
@@ -125,9 +129,8 @@ export function Combo<T>({ ref, ...p }: Props<T>) {
         ? src.items.filter((v) => match(opt.text(v), query))
         : src.items;
     const rows = base.slice(0, limit);
-    // a custom value still has to be SELECTED to become the value —
-    // `allowCustomValue` only stops zag reverting the text, it never emits.
-    // so the query rides along as a row, unless the list already offers it.
+    // the typed text rides along as a row, unless the list already offers it:
+    // it can be picked, and seen to be a value, before the popup closes on it.
     if (!allow_custom || !query) return rows;
     if (rows.some((v) => opt.key(v) === query)) return rows;
     // sound because `allow_custom` is reachable only where `T` IS string
@@ -136,11 +139,13 @@ export function Combo<T>({ ref, ...p }: Props<T>) {
 
   const selected = useMemo(() => (p.value == null ? [] : [p.value]), [p.value]);
 
-  const { rows, collection } = use_collection({
-    items: filtered,
-    selected,
-    key: opt.key,
-    label: opt.text,
+  const rows = use_rows({ items: filtered, selected, key: opt.key });
+  const popup = use_popup<T, false>({
+    rows,
+    picked: p.value,
+    query,
+    // a searched source has nothing until it is asked
+    on_open: () => src.on_open(query_ref.current),
   });
 
   // a query source still loading, or one that failed, has nothing to offer;
@@ -171,123 +176,133 @@ export function Combo<T>({ ref, ...p }: Props<T>) {
       disabled={disabled}
       classes={{ container: p.classes?.container, label: p.classes?.label }}
     >
-      <Combobox.Root<T>
-        collection={collection}
+      <Combobox<T>
+        controller={popup.controller}
         disabled={disabled}
-        // absent, not `false`, when there is no error of its own: ark spreads
-        // the caller's props over the field context and drops only undefined,
-        // so a literal false shadows an enclosing Field.Root's invalid state.
-        invalid={p.error ? true : undefined}
-        value={p.value == null ? [] : [opt.key(p.value)]}
-        onValueChange={(e) => p.on_change(e.items[0])}
-        // only typing narrows the list. every other reason zag reports —
-        // item-select, clear-trigger, the sync below — means the text now
+        value={p.value ?? null}
+        onValueChange={(next, d) => {
+          // emptying the box also asks for "no value". a pick is only ever
+          // replaced by another pick or by the X: closing puts its label back
+          const typed = d.reason !== "item-press" && d.reason !== "clear-press";
+          if (typed && !allow_custom) return d.cancel();
+          p.on_change(next ?? undefined);
+        }}
+        itemToValue={opt.key}
+        itemToLabel={opt.text}
+        allowCustomValue={allow_custom}
+        // only typing narrows the list. every other reason means the text now
         // describes the value, not a search, and a searched source must not
         // spend a request on one: that would be a fetch per selection.
-        onInputValueChange={(e) => {
-          const typed = e.reason === "input-change";
-          query_ref.current = typed ? e.inputValue : "";
+        onQueryChange={(next, d) => {
+          const typed = d.reason === "input-change";
+          query_ref.current = typed ? next : "";
           set_query(query_ref.current);
-          if (typed) src.on_query(e.inputValue);
+          if (typed) src.on_query(next);
+          // the highlight would stay on a row that still matches, and Enter
+          // would take a row the user went to before typing
+          popup.controller.highlight(null);
         }}
-        // a searched source has nothing until it is asked
-        onOpenChange={(e) => {
-          if (e.open) src.on_open(query_ref.current);
-        }}
-        positioning={{ placement: "bottom-start", gutter: 8 }}
-        allowCustomValue={allow_custom}
-        openOnClick
+        open={popup.open}
+        onOpenChange={popup.on_open_change}
+        // the rows are filtered here, or by the source
+        filter={false}
+        // the status line in the popup speaks for a list with no rows
+        announcement={() =>
+          query && filtered.length > 0
+            ? `${filtered.length} ${filtered.length === 1 ? "result" : "results"}`
+            : null
+        }
       >
-        {/* zag guards its own revert with `not("allowCustomValue")`; the sync
-            has to match it, or it deletes the text that IS the value. */}
-        {!allow_custom && <SelectedInputSync />}
-        <Combobox.Control
-          ref={ctrl_ref}
-          className={`relative ${p.classes?.control ?? ""}`}
-        >
-          <Combobox.Input
-            ref={ref}
-            placeholder={p.placeholder}
-            aria-required={p.required || undefined}
-            aria-describedby={p.error ? err_id : undefined}
-            spellCheck={false}
-            className={input_cls}
-          />
-          {p.lead && (
-            <span
-              aria-hidden
-              className={`${ornament_start_cls} pointer-events-none`}
-            >
-              {p.lead}
-            </span>
-          )}
-          {p.adornment && (
-            <Combobox.Trigger
-              className={
-                has_clear ? ornament_end_inboard_cls : ornament_end_cls
-              }
-            >
-              <Combobox.Context>
-                {(api) => p.adornment?.(api.open, src.state)}
-              </Combobox.Context>
-            </Combobox.Trigger>
-          )}
-          {has_clear && (
-            <Combobox.Context>
-              {(api) => (
-                <Combobox.ClearTrigger
-                  disabled={disabled}
-                  onClick={() => {
-                    p.on_reset?.();
-                    // ClearTrigger clears + focuses the input; reopen so the
-                    // field isn't left focused over a closed empty list
-                    queueMicrotask(() => api.setOpen(true));
-                  }}
-                  className={`group ${ornament_end_cls} text-gray-11`}
-                >
-                  {/* the fill is the glyph's, not the lane's: a full-height
-                      lane painted on hover would cover the field's edge. -m-1
-                      keeps the glyph box 16px, so the lane still ends where
-                      the inboard lane's end-10 begins */}
-                  <span className="flex -m-1 p-1 rounded group-hover:bg-gray-4 group-active:bg-gray-5">
-                    <X className="icon-md" />
-                  </span>
-                </Combobox.ClearTrigger>
-              )}
-            </Combobox.Context>
-          )}
-        </Combobox.Control>
+        <div onBlur={popup.on_blur}>
+          <div
+            ref={popup.set_control}
+            className={`relative ${p.classes?.control ?? ""}`}
+          >
+            <ComboboxInput
+              ref={ref}
+              // see `form/fieldset-controls.test.tsx`: its own `disabled` lags
+              // behind the fieldset's, and focus sent here would be lost
+              render={(part) => <input {...part} disabled={disabled} />}
+              placeholder={p.placeholder}
+              // absent, not `false`, with no error of its own: a literal false
+              // would shadow an enclosing field's invalid state
+              aria-invalid={p.error ? true : undefined}
+              aria-required={p.required || undefined}
+              aria-describedby={p.error ? err_id : undefined}
+              spellCheck={false}
+              onKeyDown={popup.on_key_down}
+              className={input_cls}
+            />
+            {p.lead && (
+              <span
+                aria-hidden
+                className={`${ornament_start_cls} pointer-events-none`}
+              >
+                {p.lead}
+              </span>
+            )}
+            {p.adornment && (
+              <ComboboxTrigger
+                aria-label="Toggle suggestions"
+                className={
+                  has_clear ? ornament_end_inboard_cls : ornament_end_cls
+                }
+              >
+                {p.adornment(popup.open, src.state)}
+              </ComboboxTrigger>
+            )}
+            {has_clear && (
+              <ComboboxClear
+                keepMounted
+                aria-label="Clear value"
+                onClick={() => {
+                  p.on_reset?.();
+                  // the press clears and focuses the input; reopen so the field
+                  // isn't left focused over a closed empty list
+                  queueMicrotask(() => void popup.controller.open());
+                }}
+                className={`group ${ornament_end_cls} text-gray-11`}
+              >
+                {/* the fill is the glyph's, not the lane's: a full-height
+                    lane painted on hover would cover the field's edge. -m-1
+                    keeps the glyph box 16px, so the lane still ends where
+                    the inboard lane's end-10 begins */}
+                <span className="flex -m-1 p-1 rounded group-hover:bg-gray-4 group-active:bg-gray-5">
+                  <X className="icon-md" />
+                </span>
+              </ComboboxClear>
+            )}
+          </div>
 
-        <Popup
-          parts={{
-            Positioner: Combobox.Positioner,
-            Content: Combobox.Content,
-          }}
-          container={dialog}
-          vars={p.popup_vars}
-          width={p.popup_width}
-          classes={p.classes?.options}
-        >
-          <Options
-            items={rows}
-            item_key={opt.key}
-            render={opt.render}
-            indicator={p.indicator}
-            classes={p.classes?.option}
-          />
-          <Status
-            loading={src.loading}
-            error={src.error}
-            query={query}
-            // what the query produced, apart from what the popup ends up
-            // showing: a selection `use_collection` rehydrated is by definition
-            // a row the query did NOT match, and counting it as one hides the
-            // "not found" line behind it.
-            count={filtered.length}
-            shown={rows.length}
-          />
-        </Popup>
-      </Combobox.Root>
+          <ComboboxContent
+            ref={popup.content_ref}
+            anchor={popup.control}
+            sideOffset={8}
+            style={p.popup_vars}
+            className={popup_class(p.popup_width, p.classes?.options)}
+          >
+            <Options
+              items={rows}
+              item_key={opt.key}
+              item_text={opt.text}
+              render={opt.render}
+              indicator={p.indicator}
+              classes={p.classes?.option}
+            />
+            <Status
+              loading={src.loading}
+              error={src.error}
+              query={query}
+              // what the query produced, apart from what the popup ends up
+              // showing: a selection `use_rows` rehydrated is by definition a
+              // row the query did NOT match, and counting it as one hides the
+              // "not found" line behind it.
+              count={filtered.length}
+              shown={rows.length}
+            />
+          </ComboboxContent>
+        </div>
+      </Combobox>
     </FieldFrame>
   );
 }

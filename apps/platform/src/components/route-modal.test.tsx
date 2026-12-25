@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { createRoutesStub, Outlet } from "react-router";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
+import { layer_ready } from "#/__tests__/fixtures/layer-ready";
 import { RouteModal } from "./route-modal";
 
 function Modal() {
@@ -82,46 +84,36 @@ describe("RouteModal", () => {
     const screen = await render(<Stub initialEntries={["/parent/child"]} />);
     const press = (name: string) =>
       (screen.getByRole("button", { name }).element() as HTMLElement).click();
-    const press_escape = () =>
-      document.dispatchEvent(
-        // cancelable, as a real key press is: ark holds the dialog by preventing it
-        new KeyboardEvent("keydown", {
-          key: "Escape",
-          bubbles: true,
-          cancelable: true,
-        })
-      );
 
     await expect.element(screen.getByText("modal body")).toBeVisible();
+    await layer_ready();
     press("Hold");
     await expect
       .element(screen.getByRole("button", { name: "Settle" }))
       .toBeVisible();
-    // spread over frames, so at least one lands after ark's deferred listener
-    for (let i = 0; i < 5; i++) {
-      press_escape();
-      await new Promise((r) => requestAnimationFrame(r));
-    }
+    await userEvent.keyboard("{Escape}");
+    await userEvent.keyboard("{Escape}");
     await expect.element(screen.getByText("modal body")).toBeVisible();
 
     press("Settle");
-    await vi.waitFor(() => {
-      press_escape();
-      expect(document.body).not.toMatchTextContent("modal body");
-    });
+    await expect
+      .element(screen.getByRole("button", { name: "Hold" }))
+      .toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect
+      .element(screen.getByText("modal body"))
+      .not.toBeInTheDocument();
   });
 
   test("Escape closes by navigating to parent (default '..')", async () => {
     const Stub = stub();
     const screen = await render(<Stub initialEntries={["/parent/child"]} />);
     await expect.element(screen.getByText("modal body")).toBeVisible();
-    // ark dismissable layer attaches its document-level escape listener via
-    // a deferred raf, so retry the keydown until the modal actually unmounts.
-    await vi.waitFor(() => {
-      document.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
-      );
-      expect(document.body).not.toMatchTextContent("modal body");
-    });
+    await layer_ready();
+    await userEvent.keyboard("{Escape}");
+    await expect
+      .element(screen.getByText("modal body"))
+      .not.toBeInTheDocument();
+    await expect.element(screen.getByText("parent route")).toBeVisible();
   });
 });

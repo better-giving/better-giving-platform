@@ -559,12 +559,12 @@
   --default-transition-timing-function: var(--ease-out);
 
   /*
-   * ark overlay/accordion animations.
-   * inline `transition-[...] data-[state=closed]:...` only animates exit;
-   * keyframes triggered by data-state animate both directions.
-   * usage: `data-[state=open]:animate-popup-in data-[state=closed]:animate-popup-out`.
-   * for accordion: `data-[state=open]:animate-accordion-down data-[state=closed]:animate-accordion-up`
-   * with `overflow-hidden` on item-content (--height is set during transitions).
+   * overlay/accordion animations.
+   * a transition on the open element only animates exit; keyframes triggered
+   * by its state attribute animate both directions.
+   * usage: `data-open:animate-popup-in data-closed:animate-popup-out`.
+   * for accordion: `animate-accordion-down` open and `animate-accordion-up`
+   * closed, with `overflow-hidden` on the content and --height set.
    */
   --animate-overlay-in: overlay-in var(--duration-base) var(--ease-out);
   --animate-overlay-out: overlay-out var(--duration-base) var(--ease-out);
@@ -577,7 +577,7 @@
      rtl, where the end is on the left. */
   --animate-sheet-in: sheet-in var(--duration-base) var(--ease-out);
   --animate-sheet-out: sheet-out var(--duration-base) var(--ease-out);
-  /* ark marquee: vars (--marquee-duration/delay/loop-count) provided by machine */
+  /* a marquee's part sets --marquee-duration, -delay and -loop-count */
   --animate-marquee-y: marqueeY var(--marquee-duration) linear
     var(--marquee-delay) var(--marquee-loop-count);
   --animate-marquee-x: marqueeX var(--marquee-duration) linear
@@ -694,8 +694,8 @@
    one still completes, still fires, and is invisible.
 
    durations only: there is nothing for a 0.01ms easing to shape. the marquee
-   keeps its own `motion-reduce:animate-none`: its duration comes from the ark
-   machine's var rather than this ladder, and it is a continuous loop rather
+   keeps its own `motion-reduce:animate-none`: its duration comes from its
+   own var rather than this ladder, and it is a continuous loop rather
    than a state change.
 
    tailwind's own spin and pulse, and the spinner above, are that same

@@ -81,8 +81,6 @@ describe("daf checkout: a second launch while the first intent is in flight", ()
     const Stub = stb(<ChariotCheckout {...fv} />);
     const screen = await render(<Stub />);
     const launch = screen.getByRole("button", { name: /launch daf/i });
-    // `closest` stops at the shadow boundary, so inertness is read off the host
-    const host = screen.container.querySelector("chariot-connect")!;
 
     await launch.click();
     await vi.waitFor(() => expect(posted).toHaveLength(1));
@@ -90,11 +88,12 @@ describe("daf checkout: a second launch while the first intent is in flight", ()
     // the first intent has no answer yet. `inert` is what stops the second
     // click: it shuts out pointer and keyboard, where a programmatic click()
     // still reaches the handler, which holds no latch of its own.
-    await vi.waitFor(() => expect(host.closest("[inert]")).not.toBeNull());
-    // and the donor cannot reach it by role either
-    expect(
-      screen.getByRole("button", { name: /launch daf/i }).query()
-    ).toBeNull();
+    // read inside the container: the open prompt makes the whole page inert too
+    await vi.waitFor(() =>
+      expect(
+        screen.container.querySelector(":scope [inert] chariot-connect")
+      ).not.toBeNull()
+    );
 
     answer();
     await vi.waitFor(() => expect(redirect_mock).toHaveBeenCalledOnce());

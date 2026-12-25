@@ -1,6 +1,6 @@
-import { Marquee } from "@ark-ui/react/marquee";
 import { motion } from "motion/react";
 import { static_url } from "@/constants/urls";
+import { Marquee } from "./marquee";
 import { Stats } from "./stats";
 
 const logo_url = (num: number) => static_url(`partners/${num}.webp`);
@@ -36,35 +36,27 @@ export function Partners({
         {of_what}
       </motion.h2>
 
-      <Marquee.Root
-        side="top"
+      <Marquee
+        axis="y"
         speed={15}
-        autoFill
-        pauseOnInteraction
-        className="group justify-self-center relative w-full h-100"
+        classes={{
+          root: "justify-self-center w-full h-100",
+          copy: "flex-wrap gap-8 py-4 justify-center",
+        }}
       >
-        {/* the edges fade by mask, not by a fill laid over them: a fill would
-            have to match the ground, which is white on a marketing page and
-            gray on an org page */}
-        <Marquee.Viewport className="w-full h-full overflow-hidden mask-y-from-85%">
-          <Marquee.Content className="animate-marquee-y group-data-paused:[animation-play-state:paused] motion-reduce:animate-none">
-            <Marquee.Item className="flex flex-wrap gap-8 py-4 justify-center">
-              {partners.map((partner) => (
-                <img
-                  key={partner.id}
-                  src={partner.url}
-                  alt={`Partner ${partner.id}`}
-                  width={80}
-                  height={80}
-                  className="object-contain"
-                  loading="lazy"
-                  decoding="async"
-                />
-              ))}
-            </Marquee.Item>
-          </Marquee.Content>
-        </Marquee.Viewport>
-      </Marquee.Root>
+        {partners.map((partner) => (
+          <img
+            key={partner.id}
+            src={partner.url}
+            alt={`Partner ${partner.id}`}
+            width={80}
+            height={80}
+            className="object-contain"
+            loading="lazy"
+            decoding="async"
+          />
+        ))}
+      </Marquee>
       <Stats classes="mt-16" />
     </section>
   );

@@ -50,10 +50,7 @@ export function OrgMeta({ npo, credential, classes = "" }: IOrgMeta) {
       {npo.hq_country && <Fact icon={MapPin}>{npo.hq_country}</Fact>}
       {website && (
         <Fact icon={Globe}>
-          <ExtLink
-            href={website.href}
-            className="link underline underline-offset-4"
-          >
+          <ExtLink href={website.href} className="link">
             {website.label}
           </ExtLink>
         </Fact>

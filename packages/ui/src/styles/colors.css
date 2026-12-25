@@ -202,7 +202,7 @@
      at --overlay-strength, both set per appearance in the theme file (gray-12 at
      30% in light, black at 60% in dark). the dialog above it is --popover with
      shadow-floating — see the elevation set in packages/ui/src/styles/theme.css.
-     every backdrop takes it: the ark dialog backdrops, a drawer (a Modal
+     every backdrop takes it: the dialog backdrops, a drawer (a Modal
      size="none" takes the house backdrop rather than one of its own), and a
      native <dialog>, whose backdrop: pseudo-element takes the same token.
      color-mix() has no single literal, so this has no email twin — mail has no

@@ -1,4 +1,3 @@
-import { Fieldset } from "@ark-ui/react/fieldset";
 import { Combo, Field, FloatingField, FloatingInput } from "@better-giving/ui";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import {
@@ -34,18 +33,9 @@ export function DonorStep({ classes = "", on_change, value }: Props) {
     criteriaMode: "all",
   });
 
-  const popup_vars: Record<string, string | undefined> = {
-    "--form-primary": don.config?.accent_primary,
-    "--form-secondary": don.config?.accent_secondary,
-    // the option row's highlight is --secondary and its checked fill
-    // --secondary-active. re-point BOTH at the tenant accent here, the same
-    // move #donation-container makes for --ring — the popup is portaled out of
-    // the container, so it inherits neither. the two rungs collapse to one
-    // value on purpose: a tenant hands over a single colour and there is no
-    // runtime ramp to press it up a step, so the embed's accent stays flat.
-    "--secondary": don.config?.accent_secondary,
-    "--secondary-active": don.config?.accent_secondary,
-  };
+  // the picked row's fill, in the tenant's accent. set on the popup alone:
+  // nothing else in the form follows it.
+  const popup_vars = { "--secondary-active": don.config?.accent_secondary };
 
   const pin = don.pin === true;
   const on_submit = handleSubmit((x) => on_change(x));
@@ -74,13 +64,13 @@ export function DonorStep({ classes = "", on_change, value }: Props) {
         sub="We'll send your donation receipt to this email."
       />
 
-      <Fieldset.Root className="grid grid-cols-2 group gap-4">
-        <Fieldset.Legend className="col-span-full label mb-3">
+      <fieldset className="grid grid-cols-2 gap-4">
+        <legend className="col-span-full label mb-3">
           Your name{" "}
           <span className="block text-sm text-gray-11 font-normal">
             as would appear in your tax receipt and donation record.
           </span>
-        </Fieldset.Legend>
+        </legend>
         <FloatingField
           required
           label="First name"
@@ -93,7 +83,7 @@ export function DonorStep({ classes = "", on_change, value }: Props) {
           input={<FloatingInput {...register("last_name")} />}
           error={errors.last_name?.message}
         />
-      </Fieldset.Root>
+      </fieldset>
 
       <Field
         label="Your employer"
@@ -194,8 +184,8 @@ function AddressFields({
   });
 
   return (
-    <Fieldset.Root className={`grid gap-4 ${classes}`}>
-      <Fieldset.Legend className="label mb-3">Your address</Fieldset.Legend>
+    <fieldset className={`grid gap-4 ${classes}`}>
+      <legend className="label mb-3">Your address</legend>
       <FloatingField
         required
         label="Street"
@@ -259,6 +249,6 @@ function AddressFields({
           />
         }
       />
-    </Fieldset.Root>
+    </fieldset>
   );
 }

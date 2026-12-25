@@ -465,7 +465,7 @@ export default function Page({
           Don't have an account?
           <Link
             to={signup_url(to)}
-            className="link aria-disabled:text-gray-11 font-medium underline"
+            className="link aria-disabled:text-gray-11 font-medium"
             aria-disabled={is_submitting}
           >
             Sign up

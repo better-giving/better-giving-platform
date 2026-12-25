@@ -14,13 +14,11 @@ vi.mock("../context", () => ({
   }),
 }));
 
-// ark puts focus on the hidden input and marks the visible part with
-// `data-focus-visible`; tab until the part carries it
 async function tab_to(part: Element) {
-  for (let i = 0; i < 20 && !part.hasAttribute("data-focus-visible"); i++) {
+  for (let i = 0; i < 20 && document.activeElement !== part; i++) {
     await userEvent.tab();
   }
-  expect(part.hasAttribute("data-focus-visible")).toBe(true);
+  expect(document.activeElement).toBe(part);
   // the switches' transition-colors eases outline-color too; the style read
   // starts it, so its animation exists to await before the ring is read
   void getComputedStyle(part).outlineColor;
@@ -36,14 +34,6 @@ const ring = (el: Element) => {
     offset: s.outlineOffset,
   };
 };
-
-const part_of = (label: Element, scope: string, part: string) =>
-  label
-    .closest(`[data-scope="${scope}"][data-part="root"]`)
-    ?.querySelector(`[data-part="${part}"]`) as Element;
-
-const item_of = (text: Element) =>
-  text.closest('[data-scope="radio-group"][data-part="item"]') as Element;
 
 describe("donation form controls under keyboard focus", () => {
   test("the tip switch, fee switch and frequency options ring like the tip radios", async () => {
@@ -62,26 +52,20 @@ describe("donation form controls under keyboard focus", () => {
       </div>
     );
 
-    const tip_switch = part_of(
-      screen.getByText("Support free fundraising tools").element(),
-      "switch",
-      "control"
-    );
-    const tip_radio = item_of(
-      screen.getByText("10%", { exact: true }).element()
-    );
-    const fee_switch = part_of(
-      screen.getByText("Cover 3rd party processing fees").element(),
-      "switch",
-      "control"
-    );
-    const freq_option = item_of(screen.getByText("Give once").element());
+    const tip_switch = screen.getByRole("switch", {
+      name: "Support free fundraising tools",
+    });
+    const tip_radio = screen.getByRole("radio", { name: "10%" });
+    const fee_switch = screen.getByRole("switch", {
+      name: "Cover 3rd party processing fees",
+    });
+    const freq_option = screen.getByRole("radio", { name: "Give once" });
 
     // document order, so each is one forward tab run from the last
     const rings = [];
     for (const part of [tip_switch, tip_radio, fee_switch, freq_option]) {
-      await tab_to(part);
-      rings.push(ring(part));
+      await tab_to(part.element());
+      rings.push(ring(part.element()));
     }
 
     const [switch_ring, radio_ring, fee_ring, freq_ring] = rings;

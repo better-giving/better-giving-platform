@@ -1,5 +1,9 @@
-import { Collapsible } from "@ark-ui/react/collapsible";
 import { Image } from "@better-giving/ui";
+import {
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
+} from "@ui-sdk/react/collapsible";
 import { CheckCircle2Icon, ChevronDownIcon, StarIcon } from "lucide-react";
 import { useRef } from "react";
 import { href, Link, NavLink } from "react-router";
@@ -53,8 +57,8 @@ export default function Page({ loaderData: data }: Route.ComponentProps) {
       {/* the action refuses every write to a non-donor, so they get the page
           read-only: the public message if there is one, and nothing to submit */}
       {!widget_version && (data.is_donor || data.from_public_msg_to_npo) && (
-        <Collapsible.Root className="w-full bg-card rounded-card border border-hairline overflow-hidden">
-          <Collapsible.Trigger className="group flex w-full items-start gap-x-2 p-4 text-left">
+        <Collapsible className="w-full bg-card rounded-card border border-hairline overflow-hidden">
+          <CollapsibleTrigger className="group flex w-full items-start gap-x-2 p-4 text-left">
             <span className="h-lh flex items-center shrink-0">
               <CheckCircle2Icon
                 className={`icon-md ${
@@ -74,17 +78,20 @@ export default function Page({ loaderData: data }: Route.ComponentProps) {
                 : `${data.to_name.toLowerCase().endsWith("s") ? "'" : "'s"} Better Giving page.`}
             </span>
             <span className="ml-auto h-lh flex items-center shrink-0">
-              <ChevronDownIcon className="icon-xl group-data-[state=open]:rotate-180 transition-transform" />
+              <ChevronDownIcon className="icon-xl group-data-open:rotate-180 transition-transform" />
             </span>
-          </Collapsible.Trigger>
-          <Collapsible.Content className="p-4 border-t border-hairline">
+          </CollapsibleTrigger>
+          <CollapsiblePanel
+            keepMounted
+            className="p-4 border-t border-hairline"
+          >
             <PublicMsgForm init={data.from_public_msg_to_npo} />
-          </Collapsible.Content>
-        </Collapsible.Root>
+          </CollapsiblePanel>
+        </Collapsible>
       )}
       {data.is_donor && data.to_type !== "fund" ? (
-        <Collapsible.Root className="w-full bg-card rounded-card border border-hairline overflow-hidden mt-2">
-          <Collapsible.Trigger className="group flex w-full items-start gap-x-2 p-4 text-left">
+        <Collapsible className="w-full bg-card rounded-card border border-hairline overflow-hidden mt-2">
+          <CollapsibleTrigger className="group flex w-full items-start gap-x-2 p-4 text-left">
             <span className="h-lh flex items-center shrink-0">
               <CheckCircle2Icon
                 className={`icon-md ${
@@ -106,17 +113,20 @@ export default function Page({ loaderData: data }: Route.ComponentProps) {
             )}
 
             <span className="ml-auto h-lh flex items-center shrink-0">
-              <ChevronDownIcon className="icon-xl group-data-[state=open]:rotate-180 transition-transform" />
+              <ChevronDownIcon className="icon-xl group-data-open:rotate-180 transition-transform" />
             </span>
-          </Collapsible.Trigger>
-          <Collapsible.Content className="p-4 border-t border-hairline">
+          </CollapsibleTrigger>
+          <CollapsiblePanel
+            keepMounted
+            className="p-4 border-t border-hairline"
+          >
             <PrivateMsgForm init={data.from_private_msg_to_npo} />
-          </Collapsible.Content>
-        </Collapsible.Root>
+          </CollapsiblePanel>
+        </Collapsible>
       ) : null}
       {data.is_donor && data.to_type !== "fund" && (
-        <Collapsible.Root className="w-full bg-card rounded-card border border-hairline overflow-hidden mt-2">
-          <Collapsible.Trigger className="group flex w-full items-start gap-x-2 p-4 text-left">
+        <Collapsible className="w-full bg-card rounded-card border border-hairline overflow-hidden mt-2">
+          <CollapsibleTrigger className="group flex w-full items-start gap-x-2 p-4 text-left">
             <span className="h-lh flex items-center shrink-0">
               <CheckCircle2Icon
                 className={`icon-md ${
@@ -128,13 +138,16 @@ export default function Page({ loaderData: data }: Route.ComponentProps) {
               Dedicate your donation
             </span>
             <span className="ml-auto h-lh flex items-center shrink-0">
-              <ChevronDownIcon className="icon-xl group-data-[state=open]:rotate-180 transition-transform" />
+              <ChevronDownIcon className="icon-xl group-data-open:rotate-180 transition-transform" />
             </span>
-          </Collapsible.Trigger>
-          <Collapsible.Content className="p-4 border-t border-hairline">
+          </CollapsibleTrigger>
+          <CollapsiblePanel
+            keepMounted
+            className="p-4 border-t border-hairline"
+          >
             <TributeForm init={data.tribute} />
-          </Collapsible.Content>
-        </Collapsible.Root>
+          </CollapsiblePanel>
+        </Collapsible>
       )}
       {/* the whole matching subject, capture included — not a peer of the
           collapsibles above, which are all "give the nonprofit something
@@ -159,17 +172,20 @@ export default function Page({ loaderData: data }: Route.ComponentProps) {
         />
       )}
       {!widget_version && (
-        <Collapsible.Root className="mt-2 w-full bg-card rounded-card border border-hairline overflow-hidden">
-          <Collapsible.Trigger className="group flex w-full items-start gap-x-2 p-4 text-left">
+        <Collapsible className="mt-2 w-full bg-card rounded-card border border-hairline overflow-hidden">
+          <CollapsibleTrigger className="group flex w-full items-start gap-x-2 p-4 text-left">
             <span className="h-lh flex items-center shrink-0">
               <StarIcon className="stroke-warning fill-warning icon-sm" />
             </span>
             <span className="text-sm font-semibold">Spread the word!</span>
             <span className="ml-auto h-lh flex items-center shrink-0">
-              <ChevronDownIcon className="icon-xl group-data-[state=open]:rotate-180 transition-transform" />
+              <ChevronDownIcon className="icon-xl group-data-open:rotate-180 transition-transform" />
             </span>
-          </Collapsible.Trigger>
-          <Collapsible.Content className="p-4 border-t border-hairline">
+          </CollapsibleTrigger>
+          <CollapsiblePanel
+            keepMounted
+            className="p-4 border-t border-hairline"
+          >
             <p className="text-gray-11">
               Encourage your friends to join in and contribute, making a
               collective impact through donations.
@@ -188,8 +204,8 @@ export default function Page({ loaderData: data }: Route.ComponentProps) {
                 />
               ))}
             </div>
-          </Collapsible.Content>
-        </Collapsible.Root>
+          </CollapsiblePanel>
+        </Collapsible>
       )}{" "}
       {widget_version && (
         <NavLink

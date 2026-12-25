@@ -15,12 +15,13 @@
     "typegen": "react-router typegen"
   },
   "dependencies": {
-    "@ark-ui/react": "5.37.2",
     "@better-giving/brand": "workspace:*",
     "@better-giving/ui": "workspace:*",
     "@cloudflare/vite-plugin": "2.0.1",
     "@react-router/fs-routes": "8.5.4",
     "@tailwindcss/vite": "4.3.1",
+    "@ui-sdk/core": "0.1.0-beta.26",
+    "@ui-sdk/react": "0.1.0-beta.26",
     "isbot": "5.1.40",
     "lucide-react": "0.562.0",
     "re-resizable": "6.11.2",
