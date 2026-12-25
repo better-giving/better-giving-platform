@@ -9,6 +9,7 @@ import {
 import { CONNECTOR_DOCS_URL } from "#/routes/agents/connector";
 import { guides } from "./guides";
 import { ClientLogo } from "./logo";
+import { replace_hash } from "./replace-hash";
 
 interface IConnect {
   classes?: string;
@@ -31,7 +32,7 @@ export function Connect({ classes = "" }: IConnect) {
         <h2 className="section-heading text-center">Connect your app</h2>
         <nav
           aria-label="Choose your app"
-          className="mx-auto mt-8 grid max-w-lg grid-cols-3 gap-1 rounded-card bg-accent-4 p-1"
+          className="mx-auto mt-8 flex max-w-lg flex-wrap gap-1 rounded-card bg-accent-4 p-1"
         >
           <AppTab id="claude" shown={shown === "claude"} />
           <AppTab id="chatgpt" shown={shown === "chatgpt"} />
@@ -75,10 +76,10 @@ function shown_app(): ClientId {
   return "claude";
 }
 
-/** the router saves scroll positions by key, and a hash jump it didn't make has
- *  the same key as the first page of the visit. so on a pick after arriving
- *  from another page, its scroll restoration can undo the jump. this runs after
- *  that and returns to the picked panel */
+/** the router saves scroll positions by key, and every hash jump it didn't make
+ *  has the same one. so its scroll restoration can take a pick back to where
+ *  the page was left after an earlier one. this runs after that and returns to
+ *  the picked panel */
 function use_jump_after_router() {
   const location = useLocation();
   const handled = useRef(location);
@@ -123,8 +124,9 @@ function AppTab({ id, shown }: IAppTab) {
   return (
     <a
       href={`#${id}`}
+      onClick={replace_hash}
       aria-current={shown || undefined}
-      className={`${chosen_tab[id]} flex h-12 items-center justify-center gap-2 rounded font-bold text-accent-12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring not-aria-[current]:hover:bg-accent-5 max-[359px]:gap-1 max-[359px]:text-sm`}
+      className={`${chosen_tab[id]} flex h-12 min-w-max flex-1 items-center justify-center gap-2 rounded font-bold text-accent-12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring not-aria-[current]:hover:bg-accent-5 max-[359px]:gap-1 max-[359px]:text-sm`}
     >
       <ClientLogo id={id} />
       {clients[id].name}

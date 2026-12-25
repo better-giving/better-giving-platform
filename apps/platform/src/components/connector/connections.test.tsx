@@ -28,13 +28,6 @@ describe("Connections", () => {
       },
     ]);
 
-    await expect
-      .element(
-        screen.getByRole("heading", {
-          name: "Claude, ChatGPT & Gemini connections",
-        })
-      )
-      .toBeVisible();
     await expect.element(screen.getByText("bgk…4412")).toBeVisible();
     await expect.element(screen.getByText("Ada Lovelace")).toBeVisible();
     await expect

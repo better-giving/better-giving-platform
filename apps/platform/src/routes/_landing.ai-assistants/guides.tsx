@@ -10,7 +10,7 @@ const CHATGPT_PLUGIN_URL =
   "https://chatgpt.com/plugins/plugin_asdk_app_6ae1304e738c8191a9ba2c0d10fe2f14";
 
 interface IGuide {
-  /** who can connect this app, read before step 1 */
+  /** what to know before step 1: who can connect, and this app's limits */
   limits: ReactNode;
   steps: ReactNode;
 }
@@ -132,8 +132,7 @@ interface IStep {
   children: ReactNode;
 }
 
-/** the number is painted by CSS, to sit beside the tall first link; the list
- *  itself still counts for a screen reader */
+/** the number is painted by CSS, to sit beside the tall first link */
 function Step({ children }: IStep) {
   return (
     <li className="relative ps-9 text-lg text-pretty [counter-increment:step] before:absolute before:start-0 before:top-0 before:font-display before:text-xl/7 before:font-bold before:text-primary before:content-[counter(step)] first:before:leading-13">

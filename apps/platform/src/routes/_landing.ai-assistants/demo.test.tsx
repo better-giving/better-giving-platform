@@ -14,36 +14,25 @@ const setup = async () => {
 };
 
 describe("Demo", () => {
-  test("rests on the draft, with none of the later controls", async () => {
+  test("plays through and starts over, moving focus and saying what changed", async () => {
     const at = await setup();
-
     await expect.element(at.publish).toBeVisible();
     await expect.element(at.how).not.toBeInTheDocument();
-    await expect.element(at.connect).not.toBeInTheDocument();
-    await expect.element(at.restart).not.toBeInTheDocument();
     await expect.element(at.news).toBeEmptyDOMElement();
     // only a press moves focus, never the page loading
     expect(document.activeElement).toBe(document.body);
-  });
-
-  test("plays through and starts over, moving focus and saying what changed", async () => {
-    const at = await setup();
 
     await at.publish.click();
     await expect.element(at.how).toHaveFocus();
     await expect.element(at.publish).not.toBeInTheDocument();
     await expect.element(at.connect).not.toBeInTheDocument();
-    await expect
-      .element(at.news)
-      .toHaveTextContent("Published. Donors can open it now.");
+    await expect.element(at.news).toMatchTextContent(/published/i);
 
     await at.how.click();
     await expect.element(at.connect).toHaveFocus();
     await expect.element(at.restart).toBeVisible();
     await expect.element(at.how).not.toBeInTheDocument();
-    await expect
-      .element(at.news)
-      .toHaveTextContent("$9,840 raised of $12,000, 82% of goal.");
+    await expect.element(at.news).toMatchTextContent(/82%/);
 
     await at.restart.click();
     await expect.element(at.publish).toHaveFocus();

@@ -118,7 +118,7 @@ const title_cls = "font-display text-xl font-bold tracking-tight lg:text-2xl";
 
 interface ILayer {
   shown: boolean;
-  /** the question this state answers */
+  /** the message this state answers */
   ask: string;
   children: ReactNode;
 }
@@ -140,7 +140,7 @@ function Layer({ shown, ask, children }: ILayer) {
       ref={ref}
       inert={!shown}
       // `inert` alone would leave a state's example figures in the page's
-      // markdown version, which drops only what is aria-hidden
+      // markdown version, which drops what is aria-hidden but not what is inert
       aria-hidden={!shown || undefined}
       className={`relative col-start-1 row-start-1 flex flex-col gap-3.5 ${
         shown

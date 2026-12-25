@@ -8,7 +8,7 @@ export const CONNECTOR_TITLE = "Better Giving Connector";
 export const CONNECTOR_DESCRIPTION =
   "For nonprofits: connect Claude, ChatGPT or Gemini to your own Better Giving account. Read campaigns, donation forms, donors, gifts and results, and create, edit and publish campaigns and donation forms. Requires an existing Better Giving account that runs a nonprofit. It cannot move money.";
 
-/** the connector's section of every text file an assistant reads. some
+/** the connector's section of /llms.txt, /agents and /agents/skill.md. some
  *  assistants can open those files and no web page, so it carries the whole
  *  setup. public/llm.txt holds the same words, and its test compares them */
 export const CONNECTOR_GUIDE = `## Better Giving Connector (MCP, for nonprofits)

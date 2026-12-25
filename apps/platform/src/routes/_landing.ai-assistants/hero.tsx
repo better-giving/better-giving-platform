@@ -1,6 +1,7 @@
 import { type ClientId, clients } from "#/components/connector/clients";
 import { Demo } from "./demo";
 import { ClientLogo } from "./logo";
+import { replace_hash } from "./replace-hash";
 
 interface IHero {
   classes?: string;
@@ -23,7 +24,7 @@ export function Hero({ classes = "" }: IHero) {
             </span>{" "}
             Pick your app to connect.
           </p>
-          <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:mt-1 lg:max-w-[33rem]">
+          <div className="flex flex-wrap gap-2 sm:gap-3 lg:mt-1 lg:max-w-[33rem]">
             <AppLink id="claude" />
             <AppLink id="chatgpt" />
             <AppLink id="gemini" />
@@ -45,7 +46,8 @@ function AppLink({ id }: IAppLink) {
   return (
     <a
       href={`#${id}`}
-      className="btn btn-lg btn-secondary min-w-0 gap-1.5 px-1 text-base max-[359px]:gap-0.5 max-[359px]:px-0.5 sm:gap-2 max-[359px]:text-sm lg:text-lg"
+      onClick={replace_hash}
+      className="btn btn-lg btn-secondary min-w-max flex-1 gap-1.5 px-1 text-base max-[359px]:gap-0.5 max-[359px]:px-0.5 sm:gap-2 max-[359px]:text-sm lg:text-lg"
     >
       <ClientLogo id={id} />
       <span>

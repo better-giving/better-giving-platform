@@ -43,13 +43,13 @@ export function Address({ variant }: IAddress) {
         variant={variant}
         is_done={copied}
         onClick={copy}
-        classes="min-h-11 min-w-44"
+        classes="min-h-11 [--btn-icon:--spacing(3.5)] sm:min-w-44"
       >
         {copied ? (
           "Copied"
         ) : (
           <>
-            <Copy className="icon-sm" />
+            <Copy />
             Copy address
           </>
         )}

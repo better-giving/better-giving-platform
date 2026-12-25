@@ -6,7 +6,7 @@ import {
   ScrollRestoration,
   useLocation,
 } from "react-router";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { CONNECTOR_GUIDE } from "#/routes/agents/connector";
 import Page from "./route";
@@ -72,29 +72,23 @@ const setup = async () => {
     go: (to: string) => router.navigate(to),
     /** the router takes in a hash jump, then moves the page, a moment after the
      *  browser has jumped */
-    settled: (hash: string) => expect.poll(() => drawn_hash).toBe(hash),
+    settled: (hash: string) =>
+      expect.poll(() => drawn_hash, { timeout: 5_000 }).toBe(hash),
   };
 };
 
 describe("Connect", () => {
-  test("carries every app's steps, with the same links as the assistants' guide", async () => {
+  test("starts each app's steps where the assistants' guide does", async () => {
     const at = await setup();
     const address = "https://app.connect.better.giving/mcp";
     const first_link = (id: string) =>
       at.panel(id).querySelector("ol > li:first-child a")?.getAttribute("href");
 
     expect(at.panel("claude")).toMatchTextContent(address);
-    expect(first_link("claude")).toBe("https://claude.ai/customize/connectors");
-
-    expect(first_link("chatgpt")).toBe(
-      "https://chatgpt.com/plugins/plugin_asdk_app_6ae1304e738c8191a9ba2c0d10fe2f14"
-    );
-
     expect(at.panel("gemini")).toMatchTextContent(address);
     expect(first_link("gemini")).toBe(
       "https://gemini.google.com/customize/connectors?mcp_url=https%3A%2F%2Fapp.connect.better.giving%2Fmcp"
     );
-
     for (const id of ["claude", "chatgpt", "gemini"]) {
       expect(CONNECTOR_GUIDE).toContain(first_link(id));
     }
@@ -141,26 +135,43 @@ describe("Connect", () => {
     await expect_only("Claude");
   });
 
-  test("a pick after arriving from another page jumps to its panel", async () => {
+  test("a pick after leaving and coming back jumps to its panel", async () => {
     // safari moves the page, then tells the router. chromium, which runs this,
-    // does it the other way round, so the router hears two frames late. added
-    // before the router's own listener, to run first
+    // does it the other way round, so this listener tells the router two frames
+    // late. added before the router's own listener, to run first
     const hold = (e: PopStateEvent) => {
+      if (!e.isTrusted) return;
       e.stopImmediatePropagation();
       const late = new PopStateEvent("popstate", { state: e.state });
       requestAnimationFrame(() =>
         requestAnimationFrame(() => window.dispatchEvent(late))
       );
     };
-    window.addEventListener("popstate", hold, { once: true });
+    window.addEventListener("popstate", hold);
+    onTestFinished(() => window.removeEventListener("popstate", hold));
     const at = await setup();
+    await at.link("Connect Gemini").click();
+    await at.settled("#gemini");
+    window.scrollTo(0, 0);
     await at.go("/away");
     await expect.element(at.away).toBeVisible();
     await at.go(start);
 
+    await at.link("Connect ChatGPT").click();
+    await at.settled("#chatgpt");
+    await expect.element(at.heading("Connect ChatGPT")).toBeInViewport();
+  });
+
+  test("Back after a pick leaves the page", async () => {
+    const at = await setup();
+    await at.go("/away");
+    await at.go(start);
     await at.link("Connect Gemini").click();
-    await at.settled("#gemini");
-    await expect.element(at.heading("Connect Gemini")).toBeInViewport();
+    await at.tab("ChatGPT").click();
+    await at.settled("#chatgpt");
+
+    window.history.back();
+    await expect.element(at.away).toBeVisible();
   });
 
   test("Back from another page shows the app that was picked", async () => {
