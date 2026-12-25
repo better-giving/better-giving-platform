@@ -112,7 +112,8 @@ export function Select<T extends string>({
             {(api) => (
               <DrawerIcon
                 is_open={api.open}
-                className="icon-xl justify-self-end shrink-0"
+                // `ms-auto`: an empty value renders no text to push it to the end
+                className="icon-xl ms-auto shrink-0"
               />
             )}
           </ArkSelect.Context>

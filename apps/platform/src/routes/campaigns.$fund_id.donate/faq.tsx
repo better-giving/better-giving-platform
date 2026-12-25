@@ -31,8 +31,8 @@ const faqs = (_: number) => [
     question: "How does my donation work to benefit nonprofits?",
     paragraphs: [
       <p key={0}>
-        Donations are made to Altruistic Partners Empowering Society, DBA Better
-        Giving, a registered charitable 501(c)(3) (EIN {EIN}).
+        Donations are made to {LEGAL_NAME}, a registered charitable 501(c)(3)
+        (EIN {EIN}).
       </p>,
       <p key={1}>
         <Em intensity={2}>For immediate donations</Em>, Better Giving grants out

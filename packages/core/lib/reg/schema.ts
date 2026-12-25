@@ -82,6 +82,10 @@ export const org_types = [
 const org_type = v.picklist(org_types);
 export type TOrgType = v.InferOutput<typeof org_type>;
 
+/** what staff send a fiscal sponsorship applicant to sign: a w-9, the
+ * fiscal sponsorship agreement */
+export type TSignDoc = "w9" | "fsa";
+
 /** each org type's label for applicants and staff */
 export const org_type_labels: Record<TOrgType, string> = {
   "501c3": "U.S. 501(c)(3) nonprofit",
@@ -553,6 +557,8 @@ export interface IRegUpdateInternal {
   o_stripe_account_id?: string | null;
   status: TStatus;
   status_approved_npo_id?: number;
+  /** when staff last sent the w-9 for signing */
+  w9_sent_at?: string | null;
 }
 
 export interface IReg

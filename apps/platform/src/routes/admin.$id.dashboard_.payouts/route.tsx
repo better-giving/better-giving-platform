@@ -3,7 +3,11 @@ import { href, useSearchParams } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import { admin_ctx } from "#/.server/auth";
 import { NestedHeader } from "#/components/nested-header";
-import { BANK_PAYOUT_LEAD, PayoutsHeldCard } from "#/components/payout-options";
+import {
+  BANK_PAYOUT_LEAD,
+  BY_HAND_PAYOUT_SENTENCE,
+  PayoutsHeldCard,
+} from "#/components/payout-options";
 import { use_table } from "#/hooks/use-table";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 import { search } from "@/helpers/https";
@@ -16,13 +20,12 @@ import { SentToStripe, stripe_link, WhereMoneyShows } from "./sent";
 export const loader = async (x: Route.LoaderArgs) => {
   const { next } = search(x.url);
   const id = x.context.get(admin_ctx);
-  const { page, sent, held, has_bank, bank_pending } = await payouts_page(id, {
-    next,
-    limit: 5,
-  });
+  const { page, sent, held, has_bank, bank_pending, by_hand } =
+    await payouts_page(id, { next, limit: 5 });
   // one shape either way: a load-more reads only the next payout page, and a
   // missing `sent` on that branch is what collapsed the list's type
-  if (next) return { ...page, sent: null, held: null, has_bank, bank_pending };
+  if (next)
+    return { ...page, sent: null, held: null, has_bank, bank_pending, by_hand };
   return {
     ...page,
     sent,
@@ -33,6 +36,7 @@ export const loader = async (x: Route.LoaderArgs) => {
     },
     has_bank,
     bank_pending,
+    by_hand,
   };
 };
 
@@ -53,7 +57,7 @@ function Page({ loaderData: page1, params }: Route.ComponentProps) {
       load(`?${p.toString()}`);
     },
   });
-  const { sent, held, has_bank, bank_pending } = page1;
+  const { sent, held, has_bank, bank_pending, by_hand } = page1;
   const payouts_heading_id = useId();
   // the bank table's empty row is this page's only content off Connect, and
   // where card, bank and wallet donations land once they stop routing. beside a
@@ -105,7 +109,7 @@ function Page({ loaderData: page1, params }: Route.ComponentProps) {
             {/* without a bank, WhereMoneyShows above says new donations wait */}
             {has_bank && (
               <p className="text-sm text-gray-11 max-w-3xl">
-                {BANK_PAYOUT_LEAD}
+                {by_hand ? BY_HAND_PAYOUT_SENTENCE : BANK_PAYOUT_LEAD}
               </p>
             )}
           </div>

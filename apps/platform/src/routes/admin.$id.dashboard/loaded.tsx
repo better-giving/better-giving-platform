@@ -212,6 +212,7 @@ export function Loaded({ classes = "", ...props }: Props) {
                   threshold={payout_min}
                   to={props.payout_to}
                   bank_pending={props.bank_pending}
+                  by_hand={props.by_hand}
                 />
               )}
             </div>

@@ -184,7 +184,7 @@ const notice_tones: Record<IConnectNotice["result"], TBandTone> = {
 
 const ineligible_reasons = (i: TConnectIneligibility) =>
   i.reason === "fiscal_sponsored"
-    ? "Stripe isn't available to fiscally sponsored nonprofits, so there's nothing to connect."
+    ? "Stripe isn't available with fiscal sponsorship, so there's nothing to connect."
     : `Stripe isn't available for nonprofits headquartered in ${i.hq_country}. We can send card, bank and wallet donations to a Stripe account for nonprofits headquartered in ${TRANSFER_COUNTRIES_COPY}.`;
 
 /** the not-available state: the bank is the only way to get paid */
