@@ -26,6 +26,8 @@ export * as donation_tribute_notif from "./templates/donation-tribute-notif";
 // fund
 export * as fnd_mgmt_lock_tx from "./templates/fnd-mgmt-lock-tx";
 export * as fund_opt_out_notif from "./templates/fund-opt-out-notif";
+export * as supporter_campaign_notif from "./templates/supporter-campaign-notif";
+export * as supporter_campaign_npo_notif from "./templates/supporter-campaign-npo-notif";
 // grants
 export * as grants_schedule from "./templates/grants-schedule";
 export * as login_link from "./templates/login-link";
