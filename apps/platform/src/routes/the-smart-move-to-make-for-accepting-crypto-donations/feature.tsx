@@ -1,9 +1,9 @@
 import { Image } from "@better-giving/ui";
 import photo from "#/assets/images/bg-logo-leaf-bg.webp";
 import laira_heart from "#/assets/laira/laira-heart.webp";
+import laira_key from "#/assets/laira/laira-key.webp";
 import laira_pointing from "#/assets/laira/laira-pointing.webp";
 import laira_presentation from "#/assets/laira/laira-presentation.webp";
-import laira_shake_hands from "#/assets/laira/laira-shaking-hands.webp";
 
 type TListItem = {
   title1: string;
@@ -20,13 +20,13 @@ const items: TListItem[] = [
   {
     title1: "Nonprofit-Owned",
     description: "We exist to support nonprofits, not to profit from them.",
-    image: { src: laira_shake_hands, width: 100, alt: "Laira using laptop" },
+    image: { src: laira_key, width: 78, alt: "Laira holding a golden key" },
   },
   {
     title1: "Platform fee",
     description:
       "No platform fee while the optional donor contribution stays on. Turning that ask off is a 1.5% fee.",
-    image: { src: laira_pointing, width: 65, alt: "Laira presenting" },
+    image: { src: laira_pointing, width: 65, alt: "Laira pointing up" },
   },
   {
     title1: "Built for Long-Term Growth",

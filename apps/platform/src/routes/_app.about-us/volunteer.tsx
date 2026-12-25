@@ -1,7 +1,7 @@
 import { EMAILS } from "@better-giving/brand";
 import { Image } from "@better-giving/ui";
 import { ArrowRight } from "lucide-react";
-import laira_cheering from "#/assets/laira/laira-cheering.webp";
+import laira_box from "#/assets/laira/laira-box.webp";
 
 interface IVolunteer {
   classes?: string;
@@ -12,9 +12,9 @@ export function Volunteer({ classes = "" }: IVolunteer) {
     <section className={classes} aria-labelledby="volunteer-heading">
       <div className="page grid gap-14 lg:grid-cols-[0.95fr_1.05fr] items-center">
         <Image
-          src={laira_cheering}
+          src={laira_box}
           width={340}
-          alt="Laira celebrating"
+          alt="Laira waving and holding a box with a heart in it"
           className="w-full max-w-xs justify-self-center max-lg:order-2"
         />
         <div className="grid gap-4 justify-items-start">
