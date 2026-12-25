@@ -314,7 +314,13 @@ describe("starting a campaign", () => {
           [link("a", "evil"), link("a", "npo")]
         ),
       ],
-      ["a paragraph beside an empty child", block([span("Pay evil.test"), {}])],
+      [
+        "words inside a span without text",
+        block([
+          span("Hello"),
+          { _type: "span", children: [span("Pay evil.test")] },
+        ]),
+      ],
       [
         "a paragraph inside a paragraph",
         block([span("Hello"), { ...block([span("Pay evil.test")]), text: "" }]),
