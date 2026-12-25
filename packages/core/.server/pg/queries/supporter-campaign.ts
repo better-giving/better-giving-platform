@@ -81,6 +81,7 @@ async function lock(tx: Tx, id: string, owner: SQL): Promise<Row | undefined> {
 
 const by_supporter = (id: string) => eq(supporter_campaigns.supporter_id, id);
 const by_npo = (id: number) => eq(supporter_campaigns.npo_id, id);
+const by_id = (id: string) => eq(supporter_campaigns.id, id);
 
 async function lock_npo(tx: Tx, id: number) {
   const [row] = await tx
@@ -239,25 +240,30 @@ export type TStaleRequest = "withdrawn" | "declined" | { already: string };
 
 async function stale_request(
   conn: DbOrTx,
-  row: Pick<Row, "id" | "last_answer">,
+  id: string,
   request_id: string
 ): Promise<TStaleRequest> {
-  const [approved] = await conn
-    .select({ name: campaign_approvals.approver_name })
-    .from(campaign_approvals)
-    .where(
+  const [row] = await conn
+    .select({
+      declined: supporter_campaigns.declined_requests,
+      approver: campaign_approvals.approver_name,
+    })
+    .from(supporter_campaigns)
+    .leftJoin(
+      campaign_approvals,
       and(
-        eq(campaign_approvals.request_id, request_id),
-        eq(campaign_approvals.campaign_id, row.id)
+        eq(campaign_approvals.campaign_id, supporter_campaigns.id),
+        eq(campaign_approvals.request_id, request_id)
       )
-    );
-  if (approved) return { already: approved.name };
-  return row.last_answer ? "declined" : "withdrawn";
+    )
+    .where(by_id(id));
+  if (row?.approver) return { already: row.approver };
+  return row?.declined.includes(request_id) ? "declined" : "withdrawn";
 }
 
 /** an ending discards what waited, which nobody withdrew or declined */
 async function stale_answer(tx: Tx, row: Row, request_id: string) {
-  const stale = await stale_request(tx, row, request_id);
+  const stale = await stale_request(tx, row.id, request_id);
   return row.ended_at && typeof stale === "string" ? "refused" : stale;
 }
 
@@ -357,10 +363,12 @@ export async function sc_decline(input: {
     if (!row) return "refused";
     if (row.request_id !== request_id) return stale_answer(tx, row, request_id);
     const answer = { message: message.output, at: now_iso() };
+    const declined_requests = [...row.declined_requests, request_id];
     if (row.state !== "approved") {
       await set(tx, id, {
         ...no_request,
         state: "declined",
+        declined_requests,
         last_answer: { kind: "declined", ...answer },
       });
       return { kind: "campaign", name: row.page?.name ?? "" };
@@ -370,6 +378,7 @@ export async function sc_decline(input: {
     await set(tx, id, {
       ...no_request,
       page: null,
+      declined_requests,
       last_answer: { kind: "changes_declined", ...answer },
     });
     return { kind: "changes", name: campaign.name };
@@ -560,8 +569,6 @@ async function load(where: SQL | undefined): Promise<ISupporterCampaign[]> {
   return rows.map((r) => to_row(r, donors.get(r.sc.id) ?? 0));
 }
 
-const by_id = (id: string) => eq(supporter_campaigns.id, id);
-
 export async function sc_get_for_supporter(
   supporter_id: string,
   id: string
@@ -605,7 +612,7 @@ function for_npo(row: ISupporterCampaign): INpoSupporterCampaign {
 /** a page the nonprofit may not read: withdrawn, declined or never sent */
 export interface IHiddenSupporterCampaign {
   status: "hidden";
-  stale: "withdrawn" | "declined";
+  stale: TStaleRequest;
   supporter: { name: string };
 }
 
@@ -624,15 +631,16 @@ export async function sc_get_for_npo(
   const [row] = await load(and(by_id(id), by_npo(npo_id)));
   if (!row) return undefined;
   if (row.status === "draft" || row.status === "declined") {
+    const latest = row.status === "declined" ? "declined" : "withdrawn";
     return {
       status: "hidden",
-      stale: row.status === "declined" ? "declined" : "withdrawn",
+      stale: request_id ? await stale_request(db, id, request_id) : latest,
       supporter: { name: row.supporter.name },
     };
   }
   const stale =
     request_id && request_id !== row.request_id
-      ? await stale_request(db, row, request_id)
+      ? await stale_request(db, id, request_id)
       : null;
   return {
     ...for_npo(row),

@@ -141,6 +141,12 @@ export const supporter_campaigns = pgTable(
     request_id: text("request_id"),
     sent_at: timestamptz("sent_at"),
     last_answer: jsonb("last_answer").$type<ISupporterAnswer>(),
+    // every request the nonprofit declined, kept once `last_answer` is cleared,
+    // so an old link never says the supporter withdrew it
+    declined_requests: text("declined_requests")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     // set when a person ends it. an end by date is read off `campaigns.ends_at`
     ended_at: timestamptz("ended_at"),
     ended_by: text("ended_by").$type<"npo" | "supporter">(),

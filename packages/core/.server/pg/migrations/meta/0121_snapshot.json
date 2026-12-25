@@ -1,5 +1,5 @@
 {
-  "id": "eda0297a-66a1-4db6-8e2b-e2cec4c713d4",
+  "id": "1c2529bf-c9ba-45ea-8e90-5cb36870ce9e",
   "prevId": "a333af40-42f6-4dba-9307-02656c585eba",
   "version": "7",
   "dialect": "postgresql",
@@ -1641,6 +1641,13 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
+        },
+        "declined_requests": {
+          "name": "declined_requests",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
         },
         "ended_at": {
           "name": "ended_at",

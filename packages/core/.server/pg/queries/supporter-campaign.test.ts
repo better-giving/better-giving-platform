@@ -733,6 +733,42 @@ describe("decline", () => {
     });
   });
 
+  test("still answers its link after the page is sent again or withdrawn", async () => {
+    const { id, request_id: first } = await waiting();
+    await decline(id, first, "No");
+    const again = await sc_send(maren, id, page({ name: "Second try" }));
+    const { request_id: second } = again as { request_id: string };
+    expect(await approve(id, first)).toBe("declined");
+    expect(await sc_get_for_npo(npo, id, first)).toMatchObject({
+      status: "waiting",
+      stale: "declined",
+    });
+    await sc_withdraw(maren, id);
+    expect(await sc_get_for_npo(npo, id, first)).toMatchObject({
+      status: "hidden",
+      stale: "declined",
+    });
+    expect(await sc_get_for_npo(npo, id, second)).toMatchObject({
+      status: "hidden",
+      stale: "withdrawn",
+    });
+  });
+
+  test("of changes still answers its link once dismissed, and only its own", async () => {
+    const { id, request_id: withdrawn } = await changed({ name: "Bigger" });
+    await sc_withdraw(maren, id);
+    const sent = await sc_send(maren, id, page({ name: "Biggest" }));
+    const { request_id: declined } = sent as { request_id: string };
+    await decline(id, declined);
+    expect(await decline(id, withdrawn)).toBe("withdrawn");
+    await sc_dismiss_answer(maren, id);
+    expect(await decline(id, declined)).toBe("declined");
+    expect(await sc_get_for_npo(npo, id, declined)).toMatchObject({
+      status: "live",
+      stale: "declined",
+    });
+  });
+
   test("is refused to another nonprofit", async () => {
     const { id, request_id } = await waiting();
     expect(
