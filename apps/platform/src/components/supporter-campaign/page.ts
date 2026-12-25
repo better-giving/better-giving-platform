@@ -149,7 +149,13 @@ export function story_links(story: string): IStoryLink[] {
     const hrefs = new Map(
       link_defs(block)
         .filter((x) => is_absolute_web_href(x.href))
-        .map((x) => [x._key, String(x.href).trim()])
+        // a browser drops the line breaks and tabs in an address
+        .map((x) => [
+          x._key,
+          String(x.href)
+            .trim()
+            .replace(/[\t\r\n]/g, ""),
+        ])
     );
     const links: IStoryLink[] = [];
     let open: string | undefined;

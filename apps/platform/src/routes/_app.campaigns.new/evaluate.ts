@@ -1,4 +1,5 @@
 import { clef_choices, type IClefChoice } from "$/clef";
+import { TEXT_REFUSED } from "./schema";
 
 const TIMEOUT_MS = 3000;
 
@@ -44,8 +45,6 @@ const QUESTIONS = {
   } satisfies IClefChoice<TField>,
 };
 
-const FALLBACK = "We couldn't accept this text. Edit it and send again.";
-
 const REASON: Record<TCategory, Record<TField, string>> = {
   selling: {
     name: "Remove the product name. Campaigns can't sell products.",
@@ -67,7 +66,7 @@ const REASON: Record<TCategory, Record<TField, string>> = {
     name: "Remove the promotional text.",
     story: "Remove the promotional links.",
   },
-  other: { name: FALLBACK, story: FALLBACK },
+  other: { name: TEXT_REFUSED, story: TEXT_REFUSED },
 };
 
 /** what is wrong with a page's text, on the field it is in; undefined when the
@@ -85,6 +84,6 @@ export async function evaluate_campaign(text: {
   const field = answers.field.choice === "name" ? "name" : "story";
   return {
     field,
-    message: REASON[answers.category.choice]?.[field] ?? FALLBACK,
+    message: REASON[answers.category.choice]?.[field] ?? TEXT_REFUSED,
   };
 }

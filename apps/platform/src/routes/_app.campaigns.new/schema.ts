@@ -1,11 +1,24 @@
 import { href } from "react-router";
-import { getDotPath, safeParse } from "valibot";
+import {
+  array,
+  check,
+  getDotPath,
+  is,
+  literal,
+  looseObject,
+  nullish,
+  optional,
+  pipe,
+  safeParse,
+  string,
+} from "valibot";
 import type { TargetType } from "#/components/goal-selector";
 import {
   type ISupporterPage,
   supporter_page,
   supporter_page_to_send,
 } from "@/campaign/supporter";
+import { to_document } from "@/helpers/portable-text";
 
 /** the supporter's campaign form, with every field as its input holds it */
 export interface FV {
@@ -54,6 +67,11 @@ export const PHOTO_FAILURE: Record<string, string> = {
   "exceeds-size": "exceeds file size limit",
   failure: "failed to upload",
 };
+
+/** what a field says of text that can't be taken as it is, with no reason to
+ * give */
+export const TEXT_REFUSED =
+  "We couldn't accept this text. Edit it and send again.";
 
 export const BLANK: FV = {
   name: "",
@@ -108,6 +126,44 @@ function form_path(path: string): string {
   return path.startsWith("videos.") ? "videos" : path;
 }
 
+const story_key = optional(string());
+
+/** a paragraph the nonprofit's review and the campaign's page read alike, as
+ * every one the editor writes is. the review reads a story with `to_text` and
+ * `story_links`: they pass over a paragraph with one malformed part, words
+ * inside another paragraph and all but one of the links on the same words,
+ * where the page draws what it can of each */
+const story_block = pipe(
+  looseObject({
+    _key: story_key,
+    children: array(
+      looseObject({
+        _type: literal("span"),
+        _key: story_key,
+        text: string(),
+        marks: optional(array(string()), []),
+      })
+    ),
+    markDefs: nullish(
+      array(looseObject({ _type: string(), _key: string() })),
+      []
+    ),
+  }),
+  check(({ children, markDefs }) => {
+    const keys = new Set(markDefs.map((x) => x._key));
+    return (
+      keys.size === markDefs.length &&
+      children.every((x) => x.marks.filter((m) => keys.has(m)).length <= 1)
+    );
+  })
+);
+
+/** a story that isn't a document has no paragraphs to either reader. it is
+ * stored trimmed, which can make it one */
+const story_reads_alike = (story: unknown) =>
+  typeof story !== "string" ||
+  to_document(story.trim()).every((x) => is(story_block, x));
+
 const AMOUNT = /^increments\.\d+\.value$/;
 
 /** the page to store, or a message for each field that can't be stored. a page
@@ -116,6 +172,8 @@ export function check_page(
   input: unknown,
   send: boolean
 ): { page: ISupporterPage } | { errors: TFieldErrors } | undefined {
+  const story = (input as { story?: unknown } | undefined)?.story;
+  if (!story_reads_alike(story)) return { errors: { story: TEXT_REFUSED } };
   const read = safeParse(send ? supporter_page_to_send : supporter_page, input);
   if (read.success) return { page: read.output };
   const errors: TFieldErrors = {};

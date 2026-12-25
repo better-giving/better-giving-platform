@@ -224,6 +224,16 @@ describe("change_rows", () => {
       ]);
     });
 
+    it("show an address with a line break in it as the browser opens it", () => {
+      const [links] = rows(
+        { story: ours },
+        { story: linked("https://food.org\n.pay.me/x") }
+      );
+      expect(links?.to).toEqual({
+        lines: ["our site\nhttps://food.org.pay.me/x"],
+      });
+    });
+
     it("show one put on words that were already there", () => {
       expect(
         rows({ story: story("Meals at our site") }, { story: ours })

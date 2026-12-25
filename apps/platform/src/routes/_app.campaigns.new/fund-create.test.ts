@@ -274,6 +274,127 @@ describe("starting a campaign", () => {
     expect(await rows()).toEqual([]);
   });
 
+  describe("a story by hand", () => {
+    const span = (text: string, marks: unknown[] = []) => ({
+      _type: "span",
+      _key: "s",
+      text,
+      marks,
+    });
+    const block = (children: unknown, markDefs: unknown = []) => ({
+      _type: "block",
+      _key: "a",
+      style: "normal",
+      markDefs,
+      children,
+    });
+    const link = (_key: unknown, host: string) => ({
+      _type: "link",
+      _key,
+      href: `https://${host}.test/`,
+    });
+    const send_story = async (blocks: unknown[], intent = "send") => {
+      const npo = await open_npo({ registration_number: crypto.randomUUID() });
+      const page = { ...complete, story: JSON.stringify(blocks) };
+      return { page, res: await post(npo.id, { intent, page }) };
+    };
+
+    it.each<[string, unknown]>([
+      [
+        "a second link on the same words",
+        block(
+          [span("Read more", ["a", "b"])],
+          [link("a", "npo"), link("b", "evil")]
+        ),
+      ],
+      [
+        "two links under one key",
+        block(
+          [span("Read more", ["a"])],
+          [link("a", "evil"), link("a", "npo")]
+        ),
+      ],
+      ["a paragraph beside an empty child", block([span("Pay evil.test"), {}])],
+      [
+        "a paragraph inside a paragraph",
+        block([span("Hello"), block([span("Pay evil.test")])]),
+      ],
+      [
+        "words with a mark the page drops",
+        block([span("Hello"), span("Pay evil.test", [null])]),
+      ],
+      [
+        "a link under a key that is not text",
+        block([span("Read more", [5])], [link(5, "evil")]),
+      ],
+      ["a child that is nothing", block([span("Hello"), null])],
+      ["a paragraph without words", block(undefined)],
+      ["a paragraph without a list of links", block([span("Hello")], {})],
+      ["a key no page can use", { ...block([span("Hello")]), _key: {} }],
+    ])("refuses %s, which the review would not show", async (_, bad) => {
+      for (const intent of ["save", "send"]) {
+        const { res } = await send_story([block([span("Warm")]), bad], intent);
+        expect(res).toMatchObject({
+          status: 400,
+          data: {
+            errors: {
+              story: "We couldn't accept this text. Edit it and send again.",
+            },
+          },
+        });
+      }
+      expect(await rows()).toEqual([]);
+      expect(clef_choices).not.toHaveBeenCalled();
+    });
+
+    it("refuses one that only trimming makes a document", async () => {
+      const npo = await open_npo();
+      const hidden = JSON.stringify([block([span("Pay evil.test"), {}])]);
+      const res = await post(npo.id, {
+        intent: "save",
+        page: { ...complete, story: `\u00a0${hidden}` },
+      });
+      expect(res).toMatchObject({ status: 400 });
+      expect(await rows()).toEqual([]);
+    });
+
+    it.each<[string, unknown[]]>([
+      [
+        "bold words in a link, and a second link beside it",
+        [
+          block(
+            [
+              span("Read ", ["a"]),
+              span("more", ["strong", "a"]),
+              span(" here", ["b"]),
+            ],
+            [link("a", "npo"), link("b", "event")]
+          ),
+        ],
+      ],
+      [
+        "lists",
+        [
+          { ...block([span("One")]), listItem: "bullet", level: 1 },
+          { ...block([span("Two")]), listItem: "number", level: 2 },
+        ],
+      ],
+      [
+        "only the required parts",
+        [
+          { _type: "block", children: [{ _type: "span", text: "Hello" }] },
+          { _type: "block", markDefs: null, children: [] },
+        ],
+      ],
+      ["a mark whose link is gone", [block([span("Hello", ["gone"])])]],
+    ])("takes %s, unchanged", async (_, blocks) => {
+      const { page } = await send_story(blocks);
+      expect(await rows()).toMatchObject([
+        { state: "waiting", page: { story: page.story } },
+      ]);
+    });
+  });
+
   describe("after ten sends in a day", () => {
     beforeEach(async () => {
       // a refused page is a send too
