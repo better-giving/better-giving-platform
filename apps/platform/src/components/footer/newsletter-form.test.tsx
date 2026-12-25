@@ -265,7 +265,7 @@ describe("newsletter modal flow", () => {
 
     await userEvent.keyboard("{Escape}");
     document
-      .querySelector<HTMLElement>('[data-part="backdrop"]')
+      .querySelector<HTMLElement>('[data-slot="dialog-backdrop"]')
       ?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     await settle_frames();
     await expect.element(screen.getByRole("dialog")).toBeVisible();

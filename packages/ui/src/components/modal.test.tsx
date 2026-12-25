@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createRoutesStub } from "react-router";
-import { describe, expect, onTestFinished, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { page, userEvent } from "vitest/browser";
 import { Form } from "./form/form";
@@ -71,10 +71,7 @@ describe("Modal accessible name", () => {
         page.getByRole("dialog", { name: "Void employer match", exact: true })
       )
       .toBeVisible();
-    // native click — the backdrop intercepts playwright's pointer check
-    (
-      page.getByRole("button", { name: "Void" }).element() as HTMLElement
-    ).click();
+    await page.getByRole("button", { name: "Void" }).click();
     await expect
       .element(page.getByRole("dialog", { name: "Match voided", exact: true }))
       .toBeVisible();
@@ -82,9 +79,7 @@ describe("Modal accessible name", () => {
 });
 
 describe("Modal heading name", () => {
-  test("one observer watches the content across re-renders", async () => {
-    const observe = vi.spyOn(MutationObserver.prototype, "observe");
-    onTestFinished(() => observe.mockRestore());
+  test("the heading keeps its id across re-renders", async () => {
     let bump = () => {};
     function Rerendering() {
       const [n, set] = useState(0);
@@ -101,18 +96,13 @@ describe("Modal heading name", () => {
     const screen = await render(<Rerendering />);
     const dialog = page.getByRole("dialog", { name: "Rename fund" });
     await expect.element(dialog).toBeVisible();
+    const id = dialog.element().getAttribute("aria-labelledby");
     bump();
     bump();
     await expect.element(screen.getByTestId("renders")).toHaveTextContent("2");
 
-    // zag observes the content too, for attributes
-    const heading_watches = observe.mock.calls.filter(
-      ([target, options]) =>
-        target === dialog.element() &&
-        !options?.attributes &&
-        options?.childList
-    );
-    expect(heading_watches).toHaveLength(1);
+    expect(dialog.element().getAttribute("aria-labelledby")).toBe(id);
+    await expect.element(dialog).toBeVisible();
   });
 
   test("the id planted on the heading is removed once a title takes over", async () => {
@@ -130,14 +120,13 @@ describe("Modal heading name", () => {
     const heading = page.getByRole("heading", { name: "Rename fund" });
     await expect.element(heading).toHaveAttribute("id");
     const heading_el = heading.element();
-    const id = heading_el.id;
 
     set_title("Rename");
-    await expect
-      .element(page.getByRole("dialog", { name: "Rename", exact: true }))
-      .toBeVisible();
+    const renamed = page.getByRole("dialog", { name: "Rename", exact: true });
+    await expect.element(renamed).toBeVisible();
 
     await expect.poll(() => heading_el.hasAttribute("id")).toBe(false);
+    const id = renamed.element().getAttribute("aria-labelledby");
     expect(document.querySelectorAll(`[id="${id}"]`)).toHaveLength(1);
   });
 
@@ -196,7 +185,7 @@ describe("Prompt accessible name", () => {
   });
 });
 
-// native clicks throughout — the backdrop intercepts playwright's pointer check
+// native clicks: focus stays where the test put it
 const click = (el: Element) => (el as HTMLElement).click();
 
 let set_busy: (b: boolean) => void = () => {};
@@ -247,8 +236,11 @@ describe("Modal return focus", () => {
       save_el.focus();
       click(save_el);
       await expect.element(save).toBeDisabled();
-      expect(document.activeElement).toBe(document.body);
-      if (!same_commit) set_open(true);
+      if (!same_commit) {
+        // the disable dropped focus to the page before the prompt opened
+        expect(document.activeElement).toBe(document.body);
+        set_open(true);
+      }
       const dialog = page.getByRole("dialog");
       await expect.element(dialog).toBeVisible();
       await expect
@@ -509,19 +501,15 @@ describe("Modal return focus fallback, when the opener is gone", () => {
 describe("Modal busy", () => {
   const next_frame = () =>
     new Promise<void>((r) => requestAnimationFrame(() => r()));
-  // zag attaches its Escape and outside-pointer listeners a frame after open,
-  // and the pointer one a frame later still; `data-inert` lands on <body> in a
-  // microtask right after the first. a press before then hits no listener and
-  // proves nothing about `busy`
+  // the page behind is made inert after the dialog's first paint. a press
+  // before then can hit no listener and prove nothing about `busy`
   const layer_ready = async () => {
     await expect
-      .poll(() => document.body.hasAttribute("data-inert"))
-      .toBe(true);
+      .poll(() => document.querySelector("body > [inert]"))
+      .not.toBeNull();
     await next_frame();
   };
-  // the open dialog sets `pointer-events: none` on <body>, which the portalled
-  // backdrop inherits, so the click lands on the root, at a corner the content
-  // box never reaches
+  // a corner the content box never reaches
   const click_outside = () =>
     page
       .elementLocator(document.documentElement)

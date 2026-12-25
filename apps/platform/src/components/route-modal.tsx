@@ -1,11 +1,6 @@
-import { Dialog } from "@ark-ui/react/dialog";
-import { Portal } from "@ark-ui/react/portal";
-import {
-  type ModalSize,
-  modal_box,
-  name_from_heading,
-} from "@better-giving/ui/helpers";
-import { type PropsWithChildren, useId, useMemo } from "react";
+import { Modal } from "@better-giving/ui";
+import type { ModalSize } from "@better-giving/ui/helpers";
+import type { PropsWithChildren } from "react";
 import { useNavigate } from "react-router";
 
 interface IRouteModal extends PropsWithChildren {
@@ -24,47 +19,18 @@ interface IRouteModal extends PropsWithChildren {
 }
 
 /**
- * route-as-modal wrapper. owns Dialog.Root + Portal + Backdrop + Positioner +
- * Content and closes by navigating up. caller passes surface/layout/padding
- * through `classes`; geometry comes from `size`.
+ * route-as-modal wrapper: a `Modal` open for as long as its route is, closing
+ * by navigating up. the navigation unmounts it, so it has no exit animation.
+ * caller passes surface/layout/padding through `classes`; geometry comes from
+ * `size`.
  */
-export function RouteModal({
-  to = "..",
-  size = "sm",
-  classes = "",
-  title,
-  busy = false,
-  children,
-}: IRouteModal) {
+export function RouteModal({ to = "..", ...props }: IRouteModal) {
   const navigate = useNavigate();
-  const title_id = useId();
-  const name_ref = useMemo(() => name_from_heading(title_id), [title_id]);
   return (
-    <Dialog.Root
-      ids={{ title: title_id }}
-      open={true}
-      closeOnEscape={!busy}
-      closeOnInteractOutside={!busy}
-      onOpenChange={(e) => {
-        if (!e.open) navigate(to, { replace: true, preventScrollReset: true });
-      }}
-    >
-      <Portal>
-        {/* enter-direction only, on both halves: closing here is a navigation,
-            so the route unmounts before ark can flip data-state to closed.
-            Modal survives its own exit via unmountOnExit; nothing here can, so
-            a `data-[state=closed]:` class would never fire. */}
-        <Dialog.Backdrop className="fixed inset-0 bg-overlay z-scrim data-[state=open]:animate-overlay-in" />
-        <Dialog.Positioner className="contents">
-          <Dialog.Content
-            ref={title ? undefined : name_ref}
-            className={`data-[state=open]:animate-popup-in ${modal_box[size]} ${classes}`}
-          >
-            {title && <Dialog.Title className="sr-only">{title}</Dialog.Title>}
-            {children}
-          </Dialog.Content>
-        </Dialog.Positioner>
-      </Portal>
-    </Dialog.Root>
+    <Modal
+      {...props}
+      open
+      onClose={() => navigate(to, { replace: true, preventScrollReset: true })}
+    />
   );
 }

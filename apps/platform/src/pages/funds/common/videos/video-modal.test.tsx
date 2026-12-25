@@ -28,7 +28,7 @@ describe("video modal", () => {
 
     await expect.element(screen.getByText("invalid url")).toBeVisible();
     // a closing dialog lingers through its exit animation, so read its state
-    await expect.element(dialog).toHaveAttribute("data-state", "open");
+    await expect.element(dialog).toHaveAttribute("data-open");
     expect(on_submit).not.toHaveBeenCalled();
 
     await url.fill("https://youtu.be/XOUjJqQ68Ec");

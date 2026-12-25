@@ -43,7 +43,7 @@ afterEach(async () => {
   document.cookie = "dashboard_rail=; Path=/; Max-Age=0";
 });
 
-function stub(brand?: ReactNode, rail = false, title?: ReactNode) {
+function stub(brand?: ReactNode, rail = false) {
   return createRoutesStub([
     {
       path: "/admin/:id",
@@ -54,7 +54,6 @@ function stub(brand?: ReactNode, rail = false, title?: ReactNode) {
           account={account}
           rail={rail}
           brand={brand}
-          title={title}
         />
       ),
       children: [
@@ -69,13 +68,8 @@ function stub(brand?: ReactNode, rail = false, title?: ReactNode) {
   ]);
 }
 
-async function frame_at(
-  path: string,
-  brand?: ReactNode,
-  rail = false,
-  title?: ReactNode
-) {
-  const Stub = stub(brand, rail, title);
+async function frame_at(path: string, brand?: ReactNode, rail = false) {
+  const Stub = stub(brand, rail);
   return render(<Stub initialEntries={[path]} />);
 }
 
@@ -278,7 +272,7 @@ describe("dashboard frame's bar", () => {
   const bar = () => document.querySelector("header") as HTMLElement;
 
   test.for([1280, 1440])(
-    "a page with no title draws no bar at %ipx: the page starts at the top",
+    "there is no bar at %ipx: the page starts at the top",
     async (w) => {
       await page.viewport(w, 900);
       const screen = await frame_at("/admin/1/banking");
@@ -301,22 +295,6 @@ describe("dashboard frame's bar", () => {
       .element(banner.getByRole("button", { name: "Menu" }))
       .toBeVisible();
     await expect.element(banner.getByText("Banking")).toBeVisible();
-  });
-
-  test("a page with a title keeps the bar at 1440", async () => {
-    await page.viewport(1440, 900);
-    const screen = await frame_at("/admin/1/banking", undefined, false, "Acme");
-    await expect
-      .element(screen.getByRole("banner").getByText("Acme"))
-      .toBeVisible();
-  });
-
-  test("a titled page gets no phone title at 375: the section name stands in only without one", async () => {
-    await page.viewport(375, 800);
-    const screen = await frame_at("/admin/1/banking", undefined, false, "Acme");
-    const banner = screen.getByRole("banner");
-    await expect.element(banner.getByText("Acme")).toBeVisible();
-    await expect.element(banner.getByText("Banking")).not.toBeInTheDocument();
   });
 
   // the sidebar's links are in the page at 1440; a phone reaches them through
@@ -358,11 +336,12 @@ describe("dashboard frame's bar", () => {
 });
 
 describe("dashboard frame's anchored landings", () => {
-  // the frame cancels the shared fields' own `scroll-mt-24` from md, because
-  // the bar scrolls with the page there; the phone's bar is the only sticky one.
-  // the owners are rendered, so renaming their offset fails here
+  // the page leaves room under the phone's bar, the only sticky one, so the
+  // frame cancels the shared fields' own `scroll-mt-24` at every width: a
+  // margin would add to that room. the owners are rendered, so renaming their
+  // offset fails here
   const scroll_mt = (width: number) =>
-    test(`ImgEditor's and FileDropzone's 24 offset is ${width < 768 ? "kept" : "dropped"} at ${width}px`, async () => {
+    test(`ImgEditor and FileDropzone land by the page's room alone at ${width}px`, async () => {
       await page.viewport(width, 900);
       const Stub = createRoutesStub([
         {
@@ -416,10 +395,11 @@ describe("dashboard frame's anchored landings", () => {
       expect(roots).toHaveLength(2);
       for (const root of roots) {
         expect(root).not.toBeNull();
-        expect(getComputedStyle(root as Element).scrollMarginTop).toBe(
-          width < 768 ? "96px" : "0px"
-        );
+        expect(getComputedStyle(root as Element).scrollMarginTop).toBe("0px");
       }
+      expect(getComputedStyle(document.documentElement).scrollPaddingTop).toBe(
+        width < 768 ? "112px" : "auto"
+      );
     });
   scroll_mt(375);
   scroll_mt(1440);

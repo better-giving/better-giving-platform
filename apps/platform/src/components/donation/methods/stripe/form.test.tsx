@@ -799,7 +799,7 @@ describe("Stripe form: an express rail that can't be offered", () => {
 
     const dialog = screen.getByRole("dialog");
     await expect.element(dialog).toMatchTextContent(/donation went through/i);
-    const link = screen.getByRole("link", { name: /receipt/i });
+    const link = dialog.getByRole("link", { name: /receipt/i });
     await expect
       .element(link)
       .toHaveAttribute("href", "https://better.giving/donations/ord_1");
@@ -946,7 +946,9 @@ describe("Stripe form: an express rail that can't be offered", () => {
 
     await screen.getByTestId("express-stuck-custom").click();
 
-    const link = screen.getByRole("link", { name: /receipt/i });
+    const link = screen
+      .getByRole("dialog")
+      .getByRole("link", { name: /receipt/i });
     await expect
       .element(link)
       .toHaveAttribute("href", "https://npo.org/thanks");

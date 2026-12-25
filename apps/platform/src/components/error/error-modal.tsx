@@ -1,4 +1,3 @@
-import { Dialog } from "@ark-ui/react/dialog";
 import { Actions, Modal } from "@better-giving/ui";
 import { CircleAlert } from "lucide-react";
 import {
@@ -44,7 +43,7 @@ export function ErrorModal() {
     <Modal open={true} onClose={close} classes="grid bg-popover text-gray-12">
       <div className="px-6 pb-4 text-center mt-6">
         <CircleAlert className="text-destructive mx-auto pictogram-md" />
-        <Dialog.Title className="font-bold mt-3">{TITLE}</Dialog.Title>
+        <h2 className="font-bold mt-3">{TITLE}</h2>
         <p className="text-gray-11 text-sm mt-2 text-balance">{message}</p>
       </div>
       <Actions band>

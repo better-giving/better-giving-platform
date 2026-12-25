@@ -1118,9 +1118,9 @@ classes. Both halves run at `duration-fast`, which is what the ladder's row for
 a popup opening already said.
 
 The one carve-out is a popup that unmounts on close. `RouteModal` closes by
-navigating, so the route is gone before Ark can flip `data-state` to closed,
-and a `data-[state=closed]:` class there would never fire, so it runs the enter
-half only, and its own comment says so. Decided 2026-09-08.
+navigating, so the route and its dialog are gone before the closing half can
+run, and only the enter half shows. Its own comment says so. Decided
+2026-09-08.
 
 ### What is still open
 

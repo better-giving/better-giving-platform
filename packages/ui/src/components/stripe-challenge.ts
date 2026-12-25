@@ -1,3 +1,5 @@
+import { bindPersistentLayer } from "@ui-sdk/core";
+
 // the payment element's controller iframe is also named `__privateStripeFrame`
 // and served from js.stripe.com. that name alone is not a challenge.
 const CHALLENGE =
@@ -23,32 +25,22 @@ function is_challenge_root(node: Element): boolean {
   return false;
 }
 
-function event_target_node(event: Event): Node | null {
-  const target = event.target;
-  return target instanceof Node ? target : null;
-}
-
 /**
  * while a dialog is open, a 3ds / financial-connections frame stripe
  * appends to `document.body` stays a body child. the dialog box is translated,
  * and that transform is the containing block for `position: fixed`, so moving
  * the frame into the dialog clips a viewport-sized overlay to the box.
  *
- * `pointer-events: none` on `body` is inherited by a later sibling, so the
- * frame needs its own `pointer-events: auto`. `on_present` flips only when a
- * matching body child appears or leaves; the dialog uses that to ignore
- * escape and scrim clicks. those two are read when the event fires.
- *
- * the focus trap is not. `@zag-js/dialog` runs `trapFocus` on entering open
- * and does not run it again when the prop changes, so the trap stays armed.
- * the keydown listener is what keeps tab from being wrapped away from the
- * frame.
+ * a claimed frame is a persistent layer: a press on it dismisses nothing, and
+ * the dialog leaves it out of `inert`. `on_present` flips only when a matching
+ * body child appears or leaves; the dialog uses that to ignore escape and
+ * scrim clicks.
  */
 export function watch_stripe_challenge(
   on_present: (present: boolean) => void
 ): () => void {
   const body = document.body;
-  const held = new Set<HTMLElement>();
+  const held = new Map<Element, () => void>();
   let present = false;
 
   const publish = () => {
@@ -58,62 +50,28 @@ export function watch_stripe_challenge(
     on_present(next);
   };
 
-  const release = (node: HTMLElement) => {
-    if (!held.delete(node)) return;
-    node.style.pointerEvents = "";
-    publish();
+  const release = (node: Element) => {
+    held.get(node)?.();
+    held.delete(node);
   };
 
-  const claim = (node: Element) => {
-    if (!(node instanceof HTMLElement)) return;
-    if (held.has(node) || node.parentElement !== body) return;
-    if (!is_challenge_root(node)) return;
-    node.style.pointerEvents = "auto";
-    held.add(node);
-    publish();
-  };
-
-  const inside = (event: Event) => {
-    const target = event_target_node(event);
-    if (!target) return false;
-    for (const node of held) {
-      if (node === target || node.contains(target)) return true;
-    }
-    return false;
-  };
-
-  const on_focus = (event: FocusEvent) => {
-    if (inside(event)) event.stopPropagation();
-  };
-  // window capture runs before zag's document capture listener, which
-  // preventDefaults Tab and wraps it inside the dialog. stopping every Tab
-  // while a challenge is up leaves the browser's own order, so the frame
-  // appended after the dialog is reachable. a keydown inside a cross-origin
-  // frame never arrives here.
+  // the dialog wraps Tab inside itself. stopping every Tab before it gets
+  // there leaves the browser's own order, so the frame appended after the
+  // dialog is reachable. a keydown inside a cross-origin frame never arrives
+  // here.
   const on_key = (event: KeyboardEvent) => {
-    if (event.key !== "Tab" || held.size === 0) return;
-    event.stopPropagation();
+    if (event.key === "Tab" && held.size > 0) event.stopPropagation();
   };
-
-  window.addEventListener("focusin", on_focus, true);
   window.addEventListener("keydown", on_key, true);
 
   const scan = () => {
-    for (const node of [...held]) {
-      if (
-        !node.isConnected ||
-        node.parentElement !== body ||
-        !is_challenge_root(node)
-      ) {
+    for (const node of [...held.keys()])
+      if (node.parentElement !== body || !is_challenge_root(node))
         release(node);
-        continue;
-      }
-      // stripe wipes the inline value after the frame mounts. the frame
-      // then inherits `pointer-events: none` from body and stops taking clicks.
-      if (node.style.pointerEvents !== "auto")
-        node.style.pointerEvents = "auto";
-    }
-    for (const child of body.children) claim(child);
+    for (const child of body.children)
+      if (!held.has(child) && is_challenge_root(child))
+        held.set(child, bindPersistentLayer(child as HTMLElement));
+    publish();
   };
 
   // childList sees a frame appended with its src already set. a src, name,
@@ -124,14 +82,14 @@ export function watch_stripe_challenge(
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ["src", "name", "id", "title", "style"],
+    attributeFilter: ["src", "name", "id", "title"],
   });
   scan();
 
   return () => {
     observer.disconnect();
-    window.removeEventListener("focusin", on_focus, true);
     window.removeEventListener("keydown", on_key, true);
-    for (const node of [...held]) release(node);
+    for (const node of [...held.keys()]) release(node);
+    publish();
   };
 }

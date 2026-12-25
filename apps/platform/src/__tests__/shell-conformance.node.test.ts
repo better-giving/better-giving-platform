@@ -122,9 +122,8 @@ describe("the popup content shell", () => {
   });
 
   test("the org switcher reaches the bar through the dashboard frame alone", () => {
-    // the bar's title slot, and the phone title that stands in for it, are
-    // wired by the frame alone: a page with neither draws no bar from md. a
-    // caller mounting `AppShell` itself gets a second dashboard frame with its
+    // the phone bar's title is wired by the frame alone: from md there is no
+    // bar. a caller mounting `AppShell` itself gets a second dashboard frame with its
     // own account, rail and footer rules. the registry block's own test mounts
     // it bare, to test the block.
     const offenders = sources
@@ -157,16 +156,16 @@ describe("the dashboard shell", () => {
     expect(offenders).toEqual([]);
   });
 
-  test("a dashboard page's anchored offset is for the phone's bar alone", () => {
-    // from md the frame draws no sticky bar, so a `scroll-mt-N` that cleared
-    // it leaves a gap above the landing. the shared fields (`ImgEditor`,
-    // `FileDropzone`) are also on public pages, so the frame cancels theirs.
+  test("a dashboard page sets no anchored offset of its own", () => {
+    // the root leaves the room under the phone's bar (`[data-shell-bar]` in the
+    // tokens) and from md there is no bar, so a `scroll-mt-N` adds a gap above
+    // the landing. the shared fields (`ImgEditor`, `FileDropzone`) are also on
+    // public pages, so the frame cancels theirs.
     const dashboard_only =
       /^apps\/platform\/src\/routes\/(admin\.\$id|dashboard|platform)[._/]|^apps\/platform\/src\/routes\/_helpers\/owed-history\.tsx$/;
     const offenders = class_values
       .filter((c) => dashboard_only.test(c.file))
       .filter((c) => /(^|\s)scroll-mt-\d/.test(c.value))
-      .filter((c) => !tokens(c.value).includes("md:scroll-mt-0"))
       .map((c) => `${c.file}:${c.n}`);
     expect(offenders).toEqual([]);
   });

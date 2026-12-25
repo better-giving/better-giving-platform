@@ -4,10 +4,10 @@
   "registryVersion": "11.0.0",
   "items": {
     "app-shell": {
-      "version": "2.2.0",
+      "version": "3.2.0",
       "files": {
-        "components/app-shell.tsx": "2681c853b2741429bb04e988f03d90f2e5afaf4b17a1c0ee1d1d959e7ac53066",
-        "components/app-shell.usage.md": "4789e1df4ecf0a1508db4700887aa5cee65048a98f0bd33d10177821f51e0715"
+        "components/app-shell.tsx": "950bb95138c85b3880b2bfa5257f3e80c29d897f48e94d08b41b23a8829bacac",
+        "components/app-shell.usage.md": "11d4db71b4875df4e94f3e795924a4722f4c9033d1e46dac3303931f94a2ff3f"
       }
     },
     "avatar": {
@@ -68,13 +68,15 @@
       }
     },
     "dialog": {
-      "version": "1.4.0",
+      "version": "2.0.0",
       "files": {
-        "components/dialog.usage.md": "83d061c54da691a98c10a2f15f15d756fa70b7c5fdcdbeec2f10f3bee4b0ba0f",
-        "components/modal.tsx": "5f54741102f6e0d3bbc11535184bbaf2e356834a639b0e866bdd681847f0421f",
-        "components/stripe-challenge.ts": "f12cba57903f587cd18efe896023ea5706d749cac45f78f1f69183964fe3439f",
-        "helpers/dialog-name.ts": "472363b572bc28d66efbea740a9e4f609a2a67f0c2a39156296b902f8481f051",
-        "helpers/ejected-focus.ts": "1f38ad0c0988da6b5c412ae9b41c76b518f5adbfdff8550e6dd4407d50eef609",
+        "components/dialog.usage.md": "73d12514d9c05b3d7c3062feb84c14c2227d9eca365e49fe3eec5fc80b5788d4",
+        "components/modal.tsx": "732a2c3ea2d7549de437b780f83066dd22ad91be1b2be1c35632f0bf75fa9deb",
+        "components/stripe-challenge.ts": "1e721733dccc567d1035c0b8804d28304a76714f64b8df4cb989bdee0a7d18b0",
+        "helpers/body-portal.tsx": "c44b9fb47ef3f33fd2b55c135383090491dab624317cf84f6d86bebd66de4894",
+        "helpers/dialog-focus.ts": "df8f73aff3d352ca1c06dd2d275c4f0b80ec919f3a7cbe2f12ffa9774e75cbc7",
+        "helpers/dialog-name.ts": "57b2e99e27840b413b620b3c5edd0517a79bf7ee3d30480fa2ef87961bd1bcf1",
+        "helpers/ejected-focus.ts": "41df05977713c327eb313f9dcbf8d570333221566cf96a384dabac52642c87fb",
         "helpers/modal-box.ts": "957b1908414c2047f31489aa192c78daa039784cff3a8cfc5b2455eba06226cc"
       }
     },

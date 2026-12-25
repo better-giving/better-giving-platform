@@ -512,7 +512,7 @@ describe("stripe checkout", () => {
     await expect.element(dialog).toMatchTextContent(/donation went through/i);
 
     // and given the way out, which is the receipt — not the donate button
-    const link = screen.getByRole("link", { name: /receipt/i });
+    const link = dialog.getByRole("link", { name: /receipt/i });
     await expect
       .element(link)
       .toHaveAttribute(

@@ -30,9 +30,11 @@ export function dialog_return_target(): HTMLElement | null {
 
 /**
  * resolves a dialog's recorded return target at close time. `null` leaves
- * focus to the dialog's default. `content` is the closing dialog's content,
- * still mounted through its exit animation. `fallback` stands in only when
- * there is no recorded target or it has left the document.
+ * focus to the dialog's default. `<body>` stops that default, so focus stays
+ * on `<body>`. `content` is the closing dialog's content, still mounted
+ * through its exit animation.
+ * `fallback` stands in only when there is no recorded target or it has left
+ * the document.
  */
 export function settle_return_target(
   el: HTMLElement | null,
@@ -53,7 +55,7 @@ export function settle_return_target(
     const active = el.ownerDocument.activeElement;
     if (active instanceof HTMLElement && content?.contains(active))
       active.blur();
-    return null;
+    return el.ownerDocument.body;
   }
   const form = el.closest("form");
   if (!form) return null;

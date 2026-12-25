@@ -26,14 +26,12 @@ interface IDashboardFrame {
   /** the sidebar head's mark, in the drawer's head too: the npo admin's org
    *  switcher takes the app mark's place. default is the app mark */
   brand?: ReactNode;
-  /** the bar's title */
-  title?: ReactNode;
 }
 
-/** the whole dashboard page: the registry's app shell (sidebar, phone drawer,
- *  bar) around the route's outlet, and the one-line app footer under it.
+/** the whole dashboard page: the registry's app shell (sidebar, phone drawer
+ *  and bar) around the route's outlet, and the one-line app footer under it.
  *  donor, npo admin and platform admin render this and differ only in links,
- *  account, the sidebar head's brand and the bar's title. the route module
+ *  account and the sidebar head's brand. the route module
  *  keeps its own middleware, loader and meta — those are route-module
  *  contracts and cannot be lifted into a component. */
 export function DashboardFrame({
@@ -42,7 +40,6 @@ export function DashboardFrame({
   account,
   rail,
   brand,
-  title,
 }: IDashboardFrame) {
   const path = useLocation().pathname;
   const submit = useSubmit();
@@ -61,7 +58,7 @@ export function DashboardFrame({
   const active = find_active_link(linkGroups, rootRoute, path, {
     honour_end: true,
   });
-  // the bar names the section a page belongs to, nested or not: an `end` link
+  // the phone's bar names the section a page belongs to, nested or not: an `end` link
   // (Campaigns) is exact-match for the sidebar's mark, not for where you are
   const section = find_active_link(linkGroups, rootRoute, path);
 
@@ -106,14 +103,11 @@ export function DashboardFrame({
             </>
           ),
         }}
-        bar={{
-          title: title ?? undefined,
-          // the phone's only sign of where you are: the sidebar is a drawer
-          // there. from md the marked row says it, so a page with no title
-          // draws no bar at all, and a page under an `end` link
-          // (campaigns/new) names itself with its own breadcrumb
-          phone_title: title == null ? section?.link.title : undefined,
-        }}
+        // the phone's only sign of where you are: the sidebar is a drawer
+        // there. from md the marked row says it and there is no bar, and a page
+        // under an `end` link (campaigns/new) names itself with its own
+        // breadcrumb
+        phone_title={section?.link.title}
         collapsed={collapsed}
         onCollapsedChange={(c) => {
           set_collapsed(c);
@@ -121,7 +115,7 @@ export function DashboardFrame({
         }}
       >
         {/* the shell pins the line across the page column, a direct child of
-            its children and none in `bar`; the bar is gone from md */}
+            its children */}
         <FrameProgress />
         {/* the page's one main landmark is the shell's: route focus lands on
             the first h1 inside it, so the views below must not render a
@@ -132,8 +126,9 @@ export function DashboardFrame({
             would double it. a view that drops its gutter retires the margins.
             the last class is for the shared fields (`ImgEditor`, `FileDropzone`)
             that offset an anchored landing by 24 for a sticky header: public
-            pages keep it, and here only the phone has a bar to clear. */}
-        <div className="@container min-w-0 -mx-5 -my-6 md:-mx-10 md:-my-8 md:[&_.scroll-mt-24]:scroll-mt-0">
+            pages keep it, and here the page itself leaves that room under the
+            phone's bar (`[data-shell-bar]` in the tokens). */}
+        <div className="@container min-w-0 -mx-5 -my-6 md:-mx-10 md:-my-8 [&_.scroll-mt-24]:scroll-mt-0">
           <Outlet />
         </div>
       </AppShell>

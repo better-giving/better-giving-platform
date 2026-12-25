@@ -3,6 +3,7 @@ import {
   createToaster,
   Toast,
 } from "@ark-ui/react/toast";
+import { bindPersistentLayer } from "@ui-sdk/core";
 import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
 
 // global manager — usable outside the react tree
@@ -32,11 +33,16 @@ const icons: Record<string, React.ReactNode> = {
   info: <Info className="icon-lg text-primary shrink-0" />,
 };
 
+// a toast stays usable over an open dialog, and a press on it closes nothing
+const over_dialogs = (el: HTMLDivElement | null) =>
+  el ? bindPersistentLayer(el) : undefined;
+
 export function Toaster({ children }: { children: React.ReactNode }) {
   return (
     <>
       {children}
       <ArkToaster
+        ref={over_dialogs}
         toaster={toaster}
         className="fixed bottom-4 right-4 z-floating w-[356px] max-w-[calc(100vw-2rem)] outline-none"
       >

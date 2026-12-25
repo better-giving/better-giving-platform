@@ -158,7 +158,7 @@ export function MarkWiredDialog({
       if (!dialog_of()?.contains(el)) return;
       queueMicrotask(() => {
         const dialog = dialog_of();
-        if (dialog?.dataset.state !== "open") return;
+        if (!dialog?.hasAttribute("data-open")) return;
         if (document.activeElement !== document.body) return;
         last_in(dialog, last_focused.current)?.focus({ preventScroll: true });
       });

@@ -31,6 +31,12 @@ vi.mock("../../common/redirect", () => ({
   use_donation_redirect: () => redirect_mock,
 }));
 
+/** the launcher, when the checkout itself has shut it. an open prompt makes the
+ *  whole page inert, the test's container included, so only an `inert` inside
+ *  the container counts */
+const launcher_inert = (container: HTMLElement) =>
+  container.querySelector(":scope [inert] chariot-connect");
+
 describe("daf checkout: a grant that goes through but never lands", () => {
   afterEach(() => {
     use_donation_mock.mockReturnValue({
@@ -108,11 +114,10 @@ describe("daf checkout: a grant that goes through but never lands", () => {
       .toHaveAttribute("href", "https://test.example.com/donations/don_1");
 
     // never unmounted from under the donor: it owns an out-of-page session
-    const el2 = screen.container.querySelector("chariot-connect");
-    expect(el2).not.toBeNull();
+    expect(screen.container.querySelector("chariot-connect")).not.toBeNull();
     // ...but it can't be launched again. the grant is already recommended;
     // a second one spends the donor's fund twice.
-    expect(el2!.closest("[inert]")).not.toBeNull();
+    expect(launcher_inert(screen.container)).not.toBeNull();
   });
 
   test("the launcher is dead from the moment the grant is recommended, not from the moment we give up on the receipt", async () => {
@@ -138,9 +143,7 @@ describe("daf checkout: a grant that goes through but never lands", () => {
     );
 
     await vi.waitFor(() =>
-      expect(
-        screen.container.querySelector("chariot-connect")?.closest("[inert]")
-      ).not.toBeNull()
+      expect(launcher_inert(screen.container)).not.toBeNull()
     );
 
     // and not yet worded as a failure — the browser may still be on its way
@@ -196,9 +199,7 @@ describe("daf checkout: a grant that goes through but never lands", () => {
     await expect
       .element(screen.getByRole("dialog"))
       .toMatchTextContent(/whole dollar amount/i);
-    expect(
-      screen.container.querySelector("chariot-connect")?.closest("[inert]")
-    ).toBeNull();
+    expect(launcher_inert(screen.container)).toBeNull();
     expect(redirect_mock).not.toHaveBeenCalled();
   });
 
@@ -224,9 +225,7 @@ describe("daf checkout: a grant that goes through but never lands", () => {
     await expect
       .element(screen.getByRole("dialog"))
       .toMatchTextContent(/error occurred while processing donation/i);
-    expect(
-      screen.container.querySelector("chariot-connect")?.closest("[inert]")
-    ).not.toBeNull();
+    expect(launcher_inert(screen.container)).not.toBeNull();
     expect(redirect_mock).not.toHaveBeenCalled();
   });
 });
@@ -259,9 +258,6 @@ describe("daf checkout: the launcher comes back only on a refusal it can read", 
     );
     return screen;
   };
-
-  const launcher_inert = (container: HTMLElement) =>
-    container.querySelector("chariot-connect")?.closest("[inert]") ?? null;
 
   test("a request that never gets an answer keeps the launcher dead", async () => {
     // the server may have made the grant and lost the response on the way back
