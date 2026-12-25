@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { story_length } from "#/components/rich-text/helpers";
-import { CAMPAIGN_SLUG_MAX, CAMPAIGN_TYPES } from "@/campaign";
+import { CAMPAIGN_SLUG_MAX, CAMPAIGN_TYPES, STORY_MAX_CHARS } from "@/campaign";
 import {
   $,
   donate_method_id,
@@ -22,9 +22,6 @@ export const campaign_slug = v.pipe(
   segment_ref,
   v.maxLength(CAMPAIGN_SLUG_MAX, `Use ${CAMPAIGN_SLUG_MAX} characters or fewer`)
 );
-
-/** the story's cap, for the form's counter and for the save */
-export const STORY_MAX_CHARS = 8000;
 
 export const campaign_body = v.object({
   name: v.pipe($, v.nonEmpty("Enter a name.")),
