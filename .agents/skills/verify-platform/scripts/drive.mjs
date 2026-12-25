@@ -1002,7 +1002,7 @@ const FLOWS = {
       const card = page.getByRole("checkbox", { name: "Card" });
       expect_ok(await card.isChecked(), "Card method is off");
       await page
-        .getByRole("button", { name: "Add donation increment" })
+        .getByRole("button", { name: "Add suggested amount" })
         .click();
       await page.locator('input[type="number"]').first().fill("100");
       await shot("form");

@@ -17,7 +17,7 @@ import type {
 import { edit_href, UNSAVED } from "./schema";
 
 interface IChooser extends ISupporterNpoChoices {
-  /** the draft whose nonprofit is changed, `UNSAVED` for one with no name */
+  /** the draft whose nonprofit is changed, `UNSAVED` for one not saved yet */
   draft: string | null;
 }
 

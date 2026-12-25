@@ -187,8 +187,8 @@ export function check_page(
   return { errors };
 }
 
-/** in `?draft=`, a draft with no name to be saved under: its text waits in the
- * browser while its nonprofit is changed */
+/** in `?draft=`, a new draft that can't be saved yet, such as one with no name:
+ * its text waits in the browser while its nonprofit is changed */
 export const UNSAVED = "new";
 
 /** the chooser, picking another nonprofit for a draft */
