@@ -38,10 +38,10 @@ import {
  *   not the brand ground, and their contrast story is a different one. the
  *   icon chips that carry them pair with `text-primary`, which is a declared,
  *   deliberate ink on a 10% tint.
- * - **variant-prefixed fills are out.** `data-[state=checked]:bg-primary` on a
+ * - **variant-prefixed fills are out.** `data-checked:bg-primary` on a
  *   toggle track or a radio control is a third story again: the fill only
  *   exists in one state, and what sits on it is a `bg-panel` dot or a
- *   `Switch.Thumb` that takes no `currentColor` at all. those controls draw
+ *   `SwitchThumb` that takes no `currentColor` at all. those controls draw
  *   their focus ring with `outline-offset-2`, so it lands on the page ground
  *   rather than on the fill, and the ring collapse this file is about cannot
  *   reach them.

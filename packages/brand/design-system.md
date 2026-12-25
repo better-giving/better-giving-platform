@@ -1305,13 +1305,13 @@ and the components beside them. `n/a` means the state does not apply to that con
    `aria-invalid` with the `--destructive` edge and say the predicate under the
    row (or once under a radio group).
 5. Rest here is a pair, not one state: off and `:checked`.
-6. Plus `data-[state=open]`, which the other controls have no equivalent of.
+6. Plus `data-open`, which the other controls have no equivalent of.
 7. `data-highlighted` is the keyboard equivalent of `:hover` and both are
-   painted; `data-[state=checked]` is the selected rung. A **disabled option has
-   no paint at all**: zag emits `data-disabled` and `option_cls` in
+   painted; `data-selected` is the selected rung. A **disabled option has
+   no paint at all**: UI SDK writes `data-disabled` and `option_cls` in
    `packages/ui/src/components/select/classes.ts` does not read it, so an
    unselectable row is indistinguishable from a selectable one.
-8. Two cues at two levels: the `SegmentGroup` draws the field's `focus-within`
+8. Two cues at two levels: `DateSegments` draws the field's `focus-within`
    ring, and the segment paints which of day/month/year the caret is on. A
    placeholder segment scopes its resting ink to `not-focus-visible` so the
    focused pair wins: the two rules are the same specificity, and the

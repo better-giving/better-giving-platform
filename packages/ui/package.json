@@ -28,7 +28,6 @@
     "test": "vp run task:test"
   },
   "peerDependencies": {
-    "@ark-ui/react": "^5.37.2",
     "@ui-sdk/core": "0.1.0-beta.26",
     "@ui-sdk/react": "0.1.0-beta.26",
     "react": "^19.0.0",
@@ -41,7 +40,6 @@
     "lucide-react": "0.562.0"
   },
   "devDependencies": {
-    "@ark-ui/react": "5.37.2",
     "@tailwindcss/cli": "4.3.1",
     "@tailwindcss/vite": "4.3.1",
     "@types/react": "19.2.18",

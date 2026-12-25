@@ -987,7 +987,7 @@ const FLOWS = {
       await page.getByRole("button", { name: "Save cropped image" }).click();
       const upload = await uploaded;
       expect_ok(upload.status() === 200, `hero upload → ${upload.status()}`);
-      // The goal option is an Ark hidden input. The visible label is the control.
+      // The radio itself is visually hidden. Its label is the control.
       await page.getByText("Set my own goal", { exact: true }).click();
       await page.getByLabel("Amount to raise").fill("2500");
       const segments = page.getByRole("spinbutton");

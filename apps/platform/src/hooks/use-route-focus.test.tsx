@@ -71,7 +71,7 @@ const Stub = createRoutesStub([
   },
 ]);
 
-// effects and ark's deferred focus moves land within a frame of the commit
+// effects and a component's deferred focus moves land within a frame of the commit
 const settle = () =>
   new Promise((r) => requestAnimationFrame(() => setTimeout(r, 50)));
 

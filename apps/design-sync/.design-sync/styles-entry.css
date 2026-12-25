@@ -113,7 +113,7 @@
    the state pair is listed in both forms because both are idiomatic: the bare
    name for an element a design animates itself, the variant for one a component
    opens and closes: `data-open` on a dialog, a tip or a menu, `data-[state=…]`
-   on the parts still driven by an ark machine. */
+   for a popup on another library, which `popup_anim` in popup.ts still serves. */
 @source inline("duration-{fast,base,slow}");
 @source inline("ease-{out,in,in-out}");
 @source inline("transition-{all,colors,transform,opacity,shadow,none}");

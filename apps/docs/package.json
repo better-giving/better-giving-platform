@@ -15,7 +15,6 @@
     "typegen": "react-router typegen"
   },
   "dependencies": {
-    "@ark-ui/react": "5.37.2",
     "@better-giving/brand": "workspace:*",
     "@better-giving/ui": "workspace:*",
     "@cloudflare/vite-plugin": "2.0.1",

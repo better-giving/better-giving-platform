@@ -6,7 +6,7 @@ team works.
 
 - **routes** → `kru:react-router-builder` — `react-router` 8.5.4 + `@react-router/fs-routes` 8.5.4: `apps/platform/src/routes/`, `apps/docs/src/routes/`, `packages/emails/`, `apps/emails-preview/emails/` (a React Email template and its preview entry belong to the sending seat, not the UI builder)
 - **partner api** → `kru:hono-builder` — `hono` 5.0.5 on a Cloudflare Worker: `apps/partner-api/src/`
-- **ui** → `kru:react-ui-builder` — `@ark-ui/react` 5.37.2 + `tailwindcss` 4.3.1: `packages/ui/`, `apps/platform/src/components/`, `apps/platform/src/pages/`, `apps/docs/src/components/`, `apps/design-sync/`
+- **ui** → `kru:react-ui-builder` — `@ui-sdk/react` 0.1.0-beta.26 + `tailwindcss` 4.3.1: `packages/ui/`, `apps/platform/src/components/`, `apps/platform/src/pages/`, `apps/docs/src/components/`, `apps/design-sync/`
 - **data** → `kru:postgres-architect` — `drizzle-orm` 0.45.2 + `@neondatabase/serverless` 1.1.0 + `drizzle-kit` 0.31.10 + `pg` 8.20.0, `@electric-sql/pglite` 0.4.5 in tests: `packages/core/.server/pg/`, `apps/platform/drizzle.config.ts`
 - **auth** → `kru:better-auth-specialist` — `better-auth` 1.6.22 (`@better-auth/infra` 0.3.2): `apps/platform/src/.server/auth/`, `packages/core/.server/auth/`
 - **card payments** → `kru:stripe-specialist` — `stripe` 22.6.0 + `@stripe/react-stripe-js` 6.3.0: `packages/core/lib/stripe.ts`, `packages/core/.server/stripe-connect/`, `packages/core/.server/stripe-close.ts`, `apps/platform/src/routes/api.stripe-webhook/`, `apps/platform/src/routes/api.donation-intents/stripe/`, `apps/platform/src/components/donation/checkouts/stripe/`
@@ -22,7 +22,7 @@ team works.
 - **project seats** — `.agents/skills/`: `platform-tests`, `db-admin`, `chariot-webhooks`, `upstash-manager`, `wise`, `verify`, `verify-platform` (headless-browser proof of platform's user flows, when the task names it), `ship`. Prefer these over a plugin seat wherever they overlap; `platform-tests` outranks `test-writer` on platform's tests
 - **uncovered** — `packages/stocks/` (ticker/broker data), `packages/crypto/` (curated token/chain data), `packages/brand/` (legal identity and flat-hex palette mirror), `apps/platform/src/routes/api.wise.$.ts` + `packages/core/.server/payouts/` (Wise payouts — covered by `.agents/skills/wise`, no plugin seat). `next` 16.3.3 in `apps/emails-preview` is `email build`'s throwaway toolchain into `.react-email/` (no App Router source; do not route to `nextjs-builder`)
 - **verify** — `pnpm check && pnpm typecheck` (CI `checks` job; root `package.json`, mirrored in `.agents/skills/verify/SKILL.md`)
-- **mcp** — `ark-ui`, `better-auth`, `neon`, `sanity`, `cloudflare`, `vercel` — required by seats (`SOURCES.md`); wire per harness and keep local config out of VCS
+- **mcp** — `better-auth`, `neon`, `sanity`, `cloudflare`, `vercel` — required by seats (`SOURCES.md`); wire per harness and keep local config out of VCS
 
 A slice reaching a stack no seat above covers is a question for the user, naming the seat it would
 need — never a nearby seat pressed into the gap.

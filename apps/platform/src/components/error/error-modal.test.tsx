@@ -164,7 +164,7 @@ describe("ErrorModal", () => {
       ],
       "/marketplace/filter?q=x"
     );
-    // ark registers its keydown listener a frame late — retry until it lands
+    // the dialog listens for Escape once it has painted — retry until it lands
     await vi.waitFor(() => {
       document.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true })

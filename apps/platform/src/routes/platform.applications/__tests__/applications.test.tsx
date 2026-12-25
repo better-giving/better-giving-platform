@@ -747,7 +747,7 @@ describe("applications — date range filter", () => {
     const end = new Date(now);
     end.setDate(end.getDate() - 120);
     // user clicks the month segment of each date and types digits;
-    // Ark auto-advances day → year as each segment fills
+    // the field moves on to day, then year, as each segment fills
     const months = screen.getByLabelText(/month/i);
     const type_date = async (d: Date) => {
       await userEvent.keyboard(String(d.getMonth() + 1).padStart(2, "0"));
