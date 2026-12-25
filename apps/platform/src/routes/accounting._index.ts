@@ -5,6 +5,12 @@ import { hosted_site_by_label } from "$/hosting/public";
 import { db } from "$/pg/db";
 import type { Route } from "./+types/accounting._index";
 
+const to = (location: string) =>
+  new Response(null, {
+    status: 303,
+    headers: { "cache-control": "no-store", location },
+  });
+
 /** Intuit takes one launch and one reconnect address for the whole app, and
  * every hosted site has its own QuickBooks page. Both are this route: the
  * browser goes on to the QuickBooks page of the site `accounting.callback` last
@@ -12,12 +18,6 @@ import type { Route } from "./+types/accounting._index";
  * a member of one nonprofit on to that nonprofit. Intuit's query (`realmId`)
  * is dropped. The path leaves out "quickbooks":
  * Intuit's terms bar its marks from an app's own addresses. */
-const to = (location: string) =>
-  new Response(null, {
-    status: 303,
-    headers: { "cache-control": "no-store", location },
-  });
-
 export const loader = async ({ request }: Route.LoaderArgs) => {
   const label: unknown = await qb_site_cookie.parse(
     request.headers.get("cookie")
