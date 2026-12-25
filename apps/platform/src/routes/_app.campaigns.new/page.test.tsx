@@ -158,6 +158,13 @@ describe("choosing a nonprofit", () => {
     await expect.element(row(BANK.name)).toBeVisible();
     await expect.element(search()).toHaveValue("");
     await expect.element(search()).toHaveFocus();
+
+    // from a row as well as from the field
+    await search().fill("museum");
+    await expect.element(count).toHaveTextContent("1 nonprofit");
+    await userEvent.keyboard("{ArrowDown}{Escape}");
+    await expect.element(row(BANK.name)).toBeVisible();
+    await expect.element(search()).toHaveFocus();
   });
 
   it("Clear search brings the list back and returns to the field", async () => {

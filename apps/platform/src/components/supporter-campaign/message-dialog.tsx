@@ -90,7 +90,7 @@ function Content(props: IContent) {
           type="textarea"
           ref={props.field_ref}
           label={`Message to ${props.supporter_name} (optional)`}
-          rows={4}
+          rows={5}
           maxLength={SUPPORTER_MESSAGE_MAX}
           value={message}
           readOnly={busy}

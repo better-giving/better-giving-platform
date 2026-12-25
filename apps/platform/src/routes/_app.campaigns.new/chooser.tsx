@@ -66,7 +66,11 @@ export function Chooser({ own, draft, ...others }: IChooser) {
     search("");
   };
 
-  const step = (e: KeyboardEvent<HTMLElement>) => {
+  const on_key = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      return clear();
+    }
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     const rows = [...(list.current?.querySelectorAll("a") ?? [])];
     const at = rows.findIndex((row) => row === e.currentTarget);
@@ -91,7 +95,7 @@ export function Chooser({ own, draft, ...others }: IChooser) {
           npos={items}
           to={(npo) => form_href(npo.id, draft)}
           state={state}
-          onKeyDown={step}
+          onKeyDown={on_key}
         />
         {load_next && (
           <Button
@@ -115,7 +119,7 @@ export function Chooser({ own, draft, ...others }: IChooser) {
     <main className="page py-6 md:py-12">
       <div className="mx-auto max-w-2xl">
         <h1 className="text-2xl font-bold md:text-3xl">Choose a nonprofit</h1>
-        <div className="relative mt-6">
+        <div className="relative mt-4 md:mt-6">
           <Search
             aria-hidden
             className="ml-2 absolute top-1/2 -translate-y-1/2 left-2 icon-xl"
@@ -130,12 +134,7 @@ export function Chooser({ own, draft, ...others }: IChooser) {
             placeholder="Search nonprofits"
             defaultValue={query}
             onChange={(e) => search_soon(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                clear();
-              } else step(e);
-            }}
+            onKeyDown={on_key}
             className="field-input rounded h-full pl-12"
           />
         </div>
@@ -144,7 +143,11 @@ export function Chooser({ own, draft, ...others }: IChooser) {
             ? ""
             : `${count} ${count === 1 ? "nonprofit" : "nonprofits"}`}
         </p>
-        <div ref={list} className="mt-8 grid gap-8" aria-busy={searching}>
+        <div
+          ref={list}
+          className="mt-6 grid gap-6 md:mt-8 md:gap-8"
+          aria-busy={searching}
+        >
           {has_own && (
             <section>
               <h2 className="mb-3 text-lg font-bold">Your nonprofits</h2>
@@ -156,7 +159,7 @@ export function Chooser({ own, draft, ...others }: IChooser) {
                   to={(npo) =>
                     href("/admin/:id/campaigns/new", { id: String(npo.id) })
                   }
-                  onKeyDown={step}
+                  onKeyDown={on_key}
                 />
               )}
             </section>
@@ -180,6 +183,7 @@ export function Chooser({ own, draft, ...others }: IChooser) {
           )}
           {count === 0 && !searching && query && (
             <EmptyState
+              classes="text-balance"
               heading={`No nonprofit matches “${query}”`}
               action={
                 <Button variant="secondary" onClick={clear}>
@@ -217,7 +221,7 @@ function Rows({ npos, to, state, onKeyDown }: IRows) {
               to={to(npo)}
               state={state}
               onKeyDown={onKeyDown}
-              className="flex items-center gap-4 p-4 md:p-5 hover:bg-secondary-hover focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
+              className="flex items-center gap-4 p-4 md:px-5 hover:bg-secondary-hover focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
             >
               <Avatar
                 size="lg"
@@ -250,7 +254,7 @@ function Loading({ rows }: { rows: number }) {
   return (
     <div aria-hidden className={LIST}>
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex items-center gap-4 p-4 md:p-5">
+        <div key={i} className="flex items-center gap-4 p-4 md:px-5">
           <ContentLoader className="size-10 shrink-0" />
           <div className="grid flex-1 gap-2">
             <ContentLoader className="h-4 w-1/2" />

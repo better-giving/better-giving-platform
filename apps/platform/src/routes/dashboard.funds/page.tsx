@@ -169,8 +169,8 @@ export function MyCampaigns(props: IMyCampaigns) {
         <PageHeader title="My campaigns" />
         <div className="card">
           <EmptyState heading="No campaigns yet" action={start}>
-            Pick a nonprofit and write your page. It goes live once they approve
-            it.
+            <span className="block">Pick a nonprofit and write your page.</span>
+            <span className="block">It goes live once they approve it.</span>
           </EmptyState>
         </div>
       </>

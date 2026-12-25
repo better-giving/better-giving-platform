@@ -40,7 +40,7 @@ export function Notice(props: INotice) {
           {/* 4px down: centres the 16px icon on the title's 24px first line */}
           <Icon aria-hidden className={`mt-1 size-4 shrink-0 ${icon}`} />
           <div className="min-w-0 flex-1">
-            <h2 id={title_id} className="text-base font-bold wrap-anywhere">
+            <h2 id={title_id} className="text-base font-semibold wrap-anywhere">
               {props.title}
             </h2>
             {props.body && (

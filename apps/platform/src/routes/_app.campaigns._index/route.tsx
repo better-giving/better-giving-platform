@@ -55,17 +55,15 @@ function Funds({ loaderData: page1 }: Route.ComponentProps) {
         <Hero classes="grid isolate page" />
       </div>
       <div className="page mt-8 pb-8">
-        <div className="grid grid-cols-[1fr_auto] gap-x-2">
-          <div className="relative">
-            <Search className="ml-2 absolute top-1/2 -translate-y-1/2 left-2 icon-xl" />
-            <input
-              type="search"
-              name="query"
-              onChange={debounced_change}
-              className="field-input rounded h-full pl-12"
-              placeholder="Search campaigns"
-            />
-          </div>
+        <div className="relative">
+          <Search className="ml-2 absolute top-1/2 -translate-y-1/2 left-2 icon-xl" />
+          <input
+            type="search"
+            name="query"
+            onChange={debounced_change}
+            className="field-input rounded h-full pl-12"
+            placeholder="Search campaigns"
+          />
         </div>
 
         {node}
