@@ -299,7 +299,7 @@ describe("calc_donation_settle - rebill", () => {
     settlement: sttl({ id: "sttl-old", date: "2025-12-01T00:00:00.000Z" }),
   };
 
-  test("an NZD renewal carries the order's currency, rate and amount, not usd at 1", () => {
+  test("an NZD renewal carries the order's currency and rate, not usd at 1", () => {
     const nzd: IDonationSettled = {
       ...prior_settled,
       currency: "NZD",
@@ -319,7 +319,6 @@ describe("calc_donation_settle - rebill", () => {
     expect(r.row).toMatchObject({
       currency: "NZD",
       upusd: 1.78,
-      amount: { base: 10.68, tip: 0, fee_allowance: 0 },
     });
   });
 

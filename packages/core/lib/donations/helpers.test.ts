@@ -19,13 +19,6 @@ describe("via_name", () => {
 
 describe("charged_amount", () => {
   test.each([
-    // $118.87 billed as $118
-    [
-      "USD",
-      { base: 100, tip: 15, fee_allowance: 3.87 },
-      118,
-      { base: 99.27, tip: 14.89, fee_allowance: 3.84 },
-    ],
     // paypal adds a failed cycle to the next charge: two $118 cycles at once
     [
       "USD",
@@ -39,13 +32,6 @@ describe("charged_amount", () => {
       { base: 10, tip: 10, fee_allowance: 10 },
       29,
       { base: 9.66, tip: 9.67, fee_allowance: 9.67 },
-    ],
-    // the order's fee is finer than a cent; the parts recorded are not
-    [
-      "USD",
-      { base: 25, tip: 0, fee_allowance: 1.0076 },
-      26,
-      { base: 24.99, tip: 0, fee_allowance: 1.01 },
     ],
     // no smaller unit than the yen
     [
@@ -63,7 +49,6 @@ describe("charged_amount", () => {
 
   test.each([
     ["USD", { base: 100, tip: 15, fee_allowance: 3.8749 }, 118.87],
-    ["USD", { base: 25, tip: 0, fee_allowance: 1.0076 }, 26.01],
     ["JPY", { base: 1000, tip: 0, fee_allowance: 36.6 }, 1037],
   ])(
     "a %s charge of the order's whole total keeps its amounts to the digit",

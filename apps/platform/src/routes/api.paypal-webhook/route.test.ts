@@ -2427,12 +2427,12 @@ describe("subscription lifecycle", () => {
     {
       currency: "USD",
       upusd: 1,
-      order: { base: 10, tip: 1.5, fee_allowance: 0 },
+      order: { base: 20, tip: 3.6, fee_allowance: 0 },
       sale: {
         transaction_fee: { value: "0.81" },
-        amount: { total: "11.00", currency: "USD" },
+        amount: { total: "23.00", currency: "USD" },
       },
-      charged: { base: 9.57, tip: 1.43, fee_allowance: 0 },
+      charged: { base: 19.49, tip: 3.51, fee_allowance: 0 },
     },
     // no smaller unit than the yen; paypal converts the sale to usd
     {

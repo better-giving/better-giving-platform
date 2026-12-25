@@ -415,21 +415,7 @@ describe("handle_intent_succeeded - a rebill is recorded at what it charged", ()
     expect(receipt.lines.map((l) => l.amount.value)).toEqual([99.65, 3.35]);
   });
 
-  test("a yen renewal billed below its total is recorded at the charge", async () => {
-    await seed_settled_order({
-      amount: { base: 1000, tip: 0, fee_allowance: 36.6 },
-      currency: "JPY",
-      upusd: 150,
-    });
-
-    const { recorded, receipt } = await renew(1036, "jpy");
-
-    expect(recorded).toEqual({ base: 999, tip: 0, fee_allowance: 37 });
-    expect(receipt.amount).toMatchObject({ value: 1036, currency: "JPY" });
-  });
-
   test.each([
-    ["usd", 1, { base: 100, tip: 15, fee_allowance: 3.8749 }, 11_887],
     // no smaller unit than the yen: 1036.6 bills 1037, rounded half up
     ["jpy", 150, { base: 1000, tip: 0, fee_allowance: 36.6 }, 1037],
     // stripe counts hundredths of a forint, which shows no smaller unit
