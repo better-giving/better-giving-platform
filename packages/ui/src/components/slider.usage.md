@@ -76,9 +76,9 @@ Left and Down step a thumb down, Right and Up step it up, Page Up and Page Down 
 - Each thumb is described by the hint.
 - The readout and the ends are `aria-hidden`: each thumb already says its value.
 
-## From 1.0.1
+## From the Ark UI version
 
-1.1.0 moved from Ark UI to UI SDK. A selector on Ark's `data-scope` or `data-part`, or on `aria-valuenow`, finds nothing now, and `[role="slider"]` finds the invisible range input, not the drawn thumb. Use `data-slot` (`slider-control`, `slider-track`, `slider-indicator`, `slider-thumb`), and read the value from the `input[type="range"]` in the thumb. Up and Down move a thumb too, and Page Up and Page Down move exactly ten steps, no longer rounded to a multiple of ten: from 47, Page Up goes to 57, not 60.
+This version runs on UI SDK, not Ark UI. A selector on Ark's `data-scope` or `data-part`, or on `aria-valuenow`, finds nothing now, and `[role="slider"]` finds the invisible range input, not the drawn thumb. Use `data-slot` (`slider-control`, `slider-track`, `slider-indicator`, `slider-thumb`), and read the value from the `input[type="range"]` in the thumb. Up and Down move a thumb too, and Page Up and Page Down move exactly ten steps, no longer rounded to a multiple of ten: from 47, Page Up goes to 57, not 60.
 
 ## Theming
 

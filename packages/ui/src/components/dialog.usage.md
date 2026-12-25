@@ -46,12 +46,12 @@ Focus is trapped while open and returns to the opener on close (or to the fallba
 
 The box has geometry, elevation (`--shadow-floating` and a 1px `--hairline` edge; the `sheet` size draws the edge only from `sm`, where it stops filling the viewport) and stacking only: it paints no background. Give the content its own surface, for example `bg-popover rounded-card p-6`. On the sheet size use `min-h-0 flex-1 overflow-y-auto scrollbars rounded-card max-sm:rounded-none bg-popover p-6`: the surface fills the sheet and scrolls its own height with the thin scrollbar, and goes square below `sm`, where the sheet is the whole viewport and a corner would show the backdrop. The backdrop is `--overlay` (the page ink at 30% in light, black at 60% in dark). Corners are `--radius-card`.
 
-## Migrating from 1.x
+## Migrating from the Ark UI version
 
-2.0.0 moved from Ark UI to UI SDK. `Modal`'s props and looks are the same. These change in an app:
+This version runs on UI SDK, not Ark UI. `Modal`'s props and looks are the same. These change in an app:
 
 - An Ark `Dialog.CloseTrigger`, `Dialog.Title` or `Dialog.Description` in the content throws when the dialog opens. Use `DialogClose`, `DialogTitle` and `DialogDescription` from `@ui-sdk/react/dialog`, or a button that calls your own close.
-- `data-[state=open]:` and `data-[state=closed]:` in `classes` match nothing. Use `data-open:` and `data-closed:`. The drawer of `app-shell` before 3.2.0 has the old ones and stops sliding: update it with this item.
+- `data-[state=open]:` and `data-[state=closed]:` in `classes` match nothing. Use `data-open:` and `data-closed:`. The drawer of the Ark UI `app-shell` has the old ones and stops sliding: update it with this item.
 - A selector on `data-scope="dialog"` or `data-part` finds nothing. Use `[role="dialog"]`, or `data-slot`: `dialog-content` and `dialog-backdrop`.
 - A press on a toast or on an Ark popup drawn in `<body>` counts as a press outside and closes the dialog. Keep such an element with the dialog by calling `bindPersistentLayer(element)` from `@ui-sdk/core` while it is mounted.
 - `name_from_heading` writes `aria-labelledby` on the element itself and returns a cleanup. Render no `aria-labelledby` of your own next to it.

@@ -2,9 +2,11 @@
 
 Registry item `tooltip` (files: `components/tooltip.tsx`, `components/popup.ts`). Needs the `tokens` item, `react`, `@ui-sdk/react` and `@ui-sdk/core`.
 
-Before 1.5.0 this item also shipped `helpers/theme-host.ts`. If `update` lists that file as no longer shipped, delete it, unless your own code imports it.
+The Ark UI version of this item also shipped `helpers/theme-host.ts`. If `update` lists that file as no longer shipped, delete it, unless your own code imports it.
 
 `Content` no longer takes Ark's `asChild`: put your element inside it.
+
+A selector on Ark's `data-scope`, `data-part` or `data-state` finds nothing now, with no type error. Use `[role="tooltip"]` or `data-slot="tooltip-content"`, with `data-open` and `data-closed`.
 
 ## API
 
@@ -33,7 +35,7 @@ The tip is a `<span role="tooltip">` just before the trigger, in the page while 
 
 - A selector that counts the trigger's siblings counts the tip: `:first-child` and `label + button` miss the trigger, and `& > *` matches the tip too. Leave the tip out of a `*` with `:not([role="tooltip"])`, and space a row with `gap`. Tailwind's `space-y-*` and `divide-y` need nothing.
 - A parent that sizes or styles every child styles the tip too: `*:w-full` stretches it, `*:whitespace-nowrap` stops it wrapping. Write `*:not-[[role=tooltip]]:w-full`.
-- `page-header` before 2.2.1 and `form-section` before 1.0.2 style every child that way: update them with this item.
+- The `page-header` and `form-section` released with the Ark UI version style every child that way: update them with this item.
 - In a test, find an open tip by its role (`getByRole("tooltip")`), which skips a closed one. A DOM query finds both.
 - Inside a `<p>`, keep `Content` to text and inline elements: a `<p>` or `<div>` in it ends the paragraph in server markup.
 
@@ -46,7 +48,6 @@ Some cases to plan for:
 - Focus opens the tip only after a key press the page itself heard. The first Tab into the page from the address bar opens none. The registry's menu, dialog and sheet hand focus back to the trigger without opening its tip, whether a key or a press closed them.
 - In a dialog, Escape goes to the dialog, and the tip leaves with it. A dialog that refuses to close leaves the tip open until the pointer or focus moves off the trigger.
 - In a heading or a link, an open tip's words are part of the heading's or link's name until it closes. Put the `Tooltip` beside a heading, not in it.
-- `nav-list` draws its own tips in a collapsed sidebar, so one of them can show at the same time as a tip from this item. Each item keeps only its own tips to one at a time.
 - A `dir` that changes while the tip is open takes effect at its next opening.
 - A mouse press on a trigger that only informs, made before its tip has opened (within 50ms, or after Escape), keeps the tip open when the pointer leaves: the library counts it as opened by the press. A press elsewhere, Escape or moving focus closes it.
 - A tip wider than the screen wraps to fit it.

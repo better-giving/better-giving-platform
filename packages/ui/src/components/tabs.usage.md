@@ -49,14 +49,16 @@ By default `TabList` neither wraps nor scrolls, and the tabs hug their labels. C
 </TabList>
 ```
 
-## From 1.1.0
+## From the Ark UI version
 
-2.0.0 moved from Ark UI to UI SDK. These Ark options are gone, because UI SDK has no match for them or the item covers them:
+This version runs on UI SDK, not Ark UI. These Ark options are gone, because UI SDK has no match for them or the item covers them:
 
 - On `Tabs`: `ids`, `lazyMount` and `unmountOnExit` (use `keepMounted={false}` on a panel), `deselectable`, `composite`, `navigate`, `onFocusChange` and `translations`.
 - On every part: `asChild`.
 
 A selector on Ark's `data-scope` or `data-part` finds nothing now: use the role, or `data-slot` (`tabs-list`, `tabs-tab`, `tabs-panel`).
+
+A disabled tab has `aria-disabled` and `data-disabled`, not the native `disabled`, so a `:disabled` selector and a `disabled:` class match nothing. Use `data-disabled:` in `classes`.
 
 A panel is now a tab stop only when nothing in it takes focus.
 

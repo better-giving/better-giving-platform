@@ -63,7 +63,7 @@ In the example theme's dark look a child's resting `--gray-11` on the sidebar's 
 
 ### The collapsed rail's hook
 
-Each part carries `data-part`: `label`, `count`, and `dot`, a `--primary` 8px dot at the row's top end that stands in for the count. The dot draws only under an ancestor with `data-collapsed` (an app shell's icon-only rail, which draws the rest of that look: the label and the count out of sight but kept in the accessible name). Nothing else here changes under `data-collapsed`. The collapsed rail of `app-shell` before 3.2.0 also restyles the flyout: update it with this item.
+Each part carries `data-part`: `label`, `count`, and `dot`, a `--primary` 8px dot at the row's top end that stands in for the count. The dot draws only under an ancestor with `data-collapsed` (an app shell's icon-only rail, which draws the rest of that look: the label and the count out of sight but kept in the accessible name). Nothing else here changes under `data-collapsed`. The collapsed rail of the Ark UI `app-shell` also restyles the flyout: update it with this item.
 
 ## Accessibility
 
@@ -73,9 +73,9 @@ Each part carries `data-part`: `label`, `count`, and `dot`, a `--primary` 8px do
 - Focus shows the 2px `--ring` outline 2px inside the row, so a scrolling or clipping container does not cut it.
 - Under forced colors the fills and inks are gone, so a ring 2px inside marks each state by its shape: the page a 2px solid `Highlight` ring, the ancestor a 2px dashed `Highlight` ring, a pending row a 2px dotted `CanvasText` ring (over the ancestor's; the page keeps its own). The focus ring takes each one's place while the row has focus. Under 768px the section row draws no ring: its underline is `Highlight` on the current link, dashed `Highlight` on the ancestor.
 
-## From 1.3.1
+## From the Ark UI version
 
-1.4.0 moved from Ark UI to UI SDK. Props and looks are the same. A selector on Ark's `data-scope` or `data-state` finds nothing now: the rail's flyout is `[data-slot="hover-card-content"]`, with `data-open` and `data-closed`. `helpers/theme-host.ts` no longer comes with any item. If `update` lists that file as no longer shipped, delete it, unless your own code imports it.
+This version runs on UI SDK, not Ark UI. Props and looks are the same. A selector on Ark's `data-scope` or `data-state` finds nothing now: the rail's flyout is `[data-slot="hover-card-content"]`, with `data-open` and `data-closed`. `helpers/theme-host.ts` no longer comes with any item. If `update` lists that file as no longer shipped, delete it, unless your own code imports it.
 
 ## Theming
 

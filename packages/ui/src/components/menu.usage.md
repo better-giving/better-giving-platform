@@ -105,9 +105,9 @@ For a radio group, put `MenuRadioGroup` and `MenuRadioItem` from `@ui-sdk/react/
 - Glyphs are `aria-hidden`; the label is the name.
 - Under forced colors a highlighted row, by the pointer or the keys, draws a 2px `CanvasText` ring 2px inside in place of its fill, as the `select` item's options do.
 
-## From 1.5.0
+## From the Ark UI version
 
-1.6.0 moved from Ark UI to UI SDK. Props and looks are the same. A selector on Ark's `data-scope`, `data-part` or `data-state` finds nothing now: use the role, or `data-slot` (`menu-trigger`, `menu-content`, `menu-item`), with `data-open` and `data-closed`. `helpers/theme-host.ts` no longer comes with any item. If `update` lists that file as no longer shipped, delete it, unless your own code imports it.
+This version runs on UI SDK, not Ark UI. Props and looks are the same. A selector on Ark's `data-scope`, `data-part` or `data-state` finds nothing now: use the role, or `data-slot` (`menu-trigger`, `menu-content`, `menu-item`), with `data-open` and `data-closed`. `helpers/theme-host.ts` no longer comes with any item. If `update` lists that file as no longer shipped, delete it, unless your own code imports it.
 
 ## Theming
 
