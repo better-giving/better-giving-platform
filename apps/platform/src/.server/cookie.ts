@@ -13,5 +13,15 @@ export const donations_cookie = createCookie("donations", {
   sameSite: "none",
 });
 
+/** the label of the hosted site this browser last connected QuickBooks from.
+ * unsigned: a label is public, and it is looked up before it is used */
+export const qb_site_cookie = createCookie("bg-qb-site", {
+  path: "/quickbooks",
+  httpOnly: true,
+  secure: true,
+  sameSite: "lax",
+  maxAge: 60 * 60 * 24 * 365,
+});
+
 /** Map of donation intent ID to expiry timestamp (milliseconds since epoch) */
 export interface IDonationIntentExpiries extends Record<string, number> {}

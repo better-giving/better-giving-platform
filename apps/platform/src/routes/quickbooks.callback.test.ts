@@ -26,6 +26,7 @@ vi.mock("$/pg/db", () => ({
 }));
 
 const { loader } = await import("./quickbooks.callback");
+const { loader: launch } = await import("./quickbooks._index");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { seed_npo } = await import("$/__tests__/fixtures/funds");
 const { hosted_sites } = await import("$/pg/schema/hosted-sites");
@@ -73,7 +74,6 @@ const callback = (query: string) =>
 const expect_private = (res: Response) => {
   expect(res.headers.get("cache-control")).toBe("no-store");
   expect(res.headers.get("referrer-policy")).toBe("no-referrer");
-  expect(res.headers.get("set-cookie")).toBeNull();
 };
 
 const expect_refused = async (res: Response, status: number) => {
@@ -81,6 +81,7 @@ const expect_refused = async (res: Response, status: number) => {
   expect(res.headers.get("location")).toBeNull();
   expect(res.headers.get("content-type")).toMatch(/^text\/html/);
   expect(await res.text()).toContain("QuickBooks wasn't connected");
+  expect(res.headers.get("set-cookie")).toBeNull();
   expect_private(res);
 };
 
@@ -146,5 +147,61 @@ describe("GET /quickbooks/callback", () => {
     await seed_site("hope-house", "live", false);
 
     await expect_refused(await callback("?code=c&state=hope-house.x"), 404);
+  });
+});
+
+/** opens the app-wide address the way Intuit does, with the cookies the browser
+ * was given */
+const open = (cookie?: string) =>
+  launch({
+    request: new Request(
+      "https://better.giving/quickbooks?realmId=9341453",
+      cookie ? { headers: { cookie } } : undefined
+    ),
+  } as any) as Promise<Response>;
+
+const cookie_of = (res: Response) =>
+  res.headers.get("set-cookie")!.split(";")[0];
+
+describe("GET /quickbooks", () => {
+  test("sends a browser that connected QuickBooks to that site's QuickBooks page", async () => {
+    await seed_site("hope-house");
+    const connected = await callback("?code=c&state=hope-house.x&realmId=1");
+
+    const res = await open(cookie_of(connected));
+
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe(
+      "https://hope-house.better.giving/admin/integrations/quickbooks"
+    );
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  test("sends a browser that never connected QuickBooks to the login", async () => {
+    await seed_site("hope-house");
+
+    const res = await open();
+
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("/login");
+  });
+
+  test("sends the browser to the login once its site is no longer live", async () => {
+    await seed_site("hope-house");
+    const connected = await callback("?code=c&state=hope-house.x&realmId=1");
+    await db().update(hosted_sites).set({ state: "paused" });
+
+    const res = await open(cookie_of(connected));
+
+    expect(res.headers.get("location")).toBe("/login");
+  });
+
+  test("never sends the browser to a host named in a changed cookie", async () => {
+    const { qb_site_cookie } = await import("#/.server/cookie");
+    const forged = await qb_site_cookie.serialize("evil.example/");
+
+    const res = await open(forged.split(";")[0]);
+
+    expect(res.headers.get("location")).toBe("/login");
   });
 });

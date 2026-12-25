@@ -1,3 +1,4 @@
+import { qb_site_cookie } from "#/.server/cookie";
 import { is_valid_label } from "$/hosting/label";
 import { hosted_site_by_label } from "$/hosting/public";
 import { db } from "$/pg/db";
@@ -9,7 +10,8 @@ import type { Route } from "./+types/quickbooks.callback";
  * exactly as Intuit sent it (`code`, `state`, `realmId`, or `error`). The site
  * checks the rest of `state` and exchanges the code; nothing here reads,
  * keeps or logs them. The target host comes only from the site's row and the
- * site domain, never from the request. */
+ * site domain, never from the request. The browser keeps the site's label in a
+ * cookie, so `/quickbooks` can send it back to the same site. */
 
 const PRIVATE = {
   "cache-control": "no-store",
@@ -57,6 +59,7 @@ export const loader = async ({ request }: Route.LoaderArgs) => {
     headers: {
       ...PRIVATE,
       location: `${site.url}/quickbooks/callback${url.search}`,
+      "set-cookie": await qb_site_cookie.serialize(site.label),
     },
   });
 };
