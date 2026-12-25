@@ -26,7 +26,7 @@ const items: TListItem[] = [
     title1: "Platform fee",
     description:
       "No platform fee while the optional donor contribution stays on. Turning that ask off is a 1.5% fee.",
-    image: { src: laira_pointing, width: 65, alt: "Laira presenting" },
+    image: { src: laira_pointing, width: 65, alt: "Laira pointing up" },
   },
   {
     title1: "Built for Long-Term Growth",
