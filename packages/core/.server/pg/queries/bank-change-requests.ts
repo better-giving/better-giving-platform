@@ -111,11 +111,3 @@ export async function bank_request_confirm(
     .set({ confirmed_at: now.toISOString() })
     .where(eq(bank_change_requests.id, id));
 }
-
-export async function bank_request_get(db_: DbOrTx, id: string) {
-  const [row] = await db_
-    .select()
-    .from(bank_change_requests)
-    .where(eq(bank_change_requests.id, id));
-  return row;
-}

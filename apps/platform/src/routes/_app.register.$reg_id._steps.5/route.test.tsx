@@ -99,8 +99,7 @@ describe("step 5 organization row", () => {
 });
 
 describe("step 5 summary", () => {
-  // the paragraph over the rows is for a rejected application to act on; an
-  // empty one left a gap under the heading for everyone else
+  // the paragraph over the rows is for a rejected application to act on
   test("only a rejected application is told how to send it again", async () => {
     const at = (status: string) => {
       const Stub = stub(vi.fn(), { status });
@@ -118,8 +117,9 @@ describe("step 5 summary", () => {
         in_review.getByText("Your application has been submitted for review")
       )
       .toBeVisible();
-    const heading = in_review.getByText("Summary", { exact: true }).element();
-    expect(heading.nextElementSibling?.tagName).not.toBe("P");
+    expect(
+      in_review.getByText(/If you are happy with the details/).query()
+    ).toBeNull();
   });
 
   const render_summary = (reg: Record<string, unknown>) => {

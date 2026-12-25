@@ -110,8 +110,8 @@ export async function file_bank_application(
   };
 }
 
-/** the team's notice of a committed filing. the dedupe key names the
- * account, so a retry's second notice is collapsed */
+/** the team's notice of a committed filing. the dedupe key names the account
+ * and its stored `date_created`, so a retry's second notice is collapsed */
 export async function send_filing_notice(notice: IBankingPayload) {
   await enqueue(msg("banking-new", notice));
 }

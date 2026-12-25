@@ -35,7 +35,7 @@ describe("members list", () => {
     const Stub = createRoutesStub([
       {
         path: "/admin/:id/members",
-        Component: () => <List user={me} admins={admins} />,
+        Component: () => <List user={me} admins={admins} site_host={null} />,
         HydrateFallback: () => null,
       },
     ]);
@@ -56,5 +56,23 @@ describe("members list", () => {
     expect(
       screen.getByRole("button", { name: "Remove keeper@example.com" }).query()
     ).toBeNull();
+  });
+
+  test("offers no removal once the nonprofit's own site decides who has access", async () => {
+    const Stub = createRoutesStub([
+      {
+        path: "/admin/:id/members",
+        Component: () => (
+          <List user={me} admins={admins} site_host="hope.better.giving" />
+        ),
+        HydrateFallback: () => null,
+      },
+    ]);
+    const screen = await render(<Stub initialEntries={["/admin/1/members"]} />);
+
+    await expect
+      .element(screen.getByRole("row", { name: /ada@example\.com/ }))
+      .toBeVisible();
+    expect(screen.getByRole("button", { name: "Remove" }).query()).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import { Button } from "@better-giving/ui";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { data, Form, useNavigation } from "react-router";
+import { focus_without_ring } from "#/hooks/use-route-focus";
 import {
   type ConfirmPage,
   confirm_bank_request,
@@ -27,8 +28,10 @@ export async function action({ request }: Route.ActionArgs) {
 
 const PRIVATE = {
   "Cache-Control": "no-store",
-  // the token is in the url; a referer would hand it to the next host
-  "Referrer-Policy": "no-referrer",
+  // the token is in the url; a referer hands the next host the origin alone.
+  // not `no-referrer`: a form post before hydration would then carry
+  // `Origin: null`, which react-router refuses
+  "Referrer-Policy": "strict-origin",
   "X-Robots-Tag": "noindex",
 };
 
@@ -82,14 +85,14 @@ export function ConfirmView({
       return (
         <Shell title="Request confirmed">
           <p className="text-gray-11">
-            {page.account} for {page.npo_name} is with Better Giving staff for
-            review. Your team gets an email when it is approved.
+            Better Giving staff review {page.account} for {page.npo_name} before
+            any payout goes to it. Your team gets an email with their decision.
           </p>
         </Shell>
       );
     case "refused":
       return (
-        <Shell title="This account can't be added yet">
+        <Shell title="This account can't be added">
           <p className="text-gray-11">
             {page.account} for {page.npo_name}: {page.message}
           </p>
@@ -127,9 +130,21 @@ export default function BankConfirm({
   actionData,
 }: Route.ComponentProps) {
   const nav = useNavigation();
+  const page = actionData ?? loaderData;
+
+  // the post's answer replaces the pressed button, which drops focus to `<body>`
+  const shown_state = useRef(page.state);
+  useEffect(() => {
+    if (shown_state.current === page.state) return;
+    shown_state.current = page.state;
+    const h1 = document.querySelector("h1");
+    // ScrollRestoration owns the scroll position
+    if (h1) focus_without_ring(h1, { preventScroll: true });
+  }, [page.state]);
+
   return (
     <ConfirmView
-      page={actionData ?? loaderData}
+      page={page}
       pending={nav.state !== "idle" && nav.formMethod === "POST"}
     />
   );

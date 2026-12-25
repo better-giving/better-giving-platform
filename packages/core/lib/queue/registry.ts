@@ -334,16 +334,16 @@ export type Handlers = {
   [K in Kind]: (payload: Payloads[K], attempt: IAttempt) => Promise<unknown>;
 };
 
+/** one per change: a second change to an account inside the dedupe window is
+ * its own notice */
+const bank_change_key = (event: string, p: IBankingPayload) =>
+  `banking.${event}_${p.npo_id}${p.bank_id ? `_${p.bank_id}` : ""}${p.changed_at ? `_${p.changed_at.replace(/:/g, "")}` : ""}`;
+
 const dedupe: { [K in Kind]: (p: Payloads[K]) => string } = {
   "banking-approved": (p) => `banking.approved_${p.npo_id}`,
-  // one per change: a second change inside the dedupe window is its own notice.
-  // an account is added once and deleted once, but can become the default again
-  "banking-default": (p) =>
-    `banking.default_${p.npo_id}${p.bank_id ? `_${p.bank_id}` : ""}${p.changed_at ? `_${p.changed_at.replace(/:/g, "")}` : ""}`,
-  "banking-deleted": (p) =>
-    `banking.deleted_${p.npo_id}${p.bank_id ? `_${p.bank_id}` : ""}`,
-  "banking-new": (p) =>
-    `banking.new_${p.npo_id}${p.bank_id ? `_${p.bank_id}` : ""}`,
+  "banking-default": (p) => bank_change_key("default", p),
+  "banking-deleted": (p) => bank_change_key("deleted", p),
+  "banking-new": (p) => bank_change_key("new", p),
   "banking-rejected": (p) => `banking.rejected_${p.npo_id}`,
   "bank-request-confirm": (p) => `bank-request.confirm_${p.id}`,
   "connect-transfer": (p) =>

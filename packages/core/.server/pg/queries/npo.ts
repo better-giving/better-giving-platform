@@ -354,9 +354,9 @@ export async function npos_by_regnums(
  *
  * deliberately not `npo_by_regnum`: that one matches any imported listing,
  * owned or not. membership is the only thing that means somebody can actually
- * invite the registrant in; for a hosted nonprofit a stored, non-empty member
- * list from its site counts the same. the comparison folds case and trims —
- * registration input is lowercased on the way in while
+ * invite the registrant in; for a hosted nonprofit a stored member list naming
+ * someone with money access counts the same. the comparison folds case and
+ * trims — registration input is lowercased on the way in while
  * `npos.registration_number` is stored verbatim.
  */
 export async function npo_owned_by_regnum(

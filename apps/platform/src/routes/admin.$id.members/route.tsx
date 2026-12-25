@@ -17,10 +17,20 @@ function Page({ loaderData: data }: Route.ComponentProps) {
   return (
     <div className="grid content-start gap-y-6 @lg:gap-y-8 px-4 py-4 md:px-10 md:py-8 max-w-[1400px]">
       <h1 className="sr-only">Manage members</h1>
-      <NavLink className="btn btn-primary gap-2 justify-self-end" to="add">
-        <Plus className="icon-md" />
-        <span>Invite user</span>
-      </NavLink>
+      {data.site_host ? (
+        <p className="text-gray-11">
+          This nonprofit manages its members on its own site,{" "}
+          <a className="link" href={`https://${data.site_host}`}>
+            {data.site_host}
+          </a>
+          .
+        </p>
+      ) : (
+        <NavLink className="btn btn-primary gap-2 justify-self-end" to="add">
+          <Plus className="icon-md" />
+          <span>Invite user</span>
+        </NavLink>
+      )}
       <List {...data} />
     </div>
   );

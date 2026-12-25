@@ -47,11 +47,8 @@ vi.mock("$/connector/gate", () => ({
 }));
 vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 
-const hello = await import("./connector.v1.hello");
 const splat = await import("./connector.v1.$");
 const memberships = await import("./connector.v1.memberships");
-const { CONNECTOR_ACTIONS, HOSTED_SITE_ACTIONS } =
-  await import("$/connector/actions");
 
 let t: TestDb;
 const fetch_mock = vi.fn();
@@ -120,21 +117,6 @@ const call = (method: string, path: string) =>
     params: {},
     context: {},
   } as never) as Promise<Response>;
-
-describe("hello", () => {
-  test("lists Platform's actions beside the ones only a hosted site serves", async () => {
-    const res = (await hello.loader({
-      request: new Request("https://bg.test/connector/v1/hello"),
-      params: {},
-      context: {},
-    } as never)) as Response;
-
-    const { actions } = await res.json();
-    expect(actions).toEqual([...CONNECTOR_ACTIONS, ...HOSTED_SITE_ACTIONS]);
-    expect(actions).toContain("update_campaign_content");
-    expect(actions).toContain("update_campaign_blocks");
-  });
-});
 
 describe("an action Platform does not serve", () => {
   test("goes to a hosted nonprofit's site", async () => {

@@ -2371,7 +2371,7 @@ describe("a live site without a connector key", () => {
 });
 
 describe("a new creation", () => {
-  test("sends every member with money access and no platform client", async () => {
+  test("sends every member with money access", async () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
 
@@ -2380,7 +2380,6 @@ describe("a new creation", () => {
     const body = hosting.calls.find((c) => c.op === "put_tenant")!.body as {
       members: Array<{ email: string; money: boolean }>;
     };
-    expect(body).not.toHaveProperty("platform_client");
     expect(body.members.every((m) => m.money === true)).toBe(true);
     expect(body.members).toHaveLength(1);
   });

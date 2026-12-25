@@ -773,6 +773,7 @@ export async function send_welcome(db: DbOrTx, npo_id: number): Promise<void> {
   for (const mail of mails) {
     const { node, subject } = site_live.template({
       first_name: mail.first_name,
+      accepted: applicant !== null && mail === mails[0],
       npo_name,
       site_host: host,
       email: mail.email,

@@ -349,6 +349,8 @@ describe("handle_hosted_site_provision", () => {
 
     expect(await get_site(db(), npo_id)).toBeNull();
     expect(await test_db.current!.db.select().from(partner_keys)).toEqual([]);
+    // nobody is held waiting on a site, so there is nothing to tell staff
+    expect(report_error).not.toHaveBeenCalled();
   });
 
   test("a nonprofit with no members is reported once, acked, and records nothing", async () => {
@@ -462,6 +464,9 @@ describe("the welcome email", () => {
     expect(ada).toContain("Hi Ada,");
     expect(ada).toContain(`href="${links.get(APPLICANT)}"`);
     expect(ada).not.toContain(links.get("ben@hope.test"));
+    // only the applicant reads it as their acceptance
+    expect(ada).toContain("approved your application");
+    expect(ben).not.toContain("approved");
     expect(ben).toContain("Hi there,");
     expect(ben).toContain(`href="${links.get("ben@hope.test")}"`);
   });

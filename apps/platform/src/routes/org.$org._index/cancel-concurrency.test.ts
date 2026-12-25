@@ -92,6 +92,12 @@ interface ISeededOrg {
 
 let seeded: ISeededOrg;
 
+/** what a held read calls: `wait` before its query, `done` after it */
+interface IHeld {
+  wait: () => Promise<void>;
+  done: () => void;
+}
+
 beforeAll(async () => {
   test_db.current = await create_test_db();
   const db = test_db.current.db;
@@ -658,76 +664,110 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
     expect(report_error).not.toHaveBeenCalled();
   });
 
-  it("non-aborted campaign_live_for_npo failure drains sibling reads before db scope closes", async () => {
-    const { ctx, settled } = make_ctx();
-    let scope_id = 0;
-    scope_state.on_scope_open = (id) => {
-      scope_id = id;
-    };
+  // one held read per case: with two held, either alone keeps the loader pending
+  it.each<[string, (held: IHeld) => void]>([
+    [
+      "the site lookup",
+      ({ wait, done }) => {
+        const real = hosting_queries.hosted_site_of;
+        vi.spyOn(hosting_queries, "hosted_site_of").mockImplementationOnce(
+          async (...args) => {
+            await wait();
+            const result = await real(...args);
+            done();
+            return result;
+          }
+        );
+      },
+    ],
+    [
+      "the donor count",
+      ({ wait, done }) => {
+        const real = npo_queries.npo_donor_count;
+        vi.spyOn(npo_queries, "npo_donor_count").mockImplementationOnce(
+          async (...args) => {
+            await wait();
+            const result = await real(...args);
+            done();
+            return result;
+          }
+        );
+      },
+    ],
+  ])(
+    "non-aborted campaign_live_for_npo failure drains sibling reads before db scope closes, %s still running",
+    async (_, hold) => {
+      const { ctx, settled } = make_ctx();
+      let scope_id = 0;
+      scope_state.on_scope_open = (id) => {
+        scope_id = id;
+      };
 
-    let mark_site_started!: () => void;
-    const site_started = new Promise<void>((r) => {
-      mark_site_started = r;
-    });
-    let mark_campaign_failed!: () => void;
-    const campaign_failed = new Promise<void>((r) => {
-      mark_campaign_failed = r;
-    });
-    let release_site!: () => void;
-    const site_gate = new Promise<void>((r) => {
-      release_site = r;
-    });
-    let closed_after_site: boolean | undefined;
-    const real_hosted_site_of = hosting_queries.hosted_site_of;
-    vi.spyOn(hosting_queries, "hosted_site_of").mockImplementationOnce(
-      async (...args) => {
-        mark_site_started();
-        await site_gate;
-        const result = await real_hosted_site_of(...args);
-        closed_after_site = scope_state.closed.has(scope_id);
-        return result;
-      }
-    );
-    const boom = make_query_terminated_error(
-      'select * from "campaigns" where "owner_npo_id" = $1'
-    );
-    vi.spyOn(campaign_queries, "campaign_live_for_npo").mockImplementationOnce(
-      async () => {
-        await site_started;
+      let mark_read_started!: () => void;
+      const read_started = new Promise<void>((r) => {
+        mark_read_started = r;
+      });
+      let mark_campaign_failed!: () => void;
+      const campaign_failed = new Promise<void>((r) => {
+        mark_campaign_failed = r;
+      });
+      let release_read!: () => void;
+      const read_gate = new Promise<void>((r) => {
+        release_read = r;
+      });
+      let closed_after_read: boolean | undefined;
+      hold({
+        wait: () => {
+          mark_read_started();
+          return read_gate;
+        },
+        done: () => {
+          closed_after_read = scope_state.closed.has(scope_id);
+        },
+      });
+      const boom = make_query_terminated_error(
+        'select * from "campaigns" where "owner_npo_id" = $1'
+      );
+      vi.spyOn(
+        campaign_queries,
+        "campaign_live_for_npo"
+      ).mockImplementationOnce(async () => {
+        await read_started;
         mark_campaign_failed();
         throw boom;
-      }
-    );
+      });
 
-    const run = with_db_scope(ctx, () =>
-      loader({
-        params: { org: seeded.slug },
-        ...doc_args(make_req("GET")),
-      } as never)
-    );
+      const run = with_db_scope(ctx, () =>
+        loader({
+          params: { org: seeded.slug },
+          ...doc_args(make_req("GET")),
+        } as never)
+      );
 
-    await Promise.all([site_started, campaign_failed]);
-    // flush microtasks so campaign_live_for_npo's rejection reaches Promise.all's catch block
-    for (let i = 0; i < 6; i++) await Promise.resolve();
-    // without the catch drain, with_db_scope would already have rejected and closed the pool
-    const state = await Promise.race([
-      run.then(
-        () => "fulfilled",
-        () => "rejected"
-      ),
-      Promise.resolve("pending"),
-    ]);
-    expect(state).toBe("pending");
-    expect(scope_state.closed.has(scope_id)).toBe(false);
+      await Promise.all([read_started, campaign_failed]);
+      // long enough for every other read to finish, so only the held one can keep
+      // the loader from rejecting
+      await new Promise((r) => setTimeout(r, 100));
+      // without the catch drain, with_db_scope would already have rejected and closed the pool
+      const state = await Promise.race([
+        run.then(
+          () => "fulfilled",
+          () => "rejected"
+        ),
+        Promise.resolve("pending"),
+      ]);
+      expect(state).toBe("pending");
+      expect(scope_state.closed.has(scope_id)).toBe(false);
 
-    release_site();
+      release_read();
 
-    await expect(run).rejects.toBe(boom);
-    await settled();
-    expect(closed_after_site).toBe(false);
-    expect(scope_state.closed.has(scope_id)).toBe(true);
-    expect(report_error).not.toHaveBeenCalled();
-  });
+      await expect(run).rejects.toBe(boom);
+      await settled();
+      expect(closed_after_read).toBe(false);
+      expect(scope_state.closed.has(scope_id)).toBe(true);
+      expect(report_error).not.toHaveBeenCalled();
+    }
+  );
 
   it("non-aborted soft-fail reads still degrade gracefully and report once", async () => {
     const { ctx, settled } = make_ctx();

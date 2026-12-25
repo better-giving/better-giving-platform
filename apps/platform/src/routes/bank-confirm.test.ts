@@ -12,7 +12,8 @@ import {
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { ConfirmPage } from "$/banking/confirm-request";
 
-// the confirm rules are `confirm-request.test.ts`'s; this covers the route
+// the confirm rules are `__tests__/bank-request-confirm.test.ts`'s; this covers
+// the route
 const read = vi.hoisted(() => vi.fn());
 const confirm = vi.hoisted(() => vi.fn());
 vi.mock("$/banking/confirm-request", () => ({
@@ -64,12 +65,12 @@ const serve = (init?: RequestInit) =>
 
 const private_headers = (res: Response) => {
   expect(res.headers.get("cache-control")).toBe("no-store");
-  expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+  expect(res.headers.get("referrer-policy")).toBe("strict-origin");
   expect(res.headers.get("x-robots-tag")).toBe("noindex");
 };
 
 /** the view inside a data router, as `Form` needs one */
-const html_of = (page: ConfirmPage) => {
+const html_of = (page: ConfirmPage, at = "/b") => {
   const router = createMemoryRouter(
     [
       {
@@ -78,7 +79,7 @@ const html_of = (page: ConfirmPage) => {
         Component: () => createElement(route.ConfirmView, { page }),
       },
     ],
-    { initialEntries: ["/b"], hydrationData: { loaderData: { bank: null } } }
+    { initialEntries: [at], hydrationData: { loaderData: { bank: null } } }
   );
   return renderToStaticMarkup(createElement(RouterProvider, { router }))
     .replaceAll("&#x27;", "'")
@@ -145,6 +146,34 @@ describe("/bank-confirm", () => {
     private_headers(res);
   });
 
+  test("a form post from the page itself, before hydration, reaches the action", async () => {
+    const page: ConfirmPage = { state: "confirmed", ...shown };
+    confirm.mockResolvedValue({ page, status: 200 });
+    read.mockResolvedValue({ page, status: 200 });
+
+    const res = await serve({
+      method: "POST",
+      body: new FormData(),
+      headers: { origin: "https://bg.test" },
+    });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(page);
+    expect(confirm).toHaveBeenCalledWith(expect.anything(), TOKEN);
+  });
+
+  // what a browser sends for that post under `no-referrer`
+  test("a post with a null origin is refused and confirms nothing", async () => {
+    const res = await serve({
+      method: "POST",
+      body: new FormData(),
+      headers: { origin: "null" },
+    });
+
+    expect(res.status).toBe(400);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
   test("a gone link is a 404 that still carries the private headers", async () => {
     read.mockResolvedValue({ page: { state: "gone" }, status: 404 });
 
@@ -156,14 +185,16 @@ describe("/bank-confirm", () => {
 });
 
 describe("the page", () => {
-  test("a live request shows the account and a single post form", () => {
-    const html = html_of(READY);
+  test("a live request shows the account and a single post form that keeps the link's token", () => {
+    const html = html_of(READY, `/b?token=${TOKEN}`);
 
     expect(html).toContain("Add EUR account as a payout account");
     expect(html).toContain("Bright Path Trust");
     const forms = html.match(/<form[^>]*>/g) ?? [];
     expect(forms).toHaveLength(1);
     expect(forms[0]).toContain('method="post"');
+    // without it every Confirm answers "gone"
+    expect(forms[0]).toContain(`action="/b?token=${TOKEN}"`);
     expect(html).toContain('type="submit"');
   });
 

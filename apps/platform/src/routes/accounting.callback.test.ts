@@ -197,6 +197,18 @@ describe("GET /accounting", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
   });
 
+  test("keeps the site's cookie for Intuit's launch and reconnect, which would otherwise land on the login", async () => {
+    await seed_site("hope-house");
+
+    const res = await callback("?code=c&state=hope-house.x&realmId=1");
+
+    const attrs = res.headers.get("set-cookie")!.split("; ");
+    // /accounting is outside a path of /accounting/callback, and Strict is
+    // withheld on a navigation that starts at Intuit
+    expect(attrs).toContain("Path=/accounting");
+    expect(attrs).toContain("SameSite=Lax");
+  });
+
   test("sends a browser that never connected QuickBooks to the login", async () => {
     await seed_site("hope-house");
 

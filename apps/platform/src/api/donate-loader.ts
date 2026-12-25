@@ -44,8 +44,14 @@ const donate_data = async (
     throw new Response(null, { status: 404 });
   }
   const id = endow.id;
+  // another npo's program is dropped, not refused: the link still reaches this npo
+  const program =
+    pid && (await npo_program_owned(id, pid))
+      ? await npo_program_get(pid)
+      : undefined;
+
   // a gift to a program stays on Platform: the site has no program to credit
-  if (to_site && !pid) {
+  if (to_site && !program) {
     // a failed lookup serves the page, as the org loader does
     let site = null;
     try {
@@ -63,11 +69,6 @@ const donate_data = async (
   }
 
   const { user } = await get_session(request);
-  // another npo's program is dropped, not refused: the link still reaches this npo
-  const program =
-    pid && (await npo_program_owned(id, pid))
-      ? await npo_program_get(pid)
-      : undefined;
 
   return data({
     id,

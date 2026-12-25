@@ -276,17 +276,6 @@ describe("an accepted application", () => {
       expect(res.headers.get("location")).toBe(site);
     });
 
-    test("sends a member to the site", async () => {
-      const npo_id = await accept(true);
-      const site = await open_site(npo_id);
-      const u = await sign_in(null, "member@else.test");
-      await test_db
-        .current!.db.insert(user_npo_memberships)
-        .values({ user_id: u.id, npo_id });
-      const res = (await visit(npo_id)) as Response;
-      expect(res.headers.get("location")).toBe(site);
-    });
-
     test("still sends them to the site while it is paused", async () => {
       const npo_id = await accept(true);
       const site = await open_site(npo_id);

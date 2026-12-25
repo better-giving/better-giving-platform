@@ -167,22 +167,13 @@ async function recovering_grant() {
 async function render_page() {
   const Stub = createRoutesStub([
     {
-      // the layout's id, so the page reads its data as the app does
-      id: "routes/admin.$id",
-      path: "/admin/:id",
-      HydrateFallback: () => null,
-      loader: () => ({}),
-      children: [
-        {
-          path: "dashboard/grants",
-          Component: GrantsPage as any,
-          loader: loader as any,
-          middleware: [
-            async ({ context }, next) => {
-              context.set(admin_ctx, npo_id);
-              return next();
-            },
-          ],
+      path: "/admin/:id/dashboard/grants",
+      Component: GrantsPage as any,
+      loader: loader as any,
+      middleware: [
+        async ({ context }, next) => {
+          context.set(admin_ctx, npo_id);
+          return next();
         },
       ],
     },

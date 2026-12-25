@@ -12,8 +12,8 @@ vi.mock("#/.server/auth", async () =>
   })
 );
 
-import { admin_ctx, user_ctx } from "#/.server/auth";
-import { loader } from "./route";
+import { admin_ctx, admin_layout_mdlwr, user_ctx } from "#/.server/auth";
+import { loader, middleware } from "./route";
 
 const NPO_ID = 11;
 
@@ -25,6 +25,14 @@ const load = () =>
         k === admin_ctx ? NPO_ID : k === user_ctx ? { id: "u-1" } : undefined,
     },
   } as any);
+
+describe("npo admin layout wiring", () => {
+  // wiring pin: the other tests call the middleware itself or stub it, and the
+  // shared admin pair here would lose the hosted and held answers
+  test("the layout is gated by the admin layout middleware alone", () => {
+    expect(middleware).toEqual([admin_layout_mdlwr]);
+  });
+});
 
 describe("npo admin layout loader", () => {
   // a returned Response reaches the route as its data, and `meta` reads

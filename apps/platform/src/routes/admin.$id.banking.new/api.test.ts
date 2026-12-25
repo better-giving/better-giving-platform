@@ -91,7 +91,9 @@ describe("new banking application", () => {
     expect(q.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({
         id: "banking-new",
-        dedupe: `banking.new_${OWN_NPO}_40000001`,
+        dedupe: expect.stringMatching(
+          new RegExp(`^banking\\.new_${OWN_NPO}_40000001_\\d{4}-\\d{2}-\\d{2}T`)
+        ),
         payload: expect.objectContaining({
           npo_id: OWN_NPO,
           bank_id: "40000001",
@@ -133,7 +135,7 @@ describe("new banking application", () => {
     expect(q.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({
         id: "banking-new",
-        dedupe: `banking.new_${OWN_NPO}_40000001`,
+        dedupe: `banking.new_${OWN_NPO}_40000001_2026-12-09T184200.000Z`,
         payload: expect.objectContaining({
           npo_id: OWN_NPO,
           bank_id: "40000001",

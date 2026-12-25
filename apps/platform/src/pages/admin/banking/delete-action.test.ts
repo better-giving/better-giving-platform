@@ -71,7 +71,11 @@ describe("delete payout method", () => {
     expect(enqueue).toHaveBeenCalledWith(
       expect.objectContaining({
         id: "banking-deleted",
-        dedupe: `banking.deleted_${OWN_NPO}_${BANK_ID}`,
+        dedupe: expect.stringMatching(
+          new RegExp(
+            `^banking\\.deleted_${OWN_NPO}_${BANK_ID}_\\d{4}-\\d{2}-\\d{2}T`
+          )
+        ),
         payload: {
           npo_id: OWN_NPO,
           bank_id: String(BANK_ID),

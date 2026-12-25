@@ -78,13 +78,13 @@ const bank_added = async (npo_id: number, bank_id: string) => {
 };
 
 /** enqueues what an approval announces, for a row an approval settled: this
- * call's, or an earlier one's. inside qstash's dedupe window the repeat
- * carries the same keys (npo id; id+status+updated_at), so it reaches the
- * queue only if the first enqueue never did. past the window it enqueues
- * nothing, since the same keys would mail again. a nonprofit accepted with a
- * hosted site gets no bank notice, since it has no admin yet, and its site's
- * provision is scheduled under the same rule. anything but an approved row is a
- * conflicting state. */
+ * call's, or an earlier one's. inside the queue's dedupe window the repeat
+ * carries the same keys (npo id+bank id+date_created; id+status+updated_at),
+ * so it reaches the queue only if the first enqueue never did. past the window
+ * it enqueues nothing, since the same keys would mail again. a nonprofit
+ * accepted with a hosted site gets no bank notice, since it has no admin yet,
+ * and its site's provision is scheduled under the same rule. anything but an
+ * approved row is a conflicting state. */
 export async function announce_approval(row: IApprovedRow | null) {
   const npo_id = row?.status === "03" ? row.status_approved_npo_id : null;
   if (!row || npo_id == null)
@@ -98,9 +98,8 @@ export async function announce_approval(row: IApprovedRow | null) {
         : []),
       msg("reg-updated", row)
     );
-    // hosting off at approval: no site row, and approval is as it was.
-    // scheduled, not enqueued: a site failing on its retries must not hold the
-    // notice lane
+    // a nonprofit approved with hosting off has no site row. sent after the
+    // mails, on the same queue
     if (hosted) {
       try {
         await schedule(msg("hosted-site-provision", { npo_id }));

@@ -48,6 +48,7 @@ const npo_queries = await import("$/pg/queries/npo");
 const program_queries = await import("$/pg/queries/program");
 const campaign_queries = await import("$/pg/queries/campaign");
 const funds_queries = await import("#/.server/funds");
+const hosting_queries = await import("$/hosting/public");
 const { NPO_PUBLIC_KEYS } = npo_queries;
 const message_queries = await import("$/pg/queries/donation-message");
 const { donation_message_list } = message_queries;
@@ -229,7 +230,7 @@ describe("public npo profile loader", () => {
       registration_number: "EIN-SITE-2",
       slug: "site-pending",
     });
-    const plain = await seed_npo({
+    await seed_npo({
       registration_number: "EIN-SITE-3",
       slug: "site-plain",
     });
@@ -249,7 +250,27 @@ describe("public npo profile loader", () => {
     );
     expect((await load("site-pending")).donate_url).toBeUndefined();
     expect((await load("site-plain")).donate_url).toBeUndefined();
-    expect(plain.id).toBeGreaterThan(0);
+  });
+
+  it("still serves the profile, and reports, when the site lookup fails", async () => {
+    const npo = await seed_npo();
+    await db().insert(hosted_sites).values({
+      npo_id: npo.id,
+      label: "lookup-down",
+      state: "live",
+      ready_at: new Date().toISOString(),
+    });
+    const down = new Error("site lookup down");
+    vi.spyOn(hosting_queries, "hosted_site_of").mockRejectedValueOnce(down);
+    report_error.mockClear();
+
+    const d = await load(npo.slug!);
+    await Promise.all([d.funds, d.media, d.programs]);
+
+    expect(d.npo.id).toBe(npo.id);
+    expect(d.donate_url).toBeUndefined();
+    expect(report_error).toHaveBeenCalledOnce();
+    expect(report_error).toHaveBeenCalledWith(down, { endow_id: npo.id });
   });
 
   it("sends the npo's profile fields and none of its private columns", async () => {

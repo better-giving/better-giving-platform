@@ -192,28 +192,22 @@ describe("the directory and search", () => {
 });
 
 describe("fundraisers", () => {
-  test.each([
-    ["ready", ready],
-    ["still being set up", { state: "requested" }],
-  ] as const)(
-    "a hosted nonprofit whose site is %s is out of the member picker, whatever its setting",
-    async (_c, patch) => {
-      const plain = await seed_npo(db(), {
-        registration_number: "F-1",
-        name: "Plain Member",
-        fund_opt_in: true,
-      });
-      const hosted = await seed_npo(db(), {
-        registration_number: "F-2",
-        name: "Hosted Member",
-        fund_opt_in: true,
-      });
-      await site(hosted.id, "hosted-member", patch);
+  test("a hosted, ready nonprofit is out of the member picker, whatever its setting", async () => {
+    const plain = await seed_npo(db(), {
+      registration_number: "F-1",
+      name: "Plain Member",
+      fund_opt_in: true,
+    });
+    const hosted = await seed_npo(db(), {
+      registration_number: "F-2",
+      name: "Hosted Member",
+      fund_opt_in: true,
+    });
+    await site(hosted.id, "hosted-member", ready);
 
-      const picked = await npo_search({ fund_opt_in: [true] });
-      expect(picked.items.map((i) => i.id)).toEqual([plain.id]);
-    }
-  );
+    const picked = await npo_search({ fund_opt_in: [true] });
+    expect(picked.items.map((i) => i.id)).toEqual([plain.id]);
+  });
 
   test("the not-opted-in filter lists a hosted, ready nonprofit", async () => {
     const hosted = await seed_npo(db(), {

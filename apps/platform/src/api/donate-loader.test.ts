@@ -51,6 +51,16 @@ vi.mock("$/hosting/public", async (orig) => {
 const report_error = vi.hoisted(() => vi.fn());
 vi.mock("@/errors/report", () => ({ report_error }));
 
+// the donate routes are imported for the loader each takes, not rendered
+vi.mock("remix-client-cache", () => ({
+  CacheRoute: (Component: unknown) => Component,
+  createClientLoaderCache: () => undefined,
+}));
+vi.mock("#/components/donation", () => ({ Steps: () => null }));
+vi.mock("#/routes/donate-widget.$id/content", () => ({
+  Content: () => null,
+}));
+
 const { loader, site_loader } = await import("./donate-loader");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 
@@ -294,17 +304,44 @@ describe("donate page for a hosted nonprofit", () => {
     expect((res as any).data.program).toMatchObject({ id: prog });
   });
 
-  it("serves a plain nonprofit's program as it did", async () => {
-    const npo = await seed_npo("Plain Program");
-    const prog = await seed_program(npo.id, "Own Program");
+  it.each([
+    ["deleted", async () => crypto.randomUUID()],
+    [
+      "another nonprofit's",
+      async () => seed_program((await seed_npo("Other")).id, "Other's Program"),
+    ],
+  ])(
+    "redirects to the site when the link's program is %s; the plain loader serves the page",
+    async (_c, program_of) => {
+      const npo = await seed_npo("Hosted No Program");
+      await test_db.current!.db.insert(hosted_sites).values({
+        npo_id: npo.id,
+        label: "hosted-no-prog",
+        state: "live",
+        ready_at: new Date().toISOString(),
+        partner_key_id: await seed_site_key(test_db.current!.db, npo.id),
+      });
+      const prog = await program_of();
 
-    const res: any = await site_loader({
-      ...doc_args(new Request(`https://x/donate/${npo.id}?programId=${prog}`)),
-      params: { id: String(npo.id) },
-    } as any);
+      const res: any = await site_loader({
+        ...doc_args(
+          new Request(`https://x/donate/${npo.id}?programId=${prog}`)
+        ),
+        params: { id: String(npo.id) },
+      } as any).catch((r) => r);
 
-    expect(res.data.program).toMatchObject({ id: prog });
-  });
+      expect(res).toBeInstanceOf(Response);
+      expect(res.status).toBe(302);
+      expect(res.headers.get("location")).toBe(
+        "https://hosted-no-prog.better.giving"
+      );
+      expect(res.headers.get("cache-control")).toBe("private, no-store");
+
+      const plain = await load(npo.id, prog);
+      expect(plain.endow.id).toBe(npo.id);
+      expect(plain.program).toBeUndefined();
+    }
+  );
 
   it.each([
     ["not ready", { state: "live" }],
@@ -368,5 +405,20 @@ describe("donate page for a hosted nonprofit", () => {
     });
 
     expect((await load(npo.id)).endow.id).toBe(npo.id);
+  });
+});
+
+describe("which loader each donate route takes", () => {
+  it("the donate page takes the one that sends a donor to the hosted site", async () => {
+    const page = await import("#/routes/donate.$id/route");
+
+    expect(page.loader).toBe(site_loader);
+  });
+
+  // a redirect would load the hosted site inside the nonprofit's iframe
+  it("the embedded widget takes the one that stays on Platform", async () => {
+    const widget = await import("#/routes/donate-widget.$id/route");
+
+    expect(widget.loader).toBe(loader);
   });
 });

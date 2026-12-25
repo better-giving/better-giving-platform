@@ -56,10 +56,9 @@ export const hosted_sites = pgTable(
     // the site's connector key, sealed under APP_API_ENCRYPTION_KEY; the
     // bearer Platform forwards a hosted nonprofit's connector requests with
     connector_key_sealed: text("connector_key_sealed"),
-    // no longer read or written: Platform no longer signs in through the site.
-    // the columns go in a later release than this one, since the deployment it
-    // replaces still writes them. they held Platform's client at the site's
-    // sign-in: its id, and the secret sealed like the connector key
+    // unused. the previous release writes both columns, so dropping them is a
+    // contract migration. Platform's client at the site's sign-in: its id, and
+    // the secret sealed like the connector key
     platform_client_id: text("platform_client_id"),
     platform_client_secret_sealed: text("platform_client_secret_sealed"),
     last_error: text("last_error"),
@@ -132,15 +131,9 @@ export const hosted_photo_links = pgTable(
   ]
 );
 
-/** no longer read or written: Platform no longer signs in through the site.
- * the table goes in a later release than this one, since the deployment it
- * replaces still uses it.
- *
- * it held a person signed in through a hosted site, with no Better Giving
- * account. the cookie held a random token and the row's id its sha-256, so a
- * copy of the table was no way in. the session reached only `npo_id`'s
- * allow-listed pages, and only while `expires_at` was ahead and the site's
- * member list still named the email with money access */
+/** unused: nothing reads or writes it. a row is a person signed in through a
+ * hosted site, with no Better Giving account: `id` is the sha-256 of their
+ * cookie's random token, so a copy of the table is no way in */
 export const site_sessions = pgTable(
   "site_sessions",
   {

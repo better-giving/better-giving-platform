@@ -1320,7 +1320,7 @@ describe("DELETE /dashboard/banking/{bank_id}", () => {
       })
     );
 
-  test("an account that is not the default goes", async () => {
+  test("an account that is not the default goes, and the removal is announced", async () => {
     const id = await hosted();
     await bapp(id, "401", "default");
     await bapp(id, "402", "approved");
@@ -1333,9 +1333,35 @@ describe("DELETE /dashboard/banking/{bank_id}", () => {
       body: { deleted: true },
     });
     expect((await bapps_of(id)).map((x) => x.id)).toEqual(["401"]);
+    expect(enqueue).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        id: "banking-deleted",
+        payload: {
+          npo_id: id,
+          bank_id: "402",
+          bank_summary: "Bank ****0402",
+          changed_at: NOW,
+        },
+      })
+    );
   });
 
-  test("the default stays while an approved one could take its place", async () => {
+  test("a queue that refuses the notice is reported, and the account is still answered deleted", async () => {
+    const id = await hosted();
+    await bapp(id, "402", "approved");
+    enqueue.mockRejectedValueOnce(new Error("queue down"));
+
+    const r = await json(await remove(id, "402"));
+
+    expect(r).toMatchObject({ status: 200, body: { deleted: true } });
+    expect(await bapps_of(id)).toHaveLength(0);
+    expect(report.report_error).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ message: "queue down" }),
+      { during: "banking deleted enqueue" }
+    );
+  });
+
+  test("the default stays while an approved one could take its place, and nothing is announced", async () => {
     const id = await hosted();
     await bapp(id, "401", "default");
     await bapp(id, "402", "approved");
@@ -1348,6 +1374,7 @@ describe("DELETE /dashboard/banking/{bank_id}", () => {
       "Kindly set another payout method as default before deleting"
     );
     expect(await bapps_of(id)).toHaveLength(2);
+    expect(enqueue).not.toHaveBeenCalled();
   });
 
   test("the default with none to take its place goes, as on the page", async () => {
@@ -1360,7 +1387,7 @@ describe("DELETE /dashboard/banking/{bank_id}", () => {
     expect(await bapps_of(id)).toHaveLength(0);
   });
 
-  test("another nonprofit's account, a missing one and a bad id are 404, and nothing goes", async () => {
+  test("another nonprofit's account, a missing one and a bad id are 404, and nothing goes or is announced", async () => {
     const id = await hosted();
     const other = await hosted();
     await bapp(other, "403", "approved");
@@ -1371,6 +1398,7 @@ describe("DELETE /dashboard/banking/{bank_id}", () => {
       expect(r.body.code).toBe("not_found");
     }
     expect(await bapps_of(other)).toHaveLength(1);
+    expect(enqueue).not.toHaveBeenCalled();
   });
 });
 

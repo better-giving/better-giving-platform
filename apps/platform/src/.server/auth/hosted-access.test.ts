@@ -1,5 +1,13 @@
 import { render } from "react-email";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import {
   handle_banking_new_account,
   handle_banking_set_default,
@@ -419,8 +427,46 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
       expect(text).toContain("USD account ending in 1234");
       expect(text).toContain(change);
       expect(text).toContain("10:42 AM Pacific Time");
+      // the period keeps the footer's "team for <name> on" from matching
+      expect(text).toContain(`for ${npo.name}.`);
     }
   );
+
+  describe("when a bank change notice says it happened", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each([
+      [
+        "today, on the same Pacific day though UTC has turned over",
+        "2026-12-09T23:30:00.000Z",
+        "2026-12-10T07:30:00.000Z",
+        "This happened today, December 9, 2026, at 3:30 PM Pacific Time.",
+      ],
+      [
+        "on its date, the next Pacific day though UTC has not turned over",
+        "2026-12-10T07:30:00.000Z",
+        "2026-12-10T08:30:00.000Z",
+        "This happened on December 9, 2026, at 11:30 PM Pacific Time.",
+      ],
+    ])("%s", async (_, changed_at, sent_at, sentence) => {
+      const npo = await nonprofit(true);
+      await put_members(db(), npo.id, 1, [
+        { email: "money@hope.test", money: true },
+      ]);
+      const mail = vi.mocked(send_email_or_throw);
+      mail.mockClear();
+      // held through the render, which is when the mail reads the clock
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(sent_at) });
+
+      await handle_banking_new_account({ npo_id: npo.id, changed_at });
+
+      const { node } = mail.mock.calls[0]![0];
+      const text = await render(node as never, { plainText: true });
+      expect(text).toContain(sentence);
+    });
+  });
 
   it("sends no bank change notice when nobody has money access", async () => {
     const npo = await nonprofit(true);
