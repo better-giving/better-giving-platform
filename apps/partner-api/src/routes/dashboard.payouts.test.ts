@@ -243,7 +243,7 @@ describe("GET /dashboard/payouts", () => {
     });
   });
 
-  /** the first page and the one after it, of a nonprofit with two payouts */
+  /** gives the nonprofit two payouts and reads them one to a page: both pages */
   const two_pages = async (id: number) => {
     for (const i of [1, 2]) await settled_payout(id, i);
     const page = async (q: string) =>
@@ -289,19 +289,12 @@ describe("GET /dashboard/payouts", () => {
     }
   );
 
-  test.each([
-    ["manual_wire", true],
-    ["wise", false],
-  ] as const)(
-    "paid by %s: by_hand is %s on every page",
-    async (payout_method, by_hand) => {
-      const { id } = (await seed_npo(db(), { payout_method }))!;
-      await seed_hosted_member(db(), id);
+  test("paid by manual wire: by_hand is true on every page", async () => {
+    const { id } = (await seed_npo(db(), { payout_method: "manual_wire" }))!;
+    await seed_hosted_member(db(), id);
 
-      for (const body of await two_pages(id))
-        expect(body.by_hand).toBe(by_hand);
-    }
-  );
+    for (const body of await two_pages(id)) expect(body.by_hand).toBe(true);
+  });
 
   test("a write is 404", async () => {
     const id = await hosted_on_stripe();

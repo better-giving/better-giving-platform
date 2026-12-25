@@ -1024,7 +1024,7 @@ const PARTNER_BALANCE = {
         amount_minor: { type: "integer" },
       },
       description:
-        "What the next grants run sends: `amount_minor` is `available_minor` less what the nonprofit owes, never under `payout_minimum_minor`. Null when nothing will be sent (under the minimum, or all taken by what is owed), or when `payout_blocked` is set. A nonprofit paid by manual wire keeps its date: Better Giving marks that payout pending on the date and staff send the wire by hand.",
+        "What the next grants run sends: `amount_minor` is `available_minor` less what the nonprofit owes, never under `payout_minimum_minor`. Null when nothing will be sent (under the minimum, or all taken by what is owed), or when `payout_blocked` is set. For a nonprofit whose payouts staff send by hand (`by_hand` on `GET /dashboard`) this is set the same way, but the run sends it nothing: staff send the wire on no schedule, so don't show the date as its payout date.",
     },
     payout_blocked: {
       type: ["string", "null"],
@@ -1663,7 +1663,8 @@ const PARTNER_DASHBOARD = {
     balances: D_BALANCES,
     next_payout_date: {
       ...D_TIME,
-      description: "When the grants run next pays out.",
+      description:
+        "When the grants run next pays out. Not this nonprofit's payout date while `by_hand` is true.",
     },
     payout_minimum_minor: D_INT,
     payout_to: {
