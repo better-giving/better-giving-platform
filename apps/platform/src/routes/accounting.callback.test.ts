@@ -25,8 +25,9 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 
-const { loader } = await import("./quickbooks.callback");
-const { loader: launch } = await import("./quickbooks._index");
+const { loader } = await import("./accounting.callback");
+const { loader: launch } = await import("./accounting._index");
+const { loader: disconnected } = await import("./accounting.disconnected");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { seed_npo } = await import("$/__tests__/fixtures/funds");
 const { hosted_sites } = await import("$/pg/schema/hosted-sites");
@@ -66,7 +67,7 @@ async function seed_site(
 // the request's own host is never where the browser is sent
 const callback = (query: string) =>
   loader({
-    request: new Request(`https://evil.example/quickbooks/callback${query}`, {
+    request: new Request(`https://evil.example/accounting/callback${query}`, {
       headers: { "x-forwarded-host": "evil.example" },
     }),
   } as any) as Promise<Response>;
@@ -85,7 +86,7 @@ const expect_refused = async (res: Response, status: number) => {
   expect_private(res);
 };
 
-describe("GET /quickbooks/callback", () => {
+describe("GET /accounting/callback", () => {
   test("sends a live, ready site's return on to its own callback with the query unchanged", async () => {
     await seed_site("hope-house");
     const query =
@@ -155,7 +156,7 @@ describe("GET /quickbooks/callback", () => {
 const open = (cookie?: string) =>
   launch({
     request: new Request(
-      "https://better.giving/quickbooks?realmId=9341453",
+      "https://better.giving/accounting?realmId=9341453",
       cookie ? { headers: { cookie } } : undefined
     ),
   } as any) as Promise<Response>;
@@ -163,7 +164,7 @@ const open = (cookie?: string) =>
 const cookie_of = (res: Response) =>
   res.headers.get("set-cookie")!.split(";")[0];
 
-describe("GET /quickbooks", () => {
+describe("GET /accounting", () => {
   test("sends a browser that connected QuickBooks to that site's QuickBooks page", async () => {
     await seed_site("hope-house");
     const connected = await callback("?code=c&state=hope-house.x&realmId=1");
@@ -203,5 +204,18 @@ describe("GET /quickbooks", () => {
     const res = await open(forged.split(";")[0]);
 
     expect(res.headers.get("location")).toBe("/login");
+  });
+});
+
+describe("GET /accounting/disconnected", () => {
+  test("says QuickBooks is disconnected and links to the reconnect address", async () => {
+    const res = disconnected();
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toMatch(/^text\/html/);
+    const page = await res.text();
+    expect(page).toContain("QuickBooks is disconnected");
+    expect(page).toContain('href="/accounting"');
+    expect_private(res);
   });
 });
