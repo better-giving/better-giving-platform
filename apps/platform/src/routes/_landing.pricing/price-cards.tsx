@@ -42,7 +42,8 @@ export function PriceCards({ classes = "" }: IPriceCards) {
           <div className="grid gap-2 text-primary-fg/90">
             <Check dark>Donation form, every gift type, embedding</Check>
             <Check dark>
-              Recurring giving, peer-to-peer campaigns, receipts &amp; reporting
+              Recurring giving, campaigns, peer-to-peer, receipts &amp;
+              reporting
             </Check>
             <Check dark>
               High-yield savings &amp; Sustainability Fund. Returns vary, and
