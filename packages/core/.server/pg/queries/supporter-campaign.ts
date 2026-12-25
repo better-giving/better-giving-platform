@@ -104,7 +104,8 @@ async function lock_live(tx: Tx, row: Row) {
     : undefined;
 }
 
-const date_passed = (page: ISupporterPage) =>
+/** whether a page can no longer be approved, its own end date being over */
+export const date_passed = (page: ISupporterPage) =>
   page.ends_at !== null && Date.parse(page.ends_at) <= Date.now();
 
 /** a live campaign as the page its supporter wrote */

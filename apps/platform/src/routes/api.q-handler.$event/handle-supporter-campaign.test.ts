@@ -442,6 +442,25 @@ describe("the reminder", () => {
     expect(mails()).toEqual([]);
   });
 
+  test.each([
+    ["a page", () => waiting()],
+    ["changes", () => changes_waiting({ name: "Warm Meals" })],
+  ])(
+    "goes to nobody once the end date of %s that waits has passed",
+    async (_, make) => {
+      const sent = await make();
+      await notify_requested(sent);
+      queue.now.length = 0;
+      await db()
+        .update(supporter_campaigns)
+        .set({ page: page({ ends_at: "2020-01-31T23:59:59.999Z" }) })
+        .where(eq(supporter_campaigns.id, sent.campaign_id));
+      await a_week_later();
+      expect(mails()).toEqual([]);
+      expect(report_error).not.toHaveBeenCalled();
+    }
+  );
+
   test("starts over with a new send, and only for that one", async () => {
     const first = await waiting();
     await notify_requested(first);

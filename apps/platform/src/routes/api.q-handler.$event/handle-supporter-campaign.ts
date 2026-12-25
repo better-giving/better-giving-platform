@@ -12,6 +12,7 @@ import { send_email_or_throw } from "$/email";
 import { base_url } from "$/env";
 import { enqueue } from "$/kit/queue";
 import {
+  date_passed,
   type ISupporterCampaign,
   sc_notice_facts,
 } from "$/pg/queries/supporter-campaign";
@@ -151,13 +152,15 @@ function supporter_mail(p: TToSupporter, facts: ISupporterCampaign) {
 }
 
 /** due seven days after a request: one notice for each admin there is by now,
- * so a retry never mails one twice */
+ * so a retry never mails one twice. a page whose end date has passed can't be
+ * approved any more, so nobody is asked to */
 export async function handle_supporter_campaign_reminder({
   campaign_id,
   request_id,
 }: ISupporterCampaignReminderPayload) {
   const facts = await sc_notice_facts(campaign_id);
   if (facts?.request_id !== request_id) return;
+  if (date_passed(facts.changes ?? facts.page)) return;
   for (const { email } of await npo_admins(facts.npo.id)) {
     await enqueue(
       msg("supporter-campaign-notice", {
