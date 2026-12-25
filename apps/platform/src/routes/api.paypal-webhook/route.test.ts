@@ -2422,6 +2422,73 @@ describe("subscription lifecycle", () => {
     });
   });
 
+  // some subscriptions bill their order's total in whole units, without the cents
+  it.each([
+    {
+      currency: "USD",
+      upusd: 1,
+      order: { base: 10, tip: 1.5, fee_allowance: 0 },
+      sale: {
+        transaction_fee: { value: "0.81" },
+        amount: { total: "11.00", currency: "USD" },
+      },
+      charged: { base: 9.57, tip: 1.43, fee_allowance: 0 },
+    },
+    // no smaller unit than the yen; paypal converts the sale to usd
+    {
+      currency: "JPY",
+      upusd: 150,
+      order: { base: 1000, tip: 0, fee_allowance: 36.6 },
+      sale: {
+        transaction_fee: { value: "74" },
+        amount: { total: "1036", currency: "JPY" },
+        receivable_amount: { value: "6.41", currency: "USD" },
+        exchange_rate: "0.0066666667",
+      },
+      charged: { base: 999, tip: 0, fee_allowance: 37 },
+    },
+  ])(
+    "records a $currency rebill at what paypal charged, and queues its receipt for that",
+    async ({ currency, upusd, order, sale, charged }) => {
+      await active_sub();
+      await db()
+        .update(donations)
+        .set({
+          currency,
+          upusd,
+          amount_base: order.base,
+          amount_tip: order.tip,
+          amount_fee_allowance: order.fee_allowance,
+        })
+        .where(eq(donations.id, ORDER_ID));
+      const rebill = sale_ev();
+      rebill.resource.id = "sale-2";
+      get_sale_mock.mockResolvedValue({
+        ...sale_copy(),
+        ...sale,
+        id: "sale-2",
+      });
+
+      const res = await deliver(rebill);
+
+      expect(res.status).toBe(200);
+      const { id } = await res.json();
+      const [row] = await db()
+        .select()
+        .from(donations)
+        .where(eq(donations.id, id));
+      expect(row).toMatchObject({
+        amount_base: charged.base,
+        amount_tip: charged.tip,
+        amount_fee_allowance: charged.fee_allowance,
+      });
+      const receipt = enqueue_mock.mock.calls
+        .flat()
+        .find((m: any) => m.id === "don-sttl-receipt") as any;
+      expect(receipt.payload.amount).toEqual(charged);
+    }
+  );
+
   it("copies campaign_id from the prior donation, not the subscription", async () => {
     const ON_GIFT = "11111111-1111-4111-8111-111111111111";
     const ON_SUB = "22222222-2222-4222-8222-222222222222";

@@ -491,7 +491,12 @@ const stripe_rebill: TPath = async () => {
     fee: 5,
   });
   stripe_invoice("don-1", "sub_1");
-  await stripe_deliver({ id: "pi_rebill", metadata: {} });
+  await stripe_deliver({
+    id: "pi_rebill",
+    amount_received: 10_000,
+    currency: "usd",
+    metadata: {},
+  });
   await drain();
   return 1;
 };
