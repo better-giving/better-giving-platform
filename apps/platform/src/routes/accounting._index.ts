@@ -7,10 +7,10 @@ import type { Route } from "./+types/accounting._index";
 
 /** Intuit takes one launch and one reconnect address for the whole app, and
  * every hosted site has its own QuickBooks page. Both are this route: the
- * browser goes on to the QuickBooks page of the site it last connected from,
- * which `accounting.callback` remembers. A browser with no such site goes to
- * the login, which sends a member of one nonprofit on to that nonprofit.
- * Intuit's query (`realmId`) is dropped. The path leaves out "quickbooks":
+ * browser goes on to the QuickBooks page of the site `accounting.callback` last
+ * sent it back to. A browser with no such site goes to the login, which sends
+ * a member of one nonprofit on to that nonprofit. Intuit's query (`realmId`)
+ * is dropped. The path leaves out "quickbooks":
  * Intuit's terms bar its marks from an app's own addresses. */
 const to = (location: string) =>
   new Response(null, {
