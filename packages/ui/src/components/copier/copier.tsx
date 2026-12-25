@@ -1,6 +1,7 @@
 import { Check, Copy, X } from "lucide-react";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useId } from "react";
 import { unpack } from "../../helpers/unpack";
+import { use_copy } from "./use-copy";
 
 type Classes = string | { container?: string; icon?: string };
 
@@ -36,24 +37,7 @@ export function Copier({ text, classes, size, children, label }: Props) {
      voice control unable to say the words on the button. so the children are
      pointed AT instead, and name the button with exactly their own text. */
   const kids_id = useId();
-  // a new object per press, so pressing again restarts the wait
-  const [result, set_result] = useState<{ is: keyof typeof said }>();
-  useEffect(() => {
-    if (!result) return;
-    const id = setTimeout(set_result, copy_wait_time, undefined);
-    return () => clearTimeout(id);
-  }, [result]);
-
-  // the browser refuses in a frame without clipboard permission, and has no
-  // `navigator.clipboard` at all on a page served over http
-  const write = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      set_result({ is: "copied" });
-    } catch {
-      set_result({ is: "failed" });
-    }
-  };
+  const { result, copy: write } = use_copy(text, copy_wait_time);
 
   return (
     <div className="contents">
@@ -64,13 +48,13 @@ export function Copier({ text, classes, size, children, label }: Props) {
         aria-labelledby={children ? kids_id : undefined}
         className={`${container} relative`}
       >
-        {result?.is === "copied" ? (
+        {result === "copied" ? (
           <Check
             className={`${icon} text-success`}
             size={check}
             aria-hidden="true"
           />
-        ) : result?.is === "failed" ? (
+        ) : result === "failed" ? (
           <X
             className={`${icon} text-destructive`}
             size={check}
@@ -87,7 +71,7 @@ export function Copier({ text, classes, size, children, label }: Props) {
           is announced unreliably. outside the trigger so it is a status, not
           part of the button's name. */}
       <span role="status" className="sr-only">
-        {result ? said[result.is] : ""}
+        {result ? said[result] : ""}
       </span>
     </div>
   );

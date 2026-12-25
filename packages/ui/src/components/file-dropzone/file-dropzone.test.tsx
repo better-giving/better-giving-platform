@@ -22,6 +22,8 @@ function Controlled({
 }: {
   initial?: FileOutput;
   document_hint?: string;
+  empty_hint?: boolean;
+  replace_label?: string;
   view_href?: (url: string) => string;
 }) {
   const [value, set_value] = useState<FileOutput>(initial);
@@ -111,7 +113,7 @@ describe("FileDropzone", () => {
     const screen = await render(
       <FileDropzone
         dropzone_name="Supporting document"
-        value="https://example.com/annual%20report.pdf"
+        value="https://example.com/annual%20report-0a1b2c3d4e5f6789.pdf"
         view_href={(v) => `/docs?ref=${encodeURIComponent(v)}`}
         onChange={on_change}
         specs={specs}
@@ -123,12 +125,12 @@ describe("FileDropzone", () => {
     const dropzone = screen.container.querySelector(
       "[data-slot='file-input-dropzone']"
     );
-    // the drop area shows the decoded name, not the whole url
+    // the drop area shows the name as it was picked, not the whole url
     expect(dropzone).toMatchTextContent("annual report.pdf");
     expect(dropzone).not.toMatchTextContent("https://");
 
     const link = screen.container.querySelector(
-      "a[href='/docs?ref=https%3A%2F%2Fexample.com%2Fannual%2520report.pdf']"
+      "a[href='/docs?ref=https%3A%2F%2Fexample.com%2Fannual%2520report-0a1b2c3d4e5f6789.pdf']"
     );
     expect(link).not.toBeNull();
     expect(link).toMatchTextContent("View uploaded file");

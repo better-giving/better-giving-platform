@@ -1,3 +1,4 @@
+import type { TSupporterPageField } from "../campaign/supporter";
 import type {
   IDonation,
   IDonationSettled,
@@ -207,6 +208,56 @@ export interface ISubCancelFailedEmailPayload extends Pick<
   cancelled_at: string;
 }
 
+interface ISupporterCampaignRequest {
+  campaign_id: string;
+  /** the send for approval the event is about */
+  request_id: string;
+}
+
+/** a request still waiting: one message per admin of the nonprofit */
+interface ISupporterCampaignWaiting extends ISupporterCampaignRequest {
+  event: "requested" | "reminder";
+  /** the admin's email */
+  to: string;
+}
+
+interface ISupporterCampaignChangesWaiting extends ISupporterCampaignRequest {
+  event: "changes_requested";
+  /** the admin's email */
+  to: string;
+  changed: TSupporterPageField[];
+}
+
+interface ISupporterCampaignApproved extends ISupporterCampaignRequest {
+  event: "approved" | "changes_approved";
+}
+
+interface ISupporterCampaignDeclined extends ISupporterCampaignRequest {
+  event: "declined" | "changes_declined";
+  /** what the nonprofit wrote */
+  message: string | null;
+}
+
+/** the nonprofit ended it */
+interface ISupporterCampaignEnded {
+  event: "ended";
+  campaign_id: string;
+  /** what the nonprofit wrote */
+  message: string | null;
+}
+
+/** beside its event, ids and recipient, carries only the changed fields and the
+ * nonprofit's message: the row drops them when the page is withdrawn or sent
+ * again. the handler reads the rest when it mails */
+export type ISupporterCampaignNoticePayload =
+  | ISupporterCampaignWaiting
+  | ISupporterCampaignChangesWaiting
+  | ISupporterCampaignApproved
+  | ISupporterCampaignDeclined
+  | ISupporterCampaignEnded;
+
+export type ISupporterCampaignReminderPayload = ISupporterCampaignRequest;
+
 export interface ITipReceivedPayload {
   id: string;
   date: string;
@@ -246,6 +297,8 @@ export type Payloads = {
   "reg-updated": IReg;
   "sub-cancel-failed-email": ISubCancelFailedEmailPayload;
   "sub-deactivated": ISubDeactivatedPayload;
+  "supporter-campaign-notice": ISupporterCampaignNoticePayload;
+  "supporter-campaign-reminder": ISupporterCampaignReminderPayload;
   "tip-received": ITipReceivedPayload;
 };
 
@@ -328,6 +381,16 @@ const dedupe: { [K in Kind]: (p: Payloads[K]) => string } = {
     p.by_donor
       ? `sub.deactivated_${p.id}_${p.cancel_requested_at.replace(/:/g, "")}`
       : `sub.deactivated_${p.id}`,
+  // one per request, event and recipient: a page sent again after a decline
+  // mails again. a campaign ends once
+  "supporter-campaign-notice": (p) =>
+    [
+      `supporter-campaign.${p.event}_${p.campaign_id}`,
+      ...("request_id" in p ? [p.request_id] : []),
+      ...("to" in p ? [p.to] : []),
+    ].join("_"),
+  "supporter-campaign-reminder": (p) =>
+    `supporter-campaign.reminder-due_${p.campaign_id}_${p.request_id}`,
   "tip-received": (p) => `tip_${p.id}`,
 };
 
@@ -406,6 +469,16 @@ const delivery: Partial<{ [K in Kind]: IDelivery }> = {
   // this kind must be sent through `schedule` in `$/kit/queue.ts`, never
   // `enqueue`.
   "don-match-chase": { delay_s: 3 * 24 * 60 * 60 },
+  "supporter-campaign-notice": { retries: 3 },
+  // sent through `schedule`, like the chase. the handler puts one notice per
+  // admin on the queue, and this backoff keeps every retry inside
+  // `DEDUPE_WINDOW_MS` (`$/kit/queue.ts`): one that repeats a half-done round
+  // reaches only the admins it had missed
+  "supporter-campaign-reminder": {
+    delay_s: 7 * 24 * 60 * 60,
+    retries: 3,
+    backoff_s: [30, 2 * 60, 5 * 60],
+  },
   // the fallback capture for an approval whose browser never captured. held
   // past the browser's own capture so the two don't race under one request
   // id; the handler re-reads the order and captures only one still APPROVED.

@@ -12,6 +12,7 @@ const fund_get_mock = vi.hoisted(() => vi.fn());
 const npo_program_get_mock = vi.hoisted(() => vi.fn());
 const form_get_mock = vi.hoisted(() => vi.fn());
 const campaign_by_id_mock = vi.hoisted(() => vi.fn());
+const sc_get_for_npo_mock = vi.hoisted(() => vi.fn());
 
 vi.mock("$/donation-intents/stripe", () => ({
   stripe_intent: stripe_intent_mock,
@@ -52,6 +53,9 @@ vi.mock("$/pg/queries/campaign", () => ({
     }
     return true;
   },
+}));
+vi.mock("$/pg/queries/supporter-campaign", () => ({
+  sc_get_for_npo: sc_get_for_npo_mock,
 }));
 vi.mock("#/.server/cookie", () => ({
   donations_cookie: {
@@ -616,6 +620,19 @@ describe("campaign attribution", () => {
         "This campaign isn't accepting donations right now."
       );
     }
+    expect(stripe_intent_mock).not.toHaveBeenCalled();
+  });
+
+  it("refuses a gift for a supporter campaign its nonprofit hasn't approved", async () => {
+    campaign_by_id_mock.mockResolvedValueOnce(undefined);
+    sc_get_for_npo_mock.mockResolvedValueOnce({ status: "waiting" });
+    const res = await invoke(with_campaign());
+    expect(res.status).toBe(400);
+    expect(res.headers.get("x-refusal")).toBe("1");
+    await expect(res.text()).resolves.toBe(
+      "This campaign isn't accepting donations right now."
+    );
+    expect(sc_get_for_npo_mock).toHaveBeenCalledWith(1, CAMPAIGN);
     expect(stripe_intent_mock).not.toHaveBeenCalled();
   });
 

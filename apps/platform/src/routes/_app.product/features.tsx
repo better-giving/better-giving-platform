@@ -17,7 +17,7 @@ const features = [
   },
   {
     title: "Fundraising campaigns",
-    body: "Run your own campaigns, each with its own donation page.",
+    body: "Run your own, and approve the ones supporters start for you.",
   },
   {
     title: "Dedication gifts",

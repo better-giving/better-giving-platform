@@ -37,6 +37,7 @@ export {
 export { ask_prompt, use_ask_prompt } from "./components/ask/ask-prompt";
 export { Avatar, AvatarGroup, initials } from "./components/avatar";
 export { BareIconButton } from "./components/bare-icon-button";
+export { use_copy } from "./components/copier";
 export {
   Checklist,
   type ChecklistItem,

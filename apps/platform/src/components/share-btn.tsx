@@ -13,51 +13,50 @@ interface IShareButton {
   classes?: string;
 }
 
-interface IMenuItem {
+interface IShareLink {
   name: string;
   icon: React.JSX.Element;
-  getShareLink: (props: IShareButton) => string;
+  href: string;
 }
 
-export function ShareButton({ classes = "", ...p }: IShareButton) {
-  const menuItems: IMenuItem[] = [
+/** one link for each place to share to; `orgName` is what the post asks people
+ * to support */
+export const share_links = ({
+  orgName,
+  url,
+}: Pick<IShareButton, "orgName" | "url">): IShareLink[] => {
+  const x_text = `Please support ${orgName} ${url} via @betterdotgiving`;
+  const linkedin_text = `Please support ${orgName} ${url} via @better giving`;
+  return [
     {
       name: "Facebook",
-      icon: <Image src={facebook} width={18} alt="letter F" />,
-      getShareLink: ($) => {
-        return `https://www.facebook.com/dialog/share?app_id=1286913222079194&display=popup&href=${encodeURIComponent($.url)}`;
-      },
+      icon: <Image src={facebook} width={18} alt="" />,
+      href: `https://www.facebook.com/dialog/share?app_id=1286913222079194&display=popup&href=${encodeURIComponent(url)}`,
     },
     {
-      name: "Twitter",
-      icon: <Image src={x} width={14} alt="letter X" />,
-      getShareLink: ($) => {
-        const text = `Please support ${$.orgName} ${$.url} via @betterdotgiving`;
-        return `https://x.com/intent/tweet?text=${encodeURIComponent(text)}`;
-      },
+      name: "X",
+      icon: <Image src={x} width={14} alt="" />,
+      href: `https://x.com/intent/tweet?text=${encodeURIComponent(x_text)}`,
     },
     {
       name: "LinkedIn",
-      icon: <Image src={linkedin} width={20} alt="letters i & n" />,
-      getShareLink: ($) => {
-        const text = `Please support ${$.orgName} ${$.url} via @better giving`;
-        return `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(text)}`;
-      },
+      icon: <Image src={linkedin} width={20} alt="" />,
+      href: `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(linkedin_text)}`,
     },
     {
       name: "Instagram",
-      icon: <Image src={instagram} width={14} alt="rounded corner camera" />,
-      getShareLink: ($) =>
-        `https://www.instagram.com/?url=${encodeURIComponent($.url)}`,
+      icon: <Image src={instagram} width={14} alt="" />,
+      href: `https://www.instagram.com/?url=${encodeURIComponent(url)}`,
     },
     {
       name: "Email",
       icon: <MailIcon className="icon-md" />,
-      getShareLink: ($) =>
-        `mailto:?subject=${encodeURIComponent(`Support ${$.orgName}`)}`,
+      href: `mailto:?subject=${encodeURIComponent(`Support ${orgName}`)}&body=${encodeURIComponent(url)}`,
     },
   ];
+};
 
+export function ShareButton({ classes = "", ...p }: IShareButton) {
   return (
     <div className={classes}>
       {/* the ends stop, and a press outside reaches what it lands on */}
@@ -73,20 +72,13 @@ export function ShareButton({ classes = "", ...p }: IShareButton) {
           sideOffset={8}
           className={`grid grid-cols-2 w-max p-3 rounded-card bg-popover text-gray-12 shadow-floating outline-none ${popup_text} ${popup_anim}`}
         >
-          {menuItems.map((item) => (
+          {share_links(p).map((item) => (
             <MenuItem
               key={item.name}
               value={item.name}
               render={
                 // biome-ignore lint/a11y/useAnchorContent: the row's label is its content
-                <a
-                  href={item.getShareLink({
-                    orgName: p.orgName,
-                    url: p.url,
-                  })}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                />
+                <a href={item.href} target="_blank" rel="noopener noreferrer" />
               }
               className="data-highlighted:bg-gray-4 data-highlighted:text-gray-12 data-highlighted:outline-2 data-highlighted:outline-ring data-highlighted:-outline-offset-2 flex items-center gap-3 px-3 py-2 rounded text-gray-11 hover:text-gray-12"
             >

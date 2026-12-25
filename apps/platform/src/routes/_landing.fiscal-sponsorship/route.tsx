@@ -1,6 +1,6 @@
 import { ExtLink, Image } from "@better-giving/ui";
 import { href, Link } from "react-router";
-import laira_shake_hands_x2 from "#/assets/laira/laira-shaking-hands-x2.webp";
+import laira_umbrella from "#/assets/laira/laira-umbrella.webp";
 import { metas } from "#/helpers/seo";
 import { CtaBand } from "#/pages/@sections/cta-band";
 import { app_name, base_url } from "@/constants/env";
@@ -80,9 +80,9 @@ export default function Page() {
             </div>
           </div>
           <Image
-            src={laira_shake_hands_x2}
+            src={laira_umbrella}
             width={420}
-            alt="Two Lairas shaking hands"
+            alt="Laira sharing an umbrella with a smaller Laira"
             className="max-w-full justify-self-center"
           />
         </div>

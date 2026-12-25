@@ -4,6 +4,7 @@ import {
   desc,
   eq,
   getTableColumns,
+  gt,
   inArray,
   isNull,
   ne,
@@ -26,7 +27,7 @@ import { to_text } from "@/helpers/portable-text";
 import type { IPageKeyed } from "@/types/api";
 import { db } from "../db";
 import { user } from "../schema/auth";
-import { campaigns } from "../schema/campaign";
+import { campaigns, supporter_campaigns } from "../schema/campaign";
 import { fund_members, funds } from "../schema/fund";
 import { npos } from "../schema/npo";
 import { v_donation_total_usd } from "../schema/views";
@@ -472,7 +473,63 @@ export async function npo_set_featured_fund(
     if (next !== row.featured) {
       await tx
         .update(npos)
-        .set({ featured_fund_id: next })
+        .set({
+          featured_fund_id: next,
+          ...(next ? { featured_campaign_id: null } : {}),
+        })
+        .where(eq(npos.id, npo_id));
+    }
+    return next;
+  });
+}
+
+/**
+ * `npo_set_featured_fund` for a supporter campaign with its own page: `on`
+ * features it only while it is live, moving the star off any other. returns the
+ * featured supporter campaign after the change, null when none
+ */
+export async function npo_set_featured_campaign(
+  npo_id: number,
+  campaign_id: string,
+  on: boolean
+): Promise<string | null> {
+  // ending a campaign by hand clears the star under the same lock, so a star
+  // racing it reads the campaign after it has ended
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ featured: npos.featured_campaign_id })
+      .from(npos)
+      .where(eq(npos.id, npo_id))
+      .for("no key update");
+    if (!row) return null;
+    let next = row.featured;
+    if (on) {
+      const [live] = await tx
+        .select({ id: campaigns.id })
+        .from(campaigns)
+        .innerJoin(
+          supporter_campaigns,
+          eq(supporter_campaigns.id, campaigns.id)
+        )
+        .where(
+          and(
+            eq(campaigns.id, campaign_id),
+            eq(campaigns.owner_npo_id, npo_id),
+            eq(campaigns.status, "live"),
+            or(isNull(campaigns.ends_at), gt(campaigns.ends_at, sql`now()`))
+          )
+        );
+      if (live) next = live.id;
+    } else if (row.featured === campaign_id) {
+      next = null;
+    }
+    if (next !== row.featured) {
+      await tx
+        .update(npos)
+        .set({
+          featured_campaign_id: next,
+          ...(next ? { featured_fund_id: null } : {}),
+        })
         .where(eq(npos.id, npo_id));
     }
     return next;

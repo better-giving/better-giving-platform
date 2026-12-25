@@ -9,7 +9,7 @@
     "includes": [
       {
         "h3": "No platform fee",
-        "text": "Nonprofits pay no platform fee while donors can add an optional donation to Better Giving, a 501(c)(3). Turn that off and the fee is a flat 1.5%. Your own campaigns run at no extra cost.",
+        "text": "Nonprofits pay no platform fee while donors can add an optional donation to Better Giving, a 501(c)(3). Turn that off and the fee is a flat 1.5%. Your own campaigns, and the ones your supporters start, run at no extra cost.",
         "sources": [
           {
             "id": "bg_pricing",
@@ -405,8 +405,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Not yet",
-          "better_giving_sources": ["bg_product"],
+          "better_giving": "Yes, at no extra cost. You approve each page before it goes live",
+          "better_giving_sources": ["bg_product", "bg_pricing"],
           "competitor": "Yes, on every plan",
           "competitor_sources": ["bw_pricing"],
           "core": false
@@ -791,8 +791,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Not yet",
-          "better_giving_sources": ["bg_product"],
+          "better_giving": "Yes, at no extra cost. You approve each page before it goes live",
+          "better_giving_sources": ["bg_product", "bg_pricing"],
           "competitor": "Yes, in Bloomerang Fundraising",
           "competitor_sources": ["bl_pricing"],
           "core": false
@@ -1119,8 +1119,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Not yet",
-          "better_giving_sources": ["bg_product"],
+          "better_giving": "Yes, at no extra cost. You approve each page before it goes live",
+          "better_giving_sources": ["bg_product", "bg_pricing"],
           "competitor": "Yes, on every plan",
           "competitor_sources": ["db_pricing"],
           "core": false
@@ -2143,8 +2143,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Not yet",
-          "better_giving_sources": ["bg_product"],
+          "better_giving": "Yes, at no extra cost. You approve each page before it goes live",
+          "better_giving_sources": ["bg_product", "bg_pricing"],
           "competitor": "Yes, official and peer-to-peer fundraisers",
           "competitor_sources": ["eo_pricing"],
           "core": false
@@ -2824,8 +2824,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Not yet",
-          "better_giving_sources": ["bg_product"],
+          "better_giving": "Yes, at no extra cost. You approve each page before it goes live",
+          "better_giving_sources": ["bg_product", "bg_pricing"],
           "competitor": "Yes, with teams and leaderboards",
           "competitor_sources": ["gl_pricing"],
           "core": false
@@ -3747,7 +3747,7 @@
       "headline": "GoFundMe alternative for nonprofit fundraising",
       "h1": "GoFundMe alternative for nonprofit fundraising",
       "intro_p1": "GoFundMe's big strength is reach. It says its peer-to-peer tools put campaigns in front of more than 200 million people, so if you want supporters to run personal fundraisers for you, that's hard to match. Certified nonprofits pay no platform fee and one transaction fee of 2.2% + $0.30 per US donation, and GoFundMe Pro adds more tools on a custom annual plan.",
-      "intro_p2": "Better Giving focuses on nonprofits. You get a donation form on your own website with your branding, and you can run your own campaigns at no extra cost. Neither carries a platform fee while the optional donor donation to Better Giving stays on, and the donation form takes stock, DAF, IRA and crypto, which GoFundMe doesn't list for nonprofit fundraisers. We're also one of 15 platforms endorsing the National Council of Nonprofits principles for ethical online fundraising.",
+      "intro_p2": "Better Giving focuses on nonprofits. You get a donation form on your own website with your branding, and you can run your own campaigns, or approve the ones your supporters start, at no extra cost. None of these carries a platform fee while the optional donor donation to Better Giving stays on, and the donation form takes stock, DAF, IRA and crypto, which GoFundMe doesn't list for nonprofit fundraisers. We're also one of 15 platforms endorsing the National Council of Nonprofits principles for ethical online fundraising.",
       "intro_sources": [
         {
           "id": "gf_pro",
@@ -3879,8 +3879,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Not yet",
-          "better_giving_sources": ["bg_product"],
+          "better_giving": "Yes, at no extra cost. You approve each page before it goes live",
+          "better_giving_sources": ["bg_product", "bg_pricing"],
           "competitor": "Yes, with a community of 200+ million",
           "competitor_sources": ["gf_pro"],
           "core": false
@@ -3894,7 +3894,7 @@
           "core": false
         }
       ],
-      "who_each_suits": "GoFundMe suits a nonprofit that wants supporters to start personal fundraisers in front of a huge audience. Better Giving suits a nonprofit that wants its own branded donation form on its website with stock, DAF, IRA and crypto gifts, its own campaigns at no extra cost, and savings and an endowment fund.",
+      "who_each_suits": "GoFundMe suits a nonprofit that wants supporters to start personal fundraisers in front of a huge audience. Better Giving suits a nonprofit that wants its own branded donation form on its website with stock, DAF, IRA and crypto gifts, campaigns by the nonprofit or its supporters at no extra cost, and savings and an endowment fund.",
       "h2": {
         "table": "GoFundMe vs Better Giving, feature by feature",
         "suits": "Should you choose GoFundMe or Better Giving?",
@@ -3904,7 +3904,7 @@
       "sections": [
         {
           "h2": "Fundraising for a nonprofit or for a person",
-          "text": "GoFundMe welcomes personal causes as well as nonprofits, and for a personal emergency it's often the right tool. Better Giving focuses on nonprofits. Donations go to the organization, donors get a tax receipt from Better Giving, a 501(c)(3), and your nonprofit can run its own campaigns at no extra cost."
+          "text": "GoFundMe welcomes personal causes as well as nonprofits, and for a personal emergency it's often the right tool. Better Giving focuses on nonprofits. Donations go to the organization, donors get a tax receipt from Better Giving, a 501(c)(3), and your nonprofit can run its own campaigns, or approve the ones supporters start, at no extra cost."
         },
         {
           "h2": "GoFundMe Pro pricing",
@@ -4919,8 +4919,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Not yet",
-          "better_giving_sources": ["bg_product"],
+          "better_giving": "Yes, at no extra cost. You approve each page before it goes live",
+          "better_giving_sources": ["bg_product", "bg_pricing"],
           "competitor": "Yes",
           "competitor_sources": ["nf_pricing"],
           "core": false

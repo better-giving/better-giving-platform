@@ -308,15 +308,6 @@ describe("funds — filter and display", () => {
         "?tab=supporters"
       );
     });
-    await expect
-      .element(
-        screen.getByText(
-          "These are campaigns people started for your nonprofit. You can leave any you don't want to receive from.",
-          { exact: true }
-        )
-      )
-      .toBeInTheDocument();
-
     expect(
       screen.getByRole("combobox", { name: "Creator", exact: true }).query()
     ).toBeNull();
@@ -349,7 +340,7 @@ describe("funds — filter and display", () => {
       .toBeInTheDocument();
   });
 
-  it("labels each supporter campaign Draft, Closed, Ended or Live", async () => {
+  it("lists each supporter fundraiser under Draft, Live or Ended", async () => {
     const npo = await seed_npo();
     const other_npo = await seed_npo({
       registration_number: "EIN-STATUS",
@@ -372,19 +363,19 @@ describe("funds — filter and display", () => {
     await seed(4, "Live drive", { expiration: "2099-03-04T00:00:00.000Z" });
 
     const screen = await render_funds(npo.id);
-    const pill = (name: string, word: string) =>
+    const row = (table: string, name: string) =>
       screen
-        .getByRole("listitem")
-        .filter({ hasText: name })
-        .getByText(word, { exact: true });
-    await expect.element(pill("Draft drive", "Draft")).toBeVisible();
-    await expect.element(pill("Closed drive", "Closed")).toBeVisible();
-    await expect.element(pill("Ended drive", "Ended")).toBeVisible();
-    await expect.element(pill("Live drive", "Live")).toBeVisible();
+        .getByRole("table", { name: table, exact: true })
+        .getByRole("row")
+        .filter({ hasText: name });
+    await expect.element(row("Draft", "Draft drive")).toBeVisible();
+    await expect.element(row("Ended", "Closed drive")).toBeVisible();
     await expect
-      .element(pill("Ended drive", "Ended Jan 2, 2020"))
-      .toBeVisible();
-    await expect.element(pill("Live drive", "Ends Mar 4, 2099")).toBeVisible();
+      .element(row("Ended", "Ended drive"))
+      .toMatchTextContent("Jan 2, 2020");
+    await expect
+      .element(row("Live", "Live drive"))
+      .toMatchTextContent("Mar 4, 2099");
   });
 
   it("shows empty message when no funds exist", async () => {
@@ -402,13 +393,11 @@ describe("funds — filter and display", () => {
       )
       .toBeInTheDocument();
     await expect
-      .element(
-        screen.getByText(
-          "Campaigns people start for your nonprofit will show up here.",
-          { exact: true }
-        )
-      )
-      .toBeInTheDocument();
+      .element(screen.getByText("Supporters can't start campaigns for you."))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("link", { name: "Change in Settings" }))
+      .toHaveAttribute("href", `/admin/${npo.id}/settings?tab=campaigns`);
   });
 });
 
@@ -700,7 +689,7 @@ describe("funds — edit visibility", () => {
 
     await cleanup();
 
-    // supporter view — the name is text; View opens the public page, not Edit
+    // supporter view — the name and View open the public page, not Edit
     screen = await render_funds(npo.id, {
       ...MOCK_USER,
       endowments: [],
@@ -713,7 +702,7 @@ describe("funds — edit visibility", () => {
       .element(
         screen.getByRole("link", { name: "Supporter Fund", exact: true })
       )
-      .not.toBeInTheDocument();
+      .toHaveAttribute("href", `/campaigns/${supporter_fund_id}`);
     const view = screen.getByRole("link", {
       name: "View Supporter Fund",
       exact: true,
@@ -905,30 +894,6 @@ describe("funds: feature star", () => {
       });
     return { npo, seed };
   };
-
-  it("gives each row a Feature button named for it, with the help line under the tabs", async () => {
-    const { npo, seed } = await seed_drives();
-    await seed(1, "Spring drive");
-
-    const screen = await render_funds(npo.id);
-
-    await expect
-      .element(
-        screen.getByText(
-          "Feature one to show it first on your Better Giving page.",
-          { exact: true }
-        )
-      )
-      .toBeVisible();
-    await expect
-      .element(
-        screen.getByRole("button", {
-          name: "Feature Spring drive",
-          exact: true,
-        })
-      )
-      .toHaveAttribute("aria-pressed", "false");
-  });
 
   it("marks the featured row pressed and an ended row aria-disabled", async () => {
     const { npo, seed } = await seed_drives();

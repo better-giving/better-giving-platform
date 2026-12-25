@@ -21,6 +21,7 @@ import type {
   UnSdgNum,
 } from "@/schemas";
 import { user } from "./auth";
+import { campaigns } from "./campaign";
 import { numeric_as_number, timestamptz, timestamptz_now } from "./columns";
 import { funds } from "./fund";
 
@@ -88,6 +89,13 @@ export const npos = pgTable(
      * removed campaign clears it, and leaving the campaign does too (`fund_member_remove`) */
     featured_fund_id: text("featured_fund_id").references(
       (): AnyPgColumn => funds.id,
+      { onDelete: "set null" }
+    ),
+    /** the same star on a supporter campaign that has its own page. setting
+     * either star clears the other. ending the campaign by hand clears this
+     * one; its end date passing doesn't */
+    featured_campaign_id: text("featured_campaign_id").references(
+      (): AnyPgColumn => campaigns.id,
       { onDelete: "set null" }
     ),
     // unreferenced by any code path today. the ownership rule for serving a

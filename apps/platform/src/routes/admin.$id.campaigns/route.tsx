@@ -1,17 +1,28 @@
-import { EmptyState, Tab, TabList, TabPanel, Tabs } from "@better-giving/ui";
+import {
+  Badge,
+  EmptyState,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+} from "@better-giving/ui";
 import { useId } from "react";
 import { href, Link, useSearchParams } from "react-router";
-import { FundsList } from "#/routes/admin.$id.funds/list";
+import { keep_form } from "#/routes/_app.campaigns.new/form";
+import { SupporterCampaigns } from "#/routes/admin.$id.funds/list";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 import type { Route } from "./+types/route";
 import { fund_row_status, STATUS_WORD } from "./copy";
 import { fund_end, Row, when } from "./row";
 
 export { ErrorBoundary } from "#/components/error";
-export { loader } from "./api";
+export { action, loader } from "./api";
 
 export const meta: Route.MetaFunction = ({ matches }) =>
   admin_page_meta("Campaigns", matches);
+
+export const clientAction = ({ serverAction }: Route.ClientActionArgs) =>
+  keep_form(serverAction);
 
 interface IListedFund {
   id: string;
@@ -84,7 +95,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
     loaderData.org_funds.length === 0;
 
   return (
-    <div className="grid px-4 py-4 md:px-10 md:py-8 gap-6 max-w-[1400px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] px-4 py-4 md:px-10 md:py-8 gap-6 max-w-[1400px]">
       <h1 className="sr-only">Campaigns</h1>
       {/* the empty state carries the one create action */}
       {loaderData.view === "campaigns" && !no_campaigns && (
@@ -101,9 +112,14 @@ export default function Page({ loaderData }: Route.ComponentProps) {
           setParams(next, { preventScrollReset: true });
         }}
       >
-        <TabList aria-label="Campaigns">
-          <Tab value="campaigns">Your campaigns</Tab>
-          <Tab value="supporters">Supporter campaigns</Tab>
+        <TabList scroll aria-label="Campaigns">
+          <Tab value="campaigns" classes="max-sm:px-2">
+            Your campaigns
+          </Tab>
+          <Tab value="supporters" classes="gap-2 max-sm:px-2">
+            Supporter campaigns
+            {loaderData.waiting > 0 && <Badge>{loaderData.waiting}</Badge>}
+          </Tab>
         </TabList>
         {loaderData.view === "campaigns" ? (
           <TabPanel value="campaigns" classes="grid gap-6">
@@ -172,10 +188,12 @@ export default function Page({ loaderData }: Route.ComponentProps) {
           </TabPanel>
         ) : (
           <TabPanel value="supporters" classes="grid gap-6">
-            <FundsList
+            <SupporterCampaigns
+              to_review={loaderData.to_review}
+              live={loaderData.live}
+              ended={loaderData.ended}
               funds={loaderData.funds}
-              endow_id={endow.id}
-              featured_id={endow.featured_fund_id}
+              endow={endow}
               platform_admin={loaderData.user.role === "admin"}
             />
           </TabPanel>

@@ -13,5 +13,10 @@ const session = createCookieSessionStorage({
   },
 });
 
-export const { getToast, redirectWithSuccess, dataWithSuccess, dataWithError } =
-  createToastUtilsWithCustomSession(session);
+export const {
+  getToast,
+  redirectWithSuccess,
+  replaceWithSuccess,
+  dataWithSuccess,
+  dataWithError,
+} = createToastUtilsWithCustomSession(session);

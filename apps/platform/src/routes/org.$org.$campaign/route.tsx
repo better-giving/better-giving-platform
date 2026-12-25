@@ -20,11 +20,9 @@ import { agents_link, campaign_jsonld } from "@/structured-data/schema-org";
 import type { Route } from "./+types/route";
 import { headers, loader } from "./api";
 import {
-  closed_body,
   donor_label,
-  ended_label,
+  ended_title,
   goal_amount,
-  legal_line,
   shown_end,
   shown_totals,
   tag_label,
@@ -155,14 +153,7 @@ export default function Page({ loaderData, params }: Route.ComponentProps) {
     );
   const goal = goal_amount(campaign.target, campaign.raised);
   const tag = tag_label(campaign.campaign_type);
-  const closed_at = open ? null : shown_end(campaign.ends_at, now);
-  const when = open
-    ? campaign.ends_at
-      ? time_left(campaign.ends_at, now)
-      : null
-    : ended_label(closed_at);
   const org = `/org/${params.org}`;
-  const legal = legal_line(npo.ein);
   const website = website_link(npo.url);
   const [pay_busy, set_pay_busy] = useState(false);
   const thanks = loaderData.thanks_amount
@@ -174,19 +165,10 @@ export default function Page({ loaderData, params }: Route.ComponentProps) {
   const totals = shown_totals({
     raised: campaign.raised,
     donors: donor_count,
-    open,
     thanks_usd: loaderData.thanks_usd,
-    thanks_present: thanks != null,
     already_settled: loaderData.thanks_settled,
     repeat_donor: loaderData.thanks_repeat,
   });
-  const raised_line =
-    goal == null
-      ? `${to_usd(totals.raised)} raised`
-      : `${to_usd(totals.raised)} raised of ${to_usd(goal)} goal`;
-  const donor_line = when
-    ? `${donor_label(totals.donors)} · ${when}`
-    : donor_label(totals.donors);
 
   return (
     <CampaignPage
@@ -194,7 +176,8 @@ export default function Page({ loaderData, params }: Route.ComponentProps) {
       org_name={campaign.owner_name}
       org_href={org}
       logo={campaign.mark || null}
-      {...(legal ? { legal } : {})}
+      started_by={loaderData.started_by}
+      ein={npo.ein}
       {...(website ? { website } : {})}
       tag={tag}
       program_name={campaign.program_name || null}
@@ -202,12 +185,19 @@ export default function Page({ loaderData, params }: Route.ComponentProps) {
       hero_alt={campaign.name}
       story={{ value: campaign.description_pt }}
       videos={campaign.videos.map((url) => ({ url }))}
-      raised_line={raised_line}
+      raised={to_usd(totals.raised)}
+      raised_rest={goal == null ? "raised" : `raised of ${to_usd(goal)} goal`}
       bar={goal == null ? null : { raised: totals.raised, goal }}
-      donor_line={donor_line}
-      no_gifts={totals.no_gifts}
+      donor_count={totals.donors > 0 ? donor_label(totals.donors) : null}
+      time_left={
+        open && campaign.ends_at ? time_left(campaign.ends_at, now) : null
+      }
       open={open}
-      ended_body={open ? null : closed_body(closed_at)}
+      ended_title={
+        open
+          ? null
+          : ended_title(loaderData.ended_at ?? shown_end(campaign.ends_at, now))
+      }
       gift_failed={loaderData.gift_failed}
       pay_busy={pay_busy}
       {...(thanks

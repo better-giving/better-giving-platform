@@ -86,6 +86,22 @@ describe("msg() — dedupe keys are wire-format and must not drift", () => {
       },
       "sub.deactivated_s2_2026-10-02T123045.678Z",
     ],
+    // one per request, event and admin
+    [
+      "supporter-campaign-notice",
+      { event: "requested", campaign_id: "c1", request_id: "q1", to: "x@y.z" },
+      "supporter-campaign.requested_c1_q1_x@y.z",
+    ],
+    [
+      "supporter-campaign-notice",
+      { event: "declined", campaign_id: "c1", request_id: "q1" },
+      "supporter-campaign.declined_c1_q1",
+    ],
+    [
+      "supporter-campaign-reminder",
+      { campaign_id: "c1", request_id: "q1" },
+      "supporter-campaign.reminder-due_c1_q1",
+    ],
     ["tip-received", { id: "t1" }, "tip_t1"],
   ];
 
@@ -247,6 +263,10 @@ describe("msg() — delivery is wire-format too", () => {
     status: "02",
     updated_at: "2026-09-01T10:20:30.456Z",
     cancelled_at: "2026-10-02T12:30:45.678Z",
+    event: "requested",
+    campaign_id: "c1",
+    request_id: "q1",
+    to: "x@y.z",
   };
 
   test("every kind's msg() minus its payload", () => {
@@ -392,6 +412,22 @@ describe("msg() — delivery is wire-format too", () => {
         "sub-deactivated": {
           "dedupe": "sub.deactivated_x1",
           "id": "sub-deactivated",
+          "retries": 3,
+        },
+        "supporter-campaign-notice": {
+          "dedupe": "supporter-campaign.requested_c1_q1_x@y.z",
+          "id": "supporter-campaign-notice",
+          "retries": 3,
+        },
+        "supporter-campaign-reminder": {
+          "backoff_s": [
+            30,
+            120,
+            300,
+          ],
+          "dedupe": "supporter-campaign.reminder-due_c1_q1",
+          "delay_s": 604800,
+          "id": "supporter-campaign-reminder",
           "retries": 3,
         },
         "tip-received": {
