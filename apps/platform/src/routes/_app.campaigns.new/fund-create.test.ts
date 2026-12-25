@@ -19,6 +19,7 @@ const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
 const session_mock = vi.hoisted(() => ({ user: undefined as any }));
 const clef_choices = vi.hoisted(() => vi.fn());
 const notify_requested = vi.hoisted(() => vi.fn());
+const limiter = vi.hoisted(() => ({ down: false }));
 
 vi.mock("$/pg/db", () => ({
   db: new Proxy(
@@ -39,6 +40,18 @@ vi.mock("#/.server/auth", async () =>
     user_ctx: true,
   })
 );
+vi.mock("$/pg/queries/rate-limit", async (original) => {
+  const real = await original<typeof import("$/pg/queries/rate-limit")>();
+  return {
+    ...real,
+    rate_limit_take: async (
+      ...args: Parameters<typeof real.rate_limit_take>
+    ) => {
+      if (limiter.down) throw new Error("down");
+      return real.rate_limit_take(...args);
+    },
+  };
+});
 vi.mock("$/clef", () => ({ clef_choices }));
 vi.mock("$/supporter-campaign-notices", () => ({ notify_requested }));
 
@@ -56,6 +69,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  limiter.down = false;
   clef_choices.mockReset().mockResolvedValue(undefined);
   await db().delete(supporter_campaigns);
   await db().delete(campaigns);
@@ -212,13 +226,104 @@ describe("starting a campaign", () => {
     ]);
   });
 
-  it("gives only the name and the story's text to the check", async () => {
+  it("gives the check the name, the story and where its links and videos lead", async () => {
     const npo = await open_npo();
-    await post(npo.id, { intent: "send", page: complete });
+    const [block] = JSON.parse(complete.story);
+    block.markDefs = [{ _type: "link", _key: "l", href: "https://shop.co/x" }];
+    block.children[0].marks = ["l"];
+    await post(npo.id, {
+      intent: "send",
+      page: {
+        ...complete,
+        story: JSON.stringify([block]),
+        videos: ["https://youtu.be/dQw4w9WgXcQ"],
+      },
+    });
     expect(clef_choices.mock.calls[0]![0]).toEqual({
       name: "Winter meals",
-      story: "Help us serve hot meals.",
+      story:
+        "Help us serve hot meals.\nhttps://shop.co/x\nhttps://youtu.be/dQw4w9WgXcQ",
     });
+  });
+
+  it.each([
+    "https://uploads.test/u/photo-0123456789abcdef.png",
+    "https://uploads.test/u/my%20photo-0123456789abcdef.SVG",
+    "https://uploads.test/u/photo-0123456789abcdef",
+  ])("takes a photo our upload stored: %s", async (banner) => {
+    const npo = await open_npo();
+    await post(npo.id, { intent: "send", page: { ...complete, banner } });
+    expect(await rows()).toMatchObject([
+      { state: "waiting", page: { banner } },
+    ]);
+  });
+
+  it.each([
+    "https://evil.test/u/photo-0123456789abcdef.png",
+    "https://uploads.test/assets/app.png",
+    "https://uploads.test/u/nested/photo.png",
+  ])("refuses a photo from anywhere else: %s", async (banner) => {
+    const npo = await open_npo();
+    for (const intent of ["save", "send"]) {
+      const res = await post(npo.id, { intent, page: { ...complete, banner } });
+      expect(res).toMatchObject({
+        status: 400,
+        data: { errors: { banner: "failed to upload" } },
+      });
+    }
+    expect(await rows()).toEqual([]);
+  });
+
+  describe("after ten sends in a day", () => {
+    beforeEach(async () => {
+      // a refused page is a send too
+      clef_choices.mockResolvedValue(verdict("name", "gibberish"));
+      const npo = await open_npo({ registration_number: "EIN-TEN" });
+      for (let i = 0; i < 10; i++) {
+        await post(npo.id, { intent: "send", page: complete });
+      }
+      await db().delete(supporter_campaigns);
+      clef_choices.mockReset().mockResolvedValue(undefined);
+    });
+
+    it("keeps the next page as a draft, unread and unsent", async () => {
+      const npo = await open_npo();
+      const res = await post(npo.id, { intent: "send", page: complete });
+      const [row] = await rows();
+      expect(row).toMatchObject({ state: "draft", request_id: null });
+      expect(res.data).toEqual({
+        errors: {},
+        limited: true,
+        draft_id: row!.id,
+      });
+      expect(clef_choices).not.toHaveBeenCalled();
+      expect(notify_requested).not.toHaveBeenCalled();
+    });
+
+    it("still saves, and holds nobody else back", async () => {
+      const npo = await open_npo();
+      const saved = await post(npo.id, { intent: "save", page: complete });
+      expect(saved.to).toMatch(/\/edit$/);
+      session_mock.user = await seed_user(db(), "bo@test.com");
+      await post(npo.id, {
+        intent: "send",
+        page: { ...complete, slug: "other" },
+      });
+      expect((await rows()).map((x) => x.state).sort()).toEqual([
+        "draft",
+        "waiting",
+      ]);
+    });
+  });
+
+  it("sends nothing while the day's count can't be kept", async () => {
+    const npo = await open_npo();
+    limiter.down = true;
+    const res = await post(npo.id, { intent: "send", page: complete });
+    const [row] = await rows();
+    expect(row).toMatchObject({ state: "draft" });
+    expect(res.data).toEqual({ errors: {}, failed: true, draft_id: row!.id });
+    expect(notify_requested).not.toHaveBeenCalled();
   });
 
   it.each([

@@ -54,6 +54,7 @@ import {
   edit_href,
   type FV,
   type IRefusal,
+  PHOTO_FAILURE,
   type TFieldErrors,
   type TIntent,
   to_form,
@@ -124,11 +125,6 @@ function as_stored(values: FV): string {
   return JSON.stringify(read && "page" in read ? read.page : input);
 }
 
-const PHOTO_FAILURE: Record<string, string> = {
-  "invalid-type": "invalid file type",
-  "exceeds-size": "exceeds file size limit",
-  failure: "failed to upload",
-};
 /** a photo is its url: what the uploader says of a file is no photo yet */
 const settled = (values: FV): FV => ({
   ...values,
@@ -187,6 +183,7 @@ function CampaignForm({
   carried,
 }: ISupporterForm & { carried?: ICarried }) {
   const live = !!stored?.live;
+  const here = useLocation();
   const navigate = useNavigate();
   const navigation = useNavigation();
   const fetcher = useFetcher<IRefusal>();
@@ -266,6 +263,7 @@ function CampaignForm({
         values: getValues(),
         errors,
         closed: answer.closed,
+        limited: answer.limited,
       };
       navigate(edit_href(answer.draft_id), { replace: true, state: carry });
       return;
@@ -274,7 +272,9 @@ function CampaignForm({
   }, [answer, getValues, navigate, refuse]);
 
   useEffect(() => {
-    if (refusal?.closed) return notice_ref.current?.focus();
+    if (refusal?.closed || refusal?.limited) {
+      return notice_ref.current?.focus();
+    }
     if (refusal && form_ref.current) return focus_first_error(form_ref.current);
   }, [refusal]);
 
@@ -301,6 +301,7 @@ function CampaignForm({
       "middle_name"
     );
     edited.current = [];
+    set_refusal(undefined);
     set_intent(next);
     fetcher.submit(
       JSON.stringify({
@@ -308,7 +309,12 @@ function CampaignForm({
         page: to_page(page, next === "send"),
         middle_name,
       }),
-      { method: "POST", encType: "application/json" }
+      {
+        method: "POST",
+        encType: "application/json",
+        // a saved draft stays on this page, and the person where they were in it
+        preventScrollReset: next === "save" && !!stored,
+      }
     );
   };
 
@@ -331,13 +337,20 @@ function CampaignForm({
     post(send ? "send" : "save", fv);
   };
 
-  const change_npo = () => {
+  const change_npo = async () => {
     if (busy) return;
     const fv = settled(getValues());
     const read = check_page(to_page(fv, false), false);
     if (read && "page" in read) return post("move", fv);
     leaving.current = true;
     const carry: ICarried = { values: fv };
+    // Back from the chooser opens this entry again, so it keeps the text too
+    await navigate(here, {
+      replace: true,
+      state: carry,
+      preventScrollReset: true,
+      defaultShouldRevalidate: false,
+    });
     navigate(change_npo_href(stored?.id ?? UNSAVED), { state: carry });
   };
 
@@ -510,11 +523,12 @@ function CampaignForm({
         )}
       />
       <div className="grid gap-4 border-t border-hairline pt-6">
-        {closed && (
+        {(closed || refusal?.limited) && (
           <FormNotice ref={notice_ref}>
             <p>
-              {npo.name} no longer takes new supporter campaigns. Your draft is
-              saved.
+              {closed
+                ? `${npo.name} no longer takes new supporter campaigns. Your draft is saved.`
+                : "You can send 10 requests a day. Try again tomorrow."}
             </p>
           </FormNotice>
         )}

@@ -5,7 +5,7 @@ import {
   campaign_href,
   read_submission,
   send_page,
-  text_refusal,
+  send_refusal,
 } from "#/routes/_app.campaigns.new/api";
 import {
   change_npo_href,
@@ -22,8 +22,9 @@ import {
 } from "$/pg/queries/supporter-campaign";
 import type { Route } from "./+types/route";
 
-/** the person's campaign while its page can be edited, and the open nonprofit
- * in `?npo=` a draft is moving to */
+/** the person's campaign while its page can be edited, and the nonprofit in
+ * `?npo=` a draft is moving to: undefined when there is none by that number, or
+ * the person administers it */
 async function editable({ context, params, url }: Route.LoaderArgs) {
   const user = context.get(user_ctx);
   const row = await sc_get_for_supporter(user.id, params.id);
@@ -38,7 +39,7 @@ async function editable({ context, params, url }: Route.LoaderArgs) {
     moving && !(await user_reaches_npo(db, user.id, npo_id))
       ? await sc_npo(npo_id)
       : undefined;
-  return { user, row, live, picked: picked?.open ? picked : undefined };
+  return { user, row, live, moving, picked };
 }
 
 export const loader = async (args: Route.LoaderArgs) => {
@@ -52,8 +53,8 @@ export const loader = async (args: Route.LoaderArgs) => {
     page: row.page,
     live,
     npo,
-    /** the form's nonprofit is not the stored one yet */
-    moved: !!picked,
+    /** the form's nonprofit is not the stored one yet, and a save makes it so */
+    moved: !!picked?.open,
     origin: args.url.origin,
   };
 };
@@ -61,7 +62,7 @@ export const loader = async (args: Route.LoaderArgs) => {
 export const action = async (args: Route.ActionArgs) => {
   const at = await editable(args);
   if (at instanceof Response) return at;
-  const { user, row, live, picked } = at;
+  const { user, row, live, moving, picked } = at;
 
   const read = await read_submission(args.request);
   if ("errors" in read) {
@@ -71,14 +72,24 @@ export const action = async (args: Route.ActionArgs) => {
   // a live page changes only by a request the nonprofit approves
   if (live && intent !== "send") throw resp.status(400);
 
-  const refusal = intent === "send" ? await text_refusal(page) : undefined;
+  // the stored nonprofit is not the one on the form, so it is sent nothing
+  const no_move = moving && !picked?.open;
+  const refusal =
+    intent === "send" && !no_move
+      ? await send_refusal(user.id, page)
+      : undefined;
   if (!live) {
-    const saved = await sc_save(user.id, row.id, page, picked?.id);
+    const npo_id = picked?.open ? picked.id : undefined;
+    const saved = await sc_save(user.id, row.id, page, npo_id);
     if (saved === "refused") return replace(campaign_href(row.id));
   }
   if (intent === "move") return replace(change_npo_href(row.id));
   if (intent === "save") {
     return replaceWithSuccess(edit_href(row.id), "Draft saved");
+  }
+  if (no_move) {
+    if (!picked) return replace(edit_href(row.id));
+    return data<IRefusal>({ errors: {}, closed: true });
   }
   const sent = refusal ?? (await send_page(user.id, row.id, page));
   return sent instanceof Response ? sent : data<IRefusal>(sent);

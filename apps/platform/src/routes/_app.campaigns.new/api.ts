@@ -1,10 +1,13 @@
 import { data, href, redirect, replace } from "react-router";
 import { get_session, to_auth } from "#/.server/auth";
 import { replaceWithSuccess } from "#/.server/toast";
+import { story_links } from "#/components/supporter-campaign/page";
 import { slug_taken_message } from "#/routes/admin.$id.campaigns/copy";
 import type { ISupporterPage } from "@/campaign/supporter";
-import { report_undefined } from "@/errors/report";
+import { report_error, report_undefined } from "@/errors/report";
 import { resp, search } from "@/helpers/https";
+import { type Quota, reserve_shared } from "$/auth/rate-limit";
+import { blob } from "$/env";
 import { db } from "$/pg/db";
 import { user_reaches_npo } from "$/pg/queries/npo-access";
 import {
@@ -14,6 +17,7 @@ import {
   sc_npo_choices,
   sc_send,
 } from "$/pg/queries/supporter-campaign";
+import { public_host } from "$/r2-store";
 import { notify_requested } from "$/supporter-campaign-notices";
 import type { Route } from "./+types/route";
 import { evaluate_campaign } from "./evaluate";
@@ -22,6 +26,7 @@ import {
   check_page,
   edit_href,
   type IRefusal,
+  PHOTO_FAILURE,
   type TIntent,
   UNSAVED,
 } from "./schema";
@@ -73,6 +78,16 @@ export const loader = async ({ request, url }: Route.LoaderArgs) => {
   };
 };
 
+/** whether a photo is one our own upload stored: public uploads all sit under
+ * `u/` and are never replaced, so what a nonprofit approved stays what donors
+ * see */
+function own_photo(address: string): boolean {
+  const { host, pathname } = new URL(address);
+  return (
+    host === public_host(blob.public_base_url) && /^\/u\/[^/]+$/.test(pathname)
+  );
+}
+
 /** the posted form. text in the field no person sees is a bot's, which gets no
  * hint of what gave it away */
 export async function read_submission(request: Request) {
@@ -87,17 +102,44 @@ export async function read_submission(request: Request) {
   );
   const read = intent && check_page(body.page, intent === "send");
   if (!read) throw resp.status(400);
+  if ("page" in read && read.page.banner && !own_photo(read.page.banner)) {
+    return { intent, errors: { banner: PHOTO_FAILURE.failure! } };
+  }
   return { intent, ...read };
 }
 
+const SENDS_A_DAY: Quota = { max: 10, window_s: 24 * 60 * 60 };
+
+/** counts a send against the person's day; a refusal when none is left */
+async function limit_refusal(user_id: string): Promise<IRefusal | undefined> {
+  try {
+    const left = await reserve_shared(`campaign-send:${user_id}`, SENDS_A_DAY);
+    return left ? undefined : { errors: {}, limited: true };
+  } catch (err) {
+    // fail closed: an uncounted send mails every admin of a nonprofit
+    report_error(err);
+    return { errors: {}, failed: true };
+  }
+}
+
+/** why a page can't be sent. the day's limit goes first, so a page the text
+ * check refuses counts too: each check costs a model call */
+export const send_refusal = async (user_id: string, page: ISupporterPage) =>
+  (await limit_refusal(user_id)) ?? (await text_refusal(page));
+
 /** the refusal of a page the text check stops. a check that fails stops
  * nothing: the nonprofit still reads the page */
-export async function text_refusal(
+async function text_refusal(
   page: ISupporterPage
 ): Promise<IRefusal | undefined> {
   const bad = await evaluate_campaign({
     name: page.name,
-    story: page.story_text,
+    // a shop can sit behind ordinary words, or in a video's place
+    story: [
+      page.story_text,
+      ...story_links(page.story).map((x) => x.href),
+      ...page.videos,
+    ].join("\n"),
   }).catch(report_undefined);
   return bad && { errors: { [bad.field]: bad.message } };
 }
@@ -127,7 +169,8 @@ export const action = async ({ request, url }: Route.ActionArgs) => {
     return data<IRefusal>({ errors: read.errors }, { status: 400 });
   }
   const { intent, page } = read;
-  const refusal = intent === "send" ? await text_refusal(page) : undefined;
+  const refusal =
+    intent === "send" ? await send_refusal(at.user.id, page) : undefined;
   const id = await sc_create({
     npo_id: at.npo.id,
     supporter_id: at.user.id,

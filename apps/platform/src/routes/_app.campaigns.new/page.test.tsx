@@ -1,5 +1,10 @@
 import { clear_toasts, Toaster } from "@better-giving/ui";
-import { createRoutesStub } from "react-router";
+import {
+  createRoutesStub,
+  redirect,
+  ScrollRestoration,
+  useNavigate,
+} from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { page, userEvent } from "vitest/browser";
@@ -33,10 +38,19 @@ const MUSEUM = npo(2, "River Museum");
 const SHELTER = npo(3, "Shelter Friends");
 const EDIT = "/dashboard/funds/abc/edit";
 
+const STORY = JSON.stringify([
+  {
+    _type: "block",
+    _key: "b",
+    style: "normal",
+    markDefs: [],
+    children: [{ _type: "span", _key: "s", text: "Warm meals.", marks: [] }],
+  },
+]);
 const STORED = {
   name: "Winter meals",
   slug: "winter-meals",
-  story: "",
+  story: STORY,
   story_text: "",
   videos: [],
   banner: null,
@@ -58,8 +72,12 @@ const server = {
   answer: vi.fn<(posted: IPosted) => unknown>(),
 };
 
+/** how many times the edit page was read */
+let loads = 0;
+
 beforeEach(() => {
   clear_toasts();
+  loads = 0;
   server.own = [];
   server.others = [BANK, MUSEUM, SHELTER];
   server.stored = {};
@@ -87,11 +105,25 @@ function choices(url: URL) {
   };
 }
 
+function Back() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate(-1)}>
+      Go back
+    </button>
+  );
+}
+
 const open = (at: string) => {
   const Stub = createRoutesStub([
     {
       path: "/campaigns/new",
-      Component: NewPage as any,
+      Component: (props: any) => (
+        <>
+          <NewPage {...props} />
+          <Back />
+        </>
+      ),
       HydrateFallback: () => null,
       loader: ({ request }) => {
         const url = new URL(request.url);
@@ -105,16 +137,24 @@ const open = (at: string) => {
     },
     {
       path: "/dashboard/funds/:id/edit",
-      Component: EditPage as any,
+      Component: (props: any) => (
+        <>
+          <EditPage {...props} />
+          <ScrollRestoration />
+        </>
+      ),
       HydrateFallback: () => null,
-      loader: () => ({
-        id: "abc",
-        page: { ...STORED, ...server.stored.page },
-        live: !!server.stored.live,
-        npo: BANK,
-        moved: false,
-        origin: "https://better.giving",
-      }),
+      loader: () => {
+        loads++;
+        return {
+          id: "abc",
+          page: { ...STORED, ...server.stored.page },
+          live: !!server.stored.live,
+          npo: BANK,
+          moved: false,
+          origin: "https://better.giving",
+        };
+      },
       action: send as any,
     },
   ]);
@@ -206,6 +246,32 @@ describe("choosing a nonprofit", () => {
       .toBeVisible();
     await expect.element(field(/campaign link/i)).toHaveValue("harvest-day");
   });
+
+  it("Back from the chooser still has what was typed", async () => {
+    await open("/campaigns/new?npo=1");
+    await field(/campaign link/i).fill("harvest-day");
+    await button("Change nonprofit").click();
+    await expect.element(search()).toBeVisible();
+    await button("Go back").click();
+    await expect.element(field(/campaign link/i)).toHaveValue("harvest-day");
+  });
+
+  it("changing a saved draft's nonprofit keeps the draft", async () => {
+    await open(EDIT);
+    await button("Change nonprofit").click();
+    await expect.poll(() => server.answer.mock.calls).toHaveLength(1);
+    expect(server.answer.mock.calls[0]?.[0]).toMatchObject({
+      intent: "move",
+      page: { name: "Winter meals" },
+    });
+  });
+
+  it("a row picked for a draft leads back to that draft", async () => {
+    await open("/campaigns/new?draft=abc");
+    await expect
+      .element(row(MUSEUM.name))
+      .toHaveAttribute("href", `${EDIT}?npo=${MUSEUM.id}`);
+  });
 });
 
 describe("writing the page", () => {
@@ -283,22 +349,16 @@ describe("writing the page", () => {
   });
 
   it("a refused story puts the person in its text", async () => {
-    server.stored.page = {
-      story: JSON.stringify([
-        {
-          _type: "block",
-          _key: "b",
-          style: "normal",
-          markDefs: [],
-          children: [{ _type: "span", _key: "s", text: "Shop", marks: [] }],
-        },
-      ]),
-    };
     await open(EDIT);
     server.answer.mockReturnValue({
       errors: { story: "Remove the shop link." },
     });
     await button("Send for approval").click();
+    await expect.poll(() => server.answer.mock.calls).toHaveLength(1);
+    expect(server.answer.mock.calls[0]?.[0]).toMatchObject({
+      intent: "send",
+      page: { name: "Winter meals", slug: "winter-meals" },
+    });
     const story = field("Story");
     await expect
       .element(story)
@@ -313,7 +373,8 @@ describe("writing the page", () => {
     });
     await open("/campaigns/new?npo=1");
     await field("Name").fill("Autumn meals");
-    await button("Save").click();
+    await field("Story").fill("Warm meals.");
+    await button("Send for approval").click();
 
     await expect
       .element(page.getByRole("heading", { name: "Edit campaign" }))
@@ -327,15 +388,77 @@ describe("writing the page", () => {
   });
 
   it("says when the nonprofit stopped taking campaigns", async () => {
-    server.stored.page = { name: "Winter meals" };
     server.answer.mockReturnValue({ errors: {}, closed: true });
     await open(EDIT);
-    await button("Save").click();
+    await button("Send for approval").click();
     await expect
       .element(
         page.getByText(`${BANK.name} no longer takes new supporter campaigns.`)
       )
       .toBeVisible();
+  });
+
+  it("says when the day's requests are used up, until the next press", async () => {
+    server.answer.mockReturnValue({ errors: {}, limited: true });
+    await open(EDIT);
+    await field("Name").fill("Autumn meals");
+    await button("Send for approval").click();
+    const limit = page.getByText(
+      "You can send 10 requests a day. Try again tomorrow."
+    );
+    await expect.element(limit).toBeVisible();
+    await expect
+      .poll(() => document.activeElement?.textContent)
+      .toBe("You can send 10 requests a day. Try again tomorrow.");
+    await expect.element(field("Name")).toHaveValue("Autumn meals");
+
+    server.answer.mockReturnValue({ errors: {} });
+    await button("Save").click();
+    await expect.element(limit).not.toBeInTheDocument();
+  });
+
+  it("a save leaves the person where they were in the page", async () => {
+    server.answer.mockImplementation(() => {
+      throw redirect(EDIT);
+    });
+    await open(EDIT);
+    await field("Name").fill("Autumn meals");
+    const save = button("Save");
+    save.element().scrollIntoView();
+    const at = window.scrollY;
+    expect(at).toBeGreaterThan(0);
+    // read again once the redirect has loaded the page
+    server.stored.page = { name: "Autumn meals", slug: "read-again" };
+    (save.element() as HTMLElement).click();
+    await expect.poll(() => loads).toBeGreaterThan(1);
+    await expect.element(save).not.toHaveAttribute("aria-disabled", "true");
+    expect(window.scrollY).toBe(at);
+  });
+
+  it("asks before unsaved text is left, and only then", async () => {
+    const asks = () => {
+      const leaving = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(leaving);
+      return leaving.defaultPrevented;
+    };
+    await open(EDIT);
+    await expect.element(field("Name")).toHaveValue("Winter meals");
+    expect(asks()).toBe(false);
+    await field("Name").fill("Autumn meals");
+    await expect.poll(asks).toBe(true);
+  });
+
+  it("names the edit page and each video's buttons", async () => {
+    server.stored.page = { videos: ["https://youtu.be/dQw4w9WgXcQ"] };
+    await open(EDIT);
+    await expect
+      .element(page.getByRole("heading", { level: 1, name: "Edit campaign" }))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole("link", { name: "My campaigns" }))
+      .toHaveAttribute("href", "/dashboard/funds");
+    await expect.element(button("Edit video 1")).toBeVisible();
+    await expect.element(button("Remove video 1")).toBeVisible();
   });
 });
 
@@ -352,5 +475,13 @@ describe("a live campaign", () => {
     await expect.element(submit).toBeEnabled();
     await field("Name").fill("Winter meals");
     await expect.element(submit).toBeDisabled();
+
+    await field("Name").fill("Winter meals 2");
+    await submit.click();
+    await expect.poll(() => server.answer.mock.calls).toHaveLength(1);
+    expect(server.answer.mock.calls[0]?.[0]).toMatchObject({
+      intent: "send",
+      page: { name: "Winter meals 2" },
+    });
   });
 });

@@ -40,11 +40,20 @@ export interface IRefusal {
   errors: TFieldErrors;
   /** the nonprofit no longer takes new supporter campaigns */
   closed?: boolean;
+  /** the person has sent as many requests as a day allows */
+  limited?: boolean;
   /** the draft a first request that was not sent is kept as */
   draft_id?: string;
   /** nothing on the form is wrong: the request itself failed */
   failed?: boolean;
 }
+
+/** what the photo's field says of a file or an address it can't take */
+export const PHOTO_FAILURE: Record<string, string> = {
+  "invalid-type": "invalid file type",
+  "exceeds-size": "exceeds file size limit",
+  failure: "failed to upload",
+};
 
 export const BLANK: FV = {
   name: "",

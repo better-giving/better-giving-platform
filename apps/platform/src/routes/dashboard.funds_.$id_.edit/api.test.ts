@@ -50,6 +50,7 @@ vi.mock("$/clef", () => ({ clef_choices }));
 vi.mock("$/supporter-campaign-notices", () => ({ notify_requested }));
 
 const { action, loader } = await import("./api");
+const { to_form, to_page } = await import("#/routes/_app.campaigns.new/schema");
 const { user_ctx } = await import("#/.server/auth");
 const { sc_approve, sc_create, sc_decline, sc_get_for_supporter, sc_send } =
   await import("$/pg/queries/supporter-campaign");
@@ -245,6 +246,52 @@ describe("editing a campaign", () => {
     expect((await stored())?.npo.id).toBe(npo.id);
   });
 
+  describe("a send when the nonprofit picked for the draft can't take it", () => {
+    const edited = { ...page, name: "Edited" };
+    const kept = async () => {
+      expect(await stored()).toMatchObject({
+        status: "draft",
+        npo: { id: npo.id },
+        page: { name: "Edited" },
+      });
+      expect(notify_requested).not.toHaveBeenCalled();
+    };
+    const pick = (over: Partial<typeof npos.$inferInsert>) =>
+      seed_npo(db(), {
+        registration_number: "EIN-NEXT",
+        name: "Next Pick",
+        published: true,
+        fund_opt_in: true,
+        ...over,
+      });
+
+    it.each([{ fund_opt_in: false }, { published: false }])(
+      "says it closed and tells the stored one nothing: %o",
+      async (over) => {
+        const search = `?npo=${(await pick(over)).id}`;
+        const res = await post({ intent: "send", page: edited }, search);
+        expect(res.data).toEqual({ errors: {}, closed: true });
+        await kept();
+        // the form goes on naming the one that closed
+        expect(await open(search)).toMatchObject({
+          npo: { name: "Next Pick", open: false },
+          moved: false,
+        });
+      }
+    );
+
+    it("opens the form on the stored one when it became the person's own", async () => {
+      const next = await pick({});
+      await db()
+        .insert(user_npo_memberships)
+        .values({ user_id: me.id, npo_id: next.id });
+      const search = `?npo=${next.id}`;
+      const res = await post({ intent: "send", page: edited }, search);
+      expect(res.to).toBe(`/dashboard/funds/${id}/edit`);
+      await kept();
+    });
+  });
+
   it("keeps the edits when the nonprofit stopped taking campaigns", async () => {
     await db()
       .update(npos)
@@ -283,6 +330,48 @@ describe("editing a live campaign", () => {
       changes: { name: "Edited" },
     });
     expect(notify_requested).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for nothing the supporter did not edit", async () => {
+    const full: ISupporterPage = {
+      ...page,
+      slug: "full",
+      videos: ["https://youtu.be/dQw4w9WgXcQ"],
+      banner: "https://uploads.test/u/photo-0123456789abcdef.png",
+      target_smart: null,
+      target_number: 4000,
+      ends_at: "2099-01-31T23:59:59.999Z",
+      increments: [
+        { value: "20", label: "One full box" },
+        { value: "60", label: "" },
+      ],
+    };
+    id = await sc_create({ npo_id: npo.id, supporter_id: me.id, page: full });
+    await approve(await send(full));
+
+    const shown = to_form((await open()).page);
+    await post({
+      intent: "send",
+      page: to_page({ ...shown, name: "Edited" }, true),
+    });
+    expect((await stored())?.changes).toEqual({ ...full, name: "Edited" });
+  });
+
+  it("asks for nothing when the new text is refused", async () => {
+    clef_choices.mockResolvedValue({
+      verdict: { choice: "reject" },
+      category: { choice: "selling" },
+      field: { choice: "story" },
+    });
+    const res = await post({
+      intent: "send",
+      page: { ...page, name: "Edited" },
+    });
+    expect(res.data.errors).toEqual({
+      story: "Remove the shop link. Campaigns can't sell products.",
+    });
+    expect(await stored()).toMatchObject({ status: "live", changes: null });
+    expect(notify_requested).not.toHaveBeenCalled();
   });
 
   it.each([

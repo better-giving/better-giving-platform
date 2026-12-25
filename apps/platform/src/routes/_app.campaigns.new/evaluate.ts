@@ -38,7 +38,8 @@ const QUESTIONS = {
       "If this page should be rejected, which single field is the primary problem?",
     criteria: {
       name: "The campaign's name.",
-      story: "The campaign's story.",
+      story:
+        "The campaign's story, then the addresses its links and videos lead to.",
     },
   } satisfies IClefChoice<TField>,
 };

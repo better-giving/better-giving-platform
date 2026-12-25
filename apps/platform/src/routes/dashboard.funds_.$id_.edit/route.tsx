@@ -1,3 +1,5 @@
+import { href } from "react-router";
+import { NestedHeader } from "#/components/nested-header";
 import { richtext_styles } from "#/components/rich-text";
 import { metas } from "#/helpers/seo";
 import { keep_form, SupporterForm } from "#/routes/_app.campaigns.new/form";
@@ -14,8 +16,11 @@ export const clientAction = ({ serverAction }: Route.ClientActionArgs) =>
 export default function Page({ loaderData }: Route.ComponentProps) {
   const { npo, origin, ...stored } = loaderData;
   return (
-    <div className="w-full max-w-4xl px-4 py-4 md:px-10 md:py-8">
-      <h1 className="sr-only">Edit campaign</h1>
+    <div className="grid w-full min-w-0 max-w-4xl gap-6 px-4 py-4 md:px-10 md:py-8">
+      <NestedHeader
+        parents={[{ label: "My campaigns", to: href("/dashboard/funds") }]}
+        title="Edit campaign"
+      />
       <SupporterForm
         key={stored.id}
         npo={npo}

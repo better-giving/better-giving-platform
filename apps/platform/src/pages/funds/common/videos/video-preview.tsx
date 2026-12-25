@@ -21,10 +21,16 @@ export function VideoPreview(props: IVideoPreview) {
         initUrl={props.url}
       />
       <div className="flex justify-end mb-1">
-        <CRUDBtn onClick={() => set_open(true)}>
+        <CRUDBtn
+          aria-label={`Edit video ${props.idx + 1}`}
+          onClick={() => set_open(true)}
+        >
           <Pencil className="icon-xs" />
         </CRUDBtn>
-        <CRUDBtn onClick={() => props.onDelete(props.idx)}>
+        <CRUDBtn
+          aria-label={`Remove video ${props.idx + 1}`}
+          onClick={() => props.onDelete(props.idx)}
+        >
           <Minus className="text-destructive" />
         </CRUDBtn>
       </div>
