@@ -3,7 +3,7 @@ import { Image } from "@better-giving/ui";
 import { CheckCircle2Icon, ChevronDownIcon, StarIcon } from "lucide-react";
 import { useRef } from "react";
 import { href, Link, NavLink } from "react-router";
-import char from "#/assets/images/celebrating-character.webp";
+import laira_celebrating from "#/assets/laira/laira-celebrating-hd.webp";
 import laira_gift from "#/assets/laira/laira-gift.webp";
 import { confetti } from "#/helpers/confetti";
 import { metas } from "#/helpers/seo";
@@ -42,7 +42,7 @@ export default function Page({ loaderData: data }: Route.ComponentProps) {
           confetti(node);
         }}
       >
-        <Image src={char} width={80} />
+        <Image src={laira_celebrating} width={80} />
       </div>
       <h3 className="text-xl sm:text-2xl mb-2 text-center leading-relaxed text-balance">
         Your generosity knows no bounds! Thank you for making a difference!
