@@ -325,6 +325,12 @@ describe("writing the page", () => {
     await button("Add suggested amount").click();
     await button("Add suggested amount").click();
     await field(/^Suggested amount 2/).fill("20");
+    // each amount sits on its own description's row
+    const top = (name: string | RegExp) =>
+      field(name).element().getBoundingClientRect().top;
+    const amount = top(/^Suggested amount 2/);
+    const description = top("Description of suggested amount 2");
+    expect(Math.abs(amount - description)).toBeLessThan(1);
     await button("Save").click();
 
     await expect.poll(() => server.answer.mock.calls).toHaveLength(1);

@@ -129,7 +129,7 @@ const render_annotation: RenderAnnotationFunction = (p) => {
     return p.children;
   }
   return (
-    <a href={href as string} className="text-primary underline">
+    <a href={href as string} className="link">
       {p.children}
     </a>
   );

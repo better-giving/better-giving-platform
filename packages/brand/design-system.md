@@ -287,8 +287,8 @@ roles, verbatim from
 - **Dialog**: Radix Themes' panel plus shadow: `--popover` with
   `shadow-floating` and a 1px `--hairline` edge, behind the `--overlay` scrim. The fill is the call site's
   (`bg-popover` on every `Modal`/`RouteModal`); the shadow and the edge are in every
-  `modal_box` tier. A dialog is a surface: a table inside it drops its shell,
-  as inside a card.
+  `modal_box` tier. A dialog is a surface: a table inside it drops its fill,
+  edge and corner.
 
 **A step indicator's pending dot is step 6.** The registration stepper
 (`pages/registration/progress-indicator.tsx`) tells a complete step by its
@@ -354,8 +354,12 @@ edge and `rounded` (the 6px control corner — a 12px curve clipped the header
 row's end labels; PM, 2026-11-02) itself. Its header row is a well on that
 fill, `--panel` (gray-3) under `gray-11` medium ink, so the labels read apart
 from the rows; row lines are `--hairline`. In a `table-scroll` the scroller
-carries the shell instead, and its overflow rounds the table's corners. Inside a `card` or
-a dialog both drop it and are that surface's content: never a card in a card.
+carries the shell instead, and its overflow rounds the table's corners. Only inside a
+dialog do both drop it and become that surface's content, so a data table does not go
+in a `card`, where nothing drops the shell. The two that have to sit in one (the
+donation calculator, the held-money card) clear it by hand, with
+`rounded-none border-0 bg-transparent` on the `table-scroll`: an exception, not a
+pattern to copy.
 
 Every token here is a **fill**, and its `-fg` is the only ink authored for it.
 `--band` (`accent-2`) and the `--secondary` rungs (`accent-3/4/5`) are tints of the
@@ -423,7 +427,7 @@ when one element carries both".
 | token | fill | legible as text | on `--background` | notes |
 | --- | --- | --- | --- | --- |
 | `--primary` | yes | **yes** | Lc 75.1 | also the ink for text-only controls. `--ring` is a separate token (`accent-8`) |
-| `--primary-hover` | yes | **yes** | Lc 80.7 | step 10, the fill every solid variant hovers to and the `link` recipe's hover ink. The ramp pairs a step 10 with nothing, so this one is measured, not inferred from the step below it |
+| `--primary-hover` | yes | **yes** | Lc 80.7 | step 10, the fill every solid variant hovers to. The ramp pairs a step 10 with nothing, so this one is measured, not inferred from the step below it |
 | `--primary-deep` | yes | **no, by rule** | Lc 93.9 | dark enough to be legible, but `gray-12` is the app's dark ink and a second one is drift. Fill only, see its section |
 | `--success` | yes | **no, by rule** | Lc 67.0 | success-9 is a solid. It clears Lc 60 as text on the page and misses the Lc 75 body copy needs, so the ramp's role decides it, not the measurement. The green ink is `--success-subtle-fg` (success-11) at Lc 72.0, on every surface, the same way `--warning-subtle-fg` is the warning ink |
 | `--success-subtle-fg` | no | yes | Lc 72.0 | ink for `--success-subtle` (Lc 66.1) and the app's green ink. Lc 65.1 on `gray-3` and Lc 65.8 on `--secondary`, both over Lc 60 |
@@ -1233,7 +1237,7 @@ rung is a named token off the ramp**: nothing is mixed at a use-site.
 | tinted (an option, a tinted nav row) | transparent or `--secondary` | `--secondary-hover` (`accent-4`) | `--secondary-active` (`accent-5`) |
 | field (`.field-input`, date fields, radio) | `--surface` fill, `--input` edge | `--input-hover` edge | n/a; focus draws `--ring` |
 | a subtle band that is also a control | `--destructive-subtle` (step 3) | n/a | `--destructive-subtle-active` (step 5) |
-| text-only (`link`) | step 9: `--primary` | step 10: `--primary-hover` | n/a: the two solid rungs are spent, and a run of text has no press affordance to spend instead |
+| text-only (`link`) | step 11: `--link` | step 12: `--link-hover`, and an underline | n/a: the two text rungs are spent, and a run of text has no press affordance to spend instead |
 
 | state | value |
 | --- | --- |
@@ -1615,33 +1619,29 @@ read `var(--radius)` too, so a button and the field beside it share one corner
 
 ## The link primitive
 
-`link`, an `@utility` in `packages/ui/src/styles/utilities.css`: **ink, hover ink
-and focus, and nothing else.**
+`link`, an `@utility` in `packages/ui/src/styles/utilities.css`: **ink, hover ink,
+an underline on hover and keyboard focus, and the focus ring. Nothing else.**
 
 | rung | value |
 | --- | --- |
-| rest | `--primary` (accent-9) |
-| hover | `--primary-hover` (accent-10) |
-| focus | `outline: 2px solid var(--ring)`, `outline-offset: 2px`, on `:focus-visible` |
+| rest | `--link` (accent-11), no underline |
+| hover | `--link-hover` (accent-12) and an underline, where a pointer can hover |
+| focus | an underline, `outline: 2px solid var(--ring)`, `outline-offset: 2px`, on `:focus-visible` |
 
-Both rungs are read off the ramp rather than picked, and they are the state
-ladder's filled row: `--primary` is the one fill token this file blesses as ink
-(Lc 75.1 on the page, see "Fill or ink"), and `--primary-hover` is the step every
-solid variant already hovers to, so a link and the button beside it move
-together. The focus ring is the house one, restated rather than left to the UA
+Both inks are read off the ramp rather than picked: accent-11 and accent-12 are
+its two text steps. The focus ring is the house one, restated rather than left to the UA
 outline `styles/base.css` colours, because the width and the offset are what the
 state ladder specifies and a UA outline has neither.
 
-**The hover is that colour shift, in every context, and never an underline.**
-Decided with the trade-off on the table: an underline is the stronger
-affordance, and one treatment everywhere is worth more here than a second one
-per context. A *resting* underline is still the caller's and sixteen sites keep
-one.
+**The underline belongs to the utility.** No call site writes its own beside it:
+`underline`, `decoration-*`, `underline-offset-*` and `no-underline` there draw it
+at rest, restyle it or take it away. `prose` is the exception: the typography
+plugin underlines every `a` inside it at rest, a `link` included.
 
 **What it does not carry**: size, weight, spacing, display. That is the same
 split the type roles keep by holding no colour, and the reason 139 call sites
-could take the name without moving a pixel of layout. Nor a pressed rung: a solid has two
-rungs, both spent, and a run of text has no `translateY` to spend instead.
+could take the name without moving a pixel of layout. Nor a pressed rung: the ramp has two
+text steps, both spent, and a run of text has no `translateY` to spend instead.
 
 It replaced **six spellings across 139 call sites**:
 `hover:text-primary` (73), `hover:underline` (29), `hover:text-primary/80` (22),
