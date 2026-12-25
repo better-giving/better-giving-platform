@@ -49,7 +49,7 @@ export function Address({ variant }: IAddress) {
           "Copied"
         ) : (
           <>
-            <Copy />
+            <Copy className="icon-sm" />
             Copy address
           </>
         )}

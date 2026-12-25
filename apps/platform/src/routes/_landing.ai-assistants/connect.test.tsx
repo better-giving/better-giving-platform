@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import {
   createBrowserRouter,
+  Outlet,
   RouterProvider,
   ScrollRestoration,
   useLocation,
@@ -22,6 +23,9 @@ afterEach(() => {
 // the browser's own router and scroll restoration, as the page has: the panels
 // hang on the real address, and the router reacts to the same hash changes
 const setup = async () => {
+  // the router keeps scroll positions from one test to the next, unless it
+  // finds stored ones
+  sessionStorage.setItem("scroll", "{}");
   let drawn_hash: string | undefined;
   // last on the page, so its effect runs after the ones that move the page
   const Drawn = () => {
@@ -32,17 +36,26 @@ const setup = async () => {
     return null;
   };
   const router = createBrowserRouter([
-    { path: "/away", element: <p>Another page</p> },
     {
-      path: "*",
       element: (
         <>
-          <Page />
-          <div className="h-[200vh]" />
-          <ScrollRestoration />
+          <Outlet />
+          <ScrollRestoration storageKey="scroll" />
           <Drawn />
         </>
       ),
+      children: [
+        { path: "/away", element: <p>Another page</p> },
+        {
+          path: "*",
+          element: (
+            <>
+              <Page />
+              <div className="h-[200vh]" />
+            </>
+          ),
+        },
+      ],
     },
   ]);
   dispose = () => router.dispose();
@@ -129,14 +142,23 @@ describe("Connect", () => {
   });
 
   test("a pick after arriving from another page jumps to its panel", async () => {
+    // safari moves the page, then tells the router. chromium, which runs this,
+    // does it the other way round, so the router hears two frames late. added
+    // before the router's own listener, to run first
+    const hold = (e: PopStateEvent) => {
+      e.stopImmediatePropagation();
+      const late = new PopStateEvent("popstate", { state: e.state });
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => window.dispatchEvent(late))
+      );
+    };
+    window.addEventListener("popstate", hold, { once: true });
     const at = await setup();
     await at.go("/away");
     await expect.element(at.away).toBeVisible();
     await at.go(start);
 
-    // a script sets the hash, not a press on a tab: safari loses a pressed
-    // link's jump here, but chromium, which runs this, loses only a script's
-    window.location.hash = "#gemini";
+    await at.link("Connect Gemini").click();
     await at.settled("#gemini");
     await expect.element(at.heading("Connect Gemini")).toBeInViewport();
   });
