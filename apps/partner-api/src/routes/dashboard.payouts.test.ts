@@ -41,6 +41,7 @@ vi.mock("@/errors/report", () => ({
 
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { encode_date_cursor } = await import("$/pg/queries/helpers");
+const { banking_apps } = await import("$/pg/schema/banking");
 const { dists } = await import("$/pg/schema/dist");
 const { donations } = await import("$/pg/schema/donation");
 const { hosted_sites } = await import("$/pg/schema/hosted-sites");
@@ -73,6 +74,7 @@ beforeEach(async () => {
     settlements,
     dists,
     donations,
+    banking_apps,
     npos,
   ])
     await db().delete(tb);
@@ -234,10 +236,72 @@ describe("GET /dashboard/payouts", () => {
       next_cursor: null,
       has_bank: false,
       bank_pending: false,
+      bank_in_review: false,
+      by_hand: false,
       held: null,
       stripe_sent: null,
     });
   });
+
+  /** the first page and the one after it, of a nonprofit with two payouts */
+  const two_pages = async (id: number) => {
+    for (const i of [1, 2]) await settled_payout(id, i);
+    const page = async (q: string) =>
+      (
+        await json(
+          await payouts_route.loader(
+            site_get(id, `/dashboard/payouts?limit=1${q}`)
+          )
+        )
+      ).body;
+    const first = await page("");
+    const second = await page(`&cursor=${first.next_cursor}`);
+    expect(second.payouts).toEqual([expect.objectContaining({ id: "paid-1" })]);
+    return [first, second];
+  };
+
+  test.each([
+    [
+      "a default and one under review",
+      ["default", "under-review"],
+      false,
+      true,
+    ],
+    ["one under review and no default", ["under-review"], true, true],
+    ["a default and none under review", ["default"], false, false],
+  ] as const)(
+    "%s: what the bank flags say on every page",
+    async (_, statuses, bank_pending, bank_in_review) => {
+      const { id } = (await seed_npo(db()))!;
+      await seed_hosted_member(db(), id);
+      await db()
+        .insert(banking_apps)
+        .values(
+          statuses.map((status, i) => ({
+            id: `${301 + i}`,
+            npo_id: id,
+            status,
+          }))
+        );
+
+      for (const body of await two_pages(id))
+        expect(body).toMatchObject({ bank_pending, bank_in_review });
+    }
+  );
+
+  test.each([
+    ["manual_wire", true],
+    ["wise", false],
+  ] as const)(
+    "paid by %s: by_hand is %s on every page",
+    async (payout_method, by_hand) => {
+      const { id } = (await seed_npo(db(), { payout_method }))!;
+      await seed_hosted_member(db(), id);
+
+      for (const body of await two_pages(id))
+        expect(body.by_hand).toBe(by_hand);
+    }
+  );
 
   test("a write is 404", async () => {
     const id = await hosted_on_stripe();

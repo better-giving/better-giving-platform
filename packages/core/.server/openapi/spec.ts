@@ -1425,6 +1425,18 @@ const D_BANK_PENDING = {
   description: "No default bank, and a filed one is under review.",
 };
 
+const D_BANK_IN_REVIEW = {
+  type: "boolean",
+  description:
+    "A filed bank account is under review, with or without a default bank on file. Read a missing value as false.",
+};
+
+const D_BY_HAND = {
+  type: "boolean",
+  description:
+    "Staff send this nonprofit's payouts by hand, on no schedule, so don't promise it a payout date. Read a missing value as false.",
+};
+
 const D_METHOD_PROPS = {
   id: D_STR,
   summary: D_STR,
@@ -1675,6 +1687,8 @@ const PARTNER_DASHBOARD = {
       },
     },
     bank_pending: D_BANK_PENDING,
+    bank_in_review: D_BANK_IN_REVIEW,
+    by_hand: D_BY_HAND,
     returned: {
       ...D_RETURNED,
       description:
@@ -1740,6 +1754,8 @@ const PARTNER_DASHBOARD_PAYOUTS = {
     next_cursor: D_CURSOR,
     has_bank: { type: "boolean", description: "A default bank is on file." },
     bank_pending: D_BANK_PENDING,
+    bank_in_review: D_BANK_IN_REVIEW,
+    by_hand: D_BY_HAND,
     held: {
       ...D_HELD,
       description: `On the first page only (no \`cursor\`). ${D_HELD.description}`,
@@ -1981,6 +1997,8 @@ const PARTNER_DASHBOARD_BANKING = {
     },
     has_bank: { type: "boolean", description: "A default bank is on file." },
     bank_pending: D_BANK_PENDING,
+    bank_in_review: D_BANK_IN_REVIEW,
+    by_hand: D_BY_HAND,
     stripe: {
       type: ["object", "null"],
       description:
