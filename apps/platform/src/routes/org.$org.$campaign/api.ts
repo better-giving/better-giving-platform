@@ -121,8 +121,11 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
   const amount = prefill_amount(url.searchParams.get("amount"));
   const freq_raw = url.searchParams.get("frequency");
   const freq_parsed = safeParse(frequency, freq_raw);
-  const freq_opts = campaign.donate_frequencies ?? undefined;
-  const offered = freq_opts ?? ["one-time"];
+  // a supporter campaign stores neither: it takes gifts as its nonprofit does
+  const donate_methods = campaign.donate_methods ?? npo.donate_methods ?? null;
+  const donate_frequencies =
+    campaign.donate_frequencies ?? npo.donate_frequencies ?? null;
+  const offered = donate_frequencies ?? ["one-time"];
   const frequency_ok =
     freq_parsed.success && offered.includes(freq_parsed.output)
       ? freq_parsed.output
@@ -136,7 +139,7 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
   const now = new Date();
   return data(
     {
-      campaign,
+      campaign: { ...campaign, donate_methods, donate_frequencies },
       npo: {
         id: npo.id,
         name: npo.name,

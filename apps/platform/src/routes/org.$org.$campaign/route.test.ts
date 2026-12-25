@@ -113,7 +113,8 @@ async function campaign(
     status?: "draft" | "live" | "ended";
     ends_at?: string | null;
     campaign_type?: "monthly";
-    donate_frequencies?: ("one-time" | "monthly")[];
+    donate_methods?: null;
+    donate_frequencies?: ("one-time" | "monthly")[] | null;
   } = {}
 ) {
   const id = o.id ?? "camp-public";
@@ -127,8 +128,11 @@ async function campaign(
     ends_at: o.ends_at ?? null,
     description_pt: "[]",
     campaign_type: o.campaign_type,
-    donate_methods: ["stripe"],
-    donate_frequencies: o.donate_frequencies ?? ["one-time", "monthly"],
+    donate_methods: o.donate_methods === undefined ? ["stripe"] : null,
+    donate_frequencies:
+      o.donate_frequencies === undefined
+        ? ["one-time", "monthly"]
+        : o.donate_frequencies,
     published_at: "2026-01-01T00:00:00.000Z",
   });
   await test_db.current!.db.insert(campaign_members).values({
@@ -467,6 +471,20 @@ describe("public campaign page", () => {
     });
     const blocked = await load("https://x/org/acme/once-only");
     expect(blocked.prefill_frequency).toBeUndefined();
+  });
+
+  it("offers what its nonprofit accepts when the campaign stores no choice", async () => {
+    const npo = await org();
+    await test_db
+      .current!.db.update(npos)
+      .set({ donate_methods: ["daf"], donate_frequencies: ["one-time"] });
+    await campaign(npo.id, { donate_methods: null, donate_frequencies: null });
+
+    const data = await load("https://x/org/acme/winter?frequency=monthly");
+
+    expect(data.campaign.donate_methods).toEqual(["daf"]);
+    expect(data.campaign.donate_frequencies).toEqual(["one-time"]);
+    expect(data.prefill_frequency).toBeUndefined();
   });
 
   it("prefills amount and frequency when both are valid for the campaign", async () => {
