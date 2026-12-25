@@ -43,7 +43,7 @@ describe("IRA/QCD form: initial load", () => {
     // no cover_processing_fee switch for ira/qcd
     await expect
       .element(
-        screen.getByRole("checkbox", {
+        screen.getByRole("switch", {
           name: /cover 3rd party processing fees/i,
         })
       )

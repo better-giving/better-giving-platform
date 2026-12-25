@@ -1,6 +1,6 @@
-import { RadioGroup } from "@ark-ui/react/radio-group";
-import { Switch } from "@ark-ui/react/switch";
 import { ExtLink } from "@better-giving/ui";
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
+import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { PencilIcon } from "lucide-react";
 import {
   type ReactElement,
@@ -15,6 +15,11 @@ import { ThumbWiggle } from "./thumb-wiggle";
 
 // delay after the amount settles before the nudge fires, ms
 const NUDGE_DELAY = 500;
+
+const pct_opts = ["10", "15", "20"] as const satisfies TTipFormat[];
+
+const tip_opt =
+  "text-xs outline outline-form-secondary hover:not-data-checked:bg-form-secondary focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 data-checked:bg-form-secondary data-checked:text-form-primary data-checked:pointer-events-none select-none px-2 py-1 rounded";
 
 interface Props {
   classes?: string;
@@ -58,71 +63,48 @@ export function TipField({ classes = "", ...p }: Props) {
 
   return (
     <div
-      className={`${classes} flex has-[input:not([type=radio]):focus-within]:border-b-form-primary items-center py-1 border-y justify-between flex-wrap gap-x-3 gap-y-1`}
+      className={`${classes} flex has-[input:focus,[role=switch]:focus]:border-b-form-primary items-center py-1 border-y justify-between flex-wrap gap-x-3 gap-y-1`}
     >
-      <Switch.Root
-        checked={p.checked}
-        onCheckedChange={(e) => p.checked_changed(e.checked)}
-        className="group gap-x-1 flex items-center text-sm justify-self-start"
-      >
+      <label className="gap-x-1 flex items-center text-sm justify-self-start">
         {/* affordance nudge — hops the thumb toward on and back once, tinting
             the track secondary while hopping, after the donor settles the amount */}
-        <Switch.Control
-          className={`group text-xs flex items-center h-lh w-8 rounded-full inset-ring inset-ring-gray-7 p-1 transition-colors data-[state=checked]:bg-form-primary data-[state=checked]:inset-ring-form-primary data-focus-visible:outline-2 data-focus-visible:outline-ring data-focus-visible:outline-offset-2 data-disabled:opacity-50 ${play && !p.checked ? "bg-form-secondary" : "bg-gray-3"}`}
+        <Switch
+          checked={p.checked}
+          onCheckedChange={p.checked_changed}
+          className={`group text-xs flex items-center h-lh w-8 rounded-full inset-ring inset-ring-gray-7 p-1 transition-colors data-checked:bg-form-primary data-checked:inset-ring-form-primary focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 data-disabled:opacity-50 ${play && !p.checked ? "bg-form-secondary" : "bg-gray-3"}`}
         >
           <ThumbWiggle play={play && !p.checked} on_done={end_nudge}>
-            <Switch.Thumb
-              aria-hidden="true"
-              className="pointer-events-none inline-block h-[0.8lh] aspect-square -translate-x-0.5 rounded-full bg-surface transition-transform group-data-[state=checked]:translate-x-3.5"
-            />
+            <SwitchThumb className="pointer-events-none inline-block h-[0.8lh] aspect-square -translate-x-0.5 rounded-full bg-surface transition-transform group-data-checked:translate-x-3.5" />
           </ThumbWiggle>
-        </Switch.Control>
-        <Switch.Label
+        </Switch>
+        <span
           className={`whitespace-nowrap font-medium ${p.checked ? "" : "text-gray-11"}`}
         >
           Support free fundraising tools
-        </Switch.Label>
-        <Switch.HiddenInput />
-      </Switch.Root>
-      <RadioGroup.Root
+        </span>
+      </label>
+      <RadioGroup
         className="flex gap-x-1"
-        value={p.tip_format}
-        onValueChange={(e) => p.tip_format_changed(e.value as TTipFormat)}
+        // no option is "none", so the group holds nothing then
+        value={p.tip_format === "none" ? null : p.tip_format}
+        onValueChange={(next) => p.tip_format_changed(next as TTipFormat)}
         aria-label="Contribution amount"
       >
-        <RadioGroup.Item
-          className="text-xs outline outline-form-secondary hover:not-data-[state=checked]:bg-form-secondary data-focus-visible:outline-2 data-focus-visible:outline-ring data-focus-visible:outline-offset-2 data-[state=checked]:bg-form-secondary data-[state=checked]:text-form-primary data-[state=checked]:pointer-events-none select-none px-2 py-1 rounded"
-          value={"10" satisfies TTipFormat}
-        >
-          <RadioGroup.ItemText>10%</RadioGroup.ItemText>
-          <RadioGroup.ItemHiddenInput />
-        </RadioGroup.Item>
-        <RadioGroup.Item
-          className="text-xs outline outline-form-secondary hover:not-data-[state=checked]:bg-form-secondary data-focus-visible:outline-2 data-focus-visible:outline-ring data-focus-visible:outline-offset-2 data-[state=checked]:bg-form-secondary data-[state=checked]:text-form-primary data-[state=checked]:pointer-events-none select-none px-2 py-1 rounded"
-          value={"15" satisfies TTipFormat}
-        >
-          <RadioGroup.ItemText>15%</RadioGroup.ItemText>
-          <RadioGroup.ItemHiddenInput />
-        </RadioGroup.Item>
-        <RadioGroup.Item
-          className="text-xs outline outline-form-secondary hover:not-data-[state=checked]:bg-form-secondary data-focus-visible:outline-2 data-focus-visible:outline-ring data-focus-visible:outline-offset-2 data-[state=checked]:bg-form-secondary data-[state=checked]:text-form-primary data-[state=checked]:pointer-events-none select-none px-2 py-1 rounded"
-          value={"20" satisfies TTipFormat}
-        >
-          <RadioGroup.ItemText>20%</RadioGroup.ItemText>
-          <RadioGroup.ItemHiddenInput />
-        </RadioGroup.Item>
-        <RadioGroup.Item
-          className="text-xs outline outline-form-secondary hover:not-data-[state=checked]:bg-form-secondary data-focus-visible:outline-2 data-focus-visible:outline-ring data-focus-visible:outline-offset-2 data-[state=checked]:bg-form-secondary data-[state=checked]:text-form-primary data-[state=checked]:pointer-events-none select-none px-2 py-1 rounded flex-center"
+        {pct_opts.map((pct) => (
+          <Radio key={pct} value={pct} className={tip_opt}>
+            {pct}%
+          </Radio>
+        ))}
+        <Radio
           value={"custom" satisfies TTipFormat}
+          className={`${tip_opt} flex-center`}
         >
-          {/* the item renders a <label>; zag names the hidden radio from ItemText */}
-          <RadioGroup.ItemText>
-            <PencilIcon aria-hidden className="inline-block icon-xs " />
+          <span>
+            <PencilIcon aria-hidden className="inline-block icon-xs" />
             <span className="sr-only">Custom amount</span>
-          </RadioGroup.ItemText>
-          <RadioGroup.ItemHiddenInput />
-        </RadioGroup.Item>
-      </RadioGroup.Root>
+          </span>
+        </Radio>
+      </RadioGroup>
       {p.tip_format === "none" && (
         <p className="text-gray-11 text-sm w-full">
           <BgTxtLogoLink /> is a nonprofit and charges no platform fees. A small

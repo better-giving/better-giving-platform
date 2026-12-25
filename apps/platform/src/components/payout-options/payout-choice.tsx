@@ -1,5 +1,5 @@
-import { RadioGroup as Ark } from "@ark-ui/react/radio-group";
 import { Actions, Badge, Button } from "@better-giving/ui";
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type ReactNode, useId } from "react";
 import { Link } from "react-router";
 import { TRANSFER_COUNTRIES_COPY } from "@/stripe-connect/eligibility";
@@ -59,6 +59,7 @@ export function PayoutChoice({
 }: IPayoutChoice) {
   const heading_id = useId();
   const hint_id = useId();
+  const label_id = useId();
   const stripe_linked = is_linked(stripe_status);
   const stripe_ready = stripe_status === "ready";
   const can_continue = bank_saved || stripe_linked;
@@ -86,14 +87,15 @@ export function PayoutChoice({
         </p>
       </section>
 
-      <Ark.Root
+      <RadioGroup
+        aria-labelledby={label_id}
         value={selected}
-        onValueChange={(e) => e.value && onSelect(e.value as TPayoutOption)}
+        onValueChange={(next) => next && onSelect(next as TPayoutOption)}
         className="grid gap-3"
       >
-        <Ark.Label className="text-sm font-semibold">
+        <span id={label_id} className="text-sm font-semibold">
           How do you want to get paid?
-        </Ark.Label>
+        </span>
         {options.map((o) => (
           <OptionCard
             key={o}
@@ -110,7 +112,7 @@ export function PayoutChoice({
             {TRANSFER_COUNTRIES_COPY}.
           </p>
         )}
-      </Ark.Root>
+      </RadioGroup>
 
       {selected === "bank" && bank}
       {selected === "stripe" && stripe}
@@ -206,7 +208,7 @@ interface IOptionCard {
 
 // this card's own radio dot: a local look, not the registry `Radio`'s
 const radio_control =
-  "flex size-5 shrink-0 items-center justify-center rounded-full border border-input hover:not-data-disabled:border-input-hover bg-surface transition-colors data-[state=checked]:bg-primary data-[state=checked]:border-primary data-focus-visible:outline-2 data-focus-visible:outline-offset-2 data-focus-visible:outline-ring";
+  "group flex size-5 shrink-0 items-center justify-center rounded-full border border-input hover:not-data-disabled:border-input-hover bg-surface transition-colors data-checked:bg-primary data-checked:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 function OptionCard({
   option,
@@ -215,6 +217,8 @@ function OptionCard({
   stripe_ready,
   bank_saved,
 }: IOptionCard) {
+  const radio_id = useId();
+  const name_id = useId();
   const desc_id = useId();
   const summary = !stripe_ready
     ? option_summaries[option]
@@ -222,29 +226,34 @@ function OptionCard({
       ? BANK_SUMMARY_WITH_STRIPE
       : STRIPE_SUMMARY_READY;
   return (
-    // the label (Ark's Item) holds the radio, the option's name and its
+    // the label holds the radio, the option's name and its
     // summary; the rows sit beside it, since a label holds phrasing content
     // only. the name is the radio's, so it is no heading
-    <div className="grid gap-3 rounded-card border border-gray-7 bg-surface p-4 has-[label:hover]:not-has-data-[state=checked]:border-gray-8 has-data-[state=checked]:border-primary has-data-[state=checked]:outline-1 has-data-[state=checked]:-outline-offset-2 has-data-[state=checked]:outline-primary">
-      <Ark.Item
-        value={option}
-        className="group flex items-start gap-3 cursor-pointer"
+    <div className="grid gap-3 rounded-card border border-gray-7 bg-surface p-4 has-[label:hover]:not-has-data-checked:border-gray-8 has-data-checked:border-primary has-data-checked:outline-1 has-data-checked:-outline-offset-2 has-data-checked:outline-primary">
+      <label
+        htmlFor={radio_id}
+        className="flex items-start gap-3 cursor-pointer"
       >
         <span className="h-lh flex items-center text-lg">
-          <Ark.ItemControl className={radio_control}>
-            <span className="invisible size-2 rounded-full bg-primary-fg group-data-[state=checked]:visible" />
-          </Ark.ItemControl>
+          <Radio
+            id={radio_id}
+            value={option}
+            aria-labelledby={name_id}
+            aria-describedby={desc_id}
+            className={radio_control}
+          >
+            <span className="invisible size-2 rounded-full bg-primary-fg group-data-checked:visible" />
+          </Radio>
         </span>
         <span className="grid">
-          <Ark.ItemText className="font-display text-lg font-semibold">
+          <span id={name_id} className="font-display text-lg font-semibold">
             {option_names[option]}
-          </Ark.ItemText>
+          </span>
           <span id={desc_id} className="text-sm text-gray-11">
             {summary}
           </span>
         </span>
-        <Ark.ItemHiddenInput aria-describedby={desc_id} />
-      </Ark.Item>
+      </label>
       {expanded && (
         <div className="@container ml-8 border-t border-hairline pt-3">
           <dl className="grid gap-2 text-sm @lg:grid-cols-3 @lg:gap-x-4">

@@ -1,4 +1,3 @@
-import { Fieldset } from "@ark-ui/react/fieldset";
 import { Combo, Field, FloatingField, FloatingInput } from "@better-giving/ui";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import {
@@ -65,13 +64,13 @@ export function DonorStep({ classes = "", on_change, value }: Props) {
         sub="We'll send your donation receipt to this email."
       />
 
-      <Fieldset.Root className="grid grid-cols-2 group gap-4">
-        <Fieldset.Legend className="col-span-full label mb-3">
+      <fieldset className="grid grid-cols-2 gap-4">
+        <legend className="col-span-full label mb-3">
           Your name{" "}
           <span className="block text-sm text-gray-11 font-normal">
             as would appear in your tax receipt and donation record.
           </span>
-        </Fieldset.Legend>
+        </legend>
         <FloatingField
           required
           label="First name"
@@ -84,7 +83,7 @@ export function DonorStep({ classes = "", on_change, value }: Props) {
           input={<FloatingInput {...register("last_name")} />}
           error={errors.last_name?.message}
         />
-      </Fieldset.Root>
+      </fieldset>
 
       <Field
         label="Your employer"
@@ -185,8 +184,8 @@ function AddressFields({
   });
 
   return (
-    <Fieldset.Root className={`grid gap-4 ${classes}`}>
-      <Fieldset.Legend className="label mb-3">Your address</Fieldset.Legend>
+    <fieldset className={`grid gap-4 ${classes}`}>
+      <legend className="label mb-3">Your address</legend>
       <FloatingField
         required
         label="Street"
@@ -250,6 +249,6 @@ function AddressFields({
           />
         }
       />
-    </Fieldset.Root>
+    </fieldset>
   );
 }

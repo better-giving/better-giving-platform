@@ -52,7 +52,7 @@ describe("Crypto form: initial load", () => {
     //fee coverage disabled by default
     await expect
       .element(
-        screen.getByRole("checkbox", {
+        screen.getByRole("switch", {
           name: /cover 3rd party processing fees/i,
         })
       )
@@ -92,7 +92,7 @@ describe("Crypto form: initial load", () => {
 
     await expect
       .element(
-        screen.getByRole("checkbox", {
+        screen.getByRole("switch", {
           name: /cover 3rd party processing fees/i,
         })
       )
@@ -190,13 +190,12 @@ describe("Crypto form: initial load", () => {
 
     const screen = await render(<Form fv={fv} type="crypto" step="form" />);
 
-    // native click on the switch's hidden input — the visible control sits
-    // below the fold of the form's own scroll container, which playwright's
-    // actionability check won't resolve
-    const sw = screen.getByRole("checkbox", {
+    // native click: the switch sits below the fold of the form's own scroll
+    // container, which playwright's actionability check won't resolve
+    const sw = screen.getByRole("switch", {
       name: /support free fundraising tools/i,
     });
-    (sw.element() as HTMLInputElement).click();
+    (sw.element() as HTMLElement).click();
 
     await expect
       .element(screen.getByRole("radio", { name: /15%/i }))

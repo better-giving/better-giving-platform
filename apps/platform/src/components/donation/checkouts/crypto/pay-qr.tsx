@@ -1,6 +1,6 @@
-import { QrCode } from "@ark-ui/react/qr-code";
 import { type IToken, is_custom } from "@better-giving/crypto";
 import { Copier } from "@better-giving/ui";
+import { Qr } from "#/components/qr";
 import { logo_url } from "@/constants/common";
 
 interface Props {
@@ -18,24 +18,18 @@ export function PayQr({ classes = "", ...props }: Props) {
   const label = extra_id_label(props.token);
   return (
     <div className={`${classes} grid justify-items-center`}>
-      <QrCode.Root
-        value={props.recipient}
-        pixelSize={192}
-        className="mb-3.5 relative bg-white w-fit"
-        style={{ color: "#000" }}
-      >
-        <QrCode.Frame className="w-48 h-48 fill-current">
-          <QrCode.Pattern />
-        </QrCode.Frame>
-        <QrCode.Overlay className="bg-white p-0.5">
-          <img
-            src={logo_url(props.token.logo, is_custom(props.token.id))}
-            alt=""
-            width={20}
-            height={20}
-          />
-        </QrCode.Overlay>
-      </QrCode.Root>
+      <div className="mb-3.5">
+        <Qr value={props.recipient} className="w-48 h-48">
+          <div className="bg-white p-0.5">
+            <img
+              src={logo_url(props.token.logo, is_custom(props.token.id))}
+              alt=""
+              width={20}
+              height={20}
+            />
+          </div>
+        </Qr>
+      </div>
       {props.extraId && (
         <p className="text-sm text-warning-subtle-fg bg-warning-subtle rounded p-2 mb-3.5 max-w-xs text-center">
           Include this {label.toLowerCase()} with your transfer. Without it we

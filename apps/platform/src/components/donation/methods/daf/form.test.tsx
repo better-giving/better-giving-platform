@@ -39,7 +39,7 @@ describe("DAF form: initial load", () => {
     //fee coverage disabled by default
     await expect
       .element(
-        screen.getByRole("checkbox", {
+        screen.getByRole("switch", {
           name: /cover 3rd party processing fees/i,
         })
       )
@@ -74,7 +74,7 @@ describe("DAF form: initial load", () => {
 
     await expect
       .element(
-        screen.getByRole("checkbox", {
+        screen.getByRole("switch", {
           name: /cover 3rd party processing fees/i,
         })
       )

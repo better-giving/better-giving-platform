@@ -172,7 +172,7 @@ describe("every donate method's form keeps the same shell", () => {
       // ncn compliance: nothing is opted in on the donor's behalf
       await expect
         .element(
-          screen.getByRole("checkbox", {
+          screen.getByRole("switch", {
             name: /support free fundraising tools/i,
           })
         )
@@ -190,7 +190,7 @@ describe("every donate method's form keeps the same shell", () => {
 
       await expect
         .element(
-          screen.getByRole("checkbox", {
+          screen.getByRole("switch", {
             name: /support free fundraising tools/i,
           })
         )
