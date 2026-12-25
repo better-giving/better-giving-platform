@@ -35,6 +35,10 @@ import {
   handle_sub_cancel_failed_email,
   handle_sub_deactivated,
 } from "./handle-subscription";
+import {
+  handle_supporter_campaign_notice,
+  handle_supporter_campaign_reminder,
+} from "./handle-supporter-campaign";
 
 export { recover_npo } from "../api.q-don-dist.$npo_id/npo";
 
@@ -64,6 +68,8 @@ export const handlers: Handlers = {
   "reg-updated": handle_reg_updated,
   "sub-cancel-failed-email": handle_sub_cancel_failed_email,
   "sub-deactivated": handle_sub_deactivated,
+  "supporter-campaign-notice": handle_supporter_campaign_notice,
+  "supporter-campaign-reminder": handle_supporter_campaign_reminder,
   "tip-received": handle_tip_received,
 };
 

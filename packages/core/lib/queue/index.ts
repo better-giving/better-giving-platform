@@ -18,6 +18,8 @@ export {
   type IRegDocSentPayload,
   type ISubCancelFailedEmailPayload,
   type ISubDeactivatedPayload,
+  type ISupporterCampaignNoticePayload,
+  type ISupporterCampaignReminderPayload,
   type ITipReceivedPayload,
   type Kind,
   msg,
