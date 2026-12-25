@@ -40,8 +40,12 @@ export default function SecurityPolicy() {
       <p>
         We do not sell or rent donors' or users' personal data for money. If you
         accept analytics, advertising, or tracking cookies, the companies that
-        provide them may collect information about your visit. You can decline
-        them when our cookie notice appears.
+        provide them may collect information about your visit and what you do on
+        our pages, including our donation pages, and may receive details you
+        enter, such as your name and email address. Some of these tools can
+        record how you use a page. You can decline them when our cookie notice
+        appears. Our chat and payment providers run on our pages whether or not
+        you accept these cookies, so that you can contact us and give.
       </p>
       <p>
         The information we collect is used for purposes that include completing
@@ -70,8 +74,8 @@ export default function SecurityPolicy() {
       <h3>Access Controls</h3>
       <p>
         Access is <strong>role-based</strong>. Only accounts with a staff role
-        can open our staff tools, and only a nonprofit's own members and our
-        staff can open its dashboard.
+        can open our staff tools, and only users linked to a nonprofit's account
+        and our staff can open its dashboard.
       </p>
 
       <h3>Payment Security</h3>
@@ -82,7 +86,7 @@ export default function SecurityPolicy() {
           href="https://docs.stripe.com/security"
           className="link underline"
         >
-          PCI DSS Level 1–certified
+          PCI DSS Level 1-certified
         </ExtLink>{" "}
         processor. Donors enter their card details directly with Stripe, so full
         card numbers never reach {app_name} servers.
@@ -90,8 +94,8 @@ export default function SecurityPolicy() {
       <p>
         The form also takes PayPal and Venmo through <strong>PayPal</strong>,
         grants from donor-advised funds through <strong>Chariot</strong>, and
-        cryptocurrency through <strong>NOWPayments</strong>. Gifts of stock and
-        gifts from an IRA come to {app_name} from the donor's broker or IRA
+        most cryptocurrency through <strong>NOWPayments</strong>. Gifts of stock
+        and gifts from an IRA come to {app_name} from the donor's broker or IRA
         custodian, not through a payment processor.
       </p>
 
