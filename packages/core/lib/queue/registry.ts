@@ -246,8 +246,9 @@ interface ISupporterCampaignEnded {
   message: string | null;
 }
 
-/** beside its ids and recipient, carries only what a later write could erase;
- * the handler reads the rest when it mails */
+/** beside its event, ids and recipient, carries only the changed fields and the
+ * nonprofit's message: the row drops them when the page is withdrawn or sent
+ * again. the handler reads the rest when it mails */
 export type ISupporterCampaignNoticePayload =
   | ISupporterCampaignWaiting
   | ISupporterCampaignChangesWaiting

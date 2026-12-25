@@ -613,8 +613,9 @@ export interface IHiddenSupporterCampaign {
 }
 
 /** `request_id` is the one the admin's link names. `stale` says what became of
- * it when it isn't the one waiting; null without one. once the campaign has
- * ended it only names who approved that request: the status says the rest */
+ * it when it isn't the one waiting. without one it is null, or on a hidden page
+ * whether the page is declined or withdrawn. once the campaign has ended it only
+ * names who approved that request: the status says the rest */
 export async function sc_get_for_npo(
   npo_id: number,
   id: string,
