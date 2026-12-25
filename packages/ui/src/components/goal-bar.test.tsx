@@ -2,10 +2,12 @@ import { describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 import { GoalBar } from "./goal-bar";
 
-function range_of(el: HTMLElement) {
-  const range = el.querySelector<HTMLElement>("[data-part='range']");
-  if (!range) throw new Error("no range part");
-  return range;
+function fill_of(el: HTMLElement) {
+  const fill = el.querySelector<HTMLElement>(
+    "[data-slot='progress-indicator']"
+  );
+  if (!fill) throw new Error("no fill");
+  return fill;
 }
 
 describe("GoalBar", () => {
@@ -15,8 +17,15 @@ describe("GoalBar", () => {
         <GoalBar raised={5} goal={100_000} />
       </div>
     );
-    const range = range_of(screen.container);
-    expect(range.getBoundingClientRect().width).toBeGreaterThanOrEqual(4);
+    const fill = fill_of(screen.container);
+    expect(fill.getBoundingClientRect().width).toBeGreaterThanOrEqual(4);
+  });
+
+  test("is a named progress bar that reads its share of the goal", async () => {
+    const screen = await render(<GoalBar raised={250} goal={1000} />);
+    const bar = screen.getByRole("progressbar", { name: "Amount raised" });
+    await expect.element(bar).toHaveAttribute("aria-valuenow", "250");
+    await expect.element(bar).toHaveAttribute("aria-valuemax", "1000");
   });
 
   test("nothing raised shows no fill", async () => {
@@ -25,7 +34,7 @@ describe("GoalBar", () => {
         <GoalBar raised={0} goal={1000} />
       </div>
     );
-    expect(range_of(screen.container).getBoundingClientRect().width).toBe(0);
+    expect(fill_of(screen.container).getBoundingClientRect().width).toBe(0);
   });
 
   test("a goal of 0 renders a real width, not NaN", async () => {
@@ -36,7 +45,9 @@ describe("GoalBar", () => {
       </div>
     );
     const [empty, met] = [
-      ...screen.container.querySelectorAll<HTMLElement>("[data-part='range']"),
+      ...screen.container.querySelectorAll<HTMLElement>(
+        "[data-slot='progress-indicator']"
+      ),
     ];
     expect(empty.style.width).not.toContain("NaN");
     expect(met.style.width).not.toContain("NaN");

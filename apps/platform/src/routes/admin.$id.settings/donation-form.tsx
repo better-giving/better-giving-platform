@@ -1,4 +1,3 @@
-import { Field as BaseField } from "@ark-ui/react/field";
 import { Actions, Form as F, Increments } from "@better-giving/ui";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { useController, useFieldArray, useForm } from "react-hook-form";
@@ -153,7 +152,7 @@ export function DonationFormTab(p: Props) {
               }}
               error={errors.increments?.[idx]?.value?.message}
             />
-            <BaseField.Root className="grid grid-rows-subgrid row-span-2">
+            <div className="grid grid-rows-subgrid row-span-2">
               <textarea
                 {...register(`increments.${idx}.label`)}
                 rows={2}
@@ -165,7 +164,7 @@ export function DonationFormTab(p: Props) {
               >
                 {incs[idx].label.length}/{increment_label_max_chars}
               </p>
-            </BaseField.Root>
+            </div>
           </>
         )}
       />

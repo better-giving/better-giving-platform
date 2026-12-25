@@ -1,4 +1,4 @@
-import { Field } from "@ark-ui/react/field";
+import { Field, FieldDescription } from "@ui-sdk/react/field";
 import { describe, expect, it } from "vitest";
 import { render } from "vitest-browser-react";
 import { PasswordInput } from "./password-input";
@@ -69,6 +69,21 @@ describe("PasswordInput", () => {
       .toBeDisabled();
   });
 
+  it("shows and hides the password, and names the toggle for what it does next", async () => {
+    const screen = await render(
+      <PasswordInput name="password" label="Password" defaultValue="hunter22" />
+    );
+    const input = screen.getByLabelText("Password", { exact: true });
+    await expect.element(input).toHaveAttribute("type", "password");
+
+    await screen.getByRole("button", { name: "Show password" }).click();
+    await expect.element(input).toHaveAttribute("type", "text");
+    await expect.element(input).toHaveValue("hunter22");
+
+    await screen.getByRole("button", { name: "Hide password" }).click();
+    await expect.element(input).toHaveAttribute("type", "password");
+  });
+
   it("puts a caller's id on the input and keeps the label and toggle on it", async () => {
     const screen = await render(
       <PasswordInput id="new-pw" name="password" label="Password" />
@@ -92,13 +107,13 @@ describe("PasswordInput", () => {
   });
 
   // without an error the component must not clobber the describedby an
-  // enclosing Ark field links its helper text through
+  // enclosing field links its helper text through
   it("keeps an enclosing field's description when it has no error", async () => {
     const screen = await render(
-      <Field.Root>
+      <Field>
         <PasswordInput name="password" label="Password" />
-        <Field.HelperText>At least 8 characters</Field.HelperText>
-      </Field.Root>
+        <FieldDescription>At least 8 characters</FieldDescription>
+      </Field>
     );
 
     await expect
@@ -108,9 +123,9 @@ describe("PasswordInput", () => {
 
   it("keeps an enclosing field's invalid when it has no error", async () => {
     const screen = await render(
-      <Field.Root invalid>
+      <Field invalid>
         <PasswordInput name="password" label="Password" />
-      </Field.Root>
+      </Field>
     );
 
     await expect

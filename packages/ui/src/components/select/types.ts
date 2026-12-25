@@ -12,7 +12,7 @@ export interface Opt<T> {
    */
   item_key?: (v: T) => string;
   /**
-   * input display text + typeahead + accessible name (ark's `itemToString`);
+   * input display text + typeahead + accessible name;
    * default: identity for `T extends string`.
    *
    * named `item_text` rather than the conventional `label`: every component takes
@@ -63,12 +63,15 @@ export type Source<T> = StaticSource<T> | QuerySource<T> | AsyncSource<T>;
 export type SyncSource<T> = StaticSource<T> | QuerySource<T>;
 
 export interface FieldProps {
-  /** present → renders own Field.Root + top label. absent → inherits the caller's Field.Root. */
+  /** present → renders own `Field` + top label. absent → inherits the caller's `Field`. */
   label?: ReactNode;
   required?: boolean;
   error?: string;
   disabled?: boolean;
   placeholder?: string;
+  /** css custom props for the popup alone: the donation form's accent on the
+   * picked row, and nowhere else in the form */
+  popup_vars?: Record<string, string | undefined>;
   classes?: {
     container?: string;
     control?: string;
@@ -76,6 +79,4 @@ export interface FieldProps {
     options?: string;
     option?: string;
   };
-  /** css custom props re-applied to the portaled popup (donation-form accents) */
-  popup_vars?: Record<string, string | undefined>;
 }

@@ -389,9 +389,8 @@ variants (`translateY(1px)`, added 2026-09-02 in `746292a`), focus / focus-visib
 hover and `data-highlighted` option rows, drag-over on `FileDropzone`, `:user-invalid`,
 `MaskedInput`'s caret restoration, `Copier`'s 700ms `text-success` check, `VerifiedIcon`'s
 hover tooltip, `DrawerIcon`'s rotation transition (its endpoints are both shown), and the open
-option popups on `Combo`/`MultiCombo`/`CurrencySelector` (Ark `lazyMount` + `unmountOnExit`,
-portalled through `use_dialog_container`: the closed control carries the component's identity
-anyway).
+option popups on `Combo`/`MultiCombo`/`CurrencySelector` (UI SDK, drawn in place beside the
+trigger and unmounted while closed: the closed control carries the component's identity anyway).
 
 ## Preview scope decisions
 

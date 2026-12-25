@@ -131,7 +131,7 @@ describe("MultiCombo", () => {
 });
 
 // same gap as `Combo`: the control paints `aria-invalid` and the message sits
-// under it unlinked, because zag's input takes no describedby off the field.
+// under it unlinked unless we link it.
 describe("MultiCombo: error announcement", () => {
   test("names the message as the input's description", async () => {
     const screen = await render(

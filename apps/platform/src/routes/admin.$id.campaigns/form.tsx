@@ -1,4 +1,3 @@
-import { Field as BaseField } from "@ark-ui/react/field";
 import {
   Combo,
   DateField,
@@ -556,7 +555,7 @@ export function CampaignForm({
               }}
               error={errors.increments?.[idx]?.value?.message}
             />
-            <BaseField.Root className="grid grid-rows-subgrid row-span-2">
+            <div className="grid grid-rows-subgrid row-span-2">
               <textarea
                 {...register(`increments.${idx}.label`)}
                 rows={2}
@@ -565,7 +564,7 @@ export function CampaignForm({
               <p className="mt-1 text-left text-xs text-gray-11">
                 {incs[idx]?.label.length ?? 0}/{increment_label_max_chars}
               </p>
-            </BaseField.Root>
+            </div>
           </>
         )}
       />

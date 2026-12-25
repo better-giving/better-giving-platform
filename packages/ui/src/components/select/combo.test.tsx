@@ -35,9 +35,8 @@ function RhfHarness() {
 }
 
 describe("Combo", () => {
-  // the reason `inputValue` is left uncontrolled. zag's watch() tracks the
-  // value and re-runs syncSelectedItems, which restringifies the input text
-  // through the collection — controlling inputValue is what turns that off.
+  // the reason the input's text is left uncontrolled: UI SDK writes the
+  // value's label into it only while nothing else owns it.
   test("input text follows an externally changed value", async () => {
     const screen = await render(<RhfHarness />);
     const combo = screen.getByRole("combobox");
@@ -53,8 +52,8 @@ describe("Combo", () => {
     await expect.element(combo).toHaveValue("");
   });
 
-  // zag reverts typed-but-unselected text on click-outside only. a trigger
-  // click leaves it stale, which is what SelectedInputSync exists to fix.
+  // text that picked nothing must not sit there looking like the value,
+  // whichever way the popup was closed.
   test("closing without picking restores the selected text", async () => {
     const screen = await render(<RhfHarness />);
     const combo = screen.getByRole("combobox");
@@ -62,16 +61,15 @@ describe("Combo", () => {
     await combo.click();
     await screen.getByRole("option", { name: "Argentina" }).click();
 
-    // zag's own path: LAYER.INTERACT_OUTSIDE → revertInputValue
+    // a press outside
     await combo.fill("Den");
     await screen.getByTestId("outside").click();
     await expect.element(combo).toHaveValue("Argentina");
 
-    // the path zag leaves alone: TRIGGER.CLICK closes without reverting
+    // a press on the trigger
     await combo.fill("Bra");
     await expect.element(combo).toHaveValue("Bra");
-    // ark names the trigger "Toggle suggestions"; it is the first button here
-    await screen.getByRole("button").first().click();
+    await screen.getByRole("button", { name: "Toggle suggestions" }).click();
     await expect.element(combo).toHaveValue("Argentina");
   });
 
@@ -168,9 +166,8 @@ describe("Combo", () => {
       .toBeVisible();
   });
 
-  // zag's revert guards are all `not("allowCustomValue")`, and SelectedInputSync
-  // reverts on paths zag leaves alone — mounting it here would delete the text
-  // that IS the value.
+  // here the typed text IS the value, so no way of closing may put the old
+  // label back over it.
   test("allow_custom offers the typed text and keeps it through a close", async () => {
     const on_change = vi.fn();
     function H() {
@@ -196,19 +193,17 @@ describe("Combo", () => {
 
     await combo.click();
     await combo.fill("Ontario");
-    // `allowCustomValue` never emits a value on its own — the row does
+    // the typed text is offered as a row of its own
     await screen.getByRole("option", { name: "Ontario" }).click();
     expect(on_change).toHaveBeenCalledWith("Ontario");
     await expect.element(combo).toHaveValue("Ontario");
 
-    // the close zag leaves alone, and the one SelectedInputSync exists to
-    // cover — it has to leave a custom value where the donor typed it.
-    // ark names the trigger "Toggle suggestions"; it is the first button here
+    // closed by the trigger, with the row left unpicked
     await combo.fill("Manitoba");
     await screen.getByRole("button").first().click();
     await expect.element(combo).toHaveValue("Manitoba");
 
-    // and zag's own revert path, guarded by `not("allowCustomValue")`
+    // and by a press outside
     await combo.fill("Saskatchewan");
     await screen.getByTestId("outside").click();
     await expect.element(combo).toHaveValue("Saskatchewan");
@@ -288,7 +283,7 @@ describe("Combo over object options", () => {
       expect.objectContaining({ code: "EUR" })
     );
 
-    // a pick is not a search: zag reports `item-select`, so the query resets
+    // a pick is not a search: the text is now the value's label, so the query resets
     // and the reopened list is unfiltered again
     await screen.rerender(<Combo {...props} value={currencies[1]} />);
     await screen.getByRole("combobox").click();
@@ -416,8 +411,9 @@ describe("Combo chrome", () => {
       <Combo value={undefined} on_change={() => {}} options={countries} />
     );
     await screen.getByRole("combobox").click();
-    const popup = screen.getByRole("listbox");
-    expect(classes(popup.element())).toContain("w-(--reference-width)");
+    // the listbox is the scrolling part inside the popup's own box
+    const popup = () => screen.getByRole("listbox").element().parentElement!;
+    expect(classes(popup())).toContain("w-(--anchor-width)");
 
     await screen.rerender(
       <Combo
@@ -427,8 +423,8 @@ describe("Combo chrome", () => {
         popup_width="w-56"
       />
     );
-    expect(classes(popup.element())).toContain("w-56");
-    expect(classes(popup.element())).not.toContain("w-(--reference-width)");
+    expect(classes(popup())).toContain("w-56");
+    expect(classes(popup())).not.toContain("w-(--anchor-width)");
   });
 });
 
@@ -494,8 +490,7 @@ describe("Combo over an async source", () => {
     expect(on_change).toHaveBeenCalledWith(
       expect.objectContaining({ code: "EUR" })
     );
-    // zag reports `item-select`, and the text it leaves behind is the value,
-    // not a query — a request per selection is what this pins down
+    // the text a pick leaves behind is the value, not a query — a request per selection is what this pins down
     expect(search).toHaveBeenCalledTimes(1);
 
     search.mockClear();
@@ -642,9 +637,8 @@ describe("Combo over an async source", () => {
   });
 });
 
-// zag's combobox input carries `aria-invalid` but never points at a reason:
-// it reads only id, disabled, readOnly, required and invalid off the field
-// context, so nothing links the message to the control unless we do.
+// `aria-invalid` alone never says why: the message is drawn by our frame, not
+// by a UI SDK part, so nothing links it to the control unless we do.
 describe("Combo: error announcement", () => {
   test("names the message as the input's description", async () => {
     const screen = await render(

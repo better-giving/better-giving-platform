@@ -1,6 +1,13 @@
-import { Portal } from "@ark-ui/react/portal";
-import { createListCollection, Select } from "@ark-ui/react/select";
-import { popup_anim } from "@better-giving/ui";
+import { popup_anim, popup_text } from "@better-giving/ui";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemText,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@ui-sdk/react/select";
 import { ChevronDownIcon } from "lucide-react";
 import { use_live_params } from "#/hooks/use-live-params";
 
@@ -11,10 +18,7 @@ const LABEL: Record<FormStatusFilter, string> = {
   active: "Active",
   inactive: "Inactive",
 };
-const COLLECTION = createListCollection({
-  items: OPTS,
-  itemToString: (v) => LABEL[v],
-});
+const ITEMS = OPTS.map((v) => ({ value: v, label: LABEL[v] }));
 
 /** the Status column's header: the filter lives in the table card's header
  *  strip, so an empty result still shows the control that emptied it. */
@@ -24,40 +28,44 @@ export function StatusFilter() {
   const value: FormStatusFilter =
     raw === "active" || raw === "inactive" ? raw : "all";
   return (
-    <Select.Root
-      collection={COLLECTION}
-      value={[value]}
-      onValueChange={(e) => {
-        const v = e.value[0];
-        if (!v) return;
+    <Select<FormStatusFilter>
+      items={ITEMS}
+      value={value}
+      onValueChange={(next, d) => {
+        if (!next) return d.cancel();
         set_params((p) => {
-          p.set("status", v);
+          p.set("status", next);
           p.delete("next");
           return p;
         });
       }}
-      positioning={{ placement: "bottom-start", gutter: 4 }}
-      className="inline-flex items-center gap-1"
+      // the ends stop, and a press outside reaches what it lands on
+      loop={false}
+      modal={false}
     >
-      <Select.Label>Status</Select.Label>
-      <Select.Trigger className="inline-flex items-center gap-1 font-normal text-gray-11 cursor-pointer">
-        <Select.ValueText />
-        <ChevronDownIcon className="icon-sm" />
-      </Select.Trigger>
-      <Portal>
-        <Select.Positioner>
-          <Select.Content
-            className={`bg-popover rounded-card shadow-floating text-gray-12 min-w-28 overflow-hidden z-floating ${popup_anim}`}
-          >
-            {OPTS.map((v) => (
-              <Select.Item key={v} item={v} className="selector-opt text-sm">
-                <Select.ItemText>{LABEL[v]}</Select.ItemText>
-              </Select.Item>
-            ))}
-          </Select.Content>
-        </Select.Positioner>
-      </Portal>
-    </Select.Root>
+      <div className="inline-flex items-center gap-1">
+        <SelectLabel render={<span />}>Status</SelectLabel>
+        <SelectTrigger className="inline-flex items-center gap-1 font-normal text-gray-11 cursor-pointer">
+          <SelectValue />
+          <ChevronDownIcon className="icon-sm" />
+        </SelectTrigger>
+        {/* drawn in place, inside the header cell: `popup_text` drops the
+            header's own text style */}
+        <SelectContent
+          className={`bg-popover rounded-card shadow-floating text-gray-12 min-w-28 overflow-hidden z-floating outline-none ${popup_anim} ${popup_text}`}
+        >
+          {ITEMS.map((it) => (
+            <SelectItem<FormStatusFilter>
+              key={it.value}
+              value={it.value}
+              className="selector-opt text-sm not-forced-colors:outline-none"
+            >
+              <SelectItemText>{it.label}</SelectItemText>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </div>
+    </Select>
   );
 }
 

@@ -879,30 +879,29 @@ describe("organization — active countries (multi-combo)", () => {
     ).toBeNull();
     await screen.getByRole("option", { name: /^Canada$/i }).click();
 
-    // chip rendered in the multi-combo section (scoped — popup options share the text)
+    // the chip, by its remove button: the open list shows the same text
     await expect
-      .element(scoped.getByText("Canada", { exact: true }))
+      .element(scoped.getByRole("button", { name: "Remove Canada" }))
       .toBeVisible();
 
     // filter + select second value
     await multi_input.fill("Fran");
     await screen.getByRole("option", { name: /^France$/i }).click();
     await expect
-      .element(scoped.getByText("France", { exact: true }))
+      .element(scoped.getByRole("button", { name: "Remove France" }))
       .toBeVisible();
 
-    // Reset clears all chips. Portaled popup may render offscreen — native click bypasses viewport check
+    // Reset clears all chips. the popup may render offscreen — native click bypasses viewport check
     await multi_input.click();
     await multi_input.fill("");
     (
       screen.getByRole("button", { name: /^reset$/i }).element() as HTMLElement
     ).click();
-    // chips live in multi_section; options are portaled out — scope assertions to the section
     await expect
-      .element(scoped.getByText("Canada", { exact: true }))
+      .element(scoped.getByRole("button", { name: "Remove Canada" }))
       .not.toBeInTheDocument();
     await expect
-      .element(scoped.getByText("France", { exact: true }))
+      .element(scoped.getByRole("button", { name: "Remove France" }))
       .not.toBeInTheDocument();
 
     // refill single + submit → DB persists array

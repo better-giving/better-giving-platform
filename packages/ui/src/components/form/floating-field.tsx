@@ -1,4 +1,4 @@
-import { Field } from "@ark-ui/react/field";
+import { Field, FieldControl, FieldLabel } from "@ui-sdk/react/field";
 import type { InputHTMLAttributes, ReactNode } from "react";
 
 interface Props {
@@ -25,9 +25,16 @@ export function FloatingField({
   required,
 }: Props) {
   return (
-    <Field.Root invalid={!!error} className={`${classes} group/field relative`}>
+    <Field invalid={!!error} className={`${classes} group/field relative`}>
       {input}
-      <Field.Label data-required={required} className="label-floating">
+      <FieldLabel
+        // here, not as a prop: the part writes `data-required` itself, from a
+        // `required` this field never gives it
+        render={(part) => (
+          <label {...part} htmlFor={part.htmlFor} data-required={required} />
+        )}
+        className="label-floating"
+      >
         {label}{" "}
         {error && (
           <span
@@ -37,8 +44,8 @@ export function FloatingField({
             {error}
           </span>
         )}
-      </Field.Label>
-    </Field.Root>
+      </FieldLabel>
+    </Field>
   );
 }
 
@@ -60,7 +67,7 @@ export function FloatingInput({
   ...props
 }: IFloatingInput) {
   return (
-    <Field.Input
+    <FieldControl
       {...props}
       placeholder=""
       className={`${className} peer w-full py-2.5 text-sm rounded border border-input hover:border-input-hover bg-surface px-4 transition-colors outline-ring data-invalid:border-destructive`}

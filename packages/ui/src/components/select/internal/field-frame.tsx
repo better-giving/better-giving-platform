@@ -1,4 +1,4 @@
-import { Field } from "@ark-ui/react/field";
+import { Field, FieldLabel } from "@ui-sdk/react/field";
 import type { ReactNode } from "react";
 
 interface IFieldFrame {
@@ -6,12 +6,7 @@ interface IFieldFrame {
   required?: boolean;
   error?: string;
   /** id for the error paragraph, so the control can point `aria-describedby`
-   * at it. ark wires that itself only between `Field.Root` and
-   * `Field.ErrorText`, and zag's combobox input never reads it off the field
-   * context either way — it takes only the id, disabled, readOnly, required
-   * and invalid. so the message renders, is never named by anything, and a
-   * screen reader announces an invalid control with no reason. the caller
-   * mints the id because the caller is what owns the control element. */
+   * at it. the caller mints it because the caller owns the control element. */
   error_id?: string;
   disabled?: boolean;
   classes?: { container?: string; label?: string };
@@ -21,17 +16,16 @@ interface IFieldFrame {
 /**
  * the label + error frame around a control — the one spelling of both.
  *
- * `label` present → this owns the `Field.Root`, and the control nested below
+ * `label` present → this owns the `Field`, and the control nested below
  * inherits its ids and aria wiring. `label` absent → renders bare so the
- * control inherits the CALLER's `Field.Root` instead. never both: a nested
- * second root shadows the outer context.
+ * control inherits the CALLER's `Field` instead. never both: a nested second
+ * field shadows the outer context.
  *
- * `required` is deliberately NOT handed to `Field.Root`. ark's `useCombobox`
- * reads `required` off the field context and zag puts it on the search input
- * (`getInputProps`) — native constraint validation then swallows the form's
- * submit event, so react-hook-form never runs its resolver and no message ever
- * appears. the asterisk is the label's `data-required`; the control carries
- * `aria-required` itself; requiredness is enforced by the schema.
+ * nothing here, nor the control, is handed a native `required`: the browser's
+ * own validation would swallow the form's submit event, so react-hook-form
+ * never runs its resolver and no message ever appears. the asterisk is the
+ * label's `data-required`; the control carries `aria-required` itself;
+ * requiredness is enforced by the schema.
  */
 export function FieldFrame({ label, ...p }: IFieldFrame) {
   const container = `grid content-start ${p.classes?.container ?? ""}`;
@@ -51,15 +45,19 @@ export function FieldFrame({ label, ...p }: IFieldFrame) {
   }
 
   return (
-    <Field.Root invalid={!!p.error} disabled={p.disabled} className={container}>
-      <Field.Label
-        data-required={p.required}
+    <Field invalid={!!p.error} disabled={p.disabled} className={container}>
+      <FieldLabel
+        // here, not as a prop: the part writes `data-required` itself, from a
+        // `required` this frame never gives it
+        render={(part) => (
+          <label {...part} htmlFor={part.htmlFor} data-required={p.required} />
+        )}
         className={`label empty:hidden w-fit mb-2 ${p.classes?.label ?? ""}`}
       >
         {label}
-      </Field.Label>
+      </FieldLabel>
       {p.children}
       {err}
-    </Field.Root>
+    </Field>
   );
 }

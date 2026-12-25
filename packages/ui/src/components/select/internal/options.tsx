@@ -1,41 +1,43 @@
-import { Combobox } from "@ark-ui/react/combobox";
+import {
+  ComboboxItem,
+  ComboboxItemIndicator,
+  ComboboxList,
+} from "@ui-sdk/react/combobox";
 import type { ReactNode } from "react";
 import { option_cls } from "../classes";
 
 interface IOptions<T> {
   items: readonly T[];
   item_key: (v: T) => string;
+  item_text: (v: T) => string;
   render: (v: T) => ReactNode;
-  /**
-   * drawn on the selected row only — ark hides it on the rest, so this never
-   * needs a `values.includes()` scan per row.
-   */
+  /** drawn on the selected rows only */
   indicator?: ReactNode;
   classes?: string;
 }
 
 /**
- * the option rows for the combobox machine. owning `Combobox.Item` here is what
- * keeps `@ark-ui/react/combobox` out of the call sites: they hand over a
- * `render` for the row's body and nothing else.
+ * the listbox and its rows, for the two comboboxes. a listbox may hold only
+ * options, so a popup's action bar and status line go beside this, not in it.
  */
 export function Options<T>(p: IOptions<T>) {
   return (
-    <>
+    <ComboboxList className="outline-none">
       {p.items.map((v) => (
-        <Combobox.Item
+        <ComboboxItem<T>
           key={p.item_key(v)}
-          item={v}
+          value={v}
+          label={p.item_text(v)}
           className={`${option_cls} ${p.classes ?? ""}`}
         >
           {p.render(v)}
           {p.indicator && (
-            <Combobox.ItemIndicator className="ml-auto shrink-0">
+            <ComboboxItemIndicator className="ml-auto shrink-0">
               {p.indicator}
-            </Combobox.ItemIndicator>
+            </ComboboxItemIndicator>
           )}
-        </Combobox.Item>
+        </ComboboxItem>
       ))}
-    </>
+    </ComboboxList>
   );
 }

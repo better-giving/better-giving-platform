@@ -5,6 +5,7 @@ import { createRoutesStub } from "react-router";
 import { SWRConfig } from "swr";
 import { describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import { mswWorker } from "#/setup-tests-browser";
 import { BankDetails } from "./bank-details";
 
@@ -87,6 +88,8 @@ describe("BankDetails: currency list", () => {
       .element(screen.getByRole("option", { name: /GBP - British Pound/ }))
       .toBeVisible();
     expect(screen.getByText(FAILED, { exact: true }).query()).toBeNull();
+    // the open list has a status line of its own
+    await userEvent.keyboard("{Escape}");
     // the live region is already mounted, so a later failure is announced
     await expect.element(screen.getByRole("status")).toBeEmptyDOMElement();
   });

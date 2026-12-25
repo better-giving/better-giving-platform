@@ -213,10 +213,7 @@ async function fill_form_and_preview(
   await expect
     .element(screen.getByRole("option", { name: "Zebra Wildlife Trust" }))
     .not.toBeInTheDocument();
-  // playwright pointer click (not native DOM .click) — the option is portaled
-  // outside the dialog, and ark ui's combobox selects via the pointer path
-  // (pointerdown → item-press); a bare click() skips that and intermittently
-  // no-ops, leaving the npo field empty and blocking the preview.
+  // playwright pointer click (not native DOM .click): the path a person takes
   await screen.getByRole("option", { name: "Freegan Food Foundation" }).click();
 
   if (opts.donor_name) {
@@ -500,10 +497,7 @@ describe("settle donation — full flow", () => {
       name: "Freegan Food Foundation",
     });
     await expect.element(opt, { timeout: 3000 }).toBeVisible();
-    // playwright pointer click (not native DOM .click) — the option is
-    // portaled outside the dialog, so the inert overlay doesn't intercept,
-    // and the real pointer path is what triggers ark's
-    // onInputValueChange(reason: "item-select") flow under test.
+    // playwright pointer click (not native DOM .click): the path a person takes
     await opt.click();
 
     // user-visible outcome: input now shows the selected nonprofit's name

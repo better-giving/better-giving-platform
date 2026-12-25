@@ -452,12 +452,12 @@ describe("RecipientDetailsForm", () => {
     const trigger = screen.getByRole("combobox", { name: "Account type" });
     // the select's own label names it, with no second one beside it
     const cell = (trigger.element() as HTMLElement).closest(
-      '[data-scope="select"][data-part="root"]'
+      ':has(> [data-slot="select-label"])'
     )?.parentElement;
     // hidden ones too: an empty label is hidden and still names the trigger.
-    // the select's caption is a `[data-part="label"]` span, not a <label>
+    // the select's caption is a `[data-slot="select-label"]` span, not a <label>
     const labels = [
-      ...(cell?.querySelectorAll('label, [data-part="label"]') ?? []),
+      ...(cell?.querySelectorAll('label, [data-slot="select-label"]') ?? []),
     ];
     expect(labels.map((l) => l.textContent)).toEqual(["Account type"]);
 

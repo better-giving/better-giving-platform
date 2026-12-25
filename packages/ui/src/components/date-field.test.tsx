@@ -50,15 +50,15 @@ async function typeDate(
   };
   // the day goes last, so the date only completes (and clamps) on it
   await fill(2, year);
-  await expect.element(segments.nth(2)).toHaveTextContent(year);
+  await expect.element(segments.nth(2)).toHaveValue(year);
   await fill(0, month);
-  await expect.element(segments.nth(0)).toHaveTextContent(String(+month));
+  await expect.element(segments.nth(0)).toHaveValue(month);
   await fill(1, day);
   await userEvent.tab();
   const shown = () =>
     segments
       .elements()
-      .map((el) => el.textContent)
+      .map((el) => (el as HTMLInputElement).value)
       .join("/");
   return { changes, shown };
 }
@@ -83,7 +83,7 @@ describe("DateField minToday", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     const { changes, shown } = await typeDate("03", "14", "2026");
-    await expect.poll(shown).toBe("3/14/2026");
+    await expect.poll(shown).toBe("03/14/2026");
     expect(changes.at(-1)).toBe("2026-03-14");
   });
 
@@ -91,7 +91,7 @@ describe("DateField minToday", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     const { shown } = await typeDate("03", "13", "2026");
-    await expect.poll(shown).toBe("3/14/2026");
+    await expect.poll(shown).toBe("03/14/2026");
   });
 });
 
@@ -122,7 +122,7 @@ describe("DateField maxToday", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(EAST_NOW);
     const { changes, shown } = await typeDate("03", "15", "2026", "maxToday");
-    await expect.poll(shown).toBe("3/15/2026");
+    await expect.poll(shown).toBe("03/15/2026");
     expect(changes.at(-1)).toBe("2026-03-15");
   });
 });
@@ -133,7 +133,7 @@ function server_shown(node: React.ReactElement) {
     "text/html"
   );
   return [...doc.querySelectorAll('[role="spinbutton"]')]
-    .map((el) => el.textContent)
+    .map((el) => el.getAttribute("value"))
     .join("/");
 }
 
@@ -155,28 +155,28 @@ describe("DateField server render", () => {
   // 11:30Z is 03-13 23:30 in UTC−12 but already 03-14 00:30 in UTC−11
   test("minToday keeps a date that is today only in UTC−12", () => {
     at("2026-03-14T11:30:00Z");
-    expect(field("2026-03-13", { minToday: true })).toBe("3/13/2026");
+    expect(field("2026-03-13", { minToday: true })).toBe("03/13/2026");
   });
 
   test("minToday clamps a date before UTC−12's today up to it", () => {
     at("2026-03-14T11:30:00Z");
-    expect(field("2026-03-12", { minToday: true })).toBe("3/13/2026");
+    expect(field("2026-03-12", { minToday: true })).toBe("03/13/2026");
   });
 
   // 10:30Z is 03-15 00:30 in UTC+14 but still 03-14 23:30 in UTC+13
   test("maxToday keeps a date that is today only in UTC+14", () => {
     at("2026-03-14T10:30:00Z");
-    expect(field("2026-03-15", { maxToday: true })).toBe("3/15/2026");
+    expect(field("2026-03-15", { maxToday: true })).toBe("03/15/2026");
   });
 
   test("maxToday clamps a date past UTC+14's today down to it", () => {
     at("2026-03-14T10:30:00Z");
-    expect(field("2026-03-16", { maxToday: true })).toBe("3/15/2026");
+    expect(field("2026-03-16", { maxToday: true })).toBe("03/15/2026");
   });
 
   test("without minToday a past date is left alone", () => {
     at("2026-03-14T11:30:00Z");
-    expect(field("2026-03-12", {})).toBe("3/12/2026");
+    expect(field("2026-03-12", {})).toBe("03/12/2026");
   });
 });
 
@@ -194,17 +194,19 @@ describe("DateField sub and error description wiring", () => {
       </>
     );
 
-    const groups = screen.container.querySelectorAll(
-      "[data-part='segment-group']"
-    );
-    const with_sub = groups[0]!;
+    const month_of = (label: string) =>
+      screen
+        .getByRole("group", { name: label })
+        .getByRole("spinbutton", { name: "Month" })
+        .element();
+    const with_sub = month_of("Received");
     const sub_id = with_sub.getAttribute("aria-describedby");
     expect(sub_id).toBeTruthy();
     const sub_el = document.getElementById(sub_id!);
     expect(sub_el?.tagName).toBe("P");
     expect(sub_el?.textContent).toBe("Sets donor receipt date.");
 
-    const blank_sub = groups[1]!;
+    const blank_sub = month_of("Blank sub");
     expect(blank_sub.getAttribute("aria-describedby")).toBeNull();
   });
 
@@ -219,10 +221,8 @@ describe("DateField sub and error description wiring", () => {
       />
     );
 
-    const group = screen.container.querySelector(
-      "[data-part='segment-group']"
-    )!;
-    const ids = (group.getAttribute("aria-describedby") ?? "").split(" ");
+    const month = screen.getByRole("spinbutton", { name: "Month" }).element();
+    const ids = (month.getAttribute("aria-describedby") ?? "").split(" ");
     expect(ids).toHaveLength(2);
     const sub_el = document.getElementById(ids[0]!);
     const err_el = document.getElementById(ids[1]!);
