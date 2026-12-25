@@ -44,6 +44,21 @@ describe("Accordion", () => {
     }
   );
 
+  test("one row is open at a time", async () => {
+    const screen = await render(
+      <Accordion items={items} default_value={["fees"]} />
+    );
+    await screen
+      .getByRole("button", { name: "Can I receive a tax receipt?" })
+      .click();
+    await expect
+      .element(screen.getByText("We will email you a tax receipt."))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText("It is free to set up and use."))
+      .not.toBeVisible();
+  });
+
   test("default_value: the named row starts open and the rest stay closed", async () => {
     const screen = await render(
       <Accordion items={items} default_value={["fees"]} />

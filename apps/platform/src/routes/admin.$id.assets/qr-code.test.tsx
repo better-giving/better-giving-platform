@@ -18,3 +18,21 @@ describe("qr code centre logo", () => {
     });
   });
 });
+
+describe("qr code colour", () => {
+  it("is written on the drawing itself, which the download is made from", async () => {
+    const screen = await render(
+      <QrCode
+        profile_url="https://example.com/org/1"
+        donate_url="https://example.com/donate/1"
+      />
+    );
+    await screen.getByLabelText("Color").fill("#1d4ed8");
+    await vi.waitFor(() => {
+      const svg = screen.container.querySelector("#qr-code-svg");
+      expect(new XMLSerializer().serializeToString(svg as Node)).toContain(
+        'fill="#1d4ed8"'
+      );
+    });
+  });
+});

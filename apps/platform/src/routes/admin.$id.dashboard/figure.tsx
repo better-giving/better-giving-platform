@@ -23,7 +23,11 @@ export function Figure(props: Props) {
       <div className="flex items-center mb-2">
         <h4 className="text-sm font-medium text-gray-11">{props.title}</h4>
         {props.hover_content ? (
-          <HoverCard tip={props.hover_content}>{icon}</HoverCard>
+          <HoverCard tip={props.hover_content}>
+            <button type="button" aria-label={`About ${props.title}`}>
+              {icon}
+            </button>
+          </HoverCard>
         ) : (
           props.tooltip && <Tooltip tip={props.tooltip}>{icon}</Tooltip>
         )}

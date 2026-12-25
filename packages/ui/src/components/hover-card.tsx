@@ -1,23 +1,41 @@
-import { HoverCard as Ark } from "@ark-ui/react/hover-card";
-import { Portal } from "@ark-ui/react/portal";
+import {
+  HoverCardArrow,
+  HoverCardContent,
+  HoverCardTrigger,
+  HoverCard as UiHoverCard,
+} from "@ui-sdk/react/hover-card";
 import type { ComponentProps, ReactNode } from "react";
-import { popup_anim, popup_shell } from "./popup";
+import { popup_anim, popup_shell, popup_text } from "./popup";
 
-// no-op: arrow rendered by `HoverCard` as a sibling of `Content` inside
-// `Positioner` (see tooltip.tsx for the same pattern).
+// no-op: `Content` draws the arrow itself (see tooltip.tsx for the same
+// pattern). callers may render `<Arrow />`; it renders nothing.
 export function Arrow() {
   return null;
 }
 
+/** the card itself. the arrow sits outside its edge, so it must not clip: put
+ * `overflow-*` on an element inside it */
 export function Content({
   className = "",
+  children,
   ...props
-}: ComponentProps<typeof Ark.Content>) {
+}: ComponentProps<"div">) {
   return (
-    <Ark.Content
-      className={`${popup_anim} ${popup_shell} ${className}`}
+    <HoverCardContent
+      className={`${popup_anim} ${popup_shell} ${popup_text} ${className}`}
+      // 4px from the trigger to the arrow's box, and the 5px of that box that
+      // sits outside the card
+      sideOffset={9}
+      collisionPadding={16}
       {...props}
-    />
+    >
+      {/* turned so its top and left sides face out */}
+      <HoverCardArrow
+        dir="ltr"
+        className="absolute -inset-bs-1.5 size-2.5 rotate-45 border-bs border-s border-hairline bg-popover data-[side=top]:inset-bs-auto data-[side=top]:-inset-be-1.5 data-[side=top]:rotate-225"
+      />
+      {children}
+    </HoverCardContent>
   );
 }
 
@@ -28,22 +46,9 @@ interface Props {
 }
 export function HoverCard(props: Props) {
   return (
-    <Ark.Root
-      openDelay={100}
-      closeDelay={200}
-      lazyMount
-      unmountOnExit
-      positioning={{ gutter: 4, overflowPadding: 16 }}
-    >
-      <Ark.Trigger asChild>{props.children}</Ark.Trigger>
-      <Portal>
-        <Ark.Positioner className="[--arrow-size:10px] [--arrow-background:var(--popover)]">
-          <Ark.Arrow>
-            <Ark.ArrowTip />
-          </Ark.Arrow>
-          {props.tip}
-        </Ark.Positioner>
-      </Portal>
-    </Ark.Root>
+    <UiHoverCard delay={100} closeDelay={200}>
+      <HoverCardTrigger render={props.children} />
+      {props.tip}
+    </UiHoverCard>
   );
 }

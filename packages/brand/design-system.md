@@ -1103,8 +1103,8 @@ open*.
 still completes, still fires, and is invisible.
 
 Durations only: a 0.01ms curve has nothing to shape, so the easings are
-untouched. The marquee is outside the ladder (its duration comes from the Ark
-machine's own var) and carries its own `motion-reduce:animate-none`.
+untouched. The marquee is outside the ladder (its duration comes from its
+own length and speed) and carries its own `motion-reduce:animate-none`.
 
 ### A popup animates, on one named pair
 
