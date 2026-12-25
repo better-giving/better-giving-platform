@@ -63,7 +63,7 @@ interface ISortedRow extends ICampaignTableRow {
   created_at: string;
 }
 
-/** what waits on a live page is said beside its badge, not as a second one */
+/** what waits on a live page is plain text by its badge, not a second badge */
 function Badges({ status }: { status: TSupporterCampaignStatus }) {
   const [badge, ...more] = status_badges(status);
   return (
