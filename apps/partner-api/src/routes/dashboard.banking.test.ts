@@ -68,10 +68,11 @@ afterEach(() => {
 });
 
 let seq = 0;
-const hosted = async () => {
+const hosted = async (over: Parameters<typeof seed_npo>[1] = {}) => {
   const npo = (await seed_npo(db(), {
     name: "Bright Path Trust",
     registration_number: `EIN-BANK-${seq++}`,
+    ...over,
   }))!;
   await seed_hosted_member(db(), npo.id);
   return npo.id;
@@ -151,21 +152,52 @@ describe("GET /dashboard/banking", () => {
     expect(JSON.stringify(r.body)).not.toContain("files.test");
   });
 
-  test("no default but one under review reads bank_pending", async () => {
+  test.each([
+    [
+      "a default and one under review",
+      ["default", "under-review"],
+      { has_bank: true, bank_pending: false, bank_in_review: true },
+    ],
+    [
+      "one under review and no default",
+      ["under-review"],
+      { has_bank: false, bank_pending: true, bank_in_review: true },
+    ],
+    [
+      "a default and none under review",
+      ["default"],
+      { has_bank: true, bank_pending: false, bank_in_review: false },
+    ],
+  ] as const)("%s: what the bank flags say", async (_, statuses, flags) => {
     const id = await hosted();
-    await db().insert(banking_apps).values({
-      id: "103",
-      npo_id: id,
-      status: "under-review",
-      bank_summary: "Union ****5555",
-    });
+    await db()
+      .insert(banking_apps)
+      .values(
+        statuses.map((status, i) => ({
+          id: `${301 + i}`,
+          npo_id: id,
+          status,
+        }))
+      );
 
     const r = await json(
       await banking.loader(site_get(id, "/dashboard/banking"))
     );
 
-    expect(r.body.has_bank).toBe(false);
-    expect(r.body.bank_pending).toBe(true);
+    expect(r.body).toMatchObject(flags);
+  });
+
+  test.each([
+    ["manual_wire", true],
+    ["wise", false],
+  ] as const)("paid by %s: by_hand is %s", async (payout_method, by_hand) => {
+    const id = await hosted({ payout_method });
+
+    const r = await json(
+      await banking.loader(site_get(id, "/dashboard/banking"))
+    );
+
+    expect(r.body.by_hand).toBe(by_hand);
   });
 
   test("a member without money access gets 403; a write is 404", async () => {
