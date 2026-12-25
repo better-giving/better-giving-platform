@@ -90,8 +90,8 @@ export const guides: Record<ClientId, IGuide> = {
           browser, not in the Gemini app. Once added, it works in both.
         </p>
         <p>
-          <b>Use it to look things up.</b> To start or publish a campaign, use
-          Claude or ChatGPT.
+          <b>It can start and publish a campaign too.</b> Gemini answers in
+          text, with no Publish button, so you say yes in the chat.
         </p>
       </>
     ),

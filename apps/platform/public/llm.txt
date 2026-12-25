@@ -76,7 +76,7 @@ Google allows this only for personal Google accounts, not work or school ones, f
 4. Back in Gemini, choose Connect again.
 5. In a chat, type @Better and choose Better Giving.
 
-Only reading the account has been confirmed in Gemini. To create, edit or publish, use Claude or ChatGPT.
+Gemini can start and publish a campaign too, and say how it is doing. It answers in text, with no campaign card or Publish button: to publish, the person says yes in the chat, then chooses Allow when Gemini asks.
 
 Then ask: "Show me my published campaigns."
 

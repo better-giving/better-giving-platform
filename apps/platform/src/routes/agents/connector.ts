@@ -6,7 +6,7 @@ export const CONNECTOR_DOCS_URL = "https://app.connect.better.giving/docs";
 export const CONNECTOR_NAME = "better-giving-connector";
 export const CONNECTOR_TITLE = "Better Giving Connector";
 export const CONNECTOR_DESCRIPTION =
-  "For nonprofits: connect Claude, ChatGPT or Gemini to your own Better Giving account. Read campaigns, donation forms, donors, gifts and results. From Claude or ChatGPT, also create, edit and publish campaigns and donation forms. Requires an existing Better Giving account that runs a nonprofit. It cannot move money.";
+  "For nonprofits: connect Claude, ChatGPT or Gemini to your own Better Giving account. Read campaigns, donation forms, donors, gifts and results, and create, edit and publish campaigns and donation forms. Requires an existing Better Giving account that runs a nonprofit. It cannot move money.";
 
 /** the connector's section of every text file an assistant reads. some
  *  assistants can open those files and no web page, so it carries the whole
@@ -48,7 +48,7 @@ Google allows this only for personal Google accounts, not work or school ones, f
 4. Back in Gemini, choose Connect again.
 5. In a chat, type @Better and choose Better Giving.
 
-Only reading the account has been confirmed in Gemini. To create, edit or publish, use Claude or ChatGPT.
+Gemini can start and publish a campaign too, and say how it is doing. It answers in text, with no campaign card or Publish button: to publish, the person says yes in the chat, then chooses Allow when Gemini asks.
 
 Then ask: "Show me my published campaigns."
 

@@ -105,8 +105,8 @@ function AssistantsCard() {
         </Named>
       </span>
       <p className="text-sm/relaxed text-pretty lg:max-w-74 lg:ps-6">
-        Ask how your campaigns are doing, or start one from Claude or ChatGPT.
-        For nonprofits already on Better&nbsp;Giving.
+        Ask how your campaigns are doing, or start a new one. For nonprofits
+        already on Better&nbsp;Giving.
       </p>
       <Link
         to={href("/ai-assistants")}
