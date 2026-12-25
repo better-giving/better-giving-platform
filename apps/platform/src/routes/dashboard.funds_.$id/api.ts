@@ -67,8 +67,9 @@ export const loader = async (args: Route.LoaderArgs) => {
       ...(previewed ? await legal_facts(npo.id) : { ein: null, website: null }),
     },
     image: page.banner ?? npo.image,
-    /** the preview's story */
+    /** the preview's story and videos */
     story: previewed ? page.story : null,
+    videos: previewed ? page.videos : [],
     goal: campaign ? goal_amount(campaign.target, raised) : page_goal(page),
     raised,
     donors: row.donors,

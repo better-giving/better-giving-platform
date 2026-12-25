@@ -210,7 +210,12 @@ const CHANGES_STATEMENT =
 
 describe("opening a request", () => {
   it("gives a new page with who sent it and what approving means", async () => {
-    const request_id = await send({ target_smart: null, target_number: 4000 });
+    const videos = ["https://youtu.be/dQw4w9WgXcQ"];
+    const request_id = await send({
+      target_smart: null,
+      target_number: 4000,
+      videos,
+    });
     expect(await open()).toMatchObject({
       name: "Winter meals",
       supporter: { name: "Ada Lovell", email: "ada@test.com" },
@@ -220,6 +225,7 @@ describe("opening a request", () => {
       page: {
         image: npo.image,
         story: page.story,
+        videos,
         goal: 4000,
         address: "localhost/org/riverside/winter-meals",
       },
@@ -287,7 +293,7 @@ describe("opening a request", () => {
     const request_id = await go_live();
     expect(await open(request_id)).toMatchObject({
       notice: "Bo Reyes already approved this.",
-      page: { story: page.story },
+      page: null,
       request: null,
     });
   });
@@ -569,6 +575,52 @@ describe("who may answer", () => {
     }
     expect((await row_of()).request_id).toBe(request_id);
     expect(notices()).toEqual([]);
+  });
+
+  describe("our own staff", () => {
+    let staff: TUser;
+    beforeEach(async () => {
+      const row = await seed_user(db(), "di@better.giving", "Di", "Staff");
+      staff = { ...row, role: "admin" };
+    });
+
+    it("read a request without a way to answer it", async () => {
+      const notice = "Only an admin of Riverside Food Bank can answer this.";
+      const request_id = await send();
+      expect(await open(undefined, { as: staff })).toMatchObject({
+        notice,
+        page: { story: page.story },
+        request: null,
+      });
+      await answer("approve", request_id);
+      await send({ name: "Winter meals for all" });
+      expect(await open(undefined, { as: staff })).toMatchObject({
+        notice,
+        changes: [{ label: "Name" }],
+        request: null,
+      });
+    });
+
+    it.each(["approve", "decline"])("can't %s it", async (intent) => {
+      const request_id = await send();
+      clear_queue_events();
+      await expect(
+        answer(intent, request_id, {}, { as: staff })
+      ).rejects.toMatchObject({ status: 403 });
+      expect(await row_of()).toMatchObject({ state: "waiting", request_id });
+      expect(notices()).toEqual([]);
+    });
+
+    it("answer for a nonprofit they belong to", async () => {
+      await member(staff.id, npo.id);
+      const request_id = await send();
+      expect(await open(request_id, { as: staff })).toMatchObject({
+        notice: null,
+        request: { id: request_id },
+      });
+      await answer("approve", request_id, {}, { as: staff });
+      expect(await approvals()).toMatchObject([{ approved_by: staff.id }]);
+    });
   });
 });
 

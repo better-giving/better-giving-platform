@@ -10,7 +10,9 @@ import {
 } from "#/routes/org.$org.$campaign/format";
 import { type ISupporterPage, supporter_message } from "@/campaign/supporter";
 import { resp } from "@/helpers/https";
+import { db } from "$/pg/db";
 import { npo_get } from "$/pg/queries/npo";
+import { user_reaches_npo } from "$/pg/queries/npo-access";
 import { reg_public_ein } from "$/pg/queries/registration";
 import {
   type INpoSupporterCampaign,
@@ -70,12 +72,19 @@ async function shown_page(row: INpoSupporterCampaign, origin: string) {
     },
     image: page.banner ?? npo.image,
     story: page.story,
+    videos: page.videos,
     goal: page_goal(page),
     ends_at: page.ends_at,
     increments: page.increments,
     address: `${origin}${public_href(row)}`.replace(/^https?:\/\//, ""),
   };
 }
+
+/** whether the person is on the nonprofit's own team. our staff open any
+ * nonprofit's admin without being on it, and an answer is the nonprofit's own:
+ * approving confirms that the person can act for it */
+const answers_for = (user_id: string, npo_id: number) =>
+  user_reaches_npo(db, user_id, npo_id);
 
 const page_goal = (page: ISupporterPage) =>
   goal_amount(page.target_smart ? "smart" : page.target_number?.toString(), 0);
@@ -113,13 +122,8 @@ export const loader = async ({ context, params, url }: Route.LoaderArgs) => {
   if (stale) {
     const notice = stale_notice(stale, supporter.name);
     // a newer request opens only by asking for it, never in this one's place
-    if (request_id) {
-      const latest_to = review_href(npo_id, row.id, request_id);
-      return { ...known, notice, latest_to };
-    }
-    const page =
-      typeof stale === "object" ? await shown_page(row, url.origin) : null;
-    return { ...known, notice, page };
+    const latest_to = request_id && review_href(npo_id, row.id, request_id);
+    return { ...known, notice, latest_to };
   }
   if (row.ended) {
     const on = format_ended_date(row.ended.at);
@@ -128,6 +132,7 @@ export const loader = async ({ context, params, url }: Route.LoaderArgs) => {
   if (!request_id) throw redirect(list_href(npo_id));
 
   const kind: TKind = row.changes ? "changes" : "campaign";
+  const can_answer = await answers_for(context.get(user_ctx).id, npo_id);
   return {
     ...known,
     sent_at: row.sent_at,
@@ -138,11 +143,14 @@ export const loader = async ({ context, params, url }: Route.LoaderArgs) => {
         host_image: npo.image,
         whole_story: true,
       }),
-    request: {
-      id: request_id,
-      kind,
-      statement: approval_statement(kind, npo.name),
-    },
+    notice: can_answer ? null : `Only an admin of ${npo.name} can answer this.`,
+    request: can_answer
+      ? {
+          id: request_id,
+          kind,
+          statement: approval_statement(kind, npo.name),
+        }
+      : null,
   };
 };
 
@@ -168,6 +176,8 @@ export const action = async (args: Route.ActionArgs) => {
   );
   if (!form.success) throw resp.status(400, form.issues[0].message);
   const { intent, request_id, message } = form.output;
+  const user = args.context.get(user_ctx);
+  if (!(await answers_for(user.id, npo_id))) throw resp.status(403);
 
   const read = () => sc_get_for_npo(npo_id, id, request_id);
   const row = await read();
@@ -187,7 +197,6 @@ export const action = async (args: Route.ActionArgs) => {
     );
   }
 
-  const user = args.context.get(user_ctx);
   const done = await sc_approve({
     npo_id,
     id,

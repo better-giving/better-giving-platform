@@ -86,11 +86,16 @@ function Row({
       </th>
       <td className={`${layout} ${only_added ? "@max-lg:hidden" : ""}`}>
         <Label>{FROM_LABEL}</Label>
-        <Value value={row.from} marks={texts?.from} as="del" />
+        <Value
+          value={row.from}
+          alt="Current photo"
+          marks={texts?.from}
+          as="del"
+        />
       </td>
       <td className={`${layout} @lg:pe-0`}>
         <Label>{to_label}</Label>
-        <Value value={row.to} marks={texts?.to} as="ins" />
+        <Value value={row.to} alt="Proposed photo" marks={texts?.to} as="ins" />
       </td>
     </tr>
   );
@@ -103,10 +108,13 @@ const Label = ({ children }: { children: ReactNode }) => (
 
 function Value({
   value,
+  alt,
   marks,
   as,
 }: {
   value: TChangeValue;
+  /** names the value when it is a photo */
+  alt: string;
   marks?: IMark[];
   as: "del" | "ins";
 }) {
@@ -115,7 +123,7 @@ function Value({
     return (
       <img
         src={value.photo}
-        alt=""
+        alt={alt}
         className="aspect-video w-full max-w-60 rounded object-cover"
       />
     );
@@ -146,7 +154,7 @@ function Value({
   return (
     <div className="grid min-w-0 gap-2">
       {value.lines.map((line, i) => (
-        <p key={i} className="wrap-anywhere">
+        <p key={i} className="whitespace-pre-line wrap-anywhere">
           {line}
         </p>
       ))}

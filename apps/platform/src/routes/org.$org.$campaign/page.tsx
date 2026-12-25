@@ -12,9 +12,8 @@ import { DonorMsgs, type IDonorHighlight } from "#/components/donor-msgs";
 import { OrgFooterMinimal } from "#/components/org-page/footer";
 import { OrgHeader } from "#/components/org-page/header";
 import { RichText } from "#/components/rich-text";
-import { extract_youtube_id } from "#/components/youtube-player";
+import { CampaignVideos } from "#/components/supporter-campaign/parts";
 import { Share } from "#/routes/_app.campaigns.$fund_id/share";
-import { Video } from "#/routes/_app.campaigns.$fund_id/video";
 import type { RichTextContent } from "#/types/components";
 
 const ring =
@@ -185,9 +184,11 @@ export function CampaignPage(props: ICampaignPage) {
                   }}
                 />
               </section>
-              {props.videos.length > 0 && (
-                <Videos title={props.title} videos={props.videos} />
-              )}
+              <CampaignVideos
+                name={props.title}
+                videos={props.videos}
+                classes="order-7 lg:order-none"
+              />
             </div>
             <div
               ref={action_ref}
@@ -433,35 +434,5 @@ function Recipient(props: ICampaignPage) {
         </dl>
       )}
     </div>
-  );
-}
-
-function Videos({
-  title,
-  videos,
-}: {
-  title: string;
-  videos: ICampaignPage["videos"];
-}) {
-  return (
-    <section className="order-7 flex flex-col gap-2 lg:order-none">
-      {videos.map((video) =>
-        extract_youtube_id(video.url) ? (
-          <Video
-            key={video.url}
-            url={video.url}
-            title={
-              video.title
-                ? `Play video: ${video.title}`
-                : `Play video: ${title}`
-            }
-          />
-        ) : (
-          <ExtLink key={video.url} href={video.url} className="link">
-            {video.url}
-          </ExtLink>
-        )
-      )}
-    </section>
   );
 }

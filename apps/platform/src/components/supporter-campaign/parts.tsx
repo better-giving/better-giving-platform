@@ -1,6 +1,8 @@
-import { GoalBar, initials } from "@better-giving/ui";
+import { ExtLink, GoalBar, initials } from "@better-giving/ui";
 import { to_usd } from "@better-giving/ui/helpers";
 import { Fragment, type ReactNode } from "react";
+import { extract_youtube_id } from "#/components/youtube-player";
+import { Video } from "#/routes/_app.campaigns.$fund_id/video";
 
 /** a rare, destructive action that stays quiet beside the others */
 export const quiet_destructive =
@@ -17,20 +19,23 @@ interface ITile {
   name: string;
   /** size, corner and initials size */
   classes: string;
+  /** names the image where it is content; beside the campaign's visible name it
+   * is decoration */
+  alt?: string;
 }
 
-/** a campaign's picture beside its visible name */
-export function Tile({ src, name, classes }: ITile) {
+/** a campaign's picture */
+export function Tile({ src, name, classes, alt = "" }: ITile) {
   return (
     <span
-      aria-hidden
+      aria-hidden={src && alt ? undefined : true}
       className={`relative grid shrink-0 place-items-center overflow-hidden bg-secondary font-bold text-accent-12 ${classes}`}
     >
-      {initials(name)}
+      <span aria-hidden>{initials(name)}</span>
       {src && (
         <img
           src={src}
-          alt=""
+          alt={alt}
           className="absolute inset-0 size-full object-cover"
         />
       )}
@@ -62,6 +67,36 @@ export function Raised({ raised, goal, large }: IRaisedProgress) {
       </p>
       {goal !== null && <GoalBar raised={raised} goal={goal} />}
     </div>
+  );
+}
+
+interface ICampaignVideos {
+  /** the campaign's name, for a video without a title */
+  name: string;
+  videos: { url: string; title?: string }[];
+  classes?: string;
+}
+
+/** a campaign page's videos: a player for each one on YouTube, a link to any
+ * other */
+export function CampaignVideos(props: ICampaignVideos) {
+  if (props.videos.length === 0) return null;
+  return (
+    <section className={`flex flex-col gap-2 ${props.classes ?? ""}`}>
+      {props.videos.map(({ url, title }) =>
+        extract_youtube_id(url) ? (
+          <Video
+            key={url}
+            url={url}
+            title={`Play video: ${title || props.name}`}
+          />
+        ) : (
+          <ExtLink key={url} href={url} className="link">
+            {url}
+          </ExtLink>
+        )
+      )}
+    </section>
   );
 }
 

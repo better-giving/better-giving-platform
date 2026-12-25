@@ -30,7 +30,7 @@ export type TIntent = "withdraw" | "end" | "dismiss";
 
 export interface ICampaignStatus extends Pick<
   IPagePreview,
-  "name" | "supporter_name" | "npo" | "image" | "goal"
+  "name" | "supporter_name" | "npo" | "image" | "videos" | "goal"
 > {
   status: Exclude<TSupporterCampaignStatus, "draft">;
   /** the preview's story, while there is a preview */
@@ -160,6 +160,7 @@ export function CampaignStatus(props: ICampaignStatus) {
           npo={npo}
           image={props.image}
           story={props.story ?? "[]"}
+          videos={props.videos}
           goal={props.goal}
           ends={
             props.ends_at

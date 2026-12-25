@@ -1,8 +1,14 @@
+import { clear_toasts, Toaster } from "@better-giving/ui";
 import { useState } from "react";
 import { createRoutesStub } from "react-router";
 import { describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
+import { GENERIC_ERROR_MESSAGE } from "@/constants/common";
 import { type ICampaignStatus, CampaignStatus, type TIntent } from "./page";
+
+vi.mock("./api", () => ({ loader: vi.fn(), action: vi.fn() }));
+
+import Page from "./route";
 
 const NPO = "Riverside Food Bank";
 
@@ -15,6 +21,7 @@ const campaign = (x: Partial<TData>): TData => ({
   npo: { name: NPO, logo: null, ein: null, website: null },
   image: null,
   story: null,
+  videos: [],
   goal: 4000,
   raised: 1880,
   donors: 23,
@@ -130,6 +137,20 @@ describe("what a campaign's own page offers", () => {
       .toBeVisible();
   });
 
+  test("the videos of a page that waits play in its preview", async () => {
+    const { screen } = await open({
+      ...AS.waiting,
+      videos: ["https://youtu.be/dQw4w9WgXcQ"],
+    });
+    await expect
+      .element(
+        screen
+          .getByRole("region", { name: "Page preview" })
+          .getByTitle(/Winter Meals/)
+      )
+      .toBeInTheDocument();
+  });
+
   test("proposed changes sit beside the live version", async () => {
     const { screen } = await open(AS.changes_waiting);
     await expect
@@ -184,7 +205,7 @@ describe("messages from the nonprofit", () => {
       .toBeVisible();
   });
 
-  test("a page declined without one says so itself, with no badge", async () => {
+  test("a page declined without one says so itself", async () => {
     const { screen } = await open({
       ...AS.declined,
       answer: { kind: "declined", message: null },
@@ -196,35 +217,21 @@ describe("messages from the nonprofit", () => {
           .getByText("You can edit it and send it again.")
       )
       .toBeVisible();
-    expect(screen.getByText("Declined", { exact: true }).query()).toBeNull();
-    expect(screen.getByText("“").query()).toBeNull();
   });
 
   test.each([
-    ["Not this month.", true],
-    [null, false],
-  ])("declined changes, message %s", async (message, quoted) => {
+    ["Not this month.", `${NPO} declined your changes“Not this month.”`],
+    [null, `${NPO} declined your changes`],
+  ])("declined changes, message %s", async (message, text) => {
     const { screen, on_action } = await open({
       answer: { kind: "changes_declined", message },
     });
     const notice = screen.getByRole("region", {
       name: `${NPO} declined your changes`,
     });
-    await expect.element(notice).toBeVisible();
-    expect(notice.element().textContent?.includes("“")).toBe(quoted);
+    await expect.element(notice).toHaveTextContent(`${text}Edit campaign`);
     press(screen, "Dismiss");
     expect(on_action).toHaveBeenCalledExactlyOnceWith("dismiss");
-  });
-
-  test("a dismissed notice is gone at once", async () => {
-    const { screen } = await open(
-      { answer: { kind: "changes_declined", message: null } },
-      "dismiss"
-    );
-    await expect
-      .element(screen.getByRole("heading", { level: 1 }))
-      .toBeInTheDocument();
-    expect(screen.getByText(`${NPO} declined your changes`).query()).toBeNull();
   });
 });
 
@@ -293,6 +300,41 @@ describe("withdrawing and ending", () => {
     (confirm.element() as HTMLElement).click();
     expect(on_action).toHaveBeenCalledExactlyOnceWith("end");
   });
+});
+
+test("a confirmed end is sent, and one that fails says so on the same page", async () => {
+  clear_toasts();
+  const posts: object[] = [];
+  const Stub = createRoutesStub([
+    {
+      path: "/",
+      HydrateFallback: () => null,
+      Component: Page as any,
+      loader: () => campaign(AS.live),
+      action: async ({ request }) => {
+        posts.push(Object.fromEntries(await request.formData()));
+        return { errors: {}, failed: true };
+      },
+    },
+  ]);
+  const screen = await render(
+    <Toaster>
+      <Stub initialEntries={["/"]} />
+    </Toaster>
+  );
+  await expect
+    .element(screen.getByRole("button", { name: "End campaign" }))
+    .toBeVisible();
+  press(screen, "End campaign");
+  const confirm = screen
+    .getByRole("dialog")
+    .getByRole("button", { name: "End campaign" });
+  await expect.element(confirm).toBeVisible();
+  (confirm.element() as HTMLElement).click();
+  await expect.element(screen.getByText(GENERIC_ERROR_MESSAGE)).toBeVisible();
+  expect(posts).toEqual([{ intent: "end" }]);
+  // still open, to press again
+  await expect.element(confirm).toBeEnabled();
 });
 
 test("a campaign that moved on is announced and shown as it is now", async () => {

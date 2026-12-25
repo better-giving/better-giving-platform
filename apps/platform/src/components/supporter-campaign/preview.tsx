@@ -1,8 +1,7 @@
 import { Avatar } from "@better-giving/ui";
-import { type ReactNode, useId, useMemo } from "react";
+import { type ReactNode, useId } from "react";
 import { RichText, to_content } from "#/components/rich-text";
-import { to_document } from "@/helpers/portable-text";
-import { LabeledRows, Raised, Tile } from "./parts";
+import { CampaignVideos, LabeledRows, Raised, Tile } from "./parts";
 
 export interface IPagePreview {
   heading: string;
@@ -19,33 +18,19 @@ export interface IPagePreview {
   image: string | null;
   /** portable text json */
   story: string;
+  /** their addresses */
+  videos: string[];
   goal: number | null;
   /** "Ends Jan 31, 2027", where nothing beside the preview says it */
   ends?: string;
   classes?: string;
 }
 
-/** the story with its links as plain words */
-function unlinked(story: string): string {
-  return JSON.stringify(
-    to_document(story).map((block) =>
-      Array.isArray(block.markDefs)
-        ? {
-            ...block,
-            markDefs: block.markDefs.filter(
-              (d: { _type: string }) => d._type !== "link"
-            ),
-          }
-        : block
-    )
-  );
-}
-
-/** a campaign page as donors would see it, with nothing in it to press */
+/** a campaign page as donors would see it: its links and videos work, and there
+ * is nothing to give or share with */
 export function PagePreview(props: IPagePreview) {
   const heading_id = useId();
   const { npo } = props;
-  const story = useMemo(() => to_content(unlinked(props.story)), [props.story]);
   return (
     <section
       aria-labelledby={heading_id}
@@ -78,15 +63,21 @@ export function PagePreview(props: IPagePreview) {
               <Tile
                 src={props.image}
                 name={props.name}
+                alt={props.name}
                 classes="order-2 aspect-video w-full rounded text-3xl"
               />
               <RichText
                 readOnly
-                content={story}
+                content={to_content(props.story)}
                 classes={{
                   container: "order-3 min-w-0 wrap-anywhere",
                   field: "flex w-full flex-col gap-4 leading-relaxed",
                 }}
+              />
+              <CampaignVideos
+                name={props.name}
+                videos={props.videos.map((url) => ({ url }))}
+                classes="order-3 min-w-0 wrap-anywhere"
               />
             </Column>
             <Column>

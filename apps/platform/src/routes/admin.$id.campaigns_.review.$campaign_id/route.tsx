@@ -163,24 +163,24 @@ export default function Page({ loaderData }: Route.ComponentProps) {
           <div className="contents @4xl:sticky @4xl:top-8 @4xl:flex @4xl:flex-col @4xl:gap-6">
             {supporter && (
               <div className="order-first grid gap-6">
-                <Asker
-                  {...supporter}
-                  changes_sent={is_changes ? data.sent_at : null}
-                />
+                <Asker {...supporter} changes_sent={changes && data.sent_at} />
                 {page && <Facts page={page} sent_at={data.sent_at} />}
               </div>
             )}
             {request && (
               <div className="grid gap-4 @max-4xl:sticky @max-4xl:bottom-0 @max-4xl:z-sticky @max-4xl:-mx-4 @max-4xl:-mb-4 @max-4xl:border-t @max-4xl:border-hairline @max-4xl:bg-background @max-4xl:px-4 @max-4xl:pt-4 @max-4xl:pbe-[calc(--spacing(4)+env(safe-area-inset-bottom,0px))] md:@max-4xl:-mx-10 md:@max-4xl:-mb-8 md:@max-4xl:px-10">
-                <p className="text-sm text-pretty wrap-anywhere @4xl:text-base">
-                  {request.statement}
-                </p>
-                <p
-                  role="status"
-                  className="text-sm font-medium text-pretty wrap-anywhere text-destructive-subtle-fg empty:hidden"
-                >
-                  {problem}
-                </p>
+                <div>
+                  <p className="text-sm text-pretty wrap-anywhere @4xl:text-base">
+                    {request.statement}
+                  </p>
+                  {/* in the page while empty, or its first text goes unread */}
+                  <p
+                    role="status"
+                    className="text-sm font-medium text-pretty wrap-anywhere text-destructive-subtle-fg not-empty:mt-4"
+                  >
+                    {problem}
+                  </p>
+                </div>
                 <div className="flex gap-3 *:flex-auto">
                   <Button
                     variant="secondary"

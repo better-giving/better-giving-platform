@@ -163,13 +163,15 @@ describe("a campaign's own page", () => {
   });
 
   it("gives the sent page, with the nonprofit's image when it has no photo", async () => {
-    await send({ ...page, target_smart: null, target_number: 4000 });
+    const videos = ["https://youtu.be/dQw4w9WgXcQ"];
+    await send({ ...page, target_smart: null, target_number: 4000, videos });
     expect(await open()).toMatchObject({
       status: "waiting",
       name: "Winter meals",
       supporter_name: "Ada Lovell",
       image: npo.image,
       story: page.story,
+      videos,
       goal: 4000,
       npo: { name: npo.name },
     });
@@ -183,6 +185,14 @@ describe("a campaign's own page", () => {
       raised: 0,
       donors: 0,
     });
+  });
+
+  it("puts the nonprofit's number in the address while it has no link name", async () => {
+    await db().update(npos).set({ slug: null }).where(eq(npos.id, npo.id));
+    await go_live();
+    expect((await open()).public_url).toBe(
+      `http://localhost/org/${npo.id}/winter-meals`
+    );
   });
 
   it("gives the fields that changed while changes wait, beside the live page", async () => {

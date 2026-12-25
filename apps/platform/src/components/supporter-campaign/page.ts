@@ -6,7 +6,8 @@ import {
   type TSupporterCampaignStatus,
   type TSupporterPageField,
 } from "@/campaign/supporter";
-import { to_text } from "@/helpers/portable-text";
+import { to_document, to_text } from "@/helpers/portable-text";
+import { is_absolute_web_href } from "@/helpers/safe-href";
 
 /** which of `a` and `b` stay, by the longest run they share in order */
 function kept(a: string[], b: string[]): { a: boolean[]; b: boolean[] } {
@@ -118,6 +119,72 @@ export function sentence_changes(
   return { removed: changed(a, keep.a), added: changed(b, keep.b) };
 }
 
+type TBlock = ReturnType<typeof to_document>[number];
+
+interface IMarkDef {
+  _key: string;
+  _type: string;
+  href?: unknown;
+}
+
+const link_defs = (block: TBlock) =>
+  ((block.markDefs ?? []) as IMarkDef[]).filter((x) => x._type === "link");
+
+/** a block's text, cut where its marks change */
+const spans = (block: TBlock) =>
+  (block.children as { text?: string; marks?: string[] }[]).map((x) => ({
+    text: x.text ?? "",
+    marks: x.marks ?? [],
+  }));
+
+export interface IStoryLink {
+  words: string;
+  href: string;
+}
+
+/** a story's links as its page shows them: text whose address is not a web
+ * address is no link there */
+export function story_links(story: string): IStoryLink[] {
+  return to_document(story).flatMap((block) => {
+    const hrefs = new Map(
+      link_defs(block)
+        .filter((x) => is_absolute_web_href(x.href))
+        .map((x) => [x._key, String(x.href).trim()])
+    );
+    const links: IStoryLink[] = [];
+    let open: string | undefined;
+    for (const { text, marks } of spans(block)) {
+      const key = marks.find((x) => hrefs.has(x));
+      const last = links.at(-1);
+      // bold or italic words cut one link into several spans
+      if (key && key === open && last) last.words += text;
+      else if (key) links.push({ words: text, href: hrefs.get(key)! });
+      open = key;
+    }
+    return links;
+  });
+}
+
+/** a story's words with their formatting, and nothing of their links */
+function formatting(story: string): string {
+  const blocks = to_document(story).map((block) => {
+    const links = new Set(link_defs(block).map((x) => x._key));
+    const runs: { text: string; marks: string }[] = [];
+    for (const { text, marks } of spans(block)) {
+      if (!text) continue;
+      const own = marks
+        .filter((x) => !links.has(x))
+        .sort()
+        .join();
+      const last = runs.at(-1);
+      if (last?.marks === own) last.text += text;
+      else runs.push({ text, marks: own });
+    }
+    return [block.style, block.listItem, block.level, runs];
+  });
+  return JSON.stringify(blocks);
+}
+
 /** one side of a changed field: its lines, or words for having none */
 export type TChangeValue =
   | { lines: string[]; empty?: string }
@@ -164,7 +231,15 @@ const LINES: Record<
   increments: (p) => p.increments.map(increment_line),
 };
 
-function story_row(from: string, to: string): Omit<IChangeRow, "label"> {
+/** a link's words, and its address on the line under them */
+const link_line = (x: IStoryLink) =>
+  [x.words.trim(), x.href].filter(Boolean).join("\n");
+
+const lines_or_none = (lines: string[]): TChangeValue => ({
+  lines: lines.length ? lines : [NONE],
+});
+
+function sentences_row(from: string, to: string): Omit<IChangeRow, "label"> {
   const { removed, added } = sentence_changes(from, to);
   if (removed.length === 0 && added.length === 0) {
     return {
@@ -180,9 +255,44 @@ function story_row(from: string, to: string): Omit<IChangeRow, "label"> {
   };
 }
 
+/** the story's rows: its links when any differs, and its text. the text gives
+ * its changed sentences, or all of both versions with `whole_story` */
+function story_rows(
+  from: string,
+  to: string,
+  whole_story?: boolean
+): IChangeRow[] {
+  const rows: IChangeRow[] = [];
+  const was = story_links(from).map(link_line);
+  const now = story_links(to).map(link_line);
+  if (JSON.stringify(was) !== JSON.stringify(now)) {
+    rows.push({
+      label: "Links",
+      from: lines_or_none(was),
+      to: lines_or_none(now),
+    });
+  }
+  const a = to_text(from);
+  const b = to_text(to);
+  const label = FIELD_LABEL.story;
+  if (a !== b && whole_story) {
+    rows.push({
+      label,
+      from: { lines: paragraphs(a) },
+      to: { lines: paragraphs(b) },
+    });
+  } else if (
+    a !== b ||
+    rows.length === 0 ||
+    formatting(from) !== formatting(to)
+  ) {
+    rows.push({ label, ...sentences_row(a, b) });
+  }
+  return rows;
+}
+
 /** a row for each field two versions differ in, in the form's order but for the
- * story: it is the longest, so it comes last. the story gives its changed
- * sentences, or all of both versions with `whole_story` */
+ * story: it is the longest, so it comes last, after its links */
 export function change_rows(
   from: ISupporterPage,
   to: ISupporterPage,
@@ -193,7 +303,10 @@ export function change_rows(
     ...fields.filter((x) => x !== "story"),
     ...fields.filter((x) => x === "story"),
   ];
-  return in_order.map((field) => {
+  return in_order.flatMap((field): IChangeRow | IChangeRow[] => {
+    if (field === "story") {
+      return story_rows(from.story, to.story, opts.whole_story);
+    }
     const label = FIELD_LABEL[field];
     if (field === "banner") {
       const photo = (p: ISupporterPage) => ({
@@ -201,20 +314,7 @@ export function change_rows(
       });
       return { label, from: photo(from), to: photo(to) };
     }
-    if (field === "story") {
-      const a = to_text(from.story);
-      const b = to_text(to.story);
-      if (!opts.whole_story || a === b) return { label, ...story_row(a, b) };
-      return {
-        label,
-        from: { lines: paragraphs(a) },
-        to: { lines: paragraphs(b) },
-      };
-    }
-    const lines = (p: ISupporterPage) => {
-      const x = LINES[field](p);
-      return { lines: x.length ? x : [NONE] };
-    };
+    const lines = (p: ISupporterPage) => lines_or_none(LINES[field](p));
     return { label, from: lines(from), to: lines(to) };
   });
 }
