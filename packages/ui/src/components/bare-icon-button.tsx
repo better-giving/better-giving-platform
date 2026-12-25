@@ -115,7 +115,9 @@ export function BareIconButton({
   );
 }
 
-const stop = (e: MouseEvent) => {
-  e.preventDefault();
+const stop = (e: MouseEvent<HTMLButtonElement>) => {
+  // the tooltip skips a prevented press, and a tap is how a touch user reads
+  // the tip: prevent only a press that would submit or reset a form
+  if (e.currentTarget.type !== "button") e.preventDefault();
   e.stopPropagation();
 };

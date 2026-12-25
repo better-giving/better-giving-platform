@@ -1,3 +1,6 @@
+/* first, so the UI SDK parts' own few rules sit in a layer under everything
+   else and any style of ours wins over them */
+@import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
 /* the faces ship with the design system, but its style layer does not import
    them: an app imports fonts.css itself, beside styles.css */

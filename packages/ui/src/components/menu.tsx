@@ -1,37 +1,49 @@
-import { Menu as ArkMenu } from "@ark-ui/react/menu";
-import { Portal } from "@ark-ui/react/portal";
+import {
+  MenuContent,
+  MenuGroupLabel,
+  MenuTrigger,
+  Menu as UiMenu,
+  MenuCheckboxItem as UiMenuCheckboxItem,
+  MenuGroup as UiMenuGroup,
+  MenuItem as UiMenuItem,
+} from "@ui-sdk/react/menu";
 import {
   createContext,
   type ReactElement,
   type ReactNode,
   type Ref,
+  type RefObject,
   useCallback,
   useContext,
-  useEffect,
   useId,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { Link, type LinkProps } from "react-router";
-import { use_theme_host } from "../helpers/theme-host";
-import { popup_anim } from "./popup";
+import { held_anchor, read_anchor } from "../helpers/held-anchor";
+import { popup_anim, popup_text } from "./popup";
 
 /** full literal class strings, never composed: tailwind v4 is a jit over
  *  source text. the panel is the floating shell (popover fill, hairline edge,
- *  floating shadow, card corner) at 8px in, 12rem to 20rem wide and never
- *  wider than the viewport less 16px, at most 24rem tall and never taller than
- *  the viewport less 16px: past that a `MenuScroller` in it scrolls, or the
- *  panel itself does. a grid's rows never shrink under its max height, so with
- *  a scroller the panel is a flex column, the same stack, whose scroller does. */
-const content_class = `${popup_anim} grid has-[>[data-menu-scroller]]:flex has-[>[data-menu-scroller]]:flex-col inline-max min-inline-48 max-inline-[min(--spacing(80),calc(100vw-(--spacing(4))))] max-block-[min(--spacing(96),calc(100dvh-(--spacing(4))))] overflow-y-auto overscroll-contain gap-0.5 rounded-card border border-hairline bg-popover p-2 text-gray-12 shadow-floating outline-none z-floating`;
+ *  floating shadow, card corner) at 8px in, at most 24rem tall and never
+ *  taller than the viewport less 16px: past that a `MenuScroller` in it
+ *  scrolls, or the panel itself does. a grid's rows never shrink under its max
+ *  height, so with a scroller the panel is a flex column, the same stack, whose
+ *  scroller does. */
+const content_class = `${popup_anim} ${popup_text} grid has-[>[data-menu-scroller]]:flex has-[>[data-menu-scroller]]:flex-col max-block-[min(--spacing(96),calc(100dvh-(--spacing(4))))] overflow-y-auto overscroll-contain gap-0.5 rounded-card border border-hairline bg-popover p-2 text-gray-12 shadow-floating outline-none`;
+/** 12rem to 20rem wide, and never wider than the viewport less 16px */
+const own_width =
+  "inline-max min-inline-48 max-inline-[min(--spacing(80),calc(100vw-(--spacing(4))))]";
+/** the anchor's width, measured at each placement */
+const anchor_width = "inline-(--anchor-width)";
 
-/** zag highlights a row under the pointer and under the arrow keys alike
- *  (`data-highlighted`), while focus stays on the panel. the ring is the
- *  keyboard's, 2px inside the row: the panel carries `data-pointer` from the
- *  pointer's last move until the next key. a disabled row is skipped by the
- *  arrows and never highlighted. */
+/** UI SDK focuses and highlights a row under the pointer and under the arrow
+ *  keys alike (`data-highlighted`). the ring is the keyboard's, 2px inside the
+ *  row: the panel carries `data-pointer` from the pointer's last move or press
+ *  until the next key. a disabled row is never highlighted. */
 const row_states = [
+  "[outline-style:none]",
   "[&_svg]:size-4 [&_svg]:shrink-0",
   "in-[[role=menu]:not([data-pointer])]:data-highlighted:outline-2 in-[[role=menu]:not([data-pointer])]:data-highlighted:-outline-offset-2 in-[[role=menu]:not([data-pointer])]:data-highlighted:outline-ring",
   // forced colors drop the highlight's fill: the select item's CanvasText ring
@@ -54,22 +66,24 @@ const tone_class = {
     "text-destructive-subtle-fg [&_svg]:text-destructive-subtle-fg data-highlighted:bg-destructive-subtle",
 };
 
-/** zag puts focus back on the trigger after Escape, but after a selection
- *  under a controlled `open` it can leave it on the closing panel, and then on
- *  <body> once the panel unmounts. focus that landed somewhere real (a click
- *  on another field) is left there. */
-const return_focus = (trigger: HTMLElement | null, panel: HTMLElement | null) =>
+/** a press outside gives focus back to the trigger, even from a field or a
+ *  button, where the library would leave it. not when the press opened another
+ *  popup, which has taken focus by the next frame. */
+const return_focus = (trigger: HTMLElement | null) =>
   requestAnimationFrame(() => {
-    if (!trigger?.isConnected) return;
-    const doc = trigger.ownerDocument;
-    const active = doc.activeElement;
-    if (!active || active === doc.body || panel?.contains(active))
-      trigger.focus({ preventScroll: true });
+    const popup = document.activeElement?.closest(
+      "[popover], dialog, [role=dialog]"
+    );
+    if (!popup || popup.contains(trigger))
+      trigger?.focus({ preventScroll: true });
   });
 
 /** the header's id, which describes the panel, and its presence */
 type HeaderSlot = { id: string; set_shown: (shown: boolean) => void };
 const HeaderContext = createContext<HeaderSlot | null>(null);
+
+/** `close_on_select`, which UI SDK takes on each row */
+const CloseContext = createContext(true);
 
 /** a surface that closes behind a chosen row (the app shell's drawer) provides
  *  this: a `MenuItem` that is no link hands it its `onSelect`, which runs once
@@ -84,7 +98,9 @@ type Props = {
   /** the button that opens the menu: one element that spreads the props it
    *  gets onto its `<button>` (a `BareIconButton`, a `Button`, an
    *  `Avatar as="button"`). it gets `aria-haspopup="menu"`, `aria-expanded`
-   *  and `aria-controls`; the panel is named by it. */
+   *  and `aria-controls`; the panel is named by it. with `aria-disabled` or
+   *  `is_loading` on this element no press or key opens the menu, and an open
+   *  one stays open. */
   trigger: ReactElement;
   /** `MenuItem`, `MenuCheckboxItem`, `MenuGroup`, `MenuScroller`,
    *  `MenuSeparator` and `MenuHeader`. */
@@ -93,6 +109,17 @@ type Props = {
    *  trigger, `top-start` above a sidebar's account button.
    *  @default "bottom-end" */
   placement?: Placement;
+  /** the open panel stays where it opened while the page around its trigger
+   *  changes, for rows whose choice moves the trigger: a row under the pointer
+   *  is then still under it after the page shifts. it follows the reader's
+   *  scroll, and goes back to its trigger when the window changes size and each
+   *  time it opens. @default false */
+  hold_place?: boolean;
+  /** the element whose two side edges the panel takes, 4px under it, in place
+   *  of the trigger's end and the panel's own width: the row the trigger sits
+   *  in, for a panel as wide as that row. without one, or while its ref is
+   *  empty, the trigger places the panel. */
+  anchor?: RefObject<HTMLElement | null>;
   /** controlled open state, with `onOpenChange`. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -109,14 +136,17 @@ type Props = {
   ref?: Ref<HTMLButtonElement>;
 };
 
-/** a menu of actions on Ark UI, always rendered in a portal: a card's
- *  `overflow: hidden` never clips it. the arrow keys, Home and End move the
- *  highlight and skip disabled rows, typing jumps to a label, Enter and Space
- *  select, Escape and Tab close it and focus returns to the trigger. */
+/** a menu of actions on UI SDK, drawn beside its trigger in the browser's top
+ *  layer: a card's `overflow: hidden` never clips it. the arrow keys, Home and
+ *  End move the highlight and skip disabled rows, typing jumps to a label,
+ *  Enter and Space select, Escape and Tab close it and focus returns to the
+ *  trigger. */
 export function Menu({
   trigger,
   children,
   placement = "bottom-end",
+  hold_place = false,
+  anchor,
   open,
   onOpenChange,
   close_on_select = true,
@@ -126,81 +156,127 @@ export function Menu({
 }: Props) {
   const [is_open, set_open] = useState(false);
   const shown = open ?? is_open;
-  const theme = use_theme_host(shown);
   const header_id = useId();
-  const label_id = useId();
   const [described, set_described] = useState(false);
   const [header] = useState<HeaderSlot>(() => ({
     id: header_id,
     set_shown: set_described,
   }));
+  const button = useRef<HTMLButtonElement>(null);
+  const hold = useRef(held_anchor());
+  // each opening starts afresh, one the app asks for too. a cleanup runs before
+  // the effects of the same commit, so before the panel is placed
+  useLayoutEffect(() => {
+    if (shown) return;
+    return () => {
+      hold.current = held_anchor();
+    };
+  }, [shown]);
+  // an open panel's anchor can change (a row's at a breakpoint), and it is read
+  // at each frame while the panel is open
+  const latest = useRef({ anchor, hold_place });
+  useLayoutEffect(() => {
+    latest.current = { anchor, hold_place };
+  });
+  const [placed_by] = useState(() => ({
+    getBoundingClientRect: () => {
+      const el = latest.current.anchor?.current ?? button.current;
+      if (!el) return new DOMRect();
+      if (!latest.current.hold_place) return el.getBoundingClientRect();
+      const now = read_anchor(el);
+      // the menu opens on the press, with its trigger still drawn 1px down
+      now.box.y -=
+        Number.parseFloat(getComputedStyle(el).translate.split(" ")[1]) || 0;
+      const { x, y, width, height } = hold.current(now);
+      return new DOMRect(x, y, width, height);
+    },
+  }));
   const set = (next: boolean) => {
     set_open(next);
     onOpenChange?.(next);
   };
-  const anchor_ref = useCallback(
+  const button_ref = useCallback(
     (el: HTMLButtonElement | null) => {
-      theme.anchor.current = el;
+      button.current = el;
       if (typeof ref === "function") ref(el);
       else if (ref) ref.current = el;
     },
-    [ref, theme.anchor]
+    [ref]
   );
+  // `is_loading` is `Button`'s and `BareIconButton`'s, which write their
+  // `aria-disabled` inside
+  const { "aria-disabled": aria_disabled, is_loading } = trigger.props as {
+    "aria-disabled"?: boolean | "true" | "false";
+    is_loading?: boolean;
+  };
+  const [side, align] = placement.split("-") as [
+    "top" | "bottom",
+    "start" | "end",
+  ];
   return (
-    <ArkMenu.Root
+    <UiMenu
       open={shown}
-      onOpenChange={(d) => {
-        // before zag moves focus into the panel
-        if (d.open) theme.place();
-        else return_focus(theme.anchor.current, theme.host.current);
-        set(d.open);
+      onOpenChange={(next, { reason, cancel }) => {
+        // a menu stays open while the reader looks at another window
+        if (reason === "window-blur") return cancel();
+        if (reason === "outside-press") return_focus(button.current);
+        set(next);
       }}
-      // fixed: a theme scope may clip with overflow, where body never did
-      positioning={{ placement, gutter: 4, strategy: "fixed" }}
-      closeOnSelect={close_on_select}
-      // Enter on a link row. zag's own default dispatches a click that does
-      // not bubble, so React never sees it, the router's `Link` does not
-      // intercept it and the browser loads the page. click() bubbles
-      navigate={({ node }) => node.click()}
-      lazyMount
-      unmountOnExit
+      // the ends stop, and a press outside reaches what it lands on
+      loop={false}
+      modal={false}
     >
-      <ArkMenu.Trigger ref={anchor_ref} asChild>
-        {trigger}
-      </ArkMenu.Trigger>
-      <Portal container={theme.host}>
-        <ArkMenu.Positioner>
-          <ArkMenu.Content
-            className={`${content_class} ${classes}`}
-            // the header is no row, so the reader's menu mode skips it: its
-            // text reaches the reader as the panel's description
-            aria-describedby={described ? header_id : undefined}
-            // zag names the panel by the trigger, and an undefined prop does
-            // not override it
-            aria-labelledby={label ? label_id : undefined}
-            onPointerMove={(e) => {
-              e.currentTarget.dataset.pointer = "";
-            }}
-            // Tab closes, focus back on the trigger. zag closes only when
-            // focus lands elsewhere in the page, and from a panel portaled
-            // last in <body> it lands nowhere
-            onKeyDown={(e) => {
-              delete e.currentTarget.dataset.pointer;
-              if (e.key !== "Tab") return;
-              e.preventDefault();
-              set(false);
-            }}
-          >
-            {label && (
-              <span id={label_id} hidden>
-                {label}
-              </span>
-            )}
-            <HeaderContext value={header}>{children}</HeaderContext>
-          </ArkMenu.Content>
-        </ArkMenu.Positioner>
-      </Portal>
-    </ArkMenu.Root>
+      {/* before the trigger: tailwind's `space-y-*` and `divide-y` leave out a
+          parent's last child, and that stays the trigger */}
+      <MenuContent
+        side={side}
+        align={align}
+        sideOffset={4}
+        anchor={anchor || hold_place ? placed_by : undefined}
+        // a panel on both edges of its anchor is not moved off them to keep
+        // 8px from the screen's edge
+        collisionPadding={anchor ? 0 : undefined}
+        className={`${content_class} ${anchor ? anchor_width : own_width} ${classes}`}
+        // the header is no row, so the reader's menu mode skips it: its
+        // text reaches the reader as the panel's description
+        aria-describedby={described ? header_id : undefined}
+        // the library's own is what had focus when the app opened the menu
+        finalFocus={() => button.current}
+        aria-label={label}
+        onPointerMove={(e) => {
+          e.currentTarget.dataset.pointer = "";
+        }}
+        onPointerDown={(e) => {
+          e.currentTarget.dataset.pointer = "";
+        }}
+        // Tab closes, focus back on the trigger: the library would let it move
+        // on to the next control
+        onKeyDown={(e) => {
+          delete e.currentTarget.dataset.pointer;
+          if (e.key !== "Tab") return;
+          e.preventDefault();
+          set(false);
+        }}
+      >
+        <CloseContext value={close_on_select}>
+          <HeaderContext value={header}>{children}</HeaderContext>
+        </CloseContext>
+      </MenuContent>
+      <MenuTrigger
+        ref={button_ref}
+        render={trigger}
+        // the library opens on the press and on the arrow keys, which a button
+        // that stops its click lets through. not a refusal in `onOpenChange`:
+        // it has recorded the press by then, and would skip the next Enter
+        disabled={
+          is_loading === true ||
+          aria_disabled === true ||
+          aria_disabled === "true"
+        }
+        // `aria-disabled`, not `disabled`: focus and the tooltip stay
+        focusableWhenDisabled
+      />
+    </UiMenu>
   );
 }
 
@@ -244,6 +320,7 @@ export function MenuItem({
   href,
 }: ItemProps) {
   const after_close = useContext(MenuAfterClose);
+  const closeOnSelect = useContext(CloseContext);
   const act =
     onSelect && after_close && to === undefined && href === undefined
       ? () => after_close(onSelect)
@@ -255,20 +332,42 @@ export function MenuItem({
     </>
   );
   const className = `${item_class} ${tone_class[destructive ? "destructive" : "neutral"]} ${classes}`;
-  const shared = { value, disabled, onSelect: act, className };
-  if (to !== undefined)
+  // no part of the library's: its arrow keys, typeahead and pointer stop on a
+  // disabled row, and this one they pass by
+  if (disabled)
     return (
-      <ArkMenu.Item {...shared} asChild>
-        <Link to={to}>{body}</Link>
-      </ArkMenu.Item>
+      // biome-ignore lint/a11y/useFocusableInteractive: no key reaches it
+      <div
+        role="menuitem"
+        aria-disabled="true"
+        data-disabled=""
+        className={className}
+      >
+        {body}
+      </div>
     );
-  if (href !== undefined)
-    return (
-      <ArkMenu.Item {...shared} asChild>
-        <a href={href}>{body}</a>
-      </ArkMenu.Item>
-    );
-  return <ArkMenu.Item {...shared}>{body}</ArkMenu.Item>;
+  return (
+    <UiMenuItem
+      value={value}
+      closeOnSelect={closeOnSelect}
+      // no return: the library waits on a promise and keeps its error, so the
+      // menu would stay open and a failure never reach the page
+      onSelect={() => {
+        act?.();
+      }}
+      render={
+        to !== undefined ? (
+          <Link to={to} />
+        ) : href !== undefined ? (
+          // biome-ignore lint/a11y/useAnchorContent: the row's label is its content
+          <a href={href} />
+        ) : undefined
+      }
+      className={className}
+    >
+      {body}
+    </UiMenuItem>
+  );
 }
 
 type CheckboxItemProps = {
@@ -294,6 +393,7 @@ export function MenuCheckboxItem({
   children,
   classes = "",
 }: CheckboxItemProps) {
+  const closeOnSelect = useContext(CloseContext);
   const box = useRef<HTMLInputElement>(null);
   // indeterminate is a property, never an attribute. no deps: a click on the
   // row can reset it behind react's back, so every commit sets it again
@@ -301,14 +401,20 @@ export function MenuCheckboxItem({
     if (box.current) box.current.indeterminate = checked === "mixed";
   });
   return (
-    <ArkMenu.CheckboxItem
+    <UiMenuCheckboxItem
       value={value}
       checked={checked === true}
-      onCheckedChange={on_checked_change}
-      // zag knows only true and false
-      aria-checked={checked === "mixed" ? "mixed" : checked}
-      // typeahead reads valueText, which zag defaults to the value
-      valueText={typeof children === "string" ? children : undefined}
+      onCheckedChange={(next) => on_checked_change(next)}
+      closeOnSelect={closeOnSelect}
+      // the library knows only true and false, and drops an aria-checked it is
+      // passed
+      render={(row) => (
+        // biome-ignore lint/a11y/useAriaPropsSupportedByRole: its role is in `row`
+        <div
+          {...row}
+          aria-checked={checked === "mixed" ? "mixed" : row["aria-checked"]}
+        />
+      )}
       className={`${check_class} ${tone_class.neutral} ${classes}`}
     >
       <span className="lead-1lh">
@@ -323,7 +429,7 @@ export function MenuCheckboxItem({
         />
       </span>
       <span className="min-inline-0 flex-1">{children}</span>
-    </ArkMenu.CheckboxItem>
+    </UiMenuCheckboxItem>
   );
 }
 
@@ -331,31 +437,8 @@ export function MenuCheckboxItem({
  *  rows before it (an "All" row and a separator) stay put. the arrow keys,
  *  Home, End and typeahead bring the row they highlight into view. */
 export function MenuScroller({ children }: { children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  // zag scrolls only the panel itself, and only for the keyboard: the panel
-  // carries data-pointer while the pointer drives the highlight
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const watch = new MutationObserver((changes) => {
-      if (el.closest("[data-pointer]")) return;
-      for (const { target } of changes)
-        if (
-          target instanceof HTMLElement &&
-          target.hasAttribute("data-highlighted")
-        )
-          into_view(el, target);
-    });
-    watch.observe(el, {
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["data-highlighted"],
-    });
-    return () => watch.disconnect();
-  }, []);
   return (
     <div
-      ref={ref}
       role="presentation"
       data-menu-scroller=""
       className="grid min-block-0 gap-0.5 overflow-y-auto overscroll-contain [scrollbar-width:thin]"
@@ -364,14 +447,6 @@ export function MenuScroller({ children }: { children: ReactNode }) {
     </div>
   );
 }
-
-/** scrolls `scroller` just enough to show `row`, and nothing around it */
-const into_view = (scroller: HTMLElement, row: HTMLElement) => {
-  const s = scroller.getBoundingClientRect();
-  const r = row.getBoundingClientRect();
-  if (r.top < s.top) scroller.scrollTop -= s.top - r.top;
-  else if (r.bottom > s.bottom) scroller.scrollTop += r.bottom - s.bottom;
-};
 
 /** rows under a label: a `role="group"` named by it. */
 export function MenuGroup({
@@ -383,21 +458,19 @@ export function MenuGroup({
   children: ReactNode;
 }) {
   return (
-    <ArkMenu.ItemGroup className="grid gap-0.5">
-      <ArkMenu.ItemGroupLabel className="px-2 pbs-2 pbe-1 text-xs font-bold tracking-label text-gray-11 uppercase">
+    <UiMenuGroup className="grid gap-0.5">
+      <MenuGroupLabel className="px-2 pbs-2 pbe-1 text-xs font-bold tracking-label text-gray-11 uppercase">
         {label}
-      </ArkMenu.ItemGroupLabel>
+      </MenuGroupLabel>
       {children}
-    </ArkMenu.ItemGroup>
+    </UiMenuGroup>
   );
 }
 
 /** a 1px hairline between rows, 4px clear above and below. it keeps its 1px
  *  in a panel whose `MenuScroller` gives way. */
 export function MenuSeparator() {
-  return (
-    <ArkMenu.Separator className="my-1 block-px shrink-0 border-0 bg-hairline" />
-  );
+  return <hr className="my-1 block-px shrink-0 border-0 bg-hairline" />;
 }
 
 /** text at the top of the menu that is not a row: who is signed in. the

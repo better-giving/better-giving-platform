@@ -7,5 +7,6 @@
    bounded to the synced package's own directory and so cannot read platform's
    hashed build output. app consumers do NOT use it — they import ./index.css
    as source and compile it in their own tailwind pass. */
+@import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
 @import "./index.css";

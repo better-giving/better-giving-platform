@@ -29,6 +29,8 @@
   },
   "peerDependencies": {
     "@ark-ui/react": "^5.37.2",
+    "@ui-sdk/core": "0.1.0-beta.26",
+    "@ui-sdk/react": "0.1.0-beta.26",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router": "^7.18.5 || ^8.5.4",
@@ -44,6 +46,8 @@
     "@tailwindcss/vite": "4.3.1",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
+    "@ui-sdk/core": "0.1.0-beta.26",
+    "@ui-sdk/react": "0.1.0-beta.26",
     "@vitest/browser-playwright": "5.1.2",
     "playwright": "1.63.0",
     "react": "19.2.9",

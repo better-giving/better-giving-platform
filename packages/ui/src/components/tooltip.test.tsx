@@ -15,7 +15,6 @@ describe("Tooltip", () => {
       </Tooltip>
     );
     await screen.getByRole("button", { name: "trigger" }).click();
-    // portaled, so looked up on the page rather than the render container
     const body = page.getByText("a tip");
     await expect.element(body).toBeVisible();
     const cls = body.element().className.split(/\s+/);
@@ -77,11 +76,15 @@ describe("Tooltip", () => {
     await expect
       .element(trigger)
       .toHaveAccessibleDescription("Base fee 1.5% covered by donor");
-    // the copy holds text alone, so nothing from the tip is rendered twice
-    const copy = document.getElementById(
-      trigger.element().getAttribute("aria-describedby") ?? ""
+    // the tip itself describes the trigger, so nothing of it is rendered twice
+    const described_by = trigger.element().getAttribute("aria-describedby");
+    expect(document.getElementById(described_by ?? "")).toHaveAttribute(
+      "data-slot",
+      "tooltip-content"
     );
-    expect(copy?.children).toHaveLength(0);
+    expect(document.body.textContent?.match(/covered by donor/g)).toHaveLength(
+      1
+    );
   });
 
   test("a glyph with visible text is named by that text alone", async () => {

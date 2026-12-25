@@ -1,38 +1,76 @@
-import { Portal } from "@ark-ui/react/portal";
-import { Tooltip as ArkTooltip } from "@ark-ui/react/tooltip";
+import {
+  TooltipArrow,
+  TooltipContent,
+  TooltipTrigger,
+  Tooltip as UiTooltip,
+} from "@ui-sdk/react/tooltip";
 import {
   type ComponentProps,
+  cloneElement,
+  createContext,
   Fragment,
   isValidElement,
   type ReactNode,
-  useCallback,
+  use,
   useEffect,
   useId,
   useRef,
   useState,
 } from "react";
-import { use_theme_host } from "../helpers/theme-host";
-import { popup_anim, popup_shell } from "./popup";
+import { popup_anim, popup_shell, popup_text } from "./popup";
 
-// no-op: the arrow is rendered by `Tooltip` itself
-// as a sibling of `Content` inside `Positioner` (the only structure ark-ui
-// will position via popper). callers may render `<Arrow />`; it
-// renders nothing.
+// no-op: `Content` draws the arrow itself, as `Tooltip` knows whether the tip
+// has one. callers may render `<Arrow />`; it renders nothing.
 export function Arrow() {
   return null;
 }
 
+/** where `Tooltip` puts the `Content` it is given */
+interface Placement {
+  side: "bottom" | "inline-end";
+  sideOffset: number;
+  arrow: boolean;
+  anchor?: { getBoundingClientRect: () => DOMRect };
+  dir?: string;
+  /** gone at once, with no exit: a menu took its place */
+  gone?: boolean;
+}
+const PlacementContext = createContext<Placement | null>(null);
+
 export function Content({
   className = "",
+  children,
   ...props
-}: ComponentProps<typeof ArkTooltip.Content>) {
+}: ComponentProps<"div">) {
+  const { arrow, gone, ...placement } = use(PlacementContext) ?? UNDER;
   return (
-    <ArkTooltip.Content
-      className={`${popup_anim} ${popup_shell} ${className}`}
+    <TooltipContent
+      // a span: the tip is drawn beside its trigger, which may sit in a <p>,
+      // where a div ends the paragraph in server markup
+      render={<span />}
+      // off the pointer: the tip sits inside whatever its trigger sits in, so
+      // a click on it would press a label or a table row
+      className={`${popup_anim} ${popup_shell} ${popup_text} pointer-events-none ${gone ? "hidden " : ""}${className}`}
+      {...placement}
       {...props}
-    />
+    >
+      {arrow && (
+        // turned so its top and left sides face out; `dir` keeps its start
+        // side on the left in a right-to-left page
+        <TooltipArrow
+          render={<span />}
+          dir="ltr"
+          className="absolute -inset-bs-1.5 size-2.5 rotate-45 border-bs border-s border-hairline bg-popover data-[side=top]:inset-bs-auto data-[side=top]:-inset-be-1.5 data-[side=top]:rotate-225"
+        />
+      )}
+      {children}
+    </TooltipContent>
   );
 }
+
+// 4px from the trigger to the arrow's box, and the 5px of that box that sits
+// outside the tip
+const UNDER: Placement = { side: "bottom", sideOffset: 9, arrow: true };
 
 // a child of one of these tags is focusable and named on its own, so it becomes
 // the trigger itself; anything else (an svg, a span) is wrapped in a button.
@@ -96,94 +134,34 @@ interface Props {
 export function Tooltip(props: Props) {
   const [open, set_open] = useState(false);
   const name_id = useId();
-  const desc_id = useId();
-  const wrap_ref = useRef<HTMLButtonElement>(null);
-  const theme = use_theme_host(open);
-  const rail = props.side === "inline-end";
+  const trigger_ref = useRef<HTMLButtonElement>(null);
   const as_child =
     props.trigger === "child" ||
     (props.trigger === undefined &&
       typeof props.children.type === "string" &&
       FOCUSABLE.has(props.children.type));
-  // zag writes its own `dir` (ltr by default) onto the trigger, so the trigger's
-  // computed direction is not the page's: a `dir` the caller put on a child
-  // trigger wins, else the trigger's parent says
-  const own_dir = as_child
-    ? (props.children.props as { dir?: unknown }).dir
+  const child = as_child
+    ? (props.children.props as ComponentProps<"button">)
     : undefined;
-  // zag's placement is physical and its `dir` defaults to ltr: placement and
-  // `dir` are both set from the trigger's direction, read as the tip opens and
-  // again when a `dir`, `style` or `class` changes while it is open
-  const [rtl, set_rtl] = useState(false);
-  // zag measures the anchor long after this render, so `getAnchorRect` reads
-  // `rtl` from this ref, never the value of the render that set it up
-  const rtl_ref = useRef(rtl);
-  rtl_ref.current = rtl;
-  const press = () => show(!props.close_on_press);
-  const show = (next: boolean) => {
-    if (next) {
-      theme.place();
-      if (rail && theme.anchor.current)
-        set_rtl(is_rtl(theme.anchor.current, own_dir));
-    }
-    set_open(next);
-  };
-  // the machine builds its positioning effect, with its placement, as the tip
-  // opens, and `reposition` only adds a one-shot beside it that the old
-  // effect overrides the next time it updates (a resize, or the trigger
-  // moving; a scroll closes the tip). `setTriggerValue` sends an event that
-  // takes an open machine through closing and straight back to open, which
-  // builds the effect again from the placement of this render; a null value
-  // leaves the trigger value as it is
-  const api_ref = useRef<{ setTriggerValue: (v: null) => void } | null>(null);
-  // the direction the open tip was built with; null while closed
-  const built_rtl = useRef<boolean | null>(null);
-  useEffect(() => {
-    if (!open || !rail) {
-      built_rtl.current = null;
-      return;
-    }
-    // the render that opens it is the one the machine builds from
-    if (built_rtl.current === null) built_rtl.current = rtl;
-    if (built_rtl.current === rtl) return;
-    built_rtl.current = rtl;
-    api_ref.current?.setTriggerValue(null);
-  }, [open, rail, rtl]);
-  useEffect(() => {
-    const el = theme.anchor.current;
-    if (!open || !rail || !el) return;
-    const sync = () => set_rtl(is_rtl(el, own_dir));
-    // a changed child `dir` restarts this effect, and the old observer's
-    // record of that write is dropped by `disconnect()` or read with the old
-    // `own_dir`: so read it once here, with the new one
-    sync();
-    const watch = new MutationObserver(sync);
-    watch.observe(document, {
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["dir", "style", "class"],
-    });
-    return () => watch.disconnect();
-  }, [open, rail, theme.anchor, own_dir]);
-  const anchor_ref = useCallback(
-    (el: HTMLElement | null) => {
-      theme.anchor.current = el;
-    },
-    [theme.anchor]
-  );
-  const wrap_anchor_ref = useCallback(
-    (el: HTMLButtonElement | null) => {
-      wrap_ref.current = el;
-      theme.anchor.current = el;
-    },
-    [theme.anchor]
-  );
+  // Keep the trigger mounted for focus return. A menu owns the space
+  // beside its button until it closes, even on a fresh hover.
+  const menu_open =
+    child?.["aria-haspopup"] === "menu" &&
+    (child["aria-expanded"] === true || child["aria-expanded"] === "true");
+  if (open && menu_open) set_open(false);
+
+  const [rail] = useState<Placement>(() => ({
+    side: "inline-end",
+    sideOffset: 8,
+    arrow: false,
+    anchor: { getBoundingClientRect: () => aside_rect(trigger_ref.current) },
+  }));
 
   useEffect(() => {
-    const el = wrap_ref.current;
+    const el = trigger_ref.current;
     // cast: not every consumer's tsconfig (design-sync) carries vite's ImportMeta types
     const dev = (import.meta as { env?: { DEV?: boolean } }).env?.DEV;
-    if (!dev || !el) return;
+    if (!dev || !el || as_child) return;
     if (el.querySelector(INTERACTIVE)) {
       console.warn(
         'Tooltip wrapped a child that renders its own interactive element in a second button; pass trigger="child".',
@@ -196,14 +174,8 @@ export function Tooltip(props: Props) {
         el
       );
     }
-  }, []);
+  }, [as_child]);
 
-  // a part that makes the child its own trigger (a menu's, a dialog's close)
-  // gives it that part's id, which the child's props carry over zag's; zag
-  // finds the anchor by id, so it is told that one or places the tip at 0,0
-  const child_id = as_child
-    ? (props.children.props as { id?: unknown }).id
-    : undefined;
   const own_text = as_child ? "" : squash(text_of(props.children));
   const tip_text = squash(
     text_of(
@@ -214,101 +186,75 @@ export function Tooltip(props: Props) {
   );
 
   return (
-    <ArkTooltip.Root
-      {...(typeof child_id === "string" && { ids: { trigger: child_id } })}
-      // ark's types leave `dir` to its LocaleProvider, but Root hands it to zag
-      {...(rail && { dir: rtl ? "rtl" : "ltr" })}
+    <UiTooltip
       open={open}
-      onOpenChange={(e) => show(e.open)}
-      openDelay={50}
-      closeOnClick={false}
-      // unmount positioner (and arrow) once content's exit animation ends,
-      // otherwise the arrow lingers after content hides.
-      lazyMount
-      unmountOnExit
-      // fixed: a theme scope may clip with overflow, where body never did
-      positioning={
-        rail
-          ? {
-              placement: rtl ? "left" : "right",
-              gutter: 8,
-              getAnchorRect: (el) => aside_rect(el, rtl_ref.current),
-              strategy: "fixed",
-            }
-          : { gutter: 4, strategy: "fixed" }
+      onOpenChange={(next, details) => {
+        if (next && menu_open) details.cancel();
+        else set_open(next);
+      }}
+      delay={50}
+      closeDelay={150}
+      // a press opens the tip of a trigger that only informs, and leaves an
+      // open one as it is
+      toggleable={!props.close_on_press && !open}
+      closeOnPress={!!props.close_on_press}
+      // a tip that repeats the trigger's name is that name, or a screen reader
+      // would say it twice
+      type={
+        tip_text && child?.["aria-label"] === tip_text ? "label" : "description"
       }
     >
-      <ArkTooltip.Context>
-        {(api) => {
-          api_ref.current = api;
-          return null;
+      {/* before the trigger: tailwind's `space-y-*` and `divide-y` leave out a
+          parent's last child, and that stays the trigger */}
+      <PlacementContext
+        value={{
+          ...(props.side === "inline-end"
+            ? { ...rail, dir: child?.dir }
+            : UNDER),
+          gone: menu_open,
         }}
-      </ArkTooltip.Context>
+      >
+        {props.tip}
+      </PlacementContext>
       {as_child ? (
-        <ArkTooltip.Trigger ref={anchor_ref} onClick={press} asChild>
-          {props.children}
-        </ArkTooltip.Trigger>
+        <TooltipTrigger ref={trigger_ref} render={with_type(props.children)} />
       ) : (
-        <ArkTooltip.Trigger
-          ref={wrap_anchor_ref}
-          type="button"
-          onClick={press}
+        <TooltipTrigger
+          ref={trigger_ref}
           className={wrap_trigger}
           // a hidden label, not aria-label: an ancestor named through its own
           // aria-labelledby (a radio's label) skips a nested labelledby, so the
           // fallback stays out of its name.
           aria-labelledby={own_text ? undefined : name_id}
-          // zag describes the trigger by the content only while it is open,
-          // and the content is unmounted when closed — so the description is a
-          // hidden copy of the tip's text. a tip whose text sits in components
-          // has no copy and keeps zag's open-only description.
-          aria-describedby={tip_text ? desc_id : undefined}
         >
-          {props.children}
-        </ArkTooltip.Trigger>
-      )}
-      {!as_child && !own_text && (
-        <span id={name_id} hidden>
-          More info
-        </span>
-      )}
-      {!as_child && tip_text && (
-        <span id={desc_id} hidden>
-          {tip_text}
-        </span>
-      )}
-      {/* in the trigger's theme scope, so a themed area's tip keeps its look */}
-      <Portal container={theme.host}>
-        {/* zag copies the positioner's z-index from its first child, which
-            is the arrow (auto), so the layer is set here: it beats zag's
-            inline z-index, and a tip in a dialog or drawer clears it */}
-        <ArkTooltip.Positioner className="z-floating! [--arrow-size:10px] [--arrow-background:var(--popover)]">
-          {!rail && (
-            <ArkTooltip.Arrow>
-              {/* zag turns the tip so its top and start sides face out */}
-              <ArkTooltip.ArrowTip className="border-bs border-s border-hairline" />
-            </ArkTooltip.Arrow>
+          {!own_text && (
+            <span id={name_id} hidden>
+              More info
+            </span>
           )}
-          {props.tip}
-        </ArkTooltip.Positioner>
-      </Portal>
-    </ArkTooltip.Root>
+          {props.children}
+        </TooltipTrigger>
+      )}
+    </UiTooltip>
   );
 }
 
-const is_rtl = (el: Element, own: unknown) =>
-  own === "rtl" || own === "ltr"
-    ? own === "rtl"
-    : getComputedStyle(el.parentElement ?? el).direction === "rtl";
+/** the library gives a trigger with no `type` of its own type="button", which
+ *  would stop a form's button from submitting it and turn an input into a
+ *  button: a native child is given the type the browser would */
+function with_type(child: React.JSX.Element) {
+  const type = { button: "submit", input: "text" }[child.type as string];
+  if (!type || child.props.type) return child;
+  return cloneElement(child, { type });
+}
 
-/** the trigger's box, stretched to the inline end of the `<aside>` it sits
- *  in, whose padding would otherwise put the tip over the rail. outside one,
- *  the trigger itself */
-function aside_rect(trigger: unknown, rtl: boolean) {
-  if (!(trigger instanceof HTMLElement)) return null;
-  const el = trigger.getBoundingClientRect();
-  const rail = (trigger.closest("aside") ?? trigger).getBoundingClientRect();
-  return rtl
-    ? { x: rail.left, y: el.y, width: el.right - rail.left, height: el.height }
-    : { x: el.x, y: el.y, width: rail.right - el.x, height: el.height };
+/** the trigger's box, at the width of the `<aside>` it sits in, whose padding
+ *  would otherwise put the tip over the rail. outside one, the trigger itself */
+function aside_rect(trigger: HTMLElement | null) {
+  if (!trigger) return new DOMRect();
+  const { y, height } = trigger.getBoundingClientRect();
+  const { x, width } = (
+    trigger.closest("aside") ?? trigger
+  ).getBoundingClientRect();
+  return new DOMRect(x, y, width, height);
 }

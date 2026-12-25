@@ -17,7 +17,9 @@ import { Spinner } from "./spinner";
 const root_class =
   "flex min-block-[var(--ds-page-min,calc(100svh_-_var(--ds-bar-h,0px)))] inline-full flex-1 flex-col items-center-safe gap-2 px-5 pbs-14 pbe-[calc(--spacing(14)+var(--ds-view-h,calc(100svh_-_var(--ds-bar-h,0px)))*var(--ds-view-lift,0.2))] text-center text-gray-11 [&>:first-child]:mbs-auto [&>:last-child]:mbe-auto";
 const title_class =
-  "font-display text-2xl font-bold tracking-tight text-balance outline-none";
+  "font-display font-bold tracking-tight text-balance outline-none";
+/** the title's size: 24px on a 32px line, or the smaller step, 16px on 24px */
+const TITLE_SIZE = { md: "text-2xl", sm: "text-base" } as const;
 
 /** an error: 404, 403 or 500. empty and filtered draw no code. */
 type Code = "404" | "403" | "500";
@@ -40,7 +42,7 @@ const REFERENCE_LABELS: ReferenceLabels = {
 
 type Content = {
   /** the title: what happened, or what is missing ("No campaigns yet",
-   *  "No campaigns found"). */
+   *  "No campaigns match these filters"). */
   title: string;
   /** a sentence under it, 28rem at most. */
   body?: ReactNode;
@@ -52,6 +54,9 @@ type Content = {
   /** the title's element: `h1` where the state is the page (an error),
    *  `h2` under the page's own header (an empty list). @default "h1" */
   heading?: "h1" | "h2";
+  /** the title's size: `md` 24px, or `sm` 16px on a 24px line for a state
+   *  inside a page whose text stops at 16px. @default "md" */
+  titleSize?: "md" | "sm";
   /** move focus to the title once it mounts: the route changed to this
    *  state, and focus would otherwise stay on what was pressed, or on
    *  <body>. */
@@ -103,6 +108,7 @@ function Panel(props: Exclude<Props, { kind: "loading" }>) {
     actions,
     aside,
     heading: Heading = "h1",
+    titleSize = "md",
     focusOnMount = false,
     classes = "",
   } = props;
@@ -120,7 +126,7 @@ function Panel(props: Exclude<Props, { kind: "loading" }>) {
       <Heading
         ref={title_ref}
         tabIndex={-1}
-        className={`${title_class} ${error ? "text-destructive-subtle-fg" : "text-gray-12"}`}
+        className={`${title_class} ${TITLE_SIZE[titleSize]} ${error ? "text-destructive-subtle-fg" : "text-gray-12"}`}
       >
         {title}
       </Heading>

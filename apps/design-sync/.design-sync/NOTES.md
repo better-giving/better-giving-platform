@@ -314,12 +314,16 @@ fallback.
   use router links internally (`Breadcrumb`) are fine; only preview-authored imports are unsafe.
 
 - **Overlays need to be opened synthetically.** `Modal` takes a real `open` prop, but neither
-  `Tooltip` nor `HoverCard` does: `Tooltip` holds `useState(false)` and passes it to Ark as a
-  *controlled* value (so `defaultOpen` is unreachable too) and `HoverCard` passes nothing. From
-  a `useEffect` on a wrapper: click `[data-scope="tooltip"][data-part="trigger"]`, and dispatch
+  `Tooltip` nor `HoverCard` does: `Tooltip` holds `useState(false)` and passes it to UI SDK as a
+  *controlled* value (so `defaultOpen` is unreachable too) and `HoverCard`, on Ark, passes
+  nothing. From a `useEffect` on a wrapper: click `[data-slot="tooltip-trigger"]`, and dispatch
   a `pointerover` `PointerEvent` with `pointerType:"mouse"` on
-  `[data-scope="hover-card"][data-part="trigger"]`. Don't query by ref-on-child: Ark's
-  `asChild` clones the child and overwrites its ref.
+  `[data-scope="hover-card"][data-part="trigger"]`. Don't query by ref-on-child: both libraries
+  put their own ref on the child.
+
+- **A tip has to be a `TooltipContent`.** It is the part that floats: anything else passed as
+  `tip` is drawn in the page, open or not. `types/tooltip-content.d.ts` gives the name its type,
+  since only `entry.tsx` exports it under `@better-giving/ui`.
 
 - **`Toaster` needs its toast deferred by a tick.** Toasts are pushed imperatively into a
   module-scope manager, and a component that calls `show_toast` from an effect while sitting

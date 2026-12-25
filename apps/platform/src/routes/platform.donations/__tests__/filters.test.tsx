@@ -142,7 +142,7 @@ describe("header filters at 1440", () => {
     const { screen } = await render_page("/platform/donations");
     await expect.element(status_btn(screen)).toBeVisible();
     const heads = [...document.querySelectorAll("thead th")].map((e) =>
-      e.textContent?.trim()
+      (e as HTMLElement).innerText.trim()
     );
     expect(heads).toEqual([
       "Date",

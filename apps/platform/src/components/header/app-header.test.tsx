@@ -59,7 +59,7 @@ describe("app header account control", () => {
     expect(new URL(request.url).pathname).toBe("/logout");
   });
 
-  test("keyboard: Enter opens, arrows move, Esc closes, a press on Dashboard navigates", async () => {
+  test("keyboard: Enter opens, arrows move, Esc closes, Enter on Dashboard navigates", async () => {
     session_mock.value = { signed_in: true };
     const Stub = stub();
     const screen = await render(<Stub initialEntries={["/marketplace"]} />);
@@ -71,8 +71,7 @@ describe("app header account control", () => {
     await expect.element(menu).toBeVisible();
 
     await userEvent.keyboard("{Escape}");
-    // no stylesheet here, so the exit animation never hides it: read the state
-    await expect.element(menu).toHaveAttribute("data-state", "closed");
+    await expect.element(menu).not.toBeInTheDocument();
     await expect.element(trigger).toHaveFocus();
 
     await userEvent.keyboard("{Enter}");
@@ -86,10 +85,8 @@ describe("app header account control", () => {
     await expect
       .element(screen.getByRole("menuitem", { name: "Dashboard" }))
       .toHaveAttribute("data-highlighted");
-    // registry gap: `Menu` has no `navigate` hook, so Enter on a link row is
-    // zag's default full-page load, which would reload this test's iframe.
-    // the pointer path is client-side and is what runs here.
-    await screen.getByRole("menuitem", { name: "Dashboard" }).click();
+    // Enter presses the row's own link, so the router takes it
+    await userEvent.keyboard("{Enter}");
     await expect
       .element(screen.getByRole("heading", { name: "Dashboard page" }))
       .toBeVisible();

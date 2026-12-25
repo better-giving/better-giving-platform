@@ -24,6 +24,8 @@
 
    rebuild from apps/design-sync with:
      pnpm --filter design-sync styles */
+/* by path: only packages/ui depends on it */
+@import "../../../packages/ui/node_modules/@ui-sdk/core/dist/layer.css";
 @import "tailwindcss";
 @import "../../../packages/ui/src/styles/index.css";
 
