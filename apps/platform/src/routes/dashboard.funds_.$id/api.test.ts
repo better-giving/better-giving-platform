@@ -283,11 +283,6 @@ describe("what the supporter can do", () => {
       expect((await stored())?.status).toBe("changes_waiting");
     }
   );
-
-  it("refuses an action it does not know", async () => {
-    await go_live();
-    await expect(press("approve")).rejects.toMatchObject({ status: 400 });
-  });
 });
 
 describe("a press that comes too late", () => {

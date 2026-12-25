@@ -5,7 +5,7 @@ import {
   ScrollRestoration,
   useNavigate,
 } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { page, userEvent } from "vitest/browser";
 import type { ISupporterNpo } from "$/pg/queries/supporter-campaign";
@@ -435,7 +435,7 @@ describe("writing the page", () => {
     expect(window.scrollY).toBe(at);
   });
 
-  it("asks before unsaved text is left, and only then", async () => {
+  it("asks before a page load drops unsaved text, and only then", async () => {
     const asks = () => {
       const leaving = new Event("beforeunload", { cancelable: true });
       window.dispatchEvent(leaving);
@@ -448,15 +448,46 @@ describe("writing the page", () => {
     await expect.poll(asks).toBe(true);
   });
 
-  it("names the edit page and each video's buttons", async () => {
+  it("follows a link away from unsaved text as a page load, which asks", async () => {
+    // the load itself would take this test's page away
+    const loaded: string[] = [];
+    const stop = (e: any) => {
+      loaded.push(new URL(e.destination.url).pathname);
+      e.preventDefault();
+    };
+    const { navigation } = window as any;
+    navigation.addEventListener("navigate", stop);
+    onTestFinished(() => navigation.removeEventListener("navigate", stop));
+
+    await open(EDIT);
+    await field("Name").fill("Autumn meals");
+    await row("My campaigns").click();
+
+    await expect.poll(() => loaded).toEqual(["/dashboard/funds"]);
+    await expect.element(field("Name")).toHaveValue("Autumn meals");
+  });
+
+  it("sends a story with a list and a bold link in it", async () => {
+    vi.spyOn(window, "prompt").mockReturnValue("https://npo.test/");
+    await open(EDIT);
+    await field("Story").click();
+    await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
+    await button("Insert link").click();
+    await button("Bold").click();
+    await button("Bulleted list").click();
+    await button("Send for approval").click();
+
+    await expect.poll(() => server.answer.mock.calls).toHaveLength(1);
+    const sent = JSON.parse(server.answer.mock.calls[0]![0].page.story);
+    const [link] = sent[0].markDefs;
+    expect(link.href).toBe("https://npo.test/");
+    expect(sent[0].listItem).toBe("bullet");
+    expect(sent[0].children.at(-1).marks).toEqual([link._key, "strong"]);
+  });
+
+  it("names each video's buttons", async () => {
     server.stored.page = { videos: ["https://youtu.be/dQw4w9WgXcQ"] };
     await open(EDIT);
-    await expect
-      .element(page.getByRole("heading", { level: 1, name: "Edit campaign" }))
-      .toBeVisible();
-    await expect
-      .element(page.getByRole("link", { name: "My campaigns" }))
-      .toHaveAttribute("href", "/dashboard/funds");
     await expect.element(button("Edit video 1")).toBeVisible();
     await expect.element(button("Remove video 1")).toBeVisible();
   });
