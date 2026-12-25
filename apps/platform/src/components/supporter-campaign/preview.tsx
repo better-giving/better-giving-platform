@@ -49,7 +49,7 @@ export function PagePreview(props: IPagePreview) {
   return (
     <section
       aria-labelledby={heading_id}
-      className={`grid gap-4 ${props.classes ?? ""}`}
+      className={`grid gap-3 ${props.classes ?? ""}`}
     >
       <h2 id={heading_id} className="text-base font-bold">
         {props.heading}
@@ -97,7 +97,16 @@ export function PagePreview(props: IPagePreview) {
               <div className="order-4 grid gap-3">
                 <p className="text-sm text-pretty">
                   Gifts go to {npo.name}
-                  {npo.ein ? ", a 501(c)(3) nonprofit." : "."}
+                  {npo.ein ? (
+                    <>
+                      , a <span className="whitespace-nowrap">
+                        501(c)(3)
+                      </span>{" "}
+                      nonprofit.
+                    </>
+                  ) : (
+                    !npo.name.endsWith(".") && "."
+                  )}
                 </p>
                 <LabeledRows
                   rows={[

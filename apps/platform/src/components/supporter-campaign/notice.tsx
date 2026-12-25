@@ -37,8 +37,8 @@ export function Notice(props: INotice) {
     >
       <div className="flex min-w-0 flex-1 flex-col gap-3 md:flex-row md:items-center md:gap-6">
         <div className="flex min-w-0 flex-1 items-start gap-3">
-          {/* 2px down: centres the 20px icon on the title's 24px first line */}
-          <Icon aria-hidden className={`mt-0.5 shrink-0 icon-xl ${icon}`} />
+          {/* 4px down: centres the 16px icon on the title's 24px first line */}
+          <Icon aria-hidden className={`mt-1 size-4 shrink-0 ${icon}`} />
           <div className="min-w-0 flex-1">
             <h2 id={title_id} className="text-base font-bold wrap-anywhere">
               {props.title}
@@ -52,7 +52,7 @@ export function Notice(props: INotice) {
         </div>
         {/* below md it starts under the text: the icon and its gap */}
         {props.action && (
-          <div className="shrink-0 max-md:self-start max-md:ps-8">
+          <div className="shrink-0 max-md:self-start max-md:ps-7">
             {props.action}
           </div>
         )}

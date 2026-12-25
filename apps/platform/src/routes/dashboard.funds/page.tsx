@@ -63,15 +63,20 @@ interface ISortedRow extends ICampaignTableRow {
   created_at: string;
 }
 
-const Badges = ({ status }: { status: TSupporterCampaignStatus }) => (
-  <span className="flex flex-wrap gap-2">
-    {status_badges(status).map((b) => (
-      <Badge key={b.label} variant={b.variant}>
-        {b.label}
-      </Badge>
-    ))}
-  </span>
-);
+/** what waits on a live page is said beside its badge, not as a second one */
+function Badges({ status }: { status: TSupporterCampaignStatus }) {
+  const [badge, ...more] = status_badges(status);
+  return (
+    <span className="flex items-center gap-2.5 whitespace-nowrap @4xl:flex-col @4xl:items-start @4xl:gap-1.5">
+      {badge && <Badge variant={badge.variant}>{badge.label}</Badge>}
+      {more.map((x) => (
+        <span key={x.label} className="text-sm text-gray-11">
+          {x.label}
+        </span>
+      ))}
+    </span>
+  );
+}
 
 function campaign_row(x: IMyCampaignRow): ISortedRow {
   const own = href("/dashboard/funds/:id", { id: x.id });

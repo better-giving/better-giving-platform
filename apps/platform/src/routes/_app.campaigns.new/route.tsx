@@ -43,7 +43,7 @@ function Start(
   return (
     <main className="page py-6 md:py-12">
       <div className="mx-auto max-w-4xl">
-        <h1 ref={heading} className="mb-6 text-2xl font-bold">
+        <h1 ref={heading} className="mb-6 text-2xl font-bold md:text-3xl">
           Start a campaign
         </h1>
         <SupporterForm {...props} />

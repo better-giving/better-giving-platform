@@ -134,7 +134,10 @@ export const loader = async ({ context, params, url }: Route.LoaderArgs) => {
     page: row.changes ? null : await shown_page(row, url.origin),
     changes:
       row.changes &&
-      change_rows(row.page, row.changes, { host_image: npo.image }),
+      change_rows(row.page, row.changes, {
+        host_image: npo.image,
+        whole_story: true,
+      }),
     request: {
       id: request_id,
       kind,

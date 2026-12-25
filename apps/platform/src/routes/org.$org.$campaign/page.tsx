@@ -404,7 +404,13 @@ function Recipient(props: ICampaignPage) {
     <div className="order-8 grid gap-2.5 text-sm lg:order-none">
       <p className="break-words">
         {props.open ? "Gifts go to" : "Gifts went to"} {props.org_name}
-        {props.ein ? ", a 501(c)(3) nonprofit." : stop}
+        {props.ein ? (
+          <>
+            , a <span className="whitespace-nowrap">501(c)(3)</span> nonprofit.
+          </>
+        ) : (
+          stop
+        )}
       </p>
       {(props.ein || props.website) && (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5">

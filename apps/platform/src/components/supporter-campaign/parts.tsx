@@ -6,6 +6,11 @@ import { Fragment, type ReactNode } from "react";
 export const quiet_destructive =
   "cursor-pointer rounded py-1 text-sm font-semibold text-destructive-subtle-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:text-gray-11 disabled:no-underline";
 
+/** a nested page's `PageHeader` on a phone: the page above on its own line, as a
+ * way back, then the name, then the status */
+export const stacked_header =
+  "max-sm:[&_ol>li]:basis-full max-sm:[&_ol>li>svg]:order-first max-sm:[&_ol>li>svg]:-scale-x-100 max-sm:rtl:[&_ol>li>svg]:scale-x-100 max-sm:[&_ol>li:last-child]:text-lg max-sm:[&_.lead-row]:flex-wrap max-sm:[&_.lead-row]:gap-y-1.5 max-sm:[&_.lead-row>:first-child]:basis-full max-sm:[&_.lead-1lh]:gap-4";
+
 interface ITile {
   src: string | null;
   /** its initials show while there is no image */
@@ -39,11 +44,18 @@ export interface IRaised {
   goal: number | null;
 }
 
-export function Raised({ raised, goal }: IRaised) {
+interface IRaisedProgress extends IRaised {
+  /** the page's one figure, not a detail of a page shown on it */
+  large?: boolean;
+}
+
+export function Raised({ raised, goal, large }: IRaisedProgress) {
   return (
     <div className="grid gap-3">
       <p className="text-sm text-gray-11">
-        <span className="text-xl font-bold text-gray-12 tabular-nums">
+        <span
+          className={`font-bold text-gray-12 tabular-nums ${large ? "text-2xl sm:text-3xl" : "text-xl"}`}
+        >
           {to_usd(raised)}
         </span>{" "}
         {goal === null ? "raised" : `raised of ${to_usd(goal)} goal`}

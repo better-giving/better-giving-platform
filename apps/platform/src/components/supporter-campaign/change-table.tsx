@@ -33,7 +33,10 @@ export function ChangeTable(props: IChangeTable) {
             <th scope="col" className="w-20 pb-3 text-start font-medium">
               <span className="sr-only">Field</span>
             </th>
-            <th scope="col" className="pb-3 text-start font-medium">
+            <th
+              scope="col"
+              className={`pb-3 text-start font-medium ${props.marked ? "" : "w-[36%]"}`}
+            >
               {FROM_LABEL}
             </th>
             <th scope="col" className="pb-3 text-start font-medium">
@@ -124,11 +127,18 @@ function Value({
     return (
       <p className="whitespace-pre-line wrap-anywhere">
         {marks.map((mark, i) =>
-          mark.changed ? (
-            <Changed key={i} as={as} text={mark.text} />
-          ) : (
-            mark.text
-          )
+          mark.changed
+            ? // the space around a paragraph is not part of what changed in it
+              mark.text
+                .split(/(\s*\n\s*|^\s+|\s+$)/)
+                .map((part, j) =>
+                  part.trim() ? (
+                    <Changed key={`${i}-${j}`} as={as} text={part} />
+                  ) : (
+                    part
+                  )
+                )
+            : mark.text
         )}
       </p>
     );
@@ -152,7 +162,7 @@ function Changed({ as: Mark, text }: { as: "del" | "ins"; text: string }) {
       className={
         removed
           ? "rounded box-decoration-clone bg-destructive-subtle px-1 py-0.5 text-destructive-subtle-fg line-through"
-          : "rounded box-decoration-clone bg-success-subtle px-1 py-0.5 text-success-subtle-fg underline underline-offset-2"
+          : "rounded box-decoration-clone bg-success-subtle px-1 py-0.5 text-gray-12 underline decoration-success underline-offset-2"
       }
     >
       <span className="sr-only">{removed ? "removed: " : "added: "}</span>

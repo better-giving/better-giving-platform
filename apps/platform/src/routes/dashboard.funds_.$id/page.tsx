@@ -9,6 +9,7 @@ import {
 import {
   quiet_destructive,
   Raised,
+  stacked_header,
   Tile,
 } from "#/components/supporter-campaign/parts";
 import {
@@ -97,10 +98,7 @@ export function CampaignStatus(props: ICampaignStatus) {
           Edit
         </Button>
       )}
-      <Button
-        variant={status === "live" ? "primary" : "secondary"}
-        to={new URL(props.public_url).pathname}
-      >
+      <Button variant="secondary" to={new URL(props.public_url).pathname}>
         View page
       </Button>
     </>
@@ -113,7 +111,7 @@ export function CampaignStatus(props: ICampaignStatus) {
           parents={[{ label: "My campaigns", to: "/dashboard/funds" }]}
           title={name}
           badge={badge}
-          classes="grow basis-80"
+          classes={`grow basis-80 ${stacked_header}`}
         />
         {actions && <div className="flex gap-2 max-sm:hidden">{actions}</div>}
       </div>
@@ -168,7 +166,6 @@ export function CampaignStatus(props: ICampaignStatus) {
               ? `Ends ${format_ended_date(props.ends_at)}`
               : undefined
           }
-          classes="mt-2"
         />
       ) : (
         <Columns
@@ -193,7 +190,7 @@ export function CampaignStatus(props: ICampaignStatus) {
           side={
             <>
               <div className="grid gap-5">
-                <Raised raised={props.raised} goal={props.goal} />
+                <Raised raised={props.raised} goal={props.goal} large />
                 <div className="grid gap-1 text-sm empty:hidden">
                   {props.donors > 0 && <p>{donor_label(props.donors)}</p>}
                   {is_open &&
@@ -302,7 +299,7 @@ interface IColumns {
 }
 
 const Columns = ({ main, photo, photo_beside, side }: IColumns) => (
-  <div className="mt-2 grid gap-8 @4xl:grid-cols-[1fr_21rem] @4xl:items-start @4xl:gap-12">
+  <div className="grid gap-8 sm:mt-2 @4xl:grid-cols-[1fr_21rem] @4xl:items-start @4xl:gap-12">
     <div className="grid min-w-0 gap-8 @4xl:gap-10">
       {main}
       {!photo_beside && photo}

@@ -56,11 +56,11 @@ export function CampaignTable(props: ICampaignTable) {
         <thead
           className={props.heading ? "@max-4xl:block" : "@max-4xl:sr-only"}
         >
-          <tr className="border-b border-hairline text-sm text-gray-11 @max-4xl:block">
+          <tr className="border-hairline text-sm text-gray-11 @max-4xl:block @4xl:border-b">
             <th
               id={heading_id}
               scope="col"
-              className="pb-3 text-start align-bottom font-medium @max-4xl:block"
+              className="pb-3 text-start align-baseline font-medium @max-4xl:block"
             >
               {props.heading ? (
                 <h2 className="text-lg font-bold text-gray-12">
@@ -74,7 +74,7 @@ export function CampaignTable(props: ICampaignTable) {
               <th
                 key={c.label}
                 scope="col"
-                className={`pb-3 align-bottom font-medium @max-4xl:sr-only ${c.numeric ? "text-end" : "text-start"} ${c.classes}`}
+                className={`pb-3 align-baseline font-medium @max-4xl:sr-only ${c.numeric ? "text-end" : "text-start"} ${c.classes}`}
               >
                 {c.label}
               </th>
@@ -114,7 +114,7 @@ function Row({
   const name_id = useId();
   const byline = row.cells[columns.findIndex((c) => c.narrow === "byline")];
   return (
-    <tr className="border-hairline not-last:border-b @max-4xl:grid @max-4xl:grid-cols-2 @max-4xl:items-center @max-4xl:gap-x-4 @max-4xl:gap-y-3 @max-4xl:py-5 @max-4xl:ps-16 @max-4xl:text-sm">
+    <tr className="border-hairline not-last:border-b @max-4xl:grid @max-4xl:grid-cols-2 @max-4xl:items-center @max-4xl:gap-x-4 @max-4xl:gap-y-4 @max-4xl:py-5 @max-4xl:first:pt-0 @max-4xl:last:pb-0 @max-4xl:ps-16 @max-4xl:text-sm">
       <th
         scope="row"
         className="text-start text-base font-normal @max-4xl:col-span-full @max-4xl:-ms-16 @4xl:py-4 @4xl:pe-6"
@@ -125,21 +125,18 @@ function Row({
             name={row.name}
             classes="size-12 rounded text-sm @4xl:size-14"
           />
-          <div className="min-w-0">
+          <div className="min-w-0 leading-snug">
             {row.to ? (
               <Link
                 id={name_id}
                 to={row.to}
                 {...(row.new_tab && NEW_TAB)}
-                className="rounded leading-snug font-bold wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="rounded font-bold wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 {row.name}
               </Link>
             ) : (
-              <span
-                id={name_id}
-                className="leading-snug font-bold wrap-anywhere"
-              >
+              <span id={name_id} className="font-bold wrap-anywhere">
                 {row.name}
               </span>
             )}

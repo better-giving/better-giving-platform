@@ -184,13 +184,13 @@ describe("change_rows", () => {
 
   it("says when only the look of the story changed", () => {
     const bold = story("We cook.").replace('"marks":[]', '"marks":["strong"]');
-    expect(rows({}, { story: bold })).toEqual([
-      {
-        label: "Story",
-        from: { lines: [], empty: "Same words" },
-        to: { lines: [], empty: "Formatting changed" },
-      },
-    ]);
+    const row = {
+      label: "Story",
+      from: { lines: [], empty: "Same words" },
+      to: { lines: [], empty: "Formatting changed" },
+    };
+    expect(rows({}, { story: bold })).toEqual([row]);
+    expect(rows({}, { story: bold }, true)).toEqual([row]);
   });
 
   it("can hold the whole story", () => {
@@ -203,12 +203,12 @@ describe("change_rows", () => {
     ]);
   });
 
-  it("lists several fields in the form's order", () => {
+  it("lists several fields in the form's order, the story last", () => {
     const labels = rows(
       {},
       { target_smart: true, name: "B", story: story("Bye.") }
     ).map((r) => r.label);
-    expect(labels).toEqual(["Name", "Story", "Goal"]);
+    expect(labels).toEqual(["Name", "Goal", "Story"]);
   });
 });
 

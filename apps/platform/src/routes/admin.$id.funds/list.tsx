@@ -211,7 +211,7 @@ export function SupporterCampaigns(props: ISupporterCampaigns) {
           )}
         </EmptyState>
       ) : (
-        <div className="grid gap-12">
+        <div className="grid gap-12 pt-3 md:pt-4">
           {sections.map((x) => (
             <CampaignTable key={x.heading} {...x} actions_classes={ACTIONS} />
           ))}

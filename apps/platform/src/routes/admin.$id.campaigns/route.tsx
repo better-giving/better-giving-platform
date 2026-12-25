@@ -113,8 +113,10 @@ export default function Page({ loaderData }: Route.ComponentProps) {
         }}
       >
         <TabList scroll aria-label="Campaigns">
-          <Tab value="campaigns">Your campaigns</Tab>
-          <Tab value="supporters" classes="gap-2">
+          <Tab value="campaigns" classes="max-sm:px-2">
+            Your campaigns
+          </Tab>
+          <Tab value="supporters" classes="gap-2 max-sm:px-2">
             Supporter campaigns
             {loaderData.waiting > 0 && <Badge>{loaderData.waiting}</Badge>}
           </Tab>
@@ -185,7 +187,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
             )}
           </TabPanel>
         ) : (
-          <TabPanel value="supporters" classes="grid gap-6 md:pt-2">
+          <TabPanel value="supporters" classes="grid gap-6">
             <SupporterCampaigns
               to_review={loaderData.to_review}
               live={loaderData.live}

@@ -7,7 +7,7 @@ import { VideoModal } from "./video-modal";
 
 interface IVideos extends UseFieldArrayReturn<FV, "videos", "id"> {
   classes?: string;
-  /** leave out the line under the label */
+  /** the label and its button alone until there is a video */
   no_hint?: boolean;
 }
 export function Videos({ classes = "", no_hint, ...props }: IVideos) {
@@ -39,7 +39,7 @@ export function Videos({ classes = "", no_hint, ...props }: IVideos) {
           set_open(false);
         }}
       />
-      <List {...props} />
+      {(!no_hint || props.fields.length > 0) && <List {...props} />}
     </div>
   );
 }

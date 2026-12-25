@@ -12,7 +12,11 @@ import { ChangeTable } from "#/components/supporter-campaign/change-table";
 import { MessageDialog } from "#/components/supporter-campaign/message-dialog";
 import { Notice } from "#/components/supporter-campaign/notice";
 import { amount } from "#/components/supporter-campaign/page";
-import { Address, LabeledRows } from "#/components/supporter-campaign/parts";
+import {
+  Address,
+  LabeledRows,
+  stacked_header,
+} from "#/components/supporter-campaign/parts";
 import { PagePreview } from "#/components/supporter-campaign/preview";
 import { focus_without_ring } from "#/hooks/use-route-focus";
 import { keep_form } from "#/routes/_app.campaigns.new/form";
@@ -81,7 +85,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
 
   return (
     <div className="px-4 py-4 md:px-10 md:py-8">
-      <div className="@container grid max-w-6xl gap-6 md:gap-8">
+      <div className="@container grid max-w-6xl gap-6">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <PageHeader
             parents={[
@@ -92,28 +96,32 @@ export default function Page({ loaderData }: Route.ComponentProps) {
             ]}
             title={name ?? UNNAMED}
             badge={
-              data.is_live ? <Badge variant="success">Live</Badge> : undefined
+              data.is_live ? (
+                <>
+                  <Badge variant="success">Live</Badge>
+                  {live_to && (
+                    <Link
+                      to={live_to}
+                      {...NEW_TAB}
+                      className="link text-sm font-semibold sm:hidden"
+                    >
+                      View live page
+                    </Link>
+                  )}
+                </>
+              ) : undefined
             }
-            classes="grow basis-80"
+            classes={`grow basis-80 ${stacked_header}`}
           />
           {live_to && (
-            <>
-              <Button
-                variant="secondary"
-                to={live_to}
-                {...NEW_TAB}
-                classes="max-sm:hidden"
-              >
-                View live page
-              </Button>
-              <Link
-                to={live_to}
-                {...NEW_TAB}
-                className="link text-sm sm:hidden"
-              >
-                View live page
-              </Link>
-            </>
+            <Button
+              variant="secondary"
+              to={live_to}
+              {...NEW_TAB}
+              classes="max-sm:hidden"
+            >
+              View live page
+            </Button>
           )}
         </div>
         <p role="status" className="sr-only">
@@ -233,7 +241,10 @@ function Asker({ name, email, changes_sent }: IAsker) {
         <Avatar name={name} size="lg" decorative />
         <div className="min-w-0">
           <p className="font-bold wrap-anywhere @4xl:text-lg">{name}</p>
-          <a href={`mailto:${email}`} className="link text-sm wrap-anywhere">
+          <a
+            href={`mailto:${email}`}
+            className="link text-sm font-medium wrap-anywhere"
+          >
             {email}
           </a>
         </div>

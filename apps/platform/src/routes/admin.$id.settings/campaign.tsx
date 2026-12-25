@@ -51,13 +51,16 @@ export function CampaignTab({ fund_opt_in }: Props) {
         fetcher.reset();
       }}
       onSubmit={onSubmit}
-      className="grid content-start gap-6"
+      // the panel and the card both leave room at the top
+      className="-mt-4 grid content-start gap-6"
     >
       <div>
         <Checkbox
           {...register("fund_opt_in")}
+          // the server's html has no form state to read it from
+          defaultChecked={fund_opt_in}
           aria-describedby={help_id}
-          classes="font-medium"
+          classes="text-base font-semibold"
         >
           Let supporters start campaigns
         </Checkbox>

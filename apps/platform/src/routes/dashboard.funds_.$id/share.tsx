@@ -47,7 +47,7 @@ export function Share({ campaign, url }: IShare) {
               rel="noopener noreferrer"
               className="flex min-h-11 flex-col items-center justify-center gap-1.5 rounded py-2 text-xs font-medium text-gray-12 transition-colors duration-base hover:bg-gray-4 focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 @2xl:flex-row @2xl:gap-2 @2xl:border @2xl:border-gray-7 @2xl:px-2 @2xl:text-sm @2xl:font-semibold"
             >
-              <span className="grid size-5 shrink-0 place-items-center">
+              <span className="grid shrink-0 place-items-center *:size-5 *:object-contain @2xl:*:size-3.5">
                 {x.icon}
               </span>
               {x.name}

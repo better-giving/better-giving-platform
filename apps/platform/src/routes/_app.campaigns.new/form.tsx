@@ -35,6 +35,7 @@ import { RichText } from "#/components/rich-text";
 import { uploadFile } from "#/helpers/upload-file";
 import { FormNotice } from "#/pages/@sections/form-notice";
 import { Videos } from "#/pages/funds/common/videos";
+import { SLUG_LOCK_NOTE } from "#/routes/admin.$id.campaigns/copy";
 import {
   campaign_link_base,
   link_from_name,
@@ -389,13 +390,16 @@ function CampaignForm({
         required
         error={errors.name}
       />
-      <LinkField
-        reg={register("slug")}
-        value={values.slug}
-        base={campaign_link_base(origin, npo.slug || String(npo.id))}
-        locked={live}
-        error={errors.slug}
-      />
+      <div>
+        <LinkField
+          reg={register("slug")}
+          value={values.slug}
+          base={campaign_link_base(origin, npo.slug || String(npo.id))}
+          locked={live}
+          error={errors.slug}
+        />
+        {live && <p className="text-sm text-gray-11">{SLUG_LOCK_NOTE}</p>}
+      </div>
       <div>
         <p className="label mb-1" data-required>
           Story
@@ -411,7 +415,7 @@ function CampaignForm({
           classes={{
             container: "min-w-0",
             field:
-              "rich-text-toolbar text-sm grid min-w-0 grid-rows-[auto_1fr] p-3 min-h-60",
+              "rich-text-toolbar text-sm grid min-w-0 grid-rows-[auto_1fr] p-3 min-h-60 [&_[contenteditable]>*+*]:mt-3",
           }}
           error={errors.story}
         />

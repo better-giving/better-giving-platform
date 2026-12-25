@@ -180,14 +180,20 @@ function story_row(from: string, to: string): Omit<IChangeRow, "label"> {
   };
 }
 
-/** a row for each field two versions differ in. the story gives its changed
+/** a row for each field two versions differ in, in the form's order but for the
+ * story: it is the longest, so it comes last. the story gives its changed
  * sentences, or all of both versions with `whole_story` */
 export function change_rows(
   from: ISupporterPage,
   to: ISupporterPage,
   opts: { host_image: string | null; whole_story?: boolean }
 ): IChangeRow[] {
-  return supporter_page_changes(from, to).map((field) => {
+  const fields = supporter_page_changes(from, to);
+  const in_order = [
+    ...fields.filter((x) => x !== "story"),
+    ...fields.filter((x) => x === "story"),
+  ];
+  return in_order.map((field) => {
     const label = FIELD_LABEL[field];
     if (field === "banner") {
       const photo = (p: ISupporterPage) => ({
@@ -198,7 +204,7 @@ export function change_rows(
     if (field === "story") {
       const a = to_text(from.story);
       const b = to_text(to.story);
-      if (!opts.whole_story) return { label, ...story_row(a, b) };
+      if (!opts.whole_story || a === b) return { label, ...story_row(a, b) };
       return {
         label,
         from: { lines: paragraphs(a) },
