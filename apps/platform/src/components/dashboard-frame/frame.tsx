@@ -64,8 +64,9 @@ export function DashboardFrame({
   const active = find_active_link(linkGroups, rootRoute, path, {
     honour_end: true,
   });
-  // the bar names the section a page belongs to, nested or not: an `end` link
-  // (Campaigns) is exact-match for the sidebar's mark, not for where you are
+  // the section a page belongs to, nested or not: an `end` link (Campaigns) is
+  // the page only at its own address, and holds the pages under it. the bar
+  // names it and the sidebar marks it
   const section = find_active_link(linkGroups, rootRoute, path);
 
   return (
@@ -80,7 +81,7 @@ export function DashboardFrame({
             to: counts?.[l.to]?.to ?? l.to,
             count: counts?.[l.to]?.count,
             icon: <l.icon.fn style={{ inlineSize: "1em", blockSize: "1em" }} />,
-            current: active?.link === l,
+            current: active?.link === l || (section?.link === l && "ancestor"),
           })),
         }))}
         account={{

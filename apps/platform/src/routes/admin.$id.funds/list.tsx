@@ -47,7 +47,7 @@ interface ISupporterCampaigns {
 const SECOND = "@4xl:w-46";
 const THIRD = "@4xl:w-34";
 const FOURTH = "@4xl:w-32";
-const ACTIONS = "@4xl:w-56";
+const ACTIONS = "@4xl:w-62";
 
 const SUPPORTER: ICampaignColumn = {
   label: "Supporter",
@@ -86,6 +86,16 @@ export function SupporterCampaigns(props: ISupporterCampaigns) {
     } else set_asking(false);
   }, [end.state, end.data]);
 
+  const end_button = (x: IListedCampaign, name_id: string) => (
+    <EndButton
+      name_id={name_id}
+      on_press={() => {
+        set_ending(x);
+        set_asking(true);
+      }}
+    />
+  );
+
   const review_rows = to_review.map((x): ICampaignTableRow => {
     const to = `${href("/admin/:id/campaigns/review/:campaign_id", {
       id: npo_id,
@@ -102,7 +112,11 @@ export function SupporterCampaigns(props: ISupporterCampaigns) {
         x.has_changes ? "Changes" : "New campaign",
       ],
       actions: (name_id) => (
-        <RowAction name_id={name_id} to={to} label="Review" />
+        <>
+          <RowAction name_id={name_id} to={to} label="Review" />
+          {/* changes are to a page that is live meanwhile */}
+          {x.has_changes && end_button(x, name_id)}
+        </>
       ),
     };
   });
@@ -128,15 +142,7 @@ export function SupporterCampaigns(props: ISupporterCampaigns) {
           />
         )}
         <RowAction name_id={name_id} to={x.public_to} new_tab label="View" />
-        {live && (
-          <EndButton
-            name_id={name_id}
-            on_press={() => {
-              set_ending(x);
-              set_asking(true);
-            }}
-          />
-        )}
+        {live && end_button(x, name_id)}
       </>
     ),
   });

@@ -131,7 +131,7 @@ function Row({
                 id={name_id}
                 to={row.to}
                 {...(row.new_tab && NEW_TAB)}
-                className="rounded font-bold wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="rounded font-bold wrap-anywhere focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 {row.name}
               </Link>

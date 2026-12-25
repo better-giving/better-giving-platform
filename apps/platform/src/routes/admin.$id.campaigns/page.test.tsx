@@ -9,6 +9,9 @@ vi.mock("$/pg/db", () => ({ db: {} }));
 vi.mock("#/.server/auth", () => ({
   admin_ctx: Symbol("admin"),
   user_ctx: Symbol("user"),
+  auth_mdlwr: vi.fn(),
+  npo_admin_mdlwr: vi.fn(),
+  account_of: vi.fn(),
 }));
 vi.mock("#/.server/toast", async () => {
   const { redirect } = await import("react-router");
@@ -19,10 +22,18 @@ vi.mock("#/.server/toast", async () => {
   };
 });
 vi.mock("$/kit/queue", () => ({ enqueue: vi.fn() }));
+vi.mock("#/hooks/use-session", () => ({
+  use_session: () => ({
+    session: undefined,
+    is_loading: false,
+    revalidate: vi.fn(),
+  }),
+}));
 
 import EditPage from "../admin.$id.campaigns_.$campaign_id/route";
 import NewPage from "../admin.$id.campaigns_.new/route";
 import ReviewPage from "../admin.$id.campaigns_.review.$campaign_id/route";
+import AdminLayout from "../admin.$id/route";
 import type { IListedCampaign } from "./api";
 import { CampaignForm, type ICampaignFormInit } from "./form";
 import ListPage from "./route";
@@ -140,6 +151,8 @@ function held_action(answer: () => unknown) {
 }
 
 const FAILED = { errors: {}, failed: true };
+const PIXEL =
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
 describe("supporter campaigns", () => {
   const listed = (x: Partial<IListedCampaign>): IListedCampaign => ({
@@ -183,6 +196,12 @@ describe("supporter campaigns", () => {
               request_id: "r2",
               sent_at: "2026-12-14T00:00:00.000Z",
               has_changes: true,
+            }),
+            listed({
+              id: "c5",
+              name: "Book fair",
+              request_id: "r5",
+              sent_at: "2026-12-14T00:00:00.000Z",
             }),
           ],
           live: [listed({}), listed({ id: "c3", name: "Swim for reefs" })],
@@ -231,19 +250,15 @@ describe("supporter campaigns", () => {
     await expect
       .element(waiting.getByRole("link", { name: "Review Bake sale" }))
       .toHaveAttribute("href", "/admin/7/campaigns/review/c2?request=r2");
+    for (const name of ["Bake sale", "Run for reefs", "Swim for reefs"]) {
+      await expect
+        .element(screen.getByRole("button", { name: `End campaign ${name}` }))
+        .toBeVisible();
+    }
+    // a page never approved has nothing to end, and an ended one is over
     expect(
-      screen
-        .getByRole("button", { name: /^End campaign/ })
-        .elements()
-        .map((x) => x.closest("table")?.getAttribute("aria-labelledby"))
-    ).toEqual(
-      Array(2).fill(
-        screen
-          .getByRole("table", { name: "Live" })
-          .element()
-          .getAttribute("aria-labelledby")
-      )
-    );
+      screen.getByRole("button", { name: /^End campaign/ }).elements()
+    ).toHaveLength(3);
     await expect
       .element(
         screen
@@ -270,6 +285,24 @@ describe("supporter campaigns", () => {
     release();
     await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
     await expect.element(opener).toHaveFocus();
+  });
+
+  it("ends a live campaign whose changes wait", async () => {
+    const { screen, posts, release } = await render_supporters();
+    const opener = screen.getByRole("button", {
+      name: "End campaign Bake sale",
+    });
+    await expect.element(opener).toBeVisible();
+    press(opener);
+    const dialog = screen.getByRole("dialog");
+    await layer_ready();
+    press(dialog.getByRole("button", { name: "End campaign" }));
+    await vi.waitFor(() => {
+      expect(posts).toEqual([
+        { intent: "end", campaign_id: "c2", message: "" },
+      ]);
+    });
+    release();
   });
 
   it("keeps the typed message when ending fails", async () => {
@@ -336,9 +369,10 @@ describe("review page", () => {
           ],
         }))
       ),
+      videos: [] as string[],
       goal: null,
-      ends_at: null,
-      increments: [],
+      ends_at: null as string | null,
+      increments: [] as { value: string; label: string }[],
       address: "x.test/org/acme/run-for-reefs",
     },
     changes: null,
@@ -378,6 +412,9 @@ describe("review page", () => {
     const { screen, posts, release } = await render_review(base, () => ({
       problem,
     }));
+    // a screen reader hears only a line that was there before its text
+    const status = screen.getByRole("status").filter({ hasNotText: /./ });
+    await expect.poll(() => status.elements().length).toBe(2);
     press(screen.getByRole("button", { name: "Approve" }));
     await expect
       .element(screen.getByRole("button", { name: "Approving…" }))
@@ -392,6 +429,7 @@ describe("review page", () => {
     });
     release();
     await expect.element(screen.getByText(problem)).toBeVisible();
+    expect(status.elements()).toHaveLength(1);
     await expect
       .element(screen.getByRole("button", { name: "Approve" }))
       .toBeEnabled();
@@ -415,6 +453,162 @@ describe("review page", () => {
       .element(dialog.getByRole("button", { name: "Decline" }))
       .toBeEnabled();
     await expect.element(field).toHaveValue("Please add a photo");
+  });
+
+  it("shows a new page with its links and videos, and what it doesn't show beside it", async () => {
+    const { screen } = await render_review({
+      ...base,
+      page: {
+        ...base.page,
+        image: PIXEL,
+        story: JSON.stringify([
+          {
+            _type: "block",
+            _key: "b",
+            style: "normal",
+            markDefs: [{ _type: "link", _key: "l", href: "https://reef.org/" }],
+            children: [
+              { _type: "span", _key: "s", text: "our partner", marks: ["l"] },
+            ],
+          },
+        ]),
+        videos: ["https://youtu.be/dQw4w9WgXcQ"],
+        ends_at: "2099-01-31T00:00:00.000Z",
+        increments: [{ value: "20", label: "One coral" }],
+      },
+    });
+    const preview = screen.getByRole("region", { name: "Page preview" });
+    const link = preview.getByRole("link", { name: "our partner" });
+    await expect.element(link).toHaveAttribute("href", "https://reef.org/");
+    await expect.element(link).toHaveAttribute("target", "_blank");
+    await expect
+      .element(link)
+      .toHaveAttribute("rel", expect.stringContaining("noopener"));
+    await expect
+      .element(preview.getByTitle(/Run for reefs/))
+      .toBeInTheDocument();
+    await expect
+      .element(preview.getByRole("img", { name: "Run for reefs" }))
+      .toBeInTheDocument();
+    await expect.element(screen.getByText("Jan 31, 2099")).toBeVisible();
+    await expect.element(screen.getByText("$20")).toBeVisible();
+    await expect.element(screen.getByText("One coral")).toBeVisible();
+    await expect
+      .element(screen.getByText("x.test/org/acme/run-for-reefs"))
+      .toBeVisible();
+  });
+
+  it("shows changes in their own columns, marked, and approves them", async () => {
+    const { screen, posts, release } = await render_review({
+      ...base,
+      is_live: true,
+      page: null,
+      changes: [
+        {
+          label: "Photo",
+          from: { photo: PIXEL },
+          to: { photo: PIXEL },
+        },
+        {
+          label: "Goal",
+          from: { lines: ["$4,000"] },
+          to: { lines: ["$5,000"] },
+        },
+        {
+          label: "Story",
+          from: { lines: ["We plant coral."] },
+          to: { lines: ["We plant seagrass."] },
+        },
+      ],
+      request: { ...base.request, kind: "changes" },
+    });
+    const table = screen.getByRole("table");
+    expect(
+      table
+        .getByRole("columnheader")
+        .elements()
+        .map((x) => x.textContent)
+    ).toEqual(["Field", "Live now", "Proposed"]);
+    // [live now, proposed], as read aloud
+    const cells = (label: string) =>
+      [
+        ...(table
+          .getByRole("rowheader", { name: label })
+          .element()
+          .closest("tr")
+          ?.querySelectorAll("td") ?? []),
+      ].map((x) => x.querySelector("p")?.textContent);
+    expect(cells("Goal")).toEqual([
+      "removed: $4,000 end removed",
+      "added: $5,000 end added",
+    ]);
+    expect(cells("Story")).toEqual([
+      "We plant removed: coral. end removed",
+      "We plant added: seagrass. end added",
+    ]);
+    expect(
+      table
+        .getByRole("img")
+        .elements()
+        .map((x) => x.getAttribute("alt"))
+    ).toEqual(["Current photo", "Proposed photo"]);
+
+    press(screen.getByRole("button", { name: "Approve changes" }));
+    await vi.waitFor(() => {
+      expect(posts).toEqual([
+        { intent: "approve", request_id: "r1", message: "" },
+      ]);
+    });
+    release();
+  });
+
+  it("shows staff the page and who can answer it, with nothing to press", async () => {
+    const notice = "Only an admin of Acme Fund can answer this.";
+    const { screen } = await render_review({ ...base, request: null, notice });
+    await expect.element(screen.getByText(notice)).toBeVisible();
+    await expect
+      .element(screen.getByRole("region", { name: "Page preview" }))
+      .toBeVisible();
+    expect(screen.getByRole("button").elements()).toHaveLength(0);
+  });
+
+  it("keeps Campaigns marked in the sidebar", async () => {
+    await page.viewport(1440, 900);
+    try {
+      const Stub = createRoutesStub([
+        {
+          path: "/admin/:id",
+          HydrateFallback: () => null,
+          Component: AdminLayout as any,
+          loader: () => ({
+            account: { name: "Ines" },
+            rail: false,
+            waiting: 1,
+            endow: { name: "Acme Fund" },
+          }),
+          children: [
+            {
+              path: "campaigns/review/:campaign_id",
+              HydrateFallback: () => null,
+              Component: ReviewPage,
+              loader: () => base,
+            },
+          ],
+        },
+      ]);
+      const screen = await render(
+        <Stub initialEntries={["/admin/7/campaigns/review/c1"]} />
+      );
+      await expect
+        .element(
+          screen
+            .getByRole("navigation")
+            .getByRole("link", { name: /^Campaigns/ })
+        )
+        .toHaveAttribute("aria-current", "true");
+    } finally {
+      await reset_viewport();
+    }
   });
 
   it("offers no answer to a request that no longer waits", async () => {
