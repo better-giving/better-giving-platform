@@ -1,3 +1,5 @@
+import { bindPersistentLayer } from "@ui-sdk/core";
+
 export const HUBSPOT_NEWSLETTER = {
   region: "eu1",
   portal_id: "24900163",
@@ -729,15 +731,15 @@ function is_recaptcha_challenge_root(node: Element): boolean {
 
 /**
  * Keeps a body-appended Google reCAPTCHA image challenge interactive while the
- * newsletter modal is open: prevents outside clicks/Escape from closing the
- * dialog, restores pointer events over `body`'s dialog lock, and lets Tab and
- * focus reach the challenge iframe past Zag's focus trap.
+ * newsletter modal is open. A held challenge is a persistent layer: the dialog
+ * leaves it out of `inert`, and a press or focus in it dismisses nothing.
+ * `on_present` lets the caller hold the dialog open against Escape too.
  */
 export function watch_recaptcha_challenge(
   on_present: (present: boolean) => void
 ): () => void {
   const body = document.body;
-  const held = new Set<HTMLElement>();
+  const held = new Map<HTMLElement, () => void>();
   let present = false;
 
   const publish = () => {
@@ -748,51 +750,34 @@ export function watch_recaptcha_challenge(
   };
 
   const release = (node: HTMLElement) => {
-    if (!held.delete(node)) return;
-    node.style.pointerEvents = "";
-    publish();
+    held.get(node)?.();
+    held.delete(node);
   };
 
-  const inside = (event: Event) => {
-    const target = event.target;
-    if (!(target instanceof Node)) return false;
-    for (const node of held) {
-      if (node === target || node.contains(target)) return true;
-    }
-    return false;
-  };
-
-  const on_focus = (event: FocusEvent) => {
-    if (inside(event)) event.stopPropagation();
-  };
-
+  // the dialog wraps Tab inside itself. stopping Tab before it gets there
+  // leaves the browser's own order, which reaches the challenge
   const on_key = (event: KeyboardEvent) => {
-    if (event.key !== "Tab" || held.size === 0) return;
-    event.stopPropagation();
+    if (event.key === "Tab" && held.size > 0) event.stopPropagation();
   };
 
   const scan = () => {
-    for (const node of [...held]) {
-      if (
-        !node.isConnected ||
-        node.parentElement !== body ||
-        !is_recaptcha_challenge_root(node)
-      ) {
+    for (const node of [...held.keys()]) {
+      if (node.parentElement !== body || !is_recaptcha_challenge_root(node)) {
         release(node);
       }
     }
     for (const child of body.children) {
-      if (child instanceof HTMLElement && is_recaptcha_challenge_root(child)) {
-        if (!held.has(child)) held.add(child);
-        if (child.style.pointerEvents !== "auto") {
-          child.style.pointerEvents = "auto";
-        }
+      if (
+        child instanceof HTMLElement &&
+        !held.has(child) &&
+        is_recaptcha_challenge_root(child)
+      ) {
+        held.set(child, bindPersistentLayer(child));
       }
     }
     publish();
   };
 
-  window.addEventListener("focusin", on_focus, true);
   window.addEventListener("keydown", on_key, true);
   body.addEventListener("transitionend", scan, true);
 
@@ -807,9 +792,8 @@ export function watch_recaptcha_challenge(
 
   return () => {
     observer.disconnect();
-    window.removeEventListener("focusin", on_focus, true);
     window.removeEventListener("keydown", on_key, true);
     body.removeEventListener("transitionend", scan, true);
-    for (const node of [...held]) release(node);
+    for (const node of [...held.keys()]) release(node);
   };
 }
