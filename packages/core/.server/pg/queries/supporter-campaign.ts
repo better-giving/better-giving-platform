@@ -817,6 +817,14 @@ export async function sc_npo_choices(input: {
     named,
     mine.length > 0 ? notInArray(npos.id, mine) : undefined
   );
+  // picked before a place is looked up: each lookup reads every application
+  const on_page = db
+    .select({ id: npos.id })
+    .from(npos)
+    .where(others)
+    .orderBy(...order)
+    .limit(NPO_CHOICES_PER_PAGE)
+    .offset((input.page - 1) * NPO_CHOICES_PER_PAGE);
   const [own, items, [found]] = await Promise.all([
     mine.length > 0
       ? npo_query()
@@ -824,10 +832,8 @@ export async function sc_npo_choices(input: {
           .orderBy(...order)
       : [],
     npo_query()
-      .where(others)
-      .orderBy(...order)
-      .limit(NPO_CHOICES_PER_PAGE)
-      .offset((input.page - 1) * NPO_CHOICES_PER_PAGE),
+      .where(inArray(npos.id, on_page))
+      .orderBy(...order),
     db.select({ n: count() }).from(npos).where(others),
   ]);
   const total = found?.n ?? 0;

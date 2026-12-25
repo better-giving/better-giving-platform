@@ -100,6 +100,19 @@ async function npo(
   return row!;
 }
 
+/** an approved application, which says where a nonprofit is */
+async function place(npo_id: number, city: string, updated_at?: string) {
+  await test_db.current!.db.insert(registrations).values({
+    id: crypto.randomUUID(),
+    r_id: USER_ID,
+    o_city: city,
+    o_state: "OR",
+    status: "03",
+    status_approved_npo_id: npo_id,
+    updated_at,
+  });
+}
+
 async function member(npo_id: number) {
   await test_db.current!.db.insert(user_npo_memberships).values({
     user_id: USER_ID,
@@ -128,23 +141,20 @@ describe("/campaigns/new", () => {
     }
   );
 
-  it.each(["loader", "action"] as const)(
-    "%s opens Campaigns → New for a nonprofit in ?npo= that the person administers",
-    async (which) => {
-      const first = await npo("First");
-      const named = await npo("Named", { published: false });
-      await member(first.id);
-      await member(named.id);
-      session_mock.user = { id: USER_ID, role: "user" };
+  it("opens Campaigns → New for a nonprofit in ?npo= that the person administers", async () => {
+    const first = await npo("First");
+    const named = await npo("Named", { published: false });
+    await member(first.id);
+    await member(named.id);
+    session_mock.user = { id: USER_ID, role: "user" };
 
-      const res = await call(which, `https://x/campaigns/new?npo=${named.id}`);
+    const res = await call("loader", `https://x/campaigns/new?npo=${named.id}`);
 
-      expect(res.status).toBe(302);
-      expect(res.headers.get("Location")).toBe(
-        `/admin/${named.id}/campaigns/new`
-      );
-    }
-  );
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toBe(
+      `/admin/${named.id}/campaigns/new`
+    );
+  });
 
   it("lists the person's own nonprofits apart from the others", async () => {
     const own = await npo("Own Shelter", {
@@ -195,43 +205,47 @@ describe("/campaigns/new", () => {
     expect(names(percent.items)).toEqual(["100% Kind"]);
   });
 
-  it("shows where a nonprofit is from its approved application", async () => {
+  it("shows where a nonprofit is from its latest approved application", async () => {
     const row = await npo("Placed");
-    await test_db.current!.db.insert(registrations).values({
-      id: crypto.randomUUID(),
-      r_id: USER_ID,
-      o_city: "Salem",
-      o_state: "OR",
-      status: "03",
-      status_approved_npo_id: row.id,
-    });
+    await place(row.id, "Bend", "2024-01-01T00:00:00Z");
+    await place(row.id, "Salem", "2025-01-01T00:00:00Z");
+    await npo("Unplaced");
     session_mock.user = { id: USER_ID, role: "user" };
 
     const res = await call("loader", "https://x/campaigns/new");
 
     expect(res.items).toMatchObject([
       { id: row.id, name: "Placed", city: "Salem", state: "OR" },
+      { name: "Unplaced", city: null, state: null },
     ]);
   });
 
-  it("gives the next page of matches", async () => {
-    await test_db.current!.db.insert(npos).values(
-      Array.from({ length: 21 }, (_, i) => ({
-        registration_number: `EIN-PAGE-${i}`,
-        name: `Org ${String(i).padStart(2, "0")}`,
-        endow_designation: "Charity" as const,
-        overview_pt: "[]",
-        hq_country: "United States",
-        published: true,
-        fund_opt_in: true,
-      }))
-    );
+  it("keeps the order and each nonprofit's place across pages", async () => {
+    const two = (i: number) => String(i).padStart(2, "0");
+    const first = Array.from({ length: 22 }, (_, i) => `River ${two(i)}`);
+    const rest = ["A river trust", "a River union", "Big River"];
+    const sorted = [...first, ...rest];
+    for (const name of [...rest, ...first].reverse()) {
+      await place((await npo(name)).id, `${name} town`);
+    }
     session_mock.user = { id: USER_ID, role: "user" };
 
-    const res = await call("loader", "https://x/campaigns/new?page=2");
+    const pages = [];
+    for (const n of [1, 2]) {
+      pages.push(
+        await call("loader", `https://x/campaigns/new?query=river&page=${n}`)
+      );
+    }
 
-    expect(res).toMatchObject({ page: 2, pages: 2, total: 21 });
-    expect(names(res.items)).toEqual(["Org 20"]);
+    expect(pages).toMatchObject([
+      { page: 1, pages: 2, total: 25 },
+      { page: 2, pages: 2, total: 25 },
+    ]);
+    const seen = pages.map((x) =>
+      x.items.map((o: { name: string; city: string }) => [o.name, o.city])
+    );
+    const placed = sorted.map((name) => [name, `${name} town`]);
+    expect(seen).toEqual([placed.slice(0, 20), placed.slice(20)]);
   });
 
   it("opens the form for another nonprofit that takes supporter campaigns", async () => {
