@@ -158,16 +158,20 @@ function Value({
 function Changed({ as: Mark, text }: { as: "del" | "ins"; text: string }) {
   const removed = Mark === "del";
   return (
-    <Mark
-      className={
-        removed
-          ? "rounded box-decoration-clone bg-destructive-subtle px-1 py-0.5 text-destructive-subtle-fg line-through"
-          : "rounded box-decoration-clone bg-success-subtle px-1 py-0.5 text-gray-12 underline decoration-success underline-offset-2"
-      }
-    >
-      <span className="sr-only">{removed ? "removed: " : "added: "}</span>
-      {text}
+    <>
+      <Mark
+        className={
+          removed
+            ? "rounded box-decoration-clone bg-destructive-subtle px-1 py-0.5 text-destructive-subtle-fg line-through"
+            : "rounded box-decoration-clone bg-success-subtle px-1 py-0.5 text-gray-12 underline decoration-success underline-offset-2"
+        }
+      >
+        <span className="sr-only">{removed ? "removed: " : "added: "}</span>
+        {text}
+      </Mark>
+      {/* outside the mark: a line can break before it, which would leave the
+          mark's padding alone on the next line */}
       <span className="sr-only">{removed ? " end removed" : " end added"}</span>
-    </Mark>
+    </>
   );
 }
