@@ -12,7 +12,7 @@ const render_terms = () =>
 
 /** the numbered sections: the items of the page's outermost list */
 const sections_of = (root: HTMLElement) =>
-  Array.from(root.querySelectorAll(".page > ol > li")) as HTMLElement[];
+  Array.from(root.querySelectorAll("main > ol > li")) as HTMLElement[];
 
 /** the lettered items directly under section `n` */
 const items_of = (root: HTMLElement, n: number) =>
@@ -28,19 +28,11 @@ const clause = (root: HTMLElement, n: number, letter: string) =>
   ).trim();
 
 const CUT_OFF =
-  "Sections 4(g), 4(h) and 4(j), and Section 4(i) as it applies to Recovery Amounts, apply only to donations made on or after the later of (i) 12:00 a.m. Eastern Time (America/New_York) on October 23, 2026 and (ii) the date these Terms take effect under Section 9(d). A donation is “made” when the Donor’s payment is authorized or, for securities, cryptocurrency or other digital assets, when Better Giving receives the asset. The terms “Reversed Donation” and “Recovery Amount” defined in Section 4(g) apply throughout Section 4.";
+  "Sections 4(g), 4(h) and 4(j), and Section 4(i) as it applies to Recovery Amounts, apply only to donations made on or after the later of (i) 12:00 a.m. Eastern Time (America/New_York) on October 23, 2026 and (ii) the date the October 2026 version of these Terms took effect under Section 9(d). A donation is “made” when the Donor’s payment is authorized or, for securities, cryptocurrency or other digital assets, when Better Giving receives the asset. The terms “Reversed Donation” and “Recovery Amount” defined in Section 4(g) apply throughout Section 4.";
 
 describe("nonprofit terms", () => {
-  test("carry the recovery items in Receiving Grants, before Fees, under the effective date", async () => {
+  test("carry the recovery items in Receiving Grants, before Fees", async () => {
     const screen = await render_terms();
-
-    await expect
-      .element(
-        screen.getByText("Effective October 23, 2026", {
-          exact: true,
-        })
-      )
-      .toBeVisible();
 
     const receiving = screen
       .getByRole("heading", { name: "Receiving Grants from Better Giving" })
@@ -158,13 +150,6 @@ describe("nonprofit terms", () => {
     expect(j).not.toMatch(/invoice|collect|lawful means|ninety \(90\) days/);
   });
 
-  test("the cut-off sentence names the clauses it limits and midnight in New York", async () => {
-    const screen = await render_terms();
-    const j = clause(screen.container, 4, "j");
-
-    expect(j).toContain(CUT_OFF);
-  });
-
   test("the cut-off limits 4(i) as it applies to Recovery Amounts, and a cancelled amount is still paid back", async () => {
     const screen = await render_terms();
     const root = screen.container;
@@ -218,7 +203,7 @@ describe("nonprofit terms", () => {
     expect(survival).not.toMatch(/invoice|collect/);
   });
 
-  test("a change takes effect seven days after posting, in 9(d) as in the intro, and the prior version stays linked", async () => {
+  test("a change takes effect seven days after posting, in 9(d) as in the intro, and both earlier versions stay linked", async () => {
     const screen = await render_terms();
 
     expect(screen.container.textContent).not.toContain("effective immediately");
@@ -235,6 +220,13 @@ describe("nonprofit terms", () => {
         })
       )
       .toHaveAttribute("href", "/terms-of-use-npo-2024");
+    await expect
+      .element(
+        screen.getByRole("link", {
+          name: "Nonprofit Terms of Use (October 2026)",
+        })
+      )
+      .toHaveAttribute("href", "/terms-of-use-npo-2026-10");
   });
 
   test("4(c) discloses donor information so the npo can thank donors", async () => {
@@ -249,7 +241,7 @@ describe("nonprofit terms", () => {
     const screen = await render_terms();
 
     expect(clause(screen.container, 5, "b")).toContain(
-      "have not received and will not receive any goods or services of value in return of their Donation to Better Giving"
+      "have not received and will not receive any goods or services of value in return for their Donation to Better Giving"
     );
   });
 

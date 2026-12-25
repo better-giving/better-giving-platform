@@ -23,11 +23,12 @@ function utc_midnight_of(date: string): number | null {
   return utc_midnight;
 }
 
-/** the calendar day this amended terms page is posted. section 9(d) makes an
- * amendment effective seven days later unless the posting states a later
- * date. seven days after this posting is `TERMS_RECOVERY_FROM`, so recovery
- * begins at midnight in New York on that day. move this with the day the
- * page actually goes up. */
+/** the calendar day the October 2026 terms, which added the recovery right,
+ * were posted. section 9(d) makes an amendment effective seven days later
+ * unless the posting states a later date. seven days after this posting is
+ * `TERMS_RECOVERY_FROM`, so recovery begins at midnight in New York on that
+ * day. a later posting date here moves the cut-off, and gifts made before the
+ * new cut-off are no longer covered. */
 export const TERMS_POSTED = "2026-10-16";
 
 /** `date` plus `days` calendar days; null when `date` is not a calendar date */
