@@ -7,43 +7,34 @@ import {
 } from "@better-giving/ui";
 import { LoaderCircle, Star } from "lucide-react";
 import { useId, useRef } from "react";
-import {
-  href,
-  Link,
-  NavLink,
-  useFetcher,
-  useLocation,
-  useParams,
-} from "react-router";
-import { FundCreator } from "#/components/campaign";
+import { href, useFetcher, useParams } from "react-router";
+import { RowAction } from "#/components/supporter-campaign/campaign-table";
+import { quiet_destructive } from "#/components/supporter-campaign/parts";
 import {
   fund_row_status,
   STATUS_WORD,
 } from "#/routes/admin.$id.campaigns/copy";
-import { fund_end, Row } from "#/routes/admin.$id.campaigns/row";
 import type { IFundItem } from "@/campaign";
 
-interface Props extends IFundItem {
+interface IFundActions extends IFundItem {
+  /** the id of the campaign's name in its row */
+  name_id: string;
   isSelf: boolean;
   isEditor: boolean;
   /** the one the nonprofit shows first on its Better Giving page, as the list
    * shows it: a star press in flight already counts */
   featured?: boolean;
 }
-export const FundItem = (props: Props) => {
+
+/** what a nonprofit can do with a fundraiser a supporter runs for it */
+export const FundActions = ({ name_id, ...props }: IFundActions) => {
   const fetcher = useFetcher({ key: `fund-${props.id}` });
   const feature_fetcher = useFetcher({ key: `feature-${props.id}` });
-  const { pathname } = useLocation();
   const { id: npo_id } = useParams();
-  // leave stays on the funds action; this row also renders under /campaigns
-  const leave_action =
-    npo_id && pathname.includes("/campaigns")
-      ? href("/admin/:id/funds", { id: npo_id })
-      : undefined;
+  // both posts are the funds route's; the row shows on another
+  const action = npo_id && href("/admin/:id/funds", { id: npo_id });
   const ask = use_ask();
   const leave_label_id = useId();
-  const view_label_id = useId();
-  const edit_label_id = useId();
   const status = fund_row_status(props);
   const editable = status === STATUS_WORD.live || status === STATUS_WORD.draft;
   const busy = fetcher.state !== "idle";
@@ -60,9 +51,7 @@ export const FundItem = (props: Props) => {
         // the state asked for, so a repeated post lands the same
         featured: String(!props.featured),
       },
-      leave_action
-        ? { method: "POST", action: leave_action }
-        : { method: "POST" }
+      { method: "POST", action }
     );
   };
   const leave = () => {
@@ -70,90 +59,58 @@ export const FundItem = (props: Props) => {
       name: props.name,
       creator_name: props.creator_name,
       on_leave: () => {
-        fetcher.submit(
-          { fund_id: props.id },
-          leave_action
-            ? { method: "POST", action: leave_action }
-            : { method: "POST" }
-        );
+        fetcher.submit({ fund_id: props.id }, { method: "POST", action });
       },
     });
   };
 
   return (
-    <Row
-      name={props.name}
-      status={status}
-      thumb={props.banner || props.logo || null}
-      raised={props.donation_total_usd}
-      target={props.target}
-      byline={
-        <div className="text-sm">
-          <span className="mr-1">by</span>
-          <FundCreator
-            name={props.creator_name}
-            id={props.creator_id}
-            classes="inline"
-          />
-        </div>
-      }
-      ends={fund_end(props.expiration, status)}
-      actions={(name_id) => (
-        <>
-          <BareIconButton
-            aria-label={`Feature ${props.name}`}
-            aria-pressed={!!props.featured}
-            aria-disabled={over || undefined}
-            icon={<Star />}
-            size="xs"
-            onClick={toggle_feature}
-          />
-          {props.published && (
-            <Link
-              to={href("/campaigns/:fund_id", { fund_id: props.id })}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="link text-sm"
-              aria-labelledby={`${view_label_id} ${name_id}`}
-            >
-              <span id={view_label_id}>View</span>
-            </Link>
-          )}
-          {props.isEditor && (
-            <NavLink
-              aria-disabled={!editable}
-              className="btn btn-secondary"
-              to={href("/campaigns/:fund_id/edit", { fund_id: props.id })}
-              aria-labelledby={`${edit_label_id} ${name_id}`}
-            >
-              <span id={edit_label_id}>Edit</span>
-            </NavLink>
-          )}
-          {/** fund item won't show once NPO opted out of it: so no need to hide this button */}
-          {!props.isSelf ? (
-            // held, not `disabled`, while the leave is in flight: `disabled`
-            // would drop the dialog's return focus onto `<body>`
-            <button
-              type="button"
-              className={`btn btn-sm btn-ghost text-destructive-subtle-fg gap-2${busy ? " pending" : ""}`}
-              disabled={!props.active}
-              aria-disabled={busy || undefined}
-              aria-busy={busy}
-              aria-labelledby={`${leave_label_id} ${name_id}`}
-              onClick={() => {
-                if (busy) return;
-                leave();
-              }}
-            >
-              {busy && <LoaderCircle className="animate-spin icon-xs" />}
-              <span id={leave_label_id}>
-                {busy ? "Leaving…" : "Leave campaign"}
-              </span>
-            </button>
-          ) : null}
-        </>
+    <>
+      <BareIconButton
+        aria-label={`Feature ${props.name}`}
+        aria-pressed={!!props.featured}
+        aria-disabled={over || undefined}
+        icon={<Star />}
+        size="xs"
+        onClick={toggle_feature}
+      />
+      {props.published && (
+        <RowAction
+          name_id={name_id}
+          to={href("/campaigns/:fund_id", { fund_id: props.id })}
+          new_tab
+          label="View"
+        />
       )}
-    />
+      {props.isEditor && editable && (
+        <RowAction
+          name_id={name_id}
+          to={href("/campaigns/:fund_id/edit", { fund_id: props.id })}
+          label="Edit"
+        />
+      )}
+      {!props.isSelf && (
+        // held, not `disabled`, while the leave is in flight: `disabled`
+        // would drop the dialog's return focus onto `<body>`
+        <button
+          type="button"
+          className={`${quiet_destructive} inline-flex items-center gap-2 @max-5xl:ms-auto${busy ? " pending" : ""}`}
+          disabled={!props.active}
+          aria-disabled={busy || undefined}
+          aria-busy={busy}
+          aria-labelledby={`${leave_label_id} ${name_id}`}
+          onClick={() => {
+            if (busy) return;
+            leave();
+          }}
+        >
+          {busy && <LoaderCircle className="animate-spin icon-xs" />}
+          <span id={leave_label_id}>
+            {busy ? "Leaving…" : "Leave campaign"}
+          </span>
+        </button>
+      )}
+    </>
   );
 };
 

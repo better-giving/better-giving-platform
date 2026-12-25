@@ -38,7 +38,8 @@ vi.mock("#/.server/auth", async () => ({
   get_session,
 }));
 
-const { campaign_members, campaigns } = await import("$/pg/schema/campaign");
+const { campaign_members, campaigns, supporter_campaigns } =
+  await import("$/pg/schema/campaign");
 const { dists } = await import("$/pg/schema/dist");
 const { donation_donors, donations } = await import("$/pg/schema/donation");
 const { donation_messages } = await import("$/pg/schema/donation-message");
@@ -67,6 +68,7 @@ beforeEach(async () => {
   await db.delete(donation_messages);
   await db.delete(donation_donors);
   await db.delete(donations);
+  await db.delete(supporter_campaigns);
   await db.delete(campaign_members);
   await db.delete(campaigns);
   await db.delete(registrations);
@@ -111,7 +113,8 @@ async function campaign(
     status?: "draft" | "live" | "ended";
     ends_at?: string | null;
     campaign_type?: "monthly";
-    donate_frequencies?: ("one-time" | "monthly")[];
+    donate_methods?: null;
+    donate_frequencies?: ("one-time" | "monthly")[] | null;
   } = {}
 ) {
   const id = o.id ?? "camp-public";
@@ -125,8 +128,11 @@ async function campaign(
     ends_at: o.ends_at ?? null,
     description_pt: "[]",
     campaign_type: o.campaign_type,
-    donate_methods: ["stripe"],
-    donate_frequencies: o.donate_frequencies ?? ["one-time", "monthly"],
+    donate_methods: o.donate_methods === undefined ? ["stripe"] : null,
+    donate_frequencies:
+      o.donate_frequencies === undefined
+        ? ["one-time", "monthly"]
+        : o.donate_frequencies,
     published_at: "2026-01-01T00:00:00.000Z",
   });
   await test_db.current!.db.insert(campaign_members).values({
@@ -465,6 +471,20 @@ describe("public campaign page", () => {
     });
     const blocked = await load("https://x/org/acme/once-only");
     expect(blocked.prefill_frequency).toBeUndefined();
+  });
+
+  it("offers what its nonprofit accepts when the campaign stores no choice", async () => {
+    const npo = await org();
+    await test_db
+      .current!.db.update(npos)
+      .set({ donate_methods: ["daf"], donate_frequencies: ["one-time"] });
+    await campaign(npo.id, { donate_methods: null, donate_frequencies: null });
+
+    const data = await load("https://x/org/acme/winter?frequency=monthly");
+
+    expect(data.campaign.donate_methods).toEqual(["daf"]);
+    expect(data.campaign.donate_frequencies).toEqual(["one-time"]);
+    expect(data.prefill_frequency).toBeUndefined();
   });
 
   it("prefills amount and frequency when both are valid for the campaign", async () => {
@@ -1027,9 +1047,7 @@ describe("public campaign page", () => {
     const shown = shown_totals({
       raised: data.campaign.raised,
       donors: data.donor_count,
-      open: true,
       thanks_usd: data.thanks_usd,
-      thanks_present: data.thanks_amount != null,
       already_settled: data.thanks_settled,
       repeat_donor: data.thanks_repeat,
     });
@@ -1227,6 +1245,130 @@ describe("public campaign page", () => {
     const past = await load("https://x/org/acme/past");
     expect(ended.closed).toBe(true);
     expect(past.closed).toBe(true);
+  });
+
+  describe("a campaign a supporter started", () => {
+    const SUPPORTER = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const SUPPORTER_EMAIL = "maren.osei@example.com";
+    const END_MESSAGE = "The winter program is fully funded.";
+
+    /** the page and its request, approved or not; only an approved one is a
+     * campaign */
+    async function started(
+      npo_id: number,
+      o: {
+        state: "draft" | "waiting" | "declined" | "approved";
+        ended_at?: string;
+      }
+    ) {
+      const db = test_db.current!.db;
+      await db.insert(user).values({
+        id: SUPPORTER,
+        name: "Maren Osei",
+        email: SUPPORTER_EMAIL,
+        emailVerified: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        first_name: "Maren",
+        last_name: "Osei",
+      });
+      if (o.state === "approved") {
+        await campaign(npo_id, { status: o.ended_at ? "ended" : "live" });
+        await db
+          .update(campaigns)
+          .set({ creator_id: SUPPORTER })
+          .where(eq(campaigns.id, "camp-public"));
+      }
+      await db.insert(supporter_campaigns).values({
+        id: "camp-public",
+        npo_id,
+        supporter_id: SUPPORTER,
+        state: o.state,
+        page:
+          o.state === "approved"
+            ? null
+            : {
+                name: "Winter drive",
+                slug: "winter",
+                story: "",
+                story_text: "",
+                videos: [],
+                banner: null,
+                target_number: null,
+                target_smart: null,
+                ends_at: null,
+                increments: [],
+              },
+        ...(o.state === "waiting"
+          ? { request_id: "req-1", sent_at: "2026-12-01T00:00:00.000Z" }
+          : {}),
+        ...(o.ended_at
+          ? {
+              ended_at: o.ended_at,
+              ended_by: "npo" as const,
+              ended_message: END_MESSAGE,
+            }
+          : {}),
+      });
+    }
+
+    it("names who started it", async () => {
+      const npo = await org();
+      await started(npo.id, { state: "approved" });
+
+      const data = await load("https://x/org/acme/winter");
+
+      expect(data.started_by).toBe("Maren Osei");
+    });
+
+    it("names nobody on the nonprofit's own campaign", async () => {
+      const npo = await org();
+      await campaign(npo.id);
+
+      const data = await load("https://x/org/acme/winter");
+
+      expect(data.started_by).toBeNull();
+    });
+
+    it("carries the stored ended date, and neither who ended it, their message nor the supporter's email", async () => {
+      const npo = await org();
+      const ended_at = "2026-12-21T15:00:00.000Z";
+      await started(npo.id, { state: "approved", ended_at });
+
+      const data = await load("https://x/org/acme/winter");
+
+      expect(data.closed).toBe(true);
+      expect(Date.parse(data.ended_at ?? "")).toBe(Date.parse(ended_at));
+      const sent = JSON.stringify(data);
+      expect(sent).toContain("Maren Osei");
+      expect(sent).not.toContain("ended_by");
+      expect(sent).not.toContain(END_MESSAGE);
+      expect(sent).not.toContain(SUPPORTER_EMAIL);
+    });
+
+    it.each(["draft", "waiting", "declined"] as const)(
+      "answers a %s one exactly like a link nobody uses",
+      async (state) => {
+        const npo = await org();
+        await started(npo.id, { state });
+        const answer = async (slug: string) => {
+          const res = await respond(`https://x/org/acme/${slug}`).catch(
+            (e: unknown) => e
+          );
+          if (!(res instanceof Response)) return "served";
+          return {
+            status: res.status,
+            headers: [...res.headers],
+            body: await res.text(),
+          };
+        };
+
+        const hidden = await answer("winter");
+
+        expect(hidden).toMatchObject({ status: 404 });
+        expect(hidden).toEqual(await answer("missing"));
+      }
+    );
   });
 });
 

@@ -1,30 +1,15 @@
-import { EmptyState } from "@better-giving/ui";
-import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
+import { metas } from "#/helpers/seo";
 import type { Route } from "./+types/route";
-import { Fund } from "./fund";
+import { MyCampaigns } from "./page";
 
-export { user_funds as loader } from "./api";
-export const clientLoader = createClientLoaderCache<Route.ClientLoaderArgs>();
 export { ErrorBoundary } from "#/components/error";
+export { user_funds as loader } from "./api";
+export const meta: Route.MetaFunction = () => metas({ title: "My campaigns" });
 
-export default CacheRoute(Page);
-function Page({ loaderData: { funds } }: Route.ComponentProps) {
-  const items =
-    funds.length === 0 ? (
-      <div className="card">
-        <EmptyState>No campaigns yet</EmptyState>
-      </div>
-    ) : (
-      <div className="grid @xl:grid-cols-2 @2xl:grid-cols-3 gap-4">
-        {funds.map((fund) => (
-          <Fund key={fund.id} {...fund} />
-        ))}
-      </div>
-    );
+export default function Page({ loaderData }: Route.ComponentProps) {
   return (
-    <div className="grid px-4 py-4 md:px-10 md:py-8">
-      <h1 className="sr-only">My campaigns</h1>
-      {items}
+    <div className="px-4 py-4 md:px-10 md:py-8">
+      <MyCampaigns {...loaderData} />
     </div>
   );
 }

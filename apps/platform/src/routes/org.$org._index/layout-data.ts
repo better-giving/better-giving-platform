@@ -90,29 +90,37 @@ export function org_credential({
 }
 
 interface IGiveOrder {
-  /** the supporter campaign the nonprofit shows first */
+  /** the campaign or fund the nonprofit shows first */
   featured_id: string | null;
-  /** the nonprofit's own campaigns, in the order they were read */
+  /** the live campaigns on the nonprofit's page, in the order they were read */
   own: IGiveItem[];
-  /** the open supporter campaigns, in the order they were read */
+  /** the open funds, in the order they were read */
   supporters: IGiveItem[];
 }
 
-/** the one Campaigns list: the featured supporter campaign when it is live
- * (it is among `supporters` only while open), then the nonprofit's own, then
- * the other supporter campaigns */
+/** the one Campaigns list: the featured one, then the campaigns, then the
+ * funds. both lists hold only what takes gifts now, so a stored id that has
+ * ended or was never published matches nothing and the order stays */
 export function give_order({
   featured_id,
   own,
   supporters,
 }: IGiveOrder): IGiveItem[] {
-  const featured = supporters.filter((s) => s.id === featured_id);
-  const rest = supporters.filter((s) => s.id !== featured_id);
-  return [...featured, ...own, ...rest];
+  const all = [...own, ...supporters];
+  return [
+    ...all.filter((x) => x.id === featured_id),
+    ...all.filter((x) => x.id !== featured_id),
+  ];
 }
 
 interface ILayoutListsIn {
-  npo: { id: number; slug?: string | null; featured_fund_id?: string | null };
+  npo: {
+    id: number;
+    slug?: string | null;
+    /** at most one of the two is stored */
+    featured_campaign_id?: string | null;
+    featured_fund_id?: string | null;
+  };
   campaigns: ICampaignIn[];
   funds: PromiseSettledResult<IFundItem[]>;
   programs: PromiseSettledResult<IProgramDb[]>;
@@ -138,7 +146,7 @@ export function layout_lists({
   return {
     // campaigns are their own read: a failed fund read flags the list but keeps them
     give: give_order({
-      featured_id: npo.featured_fund_id ?? null,
+      featured_id: npo.featured_campaign_id ?? npo.featured_fund_id ?? null,
       own: campaigns.map(campaign_give),
       supporters: read(funds)
         .filter((f) => fund_item_is_open(f, now))

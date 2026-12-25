@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  closed_body,
   days_left,
   donor_label,
-  ended_label,
+  ended_title,
   goal_amount,
   goal_percent,
-  legal_line,
   percent_label,
   shown_end,
   shown_totals,
@@ -74,15 +72,11 @@ describe("campaign page copy", () => {
     expect(time_left("2026-10-18T12:00:00.000Z", now)).toBeNull();
   });
 
-  it("formats an ended date in UTC and omits it when none is stored", () => {
-    expect(ended_label(null)).toBe("Ended");
-    expect(ended_label("2026-10-12T23:59:59.999Z")).toBe("Ended Oct 12, 2026");
-    expect(closed_body(null)).toBe(
-      "It no longer takes donations. Thank you to everyone who gave."
+  it("dates the ended heading in UTC and leaves the date out when none is stored", () => {
+    expect(ended_title("2026-12-21T23:59:59.999Z")).toBe(
+      "This campaign ended on Dec 21, 2026"
     );
-    expect(closed_body("2026-10-12T23:59:59.999Z")).toBe(
-      "It stopped taking donations on Oct 12, 2026. Thank you to everyone who gave."
-    );
+    expect(ended_title(null)).toBe("This campaign has ended");
   });
 
   it("drops a future end date after an early close", () => {
@@ -92,12 +86,6 @@ describe("campaign page copy", () => {
       "2026-10-12T23:59:59.999Z"
     );
     expect(shown_end(null, now)).toBeNull();
-  });
-
-  it("states a 501(c)(3) ein and skips a blank one", () => {
-    expect(legal_line("22-2222222")).toBe("501(c)(3) · EIN 22-2222222");
-    expect(legal_line(null)).toBeUndefined();
-    expect(legal_line("")).toBeUndefined();
   });
 
   it("labels a website with its host, or the raw string when the url does not parse", () => {
@@ -120,13 +108,11 @@ describe("shown totals", () => {
       shown_totals({
         raised: 40,
         donors: 2,
-        open: true,
         thanks_usd: 25,
-        thanks_present: true,
         already_settled: false,
         repeat_donor: false,
       })
-    ).toEqual({ raised: 65, donors: 3, no_gifts: false });
+    ).toEqual({ raised: 65, donors: 3 });
   });
 
   it("adds a repeat donor's gift without counting them again", () => {
@@ -134,13 +120,11 @@ describe("shown totals", () => {
       shown_totals({
         raised: 140,
         donors: 3,
-        open: true,
         thanks_usd: 100,
-        thanks_present: true,
         already_settled: false,
         repeat_donor: true,
       })
-    ).toEqual({ raised: 240, donors: 3, no_gifts: false });
+    ).toEqual({ raised: 240, donors: 3 });
   });
 
   it("leaves the database totals when that gift has already settled", () => {
@@ -148,54 +132,22 @@ describe("shown totals", () => {
       shown_totals({
         raised: 40,
         donors: 2,
-        open: true,
         thanks_usd: 25,
-        thanks_present: true,
         already_settled: true,
         repeat_donor: false,
       })
-    ).toEqual({ raised: 40, donors: 2, no_gifts: false });
+    ).toEqual({ raised: 40, donors: 2 });
   });
 
-  it("leaves the total for a non-usd gift and hides the empty line", () => {
+  it("leaves the total for a non-usd gift", () => {
     expect(
       shown_totals({
         raised: 40,
         donors: 0,
-        open: true,
         thanks_usd: null,
-        thanks_present: true,
         already_settled: false,
         repeat_donor: false,
       })
-    ).toEqual({ raised: 40, donors: 0, no_gifts: false });
-  });
-
-  it("hides the empty line once the campaign has ended", () => {
-    expect(
-      shown_totals({
-        raised: 0,
-        donors: 0,
-        open: false,
-        thanks_usd: null,
-        thanks_present: false,
-        already_settled: false,
-        repeat_donor: false,
-      })
-    ).toEqual({ raised: 0, donors: 0, no_gifts: false });
-  });
-
-  it("shows no gifts yet only while the campaign is open and empty", () => {
-    expect(
-      shown_totals({
-        raised: 0,
-        donors: 0,
-        open: true,
-        thanks_usd: null,
-        thanks_present: false,
-        already_settled: false,
-        repeat_donor: false,
-      })
-    ).toEqual({ raised: 0, donors: 0, no_gifts: true });
+    ).toEqual({ raised: 40, donors: 0 });
   });
 });

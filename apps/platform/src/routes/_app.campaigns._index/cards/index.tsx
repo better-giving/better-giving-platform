@@ -22,7 +22,7 @@ export function Cards({ classes = "", ...props }: Props) {
           onClick={props.load_next}
           disabled={props.loading}
         >
-          Load more funds
+          Load more campaigns
         </button>
       )}
     </div>

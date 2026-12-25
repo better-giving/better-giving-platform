@@ -119,6 +119,19 @@ describe("rich text editor — toolbar", () => {
     });
   });
 
+  it("hands over the last words when focus leaves mid-typing", async () => {
+    const on_change = vi.fn();
+    const screen = await render(<EditorHarness on_change={on_change} />);
+    const editor = await wait_for_editor(screen);
+    await userEvent.click(editor);
+    await userEvent.keyboard("last words");
+
+    editor.blur();
+
+    expect(on_change.mock.lastCall?.[0]).toMatchObject({ length: 10 });
+    expect(on_change.mock.lastCall?.[0].value).toContain("last words");
+  });
+
   it("bold button applies strong mark", async () => {
     const on_change = vi.fn();
     const screen = await render(<EditorHarness on_change={on_change} />);
