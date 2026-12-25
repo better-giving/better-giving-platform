@@ -5,7 +5,7 @@ import laira_gift from "#/assets/laira/laira-gift-hd.webp";
 const points = [
   "Automatic branded tax receipts to every donor",
   "We accept stock and crypto gifts",
-  "Card data handled by Stripe (PCI SAQ A)",
+  "Card data handled by Stripe, a PCI DSS Level 1 processor",
   "Full donor-level data, always yours to export",
 ] as const;
 
