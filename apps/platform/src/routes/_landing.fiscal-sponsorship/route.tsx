@@ -169,7 +169,7 @@ export default function Page() {
             <p>
               A sponsored organization signs a Fiscal Sponsorship and Grant
               Agreement with {app_name}. The agreement applies together with our{" "}
-              <Link to={href("/terms-of-use-npo")} className="link underline">
+              <Link to={href("/terms-of-use-npo")} className="link">
                 Nonprofit Terms of Use
               </Link>
               , and where the two differ, the agreement controls.

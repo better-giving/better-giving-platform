@@ -292,10 +292,7 @@ function Mast(props: ICampaignPage) {
           {props.legal}
           {props.legal && props.website ? " · " : null}
           {props.website && (
-            <ExtLink
-              href={props.website.href}
-              className="link font-semibold underline"
-            >
+            <ExtLink href={props.website.href} className="link font-semibold">
               {props.website.label}
             </ExtLink>
           )}

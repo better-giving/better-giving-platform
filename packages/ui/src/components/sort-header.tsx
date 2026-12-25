@@ -54,14 +54,16 @@ const next_of = (
 /** full literal class strings, never composed: tailwind v4 is a jit over
  *  source text. the sorted ink keys off the cell's `aria-sort`, so a sorted
  *  look always has the sorted semantics under it. the hit area runs 12px
- *  above and below, over the table's cell padding; 4px at the sides, which
- *  meets a column filter funnel's own hit area in the 8px between them.
+ *  above and below, over the table's cell padding; 4px at the sides. the funnel
+ *  takes the last 2px of that extension with a fine pointer. on touchscreens
+ *  its wider target needs a 20px gap to clear the sort mark.
  *  top-aligned in its line: with the mark first (align end) the box's
  *  baseline is the mark's bottom edge, which would lift the button off the
  *  other headers' line. */
 const button_class = [
   "relative inline-flex cursor-pointer items-start gap-1 rounded align-top text-start text-sm font-medium text-gray-11 transition-colors duration-fast",
   "after:absolute after:-inset-x-1 after:-inset-y-3",
+  "pointer-coarse:has-[~_button[data-filter-trigger]]:me-3",
   "data-[align=end]:text-end",
   "[th:is([aria-sort=ascending],[aria-sort=descending])_&]:text-accent-11",
   "hover:not-aria-disabled:text-gray-12 [th:is([aria-sort=ascending],[aria-sort=descending])_&]:hover:not-aria-disabled:text-accent-12",

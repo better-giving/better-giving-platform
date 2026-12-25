@@ -160,7 +160,7 @@ const recipe =
   utilities?.text.match(/@utility link \{\n([\s\S]*?)\n\}/)?.[1] ?? "";
 
 describe("the link recipe", () => {
-  test("carries ink, hover ink and focus, and nothing else", () => {
+  test("carries ink, hover ink, the hover and focus underline and the focus ring, and nothing else", () => {
     // not size, not weight, not spacing, not display: those are the caller's,
     // the same split the type roles keep by holding no colour. a display or a
     // font-weight baked in here is a decision every one of the 139 call sites
@@ -176,7 +176,10 @@ describe("the link recipe", () => {
     );
     expect(decls).toEqual([
       "color: var(--link)",
+      "text-underline-offset: 2px",
       "color: var(--link-hover)",
+      "text-decoration-line: underline",
+      "text-decoration-line: underline",
       "outline: 2px solid var(--ring)",
       "outline-offset: 2px",
     ]);

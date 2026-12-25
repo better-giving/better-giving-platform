@@ -583,7 +583,7 @@ describe("campaign page", () => {
     const link = screen.getByRole("link", { name: "harbor.example" });
     await expect.element(link).toBeVisible();
     expect(link.element().getAttribute("href")).toBe("https://harbor.example");
-    expect(link.element().className).toContain("underline");
+    expect(link.element().classList).toContain("link");
     expect(link.element().className).toContain("font-semibold");
     expect(link.element().parentElement?.textContent).toBe("harbor.example");
   });

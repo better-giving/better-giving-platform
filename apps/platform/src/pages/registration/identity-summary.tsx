@@ -46,7 +46,7 @@ export function IdentitySummary({ reg, classes = "" }: Props) {
       {reg.status && EDITABLE.includes(reg.status) && (
         <NavLink
           to={href("/register/:reg_id/identity", { reg_id: reg.id })}
-          className="ml-auto underline link"
+          className="ml-auto link"
         >
           Change
         </NavLink>
