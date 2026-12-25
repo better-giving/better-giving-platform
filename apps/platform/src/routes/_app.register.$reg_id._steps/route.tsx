@@ -17,7 +17,6 @@ export default function Layout() {
         <ProgressIndicator
           step={prog.step}
           o_type={reg.o_type}
-          details_done={!!prog.fs_details}
           classes="md:min-w-48 lg:min-w-62 md:mr-14"
         />
 

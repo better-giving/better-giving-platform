@@ -1,13 +1,31 @@
 import { Actions, Badge, ExtLink } from "@better-giving/ui";
-import { SquareArrowOutUpRight } from "lucide-react";
+import { Check, SquareArrowOutUpRight } from "lucide-react";
 import type { PropsWithChildren } from "react";
 import { href, NavLink, Outlet, useLocation } from "react-router";
 import { list_url } from "#/routes/platform.applications/list-url";
 import type { V2RecipientAccount } from "#/types/bank-details";
 import { doc_href } from "@/docs";
+import { toPP } from "@/helpers/date";
 import type { IReg } from "@/reg";
+import { agreement_of } from "@/reg/agreement";
+import { Progress } from "@/reg/progress";
+import {
+  all_signed,
+  is_fs_type,
+  org_type_labels,
+  payout_holder_name,
+  sign_docs,
+  signing_status,
+  type TSignDoc,
+} from "@/reg/schema";
 import { is_stripe_only, lost_payout } from "./approvable";
 import { Container } from "./container";
+
+const usd = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 0,
+});
 
 export default function Loaded(
   props: IReg & {
@@ -26,14 +44,45 @@ export default function Loaded(
         ? "rejected"
         : null;
 
+  const path_a = props.o_type === "us-npo-no-irs-letter";
+  const model_c = props.o_type === "us-model-c";
+  const draft = props.status === "01";
+  const review_status = signing_status(props);
+  const grantee_holds = props.o_payout_holder_type === "grantee";
+  const holder_name = payout_holder_name(props);
+  const holder =
+    model_c &&
+    (holder_name || (grantee_holds && "The project's own legal name"));
+  const holder_row = holder && (
+    <Row label="Account must be in the name of">
+      <span className="grid gap-1">
+        <span>{holder}</span>
+        <span className="text-gray-11">
+          {!grantee_holds
+            ? "Responsible individual"
+            : holder_name
+              ? "Legal name on the agreement"
+              : "The applicant gives it with the agreement"}
+        </span>
+      </span>
+    </Row>
+  );
+
   return (
     <>
-      {prev_verdict && (
+      {(prev_verdict || review_status) && (
         <Badge
-          variant={prev_verdict === "approved" ? "success" : "destructive"}
+          variant={
+            review_status
+              ? "neutral"
+              : prev_verdict === "approved"
+                ? "success"
+                : "destructive"
+          }
           classes="justify-self-start -mt-3"
         >
-          {prev_verdict === "approved" ? "Approved" : "Rejected"}
+          {review_status ??
+            (prev_verdict === "approved" ? "Approved" : "Rejected")}
         </Badge>
       )}
       {props.status_approved_npo_id && (
@@ -63,12 +112,74 @@ export default function Loaded(
         </span>
       </div>
 
+      <DocsToSign reg={props} approvable={props.approvable} />
       <Container title="nonprofit application">
-        <div className="grid sm:grid-cols-[auto_auto_1fr]">
-          {props.o_type === "501c3" ? (
+        <dl className="grid sm:grid-cols-[auto_auto_1fr]">
+          {props.o_type && (
+            <Row label="Organization type">{org_type_labels[props.o_type]}</Row>
+          )}
+          {path_a && (
+            <>
+              <Row label="Articles of incorporation">
+                <MaybeDoc url={props.o_articles_of_incorporation} />
+              </Row>
+              <Row label="Certificate of good standing">
+                <MaybeDoc url={props.o_good_standing_cert} />
+              </Row>
+              <Row label="IRS EIN letter">
+                <MaybeDoc url={props.o_ein_letter} />
+              </Row>
+            </>
+          )}
+          {model_c && (
+            <>
+              <Row label="Responsible individuals">
+                {props.o_responsible_individuals?.length ? (
+                  <ul className="grid gap-4 w-full">
+                    {props.o_responsible_individuals.map((p, i) => (
+                      <li key={i} className="grid gap-1">
+                        <span className="font-semibold">{p.name}</span>
+                        <span className="text-gray-11">{p.role}</span>
+                        <span className="text-gray-11 wrap-anywhere">
+                          {p.email}
+                        </span>
+                        <DocLink url={p.id_doc} />
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  "N/A"
+                )}
+              </Row>
+              <Row label="Expected budget for the next 12 months">
+                {props.o_budget_doc ? (
+                  <DocLink url={props.o_budget_doc} />
+                ) : (
+                  <span className="grid gap-1">
+                    <span>
+                      {props.o_budget_amount != null
+                        ? `${usd.format(props.o_budget_amount)} USD`
+                        : "N/A"}
+                    </span>
+                    {props.o_budget_costs && (
+                      <span className="text-gray-11 whitespace-pre-line">
+                        {props.o_budget_costs}
+                      </span>
+                    )}
+                  </span>
+                )}
+              </Row>
+            </>
+          )}
+          {props.o_type === "501c3" || path_a ? (
             <Row label="EIN">{props.o_ein}</Row>
-          ) : (
+          ) : model_c ? null : (
             <Row label="Registration No.">{props.o_registration_number}</Row>
+          )}
+          {path_a && (
+            <Row label="State of incorporation">
+              {props.o_incorporation_state}
+            </Row>
           )}
           <Row label="HQ Country">{props.o_hq_country}</Row>
           <Row label="Countries active in">
@@ -88,16 +199,21 @@ export default function Loaded(
               <DocLink url={props.o_proof_of_reg} />
             </Row>
           )}
-          {props.o_fsa_signed_doc_url && (
-            <Row label="Fiscal sponsorship agreement">
-              <DocLink url={props.o_fsa_signed_doc_url} direct />
-            </Row>
-          )}
-        </div>
+        </dl>
       </Container>
+      {/* answered only after staff send the agreement */}
+      {is_fs_type(props.o_type) && props.o_legal_entity_type && (
+        <Agreement {...props} />
+      )}
       {props.bank && (
         <Container title="Banking details">
           <dl className="grid sm:grid-cols-[auto_auto_1fr]">
+            {holder_row}
+            {holder && (
+              <Row label="Name on the bank account">
+                {props.bank.name.fullName}
+              </Row>
+            )}
             {props.bank.displayFields.map((f) => (
               <Row key={f.label} label={f.label}>
                 {f.value}
@@ -116,6 +232,7 @@ export default function Loaded(
       {is_stripe_only(props) && (
         <Container title="Payout">
           <dl className="grid sm:grid-cols-[auto_auto_1fr]">
+            {holder_row}
             <Row label="Payout method">Stripe only, no bank account</Row>
             <Row label="Stripe account ID">{props.o_stripe_account_id}</Row>
           </dl>
@@ -124,6 +241,7 @@ export default function Loaded(
       {lost_payout(props) && (
         <Container title="Payout">
           <dl className="grid sm:grid-cols-[auto_auto_1fr]">
+            {holder_row}
             <Row label="Payout method">None on file (Stripe disconnected)</Row>
           </dl>
           <p className="p-3 text-sm text-gray-11">
@@ -137,6 +255,7 @@ export default function Loaded(
         <Container title="Banking details">
           <dl className="grid sm:grid-cols-[auto_auto_1fr]">
             {/* our own registration data — it outlives a wise outage */}
+            {holder_row}
             <Row label="Bank statement document">
               {props.o_bank_statement ? (
                 <DocLink url={props.o_bank_statement} />
@@ -154,38 +273,176 @@ export default function Loaded(
         <NavLink to={list_url(search)} className="min-w-24 btn btn-secondary">
           Back
         </NavLink>
-        <NavLink
-          aria-disabled={!!prev_verdict}
-          to={{ pathname: "rejected", search }}
-          className="min-w-24 btn btn-destructive"
-          preventScrollReset
-        >
-          Reject
-        </NavLink>
-        <NavLink
-          // approval reads a bank account on file, so wise unreachable
-          // disables it; so does having neither a bank nor stripe, or
-          // stripe alone while routing is off
-          aria-disabled={!props.approvable}
-          to={{ pathname: "approved", search }}
-          className="min-w-24 btn btn-success"
-          preventScrollReset
-        >
-          Approve
-        </NavLink>
+        {!draft && (
+          <NavLink
+            aria-disabled={!!prev_verdict}
+            to={{ pathname: "rejected", search }}
+            className="min-w-24 btn btn-destructive"
+            preventScrollReset
+          >
+            Reject
+          </NavLink>
+        )}
+        {!draft && (
+          <NavLink
+            // approval reads a bank account on file, so wise unreachable
+            // disables it; so does having neither a bank nor stripe, or
+            // stripe alone while routing is off, or a document still unsigned
+            aria-disabled={!props.approvable || !all_signed(props)}
+            to={{ pathname: "approved", search }}
+            className="min-w-24 btn btn-success"
+            preventScrollReset
+          >
+            Approve
+          </NavLink>
+        )}
         {/** review route renders here */}
-        <Outlet />
+        <Outlet context={props satisfies IReg} />
       </Actions>
     </>
   );
 }
 
-/** `direct`: the signing provider hosts the file, so its own link is the link */
-function DocLink({ url, direct }: { url: string; direct?: boolean }) {
+const doc_labels: Record<TSignDoc, { row: string; short: string }> = {
+  w9: { row: "W-9", short: "W-9" },
+  fsa: { row: "Fiscal sponsorship agreement", short: "agreement" },
+};
+
+interface IDocsToSign {
+  reg: IReg;
+  approvable: boolean;
+}
+
+/** what a fiscal sponsorship applicant signs before approval: each document is
+ * sent from here, and its signed copy opens from here */
+function DocsToSign({ reg, approvable }: IDocsToSign) {
+  const { search } = useLocation();
+  const in_review = reg.status === "02";
+  const docs = sign_docs(reg).filter((d) => in_review || d.signed_url);
+  if (docs.length === 0) return null;
+  return (
+    <Container title="Documents to sign">
+      <dl className="grid sm:grid-cols-[auto_auto_1fr]">
+        {docs.map(({ doc, sent_at, signed_url }) => {
+          const { row, short } = doc_labels[doc];
+          return (
+            <Row key={doc} label={row}>
+              <span className="flex flex-wrap items-center gap-x-4 gap-y-2 max-sm:mt-2 sm:min-h-6">
+                {signed_url ? (
+                  <>
+                    <span className="flex items-center gap-1.5 text-success-subtle-fg">
+                      <Check className="icon-sm" aria-hidden />
+                      Signed
+                    </span>
+                    <DocLink url={signed_url} label={`Open ${short}`} direct />
+                  </>
+                ) : (
+                  <>
+                    {sent_at && <span>Sent {toPP(sent_at)}</span>}
+                    <NavLink
+                      aria-label={`Send ${short}${sent_at ? " again" : ""}`}
+                      aria-disabled={!approvable}
+                      to={{ pathname: `send-${doc}`, search }}
+                      className={
+                        sent_at
+                          ? "btn btn-secondary sm:btn-sm"
+                          : "btn btn-primary sm:btn-sm"
+                      }
+                      preventScrollReset
+                    >
+                      {sent_at ? "Send again" : "Send"}
+                    </NavLink>
+                  </>
+                )}
+              </span>
+            </Row>
+          );
+        })}
+      </dl>
+    </Container>
+  );
+}
+
+/** the applicant's answers on the agreement */
+function Agreement(props: IReg) {
+  const a = agreement_of(props);
+  const model_c = props.o_type === "us-model-c";
+  const attachment = new Progress(props, false).attachment_a;
+  return (
+    <Container title="Agreement details">
+      <dl className="grid sm:grid-cols-[auto_auto_1fr]">
+        <Row label="Grantee legal name">{a.legal_name}</Row>
+        <Row label="Entity type">{a.entity_type}</Row>
+        <Row label="Organized under the laws of">{a.jurisdiction}</Row>
+        {model_c && (
+          <Row label="EIN or registration number">
+            {a.registration_number || (
+              <span className="text-gray-11">None given</span>
+            )}
+          </Row>
+        )}
+        {!attachment && props.o_project_description && (
+          <Row label="Project description">
+            <span className="whitespace-pre-line">
+              {props.o_project_description}
+            </span>
+          </Row>
+        )}
+      </dl>
+      {attachment && (
+        <>
+          <h3 className="p-3 text-sm font-semibold">Attachment A</h3>
+          <dl className="grid sm:grid-cols-[auto_auto_1fr]">
+            <Row label="Project name">{a.project_name}</Row>
+            <Row label="Purpose">{a.project_purpose}</Row>
+            <Row label="Main activities">{a.project_activities}</Row>
+            <Row label="Countries and locations">{a.project_locations}</Row>
+            {!model_c && (
+              <>
+                <Row label="Expected budget for the next 12 months">
+                  <span className="whitespace-pre-line">
+                    {a.project_budget_summary}
+                  </span>
+                </Row>
+                <Row label="Responsible individuals">
+                  <span className="whitespace-pre-line">
+                    {a.project_individuals}
+                  </span>
+                </Row>
+              </>
+            )}
+            <Row label="How results are made public">
+              {a.project_public_results}
+            </Row>
+          </dl>
+        </>
+      )}
+    </Container>
+  );
+}
+
+interface IMaybeDoc {
+  url?: string | null;
+}
+
+function MaybeDoc({ url }: IMaybeDoc) {
+  return url ? <DocLink url={url} /> : "N/A";
+}
+
+interface IDocLink {
+  url: string;
+  /** the link's text. when not given: an uploaded file's name, or the url
+   * itself for a file stored elsewhere */
+  label?: string;
+  /** the file is served by its url as it is, not through `doc_href` */
+  direct?: boolean;
+}
+
+function DocLink({ url, label, direct }: IDocLink) {
   return (
     <ExtLink href={direct ? url : doc_href(url)} className="link">
-      <span className="break-all">{url}</span>
-      <SquareArrowOutUpRight className="inline relative bottom-px ml-2 icon-md" />
+      <span className="break-all">{label ?? url.replace(/^r2:.*\//, "")}</span>
+      <SquareArrowOutUpRight className="inline relative bottom-px ml-2 icon-sm" />
     </ExtLink>
   );
 }

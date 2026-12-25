@@ -1,17 +1,19 @@
 import { Button } from "@better-giving/ui";
 import { CircleAlert, Hourglass } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { useFetcher } from "react-router";
-import type { TStatus } from "@/reg";
+import { href, useFetcher } from "react-router";
+import type { IReg } from "@/reg";
 import { steps } from "@/reg/routes";
+import { all_signed, is_fs_type, open_docs } from "@/reg/schema";
 import type { submit_action } from "./submit-action";
 
 type Props = {
-  status?: TStatus;
+  reg: IReg;
   classes?: string;
 };
 
-export function EndowmentStatus({ status, classes = "" }: Props) {
+export function EndowmentStatus({ reg, classes = "" }: Props) {
+  const { status } = reg;
   const fetcher = useFetcher<typeof submit_action>({ key: "reg-sub" });
   const is_submitting = fetcher.state !== "idle";
   const conversion_pushed = useRef(false);
@@ -73,15 +75,35 @@ export function EndowmentStatus({ status, classes = "" }: Props) {
     );
   }
 
+  const [to_sign] = open_docs(reg);
+  if (to_sign) {
+    return (
+      <div className={`grid justify-items-start ${classes}`}>
+        {/* a full page load: the w-9 opens on anvil's site, and the browser
+            shows the wait for it */}
+        <Button
+          variant="primary"
+          href={href("/register/:reg_id/sign", { reg_id: reg.id })}
+          classes="min-w-32"
+        >
+          {to_sign === "w9" ? "Sign your W-9" : "Sign your agreement"}
+        </Button>
+      </div>
+    );
+  }
+
   if (status === "02") {
+    const text = !is_fs_type(reg.o_type)
+      ? "Your application has been submitted for review"
+      : all_signed(reg)
+        ? "Everything is signed. Your application is with us for final approval."
+        : "We're reviewing your application. We'll email you when there's a document to sign.";
     return (
       <div
         className={`max-sm:grid justify-items-center gap-2 text-gray-11 ${classes}`}
       >
         <Hourglass className="icon-lg relative bottom-px inline mr-2" />
-        <span className="max-sm:text-center">
-          Your application has been submitted for review
-        </span>
+        <span className="max-sm:text-center">{text}</span>
       </div>
     );
   }

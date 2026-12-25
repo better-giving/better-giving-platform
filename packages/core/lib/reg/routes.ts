@@ -12,21 +12,21 @@ export const GRANT_STEP = 1 satisfies Progress["step"];
 export const GRANT_UPDATE_TYPE = "contact" satisfies TRegUpdate["update_type"];
 
 /** step numbers mean the same thing for everyone. step 3 is the only
- * conditional one — a 501(c)(3) has no fiscal-sponsorship agreement to sign
- * and crosses 2 → 4. the u.s. fiscal sponsorship paths answer `fs_details`
- * on its own page before the agreement; it counts as part of step 3. */
+ * conditional one — a 501(c)(3) has no documents to add and crosses 2 → 4.
+ * the u.s. fiscal sponsorship paths answer it on their own page,
+ * `fs_details`. */
 export const steps = {
   contact: `${GRANT_STEP}`,
   org_details: "2",
   fs_details: "details",
-  fsa: "3",
+  fs_docs: "3",
   banking: "4",
   summary: "5",
 };
 
 export const next_step: { [K in Progress["step"]]: string } = {
   1: steps.org_details,
-  2: steps.fsa,
+  2: steps.fs_docs,
   3: steps.banking,
   4: steps.summary,
   5: steps.summary,
@@ -38,15 +38,11 @@ export const after_org = (o_type: IReg["o_type"]) =>
     ? steps.banking
     : fs_details_type(o_type)
       ? steps.fs_details
-      : steps.fsa;
-
-/** what "Back" from the agreement means */
-export const before_fsa = (o_type: IReg["o_type"]) =>
-  fs_details_type(o_type) ? steps.fs_details : steps.org_details;
+      : steps.fs_docs;
 
 /** the mirror of `after_org`: what "Back" from banking means */
 export const before_banking = (o_type: IReg["o_type"]) =>
-  o_type === "501c3" ? steps.org_details : steps.fsa;
+  o_type === "501c3" ? steps.org_details : after_org(o_type);
 
 export enum routes {
   /** org type + identity, and the resume strip — one screen */

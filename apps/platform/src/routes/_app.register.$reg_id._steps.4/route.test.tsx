@@ -684,7 +684,7 @@ describe("registration step 4: choose how you get paid", () => {
     };
 
     // the country is one stripe could route to (the seed's United States):
-    // sponsorship alone rules it out. the other types' fsa steps must be seeded
+    // sponsorship alone rules it out. its documents must be seeded
     // for the loader to let the applicant reach step 4.
     const sponsored = async () => {
       const id = await seed_step_4();
@@ -695,14 +695,55 @@ describe("registration step 4: choose how you get paid", () => {
           r_proof_of_identity: "https://example.com/id.pdf",
           o_proof_of_reg: "https://example.com/reg.pdf",
           o_registration_number: "REG-1",
-          o_project_description: "A project",
-          o_legal_entity_type: "association",
-          o_fsa_signing_url: "https://example.com/sign",
-          o_fsa_signed_doc_url: "https://example.com/signed.pdf",
         })
         .where(eq(registrations.id, id));
       return id;
     };
+
+    it.each([
+      ["person", "Maria Lopez", "the name of Maria Lopez"],
+      ["grantee", null, "the project's own legal name"],
+    ] as const)(
+      "names the required account holder and no schedule for a U.S. project (%s)",
+      async (holder_type, holder, expected) => {
+        const id = await seed_step_4();
+        await test_db
+          .current!.db.update(registrations)
+          .set({
+            o_type: "us-model-c",
+            o_ein: null,
+            o_responsible_individuals: [
+              {
+                name: "Maria Lopez",
+                role: "Treasurer",
+                email: "maria@example.com",
+                id_doc: "r2://private/docs/test-user-id/id.pdf",
+              },
+            ],
+            o_budget_amount: 48000,
+            o_payout_holder_type: holder_type,
+            o_payout_holder_name: holder,
+          })
+          .where(eq(registrations.id, id));
+        const screen = await render_step_4(id);
+
+        await expect
+          .element(screen.getByText(/The bank account must be in/))
+          .toHaveTextContent(`The bank account must be in ${expected}.`);
+
+        // staff send these payouts by hand, so the saved card names no schedule
+        await submit_bank(screen).click();
+        await expect
+          .element(saved_bank(screen).getByText(/our team reviews and sends/i))
+          .toBeVisible();
+        expect(
+          saved_bank(screen)
+            .getByText(/every 3 days/)
+            .query()
+        ).toBeNull();
+      },
+      30_000
+    );
 
     it("requires the bank, says why, and continues once it is saved", async () => {
       const id = await sponsored();

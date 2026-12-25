@@ -9,7 +9,6 @@ import {
   like,
   lte,
   ne,
-  not,
   or,
   type SQL,
   sql,
@@ -391,40 +390,43 @@ export async function regs(opts?: IRegsSearchObj): Promise<IPage<IReg>> {
   };
 }
 
-const requires_release = inArray(registrations.o_type, [
-  "us-npo-no-irs-letter",
-  "us-model-c",
-]);
-
-const signing_allowed = or(
-  isNull(registrations.o_type),
-  not(requires_release),
-  isNotNull(registrations.fsa_released_at)
+/** staff sent the agreement of an application in review, and it isn't signed */
+export const fsa_open = and(
+  eq(registrations.status, "02"),
+  inArray(registrations.o_type, [
+    "other",
+    "us-npo-no-irs-letter",
+    "us-model-c",
+  ]),
+  isNotNull(registrations.fsa_released_at),
+  isNull(registrations.o_fsa_signed_doc_url)
 );
 
-/** The alert is claimed once per application. It must not advance the version
- * staff use to release the reviewed answers. */
-export async function reg_claim_fsa_alert(id: string): Promise<boolean> {
-  const [claimed] = await db
-    .update(registrations)
-    .set({ fsa_alerted_at: sql`now()` })
-    .where(
-      and(
-        eq(registrations.id, id),
-        status_in(EDITABLE),
-        requires_release,
-        isNotNull(registrations.fsa_review_requested_at),
-        isNull(registrations.fsa_released_at),
-        isNull(registrations.fsa_alerted_at)
-      )
-    )
-    .returning({ id: registrations.id });
-  return !!claimed;
-}
+/** staff sent the w-9 of an application in review, and it isn't signed */
+export const w9_open = and(
+  eq(registrations.status, "02"),
+  eq(registrations.o_type, "us-model-c"),
+  isNotNull(registrations.w9_sent_at),
+  isNull(registrations.o_w9_doc_eid)
+);
+
+/** takes back every document sent for signing and every signature: they stand
+ * for the answers and the identity staff had reviewed. the agreement's eid is
+ * what `is_fsa_doc_eid` recognises it by, so one left behind would keep the
+ * download open to anyone holding its link. */
+export const nothing_signed = {
+  w9_sent_at: null,
+  o_w9_weld_eid: null,
+  o_w9_doc_eid: null,
+  fsa_released_at: null,
+  o_fsa_signing_url: null,
+  o_fsa_doc_eid: null,
+  o_fsa_template_eid: null,
+  o_fsa_signed_doc_url: null,
+} satisfies TRegAttrs;
 
 /** records a signing packet, and only onto the row it was generated from while
- * that row is editable and cleared for signing, putting it back to draft in
- * the same write. a miss leaves the packet orphaned.
+ * that row is open for signing. a miss leaves the packet orphaned.
  *
  * `updated_at` is the version column: anvil mints the packet over the network,
  * and an identity or contact reset committing during that call would be undone
@@ -440,20 +442,16 @@ export function reg_fsa_packet(
   return reg_cas(
     db,
     id,
-    and(
-      status_in(EDITABLE),
-      signing_allowed,
-      eq(registrations.updated_at, seen_at)
-    ),
-    { ...attrs, status: "01" }
+    and(fsa_open, eq(registrations.updated_at, seen_at)),
+    attrs
   );
 }
 
 /** records the signed agreement, and only for the packet the row is still
- * waiting on, while the row is editable and cleared for signing.
- * the status is left alone:
- * `reg_fsa_packet` set draft when it minted, and a replay landing after a
- * rejection would otherwise reopen the row.
+ * waiting on, while the row is open for signing.
+ *
+ * a stored international draft can hold a packet, so its signature is taken
+ * too.
  *
  * the predicate belongs in the statement rather than a caller's `if`, because
  * anvil's webhook races the reset paths: an identity or contact change
@@ -475,13 +473,16 @@ export function reg_fsa_signed(
       isNotNull(registrations.o_fsa_signing_url)
     )
   );
+  const draft_packet = and(
+    status_in(EDITABLE),
+    or(isNull(registrations.o_type), eq(registrations.o_type, "other")),
+    awaited_packet
+  );
   return reg_cas(
     db,
     id,
-    and(status_in(EDITABLE), signing_allowed, awaited_packet),
-    {
-      o_fsa_signed_doc_url: url,
-    }
+    or(and(fsa_open, eq(registrations.o_fsa_doc_eid, doc_eid)), draft_packet),
+    { o_fsa_signed_doc_url: url }
   );
 }
 
@@ -515,19 +516,17 @@ export async function is_fsa_doc_eid(eid: string): Promise<boolean> {
 
 /** the registration holding a path b w-9 weld, by the weld-data eid
  * stored on it for the signer's anvil session */
-export async function reg_by_w9_weld_eid(
-  eid: string
-): Promise<{ id: string; r_id: string; status: TStatus | null } | undefined> {
-  const [row] = await db
+export async function reg_by_w9_weld_eid(eid: string) {
+  const rows = await db
     .select({
       id: registrations.id,
       r_id: registrations.r_id,
-      status: registrations.status,
+      o_w9_doc_eid: registrations.o_w9_doc_eid,
     })
     .from(registrations)
     .where(eq(registrations.o_w9_weld_eid, eid))
     .limit(1);
-  return row;
+  return rows.at(0);
 }
 
 /** the applicant whose path b registration holds the signed w-9 `eid` */
