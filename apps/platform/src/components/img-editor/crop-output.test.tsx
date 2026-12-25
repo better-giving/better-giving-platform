@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { upload_limits, upload_signatures } from "@/constants/upload";
 import "#/index.css";
-import { paint_crop } from "./crop-output";
+import { frame_of, paint_crop } from "./crop-output";
 import { ImgCropper } from "./img-cropper";
 
 afterEach(async () => {
@@ -69,17 +69,9 @@ async function save_crop(
       on_closed={() => {}}
     />
   );
-  await vi.waitFor(() => {
-    const img = document.querySelector(
-      '[data-scope="image-cropper"][data-part="image"]'
-    ) as HTMLImageElement | null;
-    const sel = document.querySelector(
-      '[data-scope="image-cropper"][data-part="selection"]'
-    );
-    expect(img?.complete && (img?.naturalWidth ?? 0) > 0).toBe(true);
-    expect(getComputedStyle(img!).objectFit).toBe("contain");
-    expect(sel?.getBoundingClientRect().width ?? 0).toBeGreaterThan(20);
-  });
+  const selection = page.getByRole("slider", { name: "Crop", exact: true });
+  await expect.element(selection).toBeVisible();
+  await vi.waitFor(() => expect(crop_metrics().w).toBeGreaterThan(20));
   if (adjust) await adjust();
   const save = page.getByRole("button", { name: "Save cropped image" });
   (save.element() as HTMLElement).click();
@@ -313,40 +305,27 @@ function count_where(
   return n;
 }
 
+/** the crop on screen, and how far it magnifies the frame */
 function crop_metrics() {
-  const root = document.querySelector(
-    '[data-scope="image-cropper"][data-part="root"]'
-  ) as HTMLElement | null;
-  if (!root) throw new Error("no cropper");
-  const px = (name: string) =>
-    Number.parseFloat(root.style.getPropertyValue(name));
+  const box = page
+    .getByRole("slider", { name: "Crop", exact: true })
+    .element()
+    .getBoundingClientRect();
+  const frame = page
+    .getByRole("group", { name: "Image" })
+    .element()
+    .getBoundingClientRect();
   return {
-    x: px("--crop-x"),
-    w: px("--crop-width"),
-    zoom: px("--image-zoom"),
+    x: box.x - frame.x,
+    w: box.width,
+    zoom: frame.width / box.width,
   };
 }
 
-async function key_selection(
-  key: string,
-  mods: { altKey?: boolean; ctrlKey?: boolean } = {}
-) {
-  const sel = document.querySelector(
-    '[data-scope="image-cropper"][data-part="selection"]'
-  ) as HTMLElement | null;
-  if (!sel) throw new Error("no selection");
-  sel.focus();
-  sel.dispatchEvent(
-    new KeyboardEvent("keydown", {
-      key,
-      bubbles: true,
-      cancelable: true,
-      altKey: !!mods.altKey,
-      ctrlKey: !!mods.ctrlKey,
-    })
-  );
-  // a burst of keydowns in one task is applied once; yield so each nudge lands
-  await new Promise((resolve) => setTimeout(resolve, 0));
+async function press(name: string, keys: string) {
+  const part = page.getByRole("slider", { name, exact: true });
+  (part.element() as HTMLElement).focus();
+  await userEvent.keyboard(keys);
 }
 
 const PAINT_SIZE = 200;
@@ -365,14 +344,10 @@ function paint_source(
   out.height = PAINT_SIZE;
   const ctx = out.getContext("2d");
   if (!ctx) throw new Error("no canvas");
+  const frame = { width: PAINT_SIZE, height: PAINT_SIZE };
   const geom = {
-    viewport: { width: PAINT_SIZE, height: PAINT_SIZE },
-    crop: { x: 0, y: 0, width: PAINT_SIZE, height: PAINT_SIZE },
-    zoom: 1,
-    offset: { x: 0, y: 0 },
-    rotation: 0,
-    flip_x: false,
-    flip_y: false,
+    frame,
+    crop: { x: 0, y: 0, ...frame },
     out_w: PAINT_SIZE,
     out_h: PAINT_SIZE,
     background: "#000000",
@@ -419,7 +394,9 @@ describe("transparent logos stay clear", () => {
 
   test("letterbox around a clear logo stays black, the holes do not", () => {
     const painted = paint_source(clear_logo);
-    const shrunk = painted.paint({ zoom: 0.5 });
+    // the photo takes the middle half of a frame twice its size
+    const frame = { width: PAINT_SIZE * 2, height: PAINT_SIZE * 2 };
+    const shrunk = painted.paint({ frame, crop: { x: 0, y: 0, ...frame } });
     const hole = rgba_at(shrunk.data, PAINT_SIZE, 70, 100);
     const bar = rgba_at(shrunk.data, PAINT_SIZE, 2, 100);
     const mark = rgba_at(shrunk.data, PAINT_SIZE, 100, 100);
@@ -447,13 +424,13 @@ describe("adjusted crops change the saved pixels", () => {
     const file = await save_crop(input, [1, 1], async () => {
       const start = crop_metrics();
       // shrink from the right edge, then slide that window into the blue half
-      for (let i = 0; i < 20 && crop_metrics().w > start.w * 0.25; i++) {
-        await key_selection("ArrowLeft", { altKey: true, ctrlKey: true });
+      for (let i = 0; i < 40 && crop_metrics().w > start.w * 0.25; i++) {
+        await press("Right edge", "{Shift>}{ArrowLeft}{/Shift}");
       }
       expect(crop_metrics().w).toBeLessThan(start.w * 0.3);
       const into_blue = start.w * 0.6;
-      for (let i = 0; i < 20 && crop_metrics().x < into_blue; i++) {
-        await key_selection("ArrowRight", { ctrlKey: true });
+      for (let i = 0; i < 40 && crop_metrics().x < into_blue; i++) {
+        await press("Crop", "{Shift>}{ArrowRight}{/Shift}");
       }
       expect(crop_metrics().x).toBeGreaterThanOrEqual(into_blue);
     });
@@ -474,7 +451,7 @@ describe("adjusted crops change the saved pixels", () => {
     );
     const file = await save_crop(input, [1, 1], async () => {
       for (let i = 0; i < 25 && crop_metrics().zoom < 3; i++) {
-        await key_selection("+");
+        await press("Crop", "+");
       }
       expect(crop_metrics().zoom).toBeGreaterThanOrEqual(3);
     });
@@ -488,35 +465,82 @@ describe("adjusted crops change the saved pixels", () => {
     expect(center.b).toBeGreaterThan(240);
   });
 
-  test("flip, rotation, offset, and zoom move the corner mark", () => {
+  test("the saved crop is the part of the frame it covers", () => {
     const painted = paint_source(corner_mark);
     const at = (data: ImageData, x: number, y: number) =>
       rgba_at(data.data, PAINT_SIZE, x, y);
-    const plain = painted.paint({});
-    expect(is_red(at(plain, 20, 20))).toBe(true);
-    expect(is_red(at(plain, 180, 20))).toBe(false);
+    const half = { width: PAINT_SIZE / 2, height: PAINT_SIZE / 2 };
 
-    const flip_x = painted.paint({ flip_x: true });
-    expect(is_red(at(flip_x, 180, 20))).toBe(true);
-    expect(is_red(at(flip_x, 20, 20))).toBe(false);
+    const corner = painted.paint({ crop: { x: 0, y: 0, ...half } });
+    expect(is_red(at(corner, 70, 70))).toBe(true);
+    expect(is_red(at(corner, 90, 90))).toBe(false);
 
-    const flip_y = painted.paint({ flip_y: true });
-    expect(is_red(at(flip_y, 20, 180))).toBe(true);
-    expect(is_red(at(flip_y, 20, 20))).toBe(false);
+    const middle = painted.paint({ crop: { x: 50, y: 50, ...half } });
+    expect(count_where(middle.data, PAINT_SIZE, PAINT_SIZE, is_red)).toBe(0);
+    expect(at(middle, 100, 100).g).toBeGreaterThan(240);
+  });
 
-    const turned = painted.paint({ rotation: 180 });
-    expect(is_red(at(turned, 180, 180))).toBe(true);
-    expect(is_red(at(turned, 20, 20))).toBe(false);
+  test("a crop a pixel off the aspect leaves no strip of ground", () => {
+    const painted = paint_source(fill("#e10600"));
+    const { data } = painted.paint({
+      crop: { x: 90, y: 90, width: 20, height: 19 },
+    });
+    expect(count_where(data, PAINT_SIZE, PAINT_SIZE, is_red)).toBe(
+      PAINT_SIZE * PAINT_SIZE
+    );
+  });
 
-    const shifted = painted.paint({ offset: { x: 30, y: 0 } });
-    expect(is_red(at(shifted, 50, 20))).toBe(true);
-    const gap = at(shifted, 5, 20);
-    expect(gap.a).toBe(255);
-    expect(gap.r + gap.g + gap.b).toBe(0);
+  test("an edge is dragged from anywhere along it", async () => {
+    const input = await canvas_file(
+      200,
+      200,
+      "image/png",
+      "edge.png",
+      corner_mark
+    );
+    await save_crop(input, [1, 1], async () => {
+      const crop = page.getByRole("slider", { name: "Crop", exact: true });
+      const text = () => crop.element().getAttribute("aria-valuetext");
+      const start = text();
+      const edge = page.getByRole("slider", { name: "Right edge" });
+      await userEvent.dragAndDrop(edge, crop, {
+        sourcePosition: { x: 10, y: 30 },
+      });
+      await expect.poll(text).not.toBe(start);
+      expect(crop_metrics().zoom).toBeGreaterThan(1.5);
+    });
+  });
 
-    const zoomed = painted.paint({ zoom: 4 });
-    const red = count_where(zoomed.data, PAINT_SIZE, PAINT_SIZE, is_red);
-    expect(red).toBe(0);
-    expect(at(zoomed, 100, 100).r).toBeGreaterThan(240);
+  test("R leaves the crop where it is", async () => {
+    const input = await canvas_file(
+      200,
+      200,
+      "image/png",
+      "edge.png",
+      corner_mark
+    );
+    await save_crop(input, [4, 1], async () => {
+      const crop = page.getByRole("slider", { name: "Crop", exact: true });
+      await expect
+        .element(crop)
+        .toHaveAttribute("aria-valuetext", "640 by 160 pixels, at 80, 20");
+      await press("Crop", "r");
+      await expect
+        .element(crop)
+        .toHaveAttribute("aria-valuetext", "640 by 160 pixels, at 80, 20");
+    });
+  });
+});
+
+describe("the frame around a photo", () => {
+  test.each([
+    ["a wide photo in a square", [400, 100], [1, 1], [400, 400]],
+    ["a tall photo in a banner", [100, 200], [4, 1], [800, 200]],
+    ["a photo already the shape", [800, 200], [4, 1], [800, 200]],
+  ] as const)("%s", (_, [w, h], aspect, [width, height]) => {
+    expect(frame_of({ width: w, height: h }, [...aspect])).toEqual({
+      width,
+      height,
+    });
   });
 });

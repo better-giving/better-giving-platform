@@ -23,16 +23,16 @@ async function render_at(
   const screen = await render(
     <Stub initialEntries={[`/register/abc/${url_step}`]} />
   );
+  // rows are display:none below md, so read them off the dom rather than off
+  // visibility
+  const rows = [...screen.container.querySelectorAll("ol > li")];
   return {
-    labels: [...screen.container.querySelectorAll("[data-scope='steps'] span")]
-      .map((el) => el.textContent?.trim())
-      .filter(Boolean),
-    current: screen.container.querySelector("[data-curr]")?.textContent?.trim(),
-    // rows are display:none below md, so read the mark off the dom rather
-    // than off visibility — the shading is what it drives
-    complete: [...screen.container.querySelectorAll("[data-part='item']")].map(
-      (el) => el.hasAttribute("data-complete")
-    ),
+    labels: rows.map((el) => el.textContent?.trim()),
+    current: screen.container
+      .querySelector("[aria-current=step]")
+      ?.textContent?.trim(),
+    // the shading is what it drives
+    complete: rows.map((el) => el.hasAttribute("data-complete")),
   };
 }
 

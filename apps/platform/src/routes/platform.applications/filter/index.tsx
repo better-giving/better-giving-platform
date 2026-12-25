@@ -1,6 +1,5 @@
-import { Popover } from "@ark-ui/react/popover";
-import { Portal } from "@ark-ui/react/portal";
-import { DrawerIcon } from "@better-giving/ui";
+import { DrawerIcon, popup_anim, popup_text } from "@better-giving/ui";
+import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { FilterIcon } from "lucide-react";
 import { useState } from "react";
 import { parse } from "valibot";
@@ -54,26 +53,24 @@ export function Filter({ classes = "", isDisabled }: Props) {
 
   return (
     <div className={`${classes} flex relative items-center`}>
-      <Popover.Root
-        open={open}
-        onOpenChange={(e) => set_open(e.open)}
-        positioning={{ placement: "bottom", gutter: 4 }}
-      >
-        <Popover.Trigger
+      <Popover open={open} onOpenChange={set_open}>
+        <PopoverTrigger
           disabled={isDisabled}
           className="w-full flex justify-center items-center p-3 rounded bg-primary text-primary-fg hover:bg-primary-hover lg:text-gray-11 lg:bg-surface lg:border lg:border-input lg:hover:bg-gray-4 lg:hover:border-input-hover lg:w-[22.3rem] lg:justify-between disabled:bg-gray-3 disabled:text-gray-11 lg:disabled:bg-gray-3 focus-visible:outline-2 focus-visible:outline-ring"
         >
           <FilterIcon className="mr-1 lg:hidden icon-md" />
           <div className="font-semibold text-sm">Filter</div>
           <DrawerIcon is_open={open} className="hidden lg:inline icon-xl" />
-        </Popover.Trigger>
+        </PopoverTrigger>
 
-        <Portal>
-          <Popover.Positioner>
-            <Form params={parsed} onSubmit={onSubmit} onReset={onReset} />
-          </Popover.Positioner>
-        </Portal>
-      </Popover.Root>
+        <PopoverContent
+          aria-label="Filter"
+          sideOffset={4}
+          className={`w-(--anchor-width) max-h-(--available-height) overflow-y-auto overscroll-contain bg-popover rounded-card shadow-floating text-gray-12 ${popup_text} ${popup_anim}`}
+        >
+          <Form params={parsed} onSubmit={onSubmit} onReset={onReset} />
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
