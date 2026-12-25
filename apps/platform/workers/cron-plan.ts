@@ -16,6 +16,6 @@ export const HANDOFF = {
 export type HandoffJob = (typeof HANDOFF)[keyof typeof HANDOFF];
 export type TickJob = HandoffJob | "grants-execute";
 
-// Offset staging by one minute so a lingering production trigger cannot
-// start partner reconciliation while the new schedules propagate.
+// Every ten minutes, on minutes no schedule in HANDOFF uses. Production and
+// staging both run it.
 export const PARTNER_CRON = "1,11,21,31,41,51 * * * *";
