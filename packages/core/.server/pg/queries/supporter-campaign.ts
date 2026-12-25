@@ -108,7 +108,7 @@ async function lock_live(tx: Tx, row: Row) {
 export const date_passed = (page: ISupporterPage) =>
   page.ends_at !== null && Date.parse(page.ends_at) <= Date.now();
 
-/** a live campaign as the page its supporter wrote */
+/** an approved campaign as the page its supporter wrote */
 export const page_of = (c: Campaign): ISupporterPage => ({
   name: c.name,
   slug: c.slug,
@@ -122,8 +122,8 @@ export const page_of = (c: Campaign): ISupporterPage => ({
   increments: c.increments ?? [],
 });
 
-/** the columns a page fills. the rest of `campaigns` stays null or default:
- * those follow the nonprofit's own settings */
+/** the columns a page fills. the campaign's other settings aren't the
+ * supporter's to choose, so they stay null or default */
 const columns_of = (page: ISupporterPage) => ({
   name: page.name,
   slug: page.slug,
@@ -266,7 +266,8 @@ async function stale_answer(tx: Tx, row: Row, request_id: string) {
   return row.ended_at && typeof stale === "string" ? "refused" : stale;
 }
 
-/** what an answered request was for, and the name it was sent under */
+/** what an answered request was for, and the campaign's name after the answer:
+ * declined changes leave the live one */
 export interface IAnswered {
   kind: "campaign" | "changes";
   name: string;
@@ -519,7 +520,8 @@ function ended_of(
 function to_row(row: QueryRow, donors: number): ISupporterCampaign {
   const { sc, npo, supporter, campaign } = row;
   const ended = ended_of(sc, campaign);
-  // an end date that passes discards what waited, as an ending by hand does
+  // an end date that passes leaves the row as it was, so what waited is
+  // dropped here; an ending by hand cleared it
   const written = ended ? null : sc.page;
   const page = written && parse(supporter_page, written);
   const approved = campaign && page_of(campaign);
@@ -608,8 +610,8 @@ export interface IHiddenSupporterCampaign {
 }
 
 /** `request_id` is the one the admin's link names. `stale` says what became of
- * it when it isn't the one waiting; null without one, or once the campaign
- * ended, which its status then says */
+ * it when it isn't the one waiting; null without one. once the campaign has
+ * ended it only names who approved that request: the status says the rest */
 export async function sc_get_for_npo(
   npo_id: number,
   id: string,
@@ -723,8 +725,8 @@ export async function sc_for_public(
   };
 }
 
-/** what an email about this campaign reads, whoever it is for: `status` and
- * `request_id` say whether the request it was queued for still waits */
+/** what an email about this campaign reads, whoever it is for: `request_id`
+ * says whether the request it was queued for still waits */
 export async function sc_notice_facts(
   id: string
 ): Promise<ISupporterCampaign | undefined> {

@@ -92,7 +92,8 @@ export const npos = pgTable(
       { onDelete: "set null" }
     ),
     /** the same star on a supporter campaign that has its own page. setting
-     * either star clears the other; an ending clears this one */
+     * either star clears the other. ending the campaign by hand clears this
+     * one; its end date passing doesn't */
     featured_campaign_id: text("featured_campaign_id").references(
       (): AnyPgColumn => campaigns.id,
       { onDelete: "set null" }

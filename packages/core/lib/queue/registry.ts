@@ -246,8 +246,8 @@ interface ISupporterCampaignEnded {
   message: string | null;
 }
 
-/** carries only what a later write could change; the handler reads the rest
- * when it mails */
+/** beside its ids and recipient, carries only what a later write could erase;
+ * the handler reads the rest when it mails */
 export type ISupporterCampaignNoticePayload =
   | ISupporterCampaignWaiting
   | ISupporterCampaignChangesWaiting
@@ -470,8 +470,9 @@ const delivery: Partial<{ [K in Kind]: IDelivery }> = {
   "don-match-chase": { delay_s: 3 * 24 * 60 * 60 },
   "supporter-campaign-notice": { retries: 3 },
   // sent through `schedule`, like the chase. the handler puts one notice per
-  // admin on the queue, so its retries all land inside the dedupe window: one
-  // that repeats a half-done round reaches only the admins it had missed
+  // admin on the queue, and this backoff keeps every retry inside
+  // `DEDUPE_WINDOW_MS` (`$/kit/queue.ts`): one that repeats a half-done round
+  // reaches only the admins it had missed
   "supporter-campaign-reminder": {
     delay_s: 7 * 24 * 60 * 60,
     retries: 3,

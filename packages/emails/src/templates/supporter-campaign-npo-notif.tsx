@@ -19,7 +19,7 @@ export interface ICampaignNpoMail {
 }
 
 export interface IRequested extends ICampaignNpoMail {
-  /** in US dollars; absent: the campaign has no goal */
+  /** in US dollars; absent: the campaign has no goal, or smart milestones */
   goal_usd?: number;
   /** formatted date; absent: the campaign has no end date */
   ends_on?: string;
@@ -32,7 +32,7 @@ export interface IReminder extends ICampaignNpoMail {
   sent_on: string;
 }
 
-/** a field of the campaign form, in the form's order */
+/** the campaign form's fields as the email names them, in the form's order */
 const FIELDS = {
   name: "name",
   story: "story",
@@ -52,7 +52,7 @@ export interface IChangesRequested extends ICampaignNpoMail {
 
 const MAX_NAMED_FIELDS = 3;
 
-/** "name, story and goal"; undefined when there are too many to name */
+/** "name, story and goal"; undefined when none, or too many to name */
 const named_fields = (changed: TCampaignField[]): string | undefined => {
   const names = (Object.keys(FIELDS) as TCampaignField[])
     .filter((field) => changed.includes(field))
