@@ -15,7 +15,7 @@ export function ErrorStatus({
     <Status
       {...rest}
       classes={`text-destructive-subtle-fg ${classes}`}
-      icon={<CircleAlert />}
+      icon={<CircleAlert className="icon-md" />}
     >
       {children}
     </Status>

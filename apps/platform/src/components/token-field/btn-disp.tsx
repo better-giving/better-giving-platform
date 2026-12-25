@@ -7,7 +7,7 @@ export const btn_disp = (open: boolean, btn: TTokenState, classes?: string) => {
     return (
       <LoaderCircleIcon
         test-id="token-loader"
-        className={`icon-xl animate-spin ${classes}`}
+        className={`icon-sm animate-spin ${classes}`}
       />
     );
   }
@@ -15,9 +15,9 @@ export const btn_disp = (open: boolean, btn: TTokenState, classes?: string) => {
     return (
       <CircleAlertIcon
         test-id="token-error"
-        className={`icon-xl text-destructive ${classes}`}
+        className={`icon-sm text-destructive ${classes}`}
       />
     );
   }
-  return <DrawerIcon is_open={open} className={`icon-xl ${classes}`} />;
+  return <DrawerIcon is_open={open} className={`icon-sm ${classes}`} />;
 };

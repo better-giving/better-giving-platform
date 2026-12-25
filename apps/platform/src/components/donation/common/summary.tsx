@@ -41,7 +41,7 @@ export function Summary({ Amount, frequency = "one-time", ...props }: Props) {
         onClick={props.on_back}
       />
       <h4 className="flex items-center text-lg gap-2 my-4">
-        <ListCheck className="icon-xl" />
+        <ListCheck className="icon-sm" />
         <span className="font-semibold text-sm">Your donation summary</span>
       </h4>
       {props.pre_split_content}

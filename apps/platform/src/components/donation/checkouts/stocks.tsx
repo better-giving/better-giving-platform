@@ -89,7 +89,7 @@ export function Stocks(props: StocksDonationDetails) {
         </a>
         <Copier
           text={instructions_text}
-          size={14}
+          size={12}
           classes="btn btn-sm btn-secondary font-normal inline-flex items-center gap-1"
         >
           Copy instructions
@@ -104,7 +104,7 @@ export function Stocks(props: StocksDonationDetails) {
 
       {status === "ok" ? (
         <p className="mt-6 text-sm inline-flex items-center gap-1.5 text-success-subtle-fg">
-          <CircleCheck className="icon-md" aria-hidden="true" />
+          <CircleCheck className="icon-sm" aria-hidden="true" />
           Thanks! We'll look out for it.
         </p>
       ) : status === "error" ? (
