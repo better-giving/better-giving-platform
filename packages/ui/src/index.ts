@@ -72,6 +72,8 @@ export { Radio } from "./components/radio";
 // not in the published set: a stopgap for option tiles with no picture, which
 // the registry's `radio-card` (a 4:3 cover each) can't draw.
 export { type ITile, RadioTiles } from "./components/radio-tiles";
+// its own file, so a page that draws only the line loads no top bar or menu.
+export { RouteProgress } from "./components/route-progress";
 export type { Props as ComboProps } from "./components/select/combo";
 export type { Props as MultiComboProps } from "./components/select/multi-combo";
 export type { Props as SelectProps } from "./components/select/select";
@@ -97,7 +99,7 @@ export { Tab, TabList, TabPanel } from "./components/tabs";
 export type { ITarget, TTarget } from "./components/target";
 export { smart_next, to_target } from "./components/target";
 export { clear_toasts, show_toast } from "./components/toaster";
-export { RouteProgress, TopBar } from "./components/top-bar";
+export { TopBar } from "./components/top-bar";
 export * from "./design-system";
 export type {
   ApplicationMIMEType,

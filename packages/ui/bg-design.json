@@ -234,10 +234,11 @@
       }
     },
     "top-bar": {
-      "version": "1.3.0",
+      "version": "1.4.0",
       "files": {
-        "components/top-bar.tsx": "9d54134d0ec4d4e71308787aa89a0960fbf2199b6baee69080fa4e8b50a08454",
-        "components/top-bar.usage.md": "532fcee1459692b1ce2bba5a68ed1f9731884678bcba7b76a17ed2bea8285646"
+        "components/route-progress.tsx": "7d2a5a87f46ba82fbeda41ad0e04b6143cf034e9f103a9a775e012cb84864f68",
+        "components/top-bar.tsx": "7ce8502777739f99022736d4b39831d79aec116dc3b4a0c4b65d0cd4ac354f82",
+        "components/top-bar.usage.md": "4a19c3bb29c6e5cda9b5c4ce270b4cefad51d9a049ed7a3299b7804d724fbc04"
       }
     },
     "variables": {
