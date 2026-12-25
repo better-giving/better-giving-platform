@@ -28,7 +28,7 @@ import {
 
 /** the campaign's own page */
 export const campaign_href = (id: string) =>
-  `${href("/dashboard/funds")}/${id}`;
+  href("/dashboard/funds/:id", { id });
 
 /** the person and the nonprofit in `?npo=`, or where to go instead: sign-in, or
  * the admin of a nonprofit the person administers */

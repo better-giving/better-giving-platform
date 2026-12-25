@@ -19,7 +19,7 @@ describe("ShareButton", () => {
       .element(screen.getByRole("menuitem", { name: /facebook/i }))
       .toBeVisible();
     await expect
-      .element(screen.getByRole("menuitem", { name: /twitter/i }))
+      .element(screen.getByRole("menuitem", { name: "X", exact: true }))
       .toBeVisible();
     await expect
       .element(screen.getByRole("menuitem", { name: /linkedin/i }))
@@ -46,7 +46,7 @@ describe("ShareButton", () => {
     expect(fb_href).toContain(encodeURIComponent(url));
 
     const x_href = screen
-      .getByRole("menuitem", { name: /twitter/i })
+      .getByRole("menuitem", { name: "X", exact: true })
       .element()
       .getAttribute("href");
     expect(x_href).toContain("x.com/intent/tweet");
