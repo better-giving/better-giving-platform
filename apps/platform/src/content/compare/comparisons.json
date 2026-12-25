@@ -36,7 +36,8 @@
       },
       {
         "h3": "Savings and an endowment fund",
-        "text": "Keep part of each gift in FDIC-insured savings that earn a little over 3%, or in the Sustainability Fund for the long term, where returns vary.",
+        "text": "Keep part of each gift in the Sustainability Fund for the long term, where returns vary, or in savings that earn a little over 3% in variable interest. Savings are held in FDIC-insured accounts (limits apply).",
+        "coverage_link": true,
         "sources": [
           {
             "id": "bg_fund",
@@ -2216,7 +2217,8 @@
         },
         {
           "h2": "What happens to money after the gift",
-          "text": "Every.org focuses on getting gifts to you, and covers several fees along the way. Better Giving adds tools for money you hold. Savings are FDIC-insured with no market risk and earn a little over 3%, and the Sustainability Fund lets you invest part of each gift for the long term, where returns vary."
+          "text": "Every.org focuses on getting gifts to you, and covers several fees along the way. Better Giving adds tools for money you hold. The Sustainability Fund lets you invest part of each gift for the long term, where returns vary. Savings earn a little over 3% in variable interest and are held in FDIC-insured accounts (limits apply).",
+          "coverage_link": true
         },
         {
           "h2": "When Every.org is the better choice",
@@ -3278,7 +3280,8 @@
         },
         {
           "h2": "Interest on your balance, Givebutter Wallet vs Better Giving savings",
-          "text": "Givebutter Wallet pays 2.5% APY rewards. Better Giving savings earn a little over 3%, are FDIC-insured and carry no market risk. Both rates can change. As a rule of thumb, every half point on a $50,000 balance is worth $250 a year."
+          "text": "Givebutter Wallet pays 2.5% APY rewards. Better Giving savings earn a little over 3%. Both rates can change. As a rule of thumb, every half point on a $50,000 balance is worth $250 a year. Better Giving savings are held in FDIC-insured accounts (limits apply).",
+          "coverage_link": true
         },
         {
           "h2": "When Givebutter is the better choice",
@@ -4146,12 +4149,12 @@
       "competitor": "Infinite Giving",
       "suggested_url": "https://better.giving/compare/infinite-giving",
       "seo_title": "Infinite Giving vs Better Giving, nonprofit reserves",
-      "meta_description": "Infinite Giving offers investment advice for a quoted fee. Better Giving offers FDIC-insured savings and the Sustainability Fund with no minimum.",
+      "meta_description": "Infinite Giving offers investment advice for a quoted fee. Better Giving offers high-yield savings and the Sustainability Fund with no minimum.",
       "eyebrow": "Better Giving vs Infinite Giving",
       "headline": "Infinite Giving vs Better Giving for nonprofit reserves",
       "h1": "Infinite Giving vs Better Giving for nonprofit reserves",
       "intro_p1": "If your board wants professional investment advice, Infinite Giving offers it. It's an SEC-registered investment adviser with a fiduciary team, a custom strategy and help creating and overseeing an endowment. That kind of service has a price. It quotes a flat monthly fee for donation services plus tiered fees on assets, asset gifting needs a 12-month contract, and investing on its own starts at $100,000.",
-      "intro_p2": "Better Giving has no advisors and no minimum, which suits a smaller nonprofit just starting its reserves. From your first donation you can send part of each gift to savings earning a little over 3%, or to the Sustainability Fund, which publishes its target allocation. There's no subscription, and donors can add an optional donation to Better Giving. Fund returns vary, while savings carry no market risk.",
+      "intro_p2": "Better Giving has no advisors and no minimum, which suits a smaller nonprofit just starting its reserves. From your first donation you can send part of each gift to savings earning a little over 3%, or to the Sustainability Fund, which publishes its target allocation. There's no subscription, and donors can add an optional donation to Better Giving. Fund returns and savings interest vary.",
       "intro_sources": [
         {
           "id": "ig_pricing",
@@ -4322,7 +4325,8 @@
       "sections": [
         {
           "h2": "Savings or investing, how boards think about reserves",
-          "text": "Many boards keep money they might need in the next few years somewhere safe, and invest only money they can leave for longer. Better Giving savings are FDIC-insured with no market risk and earn a little over 3%. The Sustainability Fund is for the long term, and its returns vary. This is general information, so talk it through with your board."
+          "text": "Many boards keep money in savings if they might need it in the next few years, and invest only money they can leave for longer. This is general information, so talk it through with your board. The Sustainability Fund is for the long term, and its returns vary. Better Giving savings earn a little over 3% in variable interest and are held in FDIC-insured accounts (limits apply).",
+          "coverage_link": true
         },
         {
           "h2": "When Infinite Giving is the better choice",
@@ -4332,7 +4336,7 @@
       "faq": [
         {
           "q": "How can a small nonprofit earn interest on its reserves?",
-          "a": "On Better Giving, you can send part of each gift to FDIC-insured savings that earn a little over 3%, with no minimum and no market risk. Rates can change."
+          "a": "On Better Giving, you can send part of each gift to high-yield savings that earn a little over 3%, with no minimum. Rates can change."
         },
         {
           "q": "How much does Infinite Giving cost?",

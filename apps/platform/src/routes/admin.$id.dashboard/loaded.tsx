@@ -73,8 +73,7 @@ export function Loaded({ classes = "", ...props }: Props) {
           to="../savings"
           tooltip={
             <Content className="text-sm max-w-xs">
-              Funds held in Fidelity Government Money Market (SPAXX) consisting
-              of cash, US Government Securities and Repurchase Agreements
+              Savings earn variable interest. Better Giving is not a bank.
               <Arrow />
             </Content>
           }

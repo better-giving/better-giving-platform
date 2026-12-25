@@ -1,6 +1,7 @@
 import { Image } from "@better-giving/ui";
 import laira_presentation from "#/assets/laira/laira-presentation.webp";
 import laira_shaking_hands from "#/assets/laira/laira-shaking-hands-x2.webp";
+import { CoverageLink } from "#/components/savings-coverage";
 
 interface IOwnGrow {
   classes?: string;
@@ -53,8 +54,9 @@ export function OwnGrow({ classes = "" }: IOwnGrow) {
             <h3 className="text-2xl font-bold">Grow it.</h3>
             <p className="text-base/relaxed text-gray-11">
               We don't just move money. We help you keep and grow it. Route any
-              share of what you raise into FDIC-insured savings or a
-              professionally managed Sustainability Fund, and turn this
+              share of what you raise into{" "}
+              <CoverageLink>FDIC-insured savings</CoverageLink> (limits apply)
+              or a professionally managed Sustainability Fund, and turn this
               quarter's gifts into next decade's reserves. Returns vary, and
               past performance isn't a guarantee.
             </p>
