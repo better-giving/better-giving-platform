@@ -123,7 +123,7 @@ export function present(
 export type ICampaignRow = ReturnType<typeof present>;
 
 /** a nonprofit's own campaigns, without the ones supporters started for it:
- * those change only by a request it approves (see `supporter-campaign.ts`) */
+ * those change only through `supporter-campaign.ts` */
 export const is_own_campaign = sql`NOT EXISTS (SELECT 1 FROM ${supporter_campaigns} WHERE ${supporter_campaigns.id} = ${campaigns.id})`;
 
 /** admin list. a campaign folded from a multi-beneficiary fund is left out:

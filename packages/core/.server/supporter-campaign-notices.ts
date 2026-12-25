@@ -5,9 +5,9 @@ import { enqueue, schedule } from "./kit/queue";
 import { sc_notice_facts } from "./pg/queries/supporter-campaign";
 import { npo_admins } from "./pg/queries/user";
 
-// the emails a supporter campaign sends. each function is called once its write
-// has committed, so a queue that fails is reported and never turns the press
-// that worked into an error
+// the emails a supporter campaign sends. call each function only after its
+// write has committed. a queue that fails is reported, so it never turns a
+// press that worked into an error
 
 /** what `sc_send` was given and answered */
 interface IRequest {
@@ -15,7 +15,7 @@ interface IRequest {
   request_id: string;
 }
 
-/** what `sc_approve` or `sc_decline` answered */
+/** what `sc_approve` or `sc_decline` was given and answered */
 interface IAnswer extends IRequest {
   kind: "campaign" | "changes";
 }

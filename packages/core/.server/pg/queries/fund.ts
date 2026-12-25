@@ -493,8 +493,8 @@ export async function npo_set_featured_campaign(
   campaign_id: string,
   on: boolean
 ): Promise<string | null> {
-  // an ending clears the star under the same lock, so a star racing it reads
-  // the campaign after it has ended
+  // ending a campaign by hand clears the star under the same lock, so a star
+  // racing it reads the campaign after it has ended
   return db.transaction(async (tx) => {
     const [row] = await tx
       .select({ featured: npos.featured_campaign_id })
