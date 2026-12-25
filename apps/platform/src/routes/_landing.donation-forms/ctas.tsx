@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 import { href, Link } from "react-router";
+import { SavingsCoverage } from "#/components/savings-coverage";
 import { BOOK_A_DEMO, static_url } from "@/constants/urls";
 
 const images = [
@@ -160,9 +161,9 @@ export function Ctas({ classes = "" }) {
             Grow your impact.
           </h3>
           <p className="md:text-lg mb-4 max-md:text-center">
-            Put your donations to work in FDIC-insured savings or the
+            Put your donations to work in high-yield savings or the
             Sustainability Fund. Returns vary, and past performance isn't a
-            guarantee.
+            guarantee. <SavingsCoverage />
           </p>
           <div className="justify-self-center md:justify-self-start">
             <Link

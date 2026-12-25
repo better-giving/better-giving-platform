@@ -14,7 +14,7 @@ import { cleanup, render } from "vitest-browser-react";
 import { page, userEvent } from "vitest/browser";
 import { mswWorker } from "#/setup-tests-browser";
 import { admin_ctx } from "$/auth/test-utils";
-import { npo_get } from "$/pg/queries/npo";
+import { npo_get, project_registration_number } from "$/pg/queries/npo";
 import { npos } from "$/pg/schema/npo";
 import { create_test_db, type TestDb } from "$/pg/test-utils/pglite";
 
@@ -773,6 +773,56 @@ describe("organization — organization fields", () => {
       .element(profile.getByRole("link", { name: "newsite.org" }))
       .toHaveAttribute("href", "https://newsite.org");
     await expect.element(profile.getByText("University")).toBeVisible();
+  });
+
+  it("saves a project address without exposing or replacing its private key", async () => {
+    const key = project_registration_number();
+    const npo = await seed_npo({ registration_number: key });
+    const screen = await render_org(npo.id);
+    const number = screen.getByLabelText(/ein.*registration/i);
+    await expect.element(number).toHaveValue("");
+
+    await screen.getByLabelText(/address/i).fill("456 New Ave");
+    await screen.getByRole("button", { name: "Save organization" }).click();
+    await vi.waitFor(async () => {
+      const [saved] = await test_db
+        .current!.db.select()
+        .from(npos)
+        .where(eq(npos.id, npo.id));
+      expect(saved).toMatchObject({
+        street_address: "456 New Ave",
+        registration_number: key,
+      });
+    });
+  });
+
+  it("validates the first project number and requires it after save", async () => {
+    const npo = await seed_npo({
+      registration_number: project_registration_number(),
+    });
+    const screen = await render_org(npo.id);
+    const number = screen.getByLabelText(/ein.*registration/i);
+    const save = screen.getByRole("button", { name: "Save organization" });
+    await expect.element(number).toHaveValue("");
+    await number.fill("!invalid");
+    await save.click();
+    await expect.element(number).toHaveFocus();
+    await expect
+      .element(screen.getByText("must only contain letters and numbers"))
+      .toBeVisible();
+
+    await number.fill("NEW999");
+    await save.click();
+    await vi.waitFor(async () =>
+      expect((await npo_get(npo.id))?.registration_number).toBe("NEW999")
+    );
+    await expect.element(save).toBeDisabled();
+
+    await number.fill("");
+    await save.click();
+    await expect.element(screen.getByText(/required/i).first()).toBeVisible();
+    await expect.element(number).toHaveFocus();
+    expect((await npo_get(npo.id))?.registration_number).toBe("NEW999");
   });
 
   it("an address save leaves designation + hq_country → DB + profile", async () => {

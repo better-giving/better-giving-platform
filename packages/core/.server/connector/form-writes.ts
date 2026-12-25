@@ -367,7 +367,7 @@ async function insert_form(
     });
   }
   // the admin create's form, for the org that creates it: the label is the
-  // form's own, the name is the recipient donors see
+  // form's own, the name is the recipient's at creation
   const form: IForm = {
     id: fixed_id ?? crypto.randomUUID(),
     date_created: new Date().toISOString(),

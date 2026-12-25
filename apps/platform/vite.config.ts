@@ -242,6 +242,7 @@ export default defineConfig((config) => {
           "SLACK_OPTIONAL",
           "AUTH_RATE_LIMIT",
           "ANVIL_TEST_MODE",
+          "ANVIL_FSA_2026_TEMPLATE_ID",
           "COOKIE_CONSENT",
           "NOWPAYMENTS_SIMULATE",
           "PAYPAL_SDK_ENV",

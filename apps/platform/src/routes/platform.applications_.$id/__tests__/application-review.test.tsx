@@ -256,10 +256,7 @@ async function render_review(id: string, sub = "") {
       loader: test_loader,
       children: [
         { path: ":verdict", Component: Prompt, action: action as any },
-        {
-          path: "success",
-          Component: () => <p>Review submitted</p>,
-        },
+        { path: "success", Component: SuccessPrompt },
       ],
     },
   ]);
@@ -341,10 +338,14 @@ describe("rejection", () => {
       screen.getByRole("button", { name: /submit/i }).element() as HTMLElement
     ).click();
 
-    // success page renders, parent revalidates with rejected state
+    // success prompt renders, parent revalidates with rejected state
     await expect
-      .element(screen.getByText(/review submitted/i))
-      .toBeInTheDocument();
+      .element(screen.getByRole("dialog").getByText("Review submitted"))
+      .toBeVisible();
+    // the prompt is modal: the page's links are out of reach until it closes
+    (
+      screen.getByRole("button", { name: "Close" }).element() as HTMLElement
+    ).click();
     await expect
       .element(screen.getByText("Rejected", { exact: true }))
       .toBeInTheDocument();
@@ -560,10 +561,14 @@ describe("approval", () => {
       screen.getByRole("button", { name: /submit/i }).element() as HTMLElement
     ).click();
 
-    // success page renders, parent revalidates with approved state
+    // success prompt renders, parent revalidates with approved state
     await expect
-      .element(screen.getByText(/review submitted/i))
-      .toBeInTheDocument();
+      .element(screen.getByRole("dialog").getByText("Review submitted"))
+      .toBeVisible();
+    // the prompt is modal: the page's links are out of reach until it closes
+    (
+      screen.getByRole("button", { name: "Close" }).element() as HTMLElement
+    ).click();
     await expect
       .element(screen.getByText("Approved", { exact: true }))
       .toBeInTheDocument();
@@ -876,5 +881,283 @@ describe("stripe-only application", () => {
     await expect
       .element(screen.getByRole("link", { name: /reject/i }))
       .not.toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+describe("u.s. fiscal sponsorship applications", () => {
+  const ATTACHMENT_A = {
+    o_legal_entity_type: "Unincorporated association",
+    o_jurisdiction: "California",
+    o_project_name: "Westside Rent Relief",
+    o_project_purpose: "Keep tenants housed",
+    o_project_activities: "Rent grants",
+    o_project_locations: "Los Angeles",
+    o_results_publication: "A yearly report",
+    o_fsa_signed_doc_url: "https://example.com/signed.pdf",
+  };
+
+  const SENT = "2026-12-23T10:00:00.000Z";
+
+  it.each([
+    ["to send", null, ""],
+    ["to send again", SENT, " again"],
+  ])(
+    "offers each unsigned document %s, and holds Approve",
+    async (_, sent_at, again) => {
+      const id = await seed_reg({
+        ...ALL_FIELDS,
+        ...ATTACHMENT_A,
+        o_type: "us-model-c",
+        o_fsa_signed_doc_url: null,
+        w9_sent_at: sent_at,
+        fsa_released_at: sent_at,
+      });
+      const screen = await render_review(id);
+
+      for (const [name, verdict] of [
+        [`Send W-9${again}`, "send-w9"],
+        [`Send agreement${again}`, "send-fsa"],
+      ]) {
+        const send = screen.getByRole("link", { name, exact: true });
+        await expect
+          .element(send)
+          .toHaveAttribute("href", `/platform/applications/${id}/${verdict}`);
+        await expect.element(send).not.toHaveAttribute("aria-disabled", "true");
+      }
+      await expect
+        .element(screen.getByRole("link", { name: "Approve" }))
+        .toHaveAttribute("aria-disabled", "true");
+      await expect
+        .element(screen.getByRole("link", { name: "Reject" }))
+        .not.toHaveAttribute("aria-disabled", "true");
+      expect(screen.getByText("Waiting for signature").elements()).toHaveLength(
+        sent_at ? 1 : 0
+      );
+    }
+  );
+
+  it("opens Approve once every document is signed", async () => {
+    const id = await seed_reg({
+      ...ALL_FIELDS,
+      ...ATTACHMENT_A,
+      o_type: "us-model-c",
+      w9_sent_at: SENT,
+      o_w9_doc_eid: "w9-group-1",
+      fsa_released_at: SENT,
+    });
+    const screen = await render_review(id);
+
+    await expect.element(screen.getByText("Ready to approve")).toBeVisible();
+    const approve = screen.getByRole("link", { name: "Approve" });
+    await expect
+      .element(approve)
+      .toHaveAttribute("href", `/platform/applications/${id}/approved`);
+    await expect.element(approve).not.toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("link", { name: /^Send/ }).query()).toBeNull();
+  });
+
+  it("holds back the documents while there is nothing to pay out to", async () => {
+    const id = await seed_reg({
+      ...ALL_FIELDS,
+      o_type: "us-model-c",
+      o_bank_id: null,
+      o_bank_statement: null,
+    });
+    const screen = await render_review_live(id);
+
+    for (const name of ["Send W-9", "Send agreement"]) {
+      await expect
+        .element(screen.getByRole("link", { name }))
+        .toHaveAttribute("aria-disabled", "true");
+    }
+  });
+
+  it("confirms the document was sent, not that a review was submitted", async () => {
+    const id = await seed_reg({
+      ...ALL_FIELDS,
+      o_type: "us-model-c",
+      fsa_released_at: "2026-12-23T10:00:00.000Z",
+    });
+    const screen = await render_review_from_list(id, "/success");
+    await expect
+      .element(screen.getByRole("dialog").getByText("Document sent"))
+      .toBeVisible();
+  });
+
+  it("path b: shows its w-9, a government id per person, attachment a and whose name the account is in", async () => {
+    await seed_user();
+    set_authed();
+    const id = await seed_reg({
+      ...ALL_FIELDS,
+      ...ATTACHMENT_A,
+      o_type: "us-model-c",
+      o_ein: null,
+      o_responsible_individuals: [
+        {
+          name: "Maria Lopez",
+          role: "Organizer",
+          email: "maria@example.com",
+          id_doc: "r2://private/docs/u/maria-id.jpg",
+        },
+        {
+          name: "Daniel Okafor",
+          role: "Treasurer",
+          email: "d@example.com",
+          id_doc: "r2://private/docs/u/okafor-passport.pdf",
+        },
+      ],
+      o_w9_doc_eid: "w9-group-1",
+      o_budget_amount: 48000,
+      o_budget_costs: "Rent help $30,000",
+      o_name: "Maria Lopez",
+      o_payout_holder_type: "person",
+      o_payout_holder_name: "Maria Lopez",
+    });
+    const screen = await render_review(id);
+
+    await expect
+      .element(screen.getByText(/U\.S\. individual, unincorporated group/))
+      .toBeVisible();
+    const w9 = screen.getByRole("link", { name: "Open W-9" });
+    await expect
+      .element(w9)
+      .toHaveAttribute("href", "/api/anvil-doc/w9-group-1");
+    await expect.element(w9).toHaveAttribute("target", "_blank");
+    for (const doc of ["maria-id.jpg", "okafor-passport.pdf"]) {
+      await expect
+        .element(screen.getByRole("link", { name: new RegExp(doc) }))
+        .toHaveAttribute("target", "_blank");
+    }
+    await expect.element(screen.getByText("None given")).toBeVisible();
+    await expect.element(screen.getByText("Attachment A")).toBeVisible();
+    await expect.element(screen.getByText("$48,000 USD")).toBeVisible();
+    await expect.element(screen.getByText("Rent help $30,000")).toBeVisible();
+    await expect
+      .element(screen.getByText("Westside Rent Relief"))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText("Account must be in the name of"))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText("Responsible individual", { exact: true }))
+      .toBeVisible();
+    // the payout provider's own holder name, to compare with the required one
+    await expect
+      .element(screen.getByText("Name on the bank account"))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("definition").filter({ hasText: "Test Org" }))
+      .toBeVisible();
+  });
+
+  it("path b: shows the grantee's legal name as the account name", async () => {
+    await seed_user();
+    set_authed();
+    const id = await seed_reg({
+      ...ALL_FIELDS,
+      ...ATTACHMENT_A,
+      o_type: "us-model-c",
+      o_legal_entity_type: "Corporation",
+      o_legal_name: "River Services Inc.",
+      o_payout_holder_type: "grantee",
+    });
+    const screen = await render_review(id);
+    const account = screen
+      .getByRole("definition")
+      .filter({ hasText: "Legal name on the agreement" });
+    await expect.element(account).toMatchTextContent("River Services Inc.");
+  });
+
+  it.each([
+    ["a stripe-only payout", "acct_only123", /stripe only/i],
+    ["no payout on file", null, "None on file (Stripe disconnected)"],
+  ])(
+    "path b: shows whose name the account must be in with %s",
+    async (_, o_stripe_account_id, payout) => {
+      const id = await seed_reg({
+        ...ALL_FIELDS,
+        o_type: "us-model-c",
+        o_ein: null,
+        o_bank_id: null,
+        o_bank_statement: null,
+        o_stripe_account_id,
+        o_payout_holder_type: "person",
+        o_payout_holder_name: "Maria Lopez",
+      });
+      const screen = await render_review_live(id);
+
+      await expect.element(screen.getByText(payout)).toBeInTheDocument();
+      await expect
+        .element(screen.getByText("Account must be in the name of"))
+        .toBeVisible();
+      await expect.element(screen.getByText("Maria Lopez")).toBeVisible();
+    }
+  );
+
+  it("international: shows its registration number once", async () => {
+    const id = await seed_reg({
+      ...ALL_FIELDS,
+      o_type: "other",
+      o_hq_country: "Kenya",
+      o_ein: null,
+      o_registration_number: "kn-555",
+    });
+    const screen = await render_review(id);
+
+    await expect.element(screen.getByText("Registration No.")).toBeVisible();
+    await expect
+      .element(screen.getByText("kn-555", { exact: true }))
+      .toBeVisible();
+    expect(screen.getByText("EIN or registration number").query()).toBeNull();
+  });
+
+  it("path a: shows its corporation documents, its ein and its typed attachment a", async () => {
+    await seed_user();
+    set_authed();
+    const id = await seed_reg({
+      ...ALL_FIELDS,
+      ...ATTACHMENT_A,
+      o_type: "us-npo-no-irs-letter",
+      o_legal_entity_type: "Nonprofit corporation",
+      o_jurisdiction: "Delaware",
+      o_incorporation_state: "Delaware",
+      o_articles_of_incorporation: "r2://private/docs/u/articles.pdf",
+      o_good_standing_cert: "r2://private/docs/u/good-standing.pdf",
+      o_ein_letter: "r2://private/docs/u/cp575.pdf",
+      o_project_budget_summary: "$120,000 for food",
+      o_project_individuals: "Renee Whitfield, executive director",
+    });
+    const screen = await render_review(id);
+
+    await expect
+      .element(
+        screen.getByText("U.S. nonprofit corporation without 501(c)(3) status")
+      )
+      .toBeVisible();
+    await expect
+      .element(screen.getByText("Nonprofit registration doc"))
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText("Registration No."))
+      .not.toBeInTheDocument();
+    for (const doc of ["articles.pdf", "good-standing.pdf", "cp575.pdf"]) {
+      await expect
+        .element(screen.getByRole("link", { name: new RegExp(doc) }))
+        .toHaveAttribute("target", "_blank");
+    }
+    await expect
+      .element(screen.getByText("State of incorporation"))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText("123456789", { exact: true }))
+      .toBeVisible();
+    expect(screen.getByText("EIN or registration number").query()).toBeNull();
+    await expect.element(screen.getByText("$120,000 for food")).toBeVisible();
+    await expect
+      .element(screen.getByText("Renee Whitfield, executive director"))
+      .toBeVisible();
+    expect(
+      screen.getByText("Account must be in the name of").query()
+    ).toBeNull();
   });
 });

@@ -31,18 +31,21 @@ const looks = {
     root: "",
     trigger: "flex items-start justify-between gap-2 mb-2 w-full",
     label: "text-left text-sm group-data-[state=open]:font-semibold",
+    icon: "icon-sm mt-0.5",
     content: "text-sm grid gap-3 text-gray-11 mb-6",
   },
   divided: {
     root: "divide-y divide-hairline",
     trigger: "flex items-center justify-between gap-2 w-full py-6 px-4",
     label: "text-left group-data-[state=open]:font-semibold",
+    icon: "icon-md",
     content: "pb-4 px-4",
   },
   box: {
     root: "",
     trigger: "flex items-start justify-between gap-2 w-full",
     label: "text-left",
+    icon: "icon-lg",
     content: "pt-4",
   },
 };
@@ -93,7 +96,7 @@ function Trigger({ look, children }: ITrigger) {
       <span className={look.label}>{children}</span>
       <DrawerIcon
         is_open={false}
-        className="icon-lg shrink-0 group-data-[state=open]:rotate-180"
+        className={`${look.icon} group-data-[state=open]:rotate-180`}
       />
     </Ark.ItemTrigger>
   );

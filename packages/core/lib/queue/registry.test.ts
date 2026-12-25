@@ -62,6 +62,11 @@ describe("msg() — dedupe keys are wire-format and must not drift", () => {
     ["partner-event", { id: "evt_1" }, "partner.event_evt_1"],
     ["reg-created", { id: "r1" }, "reg.created_r1"],
     [
+      "reg-doc-sent",
+      { id: "r3", doc: "w9", sent_at: "2026-12-24T10:20:30.456Z" },
+      "reg.doc-sent_r3_w9_2026-12-24T102030.456Z",
+    ],
+    [
       "reg-updated",
       { id: "r2", status: "02", updated_at: "2026-09-01T10:20:30.456Z" },
       "reg.updated_r2_02_2026-09-01T102030.456Z",
@@ -238,6 +243,7 @@ describe("msg() — delivery is wire-format too", () => {
     sent_at: "2026-10-02T12:30:45.678Z",
     date_created: "2026-01-02T03:04:05Z",
     order_id: "O-1",
+    doc: "w9",
     status: "02",
     updated_at: "2026-09-01T10:20:30.456Z",
     cancelled_at: "2026-10-02T12:30:45.678Z",
@@ -367,6 +373,11 @@ describe("msg() — delivery is wire-format too", () => {
         "reg-created": {
           "dedupe": "reg.created_x1",
           "id": "reg-created",
+          "retries": 3,
+        },
+        "reg-doc-sent": {
+          "dedupe": "reg.doc-sent_x1_w9_2026-10-02T123045.678Z",
+          "id": "reg-doc-sent",
           "retries": 3,
         },
         "reg-updated": {

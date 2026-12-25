@@ -12,16 +12,16 @@ const TIPS = {
   sending:
     "This payout is on its way to your bank. It counts as Settled once it has been sent. Nothing is needed from you.",
   bounced:
-    "Your bank didn't accept this payout, and the money is on its way back to your balance. Check that your bank details are right and update them if not. It goes out again once the new ones are approved.",
+    "Your bank didn't accept this payout, and the money is on its way back to your balance. It goes out again once it's back and new bank details are approved.",
   grant_sending:
     "On its way to your bank, so not counted in your grant totals yet. It counts once it has been sent.",
   grant_bounced:
-    "Your bank didn't accept this grant, so it isn't counted in your grant totals. The money is on its way back to your balance. Check your bank details.",
+    "Your bank didn't accept this grant, so it isn't counted in your grant totals. The money is on its way back to your balance. Once it's sent again, it's listed as a new grant.",
   returned:
-    "Your bank sent this back, and the money is in your balance. Update your bank details; it goes out again once the new ones are approved.",
+    "Your bank sent this back, and the money is in your balance. It goes out again once new bank details are approved.",
   void: "Not counted as a grant.",
   grant:
-    "Your bank sent this grant back, so it isn't counted in your grant totals. It goes out again once new bank details are approved.",
+    "Your bank sent this grant back, so it isn't counted in your grant totals. Once the money is sent again, it's listed as a new grant.",
 } as const;
 
 const NAMES = {

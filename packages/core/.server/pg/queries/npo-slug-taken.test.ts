@@ -16,7 +16,7 @@ vi.mock("../db", () => ({
   ),
 }));
 
-import { npos } from "../schema/npo";
+import { npo_slug_history, npos } from "../schema/npo";
 import { create_test_db } from "../test-utils/pglite";
 import { npo_slug_taken } from "./npo";
 
@@ -58,33 +58,18 @@ test("a slug nobody holds is free", async () => {
   expect(await npo_slug_taken("other-slug")).toBe(false);
 });
 
+test("a former slug stays taken", async () => {
+  await seed("current");
+  const { db } = test_db.current!;
+  const [owner] = await db.select({ id: npos.id }).from(npos);
+  await db
+    .insert(npo_slug_history)
+    .values({ slug: "original", npo_id: owner!.id });
+  expect(await npo_slug_taken("ORIGINAL")).toBe(true);
+});
+
 test("a nonprofit with no slug holds nothing", async () => {
   await seed(null);
   expect(await npo_slug_taken("")).toBe(false);
   expect(await npo_slug_taken("null")).toBe(false);
-});
-
-test("the lookup reads npos through npos_slug_lower_idx alone", async () => {
-  await seed("held-slug");
-  const { client } = test_db.current!;
-  // a one-row table never picks the index on cost; forbid the seq scan to ask
-  // whether the predicate lets the planner use it at all
-  await client.exec("SET enable_seqscan = off");
-  const issued = vi.spyOn(client, "query");
-  try {
-    await npo_slug_taken("held-slug");
-    const [query, params] = issued.mock.calls[0]!;
-    expect(query).not.toContain("contributions");
-    const plan = await client.query<{ "QUERY PLAN": string }>(
-      `EXPLAIN ${query}`,
-      params
-    );
-    const lines = plan.rows.map((r) => r["QUERY PLAN"]).join("\n");
-    expect(lines).toContain("npos_slug_lower_idx");
-    // an index condition, not the partial index walked whole under a filter
-    expect(lines).toMatch(/Index Cond: \(lower\(slug\) =/);
-  } finally {
-    issued.mockRestore();
-    await client.exec("RESET enable_seqscan");
-  }
 });

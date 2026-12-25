@@ -2,6 +2,7 @@ import { Accordion, ExtLink } from "@better-giving/ui";
 import { ArrowRight } from "lucide-react";
 import type React from "react";
 import { Fragment } from "react";
+import { SavingsCoverage } from "#/components/savings-coverage";
 import { INTERCOM_HELP } from "@/constants/urls";
 
 interface IFaq {
@@ -108,13 +109,8 @@ export const faqs = [
     question: "How does the high-yield savings account work?",
     paragraphs: [
       <p key={0}>
-        Our high-yield savings account provides a secure, low-risk way for
-        nonprofits to grow their donations. Donated funds are automatically
-        placed in a US Treasury yield money market account with Fidelity
-        Investments to earn steady interest as soon as possible, helping you
-        build financial stability without risking your principal. As a nonprofit
-        ourselves, we use the same savings services to manage our own funds,
-        ensuring reliability and trust.
+        You choose what share of your donations goes to savings, where it earns
+        variable interest. <SavingsCoverage />
       </p>,
       <p key={1} className="italic">
         Simple, hassle-free way to grow donations without extra overhead.
@@ -223,17 +219,8 @@ export const faqs = [
     question: "How do I ensure my donations are safe?",
     paragraphs: [
       <p key={0}>
-        Better Giving is a nonprofit ourselves, committed to financial
-        transparency. Our platform is integrated with trusted financial partners
-        such as Fidelity Investments and is fully compliant with regulatory
-        standards, ensuring that all donations are processed securely. For
-        nonprofits using our savings and investment services, we offer detailed,
-        transparent reporting so you always know where your funds are and how
-        they are performing.
-      </p>,
-      <p key={1} className="italic">
-        Security and transparency build trust, ensuring your donations are safe,
-        and your donors feel confident.
+        Better Giving is a US 501(c)(3) nonprofit. Stripe handles card payments,
+        and donors get a tax receipt automatically.
       </p>,
     ],
   },

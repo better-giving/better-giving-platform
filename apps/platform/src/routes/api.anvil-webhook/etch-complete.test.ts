@@ -84,14 +84,14 @@ beforeEach(async () => {
   vi.mocked(enqueue).mockClear();
 });
 
-async function seed(cols: {
-  o_fsa_doc_eid?: string;
-  o_fsa_signing_url?: string;
-}) {
+/** in review with its agreement sent, unless `cols` says otherwise */
+async function seed(cols: Partial<typeof registrations.$inferInsert>) {
   await test_db.current!.db.insert(registrations).values({
     id: "r-1",
     r_id: "jane@test.com",
-    status: "01",
+    status: "02",
+    o_type: "us-model-c",
+    fsa_released_at: "2026-12-24T09:00:00.000Z",
     ...cols,
   });
 }
@@ -121,6 +121,8 @@ describe("etch_complete", () => {
       id: "reg-updated",
       payload: {
         id: "r-1",
+        // signing never approves
+        status: "02",
         o_fsa_signed_doc_url: `${BASE}/api/anvil-doc/${EID}`,
       },
     });
@@ -147,17 +149,23 @@ describe("etch_complete", () => {
     expect((await row()).o_fsa_signed_doc_url).toBeNull();
   });
 
-  test("records a row that predates the eid column", async () => {
-    // nothing to compare against, so the signing url stands in: the reset
-    // paths clear that too.
-    await seed({ o_fsa_signing_url: "https://anvil.test/sign" });
+  test("records the signature of an international draft that holds a packet", async () => {
+    // the row can predate the eid column too: with nothing to compare against,
+    // the signing url stands in, which the reset paths clear as well.
+    await seed({
+      status: "01",
+      o_type: "other",
+      fsa_released_at: null,
+      o_fsa_signing_url: "https://anvil.test/sign",
+    });
 
     expect(await etch_complete(payload(), BASE)).toBe(
       `${BASE}/api/anvil-doc/${EID}`
     );
-    expect((await row()).o_fsa_signed_doc_url).toBe(
-      `${BASE}/api/anvil-doc/${EID}`
-    );
+    expect(await row()).toMatchObject({
+      status: "01",
+      o_fsa_signed_doc_url: `${BASE}/api/anvil-doc/${EID}`,
+    });
   });
 
   // the reset commits between this handler's read and its write: a check made
@@ -174,23 +182,21 @@ describe("etch_complete", () => {
     expect((await row()).o_fsa_signed_doc_url).toBeNull();
   });
 
-  // anvil replays the webhook; the draft status a signed packet writes would
-  // pull the row back out of review.
-  test("ignores a replay after submit and enqueues nothing", async () => {
-    await seed({
-      o_fsa_doc_eid: EID,
-      o_fsa_signing_url: "https://anvil.test/sign",
-    });
-    await test_db
-      .current!.db.update(registrations)
-      .set({ status: "02" })
-      .where(eq(registrations.id, "r-1"));
+  test("ignores a replay, so the signature is announced once", async () => {
+    await seed({ o_fsa_doc_eid: EID });
+    await etch_complete(payload(), BASE);
+    const signed = await row();
 
     expect(await etch_complete(payload(), BASE)).toBeUndefined();
-    expect(await row()).toMatchObject({
-      status: "02",
-      o_fsa_signed_doc_url: null,
-    });
+    expect(await row()).toEqual(signed);
+    expect(enqueue).toHaveBeenCalledOnce();
+  });
+
+  test("ignores a signature on an application rejected meanwhile", async () => {
+    await seed({ status: "04", fsa_released_at: null, o_fsa_doc_eid: EID });
+
+    expect(await etch_complete(payload(), BASE)).toBeUndefined();
+    expect((await row()).o_fsa_signed_doc_url).toBeNull();
     expect(enqueue).not.toHaveBeenCalled();
   });
 

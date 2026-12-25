@@ -20,7 +20,7 @@ export default function SecurityPolicy() {
         <strong>{app_name} Security Policy</strong>
       </h1>
       <p className="text-center">
-        <em>Last updated: December 2025</em>
+        <em>Last updated: December 2026</em>
       </p>
       <p>
         At {app_name}, safeguarding donor and member data is central to our
@@ -78,11 +78,18 @@ export default function SecurityPolicy() {
         and retain Stripe's Attestation of Compliance on file.
       </p>
 
-      <h3>Savings &amp; Investment Custody</h3>
+      <h3 id="savings">Savings &amp; Investment Custody</h3>
       <p>
-        Savings balances are held in <strong>FDIC-insured accounts</strong>{" "}
-        (limits apply). Investment assets are custodied with regulated partners
-        and protected by <strong>SIPC</strong> coverage where applicable.
+        {app_name} is not a bank. Savings are placed at{" "}
+        <strong>JPMorgan Chase Bank, N.A., Member FDIC</strong>. FDIC insurance
+        covers only the failure of that bank, up to $250,000 in total for all of{" "}
+        {app_name}'s money there, if certain conditions are met. The
+        Sustainability Fund is not a deposit, is not FDIC-insured and may lose
+        value.
+      </p>
+      <p>
+        Investment assets are custodied with regulated partners and protected by{" "}
+        <strong>SIPC</strong> coverage where applicable.
       </p>
 
       <h3>Backups &amp; Continuity</h3>

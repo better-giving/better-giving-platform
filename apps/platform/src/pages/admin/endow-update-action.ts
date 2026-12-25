@@ -9,7 +9,7 @@ import { db } from "$/pg/db";
 import { is_unique_violation } from "$/pg/errors";
 import { from_target } from "$/pg/queries/fmt";
 import {
-  npo_by_slug,
+  npo_slug_taken,
   npo_update as npo_update_db,
   slug_change_refused,
 } from "$/pg/queries/npo";
@@ -42,15 +42,12 @@ export const endowUpdate =
     }
     const { target, ...rest } = p.output;
 
-    // check if new slug is already taken (allow npo's own slug)
-    if (rest.slug) {
-      const res = await npo_by_slug(rest.slug);
-      if (res && res.id !== id) {
-        return data(
-          { ok: false, error: `Slug ${rest.slug} is already taken` },
-          { status: 400 }
-        );
-      }
+    // the npo's own slug, spelled as stored, is already dropped above
+    if (rest.slug && (await npo_slug_taken(rest.slug))) {
+      return data(
+        { ok: false, error: `Slug ${rest.slug} is already taken` },
+        { status: 400 }
+      );
     }
 
     let actor: string | undefined;

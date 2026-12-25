@@ -20,7 +20,12 @@ vi.mock("#/.server/auth", async () =>
 );
 vi.mock("./npo-new", () => ({ npo_new: vi.fn(), announce_approval: vi.fn() }));
 const routing = vi.hoisted(() => ({ on: true }));
+const templates = vi.hoisted(() => ({
+  fsa_template_id: "international",
+  fsa_2026_template_id: "us" as string | undefined,
+}));
 vi.mock("$/env", () => ({
+  anvil: templates,
   stripe: {
     get connect_routing() {
       return routing.on;
@@ -62,7 +67,90 @@ beforeEach(() => {
   wise.v2_account.mockReset();
   wise.v2_account.mockResolvedValue({ id: 777, currency: "USD" });
   routing.on = true;
+  templates.fsa_2026_template_id = "us";
 });
+
+it("keeps a draft off its send prompt", async () => {
+  reg_get.mockResolvedValue(
+    reg({
+      status: "01",
+      o_type: "us-model-c",
+    })
+  );
+  expect(await redirected_to("send-fsa")).toBe(DETAIL);
+});
+
+/** a path b application in review, waiting on staff to send its agreement */
+const AWAITING_REVIEW = {
+  r_first_name: "Jane",
+  r_last_name: "Doe",
+  r_org_role: "ceo",
+  rm: "search-engines",
+  o_website: "https://example.org",
+  o_hq_country: "United States",
+  o_designation: "Charity",
+  o_type: "us-model-c",
+  o_legal_name: "Jane Doe",
+  o_legal_entity_type: "Individual",
+  o_jurisdiction: "Maine",
+  o_project_name: "Reading project",
+  o_project_purpose: "Literacy",
+  o_project_activities: "Tutoring",
+  o_project_locations: "Schools",
+  o_results_publication: "Annual report",
+  o_responsible_individuals: [
+    {
+      name: "Jane Doe",
+      email: "jane@test.com",
+      role: "Chair",
+      id_doc: "https://s/id.pdf",
+    },
+  ],
+  o_budget_amount: 500,
+  o_payout_holder_type: "grantee",
+};
+
+it.each<[string, string | undefined, boolean]>([
+  ["ready once the U.S. template is configured", "us", true],
+  ["not ready while the U.S. template is missing", undefined, false],
+])(
+  "tells the send prompt the agreement is %s",
+  async (_, template, template_ready) => {
+    templates.fsa_2026_template_id = template;
+    reg_get.mockResolvedValue(reg(AWAITING_REVIEW));
+
+    expect(await call("send-fsa")).toEqual({ template_ready });
+  }
+);
+
+it("opens each document's send prompt until it is signed, and the approve prompt after both are", async () => {
+  const opens = async (o: Record<string, unknown>) => {
+    reg_get.mockResolvedValue(reg({ ...AWAITING_REVIEW, ...o }));
+    const verdicts = ["send-w9", "send-fsa", "approved"];
+    const targets = await Promise.all(verdicts.map(redirected_to));
+    return verdicts.filter((_, i) => targets[i] === null);
+  };
+  const w9 = { o_w9_doc_eid: "w9" };
+  const fsa = { o_fsa_signed_doc_url: "https://s/signed" };
+
+  expect(await opens({})).toEqual(["send-w9", "send-fsa"]);
+  expect(await opens(w9)).toEqual(["send-fsa"]);
+  expect(await opens(fsa)).toEqual(["send-w9"]);
+  expect(await opens({ ...w9, ...fsa })).toEqual(["approved"]);
+});
+
+it.each([
+  ["501c3", ["send-w9", "send-fsa"]],
+  ["us-npo-no-irs-letter", ["send-w9"]],
+  ["other", ["send-w9"]],
+])(
+  "keeps %s off the prompts of documents it doesn't sign",
+  async (o_type, verdicts) => {
+    reg_get.mockResolvedValue(reg({ o_type }));
+
+    for (const v of verdicts) expect(await redirected_to(v)).toBe(DETAIL);
+  }
+);
 
 describe("the approve prompt opened by URL", () => {
   it("renders for an application in review with bank details", async () => {

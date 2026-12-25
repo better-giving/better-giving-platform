@@ -84,6 +84,12 @@ vi.mock("#/.server/cookie", () => ({
   },
 }));
 
+vi.mock("./hubspot", () => ({
+  create_deal: vi.fn(),
+  update_or_create_company: vi.fn(async () => ({ id: "c" })),
+  update_or_create_contact: vi.fn(async () => ({ id: "c" })),
+}));
+
 // --- imports (after mocks) ---
 
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -101,6 +107,9 @@ import {
 import { create_unverified_user } from "#/.server/auth/unverified-user";
 import { referral_id } from "#/helpers/referral";
 import { new_application } from "#/pages/registration/new-application";
+import { doc_href } from "@/docs";
+import { base_url } from "$/env";
+import { reg_get } from "$/pg/queries/registration";
 import * as schema from "$/pg/schema";
 import {
   account,
@@ -110,7 +119,8 @@ import {
 } from "$/pg/schema/auth";
 import { registrations } from "$/pg/schema/registration";
 import { create_test_db } from "$/pg/test-utils/pglite";
-import { handle_reg_created } from ".";
+import { update_or_create_company, update_or_create_contact } from "./hubspot";
+import { handle_reg_created, handle_reg_updated } from ".";
 
 const BASE_URL = "http://localhost:4200";
 const TEST_SECRET = "test-secret-at-least-32-characters-long!!";
@@ -195,6 +205,27 @@ const mid_way = {
   o_ein: "12-3456789",
 };
 
+/** a u.s. sponsorship application with the agreement sent and signed. the
+ * signed document's url reaches the crm only when `Progress` accepts the
+ * signed agreement. the identity and registration-proof links are on the row so
+ * that leaving them out is the type's rule and not an empty column */
+const sponsored = {
+  ...mid_way,
+  o_hq_country: "United States",
+  r_proof_of_identity: "r2://private/docs/u-1/passport.pdf",
+  o_proof_of_reg: "r2://private/docs/u-1/certificate.pdf",
+  o_legal_name: "Analytical Engines Inc.",
+  o_jurisdiction: "Texas",
+  o_project_name: "Clean Wells",
+  o_project_purpose: "Safe water",
+  o_project_activities: "Drilling",
+  o_project_locations: "Kenya",
+  o_results_publication: "Yearly report",
+  fsa_released_at: "2026-12-23T11:00:00.000Z",
+  o_fsa_signing_url: "https://anvil.test/sign",
+  o_fsa_signed_doc_url: "https://anvil.test/signed.pdf",
+};
+
 const ttl_s = (at: Date) => (at.getTime() - Date.now()) / 1000;
 
 const link_in_mail = (html: string, rid: string) =>
@@ -256,8 +287,8 @@ describe("handle_reg_created", () => {
 
   it("lands the applicant on the step they left, not back at the start", async () => {
     await create_unverified_user({ email: "lead@example.org" });
-    // contact + org details answered, and a 501(c)(3) identity — which crosses
-    // the agreement step, so `Progress` puts them on banking
+    // contact + org details answered, and a 501(c)(3) identity — which has
+    // no documents step, so `Progress` puts them on banking
     const rid = await seed_reg("lead@example.org", mid_way);
 
     await handle_reg_created({
@@ -405,5 +436,126 @@ describe("handle_reg_created", () => {
     expect(send_email_or_throw.mock.calls[0]![0]).toMatchObject({
       to: ["founder@example.org"],
     });
+  });
+});
+
+describe("handle_reg_updated", () => {
+  it("sends a 501(c)(3) application's EIN to the crm, and marks the documents it never files as not applicable", async () => {
+    const id = await seed_reg("charity@example.org", mid_way);
+
+    await handle_reg_updated((await reg_get(id))!);
+
+    expect(vi.mocked(update_or_create_contact).mock.calls[0]![1]).toMatchObject(
+      { identification_documentation: "not applicable" }
+    );
+    expect(vi.mocked(update_or_create_company).mock.calls[0]![1]).toMatchObject(
+      {
+        ein_or_charity_registration_number: "12-3456789",
+        proof_of_charity_registration_documentation: "not applicable",
+        fiscal_sponsorship_agreement_signed_document: "not applicable",
+      }
+    );
+  });
+
+  it("sends an `other` application's ID, registration proof and number to the crm", async () => {
+    const id = await seed_reg("charity@example.org", {
+      r_first_name: "Ada",
+      r_last_name: "Lovelace",
+      o_name: "Analytical Engines",
+      r_org_role: "ceo",
+      rm: "other",
+      o_website: "https://ae.org",
+      o_hq_country: "Kenya",
+      o_designation: "charity",
+      o_type: "other",
+      o_registration_number: "CR-1234",
+      o_legal_entity_type: "Nonprofit Corporation",
+      o_project_description: "schools",
+      r_proof_of_identity: "r2://private/docs/u-1/passport.pdf",
+      o_proof_of_reg: "r2://private/docs/u-1/certificate.pdf",
+    });
+
+    await handle_reg_updated((await reg_get(id))!);
+
+    expect(vi.mocked(update_or_create_contact).mock.calls[0]![1]).toMatchObject(
+      {
+        identification_documentation: doc_href(
+          "r2://private/docs/u-1/passport.pdf",
+          base_url
+        ),
+      }
+    );
+    expect(vi.mocked(update_or_create_company).mock.calls[0]![1]).toMatchObject(
+      {
+        proof_of_charity_registration_documentation: doc_href(
+          "r2://private/docs/u-1/certificate.pdf",
+          base_url
+        ),
+        ein_or_charity_registration_number: "CR-1234",
+      }
+    );
+  });
+
+  it("sends a no-IRS-letter application's EIN to the crm as its registration number, and no identity or registration-proof link", async () => {
+    const id = await seed_reg("charity@example.org", {
+      ...sponsored,
+      o_type: "us-npo-no-irs-letter",
+      o_ein: "123456789",
+      o_legal_entity_type: "Nonprofit corporation",
+      o_incorporation_state: "Texas",
+      o_articles_of_incorporation: "r2://private/docs/u-1/articles.pdf",
+      o_good_standing_cert: "r2://private/docs/u-1/good-standing.pdf",
+      o_ein_letter: "r2://private/docs/u-1/cp575.pdf",
+      o_project_budget_summary: "$12,000",
+      o_project_individuals: "Ada Lovelace, Director",
+    });
+
+    await handle_reg_updated((await reg_get(id))!);
+
+    const contact = vi.mocked(update_or_create_contact).mock.calls[0]![1];
+    const company = vi.mocked(update_or_create_company).mock.calls[0]![1];
+    expect(company).toMatchObject({
+      ein_or_charity_registration_number: "123456789",
+      fiscal_sponsorship_agreement_signed_document:
+        "https://anvil.test/signed.pdf",
+    });
+    expect(company).not.toHaveProperty(
+      "proof_of_charity_registration_documentation"
+    );
+    expect(contact).not.toHaveProperty("identification_documentation");
+  });
+
+  it("sends no registration number or identity or registration-proof link for a model C application", async () => {
+    const id = await seed_reg("charity@example.org", {
+      ...sponsored,
+      o_type: "us-model-c",
+      o_registration_number: "CR-1234",
+      o_legal_entity_type: "Corporation",
+      o_responsible_individuals: [
+        {
+          name: "Ada Lovelace",
+          role: "Director",
+          email: "ada@example.org",
+          id_doc: "r2://private/docs/u-1/id.pdf",
+        },
+      ],
+      o_w9_doc_eid: "w9-doc",
+      o_budget_amount: 12000,
+      o_payout_holder_type: "grantee",
+    });
+
+    await handle_reg_updated((await reg_get(id))!);
+
+    const contact = vi.mocked(update_or_create_contact).mock.calls[0]![1];
+    const company = vi.mocked(update_or_create_company).mock.calls[0]![1];
+    expect(company).toMatchObject({
+      fiscal_sponsorship_agreement_signed_document:
+        "https://anvil.test/signed.pdf",
+    });
+    expect(company).not.toHaveProperty("ein_or_charity_registration_number");
+    expect(company).not.toHaveProperty(
+      "proof_of_charity_registration_documentation"
+    );
+    expect(contact).not.toHaveProperty("identification_documentation");
   });
 });

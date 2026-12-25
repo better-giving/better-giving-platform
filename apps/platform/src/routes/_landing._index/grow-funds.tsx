@@ -1,4 +1,5 @@
 import { PercentIcon, TrendingUpIcon } from "lucide-react";
+import { SavingsCoverage } from "#/components/savings-coverage";
 
 const allocation = [
   { pct: "50%", label: "U.S. equities", swatch: "bg-primary" },
@@ -38,8 +39,8 @@ export function GrowFunds({ classes = "" }: IGrowFunds) {
               <div>
                 <span className="font-bold">High-yield savings</span>
                 <p className="mt-0.5 text-base/normal text-gray-12">
-                  FDIC-insured. Withdrawals are paid out every 3 days once your
-                  balance reaches your payout minimum.
+                  Withdrawals are paid out every 3 days once your balance
+                  reaches your payout minimum. <SavingsCoverage />
                 </p>
               </div>
             </div>

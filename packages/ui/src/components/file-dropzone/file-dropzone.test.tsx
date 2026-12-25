@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useController, useForm } from "react-hook-form";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import { FileDropzone } from "./file-dropzone";
 import type { FileOutput, FileSpec } from "./types";
 
@@ -15,8 +16,15 @@ const specs: FileSpec = {
 
 /** the shape every call site uses: `value` is state the parent owns, so the
  * live region and the drop area actually advance through the machine's states */
-function Controlled() {
-  const [value, set_value] = useState<FileOutput>("");
+function Controlled({
+  initial = "",
+  ...props
+}: {
+  initial?: FileOutput;
+  document_hint?: string;
+  view_href?: (url: string) => string;
+}) {
+  const [value, set_value] = useState<FileOutput>(initial);
   return (
     <FileDropzone
       dropzone_name="Supporting document"
@@ -25,18 +33,19 @@ function Controlled() {
       specs={specs}
       upload={upload_mock}
       report_error={report_error_mock}
+      {...props}
     />
   );
 }
 
-/** dispatches the same statement.pdf at the dropzone's file input on every call */
-function picker(container: HTMLElement) {
+/** dispatches the same file at the dropzone's file input on every call */
+function picker(
+  container: HTMLElement,
+  file = new File(["pdf"], "statement.pdf", { type: "application/pdf" })
+) {
   const input = container.querySelector(
     "input[type='file']"
   ) as HTMLInputElement;
-  const file = new File(["pdf"], "statement.pdf", {
-    type: "application/pdf",
-  });
   return () => {
     const dt = new DataTransfer();
     dt.items.add(file);
@@ -310,8 +319,9 @@ describe("FileDropzone", () => {
     );
   });
 
-  test("calls onChange('failure') when upload fails", async () => {
-    upload_mock.mockRejectedValue(new Error("network error"));
+  test("reports the thrown error and calls onChange('failure') when upload fails", async () => {
+    const thrown = new Error("network error");
+    upload_mock.mockRejectedValue(thrown);
     const on_change = vi.fn();
 
     const screen = await render(
@@ -339,6 +349,8 @@ describe("FileDropzone", () => {
     input.dispatchEvent(new Event("input", { bubbles: true }));
 
     await vi.waitFor(() => expect(on_change).toHaveBeenCalledWith("failure"));
+    expect(report_error_mock).toHaveBeenCalledOnce();
+    expect(report_error_mock.mock.calls[0]![0]).toBe(thrown);
   });
 
   test("stays focusable and reports busy while uploading", async () => {
@@ -360,6 +372,57 @@ describe("FileDropzone", () => {
     expect(dropzone?.getAttribute("tabindex")).toBe("0");
     expect(dropzone?.getAttribute("aria-busy")).toBe("true");
     expect(dropzone?.hasAttribute("data-disabled")).toBe(false);
+  });
+
+  describe.each([
+    ["without a hint", undefined],
+    ["with a hint", "PDF or image"],
+  ])("%s", (_, document_hint) => {
+    test.each(["click", "{Enter}", " "])(
+      "a busy dropzone opens no file picker on %j",
+      async (gesture) => {
+        const dropzone_with = (value: FileOutput) => (
+          <FileDropzone
+            dropzone_name="Supporting document"
+            value={value}
+            document_hint={document_hint}
+            onChange={vi.fn()}
+            specs={specs}
+            upload={upload_mock}
+            report_error={report_error_mock}
+          />
+        );
+        const screen = await render(dropzone_with(""));
+        const dropzone = screen.container.querySelector(
+          "[data-part='dropzone']"
+        ) as HTMLElement;
+        const input = screen.container.querySelector(
+          "input[type='file']"
+        ) as HTMLInputElement;
+        const picker_opened = vi
+          .spyOn(input, "click")
+          .mockImplementation(() => {});
+        const act_on_dropzone = async () => {
+          if (gesture === "click") return userEvent.click(dropzone);
+          dropzone.focus();
+          await userEvent.keyboard(gesture);
+        };
+
+        // while idle the gesture opens the picker, so silence below is the busy guard
+        await act_on_dropzone();
+        await expect.poll(() => picker_opened).toHaveBeenCalled();
+
+        await screen.rerender(dropzone_with("loading"));
+        picker_opened.mockClear();
+        await act_on_dropzone();
+        // zag opens the picker a frame after the event
+        await new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(r))
+        );
+
+        expect(picker_opened).not.toHaveBeenCalled();
+      }
+    );
   });
 
   test("announces a rejection and an upload in the live region", async () => {
@@ -439,6 +502,129 @@ describe("FileDropzone", () => {
         expect(status()).toMatchTextContent("Uploaded statement.pdf")
       );
     }
+  });
+
+  test.each([
+    [
+      "a failed upload",
+      new File(["pdf"], "new.pdf", { type: "application/pdf" }),
+      "Upload failed for new.pdf",
+    ],
+    [
+      "a rejected type",
+      new File(["txt"], "new.txt", { type: "text/plain" }),
+      "new.txt is not an accepted file type",
+    ],
+    [
+      "an oversized file",
+      new File([new Uint8Array(7e6)], "big.pdf", { type: "application/pdf" }),
+      "big.pdf is larger than 6 MB",
+    ],
+  ])("Replace keeps the stored document after %s", async (_, file, error) => {
+    upload_mock.mockImplementation(async (f) => {
+      if (f.name === "new.pdf") throw new Error("offline");
+      return `https://files.test/${f.name}`;
+    });
+    const screen = await render(
+      <Controlled
+        initial="https://files.test/articles.pdf"
+        document_hint="PDF, up to 6 MB."
+        view_href={(url) => url}
+      />
+    );
+
+    const replace = screen.getByRole("button", {
+      name: "Replace Supporting document",
+    });
+    const input =
+      screen.container.querySelector<HTMLInputElement>("input[type='file']")!;
+    const opened = vi.spyOn(input, "click").mockImplementation(() => {});
+    await replace.click();
+    await vi.waitFor(() => expect(opened).toHaveBeenCalledOnce());
+    picker(screen.container, file)();
+    const view = screen.getByRole("link", { name: /View uploaded file/ });
+    await expect
+      .element(replace)
+      .toHaveAccessibleDescription(`${error} PDF, up to 6 MB.`);
+    await expect
+      .element(screen.getByRole("status"))
+      .toHaveTextContent(`${error}. articles.pdf is still attached`);
+
+    await expect
+      .element(view)
+      .toHaveAttribute("href", "https://files.test/articles.pdf");
+
+    // the next good file replaces it and clears the message
+    picker(screen.container)();
+    await expect
+      .element(view)
+      .toHaveAttribute("href", "https://files.test/statement.pdf");
+    await expect
+      .element(screen.getByRole("status"))
+      .toHaveTextContent("Uploaded statement.pdf");
+    await expect
+      .element(replace)
+      .toHaveAccessibleDescription("PDF, up to 6 MB.");
+  });
+
+  test("picking the file a Replace refused, after Remove, refuses it again", async () => {
+    const screen = await render(
+      <Controlled
+        initial="https://files.test/articles.pdf"
+        document_hint="PDF, up to 6 MB."
+      />
+    );
+    const status = screen.getByRole("status");
+    const put = picker(
+      screen.container,
+      new File(["txt"], "new.txt", { type: "text/plain" })
+    );
+
+    put();
+    await expect
+      .element(status)
+      .toHaveTextContent(
+        "new.txt is not an accepted file type. articles.pdf is still attached"
+      );
+
+    await screen
+      .getByRole("button", { name: "Remove Supporting document" })
+      .click();
+    // clearing what zag holds is not itself a pick
+    await expect.element(status).toBeEmptyDOMElement();
+    expect(upload_mock).not.toHaveBeenCalled();
+
+    put();
+    await expect
+      .element(status)
+      .toHaveTextContent("Rejected new.txt: not an accepted file type");
+  });
+
+  test.each([
+    ["the stored document's name", "articles.pdf"],
+    ["the hint under it", "PDF, up to 6 MB."],
+  ])("the browser does not open a file dropped on %s", async (_, text) => {
+    const screen = await render(
+      <Controlled
+        initial="https://files.test/articles.pdf"
+        document_hint="PDF, up to 6 MB."
+      />
+    );
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(
+      new File(["pdf"], "new.pdf", { type: "application/pdf" })
+    );
+    const drop = new DragEvent("drop", {
+      bubbles: true,
+      cancelable: true,
+      dataTransfer,
+    });
+
+    screen.getByText(text, { exact: true }).element().dispatchEvent(drop);
+
+    expect(drop.defaultPrevented).toBe(true);
+    // the drop is refused, not taken as a Replace
+    expect(upload_mock).not.toHaveBeenCalled();
   });
 
   test("renders each error code as text, never as a link", async () => {

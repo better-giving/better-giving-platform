@@ -1,8 +1,11 @@
 import type { LoaderFunction } from "react-router";
 import { get_session } from "#/.server/auth";
 import { resp } from "@/helpers/https";
-import { anvil } from "$/kit/anvil";
-import { is_fsa_doc_eid } from "$/pg/queries/registration";
+import { download_documents } from "$/kit/anvil";
+import {
+  is_fsa_doc_eid,
+  reg_owner_by_w9_doc_eid,
+} from "$/pg/queries/registration";
 import { user_by_w_form } from "$/pg/queries/user";
 
 export const loader: LoaderFunction = async ({ request, params: { eid } }) => {
@@ -31,38 +34,40 @@ export const loader: LoaderFunction = async ({ request, params: { eid } }) => {
   // clicked. `registrations.o_fsa_doc_eid` is stamped when the packet is
   // CREATED, which is strictly before both.
   //
-  // the ownership tier below asks only "does a USER row claim this eid".
-  // `npos.w_form` is a second tax-form column, inert today — nothing reads or
-  // writes it and no link here is built from it. the day an npo w-9 becomes
-  // downloadable through this route, an eid held there is unclaimed by any
-  // user, falls past this branch, and is served to anyone holding it. no test
-  // fails. whoever wires that up adds a second lookup in this same tier.
+  // registration w-9s are available to applicants and reviewing staff.
+  // personal tax forms require a matching user record.
+  let filename = "bettergiving-fs-ga.zip";
   if (!(await is_fsa_doc_eid(eid))) {
-    const owner = await user_by_w_form(eid);
     const { user } = await get_session(request);
+    const reg_owner = await reg_owner_by_w9_doc_eid(eid);
+    if (reg_owner) filename = "bettergiving-w9.zip";
+    const owner = reg_owner ? undefined : await user_by_w_form(eid);
     // email, not id: it is the only key both sides expose (`IUserDb` has no
     // `id`), and better-auth's `user.email` is notNull + unique, so it pins
     // exactly one row the way the primary key would. both values are read
     // back off that same row, so this is never a normalization comparison.
-    if (!owner || user?.email !== owner.email) {
+    const allowed = reg_owner
+      ? !!user && (user.email === reg_owner || user.role === "admin")
+      : !!owner && user?.email === owner.email;
+    if (!allowed) {
       // a download, not a page — bounce rather than redirect to login
       return resp.status(403, "not your document");
     }
   }
 
-  const { data, statusCode } = await anvil.downloadDocuments(eid, {
-    dataType: "stream",
-  });
+  const doc = await download_documents(eid);
+  if (!doc.ok) {
+    return resp.status(
+      doc.status,
+      "We couldn't download this document. Try again in a few minutes."
+    );
+  }
 
-  return new Response(data, {
-    status: statusCode,
+  return new Response(doc.body, {
     headers: {
       "content-type": "application/zip",
-      "content-disposition": `attachment; filename="bettergiving-fs-ga.zip"`,
-      // the w-9 half carries a taxpayer id and is served only to its signer:
-      // never a shared cache, never a browser disk cache. the agreement half
-      // isn't sensitive, but one set of headers beats two paths and the
-      // agreement gains nothing from being cacheable.
+      "content-disposition": `attachment; filename="${filename}"`,
+      // tax forms contain taxpayer ids. downloads stay out of shared and disk caches.
       "cache-control": "private, no-store",
       vary: "cookie",
     },

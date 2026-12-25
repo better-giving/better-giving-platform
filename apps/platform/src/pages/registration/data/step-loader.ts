@@ -1,3 +1,4 @@
+import { eq, isNull } from "drizzle-orm";
 import {
   type LoaderFunction,
   type LoaderFunctionArgs,
@@ -10,9 +11,16 @@ import type { Reg$IdData } from "#/pages/registration/types";
 import { resp } from "@/helpers/https";
 import { Progress } from "@/reg/progress";
 import { GRANT_STEP, grant_open, routes, steps } from "@/reg/routes";
-import { reg_id, type TStatus } from "@/reg/schema";
+import { open_docs, type IReg, reg_id, type TStatus } from "@/reg/schema";
 import { stripe as stripe_env } from "$/env";
 import { reg_get } from "$/pg/queries/registration";
+import { registrations } from "$/pg/schema/registration";
+
+/** matches the row only while it is still the version `reg` was read at */
+export const current_version = (reg: IReg) =>
+  reg.updated_at == null
+    ? isNull(registrations.updated_at)
+    : eq(registrations.updated_at, reg.updated_at);
 
 /** which child of `/register/:reg_id` this request matched. `params` says
  * nothing about it — the layout wraps every child alike — so the grant it hands
@@ -76,6 +84,16 @@ export const wizard_exit = (
     return `/register/${routes.success}?${q}`;
   }
 };
+
+/** where a request about signing goes unless staff sent a document that is
+ * still unsigned. a draft goes to the summary too, which sends it on to the
+ * step it is at. */
+export const sign_exit = (
+  reg: IWizardExitRow & Parameters<typeof open_docs>[0]
+): string | undefined =>
+  open_docs(reg).length > 0
+    ? undefined
+    : (wizard_exit(reg) ?? `/register/${reg.id}/${steps.summary}`);
 
 export const step_loader =
   (this_step: Progress["step"]) =>

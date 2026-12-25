@@ -9,17 +9,12 @@
     "includes": [
       {
         "h3": "No platform fee",
-        "text": "Nonprofits pay no platform fee while donors can add an optional donation to Better Giving, a 501(c)(3). Turn that off and the fee is a flat 1.5%. Fundraisers run at no extra cost, open worldwide.",
+        "text": "Nonprofits pay no platform fee while donors can add an optional donation to Better Giving, a 501(c)(3). Turn that off and the fee is a flat 1.5%. Your own campaigns run at no extra cost.",
         "sources": [
           {
             "id": "bg_pricing",
             "url": "https://better.giving/pricing",
             "title": "Better Giving pricing"
-          },
-          {
-            "id": "bg_fundraisers",
-            "url": "https://better.giving/campaigns",
-            "title": "Better Giving, Oct 2026. Fundraisers at no extra cost, open worldwide"
           }
         ]
       },
@@ -36,7 +31,8 @@
       },
       {
         "h3": "Savings and an endowment fund",
-        "text": "Keep part of each gift in FDIC-insured savings that earn a little over 3%, or in the Sustainability Fund for the long term, where returns vary.",
+        "text": "Keep part of each gift in the Sustainability Fund for the long term, where returns vary, or in savings that earn a little over 3% in variable interest. Savings are held in FDIC-insured accounts (limits apply).",
+        "coverage_link": true,
         "sources": [
           {
             "id": "bg_fund",
@@ -409,12 +405,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Yes, fundraisers at no extra cost, open worldwide",
-          "better_giving_sources": [
-            "bg_fundraisers",
-            "bg_pricing",
-            "bg_product"
-          ],
+          "better_giving": "Not yet",
+          "better_giving_sources": ["bg_product"],
           "competitor": "Yes, on every plan",
           "competitor_sources": ["bw_pricing"],
           "core": false
@@ -631,14 +623,6 @@
           "checked": "2026-11-16",
           "http_status": null,
           "load_note": null
-        },
-        {
-          "id": "bg_fundraisers",
-          "url": "https://better.giving/campaigns",
-          "title": "Better Giving, Oct 2026. Fundraisers at no extra cost, open worldwide",
-          "checked": "2026-11-16",
-          "http_status": "200 (browser)",
-          "load_note": "curl 429 (Vercel checkpoint), loads in a browser and lists live fundraisers. Fact itself is Tim's statement, Better Giving, Oct 2026"
         }
       ],
       "last_verified": "2026-11-16"
@@ -807,12 +791,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Yes, fundraisers at no extra cost, open worldwide",
-          "better_giving_sources": [
-            "bg_fundraisers",
-            "bg_pricing",
-            "bg_product"
-          ],
+          "better_giving": "Not yet",
+          "better_giving_sources": ["bg_product"],
           "competitor": "Yes, in Bloomerang Fundraising",
           "competitor_sources": ["bl_pricing"],
           "core": false
@@ -997,14 +977,6 @@
           "checked": "2026-11-16",
           "http_status": null,
           "load_note": null
-        },
-        {
-          "id": "bg_fundraisers",
-          "url": "https://better.giving/campaigns",
-          "title": "Better Giving, Oct 2026. Fundraisers at no extra cost, open worldwide",
-          "checked": "2026-11-16",
-          "http_status": "200 (browser)",
-          "load_note": "curl 429 (Vercel checkpoint), loads in a browser and lists live fundraisers. Fact itself is Tim's statement, Better Giving, Oct 2026"
         }
       ],
       "last_verified": "2026-11-16"
@@ -1147,12 +1119,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Yes, fundraisers at no extra cost, open worldwide",
-          "better_giving_sources": [
-            "bg_fundraisers",
-            "bg_pricing",
-            "bg_product"
-          ],
+          "better_giving": "Not yet",
+          "better_giving_sources": ["bg_product"],
           "competitor": "Yes, on every plan",
           "competitor_sources": ["db_pricing"],
           "core": false
@@ -1325,14 +1293,6 @@
           "checked": "2026-11-16",
           "http_status": null,
           "load_note": null
-        },
-        {
-          "id": "bg_fundraisers",
-          "url": "https://better.giving/campaigns",
-          "title": "Better Giving, Oct 2026. Fundraisers at no extra cost, open worldwide",
-          "checked": "2026-11-16",
-          "http_status": "200 (browser)",
-          "load_note": "curl 429 (Vercel checkpoint), loads in a browser and lists live fundraisers. Fact itself is Tim's statement, Better Giving, Oct 2026"
         }
       ],
       "last_verified": "2026-11-16"
@@ -2183,12 +2143,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Yes, fundraisers at no extra cost, open worldwide",
-          "better_giving_sources": [
-            "bg_fundraisers",
-            "bg_pricing",
-            "bg_product"
-          ],
+          "better_giving": "Not yet",
+          "better_giving_sources": ["bg_product"],
           "competitor": "Yes, official and peer-to-peer fundraisers",
           "competitor_sources": ["eo_pricing"],
           "core": false
@@ -2216,7 +2172,8 @@
         },
         {
           "h2": "What happens to money after the gift",
-          "text": "Every.org focuses on getting gifts to you, and covers several fees along the way. Better Giving adds tools for money you hold. Savings are FDIC-insured with no market risk and earn a little over 3%, and the Sustainability Fund lets you invest part of each gift for the long term, where returns vary."
+          "text": "Every.org focuses on getting gifts to you, and covers several fees along the way. Better Giving adds tools for money you hold. The Sustainability Fund lets you invest part of each gift for the long term, where returns vary. Savings earn a little over 3% in variable interest and are held in FDIC-insured accounts (limits apply).",
+          "coverage_link": true
         },
         {
           "h2": "When Every.org is the better choice",
@@ -2373,14 +2330,6 @@
           "checked": "2026-11-16",
           "http_status": null,
           "load_note": null
-        },
-        {
-          "id": "bg_fundraisers",
-          "url": "https://better.giving/campaigns",
-          "title": "Better Giving, Oct 2026. Fundraisers at no extra cost, open worldwide",
-          "checked": "2026-11-16",
-          "http_status": "200 (browser)",
-          "load_note": "curl 429 (Vercel checkpoint), loads in a browser and lists live fundraisers. Fact itself is Tim's statement, Better Giving, Oct 2026"
         }
       ],
       "last_verified": "2026-11-16"
@@ -2875,12 +2824,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Yes, fundraisers at no extra cost, open worldwide",
-          "better_giving_sources": [
-            "bg_fundraisers",
-            "bg_pricing",
-            "bg_product"
-          ],
+          "better_giving": "Not yet",
+          "better_giving_sources": ["bg_product"],
           "competitor": "Yes, with teams and leaderboards",
           "competitor_sources": ["gl_pricing"],
           "core": false
@@ -3061,14 +3006,6 @@
           "checked": "2026-11-16",
           "http_status": null,
           "load_note": null
-        },
-        {
-          "id": "bg_fundraisers",
-          "url": "https://better.giving/campaigns",
-          "title": "Better Giving, Oct 2026. Fundraisers at no extra cost, open worldwide",
-          "checked": "2026-11-16",
-          "http_status": "200 (browser)",
-          "load_note": "curl 429 (Vercel checkpoint), loads in a browser and lists live fundraisers. Fact itself is Tim's statement, Better Giving, Oct 2026"
         },
         {
           "id": "bg_join",
@@ -3278,7 +3215,8 @@
         },
         {
           "h2": "Interest on your balance, Givebutter Wallet vs Better Giving savings",
-          "text": "Givebutter Wallet pays 2.5% APY rewards. Better Giving savings earn a little over 3%, are FDIC-insured and carry no market risk. Both rates can change. As a rule of thumb, every half point on a $50,000 balance is worth $250 a year."
+          "text": "Givebutter Wallet pays 2.5% APY rewards. Better Giving savings earn a little over 3%. Both rates can change. As a rule of thumb, every half point on a $50,000 balance is worth $250 a year. Better Giving savings are held in FDIC-insured accounts (limits apply).",
+          "coverage_link": true
         },
         {
           "h2": "When Givebutter is the better choice",
@@ -3804,12 +3742,12 @@
       "competitor": "GoFundMe",
       "suggested_url": "https://better.giving/compare/gofundme",
       "seo_title": "GoFundMe alternative for nonprofits, fees and features",
-      "meta_description": "GoFundMe charges certified nonprofits 2.2% + $0.30 per donation. Better Giving offers a donation form and worldwide fundraisers at no extra cost.",
+      "meta_description": "GoFundMe charges certified nonprofits 2.2% + $0.30 per donation. Better Giving offers a donation form and campaigns at no extra cost.",
       "eyebrow": "Better Giving vs GoFundMe",
-      "headline": "GoFundMe alternative for nonprofits and charity fundraisers",
-      "h1": "GoFundMe alternative for nonprofits and charity fundraisers",
+      "headline": "GoFundMe alternative for nonprofit fundraising",
+      "h1": "GoFundMe alternative for nonprofit fundraising",
       "intro_p1": "GoFundMe's big strength is reach. It says its peer-to-peer tools put campaigns in front of more than 200 million people, so if you want supporters to run personal fundraisers for you, that's hard to match. Certified nonprofits pay no platform fee and one transaction fee of 2.2% + $0.30 per US donation, and GoFundMe Pro adds more tools on a custom annual plan.",
-      "intro_p2": "Better Giving focuses on nonprofits. You get a donation form on your own website with your branding, and Better Giving also runs fundraisers at no extra cost, open to supporters worldwide. Neither carries a platform fee while the optional donor donation to Better Giving stays on, and the donation form takes stock, DAF, IRA and crypto, which GoFundMe doesn't list for nonprofit fundraisers. We're also one of 15 platforms endorsing the National Council of Nonprofits principles for ethical online fundraising.",
+      "intro_p2": "Better Giving focuses on nonprofits. You get a donation form on your own website with your branding, and you can run your own campaigns at no extra cost. Neither carries a platform fee while the optional donor donation to Better Giving stays on, and the donation form takes stock, DAF, IRA and crypto, which GoFundMe doesn't list for nonprofit fundraisers. We're also one of 15 platforms endorsing the National Council of Nonprofits principles for ethical online fundraising.",
       "intro_sources": [
         {
           "id": "gf_pro",
@@ -3833,12 +3771,6 @@
           "id": "bg_pricing",
           "url": "https://better.giving/pricing",
           "title": "Better Giving pricing",
-          "checked": "2026-11-16"
-        },
-        {
-          "id": "bg_fundraisers",
-          "url": "https://better.giving/campaigns",
-          "title": "Better Giving, Oct 2026. Fundraisers at no extra cost, open worldwide",
           "checked": "2026-11-16"
         },
         {
@@ -3947,12 +3879,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Yes, fundraisers at no extra cost, open worldwide",
-          "better_giving_sources": [
-            "bg_fundraisers",
-            "bg_pricing",
-            "bg_product"
-          ],
+          "better_giving": "Not yet",
+          "better_giving_sources": ["bg_product"],
           "competitor": "Yes, with a community of 200+ million",
           "competitor_sources": ["gf_pro"],
           "core": false
@@ -3966,7 +3894,7 @@
           "core": false
         }
       ],
-      "who_each_suits": "GoFundMe suits a nonprofit that wants supporters to start personal fundraisers in front of a huge audience. Better Giving suits a nonprofit that wants its own branded donation form on its website with stock, DAF, IRA and crypto gifts, fundraisers open worldwide at no extra cost, and savings and an endowment fund.",
+      "who_each_suits": "GoFundMe suits a nonprofit that wants supporters to start personal fundraisers in front of a huge audience. Better Giving suits a nonprofit that wants its own branded donation form on its website with stock, DAF, IRA and crypto gifts, its own campaigns at no extra cost, and savings and an endowment fund.",
       "h2": {
         "table": "GoFundMe vs Better Giving, feature by feature",
         "suits": "Should you choose GoFundMe or Better Giving?",
@@ -3976,7 +3904,7 @@
       "sections": [
         {
           "h2": "Fundraising for a nonprofit or for a person",
-          "text": "GoFundMe welcomes personal causes as well as nonprofits, and for a personal emergency it's often the right tool. Better Giving focuses on nonprofits. Donations go to the organization, donors get a tax receipt from Better Giving, a 501(c)(3), and fundraisers run at no extra cost, open to supporters worldwide."
+          "text": "GoFundMe welcomes personal causes as well as nonprofits, and for a personal emergency it's often the right tool. Better Giving focuses on nonprofits. Donations go to the organization, donors get a tax receipt from Better Giving, a 501(c)(3), and your nonprofit can run its own campaigns at no extra cost."
         },
         {
           "h2": "GoFundMe Pro pricing",
@@ -3990,7 +3918,7 @@
       "faq": [
         {
           "q": "Can I use GoFundMe for a nonprofit?",
-          "a": "Yes. Certified nonprofits pay no platform fee and 2.2% + $0.30 per US donation, and GoFundMe Pro uses custom pricing. Better Giving is an alternative built around nonprofits, with a donation form for your own site and fundraisers at no extra cost."
+          "a": "Yes. Certified nonprofits pay no platform fee and 2.2% + $0.30 per US donation, and GoFundMe Pro uses custom pricing. Better Giving is an alternative built around nonprofits, with a donation form for your own site and campaigns at no extra cost."
         },
         {
           "q": "What does GoFundMe charge nonprofits?",
@@ -4129,14 +4057,6 @@
           "checked": "2026-11-16",
           "http_status": null,
           "load_note": null
-        },
-        {
-          "id": "bg_fundraisers",
-          "url": "https://better.giving/campaigns",
-          "title": "Better Giving, Oct 2026. Fundraisers at no extra cost, open worldwide",
-          "checked": "2026-11-16",
-          "http_status": "200 (browser)",
-          "load_note": "curl 429 (Vercel checkpoint), loads in a browser and lists live fundraisers. Fact itself is Tim's statement, Better Giving, Oct 2026"
         }
       ],
       "last_verified": "2026-11-16"
@@ -4146,12 +4066,12 @@
       "competitor": "Infinite Giving",
       "suggested_url": "https://better.giving/compare/infinite-giving",
       "seo_title": "Infinite Giving vs Better Giving, nonprofit reserves",
-      "meta_description": "Infinite Giving offers investment advice for a quoted fee. Better Giving offers FDIC-insured savings and the Sustainability Fund with no minimum.",
+      "meta_description": "Infinite Giving offers investment advice for a quoted fee. Better Giving offers FDIC-insured savings (limits apply) and the Sustainability Fund with no minimum.",
       "eyebrow": "Better Giving vs Infinite Giving",
       "headline": "Infinite Giving vs Better Giving for nonprofit reserves",
       "h1": "Infinite Giving vs Better Giving for nonprofit reserves",
       "intro_p1": "If your board wants professional investment advice, Infinite Giving offers it. It's an SEC-registered investment adviser with a fiduciary team, a custom strategy and help creating and overseeing an endowment. That kind of service has a price. It quotes a flat monthly fee for donation services plus tiered fees on assets, asset gifting needs a 12-month contract, and investing on its own starts at $100,000.",
-      "intro_p2": "Better Giving has no advisors and no minimum, which suits a smaller nonprofit just starting its reserves. From your first donation you can send part of each gift to savings earning a little over 3%, or to the Sustainability Fund, which publishes its target allocation. There's no subscription, and donors can add an optional donation to Better Giving. Fund returns vary, while savings carry no market risk.",
+      "intro_p2": "Better Giving has no advisors and no minimum, which suits a smaller nonprofit just starting its reserves. From your first donation you can send part of each gift to savings earning a little over 3%, or to the Sustainability Fund, which publishes its target allocation. There's no subscription, and donors can add an optional donation to Better Giving. Fund returns and savings interest vary.",
       "intro_sources": [
         {
           "id": "ig_pricing",
@@ -4322,7 +4242,8 @@
       "sections": [
         {
           "h2": "Savings or investing, how boards think about reserves",
-          "text": "Many boards keep money they might need in the next few years somewhere safe, and invest only money they can leave for longer. Better Giving savings are FDIC-insured with no market risk and earn a little over 3%. The Sustainability Fund is for the long term, and its returns vary. This is general information, so talk it through with your board."
+          "text": "Many boards keep money in savings if they might need it in the next few years, and invest only money they can leave for longer. This is general information, so talk it through with your board. The Sustainability Fund is for the long term, and its returns vary. Better Giving savings earn a little over 3% in variable interest and are held in FDIC-insured accounts (limits apply).",
+          "coverage_link": true
         },
         {
           "h2": "When Infinite Giving is the better choice",
@@ -4332,7 +4253,8 @@
       "faq": [
         {
           "q": "How can a small nonprofit earn interest on its reserves?",
-          "a": "On Better Giving, you can send part of each gift to FDIC-insured savings that earn a little over 3%, with no minimum and no market risk. Rates can change."
+          "a": "On Better Giving, you can send part of each gift to high-yield savings that earn a little over 3%, with no minimum. Rates can change. Savings are held in FDIC-insured accounts (limits apply).",
+          "coverage_link": true
         },
         {
           "q": "How much does Infinite Giving cost?",
@@ -4997,12 +4919,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Yes, fundraisers at no extra cost, open worldwide",
-          "better_giving_sources": [
-            "bg_fundraisers",
-            "bg_pricing",
-            "bg_product"
-          ],
+          "better_giving": "Not yet",
+          "better_giving_sources": ["bg_product"],
           "competitor": "Yes",
           "competitor_sources": ["nf_pricing"],
           "core": false
@@ -5183,14 +5101,6 @@
           "checked": "2026-11-16",
           "http_status": null,
           "load_note": null
-        },
-        {
-          "id": "bg_fundraisers",
-          "url": "https://better.giving/campaigns",
-          "title": "Better Giving, Oct 2026. Fundraisers at no extra cost, open worldwide",
-          "checked": "2026-11-16",
-          "http_status": "200 (browser)",
-          "load_note": "curl 429 (Vercel checkpoint), loads in a browser and lists live fundraisers. Fact itself is Tim's statement, Better Giving, Oct 2026"
         }
       ],
       "last_verified": "2026-11-16"

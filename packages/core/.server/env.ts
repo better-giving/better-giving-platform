@@ -51,7 +51,12 @@ export const ai_gateway = {
 
 export const anvil = {
   api_key: process.env.ANVIL_API_KEY,
+  /** fiscal sponsorship template for international (`other`) applicants.
+   * `fsa_template_eid` never picks it for the u.s. sponsorship types */
   fsa_template_id: process.env.ANVIL_FSA_TEMPLATE_ID,
+  /** optional template for U.S. fiscal sponsorship after staff release */
+  fsa_2026_template_id:
+    process.env.ANVIL_FSA_2026_TEMPLATE_ID?.trim() || undefined,
   org_slug: process.env.ANVIL_ORG_SLUG,
   test_mode: process.env.ANVIL_TEST_MODE === "on",
   webhook_token: process.env.ANVIL_WEBHOOK_TOKEN,
