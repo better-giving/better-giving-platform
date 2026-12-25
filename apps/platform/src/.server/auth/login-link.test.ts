@@ -39,6 +39,7 @@ import { while_token_writes_fail } from "#/__tests__/fixtures/token-writes";
 import { referral_id } from "#/helpers/referral";
 import { reset_rate_limits } from "$/auth/rate-limit";
 import * as schema from "$/pg/schema";
+import { user as user_table } from "$/pg/schema/auth";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import {
   check_email_url,
@@ -73,9 +74,11 @@ beforeAll(async () => {
   });
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   reset_rate_limits();
   sent_links.length = 0;
+  // opening a link proves its address for as long as the row lives
+  await test_db.current!.db.delete(user_table);
 });
 
 const from_ip = (ip: string) => new Headers({ "x-forwarded-for": ip });
@@ -251,17 +254,34 @@ describe("opening the mailed link", () => {
     }
   );
 
+  it("refuses a mailed link whose callbackURL was swapped for an off-site page", async () => {
+    const email = "lead@example.org";
+    await create_unverified_user({ email });
+    await request_login_link({ email });
+    const link = new URL(sent_links[0]!.url);
+    // verify decodes the value once more after the query string is parsed
+    link.searchParams.set(
+      "callbackURL",
+      encodeURIComponent("https://evil.example/phish")
+    );
+
+    expect(await open_link(link.href)).toEqual({
+      status: 403,
+      location: null,
+      signed_in: false,
+    });
+  });
+
   it("resumes an application, and opens check-email for the same address once used", async () => {
     const email = "resume+giving@example.org";
+    // the escaped `%` is lost by a target sent without its extra encoding
+    const page = "/register/r1/4?note=100%25";
     await create_unverified_user({ email });
-    const url = await mint_resume_link({
-      email,
-      redirect_to: "/register/r1/4",
-    });
+    const url = await mint_resume_link({ email, redirect_to: page });
 
     expect(await open_link(url)).toEqual({
       status: 302,
-      location: `${ORIGIN}/register/r1/4`,
+      location: `${ORIGIN}${page}`,
       signed_in: true,
     });
 
@@ -269,7 +289,7 @@ describe("opening the mailed link", () => {
     expect(screen.pathname).toBe("/check-email");
     expect(Object.fromEntries(screen.searchParams)).toMatchObject({
       email,
-      redirect: "/register/r1/4",
+      redirect: page,
       stale: "1",
     });
   });
