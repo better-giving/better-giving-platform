@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import laira_happy_jump from "#/assets/laira/laira-happy-jump.webp";
+import laira_wrench from "#/assets/laira/laira-wrench.webp";
 
 export default function Component() {
   const [time, setTime] = useState(120); // start with 120 minutes (2 hours)
@@ -46,9 +46,9 @@ export default function Component() {
           Your new dashboard experience is underway
         </p>
         <img
-          src={laira_happy_jump}
+          src={laira_wrench}
           className="h-10 object-contain"
-          alt="Laira jumping"
+          alt="Laira holding a wrench"
         />
       </div>
       <p className="text-gray-11 mt-2">
